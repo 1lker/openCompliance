@@ -13521,6 +13521,296 @@
         "x-required-capability": "any_internal_member | participant"
       }
     },
+    "/api/comments/{id}/files": {
+      "post": {
+        "tags": [
+          "open_compliance_views::record_comments"
+        ],
+        "operationId": "attachRecordCommentFile",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "Comment ID",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "workspaceId",
+            "in": "query",
+            "description": "Active workspace",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "memberId",
+            "in": "query",
+            "description": "Signed-in member",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "requestId",
+            "in": "query",
+            "description": "Idempotency key for this upload",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "fileName",
+            "in": "query",
+            "description": "Original file name",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "description": "The file's bytes, of a type private document storage accepts, up to the document size limit. The file name extension and leading bytes must match the Content-Type. The server computes the SHA-256.",
+          "content": {
+            "application/octet-stream": {
+              "schema": {
+                "type": "array",
+                "items": {
+                  "type": "integer",
+                  "format": "int32",
+                  "minimum": 0
+                }
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Original upload for the exact request",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CommentFile"
+                }
+              }
+            }
+          },
+          "201": {
+            "description": "The file is attached to the comment",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CommentFile"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid comment ID or metadata, a file name with control or bidirectional characters, or an empty file",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sign-in required; or a current session is required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Origin, session binding, or role refused; or the route does not admit the member's role",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Comment unavailable in this scope, deleted, or written by another member",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "The comment's thread is resolved (comment_thread_resolved), or the request ID already belongs to a different upload",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "413": {
+            "description": "File exceeds the document size limit",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "415": {
+            "description": "File type is not accepted, or the file name or leading bytes do not match it",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "File could not be stored",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Private document storage is not configured",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        },
+        "x-required-capability": "any_internal_member | participant"
+      }
+    },
+    "/api/comments/{id}/files/{file}": {
+      "get": {
+        "tags": [
+          "open_compliance_views::record_comments"
+        ],
+        "operationId": "downloadRecordCommentFile",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "Comment ID",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "file",
+            "in": "path",
+            "description": "File ID",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The file as an attachment, never rendered inline",
+            "content": {
+              "application/octet-stream": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "type": "integer",
+                    "format": "int32",
+                    "minimum": 0
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid comment or file ID",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sign-in required; or a current session is required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Role refused; or the route does not admit the member's role",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Comment or file unavailable in this scope",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Stored bytes are missing or no longer match their hash",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Private document storage is not configured",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        },
+        "x-required-capability": "any_internal_member | participant | reviewer"
+      }
+    },
     "/api/comments/{id}/reopen": {
       "post": {
         "tags": [
@@ -94643,7 +94933,8 @@
           "editedAt",
           "deleted",
           "mentions",
-          "mentionOpen"
+          "mentionOpen",
+          "files"
         ],
         "properties": {
           "author": {
@@ -94667,6 +94958,13 @@
             ],
             "format": "date-time",
             "description": "When its author last edited it; null when it was never edited."
+          },
+          "files": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/CommentFile"
+            },
+            "description": "Files its author attached, in the order they were added."
           },
           "id": {
             "type": "string"
@@ -94729,6 +95027,31 @@
           }
         },
         "additionalProperties": false
+      },
+      "CommentFile": {
+        "type": "object",
+        "description": "A file attached to a comment, kept in private document storage.",
+        "required": [
+          "id",
+          "fileName",
+          "contentType",
+          "sizeBytes"
+        ],
+        "properties": {
+          "contentType": {
+            "type": "string"
+          },
+          "fileName": {
+            "type": "string"
+          },
+          "id": {
+            "type": "string"
+          },
+          "sizeBytes": {
+            "type": "integer",
+            "format": "int64"
+          }
+        }
       },
       "CommentThread": {
         "type": "object",
@@ -154401,7 +154724,8 @@
           "threads",
           "nextBefore",
           "mentionable",
-          "canComment"
+          "canComment",
+          "fileLimits"
         ],
         "properties": {
           "access": {
@@ -154410,6 +154734,17 @@
           "canComment": {
             "type": "boolean",
             "description": "Whether the signed-in member may comment, reply, resolve and reopen here; a reviewer reads\nonly."
+          },
+          "fileLimits": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/DocumentLimits",
+                "description": "What a comment's file may be; null when private document storage is not set up, so no file\ncan be attached."
+              },
+              {
+                "type": "null"
+              }
+            ]
           },
           "mentionable": {
             "type": "array",

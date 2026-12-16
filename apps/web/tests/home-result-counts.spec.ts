@@ -464,7 +464,7 @@ test("clicking the Passed mark opens Evidence filtered to that result", async ({
   await expect(results.getByRole("link", { name: "Passed: 2 of 3 checks", exact: true })).toHaveAttribute("href", "/evidence?result=passed");
 
   // The result's badge is part of the link, so clicking it opens the same list as the count.
-  await results.getByText("Passed", { exact: true }).click();
+  await results.getByRole("link", { name: "Passed: 2 of 3 checks", exact: true }).getByText("Passed", { exact: true }).click();
   await expect(page).toHaveURL((url) => url.pathname === "/evidence" && url.searchParams.get("result") === "passed");
   await expect(checkRows(page)).toHaveCount(2);
 });

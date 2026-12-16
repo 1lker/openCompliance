@@ -1,8 +1,9 @@
 import { decodeWorkspaceAccess, type WorkspaceAccess } from "../api";
 import type { components } from "../generated/schema";
+import { declaredContentType, type DocumentLimits } from "../evidence-documents/transport";
 import { sameMemberScope } from "../shared/access";
 import { readApiError } from "../shared/apiError";
-import { isNonNegativeSafeInteger, isRecord, isTimestamp } from "../shared/decoders";
+import { isNonBlankString, isNonNegativeSafeInteger, isRecord, isTimestamp } from "../shared/decoders";
 
 type Schemas = components["schemas"];
 export type RecordKind = Schemas["RecordKind"];
@@ -12,6 +13,7 @@ export type CommentThread = Schemas["CommentThread"];
 /** One page of a record's threads, newest first, with who may be mentioned there. */
 export type RecordComments = Schemas["RecordComments"];
 export type CommentPerson = Schemas["PersonRef"];
+export type CommentFile = Schemas["CommentFile"];
 
 /** Longest comment, in characters, as the API accepts it. */
 export const COMMENT_MAX = 4000;
@@ -55,7 +57,8 @@ function decodeComment(value: unknown): RecordComment {
     || !(value.deleted ? value.body === "" : isText(value.body))
     || !isTimestamp(value.createdAt) || !(value.editedAt === null || isTimestamp(value.editedAt))
     || !Array.isArray(value.mentions) || !value.mentions.every(isPerson)
-    || typeof value.mentionOpen !== "boolean") {
+    || typeof value.mentionOpen !== "boolean"
+    || !Array.isArray(value.files) || !value.files.every(isCommentFile)) {
     throw new CommentsScopeError();
   }
   return {
@@ -68,7 +71,48 @@ function decodeComment(value: unknown): RecordComment {
     deleted: value.deleted,
     mentions: value.mentions,
     mentionOpen: value.mentionOpen,
+    files: value.files,
   };
+}
+
+function isCommentFile(value: unknown): value is CommentFile {
+  return isRecord(value) && isId(value.id) && isText(value.fileName) && isText(value.contentType)
+    && Number.isSafeInteger(value.sizeBytes) && Number(value.sizeBytes) > 0;
+}
+
+/** Where a member who reads a comment downloads one of its files. */
+export function commentFileHref(commentId: string, fileId: string): string {
+  return `${commentsPath}/${encodeURIComponent(commentId)}/files/${encodeURIComponent(fileId)}`;
+}
+
+/**
+ * Attaches a file to a comment the signed-in member wrote. The server checks its type and size and computes its hash;
+ * an exact retry with the same request ID answers the stored file.
+ */
+export async function attachCommentFile(
+  access: WorkspaceAccess,
+  commentId: string,
+  file: File,
+  requestId: string,
+  signal: AbortSignal,
+): Promise<CommentFile> {
+  const params = new URLSearchParams({
+    workspaceId: access.workspaceId,
+    memberId: access.memberId,
+    requestId,
+    fileName: file.name,
+  });
+  const response = await fetch(`${commentsPath}/${encodeURIComponent(commentId)}/files?${params}`, {
+    method: "POST",
+    headers: { "Content-Type": declaredContentType(file) || "application/octet-stream" },
+    cache: "no-store",
+    body: await file.arrayBuffer(),
+    signal,
+  });
+  if (!response.ok) throw await readApiError(response);
+  const payload: unknown = await response.json().catch(() => undefined);
+  if (!isCommentFile(payload)) throw new CommentsScopeError();
+  return payload;
 }
 
 function decodeCommentThread(value: unknown): CommentThread {
@@ -87,16 +131,21 @@ function decodeCommentThread(value: unknown): CommentThread {
   };
 }
 
+function isFileLimits(value: unknown): value is DocumentLimits {
+  return isRecord(value) && isNonNegativeSafeInteger(value.maxBytes) && Array.isArray(value.contentTypes)
+    && value.contentTypes.every(isNonBlankString);
+}
+
 function decodeRecordComments(payload: unknown, access: WorkspaceAccess, kind: RecordKind, recordId: string): RecordComments {
   if (!isRecord(payload) || !isRecord(payload.record)) throw new CommentsScopeError();
   const received = decodeWorkspaceAccess(payload.access);
   if (!sameMemberScope(received, access)) throw new CommentsScopeError();
-  const { record, total, openThreads, threads, nextBefore, mentionable, canComment } = payload;
+  const { record, total, openThreads, threads, nextBefore, mentionable, canComment, fileLimits } = payload;
   if (record.kind !== kind || record.id !== recordId || !isText(record.title)
     || !(record.controlId === null || isId(record.controlId)) || !recordKinds.includes(record.kind as RecordKind)
     || !isNonNegativeSafeInteger(total) || !isNonNegativeSafeInteger(openThreads) || !Array.isArray(threads)
     || !(nextBefore === null || isId(nextBefore)) || !Array.isArray(mentionable) || !mentionable.every(isPerson)
-    || typeof canComment !== "boolean") {
+    || typeof canComment !== "boolean" || !(fileLimits === null || isFileLimits(fileLimits))) {
     throw new CommentsScopeError();
   }
   return {
@@ -108,6 +157,7 @@ function decodeRecordComments(payload: unknown, access: WorkspaceAccess, kind: R
     nextBefore,
     mentionable,
     canComment,
+    fileLimits,
   };
 }
 

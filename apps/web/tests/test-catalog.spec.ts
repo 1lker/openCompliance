@@ -504,7 +504,7 @@ test("a test's open comment threads show on its row and its Comments tab", async
   });
   const opening = (id: string, body: string): components["schemas"]["Comment"] => ({
     id, replyToId: null, author: { id: "marcus-lee", displayName: "Marcus Lee" }, body,
-    createdAt: "2026-12-10T09:30:00Z", editedAt: null, deleted: false, mentions: [], mentionOpen: false,
+    createdAt: "2026-12-10T09:30:00Z", editedAt: null, deleted: false, mentions: [], mentionOpen: false, files: [],
   });
   await page.route(/\/api\/comments\?/, (route) => {
     const url = new URL(route.request().url());
@@ -523,6 +523,7 @@ test("a test's open comment threads show on its row and its Comments tab", async
         nextBefore: null,
         mentionable: [],
         canComment: true,
+        fileLimits: null,
       } satisfies components["schemas"]["RecordComments"],
     });
   });

@@ -268,6 +268,13 @@ function queue(page: Page): Locator {
   return page.getByRole("region", { name: "Needs attention", exact: true });
 }
 
+/** Opens the queue's folded sections (Waiting and Later), where a fix to verify and an upcoming task wait. */
+async function openFoldedSections(page: Page) {
+  const folded = queue(page).locator('button[aria-expanded="false"]');
+  await expect(queue(page).locator("button[aria-expanded]").first()).toBeVisible();
+  while (await folded.count() > 0) await folded.first().click();
+}
+
 test("Home opens an external-finding remediation row in the unified drawer with Open finding, Task history, and Send back", async ({ page }) => {
   let current = externalFindingTask();
   const sentBack: unknown[] = [];
@@ -299,6 +306,7 @@ test("Home opens an external-finding remediation row in the unified drawer with 
   });
 
   await page.goto("/");
+  await openFoldedSections(page);
   const row = queue(page).getByRole("listitem").filter({ hasText: TASK_TITLE });
   await row.getByRole("link", { name: TASK_TITLE, exact: true }).click();
 
@@ -350,6 +358,7 @@ test("Home opens a sent-back and recorded external-finding remediation row for i
   });
 
   await page.goto("/");
+  await openFoldedSections(page);
   await queue(page).getByRole("listitem").filter({ hasText: TASK_TITLE }).getByRole("link", { name: TASK_TITLE, exact: true }).click();
 
   const drawer = page.getByRole("dialog", { name: TASK_TITLE });
@@ -402,6 +411,7 @@ test("Home opens a closed_without_proof remediation task in the drawer without t
   await page.route(new RegExp(`/api/remediations/${TASK_ID}(?:\\?|$)`), (route) => route.fulfill({ json: closedTask }));
 
   await page.goto("/");
+  await openFoldedSections(page);
   await queue(page).getByRole("listitem").filter({ hasText: TASK_TITLE }).getByRole("link", { name: TASK_TITLE, exact: true }).click();
 
   const drawer = page.getByRole("dialog", { name: TASK_TITLE });
@@ -504,6 +514,7 @@ test("vendor finding remediation opens in place from Home and My work, shows Ope
 
   // Home: clicking the row title opens the drawer in place without navigating to /vendors, and sends the fix back.
   await page.goto("/");
+  await openFoldedSections(page);
   await queue(page).getByRole("listitem").filter({ hasText: VENDOR_TASK_TITLE }).getByRole("link", { name: VENDOR_TASK_TITLE, exact: true }).click();
   await expect(page).toHaveURL("/");
   const homeDrawer = page.getByRole("dialog", { name: VENDOR_TASK_TITLE });

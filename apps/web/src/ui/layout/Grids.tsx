@@ -93,8 +93,6 @@ export function WideTile(props: TileLink & {
   label: ReactNode;
   value: ReactNode;
   facts?: readonly [ReactNode] | readonly [ReactNode, ReactNode];
-  /** What the tile shows under its line across its whole width, such as the phases of an audit. */
-  children?: ReactNode;
 }) {
   const link: TileLink = props.href !== undefined ? { href: props.href, linkLabel: props.linkLabel } : {};
   return (
@@ -105,7 +103,6 @@ export function WideTile(props: TileLink & {
           {props.value}
           {props.facts && <InlineFacts items={props.facts} />}
         </div>
-        {props.children}
       </Tile>
     </div>
   );

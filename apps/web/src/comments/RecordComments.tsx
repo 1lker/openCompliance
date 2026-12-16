@@ -6,11 +6,14 @@ import {
   type ChatComposerToken,
   type ChatComposerTrigger,
 } from "@astryxdesign/core/Chat";
+import { FileInput } from "@astryxdesign/core/FileInput";
+import { Link } from "@astryxdesign/core/Link";
 import { MoreMenu } from "@astryxdesign/core/MoreMenu";
 import { Text } from "@astryxdesign/core/Text";
 import { createStaticSource } from "@astryxdesign/core/Typeahead";
 import { Fragment, type ReactNode, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import type { WorkspaceAccess } from "../api";
+import { acceptedFiles, formatBytes } from "../evidence-documents/transport";
 import { MemberPerson, SIGNED_IN_PERSON_LABEL } from "../people/useMemberPeople";
 import { apiErrorCode, isAuthError } from "../shared/apiError";
 import { codePointLength } from "../shared/decoders";
@@ -23,6 +26,7 @@ import { RegionSkeleton } from "../ui/states/PageSkeleton";
 import { WrittenText } from "../ui/WrittenText";
 import {
   useAddComment,
+  useAttachCommentFiles,
   useChangeThreadResolution,
   useCommentThread,
   useDeleteComment,
@@ -31,6 +35,7 @@ import {
 } from "./queries";
 import {
   COMMENT_MAX,
+  commentFileHref,
   CommentsScopeError,
   commentParts,
   draftParts,
@@ -42,6 +47,16 @@ import {
   type RecordComment,
   type RecordKind,
 } from "./transport";
+
+/** Why some files did not attach to a comment that was added; the comment stays either way. */
+function attachFailure(names: readonly string[], failure: unknown): string {
+  const which = names.length === 1 ? names[0] : `${names.length} files`;
+  const code = apiErrorCode(failure);
+  if (code === "document_type_not_allowed") return `Your comment was added, but ${which} could not be attached: this type of file is not accepted.`;
+  if (code === "document_too_large") return `Your comment was added, but ${which} could not be attached: it is larger than the upload limit.`;
+  if (code === "document_storage_unavailable") return `Your comment was added, but ${which} could not be attached: this server has no file storage.`;
+  return `Your comment was added, but ${which} could not be attached. Delete the comment and add it again to retry.`;
+}
 
 /** A comment that was not sent: the composer it goes back into (`reply`, the thread replied to, or null for a new thread) and its draft. */
 type Unsent = { reply: string | null; value: string };
@@ -136,6 +151,12 @@ function CommentEntry({
         </InlineRow>
       </InlineRow>
       {editor ?? <CommentText comment={comment} isMuted={isMuted} />}
+      {comment.files.map((file) => (
+        <Text key={file.id} type="supporting" color="secondary">
+          <Link href={commentFileHref(comment.id, file.id)} download={file.fileName}><bdi>{file.fileName}</bdi></Link>
+          {` ${formatBytes(file.sizeBytes)}`}
+        </Text>
+      ))}
     </TightStack>
   );
 }
@@ -252,6 +273,8 @@ export default function RecordComments({
 }) {
   const thread = useCommentThread(access, kind, recordId);
   const add = useAddComment(access, kind, recordId);
+  const attach = useAttachCommentFiles(access, kind, recordId);
+  const [attachments, setAttachments] = useState<File[]>([]);
   const done = useMarkMentionDone(access, kind, recordId);
   const resolution = useChangeThreadResolution(access, kind, recordId);
   const edit = useEditComment(access, kind, recordId);
@@ -278,8 +301,20 @@ export default function RecordComments({
   }, []);
   const requestId = useRef<{ draft: string; replyTo: string | null; id: string } | null>(null);
   const controller = useRef<AbortController | null>(null);
+  // The files of a comment that was just added upload on their own signal, so a reply or an edit sent meanwhile never
+  // stops them; the composer they were picked in waits for them and gets the focus back when they are done.
+  const upload = useRef<AbortController | null>(null);
+  const refocusAfterUpload = useRef(false);
 
-  useEffect(() => () => controller.current?.abort(), []);
+  useEffect(() => () => {
+    controller.current?.abort();
+    upload.current?.abort();
+  }, []);
+  useEffect(() => {
+    if (attach.isPending || !refocusAfterUpload.current) return;
+    refocusAfterUpload.current = false;
+    if (document.activeElement === null || document.activeElement === document.body) composer.current?.focus();
+  }, [attach.isPending]);
   useEffect(() => {
     if (replyTo !== null) replyInput.current?.focus();
   }, [replyTo]);
@@ -294,11 +329,12 @@ export default function RecordComments({
   const mentionable: CommentPerson[] = useMemo(() => first?.mentionable ?? [], [first]);
   const openThreads = first?.openThreads;
   const canComment = first?.canComment ?? false;
+  const fileLimits = first?.fileLimits ?? null;
   // Pages arrive newest first; the conversation reads oldest first.
   const threads = useMemo(() => pages.flatMap((page) => page.threads).reverse(), [pages]);
   const replyOpen = replyTo !== null && threads.some((entry) => entry.comment.id === replyTo && entry.resolution === null);
   const noun = recordNouns[kind];
-  const busy = done.isPending || resolution.isPending || add.isPending || edit.isPending || remove.isPending;
+  const busy = done.isPending || resolution.isPending || add.isPending || attach.isPending || edit.isPending || remove.isPending;
 
   // A reply box that left the screen holding text (its thread was resolved by someone else) hands the text back as
   // unsent: a box takes text only through its input, where a mention is a chip, never as the stored `<@member-id>`.
@@ -391,24 +427,16 @@ export default function RecordComments({
     controller.current = new AbortController();
     showError("");
     toast.clearFailures();
+    const files = reply === null && fileLimits !== null ? attachments : [];
+    let saved: RecordComment;
     try {
-      await add.mutateAsync({
+      saved = await add.mutateAsync({
         body,
         mentionMemberIds,
         requestId: requestId.current.id,
         replyToId: reply,
         signal: controller.current.signal,
       });
-      requestId.current = null;
-      if (reply === null) {
-        setDraft("");
-        composer.current?.focus();
-      } else {
-        setReplyDraft("");
-        setReplyTo(null);
-      }
-      const added = reply === null ? "Comment added." : "Reply added.";
-      toast.done(mentionMemberIds.length > 0 ? `${added} ${mentionMemberIds.length === 1 ? "1 person was" : `${mentionMemberIds.length} people were`} notified.` : added);
     } catch (failure: unknown) {
       if (controller.current.signal.aborted || refused(failure)) return;
       keep();
@@ -422,6 +450,32 @@ export default function RecordComments({
       } else {
         toast.failed("Could not add your comment. Your text is kept; try again.");
       }
+      return;
+    }
+    requestId.current = null;
+    if (reply === null) {
+      setDraft("");
+      setAttachments([]);
+      composer.current?.focus();
+    } else {
+      setReplyDraft("");
+      setReplyTo(null);
+    }
+    const added = reply === null ? "Comment added." : "Reply added.";
+    toast.done(mentionMemberIds.length > 0 ? `${added} ${mentionMemberIds.length === 1 ? "1 person was" : `${mentionMemberIds.length} people were`} notified.` : added);
+    if (files.length > 0) await attachFiles(saved, files);
+  }
+
+  async function attachFiles(comment: RecordComment, files: readonly File[]) {
+    upload.current = new AbortController();
+    const { signal } = upload.current;
+    refocusAfterUpload.current = true;
+    try {
+      const result = await attach.mutateAsync({ comment, files, signal });
+      if (result.failed.length > 0 && !refused(result.failure)) toast.failed(attachFailure(result.failed, result.failure));
+    } catch (failure: unknown) {
+      if (signal.aborted || refused(failure)) return;
+      toast.failed(attachFailure(files.map((file) => file.name), failure));
     }
   }
 
@@ -545,8 +599,21 @@ export default function RecordComments({
       onSubmit={(value) => void submit(value, null)}
       value={draft}
       onChange={setDraft}
-      isDisabled={add.isPending}
+      isDisabled={add.isPending || attach.isPending}
       elevation="none"
+      footerActions={fileLimits && (
+        <FileInput
+          label="Attach files"
+          isLabelHidden
+          placeholder="Attach files"
+          isMultiple
+          accept={acceptedFiles(fileLimits)}
+          maxSize={fileLimits.maxBytes}
+          value={attachments}
+          isDisabled={add.isPending || attach.isPending}
+          onChange={(next) => setAttachments(next === null ? [] : Array.isArray(next) ? next : [next])}
+        />
+      )}
       input={(
         <ChatComposerInput
           handleRef={composer}
@@ -671,8 +738,8 @@ export default function RecordComments({
         onClose={() => setDeleting(null)}
         title="Delete your comment?"
         description={deleting?.replyToId === null
-          ? "Its text is removed for everyone. Replies under it stay. Anyone it mentions is no longer asked."
-          : "Its text is removed for everyone. Anyone it mentions is no longer asked."}
+          ? "Its text and files are removed for everyone. Replies under it stay. Anyone it mentions is no longer asked."
+          : "Its text and files are removed for everyone. Anyone it mentions is no longer asked."}
         actionLabel="Delete comment"
         isBusy={remove.isPending}
         error={deleteError || undefined}
