@@ -1,8 +1,6 @@
 .signed-workspace {
-  --oc-rail-bg: light-dark(
-    color-mix(in srgb, var(--color-background-body) 72%, var(--color-background-surface) 28%),
-    color-mix(in srgb, var(--color-background-body) 88%, var(--color-background-surface) 12%)
-  );
+  /* The canvas behind the page panel: gray 2 in light, gray 1 in dark (`--color-background-body`, appearance.tsx). */
+  --oc-rail-bg: var(--color-background-body);
   --oc-canvas-bg: var(--color-background-surface);
   --oc-card-bg: var(--color-background-surface);
   background-color: var(--oc-rail-bg);
@@ -25,8 +23,8 @@
   inline-size: var(--spacing-6);
   block-size: var(--spacing-6);
   border-radius: var(--radius-inner);
-  background-color: var(--color-text-primary);
-  color: var(--color-background-surface);
+  background-color: var(--color-accent);
+  color: var(--color-on-accent);
 }
 
 /* The palette keeps its top edge where it opened while results narrow, as a launcher does. */
@@ -379,7 +377,10 @@ dialog.oc-command-menu {
   }
 }
 
+/* The current page is the current marker: the accent's soft fill with its strong ink, icon included. */
 .oc-sb-btn[data-active="true"] {
+  background-color: var(--oc-current-bg);
+  color: var(--oc-current-ink);
   font-weight: var(--font-weight-medium);
 }
 
@@ -637,7 +638,8 @@ dialog.oc-command-menu {
 }
 
 .oc-sb-sub-btn[aria-current="page"] {
-  background-color: var(--oc-sb-accent);
+  background-color: var(--oc-current-bg);
+  color: var(--oc-current-ink);
 }
 
 .oc-sb-sub-btn[aria-current="page"] {
@@ -779,7 +781,8 @@ dialog.oc-command-menu {
 }
 
 .oc-flyout-item[aria-current="page"] {
-  background-color: var(--oc-sb-accent);
+  background-color: var(--oc-current-bg);
+  color: var(--oc-current-ink);
   font-weight: var(--font-weight-medium);
 }
 
