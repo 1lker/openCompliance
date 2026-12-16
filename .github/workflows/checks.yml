@@ -209,7 +209,8 @@ jobs:
     needs: changes
     if: needs.changes.outputs.image == 'true' || needs.changes.outputs.full == 'true'
     runs-on: ubuntu-24.04
-    timeout-minutes: 60
+    # A cold build (no layer cache yet) took over 40 minutes; a warm one rebuilds only our crates.
+    timeout-minutes: 90
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
