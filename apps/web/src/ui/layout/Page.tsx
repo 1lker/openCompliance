@@ -2,7 +2,7 @@ import { Layout, LayoutContent, LayoutHeader } from "@astryxdesign/core/Layout";
 import { TabList, type TabListOverflow, type TabListSize } from "@astryxdesign/core/TabList";
 import { Text } from "@astryxdesign/core/Text";
 import { VStack } from "@astryxdesign/core/VStack";
-import { cloneElement, Fragment, isValidElement, useCallback, useEffect, useState, type ReactNode } from "react";
+import { cloneElement, Fragment, isValidElement, useCallback, useEffect, useId, useState, type ReactNode } from "react";
 import { useIsAutoHeightViewport, useMediaQuery } from "../breakpoints";
 import {
   HeaderAreasContext,
@@ -12,9 +12,9 @@ import {
 } from "../PageHeader";
 import "../ui.css";
 import "./page.css";
-import "./record-designs.css";
+import "./record-page.css";
 import { ArrivalBackLink } from "./ArrivalBackLink";
-import { RecordHeaderFacts } from "./Facts";
+import { RecordHeaderFacts, RecordPropertiesContext } from "./Facts";
 import { InsidePageContext, useIsInsidePage, useShellPageContext } from "./PageContext";
 import { usePageHostContext } from "./PageHostContext";
 import { TabPanel } from "./TextHelpers";
@@ -41,6 +41,9 @@ const FOCUSABLE_SELECTOR = [
   "[tabindex]:not([tabindex='-1'])",
 ].join(", ");
 
+/** A record page with a Properties panel: content column plus the 300 px panel. */
+const RECORD_WITH_PROPERTIES_WIDTH = 1200;
+
 const CONTENT_WIDTH_BY_TYPE: Record<PageType, number> = {
   register: 960,
   overview: 960,
@@ -53,21 +56,6 @@ const CONTENT_WIDTH_BY_TYPE: Record<PageType, number> = {
 
 /** Record tabs are control height (`sm`) at a fine pointer from 640 px; touch and narrow keep the Astryx default. */
 const TAB_CONTROL_SIZE_MEDIA_QUERY = "(pointer: fine) and (width >= 40rem)";
-
-/**
- * Design exploration (16 Dec 2026, not for merge): `localStorage["oc-record-design"]` = "a" | "b" | "c" switches the
- * record page template between three candidate directions so they can be compared on real pages.
- */
-export type RecordDesign = "a" | "b" | "c";
-function readRecordDesign(): RecordDesign | null {
-  if (typeof window === "undefined") return null;
-  const value = window.localStorage.getItem("oc-record-design");
-  return value === "a" || value === "b" || value === "c" ? value : null;
-}
-function readDemoArrival(): string | null {
-  if (typeof window === "undefined") return null;
-  return window.localStorage.getItem("oc-demo-arrival");
-}
 
 const TAB_SELECTOR = '[role="tab"], [data-tab-value]';
 const TAB_STOP_SELECTOR = '[role="tab"], [data-tab-value], [data-tab-menu]';
@@ -353,8 +341,7 @@ export function Page({
   const isAutoHeightViewport = useIsAutoHeightViewport();
   const isAutoHeight = isAutoHeightViewport && contentRole !== "main";
   const isRecord = type === "record";
-  const design = isRecord ? readRecordDesign() : null;
-  const demoArrival = isRecord ? readDemoArrival() : null;
+  const propertiesHeadingId = useId();
   const [scrollEl, setScrollEl] = useState<HTMLDivElement | null>(null);
   const [bodyEl, setBodyEl] = useState<HTMLElement | null>(null);
   const [isScrolled, setIsScrolled] = useState(false);
@@ -469,9 +456,7 @@ export function Page({
       ? arrivalBack
       : activeHost?.arrivalBack
         ? <ArrivalBackLink {...activeHost.arrivalBack} />
-        : demoArrival
-          ? <ArrivalBackLink label={demoArrival} href="/my-work" />
-          : undefined;
+        : undefined;
   const resolvedBreadcrumbs = (
     <WayfindingBreadcrumbs
       areaBreadcrumbs={activeHost?.areaBreadcrumbs}
@@ -510,7 +495,10 @@ export function Page({
     showHeader,
     aliasedHeadingId,
   );
-  const contentWidth = design === "b" || design === "c" ? 1200 : design === "a" ? 1040 : CONTENT_WIDTH_BY_TYPE[effectiveType];
+  // A record's facts live in the Properties panel beside its content (product owner, 16 Dec 2026): sticky at the end
+  // of the column from 1024 px, above the content below that, the same on every tab. `factsOnTab` keeps them on one tab.
+  const asideFacts = showHeader && isRecord && !factsOnTab && facts ? facts : undefined;
+  const contentWidth = asideFacts ? RECORD_WITH_PROPERTIES_WIDTH : CONTENT_WIDTH_BY_TYPE[effectiveType];
   const recordDescription = showHeader && isRecord && resolvedDescription ? (
     <Text color="secondary" className="oc-header-description">{resolvedDescription}</Text>
   ) : null;
@@ -519,13 +507,11 @@ export function Page({
   // one tab (`factsOnTab`), they open the content. A pinned header keeps them only on one row; as pairs they open the
   // content and scroll with it, until one row fits again.
   const hasTabRow = Boolean(resolvedTabs || resolvedAreaTabs);
-  const asideFacts = design === "b" && showHeader && isRecord && facts ? facts : undefined;
   const recordHeaderFacts = !asideFacts && showHeader && isRecord && hasTabRow && !factsOnTab && facts ? facts : undefined;
   const headerPinned = !isAutoHeight;
-  const factsInHeader = Boolean(recordHeaderFacts) && (design !== null || !headerPinned || headerFactsMisfitAt === null);
-  const noop = useCallback(() => {}, []);
+  const factsInHeader = Boolean(recordHeaderFacts) && (!headerPinned || headerFactsMisfitAt === null);
   const headerFacts = recordHeaderFacts && factsInHeader ? (
-    <RecordHeaderFacts place="header" pinned={headerPinned} onRowMisfit={design ? noop : headerFactsMisfit} onRowFits={design ? noop : headerFactsFit}>
+    <RecordHeaderFacts place="header" pinned={headerPinned} onRowMisfit={headerFactsMisfit} onRowFits={headerFactsFit}>
       {recordHeaderFacts}
     </RecordHeaderFacts>
   ) : undefined;
@@ -534,7 +520,6 @@ export function Page({
       {recordHeaderFacts}
     </RecordHeaderFacts>
   )) : facts;
-  const tabsInContent = design === "c" && Boolean(resolvedTabs) && !resolvedAreaTabs;
   const recordIntro = recordDescription && contentFacts ? (
     <VStack gap={4}>
       {recordDescription}
@@ -572,7 +557,7 @@ export function Page({
           areaRefs={areaRefs}
         />
         {headerFacts}
-        {tabsInContent ? null : resolvedAreaTabs && resolvedTabs ? (
+        {resolvedAreaTabs && resolvedTabs ? (
           <VStack gap={2}>
             <div ref={setAreaTabsContainer} className="oc-page-tabs">{resolvedAreaTabs}</div>
             <div ref={setTabsContainer} className={tabsWrapperClass}>{resolvedTabs}</div>
@@ -612,22 +597,15 @@ export function Page({
         {notice}
         <VStack gap={6} className="oc-page-regions">
           {recordIntro}
-          {design && (asideFacts || tabsInContent) ? (
-            <div className="oc-rv-columns" data-oc-rv-columns={design}>
-              {tabsInContent ? (
-                <div className="oc-rv-nav">
-                  <div ref={setTabsContainer} className={tabsWrapperClass}>{resolvedTabs}</div>
-                </div>
-              ) : null}
-              <div className="oc-rv-main">
+          {asideFacts ? (
+            <div className="oc-record-columns">
+              <div className="oc-record-main">
                 {tabPanel ? <TabPanel id={tabPanel.id} aria-labelledby={tabPanel.labelledBy}>{children}</TabPanel> : children}
               </div>
-              {asideFacts ? (
-                <aside className="oc-rv-aside" aria-label="Properties">
-                  <Text type="label" weight="medium" display="block">Properties</Text>
-                  {asideFacts}
-                </aside>
-              ) : null}
+              <aside className="oc-record-properties" aria-labelledby={propertiesHeadingId}>
+                <Text as="h2" type="label" weight="medium" display="block" id={propertiesHeadingId}>Properties</Text>
+                <RecordPropertiesContext.Provider value={true}>{asideFacts}</RecordPropertiesContext.Provider>
+              </aside>
             </div>
           ) : tabPanel ? <TabPanel id={tabPanel.id} aria-labelledby={tabPanel.labelledBy}>{children}</TabPanel> : children}
         </VStack>
@@ -651,7 +629,6 @@ export function Page({
       role="region"
       aria-labelledby={resolvedHeadingId}
       className={isAutoHeight ? "oc-page-region oc-page-region-auto" : "oc-page-region"}
-      data-oc-record-design={design ?? undefined}
     >
       {layout}
     </div>

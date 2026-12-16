@@ -1,4 +1,9 @@
-import fs from "node:fs";
+/*
+ * Before|after shots of the record page template on mocked APIs (not part of the test suite).
+ * Start the dev server on 4173 (`pnpm exec vite --host 127.0.0.1 --port 4173`), then
+ * `LABEL=after OUT=/tmp/shots pnpm exec playwright test -c design-capture/pw.config.ts`.
+ * `specs.config.ts` runs the repository's own specs against it and keeps each test's last frame.
+ */
 import { expect, test, type Locator, type Page } from "@playwright/test";
 import type { WorkspaceAccess } from "../src/api";
 import type { Control } from "../src/controls/transport";
@@ -214,29 +219,26 @@ async function mockVendor(page: Page) {
   await page.route(/\/api\/vendors\/[^/?]+$/, (route) => route.fulfill({ json: vendorDetail }));
 }
 
-const designs = (process.env.DESIGNS ?? "before,a,b,c").split(",");
+/** A label for the file names: "before" on main, "after" on this branch. */
+const designs = [process.env.LABEL ?? "after"];
 const out = process.env.OUT ?? "/tmp/shots";
 const sizes = [{ w: 1728, h: 1080 }, { w: 360, h: 1500 }];
 for (const design of designs) for (const s of sizes) {
   test(`capture ${design} ${s.w}`, async ({ page }) => {
     test.setTimeout(60_000);
     await page.setViewportSize({ width: s.w, height: s.h });
-    page.on("console", (m) => { if (m.type() === "error") console.log("CONSOLE", m.text().slice(0, 300), m.args().length); });
-    page.on("pageerror", (e) => console.log("PAGEERROR", e.message.slice(0, 400)));
-    await page.addInitScript((d) => { localStorage.setItem("oc-record-design", d); localStorage.setItem("oc-demo-arrival", "My work"); }, design);
     const shown = { ...automatedControl, title: "Processor and joint controller arrangements", objective: "Processors, joint controllers and representatives work under written terms that set out each party's duties.", scope: "Suppliers and service providers that handle data or affect production." };
     await page.route(/:4173\/api\//, (route) => route.fulfill({ status: 404, json: { error: "not_found" } }));
     await mockControlRecord(page, () => shown);
     for (const tab of ["details", "evidence"]) {
       await page.goto(`/controls/12?tab=${tab}`);
-      await expect(page.getByRole("heading", { level: 1 })).toContainText("Processor", { timeout: 20_000 }).catch(async (e) => { await page.screenshot({ path: `/tmp/fail.png` }); throw e; });
+      await expect(page.getByRole("heading", { level: 1 })).toContainText("Processor", { timeout: 20_000 });
       await page.waitForTimeout(800);
       await page.screenshot({ path: `${out}/${design}-control-${tab}-${s.w}.png` });
     }
   });
   test(`capture vendor ${design} ${s.w}`, async ({ page }) => {
     await page.setViewportSize({ width: s.w, height: s.h });
-    await page.addInitScript((d) => { localStorage.setItem("oc-record-design", d); localStorage.setItem("oc-demo-arrival", "My work"); }, design);
     await mockVendor(page);
     for (const tab of ["", "&tab=details"]) {
       await page.goto(`/?view=vendors&vendor=9${tab}`);
@@ -247,15 +249,3 @@ for (const design of designs) for (const s of sizes) {
   });
 }
 
-test("dom", async ({ page }) => {
-  await page.setViewportSize({ width: 1728, height: 1080 });
-  await page.addInitScript(() => { localStorage.setItem("oc-demo-arrival", "My work"); });
-  await page.route(/:4173\/api\//, (route) => route.fulfill({ status: 404, json: { error: "not_found" } }));
-  await mockVendor(page);
-  await page.goto("/?view=vendors&vendor=9");
-  await expect(page.getByRole("heading", { level: 1 })).toBeVisible();
-  await page.waitForTimeout(800);
-  const html = await page.locator(".oc-layout-header").evaluate((e) => e.outerHTML);
-  const body = await page.locator(".oc-page-regions").first().evaluate((e) => e.outerHTML);
-  fs.writeFileSync("/tmp/header.html", html); fs.writeFileSync("/tmp/body.html", body);
-});

@@ -88,6 +88,12 @@ export function RecordHeaderFacts({
   return <RecordHeaderContext.Provider value={value}>{children}</RecordHeaderContext.Provider>;
 }
 
+/**
+ * True inside a record page's Properties panel (`Page`): the record's facts there are label and value pairs in one
+ * column, as in a peek, whatever placement the screen asked for.
+ */
+export const RecordPropertiesContext = createContext(false);
+
 /** Set on a fact of the narrow two-column grid whose value does not fit its column: `ui.css` gives it the whole row. */
 const WIDE_FACT_ATTRIBUTE = "data-oc-fact-wide";
 
@@ -273,12 +279,13 @@ function pairWordDoesNotFit(root: Element): boolean {
  * Labels are secondary 12 px text over primary 14 px values (`.oc-facts` in `ui.css`); facts with no value are dropped.
  */
 export function Facts({
-  placement = "page",
+  placement: requestedPlacement = "page",
   "aria-label": ariaLabel,
   items,
   children,
 }: FactsProps) {
   const narrow = useIsNarrow();
+  const placement = useContext(RecordPropertiesContext) ? "peek" : requestedPlacement;
   const rootRef = useRef<HTMLDivElement | null>(null);
   // While the facts show as pairs because the row did not fit: the strip width at which it did not.
   const [rowMisfitAt, setRowMisfitAt] = useState<number | null>(null);

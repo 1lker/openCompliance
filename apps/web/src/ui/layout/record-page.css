@@ -1,0 +1,206 @@
+/*
+ * Record page (`Page type="record"`, wrapper `.oc-page-region`), chosen by the product owner on 16 Dec 2026
+ * ("Properties panel" direction):
+ * - Back link and breadcrumb on one quiet line: "‹ My work | Program › Controls", no underlines.
+ * - Tabs are pills on a hairline; the current tab is filled.
+ * - Content sections (`Region`s and row lists straight in a tab) are cards with a tinted title bar.
+ * - The record's facts sit in a Properties card beside the content (sticky) from 1024 px, above it below that.
+ */
+
+/* ── Wayfinding line ── */
+.oc-page-region .oc-page-header:has(> .oc-arrival-back) {
+  flex-direction: row;
+  flex-wrap: wrap;
+  align-items: center;
+  column-gap: var(--spacing-3);
+}
+.oc-page-region .oc-page-header > :not(.oc-arrival-back):not(.astryx-breadcrumbs) {
+  flex-basis: 100%;
+}
+.oc-page-region .oc-page-header > .oc-arrival-back,
+.oc-page-region .oc-page-header > .astryx-breadcrumbs {
+  display: flex;
+  align-items: center;
+  min-block-size: var(--size-element-sm);
+  font-size: var(--text-supporting-size);
+}
+.oc-page-region .oc-arrival-back:has(+ .astryx-breadcrumbs) {
+  padding-inline-end: var(--spacing-3);
+  border-inline-end: 1px solid var(--color-border);
+}
+.oc-page-region .oc-arrival-back a,
+.oc-page-region .oc-page-header > .astryx-breadcrumbs a {
+  color: var(--color-text-secondary);
+  text-decoration: none;
+}
+.oc-page-region .oc-arrival-back a:hover,
+.oc-page-region .oc-page-header > .astryx-breadcrumbs a:hover {
+  color: var(--color-text-primary);
+}
+.oc-page-region .oc-page-header > .astryx-breadcrumbs ol {
+  align-items: center;
+}
+/* The breadcrumb's "/" becomes a chevron; the first item has none. */
+.oc-page-region .oc-page-header .astryx-breadcrumb-item > span[aria-hidden="true"] {
+  display: inline-flex;
+  align-items: center;
+  font-size: 0;
+}
+.oc-page-region .oc-page-header .astryx-breadcrumb-item > span[aria-hidden="true"]::after {
+  content: "›";
+  font-size: 15px;
+  line-height: 1;
+  color: var(--color-text-secondary);
+  padding-inline: var(--spacing-0-5);
+}
+.oc-page-region .oc-page-header .astryx-breadcrumb-item:first-child > span[aria-hidden="true"] {
+  display: none;
+}
+
+/* ── Title ── */
+.oc-page-region .oc-header-heading {
+  font-size: 28px;
+  line-height: 34px;
+  font-weight: var(--font-weight-semibold, 600);
+  letter-spacing: -0.015em;
+}
+@media (width < 40rem) {
+  .oc-page-region .oc-header-heading {
+    font-size: 24px;
+    line-height: 30px;
+  }
+}
+
+/* ── Pill tabs on a hairline ── */
+.oc-page-region .oc-page-tabs {
+  border-block-end: 1px solid var(--color-border);
+  padding-block-end: var(--spacing-2);
+}
+.oc-page-region .oc-page-tabs .astryx-tab-strip {
+  gap: var(--spacing-1);
+}
+.oc-page-region .oc-page-tabs .astryx-tab {
+  border-radius: var(--radius-full);
+  /* The strip starts one --spacing-3 before the title (page.css), so the first label sits on the title's edge. */
+  padding-inline: var(--spacing-3);
+  block-size: 32px;
+  color: var(--color-text-secondary);
+}
+.oc-page-region .oc-page-tabs .astryx-tab:hover {
+  background: var(--color-overlay-hover);
+}
+.oc-page-region .oc-page-tabs .astryx-tab[data-selected="selected"] {
+  background: var(--color-text-primary);
+  color: var(--color-background-surface);
+  font-weight: var(--font-weight-medium);
+}
+.oc-page-region .oc-page-tabs .astryx-tab-indicator {
+  display: none;
+}
+
+/* ── Content and Properties columns ── */
+.oc-record-columns {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 300px;
+  gap: var(--spacing-6);
+  align-items: start;
+}
+.oc-record-main {
+  min-inline-size: 0;
+  display: flex;
+  flex-direction: column;
+  gap: var(--spacing-4);
+}
+.oc-record-main > .oc-page-regions,
+.oc-record-main > [role="tabpanel"] {
+  gap: var(--spacing-4);
+}
+.oc-record-properties {
+  position: sticky;
+  inset-block-start: 0;
+  display: flex;
+  flex-direction: column;
+  gap: var(--spacing-3);
+  padding: var(--spacing-4) 18px;
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-container);
+  background: var(--color-background-surface);
+}
+/* One row per fact, label beside value at every width, a hairline between rows. */
+.oc-record-properties .oc-facts > dl,
+.oc-record-properties .oc-facts[data-oc-facts-labels-top="true"] > dl {
+  display: grid;
+  grid-template-columns: 104px minmax(0, 1fr);
+  column-gap: var(--spacing-3);
+  row-gap: 0;
+}
+.oc-record-properties .oc-facts[data-oc-facts-labels-top="true"] > dl > dd:not(:last-child) {
+  margin: 0;
+}
+.oc-record-properties .oc-facts > dl > :is(dt, dd) {
+  margin: 0;
+  padding-block: 10px;
+  border-block-start: 1px solid var(--color-border);
+}
+.oc-record-properties .oc-facts > dl > dt {
+  align-self: stretch;
+  display: flex;
+  align-items: flex-start;
+  padding-block-start: 12px;
+}
+.oc-record-properties .oc-facts > dl > dd {
+  align-self: stretch;
+}
+.oc-record-properties .oc-facts > dl > :is(dt:first-of-type, dd:first-of-type) {
+  padding-block-start: 0;
+  border-block-start: 0;
+}
+.oc-record-properties .oc-facts > dl > :is(dt:last-of-type, dd:last-of-type) {
+  padding-block-end: 0;
+}
+@media (width < 64rem) {
+  .oc-record-columns {
+    grid-template-columns: minmax(0, 1fr);
+    gap: var(--spacing-4);
+  }
+  .oc-record-properties {
+    position: static;
+    order: -1;
+  }
+}
+
+/* ── Section cards ── */
+.oc-page-region .oc-page-regions .oc-region:not(.oc-region .oc-region):not([data-title-hidden="true"]) {
+  gap: 0;
+  overflow: hidden;
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-container);
+  background: var(--color-background-surface);
+}
+.oc-page-region .oc-page-regions .oc-region:not(.oc-region .oc-region):not([data-title-hidden="true"]) > .oc-region-header {
+  padding: 10px 18px;
+  background: var(--color-background-muted);
+  border-block-end: 1px solid var(--color-border);
+}
+.oc-page-region .oc-page-regions .oc-region:not(.oc-region .oc-region):not([data-title-hidden="true"]) > :not(.oc-region-header) {
+  padding: var(--spacing-4) 18px 18px;
+}
+.oc-page-region .oc-page-regions .oc-region:not(.oc-region .oc-region) > .oc-region-header .oc-region-title h2 {
+  font-size: 15px;
+  font-weight: var(--font-weight-semibold, 600);
+}
+/* Row lists straight in a tab (reviews, history) are a column of cards. */
+.oc-page-region [role="tabpanel"] > ul.oc-rows {
+  display: flex;
+  flex-direction: column;
+  gap: var(--spacing-3);
+}
+.oc-page-region [role="tabpanel"] > ul.oc-rows > li {
+  padding: var(--spacing-4) 18px;
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-container);
+}
+.oc-page-region [role="tabpanel"] > ul.oc-rows > li::before,
+.oc-page-region [role="tabpanel"] > ul.oc-rows > li::after {
+  display: none;
+}
