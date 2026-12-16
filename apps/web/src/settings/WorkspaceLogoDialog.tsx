@@ -61,7 +61,7 @@ export default function WorkspaceLogoDialog({ access, hasLogo, isOpen, onClose }
       toast.done("Logo removed");
       onClose();
     },
-    onError: () => setError("Could not remove the logo. Try again."),
+    onError: (failure) => setError(isExampleReadOnlyError(failure) ? readOnlyMessage : "Could not remove the logo. Try again."),
   });
   const busy = upload.isPending || remove.isPending;
 

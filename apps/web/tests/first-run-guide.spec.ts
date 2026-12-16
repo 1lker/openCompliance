@@ -140,11 +140,42 @@ test("the read-only public example refuses a website save in the dialog, and Set
   await dialog.getByRole("textbox", { name: /^Website/ }).fill("https://northwind.example");
   await dialog.getByRole("button", { name: "Save website", exact: true }).click();
   await expect(dialog.locator("form").getByText(/read-only, so changes are not saved/)).toBeVisible();
-  if (process.env.SHOT_DIR) await page.screenshot({ path: `${process.env.SHOT_DIR}/dialog.png` });
   await dialog.getByRole("button", { name: "Cancel", exact: true }).click();
   await expect(settings.getByRole("button", { name: "Add website", exact: true })).toBeVisible();
   await expect(page.getByText("View unavailable", { exact: true })).toHaveCount(0);
-  if (process.env.SHOT_DIR) await page.screenshot({ path: `${process.env.SHOT_DIR}/settings.png` });
+});
+
+test("the read-only public example refuses a new name and a logo removal in their dialogs, and Settings stays open", async ({ page }) => {
+  await mockSetup(page);
+  const refuse = { status: 403, json: { error: "example_read_only" } };
+  await page.route("**/api/workspace/name", (route) => route.fulfill(refuse));
+  await page.route("**/api/workspace/brand", (route) => route.fulfill({
+    json: { website: null, logo: { mediaType: "image/png", updatedAt: "2026-12-16T09:00:00Z" } },
+  }));
+  await page.route("**/api/workspace/logo", (route) => route.request().method() === "GET"
+    ? route.fulfill({ status: 404, json: { error: "not_found" } })
+    : route.fulfill(refuse));
+  await page.goto("/settings/workspace");
+  const settings = page.getByRole("dialog", { name: "Settings", exact: true });
+  const readOnly = /read-only, so changes are not saved/;
+
+  await settings.getByRole("button", { name: "Name workspace", exact: true }).click();
+  const nameDialog = page.getByRole("dialog", { name: "Workspace name", exact: true });
+  await nameDialog.getByRole("textbox").fill("Northwind");
+  await nameDialog.getByRole("button", { name: "Save name", exact: true }).click();
+  await expect(nameDialog.locator("form").getByText(readOnly)).toBeVisible();
+  await nameDialog.getByRole("button", { name: "Cancel", exact: true }).click();
+  await page.getByRole("alertdialog", { name: "Discard changes?", exact: true }).getByRole("button", { name: "Discard changes", exact: true }).click();
+  await expect(nameDialog).toBeHidden();
+
+  await settings.getByRole("button", { name: "Change logo", exact: true }).click();
+  const logoDialog = page.getByRole("dialog", { name: "Logo", exact: true });
+  await logoDialog.getByRole("button", { name: "Remove logo", exact: true }).click();
+  await expect(logoDialog.locator("form").getByText(readOnly)).toBeVisible();
+  await logoDialog.getByRole("button", { name: "Cancel", exact: true }).click();
+
+  await expect(settings.getByRole("button", { name: "Change logo", exact: true })).toBeVisible();
+  await expect(page.getByText("View unavailable", { exact: true })).toHaveCount(0);
 });
 
 test("an administrator uploads a logo and removes it again", async ({ page }) => {
