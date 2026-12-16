@@ -4,162 +4,162 @@
   "name": "HDS",
   "edition": "2.0",
   "sourceEdition": "France, Hébergement de données de santé, référentiel de certification v2.0",
-  "sourceNote": "French health data hosting requirements EXI 01–31. Assess the hosting activities in scope alongside the separate ISO/IEC 27001 pack. See https://esante.gouv.fr/services/hebergeurs-de-donnees-de-sante/les-referentiels-de-la-procedure-de-certification",
+  "sourceNote": "French health data hosting requirements EXI 01–31. Assess the hosting activities in scope alongside the separate ISO/IEC 27001 pack. See https://esante.gouv.fr/services/hebergeurs-de-donnees-de-sante/les-referentiels-de-la-procedure-de-certification Headings follow the sections containing each EXI in the ANS English edition at https://esante.gouv.fr/sites/default/files/media_entity/documents/referentiel_certification_hds---en--v2.pdf",
   "licenceNote": "Original English summaries keyed to the French Agence du Numérique en Santé reference. Consult the official French text for the full conditions.",
   "requirements": [
     {
       "identifier": "EXI 01",
-      "title": "Hosting guarantees",
+      "title": "Conditions for awarding a certificate",
       "description": "Cover all hosting activities with a certified ISO 27001 management system and the additional HDS safeguards. Meet contract and sovereignty requirements and give customers the prescribed overview of guarantees."
     },
     {
       "identifier": "EXI 02",
-      "title": "Protection mandate",
+      "title": "Understanding the organisation and its context",
       "description": "Account for the duty to protect entrusted health information when evaluating the host’s operating context."
     },
     {
       "identifier": "EXI 03",
-      "title": "Legal obligations",
+      "title": "Understanding the needs and expectations of parties concerned",
       "description": "Include health data protection law when identifying stakeholder requirements."
     },
     {
       "identifier": "EXI 04",
-      "title": "Processing boundaries",
+      "title": "Determination of the ISMS scope",
       "description": "Include every operation the host performs on personal health data within the security management system."
     },
     {
       "identifier": "EXI 05",
-      "title": "Hosting risk scenarios",
+      "title": "Risk assessment",
       "description": "Assess exposure from infrastructure, data copies, transfers, access and maintenance, misuse, outages and foreign laws affecting the host or its suppliers."
     },
     {
       "identifier": "EXI 06",
-      "title": "Supplier changes",
+      "title": "Risk treatment",
       "description": "Retain control over changes to subcontractors’ technical and organizational safeguards."
     },
     {
       "identifier": "EXI 07",
-      "title": "French service access",
+      "title": "Risk treatment",
       "description": "Provide customer interfaces and first-line support in French, even when other languages are offered."
     },
     {
       "identifier": "EXI 08",
-      "title": "French applicability statement",
+      "title": "Risk treatment",
       "description": "Make a French version of the statement of applicability available to auditors on request."
     },
     {
       "identifier": "EXI 09",
-      "title": "Security goals",
+      "title": "Information security objectives and plans to achieve them",
       "description": "Include protection of the health data customers entrust to the host in security objectives."
     },
     {
       "identifier": "EXI 10",
-      "title": "Workforce awareness",
+      "title": "Awareness",
       "description": "Explain to staff and subcontractors how loss, disclosure or corruption of health data could affect care."
     },
     {
       "identifier": "EXI 11",
-      "title": "Customer contact list",
+      "title": "Communication",
       "description": "Keep contacts for every customer who can identify a relevant health professional. Supply the list promptly when the competent authority asks."
     },
     {
       "identifier": "EXI 12",
-      "title": "Certificate delivery",
+      "title": "Communication",
       "description": "Give customers copies of the host’s HDS certificate and those of participating HDS-certified subcontractors."
     },
     {
       "identifier": "EXI 13",
-      "title": "Shared security duties",
+      "title": "Operational planning and control",
       "description": "Plan and monitor how security responsibilities are divided between the host and its customers."
     },
     {
       "identifier": "EXI 14",
-      "title": "Supplier certification lapse",
+      "title": "Risk treatment",
       "description": "Maintain a procedure for suspension or loss of a subcontractor’s certification."
     },
     {
       "identifier": "EXI 15",
-      "title": "Customer review rights",
+      "title": "Monitoring, measurement, analysis and evaluation",
       "description": "Enable audits of dedicated resources, share audit summaries for pooled resources on request, provide access traces and define how customers may consult the latest certification audit."
     },
     {
       "identifier": "EXI 16",
-      "title": "Internal assurance",
+      "title": "Internal audit",
       "description": "Audit the management system against HDS and examine staff access logs for health information and the systems processing it."
     },
     {
       "identifier": "EXI 17",
-      "title": "Certificate terms",
+      "title": "Certificate of conformity",
       "description": "Specify the certificate scope, issue date and renewal date in the hosting agreement."
     },
     {
       "identifier": "EXI 18",
-      "title": "Service commitments",
+      "title": "Description of the services performed",
       "description": "Describe contracted services and expected results, including how the host protects data integrity, confidentiality and availability."
     },
     {
       "identifier": "EXI 19",
-      "title": "Privacy terms",
+      "title": "Respecting the rights of data subjects",
       "description": "Set out processing obligations in the contract, including rights requests, breach reporting to the controller and audits by the data protection officer."
     },
     {
       "identifier": "EXI 20",
-      "title": "Incident liaison",
+      "title": "Appointment of a contractual referent",
       "description": "Identify the customer contact for incidents affecting hosted health data in the contract."
     },
     {
       "identifier": "EXI 21",
-      "title": "Measuring service",
+      "title": "Quality and performance indicators",
       "description": "Agree on performance indicators, guaranteed levels, measurement intervals and applicable penalties."
     },
     {
       "identifier": "EXI 22",
-      "title": "Outside providers",
+      "title": "Use of subcontracting",
       "description": "Explain when external technical providers can be used and commit to equivalent protection in the contract."
     },
     {
       "identifier": "EXI 23",
-      "title": "Agreed access rules",
+      "title": "Access to hosted personal health data",
       "description": "Specify in the contract how access to hosted health information is controlled."
     },
     {
       "identifier": "EXI 24",
-      "title": "Changes to service",
+      "title": "Changes or technical developments",
       "description": "Define obligations for technical or legal changes and obtain advance agreement for host changes that compromise specified service levels or guarantees."
     },
     {
       "identifier": "EXI 25",
-      "title": "Provider failure",
+      "title": "Guarantees",
       "description": "Explain the guarantees and procedures available to customers if the host fails to deliver."
     },
     {
       "identifier": "EXI 26",
-      "title": "Purpose restriction",
+      "title": "Prohibition related to the processing of hosted data",
       "description": "State in the agreement that the host may use health data only to perform the hosting service."
     },
     {
       "identifier": "EXI 27",
-      "title": "Orderly exit",
+      "title": "Reversibility",
       "description": "Cover normal and early termination. Agree how to return all data in usable formats, move virtual workloads where relevant, calculate time and costs and destroy remaining copies after return."
     },
     {
       "identifier": "EXI 28",
-      "title": "Storage location",
+      "title": "Data sovereignty",
       "description": "Keep personal health data stored by the host and its subcontractors exclusively within the European Economic Area."
     },
     {
       "identifier": "EXI 29",
-      "title": "Remote access from abroad",
+      "title": "Data sovereignty",
       "description": "For access from outside the EEA, establish an adequacy decision or Article 46 safeguards. Explain any absence of adequacy and document and communicate safeguards and supplementary measures."
     },
     {
       "identifier": "EXI 30",
-      "title": "Exposure to foreign demands",
+      "title": "Data sovereignty",
       "description": "Where non-adequate jurisdictions can compel access contrary to EU law, disclose relevant laws affecting the host or suppliers, mitigations and remaining risks in the contract and to the certification body."
     },
     {
       "identifier": "EXI 31",
-      "title": "Public transparency",
+      "title": "Data sovereignty",
       "description": "Publish and maintain a map of transfers outside the EEA including remote access. Describe unauthorized access risks using the disclosure format appropriate to the service’s SecNumCloud status."
     }
   ]

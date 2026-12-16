@@ -5,520 +5,520 @@
   "edition": "2025",
   "sourceEdition": "ISO/IEC 27701:2025",
   "sourceNote": "Clauses 4–10 of the standalone privacy management standard and Annex A. Assess applicability by processing activity. Table A.1 covers controllers, A.2 processors and A.3 both roles. See https://www.iso.org/standard/27701",
-  "licenceNote": "ISO and IEC retain copyright in the standard. Titles and summaries are original to this project. Consult the licensed edition for authoritative wording.",
+  "licenceNote": "The standard is copyrighted by ISO and IEC. The descriptions are summaries in this project's own words. Consult the licensed edition for authoritative wording.",
   "requirements": [
     {
       "identifier": "4",
-      "title": "Privacy programme scope",
+      "title": "Context of the organization",
       "description": "Identify affected people, contracts and legal obligations. Record which processing operations fall within scope and where the organization acts as controller, processor or both."
     },
     {
       "identifier": "5",
-      "title": "Privacy leadership",
+      "title": "Leadership",
       "description": "Have leadership set a privacy policy, assign decision makers and integrate privacy into business operations."
     },
     {
       "identifier": "6",
-      "title": "Privacy risk decisions",
+      "title": "Planning",
       "description": "Assess risks to individuals and the organization, choose treatments and document which controls apply and why. Set objectives and plan changes."
     },
     {
       "identifier": "7",
-      "title": "Skills and documentation",
+      "title": "Support",
       "description": "Resource the programme, train staff, agree how to communicate and maintain controlled privacy records."
     },
     {
       "identifier": "8",
-      "title": "Operating controls",
+      "title": "Operation",
       "description": "Run the agreed processes, repeat assessments after major changes and at planned intervals, and record how teams treat privacy risks."
     },
     {
       "identifier": "9",
-      "title": "Reviewing outcomes",
+      "title": "Performance evaluation",
       "description": "Track performance, commission impartial internal audits and record management decisions about the programme."
     },
     {
       "identifier": "10",
-      "title": "Resolving deficiencies",
+      "title": "Improvement",
       "description": "Respond to failures, address their causes and check whether changes improve privacy outcomes."
     },
     {
       "identifier": "A.1",
-      "title": "Controller responsibilities"
+      "title": "Control objectives and controls for PII controllers"
     },
     {
       "identifier": "A.1.2.2",
-      "title": "Reasons for processing",
+      "title": "Identify and document purpose",
       "parent": "A.1",
       "description": "Record a specific purpose for each use of personal information."
     },
     {
       "identifier": "A.1.2.3",
-      "title": "Authority to process",
+      "title": "Identify lawful basis",
       "parent": "A.1",
       "description": "Document the legal ground for each purpose before using the data."
     },
     {
       "identifier": "A.1.2.4",
-      "title": "Consent criteria",
+      "title": "Determine when and how consent is to be obtained",
       "parent": "A.1",
       "description": "Decide when consent is necessary and what makes it valid in the circumstances."
     },
     {
       "identifier": "A.1.2.5",
-      "title": "Consent evidence",
+      "title": "Obtain and record consent",
       "parent": "A.1",
       "description": "When relying on consent, capture the choice and retain a record of what the person agreed to."
     },
     {
       "identifier": "A.1.2.6",
-      "title": "Effects on people",
+      "title": "Privacy impact assessment",
       "parent": "A.1",
       "description": "Decide whether an impact review is needed and perform it when indicated."
     },
     {
       "identifier": "A.1.2.7",
-      "title": "Processor terms",
+      "title": "Contracts with PII processors",
       "parent": "A.1",
       "description": "Agree in writing how processors will handle and protect personal data."
     },
     {
       "identifier": "A.1.2.8",
-      "title": "Joint responsibility",
+      "title": "Joint PII controller",
       "parent": "A.1",
       "description": "Agree how joint controllers divide privacy duties and record those arrangements."
     },
     {
       "identifier": "A.1.2.9",
-      "title": "Processing inventory",
+      "title": "Records related to processing PII",
       "parent": "A.1",
       "description": "Maintain the records needed to explain the organization’s processing activities."
     },
     {
       "identifier": "A.1.3.2",
-      "title": "Rights inventory",
+      "title": "Determining and fulfilling obligations to PII principals",
       "parent": "A.1",
       "description": "Identify and meet the obligations owed to individuals for each activity."
     },
     {
       "identifier": "A.1.3.3",
-      "title": "Notice content",
+      "title": "Determining information for PII principals",
       "parent": "A.1",
       "description": "Determine which facts people need about collection, use, recipients and their rights."
     },
     {
       "identifier": "A.1.3.4",
-      "title": "Delivering notices",
+      "title": "Providing information to PII principals",
       "parent": "A.1",
       "description": "Make privacy information easy to find and understand at the relevant time."
     },
     {
       "identifier": "A.1.3.5",
-      "title": "Changing consent",
+      "title": "Providing mechanism to modify or withdraw consent",
       "parent": "A.1",
       "description": "Let people revise or withdraw a previous choice and act on the change."
     },
     {
       "identifier": "A.1.3.6",
-      "title": "Objections",
+      "title": "Providing mechanism to object to PII processing",
       "parent": "A.1",
       "description": "Offer a way to object and evaluate what processing may continue."
     },
     {
       "identifier": "A.1.3.7",
-      "title": "Access and changes",
+      "title": "Access, correction or erasure",
       "parent": "A.1",
       "description": "Handle requests to inspect, correct or remove personal information."
     },
     {
       "identifier": "A.1.3.8",
-      "title": "Updates to recipients",
+      "title": "PII controllers' obligations to inform third parties",
       "parent": "A.1",
       "description": "Tell relevant recipients about changes or withdrawals that affect information shared with them."
     },
     {
       "identifier": "A.1.3.9",
-      "title": "Providing a copy",
+      "title": "Providing copy of PII processed",
       "parent": "A.1",
       "description": "Return the person’s information in a usable format where required."
     },
     {
       "identifier": "A.1.3.10",
-      "title": "Request workflow",
+      "title": "Handling requests",
       "parent": "A.1",
       "description": "Document intake, identity checks, decisions and response deadlines for rights requests."
     },
     {
       "identifier": "A.1.3.11",
-      "title": "Automated outcomes",
+      "title": "Automated decision making",
       "parent": "A.1",
       "description": "Identify duties arising from automated decisions and provide applicable review safeguards."
     },
     {
       "identifier": "A.1.4.2",
-      "title": "Collection limits",
+      "title": "Limit collection",
       "parent": "A.1",
       "description": "Collect only the fields needed for the stated purposes."
     },
     {
       "identifier": "A.1.4.3",
-      "title": "Limits on use",
+      "title": "Limit processing",
       "parent": "A.1",
       "description": "Restrict subsequent processing to what those purposes require."
     },
     {
       "identifier": "A.1.4.4",
-      "title": "Reliable information",
+      "title": "Accuracy and quality",
       "parent": "A.1",
       "description": "Keep data sufficiently accurate and current for decisions made with it."
     },
     {
       "identifier": "A.1.4.5",
-      "title": "Reducing identifiability",
+      "title": "PII minimization objectives",
       "parent": "A.1",
       "description": "Design processing to minimize identifiable data and exposure by default."
     },
     {
       "identifier": "A.1.4.6",
-      "title": "End of purpose",
+      "title": "PII de-identification and deletion at the end of processing",
       "parent": "A.1",
       "description": "Remove identifiers or delete data once identification is no longer needed."
     },
     {
       "identifier": "A.1.4.7",
-      "title": "Working copies",
+      "title": "Temporary files",
       "parent": "A.1",
       "description": "Set and enforce a lifetime for temporary files containing personal data."
     },
     {
       "identifier": "A.1.4.8",
-      "title": "Retention schedule",
+      "title": "Retention",
       "parent": "A.1",
       "description": "Determine and document how long each data category may be kept."
     },
     {
       "identifier": "A.1.4.9",
-      "title": "Safe destruction",
+      "title": "Disposal",
       "parent": "A.1",
       "description": "Use disposal methods that prevent recovery of discarded information."
     },
     {
       "identifier": "A.1.4.10",
-      "title": "Sending data",
+      "title": "PII transmission controls",
       "parent": "A.1",
       "description": "Control transmission so information reaches only the intended recipients."
     },
     {
       "identifier": "A.1.5.2",
-      "title": "Transfer grounds",
+      "title": "Identify basis for PII transfer between jurisdictions",
       "parent": "A.1",
       "description": "Document what permits each international transfer."
     },
     {
       "identifier": "A.1.5.3",
-      "title": "Destination inventory",
+      "title": "Countries and international organizations to which PII can be transferred",
       "parent": "A.1",
       "description": "Record countries and international organizations that may receive data."
     },
     {
       "identifier": "A.1.5.4",
-      "title": "Transfer history",
+      "title": "Records of transfer of PII",
       "parent": "A.1",
       "description": "Keep a record of transfers between jurisdictions."
     },
     {
       "identifier": "A.1.5.5",
-      "title": "Disclosure history",
+      "title": "Records of PII disclosure to third parties",
       "parent": "A.1",
       "description": "Record which information went to which third party and when."
     },
     {
       "identifier": "A.2",
-      "title": "Processor responsibilities"
+      "title": "Control objectives and controls for PII processors"
     },
     {
       "identifier": "A.2.2.2",
-      "title": "Customer terms",
+      "title": "Customer agreement",
       "parent": "A.2",
       "description": "Agree how the service helps customers meet privacy obligations."
     },
     {
       "identifier": "A.2.2.3",
-      "title": "Customer instructions",
+      "title": "Organization's purposes",
       "parent": "A.2",
       "description": "Limit processing to purposes documented by the customer."
     },
     {
       "identifier": "A.2.2.4",
-      "title": "Promotional use",
+      "title": "Marketing and advertising use",
       "parent": "A.2",
       "description": "Do not use customer data for advertising without appropriate consent or make that consent a service condition."
     },
     {
       "identifier": "A.2.2.5",
-      "title": "Conflicting instructions",
+      "title": "Infringing instruction",
       "parent": "A.2",
       "description": "Alert the customer if an instruction appears to conflict with applicable law."
     },
     {
       "identifier": "A.2.2.6",
-      "title": "Helping customers demonstrate safeguards",
+      "title": "Customer obligations",
       "parent": "A.2",
       "description": "Provide the information customers need to demonstrate that agreed obligations are being met."
     },
     {
       "identifier": "A.2.2.7",
-      "title": "Records for customers",
+      "title": "Records related to processing PII",
       "parent": "A.2",
       "description": "Maintain records of processing performed on customers’ behalf."
     },
     {
       "identifier": "A.2.3.2",
-      "title": "Help with individual requests",
+      "title": "Comply with obligations to PII principals",
       "parent": "A.2",
       "description": "Give customers the means to respond to requests from people whose data they control."
     },
     {
       "identifier": "A.2.4.2",
-      "title": "Temporary processing files",
+      "title": "Temporary files",
       "parent": "A.2",
       "description": "Remove temporary copies according to documented procedures."
     },
     {
       "identifier": "A.2.4.3",
-      "title": "Returning customer data",
+      "title": "Return, transfer or disposal of PII",
       "parent": "A.2",
       "description": "Define how to return, transfer or erase information when processing ends."
     },
     {
       "identifier": "A.2.4.4",
-      "title": "Transmission controls",
+      "title": "PII transmission controls",
       "parent": "A.2",
       "description": "Protect personal information in transit and restrict delivery to authorized destinations."
     },
     {
       "identifier": "A.2.5.2",
-      "title": "Transfer arrangements",
+      "title": "Basis for PII transfer between jurisdictions",
       "parent": "A.2",
       "description": "Inform customers of transfer grounds and planned changes in time for them to respond."
     },
     {
       "identifier": "A.2.5.3",
-      "title": "Processing destinations",
+      "title": "Countries and international organizations to which PII can be transferred",
       "parent": "A.2",
       "description": "Identify and share the countries and international organizations to which data may go."
     },
     {
       "identifier": "A.2.5.4",
-      "title": "Recipient records",
+      "title": "Records of PII disclosures to third parties",
       "parent": "A.2",
       "description": "Keep a history of disclosures to third parties."
     },
     {
       "identifier": "A.2.5.5",
-      "title": "Disclosure alerts",
+      "title": "Notification of PII disclosure requests",
       "parent": "A.2",
       "description": "Notify the customer of binding disclosure requests when legally permitted."
     },
     {
       "identifier": "A.2.5.6",
-      "title": "Responding to demands",
+      "title": "Legally binding PII disclosures",
       "parent": "A.2",
       "description": "Evaluate the authority behind a demand and restrict any disclosure to authorized information."
     },
     {
       "identifier": "A.2.5.7",
-      "title": "Subprocessor transparency",
+      "title": "Disclosure of subcontractors used to process PII",
       "parent": "A.2",
       "description": "Tell customers which subcontractors process their data."
     },
     {
       "identifier": "A.2.5.8",
-      "title": "Subprocessor terms",
+      "title": "Engagement of a subcontractor to process PII",
       "parent": "A.2",
       "description": "Obtain necessary authorization and bind subprocessors to appropriate privacy commitments."
     },
     {
       "identifier": "A.2.5.9",
-      "title": "Supplier changes",
+      "title": "Change of subcontractor to process PII",
       "parent": "A.2",
       "description": "Notify customers of proposed subprocessor changes in time for the agreed objection process."
     },
     {
       "identifier": "A.3",
-      "title": "Safeguards for both roles"
+      "title": "Information security controls for PII controllers and PII processors"
     },
     {
       "identifier": "A.3.3",
-      "title": "Security direction",
+      "title": "Policies for information security",
       "parent": "A.3",
       "description": "Set and review security rules for personal information."
     },
     {
       "identifier": "A.3.4",
-      "title": "Security ownership",
+      "title": "Information security roles and responsibilities",
       "parent": "A.3",
       "description": "Assign responsibility for protecting personal information."
     },
     {
       "identifier": "A.3.5",
-      "title": "Sensitivity levels",
+      "title": "Classification of information",
       "parent": "A.3",
       "description": "Classify information according to the harm its exposure could cause."
     },
     {
       "identifier": "A.3.6",
-      "title": "Handling labels",
+      "title": "Labelling of information",
       "parent": "A.3",
       "description": "Mark data so staff can recognize the applicable handling rules."
     },
     {
       "identifier": "A.3.7",
-      "title": "Exchange rules",
+      "title": "Information transfer",
       "parent": "A.3",
       "description": "Agree how personal information may move inside and outside the organization."
     },
     {
       "identifier": "A.3.8",
-      "title": "Identity lifecycle",
+      "title": "Identity management",
       "parent": "A.3",
       "description": "Control creation, changes and retirement of identities used to process data."
     },
     {
       "identifier": "A.3.9",
-      "title": "Permissions",
+      "title": "Access rights",
       "parent": "A.3",
       "description": "Grant, review and revoke access according to current duties."
     },
     {
       "identifier": "A.3.10",
-      "title": "Supplier commitments",
+      "title": "Addressing information security within supplier agreements",
       "parent": "A.3",
       "description": "Put security obligations into agreements with suppliers handling data."
     },
     {
       "identifier": "A.3.11",
-      "title": "Breach preparation",
+      "title": "Information security incident management planning and preparation",
       "parent": "A.3",
       "description": "Assign responders and plan how to assess and report incidents involving personal data."
     },
     {
       "identifier": "A.3.12",
-      "title": "Incident handling",
+      "title": "Response to information security incidents",
       "parent": "A.3",
       "description": "Contain exposure, preserve evidence and notify relevant parties as required."
     },
     {
       "identifier": "A.3.13",
-      "title": "External obligations",
+      "title": "Legal, statutory, regulatory and contractual requirements",
       "parent": "A.3",
       "description": "Track the laws and contracts governing data security."
     },
     {
       "identifier": "A.3.14",
-      "title": "Record integrity",
+      "title": "Protection of records",
       "parent": "A.3",
       "description": "Protect records from loss, tampering and inappropriate release."
     },
     {
       "identifier": "A.3.15",
-      "title": "Independent assessment",
+      "title": "Independent review of information security",
       "parent": "A.3",
       "description": "Arrange impartial reviews of security arrangements for personal data."
     },
     {
       "identifier": "A.3.16",
-      "title": "Checking practice",
+      "title": "Compliance with policies, rules and standards for information security",
       "parent": "A.3",
       "description": "Review whether teams follow the organization’s security rules."
     },
     {
       "identifier": "A.3.17",
-      "title": "Staff preparation",
+      "title": "Information security awareness, education and training",
       "parent": "A.3",
       "description": "Teach personnel how to protect data in their particular roles."
     },
     {
       "identifier": "A.3.18",
-      "title": "Confidentiality commitments",
+      "title": "Confidentiality or non-disclosure agreements",
       "parent": "A.3",
       "description": "Identify and maintain enforceable commitments for people with access."
     },
     {
       "identifier": "A.3.19",
-      "title": "Unattended workspaces",
+      "title": "Clear desk and clear screen",
       "parent": "A.3",
       "description": "Secure visible papers and screens when leaving a workspace."
     },
     {
       "identifier": "A.3.20",
-      "title": "Media custody",
+      "title": "Storage media",
       "parent": "A.3",
       "description": "Control removable and other media throughout storage, movement and disposal."
     },
     {
       "identifier": "A.3.21",
-      "title": "Retiring equipment",
+      "title": "Secure disposal or re-use of equipment",
       "parent": "A.3",
       "description": "Verify removal of personal data before reuse or disposal."
     },
     {
       "identifier": "A.3.22",
-      "title": "Device safeguards",
+      "title": "User endpoint devices",
       "parent": "A.3",
       "description": "Protect devices that store or display personal information."
     },
     {
       "identifier": "A.3.23",
-      "title": "Verifying users",
+      "title": "Secure authentication",
       "parent": "A.3",
       "description": "Choose authentication strength according to access risk."
     },
     {
       "identifier": "A.3.24",
-      "title": "Restorable copies",
+      "title": "Information backup",
       "parent": "A.3",
       "description": "Protect backups and test recovery of personal information."
     },
     {
       "identifier": "A.3.25",
-      "title": "Activity records",
+      "title": "Logging",
       "parent": "A.3",
       "description": "Record relevant activity and protect logs against alteration and exposure."
     },
     {
       "identifier": "A.3.26",
-      "title": "Encryption decisions",
+      "title": "Use of cryptography",
       "parent": "A.3",
       "description": "Define how to protect data with cryptography and manage the keys."
     },
     {
       "identifier": "A.3.27",
-      "title": "Development process",
+      "title": "Secure development life cycle",
       "parent": "A.3",
       "description": "Build security controls into each stage of software delivery."
     },
     {
       "identifier": "A.3.28",
-      "title": "Application safeguards",
+      "title": "Application security requirements",
       "parent": "A.3",
       "description": "Define security needs before building or buying applications that process personal information."
     },
     {
       "identifier": "A.3.29",
-      "title": "Design principles",
+      "title": "Secure system architecture and engineering principles",
       "parent": "A.3",
       "description": "Apply secure engineering principles to systems that handle personal data."
     },
     {
       "identifier": "A.3.30",
-      "title": "External developers",
+      "title": "Outsourced development",
       "parent": "A.3",
       "description": "Oversee contractors’ work against agreed security requirements."
     },
     {
       "identifier": "A.3.31",
-      "title": "Test datasets",
+      "title": "Test information",
       "parent": "A.3",
       "description": "Select and protect test data to avoid unnecessary exposure of real people."
     }

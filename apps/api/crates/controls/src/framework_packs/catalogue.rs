@@ -658,31 +658,31 @@ mod tests {
                 (
                     "iso-iec-42001",
                     "2023",
-                    "2309fb8b1d65dafebc0cd19b947745428111e417024776e7bb430b49437ca637",
+                    "84d4191839d69d99789c658529c398a6ce946c7a4f4438dc6404eb21f68d821d",
                     45
                 ),
                 (
                     "iso-iec-27701",
                     "2025",
-                    "41d457f94e22cb52c6a76e29bfa3eb21c2d225db44caff16eac4b0d971a56136",
+                    "1f898bd943a229ca21c4a7fcfea57c6a651eb75ac369dea58cd3ab6a88ff41c6",
                     85
                 ),
                 (
                     "21-cfr-part-11",
                     "2026",
-                    "4b5ebcfa227d844327e9882144fc63776b36de382a2cd9355cba9c2420fa092d",
+                    "45b9ae97b6673b58f8100950dfb2caa9df61f1ef9e0c178f42eed5dbb5399450",
                     26
                 ),
                 (
                     "ferpa",
                     "2026",
-                    "12f25e886d56df1d2526907542c229ff01e3566d0e32f7c9caa2b80465b75c11",
+                    "5fb00801391a19d03b54bf1a456a4042fbd31b8f18064219d807d3974cd4e7a1",
                     21
                 ),
                 (
                     "fr-hds",
                     "2.0",
-                    "09a09df160e640cc9c0a75915cdf9c523c2b4bbeca96e698cee175f9e62f9de9",
+                    "021b3d3281e1a76ff710b05770542bdf2cc857dfecae5bd9e634309b21acd012",
                     31
                 ),
             ]
