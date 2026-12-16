@@ -18,6 +18,16 @@ fn program() -> &'static Path {
     Path::new(env!("CARGO_BIN_EXE_open-compliance-api"))
 }
 
+/// The tests here run one at a time. A probe's child takes gigabytes until its limit stops it, and
+/// a test that reads the memory budget around its own child must not see that child come and go.
+static ONE_AT_A_TIME: std::sync::Mutex<()> = std::sync::Mutex::new(());
+
+fn alone() -> std::sync::MutexGuard<'static, ()> {
+    ONE_AT_A_TIME
+        .lock()
+        .unwrap_or_else(std::sync::PoisonError::into_inner)
+}
+
 const CONTENT: &[u8] = b"BT /F1 12 Tf 72 720 Td (Probe) Tj ET";
 
 #[cfg(target_os = "linux")]
@@ -207,6 +217,7 @@ fn one_page_pdf() -> Vec<u8> {
 
 #[test]
 fn the_stamp_command_stamps_a_pdf_and_says_why_it_refuses_one() {
+    let _alone = alone();
     let pdf = one_page_pdf();
     let (stamped, _) = stamp(&pdf);
     let stamped = stamped.unwrap();
@@ -232,6 +243,7 @@ fn the_stamp_command_stamps_a_pdf_and_says_why_it_refuses_one() {
 #[cfg(target_os = "linux")]
 #[test]
 fn a_pdf_that_takes_unbounded_memory_stops_its_child_and_is_refused() {
+    let _alone = alone();
     for (name, pdf) in [
         ("indirect length", indirect_length(64, 1_000_000)),
         ("chained cross-reference streams", chained_xref_streams(100)),
@@ -250,6 +262,7 @@ fn a_pdf_that_takes_unbounded_memory_stops_its_child_and_is_refused() {
 #[cfg(target_os = "linux")]
 #[test]
 fn the_stamp_command_limits_its_own_process() {
+    let _alone = alone();
     use open_compliance_audit::trust_center::access_requests::watermark::{
         STAMP_COMMAND, STAMP_MEMORY, memory_budget,
     };
@@ -316,6 +329,7 @@ fn the_stamp_command_limits_its_own_process() {
 #[cfg(target_os = "linux")]
 #[test]
 fn the_stamp_command_keeps_a_lower_hard_limit_it_inherits() {
+    let _alone = alone();
     use std::{
         io::{Read as _, Write as _},
         process::{Command, Stdio},
