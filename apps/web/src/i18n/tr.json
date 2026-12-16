@@ -48,7 +48,8 @@
     "reasonHint": "Kaydın neden yeniden kapsama alındığını açıklayın.",
     "reasonError": "Bir gerekçe girin.",
     "length": "En fazla {{limit}} karakter kullanın.",
-    "saved": "{{name}} için yeni dönem kaydedildi."
+    "saved": "{{name}} için yeni dönem kaydedildi.",
+    "descriptionTitle": "Açıklama"
   },
   "setupCheck": {
     "result": "Sunucu ve bağlayıcı kontrolleri",
@@ -437,11 +438,5 @@
     "choicesError": "Denetim çalışmaları yüklenemedi.",
     "period": "Denetim dönemi",
     "status": "Durum"
-  },
-  "panelSections": {
-    "assessment": "Değerlendirme",
-    "risksAndMeasures": "Riskler ve önlemler",
-    "decision": "Karar",
-    "description": "Açıklama"
   }
 }

@@ -1,3 +1,6 @@
+import { useTranslation } from "react-i18next";
+import { formatNumber } from "../i18n";
+import { formatInlineCount, translate } from "../i18n/privacy";
 import { TabCount } from "../ui/layout/TabCount";
 import { BreadcrumbItem, Breadcrumbs } from "@astryxdesign/core/Breadcrumbs";
 import { Button } from "@astryxdesign/core/Button";
@@ -28,15 +31,11 @@ import { RecordNotFound } from "../ui/states";
 import { PageSkeleton } from "../ui/states/PageSkeleton";
 import type { NavigateSearchOptions } from "../workspace-session/useWorkspaceNavigation";
 import {
-  answerFilterOptions,
   countText,
   matchCountText,
   matchesAnswer,
   matchesRating,
-  nounCount,
-  ratingFilterOptions,
   VersionStateText,
-  versionText,
 } from "./labels";
 import { useAssessment, useAssessmentCacheSync, useCatalogue } from "./queries";
 import {
@@ -59,26 +58,23 @@ import { useAssessmentWrite } from "./useAssessmentWrite";
 import { VersionsTab } from "./VersionsTab";
 import { TextLink } from "../ui/layout/TextLink";
 
-const TAB_LABELS: Record<RecordTab, string> = {
-  safeguards: "Safeguards",
-  threats: "Threats",
-  versions: "Versions",
-};
+const TABS: readonly RecordTab[] = ["safeguards", "threats", "versions"];
 
 function isRecordTab(value: string): value is RecordTab {
-  return value in TAB_LABELS;
+  return TABS.some((tab) => tab === value);
 }
 
 /** What completing a version leaves behind: the safeguards nobody answered and the threats nobody rated in it. */
 function completeDescription(version: VersionSummary): string {
   const unanswered = version.safeguardsTotal - version.safeguardsAnswered;
   const unrated = version.threatsTotal - version.threatsRated;
-  const open = [
-    unanswered > 0 && `${nounCount(unanswered, "safeguard is", "safeguards are")} not answered`,
-    unrated > 0 && `${nounCount(unrated, "threat is", "threats are")} not rated`,
-  ].filter((part): part is string => Boolean(part));
-  const lead = open.length > 0 ? `${open.join(" and ")} in this version. ` : "";
-  return `${lead}Its answers and ratings can no longer change.`;
+  if (!unanswered && !unrated) return translate("hipaa.confirmDone");
+  const safeguards = translate("hipaa.unanswered", { count: unanswered, value: formatInlineCount(unanswered) });
+  const threats = translate("hipaa.unrated", { count: unrated, value: formatInlineCount(unrated) });
+  const pending = unanswered && unrated
+    ? translate("hipaa.bothPending", { unanswered: safeguards, unrated: threats })
+    : unanswered ? safeguards : threats;
+  return translate("hipaa.confirmPending", { pending });
 }
 
 /**
@@ -93,6 +89,7 @@ export function AssessmentRecordPage({ access, assessmentId, search, onNavigateS
   onNavigateSearch: (nextSearch: string, options?: NavigateSearchOptions) => void;
   onAccessChange: (error?: ApiError) => void;
 }) {
+  const { t } = useTranslation("privacy");
   const route = parseRecordRoute(search);
   const detail = useAssessment(access, assessmentId, route.version, onAccessChange);
   const catalogue = useCatalogue(access, onAccessChange);
@@ -104,30 +101,36 @@ export function AssessmentRecordPage({ access, assessmentId, search, onNavigateS
   useEffect(() => { if (loadedId) heading.current?.focus(); }, [loadedId]);
 
   const crumbs = (
-    <Breadcrumbs label="Assessment navigation">
-      <BreadcrumbItem href={registerHref()}>Risk assessment</BreadcrumbItem>
-      <BreadcrumbItem isCurrent>{assessment?.title ?? "Assessment"}</BreadcrumbItem>
+    <Breadcrumbs label={t("hipaa.navigation")}>
+      <BreadcrumbItem href={registerHref()}>{t("hipaa.riskAssessment")}</BreadcrumbItem>
+      <BreadcrumbItem isCurrent>{assessment?.title ?? t("hipaa.assessment")}</BreadcrumbItem>
     </Breadcrumbs>
   );
 
   if (detail.notFound) {
     return (
-      <Page type="record" title="Assessment" breadcrumbs={crumbs}>
-        <RecordNotFound title="Assessment not found" back={{ href: registerHref(), label: "Back to assessments" }} />
+      <Page type="record" title={t("hipaa.assessment")} breadcrumbs={crumbs}>
+        <RecordNotFound
+          title={t("hipaa.notFound")}
+          description={t("actions.recordNotFoundHint")}
+          back={{ href: registerHref(), label: t("hipaa.back") }}
+        />
       </Page>
     );
   }
   if (!assessment || !catalogue.data) {
     if (detail.isError || catalogue.isError) {
       return (
-        <Page type="record" title="Assessment" breadcrumbs={crumbs}>
+        <Page type="record" title={t("hipaa.assessment")} breadcrumbs={crumbs}>
           <PageFailure
             kind="load"
-            title="The assessment could not be loaded."
-            onRetry={() => {
-              if (detail.isError) detail.retry();
-              if (catalogue.isError) catalogue.retry();
-            }}
+            title={t("hipaa.loadFailed")}
+            action={(
+              <Button label={t("actions.retry")} variant="secondary" onClick={() => {
+                if (detail.isError) detail.retry();
+                if (catalogue.isError) catalogue.retry();
+              }} />
+            )}
           />
         </Page>
       );
@@ -136,7 +139,7 @@ export function AssessmentRecordPage({ access, assessmentId, search, onNavigateS
       <Page type="record" hideHeader>
         <ContentStack>
           <WayfindingBreadcrumbs areaBreadcrumbs={host?.areaBreadcrumbs} screenBreadcrumbs={crumbs} />
-          <PageSkeleton kind="record" label="Loading assessment" />
+          <PageSkeleton kind="record" label={t("hipaa.loading")} />
         </ContentStack>
       </Page>
     );
@@ -175,6 +178,7 @@ function LoadedAssessment({
   onNavigateSearch: (nextSearch: string, options?: NavigateSearchOptions) => void;
   onAccessChange: (error?: ApiError) => void;
 }) {
+  const { t } = useTranslation("privacy");
   const sync = useAssessmentCacheSync(access);
   const toast = useActionToast();
   const { tabId, panelId } = useTabPanelIds<RecordTab>();
@@ -198,9 +202,9 @@ function LoadedAssessment({
       (completed) => {
         sync.assessmentSaved(completed);
         setConfirming(false);
-        toast.done(`${versionText(completed.version.version)} completed`);
+        toast.done(t("hipaa.versionCompleted", { version: formatInlineCount(completed.version.version) }));
       },
-      "The version could not be completed. Try again.",
+      "hipaa.completeFailed",
     );
   }
 
@@ -209,10 +213,10 @@ function LoadedAssessment({
       (requestId, signal) => startVersion(access, assessment.id, requestId, signal),
       (started) => {
         sync.assessmentSaved(started);
-        toast.done(`${versionText(started.version.version)} started`);
+        toast.done(t("hipaa.versionStarted", { version: formatInlineCount(started.version.version) }));
         if (route.version !== null) go({ version: null }, { replace: false });
       },
-      "The new version could not be started. Try again.",
+      "hipaa.startFailed",
     );
   }
 
@@ -221,9 +225,9 @@ function LoadedAssessment({
   }, [start.error, toast]);
 
   const primaryAction = !isNewest ? undefined : shown.state === "open" ? (
-    <Button label="Complete version" variant="primary" onClick={() => { complete.reset(); setConfirming(true); }} />
+    <Button label={t("hipaa.complete")} variant="primary" onClick={() => { complete.reset(); setConfirming(true); }} />
   ) : (
-    <Button label="Start new version" variant="primary" isLoading={start.busy} onClick={startNewVersion} />
+    <Button label={t("hipaa.start")} variant="primary" isLoading={start.busy} onClick={startNewVersion} />
   );
 
   /** The page at this version with one tab's filter set, so a header figure opens the rows it counts. */
@@ -239,30 +243,30 @@ function LoadedAssessment({
   const facts = (
     <Facts
       placement="page"
-      aria-label="Assessment summary"
+      aria-label={t("hipaa.summary")}
       items={[
-        { label: "Version", value: isNewest ? String(shown.version) : countText(shown.version, newest.version) },
+        { label: t("hipaa.version"), value: isNewest ? formatInlineCount(shown.version) : countText(shown.version, newest.version) },
         {
-          label: "Safeguards answered",
+          label: t("hipaa.answeredSafeguards"),
           value: shown.safeguardsAnswered < shown.safeguardsTotal
             ? figureLink(filterHref({ tab: "safeguards", answer: "unanswered" }), answeredText)
             : answeredText,
         },
         {
-          label: "Threats rated",
+          label: t("hipaa.ratedThreats"),
           value: shown.threatsRated < shown.threatsTotal
             ? figureLink(filterHref({ tab: "threats", rating: "unrated" }), ratedText)
             : ratedText,
         },
         {
-          label: "High risks",
+          label: t("hipaa.highRisks"),
           value: shown.highRisks > 0
-            ? figureLink(filterHref({ tab: "threats", rating: "high" }), String(shown.highRisks))
-            : String(shown.highRisks),
+            ? figureLink(filterHref({ tab: "threats", rating: "high" }), formatInlineCount(shown.highRisks))
+            : formatInlineCount(shown.highRisks),
         },
         shown.completedAt && shown.completedBy
-          ? { label: "Completed", value: <Person person={shown.completedBy} secondary={<DateText value={shown.completedAt} />} inline /> }
-          : { label: "Opened", value: <Person person={shown.openedBy} secondary={<DateText value={shown.openedAt} />} inline /> },
+          ? { label: t("hipaa.completed"), value: <Person person={shown.completedBy} secondary={<DateText value={shown.completedAt} />} inline /> }
+          : { label: t("hipaa.opened"), value: <Person person={shown.openedBy} secondary={<DateText value={shown.openedAt} />} inline /> },
       ]}
     />
   );
@@ -277,10 +281,10 @@ function LoadedAssessment({
       role="tablist"
       value={route.tab}
       onChange={(value) => go({ tab: isRecordTab(value) ? value : "safeguards", peek: null }, { replace: true })}
-      aria-label="Assessment sections"
+      aria-label={t("hipaa.sections")}
     >
-      {(Object.keys(TAB_LABELS) as RecordTab[]).map((tab) => (
-        <Tab key={tab} id={tabId(tab)} panelId={panelId(tab)} value={tab} label={TAB_LABELS[tab]} endContent={<TabCount value={totals[tab]} />} />
+      {TABS.map((tab) => (
+        <Tab key={tab} id={tabId(tab)} panelId={panelId(tab)} value={tab} label={t(`hipaa.tabs.${tab}`)} endContent={<TabCount value={formatNumber(totals[tab])} />} />
       ))}
     </TabList>
   );
@@ -291,17 +295,17 @@ function LoadedAssessment({
     <PageFailure
       kind="refresh"
       announcement="alert"
-      title="The assessment could not be refreshed."
-      description="Showing the last loaded version."
-      onRetry={onRetry}
+      title={t("hipaa.refreshFailed")}
+      description={t("hipaa.lastLoaded")}
+      action={<Button label={t("actions.retry")} variant="secondary" onClick={onRetry} />}
     />
   ) : shown.state === "completed" ? (
     <Text color="secondary">
-      {`${versionText(shown.version)} of ${newest.version} is completed and can no longer change.`}
+      {t("hipaa.completedNotice", { version: formatInlineCount(shown.version), total: formatInlineCount(newest.version) })}
       {!isNewest && (
         <>
           {" "}
-          <TextLink href={newestHref}>{`Open ${versionText(newest.version).toLowerCase()}`}</TextLink>
+          <TextLink href={newestHref}>{t("hipaa.openVersion", { version: formatInlineCount(newest.version) })}</TextLink>
         </>
       )}
     </Text>
@@ -314,29 +318,37 @@ function LoadedAssessment({
 
   const toolbar = route.tab === "safeguards" ? (
     <FilterBar
-      label="Filter safeguards"
-      count={matchCountText(safeguardMatches, catalogue.safeguards.length, route.answer !== "all", "safeguard", "safeguards")}
+      label={t("hipaa.filterSafeguards")}
+      count={matchCountText(safeguardMatches, catalogue.safeguards.length, route.answer !== "all", "safeguard")}
     >
       <FilterSelector
-        label="Answer"
+        label={t("hipaa.answer")}
         isLabelHidden
         value={route.answer}
         defaultValue="all"
-        options={answerFilterOptions}
+        options={[
+          { value: "all", label: t("hipaa.allAnswers") },
+          { value: "unanswered", label: t("hipaa.notAnswered") },
+          { value: "gaps", label: t("hipaa.gaps") },
+        ]}
         onChange={(value) => go({ answer: isAnswerFilter(value) ? value : "all", peek: null }, { replace: true })}
       />
     </FilterBar>
   ) : route.tab === "threats" ? (
     <FilterBar
-      label="Filter threats"
-      count={matchCountText(threatMatches, catalogue.threats.length, route.rating !== "all", "threat", "threats")}
+      label={t("hipaa.filterThreats")}
+      count={matchCountText(threatMatches, catalogue.threats.length, route.rating !== "all", "threat")}
     >
       <FilterSelector
-        label="Rating"
+        label={t("hipaa.rating")}
         isLabelHidden
         value={route.rating}
         defaultValue="all"
-        options={ratingFilterOptions}
+        options={[
+          { value: "all", label: t("hipaa.allRatings") },
+          { value: "unrated", label: t("hipaa.notRated") },
+          { value: "high", label: t("hipaa.level.high") },
+        ]}
         onChange={(value) => go({ rating: isRatingFilter(value) ? value : "all", peek: null }, { replace: true })}
       />
     </FilterBar>
@@ -383,9 +395,10 @@ function LoadedAssessment({
       </OverlayPresence>
       <OverlayPresence value={confirming}>
         <ConfirmDialog
-          title={`Complete ${versionText(shown.version).toLowerCase()}?`}
+          title={t("hipaa.confirmTitle", { version: formatInlineCount(shown.version) })}
           description={completeDescription(shown)}
-          actionLabel="Complete version"
+          cancelLabel={t("actions.cancel")}
+          actionLabel={t("hipaa.complete")}
           actionVariant="primary"
           isBusy={complete.busy}
           error={complete.error || undefined}
@@ -404,7 +417,7 @@ function LoadedAssessment({
       status={<VersionStateText state={shown.state} />}
       headingRef={headingRef}
       primaryAction={primaryAction}
-      secondaryActions={<Button label="Export CSV" variant="secondary" href={versionExportHref(assessment.id, shown.version)} />}
+      secondaryActions={<Button label={t("hipaa.export")} variant="secondary" href={versionExportHref(assessment.id, shown.version)} />}
       tabs={tabs}
       tabPanel={{ id: panelId(route.tab), labelledBy: tabId(route.tab) }}
       toolbar={toolbar}
@@ -425,9 +438,9 @@ function LoadedAssessment({
             <EmptyState
               variant="no-results"
               headingLevel={2}
-              action={<Button label="Clear filter" variant="secondary" onClick={() => go({ answer: "all" }, { replace: true })} />}
+              action={<Button label={t("hipaa.clear")} variant="secondary" onClick={() => go({ answer: "all" }, { replace: true })} />}
             >
-              No safeguards match.
+              {t("hipaa.noSafeguards")}
             </EmptyState>
           )}
         />
@@ -443,9 +456,9 @@ function LoadedAssessment({
             <EmptyState
               variant="no-results"
               headingLevel={2}
-              action={<Button label="Clear filter" variant="secondary" onClick={() => go({ rating: "all" }, { replace: true })} />}
+              action={<Button label={t("hipaa.clear")} variant="secondary" onClick={() => go({ rating: "all" }, { replace: true })} />}
             >
-              No threats match.
+              {t("hipaa.noThreats")}
             </EmptyState>
           )}
         />

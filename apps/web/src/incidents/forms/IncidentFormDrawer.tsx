@@ -1,3 +1,5 @@
+import { formatCount } from "../../i18n/incidents-actions-registers";
+import { Trans, useTranslation } from "react-i18next";
 import { CheckboxInput } from "@astryxdesign/core/CheckboxInput";
 import { RadioList, RadioListItem } from "@astryxdesign/core/RadioList";
 import { Selector } from "@astryxdesign/core/Selector";
@@ -38,7 +40,6 @@ import {
   MAX_LINKED_SELECTIONS,
   MAX_TEXT_CHARS,
   MAX_TITLE_CHARS,
-  RESPONSE_PHASE_HELPER,
   severityOptions,
   trimText,
   useIncidentWrite,
@@ -107,10 +108,10 @@ type IncidentFormSnapshot = {
   linkedDocuments: LinkedOption[];
 };
 
-const csfOptions = CSF_FUNCTIONS.map((value) => ({ value, label: CSF_FUNCTION_LABELS[value] }));
+const csfOptions = CSF_FUNCTIONS.map((value) => ({ value, get label() { return CSF_FUNCTION_LABELS[value]; } }));
 const processingRoleOptions = BREACH_PROCESSING_ROLES.map((value) => ({
   value,
-  label: PROCESSING_ROLE_LABELS[value],
+  get label() { return PROCESSING_ROLE_LABELS[value]; },
 }));
 
 function buildInitialState(
@@ -211,6 +212,7 @@ function IncidentFormDrawerBody({
   onSaved,
   onAccessChange,
 }: IncidentFormDrawerProps) {
+  const { t } = useTranslation("incidents-actions-registers");
   const { isOpen: effectiveOpen } = useOverlayPresence(isOpen);
   const [opened, setOpened] = useState<IncidentFormSnapshot>(() =>
     buildInitialState(access, incident, defaultExercise),
@@ -248,7 +250,7 @@ function IncidentFormDrawerBody({
 
   const awarePreview = useMemo(() => {
     if (!showInitialBreach) return null;
-    const parsed = parseUtcDateTime(draft.awareAt, "Awareness time", false);
+    const parsed = parseUtcDateTime(draft.awareAt, t("awarenessTime"), false);
     if (parsed.kind !== "valid") return null;
     return addHoursUtc(parsed.iso, 72);
   }, [draft.awareAt, showInitialBreach]);
@@ -291,39 +293,39 @@ function IncidentFormDrawerBody({
   function validateTitle(): FieldProblem<IncidentField> | null {
     return isValidIncidentText(draft.title, MAX_TITLE_CHARS)
       ? null
-      : { field: "title", message: `Enter a title of up to ${MAX_TITLE_CHARS} characters.` };
+      : { field: "title", message: t("enterATitleOfUpToCharacters", { limit: formatCount(MAX_TITLE_CHARS) }) };
   }
 
   function validateDescription(): FieldProblem<IncidentField> | null {
     return isValidIncidentText(draft.description, MAX_TEXT_CHARS)
       ? null
-      : { field: "description", message: `Describe the incident in up to ${MAX_TEXT_CHARS.toLocaleString("en")} characters.` };
+      : { field: "description", message: t("describeTheIncidentInUpToCharacters", { limit: formatCount(MAX_TEXT_CHARS) }) };
   }
 
   function validateOwner(): FieldProblem<IncidentField> | null {
     return draft.ownerMemberId.trim() !== ""
       ? null
-      : { field: "owner", message: "Choose an incident owner." };
+      : { field: "owner", message: t("chooseAnIncidentOwner") };
   }
 
   function validateReporter(): FieldProblem<IncidentField> | null {
     return draft.reporterMemberId.trim() !== ""
       ? null
-      : { field: "reporter", message: "Choose an incident reporter." };
+      : { field: "reporter", message: t("chooseAnIncidentReporter") };
   }
 
   function validateLinkedCounts(): FieldProblem<IncidentField> | null {
     if (draft.affectedSystems.length > MAX_LINKED_SELECTIONS) {
-      return { field: "affectedSystems", message: `Select at most ${MAX_LINKED_SELECTIONS} scope entries.` };
+      return { field: "affectedSystems", message: t("selectAtMostScopeEntries", { limit: formatCount(MAX_LINKED_SELECTIONS) }) };
     }
     if (draft.linkedControls.length > MAX_LINKED_SELECTIONS) {
-      return { field: "linkedControls", message: `Select at most ${MAX_LINKED_SELECTIONS} controls.` };
+      return { field: "linkedControls", message: t("selectAtMostControls", { limit: formatCount(MAX_LINKED_SELECTIONS) }) };
     }
     if (draft.linkedRisks.length > MAX_LINKED_SELECTIONS) {
-      return { field: "linkedRisks", message: `Select at most ${MAX_LINKED_SELECTIONS} risks.` };
+      return { field: "linkedRisks", message: t("selectAtMostRisks", { limit: formatCount(MAX_LINKED_SELECTIONS) }) };
     }
     if (draft.linkedDocuments.length > MAX_LINKED_SELECTIONS) {
-      return { field: "linkedDocuments", message: `Select at most ${MAX_LINKED_SELECTIONS} evidence documents.` };
+      return { field: "linkedDocuments", message: t("selectAtMostEvidenceDocuments", { limit: formatCount(MAX_LINKED_SELECTIONS) }) };
     }
     return null;
   }
@@ -349,10 +351,10 @@ function IncidentFormDrawerBody({
     const titleError = validateTitle();
     const ownerError = validateOwner();
     const reporterError = validateReporter();
-    const detected = parseUtcDateTime(draft.detectedAt, "Detected time", true);
-    const reported = parseUtcDateTime(draft.reportedAt, "Reported time", true);
+    const detected = parseUtcDateTime(draft.detectedAt, t("detectedTime"), true);
+    const reported = parseUtcDateTime(draft.reportedAt, t("reportedTime"), true);
     const aware = showInitialBreach
-      ? parseUtcDateTime(draft.awareAt, "Awareness time", false)
+      ? parseUtcDateTime(draft.awareAt, t("awarenessTime"), false)
       : { kind: "empty" as const };
     const descriptionError = validateDescription();
     const linkedError = validateLinkedCounts();
@@ -431,8 +433,8 @@ function IncidentFormDrawerBody({
         onSaved(
           response.incident,
           incident
-            ? `${response.incident.reference} updated.`
-            : `${response.incident.reference} recorded.`,
+            ? t("incidentUpdated", { reference: response.incident.reference })
+            : t("incidentRecorded", { reference: response.incident.reference }),
         );
       },
     );
@@ -440,26 +442,23 @@ function IncidentFormDrawerBody({
 
   return (
     <FormDrawer
+      cancelLabel={t("cancel")}
       isOpen={isOpen}
-      title={incident ? (isExercise ? "Edit exercise" : "Edit incident") : (isExercise ? "Record exercise" : "Record incident")}
-      subtitle={
-        incident
-          ? incident.reference
-          : undefined
-      }
+      title={incident ? (isExercise ? t("editExercise") : t("editIncident")) : (isExercise ? t("recordExercise") : t("recordIncident"))}
+      subtitle={incident ? incident.reference : undefined}
       size="wide"
       onClose={onClose}
       onSubmit={submit}
-      submitLabel={incident ? "Save changes" : (isExercise ? "Record exercise" : "Record incident")}
+      submitLabel={incident ? t("saveChanges") : (isExercise ? t("recordExercise") : t("recordIncident"))}
       isSubmitting={write.busy}
       isDirty={isDirty}
       error={write.error || undefined}
       onFormChange={write.clearError}
       formRef={formRef}
     >
-      <FormSection title="Basics">
+      <FormSection title={t("basics")}>
       <TextInput
-        label="Title"
+        label={t("title")}
         value={draft.title}
         onChange={(value) => { setDraft((current) => ({ ...current, title: value })); clearField("title"); }}
         onBlur={() => blurText("title")}
@@ -468,8 +467,8 @@ function IncidentFormDrawerBody({
         status={fieldStatus(problem, "title")}
       />
       <TextArea
-        label="Description"
-        description="Initial indicators, scope, and summary of what happened."
+        label={t("description")}
+        description={t("initialIndicatorsScopeAndSummaryOfWhat")}
         value={draft.description}
         onChange={(value) => { setDraft((current) => ({ ...current, description: value })); clearField("description"); }}
         onBlur={() => blurText("description")}
@@ -479,10 +478,10 @@ function IncidentFormDrawerBody({
         status={fieldStatus(problem, "description")}
       />
       </FormSection>
-      <FormSection title="Classification">
+      <FormSection title={t("classification")}>
       <RadioList
-        label="Incident kind"
-        description="Personal data breaches include a breach assessment and 72-hour clock (GDPR Art. 33)."
+        label={t("incidentKind")}
+        description={t("personalDataBreachesIncludeABreachAssessment")}
         value={draft.kind}
         onChange={(value) => {
           if ((INCIDENT_KINDS as readonly string[]).includes(value)) {
@@ -498,8 +497,8 @@ function IncidentFormDrawerBody({
       </RadioList>
       {!incident && (
         <CheckboxInput
-          label="Mark as an incident or recovery exercise"
-          description="Exercises are excluded from real incident totals and default register lists."
+          label={t("markAsAnIncidentOrRecoveryExercise")}
+          description={t("exercisesAreExcludedFromRealIncidentTotals")}
           value={draft.isExercise}
           onChange={(value) => {
             setDraft((current) => ({ ...current, isExercise: value }));
@@ -507,9 +506,9 @@ function IncidentFormDrawerBody({
           isDisabled={write.busy}
         />
       )}
-        <FieldPair>
+      <FieldPair>
       <Selector
-        label="Severity"
+        label={t("severity")}
         options={severities}
         value={draft.severity}
         onChange={(value) => {
@@ -518,8 +517,8 @@ function IncidentFormDrawerBody({
         isDisabled={write.busy}
       />
       <Selector
-        label="Response phase"
-        description={RESPONSE_PHASE_HELPER}
+        label={t("responsePhase")}
+        description={t("lifecycleStageForReportingAndAuditTimelines")}
         options={csfOptions}
         value={draft.csfFunction}
         onChange={(value) => setDraft((current) => ({ ...current, csfFunction: isCsfFunction(value) ? value : null }))}
@@ -527,19 +526,18 @@ function IncidentFormDrawerBody({
         isOptional
         isDisabled={write.busy}
       />
-        </FieldPair>
+      </FieldPair>
       {incident && isBreachKind(draft.kind) && !isBreachKind(incident.kind) && (
         <Text color="secondary">
-          After saving, use the Breach assessment tab to record awareness time, affected data, and notification decisions.
-        </Text>
+          {t("afterSavingUseTheBreachAssessmentTab")}</Text>
       )}
       </FormSection>
-      <FormSection title="People and timing">
-        <FieldPair>
+      <FormSection title={t("peopleAndTiming")}>
+      <FieldPair>
       <PersonPicker
         access={access}
         role="operator"
-        label="Owner"
+        label={t("owner")}
         value={draft.ownerMemberId}
         onChange={(value) => { setDraft((current) => ({ ...current, ownerMemberId: value })); clearField("owner"); }}
         onAuthFailure={onAccessChange}
@@ -551,7 +549,7 @@ function IncidentFormDrawerBody({
       <PersonPicker
         access={access}
         role="operator"
-        label="Reporter"
+        label={t("reporter")}
         value={draft.reporterMemberId}
         onChange={(value) => { setDraft((current) => ({ ...current, reporterMemberId: value })); clearField("reporter"); }}
         onAuthFailure={onAccessChange}
@@ -560,31 +558,31 @@ function IncidentFormDrawerBody({
         knownPeople={knownReporters}
         status={fieldStatus(problem, "reporter")}
       />
-        </FieldPair>
+      </FieldPair>
       <DateTimeField
-        label="Detected"
-        description="When the incident was first detected (UTC, 24-hour clock)."
+        label={t("detected")}
+        description={t("whenTheIncidentWasFirstDetectedUTC")}
         value={draft.detectedAt}
         onChange={(value) => { setDraft((current) => ({ ...current, detectedAt: value })); clearField("detectedAt"); }}
-        onBlur={() => blurDateTime("detectedAt", "Detected time", true)}
+        onBlur={() => blurDateTime("detectedAt", t("detectedTime"), true)}
         isDisabled={write.busy}
         error={dateProblems.detectedAt ?? null}
       />
       <DateTimeField
-        label="Reported"
-        description="When the incident was reported internally (UTC, 24-hour clock)."
+        label={t("reported")}
+        description={t("whenTheIncidentWasReportedInternallyUTC")}
         value={draft.reportedAt}
         onChange={(value) => { setDraft((current) => ({ ...current, reportedAt: value })); clearField("reportedAt"); }}
-        onBlur={() => blurDateTime("reportedAt", "Reported time", true)}
+        onBlur={() => blurDateTime("reportedAt", t("reportedTime"), true)}
         isDisabled={write.busy}
         error={dateProblems.reportedAt ?? null}
       />
       </FormSection>
       {showInitialBreach && (
-        <FormSection title="Personal data breach clock">
+        <FormSection title={t("personalDataBreachClock")}>
           <Selector
-            label="Processing role"
-            description="Controllers notify authorities within 72 hours; processors notify controllers (GDPR Art. 33)."
+            label={t("processingRole")}
+            description={t("controllersNotifyAuthoritiesWithin72HoursProcessors")}
             options={processingRoleOptions}
             value={draft.processingRole}
             onChange={(value) => {
@@ -593,23 +591,21 @@ function IncidentFormDrawerBody({
             isDisabled={write.busy}
           />
           <DateTimeField
-            label="Awareness"
-            description="UTC time the organization confirmed a personal data breach. Starts the 72-hour deadline (GDPR Art. 33(1))."
+            label={t("awareness")}
+            description={t("breachConfirmed")}
             value={draft.awareAt}
             onChange={(value) => { setDraft((current) => ({ ...current, awareAt: value })); clearField("awareAt"); }}
-            onBlur={() => blurDateTime("awareAt", "Awareness time", false)}
+            onBlur={() => blurDateTime("awareAt", t("awarenessTime"), false)}
             isOptional
             isDisabled={write.busy}
             error={dateProblems.awareAt ?? null}
           />
           {awarePreview && (
-            <Text type="supporting" color="secondary">
-              72-hour deadline (GDPR Art. 33(1)): <DateText value={awarePreview} withTime />
-            </Text>
+            <Text type="supporting" color="secondary"><Trans ns="incidents-actions-registers" i18nKey="label72HourDeadlineGDPRArt331" components={{ date: <DateText value={awarePreview} withTime /> }} /></Text>
           )}
         </FormSection>
       )}
-      <FormSection title="Scope and linked records">
+      <FormSection title={t("scopeAndLinkedRecords")}>
       <AffectedSystemsField
         access={access}
         selected={draft.affectedSystems}

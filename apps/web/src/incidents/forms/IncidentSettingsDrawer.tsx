@@ -1,3 +1,5 @@
+import { formatCount, translate } from "../../i18n/incidents-actions-registers";
+import { useTranslation } from "react-i18next";
 import { Button } from "@astryxdesign/core/Button";
 import { Divider } from "@astryxdesign/core/Divider";
 import { Heading } from "@astryxdesign/core/Heading";
@@ -98,14 +100,14 @@ function dueSoonProblem(value: number | undefined, rejected: boolean): FieldProb
   if (rejected) {
     return {
       field: "breachDueSoonHours",
-      message: `Enter a whole number from ${MIN_DUE_SOON_HOURS} to ${MAX_DUE_SOON_HOURS}, or leave blank for not set.`,
+      message: translate("enterAWholeNumberFromToOr", { limit: formatCount(MIN_DUE_SOON_HOURS), limit2: formatCount(MAX_DUE_SOON_HOURS) }),
     };
   }
   if (value === undefined) return null;
   if (!Number.isSafeInteger(value) || value < MIN_DUE_SOON_HOURS || value > MAX_DUE_SOON_HOURS) {
     return {
       field: "breachDueSoonHours",
-      message: `Enter a whole number from ${MIN_DUE_SOON_HOURS} to ${MAX_DUE_SOON_HOURS}, or leave blank for not set.`,
+      message: translate("enterAWholeNumberFromToOr", { limit: formatCount(MIN_DUE_SOON_HOURS), limit2: formatCount(MAX_DUE_SOON_HOURS) }),
     };
   }
   return null;
@@ -114,11 +116,11 @@ function dueSoonProblem(value: number | undefined, rejected: boolean): FieldProb
 function slaProblem(severity: IncidentSeverity, value: number | undefined, rejected: boolean): FieldProblem<SettingsField> | null {
   const field: SettingsField = `tier:${severity}:sla`;
   if (rejected) {
-    return { field, message: "Enter a whole number of minutes of at least 1, or leave blank." };
+    return { field, message: translate("enterAWholeNumberOfMinutesOf") };
   }
   if (value === undefined) return null;
   if (!Number.isSafeInteger(value) || value < 1 || value > MAX_INT32) {
-    return { field, message: "Enter a whole number of minutes of at least 1, or leave blank." };
+    return { field, message: translate("enterAWholeNumberOfMinutesOf") };
   }
   return null;
 }
@@ -135,6 +137,7 @@ export function IncidentSettingsDrawer({
   onSaved,
   onAccessChange,
 }: IncidentSettingsDrawerProps) {
+  const { t } = useTranslation("incidents-actions-registers");
   const settingsQuery = useIncidentSettings(access, isOpen, onAccessChange);
   const sourceSettings = settingsQuery.data?.settings ?? initialSettings;
   const [opened, setOpened] = useState<SettingsDraft>(() => buildSettingsDraft(sourceSettings));
@@ -194,13 +197,13 @@ export function IncidentSettingsDrawer({
   function validateTierLabel(tier: TierDraft): FieldProblem<SettingsField> | null {
     return isValidIncidentText(tier.label, MAX_TITLE_CHARS)
       ? null
-      : { field: `tier:${tier.severity}:label`, message: `Enter a label of up to ${MAX_TITLE_CHARS} characters.` };
+      : { field: `tier:${tier.severity}:label`, message: t("enterALabelOfUpToCharacters", { limit: formatCount(MAX_TITLE_CHARS) }) };
   }
 
   function validateTierCriteria(tier: TierDraft): FieldProblem<SettingsField> | null {
     return isValidIncidentText(tier.criteria, MAX_TEXT_CHARS)
       ? null
-      : { field: `tier:${tier.severity}:criteria`, message: `Enter criteria of up to ${MAX_TEXT_CHARS.toLocaleString("en")} characters.` };
+      : { field: `tier:${tier.severity}:criteria`, message: t("enterCriteriaOfUpToCharacters", { limit: formatCount(MAX_TEXT_CHARS) }) };
   }
 
   function submit() {
@@ -247,7 +250,7 @@ export function IncidentSettingsDrawer({
       ),
       (response) => {
         syncSavedSettings(response.settings);
-        onSaved(response.settings, "Incident settings saved.");
+        onSaved(response.settings, t("incidentSettingsSaved"));
       },
     );
   }
@@ -256,13 +259,14 @@ export function IncidentSettingsDrawer({
 
   return (
     <FormDrawer
+      cancelLabel={t("cancel")}
       isOpen={isOpen}
-      title="Incident settings"
-      subtitle="Configure breach due-soon reminders and workspace severity tiers."
+      title={t("incidentSettings")}
+      subtitle={t("configureBreachDueSoonRemindersAndWorkspace")}
       size="wide"
       onClose={onClose}
       onSubmit={submit}
-      submitLabel="Save settings"
+      submitLabel={t("saveSettings")}
       isSubmitting={write.busy}
       isSubmitDisabled={waitingForInitialLoad || !sourceSettings}
       isDirty={isDirty}
@@ -274,11 +278,11 @@ export function IncidentSettingsDrawer({
         <PageFailure
           kind={sourceSettings ? "refresh" : "load"}
           announcement="alert"
-          title={sourceSettings ? "Incident settings could not be refreshed." : "Incident settings could not be loaded."}
+          title={sourceSettings ? t("incidentSettingsCouldNotBeRefreshed") : t("incidentSettingsCouldNotBeLoaded")}
           action={(
             <Button
               type="button"
-              label="Retry"
+              label={t("retry")}
               variant="secondary"
               isDisabled={write.busy}
               onClick={settingsQuery.retry}
@@ -288,17 +292,16 @@ export function IncidentSettingsDrawer({
       )}
 
       {waitingForInitialLoad ? (
-        <RegionSkeleton label="Loading incident settings" rows={3} />
+        <RegionSkeleton label={t("loadingIncidentSettings")} rows={3} />
       ) : sourceSettings ? (
         <>
           <Heading id={reminderHeadingId} level={3} accessibilityLevel={2}>
-            Personal data breach reminder window
-          </Heading>
+            {t("personalDataBreachReminderWindow")}</Heading>
 
           <NumberInput
-            label="Due-soon reminder window"
-            units="hours"
-            description="Whole number from 1 to 71. Leave blank to show only the 72-hour and past-deadline states."
+            label={t("dueSoonReminderWindow")}
+            units={t("hours")}
+            description={t("wholeNumberFrom1To71Leave")}
             value={draft.breachDueSoonHours}
             hasClear
             isIntegerOnly
@@ -326,15 +329,14 @@ export function IncidentSettingsDrawer({
 
           <Divider />
           <Heading id={tiersHeadingId} level={3} accessibilityLevel={2}>
-            Severity tiers
-          </Heading>
+            {t("severityTiers")}</Heading>
 
           {draft.tiers.map((tier, index) => {
             const labelField: SettingsField = `tier:${tier.severity}:label`;
             const criteriaField: SettingsField = `tier:${tier.severity}:criteria`;
             const slaField: SettingsField = `tier:${tier.severity}:sla`;
             const tierHeadingId = `${tiersHeadingId}-${tier.severity}`;
-            const tierHeading = `${tier.code.toUpperCase()} · ${tier.label || tier.severity}`;
+            const tierHeading = t("tierHeading", { code: tier.code.toUpperCase(), label: tier.label || t(tier.severity) });
             return (
               <Fragment key={tier.severity}>
                 {index > 0 && <Divider />}
@@ -342,7 +344,7 @@ export function IncidentSettingsDrawer({
                   <Text id={tierHeadingId} type="label">{tierHeading}</Text>
                   <FormRow>
                     <TextInput
-                      label="Label"
+                      label={t("label")}
                       value={tier.label}
                       onChange={(value) => { updateTier(tier.severity, { label: value }); clearField(labelField); }}
                       onBlur={() => {
@@ -355,8 +357,8 @@ export function IncidentSettingsDrawer({
                       status={fieldStatus(problem, labelField)}
                     />
                     <NumberInput
-                      label="Initial response time"
-                      units="minutes"
+                      label={t("initialResponseTime")}
+                      units={t("minutes")}
                       value={tier.initialResponseSlaMinutes}
                       hasClear
                       isIntegerOnly
@@ -391,7 +393,7 @@ export function IncidentSettingsDrawer({
                     />
                   </FormRow>
                   <TextArea
-                    label="Criteria"
+                    label={t("criteria")}
                     value={tier.criteria}
                     onChange={(value) => { updateTier(tier.severity, { criteria: value }); clearField(criteriaField); }}
                     onBlur={() => {

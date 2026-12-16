@@ -1,5 +1,7 @@
 import { Text } from "@astryxdesign/core/Text";
 import type { ReactNode } from "react";
+import { Trans, useTranslation } from "react-i18next";
+import { formatInlineCount, translate } from "../i18n/privacy";
 import { DateText } from "../ui/DateText";
 import { DueText, type TimeState } from "../ui/status/DueText";
 import { formOf, StatusMark, type StatusForm } from "../ui/status/StatusMark";
@@ -25,39 +27,39 @@ type MarkEntry = {
  * can act on, so it is a plain closed state that keeps the word "late".
  */
 const QUEUE_STATE_MARKS: Record<DsrQueueState, MarkEntry> = {
-  on_track: { form: "plain", label: "On track", icon: "clock" },
-  due_soon: { form: "attention", label: "Due soon" },
-  overdue: { form: "failure", label: "Overdue" },
-  closed_on_time: { form: "done", label: "Closed on time" },
-  closed_late: { form: "plain", label: "Closed late" },
+  on_track: { form: "plain", get label() { return translate("dsr.onTrack"); }, icon: "clock" },
+  due_soon: { form: "attention", get label() { return translate("dsr.dueSoon"); } },
+  overdue: { form: "failure", get label() { return translate("dsr.overdue"); } },
+  closed_on_time: { form: "done", get label() { return translate("dsr.closedOnTime"); } },
+  closed_late: { form: "plain", get label() { return translate("dsr.closedLate"); } },
 };
 
 const VERIFICATION_MARKS: Record<DsrVerificationStatus, MarkEntry> = {
-  not_needed: { form: "plain", label: "Not needed" },
-  pending: { form: "plain", label: "Pending" },
-  requested: { form: "plain", label: "Requested" },
-  verified: { form: "done", label: "Verified" },
-  unable_to_verify: { form: "attention", label: "Unable to verify" },
+  not_needed: { form: "plain", get label() { return translate("dsr.notNeeded"); } },
+  pending: { form: "plain", get label() { return translate("dsr.pending"); } },
+  requested: { form: "plain", get label() { return translate("dsr.requested"); } },
+  verified: { form: "done", get label() { return translate("dsr.verified"); } },
+  unable_to_verify: { form: "attention", get label() { return translate("dsr.unableToVerify"); } },
 };
 
 const OUTCOME_MARKS: Record<DsrOutcome, MarkEntry> = {
-  fulfilled: { form: "done", label: "Fulfilled" },
-  partially_fulfilled: { form: "plain", label: "Partially fulfilled" },
-  refused: { form: "plain", label: "Refused" },
-  withdrawn: { form: "plain", label: "Withdrawn" },
+  fulfilled: { form: "done", get label() { return translate("dsr.fulfilled"); } },
+  partially_fulfilled: { form: "plain", get label() { return translate("dsr.partiallyFulfilled"); } },
+  refused: { form: "plain", get label() { return translate("dsr.refused"); } },
+  withdrawn: { form: "plain", get label() { return translate("dsr.withdrawn"); } },
 };
 
 const ART19_MARKS: Record<DsrArt19Status, MarkEntry> = {
-  not_applicable: { form: "plain", label: "Not applicable" },
-  pending: { form: "progress", label: "Pending" },
-  sent: { form: "done", label: "Sent" },
-  impossible_or_disproportionate: { form: "plain", label: "Impossible or disproportionate" },
+  not_applicable: { form: "plain", get label() { return translate("dsr.notApplicable"); } },
+  pending: { form: "progress", get label() { return translate("dsr.pending"); } },
+  sent: { form: "done", get label() { return translate("dsr.sent"); } },
+  impossible_or_disproportionate: { form: "plain", get label() { return translate("dsr.impossible"); } },
 };
 
 const SYSTEM_EXECUTION_MARKS: Record<DsrSystemExecutionStatus, MarkEntry> = {
-  pending: { form: "progress", label: "Pending" },
-  completed: { form: "done", label: "Completed" },
-  not_applicable: { form: "plain", label: "Not applicable" },
+  pending: { form: "progress", get label() { return translate("dsr.pending"); } },
+  completed: { form: "done", get label() { return translate("dsr.completed"); } },
+  not_applicable: { form: "plain", get label() { return translate("dsr.notApplicable"); } },
 };
 
 function renderMark(entry: MarkEntry, detail?: ReactNode) {
@@ -79,8 +81,9 @@ export function DsrQueueStateText({
   clockPaused?: boolean;
   detail?: ReactNode;
 }) {
-  const entry = formOf<MarkEntry, MarkEntry>(QUEUE_STATE_MARKS, state, { form: "plain", label: "Not available" });
-  const extra = detail ?? (clockPaused && state !== "closed_on_time" && state !== "closed_late" ? "Clock paused" : undefined);
+  const { t } = useTranslation("privacy");
+  const entry = formOf<MarkEntry, MarkEntry>(QUEUE_STATE_MARKS, state, { form: "plain", label: t("dsr.unavailable") });
+  const extra = detail ?? (clockPaused && state !== "closed_on_time" && state !== "closed_late" ? t("dsr.clockPaused") : undefined);
   return renderMark(entry, extra);
 }
 
@@ -99,6 +102,7 @@ export function DsrDeadlineText({
   >;
   showTimeState?: boolean;
 }) {
+  const { t } = useTranslation("privacy");
   if (showTimeState) {
     const timeState: TimeState =
       request.queueState === "overdue"
@@ -106,12 +110,12 @@ export function DsrDeadlineText({
         : request.queueState === "due_soon"
           ? "due_soon"
           : "none";
-    return <DueText date={request.effectiveDueOn} state={timeState} prefix={timeState === "none" ? "Due" : undefined} />;
+    return <DueText date={request.effectiveDueOn} state={timeState} prefix={timeState === "none" ? t("dsr.due") : undefined} />;
   }
   const modifier = request.clockPaused
-    ? "Paused"
+    ? t("dsr.paused")
     : request.extensionApplied
-      ? `+${request.extensionMonths} mo`
+      ? t("dsr.monthsShort", { value: formatInlineCount(request.extensionMonths) })
       : null;
   return (
     <Text>
@@ -134,10 +138,11 @@ export function DsrVerificationText({
   closed?: boolean;
   detail?: ReactNode;
 }) {
+  const { t } = useTranslation("privacy");
   const neverVerified = closed && (status === "pending" || status === "requested");
   const entry: MarkEntry = neverVerified
-    ? { form: "attention", label: "Not verified" }
-    : formOf<MarkEntry, MarkEntry>(VERIFICATION_MARKS, status, { form: "plain", label: "Not available" });
+    ? { form: "attention", label: t("dsr.notVerified") }
+    : formOf<MarkEntry, MarkEntry>(VERIFICATION_MARKS, status, { form: "plain", label: t("dsr.unavailable") });
   return renderMark(entry, detail);
 }
 
@@ -151,27 +156,30 @@ export function DsrOutcomeText({
   answeredLate?: boolean;
   detail?: ReactNode;
 }) {
-  const entry = formOf<MarkEntry, MarkEntry>(OUTCOME_MARKS, outcome, { form: "plain", label: "Not available" });
-  const suffix = detail ?? (answeredLate ? "Answered late" : undefined);
+  const { t } = useTranslation("privacy");
+  const entry = formOf<MarkEntry, MarkEntry>(OUTCOME_MARKS, outcome, { form: "plain", label: t("dsr.unavailable") });
+  const suffix = detail ?? (answeredLate ? t("dsr.answeredLate") : undefined);
   return renderMark(entry, suffix);
 }
 
 /** Article 19 downstream recipient notification status (DESIGN.md 2.1/2.2). */
 export function DsrArt19Text({ status, detail }: { status: DsrArt19Status; detail?: ReactNode }) {
-  const entry = formOf<MarkEntry, MarkEntry>(ART19_MARKS, status, { form: "plain", label: "Not available" });
+  const { t } = useTranslation("privacy");
+  const entry = formOf<MarkEntry, MarkEntry>(ART19_MARKS, status, { form: "plain", label: t("dsr.unavailable") });
   return renderMark(entry, detail);
 }
 
 /** Per-system execution progress status inside a DSR record. */
 export function DsrSystemExecutionText({ status, detail }: { status: DsrSystemExecutionStatus; detail?: ReactNode }) {
-  const entry = formOf<MarkEntry, MarkEntry>(SYSTEM_EXECUTION_MARKS, status, { form: "plain", label: "Not available" });
+  const { t } = useTranslation("privacy");
+  const entry = formOf<MarkEntry, MarkEntry>(SYSTEM_EXECUTION_MARKS, status, { form: "plain", label: t("dsr.unavailable") });
   return renderMark(entry, detail);
 }
 
 const VERIFICATION_FACTS: Partial<Record<DsrVerificationStatus, string>> = {
-  pending: "Verification pending",
-  requested: "Verification requested",
-  unable_to_verify: "Unable to verify",
+  get pending() { return translate("dsr.verificationPending"); },
+  get requested() { return translate("dsr.verificationRequested"); },
+  get unable_to_verify() { return translate("dsr.unableToVerify"); },
 };
 
 /**
@@ -180,8 +188,9 @@ const VERIFICATION_FACTS: Partial<Record<DsrVerificationStatus, string>> = {
  * `Not verified`, as on the peek and the record, which keep `DsrVerificationText`.
  */
 export function DsrVerificationFact({ status, closed = false }: { status: DsrVerificationStatus; closed?: boolean }) {
+  const { t } = useTranslation("privacy");
   const neverVerified = closed && (status === "pending" || status === "requested");
-  const label = neverVerified ? "Not verified" : VERIFICATION_FACTS[status];
+  const label = neverVerified ? t("dsr.notVerified") : VERIFICATION_FACTS[status];
   return label ? <Text type="supporting" color="primary">{label}</Text> : null;
 }
 
@@ -194,13 +203,14 @@ export function DsrDeadlineFact({
 }: {
   request: Pick<DataSubjectRequestSummary, "effectiveDueOn" | "queueState" | "extensionApplied">;
 }) {
-  const date = <DateText value={request.effectiveDueOn} />;
+  const { t } = useTranslation("privacy");
   const open = request.queueState !== "closed_on_time" && request.queueState !== "closed_late";
-  const text = request.queueState === "overdue"
-    ? <>Was due {date}</>
+  const key = request.queueState === "overdue"
+    ? "dsr.wasDue"
     : open && request.extensionApplied
-      ? <>Extended to {date}</>
-      : <>Due {date}</>;
+      ? "dsr.extendedTo"
+      : "dsr.dueOn";
+  const text = <Trans t={t} i18nKey={key} components={{ date: <DateText value={request.effectiveDueOn} /> }} />;
   return request.queueState === "overdue" || request.queueState === "due_soon"
     ? <Text type="supporting" color="primary">{text}</Text>
     : text;

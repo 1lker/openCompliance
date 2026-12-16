@@ -6,6 +6,8 @@ import { Selector, SelectorOption, type SelectorOptionData } from "@astryxdesign
 import { TextArea } from "@astryxdesign/core/TextArea";
 import { TextInput } from "@astryxdesign/core/TextInput";
 import { useEffect, useMemo, useRef, useState } from "react";
+import { useTranslation } from "react-i18next";
+import { formatInlineCount } from "../i18n/privacy";
 import type { WorkspaceAccess } from "../api";
 import { isControlDate } from "../controls/transport";
 import { scopeKinds } from "../program-scope/transport";
@@ -30,11 +32,12 @@ import {
   PROCESSING_ROLES,
   TEXT_MAX,
   TITLE_MAX,
-  legalBasisArticles,
-  legalBasisLabels,
-  processingActivityErrorMessage,
-  processingActivityErrorMessages,
-  processingRoleLabels,
+  legalBasisArticleKeys,
+  legalBasisKeys,
+  errorStatus,
+  processingActivityErrorKey,
+  processingActivityErrorKeys,
+  processingRoleKeys,
   type CreateProcessingActivityInput,
   type LegalBasis,
   type ProcessingActivity,
@@ -86,16 +89,10 @@ interface ActivityDraft {
   lastReviewedOn: DateInputProps["value"];
 }
 
-const ROLE_DESCRIPTIONS: Record<ProcessingRole, string> = {
-  controller: "You decide why and how personal data is processed (GDPR Art. 30(1)).",
-  processor: "You process personal data on behalf of another organization (GDPR Art. 30(2)).",
+const ROLE_DESCRIPTION_KEYS: Record<ProcessingRole, string> = {
+  controller: "processing.roleHint.controller",
+  processor: "processing.roleHint.processor",
 };
-
-const LEGAL_BASIS_OPTIONS: SelectorOptionData[] = LEGAL_BASES.map((value) => ({
-  value,
-  label: legalBasisLabels[value],
-  description: legalBasisArticles[value],
-}));
 
 function todayUtc(): string {
   return new Date().toISOString().slice(0, 10);
@@ -192,24 +189,20 @@ function isDraftDirty(draft: ActivityDraft, opened: ActivityDraft, intervalRejec
   );
 }
 
-function errorStatus(message: string | undefined) {
-  return message ? { type: "error" as const, message } : undefined;
-}
-
 function validateLineList(text: string): string | undefined {
   const items = parseLines(text);
-  if (items.length > MAX_ENGAGEMENT_SELECTIONS) return `List up to ${MAX_ENGAGEMENT_SELECTIONS} items.`;
+  if (items.length > MAX_ENGAGEMENT_SELECTIONS) return "processing.limits.items";
   if (items.some((item) => charLen(item) > TITLE_MAX || item.includes("\0"))) {
-    return `Keep each item to ${TITLE_MAX} characters or fewer.`;
+    return "processing.limits.item";
   }
   return undefined;
 }
 
-function validateOptionalText(value: string, max: number): string | undefined {
+function validateOptionalText(value: string): string | undefined {
   const trimmed = value.trim();
   if (!trimmed) return undefined;
-  if (trimmed.includes("\0") || charLen(trimmed) > max) {
-    return `Use ${max.toLocaleString("en")} characters or fewer.`;
+  if (trimmed.includes("\0") || charLen(trimmed) > TEXT_MAX) {
+    return "processing.limits.note";
   }
   return undefined;
 }
@@ -221,19 +214,19 @@ function validateInterval(days: number | undefined, rejected: boolean): string |
     || !Number.isSafeInteger(days)
     || days < 1
   ) {
-    return "Enter a whole number of days of at least 1.";
+    return "processing.wholeDays";
   }
   if (days > MAX_WHOLE_NUMBER) {
-    return "Enter a shorter review interval.";
+    return "processing.shorterInterval";
   }
   return undefined;
 }
 
 function validateLastReviewedOn(value: DateInputProps["value"], rejected: boolean): string | undefined {
-  if (rejected) return "Enter a valid calendar date.";
+  if (rejected) return "processing.calendarDate";
   if (!value) return undefined;
-  if (!isControlDate(value)) return "Enter a valid calendar date.";
-  if (value > todayUtc()) return processingActivityErrorMessages.reviewed_on_in_future;
+  if (!isControlDate(value)) return "processing.calendarDate";
+  if (value > todayUtc()) return processingActivityErrorKeys.reviewed_on_in_future;
   return undefined;
 }
 
@@ -246,19 +239,19 @@ function validateAll(
   const errors: FieldErrors = {};
   const name = draft.name.trim();
   if (!name || name.includes("\0") || charLen(name) > TITLE_MAX) {
-    errors.name = `Enter a name of up to ${TITLE_MAX} characters.`;
+    errors.name = "processing.limits.name";
   }
   const purpose = draft.purpose.trim();
   if (!purpose || purpose.includes("\0") || charLen(purpose) > TEXT_MAX) {
-    errors.purpose = `Describe the processing purpose in up to ${TEXT_MAX.toLocaleString("en")} characters.`;
+    errors.purpose = "processing.limits.purpose";
   }
   if (!draft.role) {
-    errors.role = "Choose whether your organization acts as controller or processor.";
+    errors.role = "processing.chooseRole";
   }
-  const controllerDetailsError = validateOptionalText(draft.controllerDetails, TEXT_MAX);
+  const controllerDetailsError = validateOptionalText(draft.controllerDetails);
   if (controllerDetailsError) errors.controllerDetails = controllerDetailsError;
 
-  const legalBasisNotesError = validateOptionalText(draft.legalBasisNotes, TEXT_MAX);
+  const legalBasisNotesError = validateOptionalText(draft.legalBasisNotes);
   if (legalBasisNotesError) errors.legalBasisNotes = legalBasisNotesError;
 
   const subjectsError = validateLineList(draft.categoriesOfDataSubjectsText);
@@ -271,30 +264,30 @@ function validateAll(
   if (recipientsError) errors.recipients = recipientsError;
 
   if (draft.processorVendorIds.length > MAX_ENGAGEMENT_SELECTIONS) {
-    errors.processorVendorIds = `Choose up to ${MAX_ENGAGEMENT_SELECTIONS} processors.`;
+    errors.processorVendorIds = "processing.limits.processors";
   }
 
-  const transfersError = validateOptionalText(draft.thirdCountryTransfers, TEXT_MAX);
+  const transfersError = validateOptionalText(draft.thirdCountryTransfers);
   if (transfersError) errors.thirdCountryTransfers = transfersError;
 
-  const safeguardError = validateOptionalText(draft.transferSafeguard, TEXT_MAX);
+  const safeguardError = validateOptionalText(draft.transferSafeguard);
   if (safeguardError) {
     errors.transferSafeguard = safeguardError;
   } else if (draft.transferSafeguard.trim() && !draft.thirdCountryTransfers.trim()) {
-    errors.transferSafeguard = processingActivityErrorMessages.transfer_safeguard_requires_transfers;
+    errors.transferSafeguard = processingActivityErrorKeys.transfer_safeguard_requires_transfers;
   }
 
-  const retentionError = validateOptionalText(draft.retentionPeriod, TEXT_MAX);
+  const retentionError = validateOptionalText(draft.retentionPeriod);
   if (retentionError) errors.retentionPeriod = retentionError;
 
   if (draft.securityControlIds.length > MAX_ENGAGEMENT_SELECTIONS) {
-    errors.securityControlIds = `Choose up to ${MAX_ENGAGEMENT_SELECTIONS} controls.`;
+    errors.securityControlIds = "processing.limits.controls";
   }
   if (draft.systemScopeEntryIds.length > MAX_ENGAGEMENT_SELECTIONS) {
-    errors.systemScopeEntryIds = `Choose up to ${MAX_ENGAGEMENT_SELECTIONS} systems.`;
+    errors.systemScopeEntryIds = "processing.limits.systems";
   }
   if (!draft.ownerMemberId.trim()) {
-    errors.ownerMemberId = "Choose an active operator as the activity owner.";
+    errors.ownerMemberId = "processing.chooseActivityOwner";
   }
 
   const intervalError = validateInterval(draft.reviewIntervalDays, intervalRejected);
@@ -327,6 +320,12 @@ export function ProcessingActivityFormDrawer({
   onSaved?: (saved: ProcessingActivity) => void;
   onAccessChange: (error?: ApiError) => void;
 }) {
+  const { t } = useTranslation("privacy");
+  const legalBasisOptions: SelectorOptionData[] = LEGAL_BASES.map((value) => ({
+    value,
+    label: t(legalBasisKeys[value]),
+    description: t(legalBasisArticleKeys[value]),
+  }));
   const toast = useActionToast();
   const createMutation = useCreateProcessingActivityMutation(access);
   const reviseMutation = useReviseProcessingActivityMutation(access);
@@ -398,10 +397,10 @@ export function ProcessingActivityFormDrawer({
       id: system.id,
       label: system.name,
       description: Object.hasOwn(scopeKinds, system.kind)
-        ? scopeKinds[system.kind as keyof typeof scopeKinds]
+        ? t(`processing.scope.${system.kind}`)
         : system.kind,
     })),
-    [activity],
+    [activity, t],
   );
 
   const busy = createMutation.isPending || reviseMutation.isPending;
@@ -506,7 +505,7 @@ export function ProcessingActivityFormDrawer({
       }
       if (controller.signal.aborted) return;
       requestTracker.current = null;
-      toast.done(activity ? "Processing activity revision saved." : "Processing activity added.");
+      toast.done(activity ? t("processing.revisionSaved") : t("processing.activityAdded"));
       onSaved?.(saved);
       onClose();
     } catch (failure) {
@@ -516,18 +515,18 @@ export function ProcessingActivityFormDrawer({
           requestTracker.current = null;
         }
         if (failure.code === "transfer_safeguard_requires_transfers") {
-          setErrors({ transferSafeguard: processingActivityErrorMessages.transfer_safeguard_requires_transfers });
+          setErrors({ transferSafeguard: processingActivityErrorKeys.transfer_safeguard_requires_transfers });
           setFocusInvalidCount((count) => count + 1);
           return;
         }
         if (failure.code === "reviewed_on_in_future") {
-          setErrors({ lastReviewedOn: processingActivityErrorMessages.reviewed_on_in_future });
+          setErrors({ lastReviewedOn: processingActivityErrorKeys.reviewed_on_in_future });
           setFocusInvalidCount((count) => count + 1);
           return;
         }
       }
       setServerError(
-        processingActivityErrorMessage(failure, "Could not save the processing activity. Try again."),
+        processingActivityErrorKey(failure, "processing.saveFailed"),
       );
     }
   }
@@ -535,23 +534,24 @@ export function ProcessingActivityFormDrawer({
   return (
     <FormDrawer
       isOpen={isOpen}
-      title={activity ? "Edit processing activity" : "New processing activity"}
-      subtitle={activity ? `Saves revision ${activity.revision + 1}` : undefined}
+      title={activity ? t("processing.editActivity") : t("processing.newActivity")}
+      subtitle={activity ? t("processing.revisionHint", { number: formatInlineCount(activity.revision + 1) }) : undefined}
       size="wide"
       onClose={onClose}
       onSubmit={() => void submit()}
-      submitLabel={activity ? "Save revision" : "Add processing activity"}
+      cancelLabel={t("actions.cancel")}
+      submitLabel={activity ? t("processing.saveRevision") : t("processing.addActivity")}
       isSubmitting={busy}
       isDirty={dirty}
-      error={serverError || undefined}
+      error={serverError ? t(serverError) : undefined}
       onFormChange={() => {
         if (serverError) setServerError("");
       }}
       formRef={formRef}
     >
-      <FormSection title="Basics">
+      <FormSection title={t("processing.basics")}>
       <TextInput
-        label="Name"
+        label={t("processing.name")}
         value={draft.name}
         isDisabled={busy}
         hasAutoFocus
@@ -564,7 +564,7 @@ export function ProcessingActivityFormDrawer({
       />
 
       <TextArea
-        label="Purpose"
+        label={t("processing.purpose")}
         value={draft.purpose}
         rows={3}
         isDisabled={busy}
@@ -577,7 +577,7 @@ export function ProcessingActivityFormDrawer({
       />
 
       <RadioList
-        label="Role"
+        label={t("processing.role")}
         value={draft.role}
         isDisabled={busy}
         status={errorStatus(errors.role)}
@@ -590,20 +590,20 @@ export function ProcessingActivityFormDrawer({
           <RadioListItem
             key={roleOption}
             value={roleOption}
-            label={processingRoleLabels[roleOption]}
-            description={ROLE_DESCRIPTIONS[roleOption]}
+            label={t(processingRoleKeys[roleOption])}
+            description={t(ROLE_DESCRIPTION_KEYS[roleOption])}
             align="first-line"
           />
         ))}
       </RadioList>
 
       <TextArea
-        label="Controller details"
+        label={t("processing.controllerDetails")}
         isOptional
         value={draft.controllerDetails}
         rows={2}
         isDisabled={busy}
-        description="Name and contact details of the controller, joint controller, or representative."
+        description={t("processing.controllerHint")}
         onChange={(value) => {
           setDraft((prev) => ({ ...prev, controllerDetails: value }));
           clearError("controllerDetails");
@@ -613,10 +613,10 @@ export function ProcessingActivityFormDrawer({
       />
       </FormSection>
 
-      <FormSection title="Ownership and review">
+      <FormSection title={t("processing.sectionOwnershipReview")}>
       <ActivityPersonPicker
         access={access}
-        label="Owner"
+        label={t("processing.owner")}
         value={draft.ownerMemberId}
         onChange={(memberId) => {
           setDraft((prev) => ({ ...prev, ownerMemberId: memberId }));
@@ -631,8 +631,8 @@ export function ProcessingActivityFormDrawer({
 
       <FieldPair>
       <NumberInput
-        label="Review interval"
-        units="days"
+        label={t("processing.reviewInterval")}
+        units={t("processing.days")}
         value={draft.reviewIntervalDays}
         isIntegerOnly
         isDisabled={busy}
@@ -657,9 +657,9 @@ export function ProcessingActivityFormDrawer({
       />
       {!activity && (
         <DateField
-          label="Last reviewed on (UTC)"
+          label={t("processing.lastReviewedUtc")}
           isOptional
-          description="Date on or before today. Leave blank if not yet reviewed."
+          description={t("processing.lastReviewedHint")}
           value={draft.lastReviewedOn}
           isDisabled={busy}
           onChange={(value) => {
@@ -685,14 +685,14 @@ export function ProcessingActivityFormDrawer({
       </FieldPair>
       </FormSection>
 
-      <FormSection title="Legal basis">
+      <FormSection title={t("processing.legalBasis")}>
       <Selector
-        label="Legal basis"
+        label={t("processing.legalBasis")}
         isOptional
         hasClear
-        placeholder="Not set"
-        description="Controller activities without a legal basis are flagged for review."
-        options={LEGAL_BASIS_OPTIONS}
+        placeholder={t("processing.notSet")}
+        description={t("processing.legalBasisHint")}
+        options={legalBasisOptions}
         renderOption={(option) => (
           <SelectorOption label={option.label ?? option.value} description={option.description} />
         )}
@@ -704,12 +704,12 @@ export function ProcessingActivityFormDrawer({
       />
 
       <TextArea
-        label="Legal basis notes"
+        label={t("processing.legalBasisNotes")}
         isOptional
         value={draft.legalBasisNotes}
         rows={2}
         isDisabled={busy}
-        description="Contract, legal requirement, legitimate interest assessment, or consent notice."
+        description={t("processing.legalBasisNotesHint")}
         onChange={(value) => {
           setDraft((prev) => ({ ...prev, legalBasisNotes: value }));
           clearError("legalBasisNotes");
@@ -719,14 +719,14 @@ export function ProcessingActivityFormDrawer({
       />
       </FormSection>
 
-      <FormSection title="Data">
+      <FormSection title={t("processing.data")}>
       <TextArea
-        label="Categories of data subjects"
+        label={t("processing.dataSubjects")}
         isOptional
         value={draft.categoriesOfDataSubjectsText}
         rows={3}
         isDisabled={busy}
-        description="One per line, such as Customers, Employees, or Job applicants."
+        description={t("processing.dataSubjectsHint")}
         onChange={(value) => {
           setDraft((prev) => ({ ...prev, categoriesOfDataSubjectsText: value }));
           clearError("categoriesOfDataSubjects");
@@ -736,12 +736,12 @@ export function ProcessingActivityFormDrawer({
       />
 
       <TextArea
-        label="Categories of personal data"
+        label={t("processing.personalData")}
         isOptional
         value={draft.categoriesOfPersonalDataText}
         rows={3}
         isDisabled={busy}
-        description="One per line, such as Contact details, Billing records, or Account IDs."
+        description={t("processing.personalDataHint")}
         onChange={(value) => {
           setDraft((prev) => ({ ...prev, categoriesOfPersonalDataText: value }));
           clearError("categoriesOfPersonalData");
@@ -751,28 +751,28 @@ export function ProcessingActivityFormDrawer({
       />
 
       <CheckboxInput
-        label="Sensitive personal data"
-        description="Health, biometric, genetic, racial or ethnic origin, political opinions, religious beliefs, trade union membership, or sexual orientation data (GDPR Art. 9)."
+        label={t("processing.sensitive")}
+        description={t("processing.sensitiveHint")}
         value={draft.specialCategories}
         isDisabled={busy}
         onChange={(checked) => setDraft((prev) => ({ ...prev, specialCategories: checked }))}
       />
 
       <CheckboxInput
-        label="Large-scale processing"
-        description="Combined with sensitive data, marking no DPIA needed requires a reason and an approver."
+        label={t("processing.largeScale")}
+        description={t("processing.largeScaleHint")}
         value={draft.largeScale}
         isDisabled={busy}
         onChange={(checked) => setDraft((prev) => ({ ...prev, largeScale: checked }))}
       />
 
       <TextArea
-        label="Recipients"
+        label={t("processing.recipients")}
         isOptional
         value={draft.recipientsText}
         rows={3}
         isDisabled={busy}
-        description="One per line."
+        description={t("processing.onePerLine")}
         onChange={(value) => {
           setDraft((prev) => ({ ...prev, recipientsText: value }));
           clearError("recipients");
@@ -782,7 +782,7 @@ export function ProcessingActivityFormDrawer({
       />
 
       <TextInput
-        label="Retention period"
+        label={t("processing.retentionPeriod")}
         isOptional
         value={draft.retentionPeriod}
         isDisabled={busy}
@@ -795,14 +795,14 @@ export function ProcessingActivityFormDrawer({
       />
       </FormSection>
 
-      <FormSection title="Transfers">
+      <FormSection title={t("processing.sectionTransfers")}>
       <TextArea
-        label="Transfers outside the EU/EEA"
+        label={t("processing.outsideEea")}
         isOptional
         value={draft.thirdCountryTransfers}
         rows={2}
         isDisabled={busy}
-        description="Countries or international organizations outside the EEA receiving this data (GDPR Art. 30(1)(e))."
+        description={t("processing.outsideEeaHint")}
         onChange={(value) => {
           setDraft((prev) => ({ ...prev, thirdCountryTransfers: value }));
           clearError("thirdCountryTransfers");
@@ -813,12 +813,12 @@ export function ProcessingActivityFormDrawer({
       />
 
       <TextArea
-        label="Transfer safeguard"
+        label={t("processing.safeguard")}
         isOptional
         value={draft.transferSafeguard}
         rows={2}
         isDisabled={busy}
-        description="Legal mechanism for transfers outside the EU/EEA, such as Standard Contractual Clauses or an adequacy decision (GDPR Art. 46)."
+        description={t("processing.safeguardHint")}
         onChange={(value) => {
           setDraft((prev) => ({ ...prev, transferSafeguard: value }));
           clearError("transferSafeguard");
@@ -828,7 +828,7 @@ export function ProcessingActivityFormDrawer({
       />
       </FormSection>
 
-      <FormSection title="Links">
+      <FormSection title={t("processing.sectionLinks")}>
       <ProcessorVendorsPicker
         access={access}
         value={draft.processorVendorIds}

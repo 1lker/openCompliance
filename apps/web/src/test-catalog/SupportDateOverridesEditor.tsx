@@ -1,3 +1,5 @@
+import { formatInlineCount, translate } from "../i18n/securityOperations";
+import { useTranslation } from "react-i18next";
 import { Button } from "@astryxdesign/core/Button";
 import type { DateInputEntryError, DateInputProps } from "@astryxdesign/core/DateInput";
 import { Divider } from "@astryxdesign/core/Divider";
@@ -63,7 +65,7 @@ export function initialOverrideRows(setting: TestSetting): SupportDateOverrideRo
 /** Validates structured override rows and returns the wire `names` value or a disabled reason. */
 export function validateOverrideRows(rows: SupportDateOverrideRow[]): ParameterValue | string {
   if (rows.length === 0) {
-    return "Add at least one override, or choose Confirm none in the setting's menu.";
+    return translate("tests.requireOverride");
   }
   const seen = new Set<string>();
   const names: string[] = [];
@@ -71,20 +73,20 @@ export function validateOverrideRows(rows: SupportDateOverrideRow[]): ParameterV
     const identifier = row.identifier.trim();
     const dateValid = !row.dateRejected && isIsoCalendarDate(row.date);
     if (!identifier && !row.date && !row.dateRejected) {
-      return "Enter an identifier and end of support date for each override.";
+      return translate("tests.requireIdentifierDate");
     }
     if (!identifier) {
-      return "Enter an identifier for each override.";
+      return translate("tests.requireIdentifier");
     }
     if (identifier.includes("=")) {
-      return "Identifiers cannot contain '='.";
+      return translate("tests.invalidIdentifier");
     }
     if (!dateValid) {
-      return "Enter a valid end of support date for each override.";
+      return translate("tests.invalidDate");
     }
     const normalizedKey = identifier.toLowerCase();
     if (seen.has(normalizedKey)) {
-      return "Each identifier can appear only once.";
+      return translate("tests.duplicateIdentifier");
     }
     seen.add(normalizedKey);
     names.push(`${identifier}=${row.date}`);
@@ -109,6 +111,7 @@ export function SupportDateOverridesEditor({
   fieldError?: string;
   onChange: (updater: (rows: SupportDateOverrideRow[]) => SupportDateOverrideRow[]) => void;
 }) {
+  const { t } = useTranslation("security-operations");
   const nextId = useRef(rows.reduce((max, row) => Math.max(max, row.id), 0) + 1);
   const hint = identifierHint(nameHint);
 
@@ -130,22 +133,22 @@ export function SupportDateOverridesEditor({
     <ContentStack>
       {rows.length === 0 ? (
         <Text color="secondary">
-          No overrides listed. Add an override below, or close this dialog and choose Confirm none in the setting&apos;s menu.
+          {t("tests.noOverrides")}
         </Text>
       ) : (
         rows.map((row, index) => (
           <Fragment key={row.id}>
             {index > 0 && <Divider />}
-            <ContentStack role="group" aria-label={`Override ${index + 1}`}>
+            <ContentStack role="group" aria-label={t("tests.override", { number: formatInlineCount(index + 1) })}>
               <TextInput
-                label="Identifier"
+                label={t("tests.identifier")}
                 description={index === 0 ? hint : undefined}
                 value={row.identifier}
                 onChange={(identifier) => updateRow(row.id, { identifier })}
                 isDisabled={busy}
               />
               <DateField
-                label="End of support date"
+                label={t("tests.supportEnd")}
                 value={toIsoDate(row.date)}
                 onChange={(value) => updateRow(row.id, { date: value ?? "", dateRejected: false })}
                 onEntryErrorChange={(entryError: DateInputEntryError | null) =>
@@ -154,7 +157,7 @@ export function SupportDateOverridesEditor({
               />
               <Actions align="end">
                 <Button
-                  label="Remove"
+                  label={t("tests.remove")}
                   variant="ghost"
                   isDisabled={busy}
                   onClick={() => removeRow(row.id)}
@@ -166,7 +169,7 @@ export function SupportDateOverridesEditor({
       )}
       <Actions>
         <Button
-          label="Add override"
+          label={t("tests.addOverride")}
           variant="secondary"
           isDisabled={busy}
           onClick={addRow}

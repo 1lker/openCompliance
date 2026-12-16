@@ -5,6 +5,9 @@ import { RadioList, RadioListItem } from "@astryxdesign/core/RadioList";
 import { Text } from "@astryxdesign/core/Text";
 import { TextArea } from "@astryxdesign/core/TextArea";
 import { useEffect, useRef, useState } from "react";
+import { Trans, useTranslation } from "react-i18next";
+import { formatInlineCount } from "../i18n/privacy";
+import { RetryButton } from "../privacy/PrivacyFeedback";
 import type { WorkspaceAccess } from "../api";
 import { workspaceHref } from "../routes/paths";
 import { ApiError } from "../shared/apiError";
@@ -22,10 +25,11 @@ import {
   DPIA_SCREENING_QUESTION_KEYS,
   DpiaApproverRefusal,
   TEXT_MAX,
-  dpiaScreeningOutcomeLabels,
-  dpiaScreeningQuestionLabels,
-  processingActivityErrorMessage,
-  processingActivityErrorMessages,
+  dpiaScreeningOutcomeKeys,
+  dpiaScreeningQuestionKeys,
+  errorStatus,
+  processingActivityErrorKey,
+  processingActivityErrorKeys,
   type CreateDpiaScreeningInput,
   type DpiaScreening,
   type DpiaScreeningAnswers,
@@ -45,9 +49,9 @@ interface ScreeningDraft {
   singleOperator: boolean;
 }
 
-const OUTCOME_DESCRIPTIONS: Record<DpiaScreeningOutcome, string> = {
-  required: "Complete a full Data Protection Impact Assessment (GDPR Art. 35).",
-  not_required: "Record why this processing is unlikely to create high risk.",
+const OUTCOME_DESCRIPTION_KEYS: Record<DpiaScreeningOutcome, string> = {
+  required: "processing.outcomeHint.required",
+  not_required: "processing.outcomeHint.not_required",
 };
 
 function initialAnswers(activity: ProcessingActivity, latestScreening: DpiaScreening | null | undefined): DpiaScreeningAnswers {
@@ -95,10 +99,6 @@ function isDraftDirty(draft: ScreeningDraft, opened: ScreeningDraft): boolean {
   return DPIA_SCREENING_QUESTION_KEYS.some((key) => draft.answers[key] !== opened.answers[key]);
 }
 
-function errorStatus(message: string | undefined) {
-  return message ? { type: "error" as const, message } : undefined;
-}
-
 function validateScreening(
   draft: ScreeningDraft,
   requiresOverride: boolean,
@@ -107,31 +107,31 @@ function validateScreening(
 ): ScreeningErrors {
   const errors: ScreeningErrors = {};
   if (!draft.outcome) {
-    errors.outcome = "Choose whether a DPIA is required or not needed.";
+    errors.outcome = "processing.chooseOutcome";
   }
   const trimmedReason = draft.reason.trim();
   if (trimmedReason && (trimmedReason.includes("\0") || [...trimmedReason].length > TEXT_MAX)) {
-    errors.reason = `Use ${TEXT_MAX.toLocaleString("en")} characters or fewer.`;
+    errors.reason = "processing.limits.note";
   }
   const overrideNeeded = requiresOverride && draft.outcome === "not_required";
   if (overrideNeeded && singleOperatorWorkspace) {
     if (!trimmedReason) {
-      errors.reason = "Record the reason no DPIA is needed for large-scale sensitive data processing.";
+      errors.reason = "processing.requireReason";
     }
     if (!draft.singleOperator) {
-      errors.approverMemberId = "Ask another active operator to approve it, or confirm approval without an independent approver.";
+      errors.approverMemberId = "processing.seekApproval";
     }
   } else if (!singleOperatorWorkspace) {
     const approverId = draft.approverMemberId.trim();
     if (approverId && approverId === selfMemberId) {
-      errors.approverMemberId = processingActivityErrorMessages.independent_approver_required;
+      errors.approverMemberId = processingActivityErrorKeys.independent_approver_required;
     }
     if (overrideNeeded) {
       if (!trimmedReason) {
-        errors.reason = "Record the reason no DPIA is needed for large-scale sensitive data processing.";
+        errors.reason = "processing.requireReason";
       }
       if (!approverId) {
-        errors.approverMemberId = "Choose an approver for marking no DPIA needed on large-scale sensitive data processing.";
+        errors.approverMemberId = "processing.requireApprover";
       }
     }
   }
@@ -160,6 +160,7 @@ export function DpiaScreeningDrawer({
   onSaved?: (saved: ProcessingActivity) => void;
   onAccessChange: (error?: ApiError) => void;
 }) {
+  const { t } = useTranslation("privacy");
   const toast = useActionToast();
   const screeningMutation = useCreateDpiaScreeningMutation(access);
   const needsDetail = latestScreening === undefined;
@@ -325,7 +326,7 @@ export function DpiaScreeningDrawer({
       });
       if (controller.signal.aborted) return;
       requestTracker.current = null;
-      toast.done("DPIA screening saved.");
+      toast.done(t("processing.screeningSaved"));
       onSaved?.(result.activity);
       onClose();
     } catch (failure) {
@@ -341,12 +342,12 @@ export function DpiaScreeningDrawer({
           approvers.refetch();
           setDraft((prev) => ({ ...prev, singleOperator: false }));
         }
-        setErrors({ approverMemberId: processingActivityErrorMessages.independent_approver_required });
+        setErrors({ approverMemberId: processingActivityErrorKeys.independent_approver_required });
         setFocusInvalidCount((count) => count + 1);
         return;
       }
       setServerError(
-        processingActivityErrorMessage(failure, "Could not save the DPIA screening. Try again."),
+        processingActivityErrorKey(failure, "processing.screeningFailed"),
       );
     }
   }
@@ -354,16 +355,17 @@ export function DpiaScreeningDrawer({
   return (
     <FormDrawer
       isOpen={isOpen}
-      title="Screen for DPIA"
-      subtitle={`${resolvedActivity.name} · Revision ${resolvedActivity.revision}`}
+      title={t("processing.screen")}
+      subtitle={t("processing.revisionTitle", { name: resolvedActivity.name, number: formatInlineCount(resolvedActivity.revision) })}
       size="wide"
       onClose={onClose}
       onSubmit={() => void submit()}
-      submitLabel="Save DPIA screening"
+      cancelLabel={t("actions.cancel")}
+      submitLabel={t("processing.saveScreening")}
       isSubmitting={busy}
       isSubmitDisabled={!detailReady}
       isDirty={dirty}
-      error={detailReady ? (serverError || undefined) : undefined}
+      error={detailReady && serverError ? t(serverError) : undefined}
       onFormChange={() => {
         if (serverError) setServerError("");
       }}
@@ -374,19 +376,18 @@ export function DpiaScreeningDrawer({
           <EmptyState
             isCompact
             headingLevel={3}
-            title="Processing activity not found"
-            description="It may not exist in this workspace or may have been removed from view."
+            title={t("processing.notFound")}
+            description={t("processing.notFoundHint")}
           />
         ) : detailQuery.isError ? (
           <PageFailure
             kind="load"
-            title="Could not load the current DPIA screening."
-            description="Try again before updating the DPIA screening."
-            isRetrying={detailQuery.isFetching}
-            onRetry={detailQuery.refetch}
+            title={t("processing.loadScreeningFailed")}
+            description={t("processing.loadScreeningFailedHint")}
+            action={<RetryButton isLoading={detailQuery.isFetching} onClick={detailQuery.refetch} />}
           />
         ) : (
-          <RegionSkeleton label="Loading DPIA screening" rows={4} />
+          <RegionSkeleton label={t("processing.loadingScreening")} rows={4} />
         )
       ) : (
         <>
@@ -394,31 +395,33 @@ export function DpiaScreeningDrawer({
             <PageFailure
               kind="refresh"
               announcement="alert"
-              title="Could not refresh the current DPIA screening."
-              description="Showing the last loaded screening."
-              isRetrying={detailQuery.isFetching}
-              onRetry={detailQuery.refetch}
+              title={t("processing.refreshScreeningFailed")}
+              description={t("processing.lastScreening")}
+              action={<RetryButton isLoading={detailQuery.isFetching} onClick={detailQuery.refetch} />}
             />
           )}
 
           <FormSection
-            title="Screening criteria"
+            title={t("processing.criteria")}
             description={(
               <>
-                Check whether this activity is likely to create high risk to people (GDPR Art. 35).
+                {t("processing.screeningHint")}
                 {requiresOverride && !singleOperatorWorkspace
-                  ? " Flagged as sensitive and large-scale: marking No DPIA needed requires a reason and an approver."
+                  ? <>{" "}{t("processing.flaggedHint")}</>
                   : ""}
               </>
             )}
           >
             <Text type="supporting" color="secondary" role="status">
-              {selectedCriteriaCount} of {DPIA_SCREENING_QUESTION_KEYS.length} selected — meeting two or more generally requires a DPIA.
+              {t("processing.screeningCount", {
+                selected: formatInlineCount(selectedCriteriaCount),
+                total: formatInlineCount(DPIA_SCREENING_QUESTION_KEYS.length),
+              })}
             </Text>
             {DPIA_SCREENING_QUESTION_KEYS.map((key) => (
               <CheckboxInput
                 key={key}
-                label={dpiaScreeningQuestionLabels[key]}
+                label={t(dpiaScreeningQuestionKeys[key])}
                 value={draft.answers[key]}
                 isDisabled={busy}
                 onChange={(checked) => {
@@ -431,9 +434,9 @@ export function DpiaScreeningDrawer({
             ))}
           </FormSection>
 
-          <FormSection title="Outcome">
+          <FormSection title={t("processing.outcome")}>
           <RadioList
-            label="Screening outcome"
+            label={t("processing.screeningOutcome")}
             value={draft.outcome}
             isDisabled={busy}
             status={errorStatus(errors.outcome)}
@@ -455,23 +458,23 @@ export function DpiaScreeningDrawer({
               <RadioListItem
                 key={outcome}
                 value={outcome}
-                label={dpiaScreeningOutcomeLabels[outcome]}
-                description={OUTCOME_DESCRIPTIONS[outcome]}
+                label={t(dpiaScreeningOutcomeKeys[outcome])}
+                description={t(OUTCOME_DESCRIPTION_KEYS[outcome])}
                 align="first-line"
               />
             ))}
           </RadioList>
 
           <TextArea
-            label="Reason"
+            label={t("processing.reason")}
             isOptional={!overrideNeededNow}
             value={draft.reason}
             rows={3}
             isDisabled={busy}
             description={
               overrideNeededNow
-                ? "Required because this activity processes sensitive data on a large scale."
-                : "Basis for the screening decision."
+                ? t("processing.reasonRequired")
+                : t("processing.reasonHint")
             }
             onChange={(value) => {
               setDraft((prev) => ({ ...prev, reason: value }));
@@ -491,20 +494,22 @@ export function DpiaScreeningDrawer({
               <Banner
                 status="warning"
                 collapsible={false}
-                title="No other active operator in this workspace"
+                title={t("processing.noOtherOperator")}
                 description={canOpenMembers ? (
                   <Text as="span" type="supporting" color="inherit">
-                    Marking No DPIA needed on sensitive, large-scale processing requires approval. Add another operator in{" "}
-                    <TextLink href={workspaceHref("members")} type="supporting" color="inherit">Members</TextLink>{" "}
-                    for independent approval, or confirm below.
+                    <Trans
+                      ns="privacy"
+                      i18nKey="processing.addScreeningApprover"
+                      components={{ members: <TextLink href={workspaceHref("members")} type="supporting" color="inherit">{null}</TextLink> }}
+                    />
                   </Text>
                 ) : (
-                  "Marking No DPIA needed on sensitive, large-scale processing requires approval. Ask an administrator to add another operator for independent approval, or confirm below."
+                  t("processing.askAdminScreening")
                 )}
               />
               <CheckboxInput
-                label="Approve without an independent approver"
-                description="Marked as no independent approver on the screening record."
+                label={t("processing.approveAlone")}
+                description={t("processing.approveScreeningAloneHint")}
                 value={draft.singleOperator}
                 isDisabled={busy}
                 status={errorStatus(errors.approverMemberId)}
@@ -517,11 +522,11 @@ export function DpiaScreeningDrawer({
           ) : !singleOperatorWorkspace ? (
             <DpiaApproverPicker
               approvers={approvers}
-              label="Approver"
+              label={t("processing.approver")}
               description={
                 overrideNeededNow
-                  ? "Another active operator who approves marking no DPIA needed."
-                  : "Another active operator who reviewed or approved this screening decision."
+                  ? t("processing.overrideApproverHint")
+                  : t("processing.screeningApproverHint")
               }
               value={draft.approverMemberId}
               onChange={(memberId) => {

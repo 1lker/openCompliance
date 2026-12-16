@@ -1,9 +1,8 @@
+import { useTranslation } from "react-i18next";
 import { TextInput } from "@astryxdesign/core/TextInput";
 
 /** Largest whole count a `count` test setting holds (`u32::MAX` in the API). */
 export const MAX_COUNT = 4_294_967_295;
-
-const COUNT_RULE = "A whole number, 0 or greater.";
 
 /** Parses one non-negative whole count, or returns `null` when empty, negative, fractional, or out of range. */
 export function parseCountValue(text: string): number | null {
@@ -20,16 +19,17 @@ export default function CountSettingField({ value, onChange, status, isDisabled 
   status?: { type: "error"; message: string };
   isDisabled: boolean;
 }) {
+  const { t } = useTranslation("security-operations");
   const invalid = value.trim().length > 0 && parseCountValue(value) === null;
   return (
     <TextInput
-      label="Count"
+      label={t("tests.count")}
       type="text"
       inputMode="numeric"
-      description={COUNT_RULE}
+      description={t("tests.countRule")}
       value={value}
       onChange={onChange}
-      status={invalid ? { type: "error", message: "Enter a whole number, 0 or greater." } : status}
+      status={invalid ? { type: "error", message: t("tests.invalidCount") } : status}
       isDisabled={isDisabled}
     />
   );

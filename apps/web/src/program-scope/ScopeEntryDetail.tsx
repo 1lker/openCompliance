@@ -89,7 +89,7 @@ function Loaded({ access, state: { detail: { entry, periods, firstDayCorrections
             <CheckTimestamp value={entry.revisedAt} />
           </MetadataListItem>
         </Facts>
-        <PeekBlock title={t("panelSections.description")}>
+        <PeekBlock title={t("scopeReturn.descriptionTitle")}>
           <Text as="p">{entry.description}</Text>
         </PeekBlock>
       </ContentStack>

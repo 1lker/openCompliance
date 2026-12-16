@@ -1,3 +1,4 @@
+import { translate } from "../i18n/privacy";
 import type { WorkspaceAccess } from "../api";
 import { ControlScopeError, isControlDate, requestControlPayload } from "../controls/transport";
 import type { components } from "../generated/schema";
@@ -135,7 +136,7 @@ export async function exportQuestionnaire(access: WorkspaceAccess, id: string,
     throw new ApiError(response.status, errorCodeFromPayload(payload), payload);
   }
   const blob = await response.blob();
-  return { blob, filename: parseContentDispositionFilename(response.headers.get("Content-Disposition"), `questionnaire-${id}.csv`) };
+  return { blob, filename: parseContentDispositionFilename(response.headers.get("Content-Disposition"), translate("questionnaires.filename", { id })) };
 }
 
 export async function listAnswers(access: WorkspaceAccess, q: string, before: string | null,

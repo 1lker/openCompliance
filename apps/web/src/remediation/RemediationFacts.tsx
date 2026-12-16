@@ -1,3 +1,5 @@
+import { formatInlineCount } from "../i18n/securityOperations";
+import { useTranslation } from "react-i18next";
 import { Link } from "@astryxdesign/core/Link";
 import { Text } from "@astryxdesign/core/Text";
 import type { WorkspaceAccess } from "../api";
@@ -18,16 +20,17 @@ export function TaskActor({ person, at, selfVerified = false }: {
   at: string | null;
   selfVerified?: boolean;
 }) {
+  const { t } = useTranslation("security-operations");
   return (
     <TightStack>
-      <Person person={person} emptyLabel="Former member" />
+      <Person person={person} emptyLabel={t("remediation.formerMember")} />
       {at && (
         <Text type="supporting" color="secondary" hasTabularNumbers>
           <DateText value={at} withTime />
         </Text>
       )}
       {selfVerified && (
-        <Text type="supporting" color="secondary">Self-verified</Text>
+        <Text type="supporting" color="secondary">{t("remediation.selfVerified")}</Text>
       )}
     </TightStack>
   );
@@ -37,6 +40,7 @@ export type FixDocument = { id: string; version: number; title: string; uploaded
 
 /** The document a fix was recorded with, at its version: a link to it for a member who opens evidence documents. */
 export function FixDocumentFact({ document, access }: { document: FixDocument; access: WorkspaceAccess }) {
+  const { t } = useTranslation("security-operations");
   const opens = access.role === "operator" && access.workspaceId !== "demo" && reachesSection(access, "evidenceDocuments");
   return (
     <TightStack>
@@ -45,10 +49,10 @@ export function FixDocumentFact({ document, access }: { document: FixDocument; a
       ) : (
         <Text>{document.title}</Text>
       )}
-      <Text type="supporting" color="secondary">Version {document.version}</Text>
+      <Text type="supporting" color="secondary">{t("remediation.version", { version: formatInlineCount(document.version) })}</Text>
       {document.uploadedThrough && (
         <Text type="supporting" color="secondary" dir="auto">
-          Uploaded<ThroughApiToken name={document.uploadedThrough} />
+          {t("remediation.uploaded")}<ThroughApiToken name={document.uploadedThrough} />
         </Text>
       )}
     </TightStack>

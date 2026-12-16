@@ -3,6 +3,9 @@ import { EmptyState } from "@astryxdesign/core/EmptyState";
 import { MetadataListItem } from "@astryxdesign/core/MetadataList";
 import { MoreMenu, type MoreMenuProps } from "@astryxdesign/core/MoreMenu";
 import { Text } from "@astryxdesign/core/Text";
+import { useTranslation } from "react-i18next";
+import { formatInlineCount } from "../i18n/privacy";
+import { RetryButton } from "../privacy/PrivacyFeedback";
 import type { WorkspaceAccess } from "../api";
 import { ContentStack, Facts, InlineFacts, PageFailure } from "../ui/layout";
 import { PeekBlock } from "../ui/overlay/PeekBlock";
@@ -22,9 +25,9 @@ import { buildRecordHref } from "./route";
 import {
   effectiveDpiaStatus,
   formatReviewInterval,
-  legalBasisLabels,
+  legalBasisKeys,
   matchingCurrentDpia,
-  processingRoleLabels,
+  processingRoleKeys,
   type ProcessingActivity,
   type ProcessingActivityDetail,
 } from "./types";
@@ -65,6 +68,7 @@ export default function ProcessingActivityPeek({
   onClose: () => void;
   onAction: (action: PeekAction, activity: ProcessingActivity, detail?: ProcessingActivityDetail) => void;
 }) {
+  const { t } = useTranslation("privacy");
   const { detail, notFound, isLoading, isError, refetch } = useProcessingActivityDetailQuery(
     access,
     activityId,
@@ -81,40 +85,46 @@ export default function ProcessingActivityPeek({
     ? [
         ...(activity.status === "active"
           ? [
-              { label: "Mark reviewed", onClick: () => onAction("review", activity) },
-              { label: "Change review interval", onClick: () => onAction("interval", activity) },
-              { label: "Screen for DPIA", onClick: () => onAction("screen", activity, detail) },
+              { label: t("processing.markReviewed"), onClick: () => onAction("review", activity) },
+              { label: t("processing.changeInterval"), onClick: () => onAction("interval", activity) },
+              { label: t("processing.screen"), onClick: () => onAction("screen", activity, detail) },
               ...(displayDpiaStatus === "required" || displayDpiaStatus === "completed" || currentDpia !== null
                 ? [{
-                    label: currentDpia !== null || displayDpiaStatus === "completed" ? "Update DPIA" : "Record DPIA",
+                    label: currentDpia !== null || displayDpiaStatus === "completed" ? t("processing.updateDpia") : t("processing.recordDpia"),
                     onClick: () => onAction("dpia", activity, detail),
                   }]
                 : []),
               { type: "divider" as const },
-              { label: "Retire activity", variant: "destructive" as const, onClick: () => onAction("retire", activity) },
+              { label: t("processing.retire"), variant: "destructive" as const, onClick: () => onAction("retire", activity) },
             ]
-          : [{ label: "Reactivate activity", onClick: () => onAction("reactivate", activity) }]),
+          : [{ label: t("processing.reactivate"), onClick: () => onAction("reactivate", activity) }]),
       ]
     : [];
 
   const linkedRecords = activity
     ? [
-      activity.processors.length > 0 && `${activity.processors.length} ${activity.processors.length === 1 ? "processor" : "processors"}`,
-      activity.securityMeasures.length > 0 && `${activity.securityMeasures.length} ${activity.securityMeasures.length === 1 ? "security measure" : "security measures"}`,
-      activity.systems.length > 0 && `${activity.systems.length} ${activity.systems.length === 1 ? "system" : "systems"}`,
+      activity.processors.length > 0 && t("processing.processorCount", {
+        count: activity.processors.length, number: formatInlineCount(activity.processors.length),
+      }),
+      activity.securityMeasures.length > 0 && t("processing.measureCount", {
+        count: activity.securityMeasures.length, number: formatInlineCount(activity.securityMeasures.length),
+      }),
+      activity.systems.length > 0 && t("processing.systemCount", {
+        count: activity.systems.length, number: formatInlineCount(activity.systems.length),
+      }),
     ].filter((part): part is string => typeof part === "string")
     : [];
 
-  const title = activity?.name ?? (notFound ? "Processing activity not found" : "Processing activity");
+  const title = activity?.name ?? (notFound ? t("processing.notFound") : t("processing.processingActivity"));
   const subtitle = activity
-    ? `Revision ${activity.revision} · ${processingRoleLabels[activity.role]}`
+    ? t("processing.revisionEvent", { number: formatInlineCount(activity.revision), change: t(processingRoleKeys[activity.role]) })
     : undefined;
 
   const footer = activity ? (
     <>
-      <Button label="Open full record" variant="secondary" href={fullRecordHref} />
+      <Button label={t("processing.openRecord")} variant="secondary" href={fullRecordHref} />
       {activity.status === "active" && (
-        <Button label="Edit activity" variant="primary" onClick={() => onAction("edit", activity)} />
+        <Button label={t("processing.edit")} variant="primary" onClick={() => onAction("edit", activity)} />
       )}
     </>
   ) : undefined;
@@ -131,7 +141,7 @@ export default function ProcessingActivityPeek({
       hasNavigation={hasNavigation}
       headerEndContent={activity && menuItems.length > 0 ? (
         <MoreMenu
-          label={`More actions for ${activity.name}`}
+          label={t("processing.moreActions", { name: activity.name })}
           alignment="end"
           items={menuItems}
         />
@@ -143,16 +153,16 @@ export default function ProcessingActivityPeek({
         <EmptyState
           isCompact
           headingLevel={3}
-          title="Processing activity not found"
-          description="It may not exist in this workspace or may have been removed from view."
+          title={t("processing.notFound")}
+          description={t("processing.notFoundHint")}
         />
       ) : !activity && isLoading ? (
-        <PeekSkeleton label="Loading processing activity" />
+        <PeekSkeleton label={t("processing.loadingActivity")} />
       ) : !activity && isError ? (
         <PageFailure
           kind="load"
-          title="Could not refresh processing activity."
-          onRetry={refetch}
+          title={t("processing.refreshActivityFailed")}
+          action={<RetryButton onClick={refetch} />}
         />
       ) : activity ? (
         <>
@@ -161,13 +171,13 @@ export default function ProcessingActivityPeek({
               <PageFailure
                 kind="refresh"
                 announcement="alert"
-                title="Could not refresh processing activity."
-                description="Showing the last loaded summary."
-                onRetry={refetch}
+                title={t("processing.refreshActivityFailed")}
+                description={t("processing.lastSummary")}
+                action={<RetryButton onClick={refetch} />}
               />
             )}
             <Facts placement="peek">
-              <MetadataListItem label="Owner">
+              <MetadataListItem label={t("processing.owner")}>
                 <OwnerField
                   access={access}
                   owner={activity.ownerActive ? activity.owner : null}
@@ -176,42 +186,42 @@ export default function ProcessingActivityPeek({
                   onReload={() => ownerSave.reload(activity.id)}
                 />
               </MetadataListItem>
-              <MetadataListItem label="DPIA">
+              <MetadataListItem label={t("processing.dpia")}>
                 <InlineFacts
                   tone="body"
                   items={[
                     <DpiaStatusText key="status" status={displayDpiaStatus} stale={activity.dpiaScreeningStale} />,
-                    currentDpia ? `Version ${currentDpia.version}` : null,
+                    currentDpia ? t("processing.versionNumber", { number: formatInlineCount(currentDpia.version) }) : null,
                   ]}
                 />
               </MetadataListItem>
-              <MetadataListItem label="Next review">
+              <MetadataListItem label={t("processing.nextReview")}>
                 <ActivityReviewText activity={activity} />
               </MetadataListItem>
-              <MetadataListItem label="Review interval">
+              <MetadataListItem label={t("processing.reviewInterval")}>
                 <Text>{formatReviewInterval(activity.reviewIntervalDays)}</Text>
               </MetadataListItem>
               {(activity.legalBasis || activity.role === "controller") && (
-                <MetadataListItem label="Legal basis">
+                <MetadataListItem label={t("processing.legalBasis")}>
                   {activity.legalBasis
-                    ? <Text>{legalBasisLabels[activity.legalBasis]}</Text>
+                    ? <Text>{t(legalBasisKeys[activity.legalBasis])}</Text>
                     : <MissingLegalBasisText />}
                 </MetadataListItem>
               )}
               {activity.retentionPeriod && (
-                <MetadataListItem label="Retention">
+                <MetadataListItem label={t("processing.retention")}>
                   <Text>{activity.retentionPeriod}</Text>
                 </MetadataListItem>
               )}
               {linkedRecords.length > 0 && (
-                <MetadataListItem label="Linked records">
+                <MetadataListItem label={t("processing.linkedRecords")}>
                   <Text>{linkedRecords.join(" · ")}</Text>
                 </MetadataListItem>
               )}
             </Facts>
           </ContentStack>
 
-          <PeekBlock title="Purpose">
+          <PeekBlock title={t("processing.purpose")}>
             <WrittenText>{activity.purpose}</WrittenText>
           </PeekBlock>
         </>
