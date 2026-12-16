@@ -53,6 +53,8 @@ async fn a_child_that_ends_without_a_reply_refuses_the_file() {
         let reply = stamp_in(Command::new(program), LINE, b"%PDF-1.7", STAMP_TIME).await;
         assert_eq!(reply, Err(Unstampable::Unreadable), "{program}");
     }
+    // A child that reports a memory shortage before reading the request refuses even a full pipe.
+    a_shortage_before_reading_the_request_refuses_even_a_full_pipe().await;
 }
 
 #[tokio::test]
@@ -120,6 +122,8 @@ fn the_memory_budget_is_what_the_cgroup_limit_leaves_of_the_memory_available() {
         Some(2_048_000 * 1024)
     );
     assert_eq!(kilobytes("MemTotal: 16384000 kB\n", "MemAvailable:"), None);
+    // The sandbox's own limits come from every parent in both cgroup hierarchies.
+    the_stamp_sandbox_obeys_parent_limits_in_both_hierarchies();
 }
 
 #[test]
@@ -138,7 +142,6 @@ fn a_limit_never_rises_above_the_hard_limit_the_process_inherited() {
     assert_eq!(within(Some(20), 10), 10);
 }
 
-#[test]
 fn the_stamp_sandbox_obeys_parent_limits_in_both_hierarchies() {
     let tmp = tempfile::tempdir().unwrap();
     let root = tmp.path();
@@ -164,7 +167,6 @@ fn the_stamp_sandbox_obeys_parent_limits_in_both_hierarchies() {
     assert_eq!(hierarchy_room(&format!("0::/\n{legacy}"), root), Some(20));
 }
 
-#[tokio::test]
 async fn a_shortage_before_reading_the_request_refuses_even_a_full_pipe() {
     assert!(stamp_budget(Err(io::ErrorKind::NotFound.into()), 0, None).is_err());
     assert!(stamp_budget(Ok(1), 0, None).is_err());
