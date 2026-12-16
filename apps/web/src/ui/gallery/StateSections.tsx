@@ -4,6 +4,7 @@ import { EmptyState as AstryxEmptyState } from "@astryxdesign/core/EmptyState";
 import { Text } from "@astryxdesign/core/Text";
 import { Toast } from "@astryxdesign/core/Toast";
 import { VStack } from "@astryxdesign/core/VStack";
+import { failedToastBody } from "../feedback";
 import { Region } from "../Region";
 import { ActionLink } from "../layout/ActionLink";
 import { Notice } from "../states/Notice";
@@ -112,7 +113,7 @@ export function StateGroups() {
         <Specimen id="toast-failed" label="Failed, with Retry">
           <Toast
             type="error"
-            body="Could not archive the risk"
+            body={failedToastBody("Could not archive the risk")}
             endContent={<Button label="Retry" variant="ghost" />}
             isAutoHide={false}
             autoHideDuration={0}

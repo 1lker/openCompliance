@@ -2,7 +2,6 @@ import { Banner } from "@astryxdesign/core/Banner";
 import { VStack } from "@astryxdesign/core/VStack";
 import { useEffect, useState, type ReactNode } from "react";
 import { useIsNarrow } from "../breakpoints";
-import "./notice.css";
 
 export type NoticeStatus = "info" | "warning" | "error";
 

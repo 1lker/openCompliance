@@ -183,7 +183,7 @@ export default function LeaverList({
         hasFilters ? (
           <EmptyState
             variant="no-results"
-            action={<Button label="Clear filters" variant="ghost"
+            action={<Button label="Clear filters" variant="secondary"
               onClick={() => onNavigate({ period: "all", leaverState: "all", ...FIRST_PAGE })} />}
           >
             No leavers match the filters.

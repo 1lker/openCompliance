@@ -319,7 +319,7 @@ export default function Gallery() {
               <EmptyState variant="no-results" />
             </Specimen>
             <Specimen id="empty-no-results-action" label="No results, with its one action">
-              <EmptyState variant="no-results" action={<Button label="Clear filters" variant="ghost" />}>No vendors match.</EmptyState>
+              <EmptyState variant="no-results" action={<Button label="Clear filters" variant="secondary" />}>No vendors match.</EmptyState>
             </Specimen>
             <Specimen id="empty-no-permission" label="No permission">
               <EmptyState variant="no-permission" grantedBy="an operator of this workspace" />

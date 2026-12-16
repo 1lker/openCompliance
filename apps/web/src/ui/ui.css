@@ -1939,46 +1939,6 @@ a:has(.oc-break-at-separators) {
   flex-shrink: 0;
 }
 
-/*
- * A whole-page state (FullPageState) sits in the middle of the content area, a third of
- * the way down, so it reads as the page and not as a line above an empty list.
- */
-.oc-full-page-state {
-  display: flex;
-  justify-content: center;
-  padding-block: clamp(var(--spacing-8), 14vh, calc(var(--spacing-12) * 3)) var(--spacing-8);
-  text-align: center;
-}
-
-.oc-full-page-state-code {
-  display: block;
-  color: var(--color-text-secondary);
-  opacity: 0.45;
-  font-size: calc(var(--text-heading-1-size) * 2.25);
-  line-height: 1;
-  font-weight: var(--font-weight-medium);
-  font-variant-numeric: tabular-nums;
-  letter-spacing: -0.03em;
-  user-select: none;
-}
-
-.oc-full-page-state-glyph {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  inline-size: var(--size-element-lg);
-  block-size: var(--size-element-lg);
-  border-radius: var(--radius-element);
-  background: var(--color-background-gray);
-  color: var(--color-icon-secondary);
-}
-
-.oc-full-page-state-reference {
-  display: inline-flex;
-  align-items: center;
-  gap: var(--spacing-1);
-}
-
 /* ActionLink (DESIGN.md §4.4): keeps its own width in an action row at every width. */
 .oc-action-link {
   display: inline-flex;
