@@ -5,7 +5,7 @@ use open_compliance_core::api_tokens::Scope;
 use open_compliance_core::limits;
 use open_compliance_core::route_guard::Requirement::{Members, Public, Token};
 use open_compliance_core::route_guard::{
-    self, ADMINISTER, ADMINISTER_OR_MANAGE_PROGRAM, ANY_MEMBER, ApiRoutes, MANAGE_PROGRAM,
+    self, automation, ADMINISTER, ADMINISTER_OR_MANAGE_PROGRAM, ANY_MEMBER, ApiRoutes, MANAGE_PROGRAM,
     READ_TESTS, SET_TEST_SETTINGS,
 };
 
@@ -109,6 +109,25 @@ pub fn routes() -> ApiRoutes {
         .route(
             "/workspace/setup-checklist",
             route_guard::get(Members(MANAGE_PROGRAM), setup_checklist::read),
+        )
+        .route(
+            "/v1/records",
+            route_guard::get(Token(Scope::ReadRecords), automation::records),
+        )
+        .route(
+            "/v1/evidence",
+            route_guard::post(Token(Scope::CreateEvidence), automation::evidence)
+                .layer(DefaultBodyLimit::max(limits::BODY_LIMIT_8K)),
+        )
+        .route(
+            "/v1/connector-runs",
+            route_guard::post_collecting(Token(Scope::RunConnectorCheck), automation::run)
+                .layer(DefaultBodyLimit::max(limits::BODY_LIMIT_8K)),
+        )
+        .route(
+            "/v1/audit-handoffs",
+            route_guard::post(Token(Scope::ExportAuditHandoff), automation::handoff)
+                .layer(DefaultBodyLimit::max(limits::BODY_LIMIT_8K)),
         )
         .route(
             "/v1/status",

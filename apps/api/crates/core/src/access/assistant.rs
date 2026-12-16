@@ -76,7 +76,7 @@ pub(super) fn current() -> Option<Assistant> {
 
 /// Whether a read is running with an MCP token instead of a browser session.
 pub fn is_token_read() -> bool {
-    ASSISTANT.try_with(|_| ()).is_ok()
+    ASSISTANT.try_with(|_| ()).is_ok() || api_tokens::delegated()
 }
 
 /// Refuses an assistant on a route that changes state, unless it is changing.

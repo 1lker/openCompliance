@@ -5,6 +5,8 @@
 //! `api_tokens` applies it the same way. `route_guard_app::app` is the only place the
 //! application's router is built.
 
+pub mod automation;
+
 use std::path::Path;
 
 use axum::{
@@ -1039,6 +1041,18 @@ impl InternalApi {
         limit: usize,
         extensions: &axum::http::Extensions,
     ) -> Result<InternalAnswer, AppError> {
+        let response = self.dispatch(method, path_and_query, body, extensions, None).await?;
+        Self::collect(response, limit).await
+    }
+
+    async fn dispatch(
+        &self,
+        method: Method,
+        path_and_query: &str,
+        body: Option<&serde_json::Value>,
+        extensions: &axum::http::Extensions,
+        origin: Option<&str>,
+    ) -> Result<Response, AppError> {
         use tower::ServiceExt;
 
         let Some(router) = self.router.get().cloned() else {
@@ -1049,6 +1063,10 @@ impl InternalApi {
             .method(method)
             .uri(path_and_query)
             .header(header::ACCEPT, "application/json");
+        let builder = match origin {
+            Some(value) => builder.header(header::ORIGIN, value),
+            None => builder,
+        };
         let request = match body {
             Some(body) => builder
                 .header(header::CONTENT_TYPE, "application/json")
@@ -1064,6 +1082,10 @@ impl InternalApi {
         carried.remove::<axum::extract::MatchedPath>();
         carried.remove::<axum::extract::NestedPath>();
         let Ok(response) = router.oneshot(request).await;
+        Ok(response)
+    }
+
+    async fn collect(response: Response, limit: usize) -> Result<InternalAnswer, AppError> {
         let status = response.status();
         match axum::body::to_bytes(response.into_body(), limit).await {
             Ok(body) => Ok(InternalAnswer {

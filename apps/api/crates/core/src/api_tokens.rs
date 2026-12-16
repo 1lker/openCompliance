@@ -59,6 +59,14 @@ pub enum Scope {
     /// Record non-code changes in the workspace's change register. No read of status, evidence
     /// or other records.
     RecordChanges,
+    /// List and read records visible to the creator.
+    ReadRecords,
+    /// Submit a manual evidence reference on an accessible control.
+    CreateEvidence,
+    /// Trigger a configured connector without reading its settings.
+    RunConnectorCheck,
+    /// Download a signed handoff for an accessible engagement.
+    ExportAuditHandoff,
     /// Read the workspace through the MCP server (`/api/v1/mcp`) as the member who created the
     /// token, with that member's role: an AI assistant sees what the member sees in the browser.
     /// Any member creates one for themselves; it holds no other scope but `AiAssistantWrite`.
@@ -72,22 +80,44 @@ pub enum Scope {
 }
 
 /// Every scope, least first.
-pub const SCOPES: [Scope; 6] = [
+pub const SCOPES: [Scope; 10] = [
     Scope::ReadStatus,
     Scope::PushResults,
     Scope::UploadEvidence,
     Scope::RecordChanges,
+    Scope::ReadRecords,
+    Scope::CreateEvidence,
+    Scope::RunConnectorCheck,
+    Scope::ExportAuditHandoff,
     Scope::AiAssistant,
     Scope::AiAssistantWrite,
 ];
 
 impl Scope {
+    /// Additional grants required of an administrator. Each delegated route also
+    /// checks its own capability and object visibility in the handler transaction.
+    pub fn grantable_by(self, member: &Member) -> bool {
+        match self {
+            Self::CreateEvidence => route_guard::OWN_CONTROLS.admits(member),
+            Self::RecordChanges | Self::ExportAuditHandoff => {
+                route_guard::MANAGE_PROGRAM.admits(member)
+            }
+            Self::ReadRecords | Self::RunConnectorCheck => route_guard::ADMINISTER.admits(member),
+            Self::ReadStatus | Self::PushResults | Self::UploadEvidence => true,
+            Self::AiAssistant | Self::AiAssistantWrite => false,
+        }
+    }
+
     pub fn as_str(self) -> &'static str {
         match self {
             Self::ReadStatus => "read_status",
             Self::PushResults => "push_results",
             Self::UploadEvidence => "upload_evidence",
             Self::RecordChanges => "record_changes",
+            Self::ReadRecords => "read_records",
+            Self::CreateEvidence => "create_evidence",
+            Self::RunConnectorCheck => "run_connector_check",
+            Self::ExportAuditHandoff => "export_audit_handoff",
             Self::AiAssistant => "ai_assistant",
             Self::AiAssistantWrite => "ai_assistant_write",
         }
@@ -427,7 +457,7 @@ fn creator_holds_rights(creator: &Member, scopes: &[Scope]) -> bool {
     }
     route_guard::ADMINISTER.admits(creator)
         && (!scopes.contains(&Scope::UploadEvidence) || route_guard::ASSIGNED_WORK.admits(creator))
-        && (!scopes.contains(&Scope::RecordChanges) || route_guard::MANAGE_PROGRAM.admits(creator))
+        && scopes.iter().all(|scope| scope.grantable_by(creator))
 }
 
 /// Finds the token by its public part, checks the presented secret, and reads the creator's
@@ -755,6 +785,25 @@ pub async fn event(
     .execute(connection)
     .await?;
     Ok(())
+}
+
+// Keep credentials out of internal request headers. Re-prove the token, scope and
+// live administrator membership in the transaction doing the actual work.
+tokio::task_local! {
+    pub(crate) static DELEGATED: (HeaderMap, Scope);
+}
+
+pub(crate) fn delegated() -> bool {
+    DELEGATED.try_with(|_| ()).is_ok()
+}
+
+pub(crate) async fn delegated_member(connection: &mut PgConnection) -> Result<Member, AppError> {
+    let (headers, scope) = DELEGATED.try_with(Clone::clone).map_err(|_| undeclared())?;
+    let (stored, member) = found(connection, &presented(&headers)?, true).await?;
+    if stored.lapse().is_some() || !stored.scopes.iter().any(|name| name == scope.as_str()) {
+        return Err(invalid_token());
+    }
+    Ok(member)
 }
 
 #[cfg(test)]

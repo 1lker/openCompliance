@@ -1158,3 +1158,62 @@ async fn a_token_tracks_administration_from_a_custom_role() {
     assert_eq!(response.status, StatusCode::UNAUTHORIZED);
     assert_eq!(response.error(), "api_token_invalid");
 }
+
+#[tokio::test]
+#[ignore = "requires OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL for disposable PostgreSQL"]
+async fn automation_scopes_are_independent_and_follow_current_permissions() {
+    let pool = database().await;
+    let app = app(&pool, None);
+    let workspace = access::random_token().unwrap();
+    let cookie = sign_in(&pool, &app, &workspace, "admin").await;
+    let expiry = register(&app, &cookie).await.body["expiry"]["defaultExpiresOn"].clone();
+    let routes = [
+        ("read_records", Method::GET, "/api/v1/records?kind=controls"),
+        ("create_evidence", Method::POST, "/api/v1/evidence"),
+        ("run_connector_check", Method::POST, "/api/v1/connector-runs"),
+        ("export_audit_handoff", Method::POST, "/api/v1/audit-handoffs"),
+        ("read_status", Method::GET, STATUS),
+    ];
+    let mut values = Vec::new();
+    for (scope, _, _) in &routes {
+        let created = send(
+            &app,
+            Method::POST,
+            TOKENS,
+            Credentials::Session(&cookie),
+            Some(json!({"requestId": scope, "name": scope, "scopes": [scope], "expiresOn": expiry})),
+        ).await;
+        assert_eq!(created.status, StatusCode::OK, "{}", created.text);
+        let value = created.body["value"].as_str().unwrap().to_owned();
+        for (required, method, path) in &routes {
+            if scope != required {
+                let denied = send(&app, method.clone(), path, Credentials::Token(&value), None).await;
+                assert_eq!(denied.status, StatusCode::FORBIDDEN, "{scope} on {path}");
+                assert_eq!(denied.error(), "scope_not_granted");
+            }
+        }
+        values.push(value);
+    }
+    let read = Credentials::Token(&values[0]);
+    let page = send(&app, Method::GET, routes[0].2, read, None).await;
+    assert_eq!(page.status, StatusCode::OK, "{}", page.text);
+    let count: i64 = sqlx::query_scalar(
+        "SELECT count(*) FROM access_events a JOIN api_tokens t
+         ON a.workspace_id=t.workspace_id AND a.api_token_id=t.id
+         WHERE a.workspace_id=$1 AND a.kind='api_token_records_read' AND t.name='read_records'",
+    )
+    .bind(&workspace)
+    .fetch_one(&pool)
+    .await
+    .unwrap();
+    assert_eq!(count, 1);
+    sqlx::query("UPDATE workspace_members SET presets=ARRAY['contributor']::member_preset[] WHERE workspace_id=$1")
+        .bind(&workspace)
+        .execute(&pool)
+        .await
+        .unwrap();
+    for ((_, method, path), value) in routes.iter().zip(&values) {
+        let denied = send(&app, method.clone(), path, Credentials::Token(value), None).await;
+        assert_eq!(denied.status, StatusCode::UNAUTHORIZED, "{path}");
+    }
+}
