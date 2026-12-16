@@ -1,3 +1,4 @@
+import { useTranslation } from "react-i18next";
 import { Selector } from "@astryxdesign/core/Selector";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { useEffect, useRef, useState } from "react";
@@ -32,6 +33,7 @@ export default function LinkControlsDrawer({ access, start, isOpen, onClose, onL
   onLinked: (links: PolicyControlLink[]) => void;
   onScopeFailure: (failure: unknown) => boolean;
 }) {
+  const { t } = useTranslation("policies-risks-checks");
   const queryClient = useQueryClient();
   const [policyId, setPolicyId] = useState<string>();
   const [chosen, setChosen] = useState<NamedControl[]>([]);
@@ -40,7 +42,7 @@ export default function LinkControlsDrawer({ access, start, isOpen, onClose, onL
   const lifetime = useRef<AbortController | null>(null);
   const fixedPolicy = start.policyId !== undefined;
   /** Opened from a policy it links controls, and from a control it links a policy: the title says the same as the button. */
-  const actionLabel = fixedPolicy ? "Link controls" : "Link policy";
+  const actionLabel = fixedPolicy ? t("policies.linkControls") : t("policies.linkPolicy");
   const startIds = start.controls.map((control) => control.id);
   const chosenIds = chosen.map((control) => control.id);
   const policies = useLinkQuery(policyLinkKeys.policyChoices(access), (signal) => listPolicyChoices(access, signal),
@@ -67,7 +69,7 @@ export default function LinkControlsDrawer({ access, start, isOpen, onClose, onL
   const policyOptions = (policies.data ?? []).filter((policy) => policy.retiredAt === null)
     .map((policy) => ({ value: policy.id, label: policy.title }));
   const busy = link.isPending;
-  const missing = !policyId ? "Choose a policy." : chosen.length === 0 ? "Choose at least one control." : "";
+  const missing = !policyId ? t("policies.choosePolicyRequired") : chosen.length === 0 ? t("policies.chooseAtLeastOneControl") : "";
   const dirty = (!fixedPolicy && policyId !== start.policyId) || chosenIds.join() !== startIds.join();
 
   async function submit() {
@@ -83,32 +85,32 @@ export default function LinkControlsDrawer({ access, start, isOpen, onClose, onL
     } catch (failure) {
       if (signal.aborted || onScopeFailure(failure)) return;
       const code = apiErrorCode(failure);
-      if (code === "control_already_linked") setError("One of these controls is already linked to the policy. Reload and choose again.");
-      else if (code === "policy_retired") setError("This policy is retired. Choose another policy.");
-      else if (code === "too_many_controls") setError("Too many controls for one link. Choose fewer, then link the rest in a second step.");
-      else setError("Could not link the policy. Try again.");
+      if (code === "control_already_linked") setError(t("policies.duplicateLink"));
+      else if (code === "policy_retired") setError(t("policies.thisPolicyIsRetiredChooseAnotherPolicy"));
+      else if (code === "too_many_controls") setError(t("policies.tooManyControls"));
+      else setError(t("policies.couldNotLinkThePolicyTryAgain"));
     }
   }
 
   return (
     <FormDrawer isOpen={isOpen} title={actionLabel} isDirty={dirty}
-      subtitle="Link this policy to the controls it supports. It then counts for the requirements those controls cover."
+      subtitle={t("policies.linkPolicyHint")}
       onClose={onClose} onSubmit={() => void submit()} submitLabel={actionLabel} isSubmitting={busy}
       disabledReason={missing || undefined} error={error || undefined}>
       {policies.status === "error" && (
         <PageFailure
           kind="load"
-          title="Could not load policies."
+          title={t("policies.couldNotLoadPolicies")}
           onRetry={policies.refetch}
         />
       )}
       {!fixedPolicy && (
-        <Selector label="Policy" options={policyOptions} value={policyId} onChange={(value) => setPolicyId(value ?? undefined)}
+        <Selector label={t("policies.policy")} options={policyOptions} value={policyId} onChange={(value) => setPolicyId(value ?? undefined)}
           hasSearch isDisabled={busy || !policies.data} isLoading={!policies.data && policies.status !== "error"}
-          placeholder={policies.data ? "Choose a policy" : "Loading policies"} emptyText="No policies yet." />
+          placeholder={policies.data ? t("policies.chooseAPolicy") : t("policies.loadingPolicies")} emptyText={t("policies.noPoliciesMessage")} />
       )}
-      <ControlPicker access={access} label="Controls" isMultiple value={chosen} onChange={setChosen} isDisabled={busy}
-        unavailableReason={(id) => (linked.has(id) ? "Already linked to this policy" : undefined)}
+      <ControlPicker access={access} label={t("policies.controls")} isMultiple value={chosen} onChange={setChosen} isDisabled={busy}
+        unavailableReason={(id) => (linked.has(id) ? t("policies.alreadyLinkedToThisPolicy") : undefined)}
         onAccessError={onScopeFailure} />
     </FormDrawer>
   );

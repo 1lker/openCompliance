@@ -1,3 +1,5 @@
+import { translate } from "../i18n/auditEngagements";
+import { useTranslation } from "react-i18next";
 import { Banner } from "@astryxdesign/core/Banner";
 import { Button } from "@astryxdesign/core/Button";
 import { Code } from "@astryxdesign/core/Code";
@@ -22,7 +24,7 @@ import { useActionToast } from "../ui/feedback";
 import { Actions, ContentStack, InlineRow, PageFailure, Rows, TightStack } from "../ui/layout";
 import { Region } from "../ui/Region";
 import { RegionSkeleton } from "../ui/states/PageSkeleton";
-import { LifecycleText } from "../ui/status/LifecycleText";
+import { AuditLifecycleText } from "./AuditStatus";
 import { WrittenText } from "../ui/WrittenText";
 import { FeedbackKindText } from "./FeedbackKindText";
 import {
@@ -47,11 +49,12 @@ import { useStableRequestId } from "./useStableRequestId";
 const NO_ATTACHMENT_VALUE = "__none__";
 
 export function FollowUpTurnStateText({ state }: { state: FollowUpTurnState }) {
-  if (state === "resolved") return <LifecycleText kind="follow_up" state="resolved" />;
+  const { t: auditT } = useTranslation("audit-engagements");
+  if (state === "resolved") return <AuditLifecycleText kind="follow_up" state="resolved" />;
   if (state === "waiting_on_reviewer") {
-    return <LifecycleText kind="follow_up" state="responded" detail="Waiting on reviewer" />;
+    return <AuditLifecycleText kind="follow_up" state="responded" detail={auditT("waitingOnReviewer")} />;
   }
-  return <LifecycleText kind="follow_up" state="open" detail="Waiting on operator" />;
+  return <AuditLifecycleText kind="follow_up" state="open" detail={auditT("waitingOnOperator")} />;
 }
 
 export function FeedbackAttachments({
@@ -61,6 +64,7 @@ export function FeedbackAttachments({
   engagementId: string;
   entry: AuditFeedbackEvent;
 }) {
+  const { t: auditT } = useTranslation("audit-engagements");
   const reference = entry.sourceReference?.trim();
   const attachment = entry.attachment;
   if (!reference && !attachment) return null;
@@ -69,8 +73,7 @@ export function FeedbackAttachments({
   return (
     <TightStack>
       {reference && (
-        <Text type="supporting" color="secondary">
-          Reference:{" "}
+        <Text type="supporting" color="secondary">{auditT("reference")}{" "}
           {isHttpsLink ? (
             <Link href={reference} target="_blank" rel="noopener noreferrer" color="inherit">
               {reference}
@@ -82,24 +85,17 @@ export function FeedbackAttachments({
       )}
       {attachment && (
         attachment.withdrawn ? (
-          <Text type="supporting" color="secondary">
-            Attached document access withdrawn.
-          </Text>
+          <Text type="supporting" color="secondary">{auditT("attachedDocumentAccessWithdrawn")}</Text>
         ) : attachment.tombstonedAt ? (
-          <Text type="supporting" color="secondary">
-            Attached document tombstoned under retention.
-          </Text>
+          <Text type="supporting" color="secondary">{auditT("attachedDocumentTombstonedUnderRetention")}</Text>
         ) : attachment.redactionMissing ? (
-          <Text type="supporting" color="secondary">
-            Restricted attachment (redaction pending).
-          </Text>
+          <Text type="supporting" color="secondary">{auditT("restrictedAttachmentRedactionPending")}</Text>
         ) : (
-          <Text type="supporting" color="secondary">
-            Attachment:{" "}
+          <Text type="supporting" color="secondary">{auditT("attachment")}{" "}
             <Link href={auditFeedbackAttachmentHref(engagementId, entry.id)} download color="inherit">
               {attachment.title} · {attachment.fileName} ({formatBytes(attachment.sizeBytes)})
             </Link>
-            {attachment.redacted ? " · Redacted copy" : ""}
+            {attachment.redacted ? auditT("redactedCopy2") : ""}
           </Text>
         )
       )}
@@ -132,6 +128,7 @@ export function FollowUpThreadPanel({
   onEngagementMissing: () => void;
   onAuthFailure: (error?: ApiError) => void;
 }) {
+  const { t: auditT } = useTranslation("audit-engagements");
   const toast = useActionToast();
   const {
     signal,
@@ -278,7 +275,7 @@ export function FollowUpThreadPanel({
           onAuthFailureRef.current(failure);
           return;
         }
-        setDocsError("Could not load evidence documents. You can still send a response or retry.");
+        setDocsError(translate("couldNotLoadEvidenceDocumentsYouCanStillSend"));
       },
     );
     return () => controller.abort();
@@ -313,7 +310,7 @@ export function FollowUpThreadPanel({
         onAuthFailureRef.current(failure);
         return;
       }
-      setDocsError("Could not load additional evidence documents.");
+      setDocsError(auditT("couldNotLoadAdditionalEvidenceDocuments"));
     } finally {
       if (!controller.signal.aborted) setLoadingMoreDocs(false);
     }
@@ -395,7 +392,7 @@ export function FollowUpThreadPanel({
       setSelectedAttachmentKey(NO_ATTACHMENT_VALUE);
       setSelectedDoc(null);
       setReplyRetired(true);
-      toast.done("Response sent.");
+      toast.done(auditT("responseSent"));
       onFeedbackCommitted();
       refreshThread();
     } catch (failure: unknown) {
@@ -403,8 +400,8 @@ export function FollowUpThreadPanel({
       if (isRecordLevelForbiddenError(failure)) {
         setReplyError(
           failure.code === "audit_record_withdrawn"
-            ? "Access to this record has been withdrawn."
-            : "This engagement requires a redacted copy before replying.",
+            ? auditT("accessToThisRecordHasBeenWithdrawn")
+            : auditT("thisEngagementRequiresARedactedCopyBeforeReplying"),
         );
         return;
       }
@@ -419,26 +416,26 @@ export function FollowUpThreadPanel({
       if (failure instanceof EngagementApiError && failure.code === "follow_up_resolved") {
         replyToken.rotateRequestId();
         markResolvedLocally();
-        setReplyError("This follow-up was already resolved.");
+        setReplyError(auditT("thisFollowUpWasAlreadyResolved"));
         refreshThread();
       } else if (failure instanceof EngagementApiError && failure.code === "engagement_completed") {
         replyToken.rotateRequestId();
         completedLocallyRef.current = true;
         setCompletedLocally(true);
-        setReplyError("This engagement is completed, so replies are closed.");
+        setReplyError(auditT("thisEngagementIsCompletedSoRepliesAreClosed"));
         onFeedbackCommitted();
         onEngagementMissing();
       } else if (failure instanceof EngagementApiError && failure.code === "invalid_source_reference") {
         replyToken.rotateRequestId();
-        setReplyError("Supporting reference must be an HTTPS URL or a plain reference identifier.");
+        setReplyError(auditT("supportingReferenceMustBeAnHTTPSURLOrA"));
       } else if (failure instanceof EngagementApiError && failure.code === "evidence_tombstoned") {
         replyToken.rotateRequestId();
-        setReplyError("The selected evidence document was tombstoned and cannot be attached.");
+        setReplyError(auditT("theSelectedEvidenceDocumentWasTombstonedAndCannotBe"));
       } else if (failure instanceof EngagementApiError && failure.code === "request_id_reused") {
         replyToken.rotateRequestId();
-        setReplyError("This request ID conflicted with a prior reply. Submit again to retry.");
+        setReplyError(auditT("thisRequestIDConflictedWithAPriorReplySubmit"));
       } else {
-        setReplyError("Could not post response. Try again.");
+        setReplyError(auditT("couldNotPostResponseTryAgain"));
       }
     } finally {
       replyPending.current = false;
@@ -482,7 +479,7 @@ export function FollowUpThreadPanel({
       resolveToken.rotateRequestId();
       setResolutionNote("");
       setResolveRetired(true);
-      toast.done("Follow-up resolved.");
+      toast.done(auditT("followUpResolved2"));
       onFeedbackCommitted();
       refreshThread();
     } catch (failure: unknown) {
@@ -490,8 +487,8 @@ export function FollowUpThreadPanel({
       if (isRecordLevelForbiddenError(failure)) {
         setResolveError(
           failure.code === "audit_record_withdrawn"
-            ? "Access to this record has been withdrawn."
-            : "This engagement requires a redacted copy before resolving this follow-up.",
+            ? auditT("accessToThisRecordHasBeenWithdrawn")
+            : auditT("thisEngagementRequiresARedactedCopyBeforeResolvingThis"),
         );
         return;
       }
@@ -506,20 +503,20 @@ export function FollowUpThreadPanel({
       if (failure instanceof EngagementApiError && failure.code === "follow_up_resolved") {
         resolveToken.rotateRequestId();
         markResolvedLocally();
-        setResolveError("This follow-up was already resolved.");
+        setResolveError(auditT("thisFollowUpWasAlreadyResolved"));
         refreshThread();
       } else if (failure instanceof EngagementApiError && failure.code === "engagement_completed") {
         resolveToken.rotateRequestId();
         completedLocallyRef.current = true;
         setCompletedLocally(true);
-        setResolveError("This engagement is completed, so replies are closed.");
+        setResolveError(auditT("thisEngagementIsCompletedSoRepliesAreClosed"));
         onFeedbackCommitted();
         onEngagementMissing();
       } else if (failure instanceof EngagementApiError && failure.code === "request_id_reused") {
         resolveToken.rotateRequestId();
-        setResolveError("This request ID conflicted with a prior submission. Submit again to retry.");
+        setResolveError(auditT("thisRequestIDConflictedWithAPriorSubmissionSubmit"));
       } else {
-        setResolveError("Could not resolve follow-up. Try again.");
+        setResolveError(auditT("couldNotResolveFollowUpTryAgain"));
       }
     } finally {
       resolvePending.current = false;
@@ -543,34 +540,34 @@ export function FollowUpThreadPanel({
   );
   const attachmentOptions = useMemo(
     () => [
-      { value: NO_ATTACHMENT_VALUE, label: "No attachment" },
+      { value: NO_ATTACHMENT_VALUE, label: auditT("noAttachment") },
       ...allKnownDocs.map((doc) => ({
         value: `${doc.id}:${doc.currentVersion.version}`,
         label: `${doc.title} (v${doc.currentVersion.version} · ${doc.currentVersion.fileName})`,
       })),
     ],
-    [allKnownDocs],
+    [auditT, allKnownDocs],
   );
 
   return (
     <Region
-      title="Follow-up thread"
+      title={auditT("followUpThread")}
       headingId="engagement-thread-heading"
       level={headingLevel}
       isFocusTarget
       meta={threadTurnState && <FollowUpTurnStateText state={threadTurnState} />}
-      actions={<Button label="Back to feedback" variant="ghost" onClick={onClose} />}
+      actions={<Button label={auditT("backToFeedback")} variant="ghost" onClick={onClose} />}
     >
       <ContentStack>
-        {loading && <RegionSkeleton label="Loading follow-up thread" rows={3} />}
+        {loading && <RegionSkeleton label={auditT("loadingFollowUpThread")} rows={3} />}
 
         {notFound && (
           <EmptyState
-            title="Follow-up thread unavailable"
-            description="This follow-up could not be found in the current engagement."
+            title={auditT("followUpThreadUnavailable")}
+            description={auditT("thisFollowUpCouldNotBeFoundInThe")}
             headingLevel={3}
             isCompact
-            actions={<Button label="Back to reviewer feedback" variant="secondary" onClick={onClose} />}
+            actions={<Button label={auditT("backToReviewerFeedback")} variant="secondary" onClick={onClose} />}
           />
         )}
 
@@ -599,12 +596,10 @@ export function FollowUpThreadPanel({
                 {thread.followUp.message && <WrittenText as="p">{thread.followUp.message}</WrittenText>}
               </TightStack>
               <Button
-                label={`Inspect ${followUpItemLabel}`}
+                label={auditT("inspectFollowUpItemLabel", { followUpItemLabel })}
                 variant="ghost"
                 onClick={() => onInspectSelection(thread.followUp.selection)}
-              >
-                Inspect
-              </Button>
+              >{auditT("inspect")}</Button>
             </InlineRow>
 
             <Divider />
@@ -612,7 +607,7 @@ export function FollowUpThreadPanel({
             {thread.nextBefore && (
               <Actions stretchBelow="narrow">
                 <Button
-                  label="Load earlier replies"
+                  label={auditT("loadEarlierReplies")}
                   variant="secondary"
                   isLoading={loadingMore}
                   onClick={() => void loadOlderReplies()}
@@ -621,7 +616,7 @@ export function FollowUpThreadPanel({
             )}
 
             {chronologicalEntries.length > 0 ? (
-              <Rows aria-label="Follow-up replies">
+              <Rows aria-label={auditT("followUpReplies")}>
                 {chronologicalEntries.map((entry) => (
                   <ListItem
                     key={entry.id}
@@ -646,7 +641,7 @@ export function FollowUpThreadPanel({
                 ))}
               </Rows>
             ) : (
-              <Text as="p" color="secondary">No replies recorded yet.</Text>
+              <Text as="p" color="secondary">{auditT("noRepliesRecordedYet")}</Text>
             )}
 
             {replyError && <Banner status="error" role="alert" title={replyError} />}
@@ -655,8 +650,8 @@ export function FollowUpThreadPanel({
             {!isActiveEngagement && !thread.resolved && !replyError && !resolveError && (
               <Text as="p" color="secondary">
                 {isRevoked
-                  ? "This engagement is revoked. Follow-up replies are closed."
-                  : "This engagement is completed. Follow-up replies are closed."}
+                  ? auditT("thisEngagementIsRevokedFollowUpRepliesAreClosed")
+                  : auditT("thisEngagementIsCompletedFollowUpRepliesAreClosed")}
               </Text>
             )}
 
@@ -664,7 +659,7 @@ export function FollowUpThreadPanel({
               <form onSubmit={(event) => void submitReply(event)}>
                 <FormLayout defaultOptionality="required">
                   <TextArea
-                    label="Operator response"
+                    label={auditT("operatorResponse")}
                     value={replyNote}
                     onChange={setReplyNote}
                     isRequired
@@ -672,9 +667,9 @@ export function FollowUpThreadPanel({
                     rows={3}
                   />
                   <TextInput
-                    label="Supporting reference"
-                    description="HTTPS link or ticket reference."
-                    placeholder="https://... or CHG-102"
+                    label={auditT("supportingReference")}
+                    description={auditT("httpsLinkOrTicketReference")}
+                    placeholder={auditT("httpsOrCHG102")}
                     value={sourceReference}
                     onChange={setSourceReference}
                     isOptional
@@ -689,9 +684,9 @@ export function FollowUpThreadPanel({
                   )}
                   {(docNextBefore !== null || docSearch.length > 0) && (
                     <TextInput
-                      label="Search evidence documents"
+                      label={auditT("searchEvidenceDocuments")}
                       type="search"
-                      placeholder="Filter documents by title"
+                      placeholder={auditT("filterDocumentsByTitle")}
                       value={docSearch}
                       onChange={setDocSearch}
                       hasClear
@@ -701,7 +696,7 @@ export function FollowUpThreadPanel({
                   )}
                   {(allKnownDocs.length > 0 || committedDocSearch.length > 0) && (
                     <Selector
-                      label="Attach evidence document"
+                      label={auditT("attachEvidenceDocument")}
                       value={selectedAttachmentKey}
                       onChange={(next) => {
                         const key = next ?? NO_ATTACHMENT_VALUE;
@@ -720,7 +715,7 @@ export function FollowUpThreadPanel({
                   {docNextBefore !== null && (
                     <Actions stretchBelow="narrow">
                       <Button
-                        label="Load more documents"
+                        label={auditT("loadMoreDocuments")}
                         variant="ghost"
                         isLoading={loadingMoreDocs}
                         isDisabled={replyBusy}
@@ -731,7 +726,7 @@ export function FollowUpThreadPanel({
                   <Actions stretchBelow="narrow">
                     <Button
                       type="submit"
-                      label="Send response"
+                      label={auditT("sendResponse")}
                       variant="secondary"
                       isLoading={replyBusy}
                       isDisabled={!isValidFeedbackText(replyNote)}
@@ -745,7 +740,7 @@ export function FollowUpThreadPanel({
               <form onSubmit={(event) => void submitResolution(event)}>
                 <FormLayout defaultOptionality="required">
                   <TextArea
-                    label="Resolution note"
+                    label={auditT("resolutionNote")}
                     value={resolutionNote}
                     onChange={setResolutionNote}
                     isOptional
@@ -755,7 +750,7 @@ export function FollowUpThreadPanel({
                   <Actions stretchBelow="narrow">
                     <Button
                       type="submit"
-                      label="Resolve follow-up"
+                      label={auditT("resolveFollowUp")}
                       variant="secondary"
                       isLoading={resolveBusy}
                       isDisabled={!resolutionNoteValid}

@@ -1,3 +1,5 @@
+import { useTranslation } from "react-i18next";
+import { formatInlineCount, translate } from "./labels";
 import { Button } from "@astryxdesign/core/Button";
 import { useQueryClient } from "@tanstack/react-query";
 import { useMemo, useRef, useState, type MouseEvent } from "react";
@@ -35,11 +37,9 @@ import { VendorRecord } from "./VendorRecord";
 
 /** Bulk Reassign owner on the Vendors list: each moved vendor gets a new revision; ended vendors keep their owner. */
 const vendorOwnerBatch: OwnerBatchRegister<OwnerBatchOutcome<"unchanged" | "ended">> = {
-  noun: { one: "vendor", many: "vendors" },
+  noun: { get one() { return translate("vendorNoun"); }, get many() { return translate("vendorsNoun"); } },
   requestPrefix: "vendor-owner",
-  describe: (count) => count === 1
-    ? "Choose a new owner for 1 selected vendor. If this member already owns it or it has ended, it will be left unchanged."
-    : `Choose a new owner for ${count} selected vendors. Vendors already owned by this member or ended are left unchanged.`,
+  describe: (count) => translate("reassign", { count, number: formatInlineCount(count) }),
   reassign: reassignVendorOwners,
 };
 
@@ -62,6 +62,7 @@ export default function VendorRegister({
   onNavigateSearch: (nextSearch: string, options?: NavigateSearchOptions) => void;
   onAccessChange: (error?: ApiError) => void;
 }) {
+  const { t: tVendor } = useTranslation("vendors");
   // Wait for the initial session check before reading vendors, and wait for session verification whenever
   // entering a vendor record so only one page heading renders and the record read waits for the session check,
   // while keeping VendorList mounted across settled in-view filter and tab updates.
@@ -94,7 +95,7 @@ export default function VendorRegister({
     getLabel: (vendor) => vendor.name,
     canReassign: reachesSection(access, "reassignVendorOwners") && route.vendorId === null,
     register: vendorOwnerBatch,
-    toolbarLabel: "Bulk vendor actions",
+    toolbarLabel: tVendor("bulkVendorActions"),
     scopeKey: savedRowScopeKey,
     tableRef,
     onAccessChange,
@@ -160,7 +161,7 @@ export default function VendorRegister({
         if (active.kind === "add") {
           return (
             <VendorFormDrawer {...props} vendor={null} onSaved={(id, message) => saved(message, id, "peek")}
-              onOpenExisting={(existing) => saved(`${existing.name} is already in the register.`, existing.id, "record")} />
+              onOpenExisting={(existing) => saved(tVendor("registered", { name: existing.name }), existing.id, "record")} />
           );
         }
         const vendor = active.detail.vendor;
@@ -274,7 +275,7 @@ export default function VendorRegister({
       canManage={canManage}
       isReviewer={access.role === "reviewer"}
       primaryAction={canManage
-        ? <Button id="add-vendor" label="Add vendor" variant="primary" onClick={() => setTask("add")} />
+        ? <Button id="add-vendor" label={tVendor("addVendor")} variant="primary" onClick={() => setTask("add")} />
         : undefined}
       overlays={overlays}
       recentlySavedRowId={recentlySavedRowId}

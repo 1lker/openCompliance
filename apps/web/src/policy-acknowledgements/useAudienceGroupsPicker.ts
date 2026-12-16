@@ -1,3 +1,4 @@
+import { useTranslation } from "react-i18next";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import type { WorkspaceAccess } from "../api";
 import { isScopeFailure } from "../program-scope/useScopeRecords";
@@ -42,13 +43,15 @@ export function useAudienceGroupsPicker({
   seedGroups,
   onScopeError,
 }: UseAudienceGroupsPickerOptions): AudienceGroupsPickerState {
+  const { t } = useTranslation("policies-risks-checks");
   const scopeKey = sessionScopeKey(access).join("\0");
   const [groups, setGroups] = useState<PolicyAudienceGroup[]>([]);
   const [nextBefore, setNextBefore] = useState<string | null>(null);
   const [loading, setLoading] = useState(false);
   const [hasLoaded, setHasLoaded] = useState(false);
   const [loadingMore, setLoadingMore] = useState(false);
-  const [error, setError] = useState("");
+  const [errorKey, setErrorKey] = useState("");
+  const error = errorKey && t(errorKey);
   const [failedAction, setFailedAction] = useState<"initial" | "more" | null>(null);
   const [loadedById, setLoadedById] = useState<Map<string, PolicyAudienceGroup>>(() => new Map());
   const [reloadNonce, setReloadNonce] = useState(0);
@@ -65,7 +68,7 @@ export function useAudienceGroupsPicker({
     setGroups([]);
     setNextBefore(null);
     setHasLoaded(false);
-    setError("");
+    setErrorKey("");
     setFailedAction(null);
   }, [scopeKey]);
 
@@ -84,7 +87,7 @@ export function useAudienceGroupsPicker({
       moreAbortRef.current = null;
       setLoading(false);
       setLoadingMore(false);
-      setError("");
+      setErrorKey("");
       setFailedAction(null);
       setHasLoaded(false);
       setLoadedById(new Map());
@@ -102,7 +105,7 @@ export function useAudienceGroupsPicker({
     setNextBefore(null);
     setLoading(true);
     setLoadingMore(false);
-    setError("");
+    setErrorKey("");
     setFailedAction(null);
 
     void listAudienceGroupsPage(
@@ -123,7 +126,7 @@ export function useAudienceGroupsPicker({
         });
         setHasLoaded(true);
         setLoading(false);
-        setError("");
+        setErrorKey("");
         setFailedAction(null);
       },
       (failure: unknown) => {
@@ -134,7 +137,7 @@ export function useAudienceGroupsPicker({
           return;
         }
         setFailedAction("initial");
-        setError("Could not load audience groups. Try again.");
+        setErrorKey("ack.loadGroupsFailed");
       },
     );
 
@@ -151,7 +154,7 @@ export function useAudienceGroupsPicker({
     const controller = new AbortController();
     moreAbortRef.current = controller;
     setLoadingMore(true);
-    setError("");
+    setErrorKey("");
     setFailedAction(null);
 
     void listAudienceGroupsPage(
@@ -184,7 +187,7 @@ export function useAudienceGroupsPicker({
           return;
         }
         setFailedAction("more");
-        setError("Could not load more audience groups. Try again.");
+        setErrorKey("ack.loadMoreGroupsFailed");
       },
     ).finally(() => {
       if (moreAbortRef.current === controller) moreAbortRef.current = null;

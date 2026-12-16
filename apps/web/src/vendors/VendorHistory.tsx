@@ -1,3 +1,5 @@
+import { useTranslation } from "react-i18next";
+import { formatInlineCount, tierAnswer, tierQuestion, translate } from "./labels";
 import { Button } from "@astryxdesign/core/Button";
 import { Text } from "@astryxdesign/core/Text";
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
@@ -50,7 +52,7 @@ function agreementRow(label: string, reference: (vendor: Vendor) => string | nul
       const ref = reference(vendor);
       if (!ref) return null;
       const date = signedOn(vendor);
-      return <WrittenText>{ref}{date && <>, signed <DateText value={date} /></>}</WrittenText>;
+      return <WrittenText>{ref}{date && <>{translate("signedDate")} <DateText value={date} /></>}</WrittenText>;
     },
   };
 }
@@ -65,44 +67,44 @@ function personRow(label: string, pick: (vendor: Vendor) => PersonRecord | null)
 /** The fields of the Details tab and the record header, with the same labels and formats. */
 function fieldRows(tiering: Tiering): FieldRow[] {
   return [
-    textRow("Name", (vendor) => vendor.name),
-    textRow("Service", (vendor) => vendor.service),
-    personRow("Owner", (vendor) => vendor.owner),
-    { key: "status", label: "Status", read: (vendor) => vendor.status, show: (vendor) => <VendorStatusText status={vendor.status} /> },
-    textRow("Tier", (vendor) => vendor.tier ? tierLabels[vendor.tier] : null),
-    ...tiering.questions.map((question) => textRow(question.text, (vendor) => {
+    textRow(translate("name"), (vendor) => vendor.name),
+    textRow(translate("service"), (vendor) => vendor.service),
+    personRow(translate("owner"), (vendor) => vendor.owner),
+    { key: "status", label: translate("status"), read: (vendor) => vendor.status, show: (vendor) => <VendorStatusText status={vendor.status} /> },
+    textRow(translate("tier"), (vendor) => vendor.tier ? tierLabels[vendor.tier] : null),
+    ...tiering.questions.map((question) => textRow(tierQuestion(question), (vendor) => {
       const answer = vendor.tierAnswers?.[question.id];
-      return answer ? question.options.find((option) => option.id === answer)?.label ?? answer : null;
+      return answer ? tierAnswer(answer, question.options.find((option) => option.id === answer)?.label ?? answer) : null;
     })),
-    textRow("Data shared", (vendor) => dataSharedLabels[vendor.dataShared]),
-    textRow("Processing role", (vendor) => processingRoleLabels[vendor.processingRole]),
-    textRow("Country", (vendor) => vendor.country),
-    textRow("Legal entity", (vendor) => vendor.legalEntity),
-    textRow("Website", (vendor) => vendor.website),
-    textRow("Trust page", (vendor) => vendor.trustPageUrl),
-    textRow("Security page", (vendor) => vendor.securityPageUrl),
-    textRow("Data processing agreement link", (vendor) => vendor.dpaUrl),
-    textRow("Subprocessor list", (vendor) => vendor.subprocessorsUrl),
-    agreementRow("Contract", (vendor) => vendor.contractReference, (vendor) => vendor.contractSignedOn),
-    agreementRow("Data processing agreement", (vendor) => vendor.dpaReference, (vendor) => vendor.dpaSignedOn),
-    textRow("Reason there is no data processing agreement", (vendor) => vendor.dpaExemptionReason),
-    dateRow("Approved on", (vendor) => vendor.approvedOn),
-    personRow("Approver", (vendor) => vendor.approvedBy),
-    textRow("Approval conditions", (vendor) => vendor.approvalConditions),
-    dateRow("Last reviewed", (vendor) => vendor.lastReviewedOn),
-    dateRow("Next review", (vendor) => vendor.nextReviewOn),
+    textRow(translate("dataShared"), (vendor) => dataSharedLabels[vendor.dataShared]),
+    textRow(translate("processingRole"), (vendor) => processingRoleLabels[vendor.processingRole]),
+    textRow(translate("country"), (vendor) => vendor.country),
+    textRow(translate("legalEntity"), (vendor) => vendor.legalEntity),
+    textRow(translate("website"), (vendor) => vendor.website),
+    textRow(translate("trustPage"), (vendor) => vendor.trustPageUrl),
+    textRow(translate("securityPage"), (vendor) => vendor.securityPageUrl),
+    textRow(translate("dataProcessingAgreementLink"), (vendor) => vendor.dpaUrl),
+    textRow(translate("subprocessorList"), (vendor) => vendor.subprocessorsUrl),
+    agreementRow(translate("contract"), (vendor) => vendor.contractReference, (vendor) => vendor.contractSignedOn),
+    agreementRow(translate("dataProcessingAgreement"), (vendor) => vendor.dpaReference, (vendor) => vendor.dpaSignedOn),
+    textRow(translate("reasonThereIsNoDataProcessingAgreement"), (vendor) => vendor.dpaExemptionReason),
+    dateRow(translate("approvedOn"), (vendor) => vendor.approvedOn),
+    personRow(translate("approver"), (vendor) => vendor.approvedBy),
+    textRow(translate("approvalConditions"), (vendor) => vendor.approvalConditions),
+    dateRow(translate("lastReviewed"), (vendor) => vendor.lastReviewedOn),
+    dateRow(translate("nextReview"), (vendor) => vendor.nextReviewOn),
     {
-      key: "certificate", label: "Certificate",
+      key: "certificate", label: translate("certificate"),
       read: (vendor) => vendor.certificateName && `${vendor.certificateName}|${vendor.certificateExpiresOn ?? ""}`,
       show: (vendor) => vendor.certificateName
-        ? <WrittenText>{vendor.certificateName}{vendor.certificateExpiresOn && <>, expires <DateText value={vendor.certificateExpiresOn} /></>}</WrittenText>
+        ? <WrittenText>{vendor.certificateName}{vendor.certificateExpiresOn && <>{translate("expiresDate")} <DateText value={vendor.certificateExpiresOn} /></>}</WrittenText>
         : null,
     },
     {
-      key: "offboarding", label: "Offboarding",
+      key: "offboarding", label: translate("offboarding"),
       read: (vendor) => vendor.endedOn && `${vendor.endedOn}|${vendor.dataDisposition}|${vendor.dispositionConfirmation}`,
       show: (vendor) => vendor.endedOn && vendor.dataDisposition
-        ? <WrittenText><DateText value={vendor.endedOn} /> · {dispositionLabels[vendor.dataDisposition]}: {vendor.dispositionConfirmation}</WrittenText>
+        ? <WrittenText><DateText value={vendor.endedOn} /> · {translate("disposition", { status: dispositionLabels[vendor.dataDisposition], confirmation: vendor.dispositionConfirmation })}</WrittenText>
         : null,
     },
   ];
@@ -151,15 +153,17 @@ function RevisionFacts({ vendor, rows }: { vendor: Vendor; rows: FieldRow[] }) {
 }
 
 function Absent() {
-  return <Text color="secondary">None</Text>;
+  const { t: tVendor } = useTranslation("vendors");
+  return <Text color="secondary">{tVendor("none")}</Text>;
 }
 
 function Revision({ revision, previous, rows }: { revision: Vendor; previous: Vendor | undefined; rows: FieldRow[] }) {
+  const { t: tVendor } = useTranslation("vendors");
   const changed = previous ? rows.filter((row) => row.read(revision) !== row.read(previous)) : [];
   const unchanged = rows.filter((row) => !changed.includes(row) && row.read(revision) !== null);
   const changes: TimelineChange[] = [
     ...(revision.reopenReason
-      ? [{ key: "reopenReason", label: "Reason for reopening", after: <WrittenText>{revision.reopenReason}</WrittenText> }]
+      ? [{ key: "reopenReason", label: tVendor("reasonForReopening"), after: <WrittenText>{revision.reopenReason}</WrittenText> }]
       : []),
     ...(previous
       ? changed.map((row) => ({
@@ -173,7 +177,7 @@ function Revision({ revision, previous, rows }: { revision: Vendor; previous: Ve
   return (
     <TimelineEntry
       headingLevel={2}
-      title={`Revision ${revision.revision} · ${changeLabels[revision.change]}`}
+      title={tVendor("revision", { number: formatInlineCount(revision.revision), change: changeLabels[revision.change] })}
       meta={[<Person key="by" person={revision.revisedBy} inline />, <DateText key="at" value={revision.revisedAt} withTime />]}
       changes={changes}
       full={unchanged.length > 0 ? <RevisionFacts vendor={revision} rows={unchanged} /> : undefined}
@@ -189,7 +193,8 @@ export function History({ vendorId, revisions, nextBefore, tiering, onAccessChan
   tiering: Tiering;
   onAccessChange: (error?: ApiError) => void;
 }) {
-  const rows = useMemo(() => fieldRows(tiering), [tiering]);
+  const { t: tVendor } = useTranslation("vendors");
+  const rows = fieldRows(tiering);
   const older = useOlderRevisions(vendorId, nextBefore, onAccessChange);
   const all = useMemo(() => [
     ...revisions,
@@ -197,7 +202,7 @@ export function History({ vendorId, revisions, nextBefore, tiering, onAccessChan
   ].sort((a, b) => b.revision - a.revision), [revisions, older.revisions]);
   return (
     <ContentStack>
-      <DividerRows aria-label="Revisions">
+      <DividerRows aria-label={tVendor("revisions")}>
         {all.map((revision) => (
           <Revision key={revision.revision} revision={revision} rows={rows}
             previous={all.find(({ revision: number }) => number === revision.revision - 1)} />
@@ -206,13 +211,13 @@ export function History({ vendorId, revisions, nextBefore, tiering, onAccessChan
       {older.failed && (
         <PageFailure
           kind="load"
-          title="Earlier revisions could not be loaded."
+          title={tVendor("historyLoadFailed")}
           onRetry={older.load}
         />
       )}
       {older.hasMore && !older.failed && (
         <Actions>
-          <Button label="Show earlier revisions" variant="secondary" isLoading={older.loading} onClick={older.load} />
+          <Button label={tVendor("showEarlierRevisions")} variant="secondary" isLoading={older.loading} onClick={older.load} />
         </Actions>
       )}
     </ContentStack>

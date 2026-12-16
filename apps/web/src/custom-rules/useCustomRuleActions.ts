@@ -1,4 +1,5 @@
-import { useLayoutEffect, useRef, useState } from "react";
+import { useTranslation } from "react-i18next";
+import { useLayoutEffect, useMemo, useRef, useState } from "react";
 import type { WorkspaceAccess } from "../api";
 import { ControlScopeError } from "../controls/transport";
 import { apiErrorCode, isAuthError, type ApiError } from "../shared/apiError";
@@ -13,11 +14,11 @@ import {
 } from "./transport";
 
 const REFUSALS: Record<string, string> = {
-  revision_changed: "Someone else changed this rule. Cancel to see the current definition.",
-  custom_rule_retired: "This rule was retired.",
-  custom_rule_unchanged: "No changes to save.",
-  request_id_reused: "This request conflicts with one already saved. Review the details and try again.",
-  invalid_custom_rule: "Check the rule's details and try again.",
+  revision_changed: "rules.changed",
+  custom_rule_retired: "rules.alreadyRetired",
+  custom_rule_unchanged: "rules.noChanges",
+  request_id_reused: "rules.conflict",
+  invalid_custom_rule: "rules.invalid",
 };
 
 /** Refusals that mean the record shown is out of date. */
@@ -36,13 +37,15 @@ export function useCustomRuleActions({ access, rule, onAccessChange, onWithdrawn
   /** The reply did not name this session: the record is withdrawn until access is checked again. */
   onWithdrawn: () => void;
 }) {
+  const { t } = useTranslation("policies-risks-checks");
   const canManage = access.role === "operator" && meets(access, MANAGE_CONTROL_REQUIRES)
     && rule !== undefined && !isRetired(rule);
   const [overlay, setOverlay] = useState<{ kind: "edit" | "retire"; rule: CustomRuleDefinition } | null>(null);
   const [busy, setBusy] = useState(false);
   const busyRef = useRef(false);
   // A fresh object each time, so a second refusal like the first still shows and moves focus.
-  const [error, setError] = useState<{ message: string }>();
+  const [refusal, setRefusal] = useState<{ key: string }>();
+  const error = useMemo(() => refusal && { message: t(refusal.key) }, [refusal, t]);
   const [requestId, setRequestId] = useState(() => createRequestId());
   const lifetime = useRef<AbortController | null>(null);
   const toast = useActionToast();
@@ -57,7 +60,7 @@ export function useCustomRuleActions({ access, rule, onAccessChange, onWithdrawn
 
   function open(kind: "edit" | "retire") {
     if (!rule) return;
-    setError(undefined);
+    setRefusal(undefined);
     setRequestId(createRequestId());
     setOverlay({ kind, rule });
   }
@@ -72,7 +75,7 @@ export function useCustomRuleActions({ access, rule, onAccessChange, onWithdrawn
     if (!signal || signal.aborted || busyRef.current) return;
     busyRef.current = true;
     setBusy(true);
-    setError(undefined);
+    setRefusal(undefined);
     try {
       const result = await save(withRequestTimeout(signal));
       if (signal.aborted) return;
@@ -94,7 +97,7 @@ export function useCustomRuleActions({ access, rule, onAccessChange, onWithdrawn
       const code = apiErrorCode(failure);
       if (code === "request_id_reused") setRequestId(createRequestId());
       if (code && STALE.has(code)) stale(ruleId);
-      setError({ message: (code && REFUSALS[code]) || fallback });
+      setRefusal({ key: (code && REFUSALS[code]) || fallback });
     } finally {
       busyRef.current = false;
       if (!signal.aborted) setBusy(false);
@@ -114,14 +117,14 @@ export function useCustomRuleActions({ access, rule, onAccessChange, onWithdrawn
     edit: (current: CustomRuleDefinition, input: CustomRuleRevision) => run(
       current.id,
       (signal) => reviseCustomRule(access, current.id, current.version, input, requestId, signal),
-      (result) => `Saved ${result.title}`,
-      "Could not save the rule. Try again.",
+      (result) => t("rules.savedRule", { title: result.title }),
+      "rules.saveFailed",
     ),
     retire: (current: CustomRuleDefinition) => run(
       current.id,
       (signal) => retireCustomRule(access, current.id, requestId, signal),
-      (result) => `Retired ${result.title}`,
-      "Could not retire the rule. Try again.",
+      (result) => t("rules.retiredRule", { title: result.title }),
+      "rules.retireFailed",
     ),
   };
 }

@@ -1,3 +1,6 @@
+import { translate, inlineCount } from "../i18n/auditEngagements";
+import { formatCount } from "../ui/format";
+import { useTranslation } from "react-i18next";
 import { Button } from "@astryxdesign/core/Button";
 import { EmptyState } from "@astryxdesign/core/EmptyState";
 import { NumberInput } from "@astryxdesign/core/NumberInput";
@@ -20,7 +23,7 @@ import { PeekBlock } from "../ui/overlay/PeekBlock";
 import { Person } from "../ui/Person";
 import { Region } from "../ui/Region";
 import { RegionSkeleton } from "../ui/states/PageSkeleton";
-import { PopulationCompletenessText, SampleEvidenceText } from "../ui/status/PopulationCompletenessText";
+import { PopulationCompletenessText, SampleEvidenceText } from "./AuditStatus";
 import {
   drawSamples,
   generatePopulation,
@@ -38,25 +41,25 @@ import {
 import { auditEngagementKeys } from "./queries";
 import { EngagementApiError, type AuditEngagement } from "./types";
 
-const KIND_LABELS: Record<PopulationKind, string> = {
-  github_merged_pull_requests: "Merged pull requests",
-  people_joined: "People who joined",
-  people_left: "People who left",
-};
+function kindLabels(): Record<PopulationKind, string> {
+  return {
+    github_merged_pull_requests: translate("mergedPullRequests"),
+    people_joined: translate("peopleWhoJoined"),
+    people_left: translate("peopleWhoLeft"),
+  };
+}
 
-const GAP_LABELS: Record<PopulationGap["state"], string> = {
-  incomplete: "Collection failed",
-  not_collected: "Not collected",
-  not_connected: "GitHub not connected",
-  evidence_unavailable: "Some captures can no longer be read",
-};
-
-function plural(count: number, one: string, many = `${one}s`) {
-  return `${count.toLocaleString("en")} ${count === 1 ? one : many}`;
+function gapLabels(): Record<PopulationGap["state"], string> {
+  return {
+    incomplete: translate("collectionFailed"),
+    not_collected: translate("notCollected"),
+    not_connected: translate("githubNotConnected"),
+    evidence_unavailable: translate("someCapturesCanNoLongerBeRead"),
+  };
 }
 
 function populationTitle(population: PopulationSummary) {
-  return `${KIND_LABELS[population.kind]} · ${population.sourceLabel}`;
+  return `${kindLabels()[population.kind]} · ${population.sourceLabel}`;
 }
 
 function sourceKey(source: PopulationSource) {
@@ -65,23 +68,25 @@ function sourceKey(source: PopulationSource) {
 
 function sourceLabel(source: PopulationSource) {
   return source.kind === "github_merged_pull_requests"
-    ? `Pull requests merged in ${source.label}`
-    : `${KIND_LABELS[source.kind]}, from the ${source.label}`;
+    ? translate("pullRequestsMergedInLabel", { label: source.label })
+    : translate("valueFromTheLabel", { value: kindLabels()[source.kind], label: source.label });
 }
 
 function CompletenessDetail({ population }: { population: PopulationSummary }) {
+  const { t: auditT } = useTranslation("audit-engagements");
   const detail = population.completeness === "incomplete"
-    ? plural(population.gaps.length, "gap")
-    : population.completeness === "unverified" ? "cannot be shown complete" : undefined;
+    ? translate("counts.gap", { count: population.gaps.length, value: formatCount(population.gaps.length) })
+    : population.completeness === "unverified" ? auditT("cannotBeShownComplete") : undefined;
   return <PopulationCompletenessText completeness={population.completeness} detail={detail} />;
 }
 
 function SampleFacts({ population }: { population: PopulationSummary }) {
-  if (population.sampleCount === 0) return <>No samples yet</>;
+  const { t: auditT } = useTranslation("audit-engagements");
+  if (population.sampleCount === 0) return <>{auditT("noSamplesYet")}</>;
   return (
     <>
-      {plural(population.sampleCount, "sample")}
-      {population.outstandingSamples > 0 ? `, ${population.outstandingSamples.toLocaleString("en")} outstanding` : ""}
+      {translate("counts.sample", { count: population.sampleCount, value: formatCount(population.sampleCount) })}
+      {population.outstandingSamples > 0 ? auditT("outstandingsamplesOutstanding", { outstandingSamples: formatCount(population.outstandingSamples) }) : ""}
     </>
   );
 }
@@ -97,6 +102,7 @@ function GenerateDrawer({ access, engagement, sources, controls, isOpen, onClose
   onGenerated: (population: PopulationSummary) => void;
   onAuthFailure: (error?: ApiError) => void;
 }) {
+  const { t: auditT } = useTranslation("audit-engagements");
   const [source, setSource] = useState<string>("");
   const [controlId, setControlId] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
@@ -115,7 +121,7 @@ function GenerateDrawer({ access, engagement, sources, controls, isOpen, onClose
     }
   }
   const chosen = sources.find((item) => sourceKey(item) === source);
-  const missing = chosen ? undefined : "Choose what the population lists.";
+  const missing = chosen ? undefined : auditT("chooseWhatThePopulationLists");
 
   async function submit() {
     setSubmitted(true);
@@ -141,11 +147,11 @@ function GenerateDrawer({ access, engagement, sources, controls, isOpen, onClose
       }
       const code = failure instanceof EngagementApiError ? failure.code : undefined;
       setError(
-        code === "population_period_not_started" ? "The audit period has not started, so there is nothing to list yet."
-          : code === "population_too_large" ? "This source has more than 10,000 items in the period. Narrow the period to list it."
+        code === "population_period_not_started" ? auditT("theAuditPeriodHasNotStartedSoThereIs")
+          : code === "population_too_large" ? auditT("thisSourceHasMoreThan10000ItemsIn")
             : code === "engagement_completed" || code === "engagement_revoked"
-              ? "Populations cannot be generated after the engagement is completed or revoked."
-              : "The population could not be generated. Try again.",
+              ? auditT("populationsCannotBeGeneratedAfterTheEngagementIsCompleted")
+              : auditT("thePopulationCouldNotBeGeneratedTryAgain"),
       );
     } finally {
       if (!current.signal.aborted) setBusy(false);
@@ -155,21 +161,18 @@ function GenerateDrawer({ access, engagement, sources, controls, isOpen, onClose
   return (
     <FormDrawer
       isOpen={isOpen}
-      title="Generate population"
+      title={auditT("generatePopulation")}
       subtitle={engagement.title}
       onClose={onClose}
       onSubmit={() => void submit()}
-      submitLabel="Generate population"
+      submitLabel={auditT("generatePopulation")}
       isSubmitting={busy}
       isDirty={source !== "" || controlId !== null}
       disabledReason={submitted ? missing : undefined}
       error={error || undefined}
     >
-      <Text as="p" color="secondary">
-        The population lists every item of one kind in the audit period. It is frozen when generated: nobody can add
-        or remove a row. Generating again makes a new version and keeps this one with its samples.
-      </Text>
-      <RadioList label="What it lists" value={source} isDisabled={busy} isRequired
+      <Text as="p" color="secondary">{auditT("thePopulationListsEveryItemOfOneKindIn")}</Text>
+      <RadioList label={auditT("whatItLists")} value={source} isDisabled={busy} isRequired
         onChange={(value) => { setSource(value); setError(""); }}
         status={submitted && missing ? { type: "error", message: missing } : undefined}>
         {sources.map((item) => (
@@ -178,9 +181,9 @@ function GenerateDrawer({ access, engagement, sources, controls, isOpen, onClose
       </RadioList>
       {controls.length > 0 && (
         <Selector
-          label="Control it tests"
-          description="Optional. Name a control of this engagement so the auditor sees which control the sample tests."
-          placeholder="No control"
+          label={auditT("controlItTests")}
+          description={auditT("optionalNameAControlOfThisEngagementSoThe")}
+          placeholder={auditT("noControl")}
           options={controls.map((control) => ({ value: control.controlId, label: control.title }))}
           value={controlId}
           onChange={(value) => setControlId(value ?? null)}
@@ -203,6 +206,7 @@ function DrawDrawer({ access, engagementId, population, isOpen, onClose, onDrawn
   onDrawn: () => void;
   onAuthFailure: (error?: ApiError) => void;
 }) {
+  const { t: auditT } = useTranslation("audit-engagements");
   const left = population.rowCount - population.sampleCount;
   const [method, setMethod] = useState<"random" | "manual">("random");
   const [size, setSize] = useState<number | undefined>(undefined);
@@ -228,13 +232,13 @@ function DrawDrawer({ access, engagementId, population, isOpen, onClose, onDrawn
   const picked = rows.split(/[\s,]+/).filter(Boolean).map(Number);
   const seedValid = seed === "" || /^[A-Za-z0-9_.:-]{1,128}$/.test(seed);
   const missing = method === "random"
-    ? (!size || size < 1 ? "Enter how many rows to draw."
-      : size > left ? `Only ${plural(left, "row")} left to sample.`
-        : !seedValid ? "Use letters, digits, _ . : or - in the seed, up to 128." : undefined)
-    : (picked.length === 0 ? "Enter the row numbers to sample."
+    ? (!size || size < 1 ? auditT("enterHowManyRowsToDraw")
+      : size > left ? auditT("onlyQuantityLeftToSample", { quantity: translate("counts.row", { count: left, value: formatCount(left) }) })
+        : !seedValid ? auditT("useLettersDigitsOrInTheSeedUpTo") : undefined)
+    : (picked.length === 0 ? auditT("enterTheRowNumbersToSample")
       : picked.some((value) => !Number.isInteger(value) || value < 1 || value > population.rowCount)
-        ? `Use row numbers from 1 to ${population.rowCount.toLocaleString("en")}.`
-        : new Set(picked).size !== picked.length ? "Name each row once." : undefined);
+        ? auditT("useRowNumbersFrom1ToRowCount", { rowCount: formatCount(population.rowCount) })
+        : new Set(picked).size !== picked.length ? auditT("nameEachRowOnce") : undefined);
 
   async function submit() {
     setSubmitted(true);
@@ -258,8 +262,8 @@ function DrawDrawer({ access, engagementId, population, isOpen, onClose, onDrawn
         return;
       }
       setError(failure instanceof EngagementApiError && failure.code === "sample_too_large"
-        ? "Some of these rows are already sampled, or fewer rows are left. Reload and try again."
-        : "The samples could not be recorded. Try again.");
+        ? auditT("someOfTheseRowsAreAlreadySampledOrFewer")
+        : auditT("theSamplesCouldNotBeRecordedTryAgain"));
     } finally {
       if (!current.signal.aborted) setBusy(false);
     }
@@ -268,37 +272,35 @@ function DrawDrawer({ access, engagementId, population, isOpen, onClose, onDrawn
   return (
     <FormDrawer
       isOpen={isOpen}
-      title="Draw samples"
+      title={auditT("drawSamples")}
       subtitle={populationTitle(population)}
       onClose={onClose}
       onSubmit={() => void submit()}
-      submitLabel="Record samples"
+      submitLabel={auditT("recordSamples")}
       isSubmitting={busy}
       isDirty={size !== undefined || seed !== "" || rows !== ""}
       disabledReason={submitted ? missing : undefined}
       error={error || undefined}
     >
       <Text as="p" color="secondary">
-        {plural(left, "row")} of {population.rowCount.toLocaleString("en")} left to sample. The operator sees the
-        samples only after you record them. How many to sample is your judgment.
-      </Text>
-      <RadioList label="How" value={method} isDisabled={busy}
+        {auditT("rowsLeft", { count: left, remaining: formatCount(left), total: formatCount(population.rowCount) })}</Text>
+      <RadioList label={auditT("how")} value={method} isDisabled={busy}
         onChange={(value) => { setMethod(value === "manual" ? "manual" : "random"); setError(""); }}>
-        <RadioListItem value="random" label="Random draw"
-          description="Recorded with its seed, so anyone with the population file can repeat it." />
-        <RadioListItem value="manual" label="Pick rows" description="Name the rows by their number." />
+        <RadioListItem value="random" label={auditT("randomDraw")}
+          description={auditT("recordedWithItsSeedSoAnyoneWithThePopulation")} />
+        <RadioListItem value="manual" label={auditT("pickRows")} description={auditT("nameTheRowsByTheirNumber")} />
       </RadioList>
       {method === "random" ? (
         <>
-          <NumberInput label="Rows to draw" value={size} isIntegerOnly isRequired isDisabled={busy}
+          <NumberInput label={auditT("rowsToDraw")} value={size} isIntegerOnly isRequired isDisabled={busy}
             onChange={(value) => setSize(value ?? undefined)} />
-          <TextInput label="Seed" value={seed} isOptional isDisabled={busy}
-            description="Leave blank for a random seed. Each row is ranked by SHA-256 of seed:population digest:row number."
+          <TextInput label={auditT("seed")} value={seed} isOptional isDisabled={busy}
+            description={auditT("leaveBlankForARandomSeedEachRowIs")}
             onChange={setSeed} />
         </>
       ) : (
-        <TextInput label="Row numbers" value={rows} isRequired isDisabled={busy}
-          description="Separate with commas, for example 4, 17, 230."
+        <TextInput label={auditT("rowNumbers")} value={rows} isRequired isDisabled={busy}
+          description={auditT("separateWithCommasForExample417230")}
           onChange={setRows} />
       )}
     </FormDrawer>
@@ -315,6 +317,7 @@ function PopulationPanel({ access, engagement, population, canRelease, onClose, 
   onChanged: () => void;
   onAuthFailure: (error?: ApiError) => void;
 }) {
+  const { t: auditT } = useTranslation("audit-engagements");
   const toast = useActionToast();
   const queryClient = useQueryClient();
   const [drawing, setDrawing] = useState(false);
@@ -332,11 +335,11 @@ function PopulationPanel({ access, engagement, population, canRelease, onClose, 
     setReleasing(true);
     try {
       await releasePopulation(access, engagement.id, population.id, withRequestTimeout(new AbortController().signal));
-      toast.done("Population shared with the audit team");
+      toast.done(auditT("populationSharedWithTheAuditTeam"));
       onChanged();
     } catch (failure: unknown) {
       if (isAuthError(failure)) onAuthFailure(failure);
-      else toast.failed("The population could not be shared. Try again.");
+      else toast.failed(auditT("thePopulationCouldNotBeSharedTryAgain"));
     } finally {
       setReleasing(false);
     }
@@ -347,17 +350,17 @@ function PopulationPanel({ access, engagement, population, canRelease, onClose, 
     <>
       <InfoDrawer
         title={populationTitle(population)}
-        subtitle={`Version ${population.version}${population.latest ? "" : " · a newer version exists"}`}
+        subtitle={auditT("versionVersionValue", { version: inlineCount(population.version), value: population.latest ? "" : translate("newerVersionSuffix") })}
         isOpen
         onClose={onClose}
         isBusy={releasing}
         footer={(
           <>
-            <Button label="Download CSV" variant="secondary" href={populationExportHref(engagement.id, population.id)} />
+            <Button label={auditT("downloadCSV")} variant="secondary" href={populationExportHref(engagement.id, population.id)} />
             {canRelease && population.releasedAt === null && (
-              <Button label="Share with audit team" variant="primary" isLoading={releasing} onClick={() => void release()} />
+              <Button label={auditT("shareWithAuditTeam")} variant="primary" isLoading={releasing} onClick={() => void release()} />
             )}
-            {canDraw && <Button label="Draw samples" variant="primary" onClick={() => setDrawing(true)} />}
+            {canDraw && <Button label={auditT("drawSamples")} variant="primary" onClick={() => setDrawing(true)} />}
           </>
         )}
       >
@@ -365,33 +368,33 @@ function PopulationPanel({ access, engagement, population, canRelease, onClose, 
           <Facts
             placement="peek"
             items={[
-              { label: "Completeness", value: <CompletenessDetail population={population} /> },
-              { label: "Period", value: <><DateText value={population.periodFrom} withTime /> to <DateText value={population.periodUntil} withTime /></> },
-              { label: "Rows", value: population.rowCount.toLocaleString("en") },
-              { label: "Samples", value: <SampleFacts population={population} /> },
-              { label: "Control", value: population.controlTitle ?? undefined },
-              { label: "Generated", value: <InlineFacts items={[<Person person={population.generatedBy} inline />, <DateText value={population.generatedAt} withTime />]} /> },
-              { label: "Shared with audit team", value: population.releasedAt ? <DateText value={population.releasedAt} withTime /> : "Not shared" },
-              { label: "Digest", value: <Identifier value={population.digest} label="population digest" /> },
+              { label: auditT("completeness"), value: <CompletenessDetail population={population} /> },
+              { label: auditT("period"), value: <><DateText value={population.periodFrom} withTime /> {auditT("to")} <DateText value={population.periodUntil} withTime /></> },
+              { label: auditT("rows"), value: formatCount(population.rowCount) },
+              { label: auditT("samples"), value: <SampleFacts population={population} /> },
+              { label: auditT("control"), value: population.controlTitle ?? undefined },
+              { label: auditT("generated"), value: <InlineFacts items={[<Person person={population.generatedBy} inline />, <DateText value={population.generatedAt} withTime />]} /> },
+              { label: auditT("sharedWithAuditTeam"), value: population.releasedAt ? <DateText value={population.releasedAt} withTime /> : auditT("notShared") },
+              { label: auditT("digest"), value: <Identifier value={population.digest} label={auditT("populationDigest")} /> },
             ]}
           />
           <Text as="p" color="secondary">{population.rule}</Text>
           {reviewer && population.rowCount === population.sampleCount && (
             <Text as="p" color="secondary">
               {population.rowCount === 0
-                ? "Nothing to sample: no items fall in the period."
-                : "Every row is sampled. Nothing is left to draw."}
+                ? auditT("nothingToSampleNoItemsFallInThePeriod")
+                : auditT("everyRowIsSampledNothingIsLeftToDraw")}
             </Text>
           )}
         </PeekBlock>
         {population.gaps.length > 0 && (
-          <PeekBlock title="Gaps">
-            <DividerRows kind="log" aria-label="Gaps in the population">
+          <PeekBlock title={auditT("gaps")}>
+            <DividerRows kind="log" aria-label={auditT("gapsInThePopulation")}>
               {population.gaps.map((gap) => (
                 <InlineRow key={`${gap.from}:${gap.state}`}>
-                  <Text>{GAP_LABELS[gap.state]}</Text>
+                  <Text>{gapLabels()[gap.state]}</Text>
                   <Text type="supporting" color="secondary" hasTabularNumbers>
-                    <DateText value={gap.from} withTime /> to <DateText value={gap.until} withTime />
+                    <DateText value={gap.from} withTime /> {auditT("to")} <DateText value={gap.until} withTime />
                   </Text>
                 </InlineRow>
               ))}
@@ -399,19 +402,19 @@ function PopulationPanel({ access, engagement, population, canRelease, onClose, 
           </PeekBlock>
         )}
         {shown && shown.draws.length > 0 && (
-          <PeekBlock title="Draws">
-            <DividerRows kind="log" aria-label="Sample draws">
+          <PeekBlock title={auditT("draws")}>
+            <DividerRows kind="log" aria-label={auditT("sampleDraws")}>
               {shown.draws.map((draw) => (
                 <TightStack key={draw.id}>
                   <InlineFacts items={[
-                    draw.method === "random" ? `Random draw of ${draw.size}` : `${plural(draw.size, "row")} picked`,
+                    draw.method === "random" ? auditT("randomDrawOfSize", { size: inlineCount(draw.size) }) : auditT("quantityPicked", { quantity: translate("counts.row", { count: draw.size, value: formatCount(draw.size) }) }),
                     <Person person={draw.drawnBy} inline />,
                     <DateText value={draw.drawnAt} withTime />,
                   ]} />
                   {draw.seed && (
                     <InlineRow>
-                      <Text type="supporting" color="secondary">Seed</Text>
-                      <Identifier value={draw.seed} label="seed" isWhole />
+                      <Text type="supporting" color="secondary">{auditT("seed")}</Text>
+                      <Identifier value={draw.seed} label={auditT("seedLabel")} isWhole />
                       <Text type="supporting" color="secondary">{draw.algorithm}</Text>
                     </InlineRow>
                   )}
@@ -420,16 +423,16 @@ function PopulationPanel({ access, engagement, population, canRelease, onClose, 
             </DividerRows>
           </PeekBlock>
         )}
-        <PeekBlock title="Rows">
+        <PeekBlock title={auditT("rows")}>
           {detail.isError && (
-            <PageFailure kind="load" title="The rows could not be loaded" onRetry={() => void detail.refetch()} />
+            <PageFailure kind="load" title={auditT("theRowsCouldNotBeLoaded")} onRetry={() => void detail.refetch()} />
           )}
-          {!shown && !detail.isError && <RegionSkeleton label="Loading rows" rows={4} />}
+          {!shown && !detail.isError && <RegionSkeleton label={auditT("loadingRows")} rows={4} />}
           {shown && (shown.rows.length === 0 ? (
-            <Text color="secondary">No items in the period.</Text>
+            <Text color="secondary">{auditT("noItemsInThePeriod")}</Text>
           ) : (
             <ContentStack>
-              <Rows kind="log" aria-label="Population rows" listStyle="none">
+              <Rows kind="log" aria-label={auditT("populationRows")} listStyle="none">
                 {shown.rows.map((row) => (
                   <ListRow
                     key={row.ordinal}
@@ -441,9 +444,9 @@ function PopulationPanel({ access, engagement, population, canRelease, onClose, 
               </Rows>
               {(after !== null || shown.nextAfter !== null) && (
                 <InlineRow>
-                  {after !== null && <Button label="First rows" variant="ghost" onClick={() => setAfter(null)} />}
+                  {after !== null && <Button label={auditT("firstRows")} variant="ghost" onClick={() => setAfter(null)} />}
                   {shown.nextAfter !== null && (
-                    <Button label="Next rows" variant="secondary" onClick={() => setAfter(shown.nextAfter)} />
+                    <Button label={auditT("nextRows")} variant="secondary" onClick={() => setAfter(shown.nextAfter)} />
                   )}
                 </InlineRow>
               )}
@@ -461,7 +464,7 @@ function PopulationPanel({ access, engagement, population, canRelease, onClose, 
           onAuthFailure={onAuthFailure}
           onDrawn={() => {
             setDrawing(false);
-            toast.done("Samples recorded");
+            toast.done(auditT("samplesRecorded"));
             void queryClient.invalidateQueries({ queryKey: auditEngagementKeys.population(access, engagement.id, population.id) });
             onChanged();
           }}
@@ -482,6 +485,7 @@ export default function EngagementPopulations({ access, engagement, controls, lo
   locked: boolean;
   onAuthFailure: (error?: ApiError) => void;
 }) {
+  const { t: auditT } = useTranslation("audit-engagements");
   const toast = useActionToast();
   const queryClient = useQueryClient();
   const listKey = auditEngagementKeys.populations(access, engagement.id);
@@ -499,33 +503,33 @@ export default function EngagementPopulations({ access, engagement, controls, lo
 
   return (
     <Region
-      title="Populations and samples"
+      title={auditT("populationsAndSamples")}
       headingId="engagement-populations-heading"
       level={2}
       description={operator
-        ? "Complete lists of items in the audit period. Share one with the audit team and they draw their own samples from it."
-        : "Complete lists of items in the audit period, shared by the organization. Draw your samples from them."}
+        ? auditT("completeListsOfItemsInTheAuditPeriodShare")
+        : auditT("completeListsOfItemsInTheAuditPeriodShared")}
       actions={operator && !locked && sources.length > 0
-        ? <Button label="Generate population" variant="secondary" onClick={() => setGenerating(true)} />
+        ? <Button label={auditT("generatePopulation")} variant="secondary" onClick={() => setGenerating(true)} />
         : undefined}
     >
-      {list.isPending && <RegionSkeleton label="Loading populations" rows={3} />}
+      {list.isPending && <RegionSkeleton label={auditT("loadingPopulations")} rows={3} />}
       {list.isError && (
-        <PageFailure kind="load" title="Populations could not be loaded" onRetry={() => void list.refetch()} />
+        <PageFailure kind="load" title={auditT("populationsCouldNotBeLoaded")} onRetry={() => void list.refetch()} />
       )}
       {list.data && (populations.length === 0 ? (
         <EmptyState
           isCompact
           headingLevel={3}
-          title={operator ? "No populations yet" : "No populations shared yet"}
+          title={operator ? auditT("noPopulationsYet") : auditT("noPopulationsSharedYet")}
           description={operator
             ? (sources.some((source) => source.kind === "github_merged_pull_requests")
-              ? "Generate the list an auditor samples from, such as every pull request merged in the period."
-              : "Generate the list an auditor samples from, such as everyone who joined in the period.")
-            : "The organization has not shared a population with you yet."}
+              ? auditT("generateTheListAnAuditorSamplesFromSuchAs")
+              : auditT("generateTheListAnAuditorSamplesFromSuchAs2"))
+            : auditT("theOrganizationHasNotSharedAPopulationWithYou")}
         />
       ) : (
-        <Rows aria-label="Populations">
+        <Rows aria-label={auditT("populations")}>
           {populations.map((population) => (
             <ListRow
               key={population.id}
@@ -533,15 +537,15 @@ export default function EngagementPopulations({ access, engagement, controls, lo
               status={<CompletenessDetail population={population} />}
               meta={(
                 <InlineFacts items={[
-                  plural(population.rowCount, "row"),
+                  translate("counts.row", { count: population.rowCount, value: formatCount(population.rowCount) }),
                   <SampleFacts population={population} />,
                   population.controlTitle ?? undefined,
-                  operator ? (population.releasedAt ? "Shared" : "Not shared") : undefined,
-                  population.latest ? undefined : `Version ${population.version}, superseded`,
+                  operator ? (population.releasedAt ? auditT("shared") : auditT("notShared")) : undefined,
+                  population.latest ? undefined : auditT("versionVersionSuperseded", { version: inlineCount(population.version) }),
                 ]} />
               )}
               onActivate={() => setOpenId(population.id)}
-              activateLabel={`Open ${populationTitle(population)}`}
+              activateLabel={auditT("openValue", { value: populationTitle(population) })}
               isCurrent={population.id === openId}
             />
           ))}
@@ -569,7 +573,7 @@ export default function EngagementPopulations({ access, engagement, controls, lo
           onAuthFailure={onAuthFailure}
           onGenerated={(population) => {
             setGenerating(false);
-            toast.done("Population generated");
+            toast.done(auditT("populationGenerated"));
             refresh();
             setOpenId(population.id);
           }}

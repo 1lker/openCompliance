@@ -1,3 +1,4 @@
+import { useTranslation } from "react-i18next";
 import { useQueryClient, type InfiniteData } from "@tanstack/react-query";
 import { useCallback, useLayoutEffect, useMemo, useRef, useState } from "react";
 import type { WorkspaceAccess } from "../api";
@@ -34,10 +35,12 @@ export function usePolicyLibrary(
   /** The register's page, from 1, as the URL names it, and how to move the URL (`usePageInUrl`). */
   paging?: { page: number; onPageChange: (page: number) => void },
 ) {
+  const { t } = useTranslation("policies-risks-checks");
   const queryClient = useQueryClient();
   const [creating, setCreating] = useState(false);
   const [writing, setWriting] = useState(false);
-  const [error, setError] = useState("");
+  const [errorKey, setErrorKey] = useState("");
+  const error = errorKey && t(errorKey);
   const active = useRef<AbortController | null>(null);
   const writePending = useRef(false);
   const pendingRequest = useRef<{ key: string; id: string } | undefined>(undefined);
@@ -49,7 +52,7 @@ export function usePolicyLibrary(
     pendingRequest.current = undefined;
     setWriting(false);
     setCreating(false);
-    setError("");
+    setErrorKey("");
     onAccessChange(isAuthError(failure) ? failure : undefined);
   }, [onAccessChange]);
 
@@ -116,7 +119,7 @@ export function usePolicyLibrary(
     active.current = controller;
     writePending.current = true;
     setWriting(true);
-    setError("");
+    setErrorKey("");
     void writePolicy(access, { kind: "create", draft }, requestId, withRequestTimeout(controller.signal)).then(
       (revision) => {
         if (controller.signal.aborted) return;
@@ -135,9 +138,9 @@ export function usePolicyLibrary(
         if (records.rejectScope(failure)) return;
         if (apiErrorCode(failure) === "request_id_reused") {
           pendingRequest.current = undefined;
-          setError("This request conflicts with a saved operation. Review the details before retrying.");
+          setErrorKey("policies.requestConflict");
         } else {
-          setError("Could not save the draft. Try again.");
+          setErrorKey("policies.couldNotSaveTheDraftTryAgain");
         }
       },
     ).finally(() => {
@@ -171,12 +174,12 @@ export function usePolicyLibrary(
       if (!canChoose) return;
       active.current?.abort();
       active.current = null;
-      setError("");
+      setErrorKey("");
       setCreating(true);
     },
     cancel: () => {
       if (writePending.current) return;
-      setError("");
+      setErrorKey("");
       setCreating(false);
     },
   };

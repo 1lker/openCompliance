@@ -1,8 +1,10 @@
+import { useTranslation } from "react-i18next";
+import { formatNumber } from "../i18n";
+import { translate } from "../i18n/policiesRisksChecks";
 import { Link } from "@astryxdesign/core/Link";
 import { proportional, type TableColumn, type TablePlugin } from "@astryxdesign/core/Table";
 import type { ReactNode, Ref } from "react";
 import { useIsNarrow } from "../ui/breakpoints";
-import { openThreadsFact } from "../comments/transport";
 import { InlineFacts, RegisterTable, RowSummary } from "../ui/layout";
 import { personName, personStatus, UNKNOWN_MEMBER_LABEL } from "../ui/Person";
 import { isPlainLinkClick } from "../ui/plainLinkClick";
@@ -14,7 +16,7 @@ import type { Risk } from "./transport";
 function ownerFact(risk: Risk): string {
   const name = risk.owner ? personName(risk.owner) : UNKNOWN_MEMBER_LABEL;
   const status = personStatus(risk.owner, risk.ownerActive);
-  return status ? `${name} (${status})` : name;
+  return status ? translate("risks.ownerWithStatus", { name, status }) : name;
 }
 
 /** The facts that sit under a risk's title: owner, rating and inputs, treatment. */
@@ -25,8 +27,8 @@ function riskMetaFacts(risk: Risk) {
   const activity = risk.treatment ? null : treatmentActivitySummary(risk);
   return [
     ownerFact(risk),
-    rating ? `${rating} risk (${inputs})` : (inputs ?? "Not assessed"),
-    activity ? `${treatment}, strategy not set` : (treatment ?? "Treatment not set"),
+    rating ? translate("risks.riskWithInputs", { rating, inputs }) : (inputs ?? translate("risks.notAssessed")),
+    activity ? translate("risks.activityWithoutStrategy", { treatment }) : (treatment ?? translate("risks.noTreatment")),
   ];
 }
 
@@ -73,7 +75,11 @@ export default function RiskRegisterTable({
   facets?: RiskFacets;
   matrix?: MatrixCell | null;
 }) {
+  const { t } = useTranslation("policies-risks-checks");
   const narrow = useIsNarrow();
+  const openThreadsFact = (count?: number) => count
+    ? t("risks.openThreads", { count, value: formatNumber(count) })
+    : null;
   const titleLink = (risk: Risk) => (narrow ? (
     <Link href={riskRecordHref(risk.id, undefined, searchQuery, list)} aria-current={currentId === risk.id ? "true" : undefined}>
       {risk.title}
@@ -94,7 +100,7 @@ export default function RiskRegisterTable({
 
   const columns: TableColumn<Risk>[] = [{
     key: "title",
-    header: "Risk",
+    header: t("risks.risk"),
     width: proportional(1, { minWidth: 0 }),
     renderCell: (risk) => (
       <RowSummary
@@ -111,7 +117,7 @@ export default function RiskRegisterTable({
     <RegisterTable
       kind="records"
       tableRef={tableRef}
-      aria-label="Recorded risks"
+      aria-label={t("risks.recordedRisks")}
       aria-busy={ariaBusy}
       data={risks}
       idKey="id"

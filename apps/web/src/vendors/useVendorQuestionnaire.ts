@@ -1,3 +1,4 @@
+import { useTranslation } from "react-i18next";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import type { WorkspaceAccess } from "../api";
@@ -118,6 +119,7 @@ export function useVendorQuestionnaire({
   todayUtc: string;
   onAccessChange: (error?: ApiError) => void;
 }) {
+  const { t } = useTranslation("vendors");
   const queryClient = useQueryClient();
   const draftScope = useMemo(
     () => JSON.stringify(vendorKeys.reviewQuestionnaireDraft(access, vendorId)),
@@ -728,8 +730,8 @@ export function useVendorQuestionnaire({
   const refreshFailed = phase === "ready" && hasRetriableFailure;
 
   const triggeredRules: TriggeredFindingRule[] = useMemo(
-    () => (data ? evaluateTriggeredFindingRules(data, answers, todayUtc, knownGateIds) : []),
-    [data, answers, todayUtc, knownGateIds],
+    () => (data ? evaluateTriggeredFindingRules(data, answers, todayUtc, knownGateIds, t) : []),
+    [data, answers, todayUtc, knownGateIds, t],
   );
 
   const triggeredById = useMemo(

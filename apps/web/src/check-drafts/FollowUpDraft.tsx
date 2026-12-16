@@ -1,9 +1,10 @@
+import { useTranslation } from "react-i18next";
+import { formatInlineDate } from "../i18n/policiesRisksChecks";
 import { Button } from "@astryxdesign/core/Button";
 import { Text } from "@astryxdesign/core/Text";
 import { useLayoutEffect, useRef, useState } from "react";
 import type { ApiError, WorkspaceAccess } from "../api";
 import { useActionToast } from "../ui/feedback";
-import { formatDateTime } from "../ui/format";
 import { ContentStack, DividerRows, InlineRow, PageFailure, Region, TightStack } from "../ui/layout";
 import { NotSetUp } from "../ui/NotSetUp";
 import { focusAfterClosingModals, OverlayPresence } from "../ui/overlay/OverlayPresence";
@@ -24,37 +25,38 @@ const STATUS: Record<CheckDraft["status"], Lifecycle> = {
 };
 
 const ACTION: Record<DraftEvent["action"], string> = {
-  generated: "Drafted",
-  edited: "Edited",
-  approved: "Approved",
-  dismissed: "Dismissed",
+  generated: "drafts.generated",
+  edited: "drafts.edited",
+  approved: "drafts.approved",
+  dismissed: "drafts.dismissed",
 };
 
 const DONE: Record<DraftDecision, string> = {
-  edit: "Follow-up request saved",
-  approve: "Follow-up request approved",
-  dismiss: "Follow-up request dismissed",
+  edit: "drafts.savedRequest",
+  approve: "drafts.approvedRequest",
+  dismiss: "drafts.dismissedRequest",
 };
 
 const GENERATION_FAILURE: Record<DraftFailure, string> = {
-  unavailable: "The draft could not be created. The check result is unchanged.",
-  timed_out: "The model took too long to answer. The check result is unchanged.",
-  changed: "The check changed while drafting. Review the current result and draft again.",
-  unverified: "The draft could not be created. The check result is unchanged.",
-  failed: "The draft could not be created. The check result is unchanged.",
+  unavailable: "drafts.generationFailed",
+  timed_out: "drafts.timedOut",
+  changed: "drafts.changed",
+  unverified: "drafts.generationFailed",
+  failed: "drafts.generationFailed",
 };
 
 /** Each version with who acted and when; a version's text shows where a later version replaced it. */
 function DraftHistory({ draft }: { draft: CheckDraft }) {
+  const { t } = useTranslation("policies-risks-checks");
   return (
-    <DividerRows as="ol" kind="log" aria-label="Draft activity">
+    <DividerRows as="ol" kind="log" aria-label={t("drafts.activity")}>
       {draft.history.map((event, index) => {
         const replaced = index > 0 && draft.history[index - 1]!.text !== event.text;
         return (
           <TightStack key={event.version}>
             <Person
               person={event.actor}
-              secondary={[ACTION[event.action], formatDateTime(event.recordedAt)]}
+              secondary={[t(ACTION[event.action]), formatInlineDate(event.recordedAt, true)]}
             />
             {replaced && <WrittenText as="p" color="secondary">{event.text}</WrittenText>}
           </TightStack>
@@ -65,11 +67,12 @@ function DraftHistory({ draft }: { draft: CheckDraft }) {
 }
 
 function DraftSummary({ draft }: { draft: CheckDraft }) {
+  const { t } = useTranslation("policies-risks-checks");
   return (
     <>
       <InlineRow>
         <LifecycleText kind="record" state={STATUS[draft.status]} />
-        <Text type="supporting" color="secondary">{`Model ${draft.model}`}</Text>
+        <Text type="supporting" color="secondary">{t("drafts.model", { model: draft.model })}</Text>
       </InlineRow>
       <WrittenText as="p">{draft.text}</WrittenText>
     </>
@@ -88,9 +91,10 @@ function DraftBody({ draft }: { draft: CheckDraft }) {
 }
 
 function EarlierDrafts({ drafts }: { drafts: CheckDraft[] }) {
+  const { t } = useTranslation("policies-risks-checks");
   return (
     <ContentStack>
-      <Text type="label" id="earlier-drafts-heading">Earlier drafts</Text>
+      <Text type="label" id="earlier-drafts-heading">{t("drafts.earlier")}</Text>
       <DividerRows as="ol" aria-labelledby="earlier-drafts-heading">
         {drafts.map((draft) => (
           <ContentStack key={draft.id}>
@@ -117,6 +121,7 @@ export function FollowUpDraft({
   controller?: CheckDraftController;
   onAccessChange: (error?: ApiError) => void;
 }) {
+  const { t } = useTranslation("policies-risks-checks");
   const internalController = useCheckDraft(access, checkId, onAccessChange, { enabled: controller === undefined });
   const { load, busy, failure, generate, decide, retry, clearFailure } = controller ?? internalController;
   const [reviewing, setReviewing] = useState(false);
@@ -151,15 +156,15 @@ export function FollowUpDraft({
   async function onDecide(decision: DraftDecision, text?: string) {
     if (await decide(decision, text)) {
       setReviewing(false);
-      toast.done(DONE[decision]);
+      toast.done(t(DONE[decision]));
     }
   }
 
   const action = canDraft ? (
-    <Button ref={draftButton} label="Draft a follow-up request" variant="secondary" isLoading={busy === "generate"}
+    <Button ref={draftButton} label={t("drafts.create")} variant="secondary" isLoading={busy === "generate"}
       isDisabled={busy !== null} onClick={() => void startDraft()} />
   ) : draft?.status === "pending" ? (
-    <Button ref={opener} label="Review draft" variant="secondary"
+    <Button ref={opener} label={t("drafts.review")} variant="secondary"
       onClick={() => { clearFailure(); setReviewing(true); }} />
   ) : undefined;
 
@@ -169,7 +174,7 @@ export function FollowUpDraft({
 
   return (
     <Region
-      title="Follow-up request"
+      title={t("drafts.requestTitle")}
       level={3}
       headingId="follow-up-heading"
       isFocusTarget
@@ -177,34 +182,34 @@ export function FollowUpDraft({
       actions={action}
     >
       {load.kind === "loading" && (
-        <RegionSkeleton label="Loading follow-up request" rows={2} />
+        <RegionSkeleton label={t("drafts.loading")} rows={2} />
       )}
 
       {load.kind === "failed" && (
         <PageFailure
           kind="load"
-          title="Could not load the follow-up request."
+          title={t("drafts.loadFailed")}
           onRetry={() => void retry()}
         />
       )}
 
       {generationFailed && failure && (
-        <Notice status="error" title={GENERATION_FAILURE[failure]}
-          action={<Button label="Retry" variant="secondary" isDisabled={busy !== null} onClick={() => void startDraft()} />} />
+        <Notice status="error" title={t(GENERATION_FAILURE[failure])}
+          action={<Button label={t("drafts.retry")} variant="secondary" isDisabled={busy !== null} onClick={() => void startDraft()} />} />
       )}
 
       {state && !draft && state.drafting === "not_configured" && (
         <NotSetUp
-          capability="Follow-up drafting"
-          consequence="Follow-up requests cannot be drafted for you. Write them yourself until it is set up."
+          capability={t("drafts.drafting")}
+          consequence={t("drafts.consequence")}
           access={access}
-          operatorAdvice="The administrator of the server that runs Open Compliance turns follow-up drafting on in the server configuration and restarts the server."
+          operatorAdvice={t("drafts.operatorAdvice")}
         />
       )}
 
       {state && !draft && state.drafting === "available" && (
         <Text as="p" color="secondary">
-          Draft a request for the evidence this check is missing. You review the draft and the sources it cites before approving it.
+          {t("drafts.instructions")}
         </Text>
       )}
 

@@ -1,10 +1,10 @@
+import { useTranslation } from "react-i18next";
 import { Button } from "@astryxdesign/core/Button";
 import { Heading } from "@astryxdesign/core/Heading";
 import { Text } from "@astryxdesign/core/Text";
 import { useState } from "react";
 import type { WorkspaceAccess } from "../api";
 import { ScopeEntryPicker } from "../program-scope/ScopeEntryPicker";
-import { scopeKinds } from "../program-scope/transport";
 import { LINKED_ITEMS_MAX } from "../shared/limits";
 import { ContentStack, RowWithAction } from "../ui/layout";
 import { SelectionTray, type TrayItem } from "../ui/pickers/RecordPicker";
@@ -25,16 +25,17 @@ type PickerProps = {
  * (RecordPicker + SelectionTray) with names and types only (no raw IDs), loading only when opened.
  */
 export default function RiskScopePicker({ access, selected, onChange, onAccessError, disabled }: PickerProps) {
+  const { t } = useTranslation("policies-risks-checks");
   const [open, setOpen] = useState(false);
   const trayItems: TrayItem[] = selected.map((entry) => ({
     key: entry.id,
     label: entry.name,
-    detail: <Text type="supporting" color="secondary">{scopeKinds[entry.kind]}</Text>,
+    detail: <Text type="supporting" color="secondary">{t(`risks.scope.${entry.kind}`)}</Text>,
     onRemove: () => onChange(selected.filter(({ id }) => id !== entry.id)),
   }));
   const trigger = (
     <Button
-      label={open ? "Hide scope choices" : "Choose scope entries"}
+      label={open ? t("risks.hideScope") : t("risks.chooseScope")}
       variant="secondary"
       aria-expanded={open}
       aria-controls={open ? "risk-scope-choices" : undefined}
@@ -46,7 +47,7 @@ export default function RiskScopePicker({ access, selected, onChange, onAccessEr
   return (
     <ContentStack as="section" aria-labelledby="risk-scope-heading">
       <RowWithAction
-        summary={<Heading id="risk-scope-heading" level={3} accessibilityLevel={2}>Scope entries</Heading>}
+        summary={<Heading id="risk-scope-heading" level={3} accessibilityLevel={2}>{t("risks.scopeEntries")}</Heading>}
         action={trigger}
       />
       {!open && selected.length > 0 && (

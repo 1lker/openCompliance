@@ -1,3 +1,4 @@
+import { useTranslation } from "react-i18next";
 import { useInfiniteQuery, useMutation, useQueryClient, type InfiniteData } from "@tanstack/react-query";
 import { useCallback, useLayoutEffect, useMemo, useRef, useState } from "react";
 import type { WorkspaceAccess } from "../api";
@@ -69,6 +70,7 @@ export function useRiskRegister(
   /** The register's page, from 1, as the URL names it, and how to move the URL (`usePageInUrl`). */
   paging: { page: number; onPageChange: (page: number) => void } = { page: 1, onPageChange: () => undefined },
 ) {
+  const { t } = useTranslation("policies-risks-checks");
   const onSavedRef = useRef(onSaved);
   onSavedRef.current = onSaved;
   const normalizedFilters = useMemo<RiskListFilters>(() => ({
@@ -272,7 +274,8 @@ export function useRiskRegister(
   const [form, setForm] = useState<"new" | Risk>();
   const [busy, setBusy] = useState(false);
   const toast = useActionToast();
-  const [error, setError] = useState("");
+  const [errorKey, setErrorKey] = useState("");
+  const error = errorKey && t(errorKey);
   const [receipt, setReceipt] = useState<Receipt>();
   const pending = useRef(false);
   const requests = useRef(new Map<string, string>());
@@ -325,7 +328,7 @@ export function useRiskRegister(
     if (!signal || signal.aborted || pending.current) return;
     pending.current = true;
     setBusy(true);
-    setError("");
+    setErrorKey("");
     try {
       await run(signal);
     } catch (failure) {
@@ -341,7 +344,7 @@ export function useRiskRegister(
   async function readLatest(reference: Risk, minimum: number, signal: AbortSignal) {
     const latest = await readRisk(access, reference.id, withRequestTimeout(signal));
     if (!sameRiskOrigin(reference, latest) || latest.revision < minimum) {
-      throw new Error("Current risk revision unavailable");
+      throw new Error(t("risks.currentUnavailable"));
     }
     return latest;
   }
@@ -381,7 +384,7 @@ export function useRiskRegister(
       if (signal.aborted) return;
       requests.current.delete(key);
       const isCreate = !initial;
-      const message = isCreate ? "Risk saved." : "Risk reassessment saved.";
+      const message = isCreate ? t("risks.saved") : t("risks.reassessmentSaved");
       const href = isCreate ? riskRecordHref(result.risk.id) : undefined;
       setForm(undefined);
       if (result.status === 200) {
@@ -394,14 +397,14 @@ export function useRiskRegister(
     }, (failure) => {
       if (failure instanceof ApiError && failure.code === "request_id_reused") {
         requests.current.delete(key);
-        setError("This request conflicts with an existing risk. Try saving again.");
+        setErrorKey("risks.saveConflict");
       } else if (initial && failure instanceof ApiError && failure.status === 409 && failure.code === "revision_changed") {
         stale.current.add(riskPin(initial));
-        setError("Load the latest revision to replace this draft before reassessing the risk.");
+        setErrorKey("risks.replaceDraft");
       } else if (initial && failure instanceof ApiError && failure.status === 409 && failure.code === "risk_closed") {
-        setError("This risk is closed. Reopen it before saving a reassessment.");
+        setErrorKey("risks.closedBeforeSave");
       } else {
-        setError("Could not save the risk. Try again.");
+        setErrorKey("risks.saveFailed");
       }
     }, records.withdrawScope);
   }
@@ -414,14 +417,14 @@ export function useRiskRegister(
       remember(latest);
       stale.current.delete(riskPin(initial));
       setForm(latest);
-    }, () => setError("Could not load the latest risk revision. Try again."));
+    }, () => setErrorKey("risks.latestFailed"));
   }
 
   return {
     records, form, initial, busy, error, conflict, receipt, save, reload, reloadRisk, remember, forget, invalidateLists, refreshAfterBulk,
     retryReceipt: () => { if (receipt) void act((signal) => confirmReceipt(receipt, signal), () => undefined); },
     openForm: (risk: "new" | Risk) => {
-      setError("");
+      setErrorKey("");
       setForm(risk);
     },
     closeForm: () => setForm(undefined),

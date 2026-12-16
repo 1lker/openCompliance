@@ -1,3 +1,5 @@
+import { useTranslation } from "react-i18next";
+import { formatInlineCount, translate } from "../i18n/policiesRisksChecks";
 import { Button } from "@astryxdesign/core/Button";
 import { MultiSelector, type MultiSelectorOptionData } from "@astryxdesign/core/MultiSelector";
 import { Text } from "@astryxdesign/core/Text";
@@ -43,9 +45,9 @@ export type AudiencePickerProps = {
 };
 
 function personRoleTag(person: AudiencePersonSummary): string | null {
-  if (person.memberRole === "participant") return "Participant";
-  if (person.memberRole) return `Workspace ${person.memberRole}`;
-  if (person.memberRole === null) return "Directory person";
+  if (person.memberRole === "participant") return translate("ack.participant");
+  if (person.memberRole) return translate(`ack.workspaceRole.${person.memberRole}`);
+  if (person.memberRole === null) return translate("ack.directoryPerson");
   return null;
 }
 
@@ -86,13 +88,14 @@ export default function AudiencePicker({
   peopleError,
   onRetryPeople,
   showGroups = true,
-  groupsLabel = "Audience groups",
-  groupsDescription = "Everyone currently active in a selected group is included, and later joiners are added automatically.",
-  peopleLabel = "People",
-  peopleDescription = "Add individuals directly.",
+  groupsLabel,
+  groupsDescription,
+  peopleLabel,
+  peopleDescription,
   isLoading = false,
   isDisabled = false,
 }: AudiencePickerProps) {
+  const { t } = useTranslation("policies-risks-checks");
   const activePeople = useMemo(() => people.filter((person) => person.active), [people]);
 
   const groupsById = useMemo(() => {
@@ -128,7 +131,7 @@ export default function AudiencePicker({
       seen.add(group.id);
       options.push({
         value: group.id,
-        label: `${group.name} (${group.memberCount} ${group.memberCount === 1 ? "member" : "members"})`,
+        label: t("ack.groupMembers", { name: group.name, count: group.memberCount, value: formatInlineCount(group.memberCount) }),
       });
     }
     for (const groupId of selectedGroupIds) {
@@ -138,12 +141,12 @@ export default function AudiencePicker({
       options.push({
         value: groupId,
         label: known
-          ? `${known.name} (${known.memberCount} ${known.memberCount === 1 ? "member" : "members"})`
-          : `Group ${groupId}`,
+          ? t("ack.groupMembers", { name: known.name, count: known.memberCount, value: formatInlineCount(known.memberCount) })
+          : t("ack.groupId", { id: groupId }),
       });
     }
     return options;
-  }, [groups, groupsById, selectedGroupIds]);
+  }, [groups, groupsById, selectedGroupIds, t]);
 
   const personOptions = useMemo(() => {
     const options: Array<{ value: string; label: string }> = [];
@@ -153,7 +156,7 @@ export default function AudiencePicker({
       const meta = personMetaParts(person).join(" · ");
       options.push({
         value: person.id,
-        label: meta ? `${person.displayName} · ${meta}` : person.displayName,
+        label: meta ? t("ack.personMeta", { name: person.displayName, meta }) : person.displayName,
       });
     }
     for (const personId of selectedPersonIds) {
@@ -164,17 +167,17 @@ export default function AudiencePicker({
         const meta = personMetaParts(known).join(" · ");
         options.push({
           value: personId,
-          label: meta ? `${known.displayName} · ${meta}` : known.displayName,
+          label: meta ? t("ack.personMeta", { name: known.displayName, meta }) : known.displayName,
         });
       } else {
         options.push({
           value: personId,
-          label: `Person ${personId}`,
+          label: t("ack.personId", { id: personId }),
         });
       }
     }
     return options;
-  }, [activePeople, peopleById, selectedPersonIds]);
+  }, [activePeople, peopleById, selectedPersonIds, t]);
 
   const selectionSummary = useMemo(() => {
     const allSelectedGroupsHydrated = selectedGroupIds.every((groupId) => {
@@ -191,17 +194,17 @@ export default function AudiencePicker({
         }
       }
       const count = ids.size;
-      return `Selected audience (${count} ${count === 1 ? "person" : "people"})`;
+      return t("ack.selectedPeople", { count, value: formatInlineCount(count) });
     }
     const parts: string[] = [];
     if (selectedGroupIds.length > 0) {
-      parts.push(`${selectedGroupIds.length} ${selectedGroupIds.length === 1 ? "group" : "groups"}`);
+      parts.push(t("ack.groupCount", { count: selectedGroupIds.length, value: formatInlineCount(selectedGroupIds.length) }));
     }
     if (selectedPersonIds.length > 0) {
-      parts.push(`${selectedPersonIds.length} ${selectedPersonIds.length === 1 ? "person" : "people"}`);
+      parts.push(t("ack.peopleCount", { count: selectedPersonIds.length, value: formatInlineCount(selectedPersonIds.length) }));
     }
-    return `Selected audience (${parts.join(" · ")})`;
-  }, [groupsById, selectedGroupIds, selectedPersonIds]);
+    return t("ack.selected", { summary: parts.join(" · ") });
+  }, [groupsById, selectedGroupIds, selectedPersonIds, t]);
 
   const hasSelections = selectedGroupIds.length > 0 || selectedPersonIds.length > 0;
   const showPeopleServerSearch = Boolean(
@@ -216,17 +219,17 @@ export default function AudiencePicker({
         <TightStack>
           <MultiSelector
             triggerDisplay="labels"
-            label={groupsLabel}
-            description={groupsDescription}
-            placeholder={isLoading ? "Loading groups" : "Select groups"}
+            label={groupsLabel ?? t("ack.audienceGroups")}
+            description={groupsDescription ?? t("ack.audienceGroupsHint")}
+            placeholder={isLoading ? t("ack.loadingGroups") : t("ack.selectGroups")}
             options={groupOptions}
             value={[...selectedGroupIds]}
             onChange={onGroupsChange}
             hasSearch
-            searchPlaceholder="Search groups"
+            searchPlaceholder={t("ack.searchGroups")}
             hasClear
-            emptyText="No audience groups yet"
-            emptySearchText="No matching groups"
+            emptyText={t("ack.noAudienceGroups")}
+            emptySearchText={t("ack.noMatchingGroups")}
             isLoading={isLoading}
             isDisabled={isDisabled}
             renderOption={(option: MultiSelectorOptionData) => {
@@ -236,8 +239,11 @@ export default function AudiencePicker({
                 <TightStack>
                   <Text>{group.name}</Text>
                   <Text type="supporting" color="secondary" hasTabularNumbers>
-                    {group.memberCount} {group.memberCount === 1 ? "member" : "members"}
-                    {group.description ? ` · ${group.description}` : ""}
+                    {t(group.description ? "ack.membersDescription" : "ack.memberCount", {
+                      count: group.memberCount,
+                      value: formatInlineCount(group.memberCount),
+                      description: group.description,
+                    })}
                   </Text>
                 </TightStack>
               );
@@ -254,7 +260,7 @@ export default function AudiencePicker({
             <Actions>
               <Button
                 type="button"
-                label="Load more groups"
+                label={t("ack.loadMoreGroups")}
                 variant="ghost"
                 isLoading={groupsLoadingMore}
                 isDisabled={isDisabled}
@@ -268,12 +274,12 @@ export default function AudiencePicker({
       <TightStack>
         {showPeopleServerSearch && onPeopleSearchChange && (
           <TextInput
-            label="Search directory people"
+            label={t("ack.searchDirectoryPeople")}
             isOptional
             type="search"
             startIcon="search"
             hasClear
-            placeholder="Search directory by name, email, or department"
+            placeholder={t("ack.searchDirectoryHint")}
             value={peopleSearchQuery}
             isDisabled={isDisabled}
             onChange={onPeopleSearchChange}
@@ -281,23 +287,23 @@ export default function AudiencePicker({
         )}
         <MultiSelector
           triggerDisplay="labels"
-          label={peopleLabel}
-          description={peopleDescription}
-          placeholder={peopleBusy ? "Loading people" : "Select people"}
+          label={peopleLabel ?? t("ack.people")}
+          description={peopleDescription ?? t("ack.addDirectly")}
+          placeholder={peopleBusy ? t("ack.loadingPeople") : t("ack.selectPeople")}
           options={personOptions}
           value={[...selectedPersonIds]}
           onChange={onPeopleChange}
           hasSearch
-          searchPlaceholder="Search by name, email, or department"
+          searchPlaceholder={t("ack.searchHint")}
           hasClear
           hasSelectAll={allowSelectAllPeople}
-          selectAllLabel="Select all active people"
+          selectAllLabel={t("ack.selectAllActive")}
           emptyText={
             peopleSearchQuery.trim()
-              ? "No matching active people"
-              : "No active people in the directory yet"
+              ? t("ack.noMatchingActive")
+              : t("ack.noActivePeople")
           }
-          emptySearchText="No matching people"
+          emptySearchText={t("ack.noMatchingPeople")}
           isLoading={peopleBusy}
           isDisabled={isDisabled}
           renderOption={(option: MultiSelectorOptionData) => {
@@ -335,7 +341,7 @@ export default function AudiencePicker({
           <Actions>
             <Button
               type="button"
-              label="Load more people"
+              label={t("ack.loadMorePeople")}
               variant="ghost"
               isLoading={peopleLoadingMore}
               isDisabled={isDisabled}
@@ -350,10 +356,10 @@ export default function AudiencePicker({
           <Text type="supporting" color="secondary" hasTabularNumbers>
             {selectionSummary}
           </Text>
-          <TokenList aria-label="Selected audience">
+          <TokenList aria-label={t("ack.selectedAudience")}>
             {selectedGroupIds.map((groupId) => {
               const group = groupsById.get(groupId);
-              const label = group ? `Group: ${group.name}` : `Group ${groupId}`;
+              const label = group ? t("ack.groupNameLabel", { name: group.name }) : t("ack.groupId", { id: groupId });
               return (
                 <Token
                   key={`group:${groupId}`}
@@ -365,7 +371,7 @@ export default function AudiencePicker({
             })}
             {selectedPersonIds.map((personId) => {
               const person = peopleById.get(personId);
-              const label = person ? person.displayName : `Person ${personId}`;
+              const label = person ? person.displayName : t("ack.personId", { id: personId });
               return (
                 <Token
                   key={`person:${personId}`}

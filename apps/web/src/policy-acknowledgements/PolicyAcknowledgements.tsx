@@ -1,3 +1,5 @@
+import { Trans, useTranslation } from "react-i18next";
+import { formatInlineCount, formatInlineDate, translate } from "../i18n/policiesRisksChecks";
 import type { ISODateString } from "@astryxdesign/core/Calendar";
 import { Banner } from "@astryxdesign/core/Banner";
 import { Button } from "@astryxdesign/core/Button";
@@ -26,7 +28,6 @@ import { withRequestTimeout } from "../shared/timeouts";
 import { DateField } from "../ui/DateField";
 import { DateText } from "../ui/DateText";
 import { useActionToast } from "../ui/feedback";
-import { formatDate } from "../ui/format";
 import {
   Actions,
   ContentStack,
@@ -120,31 +121,31 @@ function sameRoundQueryKey(left: RoundQueryKey, right: RoundQueryKey): boolean {
   );
 }
 
-const TRIGGER_LABELS: Record<PolicyDistributionTrigger, string> = {
-  initial: "Initial distribution",
-  material_revision: "Material revision",
-  renewal: "Renewal",
-  reissue: "Reissue",
+const TRIGGER_KEYS: Record<PolicyDistributionTrigger, string> = {
+  initial: "ack.initialDistribution",
+  material_revision: "ack.materialRevision",
+  renewal: "ack.renewal",
+  reissue: "ack.reissue",
 };
 
-const EVENT_LABELS: Record<PolicyDistributionEventKind, string> = {
-  round_issued: "Round issued",
-  joiner_added: "Joiner added",
-  leaver_closed: "Leaver closed",
-  recipient_excluded: "Excluded",
-  exclusion_lifted: "Exclusion lifted",
-  recipient_reassigned: "Reassigned",
-  recipient_reminded: "Reminder sent",
-  recipient_acknowledged: "Acknowledged",
+const EVENT_KEYS: Record<PolicyDistributionEventKind, string> = {
+  round_issued: "ack.roundIssued",
+  joiner_added: "ack.joinerAdded",
+  leaver_closed: "ack.leaverClosed",
+  recipient_excluded: "ack.excluded",
+  exclusion_lifted: "ack.exclusionLifted",
+  recipient_reassigned: "ack.reassigned",
+  recipient_reminded: "ack.reminderSent",
+  recipient_acknowledged: "ack.acknowledged",
 };
 
-const STATUS_FILTER_OPTIONS: Array<{ value: StatusFilter; label: string }> = [
-  { value: "all", label: "All statuses" },
-  { value: "pending", label: "Pending" },
-  { value: "overdue", label: "Overdue" },
-  { value: "acknowledged", label: "Acknowledged" },
-  { value: "excluded", label: "Excluded" },
-  { value: "not_required", label: "Not required" },
+const STATUS_FILTER_KEYS: Array<{ value: StatusFilter; key: string }> = [
+  { value: "all", key: "ack.allStatuses" },
+  { value: "pending", key: "ack.pending" },
+  { value: "overdue", key: "ack.overdue" },
+  { value: "acknowledged", key: "ack.acknowledged" },
+  { value: "excluded", key: "ack.excluded" },
+  { value: "not_required", key: "ack.notRequired" },
 ];
 
 const LEGACY_ROUND_VALUE = "__legacy__";
@@ -153,18 +154,13 @@ function todayUtcIso(): string {
   return new Date().toISOString().slice(0, 10);
 }
 
-function roundLabel(round: PolicyDistributionRoundSummary): string {
-  const closedNote = round.closedAt ? " · Closed" : "";
-  return `Round ${round.roundNumber} · Revision ${round.revision} (${TRIGGER_LABELS[round.trigger]})${closedNote}`;
-}
-
 function reminderSummaryMessage(reminded: number, alreadyToday: number, suppressed: number, skippedClosed: number): string {
   const parts: string[] = [];
-  if (reminded > 0) parts.push(`Queued ${reminded} ${reminded === 1 ? "reminder" : "reminders"}`);
-  if (alreadyToday > 0) parts.push(`${alreadyToday} already reminded today`);
-  if (suppressed > 0) parts.push(`${suppressed} without email delivery`);
-  if (skippedClosed > 0) parts.push(`${skippedClosed} already closed`);
-  return parts.length > 0 ? `${parts.join(" · ")}.` : "No open recipients needed a reminder.";
+  if (reminded > 0) parts.push(translate("ack.queuedReminders", { count: reminded, value: formatInlineCount(reminded) }));
+  if (alreadyToday > 0) parts.push(translate("ack.alreadyReminded", { value: formatInlineCount(alreadyToday) }));
+  if (suppressed > 0) parts.push(translate("ack.noEmail", { value: formatInlineCount(suppressed) }));
+  if (skippedClosed > 0) parts.push(translate("ack.alreadyClosed", { value: formatInlineCount(skippedClosed) }));
+  return parts.length > 0 ? translate("ack.reminderSummary", { summary: parts.join(" · ") }) : translate("ack.noReminders");
 }
 
 function RecipientStatusCell({ recipient }: { recipient: PolicyDistributionRecipient }) {
@@ -175,17 +171,20 @@ function RecipientStatusCell({ recipient }: { recipient: PolicyDistributionRecip
 }
 
 function RecipientDetailCell({ recipient }: { recipient: PolicyDistributionRecipient }) {
+  const { t } = useTranslation("policies-risks-checks");
   if (recipient.state === "acknowledged") {
     return (
       <ItemLines
         lead={
           <Text>
             {recipient.acknowledgedAt ? (
-              <>
-                Acknowledged <DateText value={recipient.acknowledgedAt} withTime />
-              </>
+              <Trans
+                ns="policies-risks-checks"
+                i18nKey="ack.acknowledgedDate"
+                components={{ date: <DateText value={recipient.acknowledgedAt} withTime /> }}
+              />
             ) : (
-              "Acknowledged"
+              t("ack.acknowledged")
             )}
           </Text>
         }
@@ -206,7 +205,7 @@ function RecipientDetailCell({ recipient }: { recipient: PolicyDistributionRecip
   if (recipient.state === "excluded" || recipient.state === "not_required") {
     return (
       <ItemLines
-        lead={<Text color="secondary">{recipient.closedReason ?? "Closed"}</Text>}
+        lead={<Text color="secondary">{recipient.closedReason ?? t("ack.closed")}</Text>}
         supporting={
           recipient.closedAt ? (
             <Text type="supporting" color="secondary">
@@ -223,18 +222,31 @@ function RecipientDetailCell({ recipient }: { recipient: PolicyDistributionRecip
         lead={
           recipient.lastRemindedAt ? (
             <Text color="secondary">
-              Reminded {recipient.reminderCount}× · <DateText value={recipient.lastRemindedAt} />
+              <Trans
+                ns="policies-risks-checks"
+                i18nKey="ack.remindedDate"
+                values={{ value: formatInlineCount(recipient.reminderCount) }}
+                components={{ date: <DateText value={recipient.lastRemindedAt} /> }}
+              />
             </Text>
           ) : (
             <Text color="secondary">
-              Added <DateText value={recipient.addedAt} />
+              <Trans
+                ns="policies-risks-checks"
+                i18nKey="ack.addedDate"
+                components={{ date: <DateText value={recipient.addedAt} /> }}
+              />
             </Text>
           )
         }
         supporting={
           recipient.lastRemindedAt ? (
             <Text type="supporting" color="secondary">
-              Added <DateText value={recipient.addedAt} />
+              <Trans
+                ns="policies-risks-checks"
+                i18nKey="ack.addedDate"
+                components={{ date: <DateText value={recipient.addedAt} /> }}
+              />
             </Text>
           ) : undefined
         }
@@ -245,17 +257,30 @@ function RecipientDetailCell({ recipient }: { recipient: PolicyDistributionRecip
     <ItemLines
       lead={
         <Text>
-          Due <DateText value={recipient.dueOn} />
+          <Trans
+            ns="policies-risks-checks"
+            i18nKey="ack.dueOn"
+            components={{ date: <DateText value={recipient.dueOn} /> }}
+          />
         </Text>
       }
       supporting={
         recipient.lastRemindedAt ? (
           <Text type="supporting" color="secondary">
-            Reminded {recipient.reminderCount}× · <DateText value={recipient.lastRemindedAt} />
+            <Trans
+              ns="policies-risks-checks"
+              i18nKey="ack.remindedDate"
+              values={{ value: formatInlineCount(recipient.reminderCount) }}
+              components={{ date: <DateText value={recipient.lastRemindedAt} /> }}
+            />
           </Text>
         ) : (
           <Text type="supporting" color="secondary">
-            Added <DateText value={recipient.addedAt} />
+            <Trans
+              ns="policies-risks-checks"
+              i18nKey="ack.addedDate"
+              components={{ date: <DateText value={recipient.addedAt} /> }}
+            />
           </Text>
         )
       }
@@ -288,6 +313,7 @@ export default function PolicyAcknowledgements({
   onPreferredRoundApplied?: () => void;
   onScopeError: (failure: unknown) => void;
 }) {
+  const { t } = useTranslation("policies-risks-checks");
   const toast = useActionToast();
   const retired = policy.retiredAt !== null;
 
@@ -317,13 +343,16 @@ export default function PolicyAcknowledgements({
 
   const [confirmRenewal, setConfirmRenewal] = useState(false);
   const [renewalBusy, setRenewalBusy] = useState(false);
-  const [renewalError, setRenewalError] = useState("");
+  const [renewalErrorKey, setRenewalErrorKey] = useState("");
+  const renewalError = renewalErrorKey && t(renewalErrorKey);
 
   const [reassignTarget, setReassignTarget] = useState<PolicyDistributionRecipient | null>(null);
   const [excludeTarget, setExcludeTarget] = useState<PolicyDistributionRecipient | null>(null);
   const [excludeReason, setExcludeReason] = useState("");
-  const [excludeFieldError, setExcludeFieldError] = useState("");
-  const [excludeSubmitError, setExcludeSubmitError] = useState("");
+  const [excludeFieldErrorKey, setExcludeFieldErrorKey] = useState("");
+  const excludeFieldError = excludeFieldErrorKey && t(excludeFieldErrorKey);
+  const [excludeSubmitErrorKey, setExcludeSubmitErrorKey] = useState("");
+  const excludeSubmitError = excludeSubmitErrorKey && t(excludeSubmitErrorKey);
   const [excludeBusy, setExcludeBusy] = useState(false);
 
   const [addRecipientsOpen, setAddRecipientsOpen] = useState(false);
@@ -331,7 +360,8 @@ export default function PolicyAcknowledgements({
   const [addDueOn, setAddDueOn] = useState<ISODateString | undefined>(undefined);
   const [addDueDateRejected, setAddDueDateRejected] = useState(false);
   const [addBusy, setAddBusy] = useState(false);
-  const [addError, setAddError] = useState("");
+  const [addErrorKey, setAddErrorKey] = useState("");
+  const addError = addErrorKey && t(addErrorKey);
 
   const overviewRef = useRef<PolicyDistributionOverview | null>(null);
   const overviewScopeRef = useRef(`${access.workspaceId}:${policy.id}`);
@@ -529,7 +559,7 @@ export default function PolicyAcknowledgements({
         onScopeErrorRef.current(failure);
         return;
       }
-      toast.failed("Could not load older distribution rounds.");
+      toast.failed(t("ack.olderRoundsFailed"));
     } finally {
       if (olderRoundsAbort.current === controller) olderRoundsAbort.current = null;
       if (!controller.signal.aborted) setLoadingOlderRounds(false);
@@ -877,16 +907,20 @@ export default function PolicyAcknowledgements({
   const roundSelectorOptions = useMemo(() => {
     const items = (overview?.rounds ?? []).map((round) => ({
       value: round.id,
-      label: roundLabel(round),
+      label: t(round.closedAt ? "ack.closedRoundLabel" : "ack.roundLabel", {
+        round: formatInlineCount(round.roundNumber),
+        revision: formatInlineCount(round.revision),
+        trigger: t(TRIGGER_KEYS[round.trigger]),
+      }),
     }));
     if (overview && overview.legacyAssignmentsCount > 0) {
       items.push({
         value: LEGACY_ROUND_VALUE,
-        label: `Direct assignments (${overview.legacyAssignmentsCount})`,
+        label: t("ack.directCount", { value: formatInlineCount(overview.legacyAssignmentsCount) }),
       });
     }
     return items;
-  }, [overview]);
+  }, [overview, t]);
 
   const counts: PolicyRosterCounts | null = matchingRoundDetail?.counts ?? selectedRoundSummary?.counts ?? null;
   const roundDueInPast = Boolean(activeRound && activeRound.dueOn < todayUtcIso());
@@ -897,16 +931,20 @@ export default function PolicyAcknowledgements({
     const dueIsOverdueFact = roundDueInPast && counts.overdue > 0;
     if (dueIsOverdueFact) {
       return activeRound.nextRenewalOn
-        ? { label: "Renewal due", value: <DateText value={activeRound.nextRenewalOn} /> }
+        ? { label: t("ack.renewalDue"), value: <DateText value={activeRound.nextRenewalOn} /> }
         : null;
     }
     return {
-      label: "Due",
+      label: t("ack.due"),
       value: activeRound.nextRenewalOn ? (
         <TightStack>
           <DateText value={activeRound.dueOn} />
           <Text type="supporting" color="secondary">
-            Renewal due <DateText value={activeRound.nextRenewalOn} />
+            <Trans
+              ns="policies-risks-checks"
+              i18nKey="ack.renewalDueOn"
+              components={{ date: <DateText value={activeRound.nextRenewalOn} /> }}
+            />
           </Text>
         </TightStack>
       ) : (
@@ -965,9 +1003,9 @@ export default function PolicyAcknowledgements({
       const code = failure instanceof ControlApiError ? failure.code : undefined;
       if (code === "request_id_reused") {
         remindRequestRef.current = undefined;
-        toast.failed("This reminder request conflicted with a previous attempt. Try again.");
+        toast.failed(t("ack.reminderConflict"));
       } else {
-        toast.failed("Could not send reminders. Try again.");
+        toast.failed(t("ack.remindersFailed"));
       }
     } finally {
       if (remindAbort.current === controller) remindAbort.current = null;
@@ -991,14 +1029,14 @@ export default function PolicyAcknowledgements({
       );
       if (controller.signal.aborted) return;
       triggerBlobDownload(exported.blob, exported.filename);
-      toast.done(`Exported round ${activeRound.roundNumber} as ${format.toUpperCase()}.`);
+      toast.done(t("ack.exported", { round: formatInlineCount(activeRound.roundNumber), format: format.toUpperCase() }));
     } catch (failure: unknown) {
       if (controller.signal.aborted) return;
       if (isScopeFailure(failure)) {
         onScopeErrorRef.current(failure);
         return;
       }
-      toast.failed(`Could not export round ${activeRound.roundNumber} as ${format.toUpperCase()}.`);
+      toast.failed(t("ack.exportFailed", { round: formatInlineCount(activeRound.roundNumber), format: format.toUpperCase() }));
     } finally {
       if (exportAbort.current === controller) exportAbort.current = null;
       if (!controller.signal.aborted) setExporting(false);
@@ -1022,7 +1060,7 @@ export default function PolicyAcknowledgements({
     const controller = new AbortController();
     renewalAbort.current = controller;
     setRenewalBusy(true);
-    setRenewalError("");
+    setRenewalErrorKey("");
     try {
       const created = await createPolicyDistributionRound(
         access,
@@ -1035,7 +1073,10 @@ export default function PolicyAcknowledgements({
       renewalRequestRef.current = undefined;
       setRenewalBusy(false);
       setConfirmRenewal(false);
-      toast.done(`Started renewal round ${created.round.roundNumber} for revision ${created.round.revision}.`);
+      toast.done(t("ack.startedRenewal", {
+        round: formatInlineCount(created.round.roundNumber),
+        revision: formatInlineCount(created.round.revision),
+      }));
       setSelectedRoundId(created.round.id);
       setLoadedRound({
         key: { roundId: created.round.id, statusFilter: "all", searchQuery: "" },
@@ -1055,14 +1096,14 @@ export default function PolicyAcknowledgements({
       }
       const code = failure instanceof ControlApiError ? failure.code : undefined;
       if (code === "policy_distribution_due_date_required") {
-        setRenewalError("Set a due window in Distribution settings before starting a renewal round.");
+        setRenewalErrorKey("ack.setDueWindow");
       } else if (code === "policy_audience_required") {
-        setRenewalError("No active audience rules are configured. Use Assign in the header to choose recipients.");
+        setRenewalErrorKey("ack.noActiveAudienceRules");
       } else if (code === "request_id_reused") {
         renewalRequestRef.current = undefined;
-        setRenewalError("This request conflicted with a prior renewal attempt. Try again.");
+        setRenewalErrorKey("ack.renewalConflict");
       } else {
-        setRenewalError("Could not start a renewal round. Try again.");
+        setRenewalErrorKey("ack.renewalFailed");
       }
     } finally {
       if (renewalAbort.current === controller) renewalAbort.current = null;
@@ -1073,7 +1114,7 @@ export default function PolicyAcknowledgements({
     if (!excludeTarget || excludeBusy) return;
     const trimmed = excludeReason.trim();
     if (!trimmed) {
-      setExcludeFieldError("Enter a reason for excluding this person.");
+      setExcludeFieldErrorKey("ack.explainExclusion");
       return;
     }
     const input = {
@@ -1091,8 +1132,8 @@ export default function PolicyAcknowledgements({
     const controller = new AbortController();
     excludeAbort.current = controller;
     setExcludeBusy(true);
-    setExcludeFieldError("");
-    setExcludeSubmitError("");
+    setExcludeFieldErrorKey("");
+    setExcludeSubmitErrorKey("");
     try {
       await createDirectoryExclusion(
         access,
@@ -1106,7 +1147,7 @@ export default function PolicyAcknowledgements({
       const name = excludeTarget.displayName;
       setExcludeTarget(null);
       setExcludeReason("");
-      toast.done(`Excluded ${name} from this policy.`);
+      toast.done(t("ack.excludedPolicy", { name }));
       loadOverview();
       if (activeRound) loadRound(activeRound.id);
     } catch (failure: unknown) {
@@ -1118,12 +1159,12 @@ export default function PolicyAcknowledgements({
       }
       const code = failure instanceof ControlApiError ? failure.code : undefined;
       if (code === "policy_exclusion_already_active") {
-        setExcludeSubmitError("An active exclusion already exists for this person on this policy.");
+        setExcludeSubmitErrorKey("ack.duplicatePolicyExclusion");
       } else if (code === "request_id_reused") {
         excludeRequestRef.current = undefined;
-        setExcludeSubmitError("This request conflicted with a prior exclusion. Review the reason and try again.");
+        setExcludeSubmitErrorKey("ack.exclusionConflict");
       } else {
-        setExcludeSubmitError("Could not record the exclusion. Try again.");
+        setExcludeSubmitErrorKey("ack.exclusionFailed");
       }
     } finally {
       if (excludeAbort.current === controller) excludeAbort.current = null;
@@ -1136,7 +1177,7 @@ export default function PolicyAcknowledgements({
     setAddPersonIds([]);
     setAddDueOn(undefined);
     setAddDueDateRejected(false);
-    setAddError("");
+    setAddErrorKey("");
     setAddRecipientsOpen(true);
   }
 
@@ -1156,7 +1197,7 @@ export default function PolicyAcknowledgements({
     const controller = new AbortController();
     addAbort.current = controller;
     setAddBusy(true);
-    setAddError("");
+    setAddErrorKey("");
     try {
       const updated = await addPolicyRoundRecipients(
         access,
@@ -1171,7 +1212,11 @@ export default function PolicyAcknowledgements({
       setAddBusy(false);
       setAddRecipientsOpen(false);
       applyRoundMutationDetail(updated);
-      toast.done(`Added ${addPersonIds.length} ${addPersonIds.length === 1 ? "person" : "people"} to round ${activeRound.roundNumber}.`);
+      toast.done(t("ack.addedToRound", {
+        count: addPersonIds.length,
+        value: formatInlineCount(addPersonIds.length),
+        round: formatInlineCount(activeRound.roundNumber),
+      }));
       loadOverview();
     } catch (failure: unknown) {
       if (controller.signal.aborted) return;
@@ -1184,9 +1229,9 @@ export default function PolicyAcknowledgements({
       const code = failure instanceof ControlApiError ? failure.code : undefined;
       if (code === "request_id_reused") {
         addRequestRef.current = undefined;
-        setAddError("This request conflicted with a prior submission. Review your selections and try again.");
+        setAddErrorKey("ack.selectionsConflict");
       } else {
-        setAddError("Could not add recipients to this round. Try again.");
+        setAddErrorKey("ack.addRecipientsFailed");
       }
     } finally {
       if (addAbort.current === controller) addAbort.current = null;
@@ -1196,11 +1241,11 @@ export default function PolicyAcknowledgements({
   const menuItems: DropdownMenuOption[] = [];
   if (activeRound && !isLegacyView) {
     menuItems.push(
-      { label: "Export CSV", isDisabled: exporting, onClick: () => void handleExport("csv") },
-      { label: "Export JSON", isDisabled: exporting, onClick: () => void handleExport("json") },
+      { label: t("ack.exportCsv"), isDisabled: exporting, onClick: () => void handleExport("csv") },
+      { label: t("ack.exportJson"), isDisabled: exporting, onClick: () => void handleExport("json") },
     );
     if (canManage && !isRoundClosed && !retired) {
-      menuItems.push({ label: "Add recipients to round", onClick: openAddRecipientsDialog });
+      menuItems.push({ label: t("ack.addToRound"), onClick: openAddRecipientsDialog });
     }
   }
 
@@ -1210,7 +1255,7 @@ export default function PolicyAcknowledgements({
       <>
         {showSendReminders && (
           <Button
-            label="Send reminders"
+            label={t("ack.sendReminders")}
             variant="secondary"
             isLoading={reminding}
             onClick={() => void handleRemind()}
@@ -1219,12 +1264,12 @@ export default function PolicyAcknowledgements({
         {canStartRenewal && (
           <Button
             ref={renewalButtonRef}
-            label="Start renewal round"
+            label={t("ack.startRenewal")}
             variant="secondary"
             onClick={(event) => {
               event.currentTarget.focus();
               dialogOpenerRef.current = event.currentTarget;
-              setRenewalError("");
+              setRenewalErrorKey("");
               setConfirmRenewal(true);
             }}
           />
@@ -1240,18 +1285,18 @@ export default function PolicyAcknowledgements({
     if (!canAct) {
       return (
         <Text color="secondary">
-          {recipient.state === "acknowledged" ? "Recorded" : "Closed"}
+          {recipient.state === "acknowledged" ? t("ack.recorded") : t("ack.closed")}
         </Text>
       );
     }
     return (
       <MoreMenu
         ref={bindRowMenuRef(recipient.id)}
-        label={`Actions for ${recipient.displayName}`}
+        label={t("ack.actionsFor", { name: recipient.displayName })}
         alignment="end"
         items={[
           {
-            label: "Reassign / change due date",
+            label: t("ack.reassignOrChange"),
             onClick: () => {
               const trigger = rowMenuRefs.current.get(recipient.id) ?? null;
               trigger?.focus();
@@ -1260,20 +1305,20 @@ export default function PolicyAcknowledgements({
             },
           },
           {
-            label: "Send reminder",
+            label: t("ack.sendReminder"),
             isDisabled: reminding,
             onClick: () => void handleRemind([recipient.id]),
           },
           {
-            label: "Exclude with reason",
+            label: t("ack.excludeWithReason"),
             variant: "destructive",
             onClick: () => {
               const trigger = rowMenuRefs.current.get(recipient.id) ?? null;
               trigger?.focus();
               dialogOpenerRef.current = trigger;
               setExcludeReason("");
-              setExcludeFieldError("");
-              setExcludeSubmitError("");
+              setExcludeFieldErrorKey("");
+              setExcludeSubmitErrorKey("");
               setExcludeTarget(recipient);
             },
           },
@@ -1285,7 +1330,7 @@ export default function PolicyAcknowledgements({
   const recipientWideColumns: TableColumn<PolicyDistributionRecipient>[] = [
     {
       key: "person",
-      header: "Person",
+      header: t("ack.person"),
       width: proportional(2.5, { minWidth: 224 }),
       renderCell: (recipient) => (
         <Person
@@ -1296,25 +1341,25 @@ export default function PolicyAcknowledgements({
     },
     {
       key: "source",
-      header: "Source",
+      header: t("ack.source"),
       width: proportional(1.0, { minWidth: 100 }),
       renderCell: (recipient) => (
         <Text>
           {recipient.sourceKind === "group" && recipient.sourceGroupName
-            ? `Group: ${recipient.sourceGroupName}`
-            : "Direct"}
+            ? t("ack.groupNameLabel", { name: recipient.sourceGroupName })
+            : t("ack.direct")}
         </Text>
       ),
     },
     {
       key: "status",
-      header: "Status",
+      header: t("ack.status"),
       width: proportional(1.45, { minWidth: 136 }),
       renderCell: (recipient) => <RecipientStatusCell recipient={recipient} />,
     },
     {
       key: "detail",
-      header: "Due / Recorded",
+      header: t("ack.dueOrRecorded"),
       width: proportional(1.55, { minWidth: 144 }),
       renderCell: (recipient) => <RecipientDetailCell recipient={recipient} />,
     },
@@ -1322,7 +1367,7 @@ export default function PolicyAcknowledgements({
       ? [
           {
             key: "actions",
-            header: "Actions",
+            header: t("ack.actions"),
             width: pixel(108),
             renderCell: recipientRowMenu,
           },
@@ -1333,7 +1378,7 @@ export default function PolicyAcknowledgements({
   const recipientNarrowColumns: TableColumn<PolicyDistributionRecipient>[] = [
     {
       key: "recipient",
-      header: "Recipient",
+      header: t("ack.recipient"),
       width: proportional(1),
       renderCell: (recipient) => (
         <InlineRow justify="between" vAlign="start" wrap="nowrap" fill="start">
@@ -1349,8 +1394,8 @@ export default function PolicyAcknowledgements({
                 tone="body"
                 items={[
                   recipient.sourceKind === "group" && recipient.sourceGroupName
-                    ? `Group: ${recipient.sourceGroupName}`
-                    : "Direct",
+                    ? t("ack.groupNameLabel", { name: recipient.sourceGroupName })
+                    : t("ack.direct"),
                   <RecipientStatusCell key="status" recipient={recipient} />,
                 ]}
               />
@@ -1366,30 +1411,30 @@ export default function PolicyAcknowledgements({
   const eventWideColumns: TableColumn<PolicyDistributionEvent>[] = [
     {
       key: "kind",
-      header: "Event",
+      header: t("ack.event"),
       width: proportional(1.4, { minWidth: 0 }),
-      renderCell: (event) => <Text weight="semibold">{EVENT_LABELS[event.kind]}</Text>,
+      renderCell: (event) => <Text weight="semibold">{t(EVENT_KEYS[event.kind])}</Text>,
     },
     {
       key: "detail",
-      header: "Detail",
+      header: t("ack.detail"),
       width: proportional(2.4, { minWidth: 0 }),
       renderCell: (event) => <Text color="secondary">{event.detail ?? "—"}</Text>,
     },
     {
       key: "actor",
-      header: "Recorded by",
+      header: t("ack.recordedBy"),
       width: proportional(1.5, { minWidth: 0 }),
       renderCell: (event) =>
         event.actor ? (
           <Person person={event.actor} size="supporting" />
         ) : (
-          <Text type="supporting" color="secondary">System</Text>
+          <Text type="supporting" color="secondary">{t("ack.system")}</Text>
         ),
     },
     {
       key: "recordedAt",
-      header: "Recorded",
+      header: t("ack.recorded"),
       width: proportional(1.4, { minWidth: 0 }),
       renderCell: (event) => (
         <Text type="supporting" color="secondary">
@@ -1402,15 +1447,15 @@ export default function PolicyAcknowledgements({
   const eventNarrowColumns: TableColumn<PolicyDistributionEvent>[] = [
     {
       key: "event",
-      header: "Event",
+      header: t("ack.event"),
       width: proportional(1),
       renderCell: (event) => (
         <ItemLines
-          lead={EVENT_LABELS[event.kind]}
+          lead={t(EVENT_KEYS[event.kind])}
           supporting={
             <InlineFacts
               items={[
-                event.actor ? event.actor.displayName : "System",
+                event.actor ? event.actor.displayName : t("ack.system"),
                 <DateText key="time" value={event.recordedAt} withTime />,
               ]}
             />
@@ -1424,19 +1469,19 @@ export default function PolicyAcknowledgements({
   const legacyWideColumns: TableColumn<Assignment>[] = [
     {
       key: "recipient",
-      header: "Person",
+      header: t("ack.person"),
       width: proportional(2, { minWidth: 0 }),
       renderCell: (item) => <MemberPerson person={item.recipient} />,
     },
     {
       key: "source",
-      header: "Source",
+      header: t("ack.source"),
       width: proportional(1.2, { minWidth: 0 }),
-      renderCell: () => <Text color="secondary">Direct</Text>,
+      renderCell: () => <Text color="secondary">{t("ack.direct")}</Text>,
     },
     {
       key: "status",
-      header: "Status",
+      header: t("ack.status"),
       width: proportional(1.4, { minWidth: 0 }),
       renderCell: (item) => {
         if (!item.active && !item.acknowledgedAt) {
@@ -1452,25 +1497,37 @@ export default function PolicyAcknowledgements({
     },
     {
       key: "dates",
-      header: "Recorded",
+      header: t("ack.recorded"),
       width: proportional(2, { minWidth: 0 }),
       renderCell: (item) => (
         <ItemLines
           lead={
             item.acknowledgedAt ? (
               <Text>
-                Acknowledged <DateText value={item.acknowledgedAt} withTime />
+                <Trans
+                  ns="policies-risks-checks"
+                  i18nKey="ack.acknowledgedDate"
+                  components={{ date: <DateText value={item.acknowledgedAt} withTime /> }}
+                />
               </Text>
             ) : (
               <Text color="secondary">
-                Assigned <DateText value={item.assignedAt} withTime />
+                <Trans
+                  ns="policies-risks-checks"
+                  i18nKey="ack.assignedDate"
+                  components={{ date: <DateText value={item.assignedAt} withTime /> }}
+                />
               </Text>
             )
           }
           supporting={
             item.acknowledgedAt ? (
               <Text type="supporting" color="secondary">
-                Assigned <DateText value={item.assignedAt} />
+                <Trans
+                  ns="policies-risks-checks"
+                  i18nKey="ack.assignedDate"
+                  components={{ date: <DateText value={item.assignedAt} /> }}
+                />
               </Text>
             ) : undefined
           }
@@ -1482,7 +1539,7 @@ export default function PolicyAcknowledgements({
   const legacyNarrowColumns: TableColumn<Assignment>[] = [
     {
       key: "recipient",
-      header: "Assignment",
+      header: t("ack.assignment"),
       width: proportional(1),
       renderCell: (item) => (
         <ItemLines
@@ -1491,7 +1548,7 @@ export default function PolicyAcknowledgements({
             <InlineFacts
               tone="body"
               items={[
-                "Direct",
+                t("ack.direct"),
                 !item.active && !item.acknowledgedAt ? (
                   <LifecycleText key="status" kind="policy_acknowledgement" state="not_required" />
                 ) : (
@@ -1507,11 +1564,19 @@ export default function PolicyAcknowledgements({
           body={
             item.acknowledgedAt ? (
               <Text type="supporting" color="secondary">
-                Acknowledged <DateText value={item.acknowledgedAt} withTime />
+                <Trans
+                  ns="policies-risks-checks"
+                  i18nKey="ack.acknowledgedDate"
+                  components={{ date: <DateText value={item.acknowledgedAt} withTime /> }}
+                />
               </Text>
             ) : (
               <Text type="supporting" color="secondary">
-                Assigned <DateText value={item.assignedAt} withTime />
+                <Trans
+                  ns="policies-risks-checks"
+                  i18nKey="ack.assignedDate"
+                  components={{ date: <DateText value={item.assignedAt} withTime /> }}
+                />
               </Text>
             )
           }
@@ -1533,7 +1598,7 @@ export default function PolicyAcknowledgements({
       seen.add(person.id);
       options.push({
         value: person.id,
-        label: person.email ? `${person.displayName} (${person.email})` : person.displayName,
+        label: person.email ? t("ack.nameAndEmail", { name: person.displayName, email: person.email }) : person.displayName,
       });
     }
     for (const personId of addPersonIds) {
@@ -1543,12 +1608,12 @@ export default function PolicyAcknowledgements({
       options.push({
         value: personId,
         label: known
-          ? (known.email ? `${known.displayName} (${known.email})` : known.displayName)
-          : `Person ${personId}`,
+          ? (known.email ? t("ack.nameAndEmail", { name: known.displayName, email: known.email }) : known.displayName)
+          : t("ack.personId", { id: personId }),
       });
     }
     return options;
-  }, [addPeoplePicker.knownById, addPeoplePicker.people, addPersonIds, matchingRoundDetail?.recipients]);
+  }, [addPeoplePicker.knownById, addPeoplePicker.people, addPersonIds, matchingRoundDetail?.recipients, t]);
 
   const showAddPeopleServerSearch =
     addPeoplePicker.hasMultiplePages || addPeoplePicker.hasMore || addPeoplePicker.searchQuery.length > 0;
@@ -1560,23 +1625,23 @@ export default function PolicyAcknowledgements({
   return (
     <>
       <Region
-        title="Distribution"
+        title={t("ack.distribution")}
         headingId="policy-acknowledgements-heading"
         actions={regionActions}
         menu={
           menuItems.length > 0 ? (
-            <MoreMenu ref={sectionMenuRef} label="More acknowledgement actions" alignment="end" items={menuItems} />
+            <MoreMenu ref={sectionMenuRef} label={t("ack.moreActions")} alignment="end" items={menuItems} />
           ) : undefined
         }
       >
         {overviewStatus === "loading" && !overview && (
-          <RegionSkeleton label="Loading policy acknowledgements" rows={4} />
+          <RegionSkeleton label={t("ack.loadingAcknowledgements")} rows={4} />
         )}
 
         {overviewStatus === "error" && (
           <PageFailure
             kind="load"
-            title="Could not load policy distribution rounds."
+            title={t("ack.roundsFailed")}
             onRetry={loadOverview}
           />
         )}
@@ -1585,20 +1650,20 @@ export default function PolicyAcknowledgements({
           <Banner
             status="warning"
             role="status"
-            title="Periodic acknowledgement renewal is due"
+            title={t("ack.renewalNeeded")}
             description={
               overview.renewalDueOn
-                ? `The configured renewal date (${formatDate(overview.renewalDueOn)}) has arrived. Start a renewal round to request fresh acknowledgements without altering earlier records.`
-                : "Start a renewal round to request fresh acknowledgements without altering earlier records."
+                ? t("ack.renewalDateReached", { date: formatInlineDate(overview.renewalDueOn) })
+                : t("ack.renewalHint")
             }
             endContent={
               <Button
-                label="Start renewal round"
+                label={t("ack.startRenewal")}
                 variant="secondary"
                 onClick={(event) => {
                   event.currentTarget.focus();
                   dialogOpenerRef.current = event.currentTarget;
-                  setRenewalError("");
+                  setRenewalErrorKey("");
                   setConfirmRenewal(true);
                 }}
               />
@@ -1608,15 +1673,15 @@ export default function PolicyAcknowledgements({
 
         {overview && !hasAnyHistory && (
           <EmptyState
-            title="No distribution rounds yet"
+            title={t("ack.noRounds")}
             headingLevel={3}
             isCompact
             description={
               inForceRevision && !retired
                 ? canManage
-                  ? "Use Assign in the header to distribute this policy version to groups or people."
-                  : "No distribution rounds have been started for this policy yet."
-                : "Acknowledgements open once a revision is approved with an effective date."
+                  ? t("ack.assignHint")
+                  : t("ack.noPolicyRounds")
+                : t("ack.acknowledgementsOpen")
             }
           />
         )}
@@ -1626,43 +1691,49 @@ export default function PolicyAcknowledgements({
             {!isLegacyView && activeRound && counts && (
               <Facts
                 placement="page"
-                aria-label="Round acknowledgement summary"
+                aria-label={t("ack.roundSummary")}
                 items={[
                   {
-                    label: "Acknowledged",
+                    label: t("ack.acknowledged"),
                     value: (
                       <Text as="span" hasTabularNumbers>
-                        {counts.acknowledged} of {counts.requiredTotal}
+                        {t("ack.progress", {
+                          completed: formatInlineCount(counts.acknowledged),
+                          total: formatInlineCount(counts.requiredTotal),
+                        })}
                       </Text>
                     ),
                   },
                   {
-                    label: "Overdue",
+                    label: t("ack.overdue"),
                     value:
                       counts.overdue > 0 ? (
                         roundDueInPast ? (
                           <TightStack>
                             <DueText date={activeRound.dueOn} state="overdue" />
                             <Text type="supporting" color="secondary" hasTabularNumbers>
-                              {counts.overdue} {counts.overdue === 1 ? "recipient" : "recipients"}
+                              {t("ack.recipientCount", { count: counts.overdue, value: formatInlineCount(counts.overdue) })}
                             </Text>
                           </TightStack>
                         ) : (
                           <Text as="span" hasTabularNumbers>
-                            {counts.overdue} {counts.overdue === 1 ? "recipient" : "recipients"}
+                            {t("ack.recipientCount", { count: counts.overdue, value: formatInlineCount(counts.overdue) })}
                           </Text>
                         )
                       ) : (
                         <Text as="span" hasTabularNumbers>
-                          0
+                          {formatInlineCount(0)}
                         </Text>
                       ),
                   },
                   {
-                    label: "Excluded / Not required",
+                    label: t("ack.excludedOrNotRequired"),
                     value: (
                       <Text as="span" hasTabularNumbers>
-                        {counts.excluded} excluded · {counts.notRequired} not required
+                        {t("ack.notRequiredSummary", {
+                          excluded: formatInlineCount(counts.excluded),
+                          notRequired: formatInlineCount(counts.notRequired),
+                        })}
                       </Text>
                     ),
                   },
@@ -1674,13 +1745,16 @@ export default function PolicyAcknowledgements({
             {isLegacyView && (
               <Facts
                 placement="page"
-                aria-label="Direct acknowledgement summary"
+                aria-label={t("ack.directSummary")}
                 items={[
                   {
-                    label: "Acknowledged",
+                    label: t("ack.acknowledged"),
                     value: (
                       <Text as="span" hasTabularNumbers>
-                        {overview.legacyAcknowledgedCount} of {overview.legacyAssignmentsCount}
+                        {t("ack.progress", {
+                          completed: formatInlineCount(overview.legacyAcknowledgedCount),
+                          total: formatInlineCount(overview.legacyAssignmentsCount),
+                        })}
                       </Text>
                     ),
                   },
@@ -1689,16 +1763,19 @@ export default function PolicyAcknowledgements({
             )}
 
             <FilterBar
-              label="Filter acknowledgements"
+              label={t("ack.filterAcknowledgements")}
               count={
                 !isLegacyView && matchingRoundDetail && roundStatus !== "error"
-                  ? `${matchingRoundDetail.recipients.length} ${matchingRoundDetail.recipients.length === 1 ? "recipient" : "recipients"}`
+                  ? t("ack.recipientCount", {
+                      count: matchingRoundDetail.recipients.length,
+                      value: formatInlineCount(matchingRoundDetail.recipients.length),
+                    })
                   : undefined
               }
               endContent={
                 overview.nextBefore !== null ? (
                   <Button
-                    label="Load older rounds"
+                    label={t("ack.olderRounds")}
                     variant="secondary"
                     isLoading={loadingOlderRounds}
                     onClick={() => void loadOlderRounds()}
@@ -1708,7 +1785,7 @@ export default function PolicyAcknowledgements({
             >
               {roundSelectorOptions.length > 0 && (
                 <FilterSelector
-                  label="Distribution round"
+                  label={t("ack.distributionRound")}
                   isScope
                   isLabelHidden
                   options={roundSelectorOptions}
@@ -1719,9 +1796,9 @@ export default function PolicyAcknowledgements({
               {!isLegacyView && (
                 <>
                   <FilterSelector
-                    label="Status"
+                    label={t("ack.status")}
                     isLabelHidden
-                    options={STATUS_FILTER_OPTIONS}
+                    options={STATUS_FILTER_KEYS.map(({ value, key }) => ({ value, label: t(key) }))}
                     value={statusFilter}
                     defaultValue="all"
                     onChange={(value) => {
@@ -1731,11 +1808,11 @@ export default function PolicyAcknowledgements({
                     }}
                   />
                   <TextInput
-                    label="Search recipients"
+                    label={t("ack.searchRecipients")}
                     isLabelHidden
                     type="search"
                     startIcon="search"
-                    placeholder="Search recipients"
+                    placeholder={t("ack.searchRecipients")}
                     value={searchQuery}
                     onChange={setSearchQuery}
                   />
@@ -1744,13 +1821,13 @@ export default function PolicyAcknowledgements({
             </FilterBar>
 
             {!isLegacyView && roundStatus === "loading" && !matchingRoundDetail && (
-              <RegionSkeleton label="Loading recipients" rows={4} />
+              <RegionSkeleton label={t("ack.loadingRecipients")} rows={4} />
             )}
 
             {!isLegacyView && roundStatus === "error" && selectedRoundId && (
               <PageFailure
                 kind="load"
-                title="Could not load recipients for this round."
+                title={t("ack.recipientsFailed")}
                 onRetry={() => loadRound(selectedRoundId)}
               />
             )}
@@ -1761,16 +1838,16 @@ export default function PolicyAcknowledgements({
                   <EmptyState
                     isCompact
                     headingLevel={3}
-                    title="No recipients match"
+                    title={t("ack.noMatchingRecipients")}
                     description={
                       statusFilter !== "all" || searchQuery.trim()
-                        ? "Clear the status filter or search query to see all recipients in this round."
-                        : "No recipients were recorded in this round."
+                        ? t("ack.clearRecipientsHint")
+                        : t("ack.noRecipients")
                     }
                     actions={
                       statusFilter !== "all" || searchQuery.trim() ? (
                         <Button
-                          label="Clear filters"
+                          label={t("ack.clearFilters")}
                           variant="secondary"
                           onClick={() => {
                             setStatusFilter("all");
@@ -1784,7 +1861,7 @@ export default function PolicyAcknowledgements({
                 ) : (
                   <RegisterTable
                     kind="records"
-                    aria-label="Policy acknowledgement recipients"
+                    aria-label={t("ack.policyRecipients")}
                     data={matchingRoundDetail.recipients}
                     idKey="id"
                     emptyState={false}
@@ -1792,7 +1869,7 @@ export default function PolicyAcknowledgements({
                     narrowColumns={recipientNarrowColumns}
                     pagination={
                       <RecordPages
-                        label="Recipient pages"
+                        label={t("ack.recipientPages")}
                         page={recipientPage}
                         hasMore={Boolean(matchingRoundDetail.nextBefore)}
                         pageSize={REGISTER_PAGE_SIZE}
@@ -1802,7 +1879,7 @@ export default function PolicyAcknowledgements({
                         failure={
                           recipientsPageFailed && roundPageFailure
                             ? {
-                                title: "Could not load this page of recipients.",
+                                title: t("ack.recipientPageFailed"),
                                 onRetry: () => loadRound(roundPageFailure.roundId, roundPageFailure.options),
                               }
                             : undefined
@@ -1815,19 +1892,19 @@ export default function PolicyAcknowledgements({
             )}
 
             {isLegacyView && legacyStatus === "loading" && legacyAssignments.length === 0 && (
-              <RegionSkeleton label="Loading direct assignments" rows={3} />
+              <RegionSkeleton label={t("ack.loadingDirect")} rows={3} />
             )}
             {isLegacyView && legacyStatus === "error" && (
               <PageFailure
                 kind="load"
-                title="Could not load direct assignments."
+                title={t("ack.directFailed")}
                 onRetry={() => loadLegacy(null)}
               />
             )}
             {isLegacyView && legacyStatus === "ready" && (
               <RegisterTable
                 kind="records"
-                aria-label="Direct policy acknowledgement assignments"
+                aria-label={t("ack.directAssignments")}
                 data={legacyAssignments}
                 idKey="id"
                 emptyState={false}
@@ -1835,7 +1912,7 @@ export default function PolicyAcknowledgements({
                 narrowColumns={legacyNarrowColumns}
                 pagination={
                   <RecordPages
-                    label="Direct assignment pages"
+                    label={t("ack.directPages")}
                     page={legacyPage}
                     hasMore={legacyNextBefore !== null}
                     pageSize={REGISTER_PAGE_SIZE}
@@ -1845,7 +1922,7 @@ export default function PolicyAcknowledgements({
                     failure={
                       legacyPageFailure
                         ? {
-                            title: "Could not load this page of direct assignments.",
+                            title: t("ack.directPageFailed"),
                             onRetry: () =>
                               loadLegacy(legacyPageFailure.before, legacyPageFailure.page, legacyPageFailure.cursors, true),
                           }
@@ -1866,14 +1943,14 @@ export default function PolicyAcknowledgements({
         <Region
           title={
             matchingRoundDetail.snapshotHistoryTotal > 0
-              ? `Round history (${matchingRoundDetail.snapshotHistoryTotal})`
-              : "Round history"
+              ? t("ack.historyCount", { value: formatInlineCount(matchingRoundDetail.snapshotHistoryTotal) })
+              : t("ack.roundHistory")
           }
           headingId="policy-snapshot-history-heading"
         >
           <RegisterTable
             kind="log"
-            aria-label="Round history"
+            aria-label={t("ack.roundHistory")}
             data={matchingRoundDetail.snapshotHistory}
             idKey="id"
             emptyState={false}
@@ -1881,7 +1958,7 @@ export default function PolicyAcknowledgements({
             narrowColumns={eventNarrowColumns}
             pagination={
               <RecordPages
-                label="Round history pages"
+                label={t("ack.roundHistoryPages")}
                 page={historyPage}
                 hasMore={Boolean(matchingRoundDetail.nextHistoryBefore)}
                 pageSize={REGISTER_PAGE_SIZE}
@@ -1891,7 +1968,7 @@ export default function PolicyAcknowledgements({
                 failure={
                   historyPageFailed && roundPageFailure
                     ? {
-                        title: "Could not load this page of round history.",
+                        title: t("ack.historyPageFailed"),
                         onRetry: () => loadRound(roundPageFailure.roundId, roundPageFailure.options),
                       }
                     : undefined
@@ -1923,19 +2000,19 @@ export default function PolicyAcknowledgements({
           </OverlayPresence>
 
           <ReasonDialog
-            title={excludeTarget ? `Exclude ${excludeTarget.displayName}?` : "Exclude person?"}
+            title={excludeTarget ? t("ack.excludeNamed", { name: excludeTarget.displayName }) : t("ack.confirmExclusion")}
             subtitle={policy.title}
-            consequence="Marks this person's open entry on this policy as excluded with the recorded reason and omits them from overdue counts. Recorded acknowledgements are never altered."
-            reasonLabel="Exclusion reason"
-            reasonPlaceholder="For example Contractor outside policy scope"
+            consequence={t("ack.exclusionConsequence")}
+            reasonLabel={t("ack.exclusionReason")}
+            reasonPlaceholder={t("ack.policyExclusionPlaceholder")}
             reasonValue={excludeReason}
             onReasonChange={(value) => {
               setExcludeReason(value);
-              setExcludeFieldError("");
-              setExcludeSubmitError("");
+              setExcludeFieldErrorKey("");
+              setExcludeSubmitErrorKey("");
             }}
             reasonError={excludeFieldError || undefined}
-            actionLabel="Exclude person"
+            actionLabel={t("ack.excludePerson")}
             actionVariant="destructive"
             isOpen={excludeTarget !== null}
             isSubmitting={excludeBusy}
@@ -1952,9 +2029,9 @@ export default function PolicyAcknowledgements({
 
           <ConfirmDialog
             isOpen={confirmRenewal}
-            title={`Start renewal round for ${policy.title}?`}
-            description="Opens a fresh pending acknowledgement round on the in-force revision for the current audience. Previously recorded acknowledgements stay intact."
-            actionLabel="Start renewal round"
+            title={t("ack.confirmRenewal", { policy: policy.title })}
+            description={t("ack.renewalDescription")}
+            actionLabel={t("ack.startRenewal")}
             actionVariant="primary"
             isBusy={renewalBusy}
             error={renewalError || undefined}
@@ -1962,14 +2039,14 @@ export default function PolicyAcknowledgements({
               if (!renewalBusy) {
                 renewalAbort.current?.abort();
                 setConfirmRenewal(false);
-                setRenewalError("");
+                setRenewalErrorKey("");
               }
             }}
             onConfirm={() => void handleStartRenewal()}
           />
 
           <FormDialog
-            title={activeRound ? `Add recipients to round ${activeRound.roundNumber}` : "Add recipients"}
+            title={activeRound ? t("ack.addRecipientsTo", { round: formatInlineCount(activeRound.roundNumber) }) : t("ack.addRecipients")}
             subtitle={policy.title}
             isOpen={addRecipientsOpen && Boolean(activeRound)}
             onClose={() => {
@@ -1979,14 +2056,14 @@ export default function PolicyAcknowledgements({
               }
             }}
             onSubmit={() => void handleAddRecipientsSubmit()}
-            submitLabel="Add recipients"
+            submitLabel={t("ack.addRecipients")}
             isSubmitting={addBusy}
             isSubmitDisabled={!addPeoplePicker.hasLoaded && addPeoplePicker.loading}
             disabledReason={
               addPersonIds.length === 0
-                ? "Select at least one person to add."
+                ? t("ack.selectPeopleToAdd")
                 : addDueDateRejected
-                  ? "Enter a valid UTC due date, or leave it empty."
+                  ? t("ack.optionalDueDate")
                   : undefined
             }
             error={addError || undefined}
@@ -1994,12 +2071,12 @@ export default function PolicyAcknowledgements({
             <TightStack>
               {showAddPeopleServerSearch && (
                 <TextInput
-                  label="Search directory people"
+                  label={t("ack.searchDirectoryPeople")}
                   isOptional
                   type="search"
                   startIcon="search"
                   hasClear
-                  placeholder="Search directory by name, email, or department"
+                  placeholder={t("ack.searchDirectoryHint")}
                   value={addPeoplePicker.searchQuery}
                   isDisabled={addBusy}
                   onChange={addPeoplePicker.setSearchQuery}
@@ -2007,18 +2084,18 @@ export default function PolicyAcknowledgements({
               )}
               <MultiSelector
                 triggerDisplay="labels"
-                label="People"
-                placeholder={!addPeoplePicker.hasLoaded && addPeoplePicker.loading ? "Loading people" : "Select people"}
+                label={t("ack.people")}
+                placeholder={!addPeoplePicker.hasLoaded && addPeoplePicker.loading ? t("ack.loadingPeople") : t("ack.selectPeople")}
                 options={addCandidateOptions}
                 value={addPersonIds}
                 onChange={setAddPersonIds}
                 hasSearch
-                searchPlaceholder="Search active people"
+                searchPlaceholder={t("ack.searchActivePeople")}
                 hasClear
                 emptyText={
                   addPeoplePicker.hasMore
-                    ? "Loaded people are already in this round. Search or load more people."
-                    : "All active people are already in this round"
+                    ? t("ack.loadedAlreadyInRound")
+                    : t("ack.allInRound")
                 }
                 isLoading={addPeoplePicker.loading}
                 isDisabled={addBusy}
@@ -2034,7 +2111,7 @@ export default function PolicyAcknowledgements({
                 <Actions>
                   <Button
                     type="button"
-                    label="Load more people"
+                    label={t("ack.loadMorePeople")}
                     variant="ghost"
                     isLoading={addPeoplePicker.loadingMore}
                     isDisabled={addBusy}
@@ -2044,9 +2121,9 @@ export default function PolicyAcknowledgements({
               )}
             </TightStack>
             <DateField
-              label="Due date (UTC)"
+              label={t("ack.dueDateUtc")}
               isOptional
-              description="Leave empty to use the round's due window from today."
+              description={t("ack.dueWindowHint")}
               presentation="popover"
               value={addDueOn}
               isDisabled={addBusy}

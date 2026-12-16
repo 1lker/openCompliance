@@ -1,3 +1,5 @@
+import { useTranslation } from "react-i18next";
+import { formatInlineCount } from "../i18n/policiesRisksChecks";
 import { Banner } from "@astryxdesign/core/Banner";
 import { Button } from "@astryxdesign/core/Button";
 import { Icon } from "@astryxdesign/core/Icon";
@@ -19,6 +21,7 @@ import { triggerBlobDownload } from "./transport";
 
 type Document = components["schemas"]["SignatureDocument"];
 type Task = components["schemas"]["SignatureTask"];
+const SIGNATURE_NAME_LIMIT = 160;
 const requests = "/api/document-signatures";
 
 async function request<T>(path: string, options: RequestInit): Promise<T> {
@@ -33,6 +36,7 @@ export function SignatureActions({ access, id, signed, onRefresh }: {
   signed: boolean;
   onRefresh: () => void;
 }) {
+  const { t } = useTranslation("policies-risks-checks");
   const [name, setName] = useState("");
   const [consent, setConsent] = useState(false);
   const toast = useActionToast();
@@ -46,13 +50,13 @@ export function SignatureActions({ access, id, signed, onRefresh }: {
   }
   const view = useMutation({
     mutationFn: () => act(),
-    onError: () => toast.failed("Could not open this request. Refresh to check whether it is still available."),
+    onError: () => toast.failed(t("policies.signatureUnavailable")),
   });
   const sign = useMutation({
     mutationFn: () => act({ fullName: name.trim(), consent }),
     onSuccess: () => {
       view.reset();
-      toast.done("Signature recorded.");
+      toast.done(t("policies.signatureRecordedToast"));
       onRefresh();
     },
   });
@@ -62,30 +66,30 @@ export function SignatureActions({ access, id, signed, onRefresh }: {
       if (!response.ok) throw await readApiError(response, { includePayload: true });
       triggerBlobDownload(await response.blob(), `${file}-${id}.pdf`);
     },
-    onError: () => toast.failed("Could not download the PDF. Try again."),
+    onError: () => toast.failed(t("policies.couldNotDownloadThePDFTryAgain")),
   });
   if (signed) return (
     <InlineRow>
-      <Button variant="ghost" icon={<Icon icon="oc:download" />} label="Signed PDF" onClick={() => download.mutate("signed")} />
-      <Button variant="ghost" icon={<Icon icon="oc:download" />} label="Certificate" onClick={() => download.mutate("certificate")} />
+      <Button variant="ghost" icon={<Icon icon="oc:download" />} label={t("policies.signedPDF")} onClick={() => download.mutate("signed")} />
+      <Button variant="ghost" icon={<Icon icon="oc:download" />} label={t("policies.certificate")} onClick={() => download.mutate("certificate")} />
     </InlineRow>
   );
   const doc = view.data;
   return (
     <>
-      <Button variant="secondary" label="Review and sign" isLoading={view.isPending}
+      <Button variant="secondary" label={t("policies.reviewAndSign")} isLoading={view.isPending}
         onClick={() => { setName(""); setConsent(false); sign.reset(); view.mutate(); }} />
       {doc && (
-        <FormDrawer size="wide" title={doc.title} subtitle={`Revision ${doc.revision}`}
-          submitLabel="Sign revision" isSubmitting={sign.isPending} onSubmit={() => sign.mutate()}
+        <FormDrawer size="wide" title={doc.title} subtitle={t("policies.numberedRevision", { value: formatInlineCount(doc.revision) })}
+          submitLabel={t("policies.signRevision")} isSubmitting={sign.isPending} onSubmit={() => sign.mutate()}
           isDirty={Boolean(name || consent)} onClose={() => view.reset()}
-          error={sign.isError ? "Could not confirm the signature. Reload the request before trying again." : undefined}
-          disabledReason={!/\p{L}/u.test(name) ? "Enter your full name." : Array.from(name.trim()).length > 160
-            ? "Use at most 160 characters." : !consent ? "Confirm your consent to sign." : undefined}>
+          error={sign.isError ? t("policies.signatureNotConfirmed") : undefined}
+          disabledReason={!/\p{L}/u.test(name) ? t("policies.enterYourFullName") : Array.from(name.trim()).length > SIGNATURE_NAME_LIMIT
+            ? t("policies.signatureLimit", { limit: formatInlineCount(SIGNATURE_NAME_LIMIT) }) : !consent ? t("policies.confirmYourConsentToSign") : undefined}>
           <MarkdownText text={doc.content} />
-          <TextInput label="Full name" value={name} onChange={setName} isDisabled={sign.isPending} />
-          <CheckboxInput label="I agree to sign this revision electronically." value={consent} onChange={setConsent}
-            description="Your name and the times you viewed, consented and signed will appear on the completion certificate."
+          <TextInput label={t("policies.fullName")} value={name} onChange={setName} isDisabled={sign.isPending} />
+          <CheckboxInput label={t("policies.iAgreeToSignThisRevisionElectronically")} value={consent} onChange={setConsent}
+            description={t("policies.certificateHint")}
             isDisabled={sign.isPending} />
         </FormDrawer>
       )}
@@ -98,6 +102,7 @@ export function SignatureInbox({ access, children, empty }: {
   children: ReactNode;
   empty: boolean;
 }) {
+  const { t } = useTranslation("policies-risks-checks");
   const [completed, setCompleted] = useState<Task>();
   const tasks = useQuery({
     queryKey: ["document-signatures", ...sessionScopeKey(access)],
@@ -106,16 +111,16 @@ export function SignatureInbox({ access, children, empty }: {
   const pending = tasks.data?.filter((task) => task.id !== completed?.id);
   return (
     <>
-      {tasks.isError && <Banner status="error" title="Could not load signature requests." />}
+      {tasks.isError && <Banner status="error" title={t("policies.couldNotLoadSignatureRequests")} />}
       {pending?.length ? (
-        <Region level={2} title="Awaiting your signature">
-          <Rows kind="records" aria-label="Signature requests">
+        <Region level={2} title={t("policies.awaitingYourSignature")}>
+          <Rows kind="records" aria-label={t("policies.signatureRequests")}>
             {pending.map((task) => (
               <ListRow key={task.id} title={
                 <InlineRow justify="between">
                   <TightStack>
                     <Text weight="semibold">{task.title}</Text>
-                    <Text type="supporting" color="secondary">Revision {task.revision}</Text>
+                    <Text type="supporting" color="secondary">{t("policies.numberedRevision", { value: formatInlineCount(task.revision) })}</Text>
                   </TightStack>
                   <SignatureActions access={access} id={task.id} signed={false}
                     onRefresh={() => { setCompleted(task); void tasks.refetch(); }} />
@@ -126,11 +131,11 @@ export function SignatureInbox({ access, children, empty }: {
         </Region>
       ) : null}
       {completed && (
-        <Region level={2} title="Signature recorded">
+        <Region level={2} title={t("policies.signatureRecorded")}>
           <InlineRow justify="between">
             <TightStack>
               <Text weight="semibold">{completed.title}</Text>
-              <Text type="supporting" color="secondary">Revision {completed.revision}</Text>
+              <Text type="supporting" color="secondary">{t("policies.numberedRevision", { value: formatInlineCount(completed.revision) })}</Text>
             </TightStack>
             <SignatureActions access={access} id={completed.id} signed onRefresh={() => undefined} />
           </InlineRow>
