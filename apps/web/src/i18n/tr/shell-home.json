@@ -300,6 +300,12 @@
     "done": "Tamamlanan aşama sayısı: {{done}}/{{total}}"
   },
   "home": {
+    "short": "%{{percent}} · {{met}}/{{total}}",
+    "summary": "Özet",
+    "nothingOverdue": "Geciken iş yok",
+    "dueTodayCount": "{{value}} iş bugün bitiyor",
+    "ofTotal": "/ {{total}}",
+    "waitingUnit": "bekliyor",
     "loadingYourWork": "İşleriniz yükleniyor",
     "connections": "Bağlantılar",
     "failedChecks": "Başarısız kontroller",
@@ -401,7 +407,6 @@
     "done": "Tamamlandı",
     "notStarted": "Başlamadı",
     "inProgress": "Devam ediyor",
-    "short": "%{{percent}} · {{met}}/{{total}}",
     "ready": "%{{percent}} hazır · Karşılanan gereklilik sayısı: {{met}}/{{total}}",
     "readyDue": "%{{percent}} hazır · Karşılanan gereklilik sayısı: {{met}}/{{total}} · {{due}} gerekliliğin süresi yaklaşıyor",
     "logoHelp": "Logo, kenar çubuğunda ve herkese açık Güven Merkezi’nde görünür. Logo eklemek isteğe bağlıdır."
