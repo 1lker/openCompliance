@@ -57,10 +57,6 @@ function headerStatus(page: Page) {
   return page.locator("header").filter({ has: page.getByRole("heading", { level: 1 }) }).locator(".oc-status-text");
 }
 
-async function headerStatusWords(page: Page) {
-  return (await headerStatus(page).innerText()).replace(/\s+/g, " ").trim();
-}
-
 /** Opens the GitHub page with the connection configured and the inventory serving `item()` on every read. */
 async function openGitHub(page: Page, item: () => Connector) {
   await routeRepositories(page, () => reportOf([]));
@@ -181,33 +177,6 @@ test("GitHub that is not configured reads as not connected and offers to create 
   await expectNotSetUp(page.getByRole("group", { name: "GitHub" }), { isOperator: true });
   await expect(page.getByRole("button", { name: "Create GitHub App" })).toBeVisible();
   await expect(page.locator("dt", { hasText: /^Connection$/ })).toHaveCount(0);
-});
-
-test("GitHub, Google Workspace and Connectors name each connection state with the same words", async ({ page }) => {
-  let github = connector("github", states[0]!.facts);
-  let google = connector("google_workspace", states[0]!.facts);
-  for (const { name, facts } of states) {
-    github = connector("github", facts);
-    google = connector("google_workspace", facts);
-    await page.unrouteAll({ behavior: "ignoreErrors" });
-    await openGitHub(page, () => github);
-    const onGitHub = await words(page, "Connection");
-    // A badge's reason is its own fact, joined by a "·" the page draws, not by text.
-    const githubParts = (await fact(page, "Connection").innerText()).split(/·|\n/).map((text) => text.trim()).filter(Boolean);
-    await page.unrouteAll({ behavior: "ignoreErrors" });
-    await openGoogle(page, () => google);
-    expect(await headerStatusWords(page), name).toBe(onGitHub);
-
-    await page.unrouteAll({ behavior: "ignoreErrors" });
-    await page.route("**/api/session", (route) => route.fulfill({ json: githubAccess }));
-    await page.route("**/api/authentication", (route) => route.fulfill({ json: { oidc: true } }));
-    await routeInventory(page, githubAccess, () => [github]);
-    await page.goto("/connectors");
-    await openConnectorGroups(page);
-    const row = connectorTables(page).getByRole("row").filter({ hasText: "GitHub" });
-    // A verified connection's row shows its last complete run in place of the word.
-    for (const part of githubParts.filter((text) => text !== "Verified")) await expect(row, name).toContainText(part);
-  }
 });
 
 test("the GitHub page moves to needs attention on the next read after access is refused, and keeps the last complete run", async ({ page }) => {

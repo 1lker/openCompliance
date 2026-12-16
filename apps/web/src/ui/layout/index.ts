@@ -1,5 +1,6 @@
 export { Actions, type ActionsProps } from "./Actions";
 export { ActionLink, type ActionLinkProps } from "./ActionLink";
+export { TextLink, type TextLinkProps } from "./TextLink";
 export { AreaNav, type AreaNavItem, type AreaNavProps } from "./AreaNav";
 export { ViewTabs, type ViewTab, type ViewTabsProps } from "./ViewTabs";
 export { CountLinks, type CountLinkItem } from "./CountLinks";
@@ -7,7 +8,11 @@ export { Facts, splitFacts, type FactItem, type FactsProps } from "./Facts";
 export { FilterBar, FilterSelector, NarrowFilters, type FilterBarProps, type FilterSelectorProps } from "./FilterBar";
 export { CatalogueCard, type CatalogueCardProps } from "./CatalogueCard";
 export { ProgressFigure, SecretCard, StatTile, Tile, TileGrid, WideTile } from "./Grids";
-export { AsideSection, HomeColumns } from "./HomeColumns";
+export {
+  HomeCard, HomeFigure, HomeFocus, HomeGroup, HomeNote, HomePanel, HomeStack, MeterLine, MeterList, PhaseTrack,
+  StackedBar, StatLines, UrgencyText,
+  type HomeStat, type HomeSwatch, type HomeTone,
+} from "./HomeCards";
 export { InlineFact, InlineFacts, InlineRow, TokenList, type InlineFactsProps } from "./InlineFacts";
 export { ItemLines, type ItemLinesProps } from "./ItemLines";
 export { NestedWorkItemRow, type NestedWorkItemRowProps } from "./NestedWorkItemRow";
@@ -84,3 +89,4 @@ export {
   type PageHeaderProps,
 } from "../PageHeader";
 export { ProgressRing, RingStatCard } from "./RingStatCard";
+export { ReadinessRows, type ReadinessPart, type ReadinessRow } from "./ReadinessRows";

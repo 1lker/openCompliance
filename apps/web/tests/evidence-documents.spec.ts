@@ -1033,7 +1033,7 @@ test("a missing document shows Document unavailable with a link back and hides U
   await expect(page).toHaveURL((url) => url.searchParams.get("section") === "documents" && !url.searchParams.has("document"));
   await expect(page.getByRole("heading", { name: "Document unavailable" })).toHaveCount(0);
   await expect(page.getByRole("button", { name: "Upload document" })).toBeVisible();
-  await expect(page.getByRole("link", { name: "Access review" })).toBeVisible();
+  await expect(page.getByRole("link", { name: "Access review", exact: true })).toBeVisible();
 });
 
 test("choosing a different owner in the upload drawer uses the person picker and prompts before discarding", async ({ page }) => {

@@ -1,6 +1,5 @@
 import { Button } from "@astryxdesign/core/Button";
 import { Heading } from "@astryxdesign/core/Heading";
-import { Link } from "@astryxdesign/core/Link";
 import { MetadataListItem } from "@astryxdesign/core/MetadataList";
 import { MoreMenu } from "@astryxdesign/core/MoreMenu";
 import { Text } from "@astryxdesign/core/Text";
@@ -27,13 +26,14 @@ import { reachesSection } from "../workspace-session/capabilities";
 import AssignTaskDrawer, { SEVERITY_LABEL } from "./AssignTaskDrawer";
 import type { RemediationTask } from "./transport";
 import { useConnectorRemediation, type ConnectorRemediationController } from "./useConnectorRemediation";
+import { TextLink } from "../ui/layout/TextLink";
 
 /** How the task closed: the later complete passing run (linked), or the member who verified the recorded fix. */
 function Closure({ task }: { task: RemediationTask }) {
   if (task.closedBy === "run" && task.proofCheckId) {
     return (
       <TightStack>
-        <Link href={evidenceHref(task.proofCheckId)} color="inherit" hasUnderline>Later complete run passed</Link>
+        <TextLink href={evidenceHref(task.proofCheckId)} color="inherit">Later complete run passed</TextLink>
         {task.proofCheckedAt && <Text type="supporting" color="secondary"><DateText value={task.proofCheckedAt} withTime /></Text>}
       </TightStack>
     );

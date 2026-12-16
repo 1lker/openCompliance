@@ -1,5 +1,6 @@
 import { registerIcons } from "@astryxdesign/core/Icon";
 import {
+  Plus,
   Archive,
   ArchiveX,
   ArrowLeft,
@@ -138,6 +139,7 @@ const ocIcons = {
   "oc:download": <Download {...iconProps} />,
   /** Before the label of an action that creates a record (`New control`, `Add risk`), as shadcn's and Linear's create buttons draw it. */
   "oc:create": <Plus {...iconProps} />,
+  "oc:add": <Plus {...iconProps} />,
 } as const;
 
 export type OcIconName = keyof typeof ocIcons;

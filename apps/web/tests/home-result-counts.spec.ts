@@ -230,10 +230,9 @@ test("each Home result count opens Evidence filtered to that result with matchin
   await expect(insufficientLink).toHaveAttribute("href", "/evidence?result=insufficient_evidence");
   await expect(passedLink).toHaveAttribute("href", "/evidence?result=passed");
   await expect(notApplicableLink).toHaveAttribute("href", "/evidence?result=not_applicable");
-  await expect(results.locator('[data-status-tone="error"] .oc-status-badge')).toHaveText("Failed");
-  await expect(results.locator('[data-status-tone="success"] .oc-status-badge')).toHaveCount(1);
-
-  await expect(results.locator('[data-status-tone="warning"] .oc-status-badge')).toHaveText("Insufficient evidence");
+  // Each line names its result beside its count, the legend of the chart above it.
+  await expect(failedLink).toHaveText(/^Failed\s*2$/);
+  await expect(insufficientLink).toHaveText(/^Insufficient evidence\s*1$/);
 
   // Open the Failed link -> /evidence?result=failed with the exact 2 failed checks.
   await failedLink.click();
@@ -437,8 +436,7 @@ test("zero-count link opens an empty filtered list that can be cleared", async (
   const results = page.getByRole("region", { name: "Coverage", exact: true }).getByLabel("Check results");
   const zeroLink = results.getByRole("link", { name: "Insufficient evidence: 0 of 3 checks", exact: true });
   await expect(zeroLink).toHaveAttribute("href", "/evidence?result=insufficient_evidence");
-  await expect(results.locator('[data-status-tone="success"] .oc-status-badge')).toHaveCount(1);
-  await expect(results.locator('[data-status-tone="warning"] .oc-status-badge')).toHaveCount(0);
+  await expect(zeroLink).toHaveText(/^Insufficient evidence\s*0$/);
   await zeroLink.press("Enter");
 
   await expect(page).toHaveURL((url) => url.pathname === "/evidence" && url.searchParams.get("result") === "insufficient_evidence");
@@ -463,7 +461,7 @@ test("clicking the Passed mark opens Evidence filtered to that result", async ({
   const results = page.getByRole("region", { name: "Coverage", exact: true }).getByLabel("Check results");
   await expect(results.getByRole("link", { name: "Passed: 2 of 3 checks", exact: true })).toHaveAttribute("href", "/evidence?result=passed");
 
-  // The result's badge is part of the link, so clicking it opens the same list as the count.
+  // The result's name is part of the link, so clicking it opens the same list as the count.
   await results.getByRole("link", { name: "Passed: 2 of 3 checks", exact: true }).getByText("Passed", { exact: true }).click();
   await expect(page).toHaveURL((url) => url.pathname === "/evidence" && url.searchParams.get("result") === "passed");
   await expect(checkRows(page)).toHaveCount(2);

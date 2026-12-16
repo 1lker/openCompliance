@@ -40,6 +40,7 @@ import {
   type ProwlerScopeAssessmentView,
 } from "./prowlerRecordTransport";
 import { useProwlerScanFindings } from "./useProwlerScanFindings";
+import { TextLink } from "../ui/layout/TextLink";
 
 const VERDICT_OPTIONS: { value: ProwlerReportedVerdict; label: string }[] = [
   { value: "pass", label: "Passed" },
@@ -289,12 +290,11 @@ export function ProwlerFindingsRegion({
               row.superseded
                 ? row.supersededByScanId
                   ? (
-                    <Link
+                    <TextLink
                       href={prowlerScanRecordHref(row.supersededByScanId)}
-                      hasUnderline
                     >
                       Superseded
-                    </Link>
+                    </TextLink>
                   )
                   : "Superseded"
                 : row.catalogRuleId
@@ -365,12 +365,11 @@ export function ProwlerFindingsRegion({
                       {renderEffectiveVerdict(row.effectiveVerdict)}
                       {row.superseded && (
                         row.supersededByScanId ? (
-                          <Link
+                          <TextLink
                             href={prowlerScanRecordHref(row.supersededByScanId)}
-                            hasUnderline
                           >
                             Superseded
-                          </Link>
+                          </TextLink>
                         ) : (
                           <LifecycleText kind="record" state="superseded" />
                         )

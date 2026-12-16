@@ -43,6 +43,7 @@ import { buildFindingsRouteSearch, findingStatus, type DetailState, type Finding
 import type { RecordReportDrawerProps } from "./RecordReportDrawer";
 import { EXTERNAL_FINDINGS_PAGE_SIZE, reportFileHref, type Report } from "./transport";
 import type { FindingRemediation } from "./useFindingRemediation";
+import { TextLink } from "../ui/layout/TextLink";
 
 function recorderFact(
   member: PersonRecord | string,
@@ -184,8 +185,8 @@ function ReportReceipt({ report }: { report: Report }) {
 }
 
 /**
- * Full finding record page built on the shared `Page type="record"` frame (capped 960 px column,
- * unframed multi-column vertical facts, `TabList`, and divider-separated regions).
+ * Full finding record page built on the shared `Page type="record"` frame (a 1200 px column, its facts in the
+ * Properties panel, pill `TabList` tabs, and section cards).
  */
 export function FindingDetailSheet({
   detailState,
@@ -403,9 +404,9 @@ export function FindingDetailSheet({
                     title={link.earlier ? "Regression of earlier finding" : "Recurred in a later finding"}
                     meta={[<DateText key="date" value={link.recordedAt} withTime />]}
                   >
-                    <Link hasUnderline href={hrefForViewSearch(buildFindingsRouteSearch({ findingId: link.id }))}>
+                    <TextLink href={hrefForViewSearch(buildFindingsRouteSearch({ findingId: link.id }))}>
                       <bdi>{link.title}</bdi>
-                    </Link>
+                    </TextLink>
                   </TimelineEntry>
                 ))}
               </DividerRows>

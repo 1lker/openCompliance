@@ -1,7 +1,6 @@
 import { Banner } from "@astryxdesign/core/Banner";
 import { Button } from "@astryxdesign/core/Button";
 import { FormLayout } from "@astryxdesign/core/FormLayout";
-import { Link } from "@astryxdesign/core/Link";
 import { MetadataListItem } from "@astryxdesign/core/MetadataList";
 import { Selector } from "@astryxdesign/core/Selector";
 import { Text } from "@astryxdesign/core/Text";
@@ -23,6 +22,7 @@ import type {
   RunsFetchErrorKind,
   ScheduleRun,
 } from "./types";
+import { TextLink } from "../ui/layout/TextLink";
 
 export interface RemediationProofPanelProps {
   viewer: WorkspaceAccess;
@@ -131,9 +131,9 @@ export function RemediationProofPanel({
           <Facts placement="peek">
             <MetadataListItem label="Failed check">
               {linkFailureCheck ? (
-                <Link href={evidenceHref(failureCheckId)} hasUnderline>
+                <TextLink href={evidenceHref(failureCheckId)}>
                   <MachineText as="span">{truncateMiddle(failureCheckId)}</MachineText>
-                </Link>
+                </TextLink>
               ) : (
                 <Identifier value={failureCheckId} label="failed check" />
               )}
@@ -170,9 +170,9 @@ export function RemediationProofPanel({
             </InlineRow>
             <Facts placement="peek">
               <MetadataListItem label="Passing check">
-                <Link href={evidenceHref(attachedProof.checkId)} hasUnderline>
+                <TextLink href={evidenceHref(attachedProof.checkId)}>
                   <MachineText as="span">{truncateMiddle(attachedProof.checkId)}</MachineText>
-                </Link>
+                </TextLink>
               </MetadataListItem>
               <MetadataListItem label="Passing scheduled run">
                 <MachineText>{attachedProof.runId}</MachineText>
@@ -292,7 +292,7 @@ export function RemediationProofPanel({
             No passing run after <TabularTimestamp value={observedAt} /> yet.{" "}
             {isRoleRestricted(viewer, "github")
               ? "Only a workspace administrator can change the GitHub connection and its schedule."
-              : <Link href={workspaceHref("github")} type="inherit" hasUnderline>{providerDisplay.github.setup.label}</Link>}
+              : <TextLink href={workspaceHref("github")} type="inherit">{providerDisplay.github.setup.label}</TextLink>}
           </Text>
         )
       )}

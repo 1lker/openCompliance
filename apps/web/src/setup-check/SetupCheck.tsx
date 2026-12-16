@@ -1,5 +1,4 @@
 import { Button } from "@astryxdesign/core/Button";
-import { Link } from "@astryxdesign/core/Link";
 import { ListItem } from "@astryxdesign/core/List";
 import { Text } from "@astryxdesign/core/Text";
 import { useId, useState, type ReactNode } from "react";
@@ -7,7 +6,7 @@ import type { WorkspaceAccess } from "../api";
 import { useExampleIdentity } from "../example-roles/useExampleRoster";
 import { useWorkspaceRead, WorkspaceReadsBanner } from "../settings/workspaceReads";
 import { DateText } from "../ui/DateText";
-import { ContentStack, SettingCode, Facts, InlineRow, Page, Region, Rows, TightStack } from "../ui/layout";
+import { ContentStack, SettingCode, Facts, Page, Region, Rows, TightStack } from "../ui/layout";
 import { Mark } from "../ui/marks/Mark";
 import { RegionSkeleton } from "../ui/states/PageSkeleton";
 import { ConnectorHealthText, type ConnectionHealthState } from "../ui/status/ConnectorHealthText";
@@ -19,6 +18,7 @@ import type { SetupCheckState } from "./useSetupCheck";
 import { workspaceHref } from "../routes/paths";
 import { ActionLink } from "../ui/layout/ActionLink";
 import { PageUnavailable } from "../routes/ViewUnavailable";
+import { TextLink } from "../ui/layout/TextLink";
 
 const probeLabels: Record<ProbeId, string> = {
   oidc_discovery: "Identity provider",
@@ -366,13 +366,13 @@ function NextStep({ result }: { result: SetupCheckResult }) {
       {!fixFirst && result.nextStep === "open_github_connection" && (
         <>
           <Text>Everything this workspace needs is working. Connect GitHub and run its tests to record your first check.</Text>
-          <InlineRow><Link href={workspaceHref("github")} hasUnderline>Open the GitHub connection</Link></InlineRow>
+          <ActionLink isFlush href={workspaceHref("github")} label="Open the GitHub connection" />
         </>
       )}
       {!fixFirst && result.nextStep === "enable_connector" && (
         <>
           <Text>GitHub is not turned on on this server yet. Its page lists the steps to turn it on. Then run the setup check again.</Text>
-          <InlineRow><Link href={workspaceHref("github")} hasUnderline>Open the GitHub connection</Link></InlineRow>
+          <ActionLink isFlush href={workspaceHref("github")} label="Open the GitHub connection" />
         </>
       )}
     </Region>
@@ -579,9 +579,9 @@ export default function SetupCheck({
                   ? [{
                     label: "Server credentials",
                     value: (
-                      <Link href={views.connectors.href} hasUnderline>
+                      <TextLink href={views.connectors.href}>
                         {serverCredentialSummary(shown.probes)}
-                      </Link>
+                      </TextLink>
                     ),
                   }]
                   : []),

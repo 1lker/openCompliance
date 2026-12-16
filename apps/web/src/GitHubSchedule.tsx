@@ -2,7 +2,6 @@ import { Banner } from "@astryxdesign/core/Banner";
 import { Button } from "@astryxdesign/core/Button";
 import { Divider } from "@astryxdesign/core/Divider";
 import { Heading } from "@astryxdesign/core/Heading";
-import { Link } from "@astryxdesign/core/Link";
 import { MetadataListItem } from "@astryxdesign/core/MetadataList";
 import { Text } from "@astryxdesign/core/Text";
 import { Fragment, useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
@@ -30,6 +29,7 @@ import { sameAccess } from "./shared/access";
 import { isAuthError } from "./shared/apiError";
 import { isRecord, isTimestamp } from "./shared/decoders";
 import { SESSION_TIMEOUT_MS, withRequestTimeout } from "./shared/timeouts";
+import { TextLink } from "./ui/layout/TextLink";
 
 const schedulePath = "/api/connectors/github/schedule";
 
@@ -120,9 +120,9 @@ function RunRow({ run, onBackfill }: { run: Run; onBackfill?: () => void }) {
   const detailItems = [
     explanation && <Text key="explanation" type="supporting" color="secondary">{explanation}</Text>,
     ...run.checkIds.map((id) => (
-      <Link key={id} href={evidenceHref(id)} hasUnderline>
+      <TextLink key={id} href={evidenceHref(id)}>
         Check {id}
-      </Link>
+      </TextLink>
     )),
   ];
   const summary = (

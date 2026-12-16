@@ -1,6 +1,5 @@
 import { Heading } from "@astryxdesign/core/Heading";
 import { Icon } from "@astryxdesign/core/Icon";
-import { Link } from "@astryxdesign/core/Link";
 import { Text } from "@astryxdesign/core/Text";
 import { useId } from "react";
 import type { WorkspaceAccess } from "../api";
@@ -9,6 +8,7 @@ import { serverHealthHref } from "../settings/links";
 import { isRoleRestricted } from "../workspace-session/selectors";
 import { useResolvedPageHeadingId } from "./PageHeader";
 import { ConnectorHealthText } from "./status/ConnectorHealthText";
+import { ActionLink } from "./layout/ActionLink";
 
 /** Who can set a capability up, and where an operator sees what is missing. */
 const OPERATOR_ADVICE = "Your server administrator sets this up. Server health lists what is missing.";
@@ -136,16 +136,8 @@ export function NotSetUp({
         </div>
         <Text color="primary">{consequence}</Text>
         <Text color="secondary">{advice}</Text>
-        {offerGuide && (
-          <span className="oc-not-set-up-link">
-            <Link href={setupGuideHref} isExternalLink weight="medium">Open setup guide</Link>
-          </span>
-        )}
-        {offerSetupCheck && (
-          <span className="oc-not-set-up-link">
-            <Link href={serverHealthHref} weight="medium">Open Workspace settings <Icon icon="oc:goTo" size="sm" /></Link>
-          </span>
-        )}
+        {offerGuide && <ActionLink isFlush href={setupGuideHref} label="Open setup guide" isExternal />}
+        {offerSetupCheck && <ActionLink isFlush href={serverHealthHref} label="Open Workspace settings" />}
       </div>
     </div>
   );

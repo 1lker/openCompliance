@@ -1,5 +1,4 @@
 import { Button } from "@astryxdesign/core/Button";
-import { Link } from "@astryxdesign/core/Link";
 import { Text } from "@astryxdesign/core/Text";
 import { useState } from "react";
 import type { ApiError, WorkspaceAccess } from "../api";
@@ -11,6 +10,7 @@ import { OwnerField } from "../ui/people/OwnerField";
 import { personName } from "../ui/Person";
 import { reachesSection } from "../workspace-session/capabilities";
 import { changeTestOwner, type TestOwner } from "./transport";
+import { TextLink } from "../ui/layout/TextLink";
 
 /** Whether this viewer may choose a test's owner. */
 export function changesTestOwner(access: WorkspaceAccess): boolean {
@@ -57,7 +57,7 @@ export function TestOwnerFact({
   const control = owner?.control ?? null;
   const origin = owner?.source === "control" && control ? (
     <Text type="supporting" color="secondary">
-      Owner of <Link href={controlHref(control.controlId)} hasUnderline>{control.title}</Link>
+      Owner of <TextLink href={controlHref(control.controlId)}>{control.title}</TextLink>
     </Text>
   ) : owner?.source === "chosen" && owner.chosenBy ? (
     <Text type="supporting" color="secondary">Chosen by {personName(owner.chosenBy)}</Text>

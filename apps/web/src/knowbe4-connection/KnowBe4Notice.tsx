@@ -1,5 +1,4 @@
 import { Banner } from "@astryxdesign/core/Banner";
-import { Link } from "@astryxdesign/core/Link";
 import type { ReactNode } from "react";
 import { hasCompleteCollection } from "../connectors/runCoverage";
 import { testRecordHref } from "../test-catalog/route";
@@ -17,6 +16,7 @@ import {
   type Knowbe4Connection,
   type Knowbe4RunFailure,
 } from "./transport";
+import { TextLink } from "../ui/layout/TextLink";
 
 const API_KEY_FILE_SETTING = "OPEN_COMPLIANCE_KNOWBE4_API_KEY_FILE";
 const listFormat = new Intl.ListFormat("en", { type: "conjunction" });
@@ -203,7 +203,7 @@ export default function KnowBe4Notice({ connection, dataFailure }: {
               <>
                 KnowBe4 compares training enrolments against the workspace&apos;s HR people roster. Connect and run an
                 HR connector such as Rippling on{" "}
-                <Link href={views.connectors.href} hasUnderline>Connectors</Link>, then run again.
+                <TextLink href={views.connectors.href}>Connectors</TextLink>, then run again.
               </>
             )}
           />
@@ -217,7 +217,7 @@ export default function KnowBe4Notice({ connection, dataFailure }: {
           description={(
             <>
               Training completion stays undecided until a complete HR roster is recorded. Check{" "}
-              <Link href={views.connectors.href} hasUnderline>Connectors</Link> and run again once the roster completes.
+              <TextLink href={views.connectors.href}>Connectors</TextLink> and run again once the roster completes.
             </>
           )}
         />
@@ -264,9 +264,9 @@ export default function KnowBe4Notice({ connection, dataFailure }: {
         description={(
           <>
             KnowBe4 defines no default training window, onboarding grace, or exclusions. Configure these parameters on{" "}
-            <Link href={testRecordHref(TRAINING_COMPLETION_RULE_ID, "settings")} hasUnderline>
+            <TextLink href={testRecordHref(TRAINING_COMPLETION_RULE_ID, "settings")}>
               the test&apos;s Settings tab
-            </Link>
+            </TextLink>
             , then run again.
           </>
         )}

@@ -421,7 +421,7 @@ test("shows one Retry banner when Recent activity fails, and keeps earlier items
   await expect(stale).toBeVisible({ timeout: 15_000 });
   await expect(activity.getByRole("listitem")).toHaveCount(5);
   await expect(activity.getByRole("alert")).toHaveCount(0);
-  await expect(activity.locator(".oc-region-title-row")).toContainText(/Loaded .*20\d\d/);
+  await expect(activity.locator(".oc-home-card-head")).toContainText(/Loaded .*20\d\d/);
 
   activityFails = false;
   await page.getByRole("button", { name: "Retry", exact: true }).click();

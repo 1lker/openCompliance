@@ -2,7 +2,6 @@ import { Banner } from "@astryxdesign/core/Banner";
 import { Button } from "@astryxdesign/core/Button";
 import type { DropdownMenuOption } from "@astryxdesign/core/DropdownMenu";
 import { Heading } from "@astryxdesign/core/Heading";
-import { Link } from "@astryxdesign/core/Link";
 import { ListItem } from "@astryxdesign/core/List";
 import { MoreMenu } from "@astryxdesign/core/MoreMenu";
 import { pixel, proportional, type TableColumn } from "@astryxdesign/core/Table";
@@ -46,6 +45,8 @@ import type {
   AzureDevopsRepository,
   AzureDevopsScopePurpose,
 } from "./transport";
+import { TextLink } from "../ui/layout/TextLink";
+import { ActionLink } from "../ui/layout/ActionLink";
 
 function SupportingLine({ facts }: { facts: readonly (ReactNode | false | null | undefined)[] }) {
   const shown = facts.filter((fact): fact is ReactNode => Boolean(fact));
@@ -153,7 +154,7 @@ export function TestsTable({
     row.finishedAt ? (
       <TightStack>
         <DateText value={row.finishedAt} withTime />
-        {row.checkId && <Link href={evidenceHref(row.checkId)} hasUnderline>Open check</Link>}
+        {row.checkId && <ActionLink isFlush href={evidenceHref(row.checkId)} label="Open check" />}
       </TightStack>
     ) : checkedTime(row) ?? <Text color="secondary">Not run yet</Text>
   );
@@ -166,11 +167,11 @@ export function TestsTable({
       const time = checkedTime(row);
       return (
         <TightStack>
-          <Link href={testHref(row.ruleId)} hasUnderline>{row.title}</Link>
+          <TextLink href={testHref(row.ruleId)}>{row.title}</TextLink>
           {time && <Text type="supporting" color="secondary">{time}</Text>}
           <InlineRow>
             {resultCell(row)}
-            {row.checkId && <Link href={evidenceHref(row.checkId)} hasUnderline>Open check</Link>}
+            {row.checkId && <ActionLink href={evidenceHref(row.checkId)} label="Open check" />}
           </InlineRow>
         </TightStack>
       );
@@ -182,7 +183,7 @@ export function TestsTable({
       key: "test",
       header: "Test",
       width: proportional(2, { minWidth: 0 }),
-      renderCell: (row) => <Link href={testHref(row.ruleId)} hasUnderline>{row.title}</Link>,
+      renderCell: (row) => <TextLink href={testHref(row.ruleId)}>{row.title}</TextLink>,
     },
     {
       key: "result",

@@ -1,4 +1,3 @@
-import { Link } from "@astryxdesign/core/Link";
 import { MetadataListItem } from "@astryxdesign/core/MetadataList";
 import { proportional, type TableColumn } from "@astryxdesign/core/Table";
 import { Text } from "@astryxdesign/core/Text";
@@ -13,6 +12,7 @@ import {
   type PagerdutyConnection,
   type PagerdutyIncidentOverviewRow,
 } from "./transport";
+import { ActionLink } from "../ui/layout/ActionLink";
 
 const DEFAULT_LOOKBACK_DAYS = 30;
 
@@ -258,8 +258,8 @@ export default function PagerDutyIncidentsRegion({ connection }: { connection: P
       description="Incidents in the lookback window with acknowledgement and resolution times, post-incident review status and follow-up completion."
       actions={(
         <InlineRow>
-          <Link href={testHref(INCIDENT_TIMINGS_RULE_ID)} hasUnderline>Timing settings</Link>
-          <Link href={testHref(POST_INCIDENT_REVIEWS_RULE_ID)} hasUnderline>Review settings</Link>
+          <ActionLink href={testHref(INCIDENT_TIMINGS_RULE_ID)} label="Timing settings" />
+          <ActionLink href={testHref(POST_INCIDENT_REVIEWS_RULE_ID)} label="Review settings" />
         </InlineRow>
       )}
     >

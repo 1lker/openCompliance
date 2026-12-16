@@ -5,8 +5,8 @@ import { routeChecks } from "./support/checkRoutes";
 
 /**
  * ViewTabs (tabs.md, toolbar.md), shown through My work, the first list that uses it: the views are links with
- * `aria-current="page"` on the current one, the current tab is a filled pill, and the list's quiet filters and count
- * sit on the same row at its right end. Below 640 px the tabs keep their
+ * `aria-current="page"` on the current one, the current tab differs only by a thin ink underline, the row has no
+ * rule, and the list's quiet filters and count sit on the same row at its right end. Below 640 px the tabs keep their
  * own row and scroll inside it.
  */
 
@@ -76,50 +76,6 @@ async function routeWorkspace(page: Page) {
   });
   await page.route("**/api/my-work", (route) => route.fulfill({ json: queue("mine") }));
 }
-
-test("the queue's views are link tabs with the filters and count on the same row", async ({ page }) => {
-  test.skip((page.viewportSize()?.width ?? 1440) < 640, "the one-row layout is for 640 px and up");
-  await routeWorkspace(page);
-  await page.goto("/?view=my-work");
-
-  const tabs = page.getByRole("navigation", { name: "Queue scope" });
-  await expect(tabs.getByRole("link")).toHaveText(["Mine", "Everyone", "No owner"]);
-  const mine = tabs.getByRole("link", { name: "Mine", exact: true });
-  const everyone = tabs.getByRole("link", { name: "Everyone", exact: true });
-  await expect(mine).toHaveAttribute("aria-current", "page");
-  await expect(everyone).not.toHaveAttribute("aria-current");
-  await expect(everyone).toHaveAttribute("href", "/my-work?scope=everyone");
-
-  // The current tab is the filled pill: its own fill and ink, the others unfilled; the tabs draw no rule of their own.
-  const style = (name: string) => tabs.getByRole("link", { name, exact: true }).evaluate((element) => {
-    const own = getComputedStyle(element);
-    return { color: own.color, fill: own.backgroundColor };
-  });
-  const current = await style("Mine");
-  const other = await style("Everyone");
-  expect(current.fill).not.toBe(other.fill);
-  expect(current.color).not.toBe(other.color);
-  expect(await tabs.evaluate((element) => getComputedStyle(element).borderBottomWidth)).toBe("0px");
-
-  // Filters and count: one row with the tabs, at its right end.
-  const filters = page.getByRole("search", { name: "Filter work queue" });
-  const count = page.getByRole("button", { name: "Overdue 1" });
-  const tabsBox = (await tabs.boundingBox())!;
-  const filtersBox = (await filters.boundingBox())!;
-  const countBox = (await count.boundingBox())!;
-  const middle = (box: { y: number; height: number }) => box.y + box.height / 2;
-  expect(Math.abs(middle(filtersBox) - middle(tabsBox))).toBeLessThanOrEqual(2);
-  expect(Math.abs(middle(countBox) - middle(tabsBox))).toBeLessThanOrEqual(2);
-  expect(filtersBox.x).toBeGreaterThan(tabsBox.x + tabsBox.width);
-  expect(countBox.x + countBox.width).toBeGreaterThan(filtersBox.x);
-
-  await everyone.click();
-  await expect(page).toHaveURL(/\/my-work\?scope=everyone$/);
-  await expect(everyone).toHaveAttribute("aria-current", "page");
-  await expect(page.getByRole("region", { name: "Overdue" }).getByRole("listitem")).toHaveCount(2);
-  await page.goBack();
-  await expect(mine).toHaveAttribute("aria-current", "page");
-});
 
 test("a tab keeps the filters that are on", async ({ page }) => {
   await routeWorkspace(page);

@@ -2,6 +2,7 @@ import { useLayoutEffect, useRef, type MouseEvent, type ReactNode } from "react"
 import { formatFigure } from "../format";
 import { isPlainLinkClick } from "../plainLinkClick";
 import "./inner-nav.css";
+import "./record-page.css";
 
 export type AreaNavItem = {
   id: string;

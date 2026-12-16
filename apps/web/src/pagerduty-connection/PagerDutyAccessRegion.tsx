@@ -1,4 +1,3 @@
-import { Link } from "@astryxdesign/core/Link";
 import { ListItem } from "@astryxdesign/core/List";
 import { MetadataListItem } from "@astryxdesign/core/MetadataList";
 import { Text } from "@astryxdesign/core/Text";
@@ -8,6 +7,7 @@ import { useIsNarrow } from "../ui/breakpoints";
 import { Facts, MachineText, Region, Rows, TightStack } from "../ui/layout";
 import { LifecycleText } from "../ui/status/LifecycleText";
 import type { PagerdutyAuthMode, PagerdutyScope } from "./transport";
+import { ActionLink } from "../ui/layout/ActionLink";
 
 function authModeLabel(authMode: PagerdutyAuthMode | null): string {
   if (authMode === "api_key") return "Read-only API key file";
@@ -41,9 +41,7 @@ export default function PagerDutyAccessRegion({
         ? "Read-only PagerDuty REST API v2 scopes checked by Open Compliance. Credentials are read fresh from a server secret file on each run and are never entered in the browser."
         : "Configure either a read-only General Access REST API key file or a Scoped OAuth 2.0 Private App on the server. Every request is read-only GET; no secret is entered in the browser."}
       actions={(
-        <Link href={setupGuideHref("pagerduty")} isExternalLink hasUnderline>
-          Setup guide
-        </Link>
+        <ActionLink href={setupGuideHref("pagerduty")} label="Setup guide" isExternal />
       )}
     >
       {configured && (

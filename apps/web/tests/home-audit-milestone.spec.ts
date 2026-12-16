@@ -112,7 +112,8 @@ test("uses the server day for the inclusive end and keeps the milestone beside m
     engagementId: "eng-dec", engagementTitle: "December review", kind: "period_ends", date: "2027-01-01",
   } as const;
   await routeHome(page, operator, milestone);
-  await page.route("**/api/my-work", (route) => route.fulfill({
+  // The queue Home reads (the team's, for a program manager) carries the server's day.
+  await page.route(/\/api\/my-work(?:\?scope=everyone)?$/, (route) => route.fulfill({
     json: { ...emptyMyWork, asOf: "2026-12-30T23:59:00Z" },
   }));
   const audit = {
@@ -199,7 +200,7 @@ test("tabs down the work, then the next audit, then the checks on a wide screen"
   await expect(page.getByRole("region", { name: "Next audit", exact: true })).toBeVisible();
 
   // Starting in the queue, Tab never goes back to it from the next audit, which sits above the checks in the end column.
-  await queue.getByRole("link", { name: "View all", exact: true }).focus();
+  await queue.getByRole("link", { name: /^(View all|All \d+ open)$/ }).focus();
   const places: string[] = [];
   for (let step = 0; step < 14; step += 1) {
     await page.keyboard.press("Tab");

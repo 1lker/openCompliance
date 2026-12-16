@@ -1,6 +1,5 @@
 import { Banner } from "@astryxdesign/core/Banner";
 import { Button } from "@astryxdesign/core/Button";
-import { Link } from "@astryxdesign/core/Link";
 import { ListItem } from "@astryxdesign/core/List";
 import { MetadataListItem } from "@astryxdesign/core/MetadataList";
 import { MoreMenu } from "@astryxdesign/core/MoreMenu";
@@ -55,6 +54,8 @@ import {
   type OktaRun,
 } from "./transport";
 import { ConnectorNotSetUp } from "../connectors/ConnectorNotSetUp";
+import { TextLink } from "../ui/layout/TextLink";
+import { ActionLink } from "../ui/layout/ActionLink";
 
 const OKTA_MARK = { kind: "connector", id: "okta" } as const;
 
@@ -271,7 +272,7 @@ function OktaTestsTable({ run, running }: { run: OktaRun | null; running: boolea
     row.run ? (
       <TightStack>
         <DateText value={row.run.finishedAt} withTime />
-        <Link href={evidenceHref(row.run.checkId)} hasUnderline>Open check</Link>
+        <ActionLink isFlush href={evidenceHref(row.run.checkId)} label="Open check" />
       </TightStack>
     ) : checkedTime(row) ?? <Text color="secondary">Not run yet</Text>
   );
@@ -283,11 +284,11 @@ function OktaTestsTable({ run, running }: { run: OktaRun | null; running: boolea
       const time = checkedTime(row);
       return (
         <TightStack>
-          <Link href={testHref(row.ruleId)} hasUnderline>{row.title}</Link>
+          <TextLink href={testHref(row.ruleId)}>{row.title}</TextLink>
           {time && <Text type="supporting" color="secondary">{time}</Text>}
           <InlineRow>
             {resultCell(row)}
-            {row.run && <Link href={evidenceHref(row.run.checkId)} hasUnderline>Open check</Link>}
+            {row.run && <ActionLink href={evidenceHref(row.run.checkId)} label="Open check" />}
           </InlineRow>
         </TightStack>
       );
@@ -298,7 +299,7 @@ function OktaTestsTable({ run, running }: { run: OktaRun | null; running: boolea
       key: "test",
       header: "Test",
       width: proportional(2, { minWidth: 0 }),
-      renderCell: (row) => <Link href={testHref(row.ruleId)} hasUnderline>{row.title}</Link>,
+      renderCell: (row) => <TextLink href={testHref(row.ruleId)}>{row.title}</TextLink>,
     },
     { key: "result", header: "Result", width: pixel(CHECK_RESULT_COLUMN_WIDTH), renderCell: resultCell },
     { key: "checked", header: "Checked", width: proportional(1.1, { minWidth: 0 }), renderCell: checkedCell },
@@ -401,7 +402,7 @@ function PageNotice({ connection, failure, missing, differences, refreshFailure 
   if (connection.disconnected) {
     return (
       <Banner status="warning" role="status" title="Okta is disconnected"
-        description={<Text>Scheduled runs are stopped and earlier results stay. Reconnect Okta on <Link href={views.connectors.href} hasUnderline>{views.connectors.label}</Link> to run the check again.</Text>} />
+        description={<Text>Scheduled runs are stopped and earlier results stay. Reconnect Okta on <TextLink href={views.connectors.href}>{views.connectors.label}</TextLink> to run the check again.</Text>} />
     );
   }
   if (failure) return <Banner status="error" role="alert" title={failure.title} description={failure.description} />;

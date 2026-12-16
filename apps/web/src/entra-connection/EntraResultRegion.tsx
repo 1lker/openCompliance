@@ -1,4 +1,3 @@
-import { Link } from "@astryxdesign/core/Link";
 import { MetadataListItem } from "@astryxdesign/core/MetadataList";
 import { pixel, proportional, type TableColumn } from "@astryxdesign/core/Table";
 import { Text } from "@astryxdesign/core/Text";
@@ -13,6 +12,8 @@ import { CoverageText, type Coverage } from "../ui/status/CoverageText";
 import { LifecycleText } from "../ui/status/LifecycleText";
 import type { EntraConnection, EntraEvidence, EntraResult } from "./transport";
 import type { EntraCatalogState } from "./useEntraConnection";
+import { TextLink } from "../ui/layout/TextLink";
+import { ActionLink } from "../ui/layout/ActionLink";
 
 const coverageKinds: Record<EntraResult["coverage"], Coverage> = {
   complete: "covered",
@@ -145,7 +146,7 @@ export default function EntraResultRegion({
     row.outcome ? (
       <TightStack>
         <DateText value={row.outcome.checkedAt} withTime />
-        {row.outcome.checkId && <Link href={evidenceHref(row.outcome.checkId)} hasUnderline>Open check</Link>}
+        {row.outcome.checkId && <ActionLink isFlush href={evidenceHref(row.outcome.checkId)} label="Open check" />}
       </TightStack>
     ) : checkedTime(row) ?? <Text color="secondary">Not run yet</Text>
   );
@@ -158,11 +159,11 @@ export default function EntraResultRegion({
       const time = checkedTime(row);
       return (
         <TightStack>
-          <Link href={testHref(row.ruleId)} hasUnderline>{row.title}</Link>
+          <TextLink href={testHref(row.ruleId)}>{row.title}</TextLink>
           {time && <Text type="supporting" color="secondary">{time}</Text>}
           <InlineRow>
             {resultCell(row)}
-            {row.outcome?.checkId && <Link href={evidenceHref(row.outcome.checkId)} hasUnderline>Open check</Link>}
+            {row.outcome?.checkId && <ActionLink href={evidenceHref(row.outcome.checkId)} label="Open check" />}
           </InlineRow>
         </TightStack>
       );
@@ -174,7 +175,7 @@ export default function EntraResultRegion({
       key: "test",
       header: "Test",
       width: proportional(2, { minWidth: 0 }),
-      renderCell: (row) => <Link href={testHref(row.ruleId)} hasUnderline>{row.title}</Link>,
+      renderCell: (row) => <TextLink href={testHref(row.ruleId)}>{row.title}</TextLink>,
     },
     { key: "result", header: "Result", width: pixel(CHECK_RESULT_COLUMN_WIDTH), renderCell: resultCell },
     { key: "checked", header: "Checked", width: proportional(1.1, { minWidth: 0 }), renderCell: checkedCell },

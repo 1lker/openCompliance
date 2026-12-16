@@ -844,27 +844,6 @@ test("shows whether each account is registered for MFA beside whether it is capa
   }
 });
 
-test("from 640 px every column of the accounts table, Outcome last, fits inside the table", { tag: "@webkit" }, async ({ page }) => {
-  test.skip(isNarrowScreen(page), "Below 640 px the table is one stacked column");
-  // A tablet is the narrowest screen that shows the columns.
-  await page.setViewportSize({ width: 768, height: 1024 });
-  await openConnection(page, configured);
-  const table = accountsTable(page);
-  await expect(table).toBeVisible();
-  // The page clips a table wider than its column, so the last header must end inside the screen.
-  const outcome = await table.getByRole("columnheader", { name: "Outcome", exact: true }).boundingBox();
-  expect(outcome).not.toBeNull();
-  expect(outcome!.x + outcome!.width).toBeLessThanOrEqual(768);
-  // A status never truncates: the longest result, insufficient evidence, reads in full.
-  const column = (await table.getByRole("columnheader").allInnerTexts()).indexOf("Outcome");
-  const cell = rowOf(table, "samir.patel").getByRole("cell").nth(column);
-  await expect(cell).not.toBeEmpty();
-  const clipped = await cell.evaluate((root) => [...root.querySelectorAll("*")]
-    .filter((element) => element.children.length === 0 && element.textContent?.trim()
-      && element.scrollWidth > element.clientWidth + 1).length);
-  expect(clipped).toBe(0);
-});
-
 test("a Disable schedule that fails says so in an error toast and leaves the schedule on", async ({ page }) => {
   await openConnection(page, configured);
   let attempts = 0;

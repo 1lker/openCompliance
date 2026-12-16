@@ -1,4 +1,5 @@
 import { formatDate, formatDateTime, formatTime, parseInstant, UNAVAILABLE_DATE_TEXT } from "./format";
+import { VisuallyHidden } from "@astryxdesign/core/VisuallyHidden";
 import "./ui.css";
 
 /**
@@ -36,7 +37,15 @@ export function DateText({
  * list read by recency (Inbox, Home's latest check); a date that governs work stays a `DueText`, and a log or a
  * record's facts keep the full `DateText`.
  */
-export function RelativeTime({ value, now = Date.now() }: { value: string; now?: number }) {
+export function RelativeTime({ value, now = Date.now(), isCompact = false }: {
+  value: string;
+  now?: number;
+  /**
+   * Only the relative phrase ("2 min ago") on screen, for a card that states how fresh its figure is; a screen reader
+   * also hears the date and time, which stay on the element as its machine-readable value.
+   */
+  isCompact?: boolean;
+}) {
   const at = parseInstant(value);
   if (!at) return <>{UNAVAILABLE_DATE_TEXT}</>;
   const minutes = Math.max(0, Math.round((now - at.getTime()) / 60000));
@@ -49,6 +58,9 @@ export function RelativeTime({ value, now = Date.now() }: { value: string; now?:
         : minutes < 60 * 24 * 7
           ? `${Math.round(minutes / 1440)} d ago`
           : formatDate(value);
+  if (isCompact) {
+    return <time dateTime={value} className="oc-relative-time">{text}<VisuallyHidden>{`, ${formatDateTime(value)}`}</VisuallyHidden></time>;
+  }
   return (
     <time dateTime={value} title={formatDateTime(value)} className="oc-date-part">{text}</time>
   );

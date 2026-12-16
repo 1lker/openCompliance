@@ -1,6 +1,5 @@
 import { Button } from "@astryxdesign/core/Button";
 import { EmptyState } from "@astryxdesign/core/EmptyState";
-import { Link } from "@astryxdesign/core/Link";
 import { ListItem } from "@astryxdesign/core/List";
 import { MetadataListItem } from "@astryxdesign/core/MetadataList";
 import { Text } from "@astryxdesign/core/Text";
@@ -47,6 +46,8 @@ import {
 import { testRecordHref, type CatalogFilters, type TestTab } from "./route";
 import { changesSettings } from "./TestSettings";
 import { readRule, type TestCatalogEntry, type TestRuleDetail, type TestRun } from "./transport";
+import { TextLink } from "../ui/layout/TextLink";
+import { ActionLink } from "../ui/layout/ActionLink";
 
 /** Matches DESIGN.md pattern 4's recent-items summary count (five recent items). */
 const RECENT_RUNS_LIMIT = 5;
@@ -74,7 +75,7 @@ function PeekRunItem({ run, href, ruleId }: { run: TestRun; href?: string; ruleI
   const text = run.pullRequest != null
     ? `Pull request #${run.pullRequest}`
     : <DateText value={run.checkedAt} withTime />;
-  const label = href ? <Link href={href} hasUnderline>{text}</Link> : <Text>{text}</Text>;
+  const label = href ? <TextLink href={href}>{text}</TextLink> : <Text>{text}</Text>;
   const detail = runInsufficientReason(run, ruleId);
   return (
     <ListItem
@@ -240,7 +241,7 @@ export default function TestPeek({
               <TightStack>
                 <ConnectorHealthText state={entry.connectorHealth} />
                 {connects && provider.setup.href !== null && (
-                  <Link href={provider.setup.href} hasUnderline>{setupActionLabel(entry)}</Link>
+                  <ActionLink isFlush href={provider.setup.href} label={setupActionLabel(entry)} />
                 )}
               </TightStack>
             </MetadataListItem>
@@ -300,9 +301,9 @@ export default function TestPeek({
               </Text>
               {/* A disabled test's Connection fact already links the screen. */}
               {connects && provider.setup.href !== null && entry.state !== "disabled" ? (
-                <Link href={provider.setup.href} hasUnderline>{provider.setup.label}</Link>
+                <ActionLink isFlush href={provider.setup.href} label={provider.setup.label} />
               ) : (
-                <Link href={setupGuideHref("people_joins")} isExternalLink hasUnderline>Open setup guide</Link>
+                <ActionLink isFlush href={setupGuideHref("people_joins")} label="Open setup guide" isExternal />
               )}
             </TightStack>
           ) : (

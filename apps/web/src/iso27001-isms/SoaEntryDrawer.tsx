@@ -1,6 +1,5 @@
 import { Banner } from "@astryxdesign/core/Banner";
 import { Button } from "@astryxdesign/core/Button";
-import { Link } from "@astryxdesign/core/Link";
 import { MetadataListItem } from "@astryxdesign/core/MetadataList";
 import { MultiSelector } from "@astryxdesign/core/MultiSelector";
 import { Selector } from "@astryxdesign/core/Selector";
@@ -39,6 +38,7 @@ import {
   type Iso27001SoaHeader,
 } from "./transport";
 import { Notice } from "../ui/states";
+import { TextLink } from "../ui/layout/TextLink";
 
 const APPLICABILITY_OPTIONS = [
   { value: "applicable", label: "Applicable" },
@@ -121,9 +121,9 @@ export default function SoaEntryDrawer({
                 <ItemLines
                   key={ctrl.controlId}
                   lead={(
-                    <Link href={controlHref(ctrl.controlId, ctrl.controlRevision)} hasUnderline>
+                    <TextLink href={controlHref(ctrl.controlId, ctrl.controlRevision)}>
                       {ctrl.controlTitle}
-                    </Link>
+                    </TextLink>
                   )}
                   supporting={`Revision ${ctrl.controlRevision}`}
                 />
@@ -464,9 +464,9 @@ function DraftEntryFormDrawer({
               <ItemLines
                 key={ctrl.controlId}
                 lead={(
-                  <Link href={controlHref(ctrl.controlId, ctrl.controlRevision)} hasUnderline>
+                  <TextLink href={controlHref(ctrl.controlId, ctrl.controlRevision)}>
                     {ctrl.controlTitle}
-                  </Link>
+                  </TextLink>
                 )}
                 supporting={
                   ctrl.evidenceDefined === false

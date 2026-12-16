@@ -10,6 +10,11 @@ export type ActionLinkProps = {
   label: string;
   /** A longer accessible name, when the visible label leaves out what it acts on (`Show all 45 in Past due`). */
   "aria-label"?: string;
+  /**
+   * The link starts a line of a stack (under a date in a table cell, at the foot of a section): its label lines up
+   * with the text above it instead of sitting one button padding in.
+   */
+  isFlush?: boolean;
 } & (
   | {
     /** Where the action goes: a route in the app, or an outside page with `isExternal`. */
@@ -49,18 +54,18 @@ const ICONS: Record<Direction, IconName | `oc:${string}`> = {
  * line (a list's first rows), put it in `Actions isFlush` so its label starts on that line.
  */
 export function ActionLink(props: ActionLinkProps) {
-  const { label, href, isExternal = false, onClick } = props;
+  const { label, href, isExternal = false, onClick, isFlush = false } = props;
   const direction: Direction = href === undefined ? "more" : /^Back\b/.test(label) ? "back" : isExternal ? "out" : "forward";
   const mark = <Icon icon={ICONS[direction]} />;
   // `oc-action-fixed`: an action row never stretches it across a narrow screen, where a full-width
   // quiet button would float its label in the middle; it keeps its own width at the row's end.
   return (
-    <span className="oc-action-link oc-action-fixed" data-oc-direction={direction}>
+    <span className={isFlush ? "oc-action-link oc-action-fixed oc-action-flush" : "oc-action-link oc-action-fixed"} data-oc-direction={direction}>
       <Button
         variant="ghost"
         href={href}
         label={label}
-        aria-label={props["aria-label"]}
+        aria-label={props["aria-label"] ?? (isExternal ? `${label} (opens in a new tab)` : undefined)}
         icon={direction === "back" ? mark : undefined}
         endContent={direction === "back" ? undefined : mark}
         target={isExternal ? "_blank" : undefined}

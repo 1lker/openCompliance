@@ -108,6 +108,7 @@ import { VulnerabilityImportDrawer } from "./VulnerabilityImportDrawer";
 import { VulnerabilityPeek } from "./VulnerabilityPeek";
 import { VulnerabilityPolicyDrawer } from "./VulnerabilityPolicyDrawer";
 import { PageUnavailable } from "../routes/ViewUnavailable";
+import { TextLink } from "../ui/layout/TextLink";
 
 const ISO_DATE = /^\d{4}-\d{2}-\d{2}$/;
 
@@ -930,17 +931,17 @@ export default function VulnerabilitiesView({
               <InlineFacts tone="body">
                 <InlineFact>
                   <Mark kind="connector" id="snyk" inline>
-                    <Link href={workspaceHref("snyk")} color="inherit" hasUnderline>Snyk</Link>
+                    <TextLink href={workspaceHref("snyk")} color="inherit">Snyk</TextLink>
                   </Mark>
                 </InlineFact>
                 <InlineFact>
                   <Mark kind="connector" id="crowdstrike_falcon" inline>
-                    <Link href={workspaceHref("crowdstrike-falcon")} color="inherit" hasUnderline>CrowdStrike Falcon</Link>
+                    <TextLink href={workspaceHref("crowdstrike-falcon")} color="inherit">CrowdStrike Falcon</TextLink>
                   </Mark>
                 </InlineFact>
                 <InlineFact>
                   <Mark kind="connector" id="microsoft_defender_endpoint" inline>
-                    <Link href={workspaceHref("microsoft-defender-endpoint")} color="inherit" hasUnderline>Defender for Endpoint</Link>
+                    <TextLink href={workspaceHref("microsoft-defender-endpoint")} color="inherit">Defender for Endpoint</TextLink>
                   </Mark>
                 </InlineFact>
               </InlineFacts>

@@ -1216,6 +1216,11 @@ button.oc-list-row-trigger {
   --oc-page-column: 640px;
 }
 
+/* Home's dashboard (`Page type="dashboard"`): cards side by side need more than the reading column. */
+.oc-page-layout-dashboard {
+  --oc-page-column: 1200px;
+}
+
 :root[data-oc-peek-open] .oc-page-layout:not(.oc-page-layout .oc-page-layout) {
   padding-inline-end: min(
     calc(var(--oc-peek-overlap, 0px) + var(--spacing-4)),

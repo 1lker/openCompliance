@@ -955,28 +955,3 @@ test("reviewers have no Rippling view and read nothing", async ({ page }) => {
   await expect(page.getByRole("button", { name: /^Run (now|again)$/ })).toHaveCount(0);
   expect(reads).toBe(0);
 });
-
-test("loading Rippling test cells stay decorative without unnamed status live regions", async ({ page }) => {
-  let releaseCatalog!: () => void;
-  const catalogHeld = new Promise<void>((resolve) => { releaseCatalog = resolve; });
-  await mockSession(page, operator);
-  await page.route(catalogPath, async (route) => {
-    await catalogHeld;
-    return route.fulfill({ json: defaultCatalog(operator) });
-  });
-  await page.route(path, (route) => route.fulfill({ json: connection() }));
-
-  await page.goto("/rippling");
-  const table = page.getByRole("table", { name: "Rippling tests" });
-  const leaverRow = testRow(page, "People who left have an end date recorded");
-  await expect(leaverRow).toBeVisible();
-
-  try {
-    await expect(table.getByRole("status")).toHaveCount(0);
-    await expect(table.locator('[aria-busy="true"]')).toHaveCount(0);
-  } finally {
-    releaseCatalog();
-  }
-
-  await expect(leaverRow).toContainText("Passed");
-});

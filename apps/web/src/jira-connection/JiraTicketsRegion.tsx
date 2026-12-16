@@ -1,4 +1,3 @@
-import { Link } from "@astryxdesign/core/Link";
 import { MetadataListItem } from "@astryxdesign/core/MetadataList";
 import { proportional, type TableColumn } from "@astryxdesign/core/Table";
 import { Text } from "@astryxdesign/core/Text";
@@ -21,6 +20,7 @@ import {
   type JiraTicketResult,
 } from "./transport";
 import { ActionLink } from "../ui/layout/ActionLink";
+import { TextLink } from "../ui/layout/TextLink";
 
 /** Human-readable ticket approval summary shared by Tests rows and ticket regions. */
 export function approvalSummary(
@@ -98,9 +98,9 @@ function LinkedPullRequests({ links }: { links: readonly JiraLinkedPullRequest[]
   return (
     <InlineRow>
       {safe.map((pr, index) => (
-        <Link key={pr.url} href={pr.url} isExternalLink hasUnderline>
+        <TextLink key={pr.url} href={pr.url} isExternalLink>
           {pullRequestLabel(pr, index)}
-        </Link>
+        </TextLink>
       ))}
     </InlineRow>
   );
@@ -323,9 +323,9 @@ function TicketsTable({ tickets, kind }: { tickets: readonly JiraTicketResult[];
           <InlineRow>
             {standingCell(item)}
             {safeLinks.map((pr, index) => (
-              <Link key={pr.url} href={pr.url} isExternalLink hasUnderline>
+              <TextLink key={pr.url} href={pr.url} isExternalLink>
                 {pullRequestLabel(pr, index)}
-              </Link>
+              </TextLink>
             ))}
           </InlineRow>
         </TightStack>

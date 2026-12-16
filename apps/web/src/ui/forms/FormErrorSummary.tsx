@@ -1,8 +1,8 @@
-import { Link } from "@astryxdesign/core/Link";
 import { List, ListItem } from "@astryxdesign/core/List";
 import { useId, type RefObject } from "react";
 import { Notice } from "../states/Notice";
 import "./fields.css";
+import { TextLink } from "../layout/TextLink";
 
 export interface FormErrorSummaryItem {
   key: string;
@@ -228,9 +228,8 @@ export function FormErrorSummary({
               <ListItem
                 key={item.key}
                 label={(
-                  <Link
+                  <TextLink
                     href={item.targetId ? `#${item.targetId}` : "#"}
-                    weight="medium"
                     color="primary"
                     onClick={(event) => {
                       event.preventDefault();
@@ -238,7 +237,7 @@ export function FormErrorSummary({
                     }}
                   >
                     {text}
-                  </Link>
+                  </TextLink>
                 )}
               />
             );

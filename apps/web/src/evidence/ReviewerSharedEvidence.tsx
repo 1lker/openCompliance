@@ -1,4 +1,3 @@
-import { Link } from "@astryxdesign/core/Link";
 import { Text } from "@astryxdesign/core/Text";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
@@ -65,6 +64,7 @@ import { CheckDetailPending, WorkspacePending } from "../WorkspaceFeedback";
 import type { NavigateSearchOptions } from "../workspace-session/useWorkspaceNavigation";
 import { evidencePageSearch, openCheckSearch } from "./route";
 import { RecordNotFound } from "../ui/states";
+import { ActionLink } from "../ui/layout/ActionLink";
 
 type PinnedCheckSelection = Extract<PinnedSelection, { kind: "check" }>;
 
@@ -507,16 +507,11 @@ export default function ReviewerSharedEvidence({
           title="Audit engagement"
           level={3}
           actions={
-            <Link
-              href={pinnedCheckEngagementHref(
+            <ActionLink href={pinnedCheckEngagementHref(
                 activeItem.engagement.id,
                 activeItem.selection.checkId,
                 activeItem.selection.evidenceRevisionDigest,
-              )}
-              hasUnderline
-            >
-              Open in engagement
-            </Link>
+              )} label="Open in engagement" />
           }
         >
           <InlineFacts
