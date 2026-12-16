@@ -1535,7 +1535,6 @@ pub fn device_postures(inputs: &Inputs) -> Vec<device_roster::DevicePosture> {
             },
             os_version: device.os_version.clone(),
             last_seen_at: device.last_checkin,
-            ..Default::default()
         })
         .collect()
 }

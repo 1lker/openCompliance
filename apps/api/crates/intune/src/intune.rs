@@ -522,7 +522,7 @@ async fn write_run(
         &config.workspace,
         Provider::Intune,
         &rules::device_roster(&receipt.inputs),
-        &rules::device_postures(&receipt),
+        &rules::device_postures(receipt),
     )
     .await?;
 
