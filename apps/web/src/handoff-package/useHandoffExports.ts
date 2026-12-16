@@ -1,3 +1,4 @@
+import { translate } from "../i18n/incidents-actions-registers";
 import { useCallback, useEffect, useRef, useState } from "react";
 import type { WorkspaceAccess } from "../api";
 import { EngagementApiError, type MissingRedaction } from "../audit-engagements/types";
@@ -12,12 +13,11 @@ export type HistoryStatus = "loading" | "ready" | "error";
 type FailedOperation = "load" | "loadMore" | null;
 
 const refusals: Record<string, string> = {
-  handoff_signing_not_configured: "Signing is not set up on this server, so no package can be exported.",
-  handoff_signing_key_unreadable: "The signing key cannot be opened with this server's secret. An operator can rotate the key in Workspace settings.",
-  audit_handoff_too_large: "This handoff exceeds the maximum export size.",
-  redacted_derivative_required: "Redacted copies are required before exporting this restricted handoff.",
+  get handoff_signing_not_configured() { return translate("signingIsNotSetUpOnThis"); },
+  get handoff_signing_key_unreadable() { return translate("theSigningKeyCannotBeOpenedWith"); },
+  get audit_handoff_too_large() { return translate("handoffTooLarge"); },
+  get redacted_derivative_required() { return translate("redactedCopiesAreRequiredBeforeExportingThis"); },
 };
-const GENERIC = "Could not export the package. Try again.";
 
 /** The engagement's export history while the panel is open, and the export action. */
 export function useHandoffExports({ access, engagementId, isOpen, onExported, onMissing, onAuthFailure }: {
@@ -191,7 +191,7 @@ export function useHandoffExports({ access, engagementId, isOpen, onExported, on
         return;
       }
       const code = apiErrorCode(failure);
-      setError((code && refusals[code]) || GENERIC);
+      setError((code && refusals[code]) || translate("couldNotExportThePackageTryAgain"));
       if (failure instanceof EngagementApiError && code === "redacted_derivative_required") {
         setMissingRedactions(failure.missingRedactions);
       }
