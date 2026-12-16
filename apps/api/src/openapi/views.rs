@@ -40,6 +40,8 @@ define_openapi! {
         open_compliance_views::record_comments::open_threads,
         open_compliance_views::record_comments::create,
         open_compliance_views::record_comments::done,
+        open_compliance_views::record_comments::edit,
+        open_compliance_views::record_comments::delete,
         open_compliance_views::record_comments::resolve,
         open_compliance_views::record_comments::reopen,
         member_handover::owned_work,

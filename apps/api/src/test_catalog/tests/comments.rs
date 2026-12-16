@@ -459,3 +459,165 @@ async fn a_resolved_thread_stays_readable_names_who_resolved_it_and_leaves_the_o
         "{activity}"
     );
 }
+
+#[tokio::test]
+#[ignore = "requires OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL for disposable PostgreSQL"]
+async fn only_the_author_edits_and_deletes_a_comment_and_a_deleted_one_keeps_its_replies() {
+    let pool = database().await;
+    let workspace = access::random_token().unwrap();
+    let foreign_workspace = access::random_token().unwrap();
+    let app = app(&pool, Some(&workspace));
+    let operator = sign_in(&pool, &app, &workspace, "operator", Role::Operator).await;
+    let owner = sign_in_with(&pool, &app, &workspace, "owner", &[Preset::ControlOwner]).await;
+    let foreign = sign_in(&pool, &app, &foreign_workspace, "operator", Role::Operator).await;
+    let path = thread_path(GITHUB);
+    let say = |cookie: &str, member: &str, request: &str, body: &str, extra: Value| {
+        let app = app.clone();
+        let cookie = cookie.to_owned();
+        let body = comment(&workspace, member, request, body, extra);
+        async move { post(&app, COMMENTS, &cookie, body).await }
+    };
+    let edit = |id: &str, member: &str, body: &str| {
+        (
+            format!("{COMMENTS}/{id}/edit"),
+            json!({"workspaceId":workspace,"memberId":member,"body":body}),
+        )
+    };
+    let delete = |id: &str, member: &str| {
+        (
+            format!("{COMMENTS}/{id}/delete"),
+            json!({"workspaceId":workspace,"memberId":member}),
+        )
+    };
+    let not_found = (StatusCode::NOT_FOUND, json!({"error":"not_found"}));
+
+    let (status, first) = say(
+        &operator,
+        "operator",
+        "e-1",
+        "@owner Why did this fail?",
+        json!({"mentionMemberIds":["owner"]}),
+    )
+    .await;
+    assert_eq!(status, StatusCode::CREATED, "{first}");
+    assert_eq!(first["editedAt"], Value::Null);
+    assert_eq!(first["deleted"], false);
+    let first_id = first["id"].as_str().unwrap().to_owned();
+    let (status, reply) = say(
+        &owner,
+        "owner",
+        "e-2",
+        "A merge skipped review.",
+        json!({"replyToId":first_id}),
+    )
+    .await;
+    assert_eq!(status, StatusCode::CREATED, "{reply}");
+    let reply_id = reply["id"].as_str().unwrap().to_owned();
+    let (status, lone) = say(&owner, "owner", "e-3", "Looking now.", json!({})).await;
+    assert_eq!(status, StatusCode::CREATED, "{lone}");
+    let lone_id = lone["id"].as_str().unwrap().to_owned();
+
+    // Another member, and a member of another workspace, read the comment as missing.
+    let (to, body) = edit(&first_id, "owner", "Rewritten");
+    assert_eq!(post(&app, &to, &owner, body).await, not_found);
+    let (to, body) = delete(&first_id, "owner");
+    assert_eq!(post(&app, &to, &owner, body).await, not_found);
+    let (to, _) = edit(&first_id, "operator", "Rewritten");
+    let foreign_body = json!({"workspaceId":foreign_workspace,"memberId":"operator","body":"x"});
+    assert_eq!(post(&app, &to, &foreign, foreign_body).await, not_found);
+    let (to, body) = edit(&first_id, "operator", " ");
+    assert_eq!(
+        post(&app, &to, &operator, body).await.0,
+        StatusCode::BAD_REQUEST
+    );
+
+    // The author edits: the text and when it was edited change, its mentions stay.
+    let (to, body) = edit(
+        &first_id,
+        "operator",
+        "@owner Why did the review check fail?",
+    );
+    let (status, edited) = post(&app, &to, &operator, body.clone()).await;
+    assert_eq!(status, StatusCode::OK, "{edited}");
+    assert_eq!(edited["body"], "@owner Why did the review check fail?");
+    assert!(edited["editedAt"].is_string(), "{edited}");
+    assert_eq!(ids(&edited["mentions"]), ["owner"]);
+    let (status, again) = post(&app, &to, &operator, body).await;
+    assert_eq!(status, StatusCode::OK, "{again}");
+    assert_eq!(again["editedAt"], edited["editedAt"]);
+
+    // Deleting the comment that opens a thread with a reply keeps the thread, without the text,
+    // and its mention no longer asks anyone.
+    let (to, body) = delete(&first_id, "operator");
+    let (status, deleted) = post(&app, &to, &operator, body.clone()).await;
+    assert_eq!(status, StatusCode::OK, "{deleted}");
+    assert_eq!(deleted["deleted"], true);
+    assert_eq!(deleted["body"], "");
+    assert_eq!(deleted["mentionOpen"], false);
+    assert_eq!(post(&app, &to, &operator, body).await.0, StatusCode::OK);
+    let (to, body) = edit(&first_id, "operator", "Back again");
+    assert_eq!(post(&app, &to, &operator, body).await, not_found);
+    let (_, work) = get(&app, "/api/my-work", &owner).await;
+    assert!(mention_parents(&work).is_empty(), "{work}");
+
+    // A thread with no comment left disappears; the totals count what still shows.
+    let (to, body) = delete(&lone_id, "owner");
+    assert_eq!(post(&app, &to, &owner, body).await.0, StatusCode::OK);
+    let (status, thread) = get(&app, &path, &operator).await;
+    assert_eq!(status, StatusCode::OK, "{thread}");
+    assert_eq!(thread["total"], 1);
+    assert_eq!(thread["openThreads"], 1);
+    let threads = thread["threads"].as_array().unwrap();
+    assert_eq!(threads.len(), 1, "{thread}");
+    assert_eq!(threads[0]["comment"]["id"], first_id.as_str());
+    assert_eq!(threads[0]["comment"]["deleted"], true);
+    assert_eq!(threads[0]["replies"][0]["id"], reply_id.as_str());
+
+    // Once its last reply is deleted too, the thread is gone and takes no reply.
+    let (to, body) = delete(&reply_id, "owner");
+    assert_eq!(post(&app, &to, &owner, body).await.0, StatusCode::OK);
+    let (_, thread) = get(&app, &path, &operator).await;
+    assert_eq!(thread["total"], 0);
+    assert_eq!(thread["openThreads"], 0);
+    assert_eq!(thread["threads"], json!([]));
+    assert_eq!(open_thread_counts(&app, &operator).await, json!([]));
+    assert_eq!(
+        say(
+            &owner,
+            "owner",
+            "e-4",
+            "Late reply",
+            json!({"replyToId":first_id})
+        )
+        .await,
+        not_found
+    );
+
+    // Editing and deleting are workspace activity, without the text.
+    let (status, activity) = get(
+        &app,
+        &format!("/api/workspace/activity?recordType=test&recordId={GITHUB}"),
+        &operator,
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{activity}");
+    let kinds: Vec<&str> = activity["events"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|event| event["kind"].as_str().unwrap())
+        .collect();
+    assert_eq!(
+        kinds,
+        [
+            "record_comment_deleted",
+            "record_comment_deleted",
+            "record_comment_deleted",
+            "record_comment_edited",
+            "record_comment_added",
+            "record_comment_added",
+            "record_comment_added",
+        ]
+    );
+    assert!(!activity.to_string().contains("review check"), "{activity}");
+}

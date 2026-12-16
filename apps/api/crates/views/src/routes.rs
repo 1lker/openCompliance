@@ -192,6 +192,16 @@ pub fn routes() -> ApiRoutes {
                 .layer(DefaultBodyLimit::max(limits::BODY_LIMIT_1K)),
         )
         .route(
+            "/comments/{id}/edit",
+            route_guard::post(Members(record_comments::COMMENTERS), record_comments::edit)
+                .layer(DefaultBodyLimit::max(limits::BODY_LIMIT_16K)),
+        )
+        .route(
+            "/comments/{id}/delete",
+            route_guard::post(Members(record_comments::COMMENTERS), record_comments::delete)
+                .layer(DefaultBodyLimit::max(limits::BODY_LIMIT_1K)),
+        )
+        .route(
             "/comments/{id}/resolve",
             route_guard::post(
                 Members(record_comments::COMMENTERS),

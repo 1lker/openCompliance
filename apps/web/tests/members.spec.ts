@@ -21,7 +21,7 @@ const owner: Row = {
   memberId: "owner", displayName: "Olivia Operator", contactEmail: "olivia@example.test", role: "operator",
   presets: ["administrator", "compliance_manager"],
   deactivatedAt: null, identityLinked: false, codeExpiresAt: null, lastSignedInAt: "2026-12-02T09:15:00Z",
-  exampleRoster: false,
+  exampleRoster: false, secondFactor: null,
 };
 const tester: Row = {
   ...owner, memberId: "tess", displayName: "Tess Tester", contactEmail: null, role: "tester", presets: [], lastSignedInAt: null,
@@ -333,7 +333,7 @@ test("a member who has never signed in reads Invited until the link expires, the
   await expect(page.getByText("Not signed in yet")).toHaveCount(0);
   // The expired invitation offers a new link.
   await openMenu(page, "Omar Haddad");
-  await expect(page.getByRole("menuitem", { name: "New invitation link" })).toBeVisible();
+  await expect(page.getByRole("menuitem", { name: "Resend invitation" })).toBeVisible();
 });
 
 test("operators reissue a sign-in code that is shown once", async ({ page }) => {
@@ -343,7 +343,7 @@ test("operators reissue a sign-in code that is shown once", async ({ page }) => 
   await page.goto("/?view=members");
 
   await openMenu(page, "Tess Tester");
-  await page.getByRole("menuitem", { name: "New invitation link" }).click();
+  await page.getByRole("menuitem", { name: "Resend invitation" }).click();
   const codeDialog = page.getByRole("alertdialog", { name: "Invitation link for Tess Tester" });
   await expect(codeDialog.getByText(code)).toBeVisible();
   await expect(codeDialog.getByRole("button", { name: "Copy link" })).toBeFocused();
@@ -376,7 +376,7 @@ test("an invitation link goes out by email when the server can send it, and Done
   await page.goto("/?view=members");
 
   await openMenu(page, "Tess Tester");
-  await page.getByRole("menuitem", { name: "New invitation link" }).click();
+  await page.getByRole("menuitem", { name: "Resend invitation" }).click();
   const codeDialog = page.getByRole("alertdialog", { name: "Invitation link for Tess Tester" });
   const email = codeDialog.getByRole("button", { name: "Email it to tess@example.test" });
   await email.click();
@@ -405,7 +405,7 @@ test("without server email the invitation link offers no email action", async ({
   await page.goto("/?view=members");
 
   await openMenu(page, "Tess Tester");
-  await page.getByRole("menuitem", { name: "New invitation link" }).click();
+  await page.getByRole("menuitem", { name: "Resend invitation" }).click();
   await expect.poll(() => asked).toBe(1);
   const codeDialog = page.getByRole("alertdialog", { name: "Invitation link for Tess Tester" });
   await expect(codeDialog.getByText(code)).toBeVisible();
@@ -445,7 +445,7 @@ test("a member with no display name reads Name not set, with the ID as plain tex
   await roleDialog.getByRole("button", { name: "Cancel" }).click();
 
   await openMenu(page, `Name not set (${nameless.memberId})`);
-  await page.getByRole("menuitem", { name: "New invitation link" }).click();
+  await page.getByRole("menuitem", { name: "Resend invitation" }).click();
   const codeDialog = page.getByRole("alertdialog", { name: "Invitation link for Name not set" });
   await expect(codeDialog).toContainText(nameless.memberId);
   await expect(codeDialog).toContainText("Send it to this member through a private channel");
@@ -456,7 +456,7 @@ test("a member with no display name reads Name not set, with the ID as plain tex
 test("deactivation confirms with focus on Cancel and stays open after a failure", async ({ page }) => {
   await mockSession(page);
   const writes: Array<{ path: string; body: unknown }> = [];
-  const quinn: Row = { ...tester, memberId: "quinn", displayName: "Quinn Participant", role: "participant" };
+  const quinn: Row = { ...tester, memberId: "quinn", displayName: "Quinn Participant", role: "participant", lastSignedInAt: "2026-12-02T09:15:00Z" };
   await mockDirectory(page, [owner, quinn, tester], writes, { deactivate: 1 });
   await page.goto("/?view=members");
   const deactivations = () => writes.filter((write) => write.path.endsWith("/deactivate"));
@@ -492,7 +492,7 @@ test("deactivation confirms with focus on Cancel and stays open after a failure"
 test("a member another operator already changed reloads the list and says so in an error toast with no Retry", async ({ page }) => {
   await mockSession(page);
   const writes: Array<{ path: string; body: unknown }> = [];
-  const quinn: Row = { ...tester, memberId: "quinn", displayName: "Quinn Participant", role: "participant" };
+  const quinn: Row = { ...tester, memberId: "quinn", displayName: "Quinn Participant", role: "participant", lastSignedInAt: "2026-12-02T09:15:00Z" };
   await mockDirectory(page, [owner, quinn, tester], writes, { vanished: "quinn" });
   let reads = 0;
   page.on("request", (request) => {
@@ -975,7 +975,7 @@ test("a failed sign-in code reissue reports its failure in a toast while a page-
 
   // 409 refusal while vm.status === "error" surfaces an error toast without stacking a second banner.
   await openMenu(page, "Omar Haddad");
-  await page.getByRole("menuitem", { name: "New invitation link" }).click();
+  await page.getByRole("menuitem", { name: "Resend invitation" }).click();
   const toastRegion = notifications(page);
   await expect(toastRegion.getByRole("button", { name: "Dismiss notification" })).toHaveCount(1);
   await expect(toastRegion).toContainText(/sign-in links are not used/i);
@@ -989,7 +989,7 @@ test("a failed sign-in code reissue reports its failure in a toast while a page-
   // 500 failure while vm.status === "error" surfaces an error toast with Retry that recovers with the same requestId.
   outcome = "500";
   await openMenu(page, "Omar Haddad");
-  await page.getByRole("menuitem", { name: "New invitation link" }).click();
+  await page.getByRole("menuitem", { name: "Resend invitation" }).click();
   await expect(toastRegion.getByRole("button", { name: "Dismiss notification" })).toHaveCount(1);
   await expect(toastRegion).toContainText(/new link|try again/i);
   const retryButton = toastRegion.getByRole("button", { name: "Retry" });
@@ -1009,7 +1009,7 @@ test("a failed sign-in code reissue reports its failure in a toast while a page-
   await expect(codeDialog).toBeHidden();
 });
 
-const lena: Row = { ...omar, memberId: "lena", displayName: "Lena Leaver", presets: ["control_owner", "contributor"] };
+const lena: Row = { ...omar, memberId: "lena", displayName: "Lena Leaver", presets: ["control_owner", "contributor"], lastSignedInAt: "2026-12-02T09:15:00Z" };
 const lenasWork = (): OwnedGroup[] => [
   { kind: "control", total: 2, memberMayOwn: true, nextAfter: null, items: [
     { id: "11", title: "Access reviews", detail: null },
@@ -1324,4 +1324,102 @@ test("the directory and member details include the custom role", async ({ page }
   await page.getByRole("link", { name: "Omar Haddad" }).click();
   await expect(page.getByText(label, { exact: true }).last()).toBeVisible();
   await expect(page.getByText(label, { exact: true })).toHaveCount(2);
+});
+
+test("operators add several people from a pasted list, and each is emailed or shown their link once", async ({ page }) => {
+  await mockSession(page);
+  const writes: Array<{ path: string; body: unknown }> = [];
+  await mockDirectory(page, [owner], writes);
+  const sent: unknown[] = [];
+  await page.route("**/api/invitations/email", (route) => {
+    if (route.request().method() === "GET") return route.fulfill({ json: { available: true } });
+    sent.push(route.request().postDataJSON());
+    return sent.length === 1
+      ? route.fulfill({ status: 204 })
+      : route.fulfill({ status: 502, json: { error: "invitation_email_failed" } });
+  });
+  await page.goto("/?view=members");
+  const table = page.getByRole("table", { name: "Workspace members" });
+  await page.getByRole("button", { name: "Add member", exact: true }).click();
+  const dialog = page.getByRole("dialog", { name: "Add member" });
+  await dialog.getByRole("radio", { name: "Several people" }).click();
+  await dialog.getByRole("textbox", { name: /People/ }).fill(
+    "Ada Lovelace, ada@example.test\ngrace.hopper@example.test\nnot an address\nADA@example.test",
+  );
+  await expect(dialog.getByText("2 lines skipped")).toBeVisible();
+  await dialog.getByRole("combobox", { name: /Role/ }).click();
+  await page.getByRole("option", { name: "Participant" }).click();
+  await dialog.getByRole("button", { name: "Add 2 members" }).click();
+
+  const results = page.getByRole("alertdialog", { name: "2 members added" });
+  await expect(results.getByText("1 invitation was emailed.")).toBeVisible();
+  await expect(results.getByRole("group", { name: /Invitation link for Grace Hopper/ })).toBeVisible();
+  await expect(results.getByRole("button", { name: "Done" })).toBeDisabled();
+  expect(writes.filter((write) => write.path === "/api/members").map((write) => write.body)).toEqual([
+    expect.objectContaining({ displayName: "Ada Lovelace", contactEmail: "ada@example.test", role: "participant" }),
+    expect.objectContaining({ displayName: "Grace Hopper", contactEmail: "grace.hopper@example.test", role: "participant" }),
+  ]);
+  expect(sent).toEqual([{ code }, { code }]);
+  await results.getByRole("checkbox", { name: "I copied this link" }).check();
+  await results.getByRole("button", { name: "Done" }).click();
+  await expect(results).toBeHidden();
+  await expect(table.getByText("Ada Lovelace")).toBeVisible();
+  await expect(table.getByText("Grace Hopper")).toBeVisible();
+  await expect(page.getByRole("button", { name: "Add member", exact: true })).toBeFocused();
+});
+
+test("a pending invitation is revoked from the member's menu", async ({ page }) => {
+  await mockSession(page);
+  const writes: Array<{ path: string; body: unknown }> = [];
+  await mockDirectory(page, [owner, tester], writes);
+  await page.goto("/?view=members");
+
+  await openMenu(page, "Tess Tester");
+  await expect(page.getByRole("menuitem", { name: "Resend invitation" })).toBeVisible();
+  await expect(page.getByRole("menuitem", { name: "Deactivate" })).toHaveCount(0);
+  await page.getByRole("menuitem", { name: "Revoke invitation" }).click();
+  const confirm = page.getByRole("alertdialog", { name: "Revoke the invitation for Tess Tester?" });
+  await confirm.getByRole("button", { name: "Revoke invitation" }).click();
+  await expect(confirm).toBeHidden();
+  expect(writes.map((write) => write.path)).toEqual(["/api/members/tess/deactivate"]);
+  await expect(page.getByRole("table", { name: "Workspace members" }).getByRole("row").filter({ hasText: "Tess Tester" })
+    .getByText("Ended")).toBeVisible();
+});
+
+test("with identity sign-in, the member list says whether each member's latest sign-in used a second factor", async ({ page }) => {
+  await mockSession(page);
+  const omarSignedIn: Row = { ...omar, lastSignedInAt: "2026-12-02T09:15:00Z", secondFactor: false };
+  await page.route(membersPath, (route) => route.fulfill({ json: {
+    access: operator, signInMethod: "oidc", members: [{ ...owner, secondFactor: true }, omarSignedIn, tester], nextAfter: null,
+  } }));
+  await page.goto("/?view=members");
+  const table = page.getByRole("table", { name: "Workspace members" });
+  await expect(table.getByRole("columnheader", { name: "Two-factor" })).toBeVisible();
+  await expect(table.getByRole("row").filter({ hasText: "Olivia Operator" }).getByRole("cell", { name: "Used", exact: true })).toBeVisible();
+  await expect(table.getByRole("row").filter({ hasText: "Omar Haddad" }).getByRole("cell", { name: "Not used", exact: true })).toBeVisible();
+});
+
+test("a pasted person who is already a member is listed as not added, and the others are added", async ({ page }) => {
+  await mockSession(page);
+  const writes: Array<{ path: string; body: unknown }> = [];
+  await mockDirectory(page, [owner], writes);
+  await page.route(membersPath, (route) => {
+    const body = route.request().method() === "POST" ? route.request().postDataJSON() as { contactEmail?: string } : null;
+    if (body?.contactEmail === "olivia@example.test") {
+      return route.fulfill({ status: 409, json: { error: "member_exists" } });
+    }
+    return route.fallback();
+  });
+  await page.goto("/?view=members");
+  await page.getByRole("button", { name: "Add member", exact: true }).click();
+  const dialog = page.getByRole("dialog", { name: "Add member" });
+  await dialog.getByRole("radio", { name: "Several people" }).click();
+  await dialog.getByRole("textbox", { name: /People/ }).fill("olivia@example.test\nAda Lovelace, ada@example.test");
+  await dialog.getByRole("combobox", { name: /Role/ }).click();
+  await page.getByRole("option", { name: "Participant" }).click();
+  await dialog.getByRole("button", { name: "Add 2 members" }).click();
+
+  const results = page.getByRole("alertdialog", { name: "1 member added" });
+  await expect(results.getByText(/olivia@example\.test: .*already a member/)).toBeVisible();
+  await expect(results.getByRole("group", { name: /Invitation link for Ada Lovelace/ })).toBeVisible();
 });
