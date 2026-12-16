@@ -2,12 +2,11 @@ import { Text } from "@astryxdesign/core/Text";
 import { useEffect, useRef, useState, type RefObject } from "react";
 import { ApiError, type WorkspaceAccess } from "../api";
 import { ControlScopeError } from "../controls/transport";
-import { NAMED_SKIPPED_LIMIT } from "../controls/ownerBatch";
 import { createRequestId } from "../shared/requestId";
 import { withRequestTimeout } from "../shared/timeouts";
 import { ConfirmDialog, ReasonDialog } from "../ui/overlay/Dialogs";
 import { localTodayIso, validatePolicyDecisionDates } from "./dateHelpers";
-import { batchMessage, policyCount, type SkippedItems } from "./SkippedItemsDialog";
+import { policyCount, skippedNotice, type BatchNotice } from "./batchNotice";
 import {
   decidePolicyRevision,
   normalizePolicyReason,
@@ -38,22 +37,24 @@ export type PolicyBatchOutcome = {
 const SKIP_LABELS: Record<PolicyBatchSkipReason, string> = {
   not_in_review: "Not in review",
   not_approved: "Not waiting to be put in force",
-  independent_approver: "You wrote or edited it; approve it from its record",
+  independent_approver: "Needs an independent approver",
   placeholders: "Template placeholders still to fill in",
   changed: "Changed since the list loaded",
   unavailable: "No longer available",
-  failed: "Could not be saved; try again",
+  failed: "Could not be saved",
 };
 
-/** A batch's toast message, and the policies it skipped with why, for its "Show skipped". */
-export function batchSummary({ kind, updated, skipped }: PolicyBatchOutcome): { message: string; skipped: SkippedItems } {
-  const done = kind === "approve" ? `Approved ${policyCount(updated.length)}` : `Put ${policyCount(updated.length)} in force`;
+/** A batch's toast, when it changed any policy, and its notice of the policies it skipped with why, when it skipped any. */
+export function batchSummary({ kind, updated, skipped }: PolicyBatchOutcome): { message: string | null; notice: BatchNotice | null } {
+  const count = skipped.length;
+  const not = `${count} ${count === 1 ? "policy was" : "policies were"} not`;
   return {
-    message: batchMessage(done, skipped.length),
-    skipped: {
-      title: "Skipped policies",
-      items: skipped.map(({ id, title, reason }) => ({ key: id, name: title, reason: SKIP_LABELS[reason] })),
-    },
+    message: updated.length === 0 ? null
+      : kind === "approve" ? `Approved ${policyCount(updated.length)}` : `Put ${policyCount(updated.length)} in force`,
+    notice: skippedNotice(
+      kind === "approve" ? `${not} approved` : `${not} put in force`,
+      skipped.map(({ title, reason }) => ({ title, reason: SKIP_LABELS[reason] })),
+    ),
   };
 }
 
@@ -88,17 +89,15 @@ export async function readOwnRevisions(
   return own;
 }
 
-/** The record's own-revision confirmation, said of every selected revision the member wrote or edited. */
+/** The record's own-revision confirmation, said of the selected revisions the member wrote or edited. */
 function ownConfirmation(targets: readonly PolicyBatchTarget[], own: OwnRevisions): string {
   const mine = targets.filter((target) => own.has(target.id));
   const verbs = new Set(mine.map((target) => own.get(target.id)));
   const verb = verbs.size > 1 ? "wrote or edited" : verbs.has("edited") ? "edited" : "wrote";
-  const named = mine.slice(0, NAMED_SKIPPED_LIMIT).map((target) => target.title);
-  const more = mine.length - named.length;
-  const which = mine.length === 1 && targets.length === 1
-    ? `revision ${mine[0]!.currentRevision}`
-    : `${named.join(", ")}${more > 0 ? `, and ${more} more` : ""}`;
-  return `You ${verb} ${which}. Approving without an independent approver marks ${mine.length === 1 ? "it" : "each"} as a single-operator approval in every view and export, and cannot be undone.`;
+  if (targets.length === 1) return `You ${verb} this revision. It is recorded as a single-operator approval.`;
+  return mine.length === 1
+    ? `You ${verb} 1 of them. It is recorded as a single-operator approval.`
+    : `You ${verb} ${mine.length} of them. They are recorded as single-operator approvals.`;
 }
 
 function skipReason(failure: unknown): PolicyBatchSkipReason {
@@ -190,7 +189,7 @@ export default function PolicyBatchDecisionDialog({
     return (
       <ConfirmDialog
         title={`Put ${policyCount(inScope.length)} in force?`}
-        description={`The approved revision of each takes effect today, and any earlier revision stops being in force.${leftOut}`}
+        description={`${inScope.length === 1 ? "The approved revision takes" : "The approved revision of each takes"} effect today and replaces any earlier revision.${leftOut}`}
         actionLabel={inScope.length === 1 ? "Put 1 policy in force" : `Put ${inScope.length} policies in force`}
         actionVariant="primary"
         isBusy={busy}
@@ -202,7 +201,7 @@ export default function PolicyBatchDecisionDialog({
   }
   const ownInScope = inScope.some((target) => own.has(target.id));
   const ownOnly = ownInScope && inScope.length === 1;
-  const takesEffect = `Approves the revision in review of each. Each takes effect today, and any earlier revision stops being in force.${leftOut}`;
+  const takesEffect = `${inScope.length === 1 ? "It takes" : "Each takes"} effect today and replaces any earlier revision.${leftOut}`;
   return (
     <ReasonDialog
       title={ownOnly
@@ -214,7 +213,7 @@ export default function PolicyBatchDecisionDialog({
           <Text color="secondary">{ownConfirmation(inScope, own)}</Text>
         </>
       ) : takesEffect}
-      reasonLabel="Review reason"
+      reasonLabel="Reason"
       reasonValue={reason}
       onReasonChange={(value) => { setReason(value); setReasonError(undefined); }}
       reasonError={reasonError}

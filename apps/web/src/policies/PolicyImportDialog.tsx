@@ -1,4 +1,3 @@
-import { FileInput } from "@astryxdesign/core/FileInput";
 import { ListItem } from "@astryxdesign/core/List";
 import { useEffect, useRef, useState, type RefObject } from "react";
 import { ApiError, type WorkspaceAccess } from "../api";
@@ -6,12 +5,14 @@ import { ControlScopeError } from "../controls/transport";
 import { BODY_LIMIT_2M } from "../shared/limits";
 import { createRequestId } from "../shared/requestId";
 import { withRequestTimeout } from "../shared/timeouts";
+import { FilesField } from "../ui/forms/FilesField";
 import { Rows } from "../ui/layout";
 import { FormDialog } from "../ui/overlay/Dialogs";
-import { batchMessage, policyCount, type SkippedItems } from "./SkippedItemsDialog";
+import { policyCount, skippedNotice, type BatchNotice } from "./batchNotice";
 import { importPolicyFile, type PolicyRevision } from "./transport";
 
-const ACCEPTED = ".md,.markdown,.docx";
+/** The extensions the server reads: `.md` and `.markdown` as Markdown, `.docx` as Word. */
+const EXTENSIONS = [".md", ".markdown", ".docx"];
 
 /** Why a file did not become a draft. */
 export type ImportFailure = "type" | "unreadable" | "too_large" | "empty" | "failed";
@@ -25,23 +26,28 @@ const FAILURE_LABELS: Record<ImportFailure, string> = {
   unreadable: "Could not be read",
   too_large: "Too large to import",
   empty: "No text to import",
-  failed: "Could not be saved; try again",
+  failed: "Could not be saved",
 };
 
-/** The import's toast message, and the files it skipped with why, for its "Show skipped". */
-export function importSummary({ drafts, failed }: PolicyImportOutcome): { message: string; skipped: SkippedItems } {
+/** The import's toast, when it made any draft, and its notice of the files it skipped with why, when it skipped any. */
+export function importSummary({ drafts, failed }: PolicyImportOutcome): { message: string | null; notice: BatchNotice | null } {
+  const count = failed.length;
   return {
-    message: batchMessage(`Imported ${policyCount(drafts.length)}`, failed.length),
-    skipped: {
-      title: "Skipped files",
-      items: failed.map(({ name, reason }, index) => ({ key: `${index}:${name}`, name, reason: FAILURE_LABELS[reason] })),
-    },
+    message: drafts.length > 0 ? `Imported ${policyCount(drafts.length)}` : null,
+    notice: skippedNotice(
+      `${count} ${count === 1 ? "file was" : "files were"} not imported`,
+      failed.map(({ name, reason }) => ({ title: name, reason: FAILURE_LABELS[reason] })),
+    ),
   };
 }
 
-function failureOf(failure: unknown): ImportFailure {
+/** The server refuses a file it cannot read as its extension says with the same status as a wrong extension. */
+function failureOf(file: File, failure: unknown): ImportFailure {
   if (!(failure instanceof ApiError)) return "failed";
-  if (failure.status === 415) return "type";
+  if (failure.status === 415) {
+    const name = file.name.toLowerCase();
+    return EXTENSIONS.some((extension) => name.endsWith(extension)) ? "unreadable" : "type";
+  }
   if (failure.status === 413) return "too_large";
   if (failure.code === "document_empty") return "empty";
   if (failure.status === 422 || failure.status === 400) return "unreadable";
@@ -73,6 +79,8 @@ export default function PolicyImportDialog({
   const [files, setFiles] = useState<File[]>([]);
   const [busy, setBusy] = useState(false);
   const inflight = useRef<AbortController | null>(null);
+  /** One request ID for each chosen file while the dialog is open, so importing it again never makes a second draft. */
+  const requestIds = useRef(new WeakMap<File, string>());
   useEffect(() => () => inflight.current?.abort(), []);
 
   async function run() {
@@ -86,13 +94,13 @@ export default function PolicyImportDialog({
         outcome.failed.push({ name: file.name, reason: "too_large" });
         continue;
       }
+      let requestId = requestIds.current.get(file);
+      if (requestId === undefined) {
+        requestId = createRequestId("policy-import");
+        requestIds.current.set(file, requestId);
+      }
       try {
-        outcome.drafts.push(await importPolicyFile(
-          access,
-          file,
-          createRequestId("policy-import"),
-          withRequestTimeout(controller.signal),
-        ));
+        outcome.drafts.push(await importPolicyFile(access, file, requestId, withRequestTimeout(controller.signal)));
       } catch (failure: unknown) {
         if (controller.signal.aborted) return;
         const refused = failure instanceof ApiError && (failure.status === 401 || failure.status === 403);
@@ -102,7 +110,7 @@ export default function PolicyImportDialog({
           onAccessChange(refused ? failure : undefined);
           return;
         }
-        outcome.failed.push({ name: file.name, reason: failureOf(failure) });
+        outcome.failed.push({ name: file.name, reason: failureOf(file, failure) });
       }
     }
     inflight.current = null;
@@ -121,14 +129,13 @@ export default function PolicyImportDialog({
       isSubmitDisabled={count === 0}
       returnFocusFallbackRef={returnFocusFallbackRef}
     >
-      <FileInput
-        label="Policy files"
-        description="Markdown or Word files. Each becomes a draft."
-        accept={ACCEPTED}
-        isMultiple
-        value={files}
+      <FilesField
+        label="Markdown or Word files"
+        description="Each becomes a draft."
+        accept={EXTENSIONS.join(",")}
+        files={files}
         isDisabled={busy}
-        onChange={(chosen) => setFiles(chosen === null ? [] : Array.isArray(chosen) ? chosen : [chosen])}
+        onChange={setFiles}
       />
       {count > 0 && (
         <Rows kind="log" aria-label="Chosen files">

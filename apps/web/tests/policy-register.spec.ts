@@ -130,7 +130,7 @@ test("downloading the policies in force saves one PDF, and with none in force sa
   await expect(policiesTable(page)).toBeVisible();
   const download = async () => {
     await page.getByRole("button", { name: "More policy actions", exact: true }).click();
-    await page.getByRole("menuitem", { name: "Download policies in force (PDF)", exact: true }).click();
+    await page.getByRole("menuitem", { name: "Download in-force PDF", exact: true }).click();
   };
 
   await download();
@@ -145,43 +145,45 @@ test("downloading the policies in force saves one PDF, and with none in force sa
   expect(readFileSync(await file.path()).subarray(0, 5).toString()).toBe("%PDF-");
 });
 
-test("an import that skips a file says so in one toast, and Show skipped lists the file with why", async ({ page }) => {
+test("an import that skips files toasts what it imported and leaves a notice naming each skipped file with why", async ({ page }) => {
   const imported: Revision = { ...draftRevision, policyId: "60", title: "Clean desk policy", content: "Desks are cleared." };
-  const names: string[] = [];
+  const requests: { fileName: string; requestId: string }[] = [];
   await page.route("**/api/program/policies/import", (route) => {
-    const { fileName } = route.request().postDataJSON() as { fileName: string };
-    names.push(fileName);
-    return fileName.endsWith(".md")
-      ? route.fulfill({ status: 201, json: { access: actor, revision: imported } })
-      : route.fulfill({ status: 422, json: { error: "document_unreadable" } });
+    const { fileName, requestId } = route.request().postDataJSON() as { fileName: string; requestId: string };
+    requests.push({ fileName, requestId });
+    if (fileName === "clean-desk.md") return route.fulfill({ status: 201, json: { access: actor, revision: imported } });
+    // The server answers a Markdown file that is not UTF-8 as it answers a file of another type.
+    return fileName === "latin1.md"
+      ? route.fulfill({ status: 415, json: { error: "document_type_not_allowed" } })
+      : route.fulfill({ status: 422, json: { error: "archive_invalid" } });
   });
   await fixture(page);
   await expect(policiesTable(page)).toBeVisible();
 
   await page.getByRole("button", { name: "More policy actions", exact: true }).click();
-  await page.getByRole("menuitem", { name: "Import policies", exact: true }).click();
+  await page.getByRole("menuitem", { name: "Import policies…", exact: true }).click();
   const dialog = page.getByRole("dialog", { name: "Import policies", exact: true });
   await expect(dialog.getByRole("button", { name: "Import", exact: true })).toBeDisabled();
   await dialog.locator("input[type=file]").setInputFiles([
     { name: "clean-desk.md", mimeType: "text/markdown", buffer: Buffer.from("# Clean desk policy\n\nDesks are cleared.\n") },
     { name: "handbook.docx", mimeType: "application/octet-stream", buffer: Buffer.from("not a word file") },
+    { name: "latin1.md", mimeType: "text/markdown", buffer: Buffer.from([0x23, 0x20, 0xe9, 0x0a]) },
   ]);
   await expect(dialog.getByRole("list", { name: "Chosen files", exact: true }).getByRole("listitem"))
-    .toHaveText(["clean-desk.md", "handbook.docx"]);
-  await dialog.getByRole("button", { name: "Import 2 files", exact: true }).click();
+    .toHaveText(["clean-desk.md", "handbook.docx", "latin1.md"]);
+  // Each chosen file is named once, in the list.
+  await expect(dialog.getByText("clean-desk.md")).toHaveCount(1);
+  await dialog.getByRole("button", { name: "Import 3 files", exact: true }).click();
 
-  const toast = notifications(page);
-  await expect(toast.getByText("Imported 1 policy, skipped 1", { exact: true })).toBeVisible();
-  expect(names).toEqual(["clean-desk.md", "handbook.docx"]);
-  await expect(page.getByRole("main").getByText("handbook.docx")).toHaveCount(0);
-  await toast.getByRole("button", { name: "Show skipped", exact: true }).click();
-  const skipped = page.getByRole("dialog", { name: "Skipped files", exact: true });
-  await expect(skipped.getByText("handbook.docx", { exact: true })).toBeVisible();
-  await expect(skipped.getByText("Could not be read", { exact: true })).toBeVisible();
-  await expect(skipped.getByText("clean-desk.md")).toHaveCount(0);
-  await skipped.getByRole("button", { name: "Close", exact: true }).first().click();
-  await expect(skipped).toHaveCount(0);
-  await expect(page.getByRole("main").getByText("handbook.docx")).toHaveCount(0);
+  await expect(notifications(page).getByText("Imported 1 policy", { exact: true })).toBeVisible();
+  expect(requests.map((request) => request.fileName)).toEqual(["clean-desk.md", "handbook.docx", "latin1.md"]);
+  expect(new Set(requests.map((request) => request.requestId)).size).toBe(3);
+  const notice = page.getByRole("status").filter({ hasText: "handbook.docx" });
+  await expect(notice).toContainText("Could not be read: handbook.docx, latin1.md.");
+  await expect(notice).not.toContainText("clean-desk.md");
+  await expect(notice).not.toContainText("Not a Markdown or Word file");
+  await notice.getByRole("button", { name: /^Dismiss/ }).click();
+  await expect(page.getByRole("status").filter({ hasText: "handbook.docx" })).toHaveCount(0);
 });
 
 function policiesTable(page: Page) {
@@ -495,20 +497,19 @@ test("bulk approve asks the record's own-revision confirmation and approves each
   await page.getByRole("region", { name: "Bulk policy actions", exact: true }).getByRole("button", { name: "Approve", exact: true }).click();
 
   const dialog = page.getByRole("dialog", { name: "Approve 2 policies?", exact: true });
-  await expect(dialog.getByText(`You wrote ${mine.title}. Approving without an independent approver marks it as a single-operator approval in every view and export, and cannot be undone.`, { exact: true })).toBeVisible();
-  await dialog.getByRole("textbox", { name: "Review reason" }).fill("Quarterly policy review.");
+  await expect(dialog.getByText("You wrote 1 of them. It is recorded as a single-operator approval.", { exact: true })).toBeVisible();
+  await dialog.getByRole("textbox", { name: "Reason" }).fill("Quarterly policy review.");
   await dialog.getByRole("button", { name: "Approve 2 policies", exact: true }).click();
 
-  await expect(notifications(page).getByText("Approved 2 policies, skipped 1", { exact: true })).toBeVisible();
+  await expect(notifications(page).getByText("Approved 2 policies", { exact: true })).toBeVisible();
   const today = new Date().toISOString().slice(0, 10);
   const sent = (policyId: string) => reviews.find((review) => review.policyId === policyId)?.body;
   expect(reviews).toHaveLength(2);
   expect(sent(mine.id)).toMatchObject({ decision: "approved", reason: "Quarterly policy review.", effectiveFrom: today, nextReviewOn: null, singleOperator: true });
   expect(sent(theirs.id)).toMatchObject({ decision: "approved", reason: "Quarterly policy review.", effectiveFrom: today, nextReviewOn: null, singleOperator: false });
-  await notifications(page).getByRole("button", { name: "Show skipped", exact: true }).click();
-  const skipped = page.getByRole("dialog", { name: "Skipped policies", exact: true });
-  await expect(skipped.getByText(inForcePolicy.title, { exact: true })).toBeVisible();
-  await expect(skipped.getByText("Not in review", { exact: true })).toBeVisible();
+  const notice = page.getByRole("status").filter({ hasText: inForcePolicy.title });
+  await expect(notice).toContainText(`Not in review: ${inForcePolicy.title}.`);
+  await expect(notice).not.toContainText(theirs.title);
 });
 
 test("register filters show selected labels and keep workspace-wide owner options across empty search", async ({ page }) => {

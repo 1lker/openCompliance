@@ -6,7 +6,7 @@ import { Text } from "@astryxdesign/core/Text";
 import { useCallback, useEffect, useId, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { ApiError, type WorkspaceAccess } from "../api";
 import { OwnerBatchDialog, type OwnerBatchRegister } from "../controls/BulkReassignOwnerDialog";
-import { skippedNoticeDescription, skippedNoticeTitle, type SkippedOwnerItem, type SkippedOwnerNotice } from "../controls/ownerBatch";
+import { skippedNoticeDescription, skippedNoticeTitle, type SkippedOwnerItem } from "../controls/ownerBatch";
 import { ControlScopeError } from "../controls/transport";
 import { sessionScopeKey } from "../data/queryClient";
 import { ScopePageActions } from "../program-scope/ScopeRecords";
@@ -38,7 +38,7 @@ import PolicyBatchDecisionDialog, {
   type PolicyBatchOutcome,
 } from "./PolicyBatchDecisionDialog";
 import PolicyImportDialog, { importSummary, type PolicyImportOutcome } from "./PolicyImportDialog";
-import SkippedItemsDialog, { type SkippedItems } from "./SkippedItemsDialog";
+import type { BatchNotice } from "./batchNotice";
 import { listRequiredPolicies } from "./linksTransport";
 import PolicyDraftForm from "./PolicyDraftForm";
 import {
@@ -172,13 +172,12 @@ export default function PolicyLibrary({
   const [selectedKeys, setSelectedKeys] = useState<Set<string>>(() => new Set());
   const [bulkTargets, setBulkTargets] = useState<BulkTarget[] | null>(null);
   const bulkTargetIds = useMemo(() => bulkTargets?.map((target) => target.id) ?? null, [bulkTargets]);
-  const [skippedNotice, setSkippedNotice] = useState<SkippedOwnerNotice | null>(null);
+  /** What the last batch skipped and why, until it is dismissed or another batch runs. */
+  const [skippedNotice, setSkippedNotice] = useState<BatchNotice | null>(null);
   /** Set while a batch approval or putting in force is open, with the policies selected when it opened. */
   const [batch, setBatch] = useState<{ kind: PolicyBatchKind; targets: Policy[]; own: OwnRevisions } | null>(null);
   const [readingOwn, setReadingOwn] = useState(false);
   const [importing, setImporting] = useState(false);
-  /** What a batch skipped, while its toast's "Show skipped" list is open. */
-  const [skippedShown, setSkippedShown] = useState<SkippedItems | null>(null);
   const [downloading, setDownloading] = useState(false);
   const actionsUnavailableId = useId();
   const newButton = useRef<HTMLButtonElement>(null);
@@ -265,7 +264,6 @@ export default function PolicyLibrary({
     setBulkTargets(null);
     setSkippedNotice(null);
     setBatch(null);
-    setSkippedShown(null);
   }
 
   useEffect(() => {
@@ -368,9 +366,10 @@ export default function PolicyLibrary({
     pendingTableFocus.current = true;
     setSelectedKeys(new Set());
     setBulkTargets(null);
+    const notice = { updatedCount: outcome.updated.length, skipped };
     setSkippedNotice(
       skipped.length > 0
-        ? { updatedCount: outcome.updated.length, skipped }
+        ? { title: skippedNoticeTitle(notice, POLICY_NOUN), description: skippedNoticeDescription(skipped, POLICY_NOUN) }
         : null,
     );
     if (outcome.updated.length === 1) {
@@ -410,7 +409,6 @@ export default function PolicyLibrary({
     pendingTableFocus.current = true;
     setSelectedKeys(new Set());
     setBatch(null);
-    setSkippedNotice(null);
     if (outcome.updated.length === 1) markSaved(outcome.updated[0]!);
     showSummary(batchSummary(outcome));
     vm.refreshAfterBulk();
@@ -418,17 +416,15 @@ export default function PolicyLibrary({
 
   function handleImported(outcome: PolicyImportOutcome) {
     setImporting(false);
-    setSkippedNotice(null);
     if (outcome.drafts.length === 1) markSaved(outcome.drafts[0]!.policyId);
     showSummary(importSummary(outcome));
     vm.refreshAfterBulk();
   }
 
-  /** One toast for a batch; when it skipped any, its "Show skipped" lists them with why. */
-  function showSummary({ message, skipped }: { message: string; skipped: SkippedItems }) {
-    toast.done(message, skipped.items.length > 0
-      ? { details: { label: "Show skipped", open: () => setSkippedShown(skipped) } }
-      : undefined);
+  /** A toast for what a batch did, and the notice under the register for what it skipped, as reassigning owners does. */
+  function showSummary({ message, notice }: { message: string | null; notice: BatchNotice | null }) {
+    setSkippedNotice(notice);
+    if (message) toast.done(message);
   }
 
   async function downloadInForce() {
@@ -533,7 +529,7 @@ export default function PolicyLibrary({
         label="More policy actions"
         items={[
           ...(canManagePolicies ? [{
-            label: "Import policies",
+            label: "Import policies…",
             isDisabled: !vm.canChoose,
             onClick: () => {
               toast.clearFailures();
@@ -542,7 +538,7 @@ export default function PolicyLibrary({
             },
           }] : []),
           {
-            label: "Download policies in force (PDF)",
+            label: "Download in-force PDF",
             isDisabled: downloading,
             onClick: () => void downloadInForce(),
           },
@@ -631,8 +627,8 @@ export default function PolicyLibrary({
     <Banner
       status="info"
       role="status"
-      title={skippedNoticeTitle(skippedNotice, POLICY_NOUN)}
-      description={skippedNoticeDescription(skippedNotice.skipped, POLICY_NOUN)}
+      title={skippedNotice.title}
+      description={skippedNotice.description}
       isDismissable
       onDismiss={() => setSkippedNotice(null)}
     />
@@ -677,11 +673,6 @@ export default function PolicyLibrary({
             onAccessChange={onAccessChange}
             returnFocusFallbackRef={policiesTableRef}
           />
-        )}
-      </OverlayPresence>
-      <OverlayPresence value={skippedShown}>
-        {(shown) => (
-          <SkippedItemsDialog skipped={shown} onClose={() => setSkippedShown(null)} returnFocusFallbackRef={policiesTableRef} />
         )}
       </OverlayPresence>
       <OverlayPresence value={canManagePolicies && importing}>
