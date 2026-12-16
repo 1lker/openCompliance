@@ -1,6 +1,11 @@
 //! Scriptable client for the versioned API. Credentials never appear in argv.
 use std::{
-    env, fs::File, io::{self, Read, Write}, path::Path, process::ExitCode, time::Duration,
+    env,
+    fs::File,
+    io::{self, Read, Write},
+    path::Path,
+    process::ExitCode,
+    time::Duration,
 };
 
 use reqwest::{Client, RequestBuilder, Response, header, redirect};
@@ -19,8 +24,11 @@ fn origin(raw: &str) -> Result<String> {
         _ => false,
     };
     if !(url.scheme() == "https" || local && url.scheme() == "http")
-        || !url.username().is_empty() || url.password().is_some()
-        || url.path() != "/" || url.query().is_some() || url.fragment().is_some()
+        || !url.username().is_empty()
+        || url.password().is_some()
+        || url.path() != "/"
+        || url.query().is_some()
+        || url.fragment().is_some()
     {
         return Err("url");
     }
@@ -39,7 +47,13 @@ fn upload(client: &Client, api: &str, args: &[&str]) -> Result<RequestBuilder> {
     }
     let path = Path::new(file);
     let name = path.file_name().and_then(|n| n.to_str()).ok_or("input")?;
-    let mime = match name.rsplit('.').next().unwrap_or_default().to_ascii_lowercase().as_str() {
+    let mime = match name
+        .rsplit('.')
+        .next()
+        .unwrap_or_default()
+        .to_ascii_lowercase()
+        .as_str()
+    {
         "pdf" => "application/pdf",
         "jpg" | "jpeg" => "image/jpeg",
         "png" => "image/png",
@@ -49,16 +63,26 @@ fn upload(client: &Client, api: &str, args: &[&str]) -> Result<RequestBuilder> {
     };
     let mut bytes = Vec::new();
     const MAX: u64 = 8 * 1024 * 1024;
-    File::open(path).map_err(|_| "input")?.take(MAX+1).read_to_end(&mut bytes).map_err(|_| "input")?;
+    File::open(path)
+        .map_err(|_| "input")?
+        .take(MAX + 1)
+        .read_to_end(&mut bytes)
+        .map_err(|_| "input")?;
     if bytes.is_empty() || bytes.len() as u64 > MAX {
         return Err("file");
     }
     let digest = format!("sha256:{:x}", Sha256::digest(&bytes));
-    let mut request = client.post(format!("{api}/{target}/{id}/files"))
+    let mut request = client
+        .post(format!("{api}/{target}/{id}/files"))
         .header("Idempotency-Key", *key)
         .header(header::CONTENT_TYPE, mime)
-        .query(&[("title", *title), ("fileName", name), ("sha256", &digest),
-            ("classification", *class), ("evidenceOn", *date)]);
+        .query(&[
+            ("title", *title),
+            ("fileName", name),
+            ("sha256", &digest),
+            ("classification", *class),
+            ("evidenceOn", *date),
+        ]);
     if let [from, to] = period {
         request = request.query(&[("coversFrom", from), ("coversTo", to)]);
     }
@@ -66,10 +90,16 @@ fn upload(client: &Client, api: &str, args: &[&str]) -> Result<RequestBuilder> {
 }
 
 async fn save(mut response: Response, path: &Path) -> Result<Value> {
-    if response.headers().get(header::CONTENT_TYPE).and_then(|v| v.to_str().ok()) != Some("application/zip") {
+    if response
+        .headers()
+        .get(header::CONTENT_TYPE)
+        .and_then(|v| v.to_str().ok())
+        != Some("application/zip")
+    {
         return Err("response");
     }
-    let mut output = tempfile::NamedTempFile::new_in(path.parent().unwrap_or(Path::new("."))).map_err(|_| "output")?;
+    let mut output = tempfile::NamedTempFile::new_in(path.parent().unwrap_or(Path::new(".")))
+        .map_err(|_| "output")?;
     while let Some(chunk) = response.chunk().await.map_err(|_| "network")? {
         output.write_all(&chunk).map_err(|_| "output")?;
     }
@@ -88,75 +118,132 @@ async fn run(args: &[&str]) -> Result<Value> {
     if token.trim().is_empty() {
         return Err("token");
     }
-    let client = Client::builder().redirect(redirect::Policy::none())
-        .timeout(Duration::from_secs(300)).build().map_err(|_| "network")?;
+    let client = Client::builder()
+        .redirect(redirect::Policy::none())
+        .timeout(Duration::from_secs(300))
+        .build()
+        .map_err(|_| "network")?;
     let mut output = None;
     let request = match args {
         ["list", kind, options @ ..] => {
-            let mut request = client.get(format!("{api}/records")).query(&[("kind",kind)]);
+            let mut request = client
+                .get(format!("{api}/records"))
+                .query(&[("kind", kind)]);
             for pair in options.chunks(2) {
                 match pair {
+                    ["--checked-at", value] => {
+                        request = request.query(&[("checkedAt", value)]);
+                    }
                     [flag @ ("--page" | "--limit" | "--after"), value] => {
-                        request = request.query(&[(&flag[2..],value)]);
+                        request = request.query(&[(&flag[2..], value)]);
                     }
                     _ => return Err("usage"),
                 }
             }
             request
         }
-        ["get", kind, id] => client.get(format!("{api}/records")).query(&[("kind",kind),("id",id)]),
+        ["get", kind, id] => client
+            .get(format!("{api}/records"))
+            .query(&[("kind", kind), ("id", id)]),
         ["create-evidence", file] => {
-            let input: Box<dyn Read> = if *file == "-" { Box::new(io::stdin()) } else { Box::new(File::open(file).map_err(|_| "input")?) };
-            let body: Value = serde_json::from_reader(input.take(8193)).map_err(|_| "input")?;
+            let input: Box<dyn Read> = if *file == "-" {
+                Box::new(io::stdin())
+            } else {
+                Box::new(File::open(file).map_err(|_| "input")?)
+            };
+            let mut bytes = Vec::new();
+            input.take(8193).read_to_end(&mut bytes).map_err(|_| "input")?;
+            if bytes.len() > 8192 {
+                return Err("input");
+            }
+            let body: Value = serde_json::from_slice(&bytes).map_err(|_| "input")?;
             client.post(format!("{api}/evidence")).json(&body)
         }
-        ["upload", rest @ ..] => upload(&client,&api,rest)?,
-        ["run", connector] => client.post(format!("{api}/connector-runs")).json(&json!({"connector":connector})),
+        ["upload", rest @ ..] => upload(&client, &api, rest)?,
+        ["run", connector] => client
+            .post(format!("{api}/connector-runs"))
+            .json(&json!({"connector":connector})),
         ["export", id, file] => {
             let path = Path::new(file);
             if path.try_exists().map_err(|_| "output")? {
                 return Err("output");
             }
             output = Some(path);
-            client.post(format!("{api}/audit-handoffs")).json(&json!({"engagementId":id}))
+            client
+                .post(format!("{api}/audit-handoffs"))
+                .json(&json!({"engagementId":id}))
         }
         _ => return Err("usage"),
     };
-    let response = request.bearer_auth(token).send().await.map_err(|_| "network")?;
+    let response = request
+        .bearer_auth(token)
+        .send()
+        .await
+        .map_err(|_| "network")?;
     if !response.status().is_success() {
         let status = response.status().as_u16();
-        let retry = response.headers().get(header::RETRY_AFTER).and_then(|v| v.to_str().ok()).and_then(|s| s.parse::<u64>().ok());
+        let retry = response
+            .headers()
+            .get(header::RETRY_AFTER)
+            .and_then(|v| v.to_str().ok())
+            .and_then(|s| s.parse::<u64>().ok());
         let body = response.json::<Value>().await.unwrap_or_default();
-        let code = body["error"].as_str().filter(|s| s.len() < 100 && s.bytes().all(|b| b.is_ascii_lowercase() || b == b'_')).unwrap_or("http_error");
-        eprintln!("{}",json!({"status":status,"error":code,"retryAfter":retry}));
+        let code = body["error"]
+            .as_str()
+            .filter(|s| s.len() < 100 && s.bytes().all(|b| b.is_ascii_lowercase() || b == b'_'))
+            .unwrap_or("http_error");
+        eprintln!(
+            "{}",
+            json!({"status":status,"error":code,"retryAfter":retry})
+        );
         return Err("");
     }
     match output {
-        Some(path) => save(response,path).await,
+        Some(path) => save(response, path).await,
         None => response.json().await.map_err(|_| "response"),
     }
 }
 
 #[tokio::main(flavor = "current_thread")]
 async fn main() -> ExitCode {
-    let locale = ["LC_ALL","LC_MESSAGES","LANG"].into_iter().filter_map(|key| env::var(key).ok()).find(|s| !s.is_empty()).unwrap_or_default();
-    let catalogue = if locale.starts_with("tr") { include_str!("tr.json") } else { include_str!("en.json") };
+    let locale = ["LC_ALL", "LC_MESSAGES", "LANG"]
+        .into_iter()
+        .filter_map(|key| env::var(key).ok())
+        .find(|s| !s.is_empty())
+        .unwrap_or_default();
+    let catalogue = if locale.starts_with("tr") {
+        include_str!("tr.json")
+    } else {
+        include_str!("en.json")
+    };
     let messages: Value = serde_json::from_str(catalogue).expect("locale");
     let argv: Vec<String> = env::args().skip(1).collect();
     let mut args: Vec<_> = argv.iter().map(String::as_str).collect();
-    let compact = args.first()==Some(&"--json") || args.last()==Some(&"--json");
-    if compact { args.remove(if args[0]=="--json" {0} else {args.len()-1}); }
+    let compact = args.first() == Some(&"--json") || args.last() == Some(&"--json");
+    if compact {
+        args.remove(if args[0] == "--json" {
+            0
+        } else {
+            args.len() - 1
+        });
+    }
     if matches!(args.as_slice(), [] | ["--help" | "-h" | "help"]) {
-        println!("{}",messages["usage"].as_str().unwrap_or_default());
+        println!("{}", messages["usage"].as_str().unwrap_or_default());
         return ExitCode::SUCCESS;
     }
     match run(&args).await {
         Ok(value) => {
-            if compact { println!("{value}"); } else { println!("{value:#}"); }
+            if compact {
+                println!("{value}");
+            } else {
+                println!("{value:#}");
+            }
             ExitCode::SUCCESS
         }
         Err(key) => {
-            if !key.is_empty() { eprintln!("{}",messages[key].as_str().unwrap_or(key)); }
+            if !key.is_empty() {
+                eprintln!("{}", messages[key].as_str().unwrap_or(key));
+            }
             ExitCode::FAILURE
         }
     }

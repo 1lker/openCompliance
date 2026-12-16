@@ -56,7 +56,10 @@ impl Call {
             Method::GET
         };
         let mut auth = HeaderMap::new();
-        auth.insert(header::AUTHORIZATION, self.headers[header::AUTHORIZATION].clone());
+        auth.insert(
+            header::AUTHORIZATION,
+            self.headers[header::AUTHORIZATION].clone(),
+        );
         let request = self.internal.dispatch(
             method,
             &path,
@@ -75,6 +78,7 @@ pub struct Records {
     id: Option<String>,
     page: Option<u32>,
     after: Option<String>,
+    checked_at: Option<String>,
     limit: Option<u32>,
 }
 
@@ -82,7 +86,7 @@ pub struct Records {
     get, path = "/api/v1/records", operation_id = "readTokenRecords",
     params(("kind" = String, Query), ("id" = Option<String>, Query),
            ("page" = Option<u32>, Query), ("after" = Option<String>, Query),
-           ("limit" = Option<u32>, Query)),
+           ("checkedAt" = Option<String>, Query), ("limit" = Option<u32>, Query)),
     responses((status = 200, description = "The requested register page or record", body = Object),
               (status = 400, description = "Invalid kind, ID or paging", body = ApiError),
               (status = 404, description = "Record not found", body = ApiError))
@@ -107,16 +111,27 @@ pub async fn records(
         "checks" => "/check-summaries",
         _ => return Err(errors::invalid()),
     };
+    let checks = base == "/check-summaries";
+    let paged = matches!(query.kind.as_str(), "controls" | "risks" | "vendors" | "incidents" | "vulnerabilities");
+    if query.page.is_some() && (!paged || query.after.is_some())
+        || query.limit.is_some() && !checks
+        || query.checked_at.is_some() != (checks && query.after.is_some())
+    {
+        return Err(errors::invalid());
+    }
     let path = if let Some(id) = query.id {
         if query.page.is_some() || query.after.is_some() || query.limit.is_some() {
             return Err(errors::invalid());
         }
-        if base == "/check-summaries" {
+        if checks {
             if id.is_empty() || id.len() > 512 || matches!(id.as_str(), "." | "..") {
                 return Err(errors::invalid());
             }
-            let mut url = url::Url::parse("https://localhost/checks").map_err(|_| errors::invalid())?;
-            url.path_segments_mut().map_err(|_| errors::invalid())?.push(&id);
+            let mut url =
+                url::Url::parse("https://localhost/checks").map_err(|_| errors::invalid())?;
+            url.path_segments_mut()
+                .map_err(|_| errors::invalid())?
+                .push(&id);
             url.path().to_owned()
         } else {
             let id = positive(&id)?;
@@ -132,21 +147,42 @@ pub async fn records(
             params.append_pair("page", &page.to_string());
         }
         if let Some(after) = query.after {
-            params.append_pair("after", &after);
+            let key = match base {
+                "/audit-engagements" => "after",
+                "/check-summaries" => "afterId",
+                _ => "before",
+            };
+            params.append_pair(key, &after);
+        }
+        if let Some(date) = query.checked_at {
+            params.append_pair("afterCheckedAt", &date);
         }
         if let Some(limit) = query.limit {
             params.append_pair("limit", &limit.to_string());
         }
         let suffix = params.finish();
-        if suffix.is_empty() { base.to_owned() } else { format!("{base}?{suffix}") }
+        if suffix.is_empty() {
+            base.to_owned()
+        } else {
+            format!("{base}?{suffix}")
+        }
     };
-    Call { state, internal, extensions, headers }
-        .send(Scope::ReadRecords, path, None)
-        .await
+    Call {
+        state,
+        internal,
+        extensions,
+        headers,
+    }
+    .send(Scope::ReadRecords, path, None)
+    .await
 }
 
 fn positive(value: &str) -> Result<i64, AppError> {
-    value.parse::<i64>().ok().filter(|id| *id > 0).ok_or_else(errors::invalid)
+    value
+        .parse::<i64>()
+        .ok()
+        .filter(|id| *id > 0)
+        .ok_or_else(errors::invalid)
 }
 
 #[derive(Deserialize, Serialize, ToSchema)]
@@ -183,10 +219,21 @@ pub async fn evidence(
         return Err(errors::invalid());
     }
     let mut body = json!(input);
-    body.as_object_mut().ok_or_else(errors::invalid)?.remove("controlId");
-    Call { state, internal, extensions, headers }
-        .send(Scope::CreateEvidence, format!("/controls/{id}/manual-evidence"), Some(body))
-        .await
+    body.as_object_mut()
+        .ok_or_else(errors::invalid)?
+        .remove("controlId");
+    Call {
+        state,
+        internal,
+        extensions,
+        headers,
+    }
+    .send(
+        Scope::CreateEvidence,
+        format!("/controls/{id}/manual-evidence"),
+        Some(body),
+    )
+    .await
 }
 
 #[derive(Deserialize, ToSchema)]
@@ -215,12 +262,21 @@ pub async fn run(
         "azure" => "/connectors/azure/runs",
         _ => return Err(errors::invalid()),
     };
-    let response = Call { state, internal, extensions, headers }
-        .send(Scope::RunConnectorCheck, path.to_owned(), Some(json!({})))
-        .await?;
+    let response = Call {
+        state,
+        internal,
+        extensions,
+        headers,
+    }
+    .send(Scope::RunConnectorCheck, path.to_owned(), Some(json!({})))
+    .await?;
     // The browser response can contain connection settings and findings.
     if response.status().is_success() {
-        return Ok((response.status(), Json(json!({"connector": input.connector, "requested": true}))).into_response());
+        return Ok((
+            response.status(),
+            Json(json!({"connector": input.connector, "requested": true})),
+        )
+            .into_response());
     }
     Ok(response)
 }
@@ -245,7 +301,16 @@ pub async fn handoff(
     Json(input): Json<TokenHandoff>,
 ) -> Result<Response, AppError> {
     let id = positive(&input.engagement_id)?;
-    Call { state, internal, extensions, headers }
-        .send(Scope::ExportAuditHandoff, format!("/audit-engagements/{id}/export"), Some(json!({})))
-        .await
+    Call {
+        state,
+        internal,
+        extensions,
+        headers,
+    }
+    .send(
+        Scope::ExportAuditHandoff,
+        format!("/audit-engagements/{id}/export"),
+        Some(json!({})),
+    )
+    .await
 }

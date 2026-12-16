@@ -5,8 +5,8 @@ use open_compliance_core::api_tokens::Scope;
 use open_compliance_core::limits;
 use open_compliance_core::route_guard::Requirement::{Members, Public, Token};
 use open_compliance_core::route_guard::{
-    self, automation, ADMINISTER, ADMINISTER_OR_MANAGE_PROGRAM, ANY_MEMBER, ApiRoutes, MANAGE_PROGRAM,
-    READ_TESTS, SET_TEST_SETTINGS,
+    self, ADMINISTER, ADMINISTER_OR_MANAGE_PROGRAM, ANY_MEMBER, ApiRoutes, MANAGE_PROGRAM,
+    READ_TESTS, SET_TEST_SETTINGS, automation,
 };
 
 use crate::{

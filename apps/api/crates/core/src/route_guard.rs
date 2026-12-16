@@ -1041,7 +1041,9 @@ impl InternalApi {
         limit: usize,
         extensions: &axum::http::Extensions,
     ) -> Result<InternalAnswer, AppError> {
-        let response = self.dispatch(method, path_and_query, body, extensions, None).await?;
+        let response = self
+            .dispatch(method, path_and_query, body, extensions, None)
+            .await?;
         Self::collect(response, limit).await
     }
 

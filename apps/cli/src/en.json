@@ -1,5 +1,5 @@
 {
-  "usage": "Set OPEN_COMPLIANCE_URL and OPEN_COMPLIANCE_API_TOKEN.\n\noc [--json] list KIND [--page N | --after CURSOR] [--limit N]\noc [--json] get KIND ID\noc [--json] create-evidence FILE.json|-\noc [--json] upload controls|evidence-requests ID FILE DATE TITLE KEY CLASS [FROM TO]\noc [--json] run github|aws|azure|slack\noc [--json] export AUDIT_ID OUTPUT.zip\n\nKIND: controls, checks, risks, policies, vendors, audits, incidents, vulnerabilities, access-reviews, corrective-actions",
+  "usage": "Set OPEN_COMPLIANCE_URL and OPEN_COMPLIANCE_API_TOKEN.\n\noc [--json] list KIND [--page N | --after CURSOR] [--checked-at TIME] [--limit N]\noc [--json] get KIND ID\noc [--json] create-evidence FILE.json|-\noc [--json] upload controls|evidence-requests ID FILE DATE TITLE KEY CLASS [FROM TO]\noc [--json] run github|aws|azure|slack\noc [--json] export AUDIT_ID OUTPUT.zip\n\nKIND: controls, checks, risks, policies, vendors, audits, incidents, vulnerabilities, access-reviews, corrective-actions",
   "url": "Set OPEN_COMPLIANCE_URL to an HTTPS origin or a loopback HTTP origin.",
   "token": "Set OPEN_COMPLIANCE_API_TOKEN.",
   "input": "Check the input file, record ID and arguments.",

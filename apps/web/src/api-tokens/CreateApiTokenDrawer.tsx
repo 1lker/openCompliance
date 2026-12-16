@@ -20,6 +20,7 @@ import { PageFailure } from "../ui/layout";
 import { FormDrawer } from "../ui/overlay/FormDrawer";
 import { describedItem } from "../ui/pickers/SearchPicker";
 import { RegionSkeleton } from "../ui/states/PageSkeleton";
+import { i18n } from "../i18n";
 import { meets, reachesSection } from "../workspace-session/capabilities";
 import {
   apiTokenScopes, listUploadControls, listUploadEvidenceRequests, searchUploadControls, searchUploadEvidenceRequests,
@@ -214,7 +215,7 @@ export default function CreateApiTokenDrawer({ access, expiry, requestsPerMinute
   }
 
   return (
-    <FormDrawer title="Create API token" subtitle="Its value is shown once, when it is created" size={pushes || uploads ? "wide" : "default"}
+    <FormDrawer title="Create API token" size={pushes || uploads ? "wide" : "default"}
       onClose={onClose} onSubmit={submit} submitLabel="Create API token" isSubmitting={busy}
       isDirty={Boolean(name.trim()) || scopes.join() !== initialScopes.join() || customRules.join() !== initialRules.join()
         || evidenceRequests.length > 0 || controls.length > 0
@@ -228,7 +229,7 @@ export default function CreateApiTokenDrawer({ access, expiry, requestsPerMinute
           if (found) setProblems((current) => (current.name ? current : { ...current, name: found.message }));
         }}
         status={fieldStatus(shown, "name")} />
-      <CheckboxList label="Scopes" description={`What the token may do, ${requestsPerMinute} requests a minute at most. It opens no other route and no screen of this app.`}
+      <CheckboxList label="Scopes" description={i18n.t("automation.scopes", { count: requestsPerMinute })}
         value={scopes} isDisabled={busy} status={fieldStatus(shown, "scopes")}
         onChange={(next) => {
           setScopes(availableScopes.filter((scope) => next.includes(scope)));

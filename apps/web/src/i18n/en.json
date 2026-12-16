@@ -1,5 +1,6 @@
 {
   "automation": {
+    "scopes": "Choose only the access this script needs. Up to {{count}} requests per minute. The token is shown once.",
     "read_records": {
       "label": "Read records",
       "description": "List and open records you can access, including evidence in check results."
