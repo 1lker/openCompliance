@@ -77,14 +77,6 @@ function overdueText(asset: ScannerAsset): string | null {
   return parts.length > 0 ? parts.join(", ") : null;
 }
 
-function openText(asset: ScannerAsset): string | null {
-  const parts = [
-    asset.openCritical > 0 ? `${asset.openCritical} critical` : null,
-    asset.openHigh > 0 ? `${asset.openHigh} high` : null,
-  ].filter(Boolean);
-  return parts.length > 0 ? parts.join(", ") : null;
-}
-
 /** `2 open, 1 past deadline`: the critical and high findings of one asset in a single cell. */
 function findingsText(asset: ScannerAsset): string | null {
   const open = asset.openCritical + asset.openHigh;
