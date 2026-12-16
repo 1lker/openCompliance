@@ -13,6 +13,7 @@ import { codePointLength, trimProgramText } from "../shared/decoders";
 import { LINKED_ITEMS_MAX, TEXT_MAX, TITLE_MAX } from "../shared/limits";
 import { createRequestId } from "../shared/requestId";
 import { DateField, toDateValue } from "../ui/DateField";
+import { FieldPair, FormSection } from "../ui/forms/FormSection";
 import { FormDrawer } from "../ui/overlay/FormDrawer";
 import { ControlPicker, type NamedControl } from "../ui/pickers/ControlPicker";
 import { PersonPicker } from "../ui/pickers/PersonPicker";
@@ -241,97 +242,102 @@ export default function ObjectiveDrawer({
         />
       )}
 
-      <TextInput
-        label={t("objectiveTitle")}
-        value={title}
-        onChange={(value) => { setTitle(value); resetCreateRequestId(); setError(""); }}
-        isDisabled={busy}
-        status={
-          submitted && !trimmedTitle
-            ? { type: "error", message: t("enterAnObjectiveTitle") }
-            : titleTooLong
-              ? { type: "error", message: t("keepWithinCharacters", { limit: formatCount(TITLE_MAX) }) }
-              : undefined
-        }
-      />
+      <FormSection title={t("basics")}>
+        <TextInput
+          label={t("objectiveTitle")}
+          value={title}
+          onChange={(value) => { setTitle(value); resetCreateRequestId(); setError(""); }}
+          isDisabled={busy}
+          status={
+            submitted && !trimmedTitle
+              ? { type: "error", message: t("enterAnObjectiveTitle") }
+              : titleTooLong
+                ? { type: "error", message: t("keepWithinCharacters", { limit: formatCount(TITLE_MAX) }) }
+                : undefined
+          }
+        />
 
-      <TextArea
-        label={t("description")}
-        value={description}
-        onChange={(value) => { setDescription(value); resetCreateRequestId(); setError(""); }}
-        rows={3}
-        maxLength={TEXT_MAX}
-        isDisabled={busy}
-        status={
-          submitted && !trimmedDescription
-            ? { type: "error", message: t("describeTheObjective") }
-            : descriptionTooLong
-              ? { type: "error", message: t("keepWithinCharacters", { limit: formatCount(TEXT_MAX) }) }
-              : undefined
-        }
-      />
+        <TextArea
+          label={t("description")}
+          value={description}
+          onChange={(value) => { setDescription(value); resetCreateRequestId(); setError(""); }}
+          rows={3}
+          maxLength={TEXT_MAX}
+          isDisabled={busy}
+          status={
+            submitted && !trimmedDescription
+              ? { type: "error", message: t("describeTheObjective") }
+              : descriptionTooLong
+                ? { type: "error", message: t("keepWithinCharacters", { limit: formatCount(TEXT_MAX) }) }
+                : undefined
+          }
+        />
 
-      <TextArea
-        label={t("measurementMethod")}
-        value={measurementMethod}
-        onChange={(value) => { setMeasurementMethod(value); resetCreateRequestId(); setError(""); }}
-        rows={3}
-        maxLength={TEXT_MAX}
-        isDisabled={busy}
-        status={
-          submitted && !trimmedMeasurementMethod
-            ? { type: "error", message: t("specifyHowThisObjectiveIsMeasured") }
-            : measurementTooLong
-              ? { type: "error", message: t("keepWithinCharacters", { limit: formatCount(TEXT_MAX) }) }
-              : undefined
-        }
-      />
+        <TextArea
+          label={t("measurementMethod")}
+          value={measurementMethod}
+          onChange={(value) => { setMeasurementMethod(value); resetCreateRequestId(); setError(""); }}
+          rows={3}
+          maxLength={TEXT_MAX}
+          isDisabled={busy}
+          status={
+            submitted && !trimmedMeasurementMethod
+              ? { type: "error", message: t("specifyHowThisObjectiveIsMeasured") }
+              : measurementTooLong
+                ? { type: "error", message: t("keepWithinCharacters", { limit: formatCount(TEXT_MAX) }) }
+                : undefined
+          }
+        />
+      </FormSection>
 
-      <DateField
-        label={t("targetDate")} utcSuffix={false}
-        value={toDateValue(targetOn)}
-        onChange={(value) => { setTargetOn(value ?? ""); resetCreateRequestId(); setError(""); }}
-        isDisabled={busy}
-        status={submitted && !isControlDate(targetOn) ? { type: "error", message: t("chooseATargetDate") } : undefined}
-      />
+      <FormSection title={t("ownershipAndTarget")}>
+        <PersonPicker
+          access={access}
+          role="operator"
+          label={t("owner")}
+          value={ownerMemberId}
+          onChange={(memberId) => { setOwnerMemberId(memberId); resetCreateRequestId(); setError(""); }}
+          knownPeople={knownPeople}
+          onAuthFailure={onAccessChange}
+          isRequired
+          isDisabled={busy}
+          status={submitted && !ownerMemberId ? { type: "error", message: t("chooseAnOwner") } : undefined}
+        />
+        <FieldPair>
+          <DateField
+            label={t("targetDate")} utcSuffix={false}
+            value={toDateValue(targetOn)}
+            onChange={(value) => { setTargetOn(value ?? ""); resetCreateRequestId(); setError(""); }}
+            isDisabled={busy}
+            status={submitted && !isControlDate(targetOn) ? { type: "error", message: t("chooseATargetDate") } : undefined}
+          />
 
-      <PersonPicker
-        access={access}
-        role="operator"
-        label={t("owner")}
-        value={ownerMemberId}
-        onChange={(memberId) => { setOwnerMemberId(memberId); resetCreateRequestId(); setError(""); }}
-        knownPeople={knownPeople}
-        onAuthFailure={onAccessChange}
-        isRequired
-        isDisabled={busy}
-        status={submitted && !ownerMemberId ? { type: "error", message: t("chooseAnOwner") } : undefined}
-      />
+          <Selector
+            label={t("status")}
+            options={STATUS_OPTIONS}
+            value={status}
+            onChange={(value) => {
+              if (value === "active" || value === "met" || value === "retired") setStatus(value);
+              resetCreateRequestId();
+              setError("");
+            }}
+            isDisabled={busy}
+          />
+        </FieldPair>
 
-      <Selector
-        label={t("status")}
-        options={STATUS_OPTIONS}
-        value={status}
-        onChange={(value) => {
-          if (value === "active" || value === "met" || value === "retired") setStatus(value);
-          resetCreateRequestId();
-          setError("");
-        }}
-        isDisabled={busy}
-      />
-
-      <ControlPicker
-        access={access}
-        label={t("linkedWorkspaceControls")}
-        isMultiple
-        isOptional
-        value={selectedControls}
-        onChange={(next) => { setSelectedControls(next); resetCreateRequestId(); setError(""); }}
-        isDisabled={busy}
-        onAccessError={(failure) => {
-          if (isAuthError(failure)) onAccessChange(failure);
-        }}
-      />
+        <ControlPicker
+          access={access}
+          label={t("linkedWorkspaceControls")}
+          isMultiple
+          isOptional
+          value={selectedControls}
+          onChange={(next) => { setSelectedControls(next); resetCreateRequestId(); setError(""); }}
+          isDisabled={busy}
+          onAccessError={(failure) => {
+            if (isAuthError(failure)) onAccessChange(failure);
+          }}
+        />
+      </FormSection>
     </FormDrawer>
   );
 }

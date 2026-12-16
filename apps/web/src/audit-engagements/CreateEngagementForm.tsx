@@ -4,7 +4,6 @@ import { Banner } from "@astryxdesign/core/Banner";
 import { Button } from "@astryxdesign/core/Button";
 import type { ISODateString } from "@astryxdesign/core/Calendar";
 import { CheckboxList, CheckboxListItem } from "@astryxdesign/core/CheckboxList";
-import { Divider } from "@astryxdesign/core/Divider";
 import { Heading } from "@astryxdesign/core/Heading";
 import { MultiSelector } from "@astryxdesign/core/MultiSelector";
 import { Selector } from "@astryxdesign/core/Selector";
@@ -24,6 +23,7 @@ import { utcTodayIso } from "../policies/dateHelpers";
 import { DateField } from "../ui/DateField";
 import { formatDate } from "../ui/format";
 import { Actions, ContentStack, FormRow, InlineRow, PageFailure, TightStack } from "../ui/layout";
+import { FieldPair, FormSection } from "../ui/forms/FormSection";
 import { FormDrawer } from "../ui/overlay/FormDrawer";
 import { scrollDrawerToTop } from "../ui/overlay/scrollDrawerToTop";
 import { PersonPicker, type PickerPerson } from "../ui/pickers/PersonPicker";
@@ -951,187 +951,184 @@ function CreateEngagementForm({
             </ContentStack>
           )}
           <AsOfDateContext.Provider value={activeAsOfDate}>
-            <EngagementEvidencePicker
-              access={access}
-              mode="create"
-              periodFrom={periodFrom}
-              periodUntil={periodUntil}
-              bundle={pinned}
-              canonicalSelections={canonicalSelections}
-              selectionLabels={selectionLabels}
-              committedCount={committedCount}
-              refusals={refusals}
-              extraTrayItems={extraTrayItems}
-              policyVersionsSlot={(
-                <PolicyRosterPicker
-                  access={access}
-                  periodFrom={periodFrom}
-                  periodUntil={periodUntil}
-                  selectedVersions={policyVersions}
-                  selectedRosters={policyRosters}
-                  remainingCapacity={Math.max(0, MAX_ENGAGEMENT_SELECTIONS - effectiveCount)}
-                  atLimit={effectiveCount >= MAX_ENGAGEMENT_SELECTIONS}
-                  disabled={submitting}
-                  inDrawer
-                  embedded
-                  refusals={refusals}
-                  onSelectVersion={(item) => setPolicyVersions((prev) => {
-                    const key = policyVersionSelectionKey(item);
-                    const count = effectiveCount - policyVersions.length + prev.length;
-                    if (count >= MAX_ENGAGEMENT_SELECTIONS
-                      || prev.some((entry) => policyVersionSelectionKey(entry) === key)) return prev;
-                    return [...prev, item];
-                  })}
-                  onSelectVersions={(items) => setPolicyVersions((prev) => {
-                    const existing = new Set(prev.map(policyVersionSelectionKey));
-                    const next = [...prev];
-                    let count = effectiveCount - policyVersions.length + prev.length;
-                    for (const item of items) {
+            <FormSection>
+              <EngagementEvidencePicker
+                access={access}
+                mode="create"
+                periodFrom={periodFrom}
+                periodUntil={periodUntil}
+                bundle={pinned}
+                canonicalSelections={canonicalSelections}
+                selectionLabels={selectionLabels}
+                committedCount={committedCount}
+                refusals={refusals}
+                extraTrayItems={extraTrayItems}
+                policyVersionsSlot={(
+                  <PolicyRosterPicker
+                    access={access}
+                    periodFrom={periodFrom}
+                    periodUntil={periodUntil}
+                    selectedVersions={policyVersions}
+                    selectedRosters={policyRosters}
+                    remainingCapacity={Math.max(0, MAX_ENGAGEMENT_SELECTIONS - effectiveCount)}
+                    atLimit={effectiveCount >= MAX_ENGAGEMENT_SELECTIONS}
+                    disabled={submitting}
+                    inDrawer
+                    embedded
+                    refusals={refusals}
+                    onSelectVersion={(item) => setPolicyVersions((prev) => {
                       const key = policyVersionSelectionKey(item);
-                      if (count >= MAX_ENGAGEMENT_SELECTIONS || existing.has(key)) continue;
-                      existing.add(key);
-                      next.push(item);
-                      count += 1;
-                    }
-                    return next.length === prev.length ? prev : next;
-                  })}
-                  onRemoveVersion={(item) => setPolicyVersions((prev) =>
-                    prev.filter((entry) => policyVersionSelectionKey(entry) !== policyVersionSelectionKey(item)))}
-                  onSelectRoster={(item) => setPolicyRosters((prev) => {
-                    const key = policyRosterSelectionKey(item);
-                    const count = effectiveCount - policyRosters.length + prev.length;
-                    if (count >= MAX_ENGAGEMENT_SELECTIONS
-                      || prev.some((entry) => policyRosterSelectionKey(entry) === key)) return prev;
-                    return [...prev, item];
-                  })}
-                  onRemoveRoster={(item) => setPolicyRosters((prev) =>
-                    prev.filter((entry) => policyRosterSelectionKey(entry) !== policyRosterSelectionKey(item)))}
-                  onAuthFailure={guardAccess}
-                />
-              )}
-              submitting={submitting}
-              onChangeBundle={setPinned}
-              onAddSelection={addSelection}
-              onRemoveSelection={removeSelection}
-              onPendingCountChange={setPendingCheckCount}
-              onAuthFailure={guardAccess}
-            />
+                      const count = effectiveCount - policyVersions.length + prev.length;
+                      if (count >= MAX_ENGAGEMENT_SELECTIONS
+                        || prev.some((entry) => policyVersionSelectionKey(entry) === key)) return prev;
+                      return [...prev, item];
+                    })}
+                    onSelectVersions={(items) => setPolicyVersions((prev) => {
+                      const existing = new Set(prev.map(policyVersionSelectionKey));
+                      const next = [...prev];
+                      let count = effectiveCount - policyVersions.length + prev.length;
+                      for (const item of items) {
+                        const key = policyVersionSelectionKey(item);
+                        if (count >= MAX_ENGAGEMENT_SELECTIONS || existing.has(key)) continue;
+                        existing.add(key);
+                        next.push(item);
+                        count += 1;
+                      }
+                      return next.length === prev.length ? prev : next;
+                    })}
+                    onRemoveVersion={(item) => setPolicyVersions((prev) =>
+                      prev.filter((entry) => policyVersionSelectionKey(entry) !== policyVersionSelectionKey(item)))}
+                    onSelectRoster={(item) => setPolicyRosters((prev) => {
+                      const key = policyRosterSelectionKey(item);
+                      const count = effectiveCount - policyRosters.length + prev.length;
+                      if (count >= MAX_ENGAGEMENT_SELECTIONS
+                        || prev.some((entry) => policyRosterSelectionKey(entry) === key)) return prev;
+                      return [...prev, item];
+                    })}
+                    onRemoveRoster={(item) => setPolicyRosters((prev) =>
+                      prev.filter((entry) => policyRosterSelectionKey(entry) !== policyRosterSelectionKey(item)))}
+                    onAuthFailure={guardAccess}
+                  />
+                )}
+                submitting={submitting}
+                onChangeBundle={setPinned}
+                onAddSelection={addSelection}
+                onRemoveSelection={removeSelection}
+                onPendingCountChange={setPendingCheckCount}
+                onAuthFailure={guardAccess}
+              />
+            </FormSection>
 
-            <Divider />
-
-            <CreateEngagementWindow
-              access={access}
-              pinned={windowSample}
-              disabled={submitting}
-              atLimit={effectiveCount >= MAX_ENGAGEMENT_SELECTIONS}
-              periodFrom={windowFrom}
-              periodUntil={periodUntil}
-              onAuthFailure={guardAccess}
-              onResolveCheckTitle={rememberSelectionLabel}
-              canPin={(samples) =>
-                effectiveSelections(pinned.selections, samples).length
-                + pinned.manualEvidence.length
-                + pinned.prowlerEvidence.length
-                + pinned.documents.length
-                + pinned.policies.length
-                + policyVersions.length
-                + policyRosters.length
-                + pinned.internalAudits.length
-                + pinned.managementReviews.length
-                + pinned.nonconformities.length
-                + Number(Boolean(pinned.statement))
-                + Number(Boolean(iso27001SoaVersionId))
-                + riskSnapshotIds.length
-                + selectedVendors.length
-                + assurance.scopeEntries.length
-                + pendingCheckCount
-                < MAX_ENGAGEMENT_SELECTIONS}
-              onPin={(sample) => {
-                if (windowSample) return;
-                if (
-                  countEvidenceSelections(pinned, sample, iso27001SoaVersionId, riskSnapshotIds)
-                  + vendorCountRef.current
-                  + frozenPolicyCountRef.current
+            <FormSection>
+              <CreateEngagementWindow
+                access={access}
+                pinned={windowSample}
+                disabled={submitting}
+                atLimit={effectiveCount >= MAX_ENGAGEMENT_SELECTIONS}
+                periodFrom={windowFrom}
+                periodUntil={periodUntil}
+                onAuthFailure={guardAccess}
+                onResolveCheckTitle={rememberSelectionLabel}
+                canPin={(samples) =>
+                  effectiveSelections(pinned.selections, samples).length
+                  + pinned.manualEvidence.length
+                  + pinned.prowlerEvidence.length
+                  + pinned.documents.length
+                  + pinned.policies.length
+                  + policyVersions.length
+                  + policyRosters.length
+                  + pinned.internalAudits.length
+                  + pinned.managementReviews.length
+                  + pinned.nonconformities.length
+                  + Number(Boolean(pinned.statement))
+                  + Number(Boolean(iso27001SoaVersionId))
+                  + riskSnapshotIds.length
+                  + selectedVendors.length
                   + assurance.scopeEntries.length
-                  + pendingCheckCountRef.current
-                  > MAX_ENGAGEMENT_SELECTIONS
-                ) {
-                  return;
-                }
-                setWindowSample(sample);
-              }}
-              onRemove={() => setWindowSample(undefined)}
-            />
+                  + pendingCheckCount
+                  < MAX_ENGAGEMENT_SELECTIONS}
+                onPin={(sample) => {
+                  if (windowSample) return;
+                  if (
+                    countEvidenceSelections(pinned, sample, iso27001SoaVersionId, riskSnapshotIds)
+                    + vendorCountRef.current
+                    + frozenPolicyCountRef.current
+                    + assurance.scopeEntries.length
+                    + pendingCheckCountRef.current
+                    > MAX_ENGAGEMENT_SELECTIONS
+                  ) {
+                    return;
+                  }
+                  setWindowSample(sample);
+                }}
+                onRemove={() => setWindowSample(undefined)}
+              />
+            </FormSection>
           </AsOfDateContext.Provider>
         </ContentStack>
       ) : (
         <ContentStack containerRef={stepContainer} tabIndex={-1} role="group" aria-label={auditT("scopeAndAccess")}>
-          <Text color="secondary">{auditT("theAuditTeamSeesItAfterYouReleaseIt")}</Text>
-          <TextInput
-            label={auditT("engagementTitle")}
-            value={title}
-            onChange={setTitle}
-            isDisabled={submitting}
-            status={
-              title.trim().length > 0 && !titleValid
-                ? { type: "error", message: auditT("titleMustBe1To160PrintableCharacters") }
-                : undefined
-            }
-          />
+          <FormSection title={auditT("basics")} description={auditT("theAuditTeamSeesItAfterYouReleaseIt")}>
+            <TextInput
+              label={auditT("engagementTitle")}
+              value={title}
+              onChange={setTitle}
+              isDisabled={submitting}
+              status={
+                title.trim().length > 0 && !titleValid
+                  ? { type: "error", message: auditT("titleMustBe1To160PrintableCharacters") }
+                  : undefined
+              }
+            />
 
-          <EngagementAssuranceFields
-            access={access}
-            value={assurance}
-            onChange={setAssurance}
-            choices={choices}
-            period={validPeriod}
-            effectiveCount={effectiveCount}
-            disabled={submitting}
-            refusedScopeEntries={refusedScopeEntries}
-            onScopeAccessError={handleScopeAccessError}
-            dates={(
-              pointInTime ? (
-                <DateField
-                  label={auditT("asOf")}
-                  description={auditT("utcEvidenceDatedUpToAndIncludingThisDay")}
-                  value={asDate(asOfOn)}
-                  onChange={(next) => setAsOfOn(next ?? "")}
-                  isDisabled={submitting}
-                />
-              ) : (
-                <FormRow>
+            <EngagementAssuranceFields
+              access={access}
+              value={assurance}
+              onChange={setAssurance}
+              choices={choices}
+              period={validPeriod}
+              effectiveCount={effectiveCount}
+              disabled={submitting}
+              refusedScopeEntries={refusedScopeEntries}
+              onScopeAccessError={handleScopeAccessError}
+              dates={(
+                pointInTime ? (
                   <DateField
-                    label={auditT("auditPeriodStart")}
-                    description={auditT("utcFirstIncludedDay")}
-                    value={asDate(periodDates.from)}
-                    onChange={(next) => setPeriodFrom(next ?? "")}
+                    label={auditT("asOf")}
+                    description={auditT("utcEvidenceDatedUpToAndIncludingThisDay")}
+                    value={asDate(asOfOn)}
+                    onChange={(next) => setAsOfOn(next ?? "")}
                     isDisabled={submitting}
                   />
-                  <DateField
-                    label={auditT("auditPeriodEnd")}
-                    description={auditT("utcLastDayIncluded")}
-                    value={asDate(periodDates.until)}
-                    onChange={(next) => setPeriodUntil(next ?? "")}
-                    isDisabled={submitting}
-                    status={
-                      isValidIsoDate(periodDates.from) && isValidIsoDate(periodDates.until) && periodDates.from > periodDates.until
-                        ? { type: "error", message: auditT("periodEndMustBeOnOrAfterPeriodStart") }
-                        : undefined
-                    }
-                  />
-                </FormRow>
-              )
-            )}
-          />
+                ) : (
+                  <FormRow>
+                    <DateField
+                      label={auditT("auditPeriodStart")}
+                      description={auditT("utcFirstIncludedDay")}
+                      value={asDate(periodDates.from)}
+                      onChange={(next) => setPeriodFrom(next ?? "")}
+                      isDisabled={submitting}
+                    />
+                    <DateField
+                      label={auditT("auditPeriodEnd")}
+                      description={auditT("utcLastDayIncluded")}
+                      value={asDate(periodDates.until)}
+                      onChange={(next) => setPeriodUntil(next ?? "")}
+                      isDisabled={submitting}
+                      status={
+                        isValidIsoDate(periodDates.from) && isValidIsoDate(periodDates.until) && periodDates.from > periodDates.until
+                          ? { type: "error", message: auditT("periodEndMustBeOnOrAfterPeriodStart") }
+                          : undefined
+                      }
+                    />
+                  </FormRow>
+                )
+              )}
+            />
+          </FormSection>
 
-          <Divider />
-
-          <ContentStack as="section" aria-labelledby="engagement-access-heading">
-            <TightStack>
-              <Heading id="engagement-access-heading" level={3} accessibilityLevel={2}>{auditT("auditTeamAccess")}</Heading>
-              <Text as="p" color="secondary">{auditT("whenTheAuditTeamCanOpenThisEngagementAnd")}</Text>
-            </TightStack>
-            <FormRow>
+          <FormSection title={auditT("auditTeamAccess")} description={auditT("whenTheAuditTeamCanOpenThisEngagementAnd")}>
+            <FieldPair>
               <DateField
                 label={auditT("accessStarts")}
                 description={auditT("utcFirstDayOfAccess")}
@@ -1153,7 +1150,7 @@ function CreateEngagementForm({
                       : undefined
                 }
               />
-            </FormRow>
+            </FieldPair>
 
             <PersonPicker
               label={auditT("leadReviewer")}
@@ -1178,78 +1175,78 @@ function CreateEngagementForm({
               <CheckboxListItem value="document_versions" label={auditT("uploadedDocuments")} />
               <CheckboxListItem value="check_receipts" label={auditT("connectorCheckReceipts")} />
             </CheckboxList>
-          </ContentStack>
+          </FormSection>
 
-          <Divider />
-
-          <ContentStack as="section" aria-labelledby="engagement-iso27001-heading">
-            <InlineRow justify="between">
-              <TightStack>
-                <Heading id="engagement-iso27001-heading" level={3} accessibilityLevel={2}>{auditT("iso27001StatementOfApplicabilityAndRiskSnapshots")}</Heading>
-                <Text as="p" color="secondary">{auditT("optionalReviewersSeeTheVersionsYouPickHereEven")}</Text>
-              </TightStack>
-              <Actions stretchBelow="narrow">
-                <Button
-                  type="button"
-                  label={browsingIso27001 ? auditT("hideISO27001Records") : auditT("chooseISO27001Records")}
-                  variant="secondary"
-                  aria-expanded={browsingIso27001}
-                  aria-controls={browsingIso27001 ? "create-engagement-iso27001-choices" : undefined}
-                  isDisabled={submitting || (!browsingIso27001 && effectiveCount >= MAX_ENGAGEMENT_SELECTIONS)}
-                  onClick={() => setBrowsingIso27001((open) => !open)}
+          <FormSection>
+            <ContentStack as="section" aria-labelledby="engagement-iso27001-heading">
+              <InlineRow justify="between">
+                <TightStack>
+                  <Heading id="engagement-iso27001-heading" level={3} accessibilityLevel={2}>{auditT("iso27001StatementOfApplicabilityAndRiskSnapshots")}</Heading>
+                  <Text as="p" color="secondary">{auditT("optionalReviewersSeeTheVersionsYouPickHereEven")}</Text>
+                </TightStack>
+                <Actions stretchBelow="narrow">
+                  <Button
+                    type="button"
+                    label={browsingIso27001 ? auditT("hideISO27001Records") : auditT("chooseISO27001Records")}
+                    variant="secondary"
+                    aria-expanded={browsingIso27001}
+                    aria-controls={browsingIso27001 ? "create-engagement-iso27001-choices" : undefined}
+                    isDisabled={submitting || (!browsingIso27001 && effectiveCount >= MAX_ENGAGEMENT_SELECTIONS)}
+                    onClick={() => setBrowsingIso27001((open) => !open)}
+                  />
+                </Actions>
+              </InlineRow>
+              {browsingIso27001 && (
+                <CreateEngagementIso27001Choices
+                  id="create-engagement-iso27001-choices"
+                  access={access}
+                  selectedIsoSoa={selectedIsoSoa}
+                  selectedRiskSnapshots={selectedRiskSnapshots}
+                  disabled={submitting}
+                  canAddOne={effectiveCount < MAX_ENGAGEMENT_SELECTIONS}
+                  canFitSnapshots={(nextCount) => effectiveCount - riskSnapshotIds.length + nextCount <= MAX_ENGAGEMENT_SELECTIONS}
+                  onChangeSoa={setSelectedIsoSoa}
+                  onChangeSnapshots={setSelectedRiskSnapshots}
                 />
-              </Actions>
-            </InlineRow>
-            {browsingIso27001 && (
-              <CreateEngagementIso27001Choices
-                id="create-engagement-iso27001-choices"
-                access={access}
-                selectedIsoSoa={selectedIsoSoa}
-                selectedRiskSnapshots={selectedRiskSnapshots}
-                disabled={submitting}
-                canAddOne={effectiveCount < MAX_ENGAGEMENT_SELECTIONS}
-                canFitSnapshots={(nextCount) => effectiveCount - riskSnapshotIds.length + nextCount <= MAX_ENGAGEMENT_SELECTIONS}
-                onChangeSoa={setSelectedIsoSoa}
-                onChangeSnapshots={setSelectedRiskSnapshots}
-              />
-            )}
-          </ContentStack>
+              )}
+            </ContentStack>
+          </FormSection>
 
-          <Divider />
-
-          <ContentStack as="section" aria-labelledby="engagement-vendors-heading">
-            <InlineRow justify="between">
-              <TightStack>
-                <Heading id="engagement-vendors-heading" level={3} accessibilityLevel={2}>{auditT("vendors")}</Heading>
-                <Text as="p" color="secondary">
-                  {selectedVendors.length > 0
-                    ? auditT("optionalValueSelected", { value: inlineCount(selectedVendors.length) })
-                    : auditT("optionalVendorsWhoseRecordsTheAuditTeamCanRead")}
-                </Text>
-              </TightStack>
-              <Actions stretchBelow="narrow">
-                <Button
-                  type="button"
-                  label={browsingVendors ? auditT("hideVendors") : auditT("chooseVendors")}
-                  variant="secondary"
-                  aria-expanded={browsingVendors}
-                  aria-controls={browsingVendors ? "create-engagement-vendor-choices" : undefined}
-                  isDisabled={submitting || (!browsingVendors && effectiveCount >= MAX_ENGAGEMENT_SELECTIONS)}
-                  onClick={() => setBrowsingVendors((open) => !open)}
+          <FormSection>
+            <ContentStack as="section" aria-labelledby="engagement-vendors-heading">
+              <InlineRow justify="between">
+                <TightStack>
+                  <Heading id="engagement-vendors-heading" level={3} accessibilityLevel={2}>{auditT("vendors")}</Heading>
+                  <Text as="p" color="secondary">
+                    {selectedVendors.length > 0
+                      ? auditT("optionalValueSelected", { value: inlineCount(selectedVendors.length) })
+                      : auditT("optionalVendorsWhoseRecordsTheAuditTeamCanRead")}
+                  </Text>
+                </TightStack>
+                <Actions stretchBelow="narrow">
+                  <Button
+                    type="button"
+                    label={browsingVendors ? auditT("hideVendors") : auditT("chooseVendors")}
+                    variant="secondary"
+                    aria-expanded={browsingVendors}
+                    aria-controls={browsingVendors ? "create-engagement-vendor-choices" : undefined}
+                    isDisabled={submitting || (!browsingVendors && effectiveCount >= MAX_ENGAGEMENT_SELECTIONS)}
+                    onClick={() => setBrowsingVendors((open) => !open)}
+                  />
+                </Actions>
+              </InlineRow>
+              {browsingVendors && (
+                <CreateEngagementVendors
+                  id="create-engagement-vendor-choices"
+                  access={access}
+                  selected={selectedVendors}
+                  disabled={submitting}
+                  canFit={(nextCount) => effectiveCount - selectedVendors.length + nextCount <= MAX_ENGAGEMENT_SELECTIONS}
+                  onChange={setSelectedVendors}
                 />
-              </Actions>
-            </InlineRow>
-            {browsingVendors && (
-              <CreateEngagementVendors
-                id="create-engagement-vendor-choices"
-                access={access}
-                selected={selectedVendors}
-                disabled={submitting}
-                canFit={(nextCount) => effectiveCount - selectedVendors.length + nextCount <= MAX_ENGAGEMENT_SELECTIONS}
-                onChange={setSelectedVendors}
-              />
-            )}
-          </ContentStack>
+              )}
+            </ContentStack>
+          </FormSection>
         </ContentStack>
       )}
     </FormDrawer>

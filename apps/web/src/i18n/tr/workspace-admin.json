@@ -1927,7 +1927,8 @@
       "stale": "Kayıt siz açtıktan sonra değişti.",
       "failed": "Sorumlu değiştirilemedi.",
       "current": "Mevcut sorumlu"
-    }
+    },
+    "holderUnchanged": "Sorumlu değişmez."
   },
   "scope": {
     "activeUpcoming": "Etkin ve yaklaşan",
@@ -2047,7 +2048,9 @@
     "loadingEntry": "Kapsam kaydı yükleniyor",
     "loadEntryFailed": "Bu kapsam kaydı yüklenemedi.",
     "notFound": "Kapsam kaydı bulunamadı",
-    "notFoundHint": "Bu çalışma alanında böyle bir kayıt yok. Listeden bir kayıt seçin."
+    "notFoundHint": "Bu çalışma alanında böyle bir kayıt yok. Listeden bir kayıt seçin.",
+    "savesRevision": "{{kind}} · {{number}}. revizyon kaydedilir",
+    "earlierRevisionsStay": "Önceki revizyonlar geçmişte korunur."
   },
   "recovery": {
     "drill": "Geri yükleme tatbikatı",
@@ -2129,7 +2132,9 @@
       "performedTime": "Tatbikat saati (UTC)",
       "dateMissing": "Tatbikat tarihini UTC olarak girin.",
       "dateInvalid": "Tatbikat için geçerli bir UTC tarihi girin.",
-      "timeInvalid": "Tatbikat için UTC saatini 24 saat biçiminde (SS:DD) girin."
+      "timeInvalid": "Tatbikat için UTC saatini 24 saat biçiminde (SS:DD) girin.",
+      "restoreSection": "Geri yükleme",
+      "checksSection": "Kontroller ve notlar"
     },
     "install": {
       "drillFailureTime": "Bu kopya <date/> tarihinde alınan yedekten geri yükleme tatbikatı için oluşturulduğundan veri toplama duraklatıldı. Kurulum durumu yüklenemedi.",
@@ -2393,6 +2398,7 @@
       "subtitle": "Kaldırılana kadar zamanlanmış silme işlemlerini ve silme taleplerinin uygulanmasını önler.",
       "loading": "Belge sürümleri yükleniyor.",
       "scope": "Saklama kapsamı",
+      "scopeSection": "Kapsam",
       "specific": "Belirli bir kayıt",
       "recordLabel": "kayıt",
       "chooseOther": "Başka bir kayıt seç",
@@ -2489,5 +2495,13 @@
       "reviewer": "Açık bir denetim çalışmasında inceleyen olarak atandı",
       "expected": "Hesap, yönetici listesinde beklenen hesap olarak işaretli"
     }
+  },
+  "confirmation": "Onay",
+  "panelSections": {
+    "details": "Ayrıntılar",
+    "completion": "Tamamlama",
+    "basics": "Temel bilgiler",
+    "ownershipAndSchedule": "Sahiplik ve takvim",
+    "checks": "Doğrulamalar"
   }
 }

@@ -4,7 +4,6 @@ import { Banner } from "@astryxdesign/core/Banner";
 import { Button } from "@astryxdesign/core/Button";
 import type { DateInputProps } from "@astryxdesign/core/DateInput";
 import { Divider } from "@astryxdesign/core/Divider";
-import { Heading } from "@astryxdesign/core/Heading";
 import { Link } from "@astryxdesign/core/Link";
 import { Text } from "@astryxdesign/core/Text";
 import { TextArea } from "@astryxdesign/core/TextArea";
@@ -14,6 +13,7 @@ import type { ApiError, WorkspaceAccess } from "../../api";
 import { DateField } from "../../ui/DateField";
 import { fieldStatus, type FieldProblem } from "../../ui/feedback";
 import { ContentStack, Facts, InlineRow } from "../../ui/layout";
+import { FieldPair, FormSection } from "../../ui/forms/FormSection";
 import { FormDrawer } from "../../ui/overlay/FormDrawer";
 import { PersonPicker } from "../../ui/pickers/PersonPicker";
 import { BreachClockText, NotificationDecisionText } from "../display";
@@ -299,11 +299,7 @@ export function CloseIncidentDrawer({
     <FormDrawer
       isOpen={isOpen}
       title={closeLabel}
-      subtitle={
-        blocked
-          ? `${incident.reference} · ${incident.title}`
-          : t("recordRootCauseCorrectiveActionsAndFollow", { reference: incident.reference })
-      }
+      subtitle={`${incident.reference} · ${incident.title}`}
       size="wide"
       onClose={onClose}
       onSubmit={blockedByBreach ? onOpenBreachAssessment : exerciseBlocker ? onOpenExerciseRecord : submit}
@@ -351,7 +347,7 @@ export function CloseIncidentDrawer({
             ) : undefined}
           />
         ) : (
-          <ContentStack>
+          <FormSection title={t("breachNotification")}>
             <Facts
               placement="page"
               items={[
@@ -377,13 +373,13 @@ export function CloseIncidentDrawer({
                 },
               ]}
             />
-            <Divider />
-          </ContentStack>
+          </FormSection>
         )
       )}
 
       {!blocked && (
         <>
+          <FormSection title={t("sectionReview")}>
           <TextArea
             label={t("rootCause")}
             value={rootCause}
@@ -433,22 +429,9 @@ export function CloseIncidentDrawer({
             isDisabled={write.busy}
             error={dateProblem}
           />
+          </FormSection>
 
-          <Divider />
-          <ContentStack>
-            <InlineRow justify="between">
-              <Heading id={followUpsHeadingId} level={3} accessibilityLevel={2}>
-                {t("followUpItems")}</Heading>
-              <Button
-                type="button"
-                label={t("addFollowUpItem")}
-                variant="secondary"
-                isDisabled={write.busy || followUps.length >= MAX_LINKED_SELECTIONS}
-                onClick={addFollowUp}
-              />
-            </InlineRow>
-            <Text color="secondary">
-              {t("trackCorrectiveActionsAssignedAfterClosure")}</Text>
+          <FormSection title={t("followUpItems")} description={t("trackCorrectiveActionsAssignedAfterClosure")}>
 
             {followUps.map((item, index) => {
               const number = index + 1;
@@ -483,6 +466,7 @@ export function CloseIncidentDrawer({
                     isDisabled={write.busy}
                     status={fieldStatus(problem, titleField)}
                   />
+                  <FieldPair>
                   <PersonPicker
                     access={access}
                     role="operator"
@@ -502,10 +486,20 @@ export function CloseIncidentDrawer({
                     isDisabled={write.busy}
                     status={fieldStatus(problem, dueField)}
                   />
+                  </FieldPair>
                 </ContentStack>
               );
             })}
-          </ContentStack>
+            <InlineRow>
+              <Button
+                type="button"
+                label={t("addFollowUpItem")}
+                variant="secondary"
+                isDisabled={write.busy || followUps.length >= MAX_LINKED_SELECTIONS}
+                onClick={addFollowUp}
+              />
+            </InlineRow>
+          </FormSection>
         </>
       )}
     </FormDrawer>

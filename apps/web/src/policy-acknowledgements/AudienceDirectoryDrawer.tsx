@@ -901,9 +901,7 @@ export default function AudienceDirectoryDrawer({
     <>
       <InfoDrawer
         title={policyTitle ? t("ack.directoryAndExclusions") : t("ack.directoryTitle")}
-        subtitle={policyTitle
-          ? t("ack.workspaceForPolicy", { policy: policyTitle })
-          : t("ack.directorySubtitle")}
+        subtitle={policyTitle || undefined}
         isOpen={isOpen && dialog === null}
         onClose={onClose}
         isBusy={actionBusy}

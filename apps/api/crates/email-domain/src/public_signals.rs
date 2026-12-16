@@ -3,14 +3,14 @@
 //! Email domains), the TLS its main website serves, and its `security.txt` file (RFC 9116).
 //!
 //! Nothing here needs credentials or a scoring service. The only requests are public DNS lookups,
-//! one TLS handshake with the domain and an HTTPS fetch of its `/.well-known/security.txt`. Every
+//! one TLS handshake with the domain and bounded HTTPS reads of its website and `security.txt`. Every
 //! address is resolved and checked through the shared outbound guard first, so a domain that
 //! resolves to a private, loopback or otherwise non-public address is never contacted.
 
 use std::{io, net::SocketAddr, sync::Arc, time::Duration};
 
 use chrono::{DateTime, Utc};
-use futures_util::future::{BoxFuture, join3};
+use futures_util::future::{BoxFuture, join4};
 use serde::{Deserialize, Serialize};
 use tokio::time::Instant;
 use utoipa::ToSchema;
@@ -20,12 +20,14 @@ use crate::email_domain::resolver::DnsResolver;
 mod email;
 pub mod security_txt;
 mod tls;
+mod website;
+pub use website::{WebsiteFinding, WebsiteKind};
 
 /// How long the email-domain lookups of one domain may take.
 const EMAIL_BUDGET: Duration = Duration::from_secs(10);
 
 /// The version of the reader recorded with every read.
-pub const READER_VERSION: &str = "public-signals-reader-1";
+pub const READER_VERSION: &str = "public-signals-reader-2";
 
 /// Whether a signal holds for the domain. `Unknown` is never read as met or as not met: the
 /// domain could not be read, so nothing is claimed about it.
@@ -101,6 +103,9 @@ pub struct DomainSignals {
     pub email: EmailSignal,
     pub tls: TlsSignal,
     pub security_txt: SecurityTxtSignal,
+    /// Links and certification mentions found at readAt. Absent for legacy or failed reads.
+    #[serde(default)]
+    pub website: Option<Vec<WebsiteFinding>>,
     pub read_at: DateTime<Utc>,
 }
 
@@ -144,16 +149,18 @@ impl SystemSignalReader {
 impl PublicSignalReader for SystemSignalReader {
     fn read<'a>(&'a self, domain: &'a str) -> BoxFuture<'a, DomainSignals> {
         Box::pin(async move {
-            let (email, tls, security_txt) = join3(
+            let (email, tls, security_txt, website) = join4(
                 email::read(&*self.dns, domain, Instant::now() + EMAIL_BUDGET),
                 tls::read(domain, &self.lookup),
                 security_txt::read(domain, &self.lookup),
+                website::read(domain, &self.lookup),
             )
             .await;
             DomainSignals {
                 email,
                 tls,
                 security_txt,
+                website,
                 read_at: Utc::now(),
             }
         })

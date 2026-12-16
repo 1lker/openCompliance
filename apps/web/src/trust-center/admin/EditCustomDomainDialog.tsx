@@ -1,3 +1,4 @@
+import { useTranslation } from "react-i18next";
 import { TextInput } from "@astryxdesign/core/TextInput";
 import { useState } from "react";
 import { FormDialog } from "../../ui/overlay/Dialogs";
@@ -30,6 +31,7 @@ export default function EditCustomDomainDialog({
   onClose: () => void;
   onSubmit: (domain: string | null) => void;
 }) {
+  const { t } = useTranslation("trust-center");
   const [value, setValue] = useState(customDomain?.domain ?? "");
   const [problem, setProblem] = useState<string>();
 
@@ -37,7 +39,7 @@ export default function EditCustomDomainDialog({
     if (busy) return;
     const domain = parseCustomDomain(value);
     if (domain === undefined) {
-      setProblem("Enter a host name, such as trust.example.com.");
+      setProblem(t("domain.invalid"));
       return;
     }
     onSubmit(domain);
@@ -46,17 +48,17 @@ export default function EditCustomDomainDialog({
   return (
     <FormDialog
       isOpen
-      title={customDomain ? "Edit custom domain" : "Add custom domain"}
-      subtitle="After saving, publish the DNS records shown, then check them."
-      submitLabel="Save domain"
+      title={customDomain ? t("domain.edit") : t("domain.add")}
+      subtitle={t("domain.hint")}
+      submitLabel={t("domain.save")}
       isSubmitting={busy}
       error={error || undefined}
       onClose={onClose}
       onSubmit={submit}
     >
       <TextInput
-        label="Domain"
-        description="A subdomain you control, such as trust.example.com. Leave it blank to remove it."
+        label={t("domain.name")}
+        description={t("domain.example")}
         value={value}
         isOptional
         isDisabled={busy}

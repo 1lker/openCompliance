@@ -180,7 +180,6 @@ export function HandoffExportPanel({
   return withRegisterLocale(
     <InfoDrawer
       title={t("exportHandoffPackage")}
-      subtitle={t("signedArchiveForOfflineVerification")}
       isOpen={isOpen}
       onClose={onClose}
       isBusy={busy}

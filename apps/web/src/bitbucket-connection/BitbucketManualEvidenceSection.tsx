@@ -17,6 +17,7 @@ import { SHORT_REASON_MAX, TITLE_MAX } from "../shared/limits";
 import { DateField } from "../ui/DateField";
 import { DateText } from "../ui/DateText";
 import { EmptyState, Facts, InlineFacts, InlineRow, MachineText, Region, RegisterTable, TightStack } from "../ui/layout";
+import { FieldPair, FormSection } from "../ui/forms/FormSection";
 import { FormDrawer } from "../ui/overlay/FormDrawer";
 import { CHECK_RESULT_COLUMN_WIDTH, CheckResultBadge, type CheckResult } from "../ui/status/CheckResultBadge";
 import { truncateMiddle } from "../ui/truncate";
@@ -327,7 +328,6 @@ export function ManualEvidenceDrawer({
       isOpen
       size="wide"
       title={t("providers.bitbucket.recordManualEvidence")}
-      subtitle={t("providers.bitbucket.recordsSettingsPageEvidenceForAnAdminOnly")}
       submitLabel={t("providers.bitbucket.recordManualEvidence")}
       isSubmitting={busy}
       isDirty={dirty}
@@ -336,6 +336,7 @@ export function ManualEvidenceDrawer({
       onSubmit={handleSubmit}
       onClose={onClose}
     >
+      <FormSection title={t("providers.bitbucket.check")} description={t("providers.bitbucket.recordsSettingsPageEvidenceForAnAdminOnly")}>
       <Selector
         label={t("providers.bitbucket.check")}
         value={ruleId}
@@ -378,6 +379,8 @@ export function ManualEvidenceDrawer({
           />
         </>
       )}
+      </FormSection>
+      <FormSection title={t("providers.bitbucket.evidence")}>
       <TextInput
         label={t("providers.bitbucket.title")}
         type="text"
@@ -387,6 +390,7 @@ export function ManualEvidenceDrawer({
         isDisabled={busy}
         status={submitted && titleError ? { type: "error", message: titleError } : undefined}
       />
+      <FieldPair>
       <DateField
         label={t("providers.bitbucket.evidenceDate")}
         utcSuffix={false}
@@ -394,15 +398,6 @@ export function ManualEvidenceDrawer({
         onChange={setEvidenceDate}
         isDisabled={busy}
         status={submitted && dateError ? { type: "error", message: dateError } : undefined}
-      />
-      <TextInput
-        label={t("providers.bitbucket.custodianReference")}
-        type="text"
-        description={t("providers.bitbucket.whoCapturedOrExportedThisEvidenceOrIts", { v0: TITLE_MAX })}
-        value={custodianRef}
-        onChange={setCustodianRef}
-        isDisabled={busy}
-        status={submitted && custodianError ? { type: "error", message: custodianError } : undefined}
       />
       <Selector
         label={t("providers.common.outcome")}
@@ -415,6 +410,29 @@ export function ManualEvidenceDrawer({
         ]}
         onChange={(value) => setOutcome(value as BitbucketManualEvidenceOutcome)}
       />
+      </FieldPair>
+      <TextInput
+        label={t("providers.bitbucket.custodianReference")}
+        type="text"
+        description={t("providers.bitbucket.whoCapturedOrExportedThisEvidenceOrIts", { v0: TITLE_MAX })}
+        value={custodianRef}
+        onChange={setCustodianRef}
+        isDisabled={busy}
+        status={submitted && custodianError ? { type: "error", message: custodianError } : undefined}
+      />
+      <TextArea
+        label={t("providers.bitbucket.notes")}
+        isOptional
+        description={t("providers.bitbucket.optionalContextForReviewersUpToCharacters", { v0: formatNumber(SHORT_REASON_MAX) })}
+        value={notes}
+        onChange={setNotes}
+        rows={3}
+        maxLength={SHORT_REASON_MAX}
+        isDisabled={busy}
+        status={submitted && notesError ? { type: "error", message: notesError } : undefined}
+      />
+      </FormSection>
+      <FormSection title={t("providers.common.source")}>
       <RadioList
         label={t("providers.bitbucket.evidenceSource")}
         value={sourceMode}
@@ -477,17 +495,7 @@ export function ManualEvidenceDrawer({
           status={submitted && digestError ? { type: "error", message: digestError } : undefined}
         />
       )}
-      <TextArea
-        label={t("providers.bitbucket.notes")}
-        isOptional
-        description={t("providers.bitbucket.optionalContextForReviewersUpToCharacters", { v0: formatNumber(SHORT_REASON_MAX) })}
-        value={notes}
-        onChange={setNotes}
-        rows={3}
-        maxLength={SHORT_REASON_MAX}
-        isDisabled={busy}
-        status={submitted && notesError ? { type: "error", message: notesError } : undefined}
-      />
+      </FormSection>
     </FormDrawer>
   );
 }

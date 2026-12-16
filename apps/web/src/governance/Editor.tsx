@@ -9,6 +9,7 @@ import { ApiError, isAuthError } from "../shared/apiError";
 import { isValidText, trimProgramText } from "../shared/decoders";
 import { LINKED_ITEMS_MAX, TEXT_MAX } from "../shared/limits";
 import { createRequestId } from "../shared/requestId";
+import { FormSection } from "../ui/forms/FormSection";
 import { FormDrawer } from "../ui/overlay/FormDrawer";
 import { ControlPicker } from "../ui/pickers/ControlPicker";
 import { PersonPicker } from "../ui/pickers/PersonPicker";
@@ -73,27 +74,31 @@ export default function Editor({ access, kind, existing, onSaved, onClose, onAcc
       disabledReason={conflict ? t("conflict") : undefined}
       error={mutation.error instanceof ApiError && mutation.error.status === 404 ? t("unavailable")
         : mutation.isError && !conflict ? t("failed") : undefined}>
-      {fields[kind].map(key => {
-        const props = {
-          label: t(key === "title" ? "name_" + kind : key), value: draft[key], isDisabled: busy,
-          onChange: (value: string) => change({ [key]: value }),
-          status: submitted && invalid(key) ? { type: "error" as const,
-            message: draft[key].trim() ? t("invalid", { max: maximum(key) }) : t("required") } : undefined,
-        };
-        return maximum(key) === TEXT_MAX ? <TextArea key={key} rows={3} {...props} /> : <TextInput key={key} {...props} />;
-      })}
-      <PersonPicker access={access} role="operator" label={t("owner")} isRequired isDisabled={busy}
-        value={draft.owner} knownPeople={existing ? [existing.owner] : []} onChange={owner => change({ owner })}
-        onAuthFailure={onAccessChange} status={submitted && !draft.owner ? { type: "error", message: t("required") } : undefined} />
-      {kind === "obligation" ? (
-        <ControlPicker {...picker} isMultiple label={t("controls")} value={draft.links} onChange={links => change({ links })} />
-      ) : (
-        <SearchPicker<Risk> {...picker} isMultiple label={t("risks")} value={draft.links.map(option)}
-          toItem={option} search={searchRisks}
-          words={{ placeholder: t("placeholder"), emptyList: t("emptyList"), noMatch: t("noMatch"),
-            moreMatch: t("moreMatch"), loadFailed: t("loadFailed") }}
-          onChange={items => change({ links: items.map(({ id, label }) => ({ id, title: label })) })} />
-      )}
+      <FormSection title={t("basics")}>
+        {fields[kind].map(key => {
+          const props = {
+            label: t(key === "title" ? "name_" + kind : key), value: draft[key], isDisabled: busy,
+            onChange: (value: string) => change({ [key]: value }),
+            status: submitted && invalid(key) ? { type: "error" as const,
+              message: draft[key].trim() ? t("invalid", { max: maximum(key) }) : t("required") } : undefined,
+          };
+          return maximum(key) === TEXT_MAX ? <TextArea key={key} rows={3} {...props} /> : <TextInput key={key} {...props} />;
+        })}
+      </FormSection>
+      <FormSection title={t("ownershipAndLinks")}>
+        <PersonPicker access={access} role="operator" label={t("owner")} isRequired isDisabled={busy}
+          value={draft.owner} knownPeople={existing ? [existing.owner] : []} onChange={owner => change({ owner })}
+          onAuthFailure={onAccessChange} status={submitted && !draft.owner ? { type: "error", message: t("required") } : undefined} />
+        {kind === "obligation" ? (
+          <ControlPicker {...picker} isMultiple label={t("controls")} value={draft.links} onChange={links => change({ links })} />
+        ) : (
+          <SearchPicker<Risk> {...picker} isMultiple label={t("risks")} value={draft.links.map(option)}
+            toItem={option} search={searchRisks}
+            words={{ placeholder: t("placeholder"), emptyList: t("emptyList"), noMatch: t("noMatch"),
+              moreMatch: t("moreMatch"), loadFailed: t("loadFailed") }}
+            onChange={items => change({ links: items.map(({ id, label }) => ({ id, title: label })) })} />
+        )}
+      </FormSection>
     </FormDrawer>
   );
 }

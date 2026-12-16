@@ -577,5 +577,7 @@
   "impact3": "Moderate",
   "impact4": "Major",
   "impact5": "Severe",
-  "tierScopeHint": "The tier sets how often this vendor is reviewed and what a review must examine."
+  "tierScopeHint": "The tier sets how often this vendor is reviewed and what a review must examine.",
+  "treatmentAndResidualRisk": "Treatment and residual risk",
+  "result": "Result"
 }

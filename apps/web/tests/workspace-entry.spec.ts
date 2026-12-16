@@ -67,11 +67,10 @@ test("keeps evidence private until sign-in and opens the real workspace sidebar"
 
   await expect(heading("Home")).toBeVisible();
   await expect(signIn).toHaveCount(0);
-  const results = page.getByRole("region", { name: "Coverage", exact: true }).getByLabel("Check results");
-  await expect(results.getByRole("term")).toHaveCount(0);
-  await expect(results.getByRole("link", { name: "Failed: 1 of 3 checks", exact: true })).toBeVisible();
-  await expect(results.getByRole("link", { name: "Insufficient evidence: 1 of 3 checks", exact: true })).toBeVisible();
-  await expect(results.getByRole("link", { name: "Passed: 1 of 3 checks", exact: true })).toBeVisible();
+  // Home's summary band counts the checks: the failed one is the figure, the other results are on its line.
+  const checksTile = page.getByRole("region", { name: "Summary", exact: true }).getByRole("link", { name: /^Failed checks\s*1\s*of 3/ });
+  await expect(checksTile).toBeVisible();
+  await expect(checksTile).toContainText("Insufficient evidence 1 · Passed 1");
 
   const navigation = async () => {
     if ((page.viewportSize()?.width ?? 1440) < 1024) {

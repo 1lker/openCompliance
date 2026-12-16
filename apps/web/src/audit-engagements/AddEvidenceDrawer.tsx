@@ -2,7 +2,6 @@ import { translate, inlineCount } from "../i18n/auditEngagements";
 import { useTranslation } from "react-i18next";
 import { Banner } from "@astryxdesign/core/Banner";
 import { Button } from "@astryxdesign/core/Button";
-import { Divider } from "@astryxdesign/core/Divider";
 import { EmptyState } from "@astryxdesign/core/EmptyState";
 import { Heading } from "@astryxdesign/core/Heading";
 import { MultiSelector } from "@astryxdesign/core/MultiSelector";
@@ -19,6 +18,7 @@ import { isAuthError, isNotFoundError, type ApiError } from "../shared/apiError"
 import { withRequestTimeout } from "../shared/timeouts";
 import { formatDate } from "../ui/format";
 import { Actions, ContentStack, InlineRow, PageFailure } from "../ui/layout";
+import { FormSection } from "../ui/forms/FormSection";
 import { FormDrawer, FormDrawerFooterContent } from "../ui/overlay/FormDrawer";
 import { SelectionTray, type TrayItem } from "../ui/pickers/RecordPicker";
 import { AsOfDateContext } from "./assurance";
@@ -756,7 +756,6 @@ export default function AddEvidenceDrawer({
     <FormDrawer
       title={auditT("addEvidence")}
       size="wide"
-      subtitle={auditT("recordsArePinnedForThisEngagementSDatesAnd")}
       onClose={onClose}
       onSubmit={() => void submit()}
       submitLabel={auditT("addEvidence")}
@@ -824,79 +823,81 @@ export default function AddEvidenceDrawer({
             </ContentStack>
           )}
           {canAddNewRecords ? (
-            <AsOfDateContext.Provider value={engagement.asOfOn ?? undefined}>
-              <EngagementEvidencePicker
-                access={access}
-                mode="add"
-                periodFrom={engagement.periodFrom}
-                periodUntil={engagement.periodUntil}
-                bundle={bundle}
-                canonicalSelections={canonicalSelections}
-                selectionLabels={selectionLabels}
-                committedCount={committedCount}
-                heldCount={heldCount}
-                held={held}
-                refusals={refusals}
-                extraTrayItems={extraTrayItems}
-                replacementCount={isReplacingIsoSoa ? 1 : 0}
-                trayExtraNote={isReplacingIsoSoa ? auditT("soaReplacementUsesExistingSlot") : undefined}
-                policyVersionsSlot={(
-                  <PolicyRosterPicker
-                    access={access}
-                    periodFrom={engagement.periodFrom}
-                    periodUntil={engagement.periodUntil}
-                    selectedVersions={policyVersions}
-                    selectedRosters={policyRosters}
-                    heldVersions={heldPolicyVersions}
-                    heldRosters={heldPolicyRosters}
-                    remainingCapacity={pickerRemainingCapacity}
-                    atLimit={effectiveCount >= MAX_ENGAGEMENT_SELECTIONS}
-                    disabled={busy || engagementClosed}
-                    inDrawer
-                    embedded
-                    refusals={refusals}
-                    onSelectVersion={(item) => setPolicyVersions((prev) => {
-                      const key = policyVersionSelectionKey(item);
-                      const count = effectiveCount - policyVersions.length + prev.length;
-                      if (count >= MAX_ENGAGEMENT_SELECTIONS
-                        || prev.some((entry) => policyVersionSelectionKey(entry) === key)) return prev;
-                      return [...prev, item];
-                    })}
-                    onSelectVersions={(items) => setPolicyVersions((prev) => {
-                      const existing = new Set(prev.map(policyVersionSelectionKey));
-                      const next = [...prev];
-                      let count = effectiveCount - policyVersions.length + prev.length;
-                      for (const item of items) {
+            <FormSection title={auditT("evidence")} description={auditT("recordsArePinnedForThisEngagementSDatesAnd")}>
+              <AsOfDateContext.Provider value={engagement.asOfOn ?? undefined}>
+                <EngagementEvidencePicker
+                  access={access}
+                  mode="add"
+                  periodFrom={engagement.periodFrom}
+                  periodUntil={engagement.periodUntil}
+                  bundle={bundle}
+                  canonicalSelections={canonicalSelections}
+                  selectionLabels={selectionLabels}
+                  committedCount={committedCount}
+                  heldCount={heldCount}
+                  held={held}
+                  refusals={refusals}
+                  extraTrayItems={extraTrayItems}
+                  replacementCount={isReplacingIsoSoa ? 1 : 0}
+                  trayExtraNote={isReplacingIsoSoa ? auditT("soaReplacementUsesExistingSlot") : undefined}
+                  policyVersionsSlot={(
+                    <PolicyRosterPicker
+                      access={access}
+                      periodFrom={engagement.periodFrom}
+                      periodUntil={engagement.periodUntil}
+                      selectedVersions={policyVersions}
+                      selectedRosters={policyRosters}
+                      heldVersions={heldPolicyVersions}
+                      heldRosters={heldPolicyRosters}
+                      remainingCapacity={pickerRemainingCapacity}
+                      atLimit={effectiveCount >= MAX_ENGAGEMENT_SELECTIONS}
+                      disabled={busy || engagementClosed}
+                      inDrawer
+                      embedded
+                      refusals={refusals}
+                      onSelectVersion={(item) => setPolicyVersions((prev) => {
                         const key = policyVersionSelectionKey(item);
-                        if (count >= MAX_ENGAGEMENT_SELECTIONS || existing.has(key)) continue;
-                        existing.add(key);
-                        next.push(item);
-                        count += 1;
-                      }
-                      return next.length === prev.length ? prev : next;
-                    })}
-                    onRemoveVersion={(item) => setPolicyVersions((prev) =>
-                      prev.filter((entry) => policyVersionSelectionKey(entry) !== policyVersionSelectionKey(item)))}
-                    onSelectRoster={(item) => setPolicyRosters((prev) => {
-                      const key = policyRosterSelectionKey(item);
-                      const count = effectiveCount - policyRosters.length + prev.length;
-                      if (count >= MAX_ENGAGEMENT_SELECTIONS
-                        || prev.some((entry) => policyRosterSelectionKey(entry) === key)) return prev;
-                      return [...prev, item];
-                    })}
-                    onRemoveRoster={(item) => setPolicyRosters((prev) =>
-                      prev.filter((entry) => policyRosterSelectionKey(entry) !== policyRosterSelectionKey(item)))}
-                    onAuthFailure={onAuthFailure}
-                  />
-                )}
-                submitting={busy || engagementClosed}
-                onChangeBundle={setBundle}
-                onAddSelection={addSelection}
-                onRemoveSelection={removeSelection}
-                onPendingCountChange={setPendingCheckCount}
-                onAuthFailure={onAuthFailure}
-              />
-            </AsOfDateContext.Provider>
+                        const count = effectiveCount - policyVersions.length + prev.length;
+                        if (count >= MAX_ENGAGEMENT_SELECTIONS
+                          || prev.some((entry) => policyVersionSelectionKey(entry) === key)) return prev;
+                        return [...prev, item];
+                      })}
+                      onSelectVersions={(items) => setPolicyVersions((prev) => {
+                        const existing = new Set(prev.map(policyVersionSelectionKey));
+                        const next = [...prev];
+                        let count = effectiveCount - policyVersions.length + prev.length;
+                        for (const item of items) {
+                          const key = policyVersionSelectionKey(item);
+                          if (count >= MAX_ENGAGEMENT_SELECTIONS || existing.has(key)) continue;
+                          existing.add(key);
+                          next.push(item);
+                          count += 1;
+                        }
+                        return next.length === prev.length ? prev : next;
+                      })}
+                      onRemoveVersion={(item) => setPolicyVersions((prev) =>
+                        prev.filter((entry) => policyVersionSelectionKey(entry) !== policyVersionSelectionKey(item)))}
+                      onSelectRoster={(item) => setPolicyRosters((prev) => {
+                        const key = policyRosterSelectionKey(item);
+                        const count = effectiveCount - policyRosters.length + prev.length;
+                        if (count >= MAX_ENGAGEMENT_SELECTIONS
+                          || prev.some((entry) => policyRosterSelectionKey(entry) === key)) return prev;
+                        return [...prev, item];
+                      })}
+                      onRemoveRoster={(item) => setPolicyRosters((prev) =>
+                        prev.filter((entry) => policyRosterSelectionKey(entry) !== policyRosterSelectionKey(item)))}
+                      onAuthFailure={onAuthFailure}
+                    />
+                  )}
+                  submitting={busy || engagementClosed}
+                  onChangeBundle={setBundle}
+                  onAddSelection={addSelection}
+                  onRemoveSelection={removeSelection}
+                  onPendingCountChange={setPendingCheckCount}
+                  onAuthFailure={onAuthFailure}
+                />
+              </AsOfDateContext.Provider>
+            </FormSection>
           ) : (
             <>
               {!engagementClosed && !error && (
@@ -921,40 +922,41 @@ export default function AddEvidenceDrawer({
               </FormDrawerFooterContent>
             </>
           )}
-          {(canAddNewRecords || (!engagementClosed && !error)) && <Divider />}
-          <ContentStack as="section" aria-labelledby="add-evidence-iso27001-heading">
-            <InlineRow justify="between">
-              <Heading level={3} accessibilityLevel={2} id="add-evidence-iso27001-heading">{auditT("iso27001StatementOfApplicabilityAndRiskSnapshots")}</Heading>
-              {browseIso27001Button}
-            </InlineRow>
-            <Text as="p" color="secondary">
-              {canAddNewRecords
-                ? auditT("shareAnApproved93ControlISOIEC270012022")
-                : auditT("replaceTheSelected93ControlISOIEC270012022")}
-            </Text>
-            {showIso27001Selectors && (
-              <Iso27001EvidenceSelectors
-                id="add-evidence-iso27001-selectors"
-                access={access}
-                heldIsoSoaVersionId={heldIsoSoaVersionId}
-                heldRiskSnapshotIds={heldRiskSnapshotIds}
-                selectedIsoSoa={selectedIsoSoa}
-                selectedRiskSnapshots={selectedRiskSnapshots}
-                canAddSnapshots={canAddNewRecords}
-                onChangeIsoSoa={(next) => {
-                  const nextNewSlots = next && !heldIsoSoaVersionId ? 1 : 0;
-                  if (nextNewSlots > isoSoaNewSlots && !fits(standardChosen + nextNewSlots + selectedRiskSnapshots.length)) return;
-                  setSelectedIsoSoa(next);
-                }}
-                onChangeRiskSnapshots={(next) => setSelectedRiskSnapshots(
-                  next.length > selectedRiskSnapshots.length && !fits(standardChosen + isoSoaNewSlots + next.length)
-                    ? selectedRiskSnapshots
-                    : next,
-                )}
-                busy={busy || engagementClosed}
-              />
-            )}
-          </ContentStack>
+          <FormSection>
+            <ContentStack as="section" aria-labelledby="add-evidence-iso27001-heading">
+              <InlineRow justify="between">
+                <Heading level={3} accessibilityLevel={2} id="add-evidence-iso27001-heading">{auditT("iso27001StatementOfApplicabilityAndRiskSnapshots")}</Heading>
+                {browseIso27001Button}
+              </InlineRow>
+              <Text as="p" color="secondary">
+                {canAddNewRecords
+                  ? auditT("shareAnApproved93ControlISOIEC270012022")
+                  : auditT("replaceTheSelected93ControlISOIEC270012022")}
+              </Text>
+              {showIso27001Selectors && (
+                <Iso27001EvidenceSelectors
+                  id="add-evidence-iso27001-selectors"
+                  access={access}
+                  heldIsoSoaVersionId={heldIsoSoaVersionId}
+                  heldRiskSnapshotIds={heldRiskSnapshotIds}
+                  selectedIsoSoa={selectedIsoSoa}
+                  selectedRiskSnapshots={selectedRiskSnapshots}
+                  canAddSnapshots={canAddNewRecords}
+                  onChangeIsoSoa={(next) => {
+                    const nextNewSlots = next && !heldIsoSoaVersionId ? 1 : 0;
+                    if (nextNewSlots > isoSoaNewSlots && !fits(standardChosen + nextNewSlots + selectedRiskSnapshots.length)) return;
+                    setSelectedIsoSoa(next);
+                  }}
+                  onChangeRiskSnapshots={(next) => setSelectedRiskSnapshots(
+                    next.length > selectedRiskSnapshots.length && !fits(standardChosen + isoSoaNewSlots + next.length)
+                      ? selectedRiskSnapshots
+                      : next,
+                  )}
+                  busy={busy || engagementClosed}
+                />
+              )}
+            </ContentStack>
+          </FormSection>
         </>
       )}
     </FormDrawer>

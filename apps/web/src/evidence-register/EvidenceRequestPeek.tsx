@@ -10,7 +10,7 @@ import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useEffect, useRef, useState } from "react";
 import type { WorkspaceAccess } from "../api";
 import ControlEvidenceSubmission from "../controls/ControlEvidenceSubmission";
-import { EvidenceRequestStatus, RequestHistory, ReviewFacts, SubmittedBy } from "../controls/EvidenceRequestFacts";
+import { EvidenceRequestStatus, hasRequestHistory, RequestHistory, ReviewFacts, SubmittedBy } from "../controls/EvidenceRequestFacts";
 import EvidenceRequestReviewForm from "../controls/EvidenceRequestReviewForm";
 import {
   awaitsSubmission,
@@ -431,6 +431,7 @@ export default function EvidenceRequestPeek({
       <PeekPanel
         title={title}
         subtitle={subtitle}
+        status={request && !unavailable ? <EvidenceRequestStatus request={request} /> : undefined}
         isOpen={isOpen && !drawerActive}
         isBusy={busy}
         wholeTimes
@@ -469,7 +470,6 @@ export default function EvidenceRequestPeek({
         ) : request ? (
           <>
             <PeekBlock>
-              <EvidenceRequestStatus request={request} />
               <Facts placement="peek" aria-label={t("evidence.evidenceRequestFacts")}>
                 <MetadataListItem label={t("evidence.control")}>
                   <Link href={controlHref(request.controlId)} hasUnderline={false} color="primary">{request.controlTitle}</Link>
@@ -539,7 +539,11 @@ export default function EvidenceRequestPeek({
               </PeekBlock>
             )}
 
-            <RequestHistory request={request} canDownload={access.role === "operator"} level={3} />
+            {hasRequestHistory(request) && (
+              <PeekBlock title={t("evidence.history")}>
+                <RequestHistory request={request} canDownload={access.role === "operator"} bare />
+              </PeekBlock>
+            )}
           </>
         ) : null}
       </PeekPanel>

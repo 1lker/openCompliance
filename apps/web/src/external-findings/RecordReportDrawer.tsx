@@ -10,6 +10,7 @@ import { allowedTypesText } from "../evidence-documents/DocumentUploadDrawer";
 import { acceptedFiles, formatBytes, type DocumentLimits } from "../evidence-documents/transport";
 import { TEXT_MAX } from "../shared/limits";
 import { DateField } from "../ui/DateField";
+import { FormSection } from "../ui/forms/FormSection";
 import { FormDrawer } from "../ui/overlay/FormDrawer";
 import { RETEST_OUTCOMES, type RecordReportValidation, type ReportDocumentMode } from "./helpers";
 import type { Report, RetestOutcome } from "./transport";
@@ -89,104 +90,108 @@ export function RecordReportDrawer({
         || documentReference !== "" || documentDigest !== "" || summary !== ""}
       error={error || undefined}
     >
-      {isRetest && (
+      <FormSection title={t("assessment")}>
+        {isRetest && (
+          <RadioList
+            label={t("retestOutcome")}
+            value={retestOutcome ?? ""}
+            onChange={(value) => onRetestOutcomeChange(value as RetestOutcome)}
+            isDisabled={busy}
+          >
+            {RETEST_OUTCOMES.map((option) => (
+              <RadioListItem
+                key={option.value}
+                value={option.value}
+                label={option.label}
+                description={option.description}
+              />
+            ))}
+          </RadioList>
+        )}
+
+        <DateField
+          label={t("assessedOnUTC")}
+          presentation="native"
+          value={(assessedOn || undefined) as ISODateString | undefined}
+          onChange={(value) => onAssessedOnChange(value ?? "")}
+          isDisabled={busy}
+          description={isRetest && latestReport ? t("onOrAfter", { value: formatDate(latestReport.assessedOn) }) : undefined}
+          status={submitted && validation.assessedOnError ? { type: "error", message: validation.assessedOnError } : undefined}
+        />
+
+        <TextArea
+          label={t("reportSummary")}
+          value={summary}
+          onChange={onSummaryChange}
+          isDisabled={busy}
+          rows={4}
+          maxLength={TEXT_MAX}
+          description={isRetest ? t("whatTheRetestShowed") : t("whatTheTestFound")}
+          status={submitted && validation.summaryError ? { type: "error", message: validation.summaryError } : undefined}
+        />
+      </FormSection>
+
+      <FormSection title={t("reportDocument")}>
         <RadioList
-          label={t("retestOutcome")}
-          value={retestOutcome ?? ""}
-          onChange={(value) => onRetestOutcomeChange(value as RetestOutcome)}
+          label={t("reportDocument")}
+          description={fileLimits === null
+            ? t("fileStorageIsNotSetUpHere")
+            : undefined}
+          value={documentMode}
+          onChange={(value) => onDocumentModeChange(value as ReportDocumentMode)}
           isDisabled={busy}
         >
-          {RETEST_OUTCOMES.map((option) => (
-            <RadioListItem
-              key={option.value}
-              value={option.value}
-              label={option.label}
-              description={option.description}
-            />
-          ))}
+          <RadioListItem
+            value="file"
+            label={t("attachTheFile")}
+            isDisabled={fileLimits === null}
+            description={fileLimits === null ? undefined : t("storedPrivately")}
+          />
+          <RadioListItem
+            value="custodian"
+            label={t("referenceADocumentKeptElsewhere")}
+            description={t("giveItsReferenceAndFingerprint")}
+          />
         </RadioList>
-      )}
 
-      <DateField
-        label={t("assessedOnUTC")}
-        presentation="native"
-        value={(assessedOn || undefined) as ISODateString | undefined}
-        onChange={(value) => onAssessedOnChange(value ?? "")}
-        isDisabled={busy}
-        description={isRetest && latestReport ? t("onOrAfter", { value: formatDate(latestReport.assessedOn) }) : undefined}
-        status={submitted && validation.assessedOnError ? { type: "error", message: validation.assessedOnError } : undefined}
-      />
-
-      <RadioList
-        label={t("reportDocument")}
-        description={fileLimits === null
-          ? t("fileStorageIsNotSetUpHere")
-          : undefined}
-        value={documentMode}
-        onChange={(value) => onDocumentModeChange(value as ReportDocumentMode)}
-        isDisabled={busy}
-      >
-        <RadioListItem
-          value="file"
-          label={t("attachTheFile")}
-          isDisabled={fileLimits === null}
-          description={fileLimits === null ? undefined : t("storedPrivately")}
-        />
-        <RadioListItem
-          value="custodian"
-          label={t("referenceADocumentKeptElsewhere")}
-          description={t("giveItsReferenceAndFingerprint")}
-        />
-      </RadioList>
-
-      {documentMode === "file" ? (
-        <FileInput
-          label={t("reportFile")}
-          value={file}
-          onChange={(next) => onFileChange(Array.isArray(next) ? next[0] ?? null : next)}
-          accept={fileLimits ? acceptedFiles(fileLimits) : undefined}
-          description={fileLimits ? t("upTo", { value: allowedTypesText(fileLimits), value2: formatBytes(fileLimits.maxBytes) }) : undefined}
-          status={submitted && validation.fileError ? { type: "error", message: validation.fileError } : undefined}
-          isDisabled={busy}
-        />
-      ) : (
-        <>
-          <TextInput
-            label={t("documentReference")}
-            value={documentReference}
-            onChange={onDocumentReferenceChange}
+        {documentMode === "file" ? (
+          <FileInput
+            label={t("reportFile")}
+            value={file}
+            onChange={(next) => onFileChange(Array.isArray(next) ? next[0] ?? null : next)}
+            accept={fileLimits ? acceptedFiles(fileLimits) : undefined}
+            description={fileLimits ? t("upTo", { value: allowedTypesText(fileLimits), value2: formatBytes(fileLimits.maxBytes) }) : undefined}
+            status={submitted && validation.fileError ? { type: "error", message: validation.fileError } : undefined}
             isDisabled={busy}
-            autoCapitalize="none"
-            hasAutoCorrect={false}
-            hasSpellCheck={false}
-            description={t("upTo160LettersDigitsDotsDashes")}
-            status={submitted && validation.docRefError ? { type: "error", message: validation.docRefError } : undefined}
           />
-          <TextInput
-            label={t("revisionFingerprint")}
-            value={documentDigest}
-            onChange={onDocumentDigestChange}
-            isDisabled={busy}
-            autoCapitalize="none"
-            hasAutoCorrect={false}
-            hasSpellCheck={false}
-            placeholder={t("fingerprintPlaceholder")}
-            description={t("theDocumentSFullSHA256Fingerprint")}
-            status={submitted && validation.docDigestError ? { type: "error", message: validation.docDigestError } : undefined}
-          />
-        </>
-      )}
-
-      <TextArea
-        label={t("reportSummary")}
-        value={summary}
-        onChange={onSummaryChange}
-        isDisabled={busy}
-        rows={4}
-        maxLength={TEXT_MAX}
-        description={isRetest ? t("whatTheRetestShowed") : t("whatTheTestFound")}
-        status={submitted && validation.summaryError ? { type: "error", message: validation.summaryError } : undefined}
-      />
+        ) : (
+          <>
+            <TextInput
+              label={t("documentReference")}
+              value={documentReference}
+              onChange={onDocumentReferenceChange}
+              isDisabled={busy}
+              autoCapitalize="none"
+              hasAutoCorrect={false}
+              hasSpellCheck={false}
+              description={t("upTo160LettersDigitsDotsDashes")}
+              status={submitted && validation.docRefError ? { type: "error", message: validation.docRefError } : undefined}
+            />
+            <TextInput
+              label={t("revisionFingerprint")}
+              value={documentDigest}
+              onChange={onDocumentDigestChange}
+              isDisabled={busy}
+              autoCapitalize="none"
+              hasAutoCorrect={false}
+              hasSpellCheck={false}
+              placeholder={t("fingerprintPlaceholder")}
+              description={t("theDocumentSFullSHA256Fingerprint")}
+              status={submitted && validation.docDigestError ? { type: "error", message: validation.docDigestError } : undefined}
+            />
+          </>
+        )}
+      </FormSection>
     </FormDrawer>
   );
 }

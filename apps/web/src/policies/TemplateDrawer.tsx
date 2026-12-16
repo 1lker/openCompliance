@@ -15,8 +15,8 @@ import type { StarterLibrary } from "../starter-controls/transport";
 import { ContentStack, Facts, PageFailure, Rows, TightStack } from "../ui/layout";
 import { Mark } from "../ui/marks/Mark";
 import { MarkdownEditor } from "../ui/forms/MarkdownEditor";
+import { FormSection } from "../ui/forms/FormSection";
 import { FormDrawer } from "../ui/overlay/FormDrawer";
-import { PeekBlock } from "../ui/overlay/PeekBlock";
 import { linkPolicyControls } from "./linksTransport";
 import { invalidateLinkReads, invalidatePolicyData } from "./queries";
 import {
@@ -240,6 +240,7 @@ export default function TemplateDrawer({ access, isOpen, initialId, templates, l
     <FormDrawer isOpen={isOpen} title={t("policies.startFromATemplate")} size="wide" isDirty={chosen !== initialId || hasEdits}
       onClose={onClose} onSubmit={() => void submit()} submitLabel={t("policies.createDraft")} isSubmitting={create.isPending}
       disabledReason={missing || undefined} error={error || undefined}>
+      <FormSection title={t("policies.template")}>
       {loadFailure && (
         <PageFailure
           kind="load"
@@ -254,12 +255,15 @@ export default function TemplateDrawer({ access, isOpen, initialId, templates, l
         isLoading={!templates.data && !failed(templates)}
         placeholder={templates.data ? t("policies.chooseATemplate") : failed(templates) ? t("policies.templateLoadFailed") : t("policies.loadingTemplates")} emptyText={t("policies.noTemplatesMatch")} />
       {template && plan && (
+        <TemplateFacts template={template} plan={plan} remainingCount={remainingPlaceholders.length} />
+      )}
+      </FormSection>
+      {template && plan && (
         <TemplateSummary
           template={template}
           plan={plan}
           placeholderFields={placeholderFields}
           placeholderValues={placeholderValues}
-          remainingCount={remainingPlaceholders.length}
           title={resolvedTitle}
           content={resolvedContent}
           busy={create.isPending}
@@ -272,34 +276,14 @@ export default function TemplateDrawer({ access, isOpen, initialId, templates, l
   );
 }
 
-function TemplateSummary({
-  template,
-  plan,
-  placeholderFields,
-  placeholderValues,
-  remainingCount,
-  title,
-  content,
-  busy,
-  onPlaceholderChange,
-  onTitleChange,
-  onContentChange,
-}: {
+function TemplateFacts({ template, plan, remainingCount }: {
   template: PolicyTemplate;
   plan: ReturnType<typeof planTemplate>;
-  placeholderFields: readonly PlaceholderField[];
-  placeholderValues: Record<string, string>;
   remainingCount: number;
-  title: string;
-  content: string;
-  busy: boolean;
-  onPlaceholderChange: (tokens: readonly string[], value: string) => void;
-  onTitleChange: (value: string) => void;
-  onContentChange: (value: string) => void;
 }) {
   const { t } = useTranslation("policies-risks-checks");
   return (
-    <ContentStack>
+    <>
       <Text as="p" dir="auto">{template.purpose}</Text>
       <Facts
         placement="stack"
@@ -326,17 +310,45 @@ function TemplateSummary({
           },
         ]}
       />
+    </>
+  );
+}
+
+function TemplateSummary({
+  template,
+  plan,
+  placeholderFields,
+  placeholderValues,
+  title,
+  content,
+  busy,
+  onPlaceholderChange,
+  onTitleChange,
+  onContentChange,
+}: {
+  template: PolicyTemplate;
+  plan: ReturnType<typeof planTemplate>;
+  placeholderFields: readonly PlaceholderField[];
+  placeholderValues: Record<string, string>;
+  title: string;
+  content: string;
+  busy: boolean;
+  onPlaceholderChange: (tokens: readonly string[], value: string) => void;
+  onTitleChange: (value: string) => void;
+  onContentChange: (value: string) => void;
+}) {
+  const { t } = useTranslation("policies-risks-checks");
+  return (
+    <>
       {template.guidance.length > 0 && (
-        <PeekBlock title={t("policies.guidance")}>
-          <Text as="p" type="supporting" color="secondary">{t("policies.guidanceHint")}</Text>
+        <FormSection title={t("policies.guidance")} description={t("policies.guidanceHint")}>
           <Rows aria-label={t("policies.guidanceForThisTemplate")}>
             {template.guidance.map((note) => <ListItem key={note} label={<Text dir="auto">{note}</Text>} />)}
           </Rows>
-        </PeekBlock>
+        </FormSection>
       )}
       {placeholderFields.length > 0 && (
-        <PeekBlock title={t("policies.placeholders")}>
-          <ContentStack>
+        <FormSection title={t("policies.placeholders")}>
             {placeholderFields.map((field) => (
               <TextInput
                 key={field.id}
@@ -348,9 +360,9 @@ function TemplateSummary({
                 onChange={(value) => onPlaceholderChange(field.tokens, value)}
               />
             ))}
-          </ContentStack>
-        </PeekBlock>
+        </FormSection>
       )}
+      <FormSection title={t("policies.draftText")}>
       <Collapsible defaultIsOpen={false} trigger={<Text as="span" weight="semibold">{t("policies.reviewAndEditDraftText")}</Text>}>
         <ContentStack>
           <TextInput
@@ -370,7 +382,8 @@ function TemplateSummary({
           />
         </ContentStack>
       </Collapsible>
-      <PeekBlock title={t("policies.linkedTo")}>
+      </FormSection>
+      <FormSection title={t("policies.linkedTo")}>
         {plan.links.length === 0 ? (
           <Text as="p" color="secondary">{t("policies.theDraftIsLinkedToNoControl")}</Text>
         ) : (
@@ -378,17 +391,17 @@ function TemplateSummary({
             {plan.links.map((link) => <ListItem key={link.controlId} label={<Text dir="auto">{link.title}</Text>} />)}
           </Rows>
         )}
-      </PeekBlock>
+      </FormSection>
       {plan.skipped.length > 0 && (
-        <PeekBlock title={t("policies.notLinked")}>
+        <FormSection title={t("policies.notLinked")}>
           <Text as="p" color="secondary">
             {t("policies.addThenLink", { count: plan.skipped.length })}
           </Text>
           <Rows aria-label={t("policies.controlsTheDraftIsNotLinkedTo")}>
             {plan.skipped.map((skipped) => <ListItem key={skipped.entryId} label={<Text dir="auto">{skipped.title}</Text>} />)}
           </Rows>
-        </PeekBlock>
+        </FormSection>
       )}
-    </ContentStack>
+    </>
   );
 }

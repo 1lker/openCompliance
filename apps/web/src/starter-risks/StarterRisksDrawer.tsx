@@ -14,6 +14,7 @@ import { createRequestId } from "../shared/requestId";
 import { withRequestTimeout } from "../shared/timeouts";
 import { useActionToast } from "../ui/feedback";
 import { ContentStack, EmptyState, InlineFacts, InlineRow, PageFailure, TightStack } from "../ui/layout";
+import { FormSection } from "../ui/forms/FormSection";
 import { FormDrawer } from "../ui/overlay/FormDrawer";
 import { PersonPicker } from "../ui/pickers/PersonPicker";
 import { RegionSkeleton } from "../ui/states/PageSkeleton";
@@ -120,7 +121,7 @@ export default function StarterRisksDrawer({ access, isOpen, onClose, onAccessCh
       {t("risks.noneLeft")}
     </EmptyState>
   ) : (
-    <ContentStack>
+    <FormSection title={t("risks.risks")} description={t("risks.commonHint")}>
       <PersonPicker access={access} role="operator" label={t("risks.owner")} value={owner}
         description={t("risks.ownerHintForCommon")}
         onChange={(value) => { setOwner(value); changed(); }} onAuthFailure={onAccessChange} isRequired isDisabled={busy} />
@@ -163,12 +164,11 @@ export default function StarterRisksDrawer({ access, isOpen, onClose, onAccessCh
           </ContentStack>
         );
       })}
-    </ContentStack>
+    </FormSection>
   );
 
   return (
     <FormDrawer isOpen={isOpen} title={t("risks.addCommon")} size="wide"
-      subtitle={t("risks.commonHint")}
       isDirty={selected.length > 0} onClose={onClose} onSubmit={offered.length > 0 ? submit : undefined}
       submitLabel={selected.length > 0 ? t("risks.addCount", { count: selected.length, value: formatInlineCount(selected.length) }) : t("risks.addRisks")}
       cancelLabel={offered.length === 0 && library ? t("risks.close") : t("risks.cancel")}

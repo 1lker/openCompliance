@@ -555,7 +555,6 @@
 .oc-detail-pane > :is(section, .astryx-collapsible),
 .oc-record-properties,
 .oc-home-card,
-.oc-home-group[data-framed="true"],
 .oc-home-panel {
   --oc-row-reach: var(--spacing-3);
   --oc-row-inset: 0px;

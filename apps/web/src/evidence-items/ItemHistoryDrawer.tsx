@@ -8,6 +8,7 @@ import { isAuthError } from "../shared/apiError";
 import { DateText } from "../ui/DateText";
 import { Actions, ContentStack, InlineFacts, InlineRow, PageFailure, Rows, TightStack } from "../ui/layout";
 import { InfoDrawer } from "../ui/overlay/InfoDrawer";
+import { PeekBlock } from "../ui/overlay/PeekBlock";
 import { Person } from "../ui/Person";
 import { RegionSkeleton } from "../ui/states/PageSkeleton";
 import { StatusMark } from "../ui/status/StatusMark";
@@ -90,13 +91,17 @@ export function ItemHistoryDrawer({ access, controlId, item, onClose, onAccessEr
   return (
     <InfoDrawer title={t("evidence.itemHistory")} subtitle={item?.name} isOpen={item !== undefined} onClose={onClose}>
       {item && (
-        <ContentStack>
-          <TightStack>
-            <WrittenText>{item.description}</WrittenText>
-            {item.requiredWhen && <Text color="secondary" dir="auto">{t("evidence.requiredWhen")} {item.requiredWhen}</Text>}
-          </TightStack>
-          <Revisions access={access} controlId={controlId} item={item} onAccessError={onAccessError} />
-        </ContentStack>
+        <>
+          <PeekBlock title={t("evidence.description")}>
+            <TightStack>
+              <WrittenText>{item.description}</WrittenText>
+              {item.requiredWhen && <Text color="secondary" dir="auto">{t("evidence.requiredWhen")} {item.requiredWhen}</Text>}
+            </TightStack>
+          </PeekBlock>
+          <PeekBlock title={t("evidence.revisions")}>
+            <Revisions access={access} controlId={controlId} item={item} onAccessError={onAccessError} />
+          </PeekBlock>
+        </>
       )}
     </InfoDrawer>
   );

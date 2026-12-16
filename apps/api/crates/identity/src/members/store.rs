@@ -82,8 +82,9 @@ async fn record(connection: &mut PgConnection, event: Event<'_>) -> Result<(), s
     sqlx::query(
         "INSERT INTO access_events
              (workspace_id, member_id, kind, check_id, actor_member_id, previous_role, role,
-              previous_presets, presets)
-         VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9)",
+              previous_presets, presets, api_token_id)
+         VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9,
+                 NULLIF(current_setting('app.scim_token', true), '')::bigint)",
     )
     .bind(event.workspace)
     .bind(event.member)
@@ -587,6 +588,7 @@ pub async fn add(
     )
     .await?;
     match sign_in {
+        SignInSetup::Provisioned => Ok(None),
         SignInSetup::AccessCode => issue_code(
             connection,
             workspace,

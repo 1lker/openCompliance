@@ -46,7 +46,35 @@
     "revision": "Tedarikçi sürümü {{number}}",
     "loading": "Aktarım değerlendirmeleri yükleniyor",
     "missing": "Bu sürümde kaydedilmedi",
-    "signHint": "Adınız ve tarih bu kararla birlikte kaydedilecek."
+    "signHint": "Adınız ve tarih bu kararla birlikte kaydedilecek.",
+    "sectionTransfer": "Aktarım",
+    "sectionAssessment": "Değerlendirme",
+    "sectionDecision": "Karar"
+  },
+  "automation": {
+    "scopes": "Yalnızca betiğin ihtiyaç duyduğu izinleri seçin. Dakikada en fazla {{count}} istek gönderilebilir. Anahtar bir kez gösterilir.",
+    "read_records": {
+      "label": "Kayıtları oku",
+      "description": "Kontrol sonuçlarındaki kanıtlar dahil, erişebildiğiniz kayıtları listeler ve açar."
+    },
+    "create_evidence": {
+      "label": "Kanıt oluştur",
+      "description": "Güncelleyebildiğiniz kontrollere belge referansları ekler."
+    },
+    "run_connector_check": {
+      "label": "Bağlantı kontrollerini çalıştır",
+      "description": "Yapılandırılmış bağlantılarda kontrolleri başlatır. Sonuçlar için ayrı okuma izni gerekir."
+    },
+    "export_audit_handoff": {
+      "label": "Denetim paketlerini dışa aktar",
+      "description": "Seçili kanıt ve belgeleri içeren imzalı arşivleri indirir."
+    },
+    "events": {
+      "api_token_records_read": "API anahtarıyla kayıtlar istendi",
+      "api_token_evidence_requested": "API anahtarıyla kanıt gönderimi istendi",
+      "api_token_connector_requested": "API anahtarıyla bağlantı kontrolü istendi",
+      "api_token_handoff_requested": "API anahtarıyla denetim paketi istendi"
+    }
   },
   "trustCenter": {
     "publishChanged": "PDF kontrol edilirken yeni bir sürüm eklendi. Sürümü gözden geçirip tekrar deneyin.",
@@ -68,7 +96,8 @@
     "reasonHint": "Kaydın neden yeniden kapsama alındığını açıklayın.",
     "reasonError": "Bir gerekçe girin.",
     "length": "En fazla {{limit}} karakter kullanın.",
-    "saved": "{{name}} için yeni dönem kaydedildi."
+    "saved": "{{name}} için yeni dönem kaydedildi.",
+    "descriptionTitle": "Açıklama"
   },
   "setupCheck": {
     "result": "Sunucu ve bağlayıcı kontrolleri",
@@ -96,6 +125,7 @@
     "policies": "Politikaları görmek için giriş yapın",
     "assigned-policies": "Size atanan politikaları görmek için giriş yapın",
     "members": "Üyeleri yönetmek için giriş yapın",
+    "scim": "SCIM ile kullanıcı yönetimi için giriş yapın",
     "api-tokens": "API anahtarlarını yönetmek için giriş yapın",
     "ai-assistants": "Yapay zekâ asistanı bağlamak için giriş yapın",
     "my-work": "İşlerinizi görmek için giriş yapın",
@@ -272,6 +302,7 @@
       "audits": "Denetimler",
       "notifications": "Bildirimler",
       "evidence-retention": "Kanıt saklama",
+      "scim": "SCIM ile kullanıcı yönetimi",
       "api-tokens": "API anahtarları",
       "ai-assistants": "Yapay zekâ asistanları",
       "company-profile": "Şirket profili",
@@ -365,7 +396,9 @@
     "emptyList": "Önce Riskler bölümüne bir risk ekleyin.",
     "noMatch": "Eşleşen risk yok.",
     "moreMatch": "Listeyi daraltmak için risk başlığından daha fazla karakter girin.",
-    "loadFailed": "Riskler yüklenemedi."
+    "loadFailed": "Riskler yüklenemedi.",
+    "basics": "Temel bilgiler",
+    "ownershipAndLinks": "Sahiplik ve bağlantılar"
   },
   "cookies": {
     "publicationEvent": "Çerez bildirimi yayımlandı",

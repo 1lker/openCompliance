@@ -17,6 +17,7 @@ import { withRequestTimeout } from "../shared/timeouts";
 import { DateField } from "../ui/DateField";
 import { DateText } from "../ui/DateText";
 import { Facts } from "../ui/layout";
+import { FieldPair, FormSection } from "../ui/forms/FormSection";
 import { FormDrawer } from "../ui/overlay/FormDrawer";
 import { Person, type PersonRecord } from "../ui/Person";
 import { PersonPicker } from "../ui/pickers/PersonPicker";
@@ -309,11 +310,7 @@ export function NonconformityFormDrawer({
     <FormDrawer
       cancelLabel={t("cancel")}
       title={existing ? t("editCorrectiveAction") : t("newCorrectiveAction")}
-      subtitle={existing && nc
-        ? t("savesRevisionOfNC", { value: formatCount(nc.revision + 1), id: nc.id })
-        : seed?.sourceLabel
-          ? t("linkedTo", { sourceLabel: seed.sourceLabel })
-          : t("recordTheIssueContainmentRootCauseAnd")}
+      subtitle={existing && nc ? t("savesRevisionOfNC", { value: formatCount(nc.revision + 1), id: nc.id }) : seed?.sourceLabel ? t("linkedTo", { sourceLabel: seed.sourceLabel }) : undefined}
       size="wide"
       isOpen
       onClose={onClose}
@@ -324,160 +321,166 @@ export function NonconformityFormDrawer({
       disabledReason={missing ?? undefined}
       error={error || undefined}
     >
-      {!existing && (
-        <Selector
-          label={t("source")}
-          options={SOURCE_OPTIONS}
-          value={sourceKind}
-          onChange={(value) => {
-            if (
-              value === "internal_audit"
-              || value === "external_audit"
-              || value === "incident"
-              || value === "failed_check"
-              || value === "review"
-            ) {
-              setSourceKind(value);
-            }
-          }}
-          isDisabled={busy || Boolean(seed?.internalAuditId)}
-        />
-      )}
-      <TextInput
-        label={t("title")}
-        value={title}
-        onChange={setTitle}
-        status={titleTooLong ? { type: "error", message: t("keepTheTitleWithinCharacters", { limit: formatCount(GOVERNANCE_TITLE_MAX) }) } : undefined}
-        isDisabled={busy}
-      />
-      <TextArea
-        label={t("description")}
-        value={description}
-        onChange={setDescription}
-        rows={3}
-        maxLength={GOVERNANCE_TEXT_MAX}
-        isDisabled={busy}
-      />
-      {existing ? (
-        <Selector
-          label={t("status")}
-          options={EDIT_STATUS_OPTIONS}
-          value={status}
-          onChange={(value) => {
-            if (value === "open" || value === "action_completed") setStatus(value);
-          }}
-          isDisabled={busy}
-        />
-      ) : (
-        <>
+      <FormSection title={t("basics")} description={existing || seed?.sourceLabel ? undefined : t("recordTheIssueContainmentRootCauseAnd")}>
+        {!existing && (
           <Selector
-            label={t("severity")}
-            options={SEVERITY_OPTIONS}
-            value={severity}
+            label={t("source")}
+            options={SOURCE_OPTIONS}
+            value={sourceKind}
             onChange={(value) => {
-              if (value === "critical" || value === "high" || value === "medium" || value === "low") {
-                handleSeverityChange(value);
+              if (
+                value === "internal_audit"
+                || value === "external_audit"
+                || value === "incident"
+                || value === "failed_check"
+                || value === "review"
+              ) {
+                setSourceKind(value);
               }
             }}
-            isDisabled={busy}
+            isDisabled={busy || Boolean(seed?.internalAuditId)}
           />
-          <DateField
-            label={t("discoveredOnUTC")}
-            value={toDateValue(discoveredOn)}
-            onChange={(value) => handleDiscoveredChange(value ?? "")}
-            isDisabled={busy}
-          />
-        </>
-      )}
-      {canManageProgram ? (
-        <>
-          <PersonPicker
-            access={access}
-            role="operator"
-            label={t("owner")}
-            description={t("carriesOutTheCorrectiveActionAnotherMember")}
-            value={ownerMemberId}
-            onChange={setOwnerMemberId}
-            knownPeople={knownPeople}
-            onAuthFailure={onAccessChange}
-            isRequired
-            isDisabled={busy}
-          />
-          <DateField
-            label={t("dueDateUTC")}
-            description={t("defaultForSeverityDays", { value: SEVERITY_LABELS[severity].toLowerCase(), value2: formatDate(computedDefaultDue), value3: formatCount(REMEDIATION_DEFAULT_DAYS[severity]) })}
-            value={toDateValue(dueOn)}
+        )}
+        <TextInput
+          label={t("title")}
+          value={title}
+          onChange={setTitle}
+          status={titleTooLong ? { type: "error", message: t("keepTheTitleWithinCharacters", { limit: formatCount(GOVERNANCE_TITLE_MAX) }) } : undefined}
+          isDisabled={busy}
+        />
+        <TextArea
+          label={t("description")}
+          value={description}
+          onChange={setDescription}
+          rows={3}
+          maxLength={GOVERNANCE_TEXT_MAX}
+          isDisabled={busy}
+        />
+        {existing ? (
+          <Selector
+            label={t("status")}
+            options={EDIT_STATUS_OPTIONS}
+            value={status}
             onChange={(value) => {
-              setDueCustomized(true);
-              setDueOn(value ?? "");
+              if (value === "open" || value === "action_completed") setStatus(value);
             }}
             isDisabled={busy}
           />
-          {(needsDueReason || dueReason.trim() !== "") && (
-            <TextArea
-              label={t("reasonForDueDateOverride")}
-              value={dueReason}
-              onChange={setDueReason}
-              rows={2}
-              maxLength={GOVERNANCE_TEXT_MAX}
-              isOptional={!needsDueReason}
+        ) : (
+          <FieldPair>
+            <Selector
+              label={t("severity")}
+              options={SEVERITY_OPTIONS}
+              value={severity}
+              onChange={(value) => {
+                if (value === "critical" || value === "high" || value === "medium" || value === "low") {
+                  handleSeverityChange(value);
+                }
+              }}
               isDisabled={busy}
             />
-          )}
-          <Selector
-            label={t("relatedControl")}
-            options={controlOptions}
-            value={controlId}
-            onChange={(value) => setControlId(value ?? "")}
-            isOptional
-            isDisabled={busy}
-          />
-        </>
-      ) : nc ? (
-        <Facts placement="stack">
-          <MetadataListItem label={t("owner")}>
-            <Person person={nc.owner} inline />
-          </MetadataListItem>
-          <MetadataListItem label={t("dueDate")}>
-            <DateText value={nc.dueOn} />
-          </MetadataListItem>
-          {nc.controlId && (
-            <MetadataListItem label={t("relatedControl")}>
-              <Text>{nc.controlTitle ?? t("controlReference", { controlId: nc.controlId })}</Text>
+            <DateField
+              label={t("discoveredOnUTC")}
+              value={toDateValue(discoveredOn)}
+              onChange={(value) => handleDiscoveredChange(value ?? "")}
+              isDisabled={busy}
+            />
+          </FieldPair>
+        )}
+      </FormSection>
+      <FormSection title={t("ownershipAndSchedule")}>
+        {canManageProgram ? (
+          <>
+            <PersonPicker
+              access={access}
+              role="operator"
+              label={t("owner")}
+              description={t("carriesOutTheCorrectiveActionAnotherMember")}
+              value={ownerMemberId}
+              onChange={setOwnerMemberId}
+              knownPeople={knownPeople}
+              onAuthFailure={onAccessChange}
+              isRequired
+              isDisabled={busy}
+            />
+            <DateField
+              label={t("dueDateUTC")}
+              description={t("defaultForSeverityDays", { value: SEVERITY_LABELS[severity].toLowerCase(), value2: formatDate(computedDefaultDue), value3: formatCount(REMEDIATION_DEFAULT_DAYS[severity]) })}
+              value={toDateValue(dueOn)}
+              onChange={(value) => {
+                setDueCustomized(true);
+                setDueOn(value ?? "");
+              }}
+              isDisabled={busy}
+            />
+            {(needsDueReason || dueReason.trim() !== "") && (
+              <TextArea
+                label={t("reasonForDueDateOverride")}
+                value={dueReason}
+                onChange={setDueReason}
+                rows={2}
+                maxLength={GOVERNANCE_TEXT_MAX}
+                isOptional={!needsDueReason}
+                isDisabled={busy}
+              />
+            )}
+            <Selector
+              label={t("relatedControl")}
+              options={controlOptions}
+              value={controlId}
+              onChange={(value) => setControlId(value ?? "")}
+              isOptional
+              isDisabled={busy}
+            />
+          </>
+        ) : nc ? (
+          <Facts placement="stack">
+            <MetadataListItem label={t("owner")}>
+              <Person person={nc.owner} inline />
             </MetadataListItem>
-          )}
-        </Facts>
-      ) : null}
-      <TextArea
-        label={t("immediateCorrectionContainment")}
-        description={t("actionTakenToContainOrFixThe")}
-        value={correction}
-        onChange={setCorrection}
-        rows={2}
-        maxLength={GOVERNANCE_TEXT_MAX}
-        isOptional
-        isDisabled={busy}
-      />
-      <TextArea
-        label={t("rootCauseAnalysis")}
-        description={t("whyTheIssueHappenedNotJustThe")}
-        value={rootCause}
-        onChange={setRootCause}
-        rows={3}
-        maxLength={GOVERNANCE_TEXT_MAX}
-        isOptional
-        isDisabled={busy}
-      />
-      <TextArea
-        label={t("correctiveActionPlan")}
-        description={t("permanentActionToPreventRecurrenceRequiredBefore")}
-        value={correctiveAction}
-        onChange={setCorrectiveAction}
-        rows={3}
-        maxLength={GOVERNANCE_TEXT_MAX}
-        isOptional
-        isDisabled={busy}
-      />
+            <MetadataListItem label={t("dueDate")}>
+              <DateText value={nc.dueOn} />
+            </MetadataListItem>
+            {nc.controlId && (
+              <MetadataListItem label={t("relatedControl")}>
+                <Text>{nc.controlTitle ?? t("controlReference", { controlId: nc.controlId })}</Text>
+              </MetadataListItem>
+            )}
+          </Facts>
+        ) : null}
+      </FormSection>
+      <FormSection title={t("correctiveAction")}>
+        <TextArea
+          label={t("immediateCorrectionContainment")}
+          description={t("actionTakenToContainOrFixThe")}
+          value={correction}
+          onChange={setCorrection}
+          rows={2}
+          maxLength={GOVERNANCE_TEXT_MAX}
+          isOptional
+          isDisabled={busy}
+        />
+        <TextArea
+          label={t("rootCauseAnalysis")}
+          description={t("whyTheIssueHappenedNotJustThe")}
+          value={rootCause}
+          onChange={setRootCause}
+          rows={3}
+          maxLength={GOVERNANCE_TEXT_MAX}
+          isOptional
+          isDisabled={busy}
+        />
+        <TextArea
+          label={t("correctiveActionPlan")}
+          description={t("permanentActionToPreventRecurrenceRequiredBefore")}
+          value={correctiveAction}
+          onChange={setCorrectiveAction}
+          rows={3}
+          maxLength={GOVERNANCE_TEXT_MAX}
+          isOptional
+          isDisabled={busy}
+        />
+      </FormSection>
     </FormDrawer>
   );
 }

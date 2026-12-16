@@ -1,3 +1,4 @@
+import { useTranslation } from "react-i18next";
 import { EmptyState } from "@astryxdesign/core/EmptyState";
 import { Link } from "@astryxdesign/core/Link";
 import { Selector } from "@astryxdesign/core/Selector";
@@ -7,7 +8,7 @@ import type { ApiError, WorkspaceAccess } from "../../api";
 import { classificationLabels, type Classification, type DocumentVersion } from "../../evidence-documents/transport";
 import { workspaceHref } from "../../routes/paths";
 import { useServerError } from "../../ui/feedback";
-import { formatDate } from "../../ui/format";
+import { formatCount, formatDate } from "../../ui/format";
 import { PageFailure } from "../../ui/layout";
 import { ConfirmDialog, FormDialog } from "../../ui/overlay/Dialogs";
 import { OverlayPresence } from "../../ui/overlay/OverlayPresence";
@@ -52,6 +53,7 @@ export default function PublishNewerVersionDialog({
   onClose: () => void;
   onSubmit: (input: { version: number; confirmNonPublicDisclosure?: boolean }) => void;
 }) {
+  const { t } = useTranslation("trust-center");
   const canReadDocuments = reachesSection(access, "evidenceDocuments");
   const [selectedVersion, setSelectedVersion] = useState<number>();
   const [pendingConfirm, setPendingConfirm] = useState<PendingVersionConfirm | null>(null);
@@ -95,15 +97,15 @@ export default function PublishNewerVersionDialog({
     : undefined;
 
   const disabledReason = !canReadDocuments
-    ? "Your workspace capabilities do not include reading Evidence documents."
+    ? t("publish.permission")
     : versionsQuery.isPending
-      ? "Wait for document versions to load."
+      ? t("publish.waitVersions")
       : versionsQuery.isError
-        ? "Retry loading document versions first."
+        ? t("publish.retry")
         : alternativeVersions.length === 0
-          ? "Upload a new version in Evidence first."
+          ? t("publish.new")
           : !chosenVersion
-            ? "Choose a version to publish."
+            ? t("publish.which")
             : undefined;
 
   function submit() {
@@ -126,9 +128,9 @@ export default function PublishNewerVersionDialog({
     <>
       <FormDialog
         isOpen
-        title="Publish newer version"
-        subtitle={`${publishedDoc.publicTitle} · currently Version ${publishedDoc.documentVersion}`}
-        submitLabel="Publish version"
+        title={t("publish.newer")}
+        subtitle={t("publish.current", { title: publishedDoc.publicTitle, version: formatCount(publishedDoc.documentVersion) })}
+        submitLabel={t("publish.version")}
         isSubmitting={busy}
         disabledReason={disabledReason}
         error={serverError.shown || undefined}
@@ -141,36 +143,36 @@ export default function PublishNewerVersionDialog({
             kind="denied"
             headingLevel={3}
             announcement="status"
-            title="Document versions cannot be listed"
-            description="Reading Evidence documents requires contribution access. Ask a workspace administrator to update your presets."
+            title={t("publish.cannotList")}
+            description={t("publish.permissions")}
           />
         ) : versionsQuery.isPending ? (
-          <RegionSkeleton label="Loading document versions" rows={2} />
+          <RegionSkeleton label={t("publish.loadingDocument")} rows={2} />
         ) : versionsQuery.isError ? (
           <PageFailure
             kind="load"
             headingLevel={3}
-            title="Could not load document versions"
+            title={t("publish.versionsFailed")}
             onRetry={() => void versionsQuery.refetch()}
           />
         ) : alternativeVersions.length === 0 ? (
           <EmptyState
             isCompact
             headingLevel={3}
-            title="No other version uploaded"
-            description="Upload a new version of this document in Evidence to replace the published copy in place."
+            title={t("publish.noOther")}
+            description={t("publish.replace")}
             actions={(
               <Link
                 href={workspaceHref("evidence", { section: "documents", document: publishedDoc.documentId })}
               >
-                Open in Evidence
+                {t("publish.openEvidence")}
               </Link>
             )}
           />
         ) : (
           <Selector
-            label="Version"
-            placeholder="Choose a version"
+            label={t("document.version")}
+            placeholder={t("publish.chooseVersion")}
             value={selectedVersion === undefined ? "" : String(selectedVersion)}
             onChange={(value) => {
               if (value) {
@@ -180,7 +182,7 @@ export default function PublishNewerVersionDialog({
             }}
             options={alternativeVersions.map((item) => ({
               value: String(item.version),
-              label: `Version ${item.version}, uploaded ${formatDate(item.uploadedAt)} (${item.fileName})`,
+              label: t("publish.option", { version: formatCount(item.version), date: formatDate(item.uploadedAt), file: item.fileName }),
             }))}
             isDisabled={busy}
           />
@@ -195,7 +197,7 @@ export default function PublishNewerVersionDialog({
               onClose={() => {
                 if (!busy) setPendingConfirm(null);
               }}
-              title={`Publish ${classificationLabel} document publicly?`}
+              title={t("publish.confirm", { classification: classificationLabel })}
               description={disclosureConfirmDescription({
                 documentTitle: pending.documentTitle,
                 classification: pending.classification,
@@ -203,7 +205,7 @@ export default function PublishNewerVersionDialog({
                 fileName: pending.version.fileName,
                 publicTitle: publishedDoc.publicTitle,
               })}
-              actionLabel="Publish publicly"
+              actionLabel={t("publish.public")}
               actionVariant="primary"
               isBusy={busy}
               onConfirm={() => {
