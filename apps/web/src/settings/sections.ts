@@ -1,7 +1,3 @@
-<<<<<<< HEAD
-import { english as en } from "../i18n";
-=======
->>>>>>> refs/pr/main
 import type { IconName } from "@astryxdesign/core/Icon";
 import type { WorkspaceAccess } from "../api";
 import type { OcIconName } from "../ui/icons";

@@ -1312,7 +1312,9 @@
       "dueToday": "Due today",
       "dueSoon": "Due soon",
       "upcoming": "Upcoming",
-      "noDate": "No due date"
+      "noDate": "No due date",
+      "collapse": "Collapse {{title}}",
+      "expand": "Expand {{title}}"
     },
     "check": "Check",
     "workspace": "Workspace",
@@ -1333,20 +1335,20 @@
     "reviewControls_one": "Review {{value}} control",
     "reviewControls_other": "Review {{value}} controls",
     "checks": {
-      "summary_one": "{{value}} check · {{connector}} · {{account}}",
-      "summary_other": "{{value}} checks · {{connector}} · {{account}}",
+      "tally_one": "{{value}} check",
+      "tally_other": "{{value}} checks",
       "example": "Example account",
       "ending": "Account ending in {{suffix}}",
       "copied": "Check links copied.",
       "copyFailed": "Could not copy links. Download the selected checks instead.",
+      "count_one": "{{value}} failed check",
+      "count_other": "{{value}} failed checks",
       "copy": "Copy links",
       "download": "Download JSON",
       "targetId": "Target ID",
       "accountId": "account ID",
       "account": "Account",
       "failed": "Failed checks",
-      "count_one": "{{value}} failed check",
-      "count_other": "{{value}} failed checks",
       "selectAll": "Select all ({{value}} selected)"
     },
     "row": {

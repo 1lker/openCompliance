@@ -29,11 +29,7 @@ function settingsItem(): HTMLElement | null {
   const href = workspaceHref("settings");
   const account = workspaceHref("settings", { section: "account" });
   const rail = document.querySelector<HTMLElement>(
-<<<<<<< HEAD
-    `nav[aria-label="Workspace navigation"] a.oc-sb-btn:is([href="${href}"], [href="${account}"])`,
-=======
-    `nav[data-oc-nav="rail"] a.oc-sb-btn[href="${workspaceHref("settings")}"]`,
->>>>>>> refs/pr/main
+    `nav[data-oc-nav="rail"] a.oc-sb-btn:is([href="${href}"], [href="${account}"])`,
   );
   if (rail && rail.getClientRects().length > 0) return rail;
   return document.querySelector<HTMLElement>(".oc-inset-header button.oc-sb-trigger");
@@ -50,17 +46,9 @@ function settingsItem(): HTMLElement | null {
  * - Focus stays inside the dialog and goes back to the rail's Settings item when it closes.
  */
 export default function SettingsShell({ view, children }: SettingsShellProps): ReactNode {
-<<<<<<< HEAD
   const { access, search, publicDemo, onNavigateSearch } = useWorkspaceRoute();
   const currentSection = view === "settings" && !publicDemo && !isAccountSection(search) ? undefined : settingsSectionForView(view, search);
-  // Keep the entire dialog in English when it hosts a section awaiting translation.
-  const language = currentSection?.id === "account" ? undefined : "en";
-  const { t } = useTranslation(undefined, { lng: language });
-=======
-  const { access, search, onNavigateSearch } = useWorkspaceRoute();
-  const currentSection = view === "settings" && !isAccountSection(search) ? undefined : settingsSectionForView(view, search);
   const { t } = useTranslation();
->>>>>>> refs/pr/main
   const [behind] = useState(readPageBehind);
   const closing = useRef(false);
 

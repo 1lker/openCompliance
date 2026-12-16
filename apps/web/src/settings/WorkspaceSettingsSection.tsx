@@ -167,12 +167,8 @@ export function WorkspaceSettingsSection({ access }: { access: WorkspaceAccess }
           {/* A member who cannot change them sees the rows only once there is something to show. */}
           {showsBrand && (canRename || brand?.website) && websiteRow}
           {showsBrand && (canRename || brand?.logo) && logoRow}
-<<<<<<< HEAD
           {access.workspaceId !== "demo" && reachesSection(access, "workspaceLanguage") && <WorkspaceLanguageRow access={access} />}
-          <SettingRow label="Sign-in method" description={SET_BY_SERVER_NOTE} value={signInValue} />
-=======
           <SettingRow label={t("settings.signIn")} description={t("settings.serverNote")} value={signInValue} />
->>>>>>> refs/pr/main
         </SettingRows>
         {guideRow}
       </ContentStack>

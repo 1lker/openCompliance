@@ -9,10 +9,6 @@ import type { WorkspaceAccess } from "../api";
 import { ControlScopeError, isControlDate, requestControlResponse } from "../controls/transport";
 import { useScopeWithdrawal } from "../data/useScopeWithdrawal";
 import type { components } from "../generated/schema";
-<<<<<<< HEAD
-import { formatDate } from "../ui/format";
-=======
->>>>>>> refs/pr/main
 import { isProgramRecordId } from "../program-scope/transport";
 import { isPositiveSafeInteger, isRecord, isTrimmedText } from "../shared/decoders";
 import { REGISTER_PAGE_SIZE, TITLE_MAX } from "../shared/limits";
@@ -78,11 +74,7 @@ export function HistoricalRatings({ access, asOf, onPick, onExit, onWithdraw }: 
   onExit: () => void;
   onWithdraw: () => void;
 }) {
-<<<<<<< HEAD
-  const { t } = useTranslation();
-=======
   const { t } = useTranslation("policies-risks-checks");
->>>>>>> refs/pr/main
   const [choosing, setChoosing] = useState(false);
   const [trail, setTrail] = useState<(string | null)[]>([null]);
   const before = trail.at(-1) ?? null;
@@ -94,11 +86,7 @@ export function HistoricalRatings({ access, asOf, onPick, onExit, onWithdraw }: 
     enabled: !withdrawn,
     queryFn: ({ signal }) => readRatings(access, asOf, before, withRequestTimeout(signal)),
   });
-<<<<<<< HEAD
-  const title = t("riskHistory.ratings", { date: formatDate(asOf) });
-=======
   const title = t("translation:riskHistory.ratings", { date: formatInlineDate(asOf) });
->>>>>>> refs/pr/main
   function pair(likelihood: number | null, impact: number | null) {
     if (likelihood === null && impact === null) return t("translation:riskHistory.unrated");
     return t("risks.ratingPair", {
