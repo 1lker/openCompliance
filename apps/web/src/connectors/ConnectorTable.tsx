@@ -17,6 +17,7 @@ import { Mark } from "../ui/marks/Mark";
 import { isPlainLinkClick } from "../ui/plainLinkClick";
 import { CellPendingSkeleton } from "../ui/states/PageSkeleton";
 import { ConnectorHealthText, type ConnectionHealthState } from "../ui/status/ConnectorHealthText";
+import { StatusMark } from "../ui/status/StatusMark";
 import { DisconnectedBy } from "./CollectionNotice";
 import { connectionEffort } from "./connectionEffort";
 import { connectionState, connectorRowHealth } from "./connectionState";
@@ -147,6 +148,14 @@ function Pending() {
   return <CellPendingSkeleton />;
 }
 
+/**
+ * A fact of the meta line that asks someone to act (an incomplete run, results that are not passes), in the attention
+ * form: the row's badge is connection health only, and incomplete evidence must not read as a quiet fact beside it.
+ */
+function AttentionFact({ children }: { children: string }) {
+  return <StatusMark form="attention" appearance="plain" size="supporting" label={children} />;
+}
+
 const NOT_AVAILABLE = "Not available";
 const NO_SECRET_REFERENCE = "No secret reference";
 
@@ -164,20 +173,23 @@ function RowStatus({ row }: { row: ConnectorRow }) {
 
 /**
  * The most pressing thing the inventory knows about a connector's state, or nothing when its last complete run says it
- * all. A verified connection with a complete run leaves the word out: the run's time says so.
+ * all. A verified connection with a complete run leaves the word out: the run's time says so. `attention` marks a
+ * fact the badge does not carry: the connection is healthy and its last run still did not read everything.
  */
-function statusDetail(row: ConnectorRow): ReactNode {
+function statusDetail(row: ConnectorRow): { fact: ReactNode; title: string; attention?: boolean } | undefined {
   if (row.kind !== "inventory") return undefined;
   const { connector } = row;
-  if (connector.secretProblem) return connectionState(connector).detail;
-  if (connector.disconnected) return <DisconnectedBy connector={connector} />;
+  const plain = (title: string | undefined) => (title ? { fact: title, title } : undefined);
+  if (connector.secretProblem) return plain(connectionState(connector).detail);
+  if (connector.disconnected) return { fact: <DisconnectedBy connector={connector} />, title: "Disconnected" };
   if (connector.collectedResource?.selected === false) {
-    return `${connector.collectedResource.resource} is the configured repository and is not selected, so no run is scheduled.`;
+    return plain(`${connector.collectedResource.resource} is the configured repository and is not selected, so no run is scheduled.`);
   }
   if (connector.health === "disconnected") return undefined;
   const { state, detail } = connectionState(connector);
-  const timed = state === "verified" && connector.lastRunCoverage !== "incomplete" && connector.lastCompleteRunAt !== null;
-  return timed ? undefined : detail;
+  if (state !== "verified") return plain(detail);
+  if (connector.lastRunCoverage === "incomplete") return detail ? { fact: detail, title: detail, attention: true } : undefined;
+  return connector.lastCompleteRunAt !== null ? undefined : plain(detail);
 }
 
 /** When the connector last ran completely, or last ran where its own screen does not say whether it was complete. */
@@ -408,10 +420,12 @@ export default function ConnectorTable({
       const detail = statusDetail(row);
       const lastRun = row.kind === "inventory" ? row.connector.lastCompleteRunAt
         : row.kind === "own" && row.read.status === "ready" ? row.read.connection.lastRunAt : null;
-      const detailTitle = typeof detail === "string" ? detail : detail ? "Disconnected"
+      const detailTitle = detail ? detail.title
         : lastRun ? `Last run ${formatDate(lastRun)}` : undefined;
       const effort = connectionEffort[row.provider];
       const summary = supportingText(row);
+      const summaryNeedsAttention = row.kind === "own" && row.read.status === "ready"
+        && row.read.connection.summaryNeedsAttention === true;
       const requirements = coverage && hasFrameworks
         ? count(coverage.frameworks.reduce((sum, pack) => sum + pack.count, 0), "requirement", "requirements")
         : undefined;
@@ -431,7 +445,17 @@ export default function ConnectorTable({
           status={<RowStatus row={row} />}
           metaTitle={[detailTitle, coverage ? testCountLabel(coverage.testCount) : unavailable, requirements, summary, effort]
             .filter(Boolean).join(" · ")}
-          meta={<InlineFacts items={[detail ?? lastRunFact(row), tests, requirements, summary, effort]} />}
+          meta={(
+            <InlineFacts
+              items={[
+                detail?.attention ? <AttentionFact>{detail.title}</AttentionFact> : detail?.fact ?? lastRunFact(row),
+                tests,
+                requirements,
+                summary && summaryNeedsAttention ? <AttentionFact>{summary}</AttentionFact> : summary,
+                effort,
+              ]}
+            />
+          )}
           menu={items.length > 0 ? (
             <MoreMenu label={`Actions for ${providerDisplay[row.provider].label}`} alignment="end" items={items} />
           ) : undefined}

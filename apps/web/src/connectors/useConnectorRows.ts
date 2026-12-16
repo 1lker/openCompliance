@@ -26,6 +26,8 @@ export type OwnConnection = {
   health: ConnectionHealthState;
   /** What it reads, where its screen data says so in a line. */
   summary?: string;
+  /** Whether the summary states results that are not passes, so the list does not draw it as a quiet fact. */
+  summaryNeedsAttention?: boolean;
   lastRunAt: string | null;
   credential: OwnCredential;
 };
@@ -79,6 +81,9 @@ function useOwnConnections(access: WorkspaceAccess) {
       enabled: true,
       health: emailDomainsHealth(data),
       summary: emailDomainsSummary(data),
+      summaryNeedsAttention: data.domains.some((domain) => (
+        domain.results.some((result) => result.outcome === "failed" || result.outcome === "insufficient_evidence")
+      )),
       lastRunAt: data.lastRun?.finishedAt ?? null,
       // Public DNS records need no credential.
       credential: { kind: "none" },
