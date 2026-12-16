@@ -27,7 +27,7 @@ import {
   reconnectsOnOwnScreen,
   type Connector, type ConnectorHealth, type ConnectorProvider, type InventoryProvider,
 } from "./transport";
-import type { ConnectorRow, OwnRead } from "./useConnectorRows";
+import type { ConnectorRow, OwnRead, SummaryTone } from "./useConnectorRows";
 
 export type ConnectorAction = "validate" | "scope" | "rotate" | "disconnect" | "reconnect";
 
@@ -149,11 +149,12 @@ function Pending() {
 }
 
 /**
- * A fact of the meta line that asks someone to act (an incomplete run, results that are not passes), in the attention
- * form: the row's badge is connection health only, and incomplete evidence must not read as a quiet fact beside it.
+ * A fact of the meta line that asks someone to act (an incomplete run, results that are not passes): `attention` for
+ * incomplete evidence and insufficient results, `failure` where a result failed. The row's badge is connection health
+ * only, and these must not read as quiet facts beside it.
  */
-function AttentionFact({ children }: { children: string }) {
-  return <StatusMark form="attention" appearance="plain" size="supporting" label={children} />;
+function AttentionFact({ form, children }: { form: SummaryTone; children: string }) {
+  return <StatusMark form={form} appearance="plain" size="supporting" label={children} />;
 }
 
 const NOT_AVAILABLE = "Not available";
@@ -424,8 +425,7 @@ export default function ConnectorTable({
         : lastRun ? `Last run ${formatDate(lastRun)}` : undefined;
       const effort = connectionEffort[row.provider];
       const summary = supportingText(row);
-      const summaryNeedsAttention = row.kind === "own" && row.read.status === "ready"
-        && row.read.connection.summaryNeedsAttention === true;
+      const summaryTone = row.kind === "own" && row.read.status === "ready" ? row.read.connection.summaryTone : undefined;
       const requirements = coverage && hasFrameworks
         ? count(coverage.frameworks.reduce((sum, pack) => sum + pack.count, 0), "requirement", "requirements")
         : undefined;
@@ -444,22 +444,22 @@ export default function ConnectorTable({
           title={<ConnectorTitle row={row} />}
           status={<RowStatus row={row} />}
           metaTitle={[
-            summaryNeedsAttention ? summary : undefined,
+            summaryTone ? summary : undefined,
             detailTitle,
             coverage ? testCountLabel(coverage.testCount) : unavailable,
             requirements,
-            summaryNeedsAttention ? undefined : summary,
+            summaryTone ? undefined : summary,
             effort,
           ].filter(Boolean).join(" · ")}
           meta={(
             <InlineFacts
               // A fact that asks someone to act leads the line, so a narrow row does not cut it off.
               items={[
-                summary && summaryNeedsAttention ? <AttentionFact>{summary}</AttentionFact> : undefined,
-                detail?.attention ? <AttentionFact>{detail.title}</AttentionFact> : detail?.fact ?? lastRunFact(row),
+                summary && summaryTone ? <AttentionFact form={summaryTone}>{summary}</AttentionFact> : undefined,
+                detail?.attention ? <AttentionFact form="attention">{detail.title}</AttentionFact> : detail?.fact ?? lastRunFact(row),
                 tests,
                 requirements,
-                summaryNeedsAttention ? undefined : summary,
+                summaryTone ? undefined : summary,
                 effort,
               ]}
             />
