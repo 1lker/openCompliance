@@ -29500,7 +29500,10 @@ export interface components {
          * @enum {string}
          */
         PeopleJoinsTrainingSourceKind: "knowbe4_csv" | "hris_training_csv" | "hris_fields";
-        /** @description A page of the register, by name. */
+        /**
+         * @description A page of the register: overdue people first, then in progress, complete, nothing assigned,
+         *     excluded and left, each by name.
+         */
         PeopleRegisterPage: {
             access: components["schemas"]["Member"];
             /** Format: int64 */
@@ -29508,12 +29511,33 @@ export interface components {
             /** Format: int64 */
             pageSize: number;
             people: components["schemas"]["RegisterPerson"][];
+            sections: components["schemas"]["PeopleSections"];
             summary: components["schemas"]["PeopleSummary"];
             /**
              * Format: int64
              * @description People matching the filters.
              */
             total: number;
+        };
+        /**
+         * @description How many people matching the filters stand in each section of the register, whatever the page.
+         *     A person is in one section: left, else excluded, else overdue (a policy or training past its
+         *     due date), else nothing assigned, else complete (every assigned policy and training done),
+         *     else in progress.
+         */
+        PeopleSections: {
+            /** Format: int64 */
+            complete: number;
+            /** Format: int64 */
+            excluded: number;
+            /** Format: int64 */
+            inProgress: number;
+            /** Format: int64 */
+            left: number;
+            /** Format: int64 */
+            nothingAssigned: number;
+            /** Format: int64 */
+            overdue: number;
         };
         /** @description Totals over the active people of the directory, whatever the filters. */
         PeopleSummary: {

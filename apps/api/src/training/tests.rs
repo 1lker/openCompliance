@@ -665,9 +665,25 @@ async fn the_people_register_shows_each_persons_trainings_screening_and_overdue_
         .iter()
         .map(|person| person["displayName"].as_str().unwrap())
         .collect::<Vec<_>>();
-    assert_eq!(names, ["Lee Park", "Priya Shah", "Rita Auditor", "Sam Ito"]);
+    // Overdue people come first, then the complete, then those with nothing assigned.
+    assert_eq!(names.len(), 4);
+    assert_eq!(names[2], "Lee Park");
+    assert!(names[..2].contains(&"Sam Ito"), "{names:?}");
     assert_eq!(register["total"], 4);
-    let lee = &register["people"][0];
+    assert_eq!(
+        register["sections"],
+        json!({ "overdue": 2, "inProgress": 0, "complete": 1, "nothingAssigned": 1, "excluded": 0, "left": 0 })
+    );
+    let person = |name: &str| {
+        register["people"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .find(|person| person["displayName"] == name)
+            .unwrap()
+            .clone()
+    };
+    let lee = &person("Lee Park");
     assert_eq!(lee["source"], "member");
     assert_eq!(lee["memberRole"], "participant");
     assert_eq!(
@@ -676,7 +692,7 @@ async fn the_people_register_shows_each_persons_trainings_screening_and_overdue_
     );
     assert_eq!(lee["screening"], "completed");
     assert_eq!(lee["screeningCompletedOn"], "2026-01-05");
-    let sam = &register["people"][3];
+    let sam = &person("Sam Ito");
     assert_eq!(
         sam["trainings"],
         json!({ "assigned": 1, "done": 0, "overdue": 1 })
@@ -690,6 +706,8 @@ async fn the_people_register_shows_each_persons_trainings_screening_and_overdue_
         .await;
     assert_eq!(overdue["total"], 1);
     assert_eq!(overdue["people"][0]["displayName"], "Sam Ito");
+    assert_eq!(overdue["sections"]["overdue"], 1);
+    assert_eq!(overdue["sections"]["complete"], 0);
     let (_, nobody) = fixture
         .get("/api/program/people?q=%25", &fixture.priya)
         .await;

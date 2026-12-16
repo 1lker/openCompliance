@@ -143,7 +143,23 @@ pub struct PeopleSummary {
     pub excluded: i64,
 }
 
-/// A page of the register, by name.
+/// How many people matching the filters stand in each section of the register, whatever the page.
+/// A person is in one section: left, else excluded, else overdue (a policy or training past its
+/// due date), else nothing assigned, else complete (every assigned policy and training done),
+/// else in progress.
+#[derive(Clone, Copy, Debug, Default, Serialize, ToSchema)]
+#[serde(rename_all = "camelCase")]
+pub struct PeopleSections {
+    pub overdue: i64,
+    pub in_progress: i64,
+    pub complete: i64,
+    pub nothing_assigned: i64,
+    pub excluded: i64,
+    pub left: i64,
+}
+
+/// A page of the register: overdue people first, then in progress, complete, nothing assigned,
+/// excluded and left, each by name.
 #[derive(Serialize, ToSchema)]
 #[serde(rename_all = "camelCase")]
 pub struct PeopleRegisterPage {
@@ -154,6 +170,7 @@ pub struct PeopleRegisterPage {
     pub page: i64,
     pub page_size: i64,
     pub summary: PeopleSummary,
+    pub sections: PeopleSections,
 }
 
 #[derive(Deserialize, IntoParams)]
@@ -199,6 +216,12 @@ struct PersonRow {
     screening: ScreeningState,
     screening_completed_on: Option<NaiveDate>,
     total: i64,
+    section_overdue: i64,
+    section_in_progress: i64,
+    section_complete: i64,
+    section_nothing_assigned: i64,
+    section_excluded: i64,
+    section_left: i64,
 }
 
 /// Every directory person of workspace `$1` with the columns the register shows. The screening
@@ -338,9 +361,28 @@ pub async fn list(
     ensure_workspace_members_present_in_tx(&mut tx, &member.workspace_id).await?;
 
     let rows = sqlx::query_as::<_, PersonRow>(sqlx::AssertSqlSafe(format!(
-        "{PEOPLE_CTE}
-         SELECT people.*, count(*) OVER () AS total
-         FROM people
+        "{PEOPLE_CTE},
+         sectioned AS (
+             SELECT people.*,
+                    CASE WHEN NOT people.active THEN 'left'
+                         WHEN people.excluded_reason IS NOT NULL THEN 'excluded'
+                         WHEN people.policies_overdue > 0 OR people.trainings_overdue > 0 THEN 'overdue'
+                         WHEN people.policies_assigned = 0 AND people.trainings_assigned = 0
+                              THEN 'nothing_assigned'
+                         WHEN people.policies_done >= people.policies_assigned
+                              AND people.trainings_done >= people.trainings_assigned THEN 'complete'
+                         ELSE 'in_progress' END AS section
+             FROM people
+         )
+         SELECT people.*, count(*) OVER () AS total,
+                count(*) FILTER (WHERE people.section = 'overdue') OVER () AS section_overdue,
+                count(*) FILTER (WHERE people.section = 'in_progress') OVER () AS section_in_progress,
+                count(*) FILTER (WHERE people.section = 'complete') OVER () AS section_complete,
+                count(*) FILTER (WHERE people.section = 'nothing_assigned') OVER ()
+                    AS section_nothing_assigned,
+                count(*) FILTER (WHERE people.section = 'excluded') OVER () AS section_excluded,
+                count(*) FILTER (WHERE people.section = 'left') OVER () AS section_left
+         FROM sectioned people
          WHERE ($2::text = 'all' OR people.active = ($2::text = 'active'))
            AND ($3::text IS NULL
                 OR lower(people.display_name) LIKE $3
@@ -352,7 +394,10 @@ pub async fn list(
                 WHERE (membership.workspace_id, membership.group_id, membership.person_id)
                       = ($1, $5, people.id)
                   AND membership.removed_at IS NULL))
-         ORDER BY lower(people.display_name), people.id
+         ORDER BY array_position(
+                      ARRAY['overdue', 'in_progress', 'complete', 'nothing_assigned', 'excluded', 'left'],
+                      people.section),
+                  lower(people.display_name), people.id
          LIMIT $6 OFFSET $7"
     )))
     .bind(&member.workspace_id)
@@ -387,6 +432,16 @@ pub async fn list(
     tx.commit().await.map_err(errors::database_unavailable)?;
 
     let total = rows.first().map_or(0, |row| row.total);
+    let sections = rows
+        .first()
+        .map_or_else(PeopleSections::default, |row| PeopleSections {
+            overdue: row.section_overdue,
+            in_progress: row.section_in_progress,
+            complete: row.section_complete,
+            nothing_assigned: row.section_nothing_assigned,
+            excluded: row.section_excluded,
+            left: row.section_left,
+        });
     let people = rows
         .into_iter()
         .map(|row| RegisterPerson {
@@ -430,6 +485,7 @@ pub async fn list(
         page,
         page_size: PAGE_SIZE,
         summary,
+        sections,
     }))
 }
 

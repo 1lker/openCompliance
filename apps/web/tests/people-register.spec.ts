@@ -105,7 +105,7 @@ test("a participant opens a training from My work and marks it as completed", as
   await expect(page).not.toHaveURL(/peek=/);
 });
 
-test("the People tab lists the directory with what each person owes, filters overdue, and opens a person", async ({ page }) => {
+test("the People tab groups the directory by what each person owes, filters overdue, and opens a person", async ({ page }) => {
   await routeBasics(page, operator);
   const reads: string[] = [];
   await page.route(/\/api\/program\/people(?:\?|$)/, (route) => {
@@ -125,20 +125,25 @@ test("the People tab lists the directory with what each person owes, filters ove
       json: {
         access: operator, people, total: people.length, page: 1, pageSize: 50,
         summary: { active: 2, overduePolicies: 0, overdueTrainings: 1, excluded: 0 },
+        sections: { overdue: 1, inProgress: 0, complete: 0, nothingAssigned: overdueOnly ? 0 : 1, excluded: 0, left: 0 },
       },
     });
   });
 
   await page.goto("/people");
   await expect(page.getByRole("heading", { level: 1, name: "People" })).toBeVisible();
-  const list = page.getByRole("table", { name: "People" });
-  await expect(list.getByRole("link")).toHaveText(["Ada Lin", "Ben Ortiz"]);
-  await expect(list.getByText("1 overdue")).toBeVisible();
+  const overdue = page.getByRole("table", { name: "Overdue" });
+  await expect(overdue.getByRole("link")).toHaveText(["Ada Lin"]);
+  await expect(overdue.getByText("1 overdue")).toBeVisible();
+  const unassigned = page.getByRole("table", { name: "Nothing assigned" });
+  await expect(unassigned).toBeHidden();
+  await page.getByRole("button", { name: /Nothing assigned/ }).click();
+  await expect(unassigned.getByRole("link")).toHaveText(["Ben Ortiz"]);
 
-  await page.getByRole("link", { name: /Overdue trainings/ }).click();
+  await page.goto("/people?overdue=true");
+  const list = page.getByRole("table", { name: "People" });
   await expect(list.getByRole("link")).toHaveText(["Ada Lin"]);
   expect(reads.at(-1)).toBe("?overdue=true");
-  await expect(page).toHaveURL(/\/people\?overdue=true$/);
 
   await list.getByRole("link", { name: "Ada Lin" }).click();
   const peek = page.getByRole("dialog", { name: "Ada Lin" });
@@ -422,6 +427,7 @@ test("chart search opens the right namesake on page two and edits their manager"
       access: operator, people: second ? [{ ...ada, manager }] : [ben],
       page: second ? 2 : 1, total: 51, pageSize: 50,
       summary: { active: 51, overduePolicies: 0, overdueTrainings: 0, excluded: 0 },
+      sections: { overdue: 0, inProgress: 0, complete: 0, nothingAssigned: 51, excluded: 0, left: 0 },
     } });
   });
   await page.route("**/api/program/people/51/manager", (route) => {

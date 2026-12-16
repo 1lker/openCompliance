@@ -141447,14 +141447,15 @@
       },
       "PeopleRegisterPage": {
         "type": "object",
-        "description": "A page of the register, by name.",
+        "description": "A page of the register: overdue people first, then in progress, complete, nothing assigned,\nexcluded and left, each by name.",
         "required": [
           "access",
           "people",
           "total",
           "page",
           "pageSize",
-          "summary"
+          "summary",
+          "sections"
         ],
         "properties": {
           "access": {
@@ -141474,6 +141475,9 @@
               "$ref": "#/components/schemas/RegisterPerson"
             }
           },
+          "sections": {
+            "$ref": "#/components/schemas/PeopleSections"
+          },
           "summary": {
             "$ref": "#/components/schemas/PeopleSummary"
           },
@@ -141481,6 +141485,44 @@
             "type": "integer",
             "format": "int64",
             "description": "People matching the filters."
+          }
+        }
+      },
+      "PeopleSections": {
+        "type": "object",
+        "description": "How many people matching the filters stand in each section of the register, whatever the page.\nA person is in one section: left, else excluded, else overdue (a policy or training past its\ndue date), else nothing assigned, else complete (every assigned policy and training done),\nelse in progress.",
+        "required": [
+          "overdue",
+          "inProgress",
+          "complete",
+          "nothingAssigned",
+          "excluded",
+          "left"
+        ],
+        "properties": {
+          "complete": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "excluded": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "inProgress": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "left": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "nothingAssigned": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "overdue": {
+            "type": "integer",
+            "format": "int64"
           }
         }
       },
