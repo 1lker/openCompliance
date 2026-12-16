@@ -47153,6 +47153,57 @@
         "x-required-capability": "program_management:workspace"
       }
     },
+    "/api/language-settings": {
+      "get": {
+        "tags": [
+          "language_settings"
+        ],
+        "operationId": "readLanguageSettings",
+        "responses": {
+          "200": {
+            "description": "The signed-in member's language and the workspace default",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LanguageSettings"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "A current session is required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "The route does not admit the member's role",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "The languages could not be read",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        },
+        "x-required-capability": "any_internal_member | reviewer | tester | participant"
+      }
+    },
     "/api/management-reviews": {
       "get": {
         "tags": [
@@ -48200,6 +48251,87 @@
           },
           "500": {
             "description": "The inbox could not be read",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        },
+        "x-required-capability": "any_internal_member | reviewer | tester | participant"
+      }
+    },
+    "/api/me/language": {
+      "put": {
+        "tags": [
+          "language_settings"
+        ],
+        "operationId": "setMyLanguage",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SetLanguage"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "The signed-in member's language saved",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LanguageSettings"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Expected a language code or auto",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "A current session is required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "The route does not admit the member's role",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Unknown workspace",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "The language could not be saved",
             "content": {
               "application/json": {
                 "schema": {
@@ -84686,6 +84818,87 @@
           }
         },
         "x-required-capability": "program_management:workspace"
+      }
+    },
+    "/api/workspace/language": {
+      "put": {
+        "tags": [
+          "language_settings"
+        ],
+        "operationId": "setWorkspaceLanguage",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SetLanguage"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "The workspace default language saved by an administrator",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LanguageSettings"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Expected a language code",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "A current session is required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "The route does not admit the member's role",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Unknown workspace",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "The default language could not be saved",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        },
+        "x-required-capability": "workspace_administration:workspace"
       }
     },
     "/api/workspace/logo": {
@@ -136424,6 +136637,27 @@
         },
         "additionalProperties": false
       },
+      "LanguageSettings": {
+        "type": "object",
+        "required": [
+          "access",
+          "language",
+          "workspaceDefault"
+        ],
+        "properties": {
+          "access": {
+            "$ref": "#/components/schemas/Member"
+          },
+          "language": {
+            "type": "string",
+            "description": "The member's choice, or `auto` to follow the browser."
+          },
+          "workspaceDefault": {
+            "type": "string",
+            "description": "Used only on Auto when no browser language is available."
+          }
+        }
+      },
       "LegalHold": {
         "type": "object",
         "description": "One legal hold (active or released) overriding retention until explicitly released.",
@@ -172540,6 +172774,28 @@
           "intervalHours": {
             "type": "integer",
             "format": "int32"
+          }
+        },
+        "additionalProperties": false
+      },
+      "SetLanguage": {
+        "type": "object",
+        "required": [
+          "workspaceId",
+          "memberId",
+          "language"
+        ],
+        "properties": {
+          "language": {
+            "type": "string",
+            "description": "A registered language code, or `auto` for the member's own setting only."
+          },
+          "memberId": {
+            "type": "string"
+          },
+          "workspaceId": {
+            "type": "string",
+            "description": "The workspace and member expected by the caller, checked against the current session."
           }
         },
         "additionalProperties": false

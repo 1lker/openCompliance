@@ -18,12 +18,12 @@ import { WorkspacePending } from "../../WorkspaceFeedback";
 import { useShellActions, useWorkspaceRoute } from "../workspaceRouteContext";
 import OverviewFallback from "./OverviewFallback";
 
-const messages = { "tr-TR": trTR };
+const messages = { tr: trTR };
 
 export default function FrameworksScreen() {
   const { i18n } = useTranslation("controls-frameworks");
   return (
-    <InternationalizationProvider locale={i18n.language === "tr" ? "tr-TR" : "en"} messages={messages}>
+    <InternationalizationProvider locale={i18n.language} messages={messages}>
       <FrameworksScreenContent />
     </InternationalizationProvider>
   );

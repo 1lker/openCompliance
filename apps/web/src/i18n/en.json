@@ -82,10 +82,34 @@
   },
   "account": {
     "language": "Interface language",
+    "scope": "Your choice applies on all your devices.",
     "local": "Applies only to this browser.",
     "temporary": "This browser couldn’t save your choice. It applies until you reload.",
-    "auto": "Browser ({{language}})",
-    "preview": "Date and number format"
+    "automatic": "Auto",
+    "unavailable": "Language unavailable",
+    "follow": "Follow browser language",
+    "browser": "Browser language · {{language}}",
+    "workspace": "Workspace default · {{language}}",
+    "preview": "Date and number format",
+    "loading": "Loading your language",
+    "loadError": "Could not load your language",
+    "refreshError": "Could not refresh your language",
+    "retry": "Retry",
+    "saved": "Language saved to your account",
+    "saveError": "Could not save your language. Try again.",
+    "changed": "Account language changed"
+  },
+  "workspaceLanguage": {
+    "label": "Default language",
+    "hint": "Used on Auto when the browser language isn’t available.",
+    "part": "default language",
+    "loading": "Loading the default language",
+    "unavailable": "Not available",
+    "loadError": "Could not load the default language",
+    "refreshError": "Could not refresh the default language",
+    "saved": "Default language saved",
+    "saveError": "Could not save the default language. Try again.",
+    "changed": "Workspace language changed"
   },
   "scopeReturn": {
     "action": "Bring back into scope",
