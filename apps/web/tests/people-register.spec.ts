@@ -134,7 +134,7 @@ test("the People tab groups the directory by what each person owes, filters over
   await expect(page.getByRole("heading", { level: 1, name: "People" })).toBeVisible();
   const overdue = page.getByRole("table", { name: "Overdue" });
   await expect(overdue.getByRole("link")).toHaveText(["Ada Lin"]);
-  await expect(overdue.getByText("1 overdue")).toBeVisible();
+  await expect(overdue.getByText("1 training overdue")).toBeVisible();
   const unassigned = page.getByRole("table", { name: "Nothing assigned" });
   await expect(unassigned).toBeHidden();
   await page.getByRole("button", { name: /Nothing assigned/ }).click();
