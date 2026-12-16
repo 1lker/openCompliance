@@ -357,7 +357,7 @@ for (const [name, due, kept] of [
     expect(await listRowTitles(queueRows(page))).toEqual([
       "Team request 1", "Team request 2", "Team request 3", "Team request 4", "Team request 5", kept, checks[0]!.title,
     ]);
-    await expect(queue(page).getByRole("link", { name: `${due.length - 1} more`, exact: true })).toHaveAttribute("href", /urgency=due_soon/);
+    await expect(queue(page).locator('a[href*="urgency=due_soon"]')).toHaveText(`${due.length - 1} more`);
   });
 }
 
