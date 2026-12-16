@@ -33,7 +33,7 @@ export function alternative({ file, slug, vendor, checked, vendorFacts, strength
         mainEntity: questions.map(([q, a]) => ({
           "@type": "Question",
           name: q,
-          acceptedAnswer: { "@type": "Answer", text: a.replace(/<[^>]+>/g, "") },
+          acceptedAnswer: { "@type": "Answer", text: stripTags(a) },
         })),
       },
     ],
@@ -85,4 +85,15 @@ ${ctaBand({ title: `Try the open-source alternative to ${vendor}`, text: "Instal
 
 function longDate(iso) {
   return new Date(`${iso}T00:00:00Z`).toLocaleDateString("en-GB", { day: "numeric", month: "long", year: "numeric", timeZone: "UTC" });
+}
+
+/** Plain text of an answer for structured data: removes tags until none is left, so a tag split
+ * around another (`<<b>i>`) cannot survive one pass. */
+function stripTags(text) {
+  let previous;
+  do {
+    previous = text;
+    text = text.replace(/<[^>]*>/g, "");
+  } while (text !== previous);
+  return text;
 }
