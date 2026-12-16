@@ -1,4 +1,5 @@
 import { Banner } from "@astryxdesign/core/Banner";
+import { frameworkName } from "../framework-packs/frameworkFamilies";
 import { BreadcrumbItem, Breadcrumbs } from "@astryxdesign/core/Breadcrumbs";
 import { Button } from "@astryxdesign/core/Button";
 import { EmptyState } from "@astryxdesign/core/EmptyState";
@@ -1176,7 +1177,7 @@ export function EngagementDetailSheet({
         <MetadataListItem label="Framework">
           <TightStack>
             <Mark kind="framework" id={engagement.frameworkPack.framework} inline>
-              <Text>{engagement.frameworkPack.name}, edition {engagement.frameworkPack.edition}</Text>
+              <Text>{frameworkName(engagement.frameworkPack)}, edition {engagement.frameworkPack.edition}</Text>
             </Mark>
             {detail.frameworkReadiness && (
               <Text type="supporting" color="secondary" hasTabularNumbers>

@@ -15,7 +15,7 @@ function row(id: string, fields: Partial<Row>): Row {
     id, controlId: "41", controlRevision: 1, controlTitle: "Access reviews", prompt: `Provide access review export ${id}`,
     assigneeMemberId: operator.memberId, assigneeActive: true, assignee: person(operator.memberId, "Dana Lee"),
     dueOn: "2026-12-20", state: "never_provided", awaitingSubmission: true,
-    requirements: [{ packId: "7", framework: "SOC 2", identifier: "CC6.1" }], lastSubmittedAt: null,
+    requirements: [{ packId: "7", framework: "SOC 2", slug: "aicpa-soc2-security", origin: "shipped", identifier: "CC6.1" }], lastSubmittedAt: null,
     ...fields,
   };
 }
@@ -67,7 +67,7 @@ async function mockRegister(page: Page, list: () => Row[] = () => rows, options:
       requests: matching, nextAfter: options.nextAfter ?? null,
       owners: options.owners ?? [person(operator.memberId, "Dana Lee"), priya],
       controls: [{ id: "41", title: "Access reviews" }, { id: "42", title: "Backups" }],
-      frameworks: [{ id: "7", name: "SOC 2" }],
+      frameworks: [{ id: "7", name: "SOC 2", slug: "aicpa-soc2-security", origin: "shipped" }],
     } });
   });
   return queries;

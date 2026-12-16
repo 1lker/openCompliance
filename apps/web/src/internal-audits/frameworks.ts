@@ -1,6 +1,7 @@
 import { useQuery } from "@tanstack/react-query";
 import { useMemo } from "react";
 import type { WorkspaceAccess } from "../api";
+import { familyOfFramework, frameworkName, frameworkPickerPacks } from "../framework-packs/frameworkFamilies";
 import { packsQuery } from "../framework-packs/queries";
 import type { PackSummary } from "../framework-packs/transport";
 import { frameworkMarks } from "../ui/marks/manifest";
@@ -9,8 +10,10 @@ export function frameworkPackCode(pack: Pick<PackSummary, "framework" | "edition
   return `${pack.framework}:${pack.edition}`;
 }
 
-export function formatFrameworkPackLabel(pack: Pick<PackSummary, "name" | "edition">): string {
-  return pack.name.includes(pack.edition) ? pack.name : `${pack.name} (${pack.edition})`;
+/** A pack as the framework it belongs to: any part of a framework shipped in parts (SOC 2) reads as that framework. */
+export function formatFrameworkPackLabel(pack: Pick<PackSummary, "name" | "edition" | "origin" | "framework">): string {
+  const name = frameworkName(pack);
+  return name.includes(pack.edition) ? name : `${name} (${pack.edition})`;
 }
 
 /**
@@ -43,11 +46,15 @@ export function buildFrameworkOptions(
 ): { value: string; label: string }[] {
   const map = new Map<string, string>();
   if (packs && packs.length > 0) {
-    for (const pack of packs) {
+    // A framework shipped in parts is offered once, as its required part.
+    for (const pack of frameworkPickerPacks(packs)) {
       map.set(frameworkPackCode(pack), formatFrameworkPackLabel(pack));
     }
   } else {
     for (const [slug, mark] of Object.entries(frameworkMarks)) {
+      // The parts of a framework shipped in parts share its mark: offer it once, as its required part.
+      const found = familyOfFramework(slug);
+      if (found && !found.required) continue;
       map.set(slug, mark.text);
     }
   }
