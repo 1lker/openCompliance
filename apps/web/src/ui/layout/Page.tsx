@@ -27,6 +27,7 @@ export type PageType =
   | "settings"
   | "form"
   | "overview"
+  | "dashboard"
   | "split";
 
 const FOCUSABLE_SELECTOR = [
@@ -47,6 +48,7 @@ const RECORD_WITH_PROPERTIES_WIDTH = 1200;
 const CONTENT_WIDTH_BY_TYPE: Record<PageType, number> = {
   register: 960,
   overview: 960,
+  dashboard: 1200,
   split: 960,
   record: 960,
   connection: 960,
@@ -463,10 +465,12 @@ export function Page({
   const hidesHeaderDescription =
     type === "register"
     || type === "overview"
+    || type === "dashboard"
     || type === "split"
     || type === "settings"
     || effectiveType === "register"
     || effectiveType === "overview"
+    || effectiveType === "dashboard"
     || effectiveType === "split"
     || effectiveType === "settings";
   const shellHeader = !isRecord ? shell?.header : undefined;
@@ -601,6 +605,7 @@ export function Page({
       className={[
         "oc-page-layout",
         contentWidth === 640 ? "oc-page-layout-narrow" : undefined,
+        effectiveType === "dashboard" ? "oc-page-layout-dashboard" : undefined,
         isDetailPage && showHeader ? "oc-detail-page" : undefined,
       ].filter(Boolean).join(" ")}
       header={headerSlot}

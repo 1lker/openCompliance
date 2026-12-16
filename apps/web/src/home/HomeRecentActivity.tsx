@@ -26,7 +26,7 @@ import { sessionScopeKey } from "../shared/access";
 import { isAuthError, isNotFoundError } from "../shared/apiError";
 import { withRequestTimeout } from "../shared/timeouts";
 import { DateText } from "../ui/DateText";
-import { EmptyState, ListRow, MachineText, Region, RowGroup, RowGroups, Rows } from "../ui/layout";
+import { EmptyState, HomeCard, ListRow, MachineText, RowGroup, RowGroups, Rows } from "../ui/layout";
 import { formatDate } from "../ui/format";
 import { Person, personName, UNKNOWN_MEMBER_LABEL, type PersonRecord } from "../ui/Person";
 import { DividerRowsSkeleton, RegionSkeleton } from "../ui/states/PageSkeleton";
@@ -517,7 +517,7 @@ export default function HomeRecentActivity({
   );
 
   return (
-    <Region
+    <HomeCard
       title="Recent activity"
       headingId={HEADING_ID}
       meta={data && metaLine([failed && loadedAt && <LoadedAt value={loadedAt} />])}
@@ -544,7 +544,7 @@ export default function HomeRecentActivity({
                   <ListRow
                     key={group.event.id}
                     title={<ActivitySentence group={group} access={access} roster={roster} />}
-                    status={(
+                    meta={(
                       <Text type="supporting" color="secondary" hasTabularNumbers>
                         <DateText value={group.event.recordedAt} timeOnly /> · {elapsed(group.event.recordedAt, now)}
                       </Text>
@@ -556,6 +556,6 @@ export default function HomeRecentActivity({
           ))}
         </RowGroups>
       )}
-    </Region>
+    </HomeCard>
   );
 }

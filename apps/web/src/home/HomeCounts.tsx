@@ -1,15 +1,15 @@
 import { Link } from "@astryxdesign/core/Link";
 import { Text } from "@astryxdesign/core/Text";
-import { VisuallyHidden } from "@astryxdesign/core/VisuallyHidden";
+import { ProgressBar } from "@astryxdesign/core/ProgressBar";
 import { useQuery } from "@tanstack/react-query";
-import { Fragment, useCallback, useEffect } from "react";
+import { useCallback, useEffect } from "react";
 import { ApiError, type CheckStatus, type NextAuditMilestone, type Overview, type WorkspaceAccess } from "../api";
 import { dayBefore } from "../audit-engagements/assurance";
 import { auditEngagementKeys } from "../audit-engagements/queries";
 import { listAuditEngagements } from "../audit-engagements/transport";
 import { packHref } from "../framework-packs/pack-display";
 import { packsQuery, readinessQuery } from "../framework-packs/queries";
-import { ReadinessFigure, readinessWords } from "../framework-packs/Readiness";
+import { readinessWords } from "../framework-packs/Readiness";
 import { packKey, type FrameworkReadiness, type PackSummary } from "../framework-packs/transport";
 import { isScopeFailure } from "../framework-packs/useFrameworkPacks";
 import { myWorkQuery } from "../my-work/queries";
@@ -17,14 +17,16 @@ import { workspaceHref } from "../routes/paths";
 import { sameMemberScope, sessionScopeKey } from "../shared/access";
 import { withRequestTimeout } from "../shared/timeouts";
 import { RelativeTime } from "../ui/DateText";
-import { AsideSection, ContentStack, EmptyState, InlineRow, TightStack } from "../ui/layout";
+import {
+  EmptyState, HomeCard, HomeFigure, HomeNote, MeterLine, MeterList, StackedBar, StatLines, TightStack, UrgencyText,
+  type HomeSwatch,
+} from "../ui/layout";
+import { ActionLink } from "../ui/layout/ActionLink";
 import { Mark } from "../ui/marks/Mark";
-import { SegmentedBar, type BarSegment } from "../ui/SegmentedBar";
 import { RegionSkeleton } from "../ui/states/PageSkeleton";
-import { CHECK_RESULT_FORMS, CheckResultBadge } from "../ui/status/CheckResultBadge";
-import { StatusMark } from "../ui/status/StatusMark";
+import { CHECK_RESULT_FORMS } from "../ui/status/CheckResultBadge";
 import { views } from "../workspace-nav";
-import { reachesSection } from "../workspace-session/capabilities";
+import { meets, reachesSection } from "../workspace-session/capabilities";
 import { isRoleRestricted } from "../workspace-session/selectors";
 import { milestoneDate } from "./homeDescription";
 import { AuditPhases } from "./AuditPhases";
@@ -101,8 +103,8 @@ function leadingGap(pack: PackSummary, detail?: FrameworkReadiness) {
 }
 
 /**
- * One active framework in the facts column: its mark and name (the link to the framework), its readiness bar with the
- * percentage and the count it is made of, and at 0% what most of its unmet requirements lack.
+ * One active framework in the Frameworks card: its mark and name (the link to the framework) with the percentage at
+ * the end, its readiness bar, and the count the percentage stands for; at 0% what most of its unmet requirements lack.
  */
 function FrameworkLine({ access, pack }: { access: WorkspaceAccess; pack: PackSummary }) {
   const figure = pack.readiness;
@@ -115,9 +117,12 @@ function FrameworkLine({ access, pack }: { access: WorkspaceAccess; pack: PackSu
   const hasPercent = Boolean(figure && figure.percent !== null && figure.percent !== undefined);
   const gap = hasPercent && explain ? leadingGap(pack, detail.isError ? undefined : detail.data?.readiness) : undefined;
   const words = figure ? readinessWords(figure, hasPercent ? "long" : "short") : "No requirement applies";
+  const count = figure && hasPercent
+    ? `${figure.met} of ${figure.applicable} ${figure.applicable === 1 ? "requirement" : "requirements"} met`
+    : words;
   return (
-    <TightStack>
-      {isRoleRestricted(access, "frameworks") ? name : (
+    <MeterLine
+      name={isRoleRestricted(access, "frameworks") ? name : (
         <Link
           color="inherit"
           href={hasPercent ? packHref(pack, undefined, gap ? "requirements" : undefined) : workspaceHref("frameworks", { pack: packKey(pack) })}
@@ -126,11 +131,12 @@ function FrameworkLine({ access, pack }: { access: WorkspaceAccess; pack: PackSu
           {name}
         </Link>
       )}
-      {figure && hasPercent
-        ? <ReadinessFigure figure={figure} isLabelHidden />
-        : <Text type="supporting" color="secondary">{words}</Text>}
-      {gap && <Text type="supporting" color="secondary">{gap}</Text>}
-    </TightStack>
+      figure={figure && hasPercent ? `${figure.percent}%` : undefined}
+      bar={figure && hasPercent
+        ? <ProgressBar label="Readiness" isLabelHidden value={figure.met} max={Math.max(figure.applicable, 1)} formatValueLabel={() => readinessWords(figure, "short")} />
+        : undefined}
+      detail={gap ? `${count} · ${gap}` : count}
+    />
   );
 }
 
@@ -145,9 +151,12 @@ function milestoneCountdown(milestone: NextAuditMilestone, asOf: string) {
   return milestone.kind === "period_ends" || milestone.kind === "access_ends" ? `${duration} left` : `in ${duration}`;
 }
 
-/** The countdown as the block's large figure: "15 days left", "In 3 days", "Today". */
-function sentenceCase(text: string) {
-  return text.charAt(0).toUpperCase() + text.slice(1);
+/** The countdown as the card's large figure and its unit: "15" "days left", "3" "days to go", "Today". */
+function countdownFigure(countdown: string): { value: string; unit?: string } {
+  if (countdown === "today") return { value: "Today" };
+  const match = /^(?:in )?(\d+) (days?)(?: (left))?$/.exec(countdown);
+  if (!match) return { value: countdown };
+  return { value: match[1]!, unit: match[3] ? `${match[2]} left` : `${match[2]} to go` };
 }
 
 /**
@@ -158,8 +167,9 @@ function sentenceCase(text: string) {
 function NextAudit({ access, milestone }: { access: WorkspaceAccess; milestone: NextAuditMilestone }) {
   const title = milestone.engagementTitle.trim();
   const canOpen = !isRoleRestricted(access, "engagements");
-  // Observe the queue already fetched by HomeQueue. Never start a second read or use the device clock.
-  const queue = useQuery({ ...myWorkQuery(access), enabled: false, select: (work) => work.asOf });
+  // Observe the queue already fetched by HomeQueue, in its scope. Never start a second read or use the device clock.
+  const scope = meets(access, "program_management:workspace") ? "everyone" : "mine";
+  const queue = useQuery({ ...myWorkQuery(access, scope), enabled: false, select: (work) => work.asOf });
   // Read only register summaries. An engagement's pinned evidence does not belong on Home.
   const summary = useQuery({
     queryKey: [...auditEngagementKeys.all(access), "home", milestone.engagementId, title],
@@ -185,21 +195,26 @@ function NextAudit({ access, milestone }: { access: WorkspaceAccess; milestone: 
     ? audit.reviewItems === 0 ? "No review items" : `${reviewed} of ${reviewed + audit.itemsToReview} reviewed`
     : null;
   const flagged = audit?.flaggedItems ?? 0;
+  const figure = countdown ? countdownFigure(countdown) : null;
   return (
-    <AsideSection title="Next audit" level={2}>
-      <Text type="large" weight="medium" hasTabularNumbers>{countdown ? sentenceCase(countdown) : date}</Text>
-      {canOpen
-        ? <Link color="inherit" href={workspaceHref("engagements", { engagement: milestone.engagementId })}>{title}</Link>
-        : <Text>{title}</Text>}
-      {countdown && <Text type="supporting" color="secondary">{date}</Text>}
-      {progress && (
-        <InlineRow as="span">
+    <HomeCard
+      title="Next audit"
+      footer={progress && (
+        <>
           <Text type="supporting" color="secondary" hasTabularNumbers>{progress}</Text>
-          {flagged > 0 && <StatusMark form="attention" label={`${flagged} flagged`} />}
-        </InlineRow>
+          {flagged > 0 && <UrgencyText tone="danger">{`${flagged} flagged`}</UrgencyText>}
+        </>
       )}
+    >
+      <TightStack>
+        {figure ? <HomeFigure value={figure.value} unit={figure.unit} /> : <Text type="large" weight="medium">{date}</Text>}
+        {canOpen
+          ? <Link color="inherit" href={workspaceHref("engagements", { engagement: milestone.engagementId })}><Text weight="medium">{title}</Text></Link>
+          : <Text weight="medium">{title}</Text>}
+        {countdown && <HomeNote>{date}</HomeNote>}
+      </TightStack>
       {audit && <AuditPhases audit={audit} />}
-    </AsideSection>
+    </HomeCard>
   );
 }
 
@@ -221,17 +236,17 @@ function checkResults(overview: Overview): [CheckStatus, number][] {
   return results;
 }
 
-/** Each result's part of the bar takes the colour of the result's badge. */
-const RESULT_VARIANTS: Record<CheckStatus, BarSegment["variant"]> = {
-  failed: "error",
-  insufficient_evidence: "warning",
-  passed: "success",
+/** Each result's part of the chart and its swatch, in the result palette of the check badges. */
+const RESULT_SWATCHES: Record<CheckStatus, HomeSwatch> = {
+  failed: "failed",
+  insufficient_evidence: "insufficient",
+  passed: "passed",
   not_applicable: "neutral",
 };
 
 /**
- * The checks as their total, one bar of the results, then a line per result: the count first, then the result's badge
- * (a plain label at zero). Each line opens Evidence filtered to that result for a member who can open Evidence.
+ * The checks as one bar of their results, and under it a line per result as its legend: its swatch, its name and its
+ * count. Each line opens Evidence filtered to that result for a member who can open Evidence.
  */
 function ChecksBlock({ access, overview }: { access: WorkspaceAccess; overview: Overview }) {
   const { total, passed } = overview;
@@ -239,32 +254,24 @@ function ChecksBlock({ access, overview }: { access: WorkspaceAccess; overview: 
   const canOpen = !isRoleRestricted(access, "evidence");
   const denominator = ` of ${total} ${total === 1 ? "check" : "checks"}`;
   return (
-    <ContentStack role="group" aria-label="Check results">
-      <Text type="large" weight="medium" hasTabularNumbers>{total}</Text>
-      <SegmentedBar
-        total={results.reduce((sum, [, count]) => sum + count, 0)}
-        segments={results.map(([result, count]) => ({ label: CHECK_RESULT_FORMS[result].label, count, variant: RESULT_VARIANTS[result] }))}
-        tone="muted"
-        hasLegend={false}
-      />
-      <TightStack>
-        {results.map(([result, count]) => {
+    <>
+      <StackedBar parts={results.map(([result, count]) => ({ key: result, count, swatch: RESULT_SWATCHES[result] }))} />
+      <StatLines
+        label="Check results"
+        items={results.map(([result, count]) => {
           const label = CHECK_RESULT_FORMS[result].label;
-          const line = (
-            <InlineRow as="span">
-              <Text hasTabularNumbers>{count}<VisuallyHidden>{denominator}</VisuallyHidden></Text>
-              {count > 0 ? <CheckResultBadge result={result} /> : <Text color="secondary">{label}</Text>}
-            </InlineRow>
-          );
-          return canOpen ? (
-            <Link key={result} color="inherit" href={workspaceHref("evidence", { result })} label={`${label}: ${count}${denominator}`}>
-              {line}
-            </Link>
-          ) : <Fragment key={result}>{line}</Fragment>;
+          return {
+            key: result,
+            label,
+            count,
+            swatch: RESULT_SWATCHES[result],
+            href: canOpen ? workspaceHref("evidence", { result }) : undefined,
+            linkLabel: `${label}: ${count}${denominator}`,
+          };
         })}
-        {passed === total && <Text type="supporting" color="secondary">Every check passes</Text>}
-      </TightStack>
-    </ContentStack>
+      />
+      {passed === total && <HomeNote>Every check passes</HomeNote>}
+    </>
   );
 }
 
@@ -299,51 +306,62 @@ function useFrameworkCounts(access: WorkspaceAccess, onAccessChange: (error?: Ap
 }
 
 /**
- * Home's facts column (DESIGN.md pattern 4), with no frames: the checks (their total, a bar of the results and a line
- * per result, and when the latest one ran), then each active framework's readiness, then how many policy
- * acknowledgements are recorded and how many assigned trainings are complete. A percentage appears only as a
- * framework's readiness, and always with its count.
+ * The Checks card: a bar of the results with a line per result, and how long ago the latest check ran. Before any
+ * check is recorded, the step that records them.
  */
-export default function HomeCounts({ access, overview, onAccessChange }: {
+export function HomeChecks({ access, overview }: { access: WorkspaceAccess; overview: Overview | undefined }) {
+  const hasChecks = Boolean(overview && overview.total > 0);
+  return (
+    <HomeCard
+      title="Checks"
+      level={3}
+      meta={overview?.latestCheckedAt && <>Checked <RelativeTime value={overview.latestCheckedAt} isCompact /></>}
+      footer={hasChecks && !isRoleRestricted(access, "evidence") && <ActionLink href={workspaceHref("evidence")} label="Open Evidence" />}
+    >
+      {overview && hasChecks ? <ChecksBlock access={access} overview={overview} /> : <NoChecks access={access} />}
+    </HomeCard>
+  );
+}
+
+/**
+ * The Frameworks card: each active framework's readiness, a percentage only beside its count, never a score over all
+ * of them. Left out where the member's scope offers no packs, or none is active and the member cannot activate one.
+ */
+export function HomeFrameworks({ access, onAccessChange }: {
   access: WorkspaceAccess;
-  overview: Overview | undefined;
   onAccessChange: (error?: ApiError) => void;
 }) {
-  const hasChecks = Boolean(overview && overview.total > 0);
   const { active, failed, withdrawn, loaded, loadedAt } = useFrameworkCounts(access, onAccessChange);
   const canActivate = !isRoleRestricted(access, "frameworks");
   const showsFrameworks = access.workspaceId !== "demo" && reachesSection(access, "frameworkCounts") && !withdrawn
     && !(loaded && active.length === 0 && !canActivate);
-  const shares = usePeopleShares(access);
+  if (!showsFrameworks) return null;
   return (
-    <>
-      <AsideSection title="Checks">
-        {overview && hasChecks ? <ChecksBlock access={access} overview={overview} /> : <NoChecks access={access} />}
-        {overview?.latestCheckedAt && (
-          <Text type="supporting" color="secondary">Latest check <RelativeTime value={overview.latestCheckedAt} /></Text>
-        )}
-      </AsideSection>
-      {showsFrameworks && (
-        <AsideSection
-          title="Frameworks"
-          meta={failed && loaded && loadedAt && <LoadedAt label="Framework counts loaded" value={loadedAt} />}
-        >
-          {!loaded && (
-            failed ? <Text color="secondary">Framework counts not available</Text> : <FrameworkRowsSkeleton access={access} />
-          )}
-          {loaded && active.length === 0 && (
-            <EmptyState variant="first-use" placement="region">
-              No active framework. <Link href={views.frameworks.href} hasUnderline>Activate a framework</Link>
-            </EmptyState>
-          )}
-          {loaded && active.length > 0 && (
-            <ContentStack role="group" aria-label="Readiness">
-              {active.map((pack) => <FrameworkLine key={packKey(pack)} access={access} pack={pack} />)}
-            </ContentStack>
-          )}
-        </AsideSection>
+    <HomeCard
+      title="Frameworks"
+      level={3}
+      meta={failed && loaded && loadedAt && <LoadedAt label="Framework counts loaded" value={loadedAt} />}
+      actions={canActivate && loaded && active.length > 0 && <ActionLink href={views.frameworks.href} label="View all" />}
+    >
+      {!loaded && (
+        failed ? <Text color="secondary">Framework counts not available</Text> : <FrameworkRowsSkeleton access={access} />
       )}
-      <PeopleShares shares={shares} />
-    </>
+      {loaded && active.length === 0 && (
+        <EmptyState variant="first-use" placement="region">
+          No active framework. <Link href={views.frameworks.href} hasUnderline>Activate a framework</Link>
+        </EmptyState>
+      )}
+      {loaded && active.length > 0 && (
+        <MeterList label="Readiness">
+          {active.map((pack) => <FrameworkLine key={packKey(pack)} access={access} pack={pack} />)}
+        </MeterList>
+      )}
+    </HomeCard>
   );
+}
+
+/** The People card: policy acknowledgements and training completion, each a count of the assigned ones done. */
+export function HomePeople({ access }: { access: WorkspaceAccess }) {
+  const shares = usePeopleShares(access);
+  return <PeopleShares shares={shares} />;
 }

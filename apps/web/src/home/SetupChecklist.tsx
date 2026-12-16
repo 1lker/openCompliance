@@ -10,7 +10,7 @@ import { isScopeFailure } from "../framework-packs/useFrameworkPacks";
 import { ProfilePromptRow } from "../program-profile/ProfilePromptRow";
 import { workspaceHref } from "../routes/paths";
 import { useWorkspaceRoute } from "../routes/workspaceRouteContext";
-import { ActionLink, ContentStack, DividerRow, DividerRows, InlineFacts, InlineRow, ItemLines, Region, RowWithAction } from "../ui/layout";
+import { ActionLink, DividerRow, DividerRows, HomeCard, InlineFacts, InlineRow, ItemLines, RowWithAction, TightStack } from "../ui/layout";
 import { DividerRowsSkeleton } from "../ui/states/PageSkeleton";
 import { SetupStageText, type SetupStageState } from "../ui/status/SetupStageText";
 import { lacksViewCapability } from "../workspace-session/capabilities";
@@ -28,7 +28,8 @@ import {
   type StepKey,
 } from "./setupChecklist";
 
-const PREVIEW_SIZE = 2;
+/** The open stages the card lists before `Show all`: the next one only. */
+const PREVIEW_SIZE = 1;
 const HEADING_ID = "home-setup-heading";
 
 const stageTitles: Record<StageKey, string> = {
@@ -378,10 +379,11 @@ export default function SetupChecklist({ access, onAccessChange }: {
     </DividerRows>
   );
   return (
-    <Region
+    <HomeCard
       title="Setup checklist"
       headingId={HEADING_ID}
-      actions={stages.length > 0 && (
+      meta={data && failed && loadedAt ? <LoadedAt value={loadedAt} /> : undefined}
+      footer={stages.length > 0 && (
         <Button
           variant="secondary"
           label={expanded ? "Show fewer details" : `Show all ${stages.length} ${stages.length === 1 ? "stage" : "stages"}`}
@@ -389,7 +391,6 @@ export default function SetupChecklist({ access, onAccessChange }: {
           onClick={() => onNavigateSearch(search, { hash: expanded ? HEADING_ID : "setup-stages" })}
         />
       )}
-      meta={data && failed && loadedAt ? <LoadedAt value={loadedAt} /> : undefined}
     >
       {!data ? (
         failed ? (
@@ -398,7 +399,7 @@ export default function SetupChecklist({ access, onAccessChange }: {
           <DividerRowsSkeleton as="ol" label="Loading the setup checklist" rows={expanded ? 9 : PREVIEW_SIZE} />
         )
       ) : (
-        <ContentStack>
+        <>
           <ProgressBar
             label="Setup progress"
             value={doneStages.length}
@@ -407,9 +408,14 @@ export default function SetupChecklist({ access, onAccessChange }: {
             formatValueLabel={() => `${doneStages.length} of ${stages.length} stages done`}
           />
           <ProfilePromptRow access={access} />
-          {visibleStages.length > 0 && stageRows(data)}
-        </ContentStack>
+          {visibleStages.length > 0 && (
+            <TightStack>
+              {!expanded && <Text type="supporting" weight="medium" color="secondary">Next step</Text>}
+              {stageRows(data)}
+            </TightStack>
+          )}
+        </>
       )}
-    </Region>
+    </HomeCard>
   );
 }

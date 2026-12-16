@@ -4,7 +4,7 @@ import { useState, type ReactNode } from "react";
 import type { WorkspaceAccess } from "../api";
 import { checkSubjectText } from "../evidence/CheckSourceFacts";
 import { DateText } from "../ui/DateText";
-import { InlineFacts, ListRow, Rows } from "../ui/layout";
+import { InlineFacts, ListRow, Rows, UrgencyText } from "../ui/layout";
 import { formatLateness } from "../ui/format";
 import { Mark } from "../ui/marks/Mark";
 import { NO_OWNER_LABEL, Person, personFact } from "../ui/Person";
@@ -275,6 +275,35 @@ function rowEnd(item: QueueRow, asOf: string, showOwner: boolean): { status?: Re
   return { date: groupDate(item, asOf) };
 }
 
+/**
+ * The end of a row on Home, where the group's heading already says why the row is there: one short phrase of how late
+ * or near it is ("10 days late" in the danger ink, "Today"), or since when it has waited, and no badge that repeats the
+ * group's name. A state that names a person (no owner) stays, since the group does not say it.
+ */
+function homeRowEnd(item: QueueRow, asOf: string, showOwner: boolean): { status?: ReactNode; date?: ReactNode } {
+  // A check's or a connection's date is its latest run or health event, so it reads as when it was checked.
+  if (item.kind === "failed_check" || item.kind === "insufficient_evidence" || item.kind === "connector_attention") {
+    return item.waitingSince ? { status: <UrgencyText>Checked <DateText value={item.waitingSince} /></UrgencyText> } : {};
+  }
+  if (hasReason(item, showOwner)) return { status: <Why item={item} asOf={asOf} showOwner={showOwner} /> };
+  const due = item.dueOn ? <>Due <DateText value={item.dueOn} /></> : undefined;
+  switch (item.group) {
+    case "overdue": {
+      const late = item.dueOn ? formatLateness(item.dueOn, asOf) : null;
+      return { status: <UrgencyText tone="danger">{late ?? "Overdue"}</UrgencyText>, date: due };
+    }
+    case "dueToday":
+      return { status: <UrgencyText tone="attention">Today</UrgencyText>, date: due };
+    case "dueSoon":
+    case "upcoming":
+      return due ? { status: <UrgencyText>{due}</UrgencyText> } : {};
+    case "waiting":
+      return item.waitingSince ? { status: <UrgencyText>Waiting since <DateText value={item.waitingSince} /></UrgencyText> } : {};
+    case "noDate":
+      return {};
+  }
+}
+
 /** The date a row's group is sorted by, as the row's meta line shows it. */
 function groupDate(item: QueueRow, asOf: string): ReactNode {
   switch (item.group) {
@@ -331,6 +360,7 @@ export function WorkRows({
   showOwner = false,
   selection,
   isBusy,
+  isHome = false,
 }: {
   rows: QueueRow[];
   headingId: string;
@@ -342,6 +372,8 @@ export function WorkRows({
   showOwner?: boolean;
   selection?: WorkRowSelection;
   isBusy?: boolean;
+  /** Home's rows: the group heading says why, so the end shows only how late or near (`homeRowEnd`). */
+  isHome?: boolean;
 }) {
   const { view, search, onNavigateSearch } = useWorkspaceRoute();
   const accounts = useCheckAccounts(access, headingId === "my-work-waiting"
@@ -385,7 +417,7 @@ export function WorkRows({
         const detailText = source ? accountLabel(source) : item.detail && !isGroupedRow(item) && !WRITTEN_DETAIL_KINDS.has(item.kind)
           ? checkSubjectText({ repository: item.detail, selfReported: item.selfReported })
           : null;
-        const { status, date } = rowEnd(item, asOf, showOwner);
+        const { status, date } = isHome ? homeRowEnd(item, asOf, showOwner) : rowEnd(item, asOf, showOwner);
         const selectable = isBulkSelectable(item);
         // A task is completed in its own panel, so it needs no pointer to its record.
         const notesNotSelectable = groupHasSelectableRows && !selectable && item.kind !== "ad_hoc_task";
