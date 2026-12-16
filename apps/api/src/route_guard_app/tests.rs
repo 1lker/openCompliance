@@ -920,6 +920,8 @@ async fn every_route_answers_every_role_by_its_declared_requirement() {
         .flatten()
         .collect();
     assert!(failures.is_empty(), "{}", failures.join("\n"));
+
+    saml::check_saml_routes().await;
 }
 
 async fn capture_pool() -> PgPool {

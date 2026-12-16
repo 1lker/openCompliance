@@ -735,6 +735,8 @@ mod tests {
             preview_credentials_valid(&pool, &session_digest, &code_digest).await,
             (false, false)
         );
+
+        crate::access::saml::tests::check_break_glass_enforcement(&pool).await;
     }
 
     #[tokio::test]

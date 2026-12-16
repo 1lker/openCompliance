@@ -503,138 +503,153 @@ pub async fn consume(
 }
 
 #[cfg(test)]
-mod tests {
-    use super::*;
+pub(crate) async fn check_saml_assertions() {
     use nornir_auth_saml::test_support::{
-        ResponseParams, Sign, idp_cert_der, response_xml, sign_response,
+        ResponseParams, Sign, attacker_key, idp_cert_der, response_xml, sign_response,
+        sign_response_with_key,
     };
 
-    #[tokio::test]
-    async fn requires_a_signed_assertion_and_preserves_request_and_workspace_binding() {
-        let pool = tokio::sync::Semaphore::new(0);
-        let (queued, ()) =
-            tokio::join!(biased; verifier_permit(&pool), async { pool.add_permits(1) });
-        let _held = queued.unwrap();
-        let busy = verifier_permit(&pool).await.unwrap_err();
-        assert_eq!(busy.status(), axum::http::StatusCode::SERVICE_UNAVAILABLE);
-        assert_eq!(busy.into_response().headers()[header::RETRY_AFTER], "1");
+    let pool = tokio::sync::Semaphore::new(0);
+    let (queued, ()) = tokio::join!(biased; verifier_permit(&pool), async { pool.add_permits(1) });
+    let _held = queued.unwrap();
+    let busy = verifier_permit(&pool).await.unwrap_err();
+    assert_eq!(busy.status(), axum::http::StatusCode::SERVICE_UNAVAILABLE);
+    assert_eq!(busy.into_response().headers()[header::RETRY_AFTER], "1");
 
-        let now = 1_800_000_000;
-        let certs = [idp_cert_der()];
-        let mut expect = sp::Expect {
-            idp_entity_id: "issuer",
-            sp_entity_id: "workspace",
-            acs_url: "https://example.org/acs",
-            request_id: None,
-            now_unix: now,
-            skew_secs: SKEW_SECONDS,
-            certificates_der: &certs,
-        };
-        let mut p = ResponseParams::new("issuer", "user", "workspace", expect.acs_url, now);
-        let xml = response_xml(&p);
-        assert!(verify(&xml, &expect).is_err());
-        assert!(verify(&sign_response(&xml, Sign::Response), &expect).is_err());
-        let (other_key, other_cert) = nornir_auth_saml::test_support::attacker_key();
-        let untrusted = nornir_auth_saml::test_support::sign_response_with_key(
-            &xml,
-            Sign::Assertion,
-            &other_key,
-            &other_cert,
-        );
-        assert!(verify(&untrusted, &expect).is_err());
-        let signed = sign_response(&xml, Sign::Assertion);
-        assert!(verify(&signed, &expect).is_ok());
-        assert!(verify(&signed.replace(">user<", ">other<"), &expect).is_err());
-        expect.sp_entity_id = "other";
-        assert!(verify(&signed, &expect).is_err());
-        expect.sp_entity_id = "workspace";
-        p.in_response_to = Some("_request".into());
-        let solicited = sign_response(&response_xml(&p), Sign::Assertion);
-        assert!(verify(&solicited, &expect).is_err());
-        expect.request_id = Some("_request");
-        assert!(verify(&solicited, &expect).is_ok());
+    let now = 1_800_000_000;
+    let certs = [idp_cert_der()];
+    let expect = sp::Expect {
+        idp_entity_id: "issuer",
+        sp_entity_id: "workspace",
+        acs_url: "https://example.org/acs",
+        request_id: None,
+        now_unix: now,
+        skew_secs: SKEW_SECONDS,
+        certificates_der: &certs,
+    };
+    let valid = ResponseParams::new("issuer", "user", "workspace", expect.acs_url, now);
+    let xml = response_xml(&valid);
+    let sign = |params: ResponseParams| sign_response(&response_xml(&params), Sign::Assertion);
+    let signed = sign(valid.clone());
+    assert!(verify(&signed, &expect).is_ok());
+
+    let solicited = sign(ResponseParams {
+        in_response_to: Some("_request".into()),
+        ..valid.clone()
+    });
+    let requested = sp::Expect {
+        request_id: Some("_request"),
+        ..expect.clone()
+    };
+    assert!(verify(&solicited, &requested).is_ok());
+    let within_skew = sign(ResponseParams {
+        not_before: now + 119,
+        ..valid.clone()
+    });
+    assert!(verify(&within_skew, &expect).is_ok());
+
+    let (other_key, other_cert) = attacker_key();
+    let untrusted = sign_response_with_key(&xml, Sign::Assertion, &other_key, &other_cert);
+    let wrong_audience = sp::Expect {
+        sp_entity_id: "other",
+        ..expect.clone()
+    };
+    let mut rejected = vec![
+        ("unsigned", xml.clone(), &expect),
+        (
+            "response signature only",
+            sign_response(&xml, Sign::Response),
+            &expect,
+        ),
+        ("untrusted signing key", untrusted, &expect),
+        (
+            "modified NameID",
+            signed.replace(">user<", ">other<"),
+            &expect,
+        ),
+        ("wrong audience", signed.clone(), &wrong_audience),
+        ("unsolicited request binding", solicited, &expect),
+        (
+            "future NotBefore",
+            sign(ResponseParams {
+                not_before: now + 121,
+                ..valid.clone()
+            }),
+            &expect,
+        ),
+        (
+            "excessive lifetime",
+            sign(ResponseParams {
+                not_on_or_after: now + 3601,
+                ..valid.clone()
+            }),
+            &expect,
+        ),
+        (
+            "wrong issuer",
+            sign(ResponseParams {
+                issuer: "other".into(),
+                ..valid.clone()
+            }),
+            &expect,
+        ),
+        (
+            "wrong destination",
+            sign(ResponseParams {
+                destination: Some("https://example.org/other".into()),
+                ..valid.clone()
+            }),
+            &expect,
+        ),
+        (
+            "wrong recipient",
+            sign(ResponseParams {
+                recipient: "https://example.org/other".into(),
+                ..valid.clone()
+            }),
+            &expect,
+        ),
+    ];
+
+    // Expire each signed deadline independently.
+    for element in ["saml:Conditions", "saml:SubjectConfirmationData"] {
+        let mut expired = xml.clone();
+        let start = expired.find(&format!("<{element} ")).unwrap();
+        let deadline = sp::format_instant(valid.not_on_or_after);
+        let pos = start + expired[start..].find(&deadline).unwrap();
+        expired.replace_range(pos..pos + deadline.len(), &sp::format_instant(now - 121));
+        rejected.push((element, sign_response(&expired, Sign::Assertion), &expect));
     }
 
-    #[test]
-    fn signed_assertions_must_be_current_and_for_this_provider_and_recipient() {
-        let now = 1_800_000_000;
-        let certs = [idp_cert_der()];
-        let expect = sp::Expect {
-            idp_entity_id: "issuer",
-            sp_entity_id: "workspace",
-            acs_url: "https://example.org/acs",
-            request_id: None,
-            now_unix: now,
-            skew_secs: SKEW_SECONDS,
-            certificates_der: &certs,
-        };
-        let valid = ResponseParams::new("issuer", "user", "workspace", expect.acs_url, now);
-        let accepts = |p: &ResponseParams| {
-            verify(&sign_response(&response_xml(p), Sign::Assertion), &expect).is_ok()
-        };
-        let mut p = valid.clone();
-        p.not_before = now + 119;
-        assert!(accepts(&p));
-        p.not_before = now + 121;
-        assert!(!accepts(&p));
-        p = valid.clone();
-        p.not_on_or_after = now + 3601;
-        assert!(!accepts(&p));
-        p = valid.clone();
-        p.issuer = "other".into();
-        assert!(!accepts(&p));
-        p = valid.clone();
-        p.destination = Some("https://example.org/other".into());
-        assert!(!accepts(&p));
-        p = valid.clone();
-        p.recipient = "https://example.org/other".into();
-        assert!(!accepts(&p));
-
-        // Expire each of the two independent deadlines without changing the other.
-        for element in ["saml:Conditions", "saml:SubjectConfirmationData"] {
-            let mut xml = response_xml(&valid);
-            let start = xml.find(&format!("<{element} ")).unwrap();
-            let pos = start
-                + xml[start..]
-                    .find(&sp::format_instant(valid.not_on_or_after))
-                    .unwrap();
-            xml.replace_range(
-                pos..pos + sp::format_instant(valid.not_on_or_after).len(),
-                &sp::format_instant(now - 121),
-            );
-            assert!(
-                verify(&sign_response(&xml, Sign::Assertion), &expect).is_err(),
-                "{element}"
-            );
-        }
-    }
-
-    #[test]
-    fn rejects_ambiguous_or_wrapped_signed_assertions() {
-        let now = 1_800_000_000;
-        let certs = [idp_cert_der()];
-        let expect = sp::Expect {
-            idp_entity_id: "issuer",
-            sp_entity_id: "workspace",
-            acs_url: "https://example.org/acs",
-            request_id: None,
-            now_unix: now,
-            skew_secs: SKEW_SECONDS,
-            certificates_der: &certs,
-        };
-        let p = ResponseParams::new("issuer", "user", "workspace", expect.acs_url, now);
-        let signed = sign_response(&response_xml(&p), Sign::Assertion);
-        assert!(verify(&signed, &expect).is_ok());
-        let start = signed.find("<saml:Assertion ").unwrap();
-        let end = signed.find("</samlp:Response>").unwrap();
-        let assertion = &signed[start..end];
-        let extra = format!(r#"<saml:Assertion ID="_second" Version="2.0"/>{assertion}"#);
-        for replacement in [
-            extra,
+    // Preserve the valid assertion signature while changing its envelope.
+    assert_eq!(
+        verify(&signed, &expect).unwrap().assertion_id,
+        valid.assertion_id
+    );
+    let start = signed.find("<saml:Assertion ").unwrap();
+    let end = signed.find("</samlp:Response>").unwrap();
+    let assertion = &signed[start..end];
+    for (name, replacement) in [
+        (
+            "second assertion",
+            format!(r#"<saml:Assertion ID="_second" Version="2.0"/>{assertion}"#),
+        ),
+        (
+            "wrapped assertion",
             format!("<samlp:Extensions>{assertion}</samlp:Extensions>"),
-            format!(r#"<samlp:Extensions ID="{}"/>{assertion}"#, p.assertion_id),
-        ] {
-            assert!(verify(&signed.replace(assertion, &replacement), &expect).is_err());
-        }
+        ),
+        (
+            "duplicate ID",
+            format!(
+                r#"<samlp:Extensions ID="{}"/>{assertion}"#,
+                valid.assertion_id
+            ),
+        ),
+    ] {
+        rejected.push((name, signed.replace(assertion, &replacement), &expect));
+    }
+
+    for (name, response, policy) in rejected {
+        assert!(verify(&response, policy).is_err(), "accepted {name}");
     }
 }

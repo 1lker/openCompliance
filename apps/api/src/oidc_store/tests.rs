@@ -701,6 +701,8 @@ async fn oidc_callback_returns_to_validated_workspace_paths_and_falls_back_for_u
         let location = env.complete(subject, None, Some(tampered)).await;
         assert_eq!(location, expected, "tampered {subject} {tampered:?}");
     }
+
+    deployment_oidc_policy_supersedes_workspace_saml(&env).await;
 }
 
 #[tokio::test]
@@ -1594,18 +1596,10 @@ async fn the_member_list_pages_through_members_who_need_an_action_then_active_th
     }
 }
 
-#[tokio::test]
-#[ignore = "requires OPEN_COMPLIANCE_PURGE_POLICY_TEST_DATABASE_URL"]
-async fn deployment_oidc_policy_supersedes_workspace_saml() {
+async fn deployment_oidc_policy_supersedes_workspace_saml(env: &OidcTestEnv) {
     use nornir_auth_saml::test_support::{
         ResponseParams, Sign, encode, idp_metadata_xml, response_xml, sign_response,
     };
-    let _serial = purge_policy_turn().await;
-    let pool = crate::test_support::connect_and_migrate_env(
-        "OPEN_COMPLIANCE_PURGE_POLICY_TEST_DATABASE_URL",
-    )
-    .await;
-    let env = OidcTestEnv::new(pool).await;
     for id in ["owner", "other"] {
         env.seed_member(id, crate::access::Role::Operator, id).await;
         sqlx::query(

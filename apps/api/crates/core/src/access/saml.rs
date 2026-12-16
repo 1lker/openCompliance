@@ -82,17 +82,12 @@ pub(super) async fn check_fallback(
 }
 
 #[cfg(test)]
-mod tests {
+pub(crate) mod tests {
     use super::*;
 
-    #[tokio::test]
-    #[ignore = "OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL"]
-    async fn domain_enforcement_only_exempts_the_designated_admin_and_alerts_the_others() {
-        let pool = crate::test_support::connect_and_migrate_env(
-            "OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL",
-            &open_compliance_migrations::MIGRATOR,
-        )
-        .await;
+    pub(crate) async fn check_break_glass_enforcement(
+        pool: &sqlx::PgPool,
+    ) {
         let w = format!("saml-{}", &crate::access::random_token().unwrap()[..16]);
         let mut tx = pool.begin().await.unwrap();
         sqlx::query("INSERT INTO workspaces(id) VALUES ($1)")

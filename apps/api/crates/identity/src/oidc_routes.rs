@@ -654,8 +654,8 @@ mod tests {
         }
     }
 
-    #[test]
-    fn an_identity_sign_in_refuses_unsafe_return_paths_and_falls_back_to_start_screen() {
+    #[tokio::test]
+    async fn an_identity_sign_in_refuses_unsafe_return_paths_and_falls_back_to_start_screen() {
         let overlong = format!("/controls?control={}", "a".repeat(1024));
         let refused = [
             "",
@@ -716,5 +716,7 @@ mod tests {
                 assert_eq!(landing(&member, Some(path)), expected, "{role:?} {path:?}");
             }
         }
+
+        crate::saml::check_saml_assertions().await;
     }
 }

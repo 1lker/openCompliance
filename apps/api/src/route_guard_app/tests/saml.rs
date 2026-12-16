@@ -141,8 +141,15 @@ impl Fixture {
     }
 }
 
-#[tokio::test]
-#[ignore = "OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL"]
+pub(super) async fn check_saml_routes() {
+    request_cookie_relay_and_workspace_must_all_match_and_the_old_session_ends().await;
+    idp_requires_opt_in_unique_mapping_and_an_unclaimed_assertion().await;
+    a_test_must_return_as_the_initiating_admin_and_never_replaces_their_session().await;
+    a_revision_change_during_verification_refuses_the_old_assertion().await;
+    enforcement_withdraws_preview_access_including_missing_email_and_deletion_revokes_trust().await;
+    repeated_starts_stop_before_writing_another_request().await;
+}
+
 async fn request_cookie_relay_and_workspace_must_all_match_and_the_old_session_ends() {
     let a = Fixture::new().await;
     let b = Fixture::new().await;
@@ -201,8 +208,6 @@ async fn request_cookie_relay_and_workspace_must_all_match_and_the_old_session_e
     assert_eq!(a.session(&session).await, StatusCode::UNAUTHORIZED);
 }
 
-#[tokio::test]
-#[ignore = "OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL"]
 async fn idp_requires_opt_in_unique_mapping_and_an_unclaimed_assertion() {
     let a = Fixture::new().await;
     let signed = a.signed(None, "user");
@@ -235,8 +240,6 @@ async fn idp_requires_opt_in_unique_mapping_and_an_unclaimed_assertion() {
     );
 }
 
-#[tokio::test]
-#[ignore = "OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL"]
 async fn a_test_must_return_as_the_initiating_admin_and_never_replaces_their_session() {
     let a = Fixture::new().await;
     sqlx::query("UPDATE workspace_saml SET tested_at=NULL WHERE workspace_id=$1")
@@ -265,8 +268,6 @@ async fn a_test_must_return_as_the_initiating_admin_and_never_replaces_their_ses
     assert!(tested().fetch_one(&a.db).await.unwrap());
 }
 
-#[tokio::test]
-#[ignore = "OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL"]
 async fn a_revision_change_during_verification_refuses_the_old_assertion() {
     let a = Fixture::new().await;
     sqlx::query("UPDATE workspace_saml SET allow_idp_initiated=true WHERE workspace_id=$1")
@@ -308,8 +309,6 @@ async fn a_revision_change_during_verification_refuses_the_old_assertion() {
     assert_eq!(request.await.unwrap().status(), StatusCode::UNAUTHORIZED);
 }
 
-#[tokio::test]
-#[ignore = "OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL"]
 async fn enforcement_withdraws_preview_access_including_missing_email_and_deletion_revokes_trust() {
     let a = Fixture::new().await;
     let (id, flow) = a.start(false).await;
@@ -358,8 +357,6 @@ async fn enforcement_withdraws_preview_access_including_missing_email_and_deleti
     assert_eq!(left, 0);
 }
 
-#[tokio::test]
-#[ignore = "OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL"]
 async fn repeated_starts_stop_before_writing_another_request() {
     use crate::signin_throttle::{Settings, SignInThrottle};
     let a = Fixture::new().await;
