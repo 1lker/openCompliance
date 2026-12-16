@@ -33,12 +33,18 @@ const FAILURE_LABELS: Record<ImportFailure, string> = {
 
 /** The import's toast, when it made any draft, and its notice of the files it skipped with why, when it skipped any. */
 export function importSummary({ drafts, failed }: PolicyImportOutcome): { message: string | null; notice: BatchNotice | null } {
-  const count = failed.length;
-  const unconfirmed = failed.some(({ reason }) => reason === "unconfirmed");
+  const unconfirmed = failed.filter(({ reason }) => reason === "unconfirmed").length;
+  const refused = failed.length - unconfirmed;
+  const were = (count: number) => `${count} ${count === 1 ? "file was" : "files were"}`;
+  // Only a file the server did not answer for may have been saved; one it refused was not.
+  const title = [
+    ...(refused > 0 ? [`${were(refused)} not imported`] : []),
+    ...(unconfirmed > 0 ? [`${were(unconfirmed)} not confirmed as imported`] : []),
+  ].join(" and ");
   return {
     message: drafts.length > 0 ? `Imported ${policyCount(drafts.length)}` : null,
     notice: skippedNotice(
-      `${count} ${count === 1 ? "file was" : "files were"} ${unconfirmed ? "not confirmed as imported" : "not imported"}`,
+      title,
       failed.map(({ name, reason }) => ({ title: name, reason: FAILURE_LABELS[reason] })),
     ),
   };

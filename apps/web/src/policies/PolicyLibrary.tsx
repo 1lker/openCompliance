@@ -519,7 +519,8 @@ export default function PolicyLibrary({
     try {
       const file = await downloadPoliciesInForce(withRequestTimeout());
       if (file) triggerBlobDownload(file.blob, file.filename);
-      else toast.failed("No policy is in force yet, so there is nothing to download.");
+      // The last policy in force was retired since the library was read: read it again, and the item turns off.
+      else vm.refreshAfterBulk();
     } catch (failure: unknown) {
       if (failure instanceof ApiError && (failure.status === 401 || failure.status === 403)) onAccessChange(failure);
       else toast.failed("Could not download the policies in force. Try again.");
@@ -626,7 +627,8 @@ export default function PolicyLibrary({
           }] : []),
           {
             label: "Download in-force PDF",
-            isDisabled: downloading,
+            isDisabled: downloading || vm.hasInForce === false,
+            description: vm.hasInForce === false ? "No policy is in force yet." : undefined,
             onClick: () => void downloadInForce(),
           },
         ]}

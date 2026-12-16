@@ -49,16 +49,19 @@ const SKIP_LABELS: Record<PolicyBatchSkipReason, string> = {
 
 /** A batch's toast, when it changed any policy, and its notice of the policies it skipped with why, when it skipped any. */
 export function batchSummary({ kind, updated, skipped }: PolicyBatchOutcome): { message: string | null; notice: BatchNotice | null } {
-  const count = skipped.length;
-  const unconfirmed = skipped.some(({ reason }) => reason === "unconfirmed");
-  const not = `${count} ${count === 1 ? "policy was" : "policies were"} ${unconfirmed ? "not confirmed as" : "not"}`;
+  const unconfirmed = skipped.filter(({ reason }) => reason === "unconfirmed").length;
+  const refused = skipped.length - unconfirmed;
+  const done = kind === "approve" ? "approved" : "put in force";
+  const were = (count: number) => `${policyCount(count)} ${count === 1 ? "was" : "were"}`;
+  // Only a policy the server did not answer for may have been decided; one it refused was not.
+  const title = [
+    ...(refused > 0 ? [`${were(refused)} not ${done}`] : []),
+    ...(unconfirmed > 0 ? [`${were(unconfirmed)} not confirmed as ${done}`] : []),
+  ].join(" and ");
   return {
     message: updated.length === 0 ? null
       : kind === "approve" ? `Approved ${policyCount(updated.length)}` : `Put ${policyCount(updated.length)} in force`,
-    notice: skippedNotice(
-      kind === "approve" ? `${not} approved` : `${not} put in force`,
-      skipped.map(({ title, reason }) => ({ title, reason: SKIP_LABELS[reason] })),
-    ),
+    notice: skippedNotice(title, skipped.map(({ title: policy, reason }) => ({ title: policy, reason: SKIP_LABELS[reason] }))),
   };
 }
 
