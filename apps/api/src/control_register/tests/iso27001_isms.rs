@@ -4845,12 +4845,33 @@ async fn isms_register_suggestions_come_from_the_profile_and_vendors_once() {
     );
 }
 
+async fn export_register(
+    app: &Router,
+    cookie: &str,
+    workspace: &str,
+    kind: &str,
+    format: &str,
+    approval: Value,
+) -> (StatusCode, HeaderMap, Vec<u8>) {
+    let body = json!({
+        "workspaceId": workspace, "memberId": "cm", "kind": kind, "format": format,
+        "approvalId": approval
+    });
+    request_raw(
+        app,
+        Method::POST,
+        "/api/iso-27001/registers/exports",
+        Some(cookie),
+        Some(body),
+    )
+    .await
+}
+
 #[tokio::test]
 #[ignore = "requires OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL for disposable PostgreSQL"]
 async fn isms_register_approvals_track_changes_and_export_documents() {
     const REGISTERS: &str = "/api/iso-27001/registers";
     const APPROVALS: &str = "/api/iso-27001/registers/approvals";
-    const EXPORTS: &str = "/api/iso-27001/registers/exports";
     const STATE: &str = "/api/iso-27001/registers/approvals?kind=context";
     let pool = db_pool().await;
     let app = test_app(&pool);
@@ -4974,21 +4995,16 @@ async fn isms_register_approvals_track_changes_and_export_documents() {
     assert_eq!(changed["changes"][0]["change"], "retired");
     assert_eq!(changed["recordCount"], 2);
 
-    let export = |cookie: &str, workspace: &str, kind: &str, format: &str, approval: Value| {
-        request_raw(
-            &app,
-            Method::POST,
-            EXPORTS,
-            Some(cookie),
-            Some(json!({
-                "workspaceId": workspace, "memberId": "cm", "kind": kind, "format": format,
-                "approvalId": approval
-            })),
-        )
-    };
     let first_id = first["approval"]["id"].clone();
-    let (status, headers, pdf) =
-        export(&cookie, &workspace, "context", "pdf", first_id.clone()).await;
+    let (status, headers, pdf) = export_register(
+        &app,
+        &cookie,
+        &workspace,
+        "context",
+        "pdf",
+        first_id.clone(),
+    )
+    .await;
     assert_eq!(status, StatusCode::OK);
     assert_eq!(headers[header::CONTENT_TYPE], "application/pdf");
     assert!(pdf.starts_with(b"%PDF-"));
@@ -5002,7 +5018,8 @@ async fn isms_register_approvals_track_changes_and_export_documents() {
         headers["x-content-digest"].to_str().unwrap(),
         first["approval"]["contentDigest"].as_str().unwrap()
     );
-    let (status, headers, docx) = export(&cookie, &workspace, "context", "docx", Value::Null).await;
+    let (status, headers, docx) =
+        export_register(&app, &cookie, &workspace, "context", "docx", Value::Null).await;
     assert_eq!(status, StatusCode::OK);
     assert!(
         headers[header::CONTENT_TYPE]
@@ -5016,7 +5033,8 @@ async fn isms_register_approvals_track_changes_and_export_documents() {
 
     // Another workspace's approval, and this workspace's approval of another register, read
     // exactly like an approval that does not exist.
-    let (status, _, missing) = export(
+    let (status, _, missing) = export_register(
+        &app,
         &foreign,
         &other,
         "context",
@@ -5026,14 +5044,15 @@ async fn isms_register_approvals_track_changes_and_export_documents() {
     .await;
     assert_eq!(status, StatusCode::NOT_FOUND);
     let (status, _, foreign_body) =
-        export(&foreign, &other, "context", "pdf", first_id.clone()).await;
+        export_register(&app, &foreign, &other, "context", "pdf", first_id.clone()).await;
     assert_eq!(status, StatusCode::NOT_FOUND);
     assert_eq!(foreign_body, missing);
-    let (status, _, other_kind) = export(&cookie, &workspace, "parties", "pdf", first_id).await;
+    let (status, _, other_kind) =
+        export_register(&app, &cookie, &workspace, "parties", "pdf", first_id).await;
     assert_eq!(status, StatusCode::NOT_FOUND);
     assert_eq!(other_kind, missing);
     let (status, _, foreign_workspace) =
-        export(&foreign, &workspace, "context", "pdf", Value::Null).await;
+        export_register(&app, &foreign, &workspace, "context", "pdf", Value::Null).await;
     assert_eq!(status, StatusCode::NOT_FOUND);
     assert_eq!(foreign_workspace, missing);
     let (_, theirs) = req_json(&app, Method::GET, STATE, &foreign, None).await;

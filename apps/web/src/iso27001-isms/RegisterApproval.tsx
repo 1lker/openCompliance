@@ -2,7 +2,6 @@ import { Button } from "@astryxdesign/core/Button";
 import { Link } from "@astryxdesign/core/Link";
 import { MetadataListItem } from "@astryxdesign/core/MetadataList";
 import { MoreMenu } from "@astryxdesign/core/MoreMenu";
-import { Spinner } from "@astryxdesign/core/Spinner";
 import { Text } from "@astryxdesign/core/Text";
 import { TextArea } from "@astryxdesign/core/TextArea";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
@@ -101,7 +100,6 @@ export function useRegisterApproval({ access, kind, isReady, onOpenRecord, onAcc
   })) : [];
   const menu = items.length ? (
     <MoreMenu label={"Download " + registers[kind].label} alignment="end"
-      icon={downloading ? <Spinner size="sm" aria-label="Downloading" /> : undefined}
       items={items.map(item => ({ ...item, isDisabled: downloading }))} />
   ) : null;
 
