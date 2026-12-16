@@ -186,6 +186,48 @@ html, body {
 }
 
 /*
+ * One page title step on every page type (design-system page-frame, 16 Dec 2026; the record title of PR #1048):
+ * 28 / 34 semibold with a slightly tightened tracking, 24 / 30 below 640 px. Astryx has no 28 px step, so the two
+ * custom properties hold it in one place; `PageHeader` centres the header actions on `--oc-page-title-leading`. A
+ * title drawn at the section-heading step (the Settings dialog's pane) keeps that step.
+ */
+.oc-page-header {
+  --oc-page-title-size: 1.75rem;
+  --oc-page-title-leading: 2.125rem;
+}
+
+@media (width < 40rem) {
+  .oc-page-header {
+    --oc-page-title-size: 1.5rem;
+    --oc-page-title-leading: 1.875rem;
+  }
+}
+
+.oc-page-header h1.oc-header-heading:not(.oc-header-heading-section) {
+  font-size: var(--oc-page-title-size);
+  line-height: var(--oc-page-title-leading);
+  font-weight: var(--font-weight-semibold);
+  letter-spacing: -0.015em;
+  text-wrap: balance;
+}
+
+/*
+ * A page hosted in a pane under a frame that already carries the large title (a Settings section): the pane title is
+ * Astryx's heading-2 step, 20 / 28 semibold, one clear step above the 15 px region titles under it and below the 28 px
+ * page title. `PageHeader` centres the pane's actions on `--oc-pane-title-leading`.
+ */
+.oc-page-header {
+  --oc-pane-title-leading: calc(var(--text-heading-2-size) * var(--text-heading-2-leading));
+}
+
+.oc-page-header h1.oc-header-heading-section {
+  font-size: var(--text-heading-2-size);
+  line-height: var(--oc-pane-title-leading);
+  font-weight: var(--font-weight-semibold);
+  letter-spacing: -0.01em;
+}
+
+/*
  * Breadcrumbs flow inline so long labels and unbroken titles wrap cleanly to the content line
  * without overflowing horizontally or leaving a vertically centred floating "/" separator.
  * Links keep at least a 24 px target (--spacing-6) at every width (WCAG 2.5.8).

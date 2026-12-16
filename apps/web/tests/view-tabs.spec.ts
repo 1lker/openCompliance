@@ -5,8 +5,8 @@ import { routeChecks } from "./support/checkRoutes";
 
 /**
  * ViewTabs (tabs.md, toolbar.md), shown through My work, the first list that uses it: the views are links with
- * `aria-current="page"` on the current one, the current tab differs only by a thin ink underline, the row has no
- * rule, and the list's quiet filters and count sit on the same row at its right end. Below 640 px the tabs keep their
+ * `aria-current="page"` on the current one, the current tab is a filled pill, and the list's quiet filters and count
+ * sit on the same row at its right end. Below 640 px the tabs keep their
  * own row and scroll inside it.
  */
 
@@ -90,18 +90,15 @@ test("the queue's views are link tabs with the filters and count on the same row
   await expect(everyone).not.toHaveAttribute("aria-current");
   await expect(everyone).toHaveAttribute("href", "/my-work?scope=everyone");
 
-  // The current tab differs by its underline alone: same ink, same weight, and no rule under the row.
+  // The current tab is the filled pill: its own fill and ink, the others unfilled; the tabs draw no rule of their own.
   const style = (name: string) => tabs.getByRole("link", { name, exact: true }).evaluate((element) => {
     const own = getComputedStyle(element);
-    const underline = getComputedStyle(element, "::after");
-    return { color: own.color, weight: own.fontWeight, underline: underline.content !== "none" && underline.content !== "" };
+    return { color: own.color, fill: own.backgroundColor };
   });
   const current = await style("Mine");
   const other = await style("Everyone");
-  expect(current.underline).toBe(true);
-  expect(other.underline).toBe(false);
-  expect(current.color).toBe(other.color);
-  expect(current.weight).toBe(other.weight);
+  expect(current.fill).not.toBe(other.fill);
+  expect(current.color).not.toBe(other.color);
   expect(await tabs.evaluate((element) => getComputedStyle(element).borderBottomWidth)).toBe("0px");
 
   // Filters and count: one row with the tabs, at its right end.

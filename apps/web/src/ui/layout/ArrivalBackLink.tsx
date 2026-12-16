@@ -16,11 +16,15 @@ export type ArrivalBackLinkProps = {
  * Cross-area arrival back link ("Why am I here", IAN-601): names the origin the user came from
  * (e.g. "Home · Needs attention") inside a dedicated navigation landmark while preserving a real
  * `<Link href>` for middle-click and copy-link (DESIGN.md §4.4).
+ *
+ * It is part of the page's quiet wayfinding line (`inner-nav.css`): a chevron and the origin's name in secondary ink,
+ * never underlined, primary ink on hover, on one line with the breadcrumb (`‹ My work | Program › Controls`) on every
+ * page type, as on a record page.
  */
 export function ArrivalBackLink({ label, href, onNavigateBack }: ArrivalBackLinkProps) {
   return (
     <nav aria-label="Back to previous location" className="oc-arrival-back" data-oc-arrival-back>
-      <Link href={href} onClick={onNavigateBack} hasUnderline>
+      <Link href={href} onClick={onNavigateBack} color="inherit">
         <HStack as="span" gap={1} vAlign="center">
           <Icon icon="chevronLeft" size="sm" color="inherit" />
           <span>{label}</span>

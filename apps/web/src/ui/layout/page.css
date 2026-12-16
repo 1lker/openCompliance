@@ -1,6 +1,7 @@
 /*
  * Shared page-frame and row styles owned by Page.tsx and RegisterTable.tsx (IAN-857, R1–R6).
- * Uses only defined Astryx CSS tokens, zero @import, and zero astryx-* selectors.
+ * Uses only defined Astryx CSS tokens and zero @import; the only astryx-* selectors are TabList's stable theme classes
+ * (`astryx-tab-list`, `astryx-tab-strip`, `astryx-tab`, `astryx-tab-indicator`), for the page's tab row.
  */
 
 /*
@@ -218,25 +219,60 @@
 }
 
 /*
- * The tab row starts on the title's left edge and ends on the content edge, every tab sits in primary ink
- * at one weight, and the current one differs by the thin ink underline alone. Narrow and touch screens keep
- * the touch height.
+ * One tab style (design-system page-frame, 16 Dec 2026): the tab row of every page type is the record page's row of
+ * pills on a hairline (PR #1048, `record-page.css`), whether it holds a record's `TabList`, an area's `AreaNav` or a
+ * list's `ViewTabs` (`inner-nav.css` draws the last two the same way). The row starts one `--spacing-3` before the
+ * title, so the first label sits on the title's left edge, and ends on the content edge. Every tab is a 32 px pill in
+ * primary ink at the regular weight; hover fills it with the hover overlay; the current tab is filled in primary ink
+ * with its label in the surface colour, at medium weight. Narrow and touch screens keep the 44 px touch height.
  */
 .oc-page-tabs-list {
   margin-inline-start: calc(-1 * var(--spacing-3));
   inline-size: calc(100% + var(--spacing-3));
 }
 
-.oc-page-tabs [data-tab-value]:not(:disabled):not([aria-disabled="true"]) {
+/* The row's hairline, under the last tab row of the header (an area's tabs over a record's keep one hairline). */
+.oc-page-tabs:has(:is(.oc-area-nav, .astryx-tab-list)):not(:has(+ .oc-page-tabs)) {
+  padding-block-end: var(--spacing-2);
+  border-block-end: var(--border-width) solid var(--color-border);
+}
+
+/* The hairline is the header's edge under a tab row: the scrolled header adds no second rule 12 px below it. */
+.oc-layout-header-scrolled:has(.oc-page-tabs :is(.oc-area-nav, .astryx-tab-list), .oc-view-tabs[data-has-tabs="true"]) {
+  box-shadow: none;
+}
+
+.oc-page-tabs .astryx-tab:not(:disabled):not([aria-disabled="true"]):not([data-selected="selected"]) {
   color: var(--color-text-primary);
   font-weight: var(--font-weight-normal);
 }
 
-.oc-page-tabs .astryx-tab-indicator {
-  background-color: var(--color-text-primary);
+.oc-page-tabs .astryx-tab {
+  /* Astryx's hover layer and focus ring read the control radius: on a pill they follow its round ends. */
+  --radius-element: var(--radius-full);
+  border-radius: var(--radius-full);
+  padding-inline: var(--spacing-3);
+  min-block-size: var(--spacing-8);
 }
 
-/* Forced colors drop the underline's fill, so the border draws it in the system text colour. */
+.oc-page-tabs .astryx-tab-strip {
+  column-gap: var(--spacing-1);
+}
+
+.oc-page-tabs .astryx-tab[data-selected="selected"] {
+  background-color: var(--color-text-primary);
+  color: var(--color-background-surface);
+  font-weight: var(--font-weight-medium);
+}
+
+/* The pill marks the current tab, so Astryx's underline is not drawn; forced colours keep it (below). */
+@media (forced-colors: none) {
+  .oc-page-tabs .astryx-tab-indicator {
+    display: none;
+  }
+}
+
+/* Forced colors drop the pill's fill, so the underline marks the current tab, drawn as a border in the system text colour. */
 @media (forced-colors: active) {
   .oc-page-tabs .astryx-tab-indicator[data-selected="selected"] {
     box-sizing: border-box;
@@ -248,6 +284,99 @@
   .oc-page-tabs [data-tab-value] {
     min-block-size: var(--spacing-11);
   }
+}
+
+/*
+ * A `TabList` outside the page's tab row (a drawer's tabs, a row of tabs inside the content) is a secondary row, drawn
+ * as a secondary `ViewTabs` is (`inner-nav.css`): the same pills, quieter. The current tab is filled with the muted
+ * surface and keeps primary ink at medium weight; the others are secondary ink until hovered. Forced colours keep the
+ * underline, as on the page's row.
+ */
+.astryx-tab-list:not(.oc-page-tabs .astryx-tab-list) .astryx-tab {
+  --radius-element: var(--radius-full);
+  border-radius: var(--radius-full);
+  padding-inline: var(--spacing-3);
+  min-block-size: var(--spacing-8);
+}
+
+.astryx-tab-list:not(.oc-page-tabs .astryx-tab-list) .astryx-tab-strip {
+  column-gap: var(--spacing-1);
+}
+
+.astryx-tab-list:not(.oc-page-tabs .astryx-tab-list) .astryx-tab:not(:disabled):not([aria-disabled="true"]):not([data-selected="selected"]) {
+  color: var(--color-text-secondary);
+  font-weight: var(--font-weight-normal);
+}
+
+.astryx-tab-list:not(.oc-page-tabs .astryx-tab-list) .astryx-tab:not(:disabled):not([aria-disabled="true"]):not([data-selected="selected"]):hover {
+  color: var(--color-text-primary);
+}
+
+.astryx-tab-list:not(.oc-page-tabs .astryx-tab-list) .astryx-tab[data-selected="selected"] {
+  background-color: var(--color-background-muted);
+  color: var(--color-text-primary);
+  font-weight: var(--font-weight-medium);
+}
+
+@media (forced-colors: none) {
+  .astryx-tab-list:not(.oc-page-tabs .astryx-tab-list) .astryx-tab-indicator {
+    display: none;
+  }
+}
+
+@media (forced-colors: active) {
+  .astryx-tab-list:not(.oc-page-tabs .astryx-tab-list) .astryx-tab-indicator[data-selected="selected"] {
+    box-sizing: border-box;
+    border-block-end: var(--spacing-0-5) solid CanvasText;
+  }
+}
+
+@media (pointer: coarse), (width < 40rem) {
+  .astryx-tab-list:not(.oc-page-tabs .astryx-tab-list) .astryx-tab {
+    min-block-size: var(--spacing-11);
+  }
+}
+
+/*
+ * Regions (design-system page-frame, 16 Dec 2026).
+ * - A top-level region's title is the one section-title step: 15 / 20 semibold in primary ink, the title a record
+ *   page's section card carries (PR #1048). Astryx has no 15 px step; the size is the body step plus one pixel.
+ * - Flat pages (register, overview, settings, form): regions sit straight on the page, 32 px apart (the stack's
+ *   `--spacing-6` gap and the `--spacing-2` that `ui.css` puts before every region after the first).
+ * - A connection page is a connector's record: each top-level region is a card with a tinted title bar, `--spacing-4`
+ *   apart, the same section card a record page draws (`record-page.css`; this block mirrors its values). A card takes
+ *   no `--spacing-2` before it: inside its border that space would be a white band above the title bar.
+ */
+.oc-region-title h2 {
+  font-size: calc(var(--text-body-size) + 1px);
+  line-height: var(--spacing-5);
+  font-weight: var(--font-weight-semibold);
+}
+
+.oc-page-type-connection .oc-page-regions {
+  row-gap: var(--spacing-4);
+}
+
+.oc-page-type-connection .oc-page-regions > .oc-region:not([data-title-hidden="true"]) {
+  padding-block-start: 0;
+}
+
+.oc-page-type-connection .oc-page-regions .oc-region:not(.oc-region .oc-region):not([data-title-hidden="true"]) {
+  gap: 0;
+  overflow: hidden;
+  border: var(--border-width) solid var(--color-border);
+  border-radius: var(--radius-container);
+  background-color: var(--color-background-surface);
+}
+
+.oc-page-type-connection .oc-page-regions .oc-region:not(.oc-region .oc-region):not([data-title-hidden="true"]) > .oc-region-header {
+  padding: calc(var(--spacing-2) + var(--spacing-0-5)) calc(var(--spacing-4) + var(--spacing-0-5));
+  background-color: var(--color-background-muted);
+  border-block-end: var(--border-width) solid var(--color-border);
+}
+
+.oc-page-type-connection .oc-page-regions .oc-region:not(.oc-region .oc-region):not([data-title-hidden="true"]) > :not(.oc-region-header) {
+  padding: var(--spacing-4) calc(var(--spacing-4) + var(--spacing-0-5)) calc(var(--spacing-4) + var(--spacing-0-5));
 }
 
 /*
