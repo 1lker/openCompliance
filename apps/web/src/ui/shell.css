@@ -713,4 +713,8 @@ dialog.oc-command-menu {
     background-color: var(--color-overlay-pressed);
     font-weight: var(--font-weight-normal);
   }
+
+  .workspace-tab-bar-item {
+    padding-inline: 0;
+  }
 }
