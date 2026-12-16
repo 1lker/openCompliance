@@ -812,7 +812,8 @@ test(
 
     await page.getByRole("navigation", { name: "Policy navigation" }).getByRole("link", { name: "Policies", exact: true }).click();
     await expect(page).toHaveURL("/policies");
-    const policy77Link = page.getByRole("table", { name: "Policies" }).getByRole("link", { name: newPolicy.title, exact: true });
+    // The new draft and the policy in force sit in two groups of the library.
+    const policy77Link = page.getByRole("main").getByRole("link", { name: newPolicy.title, exact: true });
     await expect(policy77Link).toBeFocused();
 
     // 3. Editing a control on /controls/12 invalidates cached Controls rows, and 503 revisit uses cached load time.
