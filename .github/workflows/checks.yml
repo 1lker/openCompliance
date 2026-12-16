@@ -76,7 +76,7 @@ jobs:
           specs=$(printf '%s\n' "$files" | node apps/web/scripts/pr-e2e-specs.mjs)
           if [ "$specs" = all ]; then
             echo "e2e-args=--project=chromium-1440" >> "$GITHUB_OUTPUT"
-            echo "e2e-shards=[1,2,3,4]" >> "$GITHUB_OUTPUT"
+            echo "e2e-shards=[1,2,3,4,5,6]" >> "$GITHUB_OUTPUT"
           else
             echo "e2e-args=--project=chromium-1440 $(printf '%s\n' "$specs" | tr '\n' ' ')" >> "$GITHUB_OUTPUT"
             echo "e2e-shards=[1,2]" >> "$GITHUB_OUTPUT"
@@ -243,6 +243,15 @@ jobs:
         with:
           name: checks-image
           path: ${{ runner.temp }}
+      # The evidence access script and the demo test drive a browser.
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: "22"
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+        with:
+          package_json_file: apps/web/package.json
+      - run: pnpm --dir apps/web install --frozen-lockfile
+      - run: pnpm --dir apps/web exec playwright install --with-deps chromium webkit
       # Compose names a built image <project>-app; tag the loaded image so `up` reuses it.
       - name: Load the image
         run: |
@@ -275,14 +284,6 @@ jobs:
         run: scripts/test-evidence-access.sh
       # The one browser test that reads the running server: demo evidence, in Chromium and WebKit
       # at every width. Every other browser test mocks its responses and runs in the e2e job.
-      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
-        with:
-          node-version: "22"
-      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
-        with:
-          package_json_file: apps/web/package.json
-      - run: pnpm --dir apps/web install --frozen-lockfile
-      - run: pnpm --dir apps/web exec playwright install --with-deps chromium webkit
       - name: Test demo evidence in Chromium and WebKit
         env:
           OPEN_COMPLIANCE_BASE_URL: http://127.0.0.1:3001

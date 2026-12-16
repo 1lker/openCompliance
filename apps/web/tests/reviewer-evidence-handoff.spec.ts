@@ -560,6 +560,8 @@ async function mountWorld(page: Page, world: World, access: WorkspaceAccess) {
 test(
   "operator shares evidence, reviewer flags and asks a follow-up, operator replies with evidence, and both sides see the updated state",
   async ({ browser, baseURL, viewport }) => {
+    // Two members in two browser contexts walk the whole handoff; on a loaded CI runner it needs more than 30 s.
+    test.slow();
     const world = buildWorld();
     const operatorContext = await browser.newContext({ baseURL, viewport });
     const reviewerContext = await browser.newContext({ baseURL, viewport });
