@@ -21,9 +21,9 @@ export type VulnerabilityRecordTab = "overview" | "closure" | "history";
 export const VULNERABILITY_RECORD_TABS: readonly VulnerabilityRecordTab[] = ["overview", "closure", "history"];
 
 export interface VulnerabilityRegisterRoute {
-  /** Search, filters and a non-default `sort`; never `page`, which the route keeps beside them. */
+  /** Search, filters and a chosen `sort`; never `page`, which the route keeps beside them. */
   filters: VulnerabilityListFilters;
-  /** Cursor of the newest order; a `sort` order pages by `page` alone. */
+  /** Cursor of the unsorted list, which reads newest first; a `sort` order pages by `page` alone. */
   before: string | null;
   page: number;
   peekId: string | null;
@@ -31,15 +31,23 @@ export interface VulnerabilityRegisterRoute {
 
 export const VULNERABILITY_SORT_OPTIONS: { value: VulnerabilitySort; label: string }[] = [
   { value: "newest", label: "Newest first" },
+  { value: "urgency", label: "Most urgent" },
   { value: "severity_desc", label: "Highest severity" },
   { value: "severity_asc", label: "Lowest severity" },
   { value: "due_asc", label: "Due first" },
   { value: "due_desc", label: "Due last" },
 ];
 
-function parseSort(raw: string | null): Exclude<VulnerabilitySort, "newest"> | undefined {
-  const value = VULNERABILITY_SORT_OPTIONS.find((option) => option.value === raw)?.value;
-  return value === "newest" ? undefined : value;
+/**
+ * The order a register reads when the address names none, and the one its sort menu then shows: in sections, the ones
+ * that need action rank by urgency (severity, then the nearest deadline); as one list, newest first.
+ */
+export function defaultVulnerabilitySort(isSectioned: boolean): VulnerabilitySort {
+  return isSectioned ? "urgency" : "newest";
+}
+
+function parseSort(raw: string | null): VulnerabilitySort | undefined {
+  return VULNERABILITY_SORT_OPTIONS.find((option) => option.value === raw)?.value;
 }
 
 function parseSortedPage(raw: string | null): number {
@@ -47,7 +55,7 @@ function parseSortedPage(raw: string | null): number {
   return Number(raw);
 }
 
-/** Sets the order and page on search params: the cursor in the newest order, a page number in any other. */
+/** Sets the order and page on search params: the cursor when the address names no order, a page number in any. */
 function setPaging(params: URLSearchParams, route: Pick<VulnerabilityRegisterRoute, "filters" | "before" | "page">) {
   if (route.filters.sort) {
     params.set("sort", route.filters.sort);

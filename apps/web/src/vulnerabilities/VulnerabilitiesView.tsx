@@ -71,6 +71,7 @@ import { useVulnerabilityOwnerSave } from "./ownerSave";
 import { isSectionedRegister, useVulnerabilitySections, type VulnerabilitySection } from "./sections";
 import {
   buildVulnerabilityRegisterSearch,
+  defaultVulnerabilitySort,
   hasActiveVulnerabilityFilters,
   parseVulnerabilityRegisterRoute,
   serializeRegisterFrom,
@@ -191,6 +192,7 @@ export default function VulnerabilitiesView({
   const skippedBannerRef = useRef<HTMLDivElement>(null);
   const tableRef = useRef<HTMLTableElement>(null);
   const pendingTableFocus = useRef(false);
+  const focusAfterShowAll = useRef(false);
   useEffect(() => {
     if (skippedNotice) skippedBannerRef.current?.scrollIntoView({ block: "nearest" });
   }, [skippedNotice]);
@@ -218,7 +220,7 @@ export default function VulnerabilitiesView({
   // drawn, the first section opens, so the list never starts with every section folded. A fold choice holds while
   // whether the section starts open stays the same.
   const drawnSections = (sectioned ? sectionList.sections : [])
-    .filter((section) => section.count > 0)
+    .filter((section) => (section.count ?? section.rows.length) > 0)
     .map((section, index, drawn) => {
       const startsOpen = drawn.some((other) => other.needsAction) ? section.needsAction : index === 0;
       return { ...section, startsOpen, foldKey: `${section.key}:${startsOpen}` };
@@ -276,6 +278,14 @@ export default function VulnerabilitiesView({
       table.focus({ preventScroll: true });
     }
   }, [bulkOwnerTargets, bulkStatusTargets]);
+
+  // A `Show all` link goes away with the click, which lists the group as one list; the first row of that list takes
+  // focus once it has loaded.
+  useLayoutEffect(() => {
+    if (!focusAfterShowAll.current || sectioned || !currentData) return;
+    focusAfterShowAll.current = false;
+    tableRef.current?.querySelector<HTMLElement>("tbody a[href]")?.focus();
+  }, [sectioned, currentData]);
 
   function selectedTargets(): BulkTarget[] {
     return bulkSelection.items.map(({ id, label }) => ({ id, title: label }));
@@ -508,7 +518,9 @@ export default function VulnerabilitiesView({
   );
 
   // Sections count what each one holds, rows past its first page included; one list counts the rows of its page.
-  const listedCount = sectioned ? drawnSections.reduce((sum, section) => sum + section.count, 0) : rows.length;
+  const listedCount = sectioned
+    ? drawnSections.reduce((sum, section) => sum + (section.count ?? section.rows.length), 0)
+    : rows.length;
   const countText = pageData && (currentData || rows.length > 0)
     ? (listedCount === pageData.summary.total
       ? `${listedCount} ${listedCount === 1 ? "vulnerability" : "vulnerabilities"}`
@@ -628,7 +640,7 @@ export default function VulnerabilitiesView({
       <RowSection
         key={section.key}
         label={section.label}
-        count={section.count}
+        count={section.count ?? undefined}
         isOpen={openSections.some((open) => open.key === section.key)}
         onOpenChange={(isOpen) => setSectionOpen(section.foldKey, isOpen)}
       >
@@ -647,20 +659,28 @@ export default function VulnerabilitiesView({
             onRecentlySavedEnd={clearSaved}
           />
         ) : null}
-        {section.more.map(({ part, count, name }) => (
-          <Link
-            key={part.timeliness ?? part.status}
-            href={vulnerabilityRegisterHref({ filters: { ...route.filters, ...part }, before: null, page: 1, peekId: null })}
-            color="secondary"
-            onClick={(event) => {
-              if (!isPlainLinkClick(event)) return;
-              event.preventDefault();
-              updateFilters(part);
-            }}
-          >
-            {["Show all", count, name].filter((word) => word !== null).join(" ")}
-          </Link>
-        ))}
+        {section.more.map(({ part, count, name }) => {
+          // The list that holds the whole group reads in the order the group did: a group that ranked by urgency by
+          // default keeps ranking by it.
+          const listed = { ...part, ...(section.needsAction && !sort ? { sort: "urgency" as const } : {}) };
+          const text = ["Show all", count, name].filter((word) => word !== null).join(" ");
+          return (
+            <Link
+              key={part.timeliness ?? part.status}
+              href={vulnerabilityRegisterHref({ filters: { ...route.filters, ...listed }, before: null, page: 1, peekId: null })}
+              color="secondary"
+              aria-label={`${text} in ${section.label}`}
+              onClick={(event) => {
+                if (!isPlainLinkClick(event)) return;
+                event.preventDefault();
+                focusAfterShowAll.current = true;
+                updateFilters(listed);
+              }}
+            >
+              {text}
+            </Link>
+          );
+        })}
       </RowSection>
     );
   };
@@ -675,11 +695,15 @@ export default function VulnerabilitiesView({
     ? <Button label="Clear filters" variant="ghost" onClick={clearFilters} />
     : undefined;
 
+  // The menu names the order the list reads: with none in the address that is the register's default, which in
+  // sections is the urgency order of the groups that need action, not newest first. Choosing the default leaves the
+  // order out of the address.
+  const defaultSort = defaultVulnerabilitySort(sectioned);
   const sortControl = (
     <SortMenu
       options={VULNERABILITY_SORT_OPTIONS}
-      value={sort ?? "newest"}
-      onChange={(value) => updateFilters({ sort: value === "newest" ? undefined : value })}
+      value={sort ?? defaultSort}
+      onChange={(value) => updateFilters({ sort: value === defaultSort ? undefined : value })}
     />
   );
 

@@ -1016,6 +1016,8 @@ test("orders vulnerabilities on the server from the sort menu, keeps the order i
   await page.goto("/vulnerabilities?status=fixed");
   const table = page.getByRole("table", { name: "Vulnerabilities" });
   await expect(table).toContainText(fixedLateFinding.title);
+  // One list with no order in its address reads newest first, and the menu says so.
+  await expect(page.getByRole("button", { name: "Sort: Newest first", exact: true })).toBeVisible();
 
   await page.getByRole("button", { name: /^Sort: / }).click();
   await page.getByRole("menuitemradio", { name: "Due first", exact: true }).click();
@@ -1046,21 +1048,39 @@ test("orders vulnerabilities on the server from the sort menu, keeps the order i
       ["within_deadline", "due_asc", null],
     ]);
 
-  // Newest first leaves the address without an order or page; the sections that need action then read their most
-  // severe rows first, and the closed ones their newest.
+  // Newest first, chosen over the sections, is an order of its own and every section reads in it.
   queries.length = 0;
   await page.getByRole("button", { name: /^Sort: / }).click();
   await page.getByRole("menuitemradio", { name: "Newest first", exact: true }).click();
+  await expect(page).toHaveURL(/\/vulnerabilities\?sort=newest$/);
+  await expect(page.getByRole("button", { name: "Sort: Newest first", exact: true })).toBeVisible();
+  await expect.poll(() => queries.length).toBe(6);
+  expect(queries.map((query) => [query.get("status") ?? query.get("timeliness"), query.get("sort"), query.get("page")]).sort())
+    .toEqual([
+      ["accepted", "newest", null],
+      ["due_soon", "newest", null],
+      ["false_positive", "newest", null],
+      ["fixed", "newest", null],
+      ["open_past_due", "newest", null],
+      ["within_deadline", "newest", null],
+    ]);
+
+  // The register's own order, most urgent first, leaves the address without an order; the sections that need action
+  // then read their most urgent rows from the server, and the closed ones their newest.
+  queries.length = 0;
+  await page.getByRole("button", { name: /^Sort: / }).click();
+  await page.getByRole("menuitemradio", { name: "Most urgent", exact: true }).click();
   await expect(page).toHaveURL(/\/vulnerabilities$/);
+  await expect(page.getByRole("button", { name: "Sort: Most urgent", exact: true })).toBeVisible();
   await expect.poll(() => queries.length).toBe(6);
   expect(queries.map((query) => [query.get("status") ?? query.get("timeliness"), query.get("sort"), query.get("page")]).sort())
     .toEqual([
       ["accepted", null, null],
-      ["due_soon", "severity_desc", null],
+      ["due_soon", "urgency", null],
       ["false_positive", null, null],
       ["fixed", null, null],
-      ["open_past_due", "severity_desc", null],
-      ["within_deadline", "severity_desc", null],
+      ["open_past_due", "urgency", null],
+      ["within_deadline", "urgency", null],
     ]);
 });
 
@@ -1245,16 +1265,86 @@ test("a section cut short at its first page counts all its rows and links to the
   await expect(page.getByRole("table", { name: "Past due" }).getByRole("link")).toHaveCount(30);
   await expect(page.getByRole("table", { name: "Open" }).getByRole("link")).toHaveCount(31);
 
-  // Open is due soon and within deadline together: the part cut short names itself.
-  const openRest = page.getByRole("link", { name: "Show all 41 within deadline", exact: true });
-  await expect(openRest).toHaveAttribute("href", "/vulnerabilities?timeliness=within_deadline");
+  // Open is due soon and within deadline together: the part cut short names itself, and each link names its section,
+  // so a list of links tells them apart. The list it opens keeps the order the section had.
+  const openRest = page.getByRole("link", { name: "Show all 41 within deadline in Open", exact: true });
+  await expect(openRest).toHaveAttribute("href", "/vulnerabilities?timeliness=within_deadline&sort=urgency");
 
-  const pastDueRest = page.getByRole("link", { name: "Show all 45", exact: true });
-  await expect(pastDueRest).toHaveAttribute("href", "/vulnerabilities?timeliness=open_past_due");
+  const pastDueRest = page.getByRole("link", { name: "Show all 45 in Past due", exact: true });
+  await expect(pastDueRest).toHaveAttribute("href", "/vulnerabilities?timeliness=open_past_due&sort=urgency");
   await pastDueRest.click();
-  await expect(page).toHaveURL(/\/vulnerabilities\?timeliness=open_past_due$/);
-  await expect(page.getByRole("table", { name: "Vulnerabilities" }).getByRole("link")).toHaveCount(30);
+  await expect(page).toHaveURL(/\/vulnerabilities\?timeliness=open_past_due&sort=urgency$/);
+  const listed = page.getByRole("table", { name: "Vulnerabilities" });
+  await expect(listed.getByRole("link")).toHaveCount(30);
   await expect(page.getByRole("navigation", { name: "Vulnerability pages" })).toBeVisible();
+  await expect(page.getByRole("button", { name: "Sort: Most urgent", exact: true })).toBeVisible();
+  // The link went away with the click: the first row of the list it opened takes focus.
+  await expect(listed.getByRole("link").first()).toBeFocused();
+});
+
+test("the sections read their most urgent rows from the server and the sort menu names that order", async ({ page }) => {
+  await mockSession(page, () => operator);
+  const queries: URLSearchParams[] = [];
+  await page.route(/\/api\/vulnerabilities(?:\?|$)/, (route) => {
+    const params = new URL(route.request().url()).searchParams;
+    queries.push(params);
+    const timeliness = params.get("timeliness");
+    const status = params.get("status");
+    const listed = sectionedItems.filter((item) => (!status || item.status === status) && (!timeliness || item.timeliness === timeliness));
+    return route.fulfill({ json: { access: operator, vulnerabilities: listed, nextBefore: null, hasMore: false, summary: sectionedSummary } });
+  });
+
+  await page.goto("/vulnerabilities");
+  await expect(page.getByRole("table", { name: "Past due" })).toBeVisible();
+  await expect(page.getByRole("button", { name: "Sort: Most urgent", exact: true })).toBeVisible();
+  await expect(page.getByRole("button", { name: /^Sort: Newest first/ })).toHaveCount(0);
+  // The groups that need action ask for the urgency order, so a tier of more rows than a page keeps its earliest
+  // deadlines on the first one; the closed groups read in the register's own newest order.
+  expect(queries.map((query) => [query.get("status") ?? query.get("timeliness"), query.get("sort")]).sort())
+    .toEqual([
+      ["accepted", null],
+      ["due_soon", "urgency"],
+      ["false_positive", null],
+      ["fixed", null],
+      ["open_past_due", "urgency"],
+      ["within_deadline", "urgency"],
+    ]);
+});
+
+test("under a filter the counts do not follow, a section cut short shows no count", async ({ page }) => {
+  await mockSession(page, () => operator);
+  const pastDue = Array.from({ length: 30 }, (_, index) => makeVulnerability({
+    id: String(500 - index),
+    title: `Past due finding ${index + 1}`,
+    severity: "critical",
+    dueDate: "2026-11-01",
+  }));
+  const summary: VulnerabilitySummary = { ...emptySummary, total: 87, open: 87, openPastDue: 45 };
+  await page.route(/\/api\/vulnerabilities(?:\?|$)/, (route) => {
+    const params = new URL(route.request().url()).searchParams;
+    const cut = params.get("timeliness") === "open_past_due";
+    return route.fulfill({
+      json: {
+        access: operator,
+        vulnerabilities: cut ? pastDue : [dueSoonCritical],
+        nextBefore: cut ? pastDue.at(-1)!.id : null,
+        hasMore: cut,
+        summary,
+      },
+    });
+  });
+
+  // A severity filter is one the summary does not count, so the 45 past due rows say nothing about how many are critical.
+  await page.goto("/vulnerabilities?severity=critical");
+  await expect(page.getByRole("table", { name: "Past due" }).getByRole("link")).toHaveCount(30);
+  await expect(page.getByRole("button", { name: "Past due", exact: true })).toBeVisible();
+  await expect(page.getByRole("button", { name: "Past due 30", exact: true })).toHaveCount(0);
+  // The section that is whole still counts its rows, and the link to the rest has no number either.
+  await expect(page.getByRole("button", { name: "Open 1", exact: true })).toBeVisible();
+  await expect(page.getByRole("link", { name: "Show all in Past due", exact: true })).toHaveAttribute(
+    "href",
+    "/vulnerabilities?severity=critical&timeliness=open_past_due&sort=urgency",
+  );
 });
 
 test("the list has one select-all, which selects the rows of the open sections and none of a folded one", async ({ page }) => {

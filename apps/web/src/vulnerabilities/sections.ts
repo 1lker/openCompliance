@@ -17,7 +17,7 @@ type SectionPart = Pick<VulnerabilityListFilters, "status" | "timeliness">;
 type SectionDefinition = {
   key: VulnerabilitySectionKey;
   label: string;
-  /** Sections that need action start open and rank their rows by severity, then the nearest deadline. */
+  /** Sections that need action start open and rank their rows by urgency: severity, then the nearest deadline. */
   needsAction: boolean;
   /**
    * The reads that list the section. Open is the open and in-progress vulnerabilities that are not past due, which no
@@ -89,8 +89,8 @@ function byNewest(a: Vulnerability, b: Vulnerability): number {
   return b.id.length - a.id.length || (a.id < b.id ? 1 : a.id > b.id ? -1 : 0);
 }
 
-/** The server's orders (`ORDER BY` of each sort), and the sections' own urgency order. */
-const ORDERS: Record<VulnerabilitySort | "urgency", (a: Vulnerability, b: Vulnerability) => number> = {
+/** The server's orders (`ORDER BY` of each sort), to merge the reads of a section that is read in parts. */
+const ORDERS: Record<VulnerabilitySort, (a: Vulnerability, b: Vulnerability) => number> = {
   urgency: (a, b) => severityRank(a) - severityRank(b) || a.dueDate.localeCompare(b.dueDate) || byNewest(a, b),
   newest: byNewest,
   severity_desc: (a, b) => severityRank(a) - severityRank(b) || byNewest(a, b),
@@ -107,9 +107,9 @@ export type VulnerabilitySection = {
   rows: Vulnerability[];
   /**
    * How many the section holds: its rows, or the summary's count when a read has more than its first page. With a filter
-   * the summary does not count (a search), a section cut short counts the rows it shows.
+   * the summary does not count (a search), a section cut short has no count to show: `null`.
    */
-  count: number;
+  count: number | null;
   /**
    * The reads that have more rows than the section shows, each with the filter that lists all of it, how many that
    * filter lists when that is known, and, in a section read in parts, the part's name ("within deadline").
@@ -124,9 +124,10 @@ function hasUncountedFilter(filters: VulnerabilityListFilters): boolean {
 
 function partFilters(filters: VulnerabilityListFilters, section: SectionDefinition, part: SectionPart): VulnerabilityListFilters {
   // The section's own filter takes the place of status and timeliness, and each section reads its first page. Without a
-  // chosen order the sections that need action read their most severe rows first.
+  // chosen order the sections that need action read their most urgent rows first, so the first page holds the earliest
+  // deadlines of the most severe tier however many rows it has.
   const read: VulnerabilityListFilters = { ...filters, status: undefined, timeliness: undefined, page: undefined, ...part };
-  const order = filters.sort ?? (section.needsAction ? "severity_desc" : undefined);
+  const order = filters.sort ?? (section.needsAction ? "urgency" : undefined);
   if (order) read.sort = order;
   else delete read.sort;
   return read;
@@ -184,13 +185,14 @@ export function useVulnerabilitySections(
         if (page.hasMore || page.nextBefore !== null) truncated.push(part);
         else wholeRows += rows.length - before;
       });
+      // Each read comes back in the section's order; a section read in parts merges them in that same order.
       rows.sort(ORDERS[filters.sort ?? (section.needsAction ? "urgency" : "newest")]);
       const isCountKnown = truncated.length === 0 || countable;
-      const count = truncated.length > 0 && countable ? Math.max(rows.length, section.count(summary)) : rows.length;
+      const count = !isCountKnown ? null : truncated.length > 0 ? Math.max(rows.length, section.count(summary)) : rows.length;
       // With one read cut short, it lists what the others did not.
       const more = truncated.map((part) => ({
         part,
-        count: isCountKnown && truncated.length === 1 ? count - wholeRows : null,
+        count: count !== null && truncated.length === 1 ? count - wholeRows : null,
         name: section.parts.length > 1 && part.timeliness ? timelinessLabels[part.timeliness].toLowerCase() : null,
       }));
       return { key: section.key, label: section.label, needsAction: section.needsAction, rows, count, more };
