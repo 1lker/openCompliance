@@ -1,3 +1,4 @@
+import { formatInlineCount, translate } from "../i18n/policiesRisksChecks";
 import type { WorkspaceAccess } from "../api";
 import { ControlScopeError, requestControlPayload } from "../controls/transport";
 import type { components } from "../generated/schema";
@@ -191,11 +192,5 @@ export async function readCustomRule(access: WorkspaceAccess, ruleId: string, af
 }
 
 export function cadenceLabel(hours: number) {
-  return hours === 1 ? "Every hour" : `Every ${hours} hours`;
+  return translate("rules.interval", { count: hours, value: formatInlineCount(hours) });
 }
-
-export const COVERAGE_LABELS: Record<CustomResultCoverage, string> = {
-  complete: "Complete",
-  incomplete: "Incomplete",
-  not_stated: "Not stated",
-};

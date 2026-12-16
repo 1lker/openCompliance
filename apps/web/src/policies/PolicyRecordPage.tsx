@@ -1,3 +1,5 @@
+import { useTranslation } from "react-i18next";
+import { formatInlineCount } from "../i18n/policiesRisksChecks";
 import { Banner } from "@astryxdesign/core/Banner";
 import { BreadcrumbItem, Breadcrumbs } from "@astryxdesign/core/Breadcrumbs";
 import { Button } from "@astryxdesign/core/Button";
@@ -44,6 +46,7 @@ export default function PolicyRecordPage({
   onNavigateSearch: (nextSearch: string, options?: NavigateSearchOptions) => void;
   onAccessChange: (error?: ApiError) => void;
 }) {
+  const { t } = useTranslation("policies-risks-checks");
   const host = usePageHostContext();
   const [initialHandoff] = useState(() => peekPolicyRecordHandoff(sessionKey, target.policyId));
   const [listQuery] = useState(() => peekOpenedPolicyQuery(sessionKey, target.policyId));
@@ -53,7 +56,7 @@ export default function PolicyRecordPage({
 
   const recordTitle = state.kind === "ready" ? state.detail.policy.title : initialHandoff?.title;
   useOwnPageHeader(true);
-  useRecordTitle(state.kind === "missing" ? "Policy not found" : recordTitle);
+  useRecordTitle(state.kind === "missing" ? t("policies.policyNotFound") : recordTitle);
 
   useEffect(() => {
     return () => {
@@ -65,9 +68,9 @@ export default function PolicyRecordPage({
   }, [sessionKey, target.policyId]);
 
   const backHref = hrefForViewSearch(policyListSearch(listQuery));
-  const title = recordTitle ?? "Policy";
+  const title = recordTitle ?? t("policies.policy");
   const crumbs = (current: string) => (
-    <Breadcrumbs label="Policy navigation">
+    <Breadcrumbs label={t("policies.policyNavigation")}>
       <BreadcrumbItem
         href={backHref}
         onClick={(event) => {
@@ -80,7 +83,7 @@ export default function PolicyRecordPage({
           onNavigateSearch(policyListSearch(listQuery), { replace: false, settled: true });
         }}
       >
-        Policies
+        {t("policies.policies")}
       </BreadcrumbItem>
       <BreadcrumbItem isCurrent>{current}</BreadcrumbItem>
     </Breadcrumbs>
@@ -88,8 +91,8 @@ export default function PolicyRecordPage({
 
   if (state.kind === "missing") {
     return (
-      <Page type="record" title="Policy" breadcrumbs={crumbs("Not found")}>
-        <RecordNotFound title="Policy not found" back={{ href: backHref, label: "Back to policies" }} />
+      <Page type="record" title={t("policies.policy")} breadcrumbs={crumbs(t("policies.notFound"))}>
+        <RecordNotFound title={t("policies.policyNotFound")} back={{ href: backHref, label: t("policies.backToPolicies") }} />
       </Page>
     );
   }
@@ -100,9 +103,9 @@ export default function PolicyRecordPage({
         <ContentStack>
           <WayfindingBreadcrumbs
             areaBreadcrumbs={host?.areaBreadcrumbs}
-            screenBreadcrumbs={crumbs(recordTitle ?? "Loading")}
+            screenBreadcrumbs={crumbs(recordTitle ?? t("policies.loading"))}
           />
-          <PageSkeleton kind="record" label="Loading policy" />
+          <PageSkeleton kind="record" label={t("policies.loadingPolicy")} />
         </ContentStack>
       </Page>
     );
@@ -111,12 +114,12 @@ export default function PolicyRecordPage({
   if (state.kind === "error") {
     const receipt = state.receipt;
     return (
-      <Page type="record" title={title} breadcrumbs={crumbs(recordTitle ?? "Load error")}>
+      <Page type="record" title={title} breadcrumbs={crumbs(recordTitle ?? t("policies.loadError"))}>
         <PageFailure
           kind={receipt ? "refresh" : "load"}
           announcement="alert"
-          title={receipt ? receipt.message : "Could not load the policy."}
-          description={receipt ? "Could not load the current policy. Retry the read to continue." : undefined}
+          title={receipt ? receipt.message : t("policies.couldNotLoadThePolicy")}
+          description={receipt ? t("policies.currentPolicyFailed") : undefined}
           onRetry={vm.retry}
         />
       </Page>
@@ -125,13 +128,13 @@ export default function PolicyRecordPage({
 
   if (state.kind === "stale") {
     return (
-      <Page type="record" title={title} breadcrumbs={crumbs(recordTitle ?? "Revision changed")}>
+      <Page type="record" title={title} breadcrumbs={crumbs(recordTitle ?? t("policies.revisionChanged"))}>
         <Banner
           status="warning"
           role="alert"
-          title="The policy revision changed"
-          description="Load the current policy before continuing."
-          endContent={<Button label="Reload current policy" variant="secondary" onClick={vm.retry} />}
+          title={t("policies.thePolicyRevisionChanged")}
+          description={t("policies.loadTheCurrentPolicyBeforeContinuing")}
+          endContent={<Button label={t("policies.reloadCurrentPolicy")} variant="secondary" onClick={vm.retry} />}
         />
       </Page>
     );
@@ -190,6 +193,7 @@ function TemplateDraftNotice({
   currentRevision: PolicyDetail["currentRevision"];
   onDismiss: () => void;
 }) {
+  const { t } = useTranslation("policies-risks-checks");
   const { template, notLinked } = draft;
   const remaining = template.placeholders.filter(
     (token) => currentRevision.title.includes(token) || currentRevision.content.includes(token),
@@ -203,20 +207,18 @@ function TemplateDraftNotice({
       isDismissable
       onDismiss={onDismiss}
       title={count > 0
-        ? `${count} ${count === 1 ? "placeholder" : "placeholders"} to fill in before you submit this draft`
-        : `This draft is not linked to ${notLinked.length === 1 ? "a control its template names" : "every control its template names"}`}
+        ? t("policies.remainingPlaceholders", { count, value: formatInlineCount(count) })
+        : t("policies.templateControlsMissing", { count: notLinked.length })}
       description={count > 0
-        ? "Edit the draft and replace each bracketed placeholder. Submitting is refused while one is left."
+        ? t("policies.replacePlaceholdersHint")
         : undefined}
     >
       {notLinked.length > 0 && (
         <TightStack>
           <Text as="p">
-            {notLinked.length === 1
-              ? "Not linked to this control, because it is not added yet:"
-              : "Not linked to these controls, because they are not added yet:"}
+            {t("policies.notLinkedReason", { count: notLinked.length })}
           </Text>
-          <Rows aria-label="Controls the draft is not linked to">
+          <Rows aria-label={t("policies.controlsTheDraftIsNotLinkedTo")}>
             {notLinked.map((control) => <ListItem key={control.entryId} label={<Text dir="auto">{control.title}</Text>} />)}
           </Rows>
         </TightStack>

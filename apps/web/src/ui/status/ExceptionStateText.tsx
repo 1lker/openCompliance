@@ -1,3 +1,4 @@
+import { translate } from "../../i18n/policiesRisksChecks";
 import { DueText } from "./DueText";
 import { LifecycleText } from "./LifecycleText";
 
@@ -10,9 +11,9 @@ export type ExceptionState = "pending" | "approved" | "rejected" | "withdrawn" |
  * proposal that lapsed undecided never was in force: its date is still the one asked for. Only an
  * approved exception expires.
  */
-export function expiryLabel(state: ExceptionState): "Expires" | "Requested until" | null {
+export function expiryLabel(state: ExceptionState): string | null {
   if (state === "rejected" || state === "withdrawn" || state === "undecidable") return null;
-  return state === "pending" || state === "lapsed" ? "Requested until" : "Expires";
+  return state === "pending" || state === "lapsed" ? translate("exceptions.requestedUntil") : translate("exceptions.expires");
 }
 
 /**

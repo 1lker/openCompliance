@@ -1,3 +1,6 @@
+import { translate } from "../i18n/auditEngagements";
+import { formatCount } from "../ui/format";
+import { useTranslation } from "react-i18next";
 import { Selector } from "@astryxdesign/core/Selector";
 import { TextArea } from "@astryxdesign/core/TextArea";
 import { useEffect, useRef, useState } from "react";
@@ -8,29 +11,29 @@ import { TEXT_MAX } from "../shared/limits";
 import { withRequestTimeout } from "../shared/timeouts";
 import { clearToasts } from "../ui/feedback";
 import { FormDialog } from "../ui/overlay/Dialogs";
-import { ASSURANCE_TYPES, isPointInTime } from "./assurance";
-import { REASON_DESCRIPTION } from "./EngagementCommandDialogs";
+import { assuranceTypes, isPointInTime } from "./assurance";
+import { reasonDescription } from "./EngagementCommandDialogs";
 import { setAuditType } from "./teamTransport";
 import { EngagementApiError, type AuditEngagement } from "./types";
 
 function failureMessage(failure: unknown): string {
-  if (!(failure instanceof EngagementApiError)) return "The audit type could not be saved. Try again.";
+  if (!(failure instanceof EngagementApiError)) return translate("theAuditTypeCouldNotBeSavedTryAgain");
   switch (failure.code) {
     case "engagement_completed":
     case "engagement_revoked":
-      return "This engagement is closed, so its audit type cannot be changed.";
+      return translate("thisEngagementIsClosedSoItsAuditTypeCannot");
     case "reason_required":
-      return "Enter the reason.";
+      return translate("enterTheReason");
     case "assurance_type_dates_mismatch":
-      return "This audit type does not match the engagement's dates.";
+      return translate("thisAuditTypeDoesNotMatchTheEngagementS");
     case "scope_entry_not_in_scope":
-      return "A selected scope entry is not in scope for the engagement's dates.";
+      return translate("aSelectedScopeEntryIsNotInScopeFor");
     case "audit_selection_limit":
-      return "This engagement has reached its record limit.";
+      return translate("thisEngagementHasReachedItsRecordLimit");
     default:
       return failure.status === 409
-        ? "The engagement changed since you opened it. Close this dialog and try again."
-        : "The audit type could not be saved. Try again.";
+        ? translate("theEngagementChangedSinceYouOpenedItCloseThis")
+        : translate("theAuditTypeCouldNotBeSavedTryAgain");
   }
 }
 
@@ -46,8 +49,9 @@ export default function SetAuditTypeDialog({ access, engagement, onSaved, onCanc
   onCancel: () => void;
   onAuthFailure: (error?: ApiError) => void;
 }) {
+  const { t: auditT } = useTranslation("audit-engagements");
   const pointInTime = Boolean(engagement.asOfOn);
-  const options = ASSURANCE_TYPES
+  const options = assuranceTypes()
     .filter(({ value }) => isPointInTime(value) === pointInTime)
     .map(({ value, label, description }) => ({ value, label, description }));
   const needsReason = Boolean(engagement.releasedAt);
@@ -65,16 +69,16 @@ export default function SetAuditTypeDialog({ access, engagement, onSaved, onCanc
   useEffect(() => () => running.current?.abort(), []);
   const trimmed = trimProgramText(reason);
   const typeError = !type
-    ? "Choose the audit type."
+    ? auditT("chooseTheAuditType2")
     : type === engagement.assuranceType
-      ? "Choose a different audit type."
+      ? auditT("chooseADifferentAuditType")
       : "";
   const reasonError = !needsReason
     ? ""
     : !trimmed
-      ? "Enter the reason."
+      ? auditT("enterTheReason")
       : codePointLength(trimmed) > TEXT_MAX
-        ? `Use up to ${TEXT_MAX.toLocaleString("en")} characters.`
+        ? auditT("useUpToLimitCharacters", { limit: formatCount(TEXT_MAX) })
         : "";
   const disabledReason = typeError || reasonError || undefined;
 
@@ -103,18 +107,18 @@ export default function SetAuditTypeDialog({ access, engagement, onSaved, onCanc
 
   return (
     <FormDialog
-      title="Set audit type"
+      title={auditT("setAuditType")}
       subtitle={engagement.title}
       onClose={onCancel}
       onSubmit={() => void submit()}
-      submitLabel="Set audit type"
+      submitLabel={auditT("setAuditType")}
       isSubmitting={busy}
       disabledReason={disabledReason}
       error={error || undefined}
     >
       <Selector
-        label="Audit type"
-        placeholder="Choose the audit type"
+        label={auditT("auditType")}
+        placeholder={auditT("chooseTheAuditType")}
         options={options}
         value={type}
         onChange={(value) => {
@@ -128,7 +132,7 @@ export default function SetAuditTypeDialog({ access, engagement, onSaved, onCanc
       />
       {needsReason && (
         <TextArea
-          label="Reason"
+          label={auditT("reason2")}
           value={reason}
           onChange={(value) => {
             setReason(value);
@@ -138,7 +142,7 @@ export default function SetAuditTypeDialog({ access, engagement, onSaved, onCanc
           onBlur={() => setReasonTouched(true)}
           maxLength={TEXT_MAX}
           isDisabled={busy}
-          description={REASON_DESCRIPTION}
+          description={reasonDescription()}
           status={(submitted || reasonTouched) && reasonError ? { type: "error", message: reasonError } : undefined}
         />
       )}

@@ -1,3 +1,6 @@
+import { useTranslation } from "react-i18next";
+import { formatNumber } from "../i18n";
+import { formatInlineCount, formatInlineDate } from "../i18n/policiesRisksChecks";
 import type { ISODateString } from "@astryxdesign/core/Calendar";
 import { NumberInput } from "@astryxdesign/core/NumberInput";
 import { Text } from "@astryxdesign/core/Text";
@@ -13,7 +16,6 @@ import { createRequestId } from "../shared/requestId";
 import { withRequestTimeout } from "../shared/timeouts";
 import { DateField } from "../ui/DateField";
 import { useActionToast } from "../ui/feedback";
-import { formatDate } from "../ui/format";
 import { FormDialog } from "../ui/overlay/Dialogs";
 import { effectiveDateForServer, localTodayIso, utcTodayIso } from "./dates";
 import {
@@ -53,6 +55,7 @@ export function ChangeReviewIntervalDialog({
   onSaved: (policy: Policy) => void;
   onScopeError: (failure: unknown) => boolean;
 }) {
+  const { t } = useTranslation("policies-risks-checks");
   const queryClient = useQueryClient();
   const toast = useActionToast();
   const [months, setMonths] = useState<number | undefined>(policy.reviewIntervalMonths ?? undefined);
@@ -88,13 +91,13 @@ export function ChangeReviewIntervalDialog({
   }, [focusInvalidCount]);
 
   function validate(value: number | undefined, isRejected: boolean): string | undefined {
-    if (isRejected) return "Enter a whole number of months of at least 1, or leave empty to clear.";
+    if (isRejected) return t("policies.intervalOrClear");
     if (value === undefined) return undefined;
     if (!Number.isSafeInteger(value) || value < 1) {
-      return "Enter a whole number of months of at least 1.";
+      return t("policies.intervalRequired");
     }
     if (value > MAX_POLICY_REVIEW_INTERVAL_MONTHS) {
-      return `Enter ${MAX_POLICY_REVIEW_INTERVAL_MONTHS.toLocaleString("en")} months or fewer.`;
+      return t("policies.intervalLimit", { limit: formatNumber(MAX_POLICY_REVIEW_INTERVAL_MONTHS) });
     }
     return undefined;
   }
@@ -125,7 +128,7 @@ export function ChangeReviewIntervalDialog({
       if (controller.signal.aborted) return;
       invalidatePolicyData(queryClient, access);
       void queryClient.invalidateQueries({ queryKey: myWorkKeys.all(access) });
-      toast.done(nextValue === null ? "Review interval cleared." : "Review interval updated.");
+      toast.done(nextValue === null ? t("policies.reviewIntervalCleared") : t("policies.reviewIntervalUpdated"));
       onSaved(saved);
       onClose();
     } catch (failure) {
@@ -133,9 +136,9 @@ export function ChangeReviewIntervalDialog({
       if (isScopeFailure(failure) && onScopeError(failure)) return;
       const code = apiErrorCode(failure);
       if (code === "policy_retired") {
-        setServerError("This policy is retired and its review interval can no longer be changed.");
+        setServerError(t("policies.retiredInterval"));
       } else {
-        setServerError("Could not update the review interval. Try again.");
+        setServerError(t("policies.couldNotUpdateTheReviewIntervalTryAgain"));
       }
     } finally {
       if (controllerRef.current === controller) {
@@ -149,22 +152,22 @@ export function ChangeReviewIntervalDialog({
     <FormDialog
       isOpen={isOpen}
       onClose={onClose}
-      title="Change review interval"
+      title={t("policies.changeReviewInterval")}
       subtitle={policy.title}
       onSubmit={() => void submit()}
-      submitLabel="Save interval"
+      submitLabel={t("policies.saveInterval")}
       isSubmitting={busy}
       error={serverError || undefined}
       formRef={formRef}
     >
       <NumberInput
-        label="Review interval"
+        label={t("policies.reviewInterval")}
         units="months"
         isOptional
         isIntegerOnly
         value={months}
         isDisabled={busy}
-        description="Months between reviews. Leave empty to clear the review interval."
+        description={t("policies.intervalHint")}
         onChange={(value) => {
           committed.current.months = value ?? undefined;
           setMonths(value ?? undefined);
@@ -210,6 +213,7 @@ export function MarkPolicyReviewedDialog({
   onSaved: (policy: Policy) => void;
   onScopeError: (failure: unknown) => boolean;
 }) {
+  const { t } = useTranslation("policies-risks-checks");
   const queryClient = useQueryClient();
   const toast = useActionToast();
   const hasInterval = policy.reviewIntervalMonths !== null;
@@ -254,10 +258,10 @@ export function MarkPolicyReviewedDialog({
   function validateDate(value: ISODateString | undefined, isRejected: boolean): string | undefined {
     if (hasInterval) return undefined;
     if (isRejected || !value || !isControlDate(value)) {
-      return "Choose a future next review date.";
+      return t("policies.chooseAFutureNextReviewDate");
     }
     if (value <= utcTodayIso()) {
-      return "Choose a date after today (UTC).";
+      return t("policies.chooseADateAfterTodayUTC");
     }
     return undefined;
   }
@@ -268,8 +272,8 @@ export function MarkPolicyReviewedDialog({
     const nextNoteError = normalizedNote
       ? undefined
       : note.trim()
-        ? `Enter a review note of up to ${TEXT_MAX.toLocaleString("en")} characters.`
-        : "Enter a review note.";
+        ? t("policies.noteLimit", { limit: formatNumber(TEXT_MAX) })
+        : t("policies.enterAReviewNote");
     const currentDate = committedDate.current.value;
     const currentDateRejected = committedDate.current.rejected || dateRejected;
     const nextDateError = validateDate(currentDate, currentDateRejected);
@@ -308,7 +312,7 @@ export function MarkPolicyReviewedDialog({
       requestTracker.current = null;
       invalidatePolicyData(queryClient, access);
       void queryClient.invalidateQueries({ queryKey: myWorkKeys.all(access) });
-      toast.done("Policy marked reviewed.");
+      toast.done(t("policies.policyMarkedReviewed"));
       onSaved(saved);
       onClose();
     } catch (failure) {
@@ -317,11 +321,11 @@ export function MarkPolicyReviewedDialog({
       const code = apiErrorCode(failure);
       if (code === "request_id_reused") requestTracker.current = null;
       if (code === "revision_changed") {
-        setServerError("A newer revision took effect since you opened this page. Reload the policy and try again.");
+        setServerError(t("policies.newRevisionInForce"));
       } else if (code === "policy_retired") {
-        setServerError("This policy is retired and can no longer be reviewed.");
+        setServerError(t("policies.cannotReviewRetired"));
       } else {
-        setServerError("Could not record the review. Try again.");
+        setServerError(t("policies.couldNotRecordTheReviewTryAgain"));
       }
     } finally {
       if (controllerRef.current === controller) {
@@ -335,22 +339,22 @@ export function MarkPolicyReviewedDialog({
     <FormDialog
       isOpen={isOpen}
       onClose={onClose}
-      title="Mark policy reviewed"
-      subtitle={`${policy.title} · Revision ${inForceRevision.revision}`}
+      title={t("policies.markPolicyReviewed")}
+      subtitle={t("policies.titleAndRevision", { title: policy.title, revision: formatInlineCount(inForceRevision.revision) })}
       onSubmit={() => void submit()}
-      submitLabel="Mark reviewed"
+      submitLabel={t("policies.markReviewed")}
       isSubmitting={busy}
       error={serverError || undefined}
       formRef={formRef}
     >
       <TextArea
-        label="Review note"
+        label={t("policies.reviewNote")}
         value={note}
         isDisabled={busy}
         description={
-          hasInterval
-            ? `Next review date is calculated from today using the ${policy.reviewIntervalMonths}-month review interval.`
-            : "Confirms the revision in force without creating a new revision."
+          policy.reviewIntervalMonths !== null
+            ? t("policies.reviewSchedule", { months: formatInlineCount(policy.reviewIntervalMonths) })
+            : t("policies.reviewNoteHint")
         }
         onChange={(value) => {
           setNote(value);
@@ -361,8 +365,8 @@ export function MarkPolicyReviewedDialog({
       />
       {!hasInterval && (
         <DateField
-          label="Next review"
-          description="UTC date after today. Set a review interval to compute this date automatically."
+          label={t("policies.nextReview")}
+          description={t("policies.nextReviewHint")}
           value={nextReviewOn}
           isDisabled={busy}
           onChange={(value) => {
@@ -404,6 +408,7 @@ export function ChangeEffectiveDateDialog({
   onSaved: () => void;
   onScopeError: (failure: unknown) => boolean;
 }) {
+  const { t } = useTranslation("policies-risks-checks");
   const queryClient = useQueryClient();
   const toast = useActionToast();
   const currentEffective = revision.publication?.effectiveFrom as ISODateString | undefined;
@@ -443,10 +448,10 @@ export function ChangeEffectiveDateDialog({
 
   function validateDate(value: ISODateString | undefined, isRejected: boolean): string | undefined {
     if (isRejected || !value || !isControlDate(value)) {
-      return "Enter a valid effective date.";
+      return t("policies.enterAValidEffectiveDate");
     }
     if (value < localTodayIso()) {
-      return "Choose today or a later date.";
+      return t("policies.chooseTodayOrALaterDate");
     }
     return undefined;
   }
@@ -488,7 +493,7 @@ export function ChangeEffectiveDateDialog({
       requestTracker.current = null;
       invalidatePolicyData(queryClient, access);
       void queryClient.invalidateQueries({ queryKey: myWorkKeys.all(access) });
-      toast.done("Effective date updated.");
+      toast.done(t("policies.effectiveDateUpdated"));
       onSaved();
       onClose();
     } catch (failure) {
@@ -497,13 +502,13 @@ export function ChangeEffectiveDateDialog({
       const code = apiErrorCode(failure);
       if (code === "request_id_reused") requestTracker.current = null;
       if (code === "effective_date_before_scheduled_revision") {
-        setServerError("Choose an effective date on or after the date of the revision already scheduled.");
+        setServerError(t("policies.scheduledRevisionDate"));
       } else if (code === "revision_already_published") {
-        setServerError("This revision is already in force and its effective date can no longer be changed.");
+        setServerError(t("policies.effectiveDateLocked"));
       } else if (code === "revision_changed") {
-        setServerError("A newer revision was created. Reload the policy and try again.");
+        setServerError(t("policies.newerRevision"));
       } else {
-        setServerError("Could not update the effective date. Try again.");
+        setServerError(t("policies.couldNotUpdateTheEffectiveDateTryAgain"));
       }
     } finally {
       if (controllerRef.current === controller) {
@@ -517,17 +522,17 @@ export function ChangeEffectiveDateDialog({
     <FormDialog
       isOpen={isOpen}
       onClose={onClose}
-      title="Change effective date"
-      subtitle={`${policy.title} · Revision ${revision.revision}`}
+      title={t("policies.changeEffectiveDate")}
+      subtitle={t("policies.titleAndRevision", { title: policy.title, revision: formatInlineCount(revision.revision) })}
       onSubmit={() => void submit()}
-      submitLabel="Save effective date"
+      submitLabel={t("policies.saveEffectiveDate")}
       isSubmitting={busy}
       error={serverError || undefined}
       formRef={formRef}
     >
       <DateField
-        label="Effective from" utcSuffix={false}
-        description="Today or later. The earlier revision stays in force until this date."
+        label={t("policies.effectiveFrom")} utcSuffix={false}
+        description={t("policies.effectiveDateHint")}
         value={effectiveFrom}
         isDisabled={busy}
         onChange={(value) => {
@@ -545,7 +550,7 @@ export function ChangeEffectiveDateDialog({
       />
       {revision.publication?.effectiveFrom && (
         <Text type="supporting" color="secondary">
-          Currently scheduled for {formatDate(revision.publication.effectiveFrom)}.
+          {t("policies.scheduledDate", { date: formatInlineDate(revision.publication.effectiveFrom) })}
         </Text>
       )}
     </FormDialog>

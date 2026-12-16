@@ -1,3 +1,5 @@
+import { useTranslation } from "react-i18next";
+import { translate, formatInlineCount } from "../i18n/policiesRisksChecks";
 import { VisuallyHidden } from "@astryxdesign/core/VisuallyHidden";
 import { Button } from "@astryxdesign/core/Button";
 import { Link } from "@astryxdesign/core/Link";
@@ -46,19 +48,19 @@ export type PolicySectionView = {
 };
 
 const STATE_OPTIONS: { value: PolicyState; label: string }[] = [
-  { value: "draft", label: "Draft" },
-  { value: "in_review", label: "In review" },
-  { value: "changes_requested", label: "Changes requested" },
-  { value: "approved", label: "Approved" },
-  { value: "in_force", label: "In force" },
-  { value: "superseded", label: "Superseded" },
-  { value: "retired", label: "Retired" },
+  { value: "draft", get label() { return translate("policies.draft"); } },
+  { value: "in_review", get label() { return translate("policies.inReview"); } },
+  { value: "changes_requested", get label() { return translate("policies.changesRequested"); } },
+  { value: "approved", get label() { return translate("policies.approved"); } },
+  { value: "in_force", get label() { return translate("policies.inForce"); } },
+  { value: "superseded", get label() { return translate("policies.superseded"); } },
+  { value: "retired", get label() { return translate("policies.retired"); } },
 ];
 
 const REVIEW_OPTIONS: { value: PolicyReviewFilter; label: string }[] = [
-  { value: "overdue", label: "Overdue" },
-  { value: "scheduled", label: "Scheduled" },
-  { value: "none", label: "No review date" },
+  { value: "overdue", get label() { return translate("policies.overdue"); } },
+  { value: "scheduled", get label() { return translate("policies.scheduled"); } },
+  { value: "none", get label() { return translate("policies.noReviewDate"); } },
 ];
 
 type Props = {
@@ -146,10 +148,10 @@ function stateRevision(policy: Policy): number | undefined {
 
 /** Which revision is in force, beside the owner: the in-force revision alone when the state already says so. */
 function inForceText(policy: Policy) {
-  if (policy.inForceRevision === null) return "Nothing in force";
+  if (policy.inForceRevision === null) return translate("policies.nothingInForce");
   return policy.currentState === "in_force"
-    ? `Revision ${policy.inForceRevision}`
-    : `Revision ${policy.inForceRevision} in force`;
+    ? translate("policies.numberedRevision", { value: formatInlineCount(policy.inForceRevision) })
+    : translate("policies.inForceRevision", { value: formatInlineCount(policy.inForceRevision) });
 }
 
 /**
@@ -164,6 +166,7 @@ function PolicyRow({ policy, openThreads, disabled, isCurrent, onSelect, linkRef
   onSelect: (policy: Policy) => void;
   linkRef: Ref<HTMLAnchorElement>;
 }) {
+  const { t } = useTranslation("policies-risks-checks");
   const statusId = useId();
   const factsId = useId();
   return (
@@ -186,7 +189,7 @@ function PolicyRow({ policy, openThreads, disabled, isCurrent, onSelect, linkRef
             <bdi key="owner">{personInSentence(policy.owner ?? policy.ownerMemberId)}</bdi>,
             inForceText(policy),
             policy.inForceRevision !== null
-              && <PolicyNextReview key="review" policy={policy} prefix="Next review" size="supporting" />,
+              && <PolicyNextReview key="review" policy={policy} prefix={t("policies.nextReview")} size="supporting" />,
           ]}
         />
       )}
@@ -226,12 +229,13 @@ export default function PolicyRegister({
   sectionsBusy = false,
   openThreads,
 }: Props) {
+  const { t } = useTranslation("policies-risks-checks");
   const narrow = useIsNarrow();
   // One row per policy (list-row spec): the title, its state at the end of the title line, and one muted line with
   // the owner, the revision in force and the next review. Wide screens open the peek; phones open the record.
   const columns: TableColumn<Policy>[] = [
     {
-      key: "title", header: "Policy", width: proportional(1, { minWidth: 0 }),
+      key: "title", header: t("policies.policy"), width: proportional(1, { minWidth: 0 }),
       renderCell: (policy) => (
         <PolicyRow
           openThreads={openThreads?.get(policy.id)}
@@ -254,11 +258,11 @@ export default function PolicyRegister({
         variant="first-use"
         hint={
           canManage
-            ? "Create a policy to record who owns it, when it takes effect and when it is next reviewed."
-            : "Policies added to the workspace appear here."
+            ? t("policies.createPolicyHint")
+            : t("policies.policyListHint")
         }
       >
-        No policies yet
+        {t("policies.noPoliciesYet")}
       </EmptyState>
     );
   }
@@ -267,20 +271,20 @@ export default function PolicyRegister({
     <ContentStack>
       {notice}
       {searching && !hasPage ? (
-        <RegionSkeleton label="Searching policies" rows={2} />
+        <RegionSkeleton label={t("policies.searchingPolicies")} rows={2} />
       ) : hasPage && policies.length === 0 ? (
         <EmptyState
           headingLevel={2}
           variant="no-results"
           action={(
             <Button
-              label={hasFacetFilters ? "Clear filters" : "Clear search"}
+              label={hasFacetFilters ? t("policies.clearFilters") : t("policies.clearSearch")}
               variant="secondary"
               onClick={onClearFilters}
             />
           )}
         >
-          No policies match
+          {t("policies.noPoliciesMatch")}
         </EmptyState>
       ) : hasPage && sections ? (
         <>
@@ -311,7 +315,7 @@ export default function PolicyRegister({
                 />
                 {section.rows.length < section.count && (
                   <Actions isFlush>
-                    <ActionLink label={`Show all ${section.count}`} onClick={section.onShowAll} />
+                    <ActionLink label={t("policies.showAll", { value: formatInlineCount(section.count) })} onClick={section.onShowAll} />
                   </Actions>
                 )}
               </RowSection>
@@ -324,7 +328,7 @@ export default function PolicyRegister({
           <RegisterTable
             kind="records"
             tableRef={tableRef}
-            aria-label="Policies"
+            aria-label={t("policies.policies")}
             aria-busy={searching}
             data={policies}
             idKey="id"
@@ -376,13 +380,14 @@ export function PolicyFilterBar({
   onReviewFilterChange: (next: PolicyReviewFilter[]) => void;
   onRecentlySavedEnd?: () => void;
 }) {
+  const { t } = useTranslation("policies-risks-checks");
   const narrow = useIsNarrow();
   const facets = (
     <>
       <MultiSelector
-        label="State"
+        label={t("policies.state")}
         isLabelHidden
-        placeholder="State"
+        placeholder={t("policies.state")}
         triggerDisplay="labels"
         hasClear
         value={[...stateFilter]}
@@ -394,9 +399,9 @@ export function PolicyFilterBar({
       />
       {ownerOptions.length > 0 && (
         <MultiSelector
-          label="Owner"
+          label={t("policies.owner")}
           isLabelHidden
-          placeholder="Owner"
+          placeholder={t("policies.owner")}
           triggerDisplay="labels"
           hasClear
           value={[...ownerFilter]}
@@ -408,9 +413,9 @@ export function PolicyFilterBar({
         />
       )}
       <MultiSelector
-        label="Next review"
+        label={t("policies.nextReview")}
         isLabelHidden
-        placeholder="Review date"
+        placeholder={t("policies.reviewDate")}
         triggerDisplay="labels"
         hasClear
         value={[...reviewFilter]}
@@ -423,14 +428,14 @@ export function PolicyFilterBar({
     </>
   );
   return (
-    <FilterBar label="Filter policies" count={narrow && count ? <VisuallyHidden role="status">{count}</VisuallyHidden> : count}>
+    <FilterBar label={t("policies.filterPolicies")} count={narrow && count ? <VisuallyHidden role="status">{count}</VisuallyHidden> : count}>
       <TextInput
-        label="Search policies"
+        label={t("policies.searchPolicies")}
         isLabelHidden
         type="search"
         enterKeyHint="search"
         startIcon="search"
-        placeholder="Search policies"
+        placeholder={t("policies.searchPolicies")}
         hasClear
         value={query}
         onChange={(next) => {
