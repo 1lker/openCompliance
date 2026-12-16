@@ -151,11 +151,20 @@ export function RowGroups({ children }: { children?: ReactNode }) {
 /**
  * Rows that need no decision, folded behind one quiet trigger at the end of a list ("3 stages done"): Astryx
  * `Collapsible`, closed by default (`defaultIsOpen` opens it when a row inside needs attention on arrival), its
- * chevron at the start so the trigger text starts on the list's left edge.
+ * chevron at the start so the trigger text starts on the list's left edge. `isOpen` with `onOpenChange` makes it
+ * controlled.
  */
-export function FoldedRows({ label, defaultIsOpen = false, children }: { label: string; defaultIsOpen?: boolean; children?: ReactNode }) {
+export function FoldedRows({ label, defaultIsOpen = false, isOpen, onOpenChange, children }: {
+  label: string;
+  defaultIsOpen?: boolean;
+  /** Controlled: the list decides, as when the row it shows beside a peek is inside. */
+  isOpen?: boolean;
+  onOpenChange?: (isOpen: boolean) => void;
+  children?: ReactNode;
+}) {
   return (
-    <Collapsible defaultIsOpen={defaultIsOpen} chevronPosition="start" trigger={<Text color="secondary">{label}</Text>}>
+    <Collapsible defaultIsOpen={defaultIsOpen} isOpen={isOpen} onOpenChange={onOpenChange} chevronPosition="start"
+      trigger={<Text color="secondary">{label}</Text>}>
       {children}
     </Collapsible>
   );

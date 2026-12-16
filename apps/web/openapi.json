@@ -55729,7 +55729,7 @@
         ],
         "responses": {
           "200": {
-            "description": "Up to 50 people of the directory by name, with their policies, trainings, screening, groups and exclusion",
+            "description": "Up to 50 people of the directory by section (overdue first), then name, with their policies, trainings, screening, groups and exclusion",
             "content": {
               "application/json": {
                 "schema": {
@@ -145300,14 +145300,14 @@
       },
       "PeopleRegisterPage": {
         "type": "object",
-        "description": "A page of the register, by name.",
+        "description": "A page of the register: overdue people first, then in progress, complete, nothing assigned,\nexcluded and left, each by name.",
         "required": [
           "access",
           "people",
           "total",
           "page",
           "pageSize",
-          "summary"
+          "sections"
         ],
         "properties": {
           "access": {
@@ -145327,8 +145327,8 @@
               "$ref": "#/components/schemas/RegisterPerson"
             }
           },
-          "summary": {
-            "$ref": "#/components/schemas/PeopleSummary"
+          "sections": {
+            "$ref": "#/components/schemas/PeopleSections"
           },
           "total": {
             "type": "integer",
@@ -145337,17 +145337,19 @@
           }
         }
       },
-      "PeopleSummary": {
+      "PeopleSections": {
         "type": "object",
-        "description": "Totals over the active people of the directory, whatever the filters.",
+        "description": "How many people matching the filters stand in each section of the register, whatever the page.\nA person is in one section: left, else excluded, else overdue (a policy or training past its\ndue date), else nothing assigned, else complete (every assigned policy and training done),\nelse in progress.",
         "required": [
-          "active",
-          "overduePolicies",
-          "overdueTrainings",
-          "excluded"
+          "overdue",
+          "inProgress",
+          "complete",
+          "nothingAssigned",
+          "excluded",
+          "left"
         ],
         "properties": {
-          "active": {
+          "complete": {
             "type": "integer",
             "format": "int64"
           },
@@ -145355,15 +145357,21 @@
             "type": "integer",
             "format": "int64"
           },
-          "overduePolicies": {
+          "inProgress": {
             "type": "integer",
-            "format": "int64",
-            "description": "Active people with at least one overdue policy acknowledgement."
+            "format": "int64"
           },
-          "overdueTrainings": {
+          "left": {
             "type": "integer",
-            "format": "int64",
-            "description": "Active people with at least one overdue training."
+            "format": "int64"
+          },
+          "nothingAssigned": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "overdue": {
+            "type": "integer",
+            "format": "int64"
           }
         }
       },
@@ -145781,6 +145789,18 @@
             "type": "string"
           }
         }
+      },
+      "PersonSection": {
+        "type": "string",
+        "description": "The section of the register a person stands in: left, else excluded, else overdue (a policy or\ntraining past its due date), else nothing assigned, else complete (every assigned policy and\ntraining done), else in progress.",
+        "enum": [
+          "overdue",
+          "inProgress",
+          "complete",
+          "nothingAssigned",
+          "excluded",
+          "left"
+        ]
       },
       "PersonSource": {
         "type": "string",
@@ -155985,7 +156005,8 @@
           "policies",
           "trainings",
           "screening",
-          "screeningCompletedOn"
+          "screeningCompletedOn",
+          "section"
         ],
         "properties": {
           "active": {
@@ -156060,6 +156081,9 @@
               "null"
             ],
             "format": "date"
+          },
+          "section": {
+            "$ref": "#/components/schemas/PersonSection"
           },
           "source": {
             "$ref": "#/components/schemas/PersonSource"

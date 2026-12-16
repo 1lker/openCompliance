@@ -1034,6 +1034,7 @@ Use for workspace members, the people directory, handovers, leavers, onboarding 
 
 - Components: `Table`, `Avatar`, `Text`, `Code`, `TextInput`, `MultiSelector`, `Pagination`, `MoreMenu`, `Drawer`, `DateText`.
 - Columns: name (`Avatar` initials, display name, email as supporting text), role in plain text, source (identity provider or manual), status per pattern 7 (active, ended), last relevant date. Member IDs appear only in the detail, in monospace with copy.
+- The people directory (People tab) is a one-column list grouped in sections by what each person owes: Overdue and In progress open, Complete, Nothing assigned, Excluded and Left folded behind their count. A row's supporting line is department (the email when there is none), role and source; its end names what is overdue or the progress. The email stays in the peek and in search.
 - Row actions (`Change role`, `Hand over work`, `Remove`) live in a `MoreMenu`; `Remove` and `Revoke` follow pattern 11. The current user's row says `You` and cannot remove itself.
 - 1440 px: full-width table inside the register layout (pattern 1), the person in a peek over it (section 1.2). 360 px: name and role on the first line, status and date as supporting text; the `MoreMenu` stays at the row end with a 44 px target.
 - States: skeleton rows; denied for roles that cannot list members; failure keeps the last list; an empty directory names the identity provider sync or `Add person`.
