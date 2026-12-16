@@ -88,9 +88,7 @@ async fn directory_token(app: &Router, admin: &str, name: &str) -> (String, Stri
     )
 }
 
-#[tokio::test]
-#[ignore = "requires OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL for disposable PostgreSQL"]
-async fn only_administrators_can_map_a_group_and_changes_keep_their_actor() {
+pub(super) async fn only_administrators_can_map_a_group_and_changes_keep_their_actor() {
     let pool = database().await;
     let app = app(&pool, None);
     let dir = Directory::new(&pool, &app).await;
@@ -191,9 +189,7 @@ async fn only_administrators_can_map_a_group_and_changes_keep_their_actor() {
     );
 }
 
-#[tokio::test]
-#[ignore = "requires OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL for disposable PostgreSQL"]
-async fn directory_access_requires_the_right_workspace_scope_and_active_administrator() {
+pub(super) async fn directory_access_requires_workspace_scope_and_an_active_admin() {
     let pool = database().await;
     let app = app(&pool, None);
     let a = Directory::new(&pool, &app).await;
@@ -323,9 +319,7 @@ async fn directory_access_requires_the_right_workspace_scope_and_active_administ
     assert_eq!(dir.membership(&pool).await.2, vec![Preset::Administrator]);
 }
 
-#[tokio::test]
-#[ignore = "requires OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL for disposable PostgreSQL"]
-async fn manual_roles_survive_mapped_membership_changes_and_the_token_owner_is_protected() {
+pub(super) async fn manual_roles_and_token_owners_survive_membership_changes() {
     let pool = database().await;
     let app = app(&pool, None);
     let dir = Directory::new(&pool, &app).await;
