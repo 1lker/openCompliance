@@ -11,7 +11,6 @@ import {
   useLayoutEffect,
   useRef,
   useState,
-  type KeyboardEvent,
   type MouseEvent,
   type ReactNode,
   type RefObject,
@@ -45,7 +44,7 @@ const SECTION_ICONS: Partial<Record<string, NavIcon>> = {
 };
 
 /**
- * The rail's sections from the member's navigation groups: Home (Home and My work, then the pinned registers), Evidence,
+ * The rail's sections from the member's navigation groups: Home (My work and Home, then the pinned registers), Evidence,
  * Program (in three runs) and Audits. A section with no page the member may open is left out, so its rail icon and
  * panel never show empty.
  */
@@ -62,7 +61,7 @@ export function buildSections(navGroups: readonly ShellNavGroup[], publicLinks?:
         id: "home",
         title: "Home",
         icon: HomeIcon,
-        groups: [{ items: [...group.items].reverse() }, ...(pinned.length ? [{ title: PINNED_GROUP_TITLE, items: pinned }] : [])],
+        groups: [{ items: group.items }, ...(pinned.length ? [{ title: PINNED_GROUP_TITLE, items: pinned }] : [])],
       });
       continue;
     }
@@ -409,8 +408,8 @@ export function TwoTierNav({
     toggleFocusPendingRef.current = true;
     onCollapsedChange(collapsed);
   };
-  // The white tile marks the section the panel shows; collapsed, the section of the current page.
-  const activeId = isCollapsed ? routeSection : pickedId ?? routeSection;
+  // The white tile marks the section the panel shows (the pressed one); collapsed, the section of the current page.
+  const activeId = isCollapsed ? routeSection : shownSection?.id;
   const homeIndex = Math.max(0, sections.findIndex((section) => section.id === "home"));
   const inboxTile = inbox && (
     <li className="oc-rail-inbox">
@@ -465,7 +464,7 @@ export function TwoTierNav({
         </ul>
       </div>
       {!isCollapsed && (
-        <div className="oc-section-panel" id="oc-section-panel">
+        <div className="oc-section-panel" id="oc-section-panel" role="region" aria-labelledby={shownSection && !pending ? "oc-section-panel-title" : undefined} aria-label={shownSection && !pending ? undefined : "Pages"}>
           <div className="oc-panel-head">
             <div className="oc-panel-workspace">
               <span className="oc-panel-workspace-name">{workspaceName}</span>
@@ -493,7 +492,7 @@ export function TwoTierNav({
               <PanelSkeleton />
             ) : (
               <>
-                <div className="oc-panel-title">{shownSection.title}</div>
+                <h2 className="oc-panel-title" id="oc-section-panel-title">{shownSection.title}</h2>
                 <PanelGroups section={shownSection} onNavigate={onNavigate} />
               </>
             )}
@@ -568,28 +567,8 @@ function DrawerNav({
     if (event.metaKey || event.ctrlKey || event.shiftKey || event.altKey || event.button !== 0) return;
     closeMobileNav();
   };
-  const tabsRef = useRef<HTMLDivElement>(null);
   const listRef = useRef<HTMLDivElement>(null);
   useCurrentRowInView(listRef, `${shownSection?.id} ${pending}`);
-  // The section tabs are one stop for Tab: the arrow keys, Home and End move between them, as in any tab list.
-  const onTabsKeyDown = (event: KeyboardEvent<HTMLDivElement>) => {
-    const tabs = [...(tabsRef.current?.querySelectorAll<HTMLButtonElement>('[role="tab"]') ?? [])];
-    const index = tabs.findIndex((tab) => tab === document.activeElement);
-    if (index < 0) return;
-    const next = event.key === "ArrowRight" || event.key === "ArrowDown"
-      ? tabs[(index + 1) % tabs.length]
-      : event.key === "ArrowLeft" || event.key === "ArrowUp"
-        ? tabs[(index - 1 + tabs.length) % tabs.length]
-        : event.key === "Home"
-          ? tabs[0]
-          : event.key === "End"
-            ? tabs[tabs.length - 1]
-            : undefined;
-    if (!next) return;
-    event.preventDefault();
-    next.focus();
-    next.click();
-  };
   return (
     <nav aria-label="Workspace navigation" data-pending={pending ? "true" : undefined} className="oc-drawer-nav" data-oc-nav="rail">
       <div className="oc-drawer-head">
@@ -603,34 +582,29 @@ function DrawerNav({
           />
         )}
         {sections.length > 1 && (
-          <div className="oc-drawer-chips" role="tablist" aria-label="Sections" ref={tabsRef} onKeyDown={onTabsKeyDown}>
-            {sections.map((section) => {
-              const selected = shownSection?.id === section.id;
-              return (
+          <ul className="oc-drawer-chips" aria-label="Sections">
+            {sections.map((section) => (
+              <li key={section.id}>
                 <button
-                  key={section.id}
-                  id={`oc-drawer-tab-${section.id}`}
                   type="button"
-                  role="tab"
-                  aria-selected={selected}
+                  aria-pressed={shownSection?.id === section.id}
                   aria-controls="oc-drawer-panel"
-                  tabIndex={selected ? 0 : -1}
                   className="oc-drawer-chip"
                   onClick={() => onShow(section.id)}
                 >
                   <span>{section.title}</span>
                 </button>
-              );
-            })}
-          </div>
+              </li>
+            ))}
+          </ul>
         )}
       </div>
       <div
         ref={listRef}
         className="oc-drawer-scroll"
         id="oc-drawer-panel"
-        role={sections.length > 1 ? "tabpanel" : undefined}
-        aria-labelledby={sections.length > 1 && shownSection ? `oc-drawer-tab-${shownSection.id}` : undefined}
+        role="region"
+        aria-label={shownSection?.title ?? "Pages"}
       >
         {pending || !shownSection ? <PanelSkeleton /> : <PanelGroups section={shownSection} onNavigate={follow} touch />}
       </div>

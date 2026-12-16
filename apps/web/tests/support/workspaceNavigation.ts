@@ -12,16 +12,15 @@ export function navigationToggle(page: Page): Locator {
 
 /**
  * One section's control in the workspace navigation: from 1024 px the rail's section icon (Home, Evidence, Program,
- * Audits), below it the section tab in the drawer or sheet.
+ * Audits), below it the section chip in the drawer or sheet. Both are pressed buttons.
  */
 export function railSection(nav: Locator, title: string): Locator {
-  return nav.getByRole("tab", { name: title, exact: true })
-    .or(nav.getByRole("list", { name: "Sections", exact: true }).getByRole("button", { name: title, exact: true }));
+  return nav.getByRole("list", { name: "Sections", exact: true }).getByRole("button", { name: title, exact: true });
 }
 
 /** Every section control, in order. */
 function railSections(nav: Locator): Locator {
-  return nav.getByRole("tab").or(nav.getByRole("list", { name: "Sections", exact: true }).getByRole("button"));
+  return nav.getByRole("list", { name: "Sections", exact: true }).getByRole("button");
 }
 
 /**
@@ -35,12 +34,12 @@ export async function railSettled(nav: Locator): Promise<void> {
 
 /**
  * Shows one section's pages in the panel beside the rail (or the drawer's list), as the member does with its icon or
- * tab. The panel follows the route, so a page of another section is reached through its section first.
+ * chip. The panel follows the route, so a page of another section is reached through its section first.
  */
 export async function showSection(nav: Locator, title: string): Promise<void> {
   const control = railSection(nav, title);
   await control.click();
-  await expect(control.and(nav.locator('[aria-pressed="true"], [aria-selected="true"]'))).toBeVisible();
+  await expect(control.and(nav.locator('[aria-pressed="true"]'))).toBeVisible();
 }
 
 /**
@@ -87,13 +86,13 @@ export async function readRailLinks(nav: Locator): Promise<RailPageLink[]> {
   let shown = -1;
   for (let index = 0; index < count; index += 1) {
     const state = await sections.nth(index).evaluate((control) =>
-      control.getAttribute("aria-pressed") ?? control.getAttribute("aria-selected"));
+      control.getAttribute("aria-pressed"));
     if (state === "true") shown = index;
   }
   for (let index = 0; index < count; index += 1) {
     const control = sections.nth(index);
     await control.click();
-    await expect(control.and(nav.locator('[aria-pressed="true"], [aria-selected="true"]'))).toBeVisible();
+    await expect(control.and(nav.locator('[aria-pressed="true"]'))).toBeVisible();
     await readGroupLinks(nav, links);
   }
   if (shown >= 0) await sections.nth(shown).click();

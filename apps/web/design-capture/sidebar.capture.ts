@@ -8,8 +8,13 @@ import type { Page } from "@playwright/test";
 import type { Control } from "../src/controls/transport";
 import { mockOperatorWorkspace, operator } from "../tests/support/headerViews";
 import { person } from "../tests/support/people";
-import { railGdpr } from "../tests/support/railLoad";
+import type { components } from "../src/generated/schema";
 
+/** GDPR active, so the rail shows Privacy. */
+const railGdpr: components["schemas"]["PackSummary"] = {
+  origin: "shipped", framework: "eu-gdpr", edition: "2016-679", name: "GDPR", requirementCount: 12, mappedRequirementCount: 0,
+  active: true, activation: null, recorded: null, readiness: null, licenceNote: "", sourceNote: "",
+};
 const priya = person("priya-shah", "Priya Shah");
 const base: Control = {
   id: "12", title: "Independent approval of production changes",

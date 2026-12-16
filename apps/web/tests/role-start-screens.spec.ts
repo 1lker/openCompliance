@@ -517,9 +517,9 @@ test.describe("start screens on a phone", () => {
         await toggle.focus();
         await page.keyboard.press("Enter");
         await expect(drawer).toBeVisible();
-        // The drawer shows the current page's section; a page of another section is one tab (and Enter) away.
+        // The drawer shows the current page's section; a page of another section is one section chip (and Enter) away.
         const link = drawer.getByRole("link", { name: label, exact: true });
-        const tabs = drawer.getByRole("tab");
+        const tabs = drawer.getByRole("list", { name: "Sections", exact: true }).getByRole("button");
         for (let index = 0; await link.count() === 0 && index < await tabs.count(); index += 1) {
           await tabs.nth(index).focus();
           await page.keyboard.press("Enter");

@@ -473,7 +473,7 @@ dialog.oc-command-menu {
   min-inline-size: 16px;
   block-size: 15px;
   padding-inline: 4px;
-  font-size: 9.5px;
+  font-size: var(--font-size-xs);
   box-shadow: 0 0 0 2px var(--oc-rail-bg);
   pointer-events: none;
 }
@@ -709,7 +709,7 @@ dialog.oc-command-menu {
   .oc-panel-link[aria-current="page"],
   .oc-rail-btn[data-active="true"],
   .oc-flyout-item[aria-current="page"],
-  .oc-drawer-chip[aria-selected="true"] {
+  .oc-drawer-chip[aria-pressed="true"] {
     border: var(--border-width) solid Highlight;
   }
 }
@@ -777,10 +777,18 @@ dialog.oc-command-menu {
 
 .oc-drawer-chips {
   display: flex;
+  margin: 0;
+  list-style: none;
   gap: 2px;
   padding: 3px;
   border-radius: var(--radius-full);
   background-color: var(--color-overlay-hover);
+}
+
+.oc-drawer-chips > li {
+  display: flex;
+  flex: 1 1 auto;
+  min-inline-size: 0;
 }
 
 .oc-drawer-chip {
@@ -806,7 +814,7 @@ dialog.oc-command-menu {
   text-overflow: ellipsis;
 }
 
-.oc-drawer-chip[aria-selected="true"] {
+.oc-drawer-chip[aria-pressed="true"] {
   background-color: var(--color-text-primary);
   color: var(--color-background-surface);
   font-weight: var(--font-weight-medium);
