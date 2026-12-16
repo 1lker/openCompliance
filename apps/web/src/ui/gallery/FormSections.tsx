@@ -94,6 +94,7 @@ export function FormGroups() {
         </Specimen>
         <Specimen id="field-multi-selector" label="Several choices, with help">
           <MultiSelector
+            triggerDisplay="labels"
             label="Classification"
             description="Up to 5 tags. Type a new one to add it."
             options={tags}
