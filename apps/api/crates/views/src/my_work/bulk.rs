@@ -60,7 +60,7 @@ impl BatchKind {
 }
 
 /// Identifies one open work item in a bulk request or outcome. `parentId` names the owning control
-/// for `evidence_request` items.
+/// for evidence requests or the vendor for agreement renewals.
 #[derive(Clone, Debug, Deserialize, Eq, Ord, PartialEq, PartialOrd, Serialize, ToSchema)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct WorkItemKey {
@@ -142,6 +142,14 @@ pub(crate) struct ParsedItem {
 }
 
 impl ParsedItem {
+    fn vendor_id(self) -> Result<i64, AppError> {
+        match self.kind {
+            WorkKind::VendorReview | WorkKind::VendorCertificate => Ok(self.id),
+            WorkKind::VendorAgreementRenewal => self.parent_id.ok_or_else(invalid),
+            _ => Err(invalid()),
+        }
+    }
+
     fn key(self) -> WorkItemKey {
         WorkItemKey {
             kind: self.kind,
@@ -200,6 +208,7 @@ fn parse_items(items: &[WorkItemKey], kind: BatchKind) -> Result<Vec<ParsedItem>
                     | WorkKind::RiskOwner
                     | WorkKind::VendorReview
                     | WorkKind::VendorCertificate
+                    | WorkKind::VendorAgreementRenewal
             ),
             BatchKind::DueDate => matches!(
                 item.kind,
@@ -211,7 +220,7 @@ fn parse_items(items: &[WorkItemKey], kind: BatchKind) -> Result<Vec<ParsedItem>
         }
         let id = positive_id(&item.id)?;
         let parent_id = match item.kind {
-            WorkKind::EvidenceRequest => {
+            WorkKind::EvidenceRequest | WorkKind::VendorAgreementRenewal => {
                 let raw = item.parent_id.as_deref().ok_or_else(invalid)?;
                 Some(positive_id(raw)?)
             }
@@ -343,7 +352,10 @@ async fn require_eligible_owner(
                     return Err(unprocessable(ErrorCode::InvalidRemediationOwner));
                 }
             }
-            WorkKind::RiskOwner | WorkKind::VendorReview | WorkKind::VendorCertificate => {
+            WorkKind::RiskOwner
+            | WorkKind::VendorReview
+            | WorkKind::VendorCertificate
+            | WorkKind::VendorAgreementRenewal => {
                 if !ANY_OPERATOR.admits(&target) {
                     return Err(unprocessable(ErrorCode::InvalidRemediationOwner));
                 }
@@ -390,8 +402,10 @@ pub(crate) async fn lock_targets(
             WorkKind::RiskOwner => {
                 risks.insert(item.id);
             }
-            WorkKind::VendorReview | WorkKind::VendorCertificate => {
-                vendors.insert(item.id);
+            WorkKind::VendorReview
+            | WorkKind::VendorCertificate
+            | WorkKind::VendorAgreementRenewal => {
+                vendors.insert(item.vendor_id()?);
             }
             _ => return Err(invalid()),
         }
@@ -881,6 +895,30 @@ pub(crate) async fn assign_risk_owner(
     Ok(None)
 }
 
+// The vendor lock prevents replacement between this check and reassignment.
+// A superseded agreement is closed. An unrelated vendor or workspace is unavailable.
+async fn renewal_is_open(
+    connection: &mut PgConnection,
+    workspace: &str,
+    vendor_id: i64,
+    agreement_id: i64,
+) -> Result<bool, AppError> {
+    sqlx::query_scalar(
+        "SELECT a.renewal_on IS NOT NULL AND a.revision = (
+             SELECT max(revision) FROM vendor_section_revisions
+             WHERE workspace_id=$1 AND vendor_id=$2 AND section='agreements'
+         ) FROM vendor_agreements a
+         WHERE a.workspace_id=$1 AND a.vendor_id=$2 AND a.id=$3",
+    )
+    .bind(workspace)
+    .bind(vendor_id)
+    .bind(agreement_id)
+    .fetch_optional(connection)
+    .await
+    .map_err(errors::database_unavailable)?
+    .ok_or_else(not_found)
+}
+
 async fn assign_vendor_owner(
     connection: &mut PgConnection,
     member: &Member,
@@ -1265,21 +1303,28 @@ pub async fn bulk_assign_owner(
                 )
                 .await?
             }
-            WorkKind::VendorReview | WorkKind::VendorCertificate => {
-                if reassigned_vendors.contains(&item.id) {
+            WorkKind::VendorReview
+            | WorkKind::VendorCertificate
+            | WorkKind::VendorAgreementRenewal => {
+                let vendor_id = item.vendor_id()?;
+                if item.kind == WorkKind::VendorAgreementRenewal
+                    && !renewal_is_open(&mut tx, &member.workspace_id, vendor_id, item.id).await?
+                {
+                    Some(BulkSkipReason::NotOpen)
+                } else if reassigned_vendors.contains(&vendor_id) {
                     None
                 } else {
                     let skip = assign_vendor_owner(
                         &mut tx,
                         &member,
-                        item.id,
+                        vendor_id,
                         &input.owner_member_id,
                         &per_item_req,
                         &digest,
                     )
                     .await?;
                     if skip.is_none() {
-                        reassigned_vendors.insert(item.id);
+                        reassigned_vendors.insert(vendor_id);
                     }
                     skip
                 }
