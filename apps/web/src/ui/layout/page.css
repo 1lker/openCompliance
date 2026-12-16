@@ -35,14 +35,18 @@
   min-inline-size: calc(var(--spacing-12) * 5);
 }
 
+/* The "Filters" disclosure (wide overflow and `NarrowFilters`) is a chip like the facets it holds: hairline pill, tinted once a filter inside narrows the list. */
 .oc-filter-overflow-trigger {
   font-weight: var(--font-weight-regular, 400);
   font-variant-numeric: tabular-nums;
   color: var(--color-text-secondary);
+  border-radius: var(--radius-full);
+  box-shadow: inset 0 0 0 1px var(--color-border);
 }
 
 .oc-filter-overflow-trigger[data-active="true"] {
   color: var(--color-text-primary);
+  background-color: var(--color-background-muted);
 }
 
 @media (width >= 40rem) {
@@ -83,15 +87,11 @@
   }
 
   /*
-   * Line test: pull a ghost filter trigger that starts a toolbar left by Astryx's ghost
+   * Line test: pull a borderless ghost filter trigger that starts a toolbar left by Astryx's ghost
    * inline padding (--spacing-3) so its label aligns flush with the content left edge while
-   * keeping its hover/focus fill intact.
+   * keeping its hover/focus fill intact. A chip has an edge of its own, which starts on the line instead.
    */
-  .oc-filter-bar-controls > .oc-filter-bar-item[data-oc-leading-ghost="true"]:first-child {
-    margin-inline-start: calc(-1 * var(--spacing-3));
-  }
-
-  .oc-filter-bar-controls > .oc-filter-bar-item:first-child:not([data-oc-leading-ghost="true"]) .oc-filter-ghost-control:not(.oc-filter-chip) {
+  .oc-filter-bar-controls > .oc-filter-bar-item:first-child .oc-filter-ghost-control:not(.oc-filter-chip) {
     margin-inline-start: calc(-1 * var(--spacing-3));
   }
 }
@@ -882,11 +882,6 @@ button.oc-list-row-trigger {
     inline-size: auto;
     width: auto;
     margin-inline-start: 0;
-  }
-
-  /* The line test, as above 40rem: a ghost filter that starts the row keeps its label on the content's left edge. */
-  .oc-filter-bar[data-narrow-row="true"] > .oc-filter-bar-controls > .oc-filter-bar-item[data-oc-leading-ghost="true"]:first-child {
-    margin-inline-start: calc(-1 * var(--spacing-3));
   }
 
   .oc-filter-bar[data-narrow-row="true"] > .oc-filter-bar-controls > .oc-filter-bar-item:has(input[type="search"]) {

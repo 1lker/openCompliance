@@ -602,7 +602,6 @@ export function FilterBar({ label, count, endContent, children }: FilterBarProps
               ref={overflowBtnRef}
               className="oc-filter-bar-item"
               data-oc-filter-slot="overflow"
-              data-oc-leading-ghost={leadingItems.length === 0 && visibleFilters.length === 0 ? "true" : undefined}
             >
               <Popover
                 label="More filters"

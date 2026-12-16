@@ -656,13 +656,13 @@ nav > ol > li > span:not([aria-hidden="true"]) {
  * `--color-overlay-hover`; the row whose record is open in a peek (IAN-469, DESIGN.md §1.5) and a
  * checked row take `--color-overlay-pressed`, also on hover, with no bar. Split-view `.oc-row-trigger`
  * buttons (CheckTable, PolicyRegister) render their own selected button surface.
- * Log rows keep Astryx's dividers and fill the whole row. Records rows are separated by one hairline
- * (`--oc-row-divider`) between rows, none above the first or below the last, as shadcn's, Stripe's and
- * Vercel's lists are; the fill is square and sits between the hairlines. Both are painted on the cells,
- * so they reach `--spacing-3` past the first and last cell's content and every cell keeps its width, so
- * text stays on the content line. The edge cell turns the part of Astryx's container edge padding beyond
- * `--spacing-3` into a transparent border neither paints. As with Astryx's own row hover, the empty-state
- * row (one cell spanning the whole row, so a `td[colspan]`) takes no hover fill.
+ * Rows of both kinds are separated by one hairline (`--oc-row-divider`) between rows, none above the first or below
+ * the last, as shadcn's, Stripe's and Vercel's lists are; the fill is square and sits between the hairlines. Both are
+ * painted on the cells, so they reach `--spacing-3` past the first and last cell's content, the same reach as a
+ * RowSection band and the header rule, and every cell keeps its width, so text stays on the content line. The edge cell
+ * turns the part of Astryx's container edge padding beyond `--spacing-3` into a transparent border neither paints. As
+ * with Astryx's own row hover, the empty-state row (one cell spanning the whole row, so a `td[colspan]`) takes no hover
+ * fill.
  */
 .oc-register-table {
   --oc-row-divider: var(--color-border);
@@ -683,58 +683,65 @@ nav > ol > li > span:not([aria-hidden="true"]) {
   --oc-row-fill: var(--color-overlay-pressed);
 }
 
-.oc-register-table[data-oc-kind="log"] tbody tr {
-  background-color: var(--oc-row-fill, transparent);
-  transition: background-color var(--duration-fast) var(--ease-standard);
-}
-
-.oc-register-table[data-oc-kind="records"] table {
+.oc-register-table[data-oc-kind] table {
   border-collapse: separate;
   border-spacing: 0;
 }
 
-.oc-register-table[data-oc-kind="records"] tbody tr {
+.oc-register-table[data-oc-kind] tbody tr {
   background-color: transparent;
 }
 
-/* Two lines of a records row (title over its meta line) get --spacing-3 above and below, as a `ListRow` does. */
-.oc-register-table[data-oc-kind="records"] tbody tr > td {
+.oc-register-table[data-oc-kind] tbody tr > td {
   border-block-end-width: 0;
-  padding-block: var(--spacing-3);
   background-color: var(--oc-row-fill, transparent);
   background-clip: padding-box;
   transition: background-color var(--duration-fast) var(--ease-standard);
 }
 
-.oc-register-table[data-oc-kind="records"] tbody tr + tr > td {
+/* Two lines of a records row (title over its meta line) get --spacing-3 above and below, as a `ListRow` does. */
+.oc-register-table[data-oc-kind="records"] tbody tr > td {
+  padding-block: var(--spacing-3);
+}
+
+.oc-register-table[data-oc-kind] tbody tr + tr > td {
   background-image: linear-gradient(var(--oc-row-divider), var(--oc-row-divider));
   background-size: 100% 1px;
   background-position: top;
   background-repeat: no-repeat;
 }
 
-.oc-register-table[data-oc-kind="records"] tbody tr > td:first-child {
+/* The header's one rule, under the column names, painted like the row hairlines and with their reach. */
+.oc-register-table[data-oc-kind] thead th {
+  border-block-end-color: transparent;
+  background-image: linear-gradient(var(--oc-row-divider), var(--oc-row-divider));
+  background-size: 100% 1px;
+  background-position: bottom;
+  background-repeat: no-repeat;
+  background-clip: padding-box;
+}
+
+.oc-register-table[data-oc-kind] :is(tbody tr > td, thead tr > th):first-child {
   --oc-row-edge-start: max(var(--container-padding-inline-start, var(--spacing-3)), var(--spacing-2));
   border-inline-start: max(var(--spacing-0), var(--oc-row-edge-start) - var(--spacing-3)) solid transparent;
   padding-inline-start: min(var(--oc-row-edge-start), var(--spacing-3));
 }
 
-.oc-register-table[data-oc-kind="records"] tbody tr > td:last-child {
+.oc-register-table[data-oc-kind] :is(tbody tr > td, thead tr > th):last-child {
   --oc-row-edge-end: max(var(--container-padding-inline-end, var(--spacing-3)), var(--spacing-2));
   border-inline-end: max(var(--spacing-0), var(--oc-row-edge-end) - var(--spacing-3)) solid transparent;
   padding-inline-end: min(var(--oc-row-edge-end), var(--spacing-3));
 }
 
 /*
- * Column headers (tables spec): the meta step (13 px), medium weight, secondary ink, one line, over the header's one
- * rule; the header row is a label for the columns, never louder than a row's title.
+ * Column headers (tables spec): the meta step (13 px), medium weight, secondary ink, over the header's one rule; the
+ * header row is a label for the columns, never louder than a row's title.
  */
 .oc-register-table thead th {
   font-size: var(--oc-text-meta-size);
   line-height: var(--oc-text-meta-leading);
   font-weight: var(--font-weight-medium);
   color: var(--color-text-secondary);
-  white-space: nowrap;
 }
 
 /*
@@ -2058,8 +2065,8 @@ a:has(.oc-break-at-separators) {
 }
 
 .oc-select-all-row[data-oc-gutter-selection="true"] {
-  margin-inline-start: calc(-1 * var(--spacing-6));
-  gap: 0;
+  margin-inline-start: calc(-1 * (var(--spacing-6) + var(--spacing-1-5) + var(--spacing-3)));
+  gap: calc(var(--spacing-1-5) + var(--spacing-3));
 }
 
 /* WideTile: one tile across every column of its TileGrid, its label, value and facts on one wrapping line. */
@@ -2078,21 +2085,44 @@ a:has(.oc-break-at-separators) {
 }
 
 /*
- * RegisterTable with gutter selection (wide screen, fine pointer): the selection column is only as wide as the row's
- * start padding plus the checkbox, the title cell after it drops its own start padding, and the register moves out by
- * the checkbox's width, so the titles line up with the page title and the checkbox sits in the gutter. A row's checkbox
- * shows on the row's hover and focus, and on every row once one is selected; the select-all checkbox always shows.
+ * RegisterTable with gutter selection (wide screen, fine pointer): the selection column holds the checkbox
+ * (--spacing-6) and --spacing-1-5 either side only, the title cell after it keeps the row's --spacing-3 lead, and the
+ * register moves out by the checkbox's width, so the titles line up with the page title and the checkbox sits in the
+ * gutter, outside the row's fill, hairlines and focus ring (tables spec: one reach for rows, bands and the header rule).
+ * A row's checkbox shows on the row's hover and focus, and on every row once one is selected; the select-all checkbox
+ * always shows.
  */
 .oc-register-table[data-oc-gutter-selection="true"]:has(.oc-selection-cell) {
   margin-inline-start: calc(-1 * var(--spacing-6));
 }
 
 .oc-register-table[data-oc-gutter-selection="true"]:has(.oc-selection-cell) .oc-selection-cell {
-  padding-inline-end: 0;
+  border-inline-start-width: 0;
+  padding-inline: var(--spacing-1-5);
+  background: none;
 }
 
 .oc-register-table[data-oc-gutter-selection="true"]:has(.oc-selection-cell) .oc-selection-cell + :is(td, th) {
-  padding-inline-start: 0;
+  padding-inline-start: var(--spacing-3);
+}
+
+.oc-register-table[data-oc-gutter-selection="true"][data-oc-kind="records"] tbody tr:has(> td.oc-selection-cell + td a[href]:focus-visible) > td.oc-selection-cell {
+  box-shadow: none;
+}
+
+.oc-register-table[data-oc-gutter-selection="true"][data-oc-kind="records"] tbody tr:has(> td.oc-selection-cell + td a[href]:focus-visible) > td.oc-selection-cell + td {
+  box-shadow:
+    inset var(--focus-outline-width) 0 0 0 var(--focus-outline-color),
+    inset 0 var(--focus-outline-width) 0 0 var(--focus-outline-color),
+    inset 0 calc(var(--focus-outline-width) * -1) 0 0 var(--focus-outline-color);
+}
+
+.oc-register-table[data-oc-gutter-selection="true"][data-oc-kind="records"] tbody tr:has(> td.oc-selection-cell + td a[href]:focus-visible) > td.oc-selection-cell + td:last-child {
+  box-shadow:
+    inset var(--focus-outline-width) 0 0 0 var(--focus-outline-color),
+    inset calc(var(--focus-outline-width) * -1) 0 0 0 var(--focus-outline-color),
+    inset 0 var(--focus-outline-width) 0 0 var(--focus-outline-color),
+    inset 0 calc(var(--focus-outline-width) * -1) 0 0 var(--focus-outline-color);
 }
 
 .oc-register-table[data-oc-gutter-selection="true"]:has(.oc-selection-cell):not(:has(tbody input:checked)) tbody .oc-selection-cell > div {
