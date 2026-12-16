@@ -16,7 +16,13 @@ pub(super) struct RecordingMailer {
 }
 
 impl OutboundMail for RecordingMailer {
-    fn send<'a>(&'a self, to: &'a str, subject: String, body: String) -> MailFuture<'a> {
+    fn send<'a>(
+        &'a self,
+        to: &'a str,
+        subject: String,
+        body: String,
+        _logo: Option<open_compliance_core::workspace_logo::PrintLogo>,
+    ) -> MailFuture<'a> {
         Box::pin(async move {
             if self.fail {
                 return Err(MailFailure::NotSent);

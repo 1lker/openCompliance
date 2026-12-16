@@ -326,7 +326,9 @@ impl Receipt {
             content: doc.content.clone(),
             footer: self.reference.clone(),
         };
-        let bytes = pdf::render(&doc.title, &[document]).map_err(|_| unavailable())?;
+        // A signed copy and its certificate are sealed records: they carry no logo, so their
+        // bytes never depend on a picture the workspace can change.
+        let bytes = pdf::render(&doc.title, &[document], None).map_err(|_| unavailable())?;
         let (key, seal) = open_compliance_core::server_secret::document_seal(&bytes)
             .map_err(|_| unavailable())?;
         facts.extend([
@@ -341,7 +343,7 @@ impl Receipt {
         Ok((
             doc,
             bytes,
-            pdf::render("Completion certificate", &[cert]).map_err(|_| unavailable())?,
+            pdf::render("Completion certificate", &[cert], None).map_err(|_| unavailable())?,
         ))
     }
 }

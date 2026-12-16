@@ -728,13 +728,16 @@ pub async fn export(
         members.push(&approval.approved_by.id);
     }
     let named = names(&mut tx, &member.workspace_id, &members).await?;
+    let logo = open_compliance_core::workspace_logo::load(&mut tx, &member.workspace_id)
+        .await
+        .map_err(database_unavailable)?;
     // The document is written with no transaction open: the sign-in policy row is held again
     // only to record the export once the file exists.
     tx.commit().await.map_err(database_unavailable)?;
     let document = register_document(kind, &records, &named, approval.as_ref(), as_of);
     let format = input.format;
     let bytes = tokio::task::spawn_blocking(move || match format {
-        IsmsRegisterExportFormat::Pdf => document_files::pdf::render(&document),
+        IsmsRegisterExportFormat::Pdf => document_files::pdf::render(&document, logo.as_ref()),
         IsmsRegisterExportFormat::Docx => document_files::docx::render(&document),
     })
     .await
