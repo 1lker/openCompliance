@@ -1,3 +1,6 @@
+import { connectorText } from "../connectors/connectorText";
+import { Trans, useTranslation } from "react-i18next";
+import { i18n } from "../i18n";
 import { Banner } from "@astryxdesign/core/Banner";
 import type { ReactNode } from "react";
 import { testHref } from "../test-catalog/display";
@@ -22,49 +25,47 @@ export type DataFailure = {
 };
 
 const SECRET_FILE_SETTING = "OPEN_COMPLIANCE_CROWDSTRIKE_FALCON_CLIENT_SECRET_FILE";
-const listFormat = new Intl.ListFormat("en", { type: "conjunction" });
+const listFormat = () => new Intl.ListFormat(i18n.language, { type: "conjunction" });
 
 export const PARAMETER_LABELS: Record<string, string> = {
-  maxDaysSinceLastSeen: "Last-seen window",
-  maxComputersWithoutSerial: "Computers without a serial number allowed",
-  excludedSerialNumbers: "Excluded serial numbers",
+  get maxDaysSinceLastSeen() { return connectorText("providers.crowdstrikeFalcon.lastSeenWindow"); },
+  get maxComputersWithoutSerial() { return connectorText("providers.crowdstrikeFalcon.computersWithoutASerialNumberAllowed"); },
+  get excludedSerialNumbers() { return connectorText("providers.crowdstrikeFalcon.excludedSerialNumbers"); },
 };
 
 const FAILURES: Record<CrowdstrikeFalconRunFailure, { status: "error" | "warning"; title: string; description: ReactNode }> = {
   secret_unreadable: {
     status: "error",
-    title: "The CrowdStrike Falcon client secret file could not be read",
+    get title() { return connectorText("providers.crowdstrikeFalcon.theCrowdStrikeFalconClientSecretFileCouldNot"); },
     description: (
       <>
-        Nothing was read from CrowdStrike Falcon. Check that <SettingCode value={SECRET_FILE_SETTING} /> names a
-        readable file on the server holding the API client secret, then run again.
+        <Trans ns="evidence-connectors" i18nKey="providers.crowdstrikeFalcon.crowdstrikefalconUnreadable" components={{ part0: <SettingCode value={SECRET_FILE_SETTING} /> }} />
       </>
     ),
   },
   token_refused: {
     status: "error",
-    title: "CrowdStrike Falcon refused the API client credentials",
+    get title() { return connectorText("providers.crowdstrikeFalcon.crowdstrikeFalconRefusedTheAPIClientCredentials"); },
     description: (
       <>
-        Nothing was read from CrowdStrike Falcon. The API client secret may have been rotated or revoked: replace the
-        server secret file at <SettingCode value={SECRET_FILE_SETTING} /> and run again.
+        <Trans ns="evidence-connectors" i18nKey="providers.crowdstrikeFalcon.crowdstrikefalconRefused" components={{ part0: <SettingCode value={SECRET_FILE_SETTING} /> }} />
       </>
     ),
   },
   rate_limited: {
     status: "warning",
-    title: "CrowdStrike Falcon rate-limited token issuance",
-    description: "Nothing was read because CrowdStrike Falcon throttled requests beyond the retry budget. Run again later.",
+    get title() { return connectorText("providers.crowdstrikeFalcon.crowdstrikeFalconRateLimitedTokenIssuance"); },
+    get description() { return connectorText("providers.crowdstrikeFalcon.nothingWasReadBecauseCrowdStrikeFalconThrottledRequests"); },
   },
   token_unavailable: {
     status: "warning",
-    title: "CrowdStrike Falcon could not be reached",
-    description: "Nothing was read from the Falcon token endpoint. Check network reachability to your Falcon cloud and run again.",
+    get title() { return connectorText("providers.crowdstrikeFalcon.crowdstrikeFalconCouldNotBeReached"); },
+    get description() { return connectorText("providers.crowdstrikeFalcon.nothingWasReadFromTheFalconTokenEndpoint"); },
   },
 };
 
 function missingParameterNames(names: readonly string[]): string {
-  return listFormat.format(names.map((name) => PARAMETER_LABELS[name] ?? name));
+  return listFormat().format(names.map((name) => PARAMETER_LABELS[name] ?? name));
 }
 
 export const HOSTS_READ_SCOPE = "Hosts: READ";
@@ -108,15 +109,16 @@ export default function CrowdStrikeFalconNotice({ connection, dataFailure }: {
   connection: CrowdstrikeFalconConnection;
   dataFailure: DataFailure | null;
 }) {
+  const { t } = useTranslation("evidence-connectors");
   if (dataFailure) {
     if (dataFailure.connectionRefetchFailed && dataFailure.testsLoadFailed) {
       return (
         <PageFailure
           kind="load"
-          title="CrowdStrike Falcon data could not be refreshed and the tests catalog could not be loaded"
+          title={t("providers.crowdstrikeFalcon.crowdstrikeFalconDataCouldNotBeRefreshedAnd")}
           description={dataFailure.connectionLoadedAt
-            ? <>Showing connection results loaded at <DateText value={dataFailure.connectionLoadedAt} withTime />.</>
-            : "Try again."}
+            ? <>{t("providers.common.showingConnectionResultsLoadedAt")} <DateText value={dataFailure.connectionLoadedAt} withTime />.</>
+            : t("providers.common.tryAgain")}
           onRetry={dataFailure.retry}
         />
       );
@@ -126,9 +128,9 @@ export default function CrowdStrikeFalconNotice({ connection, dataFailure }: {
       return (
         <PageFailure
           kind="refresh"
-          title="CrowdStrike Falcon data and the tests catalog could not be refreshed"
+          title={t("providers.crowdstrikeFalcon.crowdstrikeFalconDataAndTheTestsCatalogCould")}
           loadedAt={loadedAt ?? undefined}
-          description={loadedAt ? undefined : "Try again."}
+          description={loadedAt ? undefined : t("providers.common.tryAgain")}
           onRetry={dataFailure.retry}
         />
       );
@@ -137,9 +139,9 @@ export default function CrowdStrikeFalconNotice({ connection, dataFailure }: {
       return (
         <PageFailure
           kind="refresh"
-          title="CrowdStrike Falcon data could not be refreshed"
+          title={t("providers.crowdstrikeFalcon.crowdstrikeFalconDataCouldNotBeRefreshed")}
           loadedAt={dataFailure.connectionLoadedAt ?? undefined}
-          description={dataFailure.connectionLoadedAt ? undefined : "Try again."}
+          description={dataFailure.connectionLoadedAt ? undefined : t("providers.common.tryAgain")}
           onRetry={dataFailure.retry}
         />
       );
@@ -148,9 +150,9 @@ export default function CrowdStrikeFalconNotice({ connection, dataFailure }: {
       return (
         <PageFailure
           kind="refresh"
-          title="The tests catalog could not be refreshed"
+          title={t("providers.common.theTestsCatalogCouldNotBeRefreshed")}
           loadedAt={dataFailure.testsLoadedAt ?? undefined}
-          description={dataFailure.testsLoadedAt ? undefined : "Try again."}
+          description={dataFailure.testsLoadedAt ? undefined : t("providers.common.tryAgain")}
           onRetry={dataFailure.retry}
         />
       );
@@ -159,8 +161,8 @@ export default function CrowdStrikeFalconNotice({ connection, dataFailure }: {
       return (
         <PageFailure
           kind="load"
-          title="The tests catalog could not be loaded"
-          description="CrowdStrike Falcon connection details are shown below, but test catalog links could not be read. Try again."
+          title={t("providers.common.theTestsCatalogCouldNotBeLoaded")}
+          description={t("providers.crowdstrikeFalcon.crowdstrikeFalconConnectionDetailsAreShownBelowBut")}
           onRetry={dataFailure.retry}
         />
       );
@@ -171,8 +173,8 @@ export default function CrowdStrikeFalconNotice({ connection, dataFailure }: {
     return (
       <Banner
         status="warning"
-        title="CrowdStrike Falcon is disconnected"
-        description="Scheduled and manual runs are stopped. Every earlier run, check and receipt stays readable and exportable. Reconnect from this page's action menu or Connectors when ready."
+        title={t("providers.crowdstrikeFalcon.crowdstrikeFalconIsDisconnected2")}
+        description={t("providers.common.scheduledAndManualRunsAreStoppedEveryEarlier")}
       />
     );
   }
@@ -197,9 +199,9 @@ export default function CrowdStrikeFalconNotice({ connection, dataFailure }: {
         status="warning"
         role="alert"
         title={missingScopes.length === 1
-          ? "CrowdStrike Falcon refused a required read scope"
-          : "CrowdStrike Falcon refused required read scopes"}
-        description={`Grant ${listFormat.format(missingScopes)} to the Falcon API client (no write scope is needed), then run again.`}
+          ? t("providers.crowdstrikeFalcon.crowdstrikeFalconRefusedARequiredReadScope")
+          : t("providers.crowdstrikeFalcon.crowdstrikeFalconRefusedRequiredReadScopes")}
+        description={t("providers.crowdstrikeFalcon.grantToTheFalconAPIClientNoWrite", { v0: listFormat().format(missingScopes) })}
       />
     );
   }
@@ -208,10 +210,10 @@ export default function CrowdStrikeFalconNotice({ connection, dataFailure }: {
     <Banner
       status="error"
       role="alert"
-      title="CrowdStrike Falcon credentials were refused"
+      title={t("providers.crowdstrikeFalcon.crowdstrikeFalconCredentialsWereRefused")}
       description={(
         <>
-          Replace the API client secret in <SettingCode value={SECRET_FILE_SETTING} /> on the server, then run again.
+          <Trans ns="evidence-connectors" i18nKey="providers.crowdstrikeFalcon.crowdstrikefalconReplace" components={{ part0: <SettingCode value={SECRET_FILE_SETTING} /> }} />
         </>
       )}
     />
@@ -224,8 +226,8 @@ export default function CrowdStrikeFalconNotice({ connection, dataFailure }: {
         <Banner
           status="warning"
           role="status"
-          title="CrowdStrike Falcon rate-limited the host listing"
-          description="The run stopped before every host could be listed and recorded insufficient evidence. Run again later."
+          title={t("providers.crowdstrikeFalcon.crowdstrikeFalconRateLimitedTheHostListing")}
+          description={t("providers.crowdstrikeFalcon.theRunStoppedBeforeEveryHostCouldBe")}
         />
       );
     }
@@ -234,8 +236,8 @@ export default function CrowdStrikeFalconNotice({ connection, dataFailure }: {
         <Banner
           status="warning"
           role="status"
-          title="The CrowdStrike Falcon host listing ended early"
-          description="A pagination error prevented reading the complete host list, so the check recorded insufficient evidence. Run again to verify the full fleet."
+          title={t("providers.crowdstrikeFalcon.theCrowdStrikeFalconHostListingEndedEarly")}
+          description={t("providers.crowdstrikeFalcon.aPaginationErrorPreventedReadingTheCompleteHost")}
         />
       );
     }
@@ -248,12 +250,10 @@ export default function CrowdStrikeFalconNotice({ connection, dataFailure }: {
           <Banner
             status="warning"
             role="status"
-            title="No device roster is recorded yet"
+            title={t("providers.crowdstrikeFalcon.noDeviceRosterIsRecordedYet")}
             description={(
               <>
-                CrowdStrike Falcon compares hosts against the workspace&apos;s shared device roster. Connect and run a
-                device connector such as Rippling, Microsoft Intune, or Jamf Pro on{" "}
-                <TextLink href={views.connectors.href}>Connectors</TextLink>, then run again.
+                <Trans ns="evidence-connectors" i18nKey="providers.crowdstrikeFalcon.compareHosts" components={{ part0: <TextLink href={views.connectors.href}>{t("providers.crowdstrikeFalcon.connectors")}</TextLink> }} />
               </>
             )}
           />
@@ -263,11 +263,10 @@ export default function CrowdStrikeFalconNotice({ connection, dataFailure }: {
         <Banner
           status="warning"
           role="status"
-          title={`The latest device roster from ${assessment.rosterSource} is incomplete`}
+          title={t("providers.crowdstrikeFalcon.theLatestDeviceRosterFromIsIncomplete", { v0: assessment.rosterSource })}
           description={(
             <>
-              Sensor coverage stays undecided until a complete managed computer roster is recorded. Check{" "}
-              <TextLink href={views.connectors.href}>Connectors</TextLink> and run again once the roster completes.
+              <Trans ns="evidence-connectors" i18nKey="providers.crowdstrikeFalcon.sensorCoverageHelp" components={{ part0: <TextLink href={views.connectors.href}>{t("providers.crowdstrikeFalcon.connectors")}</TextLink> }} />
             </>
           )}
         />
@@ -278,8 +277,8 @@ export default function CrowdStrikeFalconNotice({ connection, dataFailure }: {
         <Banner
           status="warning"
           role="status"
-          title="CrowdStrike Falcon hosts could not be read completely"
-          description="CrowdStrike Falcon did not return a complete host listing in the latest run, so the check recorded insufficient evidence. Run again."
+          title={t("providers.crowdstrikeFalcon.crowdstrikeFalconHostsCouldNotBeReadCompletely")}
+          description={t("providers.crowdstrikeFalcon.crowdstrikeFalconDidNotReturnACompleteHost")}
         />
       );
     }
@@ -290,12 +289,10 @@ export default function CrowdStrikeFalconNotice({ connection, dataFailure }: {
       <Banner
         status="warning"
         role="status"
-        title={`Set ${missingParameterNames(assessment.missingParameters)} before deciding coverage`}
+        title={t("providers.crowdstrikeFalcon.setBeforeDecidingCoverage", { v0: missingParameterNames(assessment.missingParameters) })}
         description={(
           <>
-            CrowdStrike states no default thresholds. Configure these parameters on{" "}
-            <TextLink href={testHref(SENSOR_COVERAGE_RULE_ID)}>the test&apos;s Settings page</TextLink>, then run
-            again.
+            <Trans ns="evidence-connectors" i18nKey="providers.crowdstrikeFalcon.crowdStrikeThresholds" components={{ part0: <TextLink href={testHref(SENSOR_COVERAGE_RULE_ID)}>{t("providers.common.theTestSSettingsPage")}</TextLink> }} />
           </>
         )}
       />
@@ -311,8 +308,8 @@ export default function CrowdStrikeFalconNotice({ connection, dataFailure }: {
       <Banner
         status="warning"
         role="status"
-        title="CrowdStrike Falcon needs attention"
-        description="The latest attempt did not complete cleanly. Run again or inspect the latest check for details."
+        title={t("providers.crowdstrikeFalcon.crowdstrikeFalconNeedsAttention")}
+        description={t("providers.common.theLatestAttemptDidNotCompleteCleanlyRun")}
       />
     );
   }

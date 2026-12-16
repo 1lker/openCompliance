@@ -1,3 +1,5 @@
+import { Trans, useTranslation } from "react-i18next";
+import { connectorCount, connectorText } from "./connectors/connectorText";
 import { Banner } from "@astryxdesign/core/Banner";
 import { Button } from "@astryxdesign/core/Button";
 import type { ISODateString } from "@astryxdesign/core/Calendar";
@@ -17,12 +19,12 @@ import { repositoryTarget, RepositorySelect, type SelectedRepository } from "./g
 type WindowRequest = components["schemas"]["WindowRequest"];
 type WindowResult = components["schemas"]["WindowResult"];
 const sourceMessages = new Map([
-  ["source_rate_limited", "GitHub rate limited collection. Try again later."],
-  ["source_window_limit", "This window exceeded the pull request limit. Choose a shorter period."],
-  ["source_page_limit", "GitHub comparison pagination reached its limit."],
-  ["source_scope_unavailable", "GitHub denied a permission needed for collection."],
-  ["source_authentication_failed", "GitHub App authentication failed."],
-  ["source_coverage_incomplete", "GitHub returned incomplete source data."],
+  ["source_rate_limited", "connectors.githubSchedule.rateLimited"],
+  ["source_window_limit", "connectors.githubSchedule.shorterPeriod"],
+  ["source_page_limit", "connectors.runReasons.source_page_limit"],
+  ["source_scope_unavailable", "connectors.runReasons.source_scope_unavailable"],
+  ["source_authentication_failed", "connectors.runReasons.source_authentication_failed"],
+  ["source_coverage_incomplete", "connectors.runReasons.source_coverage_incomplete"],
 ]);
 
 class BackfillScopeChangedError extends Error {
@@ -92,15 +94,15 @@ function collectionError(failure: unknown) {
   const refusal = code && collectionRefusals.get(code);
   if (refusal) return refusal;
   if (failure instanceof BackfillScopeChangedError) {
-    return "The GitHub connection changed since this run. This run cannot be backfilled with the current connection.";
+    return connectorText("connectors.githubSchedule.scopeChanged");
   }
   if (failure instanceof ApiError && failure.status === 429) {
-    return "GitHub rate limited collection. Try again later.";
+    return connectorText("connectors.githubSchedule.rateLimited");
   }
   if (failure instanceof ApiError && failure.status === 502) {
-    return "GitHub is unavailable. Try again later.";
+    return connectorText("connectors.githubSchedule.githubUnavailable");
   }
-  return "Could not collect this window. Try again.";
+  return connectorText("connectors.githubSchedule.collectionFailed");
 }
 
 function exactInstant(timestamp: string): bigint | undefined {
@@ -138,6 +140,7 @@ export default function GitHubWindow({
   onHealthChanged?: () => void;
   backfill?: { runId: string; from: string; until: string; repositoryId?: string };
 }) {
+  const { t } = useTranslation("evidence-connectors");
   const [chosen, setChosen] = useState("");
   const [from, setFrom] = useState<ISODateString>();
   const [until, setUntil] = useState<ISODateString>();
@@ -220,51 +223,52 @@ export default function GitHubWindow({
     <form onSubmit={(event) => void submit(event)} aria-labelledby={headingId}>
       <ContentStack>
         <Heading level={backfill ? 3 : 2} id={headingId}>
-          {backfill ? "Backfill a shorter window" : "Date-window collection"}
+          {backfill ? t("connectors.githubSchedule.backfill") : t("connectors.githubSchedule.dateCollection")}
         </Heading>
         {backfill ? (
           <>
-            <Text as="p" color="secondary">This backfill uses the current GitHub connection.</Text>
-            <Text as="p" color="secondary">Choose a cutoff before <DateText value={backfill.until} withTime />.</Text>
+            <Text as="p" color="secondary">{t("connectors.githubSchedule.backfillHint")}</Text>
+            <Text as="p" color="secondary"><Trans ns="evidence-connectors" i18nKey="connectors.githubSchedule.cutoffBefore"
+              components={{ date: <DateText value={backfill.until} withTime /> }} /></Text>
           </>
-        ) : <Text as="p" color="secondary">Calendar dates use midnight UTC.</Text>}
+        ) : <Text as="p" color="secondary">{t("connectors.githubSchedule.midnight")}</Text>}
         {!backfill && <RepositorySelect selected={repositories} value={chosen} onChange={setChosen} isDisabled={busy} />}
         {startCheckpoint || backfill ? (
           <TightStack>
             <Text type="label">
-              {startCheckpoint ? "From checkpoint (UTC, inclusive)" : "From run (UTC, inclusive)"}
+              {startCheckpoint ? t("connectors.githubSchedule.fromCheckpoint") : t("connectors.githubSchedule.fromRun")}
             </Text>
             {start && <DateText value={start} withTime />}
             {startCheckpoint && (
               <Actions>
-                <Button label={backfill ? "Use run start" : "Choose a start date"}
+                <Button label={backfill ? t("connectors.githubSchedule.useStart") : t("connectors.githubSchedule.chooseStart")}
                   variant="ghost" isDisabled={busy} onClick={() => setStartCheckpoint(undefined)} />
               </Actions>
             )}
           </TightStack>
         ) : (
-          <DateInput label="From date (UTC, inclusive)" presentation="native" value={from}
+          <DateInput label={t("connectors.githubSchedule.fromDate")} presentation="native" value={from}
             max={today} onChange={setFrom} isRequired isDisabled={busy} />
         )}
         {backfill ? (
-          <TextInput label="Cutoff (UTC, exclusive)" type="text" ref={untilField}
-            description="Use an RFC 3339 timestamp ending in Z."
+          <TextInput label={t("connectors.githubSchedule.cutoff")} type="text" ref={untilField}
+            description={t("connectors.githubSchedule.format")}
             value={cutoff} onChange={setCutoff} isDisabled={busy} isRequired />
         ) : (
-          <DateInput label="Until date (UTC, exclusive)" presentation="native" value={until}
+          <DateInput label={t("connectors.githubSchedule.untilDate")} presentation="native" value={until}
             ref={untilField} max={today} onChange={setUntil} isRequired isDisabled={busy} />
         )}
         {start && (backfill ? cutoff.trim() : end) && !valid && (
           <Text as="p" color="secondary">
-            {backfill ? "Choose a UTC cutoff after the start and before the original window ended."
-              : "Choose a later end date through today in UTC."}
+            {backfill ? t("connectors.githubSchedule.invalidCutoff")
+              : t("connectors.githubSchedule.invalidEnd")}
           </Text>
         )}
         {error && <Banner status="error" role="alert" title={error} />}
         {backfill ? (
           <Button
             type="submit"
-            label="Collect backfill window"
+            label={t("connectors.githubSchedule.collectBackfill")}
             isLoading={busy}
             isDisabled={!valid || blocked || (choosing && repositoryId === undefined)}
           />
@@ -272,7 +276,7 @@ export default function GitHubWindow({
           <Actions stretchBelow="narrow">
             <Button
               type="submit"
-              label="Collect date window"
+              label={t("connectors.githubSchedule.collectDates")}
               variant="secondary"
               isLoading={busy}
               isDisabled={!valid || blocked || (choosing && repositoryId === undefined)}
@@ -283,25 +287,26 @@ export default function GitHubWindow({
           <ContentStack role="status">
             <TightStack>
               <Text type="label">
-                {conflict ? "Start the next window at the checkpoint."
-                  : incomplete ? "Collection incomplete" : "Collection complete"}
+                {conflict ? t("connectors.githubSchedule.startNext")
+                  : incomplete ? t("connectors.githubSchedule.incomplete") : t("connectors.githubSchedule.complete")}
               </Text>
-              <Text as="p">{result.captured} {result.captured === 1 ? "pull request" : "pull requests"} captured.</Text>
+              <Text as="p">{t("connectors.githubSchedule.captured", { count: result.captured, number: connectorCount(result.captured) })}</Text>
               {result.checkpoint ? (
                 <Text as="p">
-                  {incomplete ? "Checkpoint stays at " : "Checkpoint is at "}
-                  <DateText value={result.checkpoint} withTime />.
+                  <Trans ns="evidence-connectors"
+                    i18nKey={incomplete ? "connectors.githubSchedule.checkpointStays" : "connectors.githubSchedule.checkpointAt"}
+                    components={{ date: <DateText value={result.checkpoint} withTime /> }} />
                 </Text>
               ) : (
-                <Text as="p">Checkpoint remains unset.</Text>
+                <Text as="p">{t("connectors.githubSchedule.unset")}</Text>
               )}
               {incomplete && !conflict && (
-                <Text as="p" color="secondary">Collection status describes source coverage. Check outcomes are evaluated separately.</Text>
+                <Text as="p" color="secondary">{t("connectors.githubSchedule.coverageHint")}</Text>
               )}
-              {explanation && <Text as="p" color="secondary">{explanation}</Text>}
+              {explanation && <Text as="p" color="secondary">{t(explanation)}</Text>}
               {result.checkpoint && (
                 <Actions>
-                  <Button label="Use checkpoint as start" variant="secondary"
+                  <Button label={t("connectors.githubSchedule.useCheckpoint")} variant="secondary"
                     onClick={() => {
                       setStartCheckpoint(result.checkpoint ?? undefined);
                       untilField.current?.focus();

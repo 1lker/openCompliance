@@ -1,3 +1,4 @@
+import { evidenceCount } from "./messages";
 import { useTranslation } from "react-i18next";
 import { Button } from "@astryxdesign/core/Button";
 import { Icon } from "@astryxdesign/core/Icon";
@@ -33,17 +34,17 @@ import {
 } from "./route";
 
 const RESULT_OPTIONS: { value: CheckStatus; label: string }[] = [
-  { value: "failed", label: CHECK_RESULT_FORMS.failed.label },
-  { value: "insufficient_evidence", label: CHECK_RESULT_FORMS.insufficient_evidence.label },
-  { value: "passed", label: CHECK_RESULT_FORMS.passed.label },
-  { value: "not_applicable", label: CHECK_RESULT_FORMS.not_applicable.label },
+  { value: "failed", get label() { return CHECK_RESULT_FORMS.failed.label; } },
+  { value: "insufficient_evidence", get label() { return CHECK_RESULT_FORMS.insufficient_evidence.label; } },
+  { value: "passed", get label() { return CHECK_RESULT_FORMS.passed.label; } },
+  { value: "not_applicable", get label() { return CHECK_RESULT_FORMS.not_applicable.label; } },
 ];
 
-const CONNECTOR_OPTIONS: { value: CheckSource["provider"]; label: string }[] = (
-  Object.keys(providerDisplay) as CheckSource["provider"][]
-)
-  .map((value) => ({ value, label: providerDisplay[value].label }))
-  .sort((left, right) => left.label.localeCompare(right.label));
+function connectorOptions(): { value: CheckSource["provider"]; label: string }[] {
+  return (Object.keys(providerDisplay) as CheckSource["provider"][])
+    .map((value) => ({ value, label: providerDisplay[value].label }))
+    .sort((left, right) => left.label.localeCompare(right.label));
+}
 
 /** What the check search shares with the filters on the tabs row: the typed search and how to stop its pending commit. */
 export type CheckSearchBridge = { draft: () => string; cancel: () => void };
@@ -75,7 +76,7 @@ export function CheckTable({
   onSelect: (check: CheckSummary) => void;
   onFiltersChange?: (filters: EvidenceFilters, options?: { replace?: boolean }) => void;
 }) {
-  const { t } = useTranslation("controls-frameworks");
+  const { t } = useTranslation("evidence-connectors");
   const pageSearch = evidencePageSearch(cursor, filters);
   const hasFilters = hasActiveEvidenceFilters(filters);
 
@@ -218,8 +219,8 @@ export function CheckTable({
   function renderRow(check: CheckSummary) {
     const selected = check.id === selectedId;
     const label = check.selfReported
-      ? `${check.title} ${check.repository} ${t("selfReported")}`
-      : `${check.title} ${check.repository}`;
+      ? t("evidence.rowTitle", { title: check.title, subject: check.repository, source: t("evidence.selfReported") })
+      : t("evidence.rowTitleSimple", { title: check.title, subject: check.repository });
     return (
       <ListRow
         key={check.id}
@@ -230,11 +231,11 @@ export function CheckTable({
             items={[
               <bdi key="subject"><BreakAtSeparators value={check.repository} /></bdi>,
               // At most three facts: a self-reported check says so in place of its date, which the open check shows.
-              check.selfReported ? t("selfReported") : <DateText key="checked" value={check.checkedAt} />,
+              check.selfReported ? t("evidence.selfReported") : <DateText key="checked" value={check.checkedAt} />,
             ]}
           />
         )}
-        metaTitle={check.selfReported ? `${check.repository}, ${t("selfReported")}` : check.repository}
+        metaTitle={check.selfReported ? t("evidence.rowMeta", { subject: check.repository, source: t("evidence.selfReported") }) : check.repository}
         href={hrefForViewSearch(openCheckSearch(pageSearch, check))}
         activateLabel={label}
         isCurrent={selected}
@@ -254,28 +255,28 @@ export function CheckTable({
   const footer = (
     <InlineRow justify="between">
       <Text type="supporting" color="secondary">
-        Showing {checks.length} {checks.length === 1 ? "check" : "checks"}, newest first
+        {evidenceCount("showing", checks.length)}
       </Text>
       {(newestHref || olderHref) && (
-        <Actions aria-label="Checks pages">
-          {newestHref && <Button label="Newest checks" href={newestHref} variant="secondary" />}
-          {olderHref && <Button label="Older checks" href={olderHref} variant="secondary" />}
+        <Actions aria-label={t("evidence.checksPages")}>
+          {newestHref && <Button label={t("evidence.newestChecks")} href={newestHref} variant="secondary" />}
+          {olderHref && <Button label={t("evidence.olderChecks")} href={olderHref} variant="secondary" />}
         </Actions>
       )}
     </InlineRow>
   );
 
   return (
-    <ContentStack as="section" id="checks-heading" tabIndex={-1} aria-label="Checks">
+    <ContentStack as="section" id="checks-heading" tabIndex={-1} aria-label={t("evidence.checks")}>
       {onFiltersChange && (
-        <FilterBar label="Filter checks">
+        <FilterBar label={t("evidence.filterChecks")}>
           <TextInput
-            label="Search checks"
+            label={t("evidence.searchChecks")}
             isLabelHidden
             type="search"
             enterKeyHint="search"
             startIcon="search"
-            placeholder="Search checks"
+            placeholder={t("evidence.searchChecks")}
             hasClear
             value={searchDraft}
             onChange={handleSearchChange}
@@ -293,15 +294,15 @@ export function CheckTable({
         <EmptyState
           isCompact
           headingLevel={3}
-          title={newestHref ? "No checks on this page" : "No checks match"}
+          title={newestHref ? t("evidence.noChecksOnThisPage") : t("evidence.noChecksMatch")}
           description={newestHref
-            ? "The checks changed since this page was read; they start again on the newest page."
-            : "Try another search or clear the active filters."}
+            ? t("evidence.theChecksChangedSinceThisPageWas")
+            : t("evidence.tryAnotherSearchOrClearTheActive")}
           actions={newestHref ? (
-            <Button label="Newest checks" href={newestHref} variant="secondary" />
+            <Button label={t("evidence.newestChecks")} href={newestHref} variant="secondary" />
           ) : onFiltersChange && hasFilters ? (
             <Button
-              label="Clear filters"
+              label={t("evidence.clearFilters")}
               variant="secondary"
               onClick={handleClearFilters}
             />
@@ -309,7 +310,7 @@ export function CheckTable({
         />
       ) : (
         <ContentStack>
-          <Rows aria-label="Checks">{checks.map(renderRow)}</Rows>
+          <Rows aria-label={t("evidence.checks")}>{checks.map(renderRow)}</Rows>
           {footer}
         </ContentStack>
       )}
@@ -334,6 +335,7 @@ export function CheckFilters({
   searchBridge: MutableRefObject<CheckSearchBridge | null>;
   onFiltersChange: (filters: EvidenceFilters) => void;
 }) {
+  const { t } = useTranslation("evidence-connectors");
   const pageSearch = evidencePageSearch(cursor, filters);
   const hasFilters = hasActiveEvidenceFilters(filters);
 
@@ -353,21 +355,21 @@ export function CheckFilters({
   const facets = (
     <>
       <Selector
-        label="Result"
+        label={t("evidence.result")}
         isLabelHidden
-        placeholder="Result"
+        placeholder={t("evidence.result")}
         hasClear
         options={RESULT_OPTIONS}
         value={filters.result}
         onChange={(value) => commitDiscreteFilter({ result: isCheckStatus(value) ? value : null })}
       />
       <Selector
-        label="Connector"
+        label={t("evidence.connector")}
         isLabelHidden
-        placeholder="Connector"
+        placeholder={t("evidence.connector")}
         hasSearch
         hasClear
-        options={CONNECTOR_OPTIONS}
+        options={connectorOptions()}
         value={filters.provider}
         onChange={(value) => commitDiscreteFilter({ provider: isConnectorProvider(value) ? value : null })}
       />
@@ -375,14 +377,14 @@ export function CheckFilters({
   );
 
   return (
-    <FilterBar label="Filter checks by result and connector">
+    <FilterBar label={t("evidence.filterChecksByResultAndConnector")}>
       {narrow ? (
         // Below 40rem the facets sit behind one "Filters" button, as the controls register's do.
         <NarrowFilters activeCount={(filters.result ? 1 : 0) + (filters.provider ? 1 : 0)}>{facets}</NarrowFilters>
       ) : facets}
       {hasFilters && checksCount > 0 && (
         <Button
-          label="Clear filters"
+          label={t("evidence.clearFilters")}
           variant="ghost"
           icon={<Icon icon="close" />}
           onClick={() => {

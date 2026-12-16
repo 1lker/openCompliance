@@ -1,3 +1,4 @@
+import { useTranslation } from "react-i18next";
 import { Text } from "@astryxdesign/core/Text";
 import { DateText } from "../ui/DateText";
 import { ContentStack, MachineText, TightStack } from "../ui/layout";
@@ -18,6 +19,7 @@ export default function ResultDrawer({ domain, result, onClose }: {
   result: EmailDomainResult | undefined;
   onClose: () => void;
 }) {
+  const { t } = useTranslation("evidence-connectors");
   const needsFix = result?.outcome === "failed" || result?.outcome === "insufficient_evidence";
   return (
     <InfoDrawer isOpen={result !== undefined} title={result?.title ?? ""} subtitle={domain} onClose={onClose}>
@@ -28,15 +30,15 @@ export default function ResultDrawer({ domain, result, onClose }: {
             <TightStack>
               <CheckResultBadge result={result.outcome as Parameters<typeof CheckResultBadge>[0]["result"]} />
               <Text>{result.description}</Text>
-              <Text type="supporting" color="secondary">Checked <DateText value={result.checkedAt} withTime /></Text>
+              <Text type="supporting" color="secondary">{t("providers.common.checked")} <DateText value={result.checkedAt} withTime /></Text>
             </TightStack>
             {result.outcome === "insufficient_evidence" && (
               <Text as="p" color="secondary">
-                This is not a pass. A lookup failed or timed out, or the records could not be decided until a later run reads every record.
+                {t("providers.emailDomains.thisIsNotAPassALookupFailed")}
               </Text>
             )}
           </ContentStack>
-          <PeekBlock title="Records as read">
+          <PeekBlock title={t("providers.emailDomains.recordsAsRead")}>
             <ContentStack>
               {result.observations.map((observation, index) => (
                 <TightStack key={`${index}:${observation.source}`}>
@@ -55,7 +57,7 @@ export default function ResultDrawer({ domain, result, onClose }: {
             </ContentStack>
           </PeekBlock>
           {needsFix && (
-            <PeekBlock title="How to fix">
+            <PeekBlock title={t("providers.emailDomains.howToFix")}>
               <Text>{result.howToFix}</Text>
             </PeekBlock>
           )}

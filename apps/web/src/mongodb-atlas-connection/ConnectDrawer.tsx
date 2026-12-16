@@ -1,3 +1,5 @@
+import { connectorText } from "../connectors/connectorText";
+import { useTranslation } from "react-i18next";
 import { TextInput } from "@astryxdesign/core/TextInput";
 import { useState } from "react";
 import { FormDrawer } from "../ui/overlay/FormDrawer";
@@ -6,15 +8,15 @@ import { isValidAtlasId, isValidClientId } from "./catalog";
 export type ConnectDrawerMode = "connect" | "reconnect" | "update";
 
 const TITLES: Record<ConnectDrawerMode, string> = {
-  connect: "Connect MongoDB Atlas",
-  reconnect: "Reconnect MongoDB Atlas",
-  update: "Edit MongoDB Atlas connection",
+  get connect() { return connectorText("providers.mongodbAtlas.connectMongoDBAtlas"); },
+  get reconnect() { return connectorText("providers.mongodbAtlas.reconnectMongoDBAtlas"); },
+  get update() { return connectorText("providers.mongodbAtlas.editMongoDBAtlasConnection"); },
 };
 
 const SUBMIT_LABELS: Record<ConnectDrawerMode, string> = {
-  connect: "Connect MongoDB Atlas",
-  reconnect: "Reconnect MongoDB Atlas",
-  update: "Save connection",
+  get connect() { return connectorText("providers.mongodbAtlas.connectMongoDBAtlas"); },
+  get reconnect() { return connectorText("providers.mongodbAtlas.reconnectMongoDBAtlas"); },
+  get update() { return connectorText("providers.common.saveConnection"); },
 };
 
 export function ConnectDrawer({
@@ -38,6 +40,7 @@ export function ConnectDrawer({
   onSave: (input: { orgId: string; clientId: string }) => void;
   onClose: () => void;
 }) {
+  const { t } = useTranslation("evidence-connectors");
   const initialOrgId = currentOrgId ?? defaultOrgId ?? "";
   const initialClientId = currentClientId ?? "";
   const [orgId, setOrgId] = useState(initialOrgId);
@@ -54,13 +57,13 @@ export function ConnectDrawer({
   const clientInvalid = trimmedClient !== "" && !isValidClientId(trimmedClient);
 
   const orgError = orgMissing
-    ? "Enter the MongoDB Atlas organization ID."
+    ? t("providers.mongodbAtlas.enterTheMongoDBAtlasOrganizationID")
     : orgInvalid
-      ? "Use 1 to 64 letters, numbers, hyphens, or underscores."
+      ? t("providers.mongodbAtlas.use1To64LettersNumbersHyphensOr")
       : undefined;
 
   const clientError = clientInvalid
-    ? "Client ID cannot contain spaces or colons (:)."
+    ? t("providers.mongodbAtlas.clientIDCannotContainSpacesOrColons")
     : undefined;
 
   const hasValidationError = Boolean(orgError || clientError);
@@ -70,7 +73,7 @@ export function ConnectDrawer({
     <FormDrawer
       isOpen={isOpen}
       title={TITLES[mode]}
-      subtitle="Verifies your server credential and connects this MongoDB Atlas organization. Secrets stay on the server."
+      subtitle={t("providers.mongodbAtlas.verifiesYourServerCredentialAndConnectsThisMongoDB")}
       submitLabel={SUBMIT_LABELS[mode]}
       isSubmitting={busy}
       isDirty={isDirty}
@@ -84,10 +87,10 @@ export function ConnectDrawer({
       onClose={onClose}
     >
       <TextInput
-        label="Organization ID"
+        label={t("providers.common.organizationID")}
         description={defaultOrgId
-          ? `Found under Organization Settings in Atlas. Leave empty to use the server default (${defaultOrgId}).`
-          : "The 24-character organization ID under Organization Settings in MongoDB Atlas."}
+          ? t("providers.mongodbAtlas.foundUnderOrganizationSettingsInAtlasLeaveEmpty", { v0: defaultOrgId })
+          : t("providers.mongodbAtlas.the24CharacterOrganizationIDUnderOrganizationSettings")}
         value={orgId}
         onChange={setOrgId}
         onBlur={() => setTouchedOrg(true)}
@@ -98,8 +101,8 @@ export function ConnectDrawer({
         status={(submitted || touchedOrg) && orgError ? { type: "error", message: orgError } : undefined}
       />
       <TextInput
-        label="Service Account Client ID"
-        description="The OAuth 2.0 Service Account Client ID. Leave empty to use the server default if configured."
+        label={t("providers.mongodbAtlas.serviceAccountClientID")}
+        description={t("providers.mongodbAtlas.theOAuth20ServiceAccountClientID")}
         value={clientId}
         onChange={setClientId}
         onBlur={() => setTouchedClient(true)}
