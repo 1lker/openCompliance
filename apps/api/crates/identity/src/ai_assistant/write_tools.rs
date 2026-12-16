@@ -105,7 +105,7 @@ const THREAD: Argument = Argument {
 
 mod records;
 
-/// Every tool that changes the workspace, in the order `tools/list` names them after the reads.
+/// The complete set available before separate record consent. Keep this set closed.
 const ORIGINAL: &[WriteTool] = &[
     WriteTool {
         name: "add_comment",
@@ -283,7 +283,9 @@ fn object_schema(arguments: &[Argument]) -> Value {
             "expected_revision" => "Current revision from the record. Read again on conflict.",
             "expected_version" => "Current version from get_task.",
             "period_until" => "First excluded date of the operating period.",
-            "detected_at" | "reported_at" | "resolved_at" | "aware_at" => "RFC 3339 timestamp including the offset.",
+            "detected_at" | "reported_at" | "resolved_at" | "aware_at" => {
+                "RFC 3339 timestamp including the offset."
+            }
             "confirmation" => "Confirmation of how the vendor returned or deleted the data.",
             _ => argument.description,
         };

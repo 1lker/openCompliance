@@ -124,7 +124,10 @@ pub(super) async fn member(
         return Ok(member);
     }
     // A member can have lost the ability to delegate writes since tools/list.
-    if !member.as_ref().is_some_and(|m| route_guard::COMMENTERS.admits(m)) {
+    if !member
+        .as_ref()
+        .is_some_and(|m| route_guard::COMMENTERS.admits(m))
+    {
         return Err(route_guard::wrong_role_error());
     }
     let current = sqlx::query_scalar::<_, bool>(

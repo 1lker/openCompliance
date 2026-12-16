@@ -311,7 +311,9 @@ pub async fn serve(
             let refused = if !assistant.allows_changes() {
                 Some("the member did not allow this connection to make changes")
             } else if tool.record_change && !records {
-                Some("record changes require a new token or a new connection with permission to manage records")
+                Some(
+                    "record changes require a new token or a new connection with permission to manage records",
+                )
             } else if !tool.permits(&token.creator) {
                 Some("the member's role may not use it")
             } else {

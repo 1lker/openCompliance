@@ -116,7 +116,14 @@ async fn record_changes_require_fresh_consent_even_for_a_program_manager() {
     .await;
     assert_eq!(denied.body["error"]["code"], -32602);
 
-    let settings = send(&app, Method::GET, ACCESS, Credentials::Session(&manager), None).await;
+    let settings = send(
+        &app,
+        Method::GET,
+        ACCESS,
+        Credentials::Session(&manager),
+        None,
+    )
+    .await;
     let grant = |request_id: &str| {
         send(
             &app,
@@ -137,7 +144,12 @@ async fn record_changes_require_fresh_consent_even_for_a_program_manager() {
     assert_eq!(fresh.status, StatusCode::OK);
     assert_eq!(fresh.body["token"]["allowsRecordChanges"], true);
     let key = fresh.body["value"].as_str().unwrap();
-    assert!(tool_names(&app, key).await.iter().any(|n| n == "create_policy"));
+    assert!(
+        tool_names(&app, key)
+            .await
+            .iter()
+            .any(|n| n == "create_policy")
+    );
     let (failed, text) = call(&app, key, "create_policy", policy).await;
     assert!(!failed, "{text}");
     let marked: i64 = sqlx::query_scalar(
@@ -146,11 +158,41 @@ async fn record_changes_require_fresh_consent_even_for_a_program_manager() {
            AND kind = 'policy_revision_recorded'",
     )
     .bind(&workspace)
-    .bind(fresh.body["token"]["id"].as_str().unwrap().parse::<i64>().unwrap())
+    .bind(
+        fresh.body["token"]["id"]
+            .as_str()
+            .unwrap()
+            .parse::<i64>()
+            .unwrap(),
+    )
     .fetch_one(&pool)
     .await
     .unwrap();
-    assert!(marked > 0);
+    assert_eq!(marked, 1);
+
+    // An expanded grant can edit an existing task but cannot overwrite a newer version.
+    let mut task = json!({
+        "title": "Review accounts",
+        "owner_member_id": "manager",
+        "due_on": (chrono::Utc::now().date_naive() + chrono::Days::new(14)).to_string(),
+        "repeat": "none",
+    });
+    let (failed, text) = call(&app, &legacy, "create_task", task.clone()).await;
+    assert!(!failed, "{text}");
+    let saved: Value = serde_json::from_str(&text).unwrap();
+    task["task_id"] = saved["id"].clone();
+    task["expected_version"] = saved["version"].clone();
+    task["title"] = json!("Review administrator accounts");
+    let (failed, text) = call(&app, key, "update_task", task.clone()).await;
+    assert!(!failed, "{text}");
+    task["title"] = json!("Stale edit");
+    let (failed, text) = call(&app, key, "update_task", task).await;
+    assert!(failed && text.contains("revision_changed"), "{text}");
+    let id = json!({"task_id": saved["id"]});
+    let (failed, text) = call(&app, key, "get_task", id.clone()).await;
+    assert!(!failed && text.contains("Review administrator accounts"));
+    let (failed, text) = call(&app, key, "complete_task", id).await;
+    assert!(!failed, "{text}");
 }
 
 #[tokio::test]
