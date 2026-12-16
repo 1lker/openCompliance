@@ -36,6 +36,8 @@ import {
   Page,
   PageFailure,
   RegisterTable,
+  RowSection,
+  RowSections,
   RowSummary,
   SelectionToolbarFrame,
   SelectionToolbarSlot,
@@ -46,6 +48,7 @@ import { useRecentlySavedRow } from "../ui/motion/useRecentlySavedRow";
 import { OverlayPresence } from "../ui/overlay/OverlayPresence";
 import { PageHeaderMenu } from "../ui/PageHeader";
 import { personFact } from "../ui/Person";
+import { isPlainLinkClick } from "../ui/plainLinkClick";
 import { OwnerField } from "../ui/people/OwnerField";
 import { SortMenu } from "../ui/SortMenu";
 import { Pager } from "../ui/states";
@@ -64,6 +67,7 @@ import {
   VULNERABILITY_TIMELINESS_FILTERS,
 } from "./labels";
 import { useVulnerabilityOwnerSave } from "./ownerSave";
+import { isSectionedRegister, useVulnerabilitySections, type VulnerabilitySection } from "./sections";
 import {
   buildVulnerabilityRegisterSearch,
   hasActiveVulnerabilityFilters,
@@ -164,7 +168,13 @@ export default function VulnerabilitiesView({
     () => (route.filters.sort ? { ...route.filters, page: route.page } : route.filters),
     [route.filters, route.page],
   );
-  const list = useVulnerabilityList(access, listFilters, route.before, onAccessChange);
+  // Without a status or timeliness filter the register is read and shown in sections by need; with one, as one list.
+  const sectioned = isSectionedRegister(route.filters);
+  const list = useVulnerabilityList(access, listFilters, route.before, onAccessChange, !sectioned);
+  const sectionList = useVulnerabilitySections(access, route.filters, sectioned, onAccessChange);
+  const shown = sectioned ? sectionList : list;
+  // A section shows its first rows whatever page the address names.
+  const page = sectioned ? 1 : route.page;
   const toast = useActionToast();
   const isAutoHeight = useIsAutoHeightViewport();
   // Selecting rows is for an operator who manages the program, on the wide list only (as Controls); the narrow
@@ -199,11 +209,43 @@ export default function VulnerabilitiesView({
   const [closureAction, setClosureAction] = useState<VulnerabilityClosureAction | null>(null);
   const policyQuery = useVulnerabilityPolicy(access, operator && (formModal !== null || policyOpen));
 
-  const pageData = list.data;
-  const currentData = list.current;
+  const pageData = shown.data;
+  const currentData = shown.current;
   const rows = pageData?.vulnerabilities ?? [];
+
+  // The sections with rows, in need order. Past due and Open start open and the closed states folded; when neither is
+  // drawn, the first section opens, so the list never starts with every section folded. A fold choice holds while
+  // whether the section starts open stays the same.
+  const drawnSections = (sectioned ? sectionList.sections : [])
+    .filter((section) => section.count > 0)
+    .map((section, index, drawn) => {
+      const startsOpen = drawn.some((other) => other.needsAction) ? section.needsAction : index === 0;
+      return { ...section, startsOpen, foldKey: `${section.key}:${startsOpen}` };
+    });
+  const [foldChoices, setFoldChoices] = useState<Readonly<Record<string, boolean>>>({});
+  const setSectionOpen = (foldKey: string, isOpen: boolean) => {
+    setFoldChoices((choices) => ({ ...choices, [foldKey]: isOpen }));
+  };
+  const openSections = drawnSections.filter(({ foldKey, startsOpen }) => foldChoices[foldKey] ?? startsOpen);
+  // The rows on screen, in order: what select-all, a Shift-click range and the peek's previous and next go through.
+  const shownRows = sectioned ? openSections.flatMap((section) => section.rows) : rows;
+  // A peek opened on a row of a folded section (a link, Back) opens that section once, so the row it shows is in view.
+  const peekSection = route.peekId ? drawnSections.find((section) => section.rows.some((item) => item.id === route.peekId)) : undefined;
+  const peekFoldKey = peekSection?.foldKey;
+  const peekSectionFolded = peekSection !== undefined && !openSections.some((section) => section.key === peekSection.key);
+  const openedForPeek = useRef<string | null>(null);
+  useEffect(() => {
+    if (!route.peekId) {
+      openedForPeek.current = null;
+      return;
+    }
+    if (peekFoldKey === undefined || openedForPeek.current === route.peekId) return;
+    openedForPeek.current = route.peekId;
+    if (peekSectionFolded) setFoldChoices((choices) => ({ ...choices, [peekFoldKey]: true }));
+  }, [peekFoldKey, peekSectionFolded, route.peekId]);
+
   const bulkSelection = useBulkSelection({
-    rows,
+    rows: shownRows,
     idKey: "id",
     getLabel: (vulnerability) => vulnerability.title,
     limit: BULK_SELECTION_MAX,
@@ -283,11 +325,11 @@ export default function VulnerabilitiesView({
   const hasMore = sort ? (currentData?.hasMore ?? false) : nextBefore !== null;
   const hasFilters = hasActiveVulnerabilityFilters(route.filters);
   const isEmptyRegister = Boolean(
-    currentData && !hasFilters && route.page === 1 && currentData.summary.total === 0 && currentData.vulnerabilities.length === 0,
+    currentData && !hasFilters && page === 1 && currentData.summary.total === 0 && currentData.vulnerabilities.length === 0,
   );
   const showListChrome = hasFilters
     || Boolean(sort)
-    || route.page > 1
+    || page > 1
     || Boolean(pageData && (!currentData || currentData.summary.total > 0 || currentData.vulnerabilities.length > 0));
   const secondaryFilterCount = [
     route.filters.status,
@@ -367,10 +409,10 @@ export default function VulnerabilitiesView({
     return vulnerabilityRegisterHref({ filters: route.filters, before: null, page: 1, peekId: null });
   };
 
-  const peekIndex = route.peekId ? rows.findIndex((item) => item.id === route.peekId) : -1;
-  const previousId = peekIndex > 0 ? rows[peekIndex - 1]?.id ?? null : null;
-  const nextId = peekIndex >= 0 && peekIndex < rows.length - 1 ? rows[peekIndex + 1]?.id ?? null : null;
-  const peekListed = peekIndex >= 0 ? rows[peekIndex] : undefined;
+  const peekIndex = route.peekId ? shownRows.findIndex((item) => item.id === route.peekId) : -1;
+  const previousId = peekIndex > 0 ? shownRows[peekIndex - 1]?.id ?? null : null;
+  const nextId = peekIndex >= 0 && peekIndex < shownRows.length - 1 ? shownRows[peekIndex + 1]?.id ?? null : null;
+  const peekListed = route.peekId ? rows.find((item) => item.id === route.peekId) : undefined;
 
   const modalActive = formModal !== null || policyOpen || importOpen || closureAction !== null;
 
@@ -464,10 +506,12 @@ export default function VulnerabilitiesView({
     </>
   );
 
+  // Sections count what each one holds, rows past its first page included; one list counts the rows of its page.
+  const listedCount = sectioned ? drawnSections.reduce((sum, section) => sum + section.count, 0) : rows.length;
   const countText = pageData && (currentData || rows.length > 0)
-    ? (rows.length === pageData.summary.total
-      ? `${rows.length} ${rows.length === 1 ? "vulnerability" : "vulnerabilities"}`
-      : `${rows.length} of ${pageData.summary.total} vulnerabilities`)
+    ? (listedCount === pageData.summary.total
+      ? `${listedCount} ${listedCount === 1 ? "vulnerability" : "vulnerabilities"}`
+      : `${listedCount} of ${pageData.summary.total} vulnerabilities`)
     : undefined;
   // An open vulnerability past its policy deadline is counted across every page, in ink, when there is one; the link
   // narrows the list to them.
@@ -575,11 +619,56 @@ export default function VulnerabilitiesView({
     ),
   }];
 
-  const showErrorBanner = Boolean(list.failure && (!pageData || (!currentData && rows.length === 0)));
+  // One table for each section. The list has one select-all, in the first open section's table, and it selects the rows
+  // of the open sections only. A section cut short at its first page ends with a link to the filter that lists all of it.
+  const sectionView = (section: VulnerabilitySection & { startsOpen: boolean; foldKey: string }) => {
+    const isFirstOpen = openSections[0]?.key === section.key;
+    return (
+      <RowSection
+        key={section.key}
+        label={section.label}
+        count={section.count}
+        isOpen={openSections.some((open) => open.key === section.key)}
+        onOpenChange={(isOpen) => setSectionOpen(section.foldKey, isOpen)}
+      >
+        {section.rows.length > 0 ? (
+          <RegisterTable
+            kind="records"
+            aria-label={section.label}
+            tableRef={isFirstOpen ? tableRef : undefined}
+            data={section.rows}
+            idKey="id"
+            columns={columns}
+            isOneColumnList
+            plugins={tablePlugins}
+            hasSelectAll={isFirstOpen}
+            recentlySavedRowId={recentlySavedRowId}
+            onRecentlySavedEnd={clearSaved}
+          />
+        ) : null}
+        {section.more.map(({ part, count, name }) => (
+          <Link
+            key={part.timeliness ?? part.status}
+            href={vulnerabilityRegisterHref({ filters: { ...route.filters, ...part }, before: null, page: 1, peekId: null })}
+            color="secondary"
+            onClick={(event) => {
+              if (!isPlainLinkClick(event)) return;
+              event.preventDefault();
+              updateFilters(part);
+            }}
+          >
+            {["Show all", count, name].filter((word) => word !== null).join(" ")}
+          </Link>
+        ))}
+      </RowSection>
+    );
+  };
+
+  const showErrorBanner = Boolean(shown.failure && (!pageData || (!currentData && rows.length === 0)));
   const showFilteredEmpty = !showErrorBanner
     && Boolean(pageData && (currentData || rows.length > 0))
     && rows.length === 0
-    && route.page === 1
+    && page === 1
     && hasFilters;
   const clearFiltersButton = hasFilters && !showFilteredEmpty
     ? <Button label="Clear filters" variant="ghost" onClick={clearFilters} />
@@ -667,14 +756,14 @@ export default function VulnerabilitiesView({
       ]}
     />
   );
-  const staleBanner = list.failure && pageData && !showErrorBanner ? (
+  const staleBanner = shown.failure && pageData && !showErrorBanner ? (
     <PageFailure
       kind="refresh"
       headingLevel={2}
       title="Could not refresh vulnerabilities"
-      description={list.loadedAt ? undefined : "Showing the last loaded list."}
-      loadedAt={list.loadedAt || undefined}
-      onRetry={list.retry}
+      description={shown.loadedAt ? undefined : "Showing the last loaded list."}
+      loadedAt={shown.loadedAt || undefined}
+      onRetry={shown.retry}
     />
   ) : undefined;
 
@@ -783,7 +872,7 @@ export default function VulnerabilitiesView({
   );
 
   // The overlays stay when the register withdraws: a drawer that holds a refused save keeps what was entered.
-  if (list.unavailable) {
+  if (shown.unavailable) {
     return (
       <Page type="register" overlays={modalActive ? overlays : undefined}>
         <PageUnavailable />
@@ -839,10 +928,12 @@ export default function VulnerabilitiesView({
               headingLevel={2}
               title="Could not load vulnerabilities"
               description="Try loading the vulnerability register again."
-              onRetry={list.retry}
+              onRetry={shown.retry}
             />
           ) : !pageData || (!currentData && rows.length === 0) ? (
             <RegionSkeleton label="Loading vulnerabilities" rows={4} />
+          ) : rows.length > 0 && sectioned ? (
+            <RowSections>{drawnSections.map(sectionView)}</RowSections>
           ) : rows.length > 0 ? (
             <RegisterTable
               kind="records"
@@ -867,7 +958,7 @@ export default function VulnerabilitiesView({
                 />
               ) : undefined}
             />
-          ) : route.page > 1 ? (
+          ) : page > 1 ? (
             <EmptyState
               isCompact
               headingLevel={2}
@@ -889,7 +980,7 @@ export default function VulnerabilitiesView({
               headingLevel={2}
               title="No vulnerabilities on this page"
               description="Refresh to load the latest vulnerability list."
-              actions={<Button label="Refresh" variant="secondary" onClick={list.retry} />}
+              actions={<Button label="Refresh" variant="secondary" onClick={shown.retry} />}
             />
           )}
           {isAutoHeight && selectionToolbar}

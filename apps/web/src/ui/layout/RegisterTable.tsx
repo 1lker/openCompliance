@@ -108,6 +108,11 @@ export type RegisterTableProps<T extends Record<string, unknown>> = {
   isOneColumnList?: boolean;
   /** Optional Pagination rendered directly under the table. */
   pagination?: ReactNode;
+  /**
+   * False for a table that shares its selection with another table above it (a list in `RowSection`s): its rows keep
+   * their checkboxes, and the one select-all of the list stays in the first table's header.
+   */
+  hasSelectAll?: boolean;
   /** Optional row ID that was just saved or added; receives one brief highlight via `src/ui/motion.css`. */
   recentlySavedRowId?: string | number | null;
   /** Called when the saved-row highlight animation finishes so the attribute clears cleanly. */
@@ -466,6 +471,7 @@ export function RegisterTable<T extends Record<string, unknown>>({
   "aria-busy": ariaBusy,
   tableRef,
   pagination,
+  hasSelectAll = true,
   isOneColumnList = false,
   recentlySavedRowId,
   onRecentlySavedEnd,
@@ -612,8 +618,9 @@ export function RegisterTable<T extends Record<string, unknown>>({
   // A list column may be followed by one figure column (a readiness bar) whose meaning the rows show in words, or by
   // its row menu column.
   const oneColumn = activeColumns.length === 1 ? (narrow || isOneColumnList) : isOneColumnList && activeColumns.length === 2;
-  const hidesHeaderRow = oneColumn && !plugins;
-  const hidesHeaderLabel = isOneColumnList && oneColumn && Boolean(plugins);
+  const hidesSelectAll = Boolean(plugins) && !hasSelectAll;
+  const hidesHeaderRow = oneColumn && (!plugins || hidesSelectAll);
+  const hidesHeaderLabel = isOneColumnList && oneColumn && Boolean(plugins) && !hidesSelectAll;
   const density = kind === "log" ? "compact" : "balanced";
   const controlSize = kind === "log" ? "sm" : null;
   // With a fine pointer on a wide screen the checkbox sits in the gutter left of the titles (ui.css): the column holds
@@ -768,6 +775,13 @@ export function RegisterTable<T extends Record<string, unknown>>({
         transformBodyCell: (props, column, _item, columnIndex, cols) => columnGapCell(props, column, columnIndex, cols),
       };
     }
+    if (hidesSelectAll) {
+      // The list's select-all is in another table's header, so this one's selection header holds no checkbox.
+      nextPlugins.ocNoSelectAll = {
+        rowModel: "flat",
+        transformHeaderCell: (props, column) => (column.key === SELECTION_COLUMN_KEY ? { ...props, content: null } : props),
+      };
+    }
     if (hidesHeaderRow) {
       // A stacked list with one column and no select-all has nothing for a visible header row to label.
       nextPlugins.ocHideHeaderRow = {
@@ -820,7 +834,7 @@ export function RegisterTable<T extends Record<string, unknown>>({
       },
     };
     return Object.keys(nextPlugins).length > 0 ? nextPlugins : undefined;
-  }, [plugins, selectionWidth, recentlySavedRowId, idKey, onRecentlySavedEnd, keepsWholeWords, hidesHeaderRow, hidesHeaderLabel, stacked, kind]);
+  }, [plugins, selectionWidth, recentlySavedRowId, idKey, onRecentlySavedEnd, keepsWholeWords, hidesSelectAll, hidesHeaderRow, hidesHeaderLabel, stacked, kind]);
 
   const table = (
     <SizeProvider value={controlSize}>

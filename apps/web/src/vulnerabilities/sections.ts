@@ -1,0 +1,217 @@
+import type { ApiError, WorkspaceAccess } from "../api";
+import { statusLabels, timelinessLabels, VULNERABILITY_SEVERITIES } from "./labels";
+import type {
+  Vulnerability,
+  VulnerabilityListFilters,
+  VulnerabilityListPage,
+  VulnerabilitySort,
+  VulnerabilitySummary,
+} from "./types";
+import { useVulnerabilityList } from "./useVulnerabilities";
+
+export type VulnerabilitySectionKey = "past_due" | "open" | "fixed" | "accepted" | "false_positive";
+
+/** One read of a section: the register filter that lists exactly its rows. */
+type SectionPart = Pick<VulnerabilityListFilters, "status" | "timeliness">;
+
+type SectionDefinition = {
+  key: VulnerabilitySectionKey;
+  label: string;
+  /** Sections that need action start open and rank their rows by severity, then the nearest deadline. */
+  needsAction: boolean;
+  /**
+   * The reads that list the section. Open is the open and in-progress vulnerabilities that are not past due, which no
+   * one filter names, so it is read as due soon and within deadline.
+   */
+  parts: readonly SectionPart[];
+  /** How many the section holds in the summary, which counts the register within its found dates only. */
+  count: (summary: VulnerabilitySummary) => number;
+};
+
+/** The register's sections in need order: past its deadline, still open, then the closed states. */
+export const VULNERABILITY_SECTIONS: readonly SectionDefinition[] = [
+  {
+    key: "past_due",
+    label: "Past due",
+    needsAction: true,
+    parts: [{ timeliness: "open_past_due" }],
+    count: (summary) => summary.openPastDue,
+  },
+  {
+    key: "open",
+    label: statusLabels.open,
+    needsAction: true,
+    parts: [{ timeliness: "due_soon" }, { timeliness: "within_deadline" }],
+    count: (summary) => summary.open + summary.inProgress - summary.openPastDue,
+  },
+  {
+    key: "fixed",
+    label: statusLabels.fixed,
+    needsAction: false,
+    parts: [{ status: "fixed" }],
+    count: (summary) => summary.fixedOnTime + summary.fixedLate,
+  },
+  {
+    key: "accepted",
+    label: statusLabels.accepted,
+    needsAction: false,
+    parts: [{ status: "accepted" }],
+    count: (summary) => summary.accepted,
+  },
+  {
+    key: "false_positive",
+    label: statusLabels.false_positive,
+    needsAction: false,
+    parts: [{ status: "false_positive" }],
+    count: (summary) => summary.falsePositive,
+  },
+];
+
+/**
+ * The section a vulnerability is listed and counted in. An acceptance that expired returns the vulnerability to open,
+ * so it is in Past due or Open by its deadline, never in Accepted.
+ */
+export function vulnerabilitySectionOf(item: Vulnerability): VulnerabilitySectionKey {
+  if (item.status === "fixed" || item.status === "false_positive") return item.status;
+  if (item.status === "accepted" && !item.acceptanceExpired) return "accepted";
+  return item.timeliness === "open_past_due" ? "past_due" : "open";
+}
+
+/** The register is split into sections only while no status or timeliness filter picks the rows. */
+export function isSectionedRegister(filters: VulnerabilityListFilters): boolean {
+  return !filters.status && !filters.timeliness;
+}
+
+const severityRank = (item: Vulnerability) => VULNERABILITY_SEVERITIES.indexOf(item.severity);
+
+/** Newer first: record IDs are decimal and grow. */
+function byNewest(a: Vulnerability, b: Vulnerability): number {
+  return b.id.length - a.id.length || (a.id < b.id ? 1 : a.id > b.id ? -1 : 0);
+}
+
+/** The server's orders (`ORDER BY` of each sort), and the sections' own urgency order. */
+const ORDERS: Record<VulnerabilitySort | "urgency", (a: Vulnerability, b: Vulnerability) => number> = {
+  urgency: (a, b) => severityRank(a) - severityRank(b) || a.dueDate.localeCompare(b.dueDate) || byNewest(a, b),
+  newest: byNewest,
+  severity_desc: (a, b) => severityRank(a) - severityRank(b) || byNewest(a, b),
+  severity_asc: (a, b) => severityRank(b) - severityRank(a) || byNewest(a, b),
+  due_asc: (a, b) => a.dueDate.localeCompare(b.dueDate) || byNewest(a, b),
+  due_desc: (a, b) => b.dueDate.localeCompare(a.dueDate) || byNewest(a, b),
+};
+
+export type VulnerabilitySection = {
+  key: VulnerabilitySectionKey;
+  label: string;
+  needsAction: boolean;
+  /** The first rows of each read, in the section's order. */
+  rows: Vulnerability[];
+  /** How many the section holds: its rows, or the summary's count when a read has more than its first page. */
+  count: number;
+  /** Whether `count` is the section's whole count; false when a read has more rows and a filter the summary does not count is set. */
+  isCountKnown: boolean;
+  /**
+   * The reads that have more rows than the section shows, each with the filter that lists all of it, how many that
+   * filter lists when that is known, and, in a section read in parts, the part's name ("within deadline").
+   */
+  more: { part: SectionPart; count: number | null; name: string | null }[];
+};
+
+/** Filters the summary does not apply: with one set, the summary cannot count a section. */
+function hasUncountedFilter(filters: VulnerabilityListFilters): boolean {
+  return Boolean(filters.q || filters.severity || filters.source || filters.scopeId || filters.ownerMemberId);
+}
+
+function partFilters(filters: VulnerabilityListFilters, section: SectionDefinition, part: SectionPart): VulnerabilityListFilters {
+  // The section's own filter takes the place of status and timeliness, and each section reads its first page. Without a
+  // chosen order the sections that need action read their most severe rows first.
+  const read: VulnerabilityListFilters = { ...filters, status: undefined, timeliness: undefined, page: undefined, ...part };
+  const order = filters.sort ?? (section.needsAction ? "severity_desc" : undefined);
+  if (order) read.sort = order;
+  else delete read.sort;
+  return read;
+}
+
+const PARTS = VULNERABILITY_SECTIONS.flatMap((section) => section.parts.map((part) => ({ section, part })));
+
+/**
+ * Reads every section of the register on its own, with the register's other filters: the first page of each, so a
+ * section's rows and count come from the server whatever page another section would be on. Each read keeps the last
+ * good page across a failure and withdraws on a scope failure, as the register's one read does.
+ */
+export function useVulnerabilitySections(
+  access: WorkspaceAccess,
+  filters: VulnerabilityListFilters,
+  enabled: boolean,
+  onAccessChange: (error?: ApiError) => void,
+) {
+  const read = (index: number) => {
+    const { section, part } = PARTS[index]!;
+    return partFilters(filters, section, part);
+  };
+  // One read for each part of each section, in `PARTS` order (a fixed number of hooks).
+  const reads = [
+    useVulnerabilityList(access, read(0), null, onAccessChange, enabled),
+    useVulnerabilityList(access, read(1), null, onAccessChange, enabled),
+    useVulnerabilityList(access, read(2), null, onAccessChange, enabled),
+    useVulnerabilityList(access, read(3), null, onAccessChange, enabled),
+    useVulnerabilityList(access, read(4), null, onAccessChange, enabled),
+    useVulnerabilityList(access, read(5), null, onAccessChange, enabled),
+  ];
+
+  const pages = reads.map((result) => result.data);
+  const loaded = pages.every((page): page is VulnerabilityListPage => page !== undefined);
+  const current = reads.every((result) => result.current !== undefined);
+  const summary = pages.find((page) => page !== undefined)?.summary;
+  const countable = !hasUncountedFilter(filters);
+
+  const sections: VulnerabilitySection[] = loaded && summary
+    ? VULNERABILITY_SECTIONS.map((section) => {
+      const seen = new Set<string>();
+      const rows: Vulnerability[] = [];
+      const truncated: SectionPart[] = [];
+      let wholeRows = 0;
+      PARTS.forEach(({ section: owner, part }, index) => {
+        if (owner.key !== section.key) return;
+        const page = pages[index]!;
+        const before = rows.length;
+        for (const item of page.vulnerabilities) {
+          // A read lists only its own section's rows; one that moved since (a status change) waits for the next read.
+          if (vulnerabilitySectionOf(item) !== section.key || seen.has(item.id)) continue;
+          seen.add(item.id);
+          rows.push(item);
+        }
+        if (page.hasMore || page.nextBefore !== null) truncated.push(part);
+        else wholeRows += rows.length - before;
+      });
+      rows.sort(ORDERS[filters.sort ?? (section.needsAction ? "urgency" : "newest")]);
+      const isCountKnown = truncated.length === 0 || countable;
+      const count = truncated.length > 0 && countable ? Math.max(rows.length, section.count(summary)) : rows.length;
+      // With one read cut short, it lists what the others did not.
+      const more = truncated.map((part) => ({
+        part,
+        count: isCountKnown && truncated.length === 1 ? count - wholeRows : null,
+        name: section.parts.length > 1 && part.timeliness ? timelinessLabels[part.timeliness].toLowerCase() : null,
+      }));
+      return { key: section.key, label: section.label, needsAction: section.needsAction, rows, count, isCountKnown, more };
+    })
+    : [];
+
+  const failed = reads.filter((result) => result.failure);
+  const loadedAts = reads.map((result) => result.loadedAt).filter((at): at is number => at !== undefined);
+  const data: VulnerabilityListPage | undefined = loaded && summary
+    ? { access, vulnerabilities: sections.flatMap((section) => section.rows), nextBefore: null, hasMore: false, summary }
+    : undefined;
+
+  return {
+    sections,
+    data,
+    current: current ? data : undefined,
+    failure: failed[0]?.failure ?? null,
+    /** When the oldest of the shown reads was loaded. */
+    loadedAt: loadedAts.length === reads.length ? Math.min(...loadedAts) : undefined,
+    unavailable: reads.some((result) => result.unavailable),
+    retry: () => {
+      for (const result of failed) result.retry();
+    },
+  };
+}
