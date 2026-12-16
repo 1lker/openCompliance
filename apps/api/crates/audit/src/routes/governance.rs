@@ -58,6 +58,39 @@ pub(super) fn routes() -> ApiRoutes {
             route_guard::get(Members(READ_VENDORS), vendors::detail),
         )
         .route(
+            "/vendors/{id}/services",
+            route_guard::get(Members(MANAGE_PROGRAM), vendors::sections::services)
+                .put(Members(MANAGE_PROGRAM), vendors::sections::replace_services)
+                .layer(DefaultBodyLimit::max(limits::BODY_LIMIT_256K)),
+        )
+        .route(
+            "/vendors/{id}/subprocessors",
+            route_guard::get(Members(MANAGE_PROGRAM), vendors::sections::subprocessors)
+                .put(
+                    Members(MANAGE_PROGRAM),
+                    vendors::sections::replace_subprocessors,
+                )
+                .layer(DefaultBodyLimit::max(limits::BODY_LIMIT_256K)),
+        )
+        .route(
+            "/vendors/{id}/agreements",
+            route_guard::get(Members(MANAGE_PROGRAM), vendors::sections::agreements)
+                .put(
+                    Members(MANAGE_PROGRAM),
+                    vendors::sections::replace_agreements,
+                )
+                .layer(DefaultBodyLimit::max(limits::BODY_LIMIT_256K)),
+        )
+        .route(
+            "/vendors/{id}/stakeholders",
+            route_guard::get(Members(MANAGE_PROGRAM), vendors::sections::stakeholders)
+                .put(
+                    Members(MANAGE_PROGRAM),
+                    vendors::sections::replace_stakeholders,
+                )
+                .layer(DefaultBodyLimit::max(limits::BODY_LIMIT_256K)),
+        )
+        .route(
             "/vendors/{id}/revisions",
             route_guard::get(Members(READ_VENDORS), vendors::revisions)
                 .post(Members(MANAGE_PROGRAM), vendors::edit)

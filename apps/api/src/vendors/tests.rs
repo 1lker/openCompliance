@@ -24,6 +24,7 @@ use crate::{
 mod bulk_owner;
 mod comments;
 mod reviewer_reads;
+mod sections;
 mod sort;
 
 const VENDORS: &str = "/api/vendors";

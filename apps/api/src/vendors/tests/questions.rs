@@ -514,7 +514,7 @@ fn draft_path(vendor: &Value) -> String {
     format!("{}/draft", questions_path(vendor))
 }
 
-async fn call_method(
+pub(super) async fn call_method(
     app: &Router,
     method: axum::http::Method,
     path: &str,

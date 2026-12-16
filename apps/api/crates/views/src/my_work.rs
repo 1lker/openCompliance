@@ -50,6 +50,7 @@ pub enum WorkKind {
     Engagement,
     VendorReview,
     VendorCertificate,
+    VendorAgreementRenewal,
     FailedCheck,
     InsufficientEvidence,
     PolicyApproval,
@@ -82,7 +83,7 @@ pub enum WorkKind {
 }
 
 impl WorkKind {
-    const ALL: [Self; 37] = [
+    const ALL: [Self; 38] = [
         Self::ControlReview,
         Self::EvidenceRequest,
         Self::RemediationTask,
@@ -93,6 +94,7 @@ impl WorkKind {
         Self::Engagement,
         Self::VendorReview,
         Self::VendorCertificate,
+        Self::VendorAgreementRenewal,
         Self::FailedCheck,
         Self::InsufficientEvidence,
         Self::PolicyApproval,
@@ -134,6 +136,7 @@ impl WorkKind {
             Self::Engagement => "engagement",
             Self::VendorReview => "vendor_review",
             Self::VendorCertificate => "vendor_certificate",
+            Self::VendorAgreementRenewal => "vendor_agreement_renewal",
             Self::FailedCheck => "failed_check",
             Self::InsufficientEvidence => "insufficient_evidence",
             Self::PolicyApproval => "policy_approval",
@@ -198,6 +201,7 @@ pub(crate) enum WorkAction {
     AssignRemediation,
     ReviewAudit,
     RecordVendorReview,
+    RenewVendorAgreement,
     ReviewPolicy,
     AssignOwner,
     OpenConnection,
@@ -239,6 +243,7 @@ impl WorkAction {
             Self::AssignRemediation => "assign_remediation",
             Self::ReviewAudit => "review_audit",
             Self::RecordVendorReview => "record_vendor_review",
+            Self::RenewVendorAgreement => "renew_vendor_agreement",
             Self::ReviewPolicy => "review_policy",
             Self::AssignOwner => "assign_owner",
             Self::OpenConnection => "open_connection",
@@ -335,7 +340,7 @@ struct WorkItem {
     primary_action: WorkAction,
     /// Record ID, unique within its kind.
     id: String,
-    /// Control that holds an evidence request or whose review opened a remediation task; for a vendor finding's remediation task, its vendor; for an incident closing follow-up, its parent incident; for an auditor's follow-up on an engagement, its engagement.
+    /// Control that holds an evidence request or whose review opened a remediation task; for a vendor finding's remediation task or agreement renewal, its vendor; for an incident closing follow-up, its parent incident; for an auditor's follow-up on an engagement, its engagement.
     #[schema(required = true)]
     parent_id: Option<String>,
     /// Control or processing activity revision the link opens.
