@@ -140,7 +140,7 @@ export function AuthorizeDialog({ access, authorization, canTurnOn, onTurnOn, is
               onChange={(value) => setAllowChanges(value === "changes")}
             >
               <RadioListItem value="read" label="Read only" description="It cannot change anything." />
-              <RadioListItem value="changes" label="Read and make changes" description="It can also add comments as you." />
+              <RadioListItem value="changes" label="Read and make changes" description="It can also add comments, and create tasks if your role manages the program, as you." />
             </RadioList>
             <Text as="p" color="secondary">
               Activity records every read and change. Disconnect it here at any time: it is listed under Your tokens.

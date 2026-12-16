@@ -290,7 +290,7 @@ function CreateTokenDrawer({ settings, busy, error, onClose, onSubmit }: {
       />
       {settings.mayAllowChanges && <CheckboxInput
         label="Allow changes"
-        description="It can add comments as you. Activity records each one."
+        description="It can add comments, and create tasks if your role manages the program, as you. Activity records each change."
         value={allowChanges}
         isDisabled={busy}
         onChange={setAllowChanges}
