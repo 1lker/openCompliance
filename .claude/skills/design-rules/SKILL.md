@@ -14,7 +14,7 @@ The rules of record are `DESIGN.md` ("Component rules (design system, Dec 2026)"
 ## Hard rules from the product owner
 
 - No description line under any page title, on any page (16 Dec 2026). Never add a subtitle or "what this page does" sentence.
-- Nothing clickable is underlined at rest; no redundant badge that repeats a heading, tab or filter; never remove the "Connected" marker on connectors.
+- Nothing clickable is underlined, at rest or on hover; no redundant badge that repeats a heading, tab or filter; never remove the "Connected" marker on connectors.
 - Every frontend PR shows before|after at desktop and 360 px.
 
 ## Before you write code
@@ -26,7 +26,7 @@ The rules of record are `DESIGN.md` ("Component rules (design system, Dec 2026)"
 
 ## Checklist (every item is checkable in the diff or on screen)
 
-- [ ] Nothing underlined at rest: inline words are `TextLink`, a standalone step is `ActionLink`, a row title is the row `Link`. No `hasUnderline`.
+- [ ] Nothing underlined, at rest or on hover: inline words are `TextLink`, a standalone step is `ActionLink`, a row title is the row `Link`, a catalogue card opens as a whole. No `hasUnderline`, no `text-decoration: underline`.
 - [ ] Button variants: one `primary` per view; `secondary` for every other text action (`Cancel`, `Back`); `ghost` only for icons, icon+text and in-row; `destructive` only in `ConfirmDialog`.
 - [ ] Header actions `[one secondary] [⋯ PageHeaderMenu] [+ Primary]`; create primaries start with New / Add / Create (the plus is automatic).
 - [ ] Destructive menu items last, after a divider (`withDestructiveLast`).
@@ -52,7 +52,7 @@ pnpm exec eslint src            # 0 errors; never add to eslint-suppressions.jso
 node ../../scripts/verdict-wording-check.mjs
 ```
 
-Lint (`apps/web/eslint.config.js`) already refuses: Astryx `Badge`/`StatusDot` outside `src/ui/status`, `Link hasUnderline`
+Lint (`apps/web/eslint.config.js`) already refuses: Astryx `Badge`/`StatusDot` outside `src/ui/status`, `hasUnderline` and any stylesheet underline (`no-underline-check.mjs`)
 in `src/ui`, overlay `hasDivider`, and in screens destructive or ghost-with-`href` buttons, `Text as="h1"`–`"h3"`, styled
 `Heading`, Astryx `Table`, `Pagination`, `Skeleton`, `MetadataList`, resizers and `RingStatCard`. The full list is in the
 component map under "What lint enforces"; the rules lint cannot see yet are its "Follow-ups".

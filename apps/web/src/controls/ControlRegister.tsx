@@ -1,5 +1,6 @@
 import { useTranslation } from "react-i18next";
-import { translate } from "../i18n/controlsFrameworks";
+import { useOpenThreadCounts } from "../comments/queries";
+import { formatInlineCount, translate } from "../i18n/controlsFrameworks";
 import { formatCount } from "../ui/format";
 import { frameworkGroup, frameworkNames } from "../framework-packs/frameworkFamilies";
 import { Banner } from "@astryxdesign/core/Banner";
@@ -230,6 +231,7 @@ export default function ControlRegister({
   const isAutoHeight = useIsAutoHeightViewport();
   const queryClient = useQueryClient();
   const canBulkActions = reachesSection(access, "reassignControlOwners");
+  const openThreads = useOpenThreadCounts(access, "control").data;
   const [form, setForm] = useState<"new" | Control>();
   const [requestingEvidence, setRequestingEvidence] = useState<Control>();
   const [bulkTargets, setBulkTargets] = useState<BulkTarget[] | null>(null);
@@ -690,6 +692,9 @@ export default function ControlRegister({
     );
   };
 
+  const openThreadsText = (count: number | undefined) => (count
+    ? t("openThreadCount", { count, value: formatInlineCount(count) })
+    : undefined);
   const rowMeta = (control: Control) => [
     ownerFact(control),
     // Counted as frameworks: a workspace with only SOC 2's categories active has one framework.
@@ -707,6 +712,8 @@ export default function ControlRegister({
           title={titleLink(control)}
           status={<RowStatus control={control} />}
           meta={<InlineFacts items={rowMeta(control)} />}
+          // The end slot, not the meta line: a phone cuts that line's end, and an open thread waits on someone.
+          date={openThreadsText(openThreads?.get(control.id))}
           menu={rowActions(control) ?? undefined}
         />
       ),

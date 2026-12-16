@@ -548,16 +548,6 @@ impl Inputs {
             .min_by_key(|error| error.severity_rank())
     }
 
-    /// Whether `/assets/v2/export` completed cleanly with zero errors.
-    pub fn assets_complete(&self) -> bool {
-        self.assets_error.is_none()
-    }
-
-    /// Whether `/vulns/export` completed cleanly with zero errors.
-    pub fn vulns_complete(&self) -> bool {
-        self.vulns_error.is_none()
-    }
-
     /// Whether both `/assets/v2/export` and `/vulns/export` completed cleanly with zero errors.
     pub fn exports_complete(&self) -> bool {
         self.assets_error.is_none() && self.vulns_error.is_none()

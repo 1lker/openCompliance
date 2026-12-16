@@ -1,3 +1,4 @@
+import { i18n } from "./i18n";
 import { translate } from "./i18n/controlsFrameworks";
 import type { IconName } from "@astryxdesign/core/Icon";
 import type { ComponentType, SVGProps } from "react";
@@ -12,6 +13,7 @@ import {
   ChangesIcon,
   ConnectorsIcon,
   FrameworksIcon,
+  GovernanceIcon,
   HomeIcon,
   InboxIcon,
   PoliciesIcon,
@@ -99,6 +101,7 @@ export const views = {
   responsibilities: { label: "Responsibilities", href: workspaceHref("responsibilities") },
   "program-profile": { label: "Company profile", href: workspaceHref("program-profile") },
   "risk-register": { label: "Risks", href: workspaceHref("risk-register") },
+  "governance": { get label() { return i18n.t("governance.title"); }, href: workspaceHref("governance") },
   incidents: { label: "Incidents", href: workspaceHref("incidents") },
   vendors: { label: "Vendors", href: workspaceHref("vendors") },
   changes: { label: "Changes", href: workspaceHref("changes") },
@@ -123,6 +126,7 @@ export const views = {
   "connector-coverage": { label: "Connector coverage", href: workspaceHref("connector-coverage") },
   assets: { label: "Assets", href: workspaceHref("assets") },
   privacy: { label: "Privacy", href: workspaceHref("privacy") },
+  "cookie-banner": { get label() { return i18n.t("cookies.name"); }, href: workspaceHref("cookie-banner") },
   "processing-activities": { label: "Processing activities", href: workspaceHref("processing-activities") },
   "data-subject-requests": { label: "Data subject requests", href: workspaceHref("data-subject-requests") },
   vulnerabilities: { label: "Vulnerabilities", href: workspaceHref("vulnerabilities") },
@@ -208,6 +212,7 @@ export const roleViewKeys: Record<WorkspaceAccess["role"], readonly ViewKey[]> =
     "responsibilities",
     "program-profile",
     "risk-register",
+    "governance",
     "incidents",
     "vendors",
     "changes",
@@ -231,6 +236,7 @@ export const roleViewKeys: Record<WorkspaceAccess["role"], readonly ViewKey[]> =
     "tests",
     "prowler-scans",
     "privacy",
+    "cookie-banner",
     "processing-activities",
     "data-subject-requests",
     "vulnerabilities",
@@ -285,6 +291,7 @@ export const workflowNavGroups = [
       "policies",
       "assigned-policies",
       "risk-register",
+      "governance",
       "vendors",
       "incidents",
       "changes",
@@ -329,6 +336,7 @@ export const viewIcons: Record<RailNavKey, NavIcon> = {
   policies: PoliciesIcon,
   "assigned-policies": "checkDouble",
   "risk-register": "warning",
+  "governance": GovernanceIcon,
   vendors: VendorsIcon,
   incidents: IncidentsIcon,
   changes: ChangesIcon,
@@ -402,11 +410,13 @@ const ACTIVE_RAIL_KEY_BY_VIEW: Record<View, RailNavKey> = {
   "assigned-policies": "assigned-policies",
   people: "policies",
   "risk-register": "risk-register",
+  "governance": "governance",
   vendors: "vendors",
   incidents: "incidents",
   changes: "changes",
   privacy: "privacy",
   "data-subject-requests": "privacy",
+  "cookie-banner": "privacy",
   "processing-activities": "privacy",
   audits: "audits",
   engagements: "audits",
@@ -549,6 +559,7 @@ const PROGRAM_AREA_VIEWS: ReadonlySet<View> = new Set([
   "people",
   "assigned-policies",
   "risk-register",
+  "governance",
   "vendors",
   "incidents",
   "changes",
@@ -648,7 +659,7 @@ export function areaBreadcrumbsForView(
     ];
   }
 
-  if (view === "data-subject-requests" || view === "processing-activities") {
+  if (view === "data-subject-requests" || view === "cookie-banner" || view === "processing-activities") {
     return [
       { label: "Program" },
       { label: "Privacy", href: views.privacy.href },

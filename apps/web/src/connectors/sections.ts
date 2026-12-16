@@ -1,3 +1,4 @@
+import { connectorText } from "./connectorText";
 import type { WorkspaceAccess } from "../api";
 import { workspaceHref } from "../routes/paths";
 import { isRoleRestricted } from "../workspace-session/selectors";
@@ -7,10 +8,10 @@ import type { ConnectorProvider } from "./transport";
 export type ConnectorTabView = "connectors" | "connector-coverage" | "prowler-scans" | "assets";
 
 export const CONNECTOR_OVERVIEW_ITEMS: readonly { view: ConnectorTabView; label: string }[] = [
-  { view: "connectors", label: "All connectors" },
-  { view: "connector-coverage", label: "Connector coverage" },
-  { view: "prowler-scans", label: "Prowler scans" },
-  { view: "assets", label: "Assets" },
+  { view: "connectors", get label() { return connectorText("connectors.allConnectors"); } },
+  { view: "connector-coverage", get label() { return connectorText("connectors.connectorCoverage"); } },
+  { view: "prowler-scans", get label() { return connectorText("connectors.prowlerScans"); } },
+  { view: "assets", get label() { return connectorText("connectors.assets"); } },
 ];
 
 /**
@@ -126,7 +127,7 @@ export function isAssetRecordPath(view: ConnectorAreaView, locationHref: string)
 export function connectorsAreaTitle(view: ConnectorAreaView, access: WorkspaceAccess | undefined, locationHref: string): string | undefined {
   return CONNECTOR_TAB_VIEWS.has(view) && !isProwlerRecordPath(view, locationHref) && !isAssetRecordPath(view, locationHref)
     && visibleConnectorOverviewItems(access).length > 1
-    ? "Connectors"
+    ? connectorText("connectors.connectors")
     : undefined;
 }
 

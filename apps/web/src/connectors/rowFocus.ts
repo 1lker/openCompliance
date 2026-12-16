@@ -1,3 +1,4 @@
+import { connectorText } from "./connectorText";
 import { findPageFallbackTarget } from "../ui/overlay/useRestoreOverlayFocus";
 import type { ConnectorSection } from "./ConnectorTable";
 import { providerDisplay } from "./providerDisplay";
@@ -5,7 +6,7 @@ import type { ConnectorProvider } from "./transport";
 
 /** The accessible name of the "⋯" menu on a connector's row. */
 export function rowActionsLabel(provider: ConnectorProvider): string {
-  return `Actions for ${providerDisplay[provider].label}`;
+  return connectorText("connectors.actionsFor", { name: providerDisplay[provider].label });
 }
 
 function isShown(element: HTMLElement): boolean {

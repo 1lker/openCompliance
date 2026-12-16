@@ -85,6 +85,7 @@ export const viewRequirements: Partial<Record<WorkspaceView, { route: string; re
   "program-scope": { route: "GET /api/program/scope", requires: "program_management:workspace" },
   responsibilities: { route: "GET /api/program/responsibilities", requires: "program_management:workspace" },
   "program-profile": { route: "GET /api/program/profile", requires: "program_management:workspace" },
+  governance: { route: "GET /api/governance", requires: "program_management:workspace" },
   "risk-register": { route: "GET /api/program/risks", requires: "any_internal_member" },
   people: { route: "GET /api/program/people", requires: "program_management:workspace" },
   incidents: { route: "GET /api/incidents", requires: "program_management:workspace | reviewer" },
@@ -104,6 +105,7 @@ export const viewRequirements: Partial<Record<WorkspaceView, { route: string; re
   },
   migrations: { route: "GET /api/migrations", requires: "program_management:workspace" },
   "setup-check": { route: "GET /api/workspace/setup-check", requires: "workspace_administration:workspace" },
+  "cookie-banner": { route: "GET /api/cookie-banner", requires: "program_management:workspace" },
   "processing-activities": { route: "GET /api/processing-activities", requires: "program_management:workspace" },
   "data-subject-requests": {
     route: "GET /api/data-subject-requests",

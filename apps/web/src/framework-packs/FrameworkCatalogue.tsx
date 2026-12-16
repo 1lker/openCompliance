@@ -1,7 +1,6 @@
 import { useTranslation } from "react-i18next";
 import { formatInlineCount, translate } from "../i18n/controlsFrameworks";
 import { Button } from "@astryxdesign/core/Button";
-import { Link } from "@astryxdesign/core/Link";
 import type { ReactNode } from "react";
 import { CatalogueCard, ContentStack, EmptyState, Region, TileGrid } from "../ui/layout";
 import { Mark } from "../ui/marks/Mark";
@@ -107,9 +106,7 @@ function EntryCard({ entry, onPreview, onAdd }: { entry: FrameworkEntry; onPrevi
     <CatalogueCard
       mark={pack ? <Mark kind="framework" id={pack.framework} size="lg">{null}</Mark> : null}
       name={name}
-      nameLink={pack ? (
-        <Link href="#" color="inherit" onClick={(event) => { event.preventDefault(); onPreview(pack); }}>{name}</Link>
-      ) : undefined}
+      onOpen={pack ? () => onPreview(pack) : undefined}
       meta={meta(entry)}
       description={description(entry)}
       action={<Button variant="secondary" label={t("add")} aria-label={t("add1", { value: name })} onClick={() => onAdd(entry)} />}

@@ -1,3 +1,4 @@
+import { i18n } from "./i18n";
 import { providerDisplay } from "./connectors/providerDisplay";
 import { isSettingsView } from "./settings/sections";
 import { EntryPendingFrame, type PageType } from "./ui/layout";
@@ -23,6 +24,7 @@ const labels: Record<WorkspaceView, string> = {
   "program-scope": "Loading program scope",
   responsibilities: "Loading responsibilities",
   "program-profile": "Loading the company profile",
+  get governance() { return i18n.t("governance.loading"); },
   "risk-register": "Loading risk register",
   people: "Loading people",
   incidents: "Loading incidents",
@@ -90,6 +92,7 @@ const labels: Record<WorkspaceView, string> = {
   notifications: "Loading notifications",
   "connector-coverage": "Loading connector coverage",
   assets: "Loading assets",
+  get "cookie-banner"() { return i18n.t("cookies.loading"); },
   "processing-activities": "Loading processing activities",
   "data-subject-requests": "Loading data subject requests",
   vulnerabilities: "Loading vulnerabilities",
@@ -113,6 +116,7 @@ const skeletonKind: Record<WorkspaceView, { kind: PageSkeletonKind; rows?: numbe
   "program-scope": { kind: "register", rows: 5, filters: 1, hasSearch: false },
   responsibilities: { kind: "register", rows: 5, filters: 0, hasSearch: false },
   "program-profile": { kind: "settings", rows: 6 },
+  governance: { kind: "register", rows: 5 },
   "risk-register": { kind: "register", rows: 5 },
   people: { kind: "register", rows: 5 },
   incidents: { kind: "register", rows: 5 },
@@ -180,6 +184,7 @@ const skeletonKind: Record<WorkspaceView, { kind: PageSkeletonKind; rows?: numbe
   notifications: { kind: "settings", rows: 6 },
   "connector-coverage": { kind: "overview" },
   assets: { kind: "register", rows: 5, filters: 3 },
+  "cookie-banner": { kind: "settings", rows: 5 },
   "processing-activities": { kind: "register", rows: 5, filters: 4 },
   "data-subject-requests": { kind: "register", rows: 5 },
   vulnerabilities: { kind: "register", rows: 5, filters: 3 },

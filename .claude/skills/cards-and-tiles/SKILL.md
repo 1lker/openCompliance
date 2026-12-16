@@ -29,8 +29,9 @@ Rules: DESIGN.md §4.1 (frames), §4.10 "Cards", §4.9 (rhythm, count tiles), "S
 1. Header row: mark (fixed size), title (one line, medium) with one muted meta line, then the status chip (only if it
    differs from its group) and `⋯` at the end.
 2. Primary metric: one number or one bar, with at most two facts on one muted line.
-3. Actions: at most one, bottom right, an `ActionLink`; or the whole card is the link (`Tile href`, chevron shown).
-- No underlined link, no two chips, no free text in a card. Cards in one grid share height and padding (`padding={4}`).
+3. Actions: at most one, bottom right, an `ActionLink`; or the whole card is the link (`Tile href`, chevron shown); a
+   `CatalogueCard` with `onOpen` opens its preview from anywhere on the card, its one action on top.
+- No underlined link (at rest or on hover), no two chips, no free text in a card. Cards in one grid share height and padding (`padding={4}`).
 
 ## Stat tiles
 

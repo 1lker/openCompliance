@@ -6,6 +6,7 @@ import { proportional, type TableColumn, type TablePlugin } from "@astryxdesign/
 import { TextInput } from "@astryxdesign/core/TextInput";
 import { VisuallyHidden } from "@astryxdesign/core/VisuallyHidden";
 import { useMemo, type ReactNode, type RefObject } from "react";
+import { openThreadsFact } from "../comments/transport";
 import { personInSentence } from "../program-scope/ScopeRecords";
 import { useIsAutoHeightViewport, useIsNarrow } from "../ui/breakpoints";
 import { useDebouncedSearch } from "../ui/forms/useDebouncedSearch";
@@ -73,7 +74,10 @@ export function VendorList({
   batchNotice,
   onRetry,
   onRoute,
+  openThreads,
 }: {
+  /** Open comment threads by vendor ID; a vendor not listed has none. */
+  openThreads?: ReadonlyMap<string, number>;
   route: VendorRoute;
   state: Loaded<VendorPage>;
   canManage: boolean;
@@ -162,7 +166,8 @@ export function VendorList({
             ]}
           />
         )}
-        date={<CertificateFact vendor={vendor} />}
+        // Open threads share the end slot: a phone cuts the meta line's end, and an open thread waits on someone.
+        date={<InlineFacts items={[openThreadsFact(openThreads?.get(vendor.id)), <CertificateFact key="certificate" vendor={vendor} />]} />}
       />
     ),
   }];

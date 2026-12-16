@@ -1,3 +1,5 @@
+import { useTranslation } from "react-i18next";
+import { connectorCount, connectorText } from "./connectorText";
 import { Link } from "@astryxdesign/core/Link";
 import { MoreMenu, type MoreMenuProps } from "@astryxdesign/core/MoreMenu";
 import { proportional, type TableColumn } from "@astryxdesign/core/Table";
@@ -20,8 +22,8 @@ import { ConnectorHealthText, type ConnectionHealthState } from "../ui/status/Co
 import { StatusMark } from "../ui/status/StatusMark";
 import { DisconnectedBy } from "./CollectionNotice";
 import { connectionEffort } from "./connectionEffort";
-import { connectionState, connectorRowHealth, LAST_RUN_INCOMPLETE, lastRunIncomplete } from "./connectionState";
-import { NOT_ENABLED, providerDisplay } from "./providerDisplay";
+import { connectionState, connectorRowHealth, lastRunIncomplete } from "./connectionState";
+import { providerDisplay } from "./providerDisplay";
 import { rowActionsLabel } from "./rowFocus";
 import { connectsFromRow, type RowConnectProvider } from "./sections";
 import {
@@ -46,11 +48,11 @@ export type ConnectorSection = {
  * inventory keeps what it knows about the state as a supporting line.
  */
 const repositoryHealth: Record<ConnectorHealth, { state: ConnectionHealthState; detail?: string }> = {
-  unchecked: { state: "configured", detail: "Not checked yet" },
+  unchecked: { state: "configured", get detail() { return connectorText("connectors.notCheckedYet"); } },
   healthy: { state: "verified" },
-  degraded: { state: "degraded", detail: "Degraded: rate limited or partial" },
-  failing: { state: "failing", detail: "Failing: access refused or unreachable" },
-  disconnected: { state: "not_configured", detail: "Disconnected" },
+  degraded: { state: "degraded", get detail() { return connectorText("connectors.degradedRateLimitedOrPartial"); } },
+  failing: { state: "failing", get detail() { return connectorText("connectors.failingAccessRefusedOrUnreachable"); } },
+  disconnected: { state: "not_configured", get detail() { return connectorText("connectors.disconnected"); } },
 };
 
 export function HealthText({ health }: { health: ConnectorHealth }) {
@@ -63,8 +65,8 @@ export function HealthText({ health }: { health: ConnectorHealth }) {
   );
 }
 
-function count(total: number, one: string, many: string) {
-  return total === 1 ? `1 ${one}` : `${total} ${many}`;
+function resourceCount(key: string, count: number) {
+  return connectorText(`connectors.${key}`, { count, number: connectorCount(count) });
 }
 
 /**
@@ -73,74 +75,74 @@ function count(total: number, one: string, many: string) {
  */
 const selectionText: Record<InventoryProvider, (connector: Connector) => string> = {
   github: ({ resources, collectedResource }) => {
-    if (resources.length === 0) return "No repository selected";
-    if (!collectedResource) return count(resources.length, "repository", "repositories");
-    if (!collectedResource.selected) return `${count(resources.length, "repository", "repositories")}, validated only`;
+    if (resources.length === 0) return connectorText("connectors.noRepositorySelected");
+    if (!collectedResource) return resourceCount("countRepository", resources.length);
+    if (!collectedResource.selected) return connectorText("connectors.validatedOnly", { repositories: resourceCount("countRepository", resources.length) });
     const collected = collectedResource.resource.toLowerCase();
     const others = resources.filter((resource) => resource.toLowerCase() !== collected).length;
-    return others > 0 ? `${collectedResource.resource} collected, ${others} validated only` : `${collectedResource.resource} collected`;
+    return others > 0 ? connectorText("connectors.collectedValidatedOnly", { repository: collectedResource.resource, others: connectorCount(others) }) : connectorText("connectors.collected", { repository: collectedResource.resource });
   },
-  google_workspace: ({ resources }) => (resources.length > 0 ? "Customer account" : providerDisplay.google_workspace.resources),
-  azure: ({ resources }) => count(resources.length, "subscription", "subscriptions"),
-  entra: ({ resources }) => count(resources.length, "tenant", "tenants"),
-  okta: ({ resources }) => count(resources.length, "org", "orgs"),
+  google_workspace: ({ resources }) => (resources.length > 0 ? connectorText("connectors.customerAccount") : providerDisplay.google_workspace.resources),
+  azure: ({ resources }) => resourceCount("countSubscription", resources.length),
+  entra: ({ resources }) => resourceCount("countTenant", resources.length),
+  okta: ({ resources }) => resourceCount("countOrg", resources.length),
   // Rippling's settings name no company, so the inventory lists none for it.
   rippling: () => providerDisplay.rippling.resources,
   // JumpCloud's server settings name no organisation; the connected org lives on the JumpCloud screen.
   jumpcloud: () => providerDisplay.jumpcloud.resources,
-  intune: ({ resources }) => count(resources.length, "tenant", "tenants"),
-  jamf_pro: ({ resources }) => count(resources.length, "server", "servers"),
-  kandji: ({ resources }) => count(resources.length, "tenant", "tenants"),
-  crowdstrike_falcon: ({ resources }) => count(resources.length, "tenant", "tenants"),
-  microsoft_defender_endpoint: ({ resources }) => count(resources.length, "tenant", "tenants"),
-  datadog: ({ resources }) => (resources.length > 0 ? count(resources.length, "site", "sites") : providerDisplay.datadog.resources),
-  knowbe4: ({ resources }) => (resources.length > 0 ? count(resources.length, "account", "accounts") : providerDisplay.knowbe4.resources),
-  onepassword: ({ resources }) => count(resources.length, "account", "accounts"),
-  pagerduty: ({ resources }) => count(resources.length, "account", "accounts"),
-  jira: ({ resources }) => (resources.length > 0 ? count(resources.length, "site", "sites") : providerDisplay.jira.resources),
-  linear: ({ resources }) => (resources.length > 0 ? count(resources.length, "workspace", "workspaces") : providerDisplay.linear.resources),
+  intune: ({ resources }) => resourceCount("countTenant", resources.length),
+  jamf_pro: ({ resources }) => resourceCount("countServer", resources.length),
+  kandji: ({ resources }) => resourceCount("countTenant", resources.length),
+  crowdstrike_falcon: ({ resources }) => resourceCount("countTenant", resources.length),
+  microsoft_defender_endpoint: ({ resources }) => resourceCount("countTenant", resources.length),
+  datadog: ({ resources }) => (resources.length > 0 ? resourceCount("countSite", resources.length) : providerDisplay.datadog.resources),
+  knowbe4: ({ resources }) => (resources.length > 0 ? resourceCount("countAccount", resources.length) : providerDisplay.knowbe4.resources),
+  onepassword: ({ resources }) => resourceCount("countAccount", resources.length),
+  pagerduty: ({ resources }) => resourceCount("countAccount", resources.length),
+  jira: ({ resources }) => (resources.length > 0 ? resourceCount("countSite", resources.length) : providerDisplay.jira.resources),
+  linear: ({ resources }) => (resources.length > 0 ? resourceCount("countWorkspace", resources.length) : providerDisplay.linear.resources),
   snyk: ({ resources }) => (
     resources.length === 0
       ? providerDisplay.snyk.resources
       : resources.length === 1 && !resources[0]!.includes(":")
-        ? `${resources[0]} · all organizations`
-        : count(resources.length, "organization", "organizations")
+        ? connectorText("connectors.allOrganizations", { account: resources[0] })
+        : resourceCount("countOrganization", resources.length)
   ),
   // The AWS account comes first; the Regions follow, and none configured means every enabled Region.
-  aws: ({ resources }) => (resources.length <= 1 ? "Every enabled Region" : count(resources.length - 1, "Region", "Regions")),
+  aws: ({ resources }) => (resources.length <= 1 ? connectorText("connectors.everyEnabledRegion") : resourceCount("countRegion", resources.length - 1)),
   // Project IDs start with a letter; an organization scope lists the numeric organization ID alone.
   google_cloud: ({ resources }) => (
-    resources.length === 1 && /^[0-9]+$/.test(resources[0]!) ? "Every project in the organization" : count(resources.length, "project", "projects")
+    resources.length === 1 && /^[0-9]+$/.test(resources[0]!) ? connectorText("connectors.everyProjectInTheOrganization") : resourceCount("countProject", resources.length)
   ),
-  supabase: ({ resources }) => count(resources.length, "organization", "organizations"),
-  vercel: ({ resources }) => count(resources.length, "team", "teams"),
-  cloudflare: ({ resources }) => count(resources.length, "account", "accounts"),
-  netlify: ({ resources }) => count(resources.length, "team", "teams"),
-  heroku: ({ resources }) => (resources.length > 0 ? count(resources.length, "account", "accounts") : providerDisplay.heroku.resources),
-  render: ({ resources }) => (resources.length > 0 ? count(resources.length, "workspace", "workspaces") : providerDisplay.render.resources),
-  digitalocean: ({ resources }) => (resources.length > 0 ? count(resources.length, "team", "teams") : providerDisplay.digitalocean.resources),
-  mongodb_atlas: ({ resources }) => (resources.length > 0 ? count(resources.length, "organization", "organizations") : providerDisplay.mongodb_atlas.resources),
+  supabase: ({ resources }) => resourceCount("countOrganization", resources.length),
+  vercel: ({ resources }) => resourceCount("countTeam", resources.length),
+  cloudflare: ({ resources }) => resourceCount("countAccount", resources.length),
+  netlify: ({ resources }) => resourceCount("countTeam", resources.length),
+  heroku: ({ resources }) => (resources.length > 0 ? resourceCount("countAccount", resources.length) : providerDisplay.heroku.resources),
+  render: ({ resources }) => (resources.length > 0 ? resourceCount("countWorkspace", resources.length) : providerDisplay.render.resources),
+  digitalocean: ({ resources }) => (resources.length > 0 ? resourceCount("countTeam", resources.length) : providerDisplay.digitalocean.resources),
+  mongodb_atlas: ({ resources }) => (resources.length > 0 ? resourceCount("countOrganization", resources.length) : providerDisplay.mongodb_atlas.resources),
   // The organization, workspace or instance comes first; selected repositories or projects follow.
   azure_devops: ({ resources }) => (
-    resources.length > 1 ? `${resources[0]} · ${count(resources.length - 1, "repository", "repositories")}`
+    resources.length > 1 ? connectorText("connectors.resourceGroup", { resource: resources[0], items: resourceCount("countRepository", resources.length - 1) })
       : resources[0] ?? providerDisplay.azure_devops.resources
   ),
   bitbucket: ({ resources }) => (
-    resources.length > 1 ? `${resources[0]} · ${count(resources.length - 1, "repository", "repositories")}`
+    resources.length > 1 ? connectorText("connectors.resourceGroup", { resource: resources[0], items: resourceCount("countRepository", resources.length - 1) })
       : resources[0] ?? providerDisplay.bitbucket.resources
   ),
   gitlab: ({ resources }) => (
-    resources.length > 1 ? `${resources[0]} · ${count(resources.length - 1, "project", "projects")}`
+    resources.length > 1 ? connectorText("connectors.resourceGroup", { resource: resources[0], items: resourceCount("countProject", resources.length - 1) })
       : resources[0] ?? providerDisplay.gitlab.resources
   ),
-  bamboohr: ({ resources }) => (resources.length > 0 ? count(resources.length, "company", "companies") : providerDisplay.bamboohr.resources),
+  bamboohr: ({ resources }) => (resources.length > 0 ? resourceCount("countCompany", resources.length) : providerDisplay.bamboohr.resources),
   // Deel's settings name no organization, so the inventory lists its fixed target.
   deel: () => providerDisplay.deel.resources,
   sophos_central: () => providerDisplay.sophos_central.resources,
   fleet: ({ resources }) => resources[0] ?? providerDisplay.fleet.resources,
-  snowflake: ({ resources }) => (resources.length > 0 ? count(resources.length, "account", "accounts") : providerDisplay.snowflake.resources),
-  tenable_vm: ({ resources }) => (resources.length > 0 ? count(resources.length, "deployment", "deployments") : providerDisplay.tenable_vm.resources),
-  qualys_vmdr: ({ resources }) => (resources.length > 0 ? count(resources.length, "platform", "platforms") : providerDisplay.qualys_vmdr.resources),
+  snowflake: ({ resources }) => (resources.length > 0 ? resourceCount("countAccount", resources.length) : providerDisplay.snowflake.resources),
+  tenable_vm: ({ resources }) => (resources.length > 0 ? resourceCount("countDeployment", resources.length) : providerDisplay.tenable_vm.resources),
+  qualys_vmdr: ({ resources }) => (resources.length > 0 ? resourceCount("countPlatform", resources.length) : providerDisplay.qualys_vmdr.resources),
 };
 
 /** The first fact under a connector's name: what it reads. */
@@ -167,18 +169,15 @@ function AttentionFact({ form, children }: { form: SummaryTone; children: string
   return <StatusMark form={form} appearance="plain" size="supporting" label={children} />;
 }
 
-const NOT_AVAILABLE = "Not available";
-const NO_SECRET_REFERENCE = "No secret reference";
-
 /**
  * The row's one status, at the end of its title line: connection health as a mark, or, for a connector this server has
  * not connected, a quiet "Not connected" (a badge only for a state that needs action).
  */
 function RowStatus({ row }: { row: ConnectorRow }) {
-  if (row.kind === "not_enabled") return <Text type="supporting" color="secondary">{NOT_ENABLED}</Text>;
+  if (row.kind === "not_enabled") return <Text type="supporting" color="secondary">{connectorText("connectors.notConnected")}</Text>;
   const health = connectorRowHealth(row);
   if (health === "loading") return <Pending />;
-  if (health === "failed") return <Text type="supporting" color="secondary">{NOT_AVAILABLE}</Text>;
+  if (health === "failed") return <Text type="supporting" color="secondary">{connectorText("connectors.notAvailable")}</Text>;
   return <ConnectorHealthText state={health} size="supporting" />;
 }
 
@@ -193,13 +192,13 @@ function statusDetail(row: ConnectorRow): { fact: ReactNode; title: string; atte
   const { connector } = row;
   const plain = (title: string | undefined) => (title ? { fact: title, title } : undefined);
   if (connector.secretProblem) return plain(connectionState(connector).detail);
-  if (connector.disconnected) return { fact: <DisconnectedBy connector={connector} />, title: "Disconnected" };
+  if (connector.disconnected) return { fact: <DisconnectedBy connector={connector} />, title: connectorText("connectors.disconnected") };
   const notSelected = connector.collectedResource?.selected === false
-    ? `${connector.collectedResource.resource} is the configured repository and is not selected, so no run is scheduled.`
+    ? connectorText("connectors.isTheConfiguredRepositoryAndIsNot", { repository: connector.collectedResource.resource })
     : undefined;
   // The reason that lists a row under Needs attention comes first, whatever else the row says.
   if (lastRunIncomplete(connector)) {
-    return { fact: LAST_RUN_INCOMPLETE, title: LAST_RUN_INCOMPLETE, attention: true, note: notSelected };
+    return { fact: connectorText("connectors.lastRunIncomplete"), title: connectorText("connectors.lastRunIncomplete"), attention: true, note: notSelected };
   }
   if (notSelected) return plain(notSelected);
   if (connector.health === "disconnected") return undefined;
@@ -212,13 +211,13 @@ function statusDetail(row: ConnectorRow): { fact: ReactNode; title: string; atte
 function lastRunFact(row: ConnectorRow): ReactNode {
   if (row.kind === "inventory") {
     return row.connector.lastCompleteRunAt
-      ? <>Last complete run <DateText value={row.connector.lastCompleteRunAt} /></>
+      ? <>{connectorText("connectors.lastCompleteRun")} <DateText value={row.connector.lastCompleteRunAt} /></>
       : undefined;
   }
   if (row.kind !== "own") return undefined;
-  if (row.read.status === "failed") return `Last run: ${NOT_AVAILABLE}`;
+  if (row.read.status === "failed") return connectorText("connectors.lastRunStatus", { status: connectorText("connectors.notAvailable") });
   if (row.read.status !== "ready" || row.read.connection.lastRunAt === null) return undefined;
-  return <>Last run <DateText value={row.read.connection.lastRunAt} /></>;
+  return <>{connectorText("connectors.lastRunLabel")} <DateText value={row.read.connection.lastRunAt} /></>;
 }
 
 /** The test count, which opens the connector's tests peek. */
@@ -235,6 +234,7 @@ function TestsFact({
   selected: boolean;
   onInspect?: (provider: ConnectorProvider) => void;
 }) {
+  const { t } = useTranslation("evidence-connectors");
   const testsLabel = testCountLabel(summary.testCount);
   if (!onInspect) return <>{testsLabel}</>;
   return (
@@ -242,7 +242,7 @@ function TestsFact({
       href={connectorPeekHref(provider)}
       type="inherit"
       color="inherit"
-      label={`View tests for ${providerDisplay[provider].label}: ${coverageSummaryLabel(summary, hasFrameworks)}`}
+      label={t("connectors.viewTestsFor", { provider: providerDisplay[provider].label, summary: coverageSummaryLabel(summary, hasFrameworks) })}
       aria-current={selected ? "true" : undefined}
       onClick={(event) => {
         if (!isPlainLinkClick(event)) return;
@@ -284,13 +284,14 @@ function shortenReference(reference: string) {
  * an unknown value reads `Not available`, so only a read that failed says it, and a missing one says so.
  */
 function OwnSecretReference({ provider, read }: { provider: ConnectorProvider; read: OwnRead }) {
+  const { t } = useTranslation("evidence-connectors");
   if (read.status === "loading") return <Pending />;
-  if (read.status === "failed") return <Text color="secondary">{NOT_AVAILABLE}</Text>;
+  if (read.status === "failed") return <Text color="secondary">{connectorText("connectors.notAvailable")}</Text>;
   const { credential } = read.connection;
-  if (credential.kind === "none") return <Text color="secondary">{NO_SECRET_REFERENCE}</Text>;
+  if (credential.kind === "none") return <Text color="secondary">{connectorText("connectors.noSecretReference")}</Text>;
   const { label, setup } = providerDisplay[provider];
-  if (setup.href === null) return <Text color="secondary">{NO_SECRET_REFERENCE}</Text>;
-  return <Link href={setup.href} color="secondary">{`On the ${label} page`}</Link>;
+  if (setup.href === null) return <Text color="secondary">{connectorText("connectors.noSecretReference")}</Text>;
+  return <Link href={setup.href} color="secondary">{t("connectors.onThePage", { name: label })}</Link>;
 }
 
 /**
@@ -305,20 +306,21 @@ export function hasSecretReference(row: ConnectorRow) {
 
 /** A connector's secret reference, as its peek shows it: the inventory reports it, and an own read says where it lives. */
 export function SecretReference({ row }: { row: ConnectorRow }) {
-  if (row.kind === "not_enabled") return <Text color="secondary">{NO_SECRET_REFERENCE}</Text>;
+  const { t } = useTranslation("evidence-connectors");
+  if (row.kind === "not_enabled") return <Text color="secondary">{connectorText("connectors.noSecretReference")}</Text>;
   if (row.kind === "own") return <OwnSecretReference provider={row.provider} read={row.read} />;
   const { secretReference, previousSecretReference } = row.connector;
   return (
     <TightStack>
       {secretReference.source === "setting" ? (
-        <Text>Setting <Text type="code">{secretReference.reference}</Text></Text>
+        <Text>{t("connectors.setting")} <Text type="code">{secretReference.reference}</Text></Text>
       ) : (
         <Tooltip content={secretReference.reference}>
           <Text type="code">{shortenReference(secretReference.reference)}</Text>
         </Tooltip>
       )}
       {previousSecretReference && (
-        <Text type="supporting">Previous reference kept until the next complete run</Text>
+        <Text type="supporting">{t("connectors.previousReferenceKeptUntilTheNextComplete")}</Text>
       )}
     </TightStack>
   );
@@ -326,15 +328,16 @@ export function SecretReference({ row }: { row: ConnectorRow }) {
 
 /** The next scheduled run of an inventory connector, as its peek shows it, with the last attempt when it came after the last complete run. */
 export function NextRun({ connector }: { connector: Connector }) {
+  const { t } = useTranslation("evidence-connectors");
   return (
     <TightStack>
       <Text>
         {connector.nextRunAt
           ? <DateText value={connector.nextRunAt} withTime />
-          : connector.collection === "disconnected" ? "Stopped" : "Not scheduled"}
+          : connector.collection === "disconnected" ? t("connectors.stopped") : t("connectors.notScheduled")}
       </Text>
       {connector.lastAttemptAt && connector.lastAttemptAt !== connector.lastCompleteRunAt && (
-        <Text type="supporting" color="secondary">Last attempt <DateText value={connector.lastAttemptAt} withTime /></Text>
+        <Text type="supporting" color="secondary">{t("connectors.lastAttempt")} <DateText value={connector.lastAttemptAt} withTime /></Text>
       )}
     </TightStack>
   );
@@ -352,12 +355,12 @@ function collectionActions(
       const display = providerDisplay[connector.provider];
       return reconnectsOnOwnScreen(connector.provider) && display.setup.href !== null
         ? [{ label: display.setup.label, href: display.setup.href }]
-        : [{ label: "Reconnect", onClick: () => onAction("reconnect") }];
+        : [{ label: connectorText("connectors.reconnect"), onClick: () => onAction("reconnect") }];
     }
     case "connected":
       return [
         ...(hasRuntimeActions ? [{ type: "divider" as const }] : []),
-        { label: "Disconnect", variant: "destructive" as const, onClick: () => onAction("disconnect") },
+        { label: connectorText("connectors.disconnectAction"), variant: "destructive" as const, onClick: () => onAction("disconnect") },
       ];
   }
 }
@@ -365,9 +368,9 @@ function collectionActions(
 function actionsFor(connector: Connector, onAction: (action: ConnectorAction) => void): MoreMenuProps["items"] {
   const hasRuntimeActions = connector.actions.validate || connector.actions.changeScope || connector.actions.rotateSecret;
   return [
-    ...(connector.actions.validate ? [{ label: "Validate", onClick: () => onAction("validate") }] : []),
-    ...(connector.actions.changeScope ? [{ label: "Change scope", onClick: () => onAction("scope") }] : []),
-    ...(connector.actions.rotateSecret ? [{ label: "Rotate secret", onClick: () => onAction("rotate") }] : []),
+    ...(connector.actions.validate ? [{ label: connectorText("connectors.validateDetail"), onClick: () => onAction("validate") }] : []),
+    ...(connector.actions.changeScope ? [{ label: connectorText("connectors.changeScope"), onClick: () => onAction("scope") }] : []),
+    ...(connector.actions.rotateSecret ? [{ label: connectorText("connectors.rotateSecret"), onClick: () => onAction("rotate") }] : []),
     ...collectionActions(connector, onAction, hasRuntimeActions),
   ];
 }
@@ -414,26 +417,27 @@ export default function ConnectorTable({
   onConnect?: (provider: RowConnectProvider) => void;
   emptyState?: ReactNode;
 }) {
+  const { t } = useTranslation("evidence-connectors");
   // Rows without actions keep the "⋯" width when other rows have one, so every status ends on one x.
   const rowItems = (row: ConnectorRow): MoreMenuProps["items"] => {
     const own = row.kind === "inventory" ? actionsFor(row.connector, (action) => onAction(row.connector, action)) : [];
     // A row-connect connector is connected from its row; every other one is connected and turned off on its page.
     if (onConnect && row.kind === "not_enabled" && connectsFromRow(row.provider)) {
       const provider = row.provider;
-      return [{ label: "Connect", onClick: () => onConnect(provider) }];
+      return [{ label: t("connectors.connectDetail"), onClick: () => onConnect(provider) }];
     }
     // A row still reading its state offers nothing yet.
     if (!onTurnOff || row.kind === "not_enabled" || !canTurnOff(row.provider) || connectorRowHealth(row) === "loading") return own;
     return [
       ...own,
       ...(own.length > 0 ? [{ type: "divider" as const }] : []),
-      { label: "Turn off", onClick: () => onTurnOff(row.provider) },
+      { label: t("connectors.turnOff"), onClick: () => onTurnOff(row.provider) },
     ];
   };
   const anyMenu = rows.some((row) => rowItems(row).length > 0);
   const column: TableColumn<ConnectorRow> = {
     key: "connector",
-    header: "Connector",
+    header: t("connectors.connector"),
     width: proportional(1, { minWidth: 0 }),
     renderCell: (row) => {
       const coverage = coverageByProvider?.get(row.provider);
@@ -442,14 +446,14 @@ export default function ConnectorTable({
       const lastRun = row.kind === "inventory" ? row.connector.lastCompleteRunAt
         : row.kind === "own" && row.read.status === "ready" ? row.read.connection.lastRunAt : null;
       const detailTitle = detail ? [detail.title, detail.note].filter(Boolean).join(" · ")
-        : lastRun ? `Last run ${formatDate(lastRun)}` : undefined;
+        : lastRun ? t("connectors.lastRunDate", { date: formatDate(lastRun) }) : undefined;
       const effort = connectionEffort[row.provider];
       const summary = supportingText(row);
       const summaryTone = row.kind === "own" && row.read.status === "ready" ? row.read.connection.summaryTone : undefined;
       const requirements = coverage && hasFrameworks
-        ? count(coverage.frameworks.reduce((sum, pack) => sum + pack.count, 0), "requirement", "requirements")
+        ? resourceCount("countRequirement", coverage.frameworks.reduce((sum, pack) => sum + pack.count, 0))
         : undefined;
-      const unavailable = coverageFailed && !coverage ? `Tests: ${NOT_AVAILABLE}` : undefined;
+      const unavailable = coverageFailed && !coverage ? t("connectors.tests", { status: connectorText("connectors.notAvailable") }) : undefined;
       const tests = coverage ? (
         <TestsFact
           provider={row.provider}
@@ -521,7 +525,7 @@ export default function ConnectorTable({
   return (
     <RegisterTable
       kind="records"
-      aria-label="Connectors"
+      aria-label={t("connectors.connectors")}
       data={rows}
       idKey="provider"
       verticalAlign="top"

@@ -1,3 +1,4 @@
+import { evidenceText } from "../evidence/messages";
 import { isCheckStatus, isOptionalSelfReported, type WorkspaceAccess } from "../api";
 import { INTERVAL_LABELS } from "../controls/evidenceType";
 import { ControlScopeError, isControlDate, requestControlPayload, type EvidenceInterval } from "../controls/transport";
@@ -28,22 +29,22 @@ export type ItemDocumentChoice = Pick<LinkInput, "documentId" | "version" | "evi
 export type ItemCheckChoice = Pick<LinkCheckInput, "checkId" | "evidenceRevisionDigest">;
 
 export const ITEM_TYPE_LABELS: Record<EvidenceItemType, string> = {
-  document: "Document",
-  record: "Record kept as work happens",
-  recurring: "Recurring evidence",
-  automated: "Automated test",
+  get document() { return evidenceText("evidence.document"); },
+  get record() { return evidenceText("evidence.recordKeptAsWorkHappens"); },
+  get recurring() { return evidenceText("evidence.recurringEvidence"); },
+  get automated() { return evidenceText("evidence.automatedTest"); },
 };
 
 export const ITEM_CADENCE_LABELS: Record<EvidenceItemCadence, string> = {
-  when_it_happens: "When it happens",
-  kept_current: "Kept current",
-  continuous: "Continuous",
-  periodic: "At an interval you set",
+  get when_it_happens() { return evidenceText("evidence.whenItHappens"); },
+  get kept_current() { return evidenceText("evidence.keptCurrent"); },
+  get continuous() { return evidenceText("evidence.continuous"); },
+  get periodic() { return evidenceText("evidence.atAnIntervalYouSet"); },
 };
 
 export const ITEM_NEED_LABELS: Record<EvidenceItemNeed, string> = {
-  required: "Required",
-  suggested: "Suggested",
+  get required() { return evidenceText("evidence.required"); },
+  get suggested() { return evidenceText("evidence.suggested"); },
 };
 
 /**
@@ -246,9 +247,9 @@ export async function applyLibraryChanges(
 export type EvidenceItemRevision = components["schemas"]["EvidenceItemRevision"] & { id: string };
 
 export const ITEM_STATUS_LABELS: Record<EvidenceItemStatus, string> = {
-  active: "Active",
-  not_applicable: "Not applicable",
-  retired: "Retired",
+  get active() { return evidenceText("evidence.active"); },
+  get not_applicable() { return evidenceText("evidence.notApplicable"); },
+  get retired() { return evidenceText("evidence.retired"); },
 };
 
 function isRevision(value: unknown): value is components["schemas"]["EvidenceItemRevision"] {
