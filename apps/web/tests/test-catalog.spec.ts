@@ -302,9 +302,9 @@ test("a test no control names yet points the operator to the starter control mea
   await expect(googleRow.getByText(/CC6\.1, A\.5\.17 \+2/)).toBeVisible();
   await expect(googleRow.getByText("No complete run")).toBeVisible();
   const githubRow = resultGroup(page, "Failed").getByRole("row").filter({ has: page.getByRole("link", { name: "Change approval" }) });
-  // The run reads as how long ago it was, and keeps its full time.
+  // The run reads its time and how long ago it was.
   await expect(githubRow.locator('time[datetime="2026-12-01T09:04:00Z"]')).toBeVisible();
-  await expect(githubRow.locator('time[datetime="2026-12-01T09:04:00Z"]')).toHaveText(/ ago$/);
+  await expect(githubRow.locator('time[datetime="2026-12-01T09:04:00Z"]')).toHaveText(/^1 Dec 2026, 09:04 UTC \(.+ ago\)$/);
 
   await page.goto("/?view=tests&rule=google-workspace.selected-super-admin-2sv");
   await page.getByRole("tab", { name: /^Mappings\b/ }).click();
