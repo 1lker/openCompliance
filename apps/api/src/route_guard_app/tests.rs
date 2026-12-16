@@ -1404,6 +1404,9 @@ fn test_code_is_found_by_its_module_declaration_not_its_file_name() {
 /// route fails `public_routes_are_the_reviewed_list` until it is added here, where its reason is
 /// reviewed.
 const PUBLIC_ROUTES: &[(&str, &str)] = &[
+    // Embedded visitors read the notice and submit choices or observed names only.
+    ("GET", "/cookie-banner/{site}"),
+    ("POST", "/cookie-banner/{site}"),
     // An AI assistant reads where to sign in before it holds a token.
     ("GET", "/oauth/protected-resource"),
     // An AI assistant reads how to sign in before it holds a token.

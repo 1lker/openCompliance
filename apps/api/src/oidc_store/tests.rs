@@ -22,14 +22,17 @@ use openidconnect::{
 use serde_json::{Value, json};
 use sha2::{Digest, Sha256};
 use sqlx::{PgPool, types::Json};
-use tokio::sync::Mutex;
 use tower::ServiceExt;
 
 use super::*;
 use crate::oidc_provider::{Config, PendingLogin, Provider};
 
-/// Serializes tests that share `OPEN_COMPLIANCE_PURGE_POLICY_TEST_DATABASE_URL`.
-static PURGE_POLICY_DB: Mutex<()> = Mutex::const_new(());
+/// Serializes tests that share `OPEN_COMPLIANCE_PURGE_POLICY_TEST_DATABASE_URL` with a
+/// PostgreSQL advisory lock, which also holds when each test runs in its own process.
+async fn purge_policy_turn() -> sqlx::PgConnection {
+    let url = std::env::var("OPEN_COMPLIANCE_PURGE_POLICY_TEST_DATABASE_URL").unwrap();
+    crate::test_support::acquire_serialized_test_turn(&url, "purge-policy-database").await
+}
 
 const OIDC_POLICY_FINGERPRINT: [u8; 32] = [7; 32];
 const OIDC_ORIGIN: &str = "http://127.0.0.1:3000";
@@ -100,7 +103,7 @@ async fn stored(pool: &PgPool, table: &str, digest: &[u8]) -> bool {
 #[tokio::test]
 #[ignore = "requires OPEN_COMPLIANCE_PURGE_POLICY_TEST_DATABASE_URL for a disposable PostgreSQL DB the test may switch to another sign-in mode"]
 async fn starting_a_login_purges_expired_credentials_that_nothing_refers_to() {
-    let _serial = PURGE_POLICY_DB.lock().await;
+    let _serial = purge_policy_turn().await;
     let pool = crate::test_support::connect_and_migrate_env(
         "OPEN_COMPLIANCE_PURGE_POLICY_TEST_DATABASE_URL",
     )
@@ -629,7 +632,7 @@ impl OidcTestEnv {
 #[tokio::test]
 #[ignore = "requires OPEN_COMPLIANCE_PURGE_POLICY_TEST_DATABASE_URL for a disposable PostgreSQL DB the test may switch to another sign-in mode"]
 async fn oidc_callback_returns_to_validated_workspace_paths_and_falls_back_for_unsafe_ones() {
-    let _serial = PURGE_POLICY_DB.lock().await;
+    let _serial = purge_policy_turn().await;
     let pool = crate::test_support::connect_and_migrate_env(
         "OPEN_COMPLIANCE_PURGE_POLICY_TEST_DATABASE_URL",
     )
@@ -703,7 +706,7 @@ async fn oidc_callback_returns_to_validated_workspace_paths_and_falls_back_for_u
 #[tokio::test]
 #[ignore = "requires OPEN_COMPLIANCE_PURGE_POLICY_TEST_DATABASE_URL for a disposable PostgreSQL DB the test may switch to another sign-in mode"]
 async fn oidc_callback_access_ended_redirect_sets_no_referrer() {
-    let _serial = PURGE_POLICY_DB.lock().await;
+    let _serial = purge_policy_turn().await;
     let pool = crate::test_support::connect_and_migrate_env(
         "OPEN_COMPLIANCE_PURGE_POLICY_TEST_DATABASE_URL",
     )
@@ -786,7 +789,7 @@ async fn oidc_callback_access_ended_redirect_sets_no_referrer() {
 #[tokio::test]
 #[ignore = "requires OPEN_COMPLIANCE_PURGE_POLICY_TEST_DATABASE_URL for a disposable PostgreSQL DB the test may switch to another sign-in mode"]
 async fn oidc_sign_in_names_people_across_records_falling_back_to_username_then_email() {
-    let _serial = PURGE_POLICY_DB.lock().await;
+    let _serial = purge_policy_turn().await;
     let pool = crate::test_support::connect_and_migrate_env(
         "OPEN_COMPLIANCE_PURGE_POLICY_TEST_DATABASE_URL",
     )
@@ -1054,7 +1057,7 @@ async fn oidc_sign_in_names_people_across_records_falling_back_to_username_then_
 #[tokio::test]
 #[ignore = "requires OPEN_COMPLIANCE_PURGE_POLICY_TEST_DATABASE_URL for a disposable PostgreSQL DB the test may switch to another sign-in mode"]
 async fn oidc_sign_in_ignores_unverified_or_missing_email_verified_claim() {
-    let _serial = PURGE_POLICY_DB.lock().await;
+    let _serial = purge_policy_turn().await;
     let pool = crate::test_support::connect_and_migrate_env(
         "OPEN_COMPLIANCE_PURGE_POLICY_TEST_DATABASE_URL",
     )
@@ -1256,7 +1259,7 @@ fn starts_session(response: &Response) -> bool {
 #[tokio::test]
 #[ignore = "requires OPEN_COMPLIANCE_PURGE_POLICY_TEST_DATABASE_URL for a disposable PostgreSQL DB the test may switch to another sign-in mode"]
 async fn an_invitation_link_links_the_first_identity_that_signs_in_with_it_and_works_once() {
-    let _serial = PURGE_POLICY_DB.lock().await;
+    let _serial = purge_policy_turn().await;
     let pool = crate::test_support::connect_and_migrate_env(
         "OPEN_COMPLIANCE_PURGE_POLICY_TEST_DATABASE_URL",
     )
@@ -1305,7 +1308,7 @@ async fn an_invitation_link_links_the_first_identity_that_signs_in_with_it_and_w
 #[tokio::test]
 #[ignore = "requires OPEN_COMPLIANCE_PURGE_POLICY_TEST_DATABASE_URL for a disposable PostgreSQL DB the test may switch to another sign-in mode"]
 async fn an_invitation_link_does_not_move_an_identity_that_already_belongs_to_a_member() {
-    let _serial = PURGE_POLICY_DB.lock().await;
+    let _serial = purge_policy_turn().await;
     let pool = crate::test_support::connect_and_migrate_env(
         "OPEN_COMPLIANCE_PURGE_POLICY_TEST_DATABASE_URL",
     )
@@ -1336,7 +1339,7 @@ async fn an_invitation_link_does_not_move_an_identity_that_already_belongs_to_a_
 #[ignore = "requires OPEN_COMPLIANCE_PURGE_POLICY_TEST_DATABASE_URL for a disposable PostgreSQL DB the test may switch to another sign-in mode"]
 async fn a_verified_email_claims_the_one_invitation_with_that_contact_email_and_nothing_else_does()
 {
-    let _serial = PURGE_POLICY_DB.lock().await;
+    let _serial = purge_policy_turn().await;
     let pool = crate::test_support::connect_and_migrate_env(
         "OPEN_COMPLIANCE_PURGE_POLICY_TEST_DATABASE_URL",
     )
@@ -1413,7 +1416,7 @@ async fn a_verified_email_claims_the_one_invitation_with_that_contact_email_and_
 #[tokio::test]
 #[ignore = "requires OPEN_COMPLIANCE_PURGE_POLICY_TEST_DATABASE_URL for disposable PostgreSQL"]
 async fn the_member_list_shows_whether_the_latest_identity_sign_in_used_a_second_factor() {
-    let _serial = PURGE_POLICY_DB.lock().await;
+    let _serial = purge_policy_turn().await;
     let pool = crate::test_support::connect_and_migrate_env(
         "OPEN_COMPLIANCE_PURGE_POLICY_TEST_DATABASE_URL",
     )
@@ -1459,7 +1462,7 @@ async fn the_member_list_shows_whether_the_latest_identity_sign_in_used_a_second
 #[tokio::test]
 #[ignore = "requires OPEN_COMPLIANCE_PURGE_POLICY_TEST_DATABASE_URL for disposable PostgreSQL"]
 async fn the_member_list_pages_through_members_who_need_an_action_then_active_then_deactivated() {
-    let _serial = PURGE_POLICY_DB.lock().await;
+    let _serial = purge_policy_turn().await;
     let pool = crate::test_support::connect_and_migrate_env(
         "OPEN_COMPLIANCE_PURGE_POLICY_TEST_DATABASE_URL",
     )

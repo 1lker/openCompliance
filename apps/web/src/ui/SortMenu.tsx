@@ -1,3 +1,4 @@
+import { translate } from "../i18n/controlsFrameworks";
 import { DropdownMenu, DropdownMenuRadioGroup, DropdownMenuRadioItem } from "@astryxdesign/core/DropdownMenu";
 import { Icon } from "@astryxdesign/core/Icon";
 import { useIsNarrow } from "./breakpoints";
@@ -28,17 +29,17 @@ export function SortMenu<V extends string>({
     <DropdownMenu
       button={{
         label: currentLabel,
-        "aria-label": `Sort: ${currentLabel}`,
+        "aria-label": translate("sortBy", { order: currentLabel }),
         variant: "secondary",
         icon: <Icon icon="arrowsUpDown" size="sm" />,
         isIconOnly: narrow,
-        tooltip: narrow ? `Sort: ${currentLabel}` : undefined,
+        tooltip: narrow ? translate("sortBy", { order: currentLabel }) : undefined,
       }}
       alignment="end"
       hasChevron={false}
     >
       <DropdownMenuRadioGroup
-        label="Sort"
+        label={translate("sort")}
         value={value}
         onChange={(next) => {
           const chosen = options.find((option) => option.value === next);

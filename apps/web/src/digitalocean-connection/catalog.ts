@@ -1,3 +1,4 @@
+import { connectorText } from "../connectors/connectorText";
 import { ApiError } from "../shared/apiError";
 import type { components } from "../generated/schema";
 import type { CoverageReason } from "../test-catalog/transport";
@@ -7,44 +8,44 @@ import type { DigitaloceanPlan, DigitaloceanRun, DigitaloceanRunFailure } from "
 
 /** All 32 automated DigitalOcean posture checks in catalog order. */
 export const DIGITALOCEAN_TESTS: readonly { ruleId: string; title: string }[] = [
-  { ruleId: "digitalocean-spaces-keys-least-privilege", title: "Spaces access keys are scoped per bucket rather than granted blanket fullaccess" },
-  { ruleId: "digitalocean-spaces-keys-rotated", title: "Spaces access keys are rotated within the operator's maximum key age" },
-  { ruleId: "digitalocean-ssh-keys-strong-algorithms", title: "Team SSH public keys use approved modern key algorithms and key lengths" },
-  { ruleId: "digitalocean-ssh-keys-approved-inventory", title: "Only operator-approved SSH public keys are registered on the team" },
-  { ruleId: "digitalocean-log-export-configured", title: "Infrastructure, App Platform, and workload logs are forwarded to a retained external logging destination or sink" },
-  { ruleId: "digitalocean-microvm-tokens-expire", title: "MicroVM access tokens have an expiration date set and do not exceed the operator's maximum lifetime" },
-  { ruleId: "digitalocean-firewall-no-open-admin-ports", title: "No Cloud Firewall allows inbound SSH or RDP from the entire internet" },
-  { ruleId: "digitalocean-firewall-no-open-sensitive-ports", title: "No Cloud Firewall exposes sensitive database or internal service ports to the internet" },
-  { ruleId: "digitalocean-droplets-have-firewall", title: "Every active public-facing Droplet is protected by a Cloud Firewall" },
-  { ruleId: "digitalocean-vpc-custom-isolation", title: "Production workloads reside in dedicated non-default VPC networks" },
-  { ruleId: "digitalocean-lb-https-and-redirect", title: "External HTTP Load Balancers enforce HTTPS and redirect HTTP to HTTPS" },
-  { ruleId: "digitalocean-lb-strong-tls-cipher-policy", title: "TLS-terminating Load Balancers use the STRONG TLS cipher policy" },
-  { ruleId: "digitalocean-database-trusted-sources-restricted", title: "Every Managed Database cluster restricts inbound access via Trusted Sources" },
-  { ruleId: "digitalocean-database-tls-enforced", title: "Every Managed Database cluster requires TLS/SSL for client connections" },
-  { ruleId: "digitalocean-database-supported-version", title: "Every Managed Database cluster runs a supported engine version" },
-  { ruleId: "digitalocean-database-backups-present", title: "Every backup-capable Managed Database cluster has recent automated backups" },
-  { ruleId: "digitalocean-database-high-availability", title: "Production Managed Database clusters run with high-availability node counts" },
-  { ruleId: "digitalocean-database-logsink-and-audit-logging", title: "Managed Database clusters forward logs to a secure Logsink and enable engine audit logging" },
-  { ruleId: "digitalocean-doks-supported-version-and-auto-upgrade", title: "Every DOKS cluster runs a supported Kubernetes version with auto-upgrade enabled" },
-  { ruleId: "digitalocean-doks-ha-and-surge-upgrade", title: "Production DOKS clusters enable High Availability control plane and surge upgrades" },
-  { ruleId: "digitalocean-doks-network-isolation-and-control-plane-firewall", title: "DOKS clusters are placed in a VPC and restrict control-plane / worker network exposure" },
-  { ruleId: "digitalocean-doks-sso-enforced", title: "DOKS clusters enforce OIDC Single Sign-On for cluster authentication" },
-  { ruleId: "digitalocean-certificates-valid-and-not-expiring", title: "All DigitalOcean TLS certificates are verified and not expiring soon" },
-  { ruleId: "digitalocean-cdn-custom-domain-tls", title: "Every Spaces CDN custom domain uses a verified, non-expiring TLS certificate" },
-  { ruleId: "digitalocean-app-platform-tls-and-threat-control", title: "App Platform domains enforce TLS 1.2+ with active certificates and threat control" },
-  { ruleId: "digitalocean-droplet-backups-enabled", title: "Every in-scope Droplet has automated backups enabled with recent backups" },
-  { ruleId: "digitalocean-volume-snapshots-recent", title: "Every in-scope Block Storage Volume has a recent snapshot" },
-  { ruleId: "digitalocean-monitoring-alert-policies-active", title: "Active monitoring alert policies cover production Droplets and Managed Databases" },
-  { ruleId: "digitalocean-app-platform-secrets-encrypted", title: "Sensitive App Platform environment variables are stored as encrypted SECRET variables" },
-  { ruleId: "digitalocean-secrets-manager-rotation-hygiene", title: "DigitalOcean Secrets Manager secrets are rotated within the operator's age limit" },
-  { ruleId: "digitalocean-cspm-recent-scan-completed", title: "DigitalOcean CSPM is enabled and has completed a recent security posture scan" },
-  { ruleId: "digitalocean-cspm-no-critical-high-findings", title: "No unresolved Critical or High DigitalOcean CSPM findings remain open" },
+  { ruleId: "digitalocean-spaces-keys-least-privilege", get title() { return connectorText("providers.digitalocean.spacesAccessKeysAreScopedPerBucketRather"); } },
+  { ruleId: "digitalocean-spaces-keys-rotated", get title() { return connectorText("providers.digitalocean.spacesAccessKeysAreRotatedWithinTheOperator"); } },
+  { ruleId: "digitalocean-ssh-keys-strong-algorithms", get title() { return connectorText("providers.digitalocean.teamSSHPublicKeysUseApprovedModernKey"); } },
+  { ruleId: "digitalocean-ssh-keys-approved-inventory", get title() { return connectorText("providers.digitalocean.onlyOperatorApprovedSSHPublicKeysAreRegistered"); } },
+  { ruleId: "digitalocean-log-export-configured", get title() { return connectorText("providers.digitalocean.infrastructureAppPlatformAndWorkloadLogsAreForwarded"); } },
+  { ruleId: "digitalocean-microvm-tokens-expire", get title() { return connectorText("providers.digitalocean.microvmAccessTokensHaveAnExpirationDateSet"); } },
+  { ruleId: "digitalocean-firewall-no-open-admin-ports", get title() { return connectorText("providers.digitalocean.noCloudFirewallAllowsInboundSSHOrRDP"); } },
+  { ruleId: "digitalocean-firewall-no-open-sensitive-ports", get title() { return connectorText("providers.digitalocean.noCloudFirewallExposesSensitiveDatabaseOrInternal"); } },
+  { ruleId: "digitalocean-droplets-have-firewall", get title() { return connectorText("providers.digitalocean.everyActivePublicFacingDropletIsProtectedBy"); } },
+  { ruleId: "digitalocean-vpc-custom-isolation", get title() { return connectorText("providers.digitalocean.productionWorkloadsResideInDedicatedNonDefaultVPC"); } },
+  { ruleId: "digitalocean-lb-https-and-redirect", get title() { return connectorText("providers.digitalocean.externalHTTPLoadBalancersEnforceHTTPSAndRedirect"); } },
+  { ruleId: "digitalocean-lb-strong-tls-cipher-policy", get title() { return connectorText("providers.digitalocean.tlsTerminatingLoadBalancersUseTheSTRONGTLS"); } },
+  { ruleId: "digitalocean-database-trusted-sources-restricted", get title() { return connectorText("providers.digitalocean.everyManagedDatabaseClusterRestrictsInboundAccessVia"); } },
+  { ruleId: "digitalocean-database-tls-enforced", get title() { return connectorText("providers.digitalocean.everyManagedDatabaseClusterRequiresTLSSSLFor"); } },
+  { ruleId: "digitalocean-database-supported-version", get title() { return connectorText("providers.digitalocean.everyManagedDatabaseClusterRunsASupportedEngine"); } },
+  { ruleId: "digitalocean-database-backups-present", get title() { return connectorText("providers.digitalocean.everyBackupCapableManagedDatabaseClusterHasRecent"); } },
+  { ruleId: "digitalocean-database-high-availability", get title() { return connectorText("providers.digitalocean.productionManagedDatabaseClustersRunWithHighAvailability"); } },
+  { ruleId: "digitalocean-database-logsink-and-audit-logging", get title() { return connectorText("providers.digitalocean.managedDatabaseClustersForwardLogsToASecure"); } },
+  { ruleId: "digitalocean-doks-supported-version-and-auto-upgrade", get title() { return connectorText("providers.digitalocean.everyDOKSClusterRunsASupportedKubernetesVersion"); } },
+  { ruleId: "digitalocean-doks-ha-and-surge-upgrade", get title() { return connectorText("providers.digitalocean.productionDOKSClustersEnableHighAvailabilityControlPlane"); } },
+  { ruleId: "digitalocean-doks-network-isolation-and-control-plane-firewall", get title() { return connectorText("providers.digitalocean.doksClustersArePlacedInAVPCAnd"); } },
+  { ruleId: "digitalocean-doks-sso-enforced", get title() { return connectorText("providers.digitalocean.doksClustersEnforceOIDCSingleSignOnFor"); } },
+  { ruleId: "digitalocean-certificates-valid-and-not-expiring", get title() { return connectorText("providers.digitalocean.allDigitalOceanTLSCertificatesAreVerifiedAndNot"); } },
+  { ruleId: "digitalocean-cdn-custom-domain-tls", get title() { return connectorText("providers.digitalocean.everySpacesCDNCustomDomainUsesAVerified"); } },
+  { ruleId: "digitalocean-app-platform-tls-and-threat-control", get title() { return connectorText("providers.digitalocean.appPlatformDomainsEnforceTLS12With"); } },
+  { ruleId: "digitalocean-droplet-backups-enabled", get title() { return connectorText("providers.digitalocean.everyInScopeDropletHasAutomatedBackupsEnabled"); } },
+  { ruleId: "digitalocean-volume-snapshots-recent", get title() { return connectorText("providers.digitalocean.everyInScopeBlockStorageVolumeHasA"); } },
+  { ruleId: "digitalocean-monitoring-alert-policies-active", get title() { return connectorText("providers.digitalocean.activeMonitoringAlertPoliciesCoverProductionDropletsAnd"); } },
+  { ruleId: "digitalocean-app-platform-secrets-encrypted", get title() { return connectorText("providers.digitalocean.sensitiveAppPlatformEnvironmentVariablesAreStoredAs"); } },
+  { ruleId: "digitalocean-secrets-manager-rotation-hygiene", get title() { return connectorText("providers.digitalocean.digitaloceanSecretsManagerSecretsAreRotatedWithinThe"); } },
+  { ruleId: "digitalocean-cspm-recent-scan-completed", get title() { return connectorText("providers.digitalocean.digitaloceanCSPMIsEnabledAndHasCompletedA"); } },
+  { ruleId: "digitalocean-cspm-no-critical-high-findings", get title() { return connectorText("providers.digitalocean.noUnresolvedCriticalOrHighDigitalOceanCSPMFindings"); } },
 ];
 
 export const PLAN_LABELS: Record<DigitaloceanPlan, string> = {
   standard: "Standard (CSPM Free)",
   cspm_basic: "CSPM Basic",
-  unknown: "Not specified",
+  get unknown() { return connectorText("providers.common.notSpecified"); },
 };
 
 export const PLAN_OPTIONS: readonly { value: DigitaloceanPlan; label: string }[] = [
@@ -66,20 +67,20 @@ export const COVERAGE_KINDS: Record<components["schemas"]["ConnectorCoverage"], 
 /** Why a collection run read nothing, in plain words without exposing API error codes. */
 export const RUN_FAILURES: Record<DigitaloceanRunFailure, { title: string; description: string }> = {
   token_unreadable: {
-    title: "The Personal Access Token could not be read",
-    description: "Nothing was read. Check that OPEN_COMPLIANCE_DIGITALOCEAN_TOKEN_FILE names a readable file holding the token, then reconnect or run again.",
+    get title() { return connectorText("providers.digitalocean.thePersonalAccessTokenCouldNotBeRead"); },
+    get description() { return connectorText("providers.digitalocean.nothingWasReadCheckThatOPENCOMPLIANCEDIGITALOCEAN"); },
   },
   token_refused: {
-    title: "DigitalOcean refused the Personal Access Token",
-    description: "Nothing was read. The token may have expired or been revoked, or it may belong to another team. Update the token file and reconnect.",
+    get title() { return connectorText("providers.digitalocean.digitaloceanRefusedThePersonalAccessToken"); },
+    get description() { return connectorText("providers.digitalocean.nothingWasReadTheTokenMayHaveExpired"); },
   },
   no_scope: {
-    title: "DigitalOcean granted none of the required read scopes",
-    description: "Nothing was read. Issue a custom-scoped read-only Personal Access Token with the scopes listed under Access, then reconnect.",
+    get title() { return connectorText("providers.digitalocean.digitaloceanGrantedNoneOfTheRequiredReadScopes"); },
+    get description() { return connectorText("providers.digitalocean.nothingWasReadIssueACustomScopedRead"); },
   },
   unavailable: {
-    title: "DigitalOcean could not be reached",
-    description: "Nothing was read. Try running again; connection health updates when DigitalOcean answers.",
+    get title() { return connectorText("providers.digitalocean.digitaloceanCouldNotBeReached"); },
+    get description() { return connectorText("providers.digitalocean.nothingWasReadTryRunningAgainConnectionHealth"); },
   },
 };
 
@@ -150,22 +151,22 @@ export function connectErrorMessage(error: unknown): string {
   const status = error instanceof ApiError ? error.status : undefined;
   switch (code) {
     case "digitalocean_token_unreadable":
-      return "The server could not read the DigitalOcean token file. Check OPEN_COMPLIANCE_DIGITALOCEAN_TOKEN_FILE and try again.";
+      return connectorText("providers.digitalocean.theServerCouldNotReadTheDigitalOceanToken");
     case "digitalocean_token_refused":
-      return "DigitalOcean refused the Personal Access Token. Check that the token is active and try again.";
+      return connectorText("providers.digitalocean.digitaloceanRefusedThePersonalAccessTokenCheckThat");
     case "digitalocean_missing_account_scope":
-      return "DigitalOcean accepted the token, but it lacks the account:read scope. Grant account:read and try again.";
+      return connectorText("providers.digitalocean.digitaloceanAcceptedTheTokenButItLacksThe");
     case "digitalocean_plan_restricted":
-      return "DigitalOcean reported a plan restriction for this token. Check the account plan and try again.";
+      return connectorText("providers.digitalocean.digitaloceanReportedAPlanRestrictionForThisToken");
     case "collection_paused":
-      return "Collection is paused until an administrator confirms this restored installation.";
+      return connectorText("providers.common.collectionIsPausedUntilAnAdministratorConfirmsThis2");
     case "digitalocean_unavailable":
-      return "DigitalOcean could not be reached. Try again.";
+      return connectorText("providers.digitalocean.digitaloceanCouldNotBeReachedTryAgain");
     default:
-      if (status === 404) return "DigitalOcean is not configured for this workspace on the server.";
-      if (status === 400) return "The connection settings were rejected. Check your selection and try again.";
-      if (status === 502) return "DigitalOcean could not be reached. Try again.";
-      return "DigitalOcean could not be connected. Try again.";
+      if (status === 404) return connectorText("providers.digitalocean.digitaloceanIsNotConfiguredForThisWorkspaceOn");
+      if (status === 400) return connectorText("providers.digitalocean.theConnectionSettingsWereRejectedCheckYourSelection");
+      if (status === 502) return connectorText("providers.digitalocean.digitaloceanCouldNotBeReachedTryAgain");
+      return connectorText("providers.digitalocean.digitaloceanCouldNotBeConnectedTryAgain");
   }
 }
 
@@ -176,55 +177,55 @@ export function verifyFailureNotice(error: unknown): FailureNotice {
   switch (code) {
     case "digitalocean_token_refused":
       return {
-        title: "DigitalOcean refused the stored Personal Access Token",
-        description: "The token may have expired or been revoked. Update OPEN_COMPLIANCE_DIGITALOCEAN_TOKEN_FILE and reconnect.",
+        title: connectorText("providers.digitalocean.digitaloceanRefusedTheStoredPersonalAccessToken"),
+        description: connectorText("providers.digitalocean.theTokenMayHaveExpiredOrBeenRevoked"),
       };
     case "digitalocean_missing_account_scope":
       return {
-        title: "The token lacks the account:read scope",
-        description: "DigitalOcean refused identity verification because account:read is missing. Issue a token with account:read and reconnect.",
+        title: connectorText("providers.digitalocean.theTokenLacksTheAccountReadScope"),
+        description: connectorText("providers.digitalocean.digitaloceanRefusedIdentityVerificationBecauseAccountReadIs"),
       };
     case "digitalocean_plan_restricted":
       return {
-        title: "DigitalOcean reported a plan restriction",
-        description: "Check the team's DigitalOcean plan entitlements and try verifying again.",
+        title: connectorText("providers.digitalocean.digitaloceanReportedAPlanRestriction"),
+        description: connectorText("providers.digitalocean.checkTheTeamSDigitalOceanPlanEntitlementsAnd"),
       };
     case "digitalocean_target_changed":
       return {
-        title: "The token now resolves to a different DigitalOcean account",
-        description: "Verification stopped before recording changes. Reconnect DigitalOcean to switch accounts.",
+        title: connectorText("providers.digitalocean.theTokenNowResolvesToADifferentDigitalOcean"),
+        description: connectorText("providers.digitalocean.verificationStoppedBeforeRecordingChangesReconnectDigitalOceanTo"),
       };
     case "connector_disconnected":
       return {
-        title: "DigitalOcean is disconnected",
-        description: "Reconnect DigitalOcean before verifying the connection.",
+        title: connectorText("providers.digitalocean.digitaloceanIsDisconnected"),
+        description: connectorText("providers.digitalocean.reconnectDigitalOceanBeforeVerifyingTheConnection"),
       };
     case "collection_paused":
       return {
-        title: "Collection is paused",
-        description: "An administrator must confirm this restored installation before verifying connections.",
+        title: connectorText("providers.digitalocean.collectionIsPaused"),
+        description: connectorText("providers.digitalocean.anAdministratorMustConfirmThisRestoredInstallationBefore"),
       };
     case "digitalocean_unavailable":
       return {
-        title: "DigitalOcean could not be reached",
-        description: "DigitalOcean did not answer the verification request. Try again.",
+        title: connectorText("providers.digitalocean.digitaloceanCouldNotBeReached"),
+        description: connectorText("providers.digitalocean.digitaloceanDidNotAnswerTheVerificationRequestTry"),
       };
     default:
       if (status === 404) {
         return {
-          title: "DigitalOcean is not connected",
-          description: "Connect DigitalOcean before verifying the connection.",
+          title: connectorText("providers.digitalocean.digitaloceanIsNotConnected"),
+          description: connectorText("providers.digitalocean.connectDigitalOceanBeforeVerifyingTheConnection"),
         };
       }
       if (status === 502) {
         return {
-          title: "DigitalOcean could not be reached",
-          description: "DigitalOcean did not answer the verification request. Try again.",
+          title: connectorText("providers.digitalocean.digitaloceanCouldNotBeReached"),
+          description: connectorText("providers.digitalocean.digitaloceanDidNotAnswerTheVerificationRequestTry"),
         };
       }
       return {
-        title: "The DigitalOcean connection could not be verified",
-        description: "Try again. Workspace settings lists what the server sees.",
+        title: connectorText("providers.digitalocean.theDigitalOceanConnectionCouldNotBeVerified"),
+        description: connectorText("providers.digitalocean.tryAgainWorkspaceSettingsListsWhatTheServer"),
       };
   }
 }
@@ -235,20 +236,20 @@ export function runErrorMessage(error: unknown): string {
   const status = error instanceof ApiError ? error.status : undefined;
   switch (code) {
     case "digitalocean_run_in_progress":
-      return "A run is already in progress";
+      return connectorText("providers.common.aRunIsAlreadyInProgress2");
     case "connector_disconnected":
-      return "DigitalOcean is disconnected";
+      return connectorText("providers.digitalocean.digitaloceanIsDisconnected");
     case "digitalocean_target_changed":
-      return "The token now resolves to a different DigitalOcean account. Reconnect DigitalOcean.";
+      return connectorText("providers.digitalocean.theTokenNowResolvesToADifferentDigitalOcean2");
     case "digitalocean_run_superseded":
-      return "This run was superseded by a newer run.";
+      return connectorText("providers.digitalocean.thisRunWasSupersededByANewerRun");
     case "digitalocean_connection_changed":
-      return "The DigitalOcean connection changed during the run. Try again.";
+      return connectorText("providers.digitalocean.theDigitalOceanConnectionChangedDuringTheRunTry");
     case "collection_paused":
-      return "Collection is paused until an administrator confirms this restored installation.";
+      return connectorText("providers.common.collectionIsPausedUntilAnAdministratorConfirmsThis2");
     default:
-      if (status === 404) return "DigitalOcean is not connected.";
-      return "The DigitalOcean tests could not run.";
+      if (status === 404) return connectorText("providers.digitalocean.digitaloceanIsNotConnected2");
+      return connectorText("providers.digitalocean.theDigitalOceanTestsCouldNotRun");
   }
 }
 
@@ -256,15 +257,15 @@ export function runErrorMessage(error: unknown): string {
 export function scheduleErrorMessage(error: unknown): string {
   const code = error instanceof ApiError ? error.code : undefined;
   const status = error instanceof ApiError ? error.status : undefined;
-  if (code === "connector_disconnected") return "DigitalOcean is disconnected.";
-  if (code === "invalid_schedule_interval" || status === 400) return "Enter a whole number of hours from 1 to 168.";
-  if (status === 404) return "DigitalOcean is not connected.";
-  return "The schedule could not be saved. Try again.";
+  if (code === "connector_disconnected") return connectorText("providers.digitalocean.digitaloceanIsDisconnected2");
+  if (code === "invalid_schedule_interval" || status === 400) return connectorText("providers.common.enterAWholeNumberOfHoursFrom12");
+  if (status === 404) return connectorText("providers.digitalocean.digitaloceanIsNotConnected2");
+  return connectorText("providers.common.theScheduleCouldNotBeSavedTryAgain");
 }
 
 /** Translates a disconnect failure into plain operator text. */
 export function disconnectErrorMessage(error: unknown): string {
   const status = error instanceof ApiError ? error.status : undefined;
-  if (status === 404) return "DigitalOcean is already disconnected.";
-  return "DigitalOcean could not be disconnected. Try again.";
+  if (status === 404) return connectorText("providers.digitalocean.digitaloceanIsAlreadyDisconnected");
+  return connectorText("providers.digitalocean.digitaloceanCouldNotBeDisconnectedTryAgain");
 }

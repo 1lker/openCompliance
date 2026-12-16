@@ -8674,6 +8674,146 @@
         "x-required-capability": "program_management:workspace"
       }
     },
+    "/api/audit-programme": {
+      "get": {
+        "tags": [
+          "audit_engagement::programme"
+        ],
+        "operationId": "listAuditProgramme",
+        "responses": {
+          "200": {
+            "description": "Workspace audits in target start order",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AuditProgramme"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sign-in required; or a current session is required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Program management required; or the route does not admit the member's role",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Programme unavailable",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        },
+        "x-required-capability": "program_management:workspace"
+      },
+      "post": {
+        "tags": [
+          "audit_engagement::programme"
+        ],
+        "operationId": "savePlannedAudit",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SavePlannedAudit"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Saved audit and current revision",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PlannedAudit"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid audit or dates",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sign-in required; or a current session is required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Program management required; or the route does not admit the member's role",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Audit or engagement not found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Revision changed",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Programme unavailable",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        },
+        "x-required-capability": "program_management:workspace"
+      }
+    },
     "/api/audit-request-lists": {
       "get": {
         "tags": [
@@ -9334,65 +9474,6 @@
       }
     },
     "/api/changes/settings": {
-      "get": {
-        "tags": [
-          "change_records::routes"
-        ],
-        "operationId": "getChangeSettings",
-        "responses": {
-          "200": {
-            "description": "Workspace emergency post-implementation approval window setting",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ChangeSettingsResponse"
-                }
-              }
-            }
-          },
-          "401": {
-            "description": "A current session is required",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ApiError"
-                }
-              }
-            }
-          },
-          "403": {
-            "description": "The route does not admit the member's role",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ApiError"
-                }
-              }
-            }
-          },
-          "404": {
-            "description": "Unavailable in the public demo",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ApiError"
-                }
-              }
-            }
-          },
-          "500": {
-            "description": "Settings could not be read",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ApiError"
-                }
-              }
-            }
-          }
-        },
-        "x-required-capability": "program_management:workspace | participant | reviewer"
-      },
       "put": {
         "tags": [
           "change_records::routes"
@@ -28209,7 +28290,7 @@
           {
             "name": "framework",
             "in": "query",
-            "description": "Only controls mapped to a requirement in this active framework pack ID",
+            "description": "Only controls mapped to a requirement in this active framework pack ID, or in any active part of the framework it is a part of (SOC 2)",
             "required": false,
             "schema": {
               "type": "string"
@@ -33056,6 +33137,164 @@
         "x-required-capability": "program_management:workspace"
       }
     },
+    "/api/cookie-banner": {
+      "get": {
+        "tags": [
+          "cookies"
+        ],
+        "operationId": "cookieDashboard",
+        "responses": {
+          "200": {
+            "description": "Published notice, last 100 choices and current cookie names",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CookieDashboard"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "A current session is required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "The route does not admit the member's role",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        },
+        "x-required-capability": "program_management:workspace"
+      },
+      "put": {
+        "tags": [
+          "cookies"
+        ],
+        "operationId": "publishCookieBanner",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PublishBanner"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Updated cookie dashboard",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CookieDashboard"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "A current session is required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "The route does not admit the member's role",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "A newer notice exists"
+          }
+        },
+        "x-required-capability": "program_management:workspace"
+      }
+    },
+    "/api/cookie-banner/{site}": {
+      "get": {
+        "tags": [
+          "cookies"
+        ],
+        "operationId": "publishedCookieNotice",
+        "parameters": [
+          {
+            "name": "site",
+            "in": "path",
+            "description": "Public site key",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Current notice for the configured origin",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CookieNotice"
+                }
+              }
+            }
+          }
+        },
+        "x-required-capability": "public"
+      },
+      "post": {
+        "tags": [
+          "cookies"
+        ],
+        "operationId": "reportCookies",
+        "parameters": [
+          {
+            "name": "site",
+            "in": "path",
+            "description": "Public site key",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "text/plain": {
+              "schema": {
+                "$ref": "#/components/schemas/VisitorReport"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "204": {
+            "description": "Recorded"
+          }
+        },
+        "x-required-capability": "public"
+      }
+    },
     "/api/custom-rules": {
       "get": {
         "tags": [
@@ -35668,6 +35907,199 @@
           },
           "500": {
             "description": "Devices could not be read",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        },
+        "x-required-capability": "any_internal_member | reviewer | tester | participant"
+      }
+    },
+    "/api/document-signatures": {
+      "get": {
+        "tags": [
+          "control_register::policies::signatures"
+        ],
+        "operationId": "pending",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/SignatureTask"
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "A current session is required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "The route does not admit the member's role",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        },
+        "x-required-capability": "any_internal_member | reviewer | tester | participant"
+      }
+    },
+    "/api/document-signatures/{id}": {
+      "post": {
+        "tags": [
+          "control_register::policies::signatures"
+        ],
+        "operationId": "act",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SignatureAction"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SignatureDocument"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "A current session is required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "The route does not admit the member's role",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        },
+        "x-required-capability": "any_internal_member | reviewer | tester | participant"
+      }
+    },
+    "/api/document-signatures/{id}/{file}": {
+      "get": {
+        "tags": [
+          "control_register::policies::signatures"
+        ],
+        "operationId": "download",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "file",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/pdf": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "type": "integer",
+                    "format": "int32",
+                    "minimum": 0
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "A current session is required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "The route does not admit the member's role",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "404": {
             "content": {
               "application/json": {
                 "schema": {
@@ -40393,6 +40825,214 @@
         "x-required-capability": "program_management:workspace"
       }
     },
+    "/api/governance": {
+      "get": {
+        "tags": [
+          "governance_registers"
+        ],
+        "operationId": "listGovernance",
+        "parameters": [
+          {
+            "name": "kind",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "$ref": "#/components/schemas/GovernanceKind"
+            }
+          },
+          {
+            "name": "record",
+            "in": "query",
+            "description": "Record ID",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "page",
+            "in": "query",
+            "description": "Zero-based page",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "format": "int32",
+              "minimum": 0
+            }
+          },
+          {
+            "name": "q",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Current records",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/GovernancePage"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid filters",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sign-in required; or a current session is required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Access denied; or the route does not admit the member's role",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Record unavailable",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Register unavailable",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        },
+        "x-required-capability": "program_management:workspace"
+      },
+      "post": {
+        "tags": [
+          "governance_registers"
+        ],
+        "operationId": "createGovernanceRecord",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/WriteGovernance"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Request replayed",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/GovernanceReceipt"
+                }
+              }
+            }
+          },
+          "201": {
+            "description": "Record created",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/GovernanceReceipt"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid record",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sign-in required; or a current session is required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Access denied; or the route does not admit the member's role",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Owner or link unavailable",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Request ID reused",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Register unavailable",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        },
+        "x-required-capability": "program_management:workspace"
+      }
+    },
     "/api/governance/cadence": {
       "get": {
         "tags": [
@@ -40511,6 +41151,108 @@
           },
           "500": {
             "description": "Governance cadence could not be updated",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        },
+        "x-required-capability": "program_management:workspace"
+      }
+    },
+    "/api/governance/{id}": {
+      "put": {
+        "tags": [
+          "governance_registers"
+        ],
+        "operationId": "reviseGovernanceRecord",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "Register record ID",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/WriteGovernance"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Edit recorded",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/GovernanceReceipt"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid revision",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sign-in required; or a current session is required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Access denied; or the route does not admit the member's role",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Record, owner or link unavailable",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Revision changed or request ID reused",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Register unavailable",
             "content": {
               "application/json": {
                 "schema": {
@@ -49449,6 +50191,15 @@
             "schema": {
               "type": "string"
             }
+          },
+          {
+            "name": "q",
+            "in": "query",
+            "description": "Case-insensitive substring of the work title",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
           }
         ],
         "responses": {
@@ -49766,6 +50517,15 @@
             "name": "kind",
             "in": "query",
             "description": "Comma-separated WorkKind values to include",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "q",
+            "in": "query",
+            "description": "Case-insensitive substring of the work title",
             "required": false,
             "schema": {
               "type": "string"
@@ -56976,88 +57736,6 @@
         "x-required-capability": "program_management:workspace"
       }
     },
-    "/api/program/policies/review-due": {
-      "get": {
-        "tags": [
-          "control_register::policies::governance"
-        ],
-        "operationId": "listProgramPoliciesDueForReview",
-        "parameters": [
-          {
-            "name": "before",
-            "in": "query",
-            "description": "Use nextBefore from the preceding page",
-            "required": false,
-            "schema": {
-              "type": "string"
-            }
-          }
-        ],
-        "responses": {
-          "200": {
-            "description": "Up to 30 in-force policies past their next review date (UTC)",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/PolicyPage"
-                }
-              }
-            }
-          },
-          "400": {
-            "description": "Invalid cursor",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ApiError"
-                }
-              }
-            }
-          },
-          "401": {
-            "description": "Sign-in required; or a current session is required",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ApiError"
-                }
-              }
-            }
-          },
-          "403": {
-            "description": "The route does not admit the member's role",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ApiError"
-                }
-              }
-            }
-          },
-          "404": {
-            "description": "Policies unavailable in this scope",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ApiError"
-                }
-              }
-            }
-          },
-          "500": {
-            "description": "Policies could not be read",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ApiError"
-                }
-              }
-            }
-          }
-        },
-        "x-required-capability": "program_management:workspace"
-      }
-    },
     "/api/program/policies/templates": {
       "get": {
         "tags": [
@@ -59645,6 +60323,83 @@
           }
         },
         "x-required-capability": "program_management:workspace | approval:workspace"
+      }
+    },
+    "/api/program/policies/{id}/revisions/{revision}/participants": {
+      "post": {
+        "tags": [
+          "control_register::policies::signatures"
+        ],
+        "operationId": "change",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "revision",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ChangeParticipant"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PolicyRevisionResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "A current session is required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "The route does not admit the member's role",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        },
+        "x-required-capability": "program_management:workspace"
       }
     },
     "/api/program/policies/{id}/revisions/{revision}/pdf": {
@@ -62430,6 +63185,88 @@
           },
           "500": {
             "description": "Risk assessment method could not be recorded",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        },
+        "x-required-capability": "program_management:workspace"
+      }
+    },
+    "/api/program/risks/ratings": {
+      "get": {
+        "tags": [
+          "control_register::program_risks::ratings"
+        ],
+        "operationId": "listHistoricalRiskRatings",
+        "parameters": [
+          {
+            "name": "asOf",
+            "in": "query",
+            "description": "Include revisions through this UTC day",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "date"
+            }
+          },
+          {
+            "name": "before",
+            "in": "query",
+            "description": "Use nextBefore from the preceding page",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Risk ratings as of the requested day",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RatingsPage"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid date or cursor",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sign-in required; or a current session is required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Role not allowed; or the route does not admit the member's role",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Ratings unavailable",
             "content": {
               "application/json": {
                 "schema": {
@@ -77420,6 +78257,174 @@
         "x-required-capability": "program_management:workspace"
       }
     },
+    "/api/vendors/{id}/transfer-assessments": {
+      "get": {
+        "tags": [
+          "vendors::transfers"
+        ],
+        "operationId": "listTransferAssessments",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "before",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Transfer decisions, newest first",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TransferAssessments"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid cursor or ID",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sign-in required; or a current session is required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Access denied; or the route does not admit the member's role",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Vendor unavailable",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        },
+        "x-required-capability": "program_management:workspace"
+      },
+      "post": {
+        "tags": [
+          "vendors::transfers"
+        ],
+        "operationId": "recordTransferAssessment",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RecordTransferAssessment"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "ID of the recorded or replayed decision",
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid transfer assessment",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sign-in required; or a current session is required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Access denied; or the route does not admit the member's role",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Vendor unavailable",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Vendor changed or request ID reused",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        },
+        "x-required-capability": "program_management:workspace"
+      }
+    },
     "/api/vendors/{id}/use": {
       "post": {
         "tags": [
@@ -80434,6 +81439,134 @@
         "x-required-capability": "workspace_administration:workspace"
       }
     },
+    "/api/workspace/activity/records": {
+      "get": {
+        "tags": [
+          "workspace_activity::records"
+        ],
+        "operationId": "listWorkspaceActivityRecords",
+        "parameters": [
+          {
+            "name": "recordType",
+            "in": "query",
+            "description": "The register to search.",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "description": "Record categories supported by the `recordType` activity filter.",
+              "enum": [
+                "control",
+                "policy",
+                "document",
+                "check",
+                "engagement",
+                "finding",
+                "statement",
+                "scope_entry",
+                "risk",
+                "incident",
+                "vulnerability",
+                "vendor",
+                "dsr",
+                "internal_audit",
+                "management_review",
+                "nonconformity",
+                "change",
+                "processing",
+                "trust_center",
+                "api_token",
+                "custom_rule",
+                "member",
+                "connector",
+                "test",
+                "restore_drill"
+              ]
+            }
+          },
+          {
+            "name": "search",
+            "in": "query",
+            "description": "Words the record's title or identifying detail contains, in any order, or the record's exact\nID, ignoring case; at most 160 characters. Cannot be combined with `recordId`.",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "recordId",
+            "in": "query",
+            "description": "Answers this one record, to name a record that is already selected.",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Up to 50 records of one type the Record filter of Activity can be set to, including retired records and incident exercises: the record whose exact ID is searched for, then checks newest first and every other type by title with the closest title matches first. A member is offered only the records that type's own register shows them.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ActivityRecordPage"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Missing, unknown or unpickable record type, invalid search or record ID, or both a search and a record ID",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sign-in required; or a current session is required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Role or capability not allowed, for Activity or for the register of this record type; or the route does not admit the member's role",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Activity unavailable in this scope",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Records could not be read",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        },
+        "x-required-capability": "workspace_administration:workspace"
+      }
+    },
     "/api/workspace/brand": {
       "get": {
         "tags": [
@@ -81369,115 +82502,6 @@
           },
           "500": {
             "description": "Recorded evidence presence could not be read",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ApiError"
-                }
-              }
-            }
-          }
-        },
-        "x-required-capability": "program_management:workspace"
-      }
-    },
-    "/api/workspace/readiness/evidence-requests": {
-      "get": {
-        "tags": [
-          "control_register::evidence_requests::readiness"
-        ],
-        "operationId": "listOverdueEvidenceRequests",
-        "parameters": [
-          {
-            "name": "scope",
-            "in": "query",
-            "description": "Mine (default) or all assigned operators in this workspace",
-            "required": false,
-            "schema": {
-              "$ref": "#/components/schemas/OverdueScope"
-            }
-          },
-          {
-            "name": "afterDueOn",
-            "in": "query",
-            "description": "Due date from nextAfter",
-            "required": false,
-            "schema": {
-              "type": "string"
-            }
-          },
-          {
-            "name": "afterId",
-            "in": "query",
-            "description": "Request ID from nextAfter",
-            "required": false,
-            "schema": {
-              "type": "string"
-            }
-          },
-          {
-            "name": "afterControlId",
-            "in": "query",
-            "description": "Control ID from nextAfter",
-            "required": false,
-            "schema": {
-              "type": "string"
-            }
-          }
-        ],
-        "responses": {
-          "200": {
-            "description": "UTC snapshot of open, overdue evidence work and up to 30 pinned requests",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/OverdueEvidenceRequests"
-                }
-              }
-            }
-          },
-          "400": {
-            "description": "Invalid scope or cursor",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ApiError"
-                }
-              }
-            }
-          },
-          "401": {
-            "description": "Sign-in required; or a current session is required",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ApiError"
-                }
-              }
-            }
-          },
-          "403": {
-            "description": "The route does not admit the member's role",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ApiError"
-                }
-              }
-            }
-          },
-          "404": {
-            "description": "Overdue evidence work unavailable in this scope",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ApiError"
-                }
-              }
-            }
-          },
-          "500": {
-            "description": "Overdue evidence work could not be read",
             "content": {
               "application/json": {
                 "schema": {
@@ -83701,6 +84725,50 @@
           }
         }
       },
+      "ActivityRecord": {
+        "type": "object",
+        "required": [
+          "id",
+          "title",
+          "detail",
+          "recordedAt",
+          "state"
+        ],
+        "properties": {
+          "detail": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "What tells the record apart from others of the same title: a check's repository, an\nincident's reference, a vulnerability's scanner key or a member's contact email."
+          },
+          "id": {
+            "type": "string"
+          },
+          "recordedAt": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time",
+            "description": "When a check ran, or when another record was created. Null for members and tests."
+          },
+          "state": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/ActivityRecordState"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "title": {
+            "type": "string",
+            "description": "The record's current title; for a member the display name, empty when none is recorded."
+          }
+        }
+      },
       "ActivityRecordComment": {
         "type": "object",
         "description": "The record a comment was added to, or whose thread was resolved or reopened.",
@@ -83738,6 +84806,40 @@
             "description": "The record's current title; null when the record no longer exists."
           }
         }
+      },
+      "ActivityRecordPage": {
+        "type": "object",
+        "required": [
+          "access",
+          "records",
+          "hasMore"
+        ],
+        "properties": {
+          "access": {
+            "$ref": "#/components/schemas/Member"
+          },
+          "hasMore": {
+            "type": "boolean",
+            "description": "Whether more records match than the answer lists."
+          },
+          "records": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ActivityRecord"
+            }
+          }
+        }
+      },
+      "ActivityRecordState": {
+        "type": "string",
+        "description": "What sets a record apart from the current ones of its register.",
+        "enum": [
+          "retired",
+          "exercise",
+          "revoked",
+          "removed",
+          "deleted"
+        ]
       },
       "ActivityRestoreDrill": {
         "type": "object",
@@ -85023,6 +86125,10 @@
           "allowsChanges": {
             "type": "boolean",
             "description": "Whether an AI assistant token may also change the workspace through the MCP server, as its\nmember allowed when it was made; false for every other token."
+          },
+          "allowsRecordChanges": {
+            "type": "boolean",
+            "description": "Present and true when the member explicitly allowed MCP record changes."
           },
           "controls": {
             "type": "array",
@@ -87855,6 +88961,24 @@
           }
         }
       },
+      "AuditProgramme": {
+        "type": "object",
+        "required": [
+          "access",
+          "audits"
+        ],
+        "properties": {
+          "access": {
+            "$ref": "#/components/schemas/Member"
+          },
+          "audits": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/PlannedAudit"
+            }
+          }
+        }
+      },
       "AuditReportEvidence": {
         "type": "object",
         "required": [
@@ -88661,6 +89785,10 @@
           "allowChanges": {
             "type": "boolean",
             "description": "With `allow`, the member also allows the client to change the workspace, as it asked\n(`requestsChanges`). False unless set: the connection only reads. Refused as an invalid\nrequest unless `requestsChanges` is true."
+          },
+          "allowRecordChanges": {
+            "type": "boolean",
+            "description": "Also allow record creation, edits and status changes. Requires allowChanges and fresh consent."
           },
           "request": {
             "$ref": "#/components/schemas/AuthorizationRequest",
@@ -90908,6 +92036,52 @@
             "type": "string"
           }
         }
+      },
+      "BannerSettings": {
+        "type": "object",
+        "required": [
+          "origin",
+          "categories",
+          "texts"
+        ],
+        "properties": {
+          "categories": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "origin": {
+            "type": "string"
+          },
+          "texts": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/BannerText"
+            }
+          }
+        },
+        "additionalProperties": false
+      },
+      "BannerText": {
+        "type": "object",
+        "required": [
+          "language",
+          "title",
+          "message"
+        ],
+        "properties": {
+          "language": {
+            "type": "string"
+          },
+          "message": {
+            "type": "string"
+          },
+          "title": {
+            "type": "string"
+          }
+        },
+        "additionalProperties": false
       },
       "Binding": {
         "type": "object",
@@ -93523,6 +94697,34 @@
           "rolled_back",
           "failed"
         ]
+      },
+      "ChangeParticipant": {
+        "type": "object",
+        "required": [
+          "workspaceId",
+          "memberId",
+          "duty",
+          "target",
+          "add"
+        ],
+        "properties": {
+          "add": {
+            "type": "boolean"
+          },
+          "duty": {
+            "type": "string"
+          },
+          "memberId": {
+            "type": "string"
+          },
+          "target": {
+            "type": "string"
+          },
+          "workspaceId": {
+            "type": "string"
+          }
+        },
+        "additionalProperties": false
       },
       "ChangePolicyOwner": {
         "type": "object",
@@ -97895,7 +99097,9 @@
         "description": "An active framework pack mapped to a control or offered by the controls register filter.",
         "required": [
           "id",
-          "name"
+          "name",
+          "slug",
+          "origin"
         ],
         "properties": {
           "id": {
@@ -97903,6 +99107,13 @@
           },
           "name": {
             "type": "string"
+          },
+          "origin": {
+            "$ref": "#/components/schemas/Origin"
+          },
+          "slug": {
+            "type": "string",
+            "description": "The pack's framework identifier and origin: the parts of a framework shipped in parts\n(SOC 2) are shown as one framework."
           }
         }
       },
@@ -98940,6 +100151,109 @@
         },
         "additionalProperties": false
       },
+      "CookieDashboard": {
+        "type": "object",
+        "required": [
+          "access",
+          "decisions",
+          "observations"
+        ],
+        "properties": {
+          "access": {
+            "$ref": "#/components/schemas/Member"
+          },
+          "decisions": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/CookieDecision"
+            }
+          },
+          "notice": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/CookieNotice"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "observations": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/CookieObservation"
+            }
+          }
+        }
+      },
+      "CookieDecision": {
+        "type": "object",
+        "required": [
+          "visitor",
+          "version",
+          "language",
+          "accepted",
+          "recorded_at"
+        ],
+        "properties": {
+          "accepted": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "language": {
+            "type": "string"
+          },
+          "recorded_at": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "version": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "visitor": {
+            "type": "string"
+          }
+        }
+      },
+      "CookieNotice": {
+        "type": "object",
+        "required": [
+          "site_key",
+          "version",
+          "settings"
+        ],
+        "properties": {
+          "settings": {
+            "$ref": "#/components/schemas/BannerSettings"
+          },
+          "site_key": {
+            "type": "string"
+          },
+          "version": {
+            "type": "integer",
+            "format": "int32"
+          }
+        }
+      },
+      "CookieObservation": {
+        "type": "object",
+        "required": [
+          "name",
+          "seen_at"
+        ],
+        "properties": {
+          "name": {
+            "type": "string"
+          },
+          "seen_at": {
+            "type": "string",
+            "format": "date-time"
+          }
+        }
+      },
       "CorrectScopeFirstDay": {
         "type": "object",
         "required": [
@@ -99253,6 +100567,10 @@
           "allowChanges": {
             "type": "boolean",
             "description": "Whether the assistant may also call the MCP server's tools that change the workspace, as\nthe member and only where the member's role may. False unless set: the token only reads.\nRefused as an invalid request when the member's role may make no change through them (a\nreviewer's or a tester's)."
+          },
+          "allowRecordChanges": {
+            "type": "boolean",
+            "description": "Also allow record creation, edits and status changes. Requires allowChanges and fresh consent."
           },
           "expiresOn": {
             "type": "string",
@@ -101307,6 +102625,13 @@
             "type": "string",
             "description": "Up to 2,000 characters after trimming.",
             "maxLength": 2000
+          },
+          "scenarios": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/RiskScenario"
+            },
+            "maxItems": 10
           },
           "scopeEntryIds": {
             "type": "array",
@@ -109003,6 +110328,7 @@
           "necessityAndProportionality",
           "risks",
           "measures",
+          "residualRisk",
           "dpoAdvice",
           "decision",
           "approverMemberId",
@@ -109057,6 +110383,13 @@
           },
           "recordedByMemberId": {
             "type": "string"
+          },
+          "residualRisk": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Null only for assessments recorded before residual risk was collected."
           },
           "risks": {
             "type": "array",
@@ -121337,6 +122670,150 @@
           }
         }
       },
+      "GovernanceKind": {
+        "type": "string",
+        "enum": [
+          "obligation",
+          "ai_system"
+        ]
+      },
+      "GovernanceLink": {
+        "type": "object",
+        "required": [
+          "id",
+          "title"
+        ],
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "title": {
+            "type": "string"
+          }
+        }
+      },
+      "GovernancePage": {
+        "type": "object",
+        "required": [
+          "access",
+          "records",
+          "hasMore"
+        ],
+        "properties": {
+          "access": {
+            "$ref": "#/components/schemas/Member"
+          },
+          "hasMore": {
+            "type": "boolean"
+          },
+          "records": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/GovernanceRevision"
+            }
+          }
+        }
+      },
+      "GovernanceReceipt": {
+        "type": "object",
+        "required": [
+          "access",
+          "id",
+          "revision"
+        ],
+        "properties": {
+          "access": {
+            "$ref": "#/components/schemas/Member"
+          },
+          "id": {
+            "type": "string"
+          },
+          "revision": {
+            "type": "integer",
+            "format": "int32"
+          }
+        }
+      },
+      "GovernanceRevision": {
+        "type": "object",
+        "required": [
+          "id",
+          "revision",
+          "kind",
+          "title",
+          "owner",
+          "links",
+          "actor",
+          "recordedAt"
+        ],
+        "properties": {
+          "actor": {
+            "$ref": "#/components/schemas/PersonRef"
+          },
+          "dataUsed": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "id": {
+            "type": "string"
+          },
+          "kind": {
+            "$ref": "#/components/schemas/GovernanceKind"
+          },
+          "links": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/GovernanceLink"
+            }
+          },
+          "owner": {
+            "$ref": "#/components/schemas/PersonRef"
+          },
+          "provider": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "purpose": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "recordedAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "requirement": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "revision": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "riskCategory": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "source": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "title": {
+            "type": "string"
+          }
+        }
+      },
       "GoverningDateKind": {
         "type": "string",
         "description": "The date a record is judged by and what that date means.",
@@ -122971,6 +124448,62 @@
           }
         },
         "additionalProperties": false
+      },
+      "HistoricalRating": {
+        "type": "object",
+        "required": [
+          "id",
+          "title",
+          "revision",
+          "closed",
+          "likelihoodScore",
+          "impactScore",
+          "residualLikelihoodScore",
+          "residualImpactScore"
+        ],
+        "properties": {
+          "closed": {
+            "type": "boolean"
+          },
+          "id": {
+            "type": "string"
+          },
+          "impactScore": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int32"
+          },
+          "likelihoodScore": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int32"
+          },
+          "residualImpactScore": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int32"
+          },
+          "residualLikelihoodScore": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int32"
+          },
+          "revision": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "title": {
+            "type": "string"
+          }
+        }
       },
       "HistoryEntry": {
         "type": "object",
@@ -143809,132 +145342,6 @@
           "insufficient_evidence"
         ]
       },
-      "OverdueCursor": {
-        "type": "object",
-        "required": [
-          "dueOn",
-          "id",
-          "controlId"
-        ],
-        "properties": {
-          "controlId": {
-            "type": "string"
-          },
-          "dueOn": {
-            "type": "string",
-            "format": "date"
-          },
-          "id": {
-            "type": "string"
-          }
-        }
-      },
-      "OverdueEvidenceRequest": {
-        "type": "object",
-        "required": [
-          "id",
-          "controlId",
-          "controlRevision",
-          "controlTitle",
-          "prompt",
-          "assigneeMemberId",
-          "assigneeActive",
-          "assignee",
-          "dueOn",
-          "requestedAt",
-          "requestedByMemberId"
-        ],
-        "properties": {
-          "assignee": {
-            "$ref": "#/components/schemas/PersonRef",
-            "description": "The assignee; `active` is whether they still belong to the workspace."
-          },
-          "assigneeActive": {
-            "type": "boolean"
-          },
-          "assigneeMemberId": {
-            "type": "string"
-          },
-          "controlId": {
-            "type": "string"
-          },
-          "controlRevision": {
-            "type": "integer",
-            "format": "int32"
-          },
-          "controlTitle": {
-            "type": "string"
-          },
-          "dueOn": {
-            "type": "string",
-            "format": "date"
-          },
-          "id": {
-            "type": "string"
-          },
-          "prompt": {
-            "type": "string"
-          },
-          "requestedAt": {
-            "type": "string",
-            "format": "date-time"
-          },
-          "requestedByMemberId": {
-            "type": "string"
-          }
-        }
-      },
-      "OverdueEvidenceRequests": {
-        "type": "object",
-        "required": [
-          "access",
-          "scope",
-          "asOf",
-          "totalOverdue",
-          "requests",
-          "nextAfter"
-        ],
-        "properties": {
-          "access": {
-            "$ref": "#/components/schemas/Member"
-          },
-          "asOf": {
-            "type": "string",
-            "format": "date"
-          },
-          "nextAfter": {
-            "oneOf": [
-              {
-                "$ref": "#/components/schemas/OverdueCursor"
-              },
-              {
-                "type": "null"
-              }
-            ]
-          },
-          "requests": {
-            "type": "array",
-            "items": {
-              "$ref": "#/components/schemas/OverdueEvidenceRequest"
-            }
-          },
-          "scope": {
-            "$ref": "#/components/schemas/OverdueScope"
-          },
-          "totalOverdue": {
-            "type": "integer",
-            "format": "int64",
-            "description": "Total open and overdue requests in the selected scope, independent of paging."
-          }
-        }
-      },
-      "OverdueScope": {
-        "type": "string",
-        "enum": [
-          "mine",
-          "all"
-        ]
-      },
       "Overview": {
         "type": "object",
         "required": [
@@ -145460,6 +146867,63 @@
           },
           "title": {
             "type": "string"
+          }
+        }
+      },
+      "Participant": {
+        "type": "object",
+        "required": [
+          "person",
+          "duty"
+        ],
+        "properties": {
+          "decidedAt": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time"
+          },
+          "decision": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/PolicyReviewDecision"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "duty": {
+            "type": "string"
+          },
+          "person": {
+            "$ref": "#/components/schemas/PersonRef"
+          },
+          "reason": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "requestId": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "signedAt": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time"
+          },
+          "singleOperator": {
+            "type": [
+              "boolean",
+              "null"
+            ]
           }
         }
       },
@@ -147360,6 +148824,52 @@
             "description": "The placeholders still in the text, as the template wrote them, in the order they first\nappear."
           }
         }
+      },
+      "PlannedAudit": {
+        "type": "object",
+        "required": [
+          "id",
+          "revision",
+          "framework",
+          "scope",
+          "auditType",
+          "targetStart",
+          "targetEnd"
+        ],
+        "properties": {
+          "auditType": {
+            "type": "string"
+          },
+          "engagementId": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "framework": {
+            "type": "string"
+          },
+          "id": {
+            "type": "string"
+          },
+          "revision": {
+            "type": "integer",
+            "format": "int32",
+            "description": "Zero creates a plan. Edits must supply the last revision read."
+          },
+          "scope": {
+            "type": "string"
+          },
+          "targetEnd": {
+            "type": "string",
+            "format": "date"
+          },
+          "targetStart": {
+            "type": "string",
+            "format": "date"
+          }
+        },
+        "additionalProperties": false
       },
       "PolicyAcknowledgementAssignment": {
         "type": "object",
@@ -149398,6 +150908,12 @@
               "type": "string"
             },
             "description": "Members who edited this draft revision in place, in addition to the original author."
+          },
+          "participants": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Participant"
+            }
           },
           "policyId": {
             "type": "string"
@@ -151846,6 +153362,7 @@
       "ProgramRisk": {
         "type": "object",
         "required": [
+          "scenarios",
           "id",
           "title",
           "riskStatement",
@@ -152037,6 +153554,12 @@
           },
           "riskStatement": {
             "type": "string"
+          },
+          "scenarios": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/RiskScenario"
+            }
           },
           "scopeEntries": {
             "type": "array",
@@ -153857,6 +155380,30 @@
           }
         }
       },
+      "PublishBanner": {
+        "type": "object",
+        "required": [
+          "workspaceId",
+          "memberId",
+          "version",
+          "settings"
+        ],
+        "properties": {
+          "memberId": {
+            "type": "string"
+          },
+          "settings": {
+            "$ref": "#/components/schemas/BannerSettings"
+          },
+          "version": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "workspaceId": {
+            "type": "string"
+          }
+        }
+      },
       "PublishPolicy": {
         "type": "object",
         "required": [
@@ -155165,6 +156712,36 @@
         },
         "additionalProperties": false
       },
+      "RatingsPage": {
+        "type": "object",
+        "required": [
+          "access",
+          "asOf",
+          "ratings",
+          "nextBefore"
+        ],
+        "properties": {
+          "access": {
+            "$ref": "#/components/schemas/Member"
+          },
+          "asOf": {
+            "type": "string",
+            "format": "date"
+          },
+          "nextBefore": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "ratings": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/HistoricalRating"
+            }
+          }
+        }
+      },
       "Reach": {
         "type": "string",
         "description": "How far a capability reaches. A wider reach admits every route a narrower one does.",
@@ -155950,6 +157527,7 @@
           "description",
           "necessityAndProportionality",
           "measures",
+          "residualRisk",
           "decision",
           "approverMemberId"
         ],
@@ -155990,6 +157568,11 @@
             "maxLength": 64,
             "minLength": 1,
             "pattern": "^[a-z0-9_-]+$"
+          },
+          "residualRisk": {
+            "type": "string",
+            "maxLength": 16000,
+            "minLength": 1
           },
           "riskIds": {
             "type": "array",
@@ -156506,6 +158089,48 @@
           }
         },
         "additionalProperties": false
+      },
+      "RecordTransferAssessment": {
+        "allOf": [
+          {
+            "$ref": "#/components/schemas/VendorRevisionBinding"
+          },
+          {
+            "type": "object",
+            "required": [
+              "destination",
+              "description",
+              "mechanism",
+              "risks",
+              "safeguards",
+              "residualRisk",
+              "decision"
+            ],
+            "properties": {
+              "decision": {
+                "$ref": "#/components/schemas/TransferDecision"
+              },
+              "description": {
+                "type": "string"
+              },
+              "destination": {
+                "type": "string"
+              },
+              "mechanism": {
+                "type": "string"
+              },
+              "residualRisk": {
+                "type": "string"
+              },
+              "risks": {
+                "type": "string"
+              },
+              "safeguards": {
+                "type": "string"
+              }
+            }
+          }
+        ]
       },
       "RecordVendorReview": {
         "allOf": [
@@ -157093,7 +158718,9 @@
         "type": "object",
         "required": [
           "id",
-          "name"
+          "name",
+          "slug",
+          "origin"
         ],
         "properties": {
           "id": {
@@ -157101,6 +158728,13 @@
           },
           "name": {
             "type": "string"
+          },
+          "origin": {
+            "$ref": "#/components/schemas/Origin"
+          },
+          "slug": {
+            "type": "string",
+            "description": "The pack's framework identifier and origin, as on a request's requirements."
           }
         }
       },
@@ -157306,6 +158940,8 @@
         "required": [
           "packId",
           "framework",
+          "slug",
+          "origin",
           "identifier"
         ],
         "properties": {
@@ -157316,8 +158952,15 @@
           "identifier": {
             "type": "string"
           },
+          "origin": {
+            "$ref": "#/components/schemas/Origin"
+          },
           "packId": {
             "type": "string"
+          },
+          "slug": {
+            "type": "string",
+            "description": "The pack's framework identifier and origin: the parts of a framework shipped in parts\n(SOC 2) are shown as one framework."
           }
         }
       },
@@ -163355,6 +164998,17 @@
             "description": "Up to 2,000 characters after trimming.",
             "maxLength": 2000
           },
+          "scenarios": {
+            "type": [
+              "array",
+              "null"
+            ],
+            "items": {
+              "$ref": "#/components/schemas/RiskScenario"
+            },
+            "description": "Omit to preserve the previous scenarios, send [] to remove them.",
+            "maxItems": 10
+          },
           "scopeEntryIds": {
             "type": "array",
             "items": {
@@ -164588,6 +166242,29 @@
         },
         "additionalProperties": false
       },
+      "RiskScenario": {
+        "type": "object",
+        "required": [
+          "threat",
+          "vulnerability",
+          "asset"
+        ],
+        "properties": {
+          "asset": {
+            "type": "string",
+            "maxLength": 160
+          },
+          "threat": {
+            "type": "string",
+            "maxLength": 160
+          },
+          "vulnerability": {
+            "type": "string",
+            "maxLength": 160
+          }
+        },
+        "additionalProperties": false
+      },
       "RiskScopeEntry": {
         "type": "object",
         "required": [
@@ -165367,6 +167044,26 @@
           "version": {
             "type": "integer",
             "format": "int64"
+          },
+          "workspaceId": {
+            "type": "string"
+          }
+        },
+        "additionalProperties": false
+      },
+      "SavePlannedAudit": {
+        "type": "object",
+        "required": [
+          "workspaceId",
+          "memberId",
+          "audit"
+        ],
+        "properties": {
+          "audit": {
+            "$ref": "#/components/schemas/PlannedAudit"
+          },
+          "memberId": {
+            "type": "string"
           },
           "workspaceId": {
             "type": "string"
@@ -168552,6 +170249,86 @@
           "not_met",
           "unknown"
         ]
+      },
+      "SignatureAction": {
+        "type": "object",
+        "required": [
+          "workspaceId",
+          "memberId"
+        ],
+        "properties": {
+          "consent": {
+            "type": [
+              "boolean",
+              "null"
+            ]
+          },
+          "fullName": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "memberId": {
+            "type": "string"
+          },
+          "workspaceId": {
+            "type": "string"
+          }
+        },
+        "additionalProperties": false
+      },
+      "SignatureDocument": {
+        "type": "object",
+        "required": [
+          "title",
+          "content",
+          "revision",
+          "viewedAt"
+        ],
+        "properties": {
+          "content": {
+            "type": "string"
+          },
+          "revision": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "signedAt": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time"
+          },
+          "title": {
+            "type": "string"
+          },
+          "viewedAt": {
+            "type": "string",
+            "format": "date-time"
+          }
+        }
+      },
+      "SignatureTask": {
+        "type": "object",
+        "required": [
+          "id",
+          "title",
+          "revision"
+        ],
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "revision": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "title": {
+            "type": "string"
+          }
+        }
       },
       "SigningKey": {
         "type": "object",
@@ -175852,6 +177629,93 @@
           "excluded"
         ]
       },
+      "TransferAssessment": {
+        "type": "object",
+        "required": [
+          "id",
+          "vendorRevision",
+          "destination",
+          "description",
+          "mechanism",
+          "risks",
+          "safeguards",
+          "residualRisk",
+          "decision",
+          "recordedBy",
+          "recordedAt"
+        ],
+        "properties": {
+          "decision": {
+            "type": "string"
+          },
+          "description": {
+            "type": "string"
+          },
+          "destination": {
+            "type": "string"
+          },
+          "id": {
+            "type": "string"
+          },
+          "mechanism": {
+            "type": "string"
+          },
+          "recordedAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "recordedBy": {
+            "$ref": "#/components/schemas/PersonRef"
+          },
+          "residualRisk": {
+            "type": "string"
+          },
+          "risks": {
+            "type": "string"
+          },
+          "safeguards": {
+            "type": "string"
+          },
+          "vendorRevision": {
+            "type": "integer",
+            "format": "int32"
+          }
+        }
+      },
+      "TransferAssessments": {
+        "type": "object",
+        "required": [
+          "records",
+          "destinations"
+        ],
+        "properties": {
+          "destinations": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "nextBefore": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "records": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/TransferAssessment"
+            }
+          }
+        }
+      },
+      "TransferDecision": {
+        "type": "string",
+        "enum": [
+          "proceed",
+          "suspend"
+        ]
+      },
       "TreatmentControlLink": {
         "type": "object",
         "required": [
@@ -176362,6 +178226,8 @@
         "description": "An active framework with what the public page says about it, as operators see it.",
         "required": [
           "packId",
+          "origin",
+          "framework",
           "name",
           "status",
           "certificateId"
@@ -176374,8 +178240,15 @@
             ],
             "description": "Trust Center publication that proves the status; null when none is chosen."
           },
+          "framework": {
+            "type": "string"
+          },
           "name": {
             "type": "string"
+          },
+          "origin": {
+            "$ref": "#/components/schemas/Origin",
+            "description": "Where the pack comes from, with `framework`: the page shows the parts of a framework\nshipped in parts (SOC 2) as one framework."
           },
           "packId": {
             "type": "string"
@@ -176482,6 +178355,8 @@
           "publicUrl",
           "title",
           "summary",
+          "publicVisible",
+          "indexingEnabled",
           "subprocessorsEnabled",
           "frameworksEnabled",
           "ndaText",
@@ -176559,6 +178434,9 @@
             "type": "boolean",
             "description": "Whether the public page lists the workspace's active frameworks."
           },
+          "indexingEnabled": {
+            "type": "boolean"
+          },
           "links": {
             "type": "array",
             "items": {
@@ -176598,6 +178476,9 @@
           "publicUrl": {
             "type": "string",
             "description": "The public page's address: the Trust Center site's origin when this workspace is the one\n`OPEN_COMPLIANCE_TRUST_CENTER_ORIGIN` serves, otherwise `<APP_ORIGIN>/trust/<slug>`."
+          },
+          "publicVisible": {
+            "type": "boolean"
           },
           "slug": {
             "type": "string"
@@ -178099,6 +179980,12 @@
             ],
             "description": "Whether the public page lists active frameworks; omitted preserves the current choice."
           },
+          "indexingEnabled": {
+            "type": [
+              "boolean",
+              "null"
+            ]
+          },
           "links": {
             "type": [
               "array",
@@ -178135,6 +180022,12 @@
               "null"
             ],
             "description": "An `https://` privacy notice; null or blank removes it, omitted preserves it."
+          },
+          "publicVisible": {
+            "type": [
+              "boolean",
+              "null"
+            ]
           },
           "subprocessorsEnabled": {
             "type": "boolean"
@@ -180569,6 +182462,70 @@
           }
         }
       },
+      "VisitorReport": {
+        "oneOf": [
+          {
+            "type": "object",
+            "required": [
+              "version",
+              "names",
+              "kind"
+            ],
+            "properties": {
+              "kind": {
+                "type": "string",
+                "enum": [
+                  "scan"
+                ]
+              },
+              "names": {
+                "type": "array",
+                "items": {
+                  "type": "string"
+                }
+              },
+              "version": {
+                "type": "integer",
+                "format": "int32"
+              }
+            }
+          },
+          {
+            "type": "object",
+            "required": [
+              "version",
+              "visitor",
+              "language",
+              "accepted",
+              "kind"
+            ],
+            "properties": {
+              "accepted": {
+                "type": "array",
+                "items": {
+                  "type": "string"
+                }
+              },
+              "kind": {
+                "type": "string",
+                "enum": [
+                  "choice"
+                ]
+              },
+              "language": {
+                "type": "string"
+              },
+              "version": {
+                "type": "integer",
+                "format": "int32"
+              },
+              "visitor": {
+                "type": "string"
+              }
+            }
+          }
+        ]
+      },
       "Vulnerability": {
         "type": "object",
         "description": "Vulnerability record returned by list, detail, and write routes.",
@@ -182696,6 +184653,90 @@
             "type": "string"
           }
         }
+      },
+      "WriteGovernance": {
+        "type": "object",
+        "required": [
+          "workspaceId",
+          "memberId",
+          "requestId",
+          "kind",
+          "title",
+          "ownerMemberId",
+          "linkedIds"
+        ],
+        "properties": {
+          "dataUsed": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "expectedRevision": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int32",
+            "description": "Omit for a new record. Required for every subsequent change."
+          },
+          "kind": {
+            "$ref": "#/components/schemas/GovernanceKind"
+          },
+          "linkedIds": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "memberId": {
+            "type": "string"
+          },
+          "ownerMemberId": {
+            "type": "string"
+          },
+          "provider": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "purpose": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "requestId": {
+            "type": "string"
+          },
+          "requirement": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "riskCategory": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "source": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Obligations require source and requirement. AI systems require provider, purpose, risk category and data used."
+          },
+          "title": {
+            "type": "string"
+          },
+          "workspaceId": {
+            "type": "string"
+          }
+        },
+        "additionalProperties": false
       },
       "WriteIsmsRegister": {
         "type": "object",

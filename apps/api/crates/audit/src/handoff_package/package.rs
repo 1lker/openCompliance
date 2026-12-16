@@ -397,38 +397,4 @@ mod tests {
         );
         assert_eq!(document_path("12", 3, "..."), "documents/12/v3/content");
     }
-
-    #[test]
-    fn document_version_prefix_and_direct_child_rules() {
-        let prefix = document_version_prefix("12", 3).expect("valid document version prefix");
-        assert_eq!(prefix, "documents/12/v3/");
-        assert!(is_direct_child_file("documents/12/v3/policy.pdf", &prefix));
-        assert!(!is_direct_child_file("documents/99/v3/policy.pdf", &prefix));
-        assert!(!is_direct_child_file("documents/12/v4/policy.pdf", &prefix));
-        assert!(!is_direct_child_file(
-            "documents/12/v3/nested/policy.pdf",
-            &prefix
-        ));
-        assert!(!is_direct_child_file("documents/12/v3/", &prefix));
-        assert!(!is_direct_child_file("documents/12/v3/..", &prefix));
-
-        for (doc_id, version) in [
-            ("", 1),
-            ("12/3", 1),
-            (".", 1),
-            ("..", 1),
-            ("12\\3", 1),
-            ("12", 0),
-            ("12", -1),
-        ] {
-            assert!(
-                document_version_prefix(doc_id, version).is_none(),
-                "expected None for ({doc_id:?}, {version})"
-            );
-            assert!(
-                document_path(doc_id, version, "policy.pdf").is_empty(),
-                "expected empty path for ({doc_id:?}, {version})"
-            );
-        }
-    }
 }

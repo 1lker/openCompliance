@@ -1650,10 +1650,7 @@ function buildWorkspaceReplies(documentStorage: boolean): Map<string, MockReply>
   });
   ok("/api/connector-coverage", coverage());
   ok("/api/workspace/setup-checklist", freshChecklist);
-  // Home reads the operator's queue and the GitHub connection beside the overview.
-  ok("/api/workspace/readiness/evidence-requests", {
-    access: operator, scope: "mine", asOf: "2026-12-03", totalOverdue: 0, requests: [], nextAfter: null,
-  });
+  // Home reads the GitHub connection beside the overview.
   ok("/api/connectors/github/coverage", {
     workspaceId: operator.workspaceId, memberId: operator.memberId, configured: false, repository: null,
     scopeStatus: "not_configured", lastVerifiedAt: null, asOf: "2026-12-03T09:00:00Z", coverage: null, cadence: null,
@@ -1703,6 +1700,12 @@ function buildWorkspaceReplies(documentStorage: boolean): Map<string, MockReply>
   ok(connPath(connections.jira.path), connections.jira.notSetUp);
   ok(connPath(connections.linear.path), connections.linear.notSetUp);
   ok(connPath(connections.snyk.path), connections.snyk.notSetUp);
+  // The five connectors that share one connection screen, as a server without their settings answers them.
+  ok("/api/connectors/fleet", { access: operator, configured: false, health: "not_configured", healthReason: null, disconnected: false, schedule: null, nextRunAt: null, running: false, latestRun: null, apiHost: null, teamId: null, permissions: [], parameters: { excludedPlatforms: [], maxDaysSinceLastSeen: null } });
+  ok("/api/connectors/sophos-central", { access: operator, configured: false, health: "not_configured", healthReason: null, disconnected: false, schedule: null, nextRunAt: null, running: false, latestRun: null, clientId: null, tenantId: null, dataRegion: null, roles: [], parameters: { maxDaysSinceLastSeen: null, maxComputersWithoutSerial: null, excludedSerialNumbers: null } });
+  ok("/api/connectors/snowflake", { access: operator, configured: false, health: "not_configured", healthReason: null, disconnected: false, schedule: null, nextRunAt: null, running: false, latestRun: null, account: null, user: null, role: null, warehouse: null, credentialSource: null, healthCoverageReason: null, setupGuide: "", permissions: [], parameters: { leaverGraceDays: null, maxRosterAgeDays: null } });
+  ok("/api/connectors/tenable-vm", { access: operator, configured: false, health: "not_configured", healthReason: null, disconnected: false, schedule: null, nextRunAt: null, running: false, latestRun: null, deployment: null, scopeId: null, credentialSource: null, healthCoverageReason: null, permissions: [], parameters: { scanWindowDays: null, criticalDays: null, highDays: null, inScopeAssets: [], slaScanWindowDays: null, slaInScopeAssets: [] } });
+  ok("/api/connectors/qualys-vmdr", { access: operator, configured: false, health: "not_configured", healthReason: null, disconnected: false, schedule: null, nextRunAt: null, running: false, latestRun: null, platform: null, scopeId: null, credentialSource: null, healthCoverageReason: null, permissions: [], parameters: { scanWindowDays: null, criticalDays: null, highDays: null, inScopeHosts: [], slaScanWindowDays: null, slaInScopeHosts: [] } });
   ok(connPath(connections.slack.path), connections.slack.notConnected);
   ok("/api/email-domains", emailDomains.empty);
   ok("/api/people-joins", peopleJoins.empty);

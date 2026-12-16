@@ -6,6 +6,7 @@
   "type": "module",
   "packageManager": "pnpm@11.25.0+sha512.5cde925b4f075f725eb71fbae18a42ffe784524789f19b61c731cb8721ec28aaee160e01a8d5af4fedb2a42cdbf300efe23db356b0d4a17b4d63e11f8ab7c956",
   "scripts": {
+    "i18n:missing": "node scripts/untranslated.mjs",
     "dev": "vite --host 127.0.0.1",
     "build": "tsc --noEmit && vite build && node scripts/bundle-licenses.mjs && node scripts/precompress-assets.mjs",
     "astryx": "astryx",
@@ -13,19 +14,29 @@
     "astryx:doctor:built": "astryx doctor --built dist",
     "astryx:skills": "astryx init --to skills",
     "generate:api": "openapi-typescript openapi.json -o src/generated/schema.d.ts",
-    "lint": "eslint src && node ../../scripts/verdict-wording-check.mjs",
+    "lint": "eslint src && node scripts/no-underline-check.mjs && node ../../scripts/verdict-wording-check.mjs",
     "test": "node scripts/run-playwright.mjs",
     "test:matrix": "playwright test"
   },
   "dependencies": {
     "@astryxdesign/core": "0.7.17",
     "@astryxdesign/theme-neutral": "0.7.17",
+    "@fontsource-variable/inter": "5.3.2",
+    "@fontsource-variable/jetbrains-mono": "5.3.1",
     "@stylexjs/stylex": "0.19.2",
     "@tanstack/react-query": "5.108.6",
     "@tanstack/react-router": "1.171.0",
+    "@tiptap/core": "3.35.2",
+    "@tiptap/extension-table": "3.35.2",
+    "@tiptap/markdown": "3.35.2",
+    "@tiptap/pm": "3.35.2",
+    "@tiptap/react": "3.35.2",
+    "@tiptap/starter-kit": "3.35.2",
+    "i18next": "27.2.13",
     "lucide-react": "1.88.0",
     "react": "19.3.1",
-    "react-dom": "19.3.1"
+    "react-dom": "19.3.1",
+    "react-i18next": "18.0.3"
   },
   "devDependencies": {
     "@astryxdesign/cli": "0.7.17",

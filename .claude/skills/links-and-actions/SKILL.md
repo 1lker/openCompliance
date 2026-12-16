@@ -9,17 +9,20 @@ Rules: DESIGN.md §4.4, §4.6, §4.10, §1.6 Footer, §1.8. Components: `apps/we
 `ActionLink.tsx`, `ArrivalBackLink.tsx`, `menuOrder.ts`, `Rows.tsx` (`RowHoverActions`), `ui/PageHeader.tsx`,
 `ui/pageHeaderActions.tsx`, `ui/SortMenu.tsx`, `ui/overlay/OverlayFooterActions.tsx`.
 
-## Links: nothing is underlined at rest
+## Links: nothing is underlined, at rest or on hover
 
 | What it is | Use |
 | --- | --- |
-| Words inside a sentence or a fact | `TextLink` (semibold, text colour, underline on hover and focus only). Pass no `weight` or `hasUnderline` (lint). |
+| Words inside a sentence or a fact | `TextLink` (semibold, text colour, never underlined; hover shows the faint hover fill, focus the ring). Pass no `weight` or `hasUnderline` (lint). |
 | A step on its own: `View all`, `Show all 27`, `Review gaps`, `Back to vendors`, an empty state's way out | `ActionLink`. `href` → arrow after; label `Back to …` → arrow before; `isExternal` → `↗`; `onClick` without `href` → `⌄`. Under a list: `<Actions isFlush>`. Give `aria-label` when the label needs its section (`Show all 45 in Past due`). |
-| A row title | the row's `Link`, primary ink, `href` to the peek or record |
+| A row title | the row's `Link`, primary ink, `href` to the peek or record; the row paints the hover |
 | The way back after a cross-area link | `ArrivalBackLink`, drawn by `Page` on the wayfinding line |
 | A whole card that goes somewhere | `Tile href` / the card itself; nothing inside it is a second link |
+| A catalogue card that opens a preview | `CatalogueCard onOpen`: the whole card is the target, its one action stays on top |
 
-- Never `Link hasUnderline` (lint in `src/ui`; the last screen sites are listed in the component map's follow-ups).
+- Never `hasUnderline` and never `text-decoration: underline` (lint in every file, `scripts/no-underline-check.mjs` for
+  stylesheets; only `@media (forced-colors: active)` underlines). `ui/ui.css` strips Astryx's hover underline from every
+  `Link` and gives it the hover fill; a row, card or tab that owns its hover turns that fill off.
 - A `Link` never has `onClick` without `href`. A `Button` never navigates, except as `ActionLink` (a ghost `Button`
   with `href` is refused in screens) and the peek footer's `Open full record`.
 
@@ -44,8 +47,11 @@ Rules: DESIGN.md §4.4, §4.6, §4.10, §1.6 Footer, §1.8. Components: `apps/we
 - Sort: `SortMenu`, outlined, current order as its label, icon-only below 640 px, last in `FilterBar`; no `variant`.
 - Overlay footers: `OverlayFooterActions` (via `FormDrawer`, `Dialogs`): `Cancel`, secondaries, the primary last from
   640 px; stacked full width below, primary first. The disabled reason sits at the start of the row.
-- Sizes: the shared layer sets them (28 px in header and region rows at a fine pointer from 640 px, 32 px elsewhere,
-  44 px touch targets below 640 px). Screens never pass `size="sm"` (lint).
+- Sizes (DESIGN.md §4.8 "Control sizes"): one density. Every button, the header `⋯`, `SortMenu`, toggles, segmented
+  controls and pager steps take the default `md`, 32 px at a fine pointer (icon-only: a 32 px square), in the header,
+  region rows, the filter row and footers alike, so header actions line up with the filter row. `sm` (28 px) only in
+  log rows, pickers, menus, tab pills and inline copy buttons. Below 640 px and on touch: 44 px. Screens never pass a
+  `size`, and no wrapper repoints `--size-element-md`.
 
 ## Check
 

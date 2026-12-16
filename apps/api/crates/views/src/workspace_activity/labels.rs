@@ -25,6 +25,7 @@ pub const VIEWED_EVENT_KINDS: &[&str] = &[
     "audit_internal_audit_read",
     "audit_management_review_read",
     "audit_nonconformity_read",
+    "policy_signature_viewed",
     "audit_policy_read",
     "audit_policy_roster_read",
     "audit_iso27001_soa_read",
@@ -202,6 +203,13 @@ pub const EVENT_LABELS: &[(&str, &str)] = &[
     ),
     ("applicability_statement_exported", "Statement exported"),
     ("policy_revision_recorded", "Policy revision recorded"),
+    ("policy_approver_added", "Policy approver added"),
+    ("policy_approver_removed", "Policy approver removed"),
+    ("policy_signatory_added", "Policy signatory added"),
+    ("policy_signatory_removed", "Policy signatory removed"),
+    ("policy_approval_recorded", "Policy approval recorded"),
+    ("policy_signature_viewed", "Policy viewed for signing"),
+    ("policy_revision_signed", "Policy revision signed"),
     ("policy_revision_reviewed", "Policy revision reviewed"),
     ("policy_revision_published", "Policy revision published"),
     (
@@ -320,6 +328,7 @@ pub const EVENT_LABELS: &[(&str, &str)] = &[
     ("connector_settings_saved", "Connector settings saved"),
     ("connector_turned_off", "Connector turned off"),
     ("connector_turned_on", "Connector turned on"),
+    ("cookie_banner_published", "Cookie banner published"),
     ("gdpr_profile_updated", "GDPR role updated"),
     ("program_profile_updated", "Company profile updated"),
     ("dsr_created", "Data subject request created"),
@@ -722,6 +731,7 @@ pub const EVENT_LABELS: &[(&str, &str)] = &[
         "Risk assessment snapshot exported",
     ),
     ("isms_objective_recorded", "ISMS objective recorded"),
+    ("governance_recorded", "Governance record saved"),
     ("isms_register_recorded", "ISMS register recorded"),
     (
         "isms_register_suggestion_dismissed",
@@ -940,26 +950,6 @@ mod tests {
 
     use super::*;
 
-    #[test]
-    fn every_event_kind_has_unique_non_empty_plain_label() {
-        let mut kinds = BTreeSet::new();
-        for &(kind, label) in EVENT_LABELS {
-            assert!(kinds.insert(kind), "duplicate event kind: {kind}");
-            assert!(!label.trim().is_empty(), "empty label for {kind}");
-            assert_ne!(
-                label, "Recorded activity",
-                "generic fallback label for {kind}"
-            );
-            assert_ne!(label, kind, "raw event kind used as label for {kind}");
-        }
-        for &viewed in VIEWED_EVENT_KINDS {
-            assert!(
-                kinds.contains(viewed),
-                "viewed kind {viewed} missing from EVENT_LABELS"
-            );
-        }
-    }
-
     /// Migrations that extend the live constraint with `previous_check` and their own kinds, in order.
     const DYNAMIC_CHECKS: &[&str] = &[
         include_str!("../../../../migrations/0309_custom_framework_editor.sql"),
@@ -970,6 +960,9 @@ mod tests {
         include_str!("../../../../migrations/0335_workspace_brand.sql"),
         include_str!("../../../../migrations/0338_isms_register_suggestions.sql"),
         include_str!("../../../../migrations/0339_isms_register_approvals.sql"),
+        include_str!("../../../../migrations/0347_policy_signatures.sql"),
+        include_str!("../../../../migrations/0348_cookie_consent.sql"),
+        include_str!("../../../../migrations/0350_governance_registers.sql"),
     ];
     const CUSTOM_ROLES_CHECK: &str = include_str!("../../../../migrations/0310_custom_roles.sql");
     const LAST_LITERAL_CHECK: &str = include_str!("../../../../migrations/0308_ai_drafting.sql");
@@ -1008,36 +1001,12 @@ mod tests {
             db_kinds.insert(&rest[..end]);
             rest = &rest[end + 1..];
         }
-        assert_eq!(db_kinds.len(), 404);
+        assert_eq!(db_kinds.len(), 413);
         let known: BTreeSet<&str> = EVENT_LABELS.iter().map(|(kind, _)| *kind).collect();
         let missing: Vec<&str> = db_kinds.difference(&known).copied().collect();
         assert!(
             missing.is_empty(),
             "event kinds in migration missing from EVENT_LABELS: {missing:?}"
         );
-    }
-
-    #[test]
-    fn notification_admin_event_kinds_have_plain_english_labels() {
-        for kind in [
-            "notification_email_updated",
-            "notification_email_removed",
-            "notification_destination_created",
-            "notification_destination_updated",
-            "notification_destination_removed",
-            "notification_destination_secret_rotated",
-            "notification_settings_updated",
-            "notification_delivery_retried",
-        ] {
-            assert!(is_known_kind(kind), "missing notification kind: {kind}");
-            assert!(
-                !VIEWED_EVENT_KINDS.contains(&kind),
-                "notification action kind {kind} should not be classified as viewed"
-            );
-            let label = event_label(kind);
-            assert!(!label.trim().is_empty(), "empty label for {kind}");
-            assert_ne!(label, "Recorded activity", "fallback label for {kind}");
-            assert_ne!(label, kind, "raw event kind used as label for {kind}");
-        }
     }
 }

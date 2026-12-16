@@ -1,3 +1,6 @@
+import { useTranslation } from "react-i18next";
+import { connectorCount, connectorText, searchText } from "./connectorText";
+import { i18n } from "../i18n";
 import { Banner } from "@astryxdesign/core/Banner";
 import { Button } from "@astryxdesign/core/Button";
 import { MetadataListItem } from "@astryxdesign/core/MetadataList";
@@ -37,7 +40,7 @@ import { connectorRowHealth, needsAttention } from "./connectionState";
 import { CONNECTOR_RELOAD_WAIT_MS, switchConnector } from "./connectorSettings";
 import { connectorsViewTabs } from "./ConnectorsShell";
 import { ConnectorConnect } from "./ConnectorConnect";
-import type { ScreenlessConnectorProvider } from "./sections";
+import type { RowConnectProvider } from "./sections";
 import ConnectorDrawer, { type DrawerTask } from "./ConnectorDrawer";
 import { movedRowFocusTarget } from "./rowFocus";
 import ConnectorTable, {
@@ -62,10 +65,10 @@ type CategoryFilter = "all" | ConnectorCategory;
 
 /** The list's connection states, as the quiet Status filter: every connector, then by connection state. */
 const STATUS_OPTIONS: { value: StatusFilter; label: string }[] = [
-  { value: "all", label: "All statuses" },
-  { value: "connected", label: "Connected" },
-  { value: "attention", label: "Needs attention" },
-  { value: "not_connected", label: "Not connected" },
+  { value: "all", get label() { return connectorText("connectors.allStatuses"); } },
+  { value: "connected", get label() { return connectorText("connectors.connected"); } },
+  { value: "attention", get label() { return connectorText("connectors.needsAttention"); } },
+  { value: "not_connected", get label() { return connectorText("connectors.notConnected"); } },
 ];
 
 function parseStatus(value: string | null | undefined): StatusFilter {
@@ -92,10 +95,10 @@ function connectorsSearch(query: string, status: StatusFilter, category: Categor
 }
 
 const CATEGORY_OPTIONS: { value: CategoryFilter; label: string }[] = [
-  { value: "all", label: "All categories" },
+  { value: "all", get label() { return connectorText("connectors.allCategories"); } },
   ...CONNECTOR_CATEGORY_ORDER.map((category) => ({
     value: category,
-    label: CONNECTOR_CATEGORY_LABELS[category],
+    get label() { return CONNECTOR_CATEGORY_LABELS[category]; },
   })),
 ];
 
@@ -131,9 +134,9 @@ type SectionId = "attention" | "connected" | "not_connected";
 
 /** Without a Status filter the list is grouped by connection state, in the order a reader acts on it. */
 const SECTIONS: readonly { id: SectionId; label: string }[] = [
-  { id: "attention", label: "Needs attention" },
-  { id: "connected", label: "Connected" },
-  { id: "not_connected", label: "Not connected" },
+  { id: "attention", get label() { return connectorText("connectors.needsAttention"); } },
+  { id: "connected", get label() { return connectorText("connectors.connected"); } },
+  { id: "not_connected", get label() { return connectorText("connectors.notConnected"); } },
 ];
 
 /**
@@ -167,7 +170,7 @@ function sortConnectorRows(rows: readonly ConnectorRow[]): ConnectorRow[] {
   return [...rows].sort((left, right) => {
     const rankDiff = BUCKET_RANK[rowBucket(left)] - BUCKET_RANK[rowBucket(right)];
     if (rankDiff !== 0) return rankDiff;
-    return providerDisplay[left.provider].label.localeCompare(providerDisplay[right.provider].label, "en");
+    return providerDisplay[left.provider].label.localeCompare(providerDisplay[right.provider].label, i18n.language);
   });
 }
 
@@ -178,30 +181,31 @@ type Task =
 type Result = { provider: ConnectorProvider; resources: ResourceCheck[] };
 
 function disconnectDescription(provider: ConnectorProvider): string {
-  const base = "No new run starts, including scheduled runs. Every earlier run, check and receipt stays readable and exportable.";
+  const base = connectorText("connectors.noNewRunStartsIncludingScheduledRuns");
   if (provider === "google_workspace") {
-    return `${base} You can reconnect later. Open Compliance also revokes the stored Google token and deletes it; reconnecting asks an operator to approve access in Google again.`;
+    return connectorText("connectors.disconnectGoogle", { base });
   }
   if (provider === "jumpcloud") {
-    return `${base} You can reconnect later. Open Compliance also deletes the sealed JumpCloud API key, saved connection and schedule; after reconnecting, connect JumpCloud again on the JumpCloud page.`;
+    return connectorText("connectors.disconnectJumpCloud", { base });
   }
   if (reconnectsOnOwnScreen(provider)) {
     const label = providerDisplay[provider].label;
-    return `${base} Stored credentials are deleted; reconnect on the ${label} page to collect again.`;
+    return connectorText("connectors.disconnectAndDelete", { base, name: label });
   }
-  return `${base} You can reconnect later.`;
+  return connectorText("connectors.disconnectLater", { base });
 }
 
 function ValidationResult({ result }: { result: Result }) {
+  const { t } = useTranslation("evidence-connectors");
   return (
     <Region
-      title={`${providerDisplay[result.provider].label} validation`}
+      title={t("connectors.validation", { name: providerDisplay[result.provider].label })}
       mark={{ kind: "connector", id: result.provider }}
       headingId="connector-validation"
     >
       {result.resources.length === 0 && (
         <Text color="secondary">
-          No repository is selected yet, so the App&apos;s installation was checked instead. The table shows what it answered.
+          {t("connectors.installationChecked")}
         </Text>
       )}
       {result.resources.length > 0 && (
@@ -212,7 +216,7 @@ function ValidationResult({ result }: { result: Result }) {
               <LifecycleText
                 kind="resource_check"
                 state={check.reachable ? "reachable" : (check.problem ?? "unreachable")}
-                detail={check.missingPermissions.length > 0 ? `Needs ${check.missingPermissions.join(", ")}` : undefined}
+                detail={check.missingPermissions.length > 0 ? t("connectors.needs", { permissions: check.missingPermissions.join(", ") }) : undefined}
                 size="supporting"
               />
             </InlineRow>
@@ -229,6 +233,7 @@ export default function ConnectorInventory({ access, search = "", onNavigateSear
   onNavigateSearch?: (nextSearch: string, options?: NavigateSearchOptions) => void;
   onAccessChange: (error?: ApiError) => void;
 }) {
+  const { t } = useTranslation("evidence-connectors");
   const vm = useConnectorInventory(access, onAccessChange);
   const { rows, failed: unreadOwn, retry: retryOwn } = useConnectorRows(access, vm.connectors);
   const canReadCoverage = access.workspaceId !== "demo" && !lacksViewCapability(access, "connector-coverage");
@@ -244,7 +249,7 @@ export default function ConnectorInventory({ access, search = "", onNavigateSear
   const toast = useActionToast();
   const queryClient = useQueryClient();
   const [task, setTask] = useState<Task>();
-  const [connecting, setConnecting] = useState<ScreenlessConnectorProvider | null>(null);
+  const [connecting, setConnecting] = useState<RowConnectProvider | null>(null);
   const [error, setError] = useState("");
   const [result, setResult] = useState<Result>();
   const [inspectedProvider, setInspectedProvider] = useState<ConnectorProvider | null>(null);
@@ -254,7 +259,8 @@ export default function ConnectorInventory({ access, search = "", onNavigateSear
   const statusFilter = parseStatus(searchParams.get("status"));
   const categoryFilter = parseCategory(searchParams.get("category")) ?? "all";
   const adding = searchParams.get("mode") === "add" && access.workspaceId !== "demo";
-  const needle = query.trim().toLowerCase();
+  const language = i18n.language;
+  const needle = searchText(query.trim(), language);
 
   const sortedRows = useMemo(() => sortConnectorRows(rows), [rows]);
   const filteredRows = useMemo(() => sortedRows.filter((row) => {
@@ -263,10 +269,8 @@ export default function ConnectorInventory({ access, search = "", onNavigateSear
     if (categoryFilter !== "all" && display.category !== categoryFilter) return false;
     if (!needle) return true;
     const categoryLabel = CONNECTOR_CATEGORY_LABELS[display.category];
-    return `${display.label} ${display.resources} ${categoryLabel} ${row.provider.replaceAll("_", " ")}`
-      .toLowerCase()
-      .includes(needle);
-  }), [sortedRows, statusFilter, categoryFilter, needle]);
+    return searchText(`${display.label} ${display.resources} ${categoryLabel} ${row.provider.replaceAll("_", " ")}`, language).includes(needle);
+  }), [sortedRows, statusFilter, categoryFilter, needle, language]);
 
   const groups = useMemo(
     () => (statusFilter === "all" ? sectionGroups(filteredRows) : undefined),
@@ -328,8 +332,8 @@ export default function ConnectorInventory({ access, search = "", onNavigateSear
   const hasFilters = Boolean(needle) || statusFilter !== "all" || categoryFilter !== "all";
   const onlySearchActive = Boolean(needle) && statusFilter === "all" && categoryFilter === "all";
   const countText = hasFilters
-    ? `${filteredRows.length} of ${rows.length} ${rows.length === 1 ? "connector" : "connectors"}`
-    : (rows.length === 1 ? "1 connector" : `${rows.length} connectors`);
+    ? connectorText("connectors.filtered", { count: rows.length, shown: connectorCount(filteredRows.length), number: connectorCount(rows.length) })
+    : connectorText("connectors.total", { count: rows.length, number: connectorCount(rows.length) });
 
   function updateFilters(q: string, status: StatusFilter, category: CategoryFilter) {
     onNavigateSearch?.(connectorsSearch(q, status, category), { replace: true, settled: true });
@@ -366,10 +370,10 @@ export default function ConnectorInventory({ access, search = "", onNavigateSear
     try {
       await switchConnector(access, provider, false);
     } catch {
-      toast.failed(`${label} could not be turned off.`);
+      toast.failed(t("connectors.couldNotBeTurnedOff", { name: label }));
       return;
     }
-    toast.done(`${label} turned off. Its tests stop running.`);
+    toast.done(t("connectors.turnedOffItsTestsStopRunning", { name: label }));
     // The server loads every connector again after the change, so this page reads them again once it has.
     window.setTimeout(() => void queryClient.invalidateQueries(), CONNECTOR_RELOAD_WAIT_MS);
   }
@@ -383,8 +387,8 @@ export default function ConnectorInventory({ access, search = "", onNavigateSear
     }
     toast.done(
       connector.provider === "jumpcloud"
-        ? "JumpCloud reconnected. Connect it again on the JumpCloud page to seal the API key and resume runs."
-        : `${providerDisplay[connector.provider].label} is connected again.`,
+        ? t("connectors.jumpCloudReconnected")
+        : t("connectors.isConnectedAgain", { name: providerDisplay[connector.provider].label }),
     );
   }
 
@@ -418,7 +422,7 @@ export default function ConnectorInventory({ access, search = "", onNavigateSear
       <Page type="register">
         <PageFailure
           kind="load"
-          title="Connectors could not be loaded."
+          title={t("connectors.connectorsCouldNotBeLoaded")}
           onRetry={retry}
         />
       </Page>
@@ -430,9 +434,9 @@ export default function ConnectorInventory({ access, search = "", onNavigateSear
       {(vm.status === "error" || unreadOwn.length > 0) && (
         <PageFailure
           kind="load"
-          title="The latest connector state could not be loaded."
+          title={t("connectors.theLatestConnectorStateCouldNotBe")}
           description={unreadOwn.length > 0
-            ? `${new Intl.ListFormat("en").format(unreadOwn.map((provider) => providerDisplay[provider].label))} could not be read.`
+            ? t("connectors.couldNotBeRead", { providers: new Intl.ListFormat(i18n.language).format(unreadOwn.map((provider) => providerDisplay[provider].label)) })
             : undefined}
           onRetry={retry}
         />
@@ -469,10 +473,10 @@ export default function ConnectorInventory({ access, search = "", onNavigateSear
               runFacts={activeRow && (
                 <>
                   {activeRow.kind === "inventory" && (
-                    <MetadataListItem label="Next run"><NextRun connector={activeRow.connector} /></MetadataListItem>
+                    <MetadataListItem label={t("connectors.nextRun")}><NextRun connector={activeRow.connector} /></MetadataListItem>
                   )}
                   {hasSecretReference(activeRow) && (
-                    <MetadataListItem label="Secret reference"><SecretReference row={activeRow} /></MetadataListItem>
+                    <MetadataListItem label={t("connectors.secretReference")}><SecretReference row={activeRow} /></MetadataListItem>
                   )}
                 </>
               )}
@@ -484,23 +488,23 @@ export default function ConnectorInventory({ access, search = "", onNavigateSear
         {(activeTask) => (
           <ConnectorDrawer task={activeTask.kind} connector={activeTask.connector} busy={vm.busy} error={activeTask.error}
             onClose={() => setTask(undefined)}
-            onScope={(resources) => void save(() => vm.changeScope(activeTask.connector.provider, resources), "Scope saved.")}
+            onScope={(resources) => void save(() => vm.changeScope(activeTask.connector.provider, resources), t("connectors.scopeSaved"))}
             onRotate={(reference) => void save(() => vm.rotate(activeTask.connector.provider, reference),
-              "Secret reference rotated. The next run uses it.")} />
+              t("connectors.secretReferenceRotatedTheNextRunUses"))} />
         )}
       </OverlayPresence>
       <OverlayPresence value={task?.kind === "disconnect" ? task : null}>
         {(activeTask) => (
           <ConfirmDialog
             onClose={() => setTask(undefined)}
-            title={`Disconnect ${providerDisplay[activeTask.connector.provider].label}?`}
+            title={t("connectors.disconnect", { name: providerDisplay[activeTask.connector.provider].label })}
             description={disconnectDescription(activeTask.connector.provider)}
-            actionLabel="Disconnect"
+            actionLabel={t("connectors.disconnectAction")}
             isBusy={vm.busy}
             error={activeTask.error || undefined}
             returnFocusFallbackRef={returnFocus}
             onConfirm={() => void save(() => vm.setConnected(activeTask.connector.provider, false),
-              `${providerDisplay[activeTask.connector.provider].label} is disconnected.`)}
+              t("connectors.isDisconnectedDetail", { name: providerDisplay[activeTask.connector.provider].label }))}
           />
         )}
       </OverlayPresence>
@@ -508,18 +512,18 @@ export default function ConnectorInventory({ access, search = "", onNavigateSear
   );
 
   const filterBar = (
-    <FilterBar label="Filter connectors" count={countText}>
+    <FilterBar label={t("connectors.filterConnectors")} count={countText}>
       <TextInput
-        label="Search connectors"
+        label={t("connectors.searchConnectors")}
         isLabelHidden
-        placeholder="Search connectors"
+        placeholder={t("connectors.searchConnectors")}
         startIcon="search"
         hasClear
         value={query}
         onChange={(value) => updateFilters(value, statusFilter, categoryFilter)}
       />
       <FilterSelector
-        label="Status"
+        label={t("connectors.status")}
         isLabelHidden
         value={statusFilter}
         defaultValue="all"
@@ -527,7 +531,7 @@ export default function ConnectorInventory({ access, search = "", onNavigateSear
         onChange={(value) => updateFilters(query, parseStatus(value), categoryFilter)}
       />
       <FilterSelector
-        label="Category"
+        label={t("connectors.category")}
         isLabelHidden
         value={categoryFilter}
         defaultValue="all"
@@ -544,14 +548,14 @@ export default function ConnectorInventory({ access, search = "", onNavigateSear
         actions={access.workspaceId !== "demo" ? (
           <>
             {!adding && validatable && (
-              <Button label={`Validate ${providerDisplay[validatable.provider].label}`} variant="secondary"
+              <Button label={t("connectors.validate", { name: providerDisplay[validatable.provider].label })} variant="secondary"
                 onClick={() => void validate(validatable)} />
             )}
             {adding ? (
-              <Button label="Back to list" variant="secondary"
+              <Button label={t("connectors.backToList")} variant="secondary"
                 onClick={() => updateFilters(query, statusFilter, categoryFilter)} />
             ) : (
-              <Button label="Add connector" variant="primary"
+              <Button label={t("connectors.addConnector")} variant="primary"
                 href={hrefForViewSearch(connectorsSearch(query, statusFilter, categoryFilter, { query: "" }))} />
             )}
           </>
@@ -585,13 +589,13 @@ export default function ConnectorInventory({ access, search = "", onNavigateSear
                 placement="region"
                 action={(
                   <Button
-                    label={onlySearchActive ? "Clear search" : "Clear filters"}
+                    label={onlySearchActive ? t("connectors.clearSearch") : t("connectors.clearFilters")}
                     variant="secondary"
                     onClick={() => updateFilters("", "all", "all")}
                   />
                 )}
               >
-                No connectors match
+                {t("connectors.noConnectorsMatch")}
               </EmptyState>
             )}
           />

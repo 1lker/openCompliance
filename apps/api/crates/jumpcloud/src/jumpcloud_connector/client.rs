@@ -578,22 +578,6 @@ impl JumpCloud {
         })
     }
 
-    #[cfg(test)]
-    pub(crate) fn with_system_insights_page_limit(mut self, limit: usize) -> Self {
-        self.system_insights_page_limit = limit;
-        self
-    }
-
-    #[cfg(test)]
-    pub(crate) fn api_origin(&self) -> &Url {
-        &self.api_origin
-    }
-
-    #[cfg(test)]
-    pub(crate) fn insights_origin(&self) -> &Url {
-        &self.insights_origin
-    }
-
     /// The same backoff schedule counted in `unit` instead of seconds, matching sibling
     /// `apps/api/crates/hr/src/rippling/client.rs::Rippling::with_backoff_unit`.
     #[cfg(test)]

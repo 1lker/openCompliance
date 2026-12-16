@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import { useTranslation } from "react-i18next";
 import { parseMigrationsRoute } from "../migrations/route";
 import { viewSearchForLocation, workspaceHref } from "../routes/paths";
 import { useWorkspaceRoute } from "../routes/workspaceRouteContext";
@@ -8,6 +9,7 @@ import { startHref } from "../workspace-nav";
 import { readPageBehind } from "./pageBehind";
 import { StartPageBehind } from "./StartPageBehind";
 import {
+  isAccountSection,
   SETTINGS_GROUPS,
   settingsSectionForView,
   visibleSettingsSections,
@@ -22,13 +24,13 @@ export type SettingsShellProps = {
 
 const NO_BREADCRUMBS = [] as const;
 
-/** The rail's Settings item, or the compact top bar's navigation toggle when the rail is folded away. */
+/** The sidebar's Settings item, or the header row's sidebar trigger while the sidebar is a closed sheet. */
 function settingsItem(): HTMLElement | null {
   const rail = document.querySelector<HTMLElement>(
-    `nav[aria-label="Workspace navigation"] a[href="${workspaceHref("settings")}"]`,
+    `nav[aria-label="Workspace navigation"] a.oc-sb-btn[href="${workspaceHref("settings")}"]`,
   );
   if (rail && rail.getClientRects().length > 0) return rail;
-  return document.querySelector<HTMLElement>(".workspace-compact-topbar button[aria-label=\"Open navigation\"]");
+  return document.querySelector<HTMLElement>(".oc-inset-header button[aria-label=\"Toggle sidebar\"]");
 }
 
 /**
@@ -43,16 +45,21 @@ function settingsItem(): HTMLElement | null {
  */
 export default function SettingsShell({ view, children }: SettingsShellProps): ReactNode {
   const { access, search, onNavigateSearch } = useWorkspaceRoute();
-  const currentSection = view === "settings" ? undefined : settingsSectionForView(view, search);
+  const currentSection = view === "settings" && !isAccountSection(search) ? undefined : settingsSectionForView(view, search);
+  // Keep the entire dialog in English when it hosts a section awaiting translation.
+  const language = currentSection?.id === "account" ? undefined : "en";
+  const { t } = useTranslation(undefined, { lng: language });
   const [behind] = useState(readPageBehind);
   const closing = useRef(false);
 
   const visibleSections = useMemo(
-    () => (access ? visibleSettingsSections(access) : []),
-    [access],
+    () => (access ? visibleSettingsSections(access) : []).map((section) => ({
+      ...section, label: t(`settings.sections.${section.id}`),
+    })),
+    [access, t],
   );
 
-  const title = currentSection?.label;
+  const title = visibleSections.find((section) => section.id === currentSection?.id)?.label;
 
   // Set once the reader asks to close, so focus goes back to the rail's Settings item when the dialog unmounts.
   const closeRequested = useRef(false);
@@ -81,7 +88,8 @@ export default function SettingsShell({ view, children }: SettingsShellProps): R
   return (
     <SettingsDialog
       sections={visibleSections}
-      groups={SETTINGS_GROUPS}
+      language={language}
+      groups={SETTINGS_GROUPS.map((id) => ({ id, label: t(`settings.groups.${id}`) }))}
       activeId={currentSection?.id}
       pageBehind={behind?.copy ?? null}
       liveBehind={!behind && access ? <StartPageBehind access={access} /> : undefined}

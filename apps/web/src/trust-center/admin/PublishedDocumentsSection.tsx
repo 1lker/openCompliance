@@ -5,6 +5,7 @@ import { MoreMenu } from "@astryxdesign/core/MoreMenu";
 import { proportional, type TableColumn } from "@astryxdesign/core/Table";
 import { Text } from "@astryxdesign/core/Text";
 import type { WorkspaceAccess } from "../../api";
+import { useIsCompact } from "../../ui/breakpoints";
 import { DateText } from "../../ui/DateText";
 import { ContentStack, InlineFacts, RegisterTable, RowSummary, ViewTabs } from "../../ui/layout";
 import { ServerCapabilityNotSetUp } from "../../server-setup/ServerCapabilityNotSetUp";
@@ -61,6 +62,7 @@ export default function PublishedDocumentsSection({
   onRequestNewerVersion: (document: TrustCenterDocument) => void;
   onRequestWithdraw: (document: TrustCenterDocument) => void;
 }) {
+  const compact = useIsCompact();
   const filtered = filter === "all"
     ? [...documents]
     : documents.filter((item) => item.status === filter);
@@ -87,7 +89,11 @@ export default function PublishedDocumentsSection({
         status={<LifecycleText kind="trust_center_document" state={item.status} />}
         meta={(
           <InlineFacts
-            items={[
+            items={compact ? [
+              item.access === "on_request" ? "On request" : "Anyone",
+              `Version ${item.documentVersion}`,
+              <DateText value={item.publishedAt} />,
+            ] : [
               ...(item.access === "on_request" ? ["On request"] : []),
               <bdi>{item.fileName}</bdi>,
               `Version ${item.documentVersion}`,
@@ -140,6 +146,7 @@ export default function PublishedDocumentsSection({
         ) : (
           <>
             <ViewTabs
+              level="secondary"
               label="Document status"
               tabs={STATUS_TABS.map((tab) => ({ ...tab, href: trustCenterHref({ status: tab.id }) }))}
               currentId={filter}

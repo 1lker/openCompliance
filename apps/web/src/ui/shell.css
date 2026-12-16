@@ -1,8 +1,6 @@
 .signed-workspace {
-  --oc-rail-bg: light-dark(
-    color-mix(in srgb, var(--color-background-body) 72%, var(--color-background-surface) 28%),
-    color-mix(in srgb, var(--color-background-body) 88%, var(--color-background-surface) 12%)
-  );
+  /* The canvas behind the page panel: gray 2 in light, gray 1 in dark (`--color-background-body`, appearance.tsx). */
+  --oc-rail-bg: var(--color-background-body);
   --oc-canvas-bg: var(--color-background-surface);
   --oc-card-bg: var(--color-background-surface);
   background-color: var(--oc-rail-bg);
@@ -17,23 +15,6 @@
   background-color: var(--oc-canvas-bg);
 }
 
-.signed-workspace .workspace-compact-topbar {
-  inline-size: 100%;
-  margin-inline: 0;
-  flex-wrap: wrap;
-  row-gap: var(--spacing-2);
-  padding-block: var(--spacing-1-5, var(--spacing-2));
-  padding-inline: var(--spacing-3);
-  background-color: var(--oc-rail-bg);
-  border-block-end: 1px solid var(--color-border);
-}
-
-.signed-workspace .workspace-compact-topbar > *,
-.workspace-top-actions {
-  min-inline-size: 0;
-  max-inline-size: 100%;
-}
-
 .oc-brand-mark {
   display: inline-flex;
   align-items: center;
@@ -42,38 +23,8 @@
   inline-size: var(--spacing-6);
   block-size: var(--spacing-6);
   border-radius: var(--radius-inner);
-  background-color: var(--color-text-primary);
-  color: var(--color-background-surface);
-}
-
-.oc-command-trigger-icon {
-  color: var(--color-icon-secondary);
-}
-
-/* The inbox beside the menu button in the compact top bar: its unread count sits on the icon's top end corner. */
-.oc-inbox-trigger {
-  position: relative;
-  display: inline-flex;
-  flex: none;
-}
-
-.oc-inbox-trigger[data-selected="true"] > a,
-.oc-inbox-trigger[data-selected="true"] > button {
-  background-color: var(--color-overlay-pressed);
-}
-
-.oc-inbox-count {
-  position: absolute;
-  inset-block-start: -3px;
-  inset-inline-end: -5px;
-  pointer-events: none;
-}
-
-@media (forced-colors: active) {
-  .oc-inbox-count,
-  .oc-count-pill {
-    border: var(--border-width) solid CanvasText;
-  }
+  background-color: var(--color-accent);
+  color: var(--color-on-accent);
 }
 
 /* The palette keeps its top edge where it opened while results narrow, as a launcher does. */
@@ -109,154 +60,10 @@ dialog.oc-command-menu {
   justify-content: flex-start;
 }
 
-.workspace-compact-heading {
-  min-inline-size: 0;
-  flex: 1 1 auto;
-}
-
-.workspace-compact-app {
-  overflow-wrap: anywhere;
-}
-
 @media (pointer: coarse), (width < 64rem) {
-  .workspace-public-dock-action,
-  .workspace-top-actions button {
+  .workspace-public-dock-action {
     min-block-size: var(--spacing-11);
   }
-
-  .workspace-top-actions [data-testid="mobile-nav-toggle"],
-  .astryx-mobile-nav-drawer > div:first-child button {
-    min-inline-size: var(--spacing-11);
-    min-block-size: var(--spacing-11);
-  }
-}
-
-/*
- * Below 640 px the shell swaps the top bar's menu button for a bottom bar (Inbox, Home, My work, More); More opens the
- * whole navigation in a bottom sheet. The page keeps room for the bar at its end, so the bar never covers content.
- */
-.signed-workspace[data-oc-tab-bar="true"] {
-  /* An item: its padding, the icon pill, the gap and one line of its word; then the bar's own padding and top edge. */
-  --oc-tab-bar-item-block-size: calc(2 * var(--spacing-1) + var(--spacing-7) + var(--spacing-1) + var(--text-supporting-size) * var(--text-supporting-leading));
-  --oc-tab-bar-block-size: calc(max(var(--spacing-11), var(--oc-tab-bar-item-block-size)) + 2 * var(--spacing-1) + var(--border-width) + env(safe-area-inset-bottom, 0px));
-}
-
-.signed-workspace[data-oc-tab-bar="true"] .astryx-layout-content[role="main"] {
-  padding-block-end: var(--oc-tab-bar-block-size);
-  scroll-padding-block-end: var(--oc-tab-bar-block-size);
-}
-
-.workspace-tab-bar {
-  position: fixed;
-  inset-inline: 0;
-  inset-block-end: 0;
-  display: grid;
-  grid-auto-columns: 1fr;
-  grid-auto-flow: column;
-  gap: var(--spacing-1);
-  padding-block: var(--spacing-1) calc(var(--spacing-1) + env(safe-area-inset-bottom, 0px));
-  padding-inline: calc(var(--spacing-2) + env(safe-area-inset-left, 0px)) calc(var(--spacing-2) + env(safe-area-inset-right, 0px));
-  border-block-start: var(--border-width) solid var(--color-border);
-  background-color: var(--oc-rail-bg);
-}
-
-.workspace-tab-bar-item {
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  gap: var(--spacing-2);
-  min-inline-size: 0;
-  min-block-size: var(--spacing-11);
-  padding-inline: var(--spacing-2);
-  border: 0;
-  border-radius: var(--radius-inner);
-  background-color: transparent;
-  color: var(--color-text-primary);
-  font: inherit;
-  text-decoration: none;
-  cursor: pointer;
-}
-
-/* Only a real pointer hovers: a tap on a phone must not leave the hover fill behind. */
-@media (hover: hover) {
-  .workspace-tab-bar-item:hover {
-    background-color: var(--color-overlay-hover);
-  }
-
-  .workspace-tab-bar-item[aria-current="page"]:hover,
-  .workspace-tab-bar-item[data-selected="true"]:hover {
-    background-image: linear-gradient(var(--color-overlay-hover), var(--color-overlay-hover));
-  }
-}
-
-.workspace-tab-bar-item:focus-visible {
-  outline: var(--focus-outline-width) var(--focus-outline-style) var(--focus-outline-color);
-  outline-offset: calc(-1 * var(--focus-outline-width));
-}
-
-/*
- * WCAG 1.4.4: with large text (the phone is under 20rem wide, which no phone is at the default text size) an item keeps
- * only its word, centred and free to take a second line, as icon and word no longer fit side by side.
- */
-@media (width < 20rem) {
-  .workspace-tab-bar-item {
-    padding-inline: var(--spacing-1);
-    text-align: center;
-  }
-
-  .workspace-tab-bar-item > :first-child:not(:only-child) {
-    display: none;
-  }
-}
-
-/* The current item, as in the rail: the selected fill alone, with the hover fill layered over it. */
-.workspace-tab-bar-item[aria-current="page"],
-.workspace-tab-bar-item[data-selected="true"] {
-  background-color: var(--color-overlay-pressed);
-}
-
-@media (forced-colors: active) {
-  .workspace-tab-bar-item[aria-current="page"],
-  .workspace-tab-bar-item[data-selected="true"] {
-    border: var(--border-width) solid Highlight;
-  }
-}
-
-/* The sheet lays the navigation out as the drawer does: the list scrolls, Settings and the account row stay at the foot. */
-.workspace-more-sheet {
-  --oc-card-bg: var(--color-background-surface);
-  position: relative;
-  display: flex;
-  flex-direction: column;
-  block-size: 100%;
-  contain: size;
-}
-
-/*
- * Inset page panel (DESIGN.md 4.1 "Frames"): from 1024 px wide and 640 px tall the rail colour is the app's canvas and
- * the page sits on it as one panel with a hairline edge and the theme's container corner, so the rail and the page read
- * as two surfaces without a rule between them. Narrower or shorter windows keep the full-bleed page.
- */
-@media (width >= 64rem) and (height >= 40rem) {
-  .signed-workspace .astryx-app-shell-sidenav {
-    border-inline-end-width: 0;
-  }
-
-  .signed-workspace .astryx-layout-content[role="main"] {
-    box-sizing: border-box;
-    block-size: calc(100% - 2 * var(--spacing-2));
-    margin-block: var(--spacing-2);
-    margin-inline: 0 var(--spacing-2);
-    border: 1px solid var(--color-border);
-    border-radius: var(--radius-container);
-    box-shadow: var(--shadow-low);
-  }
-}
-
-/* Scrollbars inside the app follow the theme: on the emphasized border colour, with no track. */
-.signed-workspace,
-.signed-workspace * {
-  scrollbar-color: var(--color-border-emphasized) transparent;
 }
 
 /* On a touch screen the shortcut and the palette's key hints mean nothing, so they are left out there. */
@@ -268,637 +75,724 @@ dialog.oc-command-menu {
 }
 
 /*
- * Phone tab bar: each item is its icon in a pill over one short word. The current item reads three ways: the pressed
- * fill on its pill, its word in medium weight and primary ink; the others are secondary. The whole column is the
- * touch target, and the unread count sits at the icon's top end so the icon stays visible.
+ * The sidebar, after shadcn/ui's Sidebar (blocks sidebar-07 / sidebar-08: variant "inset", collapsible "icon").
+ * Its measures are shadcn's: 16rem wide (3rem as icons) plus the inset variant's 8 px frame, 8 px group padding,
+ * 32 px menu buttons with an 8 px radius, 14 px text, 16 px icons, one accent fill for hover and for the current page.
  */
-.workspace-tab-bar-item {
-  flex-direction: column;
-  gap: var(--spacing-1);
-  padding-block: var(--spacing-1);
-  font-size: var(--text-supporting-size);
-  line-height: var(--text-supporting-leading);
-  color: var(--color-text-secondary);
-  text-align: center;
+.signed-workspace,
+.oc-sb-sheet {
+  --oc-sb-accent: light-dark(
+    color-mix(in srgb, var(--color-text-primary) 6%, transparent),
+    color-mix(in srgb, var(--color-text-primary) 9%, transparent)
+  );
+  --oc-sb-fg: var(--color-text-primary);
+  --oc-sb-fg-muted: color-mix(in srgb, var(--color-text-primary) 70%, transparent);
+  --oc-sb-ease: cubic-bezier(0.4, 0, 0.2, 1);
 }
-.workspace-tab-bar-item[aria-current="page"],
-.workspace-tab-bar-item[data-selected="true"] {
-  background-color: transparent;
-  color: var(--color-text-primary);
-  font-weight: var(--font-weight-medium);
+
+/*
+ * One scroller per view. The panel scrolls a view that takes its natural height (every page on a phone); a page that
+ * fills the panel scrolls its own content and leaves the panel nothing to scroll. So the page is given the panel's
+ * height under the slim row, not the panel's whole height: with the whole height it was one row too tall, the panel
+ * scrolled 48 px beside the page's own scrollbar, and the page title slid under the row.
+ */
+.signed-workspace {
+  --oc-inset-header-size: 48px;
 }
-.workspace-tab-bar-item > :not(.oc-inbox-trigger) {
-  font-size: inherit;
-  line-height: inherit;
-  font-weight: inherit;
-  color: inherit;
-  max-inline-size: 100%;
+
+.oc-inset-body {
+  block-size: calc(100% - var(--oc-inset-header-size));
+  min-inline-size: 0;
 }
-.workspace-tab-bar-item > .oc-inbox-trigger {
-  display: inline-flex;
+
+/* Variant "inset": the sidebar sits on the canvas and the page is a rounded panel on it. */
+@media (width >= 64rem) {
+  .signed-workspace .astryx-app-shell-sidenav {
+    border-inline-end-width: 0;
+    overflow: visible;
+  }
+
+  .signed-workspace .astryx-layout-content[role="main"] {
+    box-sizing: border-box;
+    block-size: calc(100% - 2 * var(--spacing-2));
+    margin-block: var(--spacing-2);
+    margin-inline: 0 var(--spacing-2);
+    border: 1px solid light-dark(color-mix(in srgb, var(--color-border) 70%, transparent), var(--color-border));
+    border-radius: var(--radius-container);
+  }
+}
+
+/* The slim row at the top of the inset panel: SidebarTrigger, a hairline, the crumb. On a phone it is the top bar. */
+.oc-inset-header {
+  position: sticky;
+  inset-block-start: 0;
+  z-index: 5;
+  display: flex;
   align-items: center;
-  justify-content: center;
-  block-size: var(--spacing-7);
-  padding-inline: var(--spacing-5);
-  border-radius: var(--radius-full);
-}
-.workspace-tab-bar-item[aria-current="page"] > .oc-inbox-trigger,
-.workspace-tab-bar-item[data-selected="true"] > .oc-inbox-trigger {
-  background-color: var(--color-overlay-pressed);
-}
-.workspace-tab-bar-item .oc-inbox-count {
-  inset-inline-end: auto;
-  inset-inline-start: calc(50% + var(--spacing-1-5));
-  box-shadow: 0 0 0 calc(2 * var(--border-width)) var(--oc-rail-bg);
+  gap: var(--spacing-2);
+  block-size: var(--oc-inset-header-size);
+  padding-inline: 12px 16px;
+  box-sizing: border-box;
+  background-color: var(--oc-canvas-bg);
+  border-block-end: 1px solid color-mix(in srgb, var(--color-border) 70%, transparent);
+  border-start-start-radius: 11px;
+  border-start-end-radius: 11px;
 }
 
-/*
- * With large text (WCAG 1.4.4, see above) the item keeps only its word: the icon pill gives way, so the current item
- * takes the pressed fill on the whole item again, and its word keeps the regular weight so it fits the item.
- */
-@media (width < 20rem) {
-  .workspace-tab-bar-item > .oc-inbox-trigger {
-    display: none;
-  }
-
-  .workspace-tab-bar-item[aria-current="page"],
-  .workspace-tab-bar-item[data-selected="true"] {
-    background-color: var(--color-overlay-pressed);
-    font-weight: var(--font-weight-normal);
-  }
-
-  .workspace-tab-bar-item {
-    padding-inline: 0;
-  }
-}
-
-/*
- * The two-tier navigation from 1024 px (DESIGN.md "Navigation"): a 56 px icon rail of sections beside a 220 px panel
- * that lists one section's pages. The rail's foot (Search and Expand when collapsed, Settings, the account) comes after
- * the panel in the document, so Tab goes from a section's icon into its pages before it reaches the foot.
- */
-.oc-two-tier {
-  display: grid;
-  grid-template-columns: 56px auto;
-  grid-template-rows: minmax(0, 1fr) auto;
-  block-size: 100%;
-  min-block-size: 0;
-}
-
-.oc-two-tier[data-collapsed="true"] {
-  grid-template-columns: 56px;
-}
-
-/* A quiet count: a hairline pill in secondary ink, never an accent blob. */
-.oc-count-pill {
+.oc-sb-trigger {
   display: inline-flex;
   align-items: center;
   justify-content: center;
   flex: none;
-  min-inline-size: 18px;
-  block-size: 16px;
-  padding-inline: 5px;
-  border-radius: var(--radius-full);
-  border: var(--border-width) solid var(--color-border);
-  background-color: var(--color-background-surface);
-  color: var(--color-text-secondary);
-  font-size: 10.5px;
-  font-weight: var(--font-weight-medium);
-  line-height: 1;
-  font-variant-numeric: tabular-nums;
-  box-sizing: border-box;
+  inline-size: 28px;
+  block-size: 28px;
+  padding: 0;
+  border: 0;
+  border-radius: 6px;
+  background: transparent;
+  color: var(--color-text-primary);
+  cursor: pointer;
+  transition: background-color 150ms var(--oc-sb-ease);
 }
 
-/* Tier one: the icon rail. On a very short window its icons scroll; the foot stays below them. */
-.oc-icon-rail {
-  grid-column: 1;
-  grid-row: 1;
+.oc-inset-sep {
+  flex: none;
+  inline-size: 1px;
+  block-size: 16px;
+  margin-inline-end: var(--spacing-2);
+  background-color: var(--color-border);
+}
+
+.oc-inset-crumbs {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-inline-size: 0;
+  font-size: var(--text-body-size);
+  line-height: 20px;
+  white-space: nowrap;
+}
+
+.oc-inset-crumb-root,
+.oc-inset-crumb-sep {
+  flex: none;
+  color: var(--color-text-secondary);
+}
+
+.oc-inset-crumb {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  color: var(--color-text-primary);
+}
+
+/* A page that draws its own trail (a record under its register) already says where it sits. */
+.signed-workspace:has(.astryx-layout-content .oc-breadcrumbs) .oc-inset-crumb,
+.signed-workspace:has(.astryx-layout-content .oc-breadcrumbs) .oc-inset-crumb-sep {
+  display: none;
+}
+
+@media (width < 64rem) {
+  .oc-inset-header {
+    padding-inline: 8px 16px;
+    border-radius: 0;
+  }
+
+  .oc-sb-trigger {
+    inline-size: 36px;
+    block-size: 36px;
+  }
+}
+
+/* The sidebar itself. */
+.oc-sb {
+  position: relative;
   display: flex;
   flex-direction: column;
-  align-items: center;
+  inline-size: 16rem;
+  block-size: 100%;
   min-block-size: 0;
-  padding-block: var(--spacing-3) var(--spacing-1);
+  padding: var(--spacing-2);
+  box-sizing: border-box;
+  color: var(--oc-sb-fg);
+  font-size: var(--text-body-size);
+  line-height: 20px;
+  /* A row's own width in the open sidebar: the sidebar less its padding and its groups'. */
+  --oc-sb-row: calc(16rem - 4 * var(--spacing-2));
+  --oc-sb-move: 220ms var(--oc-sb-ease);
+  transition: inline-size var(--oc-sb-move);
+}
+
+.oc-sb[data-state="collapsed"] {
+  inline-size: calc(3rem + 16px);
+}
+
+/*
+ * Collapsing moves one layout, it does not swap two. Every row keeps its elements; what follows the icon sits in a
+ * body of the open row's width, so it never rewraps or shortens to an ellipsis on the way: the row narrows over it
+ * and it fades. Icons keep their column and their height, so nothing jumps.
+ */
+.oc-sb-body {
+  display: flex;
+  align-items: center;
+  flex: none;
+  gap: var(--spacing-2);
+  inline-size: calc(var(--oc-sb-row) - 40px);
+  min-inline-size: 0;
+  transition: opacity 160ms var(--oc-sb-ease);
+}
+
+.oc-sb-btn-lg > .oc-sb-body {
+  inline-size: calc(var(--oc-sb-row) - 56px);
+}
+
+.oc-sb[data-state="collapsed"] .oc-sb-body {
+  opacity: 0;
+}
+
+.oc-sb[data-in-sheet="true"] :is(.oc-sb-body, .oc-sb-sub) {
+  flex: 1 1 auto;
+  inline-size: auto;
+}
+
+.oc-sb[data-in-sheet="true"] {
+  inline-size: 100%;
+  padding: 0;
+  background-color: var(--oc-rail-bg);
+  transition: none;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .oc-sb,
+  .oc-sb * {
+    transition-duration: 0.01ms !important;
+  }
+}
+
+.oc-sb-header,
+.oc-sb-footer {
+  display: flex;
+  flex-direction: column;
+  flex: none;
+  gap: var(--spacing-2);
+  padding: var(--spacing-2);
+}
+
+.oc-sb-content {
+  display: flex;
+  flex-direction: column;
+  flex: 1 1 auto;
+  min-block-size: 0;
   overflow-x: hidden;
   overflow-y: auto;
+  overscroll-behavior: contain;
   scrollbar-width: none;
 }
 
-.oc-rail-foot {
-  grid-column: 1;
-  grid-row: 2;
+.oc-sb-group {
   display: flex;
   flex-direction: column;
-  align-items: center;
-  gap: var(--spacing-1);
-  padding-block: var(--spacing-1) var(--spacing-3);
+  padding: var(--spacing-2);
 }
 
-.oc-rail-brand {
-  display: inline-flex;
+.oc-sb-group-label {
+  position: relative;
+  display: flex;
+  align-items: center;
   flex: none;
-  align-items: center;
-  justify-content: center;
-  inline-size: 36px;
-  block-size: 36px;
-  margin-block-end: 14px;
-  border-radius: var(--radius-element);
+  block-size: 32px;
+  padding-inline: var(--spacing-2);
+  overflow: hidden;
+  color: var(--oc-sb-fg-muted);
+  font-size: var(--text-supporting-size);
+  line-height: 16px;
+  font-weight: var(--font-weight-medium);
+  white-space: nowrap;
+  transition: color 120ms var(--oc-sb-ease) 100ms;
 }
 
-.oc-rail-brand .oc-brand-mark {
-  inline-size: 28px;
-  block-size: 28px;
-  border-radius: 7px;
+/* As icons a group's name gives way to a hairline in the same place, so the icons below never move. */
+.oc-sb-group-label::after {
+  content: "";
+  position: absolute;
+  inset-block-start: 50%;
+  inset-inline-start: var(--spacing-1);
+  inline-size: 24px;
+  block-size: 1px;
+  background-color: var(--color-border);
+  opacity: 0;
+  transition: opacity 80ms var(--oc-sb-ease);
 }
 
-.oc-rail-sections {
+/* The two take turns, so the line never strikes through the name: whichever is leaving goes first. */
+.oc-sb[data-state="collapsed"] .oc-sb-group-label {
+  color: transparent;
+  transition: color 100ms var(--oc-sb-ease);
+}
+
+.oc-sb[data-state="collapsed"] .oc-sb-group-label::after {
+  opacity: 1;
+  transition: opacity 100ms var(--oc-sb-ease) 120ms;
+}
+
+.oc-sb-menu {
   display: flex;
   flex-direction: column;
-  align-items: center;
   gap: var(--spacing-1);
   margin: 0;
   padding: 0;
   list-style: none;
 }
 
-/* The inbox sits under Home with a short rule after it: the member's own things above, the workspace's sections below. */
-.oc-rail-inbox {
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-}
-
-.oc-rail-inbox:not(:last-child)::after {
-  content: "";
-  inline-size: 20px;
-  block-size: 1px;
-  margin-block: 10px 6px;
-  background-color: var(--color-border);
-}
-
-.oc-rail-btn {
+.oc-sb-item {
   position: relative;
-  display: inline-flex;
-  flex: none;
-  align-items: center;
-  justify-content: center;
-  inline-size: 36px;
-  block-size: 36px;
-  padding: 0;
-  border: 0;
-  border-radius: var(--radius-element);
-  background: transparent;
-  color: var(--color-icon-secondary, var(--color-text-secondary));
-  cursor: pointer;
-  text-decoration: none;
-  transition: background-color var(--duration-fast) var(--ease-standard), color var(--duration-fast) var(--ease-standard);
-}
-
-.oc-rail-btn:hover,
-.oc-rail-btn[aria-expanded="true"] {
-  background-color: var(--color-overlay-hover);
-  color: var(--color-text-primary);
-}
-
-/* The current section (or the current page, for Inbox and Settings): a white tile with a hairline. */
-.oc-rail-btn[data-active="true"] {
-  background-color: var(--color-background-surface);
-  color: var(--color-text-primary);
-  box-shadow: 0 0 0 var(--border-width) var(--color-border), var(--shadow-low);
-}
-
-.oc-rail-count {
-  position: absolute;
-  inset-block-start: 2px;
-  inset-inline-start: 17px;
-  min-inline-size: 16px;
-  block-size: 15px;
-  padding-inline: 4px;
-  font-size: var(--font-size-xs);
-  box-shadow: 0 0 0 2px var(--oc-rail-bg);
-  pointer-events: none;
-}
-
-.oc-rail-account {
-  display: flex;
-  justify-content: center;
-  margin-block-start: var(--spacing-1);
-}
-
-.oc-rail-account .oc-account-trigger-collapsed {
-  inline-size: 36px;
-  block-size: 36px;
-  min-inline-size: 36px;
-  padding: 0;
-  border-radius: var(--radius-full);
-}
-
-.oc-rail-account-skeleton {
-  display: block;
-  inline-size: 28px;
-  block-size: 28px;
-  margin: 4px;
-  border-radius: var(--radius-full);
-  background-color: var(--color-overlay-pressed);
-}
-
-.oc-rail-brand:focus-visible,
-.oc-rail-btn:focus-visible,
-.oc-panel-link:focus-visible,
-.oc-panel-search:focus-visible,
-.oc-drawer-chip:focus-visible,
-.oc-drawer-settings:focus-visible {
-  outline: var(--focus-outline-width) var(--focus-outline-style) var(--focus-outline-color);
-  outline-offset: 1px;
-}
-
-/* Tier two: the section panel. */
-.oc-section-panel {
-  grid-column: 2;
-  grid-row: 1 / span 2;
-  display: flex;
-  flex-direction: column;
-  inline-size: 220px;
-  min-block-size: 0;
-  padding-block: var(--spacing-3);
-  padding-inline-end: var(--spacing-3);
-  box-sizing: border-box;
-}
-
-.oc-panel-head {
-  display: flex;
-  align-items: center;
-  gap: var(--spacing-2);
-  min-block-size: 36px;
-  margin-block-end: 14px;
-  padding-inline: var(--spacing-2) var(--spacing-1);
-}
-
-.oc-panel-workspace {
-  display: flex;
-  flex-direction: column;
-  justify-content: center;
-  gap: 1px;
-  flex: 1 1 auto;
   min-inline-size: 0;
 }
 
-.oc-panel-workspace-name,
-.oc-panel-workspace-note {
-  overflow: hidden;
-  white-space: nowrap;
-  text-overflow: ellipsis;
-}
-
-.oc-panel-workspace-name {
-  font-size: 14px;
-  line-height: 18px;
-  font-weight: var(--font-weight-semibold);
-  color: var(--color-text-primary);
-}
-
-.oc-panel-workspace-note {
-  font-size: 12px;
-  line-height: 16px;
-  color: var(--color-text-secondary);
-}
-
-.oc-panel-collapse {
-  flex: none;
-  color: var(--color-icon-secondary, var(--color-text-secondary));
-}
-
-.oc-panel-search-wrap {
-  padding-inline-start: var(--spacing-1);
-  margin-block-end: 18px;
-}
-
-.oc-panel-search {
+/* SidebarMenuButton. */
+.oc-sb-btn {
+  position: relative;
   display: flex;
   align-items: center;
   gap: var(--spacing-2);
   inline-size: 100%;
-  min-block-size: 32px;
-  padding-inline: 10px 6px;
-  border: var(--border-width) solid var(--color-border);
-  border-radius: var(--radius-element);
-  background-color: var(--color-background-surface);
-  color: var(--color-text-secondary);
-  font: inherit;
-  font-size: 13px;
-  cursor: pointer;
+  block-size: 32px;
+  padding: var(--spacing-2);
+  border: 0;
+  border-radius: 8px;
+  background: transparent;
   box-sizing: border-box;
-  transition: border-color var(--duration-fast) var(--ease-standard), color var(--duration-fast) var(--ease-standard);
+  overflow: hidden;
+  color: var(--oc-sb-fg);
+  font: inherit;
+  font-size: var(--text-body-size);
+  line-height: 20px;
+  text-align: start;
+  text-decoration: none;
+  cursor: pointer;
+  transition: background-color 150ms var(--oc-sb-ease), padding var(--oc-sb-move);
 }
 
-.oc-panel-search:hover {
+.oc-sb-btn[aria-expanded="true"]:is(.oc-sb-btn-lg, [aria-haspopup]),
+.oc-sb-btn[data-active="true"] {
+  background-color: var(--oc-sb-accent);
+}
+
+/* Only a real pointer hovers: a tap on a phone must not leave the fill behind. */
+@media (hover: hover) {
+  .oc-sb-btn:hover,
+  .oc-sb-sub-btn:hover,
+  .oc-sb-trigger:hover {
+    background-color: var(--oc-sb-accent);
+  }
+}
+
+/* The current page is the current marker: the accent's soft fill with its strong ink, icon included. */
+.oc-sb-btn[data-active="true"] {
+  background-color: var(--oc-current-bg);
+  color: var(--oc-current-ink);
+  font-weight: var(--font-weight-medium);
+}
+
+.oc-sb-icon {
+  flex: none;
+}
+
+.oc-sb-label {
+  flex: 1 1 auto;
+  min-inline-size: 0;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+
+.oc-sb-chevron {
+  flex: none;
+  margin-inline-start: auto;
+  color: var(--oc-sb-fg-muted);
+  transition: transform 200ms var(--oc-sb-ease);
+}
+
+.oc-sb-item[data-open="true"] .oc-sb-btn .oc-sb-chevron {
+  transform: rotate(90deg);
+}
+
+/* SidebarMenuBadge: the number alone, tabular, at the row's end. */
+.oc-sb-badge {
+  flex: none;
+  min-inline-size: 20px;
+  padding-inline: var(--spacing-1);
+  box-sizing: border-box;
+  color: var(--oc-sb-fg);
+  font-size: var(--text-supporting-size);
+  line-height: 20px;
+  font-weight: var(--font-weight-medium);
+  font-variant-numeric: tabular-nums;
+  text-align: end;
+}
+
+/* As icons the number gives way to a 6 px dot at the icon's corner; the tooltip says the count. */
+.oc-sb-dot {
+  position: absolute;
+  inset-block-start: 6px;
+  inset-inline-start: 20px;
+  inline-size: 6px;
+  block-size: 6px;
+  border-radius: 50%;
+  background-color: var(--color-text-primary);
+  box-shadow: 0 0 0 2px var(--oc-rail-bg);
+  opacity: 0;
+  transition: opacity 160ms var(--oc-sb-ease);
+}
+
+.oc-sb[data-state="collapsed"] .oc-sb-dot {
+  opacity: 1;
+}
+
+/* size="lg": the team switcher and the account row. */
+.oc-sb-btn-lg {
+  block-size: 48px;
+}
+
+/* As icons the mark alone is the row: it keeps its height and slides to the icons' column. */
+.oc-sb[data-state="collapsed"] .oc-sb-btn-lg {
+  padding-inline: 0;
+  background-color: transparent;
+}
+
+.oc-sb[data-state="collapsed"] .oc-sb-btn-lg:is(:hover, [aria-expanded="true"]) > :is(.oc-brand-mark, .oc-sb-avatar) {
+  box-shadow: 0 0 0 3px var(--oc-sb-accent);
+}
+
+.oc-sb-btn-lg .oc-brand-mark,
+.oc-sb-avatar {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex: none;
+  inline-size: 32px;
+  block-size: 32px;
+  border-radius: 8px;
+}
+
+.oc-sb-btn-lg .oc-brand-mark svg {
+  inline-size: 16px;
+  block-size: 16px;
+}
+
+.oc-sb-avatar {
+  background-color: light-dark(
+    color-mix(in srgb, var(--color-text-primary) 9%, var(--color-background-surface)),
+    color-mix(in srgb, var(--color-text-primary) 16%, var(--color-background-surface))
+  );
+  color: var(--color-text-primary);
+  font-size: var(--text-supporting-size);
+  line-height: 1;
+  font-weight: var(--font-weight-medium);
+  letter-spacing: 0.01em;
+}
+
+.oc-sb-lg-text {
+  display: grid;
+  flex: 1 1 auto;
+  min-inline-size: 0;
+  line-height: 1.25;
+}
+
+.oc-sb-lg-name,
+.oc-sb-lg-note {
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+
+.oc-sb-lg-name {
+  font-size: var(--text-body-size);
+  font-weight: var(--font-weight-semibold);
+}
+
+.oc-sb-lg-note {
+  font-size: var(--text-supporting-size);
+}
+
+.oc-sb-updown {
+  flex: none;
+  margin-inline-start: auto;
+}
+
+/* Search: an input-looking button with the shortcut as a kbd. */
+.oc-sb-search {
+  display: flex;
+  align-items: center;
+  gap: var(--spacing-2);
+  inline-size: 100%;
+  block-size: 32px;
+  padding-inline: 7px 6px;
+  border: 1px solid var(--color-border);
+  overflow: hidden;
+  border-radius: 8px;
+  background-color: var(--color-background-surface);
+  box-sizing: border-box;
+  color: var(--color-text-secondary);
+  font: inherit;
+  font-size: var(--text-body-size);
+  line-height: 20px;
+  cursor: pointer;
+  transition: border-color 150ms var(--oc-sb-ease), background-color 150ms var(--oc-sb-ease), color 150ms var(--oc-sb-ease);
+}
+
+.oc-sb-search > .oc-sb-body {
+  inline-size: calc(var(--oc-sb-row) - 39px);
+}
+
+/* As icons Search is one more icon row: the field's frame fades and the glyph stays where it was. */
+.oc-sb[data-state="collapsed"] .oc-sb-search {
+  border-color: transparent;
+  background-color: transparent;
+  color: var(--oc-sb-fg);
+}
+
+.oc-sb[data-state="collapsed"] .oc-sb-search:hover {
+  background-color: var(--oc-sb-accent);
+}
+
+.oc-sb-search:hover {
   border-color: var(--color-border-emphasized);
   color: var(--color-text-primary);
 }
 
-.oc-panel-search-label {
+.oc-sb-search-label {
   flex: 1 1 auto;
   text-align: start;
 }
 
-.oc-panel-kbd {
+.oc-sb-kbd {
   display: inline-flex;
   align-items: center;
+  flex: none;
   block-size: 20px;
   padding-inline: 6px;
-  border: var(--border-width) solid var(--color-border);
-  border-radius: 5px;
+  border: 1px solid var(--color-border);
+  border-radius: 4px;
   background-color: var(--oc-rail-bg);
+  box-sizing: border-box;
+  color: var(--color-text-secondary);
   font-family: inherit;
-  font-size: 11px;
+  font-size: var(--text-supporting-size);
+  line-height: 1;
   font-weight: var(--font-weight-medium);
-  color: var(--color-text-secondary);
+  letter-spacing: 0.02em;
 }
 
-.oc-panel-scroll {
-  flex: 1 1 auto;
+/* Collapsible content: the row height animates open and shut. */
+.oc-sb-collapse {
+  display: grid;
+  grid-template-rows: 0fr;
+  visibility: hidden;
+  transition: grid-template-rows var(--oc-sb-move), visibility 0s linear 200ms;
+}
+
+.oc-sb-item[data-open="true"] > .oc-sb-collapse {
+  grid-template-rows: 1fr;
+  visibility: visible;
+  transition: grid-template-rows var(--oc-sb-move), visibility 0s;
+}
+
+.oc-sb-collapse-inner {
   min-block-size: 0;
-  overflow-y: auto;
-  overscroll-behavior: contain;
-  padding-inline-start: var(--spacing-1);
-  scrollbar-width: thin;
+  overflow: hidden;
+  opacity: 0;
+  transition: opacity 160ms var(--oc-sb-ease);
 }
 
-.oc-panel-title {
-  margin: 0 0 10px;
-  padding-inline: var(--spacing-2);
-  font-size: 15px;
-  line-height: 22px;
-  font-weight: var(--font-weight-semibold);
-  color: var(--color-text-primary);
+.oc-sb-item[data-open="true"] > .oc-sb-collapse > .oc-sb-collapse-inner {
+  opacity: 1;
 }
 
-.oc-panel-groups {
+/* SidebarMenuSub: the indented list on its 1 px line; 28 px rows of text. */
+.oc-sb-sub {
   display: flex;
   flex-direction: column;
-  gap: 14px;
-}
-
-.oc-panel-group-title {
-  padding-inline: var(--spacing-2);
-  margin-block-end: 2px;
-  font-size: 12px;
-  line-height: 24px;
-  font-weight: var(--font-weight-medium);
-  color: var(--color-text-secondary);
-}
-
-.oc-panel-list {
-  display: flex;
-  flex-direction: column;
-  gap: 1px;
-  margin: 0;
-  padding: 0;
+  gap: var(--spacing-1);
+  flex: none;
+  box-sizing: border-box;
+  /* The open row's width less its margins, kept while the sidebar narrows, so a page's name never shortens on the way. */
+  inline-size: calc(var(--oc-sb-row) - 28px);
+  margin: var(--spacing-1) 14px 0;
+  padding: 2px 10px;
+  border-inline-start: 1px solid var(--color-border);
   list-style: none;
+  transform: translateX(1px);
 }
 
-/* A dense 32 px row; the current page is the pressed fill alone, with the hover fill layered over it. */
-.oc-panel-link {
+.oc-sb-sub-btn {
   display: flex;
   align-items: center;
-  gap: 10px;
-  min-block-size: 32px;
+  block-size: 28px;
+  min-inline-size: 0;
   padding-inline: var(--spacing-2);
-  border-radius: 7px;
-  color: var(--color-text-secondary);
-  font-size: 14px;
+  border-radius: 6px;
+  overflow: hidden;
+  color: var(--oc-sb-fg);
+  font-size: var(--text-body-size);
   line-height: 20px;
   text-decoration: none;
-  transition: background-color var(--duration-fast) var(--ease-standard), color var(--duration-fast) var(--ease-standard);
+  transform: translateX(-1px);
+  transition: background-color 150ms var(--oc-sb-ease);
 }
 
-.oc-panel-link-icon {
-  display: inline-flex;
-  flex: none;
-  color: var(--color-icon-secondary, var(--color-text-secondary));
-}
-
-.oc-panel-link-label {
-  flex: 1 1 auto;
-  min-inline-size: 0;
+.oc-sb-sub-btn > span {
   overflow: hidden;
   white-space: nowrap;
   text-overflow: ellipsis;
 }
 
-.oc-panel-link:hover {
-  background-color: var(--color-overlay-hover);
-  color: var(--color-text-primary);
+.oc-sb-sub-btn[aria-current="page"] {
+  background-color: var(--oc-current-bg);
+  color: var(--oc-current-ink);
 }
 
-.oc-panel-link[aria-current="page"] {
-  background-color: var(--color-overlay-pressed);
-  color: var(--color-text-primary);
+.oc-sb-sub-btn[aria-current="page"] {
   font-weight: var(--font-weight-medium);
 }
 
-.oc-panel-link[aria-current="page"]:hover {
-  background-image: linear-gradient(var(--color-overlay-hover), var(--color-overlay-hover));
+.oc-sb-btn:focus-visible,
+.oc-sb-sub-btn:focus-visible,
+.oc-sb-search:focus-visible,
+.oc-sb-close:focus-visible,
+.oc-sb-trigger:focus-visible {
+  outline: var(--focus-outline-width) var(--focus-outline-style) var(--focus-outline-color);
+  outline-offset: 0;
 }
 
-.oc-panel-link[aria-current="page"] .oc-panel-link-icon {
-  color: var(--color-text-primary);
-}
-
-/* Forced colours drop the fills, so the current page and the current section keep a border in the highlight colour. */
 @media (forced-colors: active) {
-  .oc-panel-link[aria-current="page"],
-  .oc-rail-btn[data-active="true"],
-  .oc-flyout-item[aria-current="page"],
-  .oc-drawer-chip[aria-pressed="true"] {
-    border: var(--border-width) solid Highlight;
+  .oc-sb-btn[data-active="true"],
+  .oc-sb-sub-btn[aria-current="page"],
+  .oc-flyout-item[aria-current="page"] {
+    outline: 1px solid Highlight;
   }
 }
 
-.oc-panel-skeleton {
-  display: flex;
-  flex-direction: column;
-  gap: 14px;
-  padding: var(--spacing-2);
+.oc-sb-user {
+  min-inline-size: 0;
 }
 
-.oc-panel-skeleton > span {
+.oc-sb-user-skeleton {
+  display: block;
+  block-size: 48px;
+  border-radius: 8px;
+  background-color: var(--oc-sb-accent);
+}
+
+.oc-sb-skeleton {
+  display: flex;
+  flex-direction: column;
+  gap: 20px;
+  padding: 22px var(--spacing-4);
+}
+
+.oc-sb-skeleton > span {
   block-size: 10px;
-  border-radius: var(--radius-full);
-  background-color: var(--color-overlay-pressed);
+  border-radius: 999px;
+  background-color: var(--oc-sb-accent);
 }
 
-.oc-panel-skeleton > span:nth-child(odd) {
-  inline-size: 68%;
+.oc-sb-skeleton > span:nth-child(odd) {
+  inline-size: 62%;
 }
 
-.oc-panel-skeleton > span:nth-child(even) {
-  inline-size: 52%;
+.oc-sb-skeleton > span:nth-child(even) {
+  inline-size: 46%;
 }
 
-/* Collapsed, a section icon opens its pages as a menu beside the rail; the current page reads as in the panel. */
-.oc-flyout-item[aria-current="page"] {
-  background-color: var(--color-overlay-pressed);
-  font-weight: var(--font-weight-medium);
-}
-
-/* The drawer (640–1023 px) and the phone's More sheet: search, the sections as pill tabs, then one list of 44 px rows. */
-.oc-drawer-nav {
-  display: flex;
-  flex-direction: column;
-  flex: 1 1 auto;
-  block-size: 100%;
-  min-block-size: 0;
-}
-
-.astryx-mobile-nav-drawer div:has(> .oc-drawer-nav) {
-  display: flex;
-  flex-direction: column;
-  flex: 1 1 auto;
-  min-block-size: 0;
-}
-
-.oc-drawer-head {
-  display: flex;
-  flex-direction: column;
-  gap: var(--spacing-3);
-  padding: var(--spacing-3) var(--spacing-4) 10px;
-  border-block-end: var(--border-width) solid var(--color-border);
-}
-
-.oc-drawer-head:empty {
-  display: none;
-}
-
-.oc-drawer-head .oc-panel-search {
-  min-block-size: var(--spacing-11);
-  font-size: 15px;
-  border-radius: 10px;
-}
-
-.oc-drawer-chips {
-  display: flex;
-  margin: 0;
-  list-style: none;
-  gap: 2px;
-  padding: 3px;
-  border-radius: var(--radius-full);
-  background-color: var(--color-overlay-hover);
-}
-
-.oc-drawer-chips > li {
-  display: flex;
-  flex: 1 1 auto;
-  min-inline-size: 0;
-}
-
-.oc-drawer-chip {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  flex: 1 1 auto;
-  min-inline-size: 0;
-  min-block-size: 38px;
-  padding-inline: var(--spacing-2);
+/* SidebarRail: the sidebar's edge. A 2 px line shows on hover; a click toggles the sidebar. */
+.oc-sb-rail {
+  position: absolute;
+  inset-block: 0;
+  inset-inline-end: -8px;
+  z-index: 6;
+  inline-size: 16px;
+  padding: 0;
   border: 0;
-  border-radius: var(--radius-full);
   background: transparent;
-  color: var(--color-text-secondary);
-  font: inherit;
-  font-size: 14px;
-  white-space: nowrap;
-  cursor: pointer;
+  cursor: w-resize;
 }
 
-.oc-drawer-chip > span {
-  overflow: hidden;
-  text-overflow: ellipsis;
+.oc-sb[data-state="collapsed"] .oc-sb-rail {
+  cursor: e-resize;
 }
 
-.oc-drawer-chip[aria-pressed="true"] {
-  background-color: var(--color-text-primary);
-  color: var(--color-background-surface);
-  font-weight: var(--font-weight-medium);
-}
-
-.oc-drawer-scroll {
-  flex: 1 1 auto;
-  min-block-size: 0;
-  overflow-y: auto;
-  overflow-x: hidden;
-  overscroll-behavior: contain;
-  touch-action: pan-y pinch-zoom;
-  padding: var(--spacing-3);
-}
-
-.oc-drawer-scroll .oc-panel-link[data-touch="true"] {
-  min-block-size: var(--spacing-11);
-  padding-inline: 10px;
-  font-size: 15px;
-}
-
-.oc-drawer-note {
-  display: flex;
-  align-items: center;
-  gap: var(--spacing-2);
-  padding: 10px var(--spacing-6) 0;
-  border-block-start: var(--border-width) solid var(--color-border);
-  font-size: 12px;
-  line-height: 16px;
-  color: var(--color-text-secondary);
-}
-
-.oc-drawer-note::before {
+.oc-sb-rail::after {
   content: "";
-  flex: none;
-  inline-size: 6px;
-  block-size: 6px;
-  border-radius: var(--radius-full);
+  position: absolute;
+  inset-block: 20px;
+  inset-inline-start: 50%;
+  inline-size: 2px;
+  border-radius: 2px;
+  transform: translateX(-50%);
+  background-color: transparent;
+  transition: background-color 150ms var(--oc-sb-ease);
+}
+
+.oc-sb-rail:hover::after {
   background-color: var(--color-border-emphasized);
 }
 
-.oc-drawer-foot {
+/* The menus that open from the sidebar. */
+.oc-sb-team-mark .oc-brand-mark {
+  inline-size: 20px;
+  block-size: 20px;
+  border-radius: 5px;
+}
+
+.oc-sb-team-mark .oc-brand-mark svg {
+  inline-size: 11px;
+  block-size: 11px;
+}
+
+/* Below 1024 px: the same sidebar in a sheet from the start edge (shadcn's mobile Sheet, 18rem). */
+.oc-sb-sheet .astryx-mobile-nav-drawer {
+  background-color: var(--oc-rail-bg);
+  box-shadow: var(--shadow-high);
+}
+
+.oc-sb-sheet .astryx-mobile-nav-drawer > div:first-child {
+  display: none;
+}
+
+.oc-sb-sheet .astryx-mobile-nav-drawer > nav {
   display: flex;
-  align-items: center;
-  gap: var(--spacing-2);
-  padding: var(--spacing-2) var(--spacing-3) calc(var(--spacing-2) + env(safe-area-inset-bottom, 0px));
-  border-block-start: var(--border-width) solid var(--color-border);
-}
-
-.oc-drawer-note + .oc-drawer-foot {
-  border-block-start: 0;
-}
-
-.oc-drawer-account {
+  flex-direction: column;
   flex: 1 1 auto;
-  min-inline-size: 0;
+  min-block-size: 0;
+  padding: 0;
+  overflow: hidden;
 }
 
-.oc-drawer-account-skeleton {
-  display: block;
-  block-size: 48px;
-  border-radius: var(--radius-element);
-  background-color: var(--color-overlay-pressed);
+.oc-sb[data-in-sheet="true"] .oc-sb-footer {
+  padding-block-end: calc(var(--spacing-2) + env(safe-area-inset-bottom, 0px));
 }
 
-.oc-drawer-settings {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  flex: none;
-  inline-size: var(--spacing-11);
-  block-size: var(--spacing-11);
-  border-radius: 10px;
-  color: var(--color-text-secondary);
+/* In the sheet the rows grow to touch size; the anatomy stays the same. */
+.oc-sb[data-in-sheet="true"] .oc-sb-menu,
+.oc-sb[data-in-sheet="true"] .oc-sb-sub {
+  gap: 2px;
 }
 
-.oc-drawer-settings:hover,
-.oc-drawer-settings[aria-current="page"] {
-  background-color: var(--color-overlay-pressed);
-  color: var(--color-text-primary);
+.oc-sb[data-in-sheet="true"] .oc-sb-btn:not(.oc-sb-btn-lg),
+.oc-sb[data-in-sheet="true"] .oc-sb-search {
+  block-size: 44px;
+  min-block-size: 0;
 }
 
-.workspace-rail-dock[data-mode="drawer"] .oc-account-trigger {
-  min-block-size: 48px;
+.oc-sb[data-in-sheet="true"] .oc-sb-sub-btn {
+  block-size: 44px;
+  min-block-size: 0;
+}
+
+.oc-flyout-item[aria-current="page"] {
+  background-color: var(--oc-current-bg);
+  color: var(--oc-current-ink);
+  font-weight: var(--font-weight-medium);
 }
 
 .workspace-public-dock[data-mode="rail"] {
@@ -908,7 +802,41 @@ dialog.oc-command-menu {
   gap: var(--spacing-1);
 }
 
-.workspace-public-dock[data-mode="drawer"] {
+.workspace-public-dock[data-mode="drawer"],
+.workspace-public-dock[data-mode="sidebar"] {
   display: flex;
   gap: var(--spacing-1);
+}
+
+/* The header's first row: the team switcher, and in the sheet the control that closes it. */
+.oc-sb-header-row {
+  display: flex;
+  align-items: center;
+  gap: var(--spacing-1);
+  min-inline-size: 0;
+}
+
+.oc-sb-header-row > :first-child {
+  flex: 1 1 auto;
+  min-inline-size: 0;
+}
+
+.oc-sb-close {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex: none;
+  inline-size: 44px;
+  block-size: 44px;
+  padding: 0;
+  border: 0;
+  border-radius: 8px;
+  background: transparent;
+  color: var(--oc-sb-fg-muted);
+  cursor: pointer;
+}
+
+/* The list fades out under the foot instead of being cut by it. */
+.oc-sb-content {
+  mask-image: linear-gradient(to bottom, #000 calc(100% - 16px), transparent);
 }

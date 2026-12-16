@@ -1,3 +1,5 @@
+import { useTranslation } from "react-i18next";
+import { translate } from "../../i18n/controlsFrameworks";
 import { DateText } from "../DateText";
 import { DueText } from "./DueText";
 import { StatusMark, type StatusTextSize } from "./StatusMark";
@@ -6,10 +8,10 @@ import { StatusMark, type StatusTextSize } from "./StatusMark";
 export type FreshnessState = "current" | "due_soon" | "stale" | "never_provided";
 
 export const FRESHNESS_LABELS: Record<FreshnessState, string> = {
-  current: "Current",
-  due_soon: "Due soon",
-  stale: "Stale",
-  never_provided: "Never provided",
+  get current() { return translate("current"); },
+  get due_soon() { return translate("dueSoon"); },
+  get stale() { return translate("stale"); },
+  get never_provided() { return translate("neverProvided"); },
 };
 
 /**
@@ -17,13 +19,14 @@ export const FRESHNESS_LABELS: Record<FreshnessState, string> = {
  * `Due 15 Jan 2027`, `Stale · collected 30 Jun 2026`, `Never provided`.
  */
 export function FreshnessText({ state, date, size }: { state: FreshnessState; date: string | null; size?: StatusTextSize }) {
+  const { t } = useTranslation("controls-frameworks");
   if (state === "due_soon" || state === "stale") return <DueText date={date} state={state} size={size} />;
   if (state === "current") {
     return (
       <StatusMark
         form="done"
         label={FRESHNESS_LABELS.current}
-        detail={date ? <>collected <DateText value={date} /></> : undefined}
+        detail={date ? <>{t("collected")} <DateText value={date} /></> : undefined}
         size={size}
       />
     );

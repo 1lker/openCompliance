@@ -1,3 +1,5 @@
+import { connectorCount, connectorText } from "../connectors/connectorText";
+import { useTranslation } from "react-i18next";
 import { Banner } from "@astryxdesign/core/Banner";
 import { Button } from "@astryxdesign/core/Button";
 import { CodeBlock } from "@astryxdesign/core/CodeBlock";
@@ -33,7 +35,7 @@ import { TextLink } from "../ui/layout/TextLink";
 import { ActionLink } from "../ui/layout/ActionLink";
 
 const ADMIN_2SV_RULE_ID = "google-workspace.selected-super-admin-2sv";
-const ADMIN_2SV_TITLE = "Super admin 2-Step Verification";
+const admin2SvTitleText = () => connectorText("providers.googleWorkspace.superAdmin2StepVerification");
 
 type TestRow = {
   ruleId: string;
@@ -49,25 +51,23 @@ const EXPORT_ERRORS: Record<
 > = {
   outside_scope: {
     status: "warning",
-    title: "Collection not found",
-    description: "This collection is not available in your workspace.",
+    get title() { return connectorText("providers.googleWorkspace.collectionNotFound"); },
+    get description() { return connectorText("providers.googleWorkspace.thisCollectionIsNotAvailableInYourWorkspace"); },
   },
   unexportable: {
     status: "error",
-    title: "This collection cannot be exported",
-    description:
-      "The stored record did not pass the export checks or is larger than the 64 KiB export limit.",
+    get title() { return connectorText("providers.googleWorkspace.thisCollectionCannotBeExported"); },
+    get description() { return connectorText("providers.googleWorkspace.theStoredRecordDidNotPassTheExport"); },
   },
   integrity_failed: {
     status: "error",
-    title: "The download did not match its fingerprint",
-    description:
-      "The file was not saved because its contents did not match the fingerprint or this workspace's collection.",
+    get title() { return connectorText("providers.googleWorkspace.theDownloadDidNotMatchItsFingerprint"); },
+    get description() { return connectorText("providers.googleWorkspace.theFileWasNotSavedBecauseItsContents"); },
   },
   request_failed: {
     status: "error",
-    title: "Could not export the collection",
-    description: "The file could not be downloaded. Try again.",
+    get title() { return connectorText("providers.googleWorkspace.couldNotExportTheCollection"); },
+    get description() { return connectorText("providers.googleWorkspace.theFileCouldNotBeDownloadedTryAgain"); },
   },
 };
 
@@ -80,38 +80,39 @@ function buildVerifierCommand(): string {
 }
 
 function accountState(account: GoogleDirectoryObservation): string {
-  if (account.suspended && account.archived) return "Suspended and archived";
-  if (account.suspended) return "Suspended";
-  if (account.archived) return "Archived";
-  return "Active";
+  if (account.suspended && account.archived) return connectorText("providers.googleWorkspace.suspendedAndArchived");
+  if (account.suspended) return connectorText("providers.googleWorkspace.suspended");
+  if (account.archived) return connectorText("providers.googleWorkspace.archived");
+  return connectorText("providers.common.active4");
 }
 
 const COVERAGE_REASONS: Record<GoogleAdminCoverageReason, string> = {
-  missing_permission: "A read-only scope was not granted or Google refused a read.",
-  pagination_gap: "Not every page of role assignments could be read.",
-  rate_limit: "Google limited requests, so the collection stopped.",
-  source_unavailable: "Google Directory could not be reached or an account could not be read.",
-  out_of_licence: "The Google Workspace edition does not allow this read.",
-  unconfirmed_roster: "An administrator difference is not yet accepted or excluded.",
-  setting_not_set: "A required test setting is not set.",
-  overlapping_settings: "Configured test settings overlap.",
+  get missing_permission() { return connectorText("providers.googleWorkspace.aReadOnlyScopeWasNotGrantedOr"); },
+  get pagination_gap() { return connectorText("providers.googleWorkspace.notEveryPageOfRoleAssignmentsCouldBe"); },
+  get rate_limit() { return connectorText("providers.googleWorkspace.googleLimitedRequestsSoTheCollectionStopped"); },
+  get source_unavailable() { return connectorText("providers.googleWorkspace.googleDirectoryCouldNotBeReachedOrAn"); },
+  get out_of_licence() { return connectorText("providers.googleWorkspace.theGoogleWorkspaceEditionDoesNotAllowThis"); },
+  get unconfirmed_roster() { return connectorText("providers.googleWorkspace.anAdministratorDifferenceIsNotYetAcceptedOr"); },
+  get setting_not_set() { return connectorText("providers.googleWorkspace.aRequiredTestSettingIsNotSet"); },
+  get overlapping_settings() { return connectorText("providers.googleWorkspace.configuredTestSettingsOverlap"); },
 };
 
 function partDetail(part: GoogleTwoStepPart): string {
-  return `${part.satisfied} of ${part.total} active roster accounts`;
+  return connectorText("providers.googleWorkspace.ofActiveRosterAccounts", { v0: part.satisfied, v1: part.total });
 }
 
 function TestsTable({ latest }: { latest: NarrowedGoogleRecordedRun | null }) {
+  const { t } = useTranslation("evidence-connectors");
   const row: TestRow = {
     ruleId: ADMIN_2SV_RULE_ID,
-    title: ADMIN_2SV_TITLE,
+    title: admin2SvTitleText(),
     outcome: (latest?.receipt.check.outcome ?? "not_run") as CheckResult,
     checkedAt: latest?.recordedAt ?? null,
     checkId: latest?.checkId ?? null,
   };
   const narrowColumns: TableColumn<TestRow>[] = [{
     key: "test",
-    header: "Test",
+    header: t("providers.common.test"),
     width: proportional(1),
     renderCell: (item) => (
       <TightStack>
@@ -119,7 +120,7 @@ function TestsTable({ latest }: { latest: NarrowedGoogleRecordedRun | null }) {
         <InlineRow>
           <CheckResultBadge result={item.outcome} />
           {item.checkedAt && <Text type="supporting" color="secondary"><DateText value={item.checkedAt} withTime /></Text>}
-          {item.checkId && <ActionLink href={evidenceHref(item.checkId)} label="Open check" />}
+          {item.checkId && <ActionLink href={evidenceHref(item.checkId)} label={t("providers.common.openCheck2")} />}
         </InlineRow>
       </TightStack>
     ),
@@ -127,28 +128,28 @@ function TestsTable({ latest }: { latest: NarrowedGoogleRecordedRun | null }) {
   const columns: TableColumn<TestRow>[] = [
     {
       key: "test",
-      header: "Test",
+      header: t("providers.common.test"),
       width: proportional(2.2, { minWidth: 0 }),
       renderCell: (item) => <TextLink href={testHref(item.ruleId)}>{item.title}</TextLink>,
     },
     {
       key: "result",
-      header: "Result",
+      header: t("providers.common.result"),
       width: pixel(CHECK_RESULT_COLUMN_WIDTH),
       renderCell: (item) => <CheckResultBadge result={item.outcome} />,
     },
     {
       key: "checked",
-      header: "Checked",
+      header: t("providers.common.checked"),
       width: proportional(1, { minWidth: 0 }),
       renderCell: (item) => (
         item.checkedAt ? (
           <TightStack>
             <DateText value={item.checkedAt} withTime />
-            {item.checkId && <ActionLink isFlush href={evidenceHref(item.checkId)} label="Open check" />}
+            {item.checkId && <ActionLink isFlush href={evidenceHref(item.checkId)} label={t("providers.common.openCheck2")} />}
           </TightStack>
         ) : (
-          <Text color="secondary">Not run yet</Text>
+          <Text color="secondary">{t("providers.common.notRunYet")}</Text>
         )
       ),
     },
@@ -156,7 +157,7 @@ function TestsTable({ latest }: { latest: NarrowedGoogleRecordedRun | null }) {
   return (
     <RegisterTable
       kind="log"
-      aria-label="Google Workspace tests"
+      aria-label={t("providers.googleWorkspace.googleWorkspaceTests")}
       data={[row]}
       idKey="ruleId"
       columns={columns}
@@ -166,13 +167,14 @@ function TestsTable({ latest }: { latest: NarrowedGoogleRecordedRun | null }) {
 }
 
 function AdminSummary({ receipt }: { receipt: NarrowedGoogleAdminReceipt }) {
+  const { t } = useTranslation("evidence-connectors");
   const unread = receipt.observations.length === 0;
   const coverage = receipt.coverage === "complete" ? "covered" : receipt.coverage === "partial" ? "partial" : "not_covered";
   return (
     <Facts placement="page">
-      <MetadataListItem label="Source coverage">
+      <MetadataListItem label={t("providers.googleWorkspace.sourceCoverage")}>
         <TightStack>
-          <CoverageText coverage={coverage} detail={`${receipt.observations.length} of ${receipt.rosterUserIds.length} roster accounts read`} />
+          <CoverageText coverage={coverage} detail={t("providers.googleWorkspace.ofRosterAccountsRead", { v0: receipt.observations.length, v1: receipt.rosterUserIds.length })} />
           {receipt.coverageReasons.map((reason) => (
             <Text key={reason} as="p" color="secondary">
               {COVERAGE_REASONS[reason]}
@@ -180,9 +182,9 @@ function AdminSummary({ receipt }: { receipt: NarrowedGoogleAdminReceipt }) {
           ))}
         </TightStack>
       </MetadataListItem>
-      <MetadataListItem label="Enrolled in 2-Step Verification">
+      <MetadataListItem label={t("providers.googleWorkspace.enrolledIn2StepVerification")}>
         {unread ? (
-          <Text color="secondary">Not read</Text>
+          <Text color="secondary">{t("providers.common.notRead2")}</Text>
         ) : (
           <LifecycleText
             kind="two_step_enrollment"
@@ -191,9 +193,9 @@ function AdminSummary({ receipt }: { receipt: NarrowedGoogleAdminReceipt }) {
           />
         )}
       </MetadataListItem>
-      <MetadataListItem label="2-Step Verification enforced">
+      <MetadataListItem label={t("providers.googleWorkspace.value2StepVerificationEnforced")}>
         {unread ? (
-          <Text color="secondary">Not read</Text>
+          <Text color="secondary">{t("providers.common.notRead2")}</Text>
         ) : (
           <LifecycleText
             kind="two_step_enforcement"
@@ -203,9 +205,9 @@ function AdminSummary({ receipt }: { receipt: NarrowedGoogleAdminReceipt }) {
         )}
       </MetadataListItem>
       {(receipt.suspendedUserIds.length > 0 || receipt.archivedUserIds.length > 0) && (
-        <MetadataListItem label="Not evaluated">
+        <MetadataListItem label={t("providers.googleWorkspace.notEvaluated2")}>
           <Text as="span" hasTabularNumbers>
-            {receipt.suspendedUserIds.length} suspended · {receipt.archivedUserIds.length} archived
+            {t("providers.googleWorkspace.inactiveAccounts", { suspended: connectorCount(receipt.suspendedUserIds.length), archived: connectorCount(receipt.archivedUserIds.length) })}
           </Text>
         </MetadataListItem>
       )}
@@ -214,14 +216,15 @@ function AdminSummary({ receipt }: { receipt: NarrowedGoogleAdminReceipt }) {
 }
 
 function AdminAccounts({ receipt }: { receipt: NarrowedGoogleAdminReceipt }) {
+  const { t } = useTranslation("evidence-connectors");
   const differences = new Map(receipt.differences.map((difference) => [difference.userId, difference.kind]));
   if (receipt.observations.length === 0) {
     return (
-      <Region level={3} title="Roster accounts">
+      <Region level={3} title={t("providers.googleWorkspace.rosterAccounts")}>
         <Text as="p" color="secondary">
           {receipt.sourceErrors.accounts
             ? SOURCE_ERROR_DESCRIPTIONS[receipt.sourceErrors.accounts]
-            : "The roster has no accounts to read yet."}
+            : t("providers.googleWorkspace.theRosterHasNoAccountsToReadYet")}
         </Text>
       </Region>
     );
@@ -250,7 +253,7 @@ function AdminAccounts({ receipt }: { receipt: NarrowedGoogleAdminReceipt }) {
   );
   const narrowColumns: TableColumn<GoogleDirectoryObservation>[] = [{
     key: "id",
-    header: "Administrator",
+    header: t("providers.common.administrator"),
     width: proportional(1),
     renderCell: (account) => (
       <TightStack>
@@ -260,18 +263,18 @@ function AdminAccounts({ receipt }: { receipt: NarrowedGoogleAdminReceipt }) {
     ),
   }];
   const columns: TableColumn<GoogleDirectoryObservation>[] = [
-    { key: "id", header: "Administrator", width: proportional(1.4, { minWidth: 0 }), renderCell: accountCell },
-    { key: "twoStep", header: "2-Step Verification", width: proportional(1, { minWidth: 0 }), renderCell: twoStepCell },
+    { key: "id", header: t("providers.common.administrator"), width: proportional(1.4, { minWidth: 0 }), renderCell: accountCell },
+    { key: "twoStep", header: t("providers.googleWorkspace.value2StepVerification"), width: proportional(1, { minWidth: 0 }), renderCell: twoStepCell },
   ];
   return (
     <Region
       level={3}
-      title="Accounts read"
-      meta={`${receipt.observations.length} ${receipt.observations.length === 1 ? "account" : "accounts"}`}
+      title={t("providers.googleWorkspace.accountsRead")}
+      meta={t("providers.googleWorkspace.accountsTotal", { count: receipt.observations.length, amount: connectorCount(receipt.observations.length) })}
     >
       <RegisterTable
         kind="log"
-        aria-label="Accounts read"
+        aria-label={t("providers.googleWorkspace.accountsRead")}
         data={receipt.observations}
         idKey="id"
         columns={columns}
@@ -282,13 +285,14 @@ function AdminAccounts({ receipt }: { receipt: NarrowedGoogleAdminReceipt }) {
 }
 
 function SourceCoverage({ run }: { run: NarrowedGoogleSelectedListRun }) {
+  const { t } = useTranslation("evidence-connectors");
   const { receipt } = run;
   const selected = receipt.selectedUserIds.length;
   const read = receipt.observations.length;
   const coverage = receipt.coverage === "complete" ? "covered" : read > 0 ? "partial" : "not_covered";
   return (
     <TightStack>
-      <CoverageText coverage={coverage} detail={`${read} of ${selected} accounts read`} />
+      <CoverageText coverage={coverage} detail={t("providers.googleWorkspace.ofAccountsRead", { v0: read, v1: selected })} />
       {receipt.coverage === "incomplete" && (
         <Text as="p" color="secondary">
           {SOURCE_ERROR_DESCRIPTIONS[receipt.sourceError]}
@@ -299,13 +303,14 @@ function SourceCoverage({ run }: { run: NarrowedGoogleSelectedListRun }) {
 }
 
 function AccountObservationsSection({ run }: { run: NarrowedGoogleSelectedListRun }) {
+  const { t } = useTranslation("evidence-connectors");
   const { receipt } = run;
 
   if (receipt.coverage === "incomplete") {
     return (
-      <Region level={3} title="Selected accounts">
+      <Region level={3} title={t("providers.common.selectedAccounts")}>
         <Text as="p" color="secondary">
-          No account settings were recorded. The collection stopped before every selected account was read, so none of its readings were kept.
+          {t("providers.googleWorkspace.noAccountSettingsWereRecordedTheCollectionStopped")}
         </Text>
       </Region>
     );
@@ -316,7 +321,7 @@ function AccountObservationsSection({ run }: { run: NarrowedGoogleSelectedListRu
     <TightStack>
       <TruncatedMachineValue value={account.id} />
       <Text as="span" type="supporting" color="secondary">
-        {account.isAdmin ? "Super-admin" : "Not a super-admin"} · {accountState(account)}
+        {account.isAdmin ? t("providers.googleWorkspace.superAdmin2") : t("providers.googleWorkspace.notASuperAdmin")} · {accountState(account)}
       </Text>
     </TightStack>
   );
@@ -328,7 +333,7 @@ function AccountObservationsSection({ run }: { run: NarrowedGoogleSelectedListRu
   );
   const narrowColumns: TableColumn<GoogleDirectoryObservation>[] = [{
     key: "id",
-    header: "Google user",
+    header: t("providers.googleWorkspace.googleUser"),
     width: proportional(1),
     renderCell: (account) => (
       <TightStack>
@@ -338,19 +343,19 @@ function AccountObservationsSection({ run }: { run: NarrowedGoogleSelectedListRu
     ),
   }];
   const columns: TableColumn<GoogleDirectoryObservation>[] = [
-    { key: "id", header: "Google user", width: proportional(1.4, { minWidth: 0 }), renderCell: userCell },
-    { key: "twoStep", header: "2-Step Verification", width: proportional(1, { minWidth: 0 }), renderCell: twoStepCell },
+    { key: "id", header: t("providers.googleWorkspace.googleUser"), width: proportional(1.4, { minWidth: 0 }), renderCell: userCell },
+    { key: "twoStep", header: t("providers.googleWorkspace.value2StepVerification"), width: proportional(1, { minWidth: 0 }), renderCell: twoStepCell },
   ];
 
   return (
     <Region
       level={3}
-      title="Selected accounts"
-      meta={`${observations.length} ${observations.length === 1 ? "account" : "accounts"}`}
+      title={t("providers.common.selectedAccounts")}
+      meta={t("providers.googleWorkspace.accountsTotal", { count: observations.length, amount: connectorCount(observations.length) })}
     >
       <RegisterTable
         kind="log"
-        aria-label="Selected accounts"
+        aria-label={t("providers.common.selectedAccounts")}
         data={observations}
         idKey="id"
         columns={columns}
@@ -369,9 +374,10 @@ export default function GoogleDirectoryRunSection({
   exportState: GoogleExportState;
   onExport: (run: NarrowedGoogleSelectedListRun) => void;
 }) {
+  const { t } = useTranslation("evidence-connectors");
   if (!latest) {
     return (
-      <Region title="Tests">
+      <Region title={t("providers.common.tests")}>
         <TestsTable latest={null} />
       </Region>
     );
@@ -380,14 +386,14 @@ export default function GoogleDirectoryRunSection({
   if (!isSelectedListRun(latest)) {
     return (
       <Region
-        title="Tests"
-        meta={`Collection ${latest.id}`}
+        title={t("providers.common.tests")}
+        meta={t("providers.googleWorkspace.collection", { v0: latest.id })}
       >
         <TestsTable latest={latest} />
         <AdminSummary receipt={latest.receipt} />
         <AdminAccounts receipt={latest.receipt} />
         <Text as="p" color="secondary">
-          The check page exports this collection as a portable record that can be checked offline.
+          {t("providers.googleWorkspace.theCheckPageExportsThisCollectionAsA")}
         </Text>
       </Region>
     );
@@ -403,11 +409,11 @@ export default function GoogleDirectoryRunSection({
 
   return (
     <Region
-      title="Tests"
-      meta={`Collection ${latest.id}`}
+      title={t("providers.common.tests")}
+      meta={t("providers.googleWorkspace.collection", { v0: latest.id })}
       actions={(
         <Button
-          label="Export collection"
+          label={t("providers.googleWorkspace.exportCollection")}
           variant="secondary"
           isLoading={isExporting}
           isDisabled={isExporting}
@@ -429,18 +435,18 @@ export default function GoogleDirectoryRunSection({
       {verifiedExport && (
         <ContentStack>
           <Facts placement="page">
-            <MetadataListItem label="Fingerprint check">
+            <MetadataListItem label={t("providers.googleWorkspace.fingerprintCheck")}>
               <LifecycleText kind="download" state="matched" detail={verifiedExport.filename} />
             </MetadataListItem>
-            <MetadataListItem label="File fingerprint">
-              <Identifier value={verifiedExport.sha256} label="file fingerprint" />
+            <MetadataListItem label={t("providers.googleWorkspace.fileFingerprint")}>
+              <Identifier value={verifiedExport.sha256} label={t("providers.googleWorkspace.fileFingerprint2")} />
             </MetadataListItem>
           </Facts>
           <Text as="p" color="secondary">
-            To check the file offline, set expected_sha256 to the fingerprint and run:
+            {t("providers.googleWorkspace.toCheckTheFileOfflineSetExpectedSha256")}
           </Text>
           <CodeBlock
-            title="Check the file offline"
+            title={t("providers.googleWorkspace.checkTheFileOffline")}
             language="sh"
             isWrapped
             code={buildVerifierCommand()}
@@ -449,7 +455,7 @@ export default function GoogleDirectoryRunSection({
       )}
 
       <Facts placement="page">
-        <MetadataListItem label="Source coverage">
+        <MetadataListItem label={t("providers.googleWorkspace.sourceCoverage")}>
           <SourceCoverage run={latest} />
         </MetadataListItem>
       </Facts>
@@ -457,7 +463,7 @@ export default function GoogleDirectoryRunSection({
       <AccountObservationsSection run={latest} />
 
       <Text as="p" color="secondary">
-        The export holds the customer and account IDs. Keep it in private evidence storage.
+        {t("providers.googleWorkspace.theExportHoldsTheCustomerAndAccountIDs")}
       </Text>
     </Region>
   );

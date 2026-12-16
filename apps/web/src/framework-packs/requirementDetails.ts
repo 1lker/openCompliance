@@ -1,3 +1,4 @@
+import { translate } from "../i18n/controlsFrameworks";
 import { isControlDate } from "../controls/transport";
 import { isRecord } from "../shared/decoders";
 import { formatDate } from "../ui/format";
@@ -34,34 +35,34 @@ const SPECIFICATION_TYPE_ORDER = ["required", "addressable"] as const;
 const SNAKE_CASE_CSV_LIST = /^[a-z0-9_]+(?:,[a-z0-9_]+)+$/;
 
 const TOKEN_LABELS: Record<string, string> = {
-  low: "Low",
-  moderate: "Moderate",
-  high: "High",
-  privacy: "Privacy",
-  required: "Required",
-  addressable: "Addressable",
-  class_a_company: "Class A company",
-  admt_significant_decision_business: "ADMT significant decision business",
-  gpai: "GPAI",
-  gpai_provider: "GPAI provider",
-  gpai_systemic: "GPAI systemic",
-  important_class_i: "Important class I",
-  important_class_ii: "Important class II",
-  critical_ict_tpp: "Critical ICT TPP",
-  financial_entity_and_ict_tpp: "Financial entity and ICT TPP",
-  financial_entity_cif: "Financial entity (CIF)",
-  simplified_rmf: "Simplified RMF",
-  standard_rmf: "Standard RMF",
-  third_party_cif: "Third party (CIF)",
-  tlpt_advanced: "TLPT advanced",
-  tlpt_subject_entity: "TLPT subject entity",
-  ctpp_oversight: "CTPP oversight",
-  cdn_providers: "CDN providers",
-  dns_service_providers: "DNS service providers",
-  msp_mssp: "MSP and MSSP",
-  relevant_digital_entities_non_eu: "Relevant digital entities (non-EU)",
-  tld_and_domain_registration: "TLD and domain registration",
-  tld_name_registries: "TLD name registries",
+  get low() { return translate("low"); },
+  get moderate() { return translate("moderate"); },
+  get high() { return translate("high"); },
+  get privacy() { return translate("privacy"); },
+  get required() { return translate("required"); },
+  get addressable() { return translate("addressable"); },
+  get class_a_company() { return translate("classACompany"); },
+  get admt_significant_decision_business() { return translate("admtSignificantDecisionBusiness"); },
+  get gpai() { return translate("gpai"); },
+  get gpai_provider() { return translate("gpaiProvider"); },
+  get gpai_systemic() { return translate("gpaiSystemic"); },
+  get important_class_i() { return translate("importantClassI"); },
+  get important_class_ii() { return translate("importantClassII"); },
+  get critical_ict_tpp() { return translate("criticalICTTPP"); },
+  get financial_entity_and_ict_tpp() { return translate("financialEntityAndICTTPP"); },
+  get financial_entity_cif() { return translate("financialEntityCIF"); },
+  get simplified_rmf() { return translate("simplifiedRMF"); },
+  get standard_rmf() { return translate("standardRMF"); },
+  get third_party_cif() { return translate("thirdPartyCIF"); },
+  get tlpt_advanced() { return translate("tlptAdvanced"); },
+  get tlpt_subject_entity() { return translate("tlptSubjectEntity"); },
+  get ctpp_oversight() { return translate("ctppOversight"); },
+  get cdn_providers() { return translate("cdnProviders"); },
+  get dns_service_providers() { return translate("dnsServiceProviders"); },
+  get msp_mssp() { return translate("mspAndMSSP"); },
+  get relevant_digital_entities_non_eu() { return translate("relevantDigitalEntitiesNonEU"); },
+  get tld_and_domain_registration() { return translate("tldAndDomainRegistration"); },
+  get tld_name_registries() { return translate("tldNameRegistries"); },
 };
 
 function detailsRecord(requirement: Pick<Requirement, "details">): Record<string, unknown> {
@@ -190,9 +191,9 @@ export function requirementEffectiveMandatoryFrom(requirement: Pick<Requirement,
 }
 
 const EUR_LEX_ACT_TYPES: Record<string, string> = {
-  R: "Regulation",
-  L: "Directive",
-  D: "Decision",
+  get R() { return translate("regulation"); },
+  get L() { return translate("directive"); },
+  get D() { return translate("decision"); },
 };
 
 /**
@@ -210,7 +211,7 @@ export function formatAmendedBy(raw: string): string {
   const actType = EUR_LEX_ACT_TYPES[actCode];
   const actNumber = Number(actNumberText);
   if (year < 2015 || !actType || actNumber <= 0) return trimmed;
-  return `${actType} (EU) ${year}/${actNumber}`;
+  return translate("euInstrument", { value: actType, second: year, third: actNumber });
 }
 
 export function requirementAmendedBy(requirement: Pick<Requirement, "details">): string | null {
@@ -273,48 +274,48 @@ export function deriveRequirementFacets(requirements: readonly Requirement[]): R
   if (baselines.size > 0) {
     controls.push({
       key: "baseline",
-      label: "Baseline",
-      placeholder: "All baselines",
+      label: translate("baseline"),
+      placeholder: translate("allBaselines"),
       options: buildOptions(baselines, compareWithCanonicalOrder(BASELINE_ORDER), formatDetailValue),
     });
   }
   if (levels.size > 0) {
     controls.push({
       key: "level",
-      label: "Level",
-      placeholder: "All levels",
+      label: translate("level"),
+      placeholder: translate("allLevels"),
       options: buildOptions(levels, compareNatural, formatDetailValue),
     });
   }
   if (roles.size > 0) {
     controls.push({
       key: "role",
-      label: "Role",
-      placeholder: "All roles",
+      label: translate("role"),
+      placeholder: translate("allRoles"),
       options: buildOptions(roles, (a, b) => compareNatural(formatDetailValue(a), formatDetailValue(b)), formatDetailValue),
     });
   }
   if (riskClasses.size > 0) {
     controls.push({
       key: "riskClass",
-      label: "Risk class",
-      placeholder: "All risk classes",
+      label: translate("riskClass"),
+      placeholder: translate("allRiskClasses"),
       options: buildOptions(riskClasses, (a, b) => compareNatural(formatDetailValue(a), formatDetailValue(b)), formatDetailValue),
     });
   }
   if (specificationTypes.size > 0) {
     controls.push({
       key: "specificationType",
-      label: "Specification type",
-      placeholder: "All specification types",
+      label: translate("specificationType"),
+      placeholder: translate("allSpecificationTypes"),
       options: buildOptions(specificationTypes, compareWithCanonicalOrder(SPECIFICATION_TYPE_ORDER), formatDetailValue),
     });
   }
   if (appliesFromDates.size > 0) {
     controls.push({
       key: "appliesFrom",
-      label: "Applies from",
-      placeholder: "Any effective date",
+      label: translate("appliesFrom"),
+      placeholder: translate("anyEffectiveDate"),
       options: buildOptions(appliesFromDates, (a, b) => a.localeCompare(b), formatDate),
     });
   }

@@ -568,6 +568,30 @@ export function downloadVerificationBundle(id: string, workspaceId: string, sign
   return requestCheckDownload(id, workspaceId, "bundle", signal);
 }
 
+/** A check's portable connector record and the SHA-256 the server names for it, which the offline verifier takes. */
+export type ConnectorRecordDownload = { blob: Blob; digest: string | null };
+
+/**
+ * Downloads the connector record of a check a connector recorded. `digest` is the `X-Content-SHA256` the response
+ * names (`sha256:<hex>`), or null when the header is missing or malformed.
+ */
+export async function downloadConnectorRecord(
+  id: string,
+  workspaceId: string,
+  signal: AbortSignal,
+): Promise<ConnectorRecordDownload> {
+  const request: ExportRequest = { workspaceId };
+  const response = await fetch(`/api/checks/${encodeURIComponent(id)}/connector-record`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(request),
+    signal,
+  });
+  if (!response.ok) throw new ApiError(response.status);
+  const named = response.headers.get("x-content-sha256")?.trim() ?? "";
+  return { blob: await response.blob(), digest: /^sha256:[a-f0-9]{64}$/.test(named) ? named : null };
+}
+
 export async function loadSession(signal?: AbortSignal): Promise<WorkspaceAccess> {
   const response = await fetch("/api/session", { signal, cache: "no-store" });
   if (!response.ok) {

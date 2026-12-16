@@ -1,3 +1,4 @@
+import { i18n } from "../i18n";
 import type { WorkspaceAccess } from "../api";
 import { isValidMemberId } from "../assignment-members/transport";
 import { ControlScopeError, isControlDate, requestControlResponse } from "../controls/transport";
@@ -128,7 +129,16 @@ export type AcceptanceProposal = {
 };
 /** An approver's decision on a pending acceptance; only the proposer or the risk owner marks an approval as their own. */
 export type AcceptanceDecision = { decision: "approved" | "rejected"; reason: string; singleOperator?: true };
+export type Scenario = components["schemas"]["RiskScenario"];
+export const MAX_SCENARIOS = 10;
+
+function validScenario(value: unknown): value is Scenario {
+  return isRecord(value) && isTrimmedText(value.threat, TITLE_MAX)
+    && isTrimmedText(value.vulnerability, TITLE_MAX) && isTrimmedText(value.asset, TITLE_MAX);
+}
+
 export type RiskDefinition = {
+  scenarios: Scenario[];
   title: string;
   riskStatement: string;
   ownerMemberId: string;
@@ -258,6 +268,7 @@ function riskExceptionState(value: unknown): value is RiskExceptionState {
 /** The risk form's fields that a check can name. */
 export type RiskField =
   | "title"
+  | "scenarios"
   | "riskStatement"
   | "owner"
   | "scope"
@@ -302,6 +313,12 @@ export function normalizeRisk(draft: RiskDraft): { value: RiskDefinition } | { e
   if (residualImpact === undefined) {
     errors.residualImpact = "Choose a residual impact from 1 to 5.";
   }
+  const scenarios = draft.scenarios.map(({ threat, vulnerability, asset }) => ({
+    threat: trimProgramText(threat), vulnerability: trimProgramText(vulnerability), asset: trimProgramText(asset),
+  }));
+  if (scenarios.length > MAX_SCENARIOS || !scenarios.every(validScenario)) {
+    errors.scenarios = i18n.t("riskHistory.invalid");
+  }
   const rawAnnexA = draft.annexACodes ?? [];
   const trimmedAnnexA: string[] = [];
   for (const raw of rawAnnexA) {
@@ -334,6 +351,7 @@ export function normalizeRisk(draft: RiskDraft): { value: RiskDefinition } | { e
     value: {
       title,
       riskStatement,
+      scenarios,
       ownerMemberId,
       scopeEntryIds,
       likelihood,
@@ -505,6 +523,10 @@ function decodeRisk(value: unknown): Risk {
     || (raw.draft !== undefined && typeof raw.draft !== "boolean")) {
     throw new ControlScopeError();
   }
+  const scenarios: unknown = raw.scenarios === undefined ? [] : raw.scenarios;
+  if (!Array.isArray(scenarios) || scenarios.length > MAX_SCENARIOS || !scenarios.every(validScenario)) {
+    throw new ControlScopeError();
+  }
   const annexACodes = decodeAnnexACodes(raw.annexACodes);
   const treatmentItemCounts = decodeTreatmentItemCounts(raw.treatmentItemCounts);
   const treatmentControlCount = decodeTreatmentControlCount(raw.treatmentControlCount);
@@ -518,7 +540,7 @@ function decodeRisk(value: unknown): Risk {
   }
   return {
     ...people,
-    id, title, riskStatement, ownerMemberId, ownerActive, scopeEntries: entries,
+    id, title, riskStatement, ownerMemberId, ownerActive, scopeEntries: entries, scenarios,
     likelihood, impact, residualLikelihood, residualImpact, annexACodes,
     ...(isRiskScore(raw.likelihoodScore) ? { likelihoodScore: raw.likelihoodScore } : {}),
     ...(isRiskScore(raw.impactScore) ? { impactScore: raw.impactScore } : {}),
@@ -780,6 +802,7 @@ function riskPayloadFields(input: RiskDefinition, previous?: Risk) {
   return {
     title: input.title,
     riskStatement: input.riskStatement,
+    ...(input.scenarios.length || previous?.scenarios.length ? { scenarios: input.scenarios } : {}),
     ownerMemberId: input.ownerMemberId,
     scopeEntryIds: input.scopeEntryIds,
     likelihood: band(input.likelihood),
@@ -810,6 +833,11 @@ async function writeRisk(
     || scores.likelihood !== input.likelihood || scores.impact !== input.impact
     || scores.residualLikelihood !== input.residualLikelihood
     || scores.residualImpact !== input.residualImpact
+    || risk.scenarios.length !== input.scenarios.length
+    || risk.scenarios.some(({ threat, vulnerability, asset }, index) => {
+      const sent = input.scenarios[index];
+      return !sent || sent.threat !== threat || sent.vulnerability !== vulnerability || sent.asset !== asset;
+    })
     || returnedCodes.length !== input.annexACodes.length
     || returnedCodes.some((code, index) => code !== input.annexACodes[index])
     || risk.treatment?.strategy !== input.treatment?.strategy || risk.treatment?.rationale !== input.treatment?.rationale

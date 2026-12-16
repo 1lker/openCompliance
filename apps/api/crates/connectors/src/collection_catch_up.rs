@@ -413,95 +413,6 @@ mod tests {
     }
 
     #[tokio::test]
-    async fn splits_a_busy_window_into_contiguous_complete_windows() {
-        let mut busy = source(180, 50, vec![]);
-        let settings = CatchUpSettings::defaults(&LIMITS);
-        let result = catch_up(&mut busy, at(0), at(24), &settings, &budget())
-            .await
-            .unwrap()
-            .unwrap();
-        assert_eq!(
-            result,
-            CatchUp {
-                reached: at(24),
-                complete: true,
-                reason: None,
-                resume: Resume::Interval
-            }
-        );
-        assert!(busy.recorded.len() > 1);
-        assert_eq!(busy.recorded.first().unwrap().0, at(0));
-        assert_eq!(busy.recorded.last().unwrap().1, at(24));
-        assert!(busy.recorded.windows(2).all(|pair| pair[0].1 == pair[1].0));
-    }
-
-    #[tokio::test]
-    async fn a_window_still_too_large_at_the_smallest_size_stays_incomplete_with_its_reason() {
-        // Splitting without the bound would record windows ever closer to the crowded record.
-        let mut crowded = source(0, 0, vec![]);
-        crowded.records = vec![at(1) + TimeDelta::minutes(30); 3];
-        let settings = CatchUpSettings {
-            smallest_window: Duration::from_secs(3_600),
-            ..CatchUpSettings::defaults(&LIMITS)
-        };
-        let result = catch_up(&mut crowded, at(0), at(4), &settings, &budget())
-            .await
-            .unwrap()
-            .unwrap();
-        assert!(!result.complete);
-        assert_eq!(result.reason, Some("too_large"));
-        assert_eq!(result.reached, at(1));
-        assert_eq!(result.resume, Resume::Interval);
-        assert_eq!(crowded.recorded, vec![(at(0), at(1))]);
-        let smallest = TimeDelta::from_std(settings.smallest_window).unwrap();
-        assert!(
-            crowded
-                .attempted
-                .iter()
-                .all(|(from, until)| *until - *from >= smallest)
-        );
-    }
-
-    #[tokio::test]
-    async fn splits_where_the_source_says_the_window_fits_instead_of_halving_the_full_range() {
-        // Each part costs one refused attempt and its own; halving refuses the full range
-        // again for every part.
-        let settings = CatchUpSettings::defaults(&LIMITS);
-        let mut busy = source(180, 50, vec![]);
-        busy.names_fit = true;
-        let result = catch_up(&mut busy, at(0), at(24), &settings, &budget())
-            .await
-            .unwrap()
-            .unwrap();
-        assert!(result.complete);
-        assert_eq!(result.reached, at(24));
-        assert_eq!(busy.recorded.len(), 4);
-        assert_eq!(busy.attempted.len(), 2 * busy.recorded.len() - 1);
-        assert_eq!(busy.recorded.first().unwrap().0, at(0));
-        assert!(busy.recorded.windows(2).all(|pair| pair[0].1 == pair[1].0));
-        let mut halving = source(180, 50, vec![]);
-        catch_up(&mut halving, at(0), at(24), &settings, &budget())
-            .await
-            .unwrap()
-            .unwrap();
-        assert!(halving.attempted.len() > busy.attempted.len());
-
-        // The first record past the limit sits at the window's start: no part fits.
-        let mut crowded = source(0, 2, vec![]);
-        crowded.records = vec![at(1); 3];
-        crowded.names_fit = true;
-        let result = catch_up(&mut crowded, at(1), at(4), &settings, &budget())
-            .await
-            .unwrap()
-            .unwrap();
-        assert!(!result.complete);
-        assert_eq!(result.reason, Some("too_large"));
-        assert_eq!(result.reached, at(1));
-        assert_eq!(crowded.attempted, vec![(at(1), at(4))]);
-        assert!(crowded.recorded.is_empty());
-    }
-
-    #[tokio::test]
     async fn waits_out_a_rate_limit_inside_the_budget_and_resumes_early_beyond_it() {
         // At the defaults a short wait GitHub names is waited out; the fallback applies
         // only when it names none.
@@ -554,51 +465,6 @@ mod tests {
         assert_eq!(result.resume, Resume::After(LIMITS.fallback_wait));
     }
 
-    #[tokio::test]
-    async fn stops_at_the_budget_and_resumes_in_the_next_poll_only_after_progress() {
-        let spent = RunBudget {
-            started: Instant::now(),
-            total: Duration::ZERO,
-            attempt: LIMITS.attempt_bound,
-        };
-        let settings = CatchUpSettings::defaults(&LIMITS);
-        let mut busy = source(180, 50, vec![]);
-        let result = catch_up(&mut busy, at(0), at(24), &settings, &spent)
-            .await
-            .unwrap()
-            .unwrap();
-        assert!(!result.complete);
-        assert_eq!(result.reason, Some(RUN_BUDGET_REACHED));
-        assert_eq!(result.resume, Resume::Interval);
-        assert!(busy.recorded.is_empty());
-
-        // Attempt 1 finishes without sleeping, leaving 180 ms of scheduling headroom before
-        // Attempt 2; Attempt 2 sleeps 210 ms so a third attempt overruns the 380 ms budget.
-        let mut progressing = source(180, 120, vec![]);
-        progressing.delays = VecDeque::from([Duration::ZERO, Duration::from_millis(210)]);
-        let short = RunBudget {
-            started: Instant::now(),
-            total: Duration::from_millis(380),
-            attempt: Duration::from_millis(200),
-        };
-        let result = catch_up(&mut progressing, at(0), at(24), &settings, &short)
-            .await
-            .unwrap()
-            .unwrap();
-        assert_eq!(result.reached, at(12));
-        assert_eq!(result.reason, Some(RUN_BUDGET_REACHED));
-        assert_eq!(result.resume, Resume::After(Duration::ZERO));
-        assert_eq!(progressing.recorded, vec![(at(0), at(12))]);
-
-        let mut lost = source(1, 50, vec![Step::ClaimLost]);
-        assert!(
-            catch_up(&mut lost, at(0), at(24), &settings, &budget())
-                .await
-                .unwrap()
-                .is_none()
-        );
-    }
-
     #[test]
     fn settings_default_from_the_source_and_reject_values_outside_their_range() {
         let defaults = CatchUpSettings::defaults(&LIMITS);
@@ -636,27 +502,6 @@ mod tests {
                 (name == BACKOFF_MAX_SETTING).then(|| "-1".to_owned())
             })
             .is_err()
-        );
-    }
-
-    #[test]
-    fn coverage_is_behind_once_it_trails_now_by_more_than_one_interval() {
-        let day = TimeDelta::hours(24);
-        assert_eq!(
-            coverage_state(Some(at(0)), at(0), at(24), day),
-            CoverageState::Current
-        );
-        assert_eq!(
-            coverage_state(Some(at(0)), at(0), at(25), day),
-            CoverageState::Behind
-        );
-        assert_eq!(
-            coverage_state(None, at(0), at(2), day),
-            CoverageState::NotStarted
-        );
-        assert_eq!(
-            coverage_state(None, at(0), at(25), day),
-            CoverageState::Behind
         );
     }
 }

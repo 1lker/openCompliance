@@ -8,6 +8,7 @@ import { Selector } from "@astryxdesign/core/Selector";
 import { Text } from "@astryxdesign/core/Text";
 import { TextInput } from "@astryxdesign/core/TextInput";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { useTranslation } from "react-i18next";
 import { useState } from "react";
 import type { WorkspaceAccess } from "../api";
 import { withDestructiveLast } from "../ui/layout/menuOrder";
@@ -21,6 +22,7 @@ import { InlineTextSkeleton } from "../ui/states/PageSkeleton";
 import { deleteSaml, readSaml, samlKey, saveSaml, testSaml, type SamlSettings } from "./saml";
 
 export function SamlRow({ access }: { access: WorkspaceAccess }) {
+  const { t } = useTranslation();
   const [edit, setEdit] = useState<SamlSettings | null>(null);
   const [deleting, setDeleting] = useState<string | null>(null);
   const client = useQueryClient();
@@ -38,34 +40,34 @@ export function SamlRow({ access }: { access: WorkspaceAccess }) {
     mutationFn: (revision: string) => deleteSaml(access, { revision }),
     onSuccess: (settings) => {
       saved(settings);
-      toast.done("SAML connection deleted");
+      toast.done(t("saml.deleted"));
     },
   });
   const current = query.data?.connection;
-  const description = !current ? "Connect your identity provider and require SSO for selected email domains."
-    : !current.testedAt ? "Test your connection to enable SAML sign-in."
-      : `${current.enforced ? "Required" : "Available"} for ${current.domains.join(", ")}`;
+  const description = !current ? t("saml.connect")
+    : !current.testedAt ? t("saml.testRequired")
+      : t(current.enforced ? "saml.requiredFor" : "saml.availableFor", { domains: current.domains.join(", ") });
   return (
     <>
-      <SettingRow label="SAML single sign-on" description={description} value={
-        query.isPending ? <InlineTextSkeleton label="Loading SAML" />
-          : query.isError ? <Button variant="secondary" label="Retry SAML" onClick={() => void query.refetch()} />
+      <SettingRow label={t("saml.title")} description={description} value={
+        query.isPending ? <InlineTextSkeleton label={t("saml.loading")} />
+          : query.isError ? <Button variant="secondary" label={t("saml.retry")} onClick={() => void query.refetch()} />
             : <InlineRow justify="end">
-              <Button label={current ? "Manage SAML" : "Set up SAML"} variant="secondary" onClick={() => setEdit(query.data)} />
-              {current && <MoreMenu label="SAML actions" alignment="end" items={withDestructiveLast([
-                { id: "test", label: "Test connection", onClick: () => test.mutate() },
-                { id: "delete", label: "Delete connection", variant: "destructive",
+              <Button label={current ? t("saml.manage") : t("saml.setup")} variant="secondary" onClick={() => setEdit(query.data)} />
+              {current && <MoreMenu label={t("saml.actions")} alignment="end" items={withDestructiveLast([
+                { id: "test", label: t("saml.test"), onClick: () => test.mutate() },
+                { id: "delete", label: t("saml.delete"), variant: "destructive",
                   onClick: () => { remove.reset(); setDeleting(current.revision); } },
               ])} />}
             </InlineRow>
       } />
-      {test.isError && <SettingRow label="Could not start the test" description="Check the identity provider settings and try again." />}
+      {test.isError && <SettingRow label={t("saml.testFailed")} description={t("saml.testRetry")} />}
       {edit && <SamlDrawer settings={edit} access={access} close={() => setEdit(null)} saved={saved} />}
-      {deleting && <ConfirmDialog title="Delete SAML connection?"
-        description="This ends all SAML sessions, cancels pending sign-ins and removes domain enforcement. Members can use the server’s existing sign-in method."
-        actionLabel="Delete connection" actionVariant="destructive" isBusy={remove.isPending}
+      {deleting && <ConfirmDialog cancelLabel={t("saml.cancel")} title={t("saml.deleteTitle")}
+        description={t("saml.deleteWarning")}
+        actionLabel={t("saml.delete")} actionVariant="destructive" isBusy={remove.isPending}
         onClose={() => setDeleting(null)} onConfirm={() => remove.mutate(deleting)}
-        error={remove.isError ? "Could not delete the connection. Reload settings and try again." : undefined} />}
+        error={remove.isError ? t("saml.deleteFailed") : undefined} />}
     </>
   );
 }
@@ -73,6 +75,7 @@ export function SamlRow({ access }: { access: WorkspaceAccess }) {
 function SamlDrawer({ settings, access, close, saved }: {
   settings: SamlSettings; access: WorkspaceAccess; close: () => void; saved: (settings: SamlSettings) => void;
 }) {
+  const { t } = useTranslation();
   const narrow = useIsNarrow();
   const member = access.memberId;
   const c = settings.connection;
@@ -94,74 +97,74 @@ function SamlDrawer({ settings, access, close, saved }: {
     || domains !== (c?.domains.join(", ") ?? "");
   const canEnforce = !!c?.testedAt && !changed;
   const problem = step === 1
-    ? upload && upload.size > 192 * 1024 ? "Choose an XML file under 192 KB."
-      : metadataUrl && !metadataUrl.startsWith("https://") ? "Use an HTTPS metadata URL."
-        : !c && !upload && !metadataUrl ? "Enter a metadata URL or choose an XML file." : undefined
-    : !email.trim() || !name.trim() || email.trim() === name.trim() ? "Enter two distinct attribute names."
-      : !domainList.length || domainList.some((d) => !/^[a-z0-9-]+(?:\.[a-z0-9-]+)+$/.test(d)) ? "Enter email domains such as example.com."
-        : !settings.administrators.some((admin) => admin.memberId === recovery) ? "Choose an administrator."
-          : enforced && !canEnforce ? "Switch to optional sign-in to save and test this connection." : undefined;
+    ? upload && upload.size > 192 * 1024 ? t("saml.fileTooLarge")
+      : metadataUrl && !metadataUrl.startsWith("https://") ? t("saml.httpsRequired")
+        : !c && !upload && !metadataUrl ? t("saml.metadataRequired") : undefined
+    : !email.trim() || !name.trim() || email.trim() === name.trim() ? t("saml.distinctAttributes")
+      : !domainList.length || domainList.some((d) => !/^[a-z0-9-]+(?:\.[a-z0-9-]+)+$/.test(d)) ? t("saml.invalidDomains")
+        : !settings.administrators.some((admin) => admin.memberId === recovery) ? t("saml.chooseAdmin")
+          : enforced && !canEnforce ? t("saml.optionalFirst") : undefined;
   const save = useMutation({
     mutationFn: async () => saveSaml(access, {
       revision: c?.revision, metadataUrl: metadataUrl || undefined, metadataXml: await upload?.text(),
       emailAttribute: email.trim(), nameAttribute: name.trim(), domains: domainList, recoveryMember: recovery, enforced, allowIdpInitiated,
     }),
-    onSuccess: (result) => { toast.done(enforced ? "SAML required for selected domains" : "SAML connection saved"); saved(result); },
+    onSuccess: (result) => { toast.done(enforced ? t("saml.enforcementSaved") : t("saml.saved")); saved(result); },
   });
 
   return (
-    <FormDrawer size="wide" title={step === 1 ? "SAML connection" : "Identity and access"} stepKey={String(step)}
-      submitLabel={step === 1 ? "Continue" : "Save settings"} onClose={close}
+    <FormDrawer size="wide" cancelLabel={t("saml.cancel")} title={step === 1 ? t("saml.connection") : t("saml.identityAccess")} stepKey={String(step)}
+      submitLabel={step === 1 ? t("saml.continue") : t("saml.save")} onClose={close}
       onBack={step === 2 ? () => setStep(1) : undefined}
       isSubmitting={save.isPending} isDirty={changed || allowIdpInitiated !== !!c?.allowIdpInitiated || recovery !== (c?.recoveryMember ?? member) || enforced !== !!c?.enforced}
       disabledReason={problem} isSubmitDisabled={!!problem}
-      error={save.isError ? "Could not save SAML. Check the metadata, domain names and administrator’s sign-in access, then try again." : undefined}
+      error={save.isError ? t("saml.saveFailed") : undefined}
       onSubmit={() => { if (!problem) { if (step === 1) setStep(2); else save.mutate(); } }}
     >
       {step === 1 ? <>
-        <SettingsGroup title="Service provider">
+        <SettingsGroup title={t("saml.serviceProvider")}>
           <Facts placement="stack" items={[
-            { label: "Entity ID", value: <Identifier isWhole label="entity ID" value={settings.entityId} /> },
-            { label: "Assertion consumer service (ACS) URL", value: <Identifier isWhole label="ACS URL" value={settings.acsUrl} /> },
+            { label: t("saml.entityId"), value: <Identifier isWhole label={t("saml.copyEntity")} value={settings.entityId} /> },
+            { label: t("saml.acs"), value: <Identifier isWhole label={t("saml.copyAcs")} value={settings.acsUrl} /> },
           ]} />
-          <Text color="secondary">Use these values in your identity provider. Require signed assertions and the HTTP POST binding.</Text>
+          <Text color="secondary">{t("saml.providerHint")}</Text>
         </SettingsGroup>
-        <SettingsGroup title="Identity provider" asForm>
-          {c && <Facts placement="stack" items={[{ label: "Current issuer", value: <Identifier isWhole label="issuer" value={c.issuer} /> }]} />}
-          <RadioList label="Metadata source" value={source} onChange={(value) => setSource(value ?? "url")}>
-            <RadioListItem value="url" label="Metadata URL" />
-            <RadioListItem value="file" label="Upload XML" />
+        <SettingsGroup title={t("saml.provider")} asForm>
+          {c && <Facts placement="stack" items={[{ label: t("saml.issuer"), value: <Identifier isWhole label={t("saml.copyIssuer")} value={c.issuer} /> }]} />}
+          <RadioList label={t("saml.source")} value={source} onChange={(value) => setSource(value ?? "url")}>
+            <RadioListItem value="url" label={t("saml.url")} />
+            <RadioListItem value="file" label={t("saml.upload")} />
           </RadioList>
           {source === "url"
-            ? <TextInput label={c ? "Replacement metadata URL" : "Metadata URL"} type="url" value={url} onChange={setUrl}
-                placeholder="https://idp.example.com/metadata" isOptional={!!c} description="Imported once when you save." />
-            : <FileInput label="Metadata XML" accept=".xml,application/xml,text/xml" value={file}
-                description="One identity provider, up to 192 KB." onChange={(next) => setFile(Array.isArray(next) ? next[0] ?? null : next)} />}
+            ? <TextInput label={c ? t("saml.replacement") : t("saml.url")} type="url" value={url} onChange={setUrl}
+                placeholder="https://idp.example.com/metadata" isOptional={!!c} description={t("saml.importOnce")} />
+            : <FileInput label={t("saml.xml")} accept=".xml,application/xml,text/xml" value={file}
+                description={t("saml.xmlHint")} onChange={(next) => setFile(Array.isArray(next) ? next[0] ?? null : next)} />}
         </SettingsGroup>
       </> : <>
-        <SettingsGroup title="Attribute mapping" asForm>
+        <SettingsGroup title={t("saml.mapping")} asForm>
           <FormLayout defaultOptionality="required" direction={narrow ? "vertical" : "horizontal"}>
-            <TextInput label="Email attribute" value={email} onChange={setEmail} isRequired />
-            <TextInput label="Name attribute" value={name} onChange={setName} isRequired />
+            <TextInput label={t("saml.email")} value={email} onChange={setEmail} isRequired />
+            <TextInput label={t("saml.name")} value={name} onChange={setName} isRequired />
           </FormLayout>
-          <Text color="secondary">The email must match one active workspace member. Sign-in never creates a new account.</Text>
+          <Text color="secondary">{t("saml.matching")}</Text>
         </SettingsGroup>
-        <SettingsGroup title="Sign-in policy">
+        <SettingsGroup title={t("saml.policy")}>
           <FormLayout defaultOptionality="required">
-            <TextInput label="Email domains" placeholder="example.com, example.org" value={domains} onChange={setDomains}
-              description="Separate exact domains with commas." isRequired />
-            <Selector label="Break-glass administrator" value={recovery} isRequired
-              options={settings.administrators.map((a) => ({ value: a.memberId, label: a.displayName ?? "Unnamed administrator" }))}
+            <TextInput label={t("saml.domains")} placeholder="example.com, example.org" value={domains} onChange={setDomains}
+              description={t("saml.domainsHint")} isRequired />
+            <Selector label={t("saml.recoveryAdmin")} value={recovery} isRequired
+              options={settings.administrators.map((a) => ({ value: a.memberId, label: a.displayName ?? t("saml.unnamed") }))}
               onChange={(value) => setRecovery(value ?? "")} />
-            <Text color="secondary">When this administrator bypasses required SAML, the activity log records it and other administrators receive an inbox alert.</Text>
-            <CheckboxInput label="Allow sign-in from the identity provider" value={allowIdpInitiated} onChange={setAllowIdpInitiated}
-              description="Members can launch this workspace from their provider and confirm their account here." />
-            <RadioList label="SAML sign-in" value={enforced ? "required" : "optional"} onChange={(value) => setEnforced(value === "required")}>
-              <RadioListItem value="optional" label="Optional" />
-              <RadioListItem value="required" label="Required" isDisabled={!canEnforce} />
+            <Text color="secondary">{t("saml.recoveryHint")}</Text>
+            <CheckboxInput label={t("saml.allowLaunch")} value={allowIdpInitiated} onChange={setAllowIdpInitiated}
+              description={t("saml.launchHint")} />
+            <RadioList label={t("saml.signIn")} value={enforced ? "required" : "optional"} onChange={(value) => setEnforced(value === "required")}>
+              <RadioListItem value="optional" label={t("saml.optional")} />
+              <RadioListItem value="required" label={t("saml.required")} isDisabled={!canEnforce} />
             </RadioList>
-            {!canEnforce && <Text color="secondary">Save, then test with your own account before requiring SAML.</Text>}
-            {enforced && <Notice status="warning" title="Members on these domains must use SAML. Members without a contact email cannot sign in unless designated for recovery." />}
+            {!canEnforce && <Text color="secondary">{t("saml.testFirst")}</Text>}
+            {enforced && <Notice status="warning" title={t("saml.enforcedWarning")} />}
           </FormLayout>
         </SettingsGroup>
       </>}

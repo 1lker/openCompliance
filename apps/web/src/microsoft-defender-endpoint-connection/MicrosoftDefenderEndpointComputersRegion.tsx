@@ -1,3 +1,5 @@
+import { connectorCount, connectorText } from "../connectors/connectorText";
+import { useTranslation } from "react-i18next";
 import { MetadataListItem } from "@astryxdesign/core/MetadataList";
 import { proportional, type TableColumn } from "@astryxdesign/core/Table";
 import { Text } from "@astryxdesign/core/Text";
@@ -53,7 +55,7 @@ function computerCell(item: MicrosoftDefenderEndpointComputerResult) {
 
 function defenderMachineCell(item: MicrosoftDefenderEndpointComputerResult) {
   if (!item.matchedMachineId) {
-    return <Text color="secondary">No match</Text>;
+    return <Text color="secondary">{connectorText("providers.microsoftDefenderEndpoint.noMatch")}</Text>;
   }
   const matchedBy = item.matchedBy ? MATCHED_BY_LABELS[item.matchedBy] : null;
   const onboarding = item.onboardingStatus?.trim() || null;
@@ -66,24 +68,25 @@ function defenderMachineCell(item: MicrosoftDefenderEndpointComputerResult) {
 }
 
 function lastSeenCell(lastSeen: string | null) {
-  return lastSeen ? <DateText value={lastSeen} withTime /> : <Text color="secondary">Never</Text>;
+  return lastSeen ? <DateText value={lastSeen} withTime /> : <Text color="secondary">{connectorText("providers.common.never")}</Text>;
 }
 
 function ManagedComputersTable({ computers }: { computers: readonly MicrosoftDefenderEndpointComputerResult[] }) {
+  const { t } = useTranslation("evidence-connectors");
   const standing = (item: MicrosoftDefenderEndpointComputerResult) => (
     <LifecycleText kind="microsoft_defender_endpoint_computer" state={item.standing} />
   );
 
   const narrowColumns: TableColumn<MicrosoftDefenderEndpointComputerResult>[] = [{
     key: "computer",
-    header: "Computer",
+    header: t("providers.common.computer"),
     width: proportional(1),
     renderCell: (item) => {
       const matchSummary = item.matchedBy
         ? MATCHED_BY_LABELS[item.matchedBy]
         : item.matchedMachineId
-          ? "Matched Defender machine"
-          : "No Defender match";
+          ? t("providers.microsoftDefenderEndpoint.matchedDefenderMachine")
+          : t("providers.microsoftDefenderEndpoint.noDefenderMatch");
       return (
         <TightStack>
           <Text weight="semibold"><BreakAtSeparators value={computerDisplayName(item)} /></Text>
@@ -91,7 +94,7 @@ function ManagedComputersTable({ computers }: { computers: readonly MicrosoftDef
             items={[
               PLATFORM_LABELS[item.platform],
               matchSummary,
-              item.lastSeen ? <>Last seen <DateText value={item.lastSeen} withTime /></> : "Never seen",
+              item.lastSeen ? <>{t("providers.microsoftDefenderEndpoint.lastSeen")} <DateText value={item.lastSeen} withTime /></> : t("providers.microsoftDefenderEndpoint.neverSeen"),
             ]}
           />
           {standing(item)}
@@ -101,26 +104,26 @@ function ManagedComputersTable({ computers }: { computers: readonly MicrosoftDef
   }];
 
   const columns: TableColumn<MicrosoftDefenderEndpointComputerResult>[] = [
-    { key: "computer", header: "Computer", width: proportional(1.4, { minWidth: 0 }), renderCell: computerCell },
+    { key: "computer", header: t("providers.common.computer"), width: proportional(1.4, { minWidth: 0 }), renderCell: computerCell },
     {
       key: "machine",
-      header: "Defender machine",
+      header: t("providers.microsoftDefenderEndpoint.defenderMachine"),
       width: proportional(1.4, { minWidth: 0 }),
       renderCell: defenderMachineCell,
     },
     {
       key: "lastSeen",
-      header: "Last seen",
+      header: t("providers.microsoftDefenderEndpoint.lastSeen"),
       width: proportional(1.1, { minWidth: 0 }),
       renderCell: (item) => lastSeenCell(item.lastSeen),
     },
-    { key: "standing", header: "Standing", width: proportional(1.1, { minWidth: 0 }), renderCell: standing },
+    { key: "standing", header: t("providers.common.standing"), width: proportional(1.1, { minWidth: 0 }), renderCell: standing },
   ];
 
   return (
     <RegisterTable
       kind="log"
-      aria-label="Managed computers"
+      aria-label={t("providers.common.managedComputers")}
       data={computers}
       idKey="deviceId"
       columns={columns}
@@ -130,8 +133,9 @@ function ManagedComputersTable({ computers }: { computers: readonly MicrosoftDef
 }
 
 function UnmatchedMachinesTable({ machines }: { machines: readonly MicrosoftDefenderEndpointUnmatchedMachine[] }) {
+  const { t } = useTranslation("evidence-connectors");
   const onboardingSummary = (item: MicrosoftDefenderEndpointUnmatchedMachine) => {
-    const status = item.onboardingStatus?.trim() || "Unknown";
+    const status = item.onboardingStatus?.trim() || t("providers.common.unknown");
     const health = item.healthStatus?.trim();
     return (
       <TightStack>
@@ -143,7 +147,7 @@ function UnmatchedMachinesTable({ machines }: { machines: readonly MicrosoftDefe
 
   const narrowColumns: TableColumn<MicrosoftDefenderEndpointUnmatchedMachine>[] = [{
     key: "machine",
-    header: "Machine",
+    header: t("providers.microsoftDefenderEndpoint.machine"),
     width: proportional(1),
     renderCell: (item) => {
       const dnsName = item.computerDnsName?.trim() || null;
@@ -154,9 +158,9 @@ function UnmatchedMachinesTable({ machines }: { machines: readonly MicrosoftDefe
             : <MachineText title={item.machineId}>{truncateMiddle(item.machineId)}</MachineText>}
           <InlineFacts
             items={[
-              item.osPlatform?.trim() || "Platform not reported",
-              item.onboardingStatus?.trim() || "Unknown onboarding",
-              item.lastSeen ? <>Last seen <DateText value={item.lastSeen} withTime /></> : "Never seen",
+              item.osPlatform?.trim() || t("providers.common.platformNotReported"),
+              item.onboardingStatus?.trim() || t("providers.microsoftDefenderEndpoint.unknownOnboarding"),
+              item.lastSeen ? <>{t("providers.microsoftDefenderEndpoint.lastSeen")} <DateText value={item.lastSeen} withTime /></> : t("providers.microsoftDefenderEndpoint.neverSeen"),
             ]}
           />
         </TightStack>
@@ -167,7 +171,7 @@ function UnmatchedMachinesTable({ machines }: { machines: readonly MicrosoftDefe
   const columns: TableColumn<MicrosoftDefenderEndpointUnmatchedMachine>[] = [
     {
       key: "machine",
-      header: "Machine",
+      header: t("providers.microsoftDefenderEndpoint.machine"),
       width: proportional(1.6, { minWidth: 0 }),
       renderCell: (item) => {
         const dnsName = item.computerDnsName?.trim() || null;
@@ -178,7 +182,7 @@ function UnmatchedMachinesTable({ machines }: { machines: readonly MicrosoftDefe
               : <MachineText title={item.machineId}>{truncateMiddle(item.machineId)}</MachineText>}
             <InlineFacts
               items={[
-                item.osPlatform?.trim() || "Platform not reported",
+                item.osPlatform?.trim() || t("providers.common.platformNotReported"),
                 item.aadDeviceId
                   ? (
                     <MachineText as="span" type="supporting" color="secondary" title={item.aadDeviceId}>
@@ -194,13 +198,13 @@ function UnmatchedMachinesTable({ machines }: { machines: readonly MicrosoftDefe
     },
     {
       key: "onboarding",
-      header: "Onboarding",
+      header: t("providers.microsoftDefenderEndpoint.onboarding"),
       width: proportional(1.1, { minWidth: 0 }),
       renderCell: onboardingSummary,
     },
     {
       key: "lastSeen",
-      header: "Last seen",
+      header: t("providers.microsoftDefenderEndpoint.lastSeen"),
       width: proportional(1.1, { minWidth: 0 }),
       renderCell: (item) => lastSeenCell(item.lastSeen),
     },
@@ -209,7 +213,7 @@ function UnmatchedMachinesTable({ machines }: { machines: readonly MicrosoftDefe
   return (
     <RegisterTable
       kind="log"
-      aria-label="Unmatched Defender machines"
+      aria-label={t("providers.microsoftDefenderEndpoint.unmatchedDefenderMachines")}
       data={machines}
       idKey="machineId"
       columns={columns}
@@ -229,6 +233,7 @@ export default function MicrosoftDefenderEndpointComputersRegion({
   connection: MicrosoftDefenderEndpointConnection;
   runLabel: string;
 }) {
+  const { t } = useTranslation("evidence-connectors");
   const { settings, latestRun: run, disconnected } = connection;
   const completedAssessment = run && run.failure === null && hasCompleteCollection(run.assessment)
     ? run.assessment
@@ -240,26 +245,26 @@ export default function MicrosoftDefenderEndpointComputersRegion({
   const excludedText = formatExcludedDeviceNames(settings.excludedDeviceNames);
 
   const regionMeta = completedAssessment?.rosterAsOf ? (
-    <>Roster <DateText value={completedAssessment.rosterAsOf} withTime /></>
+    <>{t("providers.microsoftDefenderEndpoint.roster")} <DateText value={completedAssessment.rosterAsOf} withTime /></>
   ) : undefined;
 
   return (
     <Region
-      title="Managed computers"
+      title={t("providers.common.managedComputers")}
       meta={regionMeta}
-      description="Matched against the device roster by Entra device ID or hostname."
-      actions={<ActionLink href={testHref(SENSOR_COVERAGE_RULE_ID)} label="Test settings" />}
+      description={t("providers.microsoftDefenderEndpoint.matchedAgainstTheDeviceRosterByEntraDevice")}
+      actions={<ActionLink href={testHref(SENSOR_COVERAGE_RULE_ID)} label={t("providers.common.testSettings2")} />}
     >
-      <Facts placement="page" aria-label="Sensor coverage settings">
-        <MetadataListItem label="Last-seen window">
+      <Facts placement="page" aria-label={t("providers.microsoftDefenderEndpoint.sensorCoverageSettings")}>
+        <MetadataListItem label={t("providers.microsoftDefenderEndpoint.lastSeenWindow")}>
           {formatLastSeenWindow(settings.maxDaysSinceLastSeen)}
         </MetadataListItem>
-        <MetadataListItem label="Excluded device names">
+        <MetadataListItem label={t("providers.microsoftDefenderEndpoint.excludedDeviceNames")}>
           <BreakAtSeparators value={excludedText} />
         </MetadataListItem>
         {completedAssessment && (
-          <MetadataListItem label="Onboarded">
-            {`${completedAssessment.onboarded} of ${completedAssessment.inScope}`}
+          <MetadataListItem label={t("providers.microsoftDefenderEndpoint.onboarded")}>
+            {t("providers.common.of2", { v0: connectorCount(completedAssessment.onboarded), v1: connectorCount(completedAssessment.inScope) })}
           </MetadataListItem>
         )}
       </Facts>
@@ -267,25 +272,25 @@ export default function MicrosoftDefenderEndpointComputersRegion({
       {!run ? (
         <Text color="secondary">
           {disconnected
-            ? "No run yet. Reconnect Microsoft Defender for Endpoint to evaluate managed computers."
-            : `No run yet. Choose ${runLabel} to match the workspace's device roster against Microsoft Defender for Endpoint machines.`}
+            ? t("providers.microsoftDefenderEndpoint.noRunYetReconnectMicrosoftDefenderForEndpoint")
+            : t("providers.microsoftDefenderEndpoint.noRunYetChooseToMatchTheWorkspace", { v0: runLabel })}
         </Text>
       ) : run.failure !== null ? (
         <Text color="secondary">
-          The latest run could not read machines from Microsoft Defender for Endpoint.
+          {t("providers.microsoftDefenderEndpoint.theLatestRunCouldNotReadMachinesFrom")}
         </Text>
       ) : !completedAssessment ? (
         <Text color="secondary">
           {isMissingOrIncompleteRoster(connection)
             ? run.assessment.rosterSource
-              ? `The latest device roster from ${run.assessment.rosterSource} is incomplete, so no computers were evaluated.`
-              : "No device roster is recorded for this workspace yet, so no computers were evaluated."
+              ? t("providers.microsoftDefenderEndpoint.theLatestDeviceRosterFromIsIncompleteSo", { v0: run.assessment.rosterSource })
+              : t("providers.microsoftDefenderEndpoint.noDeviceRosterIsRecordedForThisWorkspace")
             : isNoMachinesInRetention(connection)
-              ? "Microsoft Defender for Endpoint returned no machines in the tenant's retention period."
-              : "The latest run did not read Microsoft Defender for Endpoint in full, so no computers were evaluated."}
+              ? t("providers.microsoftDefenderEndpoint.microsoftDefenderForEndpointReturnedNoMachinesIn")
+              : t("providers.microsoftDefenderEndpoint.theLatestRunDidNotReadMicrosoftDefender")}
         </Text>
       ) : inScopeComputers.length === 0 ? (
-        <Text color="secondary">No managed computers from the device roster were in scope in the latest run.</Text>
+        <Text color="secondary">{t("providers.microsoftDefenderEndpoint.noManagedComputersFromTheDeviceRosterWere")}</Text>
       ) : (
         <ManagedComputersTable computers={inScopeComputers} />
       )}
@@ -293,9 +298,9 @@ export default function MicrosoftDefenderEndpointComputersRegion({
       {unmatchedMachines.length > 0 && (
         <Region
           level={3}
-          title="Unmatched Defender machines"
-          meta={unmatchedMachines.length === 1 ? "1 machine" : `${unmatchedMachines.length} machines`}
-          description="Not uniquely matched to a device roster computer."
+          title={t("providers.microsoftDefenderEndpoint.unmatchedDefenderMachines")}
+          meta={t("providers.microsoftDefenderEndpoint.machines", { count: unmatchedMachines.length, amount: connectorCount(unmatchedMachines.length) })}
+          description={t("providers.microsoftDefenderEndpoint.notUniquelyMatchedToADeviceRosterComputer")}
         >
           <UnmatchedMachinesTable machines={unmatchedMachines} />
         </Region>

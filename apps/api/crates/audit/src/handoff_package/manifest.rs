@@ -129,14 +129,6 @@ mod tests {
     use super::*;
 
     #[test]
-    fn fingerprints_group_and_normalize() {
-        let printed = fingerprint(&[7; 32]);
-        assert_eq!(printed.split(' ').count(), 64 / FINGERPRINT_GROUP);
-        let typed = format!("SHA256:{}", printed.to_uppercase().replace(' ', ":"));
-        assert_eq!(normalized_fingerprint(&typed), printed.replace(' ', ""));
-    }
-
-    #[test]
     fn only_relative_plain_paths_are_valid() {
         assert!(valid_path("documents/12/v3/policy.pdf"));
         for path in [

@@ -1,6 +1,7 @@
 import { TextArea } from "@astryxdesign/core/TextArea";
 import { TextInput } from "@astryxdesign/core/TextInput";
 import { useState } from "react";
+import { ToggleCard } from "../../ui/layout/SettingRow";
 import { FormDialog } from "../../ui/overlay/Dialogs";
 import {
   TRUST_CENTER_ACCESS_DAYS_MAX,
@@ -15,7 +16,9 @@ export interface EditAccessSettingsInput {
   ndaExempt: string[];
 }
 
-const EMAIL = /^[^\s@]+@([a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z0-9-]*[a-z-][a-z0-9-]*$/;
+// The last label must not be all digits. Checking that with a lookahead keeps the match linear; the
+// earlier `[a-z0-9-]*[a-z-][a-z0-9-]*` backtracked quadratically on a long pasted entry.
+const EMAIL = /^[^\s@]+@([a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?\.)+(?![0-9]+$)[a-z0-9-]+$/;
 
 /** Addresses and work domains typed one per line or separated by commas, lowercased, each once. */
 export function parseExempt(value: string): { entries: string[]; invalid: string[] } {
@@ -29,7 +32,7 @@ export function parseExempt(value: string): { entries: string[]; invalid: string
   return { entries: unique.filter(valid), invalid: unique.filter((entry) => !valid(entry)) };
 }
 
-const DOMAIN = /^([a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z0-9-]*[a-z-][a-z0-9-]*$/;
+const DOMAIN = /^([a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?\.)+(?![0-9]+$)[a-z0-9-]+$/;
 
 /** Domains typed one per line or separated by commas, lowercased, each once. */
 export function parseDomains(value: string): { domains: string[]; invalid: string[] } {
@@ -63,6 +66,7 @@ export default function EditAccessSettingsDialog({
   onClose: () => void;
   onSubmit: (input: EditAccessSettingsInput) => void;
 }) {
+  const [required, setRequired] = useState(Boolean(settings.ndaText));
   const [ndaText, setNdaText] = useState(settings.ndaText ?? "");
   const [days, setDays] = useState(String(settings.accessDays ?? 30));
   const [domains, setDomains] = useState(settings.autoApproveDomains.join("\n"));
@@ -73,7 +77,7 @@ export default function EditAccessSettingsDialog({
     if (busy) return;
     const value = Number(days.trim());
     const parsed = parseDomains(domains);
-    const parsedExempt = parseExempt(exempt);
+    const parsedExempt = required ? parseExempt(exempt) : { entries: settings.ndaExempt, invalid: [] };
     const next = {
       ...(parsedExempt.invalid.length > 0
         ? { exempt: `Enter addresses or whole domains, like legal@example.com or example.com. Check ${parsedExempt.invalid.join(", ")}.` }
@@ -81,7 +85,9 @@ export default function EditAccessSettingsDialog({
       ...(parsed.invalid.length > 0
         ? { domains: `Enter whole domains, like example.com. Check ${parsed.invalid.join(", ")}.` }
         : {}),
-      ...([...ndaText.trim()].length > TRUST_CENTER_NDA_MAX_CHARS
+      ...(required && !ndaText.trim()
+        ? { ndaText: "Enter the agreement visitors must accept." }
+        : required && [...ndaText.trim()].length > TRUST_CENTER_NDA_MAX_CHARS
         ? { ndaText: `Enter up to ${TRUST_CENTER_NDA_MAX_CHARS.toLocaleString("en")} characters.` }
         : {}),
       ...(!Number.isInteger(value) || value < 1 || value > TRUST_CENTER_ACCESS_DAYS_MAX
@@ -91,7 +97,7 @@ export default function EditAccessSettingsDialog({
     setProblems(next);
     if (next.ndaText || next.days || next.domains || next.exempt) return;
     onSubmit({
-      ndaText: ndaText.trim() || null,
+      ndaText: required ? ndaText.trim() : null,
       accessDays: value,
       autoApproveDomains: parsed.domains,
       ndaExempt: parsedExempt.entries,
@@ -109,33 +115,36 @@ export default function EditAccessSettingsDialog({
       onClose={onClose}
       onSubmit={submit}
     >
-      <TextArea
-        label="Confidentiality agreement"
-        description="Visitors type their name to accept it before downloading. Leave it empty to skip this step."
-        value={ndaText}
-        rows={8}
-        maxLength={TRUST_CENTER_NDA_MAX_CHARS}
-        isOptional
-        isDisabled={busy}
-        onChange={(value) => {
-          setNdaText(value);
-          if (problems.ndaText) setProblems((current) => ({ ...current, ndaText: undefined }));
-        }}
-        status={problems.ndaText ? { type: "error", message: problems.ndaText } : undefined}
-      />
-      <TextArea
-        label="Skip the agreement for"
-        description="Addresses or work domains that open documents without accepting it, such as your auditor. One per line."
-        value={exempt}
-        rows={3}
-        isOptional
-        isDisabled={busy}
-        onChange={(value) => {
-          setExempt(value);
-          if (problems.exempt) setProblems((current) => ({ ...current, exempt: undefined }));
-        }}
-        status={problems.exempt ? { type: "error", message: problems.exempt } : undefined}
-      />
+      <ToggleCard title="Require an NDA" checked={required} disabled={busy} onChange={setRequired}
+        description="Visitors must accept the agreement before downloading private documents." />
+      {required && <>
+        <TextArea
+          label="Confidentiality agreement"
+          value={ndaText}
+          rows={8}
+          maxLength={TRUST_CENTER_NDA_MAX_CHARS}
+          isRequired
+          isDisabled={busy}
+          onChange={(value) => {
+            setNdaText(value);
+            if (problems.ndaText) setProblems((current) => ({ ...current, ndaText: undefined }));
+          }}
+          status={problems.ndaText ? { type: "error", message: problems.ndaText } : undefined}
+        />
+        <TextArea
+          label="Skip the agreement for"
+          description="Addresses or work domains that open documents without accepting it, such as your auditor. One per line."
+          value={exempt}
+          rows={3}
+          isOptional
+          isDisabled={busy}
+          onChange={(value) => {
+            setExempt(value);
+            if (problems.exempt) setProblems((current) => ({ ...current, exempt: undefined }));
+          }}
+          status={problems.exempt ? { type: "error", message: problems.exempt } : undefined}
+        />
+      </>}
       <TextInput
         label="Days a link stays open"
         description="The default when you approve a request."

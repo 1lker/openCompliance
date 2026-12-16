@@ -1,3 +1,4 @@
+import { useTranslation } from "react-i18next";
 import { Selector } from "@astryxdesign/core/Selector";
 import { useEffect, useRef, useState } from "react";
 import type { WorkspaceAccess } from "../api";
@@ -26,6 +27,7 @@ export default function OlderControlRevisions({
   onAccessError: (failure: unknown) => void;
   disabled: boolean;
 }) {
+  const { t } = useTranslation("controls-frameworks");
   const [older, setOlder] = useState<Control[]>([]);
   const [status, setStatus] = useState<"loading" | "ready" | "error">("loading");
   const [attempt, setAttempt] = useState(0);
@@ -57,7 +59,7 @@ export default function OlderControlRevisions({
     return (
       <PageFailure
         kind="load"
-        title="Could not load earlier revisions."
+        title={t("couldNotLoadEarlierRevisions")}
         onRetry={() => setAttempt((count) => count + 1)}
       />
     );
@@ -66,14 +68,14 @@ export default function OlderControlRevisions({
   return (
     <Selector
       id={id}
-      label="Revision"
+      label={t("revision")}
       isOptional
       options={choices.map(({ revision }) => ({
         value: String(revision),
-        label: revision === control.revision ? `Revision ${revision} (current)` : `Revision ${revision}`,
+        label: revision === control.revision ? t("revision1Current", { value: revision }) : t("revisionNumber", { value: revision }),
       }))}
       value={String(selected.revision)}
-      placeholder={status === "loading" ? "Loading revisions" : undefined}
+      placeholder={status === "loading" ? t("loadingRevisions") : undefined}
       onChange={(value) => {
         const match = choices.find(({ revision }) => String(revision) === value);
         if (match) onSelect(match);

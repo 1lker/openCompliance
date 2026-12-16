@@ -163,8 +163,8 @@ function CommentEntry({
 
 /**
  * One thread: the comment that opened it, its replies indented under it, who resolved it, and for a member who takes
- * part, Reply and Resolve while it is open or Reopen once it is resolved. A resolved thread reads quieter: its text in
- * secondary ink and its replies folded behind one trigger.
+ * part, Reply and Resolve while it is open or Reopen once it is resolved. A resolved thread reads quieter, its text in
+ * secondary ink; the list keeps resolved threads folded away, so here its replies show in full.
  */
 function ThreadEntry({
   access,
@@ -226,9 +226,7 @@ function ThreadEntry({
         own={ownActions(thread.comment)}
         onDone={onDone}
       />
-      {replies && resolved
-        ? <FoldedRows label={thread.replies.length === 1 ? "1 reply" : `${thread.replies.length.toLocaleString("en")} replies`}>{replies}</FoldedRows>
-        : replies}
+      {replies}
       {resolution && (
         <InlineRow>
           <Text type="supporting" color="secondary">Resolved by</Text>
@@ -257,8 +255,9 @@ function ThreadEntry({
 /**
  * The comments on a record (DESIGN.md pattern 1, a record tab): its threads oldest first, each with its replies,
  * then a composer where typing @ mentions a member who may read the record. A mention asks that member in My work
- * until they reply here, mark it done, or the thread is resolved. A resolved thread stays readable and names who
- * resolved it; a reviewer reads the threads and takes no part.
+ * until they reply here, mark it done, or the thread is resolved. Resolved threads are hidden by default: they wait
+ * behind one trigger at the end of the list, stay readable there and name who resolved them. A reviewer reads the
+ * threads and takes no part.
  */
 export default function RecordComments({
   access,
@@ -332,6 +331,16 @@ export default function RecordComments({
   const fileLimits = first?.fileLimits ?? null;
   // Pages arrive newest first; the conversation reads oldest first.
   const threads = useMemo(() => pages.flatMap((page) => page.threads).reverse(), [pages]);
+  const openList = useMemo(() => threads.filter((entry) => entry.resolution === null), [threads]);
+  const resolvedList = useMemo(() => threads.filter((entry) => entry.resolution !== null), [threads]);
+  const [showResolved, setShowResolved] = useState(false);
+  // Resolved threads are folded away, so a page of them shows nothing: read on until every open thread is on screen.
+  const { hasNextPage, isFetchingNextPage, isFetchNextPageError, fetchNextPage } = thread;
+  useEffect(() => {
+    if (hasNextPage && !isFetchingNextPage && !isFetchNextPageError && openThreads !== undefined && openList.length < openThreads) {
+      void fetchNextPage();
+    }
+  }, [hasNextPage, isFetchingNextPage, isFetchNextPageError, openThreads, openList.length, fetchNextPage]);
   const replyOpen = replyTo !== null && threads.some((entry) => entry.comment.id === replyTo && entry.resolution === null);
   const noun = recordNouns[kind];
   const busy = done.isPending || resolution.isPending || add.isPending || attach.isPending || edit.isPending || remove.isPending;
@@ -667,6 +676,26 @@ export default function RecordComments({
     </TightStack>
   );
 
+  const threadRow = (entry: CommentThread) => (
+    <DividerRow
+      key={entry.comment.id}
+      aria-label={`${entry.resolution ? "Resolved thread" : "Thread"} started by ${personName(entry.comment.author)}`}
+    >
+      <ThreadEntry
+        access={access}
+        thread={entry}
+        canComment={canComment}
+        busy={busy}
+        replyComposer={replyTo === entry.comment.id && entry.resolution === null ? replyBlock(entry) : null}
+        editorFor={editorFor}
+        own={own}
+        onDone={(comment) => void markDone(comment)}
+        onReply={() => openReply(entry)}
+        onResolution={(change) => void changeResolution(entry, change)}
+      />
+    </DividerRow>
+  );
+
   return (
     <Region
       title="Comments"
@@ -708,27 +737,27 @@ export default function RecordComments({
                 : "No comments yet."}
             </EmptyState>
           ) : (
-            <DividerRows as="ol" aria-labelledby="record-comments-heading">
-              {threads.map((entry) => (
-                <DividerRow
-                  key={entry.comment.id}
-                  aria-label={`${entry.resolution ? "Resolved thread" : "Thread"} started by ${personName(entry.comment.author)}`}
+            <>
+              {openList.length > 0 && (
+                <DividerRows as="ol" aria-labelledby="record-comments-heading">
+                  {openList.map(threadRow)}
+                </DividerRows>
+              )}
+              {resolvedList.length > 0 && (
+                <FoldedRows
+                  // Earlier pages may hold more resolved threads, so the count shows only once every page is read.
+                  label={thread.hasNextPage
+                    ? "Resolved threads"
+                    : resolvedList.length === 1 ? "1 resolved thread" : `${resolvedList.length.toLocaleString("en")} resolved threads`}
+                  isOpen={showResolved}
+                  onOpenChange={setShowResolved}
                 >
-                  <ThreadEntry
-                    access={access}
-                    thread={entry}
-                    canComment={canComment}
-                    busy={busy}
-                    replyComposer={replyTo === entry.comment.id && entry.resolution === null ? replyBlock(entry) : null}
-                    editorFor={editorFor}
-                    own={own}
-                    onDone={(comment) => void markDone(comment)}
-                    onReply={() => openReply(entry)}
-                    onResolution={(change) => void changeResolution(entry, change)}
-                  />
-                </DividerRow>
-              ))}
-            </DividerRows>
+                  <DividerRows as="ol" aria-label="Resolved threads">
+                    {resolvedList.map(threadRow)}
+                  </DividerRows>
+                </FoldedRows>
+              )}
+            </>
           )}
           {canComment && composerBlock}
         </>

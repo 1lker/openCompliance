@@ -1,3 +1,4 @@
+import { useTranslation } from "react-i18next";
 import { useMemo, type ReactNode } from "react";
 import type { WorkspaceAccess } from "../api";
 import { workspaceHref } from "../routes/paths";
@@ -33,9 +34,10 @@ function connectorsTabs(access: WorkspaceAccess | undefined): readonly AreaNavIt
 }
 
 function ConnectorsViewTabs({ view, end }: { view: ConnectorTabView; end?: ReactNode }) {
+  const { t } = useTranslation("evidence-connectors");
   const { access } = useWorkspaceRoute();
-  const tabs = useMemo(() => connectorsTabs(access), [access]);
-  return <ViewTabs label="Connectors sections" tabs={tabs} currentId={view} end={end} />;
+  const tabs = connectorsTabs(access);
+  return <ViewTabs label={t("connectors.connectorsSections")} tabs={tabs} currentId={view} end={end} />;
 }
 
 /**
@@ -65,10 +67,11 @@ export default function ConnectorsShell({
   view: ConnectorAreaView;
   children: ReactNode;
 }): ReactNode {
+  const { t } = useTranslation("evidence-connectors");
   const { access, locationHref } = useWorkspaceRoute();
   const isProwlerRecord = isProwlerRecordPath(view, locationHref);
   const isAssetRecord = isAssetRecordPath(view, locationHref);
-  const tabs = useMemo(() => connectorsTabs(access), [access]);
+  const tabs = connectorsTabs(access);
   const isTabbedView = CONNECTOR_TAB_VIEWS.has(view) && !isProwlerRecord && !isAssetRecord && tabs.length > 1;
 
   const areaBreadcrumbs = useMemo<readonly BreadcrumbSegment[]>(() => {
@@ -79,52 +82,52 @@ export default function ConnectorsShell({
         : undefined;
 
     if (view === "connectors") {
-      return [{ label: "Evidence" }, { label: "Connectors" }];
+      return [{ label: t("connectors.evidence") }, { label: t("connectors.connectors") }];
     }
     if (view === "connector-coverage") {
       return [
-        { label: "Evidence" },
-        { label: "Connectors" },
-        { label: "Connector coverage" },
+        { label: t("connectors.evidence") },
+        { label: t("connectors.connectors") },
+        { label: t("connectors.connectorCoverage") },
       ];
     }
     if (view === "assets") {
       return isAssetRecord
         ? [
-          { label: "Evidence" },
-          { label: "Connectors", href: connectorsParentHref },
-          { label: "Assets", href: workspaceHref("assets") },
+          { label: t("connectors.evidence") },
+          { label: t("connectors.connectors"), href: connectorsParentHref },
+          { label: t("connectors.assets"), href: workspaceHref("assets") },
         ]
-        : [{ label: "Evidence" }, { label: "Connectors" }, { label: "Assets" }];
+        : [{ label: t("connectors.evidence") }, { label: t("connectors.connectors") }, { label: t("connectors.assets") }];
     }
     if (view === "prowler-scans") {
       if (isProwlerRecord) {
         return [
-          { label: "Evidence" },
-          { label: "Connectors", href: connectorsParentHref },
-          { label: "Prowler scans", href: workspaceHref("prowler-scans") },
+          { label: t("connectors.evidence") },
+          { label: t("connectors.connectors"), href: connectorsParentHref },
+          { label: t("connectors.prowlerScans"), href: workspaceHref("prowler-scans") },
         ];
       }
       return [
-        { label: "Evidence" },
-        { label: "Connectors" },
-        { label: "Prowler scans" },
+        { label: t("connectors.evidence") },
+        { label: t("connectors.connectors") },
+        { label: t("connectors.prowlerScans") },
       ];
     }
     const provider = VIEW_TO_PROVIDER.get(view);
     const providerLabel = provider ? providerDisplay[provider].label : view;
     return [
-      { label: "Evidence" },
-      { label: "Connectors", href: connectorsParentHref ?? workspaceHref("connectors") },
+      { label: t("connectors.evidence") },
+      { label: t("connectors.connectors"), href: connectorsParentHref ?? workspaceHref("connectors") },
       { label: providerLabel },
     ];
-  }, [access, isAssetRecord, isProwlerRecord, view]);
+  }, [access, isAssetRecord, isProwlerRecord, view, t]);
 
   return (
     <PageHostProvider
       title={connectorsAreaTitle(view, access, locationHref)}
       mark={isTabbedView ? null : undefined}
-      areaTabs={isTabbedView ? <AreaNav label="Connectors sections" currentId={view} items={tabs} /> : null}
+      areaTabs={isTabbedView ? <AreaNav label={t("connectors.connectorsSections")} currentId={view} items={tabs} /> : null}
       areaBreadcrumbs={areaBreadcrumbs}
     >
       {children}

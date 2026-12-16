@@ -14,7 +14,8 @@ import { MessageTemplateRegister } from "./MessageTemplateRegister";
 import { meets, reachesSection } from "../workspace-session/capabilities";
 import { UNNAMED_WORKSPACE_LABEL, useSessionNames } from "../workspace-session/sessionNames";
 import AiDraftingSettings from "./AiDraftingSettings";
-import { firstRunHidden, guidesFirstRun, showFirstRunAgain } from "../home/FirstRunGuide";
+import { ToggleCard } from "../ui/layout/SettingRow";
+import { firstRunHidden, guidesFirstRun, hideFirstRun, showFirstRunAgain } from "../home/FirstRunGuide";
 import { useActionToast } from "../ui/feedback";
 import { SamlRow } from "./SamlSettings";
 import RolesSection from "./RolesSection";
@@ -126,24 +127,19 @@ export function WorkspaceSettingsSection({ access }: { access: WorkspaceAccess }
     />
   );
 
-  // Hiding the guide on Home is remembered on this device; this row brings it back while its steps are still open.
-  const [guideHidden, setGuideHidden] = useState(() => guidesFirstRun(access) && firstRunHidden(access));
+  const [guideHidden, setGuideHidden] = useState(() => firstRunHidden(access));
   const toast = useActionToast();
-  const guideRow = guideHidden && (
-    <SettingRow
-      label="Get started"
-      description="Hidden on Home on this device"
-      value={
-        <Button
-          label="Show on Home"
-          variant="secondary"
-          onClick={() => {
-            showFirstRunAgain(access);
-            setGuideHidden(false);
-            toast.done("Get started is back on Home");
-          }}
-        />
-      }
+  const guideRow = guidesFirstRun(access) && (
+    <ToggleCard
+      title="Get started on Home"
+      description="Show unfinished setup steps on this device."
+      checked={!guideHidden}
+      onChange={(shown) => {
+        if (shown) showFirstRunAgain(access);
+        else hideFirstRun(access);
+        setGuideHidden(!shown);
+        toast.done(shown ? "Setup guide enabled" : "Setup guide hidden");
+      }}
     />
   );
 
@@ -170,10 +166,10 @@ export function WorkspaceSettingsSection({ access }: { access: WorkspaceAccess }
           {/* A member who cannot change them sees the rows only once there is something to show. */}
           {showsBrand && (canRename || brand?.website) && websiteRow}
           {showsBrand && (canRename || brand?.logo) && logoRow}
-          {guideRow}
           <SettingRow label="Sign-in method" description={SET_BY_SERVER_NOTE} value={signInValue} />
           {showsBrand && meets(access, "workspace_administration:workspace") && <SamlRow access={access} />}
         </SettingRows>
+        {guideRow}
       </ContentStack>
       <AiDraftingSettings access={access} />
       {access.workspaceId !== "demo" && meets(access, "workspace_administration:workspace") && (

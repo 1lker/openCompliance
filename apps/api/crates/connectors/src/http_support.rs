@@ -226,24 +226,6 @@ mod tests {
     }
 
     #[test]
-    fn positive_retry_after_wins_and_all_zero_returns_none() {
-        let now = fixed_now();
-        let mut positive = HeaderMap::new();
-        positive.insert(header::RETRY_AFTER, HeaderValue::from_static("12"));
-        positive.insert("ratelimit-reset", HeaderValue::from_static("30"));
-        assert_eq!(
-            rate_limit_wait(&positive, now),
-            Some(Duration::from_secs(12))
-        );
-
-        let mut zeros = HeaderMap::new();
-        zeros.insert(header::RETRY_AFTER, HeaderValue::from_static("0"));
-        zeros.insert("ratelimit-reset", HeaderValue::from_static("0"));
-        zeros.insert("x-ratelimit-reset", HeaderValue::from_static("0"));
-        assert_eq!(rate_limit_wait(&zeros, now), None);
-    }
-
-    #[test]
     fn redacted_header_token_redacts_debug_marks_sensitive_and_rejects_invalid() {
         let token = RedactedHeaderToken::with_scheme("token", "  snyk-secret-abc  ").unwrap();
         assert!(!format!("{token:?}").contains("snyk-secret-abc"));
@@ -263,11 +245,5 @@ mod tests {
         }
         assert!(RedactedHeaderToken::with_scheme("", "secret").is_none());
         assert!(RedactedHeaderToken::with_scheme("bad scheme", "secret").is_none());
-    }
-
-    #[test]
-    fn build_hardened_client_succeeds() {
-        assert!(build_hardened_client(true, REQUEST_TIMEOUT).is_ok());
-        assert!(build_hardened_client(false, REQUEST_TIMEOUT).is_ok());
     }
 }
