@@ -90,10 +90,7 @@ async fn assigned_policy_participant_has_no_existing_resource_access_or_inherite
                 continue;
             }
             // IAN-122: participants can list their own change requests and pick active systems.
-            if method == "get"
-                && (template == "/api/changes"
-                    || template == "/api/changes/systems"
-                    || template == "/api/changes/settings")
+            if method == "get" && (template == "/api/changes" || template == "/api/changes/systems")
             {
                 continue;
             }
