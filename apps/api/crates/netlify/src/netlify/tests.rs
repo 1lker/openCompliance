@@ -80,6 +80,12 @@ async fn pro_passing_workspace_passes_all_ten_rules_replays_offline_and_leaks_no
     let results = rules::results(WORKSPACE, &collected.receipt.inputs, collected.started_at);
     verify_all_portable(&results);
 
+    assert!(
+        by_rule(&results)["netlify-leavers-removed"]
+            .observations()
+            .iter()
+            .any(|obs| obs.key == "who-left-3-wkr-cleo")
+    );
     for result in &results {
         assert_eq!(
             result.outcome(),

@@ -1,5 +1,5 @@
 //! Consolidated cross-consumer single-HR `origin/main` (`cf7574966`) byte-for-byte parity tests
-//! (`412-13`).
+//! (`412-13`), updated for shared leaver keys and single-source Heroku removal evidence.
 //!
 //! When a workspace uses a single HR source (`roster.sources.is_empty()`), every HR-roster
 //! consumer must preserve its exact pre-PR `CheckResult` JSON shape, observation strings,
@@ -897,7 +897,7 @@ async fn heroku_single_hr_complete_and_incomplete_origin_main_parity() {
             coverage,
         };
 
-    // Complete passing single-HR roster (proves zero `ok-leaver-removed-*` facts)
+    // Complete passing single-HR roster with individual evidence of removal.
     let ws_pass = unique_workspace("ws-hk-s1");
     let (check_id_pass, record_pass) = run_case(
         ws_pass.clone(),
@@ -919,13 +919,22 @@ async fn heroku_single_hr_complete_and_incomplete_origin_main_parity() {
     let expected_pass = CheckResult::new(
         heroku_collection(started_at, finished_at, Coverage::complete()),
         Outcome::Passed,
-        vec![obs(
-            "summary",
-            "Heroku leavers summary",
-            "HR roster (Rippling): 1 removed, 0 active past grace, 0 within grace/not yet due, 0 undecided.",
-            "Heroku Platform API v3 and HR roster",
-            finished_at,
-        )],
+        vec![
+            obs(
+                "summary",
+                "Heroku leavers summary",
+                "HR roster (Rippling): 1 removed, 0 active past grace, 0 within grace/not yet due, 0 undecided.",
+                "Heroku Platform API v3 and HR roster",
+                finished_at,
+            ),
+            obs(
+                "who-left-3-p-cleo",
+                "Leaver removed",
+                "cleo@northwind.example (from Rippling) has no remaining Heroku access.",
+                "Rippling person p-cleo",
+                finished_at,
+            ),
+        ],
         "Evaluated HR leaver removal across Heroku surfaces (0 still active).".to_owned(),
     );
     assert_persisted_origin_main_parity(
@@ -979,12 +988,19 @@ async fn heroku_single_hr_complete_and_incomplete_origin_main_parity() {
                 finished_at,
             ),
             obs(
-                "leaver-active-p-ana",
+                "who-left-0-p-ana",
                 "Leaver retains Heroku access",
                 format!(
                     "ana@northwind.example left on {leaver_end} (past 1-day grace window) and still appears on Heroku: Team northwind-prod member (role admin); Enterprise Account northwind-enterprise member (view, manage)."
                 ),
                 "Heroku Platform API v3 and HR roster",
+                finished_at,
+            ),
+            obs(
+                "who-left-3-p-cleo",
+                "Leaver removed",
+                "cleo@northwind.example (from Rippling) has no remaining Heroku access.",
+                "Rippling person p-cleo",
                 finished_at,
             ),
         ],
@@ -1166,7 +1182,7 @@ async fn mongodb_atlas_single_hr_complete_and_incomplete_origin_main_parity() {
         Outcome::Failed,
         vec![
             obs(
-                "leaver-p-cleo",
+                "who-left-3-p-cleo",
                 "Leaver standing: NoAccount",
                 format!(
                     "HR leaver p-cleo (cleo@northwind.example, end_date={:?}, source=Rippling): no matching Atlas account.",
@@ -1176,7 +1192,7 @@ async fn mongodb_atlas_single_hr_complete_and_incomplete_origin_main_parity() {
                 finished_at,
             ),
             obs(
-                "leaver-p-eng",
+                "who-left-0-p-eng",
                 "Leaver standing: ActiveAfterGrace",
                 format!(
                     "HR leaver p-eng (engineer@northwind.example, end_date={:?}, source=Rippling): Atlas org user usr-dev-1 (status ACTIVE, roles [\"ORG_MEMBER\"]).",

@@ -12,6 +12,7 @@ use chrono::{DateTime, Days, Duration, NaiveDate, Utc};
 use serde::{Deserialize, Serialize};
 use utoipa::ToSchema;
 
+use crate::connector_contract::leavers::leaver_key;
 use crate::{
     connector_contract::{
         CheckResult, Collection, CollectionRun, Coverage, CoverageReason, CoverageState,
@@ -2693,7 +2694,7 @@ fn evaluate_leavers(workspace: &str, inputs: &Inputs, started_at: DateTime<Utc>)
                 )
             };
             observations.push(obs(
-                format!("leaver-{}-{}", leaver.standing.order(), person.id),
+                leaver_key(leaver.standing.order(), &person.id),
                 label,
                 detail,
                 obs_source,

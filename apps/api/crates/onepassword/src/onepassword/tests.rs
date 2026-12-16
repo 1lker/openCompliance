@@ -180,12 +180,10 @@ async fn secrets_and_bearer_tokens_never_appear_in_logs_receipts_or_checks() {
     let roster = complete_roster(
         Provider::Rippling,
         now,
-        vec![hr_person(
-            "p1",
-            HrStatus::Active,
-            Some("ana@northwind.example"),
-            None,
-        )],
+        vec![
+            hr_person("p1", HrStatus::Active, Some("ana@northwind.example"), None),
+            hr_person("p2", HrStatus::Leaver, Some("cleo@northwind.example"), None),
+        ],
     );
     let settings = settings_with_grace(7);
     let deadline = tokio::time::Instant::now() + Duration::from_secs(10);
@@ -200,6 +198,12 @@ async fn secrets_and_bearer_tokens_never_appear_in_logs_receipts_or_checks() {
         collected.started_at,
     );
 
+    assert!(
+        check
+            .observations()
+            .iter()
+            .any(|obs| obs.key == "who-left-3-p2")
+    );
     let receipt_json = serde_json::to_string(&collected.receipt).unwrap();
     let check_json = serde_json::to_string(&check).unwrap();
     let logs = capture.0.lock().unwrap().join("\n");

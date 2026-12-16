@@ -89,6 +89,16 @@ async fn healthy_pro_org_passes_all_11_rules_replays_offline_and_leaks_no_secret
         0
     );
 
+    assert!(
+        collected
+            .results
+            .iter()
+            .find(|result| result.collection().rule.id == "supabase-org-leavers-removed")
+            .unwrap()
+            .observations()
+            .iter()
+            .any(|obs| obs.key == "who-left-3-w3")
+    );
     for result in &collected.results {
         assert_eq!(
             result.outcome(),
