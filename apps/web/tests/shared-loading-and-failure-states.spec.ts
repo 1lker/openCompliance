@@ -297,7 +297,7 @@ test("Home's framework counts use Home's shared PageFailure banner on load failu
 
   await expect(alert).toHaveCount(0);
   const region = page.getByRole("region", { name: "Coverage", exact: true });
-  await expect(region.getByRole("link", { name: /^SOC 2 Security readiness/ })).toBeVisible();
+  await expect(region.getByRole("link", { name: /^SOC 2 readiness/ })).toBeVisible();
   expect(readsAfterFlip).toBeGreaterThanOrEqual(1);
 });
 
