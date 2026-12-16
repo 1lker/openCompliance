@@ -30,10 +30,12 @@ use super::{MAX_WATERMARK_BYTES, Unstampable, stamp};
 /// The argument that runs the API's program as one stamp.
 pub const STAMP_COMMAND: &str = "stamp-pdf";
 
-/// How long one stamp may run, on the processor and on the clock: the time the server gives a
-/// connector response of the same limit (`MAX_RESPONSE_BODY_BYTES`, which is `MAX_OBJECT_BYTES`),
-/// to arrive and be read.
-pub const STAMP_TIME: Duration = open_compliance_connectors::http_support::REQUEST_TIMEOUT;
+/// How long one stamp may run, on the processor and on the clock: the web client's budget for the
+/// publish or update that checks a PDF shared on request (`REQUEST_TIMEOUT_MS` in
+/// `apps/web/src/shared/timeouts.ts`, 10 000 ms). A check that ran longer could only end after the
+/// operator's client has given up on it. A download is held to the same time, so a file that
+/// passed the check is served.
+pub const STAMP_TIME: Duration = Duration::from_secs(10);
 
 /// The memory one stamp may take beyond what its process held before it read the request. `M`
 /// is the store's limit, which bounds every PDF the stamp reads and every copy it serves.

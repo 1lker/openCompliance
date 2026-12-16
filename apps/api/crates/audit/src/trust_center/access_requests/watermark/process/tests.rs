@@ -63,3 +63,21 @@ async fn a_child_that_does_not_answer_in_time_is_stopped() {
     assert_eq!(reply, Err(Unstampable::Unreadable));
     assert!(started.elapsed() < STAMP_TIME, "{:?}", started.elapsed());
 }
+
+#[test]
+fn a_stamp_runs_as_long_as_the_web_client_waits_for_the_check() {
+    let timeouts = std::fs::read_to_string(concat!(
+        env!("CARGO_MANIFEST_DIR"),
+        "/../../../web/src/shared/timeouts.ts"
+    ))
+    .unwrap();
+    let milliseconds: Vec<u128> = timeouts
+        .lines()
+        .filter_map(|line| {
+            line.trim()
+                .strip_prefix("export const REQUEST_TIMEOUT_MS = ")
+        })
+        .filter_map(|value| value.strip_suffix(';')?.replace('_', "").parse().ok())
+        .collect();
+    assert_eq!(milliseconds, [STAMP_TIME.as_millis()]);
+}
