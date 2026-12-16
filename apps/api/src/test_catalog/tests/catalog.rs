@@ -6,6 +6,16 @@ fn shipped_catalog_is_valid() {
     assert!(ensure_shipped_valid().is_ok());
 }
 
+/// A test that replays several exports holds the list once per call in its own frame, so what the
+/// list hands out must stay as cheap to move as a vector's iterator, however many connectors ship.
+#[test]
+fn replayable_rules_hands_out_only_a_vector_iterator() {
+    assert_eq!(
+        std::mem::size_of_val(&super::replayable_rules()),
+        std::mem::size_of::<std::vec::IntoIter<RuleIdentity>>()
+    );
+}
+
 /// A shipped test whose rule the replay list does not know has its check record refused on
 /// download, so every catalog entry must be replayable with the same identity, and each version
 /// it lists with the same rule and provider.
