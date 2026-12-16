@@ -241,7 +241,7 @@ export default function TestPeek({
               <TightStack>
                 <ConnectorHealthText state={entry.connectorHealth} />
                 {connects && provider.setup.href !== null && (
-                  <TextLink href={provider.setup.href}>{setupActionLabel(entry)}</TextLink>
+                  <ActionLink isFlush href={provider.setup.href} label={setupActionLabel(entry)} />
                 )}
               </TightStack>
             </MetadataListItem>
@@ -301,9 +301,9 @@ export default function TestPeek({
               </Text>
               {/* A disabled test's Connection fact already links the screen. */}
               {connects && provider.setup.href !== null && entry.state !== "disabled" ? (
-                <TextLink href={provider.setup.href}>{provider.setup.label}</TextLink>
+                <ActionLink isFlush href={provider.setup.href} label={provider.setup.label} />
               ) : (
-                <ActionLink href={setupGuideHref("people_joins")} label="Open setup guide" isExternal />
+                <ActionLink isFlush href={setupGuideHref("people_joins")} label="Open setup guide" isExternal />
               )}
             </TightStack>
           ) : (

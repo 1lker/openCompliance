@@ -117,7 +117,7 @@ export function BitbucketTestsSection({
       <TightStack>
         <DateText value={row.checkedAt} withTime />
         {singleCheck && (
-          <ActionLink href={evidenceHref(singleCheck.checkId)} label="Open check" />
+          <ActionLink isFlush href={evidenceHref(singleCheck.checkId)} label="Open check" />
         )}
       </TightStack>
     );

@@ -133,8 +133,8 @@ export function NotSetUp({
       </HStack>
       <Text color="secondary">{consequence}</Text>
       <Text color="secondary">{advice}</Text>
-      {offerGuide && <ActionLink href={setupGuideHref} label="Open setup guide" isExternal />}
-      {offerSetupCheck && <ActionLink href={serverHealthHref} label="Open Workspace settings" />}
+      {offerGuide && <ActionLink isFlush href={setupGuideHref} label="Open setup guide" isExternal />}
+      {offerSetupCheck && <ActionLink isFlush href={serverHealthHref} label="Open Workspace settings" />}
     </VStack>
   );
 }

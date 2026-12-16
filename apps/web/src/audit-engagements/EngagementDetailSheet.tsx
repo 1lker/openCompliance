@@ -2077,16 +2077,15 @@ export function EngagementDetailSheet({
                 }
                 actions={
                   hasGovernanceSection && (hasGovernancePinned || hasGovernanceRecords) ? (
-                    <TextLink
+                    <ActionLink
                       href={engagementHref({ engagementId: engagement.id, section: "governance" })}
+                      label="Open Policies & scope"
                       onClick={(event) => {
                         if (!isPlainLinkClick(event)) return;
                         event.preventDefault();
                         selectSection("governance");
                       }}
-                    >
-                      Open Policies & scope
-                    </TextLink>
+                    />
                   ) : undefined
                 }
               />

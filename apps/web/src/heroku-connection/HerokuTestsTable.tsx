@@ -87,7 +87,7 @@ export function HerokuTestsTable({
         row.result && finishedAt ? (
           <TightStack>
             <DateText value={finishedAt} withTime />
-            <ActionLink href={evidenceHref(row.result.checkId)} label="Open check" />
+            <ActionLink isFlush href={evidenceHref(row.result.checkId)} label="Open check" />
           </TightStack>
         ) : running ? (
           <LifecycleText kind="connector_run" state="running" />

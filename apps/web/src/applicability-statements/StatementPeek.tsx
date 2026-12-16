@@ -18,7 +18,7 @@ import { statementPageHref } from "./route";
 import { StatementDecision, StatementEntryMeta } from "./StatementControlList";
 import StatementExportAction from "./StatementExportAction";
 import type { Statement, StatementEntry } from "./transport";
-import { TextLink } from "../ui/layout/TextLink";
+import { ActionLink } from "../ui/layout/ActionLink";
 
 function isPlainLeftClick(event: MouseEvent) {
   return event.button === 0 && !event.metaKey && !event.ctrlKey && !event.shiftKey && !event.altKey;
@@ -172,12 +172,11 @@ export default function StatementPeek({
                   </Rows>
                 </OriginScope>
                 {detail.hasMore && (
-                  <TextLink
+                  <ActionLink isFlush
                     href={resolveRecordHref(statement.id)}
+                    label={`View all ${statement.entryCount} controls`}
                     onClick={(event) => handleOpenRecord(event, statement.id)}
-                  >
-                    View all {statement.entryCount} controls
-                  </TextLink>
+                  />
                 )}
               </>
             )}

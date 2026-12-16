@@ -31,7 +31,7 @@ import { ProwlerSourceRegion } from "./ProwlerSourceRegion";
 import { useProwlerScanRecord } from "./useProwlerScanRecord";
 import { PageUnavailable } from "../routes/ViewUnavailable";
 import { RecordNotFound } from "../ui/states";
-import { TextLink } from "../ui/layout/TextLink";
+import { ActionLink } from "../ui/layout/ActionLink";
 
 export type ProwlerScanRecordPageProps = {
   access: WorkspaceAccess;
@@ -355,9 +355,7 @@ export function ProwlerScanRecordPage({
       title="Superseded by a newer scan"
       description="A scan with a later observation window is active for this workspace. Historical findings and scope assessments from this scan remain readable."
       endContent={(
-        <TextLink href={prowlerScanRecordHref(scan.supersededByScanId)}>
-          Open newer scan
-        </TextLink>
+        <ActionLink href={prowlerScanRecordHref(scan.supersededByScanId)} label="Open newer scan" />
       )}
     />
   ) : undefined;

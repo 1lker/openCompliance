@@ -1985,6 +1985,12 @@ a:has(.oc-break-at-separators) {
   min-inline-size: 0;
 }
 
+/* ActionLink isFlush: a quiet button that starts a line pulls back by its inline padding, so its label lines up
+   with the text above it. */
+.oc-action-flush {
+  margin-inline-start: calc(-1 * var(--spacing-3));
+}
+
 /* RegisterTable: the visible label beside a one-column list's select-all checkbox. */
 .oc-select-all-label {
   color: var(--color-text-secondary);

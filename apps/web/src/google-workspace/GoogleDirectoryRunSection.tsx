@@ -145,7 +145,7 @@ function TestsTable({ latest }: { latest: NarrowedGoogleRecordedRun | null }) {
         item.checkedAt ? (
           <TightStack>
             <DateText value={item.checkedAt} withTime />
-            {item.checkId && <ActionLink href={evidenceHref(item.checkId)} label="Open check" />}
+            {item.checkId && <ActionLink isFlush href={evidenceHref(item.checkId)} label="Open check" />}
           </TightStack>
         ) : (
           <Text color="secondary">Not run yet</Text>
