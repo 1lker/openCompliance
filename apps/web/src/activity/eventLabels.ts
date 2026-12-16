@@ -1,3 +1,4 @@
+import { i18n } from "../i18n";
 import { isRestrictedExportClass, restrictedExportClassLabel } from "../audit-engagements/helpers";
 import { NO_INDEPENDENT_APPROVER } from "../check-exceptions/approvalMark";
 import {
@@ -59,6 +60,10 @@ const labels = new Map<string, string>([
   ["api_token_created", "API token created"],
   ["api_token_revoked", "API token revoked"],
   ["api_token_refused", "API token refused"],
+  ["api_token_records_read", i18n.t("automation.events.api_token_records_read")],
+  ["api_token_evidence_requested", i18n.t("automation.events.api_token_evidence_requested")],
+  ["api_token_connector_requested", i18n.t("automation.events.api_token_connector_requested")],
+  ["api_token_handoff_requested", i18n.t("automation.events.api_token_handoff_requested")],
   ["api_token_status_read", "Status read with an API token"],
   ["ai_drafting_settings_read", "AI drafting settings viewed"],
   ["ai_drafting_settings_saved", "AI drafting settings saved"],
@@ -401,9 +406,10 @@ export const ALL_ACTIVITY_EVENT_KINDS: ReadonlySet<string> = new Set(labels.keys
 
 /**
  * Read/"viewed" event kinds hidden by default (`reads=exclude`) and matched by `reads=include`/`only`.
- * Kept in exact 20/20 parity with `apps/api/crates/views/src/workspace_activity/labels.rs::VIEWED_EVENT_KINDS`.
+ * Kept in parity with `apps/api/crates/views/src/workspace_activity/labels.rs::VIEWED_EVENT_KINDS`.
  */
 export const VIEWED_EVENT_KIND_SET: ReadonlySet<string> = new Set([
+  "api_token_records_read",
   "api_token_status_read",
   "ai_drafting_settings_read",
   "ai_assistant_read",

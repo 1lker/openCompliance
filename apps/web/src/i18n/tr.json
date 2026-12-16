@@ -1,4 +1,28 @@
 {
+  "automation": {
+    "read_records": {
+      "label": "Kayıtları oku",
+      "description": "Kontrol sonuçlarındaki kanıtlar dahil, erişebildiğiniz kayıtları listeler ve açar."
+    },
+    "create_evidence": {
+      "label": "Kanıt oluştur",
+      "description": "Güncelleyebildiğiniz kontrollere belge referansları ekler."
+    },
+    "run_connector_check": {
+      "label": "Bağlantı kontrollerini çalıştır",
+      "description": "Yapılandırılmış bağlantılarda kontrolleri başlatır. Sonuçlar için ayrı okuma izni gerekir."
+    },
+    "export_audit_handoff": {
+      "label": "Denetim paketlerini dışa aktar",
+      "description": "Seçili kanıt ve belgeleri içeren imzalı arşivleri indirir."
+    },
+    "events": {
+      "api_token_records_read": "API anahtarıyla kayıtlar istendi",
+      "api_token_evidence_requested": "API anahtarıyla kanıt gönderimi istendi",
+      "api_token_connector_requested": "API anahtarıyla bağlantı kontrolü istendi",
+      "api_token_handoff_requested": "API anahtarıyla denetim paketi istendi"
+    }
+  },
   "account": {
     "language": "Arayüz dili",
     "local": "Bu seçim yalnızca bu tarayıcıda geçerlidir.",
