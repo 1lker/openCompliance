@@ -971,7 +971,7 @@ mod tests {
         include_str!("../../../../migrations/0348_cookie_consent.sql"),
         include_str!("../../../../migrations/0350_governance_registers.sql"),
 <<<<<<< HEAD
-        include_str!("../../../../migrations/0352_language_settings.sql"),
+        include_str!("../../../../migrations/0355_language_settings.sql"),
 =======
         include_str!("../../../../migrations/0412_task_sync.sql"),
 >>>>>>> refs/pr/main
