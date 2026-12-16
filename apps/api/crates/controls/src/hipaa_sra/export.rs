@@ -30,7 +30,7 @@ const HEADER: [&str; 13] = [
 fn status_label(status: SafeguardStatus) -> &'static str {
     match status {
         SafeguardStatus::Implemented => "Implemented",
-        SafeguardStatus::Partial => "Partially implemented",
+        SafeguardStatus::Partial => "Partly implemented",
         SafeguardStatus::NotImplemented => "Not implemented",
         SafeguardStatus::NotApplicable => "Not applicable",
     }

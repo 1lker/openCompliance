@@ -13,6 +13,8 @@ import {
   isRecord,
   isTimestamp,
 } from "../shared/decoders";
+import { isRoleRestricted } from "../workspace-session/selectors";
+import { VIEW } from "./route";
 
 export type SafeguardFamily = "administrative" | "physical" | "technical" | "organizational" | "documentation";
 export type ThreatSource = "human-intentional" | "human-unintentional" | "environmental" | "technical";
@@ -146,7 +148,7 @@ function assessmentPath(id: string) {
  * a response carries one, must be the reader's own.
  */
 async function request(path: string, access: WorkspaceAccess, init: RequestInit = {}) {
-  if (access.role !== "operator") throw new ControlScopeError();
+  if (isRoleRestricted(access, VIEW)) throw new ControlScopeError();
   const response = await fetch(path, { ...init, cache: "no-store" });
   const payload: unknown = await response.json().catch(() => undefined);
   if (!response.ok) {
