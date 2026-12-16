@@ -1,4 +1,5 @@
 import { useLayoutEffect, useRef, type MouseEvent, type ReactNode } from "react";
+import { formatFigure } from "../format";
 import { isPlainLinkClick } from "../plainLinkClick";
 import "./inner-nav.css";
 
@@ -92,7 +93,7 @@ export function AreaNav({
                 } : undefined}
               >
                 {item.label}
-                {item.endContent !== undefined && item.endContent !== null && <>{" "}{item.endContent}</>}
+                {item.endContent !== undefined && item.endContent !== null && <>{" "}{formatFigure(item.endContent)}</>}
               </a>
             </li>
           );

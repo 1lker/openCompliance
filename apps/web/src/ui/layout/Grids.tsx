@@ -5,6 +5,7 @@ import { Icon } from "@astryxdesign/core/Icon";
 import { ProgressBar } from "@astryxdesign/core/ProgressBar";
 import { VStack } from "@astryxdesign/core/VStack";
 import type { ReactNode } from "react";
+import { formatFigure } from "../format";
 import { InlineFacts } from "./InlineFacts";
 import "../ui.css";
 
@@ -112,7 +113,7 @@ export function StatTile(props: StatFigure & TileLink & {
       </div>
       {value !== undefined && (
         <div className="oc-stat-tile-figure">
-          <span className="oc-stat-tile-value">{value}</span>
+          <span className="oc-stat-tile-value">{formatFigure(value)}</span>
           {unit !== undefined && unit !== null && <>{" "}<span className="oc-stat-tile-unit">{unit}</span></>}
         </div>
       )}
@@ -144,7 +145,7 @@ export function WideTile(props: TileLink & {
   const line = (
     <div className="oc-wide-tile-line">
       <span className="oc-stat-tile-label">{props.label}</span>
-      <span className="oc-wide-tile-value">{props.value}</span>
+      <span className="oc-wide-tile-value">{formatFigure(props.value)}</span>
       {props.facts && <InlineFacts items={props.facts} />}
       {href !== undefined && (
         <span className="oc-stat-tile-go" aria-hidden="true"><Icon icon="chevronRight" size="sm" color="inherit" /></span>

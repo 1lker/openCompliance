@@ -9,6 +9,7 @@ import { SizeProvider } from "@astryxdesign/core/SizeContext";
 import { Text } from "@astryxdesign/core/Text";
 import { VStack } from "@astryxdesign/core/VStack";
 import { Children, cloneElement, createContext, isValidElement, useContext, useEffect, useRef, type MouseEvent, type ReactElement, type ReactNode, type Ref } from "react";
+import { formatCount } from "../format";
 import { isPlainLinkClick } from "../plainLinkClick";
 import "../ui.css";
 import "./page.css";
@@ -183,7 +184,7 @@ export function FoldedRows({ label, defaultIsOpen = false, isOpen, onOpenChange,
 export function RowGoEnd({ count }: { count?: number }) {
   return (
     <span className="oc-row-go-end">
-      {count !== undefined && <Text type="supporting" color="secondary" hasTabularNumbers>{count}</Text>}
+      {count !== undefined && <Text type="supporting" color="secondary" hasTabularNumbers>{formatCount(count)}</Text>}
       <Icon icon="chevronRight" size="sm" color="secondary" />
     </span>
   );
@@ -229,7 +230,7 @@ export function RowSection({ label, count, meta, defaultIsOpen = true, isOpen, o
           {count === undefined ? null : (
             <>
               {" "}
-              <Text type="supporting" color="secondary" hasTabularNumbers>{count}</Text>
+              <Text type="supporting" color="secondary" hasTabularNumbers>{formatCount(count)}</Text>
             </>
           )}
           {meta}

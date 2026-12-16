@@ -1,5 +1,6 @@
 import { Grid, GridSpan } from "@astryxdesign/core/Grid";
 import { VisuallyHidden } from "@astryxdesign/core/VisuallyHidden";
+import { formatCount } from "./format";
 import "./ui.css";
 
 export type BarSegment = {
@@ -57,8 +58,8 @@ export function SegmentedBar({ total, segments, tone, hasLegend = true }: {
               <span className="oc-segment-swatch" data-variant={segment.variant} aria-hidden="true" />
               <span className="oc-segment-legend-label">{segment.label}</span>
               <span className="oc-segment-legend-count">
-                {segment.count}
-                <VisuallyHidden>{` of ${total}`}</VisuallyHidden>
+                {formatCount(segment.count)}
+                <VisuallyHidden>{` of ${formatCount(total)}`}</VisuallyHidden>
               </span>
             </li>
           ))}

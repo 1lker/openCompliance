@@ -28,6 +28,7 @@ import {
 } from "react";
 import { useIsNarrow } from "../breakpoints";
 import { DateField, type DateFieldProps } from "../DateField";
+import { formatFigure } from "../format";
 import "../ui.css";
 import "./page.css";
 
@@ -344,7 +345,7 @@ export function FilterBar({ label, count, endContent, children }: FilterBarProps
 
   const countNode = count !== undefined && count !== null && count !== false ? (
     typeof count === "string" || typeof count === "number"
-      ? <Text type="supporting" color="secondary" role="status" hasTabularNumbers>{count}</Text>
+      ? <Text type="supporting" color="secondary" role="status" hasTabularNumbers>{formatFigure(count)}</Text>
       : count
   ) : null;
 
