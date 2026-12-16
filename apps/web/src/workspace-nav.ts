@@ -5,10 +5,12 @@ import { resolveActiveSectionId, visibleAuditsSections } from "./audits/sections
 import { providerDisplay, providerOfScreen } from "./connectors/providerDisplay";
 import { IncidentsIcon } from "./incidents/IncidentsIcon";
 import {
+  AccessReviewsIcon,
   AuditsIcon,
   ChangesIcon,
   ConnectorsIcon,
   FrameworksIcon,
+  HomeIcon,
   InboxIcon,
   PoliciesIcon,
   PrivacyIcon,
@@ -111,6 +113,7 @@ export const views = {
   tests: { label: "Tests", href: workspaceHref("tests") },
   "prowler-scans": { label: "Prowler scans", href: workspaceHref("prowler-scans") },
   "connector-coverage": { label: "Connector coverage", href: workspaceHref("connector-coverage") },
+  assets: { label: "Assets", href: workspaceHref("assets") },
   privacy: { label: "Privacy", href: workspaceHref("privacy") },
   "processing-activities": { label: "Processing activities", href: workspaceHref("processing-activities") },
   "data-subject-requests": { label: "Data subject requests", href: workspaceHref("data-subject-requests") },
@@ -286,6 +289,7 @@ export const roleViewKeys: Record<WorkspaceAccess["role"], readonly ViewKey[]> =
     "setup-check",
     "connectors",
     "connector-coverage",
+    "assets",
     "tests",
     "prowler-scans",
     "privacy",
@@ -377,7 +381,7 @@ export type RailNavKey = RailView | typeof pinnedFooterItem | typeof inboxItem;
 export const viewIcons: Record<RailNavKey, NavIcon> = {
   inbox: InboxIcon,
   "my-work": "success",
-  overview: "viewColumns",
+  overview: HomeIcon,
   evidence: "copy",
   tests: TestsIcon,
   connectors: ConnectorsIcon,
@@ -385,13 +389,13 @@ export const viewIcons: Record<RailNavKey, NavIcon> = {
   controls: "check",
   frameworks: FrameworksIcon,
   policies: PoliciesIcon,
-  "assigned-policies": "check",
+  "assigned-policies": "checkDouble",
   "risk-register": "warning",
   vendors: VendorsIcon,
   incidents: IncidentsIcon,
   changes: ChangesIcon,
-  "access-reviews": "check",
-  "internal-audits": "success",
+  "access-reviews": AccessReviewsIcon,
+  "internal-audits": "wrench",
   privacy: PrivacyIcon,
   audits: AuditsIcon,
   "trust-center": TrustCenterIcon,
@@ -406,6 +410,7 @@ const ACTIVE_RAIL_KEY_BY_VIEW: Record<View, RailNavKey> = {
   tests: "tests",
   connectors: "connectors",
   "connector-coverage": "connectors",
+  assets: "connectors",
   "prowler-scans": "connectors",
   github: "connectors",
   "google-workspace": "connectors",
@@ -511,6 +516,7 @@ export type ResolveWorkflowNavOptions = {
 function resolveConnectorsRailHref(access: WorkspaceAccess): string | undefined {
   if (!isRoleRestricted(access, "connectors")) return workspaceHref("connectors");
   if (!isRoleRestricted(access, "connector-coverage")) return workspaceHref("connector-coverage");
+  if (!isRoleRestricted(access, "assets")) return workspaceHref("assets");
   if (!isRoleRestricted(access, "prowler-scans")) return workspaceHref("prowler-scans");
   return undefined;
 }
@@ -645,6 +651,13 @@ export function areaBreadcrumbsForView(
       { label: "Evidence" },
       { label: "Connectors", href: workspaceHref("connectors") },
       { label: "Connector coverage", href: workspaceHref("connector-coverage") },
+    ];
+  }
+  if (view === "assets") {
+    return [
+      { label: "Evidence" },
+      { label: "Connectors", href: workspaceHref("connectors") },
+      { label: "Assets", href: workspaceHref("assets") },
     ];
   }
   if (view === "prowler-scans") {

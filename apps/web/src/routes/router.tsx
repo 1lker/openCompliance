@@ -310,7 +310,7 @@ export function createWorkspaceRouter(layout: RouteComponent) {
   const peopleRoute = createRoute({
     getParentRoute: () => rootRoute,
     path: viewPaths.people,
-    validateSearch: searchParams("tab", "q", "status", "overdue", "group", "page", "peek", "period", "state"),
+    validateSearch: searchParams("tab", "q", "status", "overdue", "group", "page", "peek", "period", "state", "standing"),
     ...screenOptions("people", () => import("./screens/PeopleScreen")),
   });
   const riskRegisterRoute = createRoute({
@@ -722,6 +722,18 @@ export function createWorkspaceRouter(layout: RouteComponent) {
     validateSearch: searchParams("connector", "peek"),
     ...screenOptions("connector-coverage", () => import("./screens/ConnectorCoverageScreen")),
   });
+  const assetsRoute = createRoute({
+    getParentRoute: () => rootRoute,
+    path: viewPaths.assets,
+    validateSearch: searchParams("q", "kind", "state", "attention", "page", "new"),
+    ...screenOptions("assets", () => import("./screens/AssetsScreen")),
+  });
+  const assetRecordRoute = createRoute({
+    getParentRoute: () => rootRoute,
+    path: `${viewPaths.assets}/$assetId`,
+    validateSearch: searchParams("tab", "from"),
+    ...screenOptions("assets", () => import("./screens/AssetRecordScreen")),
+  });
   const processingActivitiesRoute = createRoute({
     getParentRoute: () => rootRoute,
     path: viewPaths["processing-activities"],
@@ -984,6 +996,8 @@ export function createWorkspaceRouter(layout: RouteComponent) {
       prowlerScansRoute,
       prowlerScanRecordRoute,
       connectorCoverageRoute,
+      assetsRoute,
+      assetRecordRoute,
       processingActivitiesRoute,
       processingActivityRecordRoute,
       dataSubjectRequestsRoute,

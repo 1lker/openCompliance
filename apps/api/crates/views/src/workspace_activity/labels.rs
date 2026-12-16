@@ -6,6 +6,7 @@
 pub const VIEWED_EVENT_KINDS: &[&str] = &[
     "api_token_status_read",
     "ai_assistant_read",
+    "ai_drafting_settings_read",
     "evidence_read",
     "review_read",
     "external_finding_read",
@@ -47,6 +48,10 @@ pub const EVENT_LABELS: &[(&str, &str)] = &[
     ("example_role_switched", "Example role switched"),
     ("member_added", "Member added"),
     ("member_role_changed", "Member role changed"),
+    ("custom_role_created", "Custom role created"),
+    ("custom_role_deleted", "Custom role deleted"),
+    ("custom_role_assigned", "Custom role assigned"),
+    ("custom_role_removed", "Custom role removed"),
     ("finding_template_created", "Message template created"),
     ("finding_template_updated", "Message template updated"),
     ("finding_template_deleted", "Message template deleted"),
@@ -56,6 +61,17 @@ pub const EVENT_LABELS: &[(&str, &str)] = &[
     ("api_token_refused", "API token refused"),
     ("api_token_status_read", "Status read with an API token"),
     ("ai_assistant_read", "Read by an AI assistant"),
+    ("ai_drafting_settings_read", "AI drafting settings viewed"),
+    ("ai_drafting_settings_saved", "AI drafting settings saved"),
+    (
+        "ai_drafting_test_requested",
+        "AI drafting connection test requested",
+    ),
+    ("ai_policy_draft_requested", "Policy draft requested"),
+    (
+        "ai_answer_requested",
+        "Security answer suggestion requested",
+    ),
     (
         "ai_assistant_access_changed",
         "AI assistant access turned on or off",
@@ -221,6 +237,15 @@ pub const EVENT_LABELS: &[(&str, &str)] = &[
         "Policy link to a control restored",
     ),
     ("policy_owner_changed", "Policy owner changed"),
+    ("framework_draft_saved", "Custom framework draft saved"),
+    (
+        "framework_draft_discarded",
+        "Custom framework draft discarded",
+    ),
+    (
+        "framework_edition_published",
+        "Custom framework edition published",
+    ),
     (
         "framework_requirement_mapped",
         "Framework requirement mapped to a control",
@@ -244,6 +269,8 @@ pub const EVENT_LABELS: &[(&str, &str)] = &[
     ("risk_closed", "Risk closed"),
     ("risk_reopened", "Risk reopened"),
     ("record_comment_added", "Comment added"),
+    ("record_comment_edited", "Comment edited"),
+    ("record_comment_deleted", "Comment deleted"),
     ("record_comment_thread_resolved", "Comment thread resolved"),
     ("record_comment_thread_reopened", "Comment thread reopened"),
     (
@@ -554,6 +581,11 @@ pub const EVENT_LABELS: &[(&str, &str)] = &[
     ),
     ("fleet_collected", "Fleet check run"),
     ("fleet_schedule_configured", "Fleet schedule updated"),
+    ("asset_recorded", "Asset recorded"),
+    ("asset_updated", "Asset updated"),
+    ("asset_retired", "Asset retired"),
+    ("ad_hoc_task_recorded", "Task recorded"),
+    ("work_marked_not_relevant", "Marked not relevant"),
     ("azure_devops_connected", "Azure DevOps connected"),
     ("azure_devops_disconnected", "Azure DevOps disconnected"),
     ("azure_devops_collected", "Azure DevOps check run"),
@@ -895,27 +927,50 @@ mod tests {
         }
     }
 
-    const LATEST_ACCESS_EVENTS_MIGRATION: &str =
-        include_str!("../../../../migrations/0305_isms_registers.sql");
+    /// Migrations that extend the live constraint with `previous_check` and their own kinds, in order.
+    const DYNAMIC_CHECKS: &[&str] = &[
+        include_str!("../../../../migrations/0309_custom_framework_editor.sql"),
+        include_str!("../../../../migrations/0327_ad_hoc_tasks_and_not_relevant.sql"),
+        include_str!("../../../../migrations/0328_comment_edits_and_sign_in_factors.sql"),
+    ];
+    const CUSTOM_ROLES_CHECK: &str = include_str!("../../../../migrations/0310_custom_roles.sql");
+    const LAST_LITERAL_CHECK: &str = include_str!("../../../../migrations/0308_ai_drafting.sql");
 
     #[test]
     fn event_labels_cover_every_kind_in_latest_access_events_check() {
-        let migration = LATEST_ACCESS_EVENTS_MIGRATION;
+        // Later migrations extend the live constraint. Cover the inherited list and their arguments.
+        let migration = LAST_LITERAL_CHECK;
         let start = migration
             .find("ALTER TABLE access_events ADD CHECK (kind IN (")
             .expect("kind check in latest migration");
         let body = &migration[start..];
         let open = body.find("IN (").expect("IN clause") + 4;
         let close = body[open..].find("));").expect("closing parens");
-        let list = &body[open..open + close];
+        let mut list = body[open..open + close].to_owned();
+        for dynamic in DYNAMIC_CHECKS {
+            let additions = dynamic
+                .split_once("previous_check,")
+                .expect("dynamic check arguments")
+                .1
+                .split_once(");")
+                .expect("end of format call")
+                .0;
+            list = format!("{list},{additions}");
+        }
+        let (_, roles) = CUSTOM_ROLES_CHECK
+            .split_once("kind IN (")
+            .expect("kind check in custom roles migration");
+        let (roles, _) = roles.split_once("))").expect("closing parens");
+        list = format!("{list},{roles}");
         let mut db_kinds = BTreeSet::new();
-        let mut rest = list;
+        let mut rest = list.as_str();
         while let Some(first) = rest.find('\'') {
             rest = &rest[first + 1..];
             let end = rest.find('\'').expect("closing quote");
             db_kinds.insert(&rest[..end]);
             rest = &rest[end + 1..];
         }
+        assert_eq!(db_kinds.len(), 391);
         let known: BTreeSet<&str> = EVENT_LABELS.iter().map(|(kind, _)| *kind).collect();
         let missing: Vec<&str> = db_kinds.difference(&known).copied().collect();
         assert!(

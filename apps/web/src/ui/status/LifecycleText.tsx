@@ -111,6 +111,13 @@ export const LIFECYCLES = {
     fixed: progress("Awaiting verification"),
     verified: done("Verified"),
     closed: done("Closed"),
+    not_relevant: plain("Not relevant"),
+  },
+  /** A free-form task: open until its owner completes it, or program management closes it as not relevant. */
+  task: {
+    open: progress("Open"),
+    done: done("Done"),
+    not_relevant: plain("Not relevant"),
   },
   treatment_item: {
     open: progress("Open"),
@@ -164,6 +171,12 @@ export const LIFECYCLES = {
     kept: plain("Kept"),
     removal_open: attention("Removal open"),
     removed: done("Removed"),
+  },
+  asset: {
+    active: on("Active"),
+    not_seen: attention("Not seen"),
+    removed: attention("Removed"),
+    retired: plain("Retired"),
   },
   questionnaire: { open: progress("Open"), overdue: attention("Overdue"), completed: done("Completed") },
   questionnaire_question: {

@@ -117,6 +117,9 @@ pub struct MemberRow {
     /// The presets of an internal member; empty for an external or deactivated member.
     #[schema(required = false)]
     pub(crate) presets: Vec<Preset>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    #[schema(nullable = false)]
+    pub(crate) custom_role_name: Option<String>,
     #[schema(required = true)]
     pub(crate) deactivated_at: Option<DateTime<Utc>>,
     pub(crate) identity_linked: bool,
@@ -125,6 +128,11 @@ pub struct MemberRow {
     pub(crate) code_expires_at: Option<DateTime<Utc>>,
     #[schema(required = true)]
     pub(crate) last_signed_in_at: Option<DateTime<Utc>>,
+    /// Whether the member's latest identity sign-in used a second factor, as the identity
+    /// provider reported it. Null when they have not signed in with the provider since this is
+    /// recorded, or the provider did not say.
+    #[schema(required = false)]
+    pub(crate) second_factor: Option<bool>,
     /// Scheduled deletion date under the `people_records` retention rule for a deactivated member.
     #[serde(skip_serializing_if = "Option::is_none")]
     #[schema(required = false)]

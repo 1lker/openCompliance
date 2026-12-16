@@ -11,10 +11,9 @@ type UseDiscardOnCloseOptions = {
 };
 
 /**
- * Dirty-close and link-navigation guard used by `FormDialog` (and `ReasonDialog`), matching
- * `FormDrawer`'s discard behaviour (DESIGN.md 1.6). Asks via `DiscardChangesDialog` before
- * closing or following a link when edits exist, and completes in-app link navigation after
- * discard without snapping back to the previous route.
+ * Dirty-close and link-navigation guard used by `FormDialog` (and `ReasonDialog`) and `FormDrawer`
+ * (DESIGN.md 1.6). Asks via `DiscardChangesDialog` before closing or following a link when edits
+ * exist, and completes in-app link navigation after discard without snapping back to the previous route.
  */
 export function useDiscardOnClose({
   isOpen,

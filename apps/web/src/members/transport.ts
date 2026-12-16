@@ -61,8 +61,10 @@ export const memberPresets: Record<MemberPreset, { label: string; description: s
 /** Least-privilege permission checked by default when adding an operator on the web (no admin permissions). */
 export const DEFAULT_OPERATOR_PRESETS: readonly MemberPreset[] = ["contributor"];
 
-export function presetLabels(presets: readonly MemberPreset[] | undefined): string {
-  return (presets ?? []).map((preset) => memberPresets[preset].label).join(", ");
+export function presetLabels(presets: readonly MemberPreset[] | undefined, customRoleName?: string): string {
+  const labels = (presets ?? []).map((preset) => memberPresets[preset].label);
+  if (customRoleName) labels.push(`Custom role · ${customRoleName}`);
+  return labels.join(", ");
 }
 
 const membersPath = "/api/members";
@@ -79,6 +81,7 @@ function isPresetList(value: unknown): boolean {
 
 function isMemberRow(value: unknown): value is MemberRow {
   return isRecord(value) && isValidId(value.memberId) && isPresetList(value.presets)
+    && (value.customRoleName === undefined || typeof value.customRoleName === "string")
     && isNullableString(value.displayName) && isNullableString(value.contactEmail)
     && (value.role === null || isRole(value.role))
     && isNullableTimestamp(value.deactivatedAt) && (value.role === null) === (value.deactivatedAt !== null)
@@ -86,7 +89,8 @@ function isMemberRow(value: unknown): value is MemberRow {
     && isNullableTimestamp(value.codeExpiresAt) && isNullableTimestamp(value.lastSignedInAt)
     && (value.retentionDueAt === undefined || isNullableTimestamp(value.retentionDueAt))
     && (value.tombstonedAt === undefined || isNullableTimestamp(value.tombstonedAt))
-    && typeof value.exampleRoster === "boolean";
+    && typeof value.exampleRoster === "boolean"
+    && (value.secondFactor === undefined || value.secondFactor === null || typeof value.secondFactor === "boolean");
 }
 
 function decodeChange(payload: Record<string, unknown>, memberId?: string | null): MemberChange {

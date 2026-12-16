@@ -15,7 +15,7 @@ use sqlx::PgConnection;
 use tower::ServiceExt;
 
 use super::{
-    WORKSPACE, audit_requests, connectors, evidence_readiness, privacy, program,
+    WORKSPACE, assets, audit_requests, connectors, evidence_readiness, privacy, program,
     program_content as text, public_signals, roster, samples, templates, test_owner,
 };
 use crate::{AppState, access, limits};
@@ -53,6 +53,7 @@ pub(super) struct Pending {
     pub(super) test_owner: bool,
     pub(super) operations: bool,
     pub(super) signals: bool,
+    pub(super) assets: bool,
 }
 
 impl Pending {
@@ -72,6 +73,7 @@ impl Pending {
             test_owner: !test_owner::seeded(&state.pool).await?,
             operations: !operations::seeded(&state.pool).await?,
             signals: !public_signals::seeded(&state.pool).await?,
+            assets: !assets::seeded(&state.pool).await?,
         })
     }
 
@@ -87,7 +89,8 @@ impl Pending {
             || self.templates
             || self.test_owner
             || self.operations
-            || self.signals)
+            || self.signals
+            || self.assets)
     }
 }
 
@@ -150,6 +153,10 @@ pub(super) async fn run(state: &AppState, pending: Pending) -> Result<(), Box<dy
         }
         if pending.operations {
             operations::seed(&app, &state.pool, &operator).await?;
+        }
+        // After the program, so assets sit in its scope entries.
+        if pending.assets {
+            assets::seed(&state.pool).await?;
         }
         Ok::<(), Box<dyn Error>>(())
     }

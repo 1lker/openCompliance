@@ -54,6 +54,7 @@ import {
   type AwsVerification,
 } from "./transport";
 import { ConnectorNotSetUp } from "../connectors/ConnectorNotSetUp";
+import { useExampleConnectorHeader } from "../connectors/ExampleConnectorSummary";
 
 const SCHEDULE_SUBTITLE = "Scheduled runs read the account at this interval, in UTC, until you turn the schedule off.";
 const AWS_MARK = { kind: "connector", id: "aws" } as const;
@@ -344,6 +345,7 @@ function OptionalAppControlPolicyRegion({ roleName }: { roleName: string | null 
 export default function AwsConnection({ access }: {
   access: WorkspaceAccess;
 }) {
+  const exampleHeader = useExampleConnectorHeader("aws", access);
   const toast = useActionToast();
   const headingId = useId();
   const [verification, setVerification] = useState<AwsVerification | null>(null);
@@ -500,11 +502,12 @@ export default function AwsConnection({ access }: {
   if (!connection.configured) {
     const canOpenProwler = access.workspaceId !== "demo" && !isRoleRestricted(access, "prowler-scans");
     return (
-      <Page type="connection" mark={AWS_MARK} headingId={headingId} actions={null}>
+      <Page type="connection" mark={AWS_MARK} headingId={headingId} actions={null} {...exampleHeader}>
         <ConnectorNotSetUp
           provider="aws"
           labelledBy={headingId}
           access={access}
+          exampleInHeader
           consequence="AWS tests cannot run until an account is connected through a read-only role."
           permissions={(
             <>

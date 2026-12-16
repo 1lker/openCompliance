@@ -6,8 +6,7 @@ use sqlx::PgConnection;
 use super::{roles, types::EvidenceRequest};
 use crate::{
     AppError, ErrorCode,
-    access::{Member, Role},
-    capabilities::Preset,
+    access::Member,
     control_register::{
         ControlActivity, date_overdue,
         evidence_schedule::periods::{period_covered, person},
@@ -227,8 +226,8 @@ pub(crate) async fn assignee_eligibility(
     workspace: &str,
     member_id: &str,
 ) -> Result<Result<(), AppError>, AppError> {
-    let held = sqlx::query_as::<_, (Role, Vec<Preset>)>(
-        "SELECT role,presets FROM workspace_members WHERE workspace_id=$1 AND member_id=$2 FOR SHARE",
+    let held = sqlx::query_as::<_, Member>(
+        "SELECT * FROM effective_workspace_members WHERE workspace_id=$1 AND member_id=$2 FOR SHARE",
     )
     .bind(workspace)
     .bind(member_id)
@@ -237,11 +236,7 @@ pub(crate) async fn assignee_eligibility(
     .map_err(errors::database_unavailable)?;
     Ok(match held {
         None => Err(not_found()),
-        Some((role, presets))
-            if roles::assignable(&Member::new(workspace, member_id, role, &presets)) =>
-        {
-            Ok(())
-        }
+        Some(member) if roles::assignable(&member) => Ok(()),
         Some(_) => Err(unprocessable(
             ErrorCode::EvidenceRequestAssigneeRoleNotAllowed,
         )),

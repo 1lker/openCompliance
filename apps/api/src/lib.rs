@@ -23,7 +23,9 @@ mod test_support;
 
 mod access_reviews;
 mod ai_assistant;
+mod ai_drafting;
 mod api_tokens;
+mod asset_routes;
 mod assignment_members;
 mod audit_engagement;
 mod aws_connector;
@@ -45,6 +47,7 @@ mod custom_rules;
 mod data_subject_requests;
 mod datadog;
 mod deel;
+mod devices;
 mod digitalocean_connector;
 mod email_domain;
 mod entra;

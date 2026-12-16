@@ -10,7 +10,7 @@ import { ItemLines, RegisterTable, RowHoverActions, TightStack } from "../ui/lay
 import { Person } from "../ui/Person";
 import { LifecycleText } from "../ui/status/LifecycleText";
 import { CheckTimestamp } from "../WorkspaceOverview";
-import { memberState, newLinkLabel, signInLinkSummary, unusedLinkLabel } from "./signInLinkText";
+import { endMembershipLabel, memberState, newLinkLabel, signInLinkSummary, unusedLinkLabel } from "./signInLinkText";
 import { memberRoles, presetLabels, type MemberRow, type SignInMethod } from "./transport";
 
 export type MemberAction = "role" | "presets" | "code" | "deactivate";
@@ -94,12 +94,15 @@ function MemberIdentity({ member, method, isSelf, showId, showExampleTag, isNarr
       showId={showId}
       lines={(
         <ItemLines>
-          <Text type="supporting" color="secondary">{narrowRole(member)}</Text>
+          <Text type="supporting">{narrowRole(member)}</Text>
           {isNarrow && (
             <MemberStatus
               member={member}
               detail={narrowDetail(member, signInDetail(member, method))}
             />
+          )}
+          {isNarrow && narrowTwoFactor(member, method) && (
+            <Text type="supporting" color="secondary">{narrowTwoFactor(member, method)}</Text>
           )}
           {exampleNote}
         </ItemLines>
@@ -111,7 +114,7 @@ function MemberIdentity({ member, method, isSelf, showId, showExampleTag, isNarr
 /** The role under the name: an operator's presets name what they do. */
 function narrowRole(member: MemberRow) {
   if (!member.role) return "No role";
-  return member.role === "operator" && member.presets?.length ? presetLabels(member.presets) : memberRoles[member.role];
+  return member.role === "operator" && member.presets?.length ? presetLabels(member.presets, member.customRoleName) : memberRoles[member.role];
 }
 
 /** Invited until the first sign-in, then active; an ended membership is a plain word. */
@@ -164,6 +167,18 @@ function LastSignIn({ member }: { member: MemberRow }) {
   return member.lastSignedInAt
     ? <>Last sign-in <CheckTimestamp value={member.lastSignedInAt} /></>
     : <>Not signed in yet</>;
+}
+
+/** Whether the member's latest identity provider sign-in used a second factor; nothing when unknown. */
+function twoFactorText(member: MemberRow): string | null {
+  if (member.secondFactor == null) return null;
+  return member.secondFactor ? "Used" : "Not used";
+}
+
+/** The same fact on a stacked entry, where it has no column header to explain it. */
+function narrowTwoFactor(member: MemberRow, method: SignInMethod): string | null {
+  if (method !== "oidc" || member.secondFactor == null) return null;
+  return member.secondFactor ? "Signed in with a second factor" : "Signed in without a second factor";
 }
 
 function SignIn({ member, method }: { member: MemberRow; method: SignInMethod }) {
@@ -226,7 +241,7 @@ export default function MemberTable({
               : []),
             ...(member.memberId === selfId ? [] : [
               { type: "divider" as const },
-              { label: "Deactivate", variant: "destructive" as const, onClick: () => onAction(member, "deactivate") },
+              { label: endMembershipLabel(member), variant: "destructive" as const, onClick: () => onAction(member, "deactivate") },
             ]),
           ]}
         />
@@ -256,6 +271,12 @@ export default function MemberTable({
     header: "Sign-in",
     width: proportional(2, { minWidth: 0 }),
     renderCell: (member) => <SignIn member={member} method={method} />,
+  };
+  const twoFactorColumn: TableColumn<MemberRow> = {
+    key: "twoFactor",
+    header: "Two-factor",
+    width: proportional(1, { minWidth: 0 }),
+    renderCell: (member) => twoFactorText(member) && <Text>{twoFactorText(member)}</Text>,
   };
   // One column set at every width: Role sits under the name and Last sign-in under Status, so Member, Status,
   // Sign-in and the row menu each keep room in the Settings pane without wrapping a value.
@@ -288,7 +309,10 @@ export default function MemberTable({
         </TightStack>
       ),
     },
-    signInColumn,
+    // Every example-roster member signs in the same way, so a column of that one value is left out.
+    ...(members.some((member) => member.role !== null && !member.exampleRoster) ? [signInColumn] : []),
+    // Only an identity provider reports a second factor; a one-time link workspace has none to show.
+    ...(method === "oidc" ? [twoFactorColumn] : []),
     ...(hasActions ? [actions] : []),
   ];
   const narrowColumns: TableColumn<MemberRow>[] = [
