@@ -22,7 +22,7 @@ function exists(href) {
   return existsSync(plain) || existsSync(`${plain}.html`);
 }
 
-const pages = readdirSync(dist).filter((f) => f.endsWith(".html"));
+const pages = readdirSync(dist, { recursive: true }).filter((f) => f.endsWith(".html"));
 for (const file of pages) {
   const text = readFileSync(join(dist, file), "utf8");
   const say = (message) => problems.push(`${file}: ${message}`);
