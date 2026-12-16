@@ -209,7 +209,9 @@ export default function PolicyRecord({
     [...policyLinkKeys.all(access), "distribution", policy.id, distributionVersion],
     (signal) => getPolicyDistribution(access, policy.id, signal),
   ).data;
-  const recipients = distribution?.rounds[0]?.counts.requiredTotal ?? distribution?.legacyAssignmentsCount;
+  const recipients = distribution?.latestOpenCounts?.requiredTotal
+    ?? distribution?.rounds[0]?.counts.requiredTotal
+    ?? distribution?.legacyAssignmentsCount;
   const templates = useLinkQuery(policyLinkKeys.templates(access), (signal) => listPolicyTemplates(access, signal), undefined,
     reachesSection(access, "policyTemplates"));
   const placeholders = useMemo(() => shippedPlaceholders(templates.data), [templates.data]);
@@ -296,9 +298,6 @@ export default function PolicyRecord({
   const items: DropdownMenuOption[] = [];
   if (canManage && isDraft) {
     items.push({ label: "Edit draft", isDisabled: disabled || retired, onClick: () => run("edit_draft") });
-  }
-  if (canReview && main?.action !== "review" && isDraft) {
-    items.push({ label: "Review revision", isDisabled: disabled, onClick: () => run("review") });
   }
   if (canPublish && scheduledFuture && !retired) {
     items.push({
@@ -579,7 +578,10 @@ export default function PolicyRecord({
             <RecordStatusSelect
               label="Policy status"
               value={lifecycleEntry("policy", policy.currentState).label}
-              transitions={transitions.map(({ label, action }) => ({ label, onClick: () => run(action) }))}
+              transitions={transitions.map(({ label, action }) => ({
+                label,
+                onClick: (trigger) => run(action, trigger ? { currentTarget: trigger } : undefined),
+              }))}
               isDisabled={disabled}
             />
           )}

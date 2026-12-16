@@ -358,10 +358,15 @@ export default function NonconformityRecord({
             <RecordStatusSelect
               label="Corrective action status"
               value={NONCONFORMITY_STATUS_LABELS[nc.status]}
-              transitions={[{
-                label: nc.status === "open" ? "Mark action completed" : "Return to open",
-                onClick: () => onEdit(detail, nc.status === "open" ? "action_completed" : "open"),
-              }]}
+              transitions={[
+                {
+                  label: nc.status === "open" ? "Mark action completed" : "Return to open",
+                  onClick: () => onEdit(detail, nc.status === "open" ? "action_completed" : "open"),
+                },
+                ...(canReviewEffectiveness
+                  ? [{ label: "Record effectiveness review", onClick: () => onReviewEffectiveness(detail) }]
+                  : []),
+              ]}
             />
           )}
           {promoteEffectiveness ? (
@@ -383,12 +388,6 @@ export default function NonconformityRecord({
       )}
       secondaryActions={promoteEffectiveness && canEdit ? (
         <Button label="Edit details" variant="secondary" onClick={() => onEdit(detail)} />
-      ) : !promoteEffectiveness && canEdit && canReviewEffectiveness ? (
-        <Button
-          label="Record effectiveness review"
-          variant="secondary"
-          onClick={() => onReviewEffectiveness(detail)}
-        />
       ) : undefined}
       tabs={tabs}
       tabPanel={{ id: panelId(tab), labelledBy: tabId(tab) }}

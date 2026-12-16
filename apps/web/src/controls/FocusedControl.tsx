@@ -33,7 +33,8 @@ import ControlDetailSection, {
 import { controlNextAction } from "./ControlHealthMark";
 import { ControlRecordSkeleton } from "./ControlRecordSkeleton";
 import {
-  sectionCount, CONTROL_TAB_LABELS,
+  CONTROL_TAB_LABELS,
+  sectionCount,
   CONTROL_TABS,
   controlRecordSearch,
   controlsBackHref,

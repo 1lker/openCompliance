@@ -130,21 +130,37 @@ export function vendorMenuItems(
   { canApprove, startsAtQuestionnaire }: { canApprove: boolean; startsAtQuestionnaire: boolean },
   run: (task: VendorTask) => void,
 ): MoreMenuProps["items"] {
-  if (vendor.status === "ended") return [{ label: "Reopen vendor", onClick: () => run("reopen") }];
+  const items = vendorDetailItems(vendor, primary, startsAtQuestionnaire, run);
+  const transitions = vendorTransitions(vendor, { canApprove, canManage: true }, run);
+  return [
+    ...items,
+    ...transitions.filter((item) => !item.variant && item.task !== primary),
+    ...(items.length ? [{ type: "divider" as const }] : []),
+    ...transitions.filter((item) => item.variant),
+  ];
+}
+
+function vendorDetailItems(vendor: Vendor, primary: VendorTask | null, startsAtQuestionnaire: boolean, run: (task: VendorTask) => void) {
+  if (vendor.status === "ended") return [];
   const recordsReview = vendor.tier && (primary !== "review" || startsAtQuestionnaire);
   return [
     { label: "Edit details", onClick: () => run("edit") },
     ...(primary !== "tier" ? [{ label: primaryLabels.tier, onClick: () => run("tier") }] : []),
     { label: "Assess risk", onClick: () => run("risk") },
     ...(recordsReview ? [{ label: "Record review", onClick: () => run("review") }] : []),
-    ...(vendor.tier && vendor.status === "proposed" && canApprove && primary !== "approve"
-      ? [{ label: primaryLabels.approve, onClick: () => run("approve") }]
-      : []),
-    ...(vendor.tier && vendor.status === "approved" && primary !== "use"
-      ? [{ label: primaryLabels.use, onClick: () => run("use") }]
-      : []),
-    { type: "divider" as const },
-    { label: "Offboard", variant: "destructive" as const, onClick: () => run("offboard") },
+  ];
+}
+
+function vendorTransitions(vendor: Vendor, { canApprove, canManage }: VendorCapabilities, run: (task: VendorTask) => void) {
+  const transition = (task: VendorTask, label: string, variant?: "destructive") => ({
+    task, label, variant, onClick: () => run(task),
+  });
+  if (vendor.status === "ended") return canManage ? [transition("reopen", "Reopen vendor")] : [];
+  return [
+    ...(canApprove && vendor.status === "proposed" && (vendor.tier || !canManage)
+      ? [transition("approve", primaryLabels.approve)] : []),
+    ...(canManage && vendor.tier && vendor.status === "approved" ? [transition("use", primaryLabels.use)] : []),
+    ...(canManage ? [transition("offboard", "Offboard", "destructive")] : []),
   ];
 }
 
@@ -223,20 +239,11 @@ export function VendorRecord({
   const vendor = detail.vendor;
   const mark = vendorMark(vendor.catalogVendorId) ?? undefined;
   const primary = primaryTask(vendor, { canManage, canApprove });
-  const transitions = [
-    ...(canApprove && vendor.status === "proposed" && (vendor.tier || primary === "approve")
-      ? [{ label: primaryLabels.approve, onClick: () => runTask("approve") }] : []),
-    ...(canManage && vendor.tier && vendor.status === "approved"
-      ? [{ label: primaryLabels.use, onClick: () => runTask("use") }] : []),
-    ...(canManage && vendor.status === "ended"
-      ? [{ label: "Reopen vendor", onClick: () => runTask("reopen") }] : []),
-    ...(canManage && vendor.status !== "ended"
-      ? [{ label: "Offboard", variant: "destructive" as const, onClick: () => runTask("offboard") }] : []),
-  ];
+  const transitions = vendorTransitions(vendor, { canManage, canApprove }, runTask);
   const canOpenQuestionnaire = canReadReviewQuestions(access) && vendor.tier !== null && vendor.status !== "ended";
   // The first review starts at the questionnaire when the viewer can read it, and otherwise at the review form.
   const startsAtQuestionnaire = primary === "review" && awaitsFirstReview(vendor) && canOpenQuestionnaire;
-  const menu = canManage ? vendorMenuItems(vendor, primary, { canApprove, startsAtQuestionnaire }, runTask) : [];
+  const menu = canManage ? vendorDetailItems(vendor, primary, startsAtQuestionnaire, runTask) : [];
   const questionnaireLink = canOpenQuestionnaire && !startsAtQuestionnaire ? (
     <Button
       label="Review questionnaire"
