@@ -26,6 +26,7 @@ export const TRUST_CENTER_PEEK_ID = "trust-center-peek";
  */
 export default function PublishedDocumentPeek({
   slug,
+  publicVisible,
   documentId,
   document,
   notFound,
@@ -39,6 +40,7 @@ export default function PublishedDocumentPeek({
   onRequestWithdraw,
 }: {
   slug: string;
+  publicVisible: boolean;
   documentId: string | null;
   document: TrustCenterDocument | undefined;
   notFound: boolean;
@@ -228,7 +230,7 @@ function PublishedDocumentPeekBody({
               </MetadataListItem>
             </Facts>
           </PeekBlock>
-          {published && (
+          {published && publicVisible && activeDocument.access === "public" && (
             <PeekBlock>
               <Link
                 href={publicDocumentDownloadHref(slug, activeDocument.id)}
