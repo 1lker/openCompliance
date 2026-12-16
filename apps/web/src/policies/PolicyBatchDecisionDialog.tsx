@@ -1,10 +1,10 @@
 import { useEffect, useRef, useState, type RefObject } from "react";
 import { ApiError, type WorkspaceAccess } from "../api";
 import { ControlScopeError } from "../controls/transport";
-import { NAMED_SKIPPED_LIMIT } from "../controls/ownerBatch";
 import { createRequestId } from "../shared/requestId";
 import { withRequestTimeout } from "../shared/timeouts";
 import { ConfirmDialog, ReasonDialog } from "../ui/overlay/Dialogs";
+import { batchMessage, policyCount, type SkippedItems } from "./SkippedItemsDialog";
 import {
   decidePolicyRevision,
   normalizePolicyReason,
@@ -39,23 +39,16 @@ const SKIP_LABELS: Record<PolicyBatchSkipReason, string> = {
   failed: "Could not be saved; try again",
 };
 
-/** The notice under the register after a batch: how many changed and how many were skipped, with why on demand. */
-export function batchNotice({ updated, skipped }: PolicyBatchOutcome): { title: string; reasons: string } {
+/** A batch's toast message, and the policies it skipped with why, for its "Show skipped". */
+export function batchSummary({ kind, updated, skipped }: PolicyBatchOutcome): { message: string; skipped: SkippedItems } {
+  const done = kind === "approve" ? `Approved ${policyCount(updated.length)}` : `Put ${policyCount(updated.length)} in force`;
   return {
-    title: `${updated.length} updated, ${skipped.length} skipped`,
-    reasons: groupedNames(skipped.map(({ title, reason }) => ({ name: title, label: SKIP_LABELS[reason] }))),
+    message: batchMessage(done, skipped.length),
+    skipped: {
+      title: "Skipped policies",
+      items: skipped.map(({ id, title, reason }) => ({ key: id, name: title, reason: SKIP_LABELS[reason] })),
+    },
   };
-}
-
-/** `Label: A, B, and 3 more.` for each label, in the order the labels first appear. */
-export function groupedNames(items: readonly { name: string; label: string }[]): string {
-  const groups = new Map<string, string[]>();
-  for (const { name, label } of items) groups.set(label, [...(groups.get(label) ?? []), name]);
-  return [...groups].map(([label, names]) => {
-    const shown = names.slice(0, NAMED_SKIPPED_LIMIT);
-    const more = names.length - shown.length;
-    return `${label}: ${shown.join(", ")}${more > 0 ? `, and ${more} more` : ""}.`;
-  }).join(" ");
 }
 
 /** Whether the batch acts on this policy: approval needs a revision in review, putting in force an approved one. */
@@ -72,10 +65,6 @@ function skipReason(failure: unknown): PolicyBatchSkipReason {
   if (failure.status === 404) return "unavailable";
   if (failure.status === 409) return "changed";
   return "failed";
-}
-
-function policies(count: number): string {
-  return count === 1 ? "1 policy" : `${count} policies`;
 }
 
 /**
@@ -108,8 +97,8 @@ export default function PolicyBatchDecisionDialog({
   const inScope = targets.filter((target) => inBatchScope(kind, target));
   const outOfScope = targets.length - inScope.length;
   const leftOut = outOfScope === 0 ? "" : kind === "approve"
-    ? ` ${policies(outOfScope)} not in review ${outOfScope === 1 ? "is" : "are"} skipped.`
-    : ` ${policies(outOfScope)} not waiting to be put in force ${outOfScope === 1 ? "is" : "are"} skipped.`;
+    ? ` ${policyCount(outOfScope)} not in review ${outOfScope === 1 ? "is" : "are"} skipped.`
+    : ` ${policyCount(outOfScope)} not waiting to be put in force ${outOfScope === 1 ? "is" : "are"} skipped.`;
 
   async function run(decision: PolicyBatchDecision) {
     if (inflight.current) return;
@@ -152,7 +141,7 @@ export default function PolicyBatchDecisionDialog({
   if (kind === "publish") {
     return (
       <ConfirmDialog
-        title={`Put ${policies(inScope.length)} in force?`}
+        title={`Put ${policyCount(inScope.length)} in force?`}
         description={`The approved revision of each takes effect today, and any earlier revision stops being in force.${leftOut}`}
         actionLabel={inScope.length === 1 ? "Put 1 policy in force" : `Put ${inScope.length} policies in force`}
         actionVariant="primary"
@@ -165,7 +154,7 @@ export default function PolicyBatchDecisionDialog({
   }
   return (
     <ReasonDialog
-      title={`Approve ${policies(inScope.length)}?`}
+      title={`Approve ${policyCount(inScope.length)}?`}
       consequence={`Approves the revision in review of each. A revision you wrote or edited needs another approver and is skipped.${leftOut}`}
       reasonLabel="Review reason"
       reasonValue={reason}

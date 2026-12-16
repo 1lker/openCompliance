@@ -7,7 +7,7 @@ import { BODY_LIMIT_2M } from "../shared/limits";
 import { createRequestId } from "../shared/requestId";
 import { withRequestTimeout } from "../shared/timeouts";
 import { FormDialog } from "../ui/overlay/Dialogs";
-import { groupedNames } from "./PolicyBatchDecisionDialog";
+import { batchMessage, policyCount, type SkippedItems } from "./SkippedItemsDialog";
 import { importPolicyFile, type PolicyRevision } from "./transport";
 
 const ACCEPTED = ".md,.markdown,.docx";
@@ -27,11 +27,14 @@ const FAILURE_LABELS: Record<ImportFailure, string> = {
   failed: "Could not be saved; try again",
 };
 
-/** The notice under the register when a file did not become a draft. */
-export function importNotice({ drafts, failed }: PolicyImportOutcome): { title: string; reasons: string } {
+/** The import's toast message, and the files it skipped with why, for its "Show skipped". */
+export function importSummary({ drafts, failed }: PolicyImportOutcome): { message: string; skipped: SkippedItems } {
   return {
-    title: `${drafts.length} imported, ${failed.length} skipped`,
-    reasons: groupedNames(failed.map(({ name, reason }) => ({ name, label: FAILURE_LABELS[reason] }))),
+    message: batchMessage(`Imported ${policyCount(drafts.length)}`, failed.length),
+    skipped: {
+      title: "Skipped files",
+      items: failed.map(({ name, reason }, index) => ({ key: `${index}:${name}`, name, reason: FAILURE_LABELS[reason] })),
+    },
   };
 }
 

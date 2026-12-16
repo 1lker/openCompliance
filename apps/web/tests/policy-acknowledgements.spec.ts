@@ -153,7 +153,7 @@ test("acknowledge all records every outstanding assignment with its listed diges
   expect(writes).toEqual([]);
   await dialog.getByRole("button", { name: "Acknowledge 2 policies", exact: true }).click();
 
-  await expect(notifications(page).getByText("2 policies acknowledged.", { exact: true })).toBeVisible();
+  await expect(notifications(page).getByText("Acknowledged 2 policies", { exact: true })).toBeVisible();
   await expect(dialog).toHaveCount(0);
   await expect(page.getByRole("button", { name: "Acknowledge all", exact: true })).toHaveCount(0);
   await expect(page.getByRole("button", { name: second.title, exact: true })).toBeVisible();

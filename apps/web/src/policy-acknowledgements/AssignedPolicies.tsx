@@ -6,7 +6,7 @@ import { Text } from "@astryxdesign/core/Text";
 import { useCallback, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { ApiError, type WorkspaceAccess } from "../api";
 import { ControlScopeError } from "../controls/transport";
-import { groupedNames } from "../policies/PolicyBatchDecisionDialog";
+import SkippedItemsDialog, { batchMessage, policyCount, type SkippedItems } from "../policies/SkippedItemsDialog";
 import { REGISTER_PAGE_SIZE } from "../shared/limits";
 import { parsePageParam } from "../shared/pageParam";
 import { withRequestTimeout } from "../shared/timeouts";
@@ -215,12 +215,12 @@ export default function AssignedPolicies({
   /** The assignments still to acknowledge while the acknowledge-all dialog is open. */
   const [outstanding, setOutstanding] = useState<Assignment[] | null>(null);
   const [readingOutstanding, setReadingOutstanding] = useState(false);
-  const [skippedNotice, setSkippedNotice] = useState<{ title: string; reasons: string } | null>(null);
+  /** What acknowledging all skipped, while its toast's "Show skipped" list is open. */
+  const [skippedShown, setSkippedShown] = useState<SkippedItems | null>(null);
 
   async function openAcknowledgeAll() {
     if (readingOutstanding) return;
     toast.clearFailures();
-    setSkippedNotice(null);
     setReadingOutstanding(true);
     try {
       setOutstanding(await listOutstandingAssignments(access, withRequestTimeout()));
@@ -236,15 +236,14 @@ export default function AssignedPolicies({
   function acknowledgedAll(outcome: AcknowledgeAllOutcome) {
     const titles = new Map((outstanding ?? []).map((item) => [item.id, item.title]));
     setOutstanding(null);
-    const count = outcome.acknowledged.length;
-    if (count > 0 && outcome.skipped.length === 0) toast.done(count === 1 ? "1 policy acknowledged." : `${count} policies acknowledged.`);
-    setSkippedNotice(outcome.skipped.length > 0 ? {
-      title: `${count} acknowledged, ${outcome.skipped.length} skipped`,
-      reasons: groupedNames(outcome.skipped.map(({ id, reason }) => ({
-        name: titles.get(id) ?? "A policy",
-        label: SKIP_LABELS[reason],
-      }))),
-    } : null);
+    const skipped: SkippedItems = {
+      title: "Skipped policies",
+      items: outcome.skipped.map(({ id, reason }) => ({ key: id, name: titles.get(id) ?? "A policy", reason: SKIP_LABELS[reason] })),
+    };
+    toast.done(
+      batchMessage(`Acknowledged ${policyCount(outcome.acknowledged.length)}`, skipped.items.length),
+      skipped.items.length > 0 ? { details: { label: "Show skipped", open: () => setSkippedShown(skipped) } } : undefined,
+    );
     model.retry();
   }
 
@@ -313,31 +312,27 @@ export default function AssignedPolicies({
           />
         ) : undefined}
         overlays={(
-          <OverlayPresence value={outstanding}>
-            {(items) => (
-              <AcknowledgeAllDialog
-                access={access}
-                items={items}
-                onClose={() => setOutstanding(null)}
-                onDone={acknowledgedAll}
-                onAccessChange={onAccessChange}
-              />
-            )}
-          </OverlayPresence>
+          <>
+            <OverlayPresence value={outstanding}>
+              {(items) => (
+                <AcknowledgeAllDialog
+                  access={access}
+                  items={items}
+                  onClose={() => setOutstanding(null)}
+                  onDone={acknowledgedAll}
+                  onAccessChange={onAccessChange}
+                />
+              )}
+            </OverlayPresence>
+            <OverlayPresence value={skippedShown}>
+              {(shown) => (
+                <SkippedItemsDialog skipped={shown} onClose={() => setSkippedShown(null)} returnFocusFallbackRef={listHeading} />
+              )}
+            </OverlayPresence>
+          </>
         )}
       >
         <ContentStack>
-          {skippedNotice && (
-            <Banner
-              status="info"
-              role="status"
-              title={skippedNotice.title}
-              isDismissable
-              onDismiss={() => setSkippedNotice(null)}
-            >
-              <Text>{skippedNotice.reasons}</Text>
-            </Banner>
-          )}
           <Heading id="assigned-policies-list" level={2} ref={listHeading} tabIndex={-1}>
             Assigned policy revisions
           </Heading>

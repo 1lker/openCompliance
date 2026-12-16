@@ -28,8 +28,9 @@ import { lacksViewCapability, reachesSection } from "../workspace-session/capabi
 import { isRoleRestricted } from "../workspace-session/selectors";
 import type { NavigateSearchOptions } from "../workspace-session/useWorkspaceNavigation";
 import LinkControlsDrawer, { type LinkStart } from "./LinkControlsDrawer";
-import PolicyBatchDecisionDialog, { batchNotice, inBatchScope, type PolicyBatchKind, type PolicyBatchOutcome } from "./PolicyBatchDecisionDialog";
-import PolicyImportDialog, { importNotice, type PolicyImportOutcome } from "./PolicyImportDialog";
+import PolicyBatchDecisionDialog, { batchSummary, inBatchScope, type PolicyBatchKind, type PolicyBatchOutcome } from "./PolicyBatchDecisionDialog";
+import PolicyImportDialog, { importSummary, type PolicyImportOutcome } from "./PolicyImportDialog";
+import SkippedItemsDialog, { type SkippedItems } from "./SkippedItemsDialog";
 import { listRequiredPolicies } from "./linksTransport";
 import PolicyDraftForm from "./PolicyDraftForm";
 import {
@@ -57,7 +58,6 @@ import {
 import { usePolicyLibrary } from "./usePolicyLibrary";
 
 type BulkTarget = { id: string; title: string };
-type BatchNotice = { title: string; reasons: string };
 
 const EMPTY_POLICIES: Policy[] = [];
 const POLICY_NOUN = { one: "policy", many: "policies" };
@@ -168,7 +168,8 @@ export default function PolicyLibrary({
   /** Set while a batch approval or putting in force is open, with the policies selected when it opened. */
   const [batch, setBatch] = useState<{ kind: PolicyBatchKind; targets: Policy[] } | null>(null);
   const [importing, setImporting] = useState(false);
-  const [batchNoticeShown, setBatchNoticeShown] = useState<BatchNotice | null>(null);
+  /** What a batch skipped, while its toast's "Show skipped" list is open. */
+  const [skippedShown, setSkippedShown] = useState<SkippedItems | null>(null);
   const [downloading, setDownloading] = useState(false);
   const actionsUnavailableId = useId();
   const newButton = useRef<HTMLButtonElement>(null);
@@ -255,7 +256,7 @@ export default function PolicyLibrary({
     setBulkTargets(null);
     setSkippedNotice(null);
     setBatch(null);
-    setBatchNoticeShown(null);
+    setSkippedShown(null);
   }
 
   useEffect(() => {
@@ -358,7 +359,6 @@ export default function PolicyLibrary({
     pendingTableFocus.current = true;
     setSelectedKeys(new Set());
     setBulkTargets(null);
-    setBatchNoticeShown(null);
     setSkippedNotice(
       skipped.length > 0
         ? { updatedCount: outcome.updated.length, skipped }
@@ -388,24 +388,24 @@ export default function PolicyLibrary({
     setSelectedKeys(new Set());
     setBatch(null);
     setSkippedNotice(null);
-    setBatchNoticeShown(outcome.skipped.length > 0 ? batchNotice(outcome) : null);
     if (outcome.updated.length === 1) markSaved(outcome.updated[0]!);
-    if (outcome.updated.length > 0 && outcome.skipped.length === 0) {
-      const count = outcome.updated.length === 1 ? "1 policy" : `${outcome.updated.length} policies`;
-      toast.done(outcome.kind === "approve" ? `${count} approved.` : `${count} put in force.`);
-    }
+    showSummary(batchSummary(outcome));
     vm.refreshAfterBulk();
   }
 
   function handleImported(outcome: PolicyImportOutcome) {
     setImporting(false);
     setSkippedNotice(null);
-    setBatchNoticeShown(outcome.failed.length > 0 ? importNotice(outcome) : null);
     if (outcome.drafts.length === 1) markSaved(outcome.drafts[0]!.policyId);
-    if (outcome.drafts.length > 0 && outcome.failed.length === 0) {
-      toast.done(outcome.drafts.length === 1 ? "1 policy imported as a draft." : `${outcome.drafts.length} policies imported as drafts.`);
-    }
+    showSummary(importSummary(outcome));
     vm.refreshAfterBulk();
+  }
+
+  /** One toast for a batch; when it skipped any, its "Show skipped" lists them with why. */
+  function showSummary({ message, skipped }: { message: string; skipped: SkippedItems }) {
+    toast.done(message, skipped.items.length > 0
+      ? { details: { label: "Show skipped", open: () => setSkippedShown(skipped) } }
+      : undefined);
   }
 
   async function downloadInForce() {
@@ -604,17 +604,7 @@ export default function PolicyLibrary({
     <SelectionToolbarSlot filterBar={viewsRow} selectionToolbar={tab === "all" ? selectionToolbar : undefined} />
   ) : undefined;
 
-  const skippedBanner = batchNoticeShown ? (
-    <Banner
-      status="info"
-      role="status"
-      title={batchNoticeShown.title}
-      isDismissable
-      onDismiss={() => setBatchNoticeShown(null)}
-    >
-      <Text>{batchNoticeShown.reasons}</Text>
-    </Banner>
-  ) : skippedNotice ? (
+  const skippedBanner = skippedNotice ? (
     <Banner
       status="info"
       role="status"
@@ -663,6 +653,11 @@ export default function PolicyLibrary({
             onAccessChange={onAccessChange}
             returnFocusFallbackRef={policiesTableRef}
           />
+        )}
+      </OverlayPresence>
+      <OverlayPresence value={skippedShown}>
+        {(shown) => (
+          <SkippedItemsDialog skipped={shown} onClose={() => setSkippedShown(null)} returnFocusFallbackRef={policiesTableRef} />
         )}
       </OverlayPresence>
       <OverlayPresence value={canManagePolicies && importing}>

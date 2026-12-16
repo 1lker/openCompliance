@@ -145,6 +145,42 @@ test("downloading the policies in force saves one PDF, and with none in force sa
   expect(readFileSync(await file.path()).subarray(0, 5).toString()).toBe("%PDF-");
 });
 
+test("an import that skips a file says so in one toast, and Show skipped lists the file with why", async ({ page }) => {
+  const imported: Revision = { ...draftRevision, policyId: "60", title: "Clean desk policy", content: "Desks are cleared." };
+  const names: string[] = [];
+  await page.route("**/api/program/policies/import", (route) => {
+    const { fileName } = route.request().postDataJSON() as { fileName: string };
+    names.push(fileName);
+    return fileName.endsWith(".md")
+      ? route.fulfill({ status: 201, json: { access: actor, revision: imported } })
+      : route.fulfill({ status: 422, json: { error: "document_unreadable" } });
+  });
+  await fixture(page);
+  await expect(policiesTable(page)).toBeVisible();
+
+  await page.getByRole("button", { name: "More policy actions", exact: true }).click();
+  await page.getByRole("menuitem", { name: "Import policies", exact: true }).click();
+  const dialog = page.getByRole("dialog", { name: "Import policies", exact: true });
+  await dialog.locator("input[type=file]").setInputFiles([
+    { name: "clean-desk.md", mimeType: "text/markdown", buffer: Buffer.from("# Clean desk policy\n\nDesks are cleared.\n") },
+    { name: "handbook.docx", mimeType: "application/octet-stream", buffer: Buffer.from("not a word file") },
+  ]);
+  await dialog.getByRole("button", { name: "Import 2 files", exact: true }).click();
+
+  const toast = notifications(page);
+  await expect(toast.getByText("Imported 1 policy, skipped 1", { exact: true })).toBeVisible();
+  expect(names).toEqual(["clean-desk.md", "handbook.docx"]);
+  await expect(page.getByRole("main").getByText("handbook.docx")).toHaveCount(0);
+  await toast.getByRole("button", { name: "Show skipped", exact: true }).click();
+  const skipped = page.getByRole("dialog", { name: "Skipped files", exact: true });
+  await expect(skipped.getByText("handbook.docx", { exact: true })).toBeVisible();
+  await expect(skipped.getByText("Could not be read", { exact: true })).toBeVisible();
+  await expect(skipped.getByText("clean-desk.md")).toHaveCount(0);
+  await skipped.getByRole("button", { name: "Close", exact: true }).first().click();
+  await expect(skipped).toHaveCount(0);
+  await expect(page.getByRole("main").getByText("handbook.docx")).toHaveCount(0);
+});
+
 function policiesTable(page: Page) {
   return page.getByRole("table", { name: "Policies", exact: true });
 }
