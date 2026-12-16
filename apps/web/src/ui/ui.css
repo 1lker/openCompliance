@@ -2014,3 +2014,9 @@ a:has(.oc-break-at-separators) {
 .oc-severity-cell[data-severity="high"] {
   background-color: var(--color-error-muted);
 }
+
+/* A severity grid's cells sit close, so each keeps room for a pressable count on a phone and the last column is as
+   wide as the others. */
+td:has(> .oc-severity-cell) {
+  padding-inline: var(--spacing-1);
+}
