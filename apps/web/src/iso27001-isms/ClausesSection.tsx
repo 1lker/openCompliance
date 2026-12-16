@@ -6,7 +6,7 @@ import { packHref } from "../framework-packs/pack-display";
 import { workspaceHref } from "../routes/paths";
 import type { ApiError } from "../shared/apiError";
 import { isOneOf } from "../shared/decoders";
-import { ContentStack, Facts, FoldedRows, InlineRow, ListRow, Region, RowGoEnd, Rows } from "../ui/layout";
+import { ContentStack, Facts, FoldedRows, InlineFacts, InlineRow, ListRow, Region, RowGoEnd, Rows } from "../ui/layout";
 import { ParentViewLink } from "../ui/layout/ArrivalBackLink";
 import { isPlainLinkClick } from "../ui/plainLinkClick";
 import { ReadinessText } from "../ui/status/ReadinessText";
@@ -36,6 +36,20 @@ const ROLE_METRIC_SINGULAR: Record<string, [string, string]> = {
   role_testers: ["Tester", "Testers"],
   role_participants: ["Participant", "Participants"],
 };
+
+/** Counts of work that waits on someone: shown under the clause's title while they are not zero, never folded away. */
+const ACTION_METRICS = new Set([
+  "required_policies_missing",
+  "treatment_items_open",
+  "treatment_items_overdue",
+  "nonconformities_open",
+  "nonconformities_overdue",
+]);
+
+/** A metric that asks for action: a count of waiting work above zero, or a risk assessment method not yet documented. */
+function needsAction(metric: ClauseMetric): boolean {
+  return metric.key === "risk_method_documented" ? metric.count === 0 : ACTION_METRICS.has(metric.key) && metric.count > 0;
+}
 
 /** A clause's metrics as label and value, with the workspace's role counts folded into its `Workspace members` fact. */
 function clauseMetricFacts(metrics: readonly ClauseMetric[]): { label: string; value: string }[] {
@@ -203,7 +217,8 @@ export default function ClausesSection({
       {clauses.map((clause) => {
         const title = `Clause ${clause.clause} — ${clause.title}`;
         const rows = clauseRows(clause);
-        const facts = clauseMetricFacts(clause.metrics);
+        const pending = clauseMetricFacts(clause.metrics.filter(needsAction));
+        const facts = clauseMetricFacts(clause.metrics.filter(metric => !needsAction(metric)));
         return (
           <Region
             key={clause.clause}
@@ -222,6 +237,9 @@ export default function ClausesSection({
                   </Link>
                 )}
               </InlineRow>
+            ) : undefined}
+            description={pending.length > 0 ? (
+              <InlineFacts items={pending.map(fact => `${fact.label}: ${fact.value}`)} />
             ) : undefined}
           >
             {facts.length > 0 && (

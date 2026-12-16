@@ -3376,6 +3376,46 @@ test("clause links reset register filters and keep list and history pages on rel
   await expect(panel).toContainText("Old target");
 });
 
+test("a clause shows the counts that wait on someone without opening its metrics", async ({ page }) => {
+  await mockSession(page, () => operator);
+  const readiness = baseReadinessResponse(operator);
+  const metrics: Record<string, { key: string; label: string; count: number }[]> = {
+    "5": [
+      { key: "policies_in_force", label: "Policies in force", count: 2 },
+      { key: "required_policies_missing", label: "Required ISO policies missing", count: 3 },
+    ],
+    "6": [
+      { key: "risk_method_documented", label: "Risk assessment method documented", count: 0 },
+      { key: "soa_approved_count", label: "Approved SoA versions", count: 1 },
+    ],
+    "8": [
+      { key: "treatment_items_open", label: "Open treatment plan items", count: 0 },
+      { key: "treatment_items_overdue", label: "Overdue treatment plan items", count: 0 },
+    ],
+    "10": [
+      { key: "nonconformities_open", label: "Open nonconformities", count: 2 },
+      { key: "nonconformities_overdue", label: "Overdue nonconformities", count: 1 },
+    ],
+  };
+  for (const clause of readiness.clauses) clause.metrics = metrics[clause.clause] ?? clause.metrics;
+  await page.route("**/api/iso-27001/readiness*", route => route.fulfill({ json: readiness }));
+  await page.route("**/api/iso-27001/objectives*", route =>
+    route.fulfill({ json: { access: operator, objectives: [], nextBefore: null } }));
+
+  await page.goto("/iso-27001?section=clauses");
+  const clause = (number: string) => page.getByRole("region", { name: new RegExp(`^Clause ${number} — `) });
+  await expect(clause("5").getByText("Required ISO policies missing: 3", { exact: true })).toBeVisible();
+  await expect(clause("5").getByText("Policies in force", { exact: true })).not.toBeVisible();
+  await expect(clause("6").getByText("Risk assessment method: Not documented", { exact: true })).toBeVisible();
+  await expect(clause("6").getByText("Approved SoA versions", { exact: true })).not.toBeVisible();
+  await expect(clause("10").getByText("Open nonconformities: 2", { exact: true })).toBeVisible();
+  await expect(clause("10").getByText("Overdue nonconformities: 1", { exact: true })).toBeVisible();
+  // Nothing waits under Clause 8, so its counts stay with the rest of its metrics.
+  await expect(clause("8").getByText(/^(Open|Overdue) treatment plan items: /)).toHaveCount(0);
+  await clause("8").getByRole("button", { name: "Live metrics", exact: true }).click();
+  await expect(clause("8").getByText("Open treatment plan items", { exact: true })).toBeVisible();
+});
+
 test("register suggestions start a prefilled record and can be set aside and restored", async ({ page }) => {
   await mockSession(page, () => operator);
   await page.route("**/api/iso-27001/readiness*", route =>
