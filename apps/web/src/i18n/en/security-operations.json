@@ -478,7 +478,8 @@
       "names": "non-empty list of valid names",
       "range": "whole number range with minimum <= maximum",
       "label": "non-empty label without control characters"
-    }
+    },
+    "versionLabel": "Version"
   },
   "scope": {
     "noChecks": "No pinned checks",

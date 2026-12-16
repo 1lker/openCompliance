@@ -794,7 +794,7 @@ export default function TestRecord({
       )}
       <MetadataListItem label={t("common.source")}>{providerDisplay[entry.provider].label}</MetadataListItem>
       <MetadataListItem label={t("tests.runs")}>{cadenceText(entry.cadence, reviewer)}</MetadataListItem>
-      <MetadataListItem label="Version">{versionLabel(entry.version)}</MetadataListItem>
+      <MetadataListItem label={t("tests.versionLabel")}>{versionLabel(entry.version)}</MetadataListItem>
     </Facts>
   );
 

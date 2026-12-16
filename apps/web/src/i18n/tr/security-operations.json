@@ -478,7 +478,8 @@
       "names": "en az bir geçerli ad içeren liste",
       "range": "alt sınırı üst sınırdan büyük olmayan bir tam sayı aralığı",
       "label": "kontrol karakteri içermeyen, boş olmayan bir etiket"
-    }
+    },
+    "versionLabel": "Sürüm"
   },
   "scope": {
     "noChecks": "Sabitlenen test yok",
