@@ -4,6 +4,8 @@ An Open Compliance installation owns its provider registrations, credentials, an
 
 When the server refuses a connector's settings (a missing or malformed setting, an unreadable secret file, or the public demo), that connector stays off and everything else starts: the server and every other connector run, the startup log has one warning that names the connector and the setting at fault, never its value, and **Setup check** and `check-deployment --live` report the connector as failed with the reason. Fix the setting and recreate the application service to turn the connector on.
 
+For two-way updates and Slack commands, follow [Task sync](task-sync.md). It uses separate write credentials and explicit mappings.
+
 ## Connect from the app
 
 Every connector can be connected from its own page. An administrator opens the connector from **Connectors**, chooses **Connect**, and enters the account details and keys the connector's sections below name. The server:

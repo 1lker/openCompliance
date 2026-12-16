@@ -11037,6 +11037,22 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/task-sync/{provider}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["receive"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/test-catalog": {
         parameters: {
             query?: never;
@@ -12884,6 +12900,7 @@ export interface components {
             signInThrottle?: components["schemas"]["ActivitySignInThrottle"] | null;
             /** @description Title of the applicability statement the event is about. */
             statementTitle?: string | null;
+            syncRecord?: string | null;
             /** @description The test whose setting changed, by its rule ID. */
             testRuleId?: string | null;
             /** @description The setting that changed, by its key, and its label. */
@@ -99921,6 +99938,48 @@ export interface operations {
                 content: {
                     "application/json": components["schemas"]["ApiError"];
                 };
+            };
+        };
+    };
+    receive: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description linear, asana or slack */
+                provider: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Provider delivery processed */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Invalid signature or timestamp */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Integration disabled */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Retry delivery */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
             };
         };
     };

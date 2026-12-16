@@ -1,4 +1,17 @@
 {
+  "taskSync": {
+    "linear_sync": "Linear’dan güncellendi",
+    "asana_sync": "Asana’dan güncellendi",
+    "linear_conflict": "Linear eşitleme çakışması",
+    "asana_conflict": "Asana eşitleme çakışması",
+    "slack_conflict": "Slack eşitleme çakışması",
+    "slack_completed": "Görev Slack’te tamamlandı",
+    "slack_acknowledged": "Politika Slack’te onaylandı",
+    "task": "Görev",
+    "action": "Düzeltici faaliyet",
+    "policy": "Politika ataması",
+    "identity": "Hesap eşlemesi"
+  },
   "myWork": {
     "vendorAgreementRenewal": "Tedarikçi sözleşmesi yenileme"
   },
