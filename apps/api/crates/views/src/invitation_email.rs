@@ -123,9 +123,16 @@ pub async fn send(
     .fetch_optional(&mut *tx)
     .await
     .map_err(errors::database_unavailable)?;
+    let logo = open_compliance_core::workspace_logo::load(&mut tx, &member.workspace_id)
+        .await
+        .map_err(errors::database_unavailable)?;
     // Nothing is written; the transaction ends before the mail server is reached.
     tx.commit().await.map_err(errors::database_unavailable)?;
     let recipient = recipient.ok_or_else(errors::not_found)?;
+    let logo = match logo {
+        Some(stored) => stored.print().await,
+        None => None,
+    };
     let to = recipient
         .contact_email
         .clone()
@@ -137,7 +144,7 @@ pub async fn send(
     );
     let (subject, body) = message(&recipient, &link);
     let smtp = config.smtp.as_ref().expect("email is configured");
-    match transport::send_email(smtp, &to, subject, body, None)
+    match transport::send_email(smtp, &to, subject, body, None, logo.as_ref())
         .await
         .result
     {

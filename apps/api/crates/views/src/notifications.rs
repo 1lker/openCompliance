@@ -5,6 +5,7 @@
 pub mod choices;
 pub mod config;
 pub mod destinations;
+mod email_html;
 mod fanout;
 pub mod inbox;
 pub mod mailer;

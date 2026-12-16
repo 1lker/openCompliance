@@ -1,3 +1,4 @@
+import { useTranslation } from "react-i18next";
 import { Button } from "@astryxdesign/core/Button";
 import { EmptyState } from "@astryxdesign/core/EmptyState";
 import { Link } from "@astryxdesign/core/Link";
@@ -21,14 +22,15 @@ export function PublicDocumentsSection({
   documents: readonly PublicTrustCenterDocument[];
   onRequestAccess: (documentIds: readonly string[]) => void;
 }) {
+  const { t } = useTranslation("trust-center");
   const onRequest = documents.filter((doc) => doc.access === "on_request");
   return (
     <Region
-      title="Published documents"
+      title={t("documents.title")}
       level={2}
       actions={onRequest.length > 0 ? (
         <Button
-          label="Request access"
+          label={t("visitor.request")}
           variant="primary"
           onClick={() => onRequestAccess(onRequest.map((doc) => doc.id))}
         />
@@ -38,11 +40,11 @@ export function PublicDocumentsSection({
         <EmptyState
           isCompact
           headingLevel={3}
-          title="Nothing published yet"
-          description="Security documents shared by this organization will appear here."
+          title={t("visitor.empty")}
+          description={t("visitor.hint")}
         />
       ) : (
-        <DividerRows as="ul" aria-label="Published documents">
+        <DividerRows as="ul" aria-label={t("documents.title")}>
           {documents.map((doc) => (
             <RowWithAction
               key={doc.id}
@@ -51,24 +53,24 @@ export function PublicDocumentsSection({
                   lead={<Text weight="semibold">{doc.title}</Text>}
                   supporting={(
                     <InlineFacts>
-                      {doc.access === "on_request" && <InlineFact>Shared on request</InlineFact>}
+                      {doc.access === "on_request" && <InlineFact>{t("visitor.shared")}</InlineFact>}
                       <InlineFact><bdi>{doc.fileName}</bdi></InlineFact>
                       <InlineFact>{formatBytes(doc.sizeBytes)}</InlineFact>
-                      <InlineFact>Published <DateText value={doc.publishedAt} /></InlineFact>
+                      <InlineFact>{t("filter.published")} <DateText value={doc.publishedAt} /></InlineFact>
                     </InlineFacts>
                   )}
                   body={doc.summary ? <WrittenText color="secondary">{doc.summary}</WrittenText> : undefined}
                 />
               )}
               action={doc.downloadPath ? (
-                <Link href={doc.downloadPath} download={doc.fileName} aria-label={`Download ${doc.title}`}>
-                  Download
+                <Link href={doc.downloadPath} download={doc.fileName} aria-label={t("downloadTitle", { title: doc.title })}>
+                  {t("download")}
                 </Link>
               ) : (
                 <Button
-                  label="Request"
+                  label={t("visitor.ask")}
                   variant="ghost"
-                  aria-label={`Request access to ${doc.title}`}
+                  aria-label={t("visitor.requestDocument", { title: doc.title })}
                   onClick={() => onRequestAccess([doc.id])}
                 />
               )}

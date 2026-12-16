@@ -222,9 +222,17 @@ export function MeterLine({ name, figure, bar, detail }: { name: ReactNode; figu
   );
 }
 
-/** Several meter lines, apart at the card's inner rhythm. */
-export function MeterList({ label, children }: { label: string; children?: ReactNode }) {
-  return <div className="oc-home-meters" role="group" aria-label={label}>{children}</div>;
+/**
+ * Several meter lines, apart at the card's inner rhythm. With `heading` the list is a named part of a card that holds
+ * more than one: the name stands above its lines, and a hairline parts it from the list before it.
+ */
+export function MeterList({ label, heading, children }: { label: string; heading?: ReactNode; children?: ReactNode }) {
+  return (
+    <div className="oc-home-meters" role="group" aria-label={label} data-headed={heading ? "true" : undefined}>
+      {heading && <Text type="supporting" color="secondary" weight="medium">{heading}</Text>}
+      {children}
+    </div>
+  );
 }
 
 /**

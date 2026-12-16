@@ -1,3 +1,5 @@
+import { formatCount } from "../../ui/format";
+import { useTranslation } from "react-i18next";
 import { TextArea } from "@astryxdesign/core/TextArea";
 import { TextInput } from "@astryxdesign/core/TextInput";
 import { useState } from "react";
@@ -66,6 +68,7 @@ export default function EditAccessSettingsDialog({
   onClose: () => void;
   onSubmit: (input: EditAccessSettingsInput) => void;
 }) {
+  const { t } = useTranslation("trust-center");
   const [required, setRequired] = useState(Boolean(settings.ndaText));
   const [ndaText, setNdaText] = useState(settings.ndaText ?? "");
   const [days, setDays] = useState(String(settings.accessDays ?? 30));
@@ -80,18 +83,18 @@ export default function EditAccessSettingsDialog({
     const parsedExempt = required ? parseExempt(exempt) : { entries: settings.ndaExempt, invalid: [] };
     const next = {
       ...(parsedExempt.invalid.length > 0
-        ? { exempt: `Enter addresses or whole domains, like legal@example.com or example.com. Check ${parsedExempt.invalid.join(", ")}.` }
+        ? { exempt: t("access.invalidExempt", { invalid: parsedExempt.invalid.join(", ") }) }
         : {}),
       ...(parsed.invalid.length > 0
-        ? { domains: `Enter whole domains, like example.com. Check ${parsed.invalid.join(", ")}.` }
+        ? { domains: t("access.invalidDomains", { invalid: parsed.invalid.join(", ") }) }
         : {}),
       ...(required && !ndaText.trim()
-        ? { ndaText: "Enter the agreement visitors must accept." }
+        ? { ndaText: t("access.required") }
         : required && [...ndaText.trim()].length > TRUST_CENTER_NDA_MAX_CHARS
-        ? { ndaText: `Enter up to ${TRUST_CENTER_NDA_MAX_CHARS.toLocaleString("en")} characters.` }
+        ? { ndaText: t("validation.max", { max: formatCount(TRUST_CENTER_NDA_MAX_CHARS) }) }
         : {}),
       ...(!Number.isInteger(value) || value < 1 || value > TRUST_CENTER_ACCESS_DAYS_MAX
-        ? { days: `Enter a whole number of days from 1 to ${TRUST_CENTER_ACCESS_DAYS_MAX}.` }
+        ? { days: t("access.daysError", { max: formatCount(TRUST_CENTER_ACCESS_DAYS_MAX) }) }
         : {}),
     };
     setProblems(next);
@@ -107,19 +110,19 @@ export default function EditAccessSettingsDialog({
   return (
     <FormDialog
       isOpen
-      title="Edit access to private documents"
-      subtitle="Applies to new approvals. Approved links keep the terms they were approved with."
-      submitLabel="Save changes"
+      title={t("access.edit")}
+      subtitle={t("access.terms")}
+      submitLabel={t("save")}
       isSubmitting={busy}
       error={error || undefined}
       onClose={onClose}
       onSubmit={submit}
     >
-      <ToggleCard title="Require an NDA" checked={required} disabled={busy} onChange={setRequired}
-        description="Visitors must accept the agreement before downloading private documents." />
+      <ToggleCard title={t("access.require")} checked={required} disabled={busy} onChange={setRequired}
+        description={t("access.before")} />
       {required && <>
         <TextArea
-          label="Confidentiality agreement"
+          label={t("access.nda")}
           value={ndaText}
           rows={8}
           maxLength={TRUST_CENTER_NDA_MAX_CHARS}
@@ -132,8 +135,8 @@ export default function EditAccessSettingsDialog({
           status={problems.ndaText ? { type: "error", message: problems.ndaText } : undefined}
         />
         <TextArea
-          label="Skip the agreement for"
-          description="Addresses or work domains that open documents without accepting it, such as your auditor. One per line."
+          label={t("access.exempt")}
+          description={t("access.exemptHint")}
           value={exempt}
           rows={3}
           isOptional
@@ -146,8 +149,8 @@ export default function EditAccessSettingsDialog({
         />
       </>}
       <TextInput
-        label="Days a link stays open"
-        description="The default when you approve a request."
+        label={t("access.duration")}
+        description={t("access.default")}
         inputMode="numeric"
         value={days}
         isDisabled={busy}
@@ -158,10 +161,10 @@ export default function EditAccessSettingsDialog({
         status={problems.days ? { type: "error", message: problems.days } : undefined}
       />
       <TextArea
-        label="Approve on arrival"
+        label={t("access.auto")}
         description={emailAvailable
-          ? "Requests from addresses at these work domains are approved at once and the link is emailed. One domain per line."
-          : "Requests from these work domains are approved at once once this server can send email. Until then they wait for you. One domain per line."}
+          ? t("access.domains")
+          : t("access.noMail")}
         value={domains}
         rows={3}
         isOptional

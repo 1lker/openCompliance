@@ -4,6 +4,7 @@
 /// Read/"viewed" event kinds hidden by default on workspace activity and shown through the read
 /// filter (`reads=include` or `reads=only`).
 pub const VIEWED_EVENT_KINDS: &[&str] = &[
+    "api_token_records_read",
     "api_token_status_read",
     "ai_assistant_read",
     "ai_drafting_settings_read",
@@ -72,6 +73,22 @@ pub const EVENT_LABELS: &[(&str, &str)] = &[
     ("scim_mapping_changed", "SCIM group mapping changed"),
     ("api_token_revoked", "API token revoked"),
     ("api_token_refused", "API token refused"),
+    (
+        "api_token_records_read",
+        "Records requested with an API token",
+    ),
+    (
+        "api_token_evidence_requested",
+        "Evidence submission requested with an API token",
+    ),
+    (
+        "api_token_connector_requested",
+        "Connector run requested with an API token",
+    ),
+    (
+        "api_token_handoff_requested",
+        "Audit handoff requested with an API token",
+    ),
     ("api_token_status_read", "Status read with an API token"),
     ("ai_assistant_read", "Read by an AI assistant"),
     ("ai_assistant_write", "Changed by an AI assistant"),

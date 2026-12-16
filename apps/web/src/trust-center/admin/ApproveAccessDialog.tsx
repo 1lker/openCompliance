@@ -1,3 +1,5 @@
+import { formatCount } from "../../ui/format";
+import { useTranslation } from "react-i18next";
 import { Text } from "@astryxdesign/core/Text";
 import { TextInput } from "@astryxdesign/core/TextInput";
 import { useState } from "react";
@@ -25,6 +27,7 @@ export default function ApproveAccessDialog({
   onClose: () => void;
   onSubmit: (days: number) => void;
 }) {
+  const { t } = useTranslation("trust-center");
   const [days, setDays] = useState(String(defaultDays));
   const [problem, setProblem] = useState("");
   const titles = request.documents.filter((doc) => doc.published).map((doc) => doc.title);
@@ -33,7 +36,7 @@ export default function ApproveAccessDialog({
     if (busy) return;
     const value = Number(days.trim());
     if (!Number.isInteger(value) || value < 1 || value > TRUST_CENTER_ACCESS_DAYS_MAX) {
-      setProblem(`Enter a whole number of days from 1 to ${TRUST_CENTER_ACCESS_DAYS_MAX}.`);
+      setProblem(t("access.daysError", { max: formatCount(TRUST_CENTER_ACCESS_DAYS_MAX) }));
       return;
     }
     setProblem("");
@@ -43,20 +46,19 @@ export default function ApproveAccessDialog({
   return (
     <FormDialog
       isOpen
-      title={`Approve access for ${request.requesterName}?`}
-      subtitle={`${request.organisation}, ${request.requesterEmail}`}
-      submitLabel="Approve and create link"
+      title={t("access.approve", { name: request.requesterName })}
+      subtitle={t("access.contact", { organisation: request.organisation, email: request.requesterEmail })}
+      submitLabel={t("access.create")}
       isSubmitting={busy}
       error={error || undefined}
       onClose={onClose}
       onSubmit={submit}
     >
       <Text color="secondary">
-        They can download {titles.join(", ")} through a private link
-        {ndaSet ? " after accepting your confidentiality agreement" : ""}. The current versions are shared.
+        {t(ndaSet ? "access.downloadNda" : "access.download", { titles: titles.join(", ") })}
       </Text>
       <TextInput
-        label="Days the link stays open"
+        label={t("access.days")}
         inputMode="numeric"
         value={days}
         hasAutoFocus
