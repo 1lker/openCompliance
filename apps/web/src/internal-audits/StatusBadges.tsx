@@ -1,3 +1,4 @@
+import { formatCount } from "../ui/format";
 import { useTranslation } from "react-i18next";
 import { Text } from "@astryxdesign/core/Text";
 import { DueText, type TimeState } from "../ui/status/DueText";
@@ -46,10 +47,11 @@ export function ReviewInputStatusText({ status }: { status: ManagementReviewInpu
 }
 
 export function ReviewActionStatusText({ status }: { status: ManagementReviewActionStatus }) {
+  const { t: auditT } = useTranslation("audit-review");
   return (
     <StatusMark
       form={status === "completed" ? "done" : "progress"}
-      label={status === "completed" ? "Completed" : "Open"}
+      label={status === "completed" ? auditT("completed") : auditT("open")}
     />
   );
 }
@@ -70,18 +72,20 @@ export function EffectivenessOutcomeText({ outcome }: { outcome: EffectivenessOu
 }
 
 export function CadenceDueText({ schedule, asOf }: { schedule: CadenceSchedule; asOf?: string }) {
+  const { t: auditT } = useTranslation("audit-review");
   if (!schedule.nextDueOn) {
-    return <Text color="secondary">Not set</Text>;
+    return <Text color="secondary">{auditT("notSet")}</Text>;
   }
   const timeState: TimeState = schedule.state === "overdue"
     ? "overdue"
     : schedule.state === "due_soon"
       ? "due_soon"
       : "none";
-  return <DueText date={schedule.nextDueOn} state={timeState} prefix="Due" asOf={asOf} noDateText="Not set" />;
+  return <DueText date={schedule.nextDueOn} state={timeState} prefix={auditT("due")} asOf={asOf} noDateText={auditT("notSet")} />;
 }
 
 export function CadenceIntervalText({ intervalMonths }: { intervalMonths: number | null }) {
-  if (intervalMonths === null) return <Text color="secondary">Not set</Text>;
-  return <Text>{intervalMonths === 1 ? "Every month" : `Every ${intervalMonths} months`}</Text>;
+  const { t: auditT } = useTranslation("audit-review");
+  if (intervalMonths === null) return <Text color="secondary">{auditT("notSet")}</Text>;
+  return <Text>{auditT("cadence", { count: intervalMonths, months: formatCount(intervalMonths) })}</Text>;
 }

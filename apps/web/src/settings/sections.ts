@@ -1,8 +1,7 @@
-import en from "../i18n/en.json";
 import type { IconName } from "@astryxdesign/core/Icon";
 import type { WorkspaceAccess } from "../api";
 import type { OcIconName } from "../ui/icons";
-import { parseDrillPeekParam } from "../recovery/format";
+import { parseDrillPeekParam } from "../recovery/route";
 import { workspaceHref } from "../routes/paths";
 import { isRoleRestricted } from "../workspace-session/selectors";
 import type { WorkspaceView } from "../workspace-session/types";
@@ -52,7 +51,6 @@ export const SETTINGS_GROUPS = ["workspace", "program", "data"] as const satisfi
 
 export type SettingsSection = {
   readonly id: SettingsSectionId;
-  readonly label: string;
   readonly view: SettingsSectionView;
   readonly group: SettingsSectionGroup;
   /** The section's icon in the dialog's list. */
@@ -66,7 +64,7 @@ export type SettingsSection = {
   readonly href: string;
 };
 
-const SECTION_DEFINITIONS: readonly Omit<SettingsSection, "href" | "label">[] = [
+const SECTION_DEFINITIONS: readonly Omit<SettingsSection, "href">[] = [
   { id: "workspace", view: "setup-check", group: "workspace", icon: "oc:workspace" },
   { id: "members", view: "members", group: "workspace", icon: "oc:members" },
   { id: "scim", view: "scim", group: "workspace", icon: "oc:connected" },
@@ -98,7 +96,6 @@ const SECTION_DEFINITIONS: readonly Omit<SettingsSection, "href" | "label">[] = 
 /** Canonical Settings sections in the dialog's list order, resolving paths through `workspaceHref`. */
 export const SETTINGS_SECTIONS: readonly SettingsSection[] = SECTION_DEFINITIONS.map((section) => ({
   ...section,
-  label: en.settings.sections[section.id],
   href: section.id === "account" || (section.view === "setup-check" && section.id !== "workspace")
     ? workspaceHref(section.view, { section: section.id })
     : workspaceHref(section.view),

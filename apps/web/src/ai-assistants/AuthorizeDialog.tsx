@@ -1,3 +1,4 @@
+import { Trans, useTranslation } from "react-i18next";
 import { Banner } from "@astryxdesign/core/Banner";
 import { Button } from "@astryxdesign/core/Button";
 import { Text } from "@astryxdesign/core/Text";
@@ -17,14 +18,6 @@ import {
   type AuthorizationRequest,
 } from "./transport";
 
-/** How the dialog names the access the assistant reads with; an internal member's is their own role's. */
-const accessNames: Record<WorkspaceAccess["role"], string> = {
-  operator: "your own access",
-  reviewer: "your auditor access",
-  tester: "your tester access",
-  participant: "your participant access",
-};
-
 /**
  * An AI assistant's sign-in (OAuth): the member allows ChatGPT, claude.ai or another client to read the workspace as
  * them, and, when the client asks for it, to make changes as them, and the browser returns to it with a one-time code.
@@ -41,6 +34,7 @@ export function AuthorizeDialog({ access, authorization, canTurnOn, onTurnOn, is
   /** Leaves the request: the address loses its sign-in parameters. */
   onDone: () => void;
 }) {
+  const { t } = useTranslation("workspace-admin");
   const prompt = useQuery({
     queryKey: ["ai-assistant-authorization", ...sessionScopeKey(access), JSON.stringify(authorization)],
     queryFn: ({ signal }) => readAuthorization(access, authorization, signal),
@@ -61,9 +55,9 @@ export function AuthorizeDialog({ access, authorization, canTurnOn, onTurnOn, is
 
   if (prompt.isPending) {
     return (
-      <InfoDialog title="Connect an AI assistant" purpose="required" hasHeaderClose={false} onClose={() => undefined}
-        footer={<Button label="Allow" variant="primary" isLoading isDisabled />}>
-        <Text as="p" color="secondary">Reading the request…</Text>
+      <InfoDialog title={t("assistants.authorization.title")} purpose="required" hasHeaderClose={false} onClose={() => undefined}
+        footer={<Button label={t("assistants.authorization.allow")} variant="primary" isLoading isDisabled />}>
+        <Text as="p" color="secondary">{t("assistants.authorization.reading")}</Text>
       </InfoDialog>
     );
   }
@@ -71,12 +65,12 @@ export function AuthorizeDialog({ access, authorization, canTurnOn, onTurnOn, is
     const code = apiErrorCode(prompt.error);
     const unknown = code === "oauth_client_unknown" || code === "oauth_redirect_unregistered";
     return (
-      <InfoDialog title={unknown ? "This sign-in link is not valid" : "Could not read the sign-in request"}
-        onClose={onDone} closeLabel="Close">
+      <InfoDialog title={unknown ? t("assistants.authorization.invalid") : t("assistants.authorization.failed")}
+        onClose={onDone} closeLabel={t("assistants.authorization.close")}>
         <Text as="p" color="secondary">
           {unknown
-            ? "The assistant that sent you here is not registered with this workspace, or asked to return somewhere it did not register. Start connecting again from the assistant."
-            : "Try again, or start connecting again from the assistant."}
+            ? t("assistants.authorization.unknown")
+            : t("assistants.authorization.tryAgain")}
         </Text>
       </InfoDialog>
     );
@@ -86,31 +80,31 @@ export function AuthorizeDialog({ access, authorization, canTurnOn, onTurnOn, is
   const allowAs = { allow: true, ...grants(requestsChanges ? permission : "read") };
   const decideError = decide.error
     ? apiErrorCode(decide.error) === "ai_assistant_access_off"
-      ? "An administrator turned AI assistant access off."
-      : "Could not answer the assistant. Try again."
+      ? t("assistants.adminOff")
+      : t("assistants.authorization.answerFailed")
     : undefined;
   const refuse = (
-    <Button label={problem ? `Return to ${clientName}` : "Cancel"} variant="secondary" isDisabled={leaving}
+    <Button label={problem ? t("assistants.authorization.back", { clientName }) : t("assistants.authorization.cancel")} variant="secondary" isDisabled={leaving}
       onClick={() => decide.mutate({ allow: false, ...grants("read") })} />
   );
   let allow;
   if (problem) {
     allow = null;
   } else if (enabled) {
-    allow = <Button label="Allow" variant="primary" isLoading={leaving} onClick={() => decide.mutate(allowAs)} />;
+    allow = <Button label={t("assistants.authorization.allow")} variant="primary" isLoading={leaving} onClick={() => decide.mutate(allowAs)} />;
   } else if (canTurnOn) {
     allow = (
-      <Button label="Turn on and allow" variant="primary" isLoading={isTurningOn || leaving}
+      <Button label={t("assistants.authorization.turnOnAndAllow")} variant="primary" isLoading={isTurningOn || leaving}
         onClick={() => void onTurnOn().then(() => decide.mutate(allowAs), () => undefined)} />
     );
   } else {
-    allow = <Button label="Allow" variant="primary" isDisabled />;
+    allow = <Button label={t("assistants.authorization.allow")} variant="primary" isDisabled />;
   }
 
   return (
     <InfoDialog
-      title={`Connect ${clientName}?`}
-      subtitle={`Returns to ${returnsTo}`}
+      title={t("assistants.authorization.connect", { clientName })}
+      subtitle={t("assistants.authorization.redirect", { returnsTo })}
       purpose="required"
       hasHeaderClose={false}
       onClose={() => undefined}
@@ -118,34 +112,38 @@ export function AuthorizeDialog({ access, authorization, canTurnOn, onTurnOn, is
     >
       <ContentStack>
         {problem && (
-          <Banner status="error" title={`${clientName} sent a request this workspace cannot accept`}
-            description={`Return to ${clientName} and connect again. (${problem})`} />
+          <Banner status="error" title={t("assistants.authorization.problem", { clientName })}
+            description={t("assistants.authorization.problemHint", { clientName, problem })} />
         )}
         {!problem && !enabled && (
-          <Banner status="warning" title="AI assistant access is off"
+          <Banner status="warning" title={t("assistants.accessOff")}
             description={canTurnOn
-              ? "Turning it on lets every member connect their own assistant."
-              : "An administrator of this workspace has to turn it on first."} />
+              ? t("assistants.authorization.enable")
+              : t("assistants.authorization.enableAdmin")} />
         )}
         {decideError && <Banner status="error" title={decideError} />}
         {!problem && requestsChanges ? (
           <>
             <Text as="p">
-              <bdi>{clientName}</bdi> acts as you, within your role’s permissions.
+              <Trans ns="workspace-admin" i18nKey="assistants.authorization.actsAsYou"
+                components={{ client: <bdi>{clientName}</bdi> }}
+              />
             </Text>
             <AssistantPermissions value={permission} onChange={setPermission} disabled={leaving} />
             <Text as="p" color="secondary">
-              Activity logs every read and change. Revoke access anytime under Your tokens.
+              {t("assistants.authorization.revoke")}
             </Text>
           </>
         ) : (
           <ItemLines>
             <Text as="p">
-              <bdi>{clientName}</bdi> will read this workspace as you, with {accessNames[access.role]}.
+              <Trans ns="workspace-admin" i18nKey="assistants.authorization.readAsYou"
+                components={{ client: <bdi>{clientName}</bdi> }}
+                values={{ access: t(`assistants.authorization.access.${access.role}`) }}
+              />
             </Text>
             <Text as="p" color="secondary">
-              It cannot change anything, and Activity records every read. Disconnect it here at any time: it is listed
-              under Your tokens.
+              {t("assistants.authorization.readOnly")}
             </Text>
           </ItemLines>
         )}

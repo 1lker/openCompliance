@@ -1,3 +1,4 @@
+import { useTranslation } from "react-i18next";
 import { proportional, type TableColumn } from "@astryxdesign/core/Table";
 import { Text } from "@astryxdesign/core/Text";
 import type { ReactNode } from "react";
@@ -51,10 +52,11 @@ export default function ScopeTable({ entries, filter, selectedId, pagination, re
   recentlySavedRowId?: string | number | null;
   onRecentlySavedEnd?: () => void;
 }) {
+  const { t } = useTranslation("workspace-admin");
   const narrowColumns: TableColumn<ScopeRegisterEntry>[] = [
     {
       key: "name",
-      header: "Name",
+      header: t("scope.name"),
       renderCell: (entry) => (
         <NarrowRow entry={entry} filter={filter} selected={entry.id === selectedId} />
       ),
@@ -64,7 +66,7 @@ export default function ScopeTable({ entries, filter, selectedId, pagination, re
   const columns: TableColumn<ScopeRegisterEntry>[] = [
     {
       key: "name",
-      header: "Name",
+      header: t("scope.name"),
       width: proportional(3),
       renderCell: (entry) => (
         <EntryLink entry={entry} filter={filter} selected={entry.id === selectedId} />
@@ -72,13 +74,13 @@ export default function ScopeTable({ entries, filter, selectedId, pagination, re
     },
     {
       key: "kind",
-      header: "Type",
+      header: t("scope.type"),
       width: proportional(2),
       renderCell: (entry) => <Text>{scopeKinds[entry.kind]}</Text>,
     },
     {
       key: "inScope",
-      header: "In scope",
+      header: t("scope.inScope"),
       width: proportional(3),
       renderCell: (entry) => (
         <Text>
@@ -88,7 +90,7 @@ export default function ScopeTable({ entries, filter, selectedId, pagination, re
     },
     {
       key: "status",
-      header: "Status",
+      header: t("scope.status"),
       width: proportional(2),
       renderCell: (entry) => <ScopeLifecycle entry={entry} />,
     },
@@ -97,7 +99,7 @@ export default function ScopeTable({ entries, filter, selectedId, pagination, re
   return (
     <RegisterTable
       kind="records"
-      aria-label="Scope entries"
+      aria-label={t("scope.entries")}
       data={entries}
       idKey="id"
       emptyState={false}

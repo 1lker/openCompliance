@@ -1,3 +1,5 @@
+import { useTranslation } from "react-i18next";
+import { translate, formatInlineCount } from "../i18n/policiesRisksChecks";
 import { Text } from "@astryxdesign/core/Text";
 import { useEffect, useId, useState } from "react";
 import type { WorkspaceAccess } from "../api";
@@ -8,9 +10,9 @@ import { comparePolicyRevisions, type PolicyComparison as Comparison } from "./t
 
 type Changes = Comparison["changes"];
 const changeLabels: Record<Changes[number]["kind"], { label: string; mark: string }> = {
-  added: { label: "Added", mark: "+" },
-  removed: { label: "Removed", mark: "−" },
-  unchanged: { label: "Unchanged", mark: "=" },
+  added: { get label() { return translate("policies.added"); }, mark: "+" },
+  removed: { get label() { return translate("policies.removed"); }, mark: "−" },
+  unchanged: { get label() { return translate("policies.unchanged"); }, mark: "=" },
 };
 
 const edgeNewlines = /^\n+|\n+$/g;
@@ -18,6 +20,7 @@ const edgeNewlines = /^\n+|\n+$/g;
 export default function PolicyComparison({ access, policyId, from, to, onScopeError }: {
   access: WorkspaceAccess; policyId: string; from: number; to: number; onScopeError: (failure: unknown) => boolean;
 }) {
+  const { t } = useTranslation("policies-risks-checks");
   const headingId = useId();
   const [changes, setChanges] = useState<Changes>();
   const [failed, setFailed] = useState(false);
@@ -32,16 +35,16 @@ export default function PolicyComparison({ access, policyId, from, to, onScopeEr
   }, [access, policyId, from, to, onScopeError, attempt]);
 
   return (
-    <Region title={`Changes from revision ${from} to revision ${to}`} headingId={headingId}>
+    <Region title={t("policies.comparison", { from: formatInlineCount(from), to: formatInlineCount(to) })} headingId={headingId}>
       {failed && (
         <PageFailure
           kind="load"
-          title="Could not load the comparison."
+          title={t("policies.couldNotLoadTheComparison")}
           onRetry={() => setAttempt((count) => count + 1)}
         />
       )}
-      {!changes && !failed && <RegionSkeleton label="Loading comparison" rows={2} />}
-      {changes && <TextChanges changes={changes} label={`Changes from revision ${from} to revision ${to}`} />}
+      {!changes && !failed && <RegionSkeleton label={t("policies.loadingComparison")} rows={2} />}
+      {changes && <TextChanges changes={changes} label={t("policies.comparison", { from: formatInlineCount(from), to: formatInlineCount(to) })} />}
     </Region>
   );
 }

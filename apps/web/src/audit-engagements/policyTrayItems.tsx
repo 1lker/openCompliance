@@ -1,3 +1,4 @@
+import { translate, inlineCount } from "../i18n/auditEngagements";
 import { Text } from "@astryxdesign/core/Text";
 import { formatDate } from "../ui/format";
 import { InlineRow } from "../ui/layout";
@@ -27,16 +28,16 @@ export function versionOutsideWindowDate(
   { asOfDate, periodFrom, periodUntil }: PolicyWindowDates,
 ): { date: string; prefix: string } | null {
   if (asOfDate && isValidIsoDate(asOfDate)) {
-    if (item.effectiveFrom > asOfDate) return { date: item.effectiveFrom, prefix: "In force from" };
+    if (item.effectiveFrom > asOfDate) return { date: item.effectiveFrom, prefix: translate("inForceFrom") };
     if (item.supersededOn !== null && item.supersededOn <= asOfDate) {
-      return { date: item.supersededOn, prefix: "Superseded" };
+      return { date: item.supersededOn, prefix: translate("superseded") };
     }
     return null;
   }
   if (isValidIsoDate(periodFrom) && isValidIsoDate(periodUntil) && periodFrom < periodUntil) {
-    if (item.effectiveFrom >= periodUntil) return { date: item.effectiveFrom, prefix: "In force from" };
+    if (item.effectiveFrom >= periodUntil) return { date: item.effectiveFrom, prefix: translate("inForceFrom") };
     if (item.supersededOn !== null && item.supersededOn <= periodFrom) {
-      return { date: item.supersededOn, prefix: "Superseded" };
+      return { date: item.supersededOn, prefix: translate("superseded") };
     }
     return null;
   }
@@ -49,24 +50,24 @@ export function rosterOutsideWindowDate(
   { asOfDate, periodFrom, periodUntil }: PolicyWindowDates,
 ): { date: string; prefix: string } | null {
   if (asOfDate && isValidIsoDate(asOfDate)) {
-    if (item.asOfOn > asOfDate) return { date: item.asOfOn, prefix: "As of" };
+    if (item.asOfOn > asOfDate) return { date: item.asOfOn, prefix: translate("asOf") };
     if (item.effectiveFrom && item.effectiveFrom > asOfDate) {
-      return { date: item.effectiveFrom, prefix: "In force from" };
+      return { date: item.effectiveFrom, prefix: translate("inForceFrom") };
     }
     if (item.supersededOn !== undefined && item.supersededOn !== null && item.supersededOn <= asOfDate) {
-      return { date: item.supersededOn, prefix: "Superseded" };
+      return { date: item.supersededOn, prefix: translate("superseded") };
     }
     return null;
   }
   if (isValidIsoDate(periodFrom) && isValidIsoDate(periodUntil) && periodFrom < periodUntil) {
     if (item.asOfOn < periodFrom || item.asOfOn >= periodUntil) {
-      return { date: item.asOfOn, prefix: "As of" };
+      return { date: item.asOfOn, prefix: translate("asOf") };
     }
     if (item.effectiveFrom && item.effectiveFrom >= periodUntil) {
-      return { date: item.effectiveFrom, prefix: "In force from" };
+      return { date: item.effectiveFrom, prefix: translate("inForceFrom") };
     }
     if (item.supersededOn !== undefined && item.supersededOn !== null && item.supersededOn <= periodFrom) {
-      return { date: item.supersededOn, prefix: "Superseded" };
+      return { date: item.supersededOn, prefix: translate("superseded") };
     }
     return null;
   }
@@ -97,8 +98,8 @@ export function buildPolicyRosterTrayItems({
     const outsideWindow = !refusal ? versionOutsideWindowDate(item, window) : null;
     return {
       key: `policy_version:${policyVersionSelectionKey(item)}`,
-      label: `${item.policyTitle} · v${item.revision}`,
-      detail: <Text type="supporting" color="secondary">Frozen policy version</Text>,
+      label: translate("compactVersion", { title: item.policyTitle, version: inlineCount(item.revision) }),
+      detail: <Text type="supporting" color="secondary">{translate("frozenPolicyVersion")}</Text>,
       warning: refusal ? (
         <InlineRow>
           <PeriodAnswerText answer={refusal} failed={false} />
@@ -121,8 +122,8 @@ export function buildPolicyRosterTrayItems({
     const outsideWindow = !refusal ? rosterOutsideWindowDate(item, window) : null;
     return {
       key: `policy_roster:${policyRosterSelectionKey(item)}`,
-      label: `${item.policyTitle} · v${item.revision}`,
-      detail: <Text type="supporting" color="secondary">Roster · {formatDate(item.asOfOn)}</Text>,
+      label: translate("compactVersion", { title: item.policyTitle, version: inlineCount(item.revision) }),
+      detail: <Text type="supporting" color="secondary">{translate("roster3")} {formatDate(item.asOfOn)}</Text>,
       warning: refusal ? (
         <InlineRow>
           <PeriodAnswerText answer={refusal} failed={false} />

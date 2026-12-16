@@ -27,10 +27,10 @@ const NO_BREADCRUMBS = [] as const;
 /** The sidebar's Settings item, or the header row's sidebar trigger while the sidebar is a closed sheet. */
 function settingsItem(): HTMLElement | null {
   const rail = document.querySelector<HTMLElement>(
-    `nav[aria-label="Workspace navigation"] a.oc-sb-btn[href="${workspaceHref("settings")}"]`,
+    `nav[data-oc-nav="rail"] a.oc-sb-btn[href="${workspaceHref("settings")}"]`,
   );
   if (rail && rail.getClientRects().length > 0) return rail;
-  return document.querySelector<HTMLElement>(".oc-inset-header button[aria-label=\"Toggle sidebar\"]");
+  return document.querySelector<HTMLElement>(".oc-inset-header button.oc-sb-trigger");
 }
 
 /**
@@ -46,9 +46,7 @@ function settingsItem(): HTMLElement | null {
 export default function SettingsShell({ view, children }: SettingsShellProps): ReactNode {
   const { access, search, onNavigateSearch } = useWorkspaceRoute();
   const currentSection = view === "settings" && !isAccountSection(search) ? undefined : settingsSectionForView(view, search);
-  // Keep the entire dialog in English when it hosts a section awaiting translation.
-  const language = currentSection?.id === "account" || currentSection?.id === "scim" ? undefined : "en";
-  const { t } = useTranslation(undefined, { lng: language });
+  const { t } = useTranslation();
   const [behind] = useState(readPageBehind);
   const closing = useRef(false);
 
@@ -88,7 +86,6 @@ export default function SettingsShell({ view, children }: SettingsShellProps): R
   return (
     <SettingsDialog
       sections={visibleSections}
-      language={language}
       groups={SETTINGS_GROUPS.map((id) => ({ id, label: t(`settings.groups.${id}`) }))}
       activeId={currentSection?.id}
       pageBehind={behind?.copy ?? null}
@@ -110,17 +107,19 @@ export default function SettingsShell({ view, children }: SettingsShellProps): R
  */
 export function SettingsPageHost({ view, children }: { view: SettingsSectionView; children: ReactNode }): ReactNode {
   const { search } = useWorkspaceRoute();
+  const { t } = useTranslation();
   const section = settingsSectionForView(view);
+  const title = t(`settings.sections.${section.id}`);
   const isImportSubRoute = view === "migrations" && parseMigrationsRoute(search).kind !== "list";
   const breadcrumbs = useMemo(
     () => [
-      { label: "Settings", href: workspaceHref("settings") },
-      { label: section.label, href: section.href },
+      { label: t("settings.title"), href: workspaceHref("settings") },
+      { label: title, href: section.href },
     ],
-    [section.href, section.label],
+    [section.href, title, t],
   );
   return (
-    <PageHostProvider pageType="settings" title={isImportSubRoute ? undefined : section.label} areaBreadcrumbs={breadcrumbs}>
+    <PageHostProvider pageType="settings" title={isImportSubRoute ? undefined : title} areaBreadcrumbs={breadcrumbs}>
       {children}
     </PageHostProvider>
   );

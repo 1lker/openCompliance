@@ -1,3 +1,6 @@
+import { useTranslation } from "react-i18next";
+import { formatNumber } from "../i18n";
+import { formatInlineCount } from "../i18n/policiesRisksChecks";
 import { Text } from "@astryxdesign/core/Text";
 import type { ISODateString } from "@astryxdesign/core/Calendar";
 import { RadioList, RadioListItem } from "@astryxdesign/core/RadioList";
@@ -26,6 +29,7 @@ export function PolicyReviewForm({ revision, busy, error, errorCode, refusal, on
   /** The placeholders the server listed when it refused to approve the revision. */
   refusal?: string[];
 }) {
+  const { t } = useTranslation("policies-risks-checks");
   const signers = revision.participants?.some((p) => p.duty === "signatory");
   const others = revision.participants?.some((p) => p.duty === "approver" && p.person.id !== memberId && !p.decision);
   const deferPublication = signers || others;
@@ -47,15 +51,15 @@ export function PolicyReviewForm({ revision, busy, error, errorCode, refusal, on
   const normalized = normalizePolicyReason(reason);
   const approving = decision === "approved";
   const disabledReason = !decision
-    ? "Choose approve or request changes."
+    ? t("policies.chooseApproveOrRequestChanges")
     : !normalized
-      ? (reason.trim() ? `Enter a review reason of up to ${TEXT_MAX.toLocaleString("en")} characters.` : "Enter a review reason.")
+      ? (reason.trim() ? t("policies.reviewReasonLimit", { limit: formatNumber(TEXT_MAX) }) : t("policies.enterAReviewReason"))
       : approving && effectiveRejected
-        ? "Enter a valid effective date."
+        ? t("policies.enterAValidEffectiveDate")
         : approving && !effectiveFrom
-          ? "Choose the date this revision takes effect."
+          ? t("policies.chooseTheDateThisRevisionTakesEffect")
           : approving && nextReviewRejected
-            ? "Enter a valid next review date, or clear it."
+            ? t("policies.invalidNextReview")
             : undefined;
 
   useEffect(() => {
@@ -79,8 +83,8 @@ export function PolicyReviewForm({ revision, busy, error, errorCode, refusal, on
 
   function submit() {
     const found: Errors = {};
-    if (!decision) found.decision = "Choose approve or request changes.";
-    if (!normalized) found.reason = `Enter a review reason of up to ${TEXT_MAX.toLocaleString("en")} characters.`;
+    if (!decision) found.decision = t("policies.chooseApproveOrRequestChanges");
+    if (!normalized) found.reason = t("policies.reviewReasonLimit", { limit: formatNumber(TEXT_MAX) });
     let serverEffective: ISODateString | undefined;
     if (approving && !deferPublication) {
       const checked = validatePolicyDecisionDates(effectiveFrom, nextReviewOn);
@@ -110,14 +114,14 @@ export function PolicyReviewForm({ revision, busy, error, errorCode, refusal, on
 
   return (
     <>
-      <FormDrawer title="Review revision" subtitle={`Revision ${revision.revision}`}
-        submitLabel="Record review" isSubmitting={busy} error={confirmOpen ? "" : error} disabledReason={disabledReason} onSubmit={submit} onClose={onCancel}
+      <FormDrawer title={t("policies.reviewRevision")} subtitle={t("policies.numberedRevision", { value: formatInlineCount(revision.revision) })}
+        submitLabel={t("policies.recordReview")} isSubmitting={busy} error={confirmOpen ? "" : error} disabledReason={disabledReason} onSubmit={submit} onClose={onCancel}
         isDirty={decision !== undefined || reason !== "" || effectiveFrom !== defaultEffectiveFrom || nextReviewOn !== undefined}>
         {refusal && (
           <PlaceholderRefusal placeholders={refusal} subject="revision" isOpen={false}
-            description="It cannot be approved until each one is replaced in the draft. A request for changes can still be recorded." />
+            description={t("policies.unresolvedDraftHint")} />
         )}
-        <RadioList label="Decision" value={decision ?? ""} isDisabled={busy}
+        <RadioList label={t("policies.decision")} value={decision ?? ""} isDisabled={busy}
           status={errors.decision ? { type: "error", message: errors.decision } : undefined}
           onChange={(value) => {
             const next = value as PolicyReview["decision"];
@@ -132,26 +136,26 @@ export function PolicyReviewForm({ revision, busy, error, errorCode, refusal, on
               ...(next !== "approved" ? { effectiveFrom: undefined, nextReviewOn: undefined } : {}),
             }));
           }}>
-          <RadioListItem value="approved" label="Approve" align="first-line" />
-          <RadioListItem value="changes_requested" label="Request changes" align="first-line" />
+          <RadioListItem value="approved" label={t("policies.approve")} align="first-line" />
+          <RadioListItem value="changes_requested" label={t("policies.requestChanges")} align="first-line" />
         </RadioList>
-        <TextArea label="Review reason" value={reason} isDisabled={busy}
+        <TextArea label={t("policies.reviewReason")} value={reason} isDisabled={busy}
           onChange={(value) => { setReason(value); setErrors((current) => ({ ...current, reason: undefined })); }}
-          onBlur={() => { if (!normalized) setErrors((current) => ({ ...current, reason: `Enter a review reason of up to ${TEXT_MAX.toLocaleString("en")} characters.` })); }}
+          onBlur={() => { if (!normalized) setErrors((current) => ({ ...current, reason: t("policies.reviewReasonLimit", { limit: formatNumber(TEXT_MAX) }) })); }}
           status={errors.reason ? { type: "error", message: errors.reason } : undefined} />
         {decision === "approved" && deferPublication && (
           <Text as="p" color="secondary">{signers
-            ? "After all approvals, each signatory will receive a request. Publication waits for every signature."
-            : "The last approver sets the effective date."}</Text>
+            ? t("policies.signatureRequestsHint")
+            : t("policies.theLastApproverSetsTheEffectiveDate")}</Text>
         )}
         {decision === "approved" && !deferPublication && (
           <>
-            <DateField label="Effective from" utcSuffix={false} description="Today or later. Any earlier revision stays in force until then."
+            <DateField label={t("policies.effectiveFrom")} utcSuffix={false} description={t("policies.approvalDateHint")}
               value={effectiveFrom} isDisabled={busy}
               onChange={(value) => { setEffectiveFrom(value); setErrors((current) => ({ ...current, effectiveFrom: undefined, nextReviewOn: undefined })); }}
               onEntryErrorChange={(entry) => setEffectiveRejected(entry !== null)}
               status={errors.effectiveFrom ? { type: "error", message: errors.effectiveFrom } : undefined} />
-            <DateField label="Next review" isOptional description="Empty uses the policy's review interval."
+            <DateField label={t("policies.nextReview")} isOptional description={t("policies.defaultReviewHint")}
               value={nextReviewOn}
               onChange={(value) => { setNextReviewOn(value); setErrors((current) => ({ ...current, nextReviewOn: undefined })); }}
               onEntryErrorChange={(entry) => setNextReviewRejected(entry !== null)} isDisabled={busy}
@@ -162,14 +166,14 @@ export function PolicyReviewForm({ revision, busy, error, errorCode, refusal, on
       <ConfirmDialog
         isOpen={confirmOpen}
         onClose={() => { setConfirming(false); setConfirmFailed(false); }}
-        title={`Approve your own revision of ${revision.title}?`}
+        title={t("policies.confirmOwnApproval", { title: revision.title })}
         description={
           !authoredByMember && editedByMember
-            ? `You edited revision ${revision.revision}. Approving without an independent approver marks it as a single-operator approval in every view and export, and cannot be undone.`
-            : `You wrote revision ${revision.revision}. Approving without an independent approver marks it as a single-operator approval in every view and export, and cannot be undone.`
+            ? t("policies.ownEditWarning", { revision: formatInlineCount(revision.revision) })
+            : t("policies.ownDraftWarning", { revision: formatInlineCount(revision.revision) })
         }
         error={confirmFailed ? error : undefined}
-        actionLabel={confirmFailed && error ? "Retry approval" : "Approve revision"}
+        actionLabel={confirmFailed && error ? t("policies.retryApproval") : t("policies.approveRevision")}
         actionVariant="primary"
         isBusy={busy}
         onConfirm={() => {
@@ -204,11 +208,12 @@ export function PolicyReviewForm({ revision, busy, error, errorCode, refusal, on
 }
 
 export function PolicyPublishConfirmation({ revision, busy, error, onPublish, onCancel }: DecisionProps & { onPublish: () => void }) {
+  const { t } = useTranslation("policies-risks-checks");
   return (
     <ConfirmDialog
-      title={`Put revision ${revision.revision} in force?`}
-      description={`Revision ${revision.revision} takes effect today. Any earlier revision stops being in force.`}
-      actionLabel="Put in force"
+      title={t("policies.confirmRevision", { value: formatInlineCount(revision.revision) })}
+      description={t("policies.revisionEffect", { value: formatInlineCount(revision.revision) })}
+      actionLabel={t("policies.putInForce")}
       actionVariant="primary"
       isBusy={busy}
       error={error || undefined}
