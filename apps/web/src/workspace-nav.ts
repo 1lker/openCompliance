@@ -300,12 +300,12 @@ export const workflowNavGroups = [
 export const pinnedFooterItem = "settings" as const satisfies ViewKey;
 
 export type RailView = (typeof workflowNavGroups)[number]["items"][number];
-/** The member's inbox: its own tile in the icon rail under Home, with the unread count as a pill; no section holds it. */
+/** The member's inbox: its own row in the sidebar's Overview group, with the unread count at the row's end; no section holds it. */
 export const inboxItem = "inbox" as const satisfies ViewKey;
 
 export type RailNavKey = RailView | typeof pinnedFooterItem | typeof inboxItem;
 
-/** One icon per page in the section panels, plus the foot-pinned Settings and the inbox tile in the icon rail. */
+/** One icon per page (the command menu lists them), plus the foot-pinned Settings and the inbox. */
 export const viewIcons: Record<RailNavKey, NavIcon> = {
   inbox: InboxIcon,
   "my-work": "success",
