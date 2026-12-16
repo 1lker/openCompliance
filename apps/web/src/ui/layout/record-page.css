@@ -85,6 +85,14 @@
   color: var(--color-background-surface);
   font-weight: var(--font-weight-medium);
 }
+.oc-tab-count {
+  color: inherit;
+  font-variant-numeric: tabular-nums;
+}
+.oc-area-nav-link[aria-current="page"] .oc-tab-count,
+.oc-page-tabs .astryx-tab[data-selected="selected"] .oc-tab-count {
+  opacity: 0.7;
+}
 .oc-page-tabs .astryx-tab-indicator {
   display: none;
 }
