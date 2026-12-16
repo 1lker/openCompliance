@@ -421,6 +421,26 @@ test("the change peek has no Time fact when an emergency change has no planned d
   await expect(peek.getByText("Time", { exact: true })).toHaveCount(0);
 });
 
+test("an old register link that names only a cursor keeps the newest-first page it named", async ({ page }) => {
+  await mockSession(page, operator);
+  const { listRequests } = await mockChangeRoutes(page, operator, {
+    pages: (params) => params.get("after") === "102"
+      ? { changes: [secondPageChange], total: 3, nextAfter: null }
+      : { changes: [unapprovedNormalChange, awaitingApprovalOtherRequester], total: 3, nextAfter: "102" },
+  });
+
+  await page.goto("/changes?after=102");
+  await expect(page.getByRole("link", { name: secondPageChange.title })).toBeVisible();
+  await expect(page.getByRole("button", { name: "Sort: Newest first" })).toBeVisible();
+  expect(listRequests.at(-1)?.get("after")).toBe("102");
+  expect(listRequests.at(-1)?.get("sort")).toBeNull();
+
+  const pagination = page.getByRole("navigation", { name: "Change register pages" });
+  await pagination.getByRole("link", { name: /previous/i }).or(pagination.getByRole("button", { name: /previous/i })).first().click();
+  await expect(page).toHaveURL("/changes?sort=newest");
+  await expect(page.getByRole("link", { name: unapprovedNormalChange.title })).toBeVisible();
+});
+
 test("pages forward and backward through cursor pagination and keeps loaded rows under a warning banner on refresh failure", async ({ page }) => {
   await mockSession(page, operator);
   let failFilteredRefresh = true;
@@ -448,7 +468,7 @@ test("pages forward and backward through cursor pagination and keeps loaded rows
   await expect(nextControl).toBeVisible();
   await nextControl.click();
 
-  await expect(page).toHaveURL((url) => url.searchParams.get("after") === "102" && url.searchParams.get("page") === "2");
+  await expect(page).toHaveURL((url) => url.searchParams.get("after") === "102" && url.searchParams.get("page") === "2" && !url.searchParams.has("sort"));
   await expect(page.getByRole("link", { name: secondPageChange.title })).toBeVisible();
 
   const prevControl = pagination.getByRole("link", { name: /previous/i }).or(pagination.getByRole("button", { name: /previous/i })).first();
