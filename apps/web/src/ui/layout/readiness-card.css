@@ -1,0 +1,180 @@
+/* ReadinessCard (ui/layout/ReadinessCard.tsx): an active framework's card on the Frameworks page. */
+
+.oc-readiness-card {
+  display: flex;
+  flex-direction: column;
+  gap: var(--spacing-4);
+  block-size: 100%;
+  min-inline-size: 0;
+}
+
+.oc-readiness-card-head {
+  display: flex;
+  align-items: center;
+  gap: var(--spacing-3);
+  min-inline-size: 0;
+}
+
+.oc-readiness-card-mark {
+  flex: none;
+  display: inline-flex;
+}
+
+.oc-readiness-card-title {
+  display: flex;
+  flex-direction: column;
+  flex: 1 1 auto;
+  min-inline-size: 0;
+}
+
+.oc-readiness-card-body {
+  display: flex;
+  align-items: center;
+  gap: var(--spacing-6);
+}
+
+.oc-readiness-card-counts {
+  display: flex;
+  flex-direction: column;
+  gap: var(--spacing-1);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  min-inline-size: 0;
+}
+
+.oc-readiness-card-counts > li {
+  display: flex;
+  align-items: baseline;
+  gap: var(--spacing-2);
+}
+
+.oc-readiness-card-counts > li.oc-readiness-card-note {
+  margin-block-start: var(--spacing-1);
+}
+
+.oc-readiness-dot {
+  flex: none;
+  inline-size: var(--spacing-2);
+  block-size: var(--spacing-2);
+  border-radius: var(--radius-full);
+  background-color: var(--color-background-gray);
+  align-self: center;
+}
+
+.oc-readiness-dot[data-tone="success"] { background-color: var(--color-success); }
+.oc-readiness-dot[data-tone="warning"] { background-color: var(--color-warning); }
+.oc-readiness-dot[data-tone="error"] { background-color: var(--color-error); }
+
+.oc-readiness-card-parts {
+  display: flex;
+  flex-direction: column;
+  gap: var(--spacing-2);
+  padding-block-start: var(--spacing-4);
+  border-block-start: 1px solid var(--color-border);
+}
+
+.oc-readiness-card-parts > ul {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--spacing-2);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+/* A part that is on: its name and figure in a quiet pill that links to the part's requirements. */
+.oc-readiness-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--spacing-2);
+  min-block-size: var(--size-element-sm);
+  padding-inline: var(--spacing-3);
+  border-radius: var(--radius-full);
+  background-color: var(--color-background-gray);
+  color: var(--color-text-primary);
+  text-decoration: none;
+}
+
+.oc-readiness-pill:hover { text-decoration: none; filter: brightness(0.97); }
+.oc-readiness-pill:focus-visible { outline: 2px solid var(--color-accent); outline-offset: 2px; }
+
+.oc-readiness-card-foot {
+  display: flex;
+  justify-content: flex-end;
+  margin-block-start: auto;
+}
+
+@media (width < 40rem) {
+  .oc-readiness-card-body { gap: var(--spacing-4); }
+}
+
+/* ReadinessRows (ui/layout/ReadinessRows.tsx): the active frameworks as one list with a bar per framework. */
+
+.oc-readiness-rows {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-container);
+}
+
+.oc-readiness-rows > li {
+  padding: var(--spacing-4) var(--spacing-5);
+}
+
+.oc-readiness-rows > li + li {
+  border-block-start: 1px solid var(--color-border);
+}
+
+.oc-readiness-row {
+  display: grid;
+  grid-template-columns: minmax(12rem, 2fr) minmax(8rem, 3fr) 7.5rem 9rem var(--size-element-md);
+  align-items: center;
+  gap: var(--spacing-5);
+  min-block-size: var(--size-element-lg);
+}
+
+.oc-readiness-row[data-nested] .oc-readiness-row-name {
+  padding-inline-start: calc(var(--spacing-6) + var(--spacing-3));
+}
+
+.oc-readiness-row-name {
+  display: flex;
+  align-items: center;
+  gap: var(--spacing-3);
+  min-inline-size: 0;
+}
+
+.oc-readiness-row-figure {
+  text-align: end;
+}
+
+.oc-readiness-row-action,
+.oc-readiness-row-menu {
+  display: flex;
+  justify-content: flex-end;
+}
+
+.oc-readiness-row-footer {
+  padding-block-start: var(--spacing-2);
+  padding-inline-start: calc(var(--spacing-6) + var(--spacing-3));
+}
+
+@media (width < 48rem) {
+  .oc-readiness-rows > li { padding: var(--spacing-4); }
+  .oc-readiness-row {
+    grid-template-columns: 1fr auto;
+    grid-template-areas: "name menu" "bar bar" "figure action";
+    gap: var(--spacing-2);
+  }
+  .oc-readiness-row-name { grid-area: name; }
+  .oc-readiness-row-bar { grid-area: bar; }
+  .oc-readiness-row-figure { grid-area: figure; text-align: start; }
+  .oc-readiness-row-action { grid-area: action; }
+  .oc-readiness-row-menu { grid-area: menu; }
+  .oc-readiness-row[data-nested] .oc-readiness-row-name { padding-inline-start: var(--spacing-4); }
+  .oc-readiness-row-footer { padding-inline-start: var(--spacing-4); }
+}
+
+.oc-readiness-add { display: flex; flex-wrap: wrap; gap: var(--spacing-1); }

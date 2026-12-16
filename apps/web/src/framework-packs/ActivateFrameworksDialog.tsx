@@ -1,4 +1,7 @@
-import { ConfirmDialog } from "../ui/overlay/Dialogs";
+import { CheckboxList, CheckboxListItem } from "@astryxdesign/core/CheckboxList";
+import { useState } from "react";
+import { ConfirmDialog, FormDialog } from "../ui/overlay/Dialogs";
+import type { FamilyPart, FrameworkFamily } from "./frameworkFamilies";
 
 /** What activating a framework does, said before anyone activates one. */
 export const ACTIVATION_EXPLAINED =
@@ -70,5 +73,41 @@ export function DeactivateFrameworkDialog({ name, isBusy, error, onConfirm, onCa
       isBusy={isBusy}
       onConfirm={onConfirm}
     />
+  );
+}
+
+/**
+ * Activating a framework with parts (SOC 2): the required part is always in, and the optional ones are ticked here.
+ * One confirmation activates every chosen part.
+ */
+export function ActivateFamilyDialog({ family, available, isBusy, error, onConfirm, onCancel }: {
+  family: FrameworkFamily;
+  /** The optional parts a pack is listed for. */
+  available: readonly FamilyPart[];
+  isBusy: boolean;
+  error?: string;
+  onConfirm: (optional: string[]) => void;
+  onCancel: () => void;
+}) {
+  const [chosen, setChosen] = useState<string[]>([]);
+  return (
+    <FormDialog
+      title={`Activate ${family.name}?`}
+      subtitle={`${family.base.label} is always in scope. Add the other ${family.partsLabel} your report covers; you can change this later.`}
+      submitLabel={error ? "Try again" : `Activate ${family.name}`}
+      isSubmitting={isBusy}
+      error={error}
+      isDirty={false}
+      onClose={onCancel}
+      onSubmit={() => onConfirm(chosen)}
+    >
+      <CheckboxList label={family.partsLabel} hasDividers isDisabled={isBusy} value={[family.base.framework, ...chosen]}
+        onChange={(values) => setChosen(available.map((part) => part.framework).filter((framework) => values.includes(framework)))}>
+        <CheckboxListItem value={family.base.framework} label={family.base.label} description={family.base.description} isDisabled />
+        {available.map((part) => (
+          <CheckboxListItem key={part.framework} value={part.framework} label={part.label} description={part.description} />
+        ))}
+      </CheckboxList>
+    </FormDialog>
   );
 }
