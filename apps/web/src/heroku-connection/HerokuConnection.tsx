@@ -1,6 +1,5 @@
 import { Banner } from "@astryxdesign/core/Banner";
 import { Button } from "@astryxdesign/core/Button";
-import { Link } from "@astryxdesign/core/Link";
 import { ListItem } from "@astryxdesign/core/List";
 import { MetadataListItem } from "@astryxdesign/core/MetadataList";
 import { Text } from "@astryxdesign/core/Text";
@@ -37,6 +36,7 @@ import {
 import type { HerokuConnection as Connection } from "./transport";
 import { useHerokuConnection } from "./useHerokuConnection";
 import { ConnectorNotSetUp } from "../connectors/ConnectorNotSetUp";
+import { TextLink } from "../ui/layout/TextLink";
 
 const HEROKU_MARK = { kind: "connector", id: "heroku" } as const;
 const SCHEDULE_SUBTITLE = "Scheduled runs read the Heroku account at this interval, in UTC, until you turn the schedule off.";
@@ -74,7 +74,7 @@ function PageNotice({
         description={(
           <>
             Scheduled runs are stopped and earlier results stay. Reconnect Heroku here or manage connectors on{" "}
-            <Link href={views.connectors.href} hasUnderline>{views.connectors.label}</Link> to run tests again.
+            <TextLink href={views.connectors.href}>{views.connectors.label}</TextLink> to run tests again.
           </>
         )}
       />

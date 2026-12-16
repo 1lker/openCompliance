@@ -444,7 +444,7 @@ Astryx `Heading` takes its size from `level`. Its `type` prop only offers displa
 - **Links read as a list** (`A, B, C`: requirement codes, control titles) go through `CommaList` (`layout/TextHelpers`): its links are drawn inline, so each comma is plain text after the link's last word and a line wraps between links or inside a long title, never before a comma (an Astryx `Link` alone is an inline-flex box a browser may break away from its comma). Plain text and `RequirementCode` lists need no helper.
 - No Back buttons on pages: `Breadcrumbs` in `PageHeader`, above the title, at every width (on a record page, on one line with the arrival back link, see the record page template in §3). `Back` exists only between the steps of a stepped drawer or setup page.
 - One primary button per view, in `PageHeader`, a peek footer or a drawer footer. Other header actions are secondary: at most one stays visible beside the primary and the rest are items of the header's one `MoreMenu` (a header with no primary keeps its buttons); `Cancel` and in-row actions are ghost.
-- **One secondary-action style.** An action that changes something in place, in a page header or at the end of a region's title row, is `Button variant="secondary"` at its region's control size. An action that goes somewhere is an `ActionLink` (`src/ui/layout`): an anchor drawn as the reference dashboard draws `View all`, a `Button variant="ghost"` at the row's control size with an arrow after its label (before it for `Back to …`). It is used wherever a link stands on its own as a step: the end of a region's title row (`View all`), a row's one next step (the setup checklist), an empty state's way out (`Back to risks`, `Open Vendors`) and beside other buttons. The theme's link colour is the text colour, so a bare `Link` there reads as plain text. A `Link` stays for a row title and for words inside a sentence or a fact, where it always carries `hasUnderline`. Apart from `ActionLink`, whose arrow marks it, `ghost` is only for `Cancel`, icon buttons and in-row actions, never for a region action beside a secondary one. A choice between two or three views of one list is a `SegmentedControl`, not a pair of buttons.
+- **One secondary-action style.** An action that changes something in place, in a page header or at the end of a region's title row, is `Button variant="secondary"` at its region's control size. An action that goes somewhere is an `ActionLink` (`src/ui/layout`): an anchor drawn as the reference dashboard draws `View all`, a `Button variant="ghost"` at the row's control size with an arrow after its label (before it for `Back to …`). It is used wherever a link stands on its own as a step: the end of a region's title row (`View all`), a row's one next step (the setup checklist), an empty state's way out (`Back to risks`, `Open Vendors`) and beside other buttons. The theme's link colour is the text colour, so a bare `Link` there reads as plain text. A `Link` stays for a row title; words inside a sentence or a fact are a `TextLink`, never underlined at rest (4.10). Apart from `ActionLink`, whose arrow marks it, `ghost` is only for `Cancel`, icon buttons and in-row actions, never for a region action beside a secondary one. A choice between two or three views of one list is a `SegmentedControl`, not a pair of buttons.
 - Touch targets: one rule in `ui/ui.css` on `var(--spacing-11)`, below 40rem and on a coarse pointer, for every button, tab, menu item and link outside running text (a link inside a sentence keeps its line, as WCAG 2.5.8 allows). The 12 CSS copies and 14 inline styles go.
 - No inline `style` objects for size or spacing.
 
@@ -603,6 +603,39 @@ Every workspace page sits in one centred column (`Layout contentWidth={960}`, or
 **The shell.** `AppShell` keeps `contentPadding` at `0` and renders the page's `Page` directly; the rail keeps the 240–280 SideNav budget and collapses at 1024 px.
 
 ---
+
+### 4.10 Links, badges and cards (decided 16 Dec 2026)
+
+A review on 16 Dec found underlined text that looked dated, `Active` badges that repeated what the page already said, and cards whose parts sat in no fixed order. These three rules settle it for every screen.
+
+**Links: nothing is underlined at rest.**
+
+| What the link is | How it is drawn |
+| --- | --- |
+| A row title | `Link` in primary ink (as before, R5); the row is the target |
+| Words inside a sentence or a fact (`Link one from Policies`, a document name, a vendor's DPA) | `TextLink` (`src/ui/layout`): semibold, in the text colour, no underline; the underline shows on hover and keyboard focus only. Weight is the cue that is not colour (WCAG 1.4.1); an accent colour is not used because not every Appearance accent reaches 4.5:1 on text. Forced-colours mode underlines it |
+| A step on its own: `Review gaps`, `View all`, an empty state's way out, a row's next step | `ActionLink`: ghost button with an arrow |
+| The way back to where the person came from (`‹ My work`, `‹ Settings · Server health`) | `ArrivalBackLink`: a small ghost button with a chevron, never underlined text |
+| Going somewhere from a whole card | The card is the link (`Tile href`, `ClickableCard`); nothing inside it is a second link |
+
+`Link hasUnderline` is no longer used. A link that would sit alone on a line, or at the end of a title row, is an `ActionLink`, not a `TextLink`.
+
+**Badges: a status badge only when it tells the reader something.**
+
+- A badge never repeats the section, tab, filter or heading it sits under. Cards under `Active` carry no `Active` badge; a list filtered to `Open` carries no `Open` badge per row. Show the badge only for the states that differ from the group's (an `Active` list shows `Paused` on the one paused item).
+- A badge never repeats the normal state of a thing that has only one useful state on that screen (every activated framework is active). The exception stays: connection health (`Connected`) is always shown, because people look for it.
+- One position per surface. Card or tile: at the end of the title line, before the `⋯` menu, never between the title and an action. Register row: its own column, or on narrow screens under the title. Record page: in the header after the title. Peek: after the title in the panel header. Never in a meta line, never beside a count.
+- At most one status badge per card or row. A second fact is plain text (§2.4).
+
+**Cards: one anatomy.**
+
+Every card (a `Tile`, `StatTile`, `CatalogueCard` or a record card) is built top to bottom from these parts, each optional but never reordered:
+
+1. **Header row:** mark (logo or icon, fixed size), title (one line, medium weight) with one muted meta line under it (an edition, a category), then at the end the badge (only under the rules above) and the `⋯` menu.
+2. **Primary metric:** one number or one bar with at most two facts on one muted line (`ProgressFigure`). Never a table of labels and numbers; a third figure moves to the record page.
+3. **Actions:** at most one, at the bottom right as an `ActionLink`, or the whole card is the link. Secondary actions go in `⋯`.
+
+No underlined link, no two badges and no free-floating text inside a card. Cards in one grid share their height and padding (`padding={4}`).
 
 ### Command menu
 

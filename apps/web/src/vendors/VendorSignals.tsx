@@ -1,6 +1,5 @@
 import { Button } from "@astryxdesign/core/Button";
 import { EmptyState } from "@astryxdesign/core/EmptyState";
-import { Link } from "@astryxdesign/core/Link";
 import { ListItem } from "@astryxdesign/core/List";
 import { MoreMenu } from "@astryxdesign/core/MoreMenu";
 import { Text } from "@astryxdesign/core/Text";
@@ -32,6 +31,8 @@ import {
   type VendorSignalDomain,
 } from "./publicSignals";
 import type { Vendor } from "./transport";
+import { TextLink } from "../ui/layout/TextLink";
+import { ActionLink } from "../ui/layout/ActionLink";
 
 /** The domain a vendor's website names, offered when no domain is listed yet. */
 function websiteDomain(vendor: Vendor): string {
@@ -144,7 +145,7 @@ export function VendorSignals({ access, vendor, onAccessChange }: {
       </Region>
       <Region title="Trust page" level={2}>
         {data.trustPage && isHttpsLink(data.trustPage)
-          ? <Link href={data.trustPage} isExternalLink hasUnderline>Open the vendor's trust page</Link>
+          ? <ActionLink href={data.trustPage} label="Open the vendor's trust page" isExternal />
           : <Text color="secondary">None recorded. Edit the vendor's details to add its trust or security page.</Text>}
       </Region>
       <OverlayPresence value={adding ? vendor : null}>
@@ -316,10 +317,10 @@ function joinNodes(nodes: ReactNode[]): ReactNode {
 function ContactLink({ contact }: { contact: string }) {
   const lower = contact.toLowerCase();
   if (lower.startsWith("mailto:")) {
-    return <Link href={contact} hasUnderline>{contact.slice("mailto:".length)}</Link>;
+    return <TextLink href={contact}>{contact.slice("mailto:".length)}</TextLink>;
   }
   if (lower.startsWith("https://") && isHttpsLink(contact)) {
-    return <Link href={contact} isExternalLink hasUnderline>{contact}</Link>;
+    return <TextLink href={contact} isExternalLink>{contact}</TextLink>;
   }
   return <Text as="span">{contact.replace(/^tel:/i, "")}</Text>;
 }

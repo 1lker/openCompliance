@@ -1,5 +1,4 @@
 import { Banner } from "@astryxdesign/core/Banner";
-import { Link } from "@astryxdesign/core/Link";
 import type { ReactNode } from "react";
 import { testRecordHref } from "../test-catalog/route";
 import { DateText } from "../ui/DateText";
@@ -10,6 +9,7 @@ import {
   type KandjiConnection,
   type KandjiRunFailure,
 } from "./transport";
+import { TextLink } from "../ui/layout/TextLink";
 
 export type DataFailure = {
   connectionRefetchFailed: boolean;
@@ -134,7 +134,7 @@ export default function KandjiNotice({ connection, dataFailure }: {
         description={(
           <>
             Scheduled runs are stopped and earlier results stay. Reconnect Kandji (Iru) on{" "}
-            <Link href={views.connectors.href} hasUnderline>{views.connectors.label}</Link> to run the check again.
+            <TextLink href={views.connectors.href}>{views.connectors.label}</TextLink> to run the check again.
           </>
         )}
       />
@@ -195,7 +195,7 @@ export default function KandjiNotice({ connection, dataFailure }: {
           <>
             Managed Macs stay undecided and the FileVault check records insufficient evidence until an operator sets the
             required parameter on{" "}
-            <Link href={testRecordHref(FILEVAULT_RULE_ID, "settings")} hasUnderline>FileVault Settings</Link>.
+            <TextLink href={testRecordHref(FILEVAULT_RULE_ID, "settings")}>FileVault Settings</TextLink>.
           </>
         )}
       />

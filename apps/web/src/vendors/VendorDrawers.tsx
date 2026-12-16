@@ -3,7 +3,6 @@ import { CheckboxInput } from "@astryxdesign/core/CheckboxInput";
 import type { DateInputProps } from "@astryxdesign/core/DateInput";
 import { Divider } from "@astryxdesign/core/Divider";
 import { Heading } from "@astryxdesign/core/Heading";
-import { Link } from "@astryxdesign/core/Link";
 import { RadioList, RadioListItem } from "@astryxdesign/core/RadioList";
 import { Selector } from "@astryxdesign/core/Selector";
 import { Text } from "@astryxdesign/core/Text";
@@ -77,6 +76,7 @@ import {
   type DocumentPickerMode,
   type DocumentVersionChoice,
 } from "../controls/DocumentVersionPicker";
+import { TextLink } from "../ui/layout/TextLink";
 
 const isoDate = /^\d{4}-\d{2}-\d{2}$/;
 
@@ -189,7 +189,7 @@ function CatalogAgreementHint({ vendorName, link, isDisabled, onUse }: {
   return (
     <>
       <Text type="supporting" color="secondary" wordBreak="break-word">
-        The catalog lists {vendorName}&apos;s agreement at <Link href={link} type="inherit" isExternalLink hasUnderline>{link}</Link>
+        The catalog lists {vendorName}&apos;s agreement at <TextLink href={link} type="inherit" isExternalLink>{link}</TextLink>
       </Text>
       <Actions>
         <Button label="Use this link" variant="secondary" isDisabled={isDisabled} onClick={onUse} />

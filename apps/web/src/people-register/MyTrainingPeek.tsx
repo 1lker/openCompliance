@@ -1,6 +1,5 @@
 import { Banner } from "@astryxdesign/core/Banner";
 import { Button } from "@astryxdesign/core/Button";
-import { Link } from "@astryxdesign/core/Link";
 import { MetadataListItem } from "@astryxdesign/core/MetadataList";
 import { Text } from "@astryxdesign/core/Text";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
@@ -19,6 +18,7 @@ import { LifecycleText } from "../ui/status/LifecycleText";
 import { WrittenText } from "../ui/WrittenText";
 import { myTrainingsQuery, peopleKeys } from "./queries";
 import { completeMyTraining, myTrainingMaterialHref, type MyTraining, type TrainingMaterialFile } from "./transport";
+import { TextLink } from "../ui/layout/TextLink";
 
 export function renewalText(months: number | null): string {
   if (months === null) return "Once";
@@ -37,14 +37,14 @@ export function MaterialLink({ materialUrl, materialFile, fileHref }: {
   if (materialFile) {
     return (
       <Text>
-        <Link href={fileHref} download hasUnderline><bdi>{materialFile.fileName}</bdi></Link>
+        <TextLink href={fileHref} download><bdi>{materialFile.fileName}</bdi></TextLink>
         {" "}
         <Text color="secondary">{formatBytes(materialFile.sizeBytes)}</Text>
       </Text>
     );
   }
   const url = materialUrl ?? "";
-  return <Link href={url} isExternalLink hasUnderline>{materialHost(url)}</Link>;
+  return <TextLink href={url} isExternalLink>{materialHost(url)}</TextLink>;
 }
 
 /**

@@ -1,5 +1,6 @@
 export { Actions, type ActionsProps } from "./Actions";
 export { ActionLink, type ActionLinkProps } from "./ActionLink";
+export { TextLink, type TextLinkProps } from "./TextLink";
 export { AreaNav, type AreaNavItem, type AreaNavProps } from "./AreaNav";
 export { ViewTabs, type ViewTab, type ViewTabsProps } from "./ViewTabs";
 export { CountLinks, type CountLinkItem } from "./CountLinks";

@@ -1,5 +1,4 @@
 import { Banner } from "@astryxdesign/core/Banner";
-import { Link } from "@astryxdesign/core/Link";
 import type { ReactNode } from "react";
 import { testRecordHref } from "../test-catalog/route";
 import { DateText } from "../ui/DateText";
@@ -11,6 +10,7 @@ import {
   type OnepasswordConnection,
   type OnepasswordFailure,
 } from "./transport";
+import { TextLink } from "../ui/layout/TextLink";
 
 export type DataFailure = {
   connectionRefetchFailed: boolean;
@@ -242,7 +242,7 @@ export default function OnePasswordNotice({ connection, dataFailure }: {
               <>
                 1Password compares vault accounts against the workspace&apos;s shared HR people roster. Connect and run
                 an HR connector such as Rippling on{" "}
-                <Link href={views.connectors.href} hasUnderline>Connectors</Link>, then run again.
+                <TextLink href={views.connectors.href}>Connectors</TextLink>, then run again.
               </>
             )}
           />
@@ -256,7 +256,7 @@ export default function OnePasswordNotice({ connection, dataFailure }: {
           description={(
             <>
               Workforce enrollment and leaver suspension stay undecided until a complete HR people roster is recorded.
-              Check <Link href={views.connectors.href} hasUnderline>Connectors</Link> and run again once the roster
+              Check <TextLink href={views.connectors.href}>Connectors</TextLink> and run again once the roster
               completes.
             </>
           )}
@@ -285,7 +285,7 @@ export default function OnePasswordNotice({ connection, dataFailure }: {
         description={(
           <>
             Configure {missing} on{" "}
-            <Link href={testRecordHref(ONEPASSWORD_RULE_ID, "settings")} hasUnderline>the test&apos;s Settings page</Link>, then run again.
+            <TextLink href={testRecordHref(ONEPASSWORD_RULE_ID, "settings")}>the test&apos;s Settings page</TextLink>, then run again.
           </>
         )}
       />
@@ -303,7 +303,7 @@ export default function OnePasswordNotice({ connection, dataFailure }: {
         description={(
           <>
             Confirm whether this account enforces Unlock with SSO on{" "}
-            <Link href={testRecordHref(ONEPASSWORD_MFA_RULE_ID, "settings")} hasUnderline>the MFA test&apos;s Settings page</Link>, then run again.
+            <TextLink href={testRecordHref(ONEPASSWORD_MFA_RULE_ID, "settings")}>the MFA test&apos;s Settings page</TextLink>, then run again.
           </>
         )}
       />

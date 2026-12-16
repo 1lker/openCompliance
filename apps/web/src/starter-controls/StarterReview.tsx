@@ -1,4 +1,3 @@
-import { Link } from "@astryxdesign/core/Link";
 import { Text } from "@astryxdesign/core/Text";
 import { useId, type MouseEvent } from "react";
 import { FrameworkCoverage } from "../framework-packs/FrameworkCoverage";
@@ -9,6 +8,7 @@ import { ContentStack, PageFailure, TightStack } from "../ui/layout";
 import { Mark } from "../ui/marks/Mark";
 import type { PersonRecord } from "../ui/Person";
 import { RegionSkeleton } from "../ui/states/PageSkeleton";
+import { TextLink } from "../ui/layout/TextLink";
 
 /**
  * The last step of the starter controls flow: what was added, who owns it, and for each framework
@@ -46,7 +46,7 @@ export function StarterReview({ created, owner, packs, onLeave, isLoading, hasFa
           <TightStack key={pack.framework + pack.edition}>
             <Mark kind="framework" id={pack.framework}><Text weight="semibold">{pack.name}</Text></Mark>
             <FrameworkCoverage pack={pack} />
-            <Link href={packHref(pack)} hasUnderline onClick={onLeave}>See the requirements</Link>
+            <TextLink href={packHref(pack)} onClick={onLeave}>See the requirements</TextLink>
           </TightStack>
         ))}
       </ContentStack>

@@ -1,4 +1,3 @@
-import { Link } from "@astryxdesign/core/Link";
 import { pixel, proportional, type TableColumn } from "@astryxdesign/core/Table";
 import { Text } from "@astryxdesign/core/Text";
 import { evidenceHref } from "../overview-workflow/workflowState";
@@ -9,6 +8,8 @@ import { CHECK_RESULT_COLUMN_WIDTH, CheckResultBadge } from "../ui/status/CheckR
 import { CoverageText } from "../ui/status/CoverageText";
 import { LifecycleText } from "../ui/status/LifecycleText";
 import type { DigitalOceanTestRow } from "./catalog";
+import { TextLink } from "../ui/layout/TextLink";
+import { ActionLink } from "../ui/layout/ActionLink";
 
 function resourceCountText(row: DigitalOceanTestRow): string | null {
   if (row.evaluatedCount === null || row.evaluatedCount === 0) return null;
@@ -43,7 +44,7 @@ export default function DigitalOceanTestsTable({
     row.checkId && finishedAt ? (
       <TightStack>
         <DateText value={finishedAt} withTime />
-        <Link href={evidenceHref(row.checkId)} hasUnderline>Open check</Link>
+        <ActionLink href={evidenceHref(row.checkId)} label="Open check" />
       </TightStack>
     ) : running ? (
       <LifecycleText kind="connector_run" state="running" />
@@ -61,14 +62,14 @@ export default function DigitalOceanTestsTable({
         const count = resourceCountText(row);
         return (
           <TightStack>
-            <Link href={testHref(row.ruleId)} hasUnderline>{row.title}</Link>
+            <TextLink href={testHref(row.ruleId)}>{row.title}</TextLink>
             {count && <Text type="supporting" color="secondary">{count}</Text>}
             <InlineRow>
               {resultCell(row)}
               {row.checkId && finishedAt && (
                 <Text type="supporting" color="secondary"><DateText value={finishedAt} withTime /></Text>
               )}
-              {row.checkId && <Link href={evidenceHref(row.checkId)} hasUnderline>Open check</Link>}
+              {row.checkId && <ActionLink href={evidenceHref(row.checkId)} label="Open check" />}
             </InlineRow>
           </TightStack>
         );
@@ -85,7 +86,7 @@ export default function DigitalOceanTestsTable({
         const count = resourceCountText(row);
         return (
           <TightStack>
-            <Link href={testHref(row.ruleId)} hasUnderline>{row.title}</Link>
+            <TextLink href={testHref(row.ruleId)}>{row.title}</TextLink>
             {count && <Text type="supporting" color="secondary">{count}</Text>}
           </TightStack>
         );

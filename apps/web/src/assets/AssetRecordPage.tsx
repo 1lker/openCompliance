@@ -2,7 +2,6 @@ import { BreadcrumbItem, Breadcrumbs } from "@astryxdesign/core/Breadcrumbs";
 import { EmptyState } from "@astryxdesign/core/EmptyState";
 import type { MoreMenuProps } from "@astryxdesign/core/MoreMenu";
 import { Tab, TabList } from "@astryxdesign/core/TabList";
-import { Link } from "@astryxdesign/core/Link";
 import { Text } from "@astryxdesign/core/Text";
 import { TextArea } from "@astryxdesign/core/TextArea";
 import { useEffect, useRef, useState, type ReactNode } from "react";
@@ -64,6 +63,7 @@ import {
   scopeText,
   scopedOnGitHub,
 } from "./transport";
+import { TextLink } from "../ui/layout/TextLink";
 
 type Task = "scope" | "classification" | "description" | "review" | "retire";
 
@@ -158,7 +158,7 @@ function ScopeFact({ asset, access }: { asset: Asset; access: WorkspaceAccess })
     <ItemLines
       lead={<Text color="secondary">{scopeText(asset)}</Text>}
       supporting={reason ?? undefined}
-      body={decideOnGitHub ? <Link href={workspaceHref("github")} hasUnderline>Decide on GitHub</Link> : undefined}
+      body={decideOnGitHub ? <TextLink href={workspaceHref("github")}>Decide on GitHub</TextLink> : undefined}
     />
   );
 }

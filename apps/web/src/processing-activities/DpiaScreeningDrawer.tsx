@@ -2,7 +2,6 @@ import { Banner } from "@astryxdesign/core/Banner";
 import { CheckboxInput } from "@astryxdesign/core/CheckboxInput";
 import { EmptyState } from "@astryxdesign/core/EmptyState";
 import { Heading } from "@astryxdesign/core/Heading";
-import { Link } from "@astryxdesign/core/Link";
 import { RadioList, RadioListItem } from "@astryxdesign/core/RadioList";
 import { Text } from "@astryxdesign/core/Text";
 import { TextArea } from "@astryxdesign/core/TextArea";
@@ -33,6 +32,7 @@ import {
   type DpiaScreeningOutcome,
   type ProcessingActivity,
 } from "./types";
+import { TextLink } from "../ui/layout/TextLink";
 
 type ScreeningField = "outcome" | "reason" | "approverMemberId";
 type ScreeningErrors = Partial<Record<ScreeningField, string>>;
@@ -494,7 +494,7 @@ export function DpiaScreeningDrawer({
                 description={canOpenMembers ? (
                   <Text as="span" type="supporting" color="inherit">
                     Marking No DPIA needed on sensitive, large-scale processing requires approval. Add another operator in{" "}
-                    <Link href={workspaceHref("members")} type="supporting" color="inherit" hasUnderline>Members</Link>{" "}
+                    <TextLink href={workspaceHref("members")} type="supporting" color="inherit">Members</TextLink>{" "}
                     for independent approval, or confirm below.
                   </Text>
                 ) : (

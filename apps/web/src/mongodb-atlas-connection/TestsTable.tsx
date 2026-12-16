@@ -1,4 +1,3 @@
-import { Link } from "@astryxdesign/core/Link";
 import { pixel, proportional, type TableColumn } from "@astryxdesign/core/Table";
 import { Text } from "@astryxdesign/core/Text";
 import { evidenceHref } from "../overview-workflow/workflowState";
@@ -10,6 +9,8 @@ import { CoverageText } from "../ui/status/CoverageText";
 import { LifecycleText } from "../ui/status/LifecycleText";
 import { buildTestRows, type MongodbAtlasTestRow } from "./catalog";
 import type { MongodbAtlasRun } from "./transport";
+import { TextLink } from "../ui/layout/TextLink";
+import { ActionLink } from "../ui/layout/ActionLink";
 
 export function TestsTable({
   latestRun,
@@ -45,7 +46,7 @@ export function TestsTable({
     row.checkId && finishedAt ? (
       <TightStack>
         <DateText value={finishedAt} withTime />
-        <Link href={evidenceHref(row.checkId)} hasUnderline>Open check</Link>
+        <ActionLink href={evidenceHref(row.checkId)} label="Open check" />
       </TightStack>
     ) : checkedTime(row) ?? <Text color="secondary">Not run yet</Text>
   );
@@ -59,12 +60,12 @@ export function TestsTable({
         const time = checkedTime(row);
         return (
           <TightStack>
-            <Link href={testHref(row.ruleId)} hasUnderline>{row.title}</Link>
+            <TextLink href={testHref(row.ruleId)}>{row.title}</TextLink>
             {row.summary && <Text color="secondary">{row.summary}</Text>}
             <InlineRow>
               {resultCell(row)}
               {time && <Text type="supporting" color="secondary">{time}</Text>}
-              {row.checkId && <Link href={evidenceHref(row.checkId)} hasUnderline>Open check</Link>}
+              {row.checkId && <ActionLink href={evidenceHref(row.checkId)} label="Open check" />}
             </InlineRow>
           </TightStack>
         );
@@ -79,7 +80,7 @@ export function TestsTable({
       width: proportional(2.2, { minWidth: 0 }),
       renderCell: (row) => (
         <TightStack>
-          <Link href={testHref(row.ruleId)} hasUnderline>{row.title}</Link>
+          <TextLink href={testHref(row.ruleId)}>{row.title}</TextLink>
           {row.summary && <Text color="secondary">{row.summary}</Text>}
         </TightStack>
       ),

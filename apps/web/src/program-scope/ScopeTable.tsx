@@ -1,4 +1,3 @@
-import { Link } from "@astryxdesign/core/Link";
 import { proportional, type TableColumn } from "@astryxdesign/core/Table";
 import { Text } from "@astryxdesign/core/Text";
 import type { ReactNode } from "react";
@@ -6,6 +5,7 @@ import { InlineFact, InlineFacts, ItemLines, RegisterTable } from "../ui/layout"
 import { scopeHref } from "./route";
 import { ScopeDates, ScopeLifecycle } from "./ScopeStatus";
 import { scopeKinds, type ScopeFilter, type ScopeRegisterEntry } from "./transport";
+import { TextLink } from "../ui/layout/TextLink";
 
 function EntryLink({ entry, filter, selected }: {
   entry: ScopeRegisterEntry;
@@ -13,13 +13,12 @@ function EntryLink({ entry, filter, selected }: {
   selected: boolean;
 }) {
   return (
-    <Link
+    <TextLink
       href={scopeHref({ filter, entryId: entry.id })}
-      hasUnderline
       aria-current={selected ? "true" : undefined}
     >
       {entry.name}
-    </Link>
+    </TextLink>
   );
 }
 

@@ -1,4 +1,3 @@
-import { Link } from "@astryxdesign/core/Link";
 import { pixel, proportional, type TableColumn } from "@astryxdesign/core/Table";
 import { Text } from "@astryxdesign/core/Text";
 import { isCheckStatus } from "../api";
@@ -8,6 +7,8 @@ import { DateText } from "../ui/DateText";
 import { InlineRow, MachineText, Region, RegisterTable, TightStack } from "../ui/layout";
 import { CHECK_RESULT_COLUMN_WIDTH, CheckResultBadge, type CheckResult } from "../ui/status/CheckResultBadge";
 import { BITBUCKET_RULES, type BitbucketRunSummary, type BitbucketTestResult } from "./transport";
+import { TextLink } from "../ui/layout/TextLink";
+import { ActionLink } from "../ui/layout/ActionLink";
 
 type TestRow = {
   ruleId: string;
@@ -97,7 +98,7 @@ export function BitbucketTestsSection({
     const summary = targetSummary(row.checks);
     return (
       <TightStack>
-        <Link href={testHref(row.ruleId)} hasUnderline>{row.title}</Link>
+        <TextLink href={testHref(row.ruleId)}>{row.title}</TextLink>
         {summary && (
           row.checks.length === 1
             ? <MachineText type="supporting" color="secondary">{summary}</MachineText>
@@ -116,9 +117,7 @@ export function BitbucketTestsSection({
       <TightStack>
         <DateText value={row.checkedAt} withTime />
         {singleCheck && (
-          <Link href={evidenceHref(singleCheck.checkId)} hasUnderline>
-            Open check
-          </Link>
+          <ActionLink href={evidenceHref(singleCheck.checkId)} label="Open check" />
         )}
       </TightStack>
     );
@@ -142,9 +141,7 @@ export function BitbucketTestsSection({
             <InlineRow>
               {resultCell(row)}
               {singleCheck && (
-                <Link href={evidenceHref(singleCheck.checkId)} hasUnderline>
-                  Open check
-                </Link>
+                <ActionLink href={evidenceHref(singleCheck.checkId)} label="Open check" />
               )}
             </InlineRow>
           </TightStack>

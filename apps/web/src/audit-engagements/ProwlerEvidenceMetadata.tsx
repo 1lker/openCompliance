@@ -1,5 +1,4 @@
 import { Code } from "@astryxdesign/core/Code";
-import { Link } from "@astryxdesign/core/Link";
 import { MetadataListItem } from "@astryxdesign/core/MetadataList";
 import { Text } from "@astryxdesign/core/Text";
 import type { Check } from "../api";
@@ -17,6 +16,7 @@ import { ImportFreshnessText, ScannerCoverageText, ScannerVerdictText } from "..
 import { CheckTimestamp } from "../WorkspaceOverview";
 import { PeriodAnswerText } from "./EngagementStates";
 import type { RecordPeriod } from "./types";
+import { TextLink } from "../ui/layout/TextLink";
 
 export { parsePinnedProwlerCheck, type ParsedPinnedProwlerCheck };
 
@@ -45,9 +45,9 @@ export function PinnedProwlerCheckMetadata({
           ),
           <>Observed <CheckTimestamp value={parsed.checkedAt} /></>,
           scanId ? (
-            <Link href={prowlerScanRecordHref(scanId)} hasUnderline>
+            <TextLink href={prowlerScanRecordHref(scanId)}>
               Scan #{scanId}
-            </Link>
+            </TextLink>
           ) : (
             parsed.region
           ),

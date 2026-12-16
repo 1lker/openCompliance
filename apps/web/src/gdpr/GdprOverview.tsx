@@ -1,5 +1,4 @@
 import { Button } from "@astryxdesign/core/Button";
-import { Link } from "@astryxdesign/core/Link";
 import { Text } from "@astryxdesign/core/Text";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useState, type ReactNode } from "react";
@@ -17,6 +16,7 @@ import { gdprKeys, gdprReadinessQuery } from "./queries";
 import {
   GDPR_ROLE_LABELS, updateGdprProfile, type GdprFramework, type GdprProfile, type GdprProfileInput, type GdprReadinessResponse,
 } from "./transport";
+import { TextLink } from "../ui/layout/TextLink";
 
 /** The page's one line: what the overview is, and what it is not. */
 export const GDPR_OVERVIEW_DESCRIPTION =
@@ -192,14 +192,14 @@ const NOT_RECORDED = <Text color="secondary">Not recorded</Text>;
 function reviewsFact(reviews: GdprReadinessResponse["reviews"]): ReactNode {
   if (reviews.open === 1 && reviews.latestOpen) {
     return (
-      <Link href={workspaceHref("engagements", { engagement: reviews.latestOpen.id })} hasUnderline>
+      <TextLink href={workspaceHref("engagements", { engagement: reviews.latestOpen.id })}>
         {reviews.latestOpen.title}
-      </Link>
+      </TextLink>
     );
   }
   if (reviews.open > 0 || reviews.closed > 0) {
     const label = reviews.open > 0 ? `${reviews.open} open` : `${reviews.closed} closed`;
-    return <Link href={workspaceHref("engagements")} hasUnderline>{label}</Link>;
+    return <TextLink href={workspaceHref("engagements")}>{label}</TextLink>;
   }
   return <Text color="secondary">None yet</Text>;
 }

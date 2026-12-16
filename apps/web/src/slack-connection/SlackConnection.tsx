@@ -1,7 +1,6 @@
 import { Banner } from "@astryxdesign/core/Banner";
 import { Button } from "@astryxdesign/core/Button";
 import { CheckboxInput } from "@astryxdesign/core/CheckboxInput";
-import { Link } from "@astryxdesign/core/Link";
 import { ListItem } from "@astryxdesign/core/List";
 import { MetadataListItem } from "@astryxdesign/core/MetadataList";
 import { pixel, proportional, type TableColumn } from "@astryxdesign/core/Table";
@@ -46,6 +45,8 @@ import {
   type SlackConnection as Connection, type SlackSchedule, type SlackTestResult,
 } from "./transport";
 import { ConnectorNotSetUp } from "../connectors/ConnectorNotSetUp";
+import { TextLink } from "../ui/layout/TextLink";
+import { ActionLink } from "../ui/layout/ActionLink";
 
 const SLACK_MARK = { kind: "connector", id: "slack" } as const;
 
@@ -211,14 +212,14 @@ function ResultsTable({
     width: proportional(1),
     renderCell: (row) => (
       <TightStack>
-        <Link href={testHref(row.ruleId)} hasUnderline>{row.title}</Link>
+        <TextLink href={testHref(row.ruleId)}>{row.title}</TextLink>
         {row.result && <Text color="secondary">{row.result.description}</Text>}
         <InlineRow>
           <CheckResultBadge result={(row.result?.outcome ?? "not_run") as CheckResult} />
           {row.result && finishedAt && (
             <Text type="supporting" color="secondary"><DateText value={finishedAt} withTime /></Text>
           )}
-          {row.result && <Link href={evidenceHref(row.result.checkId)} hasUnderline>Open check</Link>}
+          {row.result && <ActionLink href={evidenceHref(row.result.checkId)} label="Open check" />}
         </InlineRow>
       </TightStack>
     ),
@@ -230,7 +231,7 @@ function ResultsTable({
       width: proportional(2.4, { minWidth: 0 }),
       renderCell: (row) => (
         <TightStack>
-          <Link href={testHref(row.ruleId)} hasUnderline>{row.title}</Link>
+          <TextLink href={testHref(row.ruleId)}>{row.title}</TextLink>
           {row.result && <Text color="secondary">{row.result.description}</Text>}
         </TightStack>
       ),
@@ -249,7 +250,7 @@ function ResultsTable({
         row.result && finishedAt ? (
           <TightStack>
             <DateText value={finishedAt} withTime />
-            <Link href={evidenceHref(row.result.checkId)} hasUnderline>Open check</Link>
+            <ActionLink href={evidenceHref(row.result.checkId)} label="Open check" />
           </TightStack>
         ) : (
           <Text color="secondary">Not run yet</Text>

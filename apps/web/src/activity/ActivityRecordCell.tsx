@@ -1,4 +1,3 @@
-import { Link } from "@astryxdesign/core/Link";
 import { Text } from "@astryxdesign/core/Text";
 import { createContext, Fragment, useContext, type ReactNode } from "react";
 import { SIGNED_IN_PERSON_LABEL } from "../people/useMemberPeople";
@@ -36,6 +35,7 @@ import {
   type ActivityEvent,
   type TimedRosterDecisionRecord,
 } from "./transport";
+import { TextLink } from "../ui/layout/TextLink";
 
 export type InlinePersonRenderer = (member: PersonRecord | string, relationship?: string) => ReactNode;
 
@@ -239,7 +239,7 @@ function renderNamedTargetValue(target: NamedTarget, omitLinkHref?: string | nul
     <bdi>{displayValue}</bdi>
   );
   const showLink = target.link != null && target.link.href !== omitLinkHref;
-  return showLink ? <Link href={target.link!.href} hasUnderline>{inner}</Link> : inner;
+  return showLink ? <TextLink href={target.link!.href}>{inner}</TextLink> : inner;
 }
 
 /** A line of recorded text, with a link when the target record exists in the workspace. */
@@ -338,7 +338,7 @@ function SettingChange({ event, omitLinkHref }: { event: ActivityEvent; omitLink
       tone="body"
       items={parts.map((part, index) => (
         index === 0 && showTestLink && part === event.testTitle
-          ? <Link key={index} href={testLink.href} hasUnderline><bdi>{part}</bdi></Link>
+          ? <TextLink key={index} href={testLink.href}><bdi>{part}</bdi></TextLink>
           : <bdi key={index}>{part}</bdi>
       ))}
     />
@@ -434,7 +434,7 @@ function DueDateChangeDetails({
   const showControlLink = controlLink !== null && controlLink.href !== omitLinkHref;
   const controlNode = controlLabel ? (
     showControlLink
-      ? <Link href={controlLink.href} hasUnderline><bdi>{controlLabel}</bdi></Link>
+      ? <TextLink href={controlLink.href}><bdi>{controlLabel}</bdi></TextLink>
       : <bdi>{controlLabel}</bdi>
   ) : null;
 
@@ -526,7 +526,7 @@ function ScopeFirstDayChangeDetails({
   const showEntryLink = entryLink !== null && entryLink.href !== omitLinkHref;
   const entryNode = hasEntry ? (
     showEntryLink
-      ? <Link href={entryLink.href} hasUnderline><bdi>{event.scopeEntryName!}</bdi></Link>
+      ? <TextLink href={entryLink.href}><bdi>{event.scopeEntryName!}</bdi></TextLink>
       : <bdi>{event.scopeEntryName!}</bdi>
   ) : null;
 
@@ -664,7 +664,7 @@ export function ActivityRecordDetails({
         <WrittenText>
           {fallbackLink.href === omitLinkHref
             ? fallbackLink.label
-            : <Link href={fallbackLink.href} hasUnderline>{fallbackLink.label}</Link>}
+            : <TextLink href={fallbackLink.href}>{fallbackLink.label}</TextLink>}
         </WrittenText>
       );
     }
@@ -678,7 +678,7 @@ export function ActivityRecordDetails({
         key: "register-fallback",
         content: fallbackLink.href === omitLinkHref
           ? <bdi>{fallbackLink.label}</bdi>
-          : <Link href={fallbackLink.href} hasUnderline>{fallbackLink.label}</Link>,
+          : <TextLink href={fallbackLink.href}>{fallbackLink.label}</TextLink>,
       });
     }
     const setting = settingParts(event);
@@ -689,7 +689,7 @@ export function ActivityRecordDetails({
         primaryFacts.push({
           key: `setting-${index}`,
           content: index === 0 && showTestLink && part === event.testTitle
-            ? <Link href={testLink.href} hasUnderline><bdi>{part}</bdi></Link>
+            ? <TextLink href={testLink.href}><bdi>{part}</bdi></TextLink>
             : <bdi>{part}</bdi>,
         });
       }
@@ -917,7 +917,7 @@ export function ActivityRecordDetails({
         <WrittenText>
           {fallbackLink.href === omitLinkHref
             ? fallbackLink.label
-            : <Link href={fallbackLink.href} hasUnderline>{fallbackLink.label}</Link>}
+            : <TextLink href={fallbackLink.href}>{fallbackLink.label}</TextLink>}
         </WrittenText>
       )}
       {event.lifecycleEvent !== null ? (

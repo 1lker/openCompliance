@@ -1,4 +1,3 @@
-import { Link } from "@astryxdesign/core/Link";
 import { ListItem } from "@astryxdesign/core/List";
 import { MetadataListItem } from "@astryxdesign/core/MetadataList";
 import { pixel, proportional, type TableColumn } from "@astryxdesign/core/Table";
@@ -39,6 +38,7 @@ import {
   type VulnerabilityFeedSyncSummary,
 } from "./transport";
 import { ActionLink } from "../ui/layout/ActionLink";
+import { TextLink } from "../ui/layout/TextLink";
 
 export type SnykTestRow = {
   ruleId: string;
@@ -222,7 +222,7 @@ export function SnykTestsTable({ rows, running }: { rows: readonly SnykTestRow[]
     row.checkedAt ? (
       <TightStack>
         <DateText value={row.checkedAt} withTime />
-        {row.checkId && <Link href={evidenceHref(row.checkId)} hasUnderline>Open check</Link>}
+        {row.checkId && <ActionLink href={evidenceHref(row.checkId)} label="Open check" />}
       </TightStack>
     ) : checkedTime(row) ?? <Text color="secondary">Not run yet</Text>
   );
@@ -235,11 +235,11 @@ export function SnykTestsTable({ rows, running }: { rows: readonly SnykTestRow[]
       const time = checkedTime(row);
       return (
         <TightStack>
-          <Link href={testHref(row.ruleId)} hasUnderline>{row.title}</Link>
+          <TextLink href={testHref(row.ruleId)}>{row.title}</TextLink>
           {(row.summary || time) && <InlineFacts items={[row.summary, time]} />}
           <InlineRow>
             {resultCell(row)}
-            {row.checkId && <Link href={evidenceHref(row.checkId)} hasUnderline>Open check</Link>}
+            {row.checkId && <ActionLink href={evidenceHref(row.checkId)} label="Open check" />}
           </InlineRow>
         </TightStack>
       );
@@ -253,7 +253,7 @@ export function SnykTestsTable({ rows, running }: { rows: readonly SnykTestRow[]
       width: proportional(2, { minWidth: 0 }),
       renderCell: (row) => (
         <TightStack>
-          <Link href={testHref(row.ruleId)} hasUnderline>{row.title}</Link>
+          <TextLink href={testHref(row.ruleId)}>{row.title}</TextLink>
           {row.summary && <Text type="supporting" color="secondary">{row.summary}</Text>}
         </TightStack>
       ),
@@ -651,8 +651,8 @@ export function SnykFindingsRegion({
       title="Findings and triage"
       actions={(
         <>
-          <Link href={testRecordHref(SLA_RULE_ID, "settings")} hasUnderline>Deadline settings</Link>
-          <Link href={views.vulnerabilities.href} hasUnderline>Open vulnerabilities register</Link>
+          <TextLink href={testRecordHref(SLA_RULE_ID, "settings")}>Deadline settings</TextLink>
+          <TextLink href={views.vulnerabilities.href}>Open vulnerabilities register</TextLink>
         </>
       )}
     >
