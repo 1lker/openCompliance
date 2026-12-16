@@ -1,0 +1,62 @@
+import { i18n } from "../i18n";
+import { formatInlineCount, translate } from "../i18n/workspaceAdmin";
+import type { WorkItem, WorkKind } from "./transport";
+
+export function workKindFilterLabel(kind: WorkKind): string {
+  return kind === "vendor_agreement_renewal"
+    ? i18n.t("myWork.vendorAgreementRenewal")
+    : translate(`myWork.kind.${kind}`);
+}
+
+// The setup queue uses stable step IDs, with parent IDs selecting an alternate action.
+function setupKey({ id, parentId }: WorkItem) {
+  switch (id) {
+    case "requirements_mapped": return parentId === "starter" ? "starter" : id;
+    case "policies_in_force": return parentId === "link" ? "link" : id;
+    case "vendors_tiered": return parentId === "none" ? "vendors" : id;
+    case "auditor_invited": return parentId === "none" ? "engagement" : id;
+    case "connectors_working": return parentId === "none" ? "connect" : id;
+    case "frameworks_active":
+    case "scope_recorded":
+    case "applicability_recorded":
+    case "responsibilities_assigned":
+    case "reviews_scheduled":
+    case "evidence_collected":
+    case "policies_acknowledged":
+    case "risks_assessed":
+      return id;
+  }
+}
+
+export function setupTitle(item: WorkItem): string {
+  const key = setupKey(item);
+  return key ? translate(`myWork.setup.title.${key}`) : item.title;
+}
+
+/** Only translate known server-generated summaries. Leave record text and unknown formats intact. */
+export function generatedDetail(item: WorkItem, detail: string): string {
+  if (item.kind === "remediation_task" && item.parentId?.startsWith("dsr:")) {
+    return translate("myWork.kind.data_subject_request");
+  }
+  if (item.kind === "policy_acknowledgements_overdue") {
+    const match = /^(\d+) overdue$/.exec(detail);
+    if (match) return translate("myWork.overdueAcknowledgements", { value: formatInlineCount(Number(match[1])) });
+  }
+  if (item.kind !== "setup_step") return detail;
+  const key = setupKey(item);
+  if (!key) return detail;
+
+  // The setup API supplies progress as a sentence, with no separate counters.
+  const progress = /^(\d+) of (\d+) /.exec(detail);
+  const candidates = item.id === "requirements_mapped" ? ["requirements_mapped", "frameworks_mapped"]
+    : item.id === "risks_assessed" && !progress ? ["risks"] : [key];
+  for (const candidate of candidates) {
+    const path = `myWork.setup.detail.${candidate}`;
+    const done = progress?.[1];
+    const total = progress?.[2];
+    if (translate(path, { lng: "en", done, total }) !== detail) continue;
+    if (!done || !total) return translate(path);
+    return translate(path, { done: formatInlineCount(Number(done)), total: formatInlineCount(Number(total)) });
+  }
+  return detail;
+}

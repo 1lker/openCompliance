@@ -96,11 +96,12 @@ const FEATURE_OFF_REASONS: Record<string, string> = {
   "github.dependabot-critical-within-sla": "tests.dependabotOff",
   "github.dependabot-high-within-sla": "tests.dependabotOff",
   "github.dependabot-medium-low-within-sla": "tests.dependabotOff",
+  "github.code-scanning-enabled": "tests.codeScanningOff",
   "github.code-scanning-critical-high-within-sla": "tests.codeScanningOff",
   "github.secret-alerts-resolved": "tests.secretScanningOff",
 };
 
-/** Why an alert-SLA rule with complete coverage still recorded insufficient evidence: its feature is off. */
+/** Why a GitHub rule with complete coverage still recorded insufficient evidence: its feature is off. */
 export function featureOffReason(ruleId: string): string | undefined {
   const key = FEATURE_OFF_REASONS[ruleId];
   return key ? translate(key) : undefined;

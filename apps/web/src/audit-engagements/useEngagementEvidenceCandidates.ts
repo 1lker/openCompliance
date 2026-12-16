@@ -1,3 +1,4 @@
+import { translate } from "../i18n/auditEngagements";
 import { useInfiniteQuery, useQueryClient } from "@tanstack/react-query";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import type { CheckStatus, WorkspaceAccess } from "../api";
@@ -254,7 +255,7 @@ export function useEngagementEvidenceCandidates({
     }
     if (failed.length > 0) {
       setResolutionFailure({
-        message: `Could not select ${failed[0]!.title}. Your other choices are kept.`,
+        message: translate("couldNotSelectValueYourOtherChoicesAreKept", { value: failed[0]!.title }),
         targets: failed,
       });
     }
@@ -303,9 +304,9 @@ export function useEngagementEvidenceCandidates({
   const loadingMore = !scopeFailed && query.isFetchingNextPage;
   const hasMore = !scopeFailed && Boolean(query.hasNextPage);
   const queryError = !scopeFailed && !query.isFetching && (query.isError || query.isFetchNextPageError)
-    ? (query.isFetchNextPageError ? "Could not load additional evidence records." : "Could not load evidence records.")
+    ? (query.isFetchNextPageError ? translate("couldNotLoadAdditionalEvidenceRecords") : translate("couldNotLoadEvidenceRecords"))
     : undefined;
-  const error = scopeFailed ? "Could not load evidence records." : (resolutionFailure?.message ?? queryError);
+  const error = scopeFailed ? translate("couldNotLoadEvidenceRecords") : (resolutionFailure?.message ?? queryError);
 
   const pendingRowKeys = useMemo(() => new Set(Object.values(resolving)), [resolving]);
   const pendingCount = useMemo(

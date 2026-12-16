@@ -34,6 +34,8 @@ export type OwnerFieldProps = {
   roles?: readonly AssignmentRole[];
   /** What the field names: `Owner` unless the record calls it something else, such as `Holder`. */
   label?: string;
+  /** Localized sentences for records that use a role-specific label. */
+  messages?: { updated: string; stale: string; failed: string; current: string };
   /** What the field reads with nobody chosen. */
   emptyLabel?: string;
   /** The owner's text step: `"supporting"` where the field leads a stacked row's supporting line. */
@@ -65,6 +67,7 @@ export function OwnerField({
   role = "operator",
   roles,
   label: fieldLabel,
+  messages,
   emptyLabel: empty,
   size = "body",
   onAuthFailure,
@@ -92,13 +95,13 @@ export function OwnerField({
     const changes = ownerChanges.current;
     try {
       await onSave(memberId, requestId);
-      toast.done(t("assignment.updated", { label }));
+      toast.done(messages?.updated ?? t("assignment.updated", { label }));
     } catch (failure: unknown) {
       if (isAuthError(failure)) onAuthFailure?.(failure);
       if (isConflict(failure)) {
-        toast.failed(t("assignment.changed"), { reload: onReload });
+        toast.failed(messages?.stale ?? t("assignment.changed"), { reload: onReload });
       } else {
-        toast.failed(t("assignment.failure", { role: i18n.language === "en" ? roleName : label }), {
+        toast.failed(messages?.failed ?? t("assignment.failure", { role: i18n.language === "en" ? roleName : label }), {
           retry: () => {
             if (ownerChanges.current === changes) void save(memberId, requestId);
           },
@@ -144,7 +147,9 @@ export function OwnerField({
               close();
               onAuthFailure?.(error);
             }}
-            disabledMemberReason={(memberId) => (memberId === owner?.id ? t("assignment.current", { role: roleName }) : undefined)}
+            disabledMemberReason={(memberId) => memberId === owner?.id
+              ? messages?.current ?? t("assignment.current", { role: roleName })
+              : undefined}
             onChange={(memberId) => {
               if (memberId === "" || memberId === owner?.id) return;
               close();

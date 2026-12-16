@@ -1,18 +1,20 @@
+import { Trans, useTranslation } from "react-i18next";
+import { formatInlineCount, formatInlineDate } from "../i18n/policiesRisksChecks";
 import type { ISODateString } from "@astryxdesign/core/Calendar";
 import { Banner } from "@astryxdesign/core/Banner";
 import { Button } from "@astryxdesign/core/Button";
 import { Collapsible } from "@astryxdesign/core/Collapsible";
 import { SegmentedControl, SegmentedControlItem } from "@astryxdesign/core/SegmentedControl";
 import { Text } from "@astryxdesign/core/Text";
-import { Fragment, useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import type { WorkspaceAccess } from "../api";
-import { ScopePageActions, personInSentence } from "../program-scope/ScopeRecords";
+import { personInSentence } from "../program-scope/ScopeRecords";
 import { isScopeFailure, useScopeRecords } from "../program-scope/useScopeRecords";
 import { withRequestTimeout } from "../shared/timeouts";
 import { DateField } from "../ui/DateField";
 import { DateText } from "../ui/DateText";
-import { formatDate } from "../ui/format";
 import {
+  Actions,
   ContentStack,
   DividerRows,
   EmptyState,
@@ -60,6 +62,7 @@ export default function PolicyHistory({
   onOpenRoster?: (revision: number, effectiveFrom: string, initialAsOf?: string) => void;
   onAccessError: (failure: unknown) => void;
 }) {
+  const { t } = useTranslation("policies-risks-checks");
   const [mode, setMode] = useState<LookupMode>("all");
   const [defaultDates] = useState(() => defaultPolicyHistoryDates(policy.effectiveFrom));
   const [asOfDate, setAsOfDate] = useState<ISODateString | undefined>(defaultDates.asOfDate);
@@ -153,15 +156,14 @@ export default function PolicyHistory({
   const timelineCountText = useMemo(() => {
     if (!timeline || invalidPeriod || incompleteQuery) return undefined;
     const count = displayedTimelineVersions.length;
-    const noun = count === 1 ? "version" : "versions";
     if (mode === "as_of" && asOfDate) {
-      return `${count} ${noun} in force on ${formatDate(asOfDate)}`;
+      return t("policies.inForceOnDate", { count, value: formatInlineCount(count), date: formatInlineDate(asOfDate) });
     }
     if (mode === "period" && fromDate && toDate) {
-      return `${count} ${noun} in force during period`;
+      return t("policies.inForceDuringPeriod", { count, value: formatInlineCount(count) });
     }
     return undefined;
-  }, [asOfDate, displayedTimelineVersions.length, fromDate, incompleteQuery, invalidPeriod, mode, timeline, toDate]);
+  }, [asOfDate, displayedTimelineVersions.length, fromDate, incompleteQuery, invalidPeriod, mode, timeline, toDate, t]);
 
   const rosterDate =
     mode === "as_of" && asOfDate
@@ -175,24 +177,24 @@ export default function PolicyHistory({
     return (
       <ListRow
         key={version.revision}
-        title={`Revision ${version.revision}`}
+        title={t("policies.numberedRevision", { value: formatInlineCount(version.revision) })}
         status={<PolicyStatus state={version.state} />}
         meta={(
           <InlineFacts
             items={[
-              version.change ? (version.change.class === "material" ? "Material change" : "Minor change") : "Initial revision",
-              !version.supersededOn && version.state === "in_force" ? "Current" : false,
+              version.change ? (version.change.class === "material" ? t("policies.materialChange") : t("policies.minorChange")) : t("policies.initialRevision"),
+              !version.supersededOn && version.state === "in_force" ? t("policies.current") : false,
             ]}
           />
         )}
         body={(
           <InlineFacts
             items={[
-              effectiveFrom ? <Fragment key="effective">Effective <DateText value={effectiveFrom} /></Fragment> : false,
-              version.supersededOn ? <Fragment key="superseded">Superseded <DateText value={version.supersededOn} /></Fragment> : false,
-              approval ? <Fragment key="approval">Approved by <bdi>{personInSentence(approval.reviewedBy)}</bdi></Fragment> : false,
+              effectiveFrom ? <Trans key="effective" ns="policies-risks-checks" i18nKey="policies.effectiveOn" components={{ date: <DateText value={effectiveFrom} /> }} /> : false,
+              version.supersededOn ? <Trans key="superseded" ns="policies-risks-checks" i18nKey="policies.supersededOn" components={{ date: <DateText value={version.supersededOn} /> }} /> : false,
+              approval ? <Trans key="approval" ns="policies-risks-checks" i18nKey="policies.approvalBy" components={{ person: <bdi>{personInSentence(approval.reviewedBy)}</bdi> }} /> : false,
               approval ? <DateText key="approved-on" value={approval.reviewedAt} /> : false,
-              approval?.singleOperator ? "Single-operator approval" : false,
+              approval?.singleOperator ? t("policies.singleOperatorApproval") : false,
               <MachineText key="digest" type="supporting" color="secondary" title={version.revisionDigest}>
                 {truncateMiddle(version.revisionDigest)}
               </MachineText>,
@@ -200,28 +202,28 @@ export default function PolicyHistory({
           />
         )}
         onActivate={effectiveFrom && onOpenRoster ? () => onOpenRoster(version.revision, effectiveFrom, rosterDate) : undefined}
-        activateHint="View roster"
+        activateHint={t("policies.viewRoster")}
       />
     );
   };
 
   return (
-    <Region title="Revision history" headingId="policy-history-heading">
+    <Region title={t("policies.revisionHistory")} headingId="policy-history-heading">
       <ContentStack>
         {hasPublished && (
-          <FilterBar label="Filter version history" count={timelineCountText}>
+          <FilterBar label={t("policies.filterVersionHistory")} count={timelineCountText}>
             <SegmentedControl
-              label="History lookup mode"
+              label={t("policies.historyLookupMode")}
               value={mode}
               onChange={(value) => setMode(value as LookupMode)}
             >
-              <SegmentedControlItem value="all" label="All" />
-              <SegmentedControlItem value="as_of" label="On date" />
-              <SegmentedControlItem value="period" label="In period" />
+              <SegmentedControlItem value="all" label={t("policies.all")} />
+              <SegmentedControlItem value="as_of" label={t("policies.onDate")} />
+              <SegmentedControlItem value="period" label={t("policies.inPeriod")} />
             </SegmentedControl>
             {mode === "as_of" && (
               <DateField
-                label="In force on"
+                label={t("policies.inForceOn")}
                 value={asOfDate}
                 onChange={(value) => setAsOfDate(value)}
               />
@@ -229,12 +231,12 @@ export default function PolicyHistory({
             {mode === "period" && (
               <>
                 <DateField
-                  label="From"
+                  label={t("policies.from")}
                   value={fromDate}
                   onChange={(value) => setFromDate(value)}
                 />
                 <DateField
-                  label="To"
+                  label={t("policies.to")}
                   value={toDate}
                   onChange={(value) => setToDate(value)}
                 />
@@ -246,7 +248,7 @@ export default function PolicyHistory({
         {mode === "all" ? (
           <>
             {records.page?.items.length ? (
-              <DividerRows aria-label="Policy revisions">
+              <DividerRows aria-label={t("policies.policyRevisions")}>
                 {records.page.items.map((revision) => (
                   <Collapsible
                     key={revision.id}
@@ -257,24 +259,26 @@ export default function PolicyHistory({
                           tone="body"
                           items={[
                             <Text key="rev" as="span" weight="semibold" hasTabularNumbers>
-                              Revision {revision.revision}
+                              {t("policies.numberedRevision", { value: formatInlineCount(revision.revision) })}
                             </Text>,
                             <PolicyStatus key="status" state={revision.state} />,
                             revision.publication?.effectiveFrom ? (
                               <Text key="eff" as="span" type="supporting" color="secondary">
-                                Effective <DateText value={revision.publication.effectiveFrom} />
+                                <Trans ns="policies-risks-checks" i18nKey="policies.effectiveOn" components={{ date: <DateText value={revision.publication.effectiveFrom} /> }} />
                               </Text>
                             ) : false,
                           ]}
                         />
                         <Text as="span" type="supporting" color="secondary" hasTabularNumbers>
-                          Drafted by <bdi>{personInSentence(revision.createdBy ?? revision.createdByMemberId)}</bdi> ·{" "}
-                          <DateText value={revision.createdAt} withTime />
+                          <Trans ns="policies-risks-checks" i18nKey="policies.draftDetails" components={{
+                            person: <bdi>{personInSentence(revision.createdBy ?? revision.createdByMemberId)}</bdi>,
+                            date: <DateText value={revision.createdAt} withTime />,
+                          }} />
                         </Text>
                       </TightStack>
                     }
                   >
-                    <ContentStack as="section" aria-label={`Policy revision ${revision.revision}`}>
+                    <ContentStack as="section" aria-label={t("policies.policyRevision", { value: formatInlineCount(revision.revision) })}>
                       <PolicyRevisionView
                         revision={revision}
                         policy={policy}
@@ -285,7 +289,7 @@ export default function PolicyHistory({
                       {revision.publication && onOpenRoster && (
                         <InlineRow>
                           <Button
-                            label="View point-in-time roster"
+                            label={t("policies.viewPointInTimeRoster")}
                             variant="ghost"
                             onClick={() => onOpenRoster(revision.revision, revision.publication!.effectiveFrom)}
                           />
@@ -300,26 +304,26 @@ export default function PolicyHistory({
                 <EmptyState
                   variant="first-use"
                   placement="region"
-                  hint="Revisions appear here once this policy has been saved."
+                  hint={t("policies.revisionsHint")}
                 >
-                  No saved revisions
+                  {t("policies.noSavedRevisions")}
                 </EmptyState>
               )
             )}
-            <ScopePageActions
-              label="policy revisions"
+            <HistoryPages
+              kind="revisions"
               status={records.status}
               hasOlder={cursor !== null}
               load={() => void records.load(cursor)}
             />
             {(ownerChanges.page?.items.length || ownerChangeCursor !== null || ownerChanges.status === "error") ? (
-              <Region title="Owner changes" headingId="policy-owner-changes-heading" level={3}>
+              <Region title={t("policies.ownerChanges")} headingId="policy-owner-changes-heading" level={3}>
                 {ownerChanges.page?.items.length ? (
-                  <Rows aria-label="Policy owner changes">
+                  <Rows aria-label={t("policies.policyOwnerChanges")}>
                     {ownerChanges.page.items.map((change) => (
                       <ListRow
                         key={change.id}
-                        title="Owner changed"
+                        title={t("policies.ownerChanged")}
                         meta={(
                           <InlineFacts
                             items={[
@@ -331,8 +335,11 @@ export default function PolicyHistory({
                         body={(
                           <TightStack>
                             <Text type="supporting" color="secondary">
-                              {change.handover ? "Handed over from " : "From "}
-                              <bdi>{personInSentence(change.previousOwner)}</bdi> to <bdi>{personInSentence(change.owner)}</bdi>
+                              <Trans ns="policies-risks-checks" i18nKey={change.handover ? "policies.handedOver" : "policies.ownerChange"}
+                                components={{
+                                  previous: <bdi>{personInSentence(change.previousOwner)}</bdi>,
+                                  next: <bdi>{personInSentence(change.owner)}</bdi>,
+                                }} />
                             </Text>
                             {change.handover && <WrittenText>{change.handover.reason}</WrittenText>}
                           </TightStack>
@@ -341,8 +348,8 @@ export default function PolicyHistory({
                     ))}
                   </Rows>
                 ) : null}
-                <ScopePageActions
-                  label="policy owner changes"
+                <HistoryPages
+                  kind="owners"
                   status={ownerChanges.status}
                   hasOlder={ownerChangeCursor !== null}
                   load={() => void ownerChanges.load(ownerChangeCursor)}
@@ -354,22 +361,22 @@ export default function PolicyHistory({
           <Banner
             status="error"
             role="alert"
-            title="Start date must be on or before the end date"
+            title={t("policies.dateOrder")}
           />
         ) : incompleteQuery ? (
           <EmptyState
             variant="first-use"
             placement="region"
-            hint="Select the date or period to see which revision was in force then."
+            hint={t("policies.timelineHint")}
           >
-            Choose a date to look up
+            {t("policies.chooseADateToLookUp")}
           </EmptyState>
         ) : timelineStatus === "loading" && !timeline ? (
-          <RegionSkeleton label="Loading version history" rows={2} />
+          <RegionSkeleton label={t("policies.loadingVersionHistory")} rows={2} />
         ) : timelineStatus === "error" ? (
           <PageFailure
             kind="load"
-            title="Could not load the version history for that date."
+            title={t("policies.historyLoadFailed")}
             onRetry={loadTimeline}
           />
         ) : displayedTimelineVersions.length === 0 ? (
@@ -378,18 +385,46 @@ export default function PolicyHistory({
             placement="region"
             hint={
               mode === "as_of" && asOfDate
-                ? `No revision of this policy was in force on ${formatDate(asOfDate)}.`
-                : "No revision of this policy was in force during that period."
+                ? t("policies.noRevisionOnDate", { date: formatInlineDate(asOfDate) })
+                : t("policies.nothingInPeriod")
             }
           >
-            No revision was in force then
+            {t("policies.noRevisionWasInForceThen")}
           </EmptyState>
         ) : (
-          <Rows aria-label="Policy versions in force">
+          <Rows aria-label={t("policies.policyVersionsInForce")}>
             {displayedTimelineVersions.map(versionRow)}
           </Rows>
         )}
       </ContentStack>
     </Region>
   );
+}
+
+function HistoryPages({ kind, status, hasOlder, load }: {
+  kind: "revisions" | "owners";
+  status: "loading" | "ready" | "error" | "unavailable";
+  hasOlder: boolean;
+  load: () => void;
+}) {
+  const { t } = useTranslation("policies-risks-checks");
+  const revisions = kind === "revisions";
+  if (status === "error") {
+    const title = revisions
+      ? t(hasOlder ? "policies.olderRevisionsFailed" : "policies.revisionsFailed")
+      : t(hasOlder ? "policies.olderOwnerChangesFailed" : "policies.ownerChangesFailed");
+    return (
+      <PageFailure kind="load" title={title}
+        action={<Button type="button" label={t("policies.retry")} variant="secondary" onClick={load} />} />
+    );
+  }
+  if (status === "loading") {
+    return <RegionSkeleton label={t(revisions ? "policies.loadingRevisions" : "policies.loadingOwnerChanges")} rows={2} />;
+  }
+  return hasOlder ? (
+    <Actions>
+      <Button type="button" label={t(revisions ? "policies.loadOlderRevisions" : "policies.loadOlderOwnerChanges")}
+        variant="secondary" onClick={load} />
+    </Actions>
+  ) : null;
 }

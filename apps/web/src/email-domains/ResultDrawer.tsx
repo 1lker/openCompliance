@@ -25,7 +25,7 @@ export default function ResultDrawer({ domain, result, onClose }: {
     <InfoDrawer isOpen={result !== undefined} title={result?.title ?? ""} subtitle={domain} onClose={onClose}>
       {result && (
         <>
-          <ContentStack>
+          <PeekBlock title={t("providers.common.result")}>
             <Text color="secondary">{result.statement}</Text>
             <TightStack>
               <CheckResultBadge result={result.outcome as Parameters<typeof CheckResultBadge>[0]["result"]} />
@@ -37,7 +37,7 @@ export default function ResultDrawer({ domain, result, onClose }: {
                 {t("providers.emailDomains.thisIsNotAPassALookupFailed")}
               </Text>
             )}
-          </ContentStack>
+          </PeekBlock>
           <PeekBlock title={t("providers.emailDomains.recordsAsRead")}>
             <ContentStack>
               {result.observations.map((observation, index) => (

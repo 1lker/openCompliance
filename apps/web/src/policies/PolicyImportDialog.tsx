@@ -1,3 +1,5 @@
+import { useTranslation } from "react-i18next";
+import { translate, formatInlineCount } from "../i18n/policiesRisksChecks";
 import { ListItem } from "@astryxdesign/core/List";
 import { useEffect, useRef, useState, type RefObject } from "react";
 import { ApiError, type WorkspaceAccess } from "../api";
@@ -9,7 +11,7 @@ import { withRequestTimeout } from "../shared/timeouts";
 import { FilesField } from "../ui/forms/FilesField";
 import { Rows } from "../ui/layout";
 import { FormDialog } from "../ui/overlay/Dialogs";
-import { policyCount, skippedNotice, type BatchNotice } from "./batchNotice";
+import { batchTitle, skippedNotice, type BatchNotice } from "./batchNotice";
 import { importPolicyFile, type PolicyRevision } from "./transport";
 
 /** The extensions the server reads: `.md` and `.markdown` as Markdown, `.docx` as Word. */
@@ -23,26 +25,24 @@ export type PolicyImportOutcome = {
 };
 
 const FAILURE_LABELS: Record<ImportFailure, string> = {
-  type: "Not a Markdown or Word file",
-  unreadable: "Could not be read",
-  too_large: "Too large to import",
-  empty: "No text to import",
-  failed: "Could not be saved",
-  unconfirmed: "Not confirmed. Check the register before importing again",
+  get type() { return translate("policies.notAMarkdownOrWordFile"); },
+  get unreadable() { return translate("policies.couldNotBeRead"); },
+  get too_large() { return translate("policies.tooLargeToImport"); },
+  get empty() { return translate("policies.noTextToImport"); },
+  get failed() { return translate("policies.couldNotBeSaved"); },
+  get unconfirmed() { return translate("policies.importNotConfirmed"); },
 };
 
 /** The import's toast, when it made any draft, and its notice of the files it skipped with why, when it skipped any. */
 export function importSummary({ drafts, failed }: PolicyImportOutcome): { message: string | null; notice: BatchNotice | null } {
   const unconfirmed = failed.filter(({ reason }) => reason === "unconfirmed").length;
   const refused = failed.length - unconfirmed;
-  const were = (count: number) => `${count} ${count === 1 ? "file was" : "files were"}`;
-  // Only a file the server did not answer for may have been saved; one it refused was not.
-  const title = [
-    ...(refused > 0 ? [`${were(refused)} not imported`] : []),
-    ...(unconfirmed > 0 ? [`${were(unconfirmed)} not confirmed as imported`] : []),
-  ].join(" and ");
+  const title = batchTitle(
+    refused ? translate("policies.notImported", { count: refused, value: formatInlineCount(refused) }) : "",
+    unconfirmed ? translate("policies.importUnconfirmed", { count: unconfirmed, value: formatInlineCount(unconfirmed) }) : "",
+  );
   return {
-    message: drafts.length > 0 ? `Imported ${policyCount(drafts.length)}` : null,
+    message: drafts.length > 0 ? translate("policies.imported", { count: drafts.length, value: formatInlineCount(drafts.length) }) : null,
     notice: skippedNotice(
       title,
       failed.map(({ name, reason }) => ({ title: name, reason: FAILURE_LABELS[reason] })),
@@ -86,6 +86,7 @@ export default function PolicyImportDialog({
   onAccessChange: (error?: ApiError) => void;
   returnFocusFallbackRef?: RefObject<HTMLElement | null>;
 }) {
+  const { t } = useTranslation("policies-risks-checks");
   const [files, setFiles] = useState<File[]>([]);
   const [busy, setBusy] = useState(false);
   const inflight = useRef<AbortController | null>(null);
@@ -125,24 +126,24 @@ export default function PolicyImportDialog({
   const count = files.length;
   return (
     <FormDialog
-      title="Import policies"
+      title={t("policies.importPolicies")}
       onClose={onClose}
       onSubmit={() => void run()}
-      submitLabel={count === 0 ? "Import" : count === 1 ? "Import 1 file" : `Import ${count} files`}
+      submitLabel={count === 0 ? t("policies.import") : t("policies.importFiles", { count, value: formatInlineCount(count) })}
       isSubmitting={busy}
       isSubmitDisabled={count === 0}
       returnFocusFallbackRef={returnFocusFallbackRef}
     >
       <FilesField
-        label="Markdown or Word files"
-        description="Each becomes a draft."
+        label={t("policies.markdownOrWordFiles")}
+        description={t("policies.eachBecomesADraft")}
         accept={EXTENSIONS.join(",")}
         files={files}
         isDisabled={busy}
         onChange={setFiles}
       />
       {count > 0 && (
-        <Rows kind="log" aria-label="Chosen files">
+        <Rows kind="log" aria-label={t("policies.chosenFiles")}>
           {files.map((file, index) => <ListItem key={`${index}:${file.name}`} label={<bdi>{file.name}</bdi>} />)}
         </Rows>
       )}

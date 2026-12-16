@@ -575,7 +575,8 @@ export default function ControlEvidenceItems({
             busy={busy}
             error={error}
             label={t("linkDocument")}
-            subtitle={t("theControlKeepsThisExactVersionAsEvidence", { value: activeItem.name })}
+            subtitle={activeItem.name}
+            note={t("theControlKeepsThisExactVersionAsEvidence", { value: activeItem.name })}
             submitLabel={t("linkDocument")}
             uploadSubmitLabel={t("uploadAndLink")}
             onPin={(choice: ItemDocumentChoice, source) => {

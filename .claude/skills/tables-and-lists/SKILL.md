@@ -43,6 +43,9 @@ Code: `apps/web/src/ui/layout/RegisterTable.tsx`, `Rows.tsx` (`Rows`, `ListRow`,
 - The group label names the state, so its rows drop that chip. `Show all <n>` under a cut group is an `ActionLink`
   inside `Actions isFlush`. One `SelectAllRow` above all groups; sections pass `hasSelectAll={false}`.
 - `FoldedRows`: one quiet trigger at the list end, never a band.
+- My work's queue is the one dense list: `WorkGroup` bands (sticky, muted, tone dot, count, chevron, select-all) over
+  40 px `WorkListRow` lines without hairlines (`src/ui/MyWorkLayout.tsx`, DESIGN.md "My work's queue is a dense list").
+  Lateness always sits beside its due date. Do not copy the band or the hairline-free rows to a register.
 
 ## Filters, sort, paging, selection
 

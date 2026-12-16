@@ -1,0 +1,68 @@
+{
+  "trustCenter": "Güven Merkezi",
+  "notFound": "Güven Merkezi bulunamadı",
+  "notFoundHint": "Bağlantıyı paylaşan kuruluşla iletişime geçip adresi doğrulayın.",
+  "loadError": "Güven Merkezi yüklenemedi",
+  "loadHint": "Güven Merkezi’ne erişilemedi. Tekrar deneyin.",
+  "refreshError": "Güven Merkezi yenilenemedi",
+  "refreshHint": "Son yüklenen sonuçlar gösteriliyor.",
+  "requestSent": "Talep gönderildi",
+  "updates": {
+    "title": "Güncellemeler",
+    "subscribe": "Abone ol",
+    "empty": "Henüz güncelleme yok.",
+    "read": "Güncellemeyi oku"
+  },
+  "email": "E-posta adresi",
+  "cancel": "İptal",
+  "close": "Kapat",
+  "invalidEmail": "Geçerli bir e-posta adresi girin.",
+  "invalidInput": "Girdiğiniz bilgileri kontrol edip tekrar deneyin.",
+  "rateLimited": "Çok fazla talep gönderildi. Daha sonra tekrar deneyin.",
+  "invalidLink": "Bu bağlantı artık geçerli değil",
+  "linkFailure": "Aboneliğiniz değiştirilemedi. Tekrar deneyin.",
+  "subscribe": {
+    "title": "Güncellemelere abone ol",
+    "emailHint": "Adresinizi doğrulamanız için bir bağlantı göndereceğiz. Her güncelleme e-postasından aboneliğinizi iptal edebilirsiniz.",
+    "submit": "Onay bağlantısı gönder",
+    "sent": "Aboneliğinizi onaylamak için gelen kutunuzu kontrol edin.",
+    "unavailable": "Şu anda e-posta aboneliği başlatılamıyor.",
+    "failure": "Onay e-postası gönderilemedi. Tekrar deneyin."
+  },
+  "confirm": {
+    "title": "Aboneliği onayla",
+    "description": "Bu Güven Merkezi’nde her güncelleme yayımlandığında e-posta alacaksınız.",
+    "submit": "Aboneliği onayla",
+    "done": "Güncellemelere abone oldunuz.",
+    "invalid": "Yeni bir onay bağlantısı almak için tekrar abone olun."
+  },
+  "unsubscribe": {
+    "title": "Güncelleme aboneliğini iptal et",
+    "description": "Bu Güven Merkezi’ndeki güncellemelerle ilgili e-posta almayı bırakacaksınız.",
+    "submit": "Aboneliği iptal et",
+    "done": "Güncelleme aboneliğiniz iptal edildi.",
+    "invalid": "Son güncelleme e-postasındaki abonelik iptali bağlantısını kullanın."
+  },
+  "privacy": {
+    "title": "Gizlilik talebi",
+    "emailHint": "Gizlilik ekibi bu adrese yanıt verecek ve kimliğinizi doğrulamanızı isteyebilir.",
+    "type": "Talep türü",
+    "chooseType": "Talep türünü seçin",
+    "details": "Ayrıntılar",
+    "detailsHint": "Ekibin ne yapmasını istediğinizi açıklayın. Parola veya kimlik numarası paylaşmayın.",
+    "missingDetails": "Talebinizi açıklayın.",
+    "submit": "Talebi gönder",
+    "sent": "Talebiniz gizlilik ekibine iletildi.",
+    "unavailable": "Bu Güven Merkezi şu anda gizlilik taleplerini kabul edemiyor.",
+    "failure": "Gizlilik talebiniz gönderilemedi. Tekrar deneyin."
+  },
+  "rights": {
+    "access": "Verilerime erişmek istiyorum",
+    "rectification": "Verilerimi düzeltmek istiyorum",
+    "erasure": "Verilerimi silmek istiyorum",
+    "restriction": "Verilerimin işlenmesini kısıtlamak istiyorum",
+    "portability": "Verilerimi aktarmak istiyorum",
+    "objection": "Verilerimin işlenmesine itiraz ediyorum",
+    "automated_decision_review": "Otomatik bir kararın incelenmesini istiyorum"
+  }
+}

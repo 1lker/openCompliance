@@ -1,3 +1,4 @@
+import { useTranslation } from "react-i18next";
 import { Code } from "@astryxdesign/core/Code";
 import { MetadataListItem } from "@astryxdesign/core/MetadataList";
 import { Text } from "@astryxdesign/core/Text";
@@ -28,6 +29,7 @@ export function PinnedProwlerCheckMetadata({
   /** Operator-only scan link ID when resolved from workspace scans; always omitted for reviewers. */
   scanId?: string;
 }) {
+  const { t: auditT } = useTranslation("audit-engagements");
   const parsed = parsePinnedProwlerCheck(check);
 
   return (
@@ -41,12 +43,11 @@ export function PinnedProwlerCheckMetadata({
               </bdi>
             </MachineText>
           ) : (
-            parsed.scannerVersion ? `Prowler ${parsed.scannerVersion}` : "Prowler scan"
+            parsed.scannerVersion ? `Prowler ${parsed.scannerVersion}` : auditT("prowlerScan")
           ),
-          <>Observed <CheckTimestamp value={parsed.checkedAt} /></>,
+          <>{auditT("observed")} <CheckTimestamp value={parsed.checkedAt} /></>,
           scanId ? (
-            <TextLink href={prowlerScanRecordHref(scanId)}>
-              Scan #{scanId}
+            <TextLink href={prowlerScanRecordHref(scanId)}>{auditT("scan")}{scanId}
             </TextLink>
           ) : (
             parsed.region
@@ -60,7 +61,7 @@ export function PinnedProwlerCheckMetadata({
               <BreakAtSeparators value={parsed.resourceId} />
             </bdi>
           </MachineText>,
-          parsed.suppressionNote ?? (parsed.scannerSuppressed ? "Muted in scanner" : undefined),
+          parsed.suppressionNote ?? (parsed.scannerSuppressed ? auditT("mutedInScanner") : undefined),
         ]}
       />
     </TightStack>
@@ -86,6 +87,7 @@ export default function ProwlerEvidenceMetadata({
   showDisclaimer?: boolean;
   factsPlacement?: "page" | "stack";
 }) {
+  const { t: auditT } = useTranslation("audit-engagements");
   return (
     <ContentStack>
       <InlineRow>
@@ -96,40 +98,38 @@ export default function ProwlerEvidenceMetadata({
       </InlineRow>
       <InlineFacts
         items={[
-          controlTitle ? `${controlTitle} (control ${controlId})` : `Control ${controlId}`,
-          `Revision ${evidence.controlRevision}`,
-          <>AWS account <MachineText type="supporting" color="secondary"><bdi>{evidence.accountId}</bdi></MachineText></>,
-          <>Observed <CheckTimestamp value={evidence.observedAt} /></>,
-          <>Recorded <CheckTimestamp value={evidence.recordedAt} /></>,
+          controlTitle ? auditT("controltitleControlControlId", { controlTitle, controlId }) : auditT("controlControlId", { controlId }),
+          auditT("revisionControlRevision", { controlRevision: evidence.controlRevision }),
+          <>{auditT("awsAccount")} <MachineText type="supporting" color="secondary"><bdi>{evidence.accountId}</bdi></MachineText></>,
+          <>{auditT("observed")} <CheckTimestamp value={evidence.observedAt} /></>,
+          <>{auditT("recorded")} <CheckTimestamp value={evidence.recordedAt} /></>,
         ]}
       />
       {showDisclaimer && (
-        <Text as="p" color="secondary">
-          Scanner reported verdict, collection coverage, and freshness at import remain separate from control readiness and reviewer disposition.
-        </Text>
+        <Text as="p" color="secondary">{auditT("scannerReportedVerdictCollectionCoverageAndFreshnessAtImport")}</Text>
       )}
       <Facts placement={factsPlacement}>
-        <MetadataListItem label="Resource">
+        <MetadataListItem label={auditT("resource")}>
           <Code size="inherit">
             <bdi>
               <BreakAtSeparators value={evidence.resourceId} />
             </bdi>
           </Code>
         </MetadataListItem>
-        <MetadataListItem label="Scanner check">
+        <MetadataListItem label={auditT("scannerCheck")}>
           <Code size="inherit">
             <bdi>
               <BreakAtSeparators value={evidence.checkId} />
             </bdi>
           </Code>
         </MetadataListItem>
-        <MetadataListItem label="Prowler result">
-          <Identifier value={evidence.id} label="Prowler result ID" />
+        <MetadataListItem label={auditT("prowlerResult")}>
+          <Identifier value={evidence.id} label={auditT("prowlerResultID")} />
         </MetadataListItem>
-        <MetadataListItem label="Source fingerprint">
-          <Identifier value={evidence.sourceDigest} label="source fingerprint" />
+        <MetadataListItem label={auditT("sourceFingerprint")}>
+          <Identifier value={evidence.sourceDigest} label={auditT("sourceFingerprint2")} />
         </MetadataListItem>
-        <MetadataListItem label="Submitted by">
+        <MetadataListItem label={auditT("submittedBy")}>
           <MemberPerson person={evidence.submittedBy} />
         </MetadataListItem>
       </Facts>

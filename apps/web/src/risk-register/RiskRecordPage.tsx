@@ -1,3 +1,5 @@
+import { useTranslation } from "react-i18next";
+import { formatInlineCount } from "../i18n/policiesRisksChecks";
 import { CommentCount } from "../comments/CommentCount";
 import { RecordStatusSelect } from "../ui/status/RecordStatusSelect";
 import { TabCount } from "../ui/layout/TabCount";
@@ -94,6 +96,7 @@ export default function RiskRecordPage({
   onStaleTreatmentPin: (pin: string) => void;
   onReloadRisk: (risk: Risk, signal: AbortSignal) => Promise<unknown>;
 }) {
+  const { t } = useTranslation("policies-risks-checks");
   useOwnPageHeader(true);
   useRecordTitle(risk?.title);
   const heading = useRef<HTMLHeadingElement>(null);
@@ -106,16 +109,16 @@ export default function RiskRecordPage({
 
   const listHref = riskListHref(searchQuery, risk?.closure ? "closed" : list);
   const crumbs = (current: string) => (
-    <Breadcrumbs label="Risk navigation">
-      <BreadcrumbItem href={listHref}>Risks</BreadcrumbItem>
+    <Breadcrumbs label={t("risks.navigation")}>
+      <BreadcrumbItem href={listHref}>{t("risks.risks")}</BreadcrumbItem>
       <BreadcrumbItem isCurrent>{current}</BreadcrumbItem>
     </Breadcrumbs>
   );
 
   if (status === "missing") {
     return (
-      <Page type="record" title="Risk" breadcrumbs={crumbs("Not found")} overlays={overlays}>
-        <RecordNotFound title="Risk not found" back={{ href: listHref, label: "Back to risks" }} />
+      <Page type="record" title={t("risks.risk")} breadcrumbs={crumbs(t("risks.notFound"))} overlays={overlays}>
+        <RecordNotFound title={t("risks.missing")} back={{ href: listHref, label: t("risks.back") }} />
       </Page>
     );
   }
@@ -123,17 +126,17 @@ export default function RiskRecordPage({
   if (!risk) {
     if (status === "error") {
       return (
-        <Page type="record" title="Risk" breadcrumbs={crumbs("Load error")} overlays={overlays}>
+        <Page type="record" title={t("risks.risk")} breadcrumbs={crumbs(t("risks.loadError"))} overlays={overlays}>
           <PageFailure
             kind="load"
-            title="Could not load this risk."
+            title={t("risks.loadFailed")}
             onRetry={onRetry}
           />
         </Page>
       );
     }
     return (
-      <PageSkeleton kind="record" label="Loading risk" hasSummary breadcrumbs={crumbs("Loading")} overlays={overlays} />
+      <PageSkeleton kind="record" label={t("risks.loadingRisk")} hasSummary breadcrumbs={crumbs(t("risks.loading"))} overlays={overlays} />
     );
   }
 
@@ -155,30 +158,30 @@ export default function RiskRecordPage({
   const treatmentPin = `${risk.id}:${risk.revision}`;
 
   const tabs = (
-    <TabList role="tablist" value={activeTab} onChange={(value) => onTab(value as RiskTab)} aria-label="Risk sections">
-      <Tab id={tabId("controls")} panelId={panelId("controls")} value="controls" label="Treatment controls" endContent={<TabCount value={risk.treatmentControlCount} />} />
+    <TabList role="tablist" value={activeTab} onChange={(value) => onTab(value as RiskTab)} aria-label={t("risks.sections")}>
+      <Tab id={tabId("controls")} panelId={panelId("controls")} value="controls" label={t("risks.treatmentControls")} endContent={<TabCount value={risk.treatmentControlCount} />} />
       {hasExceptionsTab && (
         <Tab
           id={tabId("exceptions")}
           panelId={panelId("exceptions")}
           value="exceptions"
-          label="Exceptions"
+          label={t("risks.exceptions")}
           endContent={<TabCount value={risk.exceptions.length} />}
         />
       )}
       {hasAcceptanceTab && (
-        <Tab id={tabId("acceptance")} panelId={panelId("acceptance")} value="acceptance" label="Acceptance" />
+        <Tab id={tabId("acceptance")} panelId={panelId("acceptance")} value="acceptance" label={t("risks.acceptance")} />
       )}
-      <Tab id={tabId("details")} panelId={panelId("details")} value="details" label="Details" />
+      <Tab id={tabId("details")} panelId={panelId("details")} value="details" label={t("risks.details")} />
       {canReadHistory && (
         <Tab
           id={tabId("history")}
           panelId={panelId("history")}
           value="history"
-          label="History"
+          label={t("risks.history")}
         />
       )}
-      <Tab id={tabId("comments")} panelId={panelId("comments")} value="comments" label="Comments" endContent={<CommentCount access={access} kind="risk" recordId={risk.id} />} />
+      <Tab id={tabId("comments")} panelId={panelId("comments")} value="comments" label={t("risks.comments")} endContent={<CommentCount access={access} kind="risk" recordId={risk.id} />} />
     </TabList>
   );
 
@@ -190,24 +193,24 @@ export default function RiskRecordPage({
   const canTransition = canManage && Boolean(transition);
   const facts = (
     <Facts placement="page">
-      <MetadataListItem label="Owner">
+      <MetadataListItem label={t("risks.owner")}>
         <MemberPerson person={risk.owner} operator={risk.ownerActive} />
       </MetadataListItem>
-      <MetadataListItem label="Inherent rating">
+      <MetadataListItem label={t("risks.inherentRating")}>
         <Text color={inherentRating ? "primary" : "secondary"}>
-          {inherentRating ?? "Not assessed"}
+          {inherentRating ?? t("risks.notAssessed")}
         </Text>
       </MetadataListItem>
-      <MetadataListItem label="Residual rating">
+      <MetadataListItem label={t("risks.residualRating")}>
         <Text color={residualRating ? "primary" : "secondary"}>
-          {residualRating ?? "Not assessed"}
+          {residualRating ?? t("risks.notAssessed")}
         </Text>
       </MetadataListItem>
-      <MetadataListItem label="Treatment">
+      <MetadataListItem label={t("risks.treatment")}>
         <RiskTreatmentCell risk={risk} />
       </MetadataListItem>
       {canTransition && risk.treatment?.strategy === "accept" && !isClosed && !risk.draft && (
-        <MetadataListItem label="Acceptance">
+        <MetadataListItem label={t("risks.acceptance")}>
           <RiskStatusCell risk={risk} />
         </MetadataListItem>
       )}
@@ -219,7 +222,7 @@ export default function RiskRecordPage({
       onReopenRisk ? (
         <Button
           id={reopenId}
-          label="Reopen risk"
+          label={t("risks.reopenRisk")}
           variant="primary"
           isDisabled={formOpen || loading}
           onClick={() => onReopenRisk(risk)}
@@ -228,7 +231,7 @@ export default function RiskRecordPage({
     ) : (
       <Button
         id={reassessId}
-        label="Reassess risk"
+        label={t("risks.reassess")}
         variant="primary"
         isDisabled={formOpen || loading}
         onClick={() => onReassess(risk, reassessId)}
@@ -248,11 +251,11 @@ export default function RiskRecordPage({
         <>
           {canManage && transition && (
             <RecordStatusSelect
-              label="Risk status"
-              value={isClosed ? "Closed" : risk.draft ? "Draft" : "Active"}
+              label={t("risks.riskStatus")}
+              value={isClosed ? t("risks.closed") : risk.draft ? t("risks.draft") : t("risks.active")}
               isDisabled={formOpen || loading}
               transitions={[{
-                label: isClosed ? "Reopen risk" : "Close risk",
+                label: isClosed ? t("risks.reopenRisk") : t("risks.closeRisk"),
                 variant: isClosed ? undefined : "destructive",
                 onClick: () => transition(risk),
               }]}
@@ -266,8 +269,8 @@ export default function RiskRecordPage({
       notice={refreshFailure ? (
         <PageFailure
           kind="refresh"
-          title="Could not refresh this risk."
-          description={refreshFailure.loadedAt ? undefined : "Showing the last loaded record."}
+          title={t("risks.refreshFailed")}
+          description={refreshFailure.loadedAt ? undefined : t("risks.lastLoaded")}
           loadedAt={refreshFailure.loadedAt}
           isRetrying={refreshFailure.isRetrying}
           onRetry={refreshFailure.onRetry}
@@ -297,12 +300,12 @@ export default function RiskRecordPage({
           />
           {annexACodes.length > 0 && (
             <Region
-              title="ISO 27001 Annex A references"
+              title={t("risks.annexReferences")}
               mark={{ kind: "framework", id: "iso-iec-27001" }}
-              meta={String(annexACodes.length)}
+              meta={formatInlineCount(annexACodes.length)}
               actions={canOpenSoa ? (
                 <Link href={iso27001Href({ section: "soa" })}>
-                  Open Statement of Applicability
+                  {t("risks.openSoa")}
                 </Link>
               ) : undefined}
             >

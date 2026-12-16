@@ -1,3 +1,4 @@
+import { auditText } from "../i18n/audit-review";
 import type { WorkspaceAccess } from "../api";
 import { isPersonOf } from "../people/personRecord";
 import { sameMemberScope } from "../shared/access";
@@ -656,10 +657,10 @@ function decodeEngagementSource(value: unknown): NonconformityEngagementSource |
   if (!selectionLabel && isRecord(value.selection)) {
     if (value.selection.kind === "check" && isString(value.selection.checkId)) {
       selectionKind = "check";
-      selectionLabel = `Check ${value.selection.checkId}`;
+      selectionLabel = auditText("checkReference", { id: value.selection.checkId });
     } else if (value.selection.kind === "report" && isString(value.selection.findingId)) {
       selectionKind = "report";
-      selectionLabel = `Finding ${value.selection.findingId}`;
+      selectionLabel = auditText("findingReference", { id: value.selection.findingId });
     }
   }
   return {

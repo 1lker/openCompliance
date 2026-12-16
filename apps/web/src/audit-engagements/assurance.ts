@@ -1,3 +1,4 @@
+import { translate } from "../i18n/auditEngagements";
 import { createContext, useContext } from "react";
 import type { components } from "../generated/schema";
 import { neverInScopeRetiredOn, scopeDatesText } from "../program-scope/ScopeStatus";
@@ -32,14 +33,16 @@ export type AssuranceChange = components["schemas"]["AssuranceChange"];
 export type AssuranceValues = components["schemas"]["AssuranceValues"];
 
 /** Types an operator chooses for a new engagement, in the order the form lists them. */
-export const ASSURANCE_TYPES: readonly { value: Exclude<AssuranceType, "unspecified">; label: string; description: string }[] = [
-  { value: "soc2_type1", label: "SOC 2 Type 1", description: "Design of controls at a date" },
-  { value: "soc2_type2", label: "SOC 2 Type 2", description: "Operation of controls over a period" },
-  { value: "iso27001_stage1", label: "ISO/IEC 27001 stage 1", description: "Documentation review at a date" },
-  { value: "iso27001_stage2", label: "ISO/IEC 27001 stage 2", description: "Implementation over a period" },
-  { value: "iso27001_surveillance", label: "ISO/IEC 27001 surveillance", description: "Continued operation over a period" },
-  { value: "gdpr_review", label: "GDPR review", description: "Processing records and safeguards over a period" },
-];
+export function assuranceTypes(): readonly { value: Exclude<AssuranceType, "unspecified">; label: string; description: string }[] {
+  return [
+    { value: "soc2_type1", label: translate("soc2Type1"), description: translate("designOfControlsAtADate") },
+    { value: "soc2_type2", label: translate("soc2Type2"), description: translate("operationOfControlsOverAPeriod") },
+    { value: "iso27001_stage1", label: translate("isoIEC27001Stage1"), description: translate("documentationReviewAtADate") },
+    { value: "iso27001_stage2", label: translate("isoIEC27001Stage2"), description: translate("implementationOverAPeriod") },
+    { value: "iso27001_surveillance", label: translate("isoIEC27001Surveillance"), description: translate("continuedOperationOverAPeriod") },
+    { value: "gdpr_review", label: translate("gdprReview"), description: translate("processingRecordsAndSafeguardsOverAPeriod") },
+  ];
+}
 
 const POINT_IN_TIME: ReadonlySet<AssuranceType> = new Set(["soc2_type1", "iso27001_stage1"]);
 
@@ -49,14 +52,16 @@ export function isPointInTime(type: AssuranceType | undefined): boolean {
 }
 
 /** The missing value an engagement created without an audit type reads: a state, never a type of its own. */
-export const NO_AUDIT_TYPE = "No audit type";
+export function noAuditType() {
+  return translate("noAuditType");
+}
 
 export function isAuditTypeStated(type: AssuranceType | undefined): type is Exclude<AssuranceType, "unspecified"> {
   return type !== undefined && type !== "unspecified";
 }
 
 export function assuranceLabel(type: AssuranceType | undefined): string {
-  return ASSURANCE_TYPES.find((entry) => entry.value === type)?.label ?? NO_AUDIT_TYPE;
+  return assuranceTypes().find((entry) => entry.value === type)?.label ?? noAuditType();
 }
 
 /** The UTC day after an ISO date, the first excluded day of a one-day period. */

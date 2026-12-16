@@ -1874,5 +1874,14 @@
   "saveScope": "Save scope assignment",
   "chooseScope": "Choose at least one scope entry.",
   "scopeEmpty": "No scope entries yet. Add an entry in Program scope.",
-  "skippedEnded_other": "All {{value}} selected {{second}} have ended"
+  "skippedEnded_other": "All {{value}} selected {{second}} have ended",
+  "basics": "Basics",
+  "ownership": "Ownership",
+  "reviewSchedule": "Review schedule",
+  "followUpRequest": "Follow-up request",
+  "request": "Request",
+  "remediation": "Remediation",
+  "sourceAndLicence": "Source and licence",
+  "outline": "Outline",
+  "packFile": "Pack file"
 }

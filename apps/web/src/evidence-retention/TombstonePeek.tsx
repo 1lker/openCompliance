@@ -1,3 +1,4 @@
+import { Trans, useTranslation } from "react-i18next";
 import { Link } from "@astryxdesign/core/Link";
 import { MetadataListItem } from "@astryxdesign/core/MetadataList";
 import { Text } from "@astryxdesign/core/Text";
@@ -11,10 +12,7 @@ import { PeekPanel } from "../ui/overlay/PeekPanel";
 import { Person } from "../ui/Person";
 import { WrittenText } from "../ui/WrittenText";
 import {
-  DELETION_TRIGGER_LABELS,
-  EVIDENCE_CLASS_LABELS,
   SYSTEM_RETENTION_ACTOR,
-  SYSTEM_RETENTION_ACTOR_LABEL,
   type RetentionTombstone,
 } from "./types";
 
@@ -90,20 +88,21 @@ function TombstonePeekBody({
   onNext?: () => void;
   hasNavigation?: boolean;
 }) {
+  const { t } = useTranslation("workspace-admin");
   if (tombstone === null) {
     return (
       <PeekPanel
         isOpen
-        title="Deletion receipt"
+        title={t("retention.deletionReceipt")}
         onClose={onClose}
         focusKey={`missing-${peekId}`}
       >
         <EmptyState
           variant="first-use"
           placement="region"
-          hint="The receipt may be on another page or outside the current evidence class filter."
+          hint={t("retention.deletions.missingHint")}
         >
-          This deletion receipt is not on this page
+          {t("retention.deletions.missing")}
         </EmptyState>
       </PeekPanel>
     );
@@ -113,13 +112,12 @@ function TombstonePeekBody({
     <PeekPanel
       isOpen
       wholeTimes
-      title={EVIDENCE_CLASS_LABELS[tombstone.evidenceClass]}
+      title={t(`retention.classes.${tombstone.evidenceClass}`)}
       subtitle={(
-        <>
-          {DELETION_TRIGGER_LABELS[tombstone.deletionTrigger]}
-          {" · Deleted "}
-          <DateText value={tombstone.deletedAt} withTime />
-        </>
+        <Trans ns="workspace-admin" i18nKey="retention.deletions.subtitle"
+          values={{ trigger: t(`retention.trigger.${tombstone.deletionTrigger}`) }}
+          components={{ date: <DateText value={tombstone.deletedAt} withTime /> }}
+        />
       )}
       onClose={onClose}
       onPrevious={onPrevious}
@@ -127,46 +125,46 @@ function TombstonePeekBody({
       hasNavigation={hasNavigation}
       focusKey={tombstone.id}
     >
-      <PeekBlock title="Details">
+      <PeekBlock title={t("retention.deletions.details")}>
         <Facts placement="peek">
-          <MetadataListItem label="Record ID">
-            <Identifier value={tombstone.recordId} label="record ID" />
+          <MetadataListItem label={t("retention.recordId")}>
+            <Identifier value={tombstone.recordId} label={t("retention.deletions.recordId")} />
           </MetadataListItem>
-          <MetadataListItem label="Original digest">
-            <Identifier value={tombstone.originalDigest} label="original digest" />
+          <MetadataListItem label={t("retention.originalDigest")}>
+            <Identifier value={tombstone.originalDigest} label={t("retention.deletions.digest")} />
           </MetadataListItem>
-          <MetadataListItem label="Deleted by">
+          <MetadataListItem label={t("retention.deletions.deletedBy")}>
             {tombstone.deletedBy.id === SYSTEM_RETENTION_ACTOR ? (
-              <Text color="secondary">{SYSTEM_RETENTION_ACTOR_LABEL}</Text>
+              <Text color="secondary">{t("retention.scheduler")}</Text>
             ) : (
               <Person
                 person={tombstone.deletedBy}
-                markers={tombstone.deletedBy.id === selfMemberId ? "You" : undefined}
+                markers={tombstone.deletedBy.id === selfMemberId ? t("retention.you") : undefined}
                 inline
               />
             )}
           </MetadataListItem>
-          <MetadataListItem label="Recorded">
+          <MetadataListItem label={t("retention.recorded")}>
             <Text hasTabularNumbers>
               <DateText value={tombstone.recordedAt} withTime />
             </Text>
           </MetadataListItem>
           {tombstone.retentionDueAt && (
-            <MetadataListItem label="Retention due">
+            <MetadataListItem label={t("retention.retentionDue")}>
               <Text hasTabularNumbers>
                 <DateText value={tombstone.retentionDueAt} withTime />
               </Text>
             </MetadataListItem>
           )}
-          <MetadataListItem label="Reason">
+          <MetadataListItem label={t("retention.reason")}>
             <WrittenText>{tombstone.deletionReason}</WrittenText>
           </MetadataListItem>
           {tombstone.dsrRequestId && (
-            <MetadataListItem label="Data subject request">
+            <MetadataListItem label={t("retention.deletions.dsr")}>
               <Link
                 href={workspaceHref("data-subject-requests", { request: tombstone.dsrRequestId })}
               >
-                View DSR #{tombstone.dsrRequestId}
+                {t("retention.dsr", { id: tombstone.dsrRequestId })}
               </Link>
             </MetadataListItem>
           )}

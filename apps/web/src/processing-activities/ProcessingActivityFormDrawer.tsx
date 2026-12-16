@@ -1,6 +1,5 @@
 import { CheckboxInput } from "@astryxdesign/core/CheckboxInput";
 import type { DateInputProps } from "@astryxdesign/core/DateInput";
-import { Divider } from "@astryxdesign/core/Divider";
 import { NumberInput } from "@astryxdesign/core/NumberInput";
 import { RadioList, RadioListItem } from "@astryxdesign/core/RadioList";
 import { Selector, SelectorOption, type SelectorOptionData } from "@astryxdesign/core/Selector";
@@ -16,8 +15,8 @@ import { ApiError } from "../shared/apiError";
 import { createRequestId } from "../shared/requestId";
 import { DateField } from "../ui/DateField";
 import { useActionToast } from "../ui/feedback";
+import { FieldPair, FormSection } from "../ui/forms/FormSection";
 import { FormDrawer } from "../ui/overlay/FormDrawer";
-import { PeekBlock } from "../ui/overlay/PeekBlock";
 import {
   ActivityPersonPicker,
   ProcessorVendorsPicker,
@@ -550,8 +549,7 @@ export function ProcessingActivityFormDrawer({
       }}
       formRef={formRef}
     >
-      <PeekBlock title={t("processing.basics")} />
-
+      <FormSection title={t("processing.basics")}>
       <TextInput
         label={t("processing.name")}
         value={draft.name}
@@ -599,6 +597,23 @@ export function ProcessingActivityFormDrawer({
         ))}
       </RadioList>
 
+      <TextArea
+        label={t("processing.controllerDetails")}
+        isOptional
+        value={draft.controllerDetails}
+        rows={2}
+        isDisabled={busy}
+        description={t("processing.controllerHint")}
+        onChange={(value) => {
+          setDraft((prev) => ({ ...prev, controllerDetails: value }));
+          clearError("controllerDetails");
+        }}
+        onBlur={() => validateFieldOnBlur("controllerDetails", draft.controllerDetails.trim().length > 0)}
+        status={errorStatus(errors.controllerDetails)}
+      />
+      </FormSection>
+
+      <FormSection title={t("processing.sectionOwnershipReview")}>
       <ActivityPersonPicker
         access={access}
         label={t("processing.owner")}
@@ -614,6 +629,7 @@ export function ProcessingActivityFormDrawer({
         status={errorStatus(errors.ownerMemberId)}
       />
 
+      <FieldPair>
       <NumberInput
         label={t("processing.reviewInterval")}
         units={t("processing.days")}
@@ -639,25 +655,37 @@ export function ProcessingActivityFormDrawer({
         }}
         status={errorStatus(errors.reviewIntervalDays)}
       />
+      {!activity && (
+        <DateField
+          label={t("processing.lastReviewedUtc")}
+          isOptional
+          description={t("processing.lastReviewedHint")}
+          value={draft.lastReviewedOn}
+          isDisabled={busy}
+          onChange={(value) => {
+            committedDate.current.value = value;
+            setDraft((prev) => ({ ...prev, lastReviewedOn: value }));
+            clearError("lastReviewedOn");
+          }}
+          onEntryErrorChange={(entry) => {
+            committedDate.current.rejected = entry !== null;
+            setDateRejected(entry !== null);
+            if (entry === null) clearError("lastReviewedOn");
+          }}
+          onBlur={() => {
+            const { value, rejected } = committedDate.current;
+            if (value !== undefined || rejected) {
+              const message = validateLastReviewedOn(value, rejected);
+              if (message) setErrors((current) => ({ ...current, lastReviewedOn: message }));
+            }
+          }}
+          status={errorStatus(errors.lastReviewedOn)}
+        />
+      )}
+      </FieldPair>
+      </FormSection>
 
-      <TextArea
-        label={t("processing.controllerDetails")}
-        isOptional
-        value={draft.controllerDetails}
-        rows={2}
-        isDisabled={busy}
-        description={t("processing.controllerHint")}
-        onChange={(value) => {
-          setDraft((prev) => ({ ...prev, controllerDetails: value }));
-          clearError("controllerDetails");
-        }}
-        onBlur={() => validateFieldOnBlur("controllerDetails", draft.controllerDetails.trim().length > 0)}
-        status={errorStatus(errors.controllerDetails)}
-      />
-
-      <Divider />
-      <PeekBlock title={t("processing.legalBasis")} />
-
+      <FormSection title={t("processing.legalBasis")}>
       <Selector
         label={t("processing.legalBasis")}
         isOptional
@@ -689,10 +717,9 @@ export function ProcessingActivityFormDrawer({
         onBlur={() => validateFieldOnBlur("legalBasisNotes", draft.legalBasisNotes.trim().length > 0)}
         status={errorStatus(errors.legalBasisNotes)}
       />
+      </FormSection>
 
-      <Divider />
-      <PeekBlock title={t("processing.data")} />
-
+      <FormSection title={t("processing.data")}>
       <TextArea
         label={t("processing.dataSubjects")}
         isOptional
@@ -766,10 +793,9 @@ export function ProcessingActivityFormDrawer({
         onBlur={() => validateFieldOnBlur("retentionPeriod", draft.retentionPeriod.trim().length > 0)}
         status={errorStatus(errors.retentionPeriod)}
       />
+      </FormSection>
 
-      <Divider />
-      <PeekBlock title={t("processing.transfers")} />
-
+      <FormSection title={t("processing.sectionTransfers")}>
       <TextArea
         label={t("processing.outsideEea")}
         isOptional
@@ -800,7 +826,9 @@ export function ProcessingActivityFormDrawer({
         onBlur={() => validateFieldOnBlur("transferSafeguard", draft.transferSafeguard.trim().length > 0)}
         status={errorStatus(errors.transferSafeguard)}
       />
+      </FormSection>
 
+      <FormSection title={t("processing.sectionLinks")}>
       <ProcessorVendorsPicker
         access={access}
         value={draft.processorVendorIds}
@@ -845,34 +873,7 @@ export function ProcessingActivityFormDrawer({
         isDisabled={busy}
         status={errorStatus(errors.systemScopeEntryIds)}
       />
-
-      {!activity && (
-        <DateField
-          label={t("processing.lastReviewedUtc")}
-          isOptional
-          description={t("processing.lastReviewedHint")}
-          value={draft.lastReviewedOn}
-          isDisabled={busy}
-          onChange={(value) => {
-            committedDate.current.value = value;
-            setDraft((prev) => ({ ...prev, lastReviewedOn: value }));
-            clearError("lastReviewedOn");
-          }}
-          onEntryErrorChange={(entry) => {
-            committedDate.current.rejected = entry !== null;
-            setDateRejected(entry !== null);
-            if (entry === null) clearError("lastReviewedOn");
-          }}
-          onBlur={() => {
-            const { value, rejected } = committedDate.current;
-            if (value !== undefined || rejected) {
-              const message = validateLastReviewedOn(value, rejected);
-              if (message) setErrors((current) => ({ ...current, lastReviewedOn: message }));
-            }
-          }}
-          status={errorStatus(errors.lastReviewedOn)}
-        />
-      )}
+      </FormSection>
     </FormDrawer>
   );
 }

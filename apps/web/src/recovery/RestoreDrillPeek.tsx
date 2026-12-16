@@ -1,3 +1,4 @@
+import { useTranslation } from "react-i18next";
 import { Button } from "@astryxdesign/core/Button";
 import { EmptyState } from "@astryxdesign/core/EmptyState";
 import { MetadataListItem } from "@astryxdesign/core/MetadataList";
@@ -13,11 +14,11 @@ import { RegionSkeleton } from "../ui/states/PageSkeleton";
 import { LifecycleText } from "../ui/status/LifecycleText";
 import { WrittenText } from "../ui/WrittenText";
 import {
-  DATABASE_STATE_LABELS,
-  ENCRYPTION_SECRET_LABELS,
+  DATABASE_STATE_KEYS,
+  ENCRYPTION_SECRET_KEYS,
   formatDrillDuration,
-  PRIVATE_EVIDENCE_LABELS,
-  TRANSIENT_SIGN_IN_LABELS,
+  PRIVATE_EVIDENCE_KEYS,
+  TRANSIENT_SIGN_IN_KEYS,
 } from "./format";
 import type { RestoreDrill } from "./transport";
 
@@ -107,29 +108,30 @@ function RestoreDrillPeekBody({
   onNext?: () => void;
   hasNavigation?: boolean;
 }) {
+  const { t } = useTranslation("workspace-admin");
   if (drill === null) {
     return (
       <PeekPanel
         isOpen
-        title="Restore drill"
+        title={t("recovery.drill")}
         onClose={onClose}
         focusKey={`drill-${peekId}`}
       >
         {loading ? (
-          <RegionSkeleton label="Loading restore drill" rows={3} />
+          <RegionSkeleton label={t("recovery.loading")} rows={3} />
         ) : failed ? (
           <PageFailure
             kind="load"
             headingLevel={3}
-            title="Could not load restore drill"
+            title={t("recovery.loadFailed")}
             onRetry={onRetry}
           />
         ) : (
           <EmptyState
             isCompact
             headingLevel={3}
-            title={notFound ? "Restore drill unavailable" : "This restore drill is not on this page"}
-            description="The drill may belong to another workspace or no longer exist."
+            title={notFound ? t("recovery.unavailable") : t("recovery.notOnPage")}
+            description={t("recovery.notFound")}
           />
         )}
       </PeekPanel>
@@ -142,7 +144,7 @@ function RestoreDrillPeekBody({
     <PeekPanel
       isOpen
       wholeTimes
-      title="Restore drill"
+      title={t("recovery.drill")}
       subtitle={<DateText value={drill.performedAt} withTime />}
       onClose={onClose}
       onPrevious={onPrevious}
@@ -151,60 +153,58 @@ function RestoreDrillPeekBody({
       focusKey={drill.id}
       footer={canAttach ? (
         <Button
-          label="Attach as evidence"
+          label={t("recovery.attach")}
           variant="primary"
           onClick={() => onAttach(drill)}
         />
       ) : undefined}
     >
-      <PeekBlock title="Details">
-        <Facts placement="peek">
-          <MetadataListItem label="Verification">
+      <Facts placement="peek">
+          <MetadataListItem label={t("recovery.verification")}>
             <LifecycleText
               kind="restore_drill"
               state={drill.verifyRecoveryPassed ? "passed" : "failed"}
             />
           </MetadataListItem>
-          <MetadataListItem label="Performed by">
+          <MetadataListItem label={t("recovery.performedBy")}>
             <Person
               person={drill.performedBy}
-              markers={drill.performedBy.id === selfMemberId ? "You" : undefined}
+              markers={drill.performedBy.id === selfMemberId ? t("recovery.you") : undefined}
               inline
             />
           </MetadataListItem>
-          <MetadataListItem label="Time taken">
+          <MetadataListItem label={t("recovery.duration")}>
             <Text hasTabularNumbers>{formatDrillDuration(drill.durationSeconds)}</Text>
           </MetadataListItem>
-          <MetadataListItem label="Backup digest">
-            <Identifier value={drill.sourceBackupDigest} label="source backup digest" />
+          <MetadataListItem label={t("recovery.digest")}>
+            <Identifier value={drill.sourceBackupDigest} label={t("recovery.digestLabel")} />
           </MetadataListItem>
-          <MetadataListItem label="Recorded">
+          <MetadataListItem label={t("recovery.recorded")}>
             <Text hasTabularNumbers>
               <DateText value={drill.recordedAt} withTime />
             </Text>
           </MetadataListItem>
-        </Facts>
-      </PeekBlock>
-      <PeekBlock title="Verify-recovery checks">
+      </Facts>
+      <PeekBlock title={t("recovery.checks")}>
         <Facts placement="peek">
-          <MetadataListItem label="Database">
-            <Text>{DATABASE_STATE_LABELS[drill.verifyRecoveryReport.database]}</Text>
+          <MetadataListItem label={t("recovery.database")}>
+            <Text>{t(DATABASE_STATE_KEYS[drill.verifyRecoveryReport.database])}</Text>
           </MetadataListItem>
-          <MetadataListItem label="Sign-in data">
-            <Text>{TRANSIENT_SIGN_IN_LABELS[drill.verifyRecoveryReport.transientSignIn]}</Text>
+          <MetadataListItem label={t("recovery.signIn")}>
+            <Text>{t(TRANSIENT_SIGN_IN_KEYS[drill.verifyRecoveryReport.transientSignIn])}</Text>
           </MetadataListItem>
-          <MetadataListItem label="Evidence">
-            <Text>{PRIVATE_EVIDENCE_LABELS[drill.verifyRecoveryReport.privateEvidence]}</Text>
+          <MetadataListItem label={t("recovery.evidence")}>
+            <Text>{t(PRIVATE_EVIDENCE_KEYS[drill.verifyRecoveryReport.privateEvidence])}</Text>
           </MetadataListItem>
           {drill.verifyRecoveryReport.encryptionSecret && (
-            <MetadataListItem label="Encryption">
-              <Text>{ENCRYPTION_SECRET_LABELS[drill.verifyRecoveryReport.encryptionSecret]}</Text>
+            <MetadataListItem label={t("recovery.encryption")}>
+              <Text>{t(ENCRYPTION_SECRET_KEYS[drill.verifyRecoveryReport.encryptionSecret])}</Text>
             </MetadataListItem>
           )}
         </Facts>
       </PeekBlock>
       {notes && (
-        <PeekBlock title="Notes">
+        <PeekBlock title={t("recovery.notes")}>
           <WrittenText>{notes}</WrittenText>
         </PeekBlock>
       )}

@@ -15,6 +15,7 @@ export function EngagementPicker({ access, selected, onChange }: {
   selected?: string | null;
   onChange: (id: string | null) => void;
 }) {
+  const { t: auditT } = useTranslation("audit-engagements");
   const { t } = useTranslation();
   const [search, setSearch] = useState("");
   const query = useInfiniteQuery({
@@ -22,7 +23,7 @@ export function EngagementPicker({ access, selected, onChange }: {
     initialPageParam: undefined as string | undefined,
     queryFn: async ({ pageParam, signal }) => {
       const page = await listAuditEngagements(pageParam, signal, { q: search });
-      if (!sameAccess(access, page.access)) throw new Error("Engagement session changed");
+      if (!sameAccess(access, page.access)) throw new Error(auditT("engagementSessionChanged"));
       return page;
     },
     getNextPageParam: (page) => page.nextAfter,

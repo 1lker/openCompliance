@@ -690,7 +690,6 @@ function AddAccountDrawer({
       size="wide"
       isOpen={isOpen}
       title={t("providers.entra.addAdministratorToRoster")}
-      subtitle={t("providers.entra.evaluatedOnTheNextRun")}
       submitLabel={t("providers.entra.addToRoster")}
       isSubmitting={busy}
       isDirty={effectiveSelectedId.length > 0 || trimmedReason.length > 0}
@@ -704,6 +703,7 @@ function AddAccountDrawer({
       {candidates.length > 0 ? (
         <RadioList
           label={t("providers.common.administrator")}
+          description={t("providers.entra.evaluatedOnTheNextRun")}
           value={effectiveSelectedId}
           onChange={setSelectedId}
           isDisabled={busy}

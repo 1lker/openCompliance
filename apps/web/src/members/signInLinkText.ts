@@ -1,4 +1,5 @@
-import type { MemberRow } from "./transport";
+import { translate } from "../i18n/workspaceAdmin";
+import type { MemberRow, SignInMethod } from "./transport";
 
 /** A member who has never signed in signs in first through their invitation link. */
 function invited(member: MemberRow): boolean {
@@ -15,19 +16,25 @@ export function memberState(member: MemberRow): "invited" | "invitation_expired"
   return member.codeExpiresAt ? "invited" : "invitation_expired";
 }
 
-/** How a member of an access-code workspace signs in. */
-export function signInLinkSummary(member: MemberRow): string {
-  return invited(member) && member.codeExpiresAt ? "Invitation link" : "Sign-in link";
+/** The sign-in method shown on the member record and in both table layouts. */
+export function signInSummary(member: MemberRow, method: SignInMethod): string {
+  if (member.role === null) return translate("members.notAvailable");
+  if (member.exampleRoster) return translate("members.exampleRoster");
+  if (method === "oidc") {
+    if (member.identityLinked) return translate("members.linked");
+    return member.codeExpiresAt ? translate("members.sent") : translate("members.notLinked");
+  }
+  return invited(member) && member.codeExpiresAt ? translate("members.invitationLink") : translate("members.signInLink");
 }
 
 /** Words before the expiry of a pending link. */
 export function unusedLinkLabel(member: MemberRow): string {
-  return invited(member) ? "Invitation expires" : "Unused link until";
+  return invited(member) ? translate("members.invitationExpires") : translate("members.unusedUntil");
 }
 
 /** The menu item that issues a new link and shows it once; for an invited member it resends the invitation. */
 export function newLinkLabel(member: MemberRow): string {
-  return invited(member) ? "Resend invitation" : "New sign-in link";
+  return invited(member) ? translate("members.resendInvitation") : translate("members.newLink");
 }
 
 /** Whether ending this membership withdraws an invitation nobody has used yet. */
@@ -38,5 +45,5 @@ export function isPendingInvitation(member: MemberRow): boolean {
 
 /** The menu item that ends a membership: an unused invitation is revoked, a member who signed in is deactivated. */
 export function endMembershipLabel(member: MemberRow): string {
-  return isPendingInvitation(member) ? "Revoke invitation" : "Deactivate";
+  return isPendingInvitation(member) ? translate("members.revokeInvitation") : translate("members.deactivate");
 }

@@ -17,6 +17,7 @@ import { DateText } from "../ui/DateText";
 import { useLeftFields } from "../ui/feedback";
 import { Facts, MachineText } from "../ui/layout";
 import { FormDialog } from "../ui/overlay/Dialogs";
+import { FormSection } from "../ui/forms/FormSection";
 import { FormDrawer } from "../ui/overlay/FormDrawer";
 import {
   AUTH_KIND_LABELS,
@@ -142,7 +143,6 @@ export function ConnectDrawer({
     <FormDrawer
       isOpen={isOpen}
       title={title}
-      subtitle={authSummary}
       size="wide"
       submitLabel={submitLabel}
       isSubmitting={busy}
@@ -151,6 +151,7 @@ export function ConnectDrawer({
       onSubmit={handleSubmit}
       onClose={onClose}
     >
+      <FormSection title={t("providers.common.connection")} description={authSummary}>
       <TextInput
         label={t("providers.azureDevops.organisation")}
         description={t("providers.azureDevops.theAzureDevOpsServicesOrganisationNameFromDev")}
@@ -202,6 +203,15 @@ export function ConnectDrawer({
       )}
 
       <CheckboxInput
+        label={t("providers.azureDevops.confirmOrganisationAuditingIsTurnedOff")}
+        description={t("providers.azureDevops.checkOnlyWhenAzureDevOpsOrganisationAuditingIs")}
+        value={auditingOff}
+        isDisabled={busy}
+        onChange={setAuditingOff}
+      />
+      </FormSection>
+      <FormSection title={t("providers.common.schedule")}>
+      <CheckboxInput
         label={t("providers.common.enableScheduledCollection")}
         description={t("providers.azureDevops.runChecksAutomaticallyAtAFixedUTCInterval")}
         value={scheduleEnabled}
@@ -222,14 +232,7 @@ export function ConnectDrawer({
           status={shows("interval") && !intervalValid ? { type: "error", message: intervalRuleText() } : undefined}
         />
       )}
-
-      <CheckboxInput
-        label={t("providers.azureDevops.confirmOrganisationAuditingIsTurnedOff")}
-        description={t("providers.azureDevops.checkOnlyWhenAzureDevOpsOrganisationAuditingIs")}
-        value={auditingOff}
-        isDisabled={busy}
-        onChange={setAuditingOff}
-      />
+      </FormSection>
     </FormDrawer>
   );
 }
@@ -310,7 +313,7 @@ export function RepositoryDecisionDrawer({
     <FormDrawer
       isOpen
       title={t("providers.common.decideRepository")}
-      subtitle={t("providers.azureDevops.savesYourScopeDecisionForItIsRecorded", { v0: repoFullName(repository) })}
+      subtitle={repoFullName(repository)}
       size="wide"
       submitLabel={submitLabel}
       isSubmitting={busy}
@@ -319,6 +322,7 @@ export function RepositoryDecisionDrawer({
       onSubmit={handleSubmit}
       onClose={onClose}
     >
+      <FormSection title={t("providers.common.repository")}>
       <Facts placement="stack">
         <MetadataListItem label={t("providers.common.project")}>{repository.projectName}</MetadataListItem>
         <MetadataListItem label={t("providers.common.repository")}>
@@ -332,6 +336,8 @@ export function RepositoryDecisionDrawer({
         </MetadataListItem>
       </Facts>
 
+      </FormSection>
+      <FormSection title={t("providers.common.decision")} description={t("providers.azureDevops.savesYourScopeDecisionForItIsRecorded", { v0: repoFullName(repository) })}>
       <RadioList
         label={t("providers.common.decision")}
         value={decision}
@@ -380,6 +386,7 @@ export function RepositoryDecisionDrawer({
           status={(submitted || left.has("reason")) && reasonProblem ? { type: "error", message: reasonProblem } : undefined}
         />
       )}
+      </FormSection>
     </FormDrawer>
   );
 }
@@ -474,7 +481,6 @@ export function RetrospectiveApprovalDrawer({
     <FormDrawer
       isOpen={isOpen}
       title={t("providers.common.recordRetrospectiveApproval")}
-      subtitle={t("providers.azureDevops.stampsAnIndependentRetrospectiveApprovalServerSideIn")}
       size="wide"
       submitLabel={t("providers.common.recordApproval")}
       isSubmitting={busy}
@@ -483,6 +489,7 @@ export function RetrospectiveApprovalDrawer({
       onSubmit={handleSubmit}
       onClose={onClose}
     >
+      <FormSection title={t("providers.common.pullRequest2")}>
       <Selector
         label={t("providers.common.repository")}
         description={t("providers.azureDevops.discoveredRepositoryContainingTheEmergencyPullRequest")}
@@ -510,6 +517,8 @@ export function RetrospectiveApprovalDrawer({
         status={prStatus}
       />
 
+      </FormSection>
+      <FormSection title={t("providers.common.approval")} description={t("providers.azureDevops.stampsAnIndependentRetrospectiveApprovalServerSideIn")}>
       <TextInput
         label={t("providers.azureDevops.azureDevOpsIdentityGUIDOrEmail")}
         description={t("providers.azureDevops.guidOrEmailUPNOfAnIdentityRead")}
@@ -531,6 +540,7 @@ export function RetrospectiveApprovalDrawer({
         isDisabled={busy}
         status={reasonStatus}
       />
+      </FormSection>
     </FormDrawer>
   );
 }

@@ -44,8 +44,12 @@ export function AreaNav({
 }: AreaNavProps) {
   const navRef = useRef<HTMLElement>(null);
   const hasTabs = items.length > 1;
+  // The tabs by id: a new set of tabs mounts new items for the observer below to watch.
+  const tabIds = items.map((item) => item.id).join("\n");
 
-  // Marks the side(s) the row can still scroll to (`data-overflow`), where `inner-nav.css` fades the row out.
+  // Marks the side(s) the row can still scroll to (`data-overflow`), where `inner-nav.css` fades the row out. A tab's
+  // own text can change its width without changing the row's box (a count that loads after the row, a web font), so
+  // the observer watches every tab as well as the row.
   useLayoutEffect(() => {
     const nav = navRef.current;
     const list = nav?.querySelector<HTMLElement>(":scope > .oc-area-nav-list");
@@ -63,11 +67,12 @@ export function AreaNav({
     list.addEventListener("scroll", mark, { passive: true });
     const observer = typeof ResizeObserver === "undefined" ? undefined : new ResizeObserver(mark);
     observer?.observe(list);
+    for (const tab of list.children) observer?.observe(tab);
     return () => {
       list.removeEventListener("scroll", mark);
       observer?.disconnect();
     };
-  }, [hasTabs, items.length]);
+  }, [hasTabs, tabIds]);
 
   if (!hasTabs) return null;
 

@@ -1,3 +1,4 @@
+import { auditText } from "../i18n/audit-review";
 import type { SelectorOptionData } from "@astryxdesign/core/Selector";
 import type { Observation } from "../api";
 import { sameAccess } from "../shared/access";
@@ -19,18 +20,18 @@ export const dispositionChoices: ReadonlyArray<{
 }> = [
   {
     value: "accepted",
-    label: "Accepted",
-    description: "Evidence supports the control for this revision.",
+    get label() { return auditText("accepted"); },
+    get description() { return auditText("evidenceSupportsTheControlForThisRevision"); },
   },
   {
     value: "follow_up_requested",
-    label: "Follow-up requested",
-    description: "Additional clarification or supporting reference is needed before acceptance.",
+    get label() { return auditText("followUpRequested"); },
+    get description() { return auditText("additionalClarificationOrSupportingReferenceIsNeededBefore"); },
   },
   {
     value: "exception_noted",
-    label: "Exception noted",
-    description: "Reviewed with a documented exception explained in the rationale.",
+    get label() { return auditText("exceptionNoted"); },
+    get description() { return auditText("reviewedWithADocumentedExceptionExplainedInThe"); },
   },
 ];
 
@@ -53,68 +54,68 @@ export function describeWriteError(error: unknown, fallback: string): ActionFeed
     if (error.status === 409 && error.code === "revision_changed") {
       return {
         kind: "conflict",
-        message: "The check evidence changed since this review was loaded. Reload the latest revision before saving.",
+        message: auditText("theCheckEvidenceChangedSinceThisReviewWas"),
         refreshEvidence: true,
       };
     }
     if (error.status === 409 && error.code === "follow_up_resolved") {
       return {
         kind: "conflict",
-        message: "This follow-up request is already resolved. Reload to view the latest review state.",
+        message: auditText("thisFollowUpRequestIsAlreadyResolvedReload"),
       };
     }
     if (error.status === 409 && error.code === "idempotency_conflict") {
       return {
         kind: "conflict",
-        message: "A previous submission already used this request identifier with different input. Reload the latest review before trying again.",
+        message: auditText("aPreviousSubmissionAlreadyUsedThisRequestIdentifier"),
       };
     }
     if (error.status === 409 && error.code === "review_history_limit") {
       return {
         kind: "conflict",
-        message: "This check reached the maximum review history limit (200 entries). Existing open follow-up requests can still be resolved.",
+        message: auditText("thisCheckReachedTheMaximumReviewHistoryLimit"),
       };
     }
     if (error.status === 403 && error.code === "role_not_allowed") {
       return {
         kind: "error",
-        message: "Your role cannot make this review update. Independent reviewers record dispositions and follow-ups; operators respond to them.",
+        message: auditText("yourRoleCannotMakeThisReviewUpdateIndependent"),
       };
     }
     if (error.status === 403 && error.code === "session_changed") {
       return {
         kind: "error",
-        message: "Your active workspace session changed. Reload to verify your access.",
+        message: auditText("yourActiveWorkspaceSessionChangedReloadToVerify"),
       };
     }
     if (error.status === 403) {
       return {
         kind: "error",
-        message: "Your current session does not have permission to save this review update.",
+        message: auditText("reviewWriteDenied"),
       };
     }
     if (error.status === 404) {
       return {
         kind: "error",
-        message: "This check review record is no longer available in your workspace scope.",
+        message: auditText("thisCheckReviewRecordIsNoLongerAvailable"),
       };
     }
     if (error.status === 400 && error.code === "invalid_source_reference") {
       return {
         kind: "error",
-        message: "Source reference must be an HTTPS URL (without credentials) or a plain ticket/artifact identifier.",
+        message: auditText("sourceReferenceMustBeAnHTTPSURLWithout"),
       };
     }
     if (error.status === 400 && error.code === "invalid_observation") {
       return {
         kind: "error",
-        message: "The selected observation does not belong to this check.",
+        message: auditText("theSelectedObservationDoesNotBelongToThis"),
       };
     }
     if (error.status === 400) {
       return {
         kind: "error",
-        message: "Review input was rejected. Check required fields and try again.",
+        message: auditText("reviewInputWasRejectedCheckRequiredFieldsAnd"),
       };
     }
   }
@@ -142,7 +143,7 @@ export function resolveFollowUpTarget(
 
 export function buildObservationOptions(observations: Observation[]): SelectorOptionData[] {
   return [
-    { value: wholeCheckScope, label: "Whole check (all observations)" },
+    { value: wholeCheckScope, label: auditText("wholeCheckAllObservations") },
     ...observations.map((observation) => ({
       value: observation.id,
       label: observation.label,

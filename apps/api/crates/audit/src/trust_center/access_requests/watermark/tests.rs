@@ -236,7 +236,10 @@ async fn other_files_are_served_as_stored() {
     let csv = b"title,owner\nBackup policy,Ana\n".to_vec();
     let pdf = pdf(1, false);
     for (content_type, bytes) in [("text/csv", &csv), ("application/octet-stream", &pdf)] {
-        let sent = served(content_type, bytes.clone(), LINE.to_owned()).await;
+        let sent = reserve(content_type)
+            .await
+            .served(bytes.clone(), LINE.to_owned())
+            .await;
         assert_eq!(sent.as_ref(), Ok(bytes), "{content_type}");
     }
 }
@@ -248,10 +251,13 @@ async fn a_pdf_that_cannot_be_read_is_refused() {
     cut.truncate(cut.len() / 3);
     let not_a_pdf = b"title,owner\nBackup policy,Ana\n".to_vec();
     for bytes in [broken, cut, not_a_pdf] {
-        let sent = served("application/pdf", bytes.clone(), LINE.to_owned()).await;
+        let sent = reserve("application/pdf")
+            .await
+            .served(bytes.clone(), LINE.to_owned())
+            .await;
         assert_eq!(sent, Err(Unstampable::Unreadable));
         assert_eq!(
-            check("application/pdf", bytes).await,
+            reserve("application/pdf").await.check(bytes).await,
             Err(Unstampable::Unreadable)
         );
     }
@@ -278,10 +284,13 @@ fn encrypted(user_password: &str) -> Vec<u8> {
 async fn an_encrypted_pdf_is_refused() {
     // The first opens without a password, as a PDF protected by permissions only does.
     for bytes in [encrypted(""), encrypted("user")] {
-        let sent = served("application/pdf", bytes.clone(), LINE.to_owned()).await;
+        let sent = reserve("application/pdf")
+            .await
+            .served(bytes.clone(), LINE.to_owned())
+            .await;
         assert_eq!(sent, Err(Unstampable::Encrypted));
         assert_eq!(
-            check("application/pdf", bytes).await,
+            reserve("application/pdf").await.check(bytes).await,
             Err(Unstampable::Encrypted)
         );
     }

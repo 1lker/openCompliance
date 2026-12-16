@@ -44,6 +44,7 @@ export type WorkspaceView =
   | "policies"
   | "assigned-policies"
   | "members"
+  | "scim"
   | "api-tokens"
   | "ai-assistants"
   | "my-work"

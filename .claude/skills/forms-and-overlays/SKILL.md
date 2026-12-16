@@ -25,11 +25,15 @@ Never import Astryx `Drawer`, `Dialog` or `AlertDialog` in a screen (lint). Neve
 
 ## Chrome
 
-- No header or footer rule: no `hasDivider` on `DialogHeader`, `DrawerHeader`, `LayoutHeader`, `LayoutFooter` in
-  `src/ui/overlay` (lint; `={false}` is fine). `useScrollEdges` shows a hairline only while content scrolls under the
-  header or past the footer. Do not fake it with borders, tints or `Divider`s.
-- Inset 24 px from 640 px, 16 px below; the title centred on the close button; 16 px under the drawer title.
-- Below 640 px every panel fills the width; `PeekPanel` already below 1024 px.
+- A side panel (`FormDrawer`, `PeekPanel`, `InfoDrawer`) is a floating card from 640 px: 8 px clear of the top, end
+  and bottom edges, dialog radius, header bar and footer bar with a permanent hairline, tinted body between them
+  (`ui/overlay/panel.css`). Full screen below 640 px. Never restyle it from a screen.
+- Body content sits in section cards. Forms: `FormSection title` per field group (`ui/forms/FormSection.tsx`),
+  identifying fields first; `FieldPair` for two short fields on one row; a section's one action goes in `actions` (end of the heading row); a form with no sections is one card. A
+  stepped drawer puts its `Stepper` in the header with `FormDrawerHeaderContent`.
+- Dialogs keep no header or footer rule; `useScrollEdges` shows a hairline only while content scrolls. No
+  `hasDivider` in `src/ui/overlay` (lint).
+- Inset 24 px from 640 px, 16 px below.
 
 ## Footer
 
@@ -57,8 +61,9 @@ Never import Astryx `Drawer`, `Dialog` or `AlertDialog` in a screen (lint). Neve
 
 ## Peek
 
-- Facts first (`Facts placement="peek"`), then titled `PeekBlock`s: each starts with a hairline and `--spacing-5`,
-  heading at the label step in semibold. No `Card` or `Section` inside. One `Open full record` in the footer.
+- Facts first (`Facts placement="peek"`): they draw the `Properties` card, label over value in two columns. Then
+  titled `PeekBlock`s: each draws its own card with a heading row. No `Card` or `Section` inside a card. Pass the
+  record's status to `PeekPanel status`. One `Open full record` in the footer.
 
 ## Pickers and settings
 

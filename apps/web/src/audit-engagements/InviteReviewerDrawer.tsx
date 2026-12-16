@@ -1,3 +1,4 @@
+import { useTranslation } from "react-i18next";
 import { CheckboxInput } from "@astryxdesign/core/CheckboxInput";
 import { RadioList, RadioListItem } from "@astryxdesign/core/RadioList";
 import { TextInput } from "@astryxdesign/core/TextInput";
@@ -32,6 +33,7 @@ export default function InviteReviewerDrawer({ access, isOpen, team, busy, error
   onSubmit: (input: { requestId: string; lead: boolean; person: InvitedPerson }, displayName: string) => void;
   onClose: () => void;
 }) {
+  const { t: auditT } = useTranslation("audit-engagements");
   const [reloadKey, setReloadKey] = useState(0);
   const directory = useReviewerDirectory(access, isOpen, reloadKey);
   const [modeChoice, setModeChoice] = useState<Mode | null>(null);
@@ -65,7 +67,7 @@ export default function InviteReviewerDrawer({ access, isOpen, team, busy, error
       memberId: member.memberId,
       displayName: memberLabel(member),
       detail: memberOptionDescription(member, onTeam.has(member.memberId) ? undefined : member.contactEmail),
-      disabledReason: onTeam.has(member.memberId) ? "Already on the audit team" : undefined,
+      disabledReason: onTeam.has(member.memberId) ? auditT("alreadyOnTheAuditTeam") : undefined,
     }))
     : [];
   const eligibleOptions = options.filter((option) => option.disabledReason === undefined);
@@ -79,10 +81,10 @@ export default function InviteReviewerDrawer({ access, isOpen, team, busy, error
     ? undefined
     : mode === "member"
       ? !selectedEligible
-        ? "Choose a reviewer."
+        ? auditT("chooseAReviewer")
         : undefined
       : !trimmedName
-        ? "Enter a name."
+        ? auditT("enterAName")
         : undefined;
 
   function submit() {
@@ -122,53 +124,53 @@ export default function InviteReviewerDrawer({ access, isOpen, team, busy, error
   }
 
   return (
-    <FormDrawer isOpen={isOpen} title="Invite reviewer" subtitle="They see this engagement once it is released, until its access ends." size="wide"
-      onClose={onClose} onSubmit={submit} submitLabel="Invite reviewer" isSubmitting={busy}
+    <FormDrawer isOpen={isOpen} title={auditT("inviteReviewer")} size="wide"
+      onClose={onClose} onSubmit={submit} submitLabel={auditT("inviteReviewer")} isSubmitting={busy}
       isDirty={memberId !== undefined || displayName !== "" || contactEmail !== "" || oidcSubject !== "" || lead}
       isSubmitDisabled={directory.status !== "ready"}
       disabledReason={disabledReason}
       error={error || undefined} formRef={form}>
-      {directory.status === "loading" && <RegionSkeleton label="Loading reviewers" rows={3} />}
+      {directory.status === "loading" && <RegionSkeleton label={auditT("loadingReviewers")} rows={3} />}
       {directory.status === "error" && (
         <PageFailure
           kind="load"
-          title="Reviewers could not be loaded"
+          title={auditT("reviewersCouldNotBeLoaded")}
           onRetry={() => setReloadKey((k) => k + 1)}
         />
       )}
       {directory.status === "ready" && (
         <>
-          <RadioList label="Who" value={mode} isDisabled={busy}
+          <RadioList label={auditT("who")} description={auditT("theySeeThisEngagementOnceItIsReleasedUntil")} value={mode} isDisabled={busy}
             onChange={(value) => { setModeChoice(value === "new" ? "new" : "member"); setErrors({}); }}>
-            <RadioListItem value="member" label="Existing reviewer" isDisabled={!hasEligibleExisting}
+            <RadioListItem value="member" label={auditT("existingReviewer")} isDisabled={!hasEligibleExisting}
               description={hasEligibleExisting
                 ? undefined
                 : options.length === 0
-                  ? "No reviewers in this workspace yet."
-                  : "Every reviewer in this workspace is already on the audit team."} />
-            <RadioListItem value="new" label="New person" />
+                  ? auditT("noReviewersInThisWorkspaceYet2")
+                  : auditT("everyReviewerInThisWorkspaceIsAlreadyOnThe")} />
+            <RadioListItem value="new" label={auditT("newPerson")} />
           </RadioList>
           {mode === "member" ? (
-            <PersonPicker label="Reviewer" people={options} value={selectedEligible ? (memberId ?? "") : ""} isDisabled={busy}
-              placeholder="Search by name"
+            <PersonPicker label={auditT("reviewer")} people={options} value={selectedEligible ? (memberId ?? "") : ""} isDisabled={busy}
+              placeholder={auditT("searchByName")}
               onChange={(value) => { setMemberId(value || undefined); setErrors({}); }} />
           ) : (
             <>
-              <TextInput label="Name" value={displayName} onChange={(value) => { setDisplayName(value); setErrors((current) => ({ ...current, displayName: undefined })); }}
+              <TextInput label={auditT("name")} value={displayName} onChange={(value) => { setDisplayName(value); setErrors((current) => ({ ...current, displayName: undefined })); }}
                 isDisabled={busy} autoComplete="off" status={fieldStatus(errors.displayName)} />
-              <TextInput label="Email" type="email" value={contactEmail} isOptional isDisabled={busy} autoComplete="off" inputMode="email"
+              <TextInput label={auditT("email")} type="email" value={contactEmail} isOptional isDisabled={busy} autoComplete="off" inputMode="email"
                 onChange={(value) => { setContactEmail(value); setErrors((current) => ({ ...current, contactEmail: undefined })); }}
                 status={fieldStatus(errors.contactEmail)} />
               {method === "oidc" && (
-                <TextInput label="Identity provider subject" value={oidcSubject} isOptional isDisabled={busy} autoComplete="off"
+                <TextInput label={auditT("identityProviderSubject")} value={oidcSubject} isOptional isDisabled={busy} autoComplete="off"
                   autoCapitalize="none" hasSpellCheck={false}
-                  description="Only when you know it. Without it, their first sign-in links their account."
+                  description={auditT("onlyWhenYouKnowItWithoutItTheirFirst")}
                   onChange={(value) => { setOidcSubject(value); setErrors((current) => ({ ...current, oidcSubject: undefined })); }}
                   status={fieldStatus(errors.oidcSubject)} />
               )}
             </>
           )}
-          <CheckboxInput label="Lead reviewer" description="Can complete the engagement."
+          <CheckboxInput label={auditT("leadReviewer")} description={auditT("canCompleteTheEngagement")}
             value={lead} onChange={setLead} isDisabled={busy} />
         </>
       )}

@@ -1,3 +1,5 @@
+import { formatCount } from "../ui/format";
+import { useTranslation } from "react-i18next";
 import { CheckboxList, CheckboxListItem } from "@astryxdesign/core/CheckboxList";
 import { TextArea } from "@astryxdesign/core/TextArea";
 import { useEffect, useRef, useState } from "react";
@@ -8,7 +10,7 @@ import { TEXT_MAX } from "../shared/limits";
 import { withRequestTimeout } from "../shared/timeouts";
 import { clearToasts } from "../ui/feedback";
 import { FormDialog } from "../ui/overlay/Dialogs";
-import { REASON_DESCRIPTION } from "./EngagementCommandDialogs";
+import { reasonDescription } from "./EngagementCommandDialogs";
 import { restrictedExportClassLabel } from "./helpers";
 import { updateAuditEngagementExportRestrictions } from "./transport";
 import { EngagementApiError, type AuditEngagement, type RestrictedExportClass } from "./types";
@@ -34,6 +36,7 @@ export function ExportRestrictionsDialog({
   onSaved: (restrictedExportClasses: RestrictedExportClass[]) => void;
   onAuthFailure: (error?: ApiError) => void;
 }) {
+  const { t: auditT } = useTranslation("audit-engagements");
   const [classes, setClasses] = useState<RestrictedExportClass[]>(engagement.restrictedExportClasses ?? []);
   const [reason, setReason] = useState("");
   const [reasonTouched, setReasonTouched] = useState(false);
@@ -63,9 +66,9 @@ export function ExportRestrictionsDialog({
 
   const trimmedReason = reason.trim();
   const reasonError = !trimmedReason
-    ? "Enter the reason."
+    ? auditT("enterTheReason")
     : codePointLength(trimmedReason) > TEXT_MAX
-      ? `Use up to ${TEXT_MAX.toLocaleString("en")} characters.`
+      ? auditT("useUpToLimitCharacters", { limit: formatCount(TEXT_MAX) })
       : "";
   const disabledReason = reasonError || undefined;
 
@@ -94,9 +97,9 @@ export function ExportRestrictionsDialog({
         return;
       }
       if (failure instanceof EngagementApiError && failure.code === "engagement_closed") {
-        setError("Export restrictions cannot be changed after an engagement is completed or revoked.");
+        setError(auditT("exportRestrictionsCannotBeChangedAfterAnEngagementIs"));
       } else {
-        setError("Export restrictions could not be saved. Try again.");
+        setError(auditT("exportRestrictionsCouldNotBeSavedTryAgain"));
       }
     } finally {
       if (!controller.signal.aborted) setBusy(false);
@@ -106,18 +109,18 @@ export function ExportRestrictionsDialog({
   return (
     <FormDialog
       isOpen={isOpen}
-      title="Edit export restrictions"
+      title={auditT("editExportRestrictions")}
       subtitle={engagement.title}
       onClose={onClose}
       onSubmit={() => void submit()}
-      submitLabel="Save export restrictions"
+      submitLabel={auditT("saveExportRestrictions")}
       isSubmitting={busy}
       disabledReason={disabledReason}
       error={error || undefined}
     >
       <CheckboxList
-        label="Restrict to redacted copies"
-        description="Selected record types are served and exported as redacted copies only. Unredacted originals are refused for reviewers."
+        label={auditT("restrictToRedactedCopies")}
+        description={auditT("selectedRecordTypesAreServedAndExportedAsRedacted")}
         value={classes}
         onChange={(values) => {
           setClasses(values as RestrictedExportClass[]);
@@ -131,8 +134,8 @@ export function ExportRestrictionsDialog({
       </CheckboxList>
 
       <TextArea
-        label="Reason"
-        description={REASON_DESCRIPTION}
+        label={auditT("reason2")}
+        description={reasonDescription()}
         value={reason}
         onChange={(value) => {
           setReason(value);

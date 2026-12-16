@@ -1,0 +1,12 @@
+{
+  "title": "New API token",
+  "done": "Done",
+  "warning": "This API token is shown only once",
+  "warningHint": "It cannot be shown again. If it is lost, revoke it and create a new one.",
+  "label": "API token",
+  "copy": "Copy API token",
+  "copied": "API token copied",
+  "copyFailed": "Could not copy the API token. Select it and copy it manually.",
+  "stored": "I stored this API token",
+  "usage": "Send it as <header/>. It stops working at the start of <date/> (UTC). Keep it where the script reads its secrets, never in its code."
+}

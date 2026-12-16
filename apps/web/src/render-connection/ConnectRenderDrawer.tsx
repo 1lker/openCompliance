@@ -3,6 +3,7 @@ import { useTranslation } from "react-i18next";
 import { Selector } from "@astryxdesign/core/Selector";
 import { TextInput } from "@astryxdesign/core/TextInput";
 import { useEffect, useRef, useState } from "react";
+import { FormSection } from "../ui/forms/FormSection";
 import { FormDrawer } from "../ui/overlay/FormDrawer";
 import { isRenderPlan, isValidRenderIdentifier, PLAN_OPTIONS } from "./rules";
 import type { RenderConnectionDetails, RenderConnectRequest, RenderPlan } from "./transport";
@@ -94,7 +95,6 @@ export function ConnectRenderDrawer({
     <FormDrawer
       isOpen={isOpen}
       title={details ? t("providers.render.editRenderConnection") : t("providers.render.connectRender")}
-      subtitle={t("providers.render.verifiesYourServerCredentialAndConnectsThisRender")}
       submitLabel={details ? t("providers.common.saveConnection") : t("providers.render.connectRender")}
       isSubmitting={busy}
       isDirty={isDirty}
@@ -102,6 +102,7 @@ export function ConnectRenderDrawer({
       onSubmit={submit}
       onClose={onClose}
     >
+      <FormSection title={t("providers.common.connection")} description={t("providers.render.verifiesYourServerCredentialAndConnectsThisRender")}>
       <Selector
         label={t("providers.render.workspacePlan")}
         description={t("providers.render.renderSAPIDoesNotReportBillingTiers")}
@@ -131,6 +132,7 @@ export function ConnectRenderDrawer({
         isDisabled={busy}
         status={(submitted || touchedOrgId) && orgIdInvalid ? { type: "error", message: invalidIdMessageText() } : undefined}
       />
+      </FormSection>
     </FormDrawer>
   );
 }

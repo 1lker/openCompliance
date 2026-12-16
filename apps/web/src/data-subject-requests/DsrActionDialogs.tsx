@@ -16,6 +16,7 @@ import { ApiError, isAuthError } from "../shared/apiError";
 import { DateField } from "../ui/DateField";
 import { DateText } from "../ui/DateText";
 import { ConfirmDialog, FormDialog } from "../ui/overlay/Dialogs";
+import { FormSection } from "../ui/forms/FormSection";
 import { FormDrawer } from "../ui/overlay/FormDrawer";
 import { OverlayPresence } from "../ui/overlay/OverlayPresence";
 import {
@@ -190,7 +191,7 @@ function VerifyIdentityDialogBody({ access, request, onClose, onSaved, onAccessC
     <FormDrawer
       cancelLabel={t("actions.cancel")}
       title={t("dsr.updateIdentity")}
-      subtitle={t("dsr.verifyHint", { ref: request.requesterRef })}
+      subtitle={request.requesterRef}
       isOpen
       onClose={onClose}
       onSubmit={submit}
@@ -202,6 +203,7 @@ function VerifyIdentityDialogBody({ access, request, onClose, onSaved, onAccessC
     >
       <Selector
         label={t("dsr.verificationStatus")}
+        description={t("dsr.verifyDescription")}
         value={status}
         options={DSR_VERIFICATION_STATUSES.map((value) => ({
           value,
@@ -499,7 +501,7 @@ function ExtendDeadlineDialogBody({ access, request, onClose, onSaved, onAccessC
     <FormDrawer
       cancelLabel={t("actions.cancel")}
       title={t("dsr.extendStatutory")}
-      subtitle={t("dsr.extensionRule", { ref: request.requesterRef })}
+      subtitle={request.requesterRef}
       isOpen
       onClose={onClose}
       onSubmit={submit}
@@ -511,6 +513,7 @@ function ExtendDeadlineDialogBody({ access, request, onClose, onSaved, onAccessC
     >
       <RadioList
         label={t("dsr.additionalMonths")}
+        description={t("dsr.extensionDescription")}
         value={additionalMonths ?? ""}
         onChange={(value) => {
           if (value === "1" || value === "2") {
@@ -720,6 +723,7 @@ function RecordOutcomeDialogBody({ access, request, onClose, onSaved, onAccessCh
           description={openTasksReason}
         />
       )}
+      <FormSection title={t("dsr.sectionResponse")}>
       <RadioList
         label={t("dsr.outcome")}
         value={outcome ?? ""}
@@ -785,6 +789,8 @@ function RecordOutcomeDialogBody({ access, request, onClose, onSaved, onAccessCh
           />
         </>
       )}
+      </FormSection>
+      <FormSection title={t("dsr.sectionEvidence")}>
       <TextInput
         label={t("dsr.evidenceReference")}
         isOptional
@@ -793,8 +799,16 @@ function RecordOutcomeDialogBody({ access, request, onClose, onSaved, onAccessCh
         onChange={(value) => { setEvidenceRef(value); mutation.clearErrors(); }}
         isDisabled={mutation.busy || closureBlocked}
       />
+      <CheckboxInput
+        label={t("dsr.thirdPartyRedacted")}
+        description={t("dsr.redactionHint")}
+        value={thirdPartyRedacted}
+        onChange={(checked) => { setThirdPartyRedacted(checked); mutation.clearErrors(); }}
+        isDisabled={mutation.busy || closureBlocked}
+      />
+      </FormSection>
       {request.art19Applicable && (
-        <>
+        <FormSection title={t("dsr.sectionRecipientNotice")}>
           <Selector
             label={t("dsr.article19Notice")}
             value={art19Status}
@@ -831,15 +845,8 @@ function RecordOutcomeDialogBody({ access, request, onClose, onSaved, onAccessCh
             maxLength={DSR_TEXT_MAX}
             isDisabled={mutation.busy || closureBlocked}
           />
-        </>
+        </FormSection>
       )}
-      <CheckboxInput
-        label={t("dsr.thirdPartyRedacted")}
-        description={t("dsr.redactionHint")}
-        value={thirdPartyRedacted}
-        onChange={(checked) => { setThirdPartyRedacted(checked); mutation.clearErrors(); }}
-        isDisabled={mutation.busy || closureBlocked}
-      />
     </FormDrawer>
   );
 }

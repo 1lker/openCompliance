@@ -14,6 +14,7 @@ import { codePointLength } from "../shared/decoders";
 import { SHORT_REASON_MAX } from "../shared/limits";
 import { DateText } from "../ui/DateText";
 import { Actions, EmptyState, Facts, InlineFacts, MachineText, Region, RegisterTable, TightStack } from "../ui/layout";
+import { FormSection } from "../ui/forms/FormSection";
 import { FormDrawer } from "../ui/overlay/FormDrawer";
 import { Person } from "../ui/Person";
 import { LifecycleText } from "../ui/status/LifecycleText";
@@ -308,7 +309,7 @@ export function RepositoryDecisionDrawer({
     <FormDrawer
       isOpen
       title={t("providers.common.decideRepository")}
-      subtitle={t("providers.bitbucket.savesYourScopeDecisionForDecisionsAreRecorded", { v0: repository.fullName })}
+      subtitle={repository.fullName}
       size="wide"
       submitLabel={submitLabel}
       isSubmitting={busy}
@@ -318,6 +319,7 @@ export function RepositoryDecisionDrawer({
       onSubmit={handleSubmit}
       onClose={onClose}
     >
+      <FormSection title={t("providers.common.repository")}>
       {notCovered && <Text color="secondary">{notCovered.detail}</Text>}
       <Facts placement="stack">
         <MetadataListItem label={t("providers.common.repository")}>
@@ -332,6 +334,8 @@ export function RepositoryDecisionDrawer({
           </MetadataListItem>
         )}
       </Facts>
+      </FormSection>
+      <FormSection title={t("providers.common.decision")} description={t("providers.bitbucket.savesYourScopeDecisionForDecisionsAreRecorded", { v0: repository.fullName })}>
       <RadioList
         label={t("providers.common.decision")}
         value={decision}
@@ -372,6 +376,7 @@ export function RepositoryDecisionDrawer({
           status={submitted && reasonError ? { type: "error", message: reasonError } : undefined}
         />
       )}
+      </FormSection>
     </FormDrawer>
   );
 }

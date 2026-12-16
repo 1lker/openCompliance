@@ -1,3 +1,4 @@
+import { useTranslation } from "react-i18next";
 import { Banner } from "@astryxdesign/core/Banner";
 import { Button } from "@astryxdesign/core/Button";
 import { FormLayout } from "@astryxdesign/core/FormLayout";
@@ -15,7 +16,7 @@ import { type MemberViewer, useMemberPeople } from "../people/useMemberPeople";
 import { TEXT_MAX } from "../shared/limits";
 import { createRequestId } from "../shared/requestId";
 import { Actions, ContentStack, Facts, IndentedRow, InlineFacts, InlineRow, ListRow, Rows, TightStack } from "../ui/layout";
-import { formatDateTime } from "../ui/format";
+import { formatCount, formatDateTime } from "../ui/format";
 import { DispositionText } from "../ui/status/DispositionText";
 import { WrittenText } from "../ui/WrittenText";
 import { DISPOSITION_SCOPE } from "../audit-engagements/opinionNotice";
@@ -57,6 +58,7 @@ export function DispositionSection({
     onCommitted: () => void,
   ) => Promise<WriteOutcome>;
 }) {
+  const { t } = useTranslation("audit-review");
   const people = useMemberPeople(viewer);
   const [selectedDisposition, setSelectedDisposition] = useState<RecordedDisposition | null>(null);
   const [rationale, setRationale] = useState("");
@@ -90,8 +92,8 @@ export function DispositionSection({
   const hasCurrentRevisionDisposition = review.disposition !== "pending_review";
   const engagementReviews: readonly EngagementCheckReview[] = review.engagementReviews ?? [];
   const submitReason = selectedDisposition === null
-    ? "Choose a disposition."
-    : !rationale.trim() ? "Add a rationale before saving a disposition." : undefined;
+    ? t("chooseADisposition")
+    : !rationale.trim() ? t("addARationaleBeforeSavingADisposition") : undefined;
 
   async function handleSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -115,15 +117,15 @@ export function DispositionSection({
         <Banner
           status="warning"
           role="status"
-          title="Evidence revision changed since last disposition"
-          description="The prior disposition applies to an earlier revision of this evidence. Review the current evidence before recording a disposition for this revision."
+          title={t("evidenceRevisionChangedSinceLastDisposition")}
+          description={t("thePriorDispositionAppliesToAnEarlierRevision")}
           endContent={
             <Button
               ref={staleBannerSnapshotRef}
               label={
                 inspectedDigest === review.currentDisposition.evidenceRevisionDigest
-                  ? "Hide snapshot"
-                  : "Inspect prior snapshot"
+                  ? t("hideSnapshot")
+                  : t("inspectPriorSnapshot")
               }
               aria-expanded={inspectedDigest === review.currentDisposition.evidenceRevisionDigest}
               variant="secondary"
@@ -140,10 +142,10 @@ export function DispositionSection({
 
       {review.currentDisposition && (
         <Facts placement="page">
-          <MetadataListItem label="Disposition recorded">
+          <MetadataListItem label={t("dispositionRecorded")}>
             <CheckTimestamp value={review.currentDisposition.recordedAt} />
           </MetadataListItem>
-          <MetadataListItem label="Reviewer">
+          <MetadataListItem label={t("reviewer")}>
             {people(review.currentDisposition.reviewer)}
           </MetadataListItem>
         </Facts>
@@ -152,18 +154,18 @@ export function DispositionSection({
       {review.currentDisposition ? (
         <TightStack>
           <Text as="span" type="label">
-            Recorded rationale (Revision {review.currentDisposition.revisionNumber})
+            {t("recordedRationale", { revision: formatCount(review.currentDisposition.revisionNumber) })}
           </Text>
           <WrittenText as="p">
             {review.currentDisposition.rationale}
           </WrittenText>
         </TightStack>
       ) : !isReviewer && engagementReviews.length === 0 && (
-        <Text as="p" color="secondary">Awaiting review by an external auditor.</Text>
+        <Text as="p" color="secondary">{t("awaitingReviewByAnExternalAuditor")}</Text>
       )}
 
       {!isReviewer && engagementReviews.length > 0 && (
-        <Rows aria-label="Audit engagement reviews">
+        <Rows aria-label={t("auditEngagementReviews")}>
           {engagementReviews.map((entry) => (
             <ListItem
               key={`${entry.engagementId}:${entry.evidenceRevisionDigest}`}
@@ -186,18 +188,18 @@ export function DispositionSection({
                         items={[
                           people(entry.disposition.reviewer),
                           <CheckTimestamp value={entry.disposition.recordedAt} />,
-                          !entry.matchesCurrentRevision && "Recorded on an earlier revision",
+                          !entry.matchesCurrentRevision && t("recordedOnAnEarlierRevision"),
                         ]}
                       />
                       {entry.disposition.rationale && <WrittenText>{entry.disposition.rationale}</WrittenText>}
                     </>
                   )}
                   {!entry.disposition && !entry.matchesCurrentRevision && (
-                    <Text type="supporting" color="secondary">Recorded on an earlier revision</Text>
+                    <Text type="supporting" color="secondary">{t("recordedOnAnEarlierRevision")}</Text>
                   )}
                   {entry.followUps.length > 0 && (
                     <IndentedRow>
-                      <Rows kind="log" aria-label={`Follow-ups in ${entry.engagementTitle}`}>
+                      <Rows kind="log" aria-label={t("followUpsIn", { title: entry.engagementTitle })}>
                         {entry.followUps.map((followUp) => {
                           const author = people(followUp.author);
                           const metaTitle = [author, formatDateTime(followUp.recordedAt)].filter(Boolean).join(" · ");
@@ -210,7 +212,7 @@ export function DispositionSection({
                                 section: "feedback",
                                 followUpId: followUp.id,
                               })}
-                              activateHint={followUp.turnState === "waiting_on_operator" ? "Respond in engagement" : "Open thread"}
+                              activateHint={followUp.turnState === "waiting_on_operator" ? t("respondInEngagement") : t("openThread")}
                               meta={(
                                 <InlineFacts
                                   items={[
@@ -240,7 +242,7 @@ export function DispositionSection({
             <ContentStack>
               <FormLayout defaultOptionality="required">
                 <RadioList
-                  label="Independent disposition"
+                  label={t("independentDisposition")}
                   description={DISPOSITION_SCOPE}
                   value={selectedDisposition ?? ""}
                   onChange={(value) => setSelectedDisposition(value as RecordedDisposition)}
@@ -259,7 +261,7 @@ export function DispositionSection({
                 </RadioList>
                 <MessagePicker value={rationale} onChange={setRationale} busy={busy} limit={TEXT_MAX} />
                 <TextArea
-                  label="Disposition rationale"
+                  label={t("dispositionRationale")}
                   value={rationale}
                   onChange={setRationale}
                   rows={3}
@@ -275,13 +277,13 @@ export function DispositionSection({
                 <Actions stretchBelow="narrow">
                   <Button
                     type="submit"
-                    label={hasCurrentRevisionDisposition ? "Save revised disposition" : "Save disposition"}
+                    label={hasCurrentRevisionDisposition ? t("saveRevisedDisposition") : t("saveDisposition")}
                     isLoading={busy}
                     isDisabled={Boolean(submitReason) || busy}
                     aria-describedby={submitReason ? submitReasonId : undefined}
                   />
                   <Button
-                    label="Cancel"
+                    label={t("cancel")}
                     variant="ghost"
                     isDisabled={busy}
                     onClick={() => {
@@ -296,7 +298,7 @@ export function DispositionSection({
           </form>
         ) : null
       ) : engagementReviews.length === 0 ? (
-        <Text as="p" color="secondary">Read-only for operators.</Text>
+        <Text as="p" color="secondary">{t("readOnlyForOperators")}</Text>
       ) : null}
     </>
   );

@@ -26,6 +26,7 @@ import {
   RegisterTable,
   TightStack,
 } from "../ui/layout";
+import { FormSection } from "../ui/forms/FormSection";
 import { FormDrawer } from "../ui/overlay/FormDrawer";
 import { OverlayPresence } from "../ui/overlay/OverlayPresence";
 import { StatusMark } from "../ui/status/StatusMark";
@@ -492,7 +493,7 @@ function ChangeCsvImportDrawerContent({
       isBackDisabled={preview ? busy : undefined}
     >
       {!preview ? (
-        <>
+        <FormSection title={t("changes.sourceAndFile")}>
           <TextInput
             label={t("changes.sourceName")}
             description={t("changes.sourceHelp")}
@@ -581,7 +582,7 @@ function ChangeCsvImportDrawerContent({
               </Actions>
             </TightStack>
           </FoldedRows>
-        </>
+        </FormSection>
       ) : (
         <ContentStack>
           {hasInvalidRows && (
@@ -601,6 +602,7 @@ function ChangeCsvImportDrawerContent({
             />
           )}
 
+          <FormSection title={t("vulnerabilities.summary")}>
           <Facts placement="page">
             <MetadataListItem label={t("changes.source")}>{preview.sourceName}</MetadataListItem>
             <MetadataListItem label={t("changes.totalRows")}>{formatInlineCount(preview.summary.totalRows)}</MetadataListItem>
@@ -608,7 +610,9 @@ function ChangeCsvImportDrawerContent({
             <MetadataListItem label={t("changes.duplicates")}>{formatInlineCount(preview.summary.duplicateCount)}</MetadataListItem>
             <MetadataListItem label={t("changes.invalid")}>{formatInlineCount(preview.summary.invalidCount)}</MetadataListItem>
           </Facts>
+          </FormSection>
 
+          <FormSection title={t("changes.rows")}>
           {previewRows.length === 0 ? (
             <Text color="secondary">{t("changes.noParsedRows")}</Text>
           ) : (
@@ -622,6 +626,7 @@ function ChangeCsvImportDrawerContent({
               verticalAlign="middle"
             />
           )}
+          </FormSection>
         </ContentStack>
       )}
     </FormDrawer>

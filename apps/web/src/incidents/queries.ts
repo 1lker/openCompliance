@@ -3,13 +3,16 @@ import { useCallback, useRef } from "react";
 import type { WorkspaceAccess } from "../api";
 import { ControlScopeError } from "../controls/transport";
 import { useScopeWithdrawal } from "../data/useScopeWithdrawal";
-import { sessionScopeKey } from "../shared/access";
+import { listAssignmentMembers, type AssignmentMember } from "../assignment-members/transport";
+import { sameMemberScope, sessionScopeKey } from "../shared/access";
+import { withRequestTimeout } from "../shared/timeouts";
 import { ApiError, isAuthError } from "../shared/apiError";
 import {
   buildIncidentListParams,
   listIncidents,
   loadIncidentActivity,
   loadIncidentDetail,
+  loadIncidentFollowUps,
   loadIncidentSettings,
   loadIncidentTimeline,
 } from "./transport";
@@ -17,6 +20,7 @@ import type {
   IncidentActivityPage,
   IncidentDetail,
   IncidentDetailResponse,
+  IncidentFollowUpPage,
   IncidentListQuery,
   IncidentPage,
   IncidentSettings,
@@ -31,6 +35,10 @@ export const incidentKeys = {
   settings: (access: WorkspaceAccess) => [...incidentKeys.all(access), "settings"] as const,
   lists: (access: WorkspaceAccess) => [...incidentKeys.all(access), "list"] as const,
   list: (access: WorkspaceAccess, queryKeyString: string) => [...incidentKeys.lists(access), queryKeyString] as const,
+  followUpLists: (access: WorkspaceAccess) => [...incidentKeys.all(access), "follow-ups"] as const,
+  followUpList: (access: WorkspaceAccess, queryKeyString: string) =>
+    [...incidentKeys.followUpLists(access), queryKeyString] as const,
+  followUpOwners: (access: WorkspaceAccess) => [...incidentKeys.all(access), "follow-up-owners"] as const,
   details: (access: WorkspaceAccess) => [...incidentKeys.all(access), "detail"] as const,
   detail: (access: WorkspaceAccess, incidentId: string) => [...incidentKeys.details(access), incidentId] as const,
   timeline: (access: WorkspaceAccess, incidentId: string, before: string | null) =>
@@ -112,6 +120,54 @@ export function useIncidentsPage(
     onAccessChange,
     { keepPrevious: true },
   );
+}
+
+export type FollowUpListQuery = {
+  before: string | null;
+  owner: string | null;
+  status: "open" | "completed" | null;
+};
+
+/** One page of the follow-up items of every incident, newest first. */
+export function useIncidentFollowUps(
+  access: WorkspaceAccess,
+  query: FollowUpListQuery,
+  onAccessChange: (error?: ApiError) => void,
+) {
+  return useScopedQuery<IncidentFollowUpPage>(
+    incidentKeys.all(access),
+    incidentKeys.followUpList(access, JSON.stringify([query.status, query.owner, query.before])),
+    (signal) => loadIncidentFollowUps(
+      access,
+      { before: query.before, owner: query.owner ?? undefined, status: query.status ?? undefined },
+      signal,
+    ),
+    onAccessChange,
+    { keepPrevious: true },
+  );
+}
+
+/**
+ * The members the Owner filter of the Follow-ups list offers: the first page of internal members by name. A
+ * failure other than an expired session leaves the filter with the owners the loaded rows name.
+ */
+export function useFollowUpOwnerChoices(access: WorkspaceAccess) {
+  return useQuery({
+    queryKey: incidentKeys.followUpOwners(access),
+    staleTime: 60_000,
+    queryFn: async ({ signal }): Promise<AssignmentMember[]> => {
+      try {
+        const page = await listAssignmentMembers(
+          { workspaceId: access.workspaceId, memberId: access.memberId, role: "operator" },
+          withRequestTimeout(signal),
+        );
+        return sameMemberScope(page.access, access) ? (page.members ?? []) : [];
+      } catch (failure) {
+        if (failure instanceof ApiError && failure.status === 401) throw failure;
+        return [];
+      }
+    },
+  });
 }
 
 export function useIncidentDetail(
@@ -227,8 +283,10 @@ export function useIncidentCacheSync(access: WorkspaceAccess) {
         incidents: current.incidents.map((item) => (item.id === incident.id ? summary : item)),
       };
     });
-    // Server computes register summary totals, filter membership, and activity events.
+    // Server computes register summary totals, filter membership, and activity events; a closing review adds
+    // follow-up items to the list of every incident's follow-ups.
     void queryClient.invalidateQueries({ queryKey: incidentKeys.lists(access) });
+    void queryClient.invalidateQueries({ queryKey: incidentKeys.followUpLists(access) });
     void queryClient.invalidateQueries({ queryKey: [...detailKey, "activity"] });
   }, [access, queryClient]);
 
@@ -255,6 +313,7 @@ export function useIncidentCacheSync(access: WorkspaceAccess) {
     const detailKey = incidentKeys.detail(access, incidentId);
     void queryClient.invalidateQueries({ queryKey: detailKey });
     void queryClient.invalidateQueries({ queryKey: incidentKeys.lists(access) });
+    void queryClient.invalidateQueries({ queryKey: incidentKeys.followUpLists(access) });
   }, [access, queryClient]);
 
   return { syncSavedIncident, syncSavedSettings, syncAfterTimelineAppend, syncAfterFollowUpChange };
