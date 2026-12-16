@@ -150,7 +150,7 @@
   .work-owner {
     grid-area: owner;
     justify-self: end;
-    max-inline-size: 5rem;
+    max-inline-size: 6rem;
   }
 
   .work-owner > span:last-child {
