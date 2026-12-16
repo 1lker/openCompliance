@@ -2,13 +2,16 @@
  * Shots of the operator Home on mocked APIs with demo-like data (not part of the test suite).
  * Start the dev server on 4173 (`pnpm exec vite --host 127.0.0.1 --port 4173`), then
  * `NAME=after OUT=/tmp/shots pnpm exec playwright test -c design-capture/pw.config.ts home-capture`.
- * Writes `<NAME>-1728.png`, `<NAME>-360.png` and `<NAME>-1728-dark.png` (full page, 2x).
+ * Writes `<NAME>-<width>.png` for 1728, 1440, 768 and 360, `<NAME>-1440-dark.png`, and `<NAME>-empty-<width>.png` for a
+ * new workspace's first run at 1440 and 360 (full page, 2x).
  */
 import { test, type Page } from "@playwright/test";
 import type { WorkspaceAccess } from "../src/api";
 import type { components } from "../src/generated/schema";
 import type { MyWork, WorkGroup, WorkItem } from "../src/my-work/transport";
 import { releasedTeam } from "../tests/support/auditTeam";
+import { mockOperatorWorkspace, operator as emptyOperator } from "../tests/support/headerViews";
+import { memberDirectory } from "../tests/support/memberList";
 import { person } from "../tests/support/people";
 
 type Pack = components["schemas"]["PackSummary"];
@@ -175,10 +178,25 @@ async function routeHome(page: Page) {
 const OUT = process.env.OUT ?? "/tmp/home-shots";
 const NAME = process.env.NAME ?? "after";
 
+async function shoot(page: Page, width: number, height: number, path: string) {
+  await page.waitForTimeout(800);
+  await page.addStyleTag({ content: "*,*::before,*::after{transition:none!important;animation:none!important;caret-color:transparent!important}" });
+  // The page scrolls inside its content pane: grow the viewport by what the pane hides, for a full-page shot.
+  const hidden = await page.evaluate(() => Math.max(0, ...Array.from(document.querySelectorAll<HTMLElement>("*")).map((el) => {
+    const style = getComputedStyle(el);
+    return style.overflowY === "auto" || style.overflowY === "scroll" ? el.scrollHeight - el.clientHeight : 0;
+  })));
+  if (hidden > 0) await page.setViewportSize({ width, height: height + hidden });
+  await page.waitForTimeout(300);
+  await page.screenshot({ path, fullPage: true });
+}
+
 for (const shot of [
   { suffix: "1728", width: 1728, height: 1080, scheme: "light" as const },
+  { suffix: "1440", width: 1440, height: 900, scheme: "light" as const },
+  { suffix: "768", width: 768, height: 1024, scheme: "light" as const },
   { suffix: "360", width: 360, height: 800, scheme: "light" as const },
-  { suffix: "1728-dark", width: 1728, height: 1080, scheme: "dark" as const },
+  { suffix: "1440-dark", width: 1440, height: 900, scheme: "dark" as const },
 ]) {
   test(`home ${shot.suffix}`, async ({ browser }) => {
     const context = await browser.newContext({
@@ -192,16 +210,31 @@ for (const shot of [
     await page.getByRole("link", { name: overdue[0]!.title }).first().waitFor();
     await page.getByText("2 of 3 reviewed").first().waitFor();
     await page.getByText(/^GDPR/).first().waitFor();
-    await page.waitForTimeout(800);
-    await page.addStyleTag({ content: "*,*::before,*::after{transition:none!important;animation:none!important;caret-color:transparent!important}" });
-    // The page scrolls inside its content pane: grow the viewport by what the pane hides, for a full-page shot.
-    const hidden = await page.evaluate(() => Math.max(0, ...Array.from(document.querySelectorAll<HTMLElement>("*")).map((el) => {
-      const style = getComputedStyle(el);
-      return style.overflowY === "auto" || style.overflowY === "scroll" ? el.scrollHeight - el.clientHeight : 0;
-    })));
-    if (hidden > 0) await page.setViewportSize({ width: shot.width, height: shot.height + hidden });
-    await page.waitForTimeout(300);
-    await page.screenshot({ path: `${OUT}/${NAME}-${shot.suffix}.png`, fullPage: true });
+    await shoot(page, shot.width, shot.height, `${OUT}/${NAME}-${shot.suffix}.png`);
+    await context.close();
+  });
+}
+
+// A new workspace: nothing recorded yet, no company profile, website or other member, so Get started shows.
+for (const shot of [
+  { suffix: "empty-1440", width: 1440, height: 900 },
+  { suffix: "empty-360", width: 360, height: 800 },
+]) {
+  test(`home ${shot.suffix}`, async ({ browser }) => {
+    const context = await browser.newContext({ viewport: { width: shot.width, height: shot.height }, deviceScaleFactor: 2 });
+    const page = await context.newPage();
+    await page.clock.setFixedTime(new Date(NOW));
+    await mockOperatorWorkspace(page);
+    await page.route("**/api/program/profile", (route) => route.fulfill({ json: { access: emptyOperator, profile: null } }));
+    await page.route(/\/api\/members(?:\?|$)/, (route) => route.fulfill({ json: memberDirectory(emptyOperator, [{
+      memberId: emptyOperator.memberId, displayName: "Priya Shah", contactEmail: null, role: "operator", presets: ["administrator"],
+      deactivatedAt: null, identityLinked: false, codeExpiresAt: null, lastSignedInAt: null, exampleRoster: false,
+    }]) }));
+    await page.route("**/api/workspace/brand", (route) => route.fulfill({ json: { website: null, logo: null } }));
+    await page.goto("/");
+    await page.getByRole("heading", { level: 1, name: "Home" }).waitFor();
+    await page.getByRole("region", { name: "Get started", exact: true }).waitFor();
+    await shoot(page, shot.width, shot.height, `${OUT}/${NAME}-${shot.suffix}.png`);
     await context.close();
   });
 }
