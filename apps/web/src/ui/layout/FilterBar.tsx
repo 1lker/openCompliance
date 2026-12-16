@@ -262,6 +262,11 @@ function enhancePopoverFilter(child: ReactNode): ReactNode {
     // replaces the one that stood in for the label in the toolbar.
     return cloneElement(child as ReactElement<DateFieldProps>, { isLabelHidden: false, placeholder: undefined });
   }
+  // A screen's own filter field (a search-as-you-type record picker) that hides its label in the toolbar names itself
+  // in the popover like the selectors do.
+  if ((child.props as { isLabelHidden?: boolean }).isLabelHidden === true) {
+    return cloneElement(child as ReactElement<{ isLabelHidden?: boolean }>, { isLabelHidden: false });
+  }
   return child;
 }
 

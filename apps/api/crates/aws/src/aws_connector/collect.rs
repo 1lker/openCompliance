@@ -1194,14 +1194,6 @@ pub(crate) async fn cloudtrail_from_reads<S: Source>(
     evaluation
 }
 
-#[cfg(test)]
-pub(crate) async fn cloudtrail<S: Source>(source: &S, regions: &[String]) -> Evaluation {
-    let deadline = Instant::now() + Duration::from_secs(60);
-    let trails_by_region = read_trails(source, regions, deadline).await;
-    let trail_statuses = read_trail_statuses(source, &trails_by_region, deadline).await;
-    cloudtrail_from_reads(source, &trails_by_region, &trail_statuses, deadline).await
-}
-
 /// The credential report, account summary and authorization details, read once for the IAM
 /// tests that use them.
 pub(crate) struct IamFacts {

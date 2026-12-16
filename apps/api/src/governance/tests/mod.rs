@@ -224,3 +224,56 @@ fn complete_inputs_json() -> Value {
         { "key": "stakeholder_feedback_and_improvement", "status": "addressed", "summary": "Approved continuous improvement priorities." }
     ])
 }
+
+#[tokio::test]
+#[ignore = "requires OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL for disposable PostgreSQL"]
+async fn governance_registers_isolate_links_and_reject_stale_revisions() {
+    let pool = pool().await;
+    let app = signed_app(&pool);
+    let workspace = access::random_token().unwrap();
+    let other = access::random_token().unwrap();
+    let owner = sign_in_as(&pool, &app, &workspace, "owner", Role::Operator, &[]).await;
+    let outsider = sign_in_as(&pool, &app, &other, "owner", Role::Operator, &[]).await;
+    let control = create_control(
+        &app,
+        &workspace,
+        ("owner", &owner),
+        "owner",
+        days_ahead(today(&pool).await, 30),
+        "access-control",
+        "Review access",
+    )
+    .await;
+    let mut input = json!({
+        "workspaceId": other, "memberId": "owner", "requestId": "create",
+        "kind": "obligation", "title": "Quarterly reviews", "source": "Contract",
+        "requirement": "Review access", "ownerMemberId": "owner", "linkedIds": [control],
+    });
+    let path = "/api/governance";
+    let (status, _) = post(&app, path, &outsider, input.clone()).await;
+    assert_eq!(status, StatusCode::NOT_FOUND);
+    input["workspaceId"] = json!(workspace);
+    let (status, receipt) = post(&app, path, &owner, input.clone()).await;
+    assert_eq!(status, StatusCode::CREATED, "{receipt}");
+    let id = receipt["id"].as_str().unwrap();
+    let read = format!("{path}?kind=obligation&record={id}");
+    let missing = format!("{path}?kind=obligation&record=9223372036854775807");
+    let foreign = raw_call(&app, Method::GET, &read, Some(&outsider), None).await;
+    assert_eq!(foreign.0, StatusCode::NOT_FOUND);
+    assert_eq!(
+        foreign,
+        raw_call(&app, Method::GET, &missing, Some(&outsider), None).await
+    );
+    let edit = format!("{path}/{id}");
+    input["requestId"] = json!("edit");
+    input["expectedRevision"] = json!(1);
+    input["linkedIds"] = json!([]);
+    let (status, _) = put(&app, &edit, &owner, input.clone()).await;
+    assert_eq!(status, StatusCode::OK);
+    input["requestId"] = json!("stale");
+    let (status, _) = put(&app, &edit, &owner, input).await;
+    assert_eq!(status, StatusCode::CONFLICT);
+    let (_, page) = get(&app, &read, &owner).await;
+    assert_eq!(page["records"][0]["revision"], 2);
+    assert_eq!(page["records"][0]["links"], json!([]));
+}

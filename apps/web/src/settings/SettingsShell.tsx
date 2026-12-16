@@ -24,13 +24,13 @@ export type SettingsShellProps = {
 
 const NO_BREADCRUMBS = [] as const;
 
-/** The rail's Settings item, or the compact top bar's navigation toggle when the rail is folded away. */
+/** The sidebar's Settings item, or the header row's sidebar trigger while the sidebar is a closed sheet. */
 function settingsItem(): HTMLElement | null {
   const rail = document.querySelector<HTMLElement>(
-    `nav[aria-label="Workspace navigation"] a[href="${workspaceHref("settings")}"]`,
+    `nav[aria-label="Workspace navigation"] a.oc-sb-btn[href="${workspaceHref("settings")}"]`,
   );
   if (rail && rail.getClientRects().length > 0) return rail;
-  return document.querySelector<HTMLElement>(".workspace-compact-topbar button[aria-label=\"Open navigation\"]");
+  return document.querySelector<HTMLElement>(".oc-inset-header button[aria-label=\"Toggle sidebar\"]");
 }
 
 /**

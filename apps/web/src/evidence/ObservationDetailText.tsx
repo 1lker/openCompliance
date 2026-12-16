@@ -1,3 +1,4 @@
+import { useTranslation } from "react-i18next";
 import { Identifier } from "../ui/Identifier";
 import { WrittenText } from "../ui/WrittenText";
 import { observationDetail } from "./observationDetail";
@@ -10,11 +11,14 @@ const COMMIT = /\b([0-9a-f]{40})\b/;
  * `Identifier`, shortened with a control that copies the whole value; the stored sentence is unchanged.
  */
 export function ObservationDetailText({ detail }: { detail: string }) {
+  const { t } = useTranslation("evidence-connectors");
   const parts = observationDetail(detail).split(COMMIT);
+  // The full stop that closed the sentence would stand alone after the commit's copy control.
+  if (parts.length > 1 && parts.at(-1)?.trim() === ".") parts.pop();
   return (
     <WrittenText>
       {parts.map((part, index) => (
-        index % 2 === 1 ? <Identifier key={`${index}:${part}`} value={part} label="commit" /> : part
+        index % 2 === 1 ? <Identifier key={`${index}:${part}`} value={part} label={t("evidence.commit")} /> : part
       ))}
     </WrittenText>
   );

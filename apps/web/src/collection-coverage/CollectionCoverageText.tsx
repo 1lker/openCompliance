@@ -1,3 +1,5 @@
+import { Trans, useTranslation } from "react-i18next";
+import { connectorCount } from "../connectors/connectorText";
 import { Text } from "@astryxdesign/core/Text";
 import { DateText } from "../ui/DateText";
 import { TightStack } from "../ui/layout";
@@ -10,18 +12,16 @@ import { type CoverageLag, formatBehind, RUN_REASONS } from "./coverageText";
  * and why the last run stopped short.
  */
 export function CollectionCoverageText({ coverage }: { coverage: CoverageLag }) {
+  const { t } = useTranslation("evidence-connectors");
   const reason = coverage.lastIncompleteReason
-    ? RUN_REASONS.get(coverage.lastIncompleteReason) ?? "The last run did not complete."
+    ? RUN_REASONS.get(coverage.lastIncompleteReason) ?? t("connectors.incompleteRun")
     : undefined;
   const behind = coverage.state === "behind";
-  const covered = coverage.coveredThrough ? (
-    <>
-      covered through <DateText value={coverage.coveredThrough} withTime />
-    </>
-  ) : (
-    <>
-      nothing collected since <DateText value={coverage.behindSince} withTime />
-    </>
+  const covered = (
+    <Trans ns="evidence-connectors"
+      i18nKey={coverage.coveredThrough ? "connectors.coveredThrough" : "connectors.notCollectedSince"}
+      components={{ date: <DateText value={coverage.coveredThrough || coverage.behindSince} withTime /> }}
+    />
   );
   return (
     <TightStack>
@@ -36,10 +36,11 @@ export function CollectionCoverageText({ coverage }: { coverage: CoverageLag }) 
       </Text>
       {reason && coverage.incompleteRuns > 0 && (
         <Text type="supporting" color="secondary">
-          {coverage.incompleteRuns === 1
-            ? "Last run incomplete: "
-            : `Last ${coverage.incompleteRuns} runs incomplete: `}
-          {reason}
+          {t("connectors.incompleteRuns", {
+            count: coverage.incompleteRuns,
+            number: connectorCount(coverage.incompleteRuns),
+            reason,
+          })}
         </Text>
       )}
     </TightStack>

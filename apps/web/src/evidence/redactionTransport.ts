@@ -1,3 +1,4 @@
+import { evidenceText } from "./messages";
 import type { WorkspaceAccess } from "../api";
 import {
   decodeRedactionListResponse,
@@ -13,20 +14,16 @@ import { EXPORT_TIMEOUT_MS, withRequestTimeout } from "../shared/timeouts";
 export type CheckRedactionListResponse = components["schemas"]["CheckRedactionListResponse"];
 
 export const CHECK_REDACTION_PRESET_FIELDS = [
-  { value: "observations.detail", label: "Observation details" },
-  { value: "observations.source", label: "Observation sources" },
-  { value: "observations.label", label: "Observation labels" },
-  { value: "repository", label: "Repository or subject" },
-  { value: "description", label: "Description" },
-  { value: "title", label: "Title" },
+  { value: "observations.detail", get label() { return evidenceText("evidence.observationDetails"); } },
+  { value: "observations.source", get label() { return evidenceText("evidence.observationSources"); } },
+  { value: "observations.label", get label() { return evidenceText("evidence.observationLabels"); } },
+  { value: "repository", get label() { return evidenceText("evidence.repositoryOrSubject"); } },
+  { value: "description", get label() { return evidenceText("evidence.description"); } },
+  { value: "title", get label() { return evidenceText("evidence.title"); } },
 ] as const;
 
-const FIELD_LABEL_BY_PATH: ReadonlyMap<string, string> = new Map(
-  CHECK_REDACTION_PRESET_FIELDS.map((field) => [field.value, field.label]),
-);
-
 export function redactedFieldLabel(path: string): string {
-  return FIELD_LABEL_BY_PATH.get(path) ?? path;
+  return CHECK_REDACTION_PRESET_FIELDS.find((field) => field.value === path)?.label ?? path;
 }
 
 export function formatRedactedFieldList(paths: readonly string[]): string {

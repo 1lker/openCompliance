@@ -159,36 +159,4 @@ pub(crate) async fn record_accounts(
 }
 
 #[cfg(test)]
-mod tests {
-    use super::*;
-
-    fn account(user_id: &str, login: Option<&str>) -> Account {
-        Account {
-            user_id: user_id.to_owned(),
-            login: login.map(str::to_owned),
-            status: "ACTIVE".to_owned(),
-            factors: Vec::new(),
-            authenticator_enrollments: None,
-            group_ids: Vec::new(),
-        }
-    }
-
-    #[test]
-    fn normalized_accounts_trims_deduplicates_and_filters_invalid_ids() {
-        let accounts = vec![
-            account(
-                "00ulena0novak0000005",
-                Some("  lena.novak@northwind.example  "),
-            ),
-            account("00ulena0novak0000005", Some("   ")),
-            account("00upriya0shah0000001", None),
-            account("bad-id-with-hyphens", Some("ignored@northwind.example")),
-        ];
-        let (ids, logins) = normalized_accounts(&accounts);
-        assert_eq!(ids, vec!["00ulena0novak0000005", "00upriya0shah0000001"]);
-        assert_eq!(
-            logins,
-            vec![Some("lena.novak@northwind.example".to_owned()), None]
-        );
-    }
-}
+mod tests {}

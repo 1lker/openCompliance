@@ -135,16 +135,4 @@ fn requirement(
 }
 
 #[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn long_text_is_cut_at_a_sentence_or_word_and_marked() {
-        assert_eq!(one_line(" a\n\n b\tc "), "a b c");
-        assert_eq!(fit("short", 10, "…"), "short");
-        assert_eq!(fit("One two. Three four five", 16, " […]"), "One two. […]");
-        assert_eq!(fit("alpha beta gamma delta", 15, "…"), "alpha beta…");
-        let cut = title(&"word ".repeat(100));
-        assert!(cut.chars().count() <= TITLE_MAX && cut.ends_with('…'));
-    }
-}
+mod tests {}

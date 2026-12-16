@@ -602,27 +602,3 @@ where
         }
     }
 }
-
-/// Reads a read-only POST listing endpoint to its last page by placing `pageToken` in the JSON
-/// request body.
-#[cfg(test)]
-pub(crate) async fn list_post(
-    fetch: &impl Fetch,
-    url: &str,
-    base_body: &Value,
-    items_key: &str,
-    scope: TokenScope,
-) -> Listing {
-    list_post_until(
-        fetch,
-        url,
-        base_body,
-        items_key,
-        scope,
-        |items, collected| {
-            collected.extend(items.iter().cloned());
-            false
-        },
-    )
-    .await
-}

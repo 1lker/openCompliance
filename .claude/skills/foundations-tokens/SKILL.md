@@ -12,25 +12,41 @@ scale), "Shared components". Code: `apps/web/src/appearance.tsx` (`foundationTok
 
 ## Ink and surfaces
 
-- Three inks only: primary `--color-text-primary` (#1b1b1b / #f1f1f1), secondary `--color-text-secondary`
-  (#5e5e5e / #9e9e9e, at least 4.5:1 on every surface it sits on, tinted and pressed rows included), placeholder.
+- Colour comes from 12-step scales in `appearance.tsx` (`grayScale`, `statusScales`), emitted as `--oc-gray-1..12`,
+  `--oc-gray-a2..a7` (alpha twins for fills on any surface) and `--oc-{green,amber,red,blue}-1..12`, light and dark.
+  Step jobs (Radix model): 1-2 backgrounds, 3 / 4 / 5 component fill rest / hover / pressed, 6 hairline, 7 interactive
+  edge, 8 strong edge and 3:1 control edge, 9-10 solid fill and its hover, 11 low-contrast text and icons, 12 high-
+  contrast text. Semantic tokens point at steps; screens use the semantic token, `src/ui` CSS may use a step.
+- Never `color-mix()` or a hand-picked tint for a hover, pressed, border or status tint: take the next step.
+- Three inks only: primary `--color-text-primary` (gray 12), secondary `--color-text-secondary` (gray 11, at least
+  4.5:1 on every surface it sits on, tinted and pressed rows included), placeholder.
 - Never `#000` / `#fff`, never a hex, `rgb`, `hsl` or `oklch` literal on a `color` prop (lint) or in screen code.
-- Surfaces climb with elevation: canvas `--color-background-body` < page, card, dialog, drawer
-  `--color-background-surface` / `-card` < popover and menu `--color-background-popover`. Dark: 5 / 10 / 15.
-- Tinted title bars and quiet fills use `--color-background-muted`, never a palette step.
-- Borders: `--color-border` for hairlines, `--color-border-emphasized` for control edges (3:1). No third grey. A card
-  uses a border, never a shadow.
-- Accent only on the primary button, focus, selection and the current marker. Row links are primary ink. Semantic
+- Surfaces climb with elevation: canvas `--color-background-body` (light gray 2, dark gray 1) < page, card, dialog,
+  drawer `--color-background-surface` / `-card` (light gray 1, dark gray 2) < popover and menu
+  `--color-background-popover` (dark gray 3).
+- Tinted title bars and quiet fills use `--color-background-muted` (gray 3); hover `--color-overlay-hover` (gray a4),
+  pressed `--color-overlay-pressed` (gray a5).
+- Borders: `--color-border` (gray a6) for hairlines, gray a7 for resting control and chip rings,
+  `--color-border-emphasized` (gray 8, at least 3:1 on muted) for control edges that must be seen and pressed toggles.
+  A card uses a border, never a shadow: only floating layers cast one.
+- Status: `--color-{success,warning,error,info}` is step 9 (on-colour white, amber takes gray 12), `-muted` step 3,
+  `--color-text-*` / `--color-icon-*` step 11, `--color-border-*` step 8. Chips and callouts: fill 2-3, ring 6, text 11.
+- Gray is a cool slate tinted toward the accent; the default accent is Indigo (`#5753c9` light, `#6562d8` dark, white
+  text on it). Accent only on the primary button, focus, selection, progress and the current marker, never for a
+  status. The current marker (current tab, current sidebar page) is `--oc-current-bg` with `--oc-current-ink`; never
+  a black pill, never a hand-made tint. Row links are primary ink. Semantic
   colours (success, warning, error) only through the status kit, notices and the severity grid.
 
 ## Type
 
+- Inter (`"Inter Variable"`, shipped as woff2) for all interface text, JetBrains Mono for identifiers; both come from
+  `--font-family-*`, never a `font-family` in a stylesheet. Body tracking -0.006 em is set once on `body`.
 - Weights: 400 body, 500 labels, buttons and row titles, 600 every heading. Never 700 (`weight="bold"` is refused).
 - Five steps from Astryx tokens: 24 / 20 / 17 / 14 / 12 (supporting text 12 on a 16 px line, list meta 13 / 17).
-  Two named exceptions set once in `src/ui`: the page title 28 / 34 (`--oc-page-title-size`, 24 / 30 below 640 px)
+  Two named exceptions set once in `src/ui`: the page title 24 / 32 (`--oc-page-title-size`, 22 / 28 below 640 px)
   and the region title 15 / 20. Nothing below 12 px; no display sizes.
 - Never `weight`, `size`, `type`, letter spacing or line height on `Heading` (lint in screens); the theme tracks 24 px
-  titles at -0.015 em and 20 px at -0.01 em. Never `type="body"` or `size` on `Text` (layout lint).
+  titles at -0.022 em and 20 px at -0.017 em. Never `type="body"` or `size` on `Text` (layout lint).
 - No `font-size`, `line-height` or `letter-spacing` in a stylesheet except the shared-layer exceptions above.
 
 ## Shape and depth
@@ -46,6 +62,8 @@ scale), "Shared components". Code: `apps/web/src/appearance.tsx` (`foundationTok
   Properties, notices, rows, tab scroll arrows, empty states) no shadow: a hairline or a surface step.
 - No custom `box-shadow` except focus rings and halos, inset hairline rings (chips, outlined buttons) and a control's
   1 px contact shadow (buttons, the chosen segment).
+- Scrollbars have one style, in `ui/ui.css`: thin, no track, `--color-border-emphasized`, shown while the pointer is
+  over the scroller or it moves. Never style a scrollbar in a screen or another stylesheet.
 
 ## Focus
 

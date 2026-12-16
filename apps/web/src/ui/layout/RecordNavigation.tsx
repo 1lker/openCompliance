@@ -6,7 +6,7 @@ import { Text } from "@astryxdesign/core/Text";
 import { TextInput } from "@astryxdesign/core/TextInput";
 import { VStack } from "@astryxdesign/core/VStack";
 import { useInfiniteQuery, type InfiniteData } from "@tanstack/react-query";
-import { createContext, useContext, useLayoutEffect, useState, type MouseEvent, type ReactNode } from "react";
+import { createContext, useContext, useState, type MouseEvent, type ReactNode } from "react";
 import { createPortal } from "react-dom";
 import { useTranslation } from "react-i18next";
 import type { WorkspaceAccess } from "../../api";
@@ -20,20 +20,10 @@ import { isPlainLinkClick } from "../plainLinkClick";
 import { ListRow, RowGoEnd, Rows } from "./Rows";
 
 // Portal the live section list so counts, permissions and callbacks stay in the record's React tree.
-export const RecordPanelContext = createContext<{
-  target: HTMLElement | null;
-  register: (key: string | null) => void;
-} | null>(null);
+export const RecordPanelContext = createContext<HTMLElement | null>(null);
 
-export function useRecordPanel(key: string | null) {
-  const context = useContext(RecordPanelContext);
-  const register = context?.register;
-  useLayoutEffect(() => {
-    if (!key || !register) return;
-    register(key);
-    return () => register(null);
-  }, [key, register]);
-  return context?.target;
+export function useRecordPanel() {
+  return useContext(RecordPanelContext);
 }
 
 export type PanelSection<Id extends string = string> = {
@@ -143,26 +133,27 @@ export function RecordNavigation({ target, title, back, sections, current, label
   return (
     <>
       {target ? createPortal(
-        <nav id="oc-section-panel-title" aria-label={label} className="oc-panel-groups">
+        <nav aria-label={label} className="oc-sb-group">
           <VStack gap={2}>
-            <a className="oc-panel-link" href={back.href}>
+            <a className="oc-sb-btn" href={back.href}>
               <Icon icon="oc:goBack" size="sm" color="inherit" />
-              {back.label}
+              <span className="oc-sb-label">{back.label}</span>
             </a>
             {switcher}
+            <ul className="oc-sb-menu">
+              {sections.map((section) => (
+                <li key={section.id} className="oc-sb-item">
+                  <a className="oc-sb-btn" href={section.href} onClick={follow(section)}
+                    data-active={current === section.id ? "true" : undefined}
+                    aria-current={current === section.id ? "page" : undefined}>
+                    {section.icon && <Icon icon={section.icon} size="sm" color="inherit" />}
+                    <span className="oc-sb-label" title={section.label}>{section.label}</span>
+                    {section.endContent}
+                  </a>
+                </li>
+              ))}
+            </ul>
           </VStack>
-          <ul className="oc-panel-list">
-            {sections.map((section) => (
-              <li key={section.id}>
-                <a className="oc-panel-link" href={section.href} onClick={follow(section)}
-                  aria-current={current === section.id ? "page" : undefined}>
-                  {section.icon && <Icon icon={section.icon} size="sm" color="inherit" />}
-                  <span className="oc-panel-link-label" title={section.label}>{section.label}</span>
-                  {section.endContent}
-                </a>
-              </li>
-            ))}
-          </ul>
         </nav>, target,
       ) : (
         <HStack gap={2} align="center">

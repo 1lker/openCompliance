@@ -90,10 +90,7 @@ async fn assigned_policy_participant_has_no_existing_resource_access_or_inherite
                 continue;
             }
             // IAN-122: participants can list their own change requests and pick active systems.
-            if method == "get"
-                && (template == "/api/changes"
-                    || template == "/api/changes/systems"
-                    || template == "/api/changes/settings")
+            if method == "get" && (template == "/api/changes" || template == "/api/changes/systems")
             {
                 continue;
             }
@@ -105,6 +102,15 @@ async fn assigned_policy_participant_has_no_existing_resource_access_or_inherite
             if method == "get"
                 && (template == "/api/workspace/brand" || template == "/api/workspace/logo")
             {
+                continue;
+            }
+            // Only the request list is readable without an assignment. Keep probing
+            // the document and download routes below for unassigned participants.
+            if method == "get" && template == "/api/document-signatures" {
+                assert_eq!(
+                    call(&app, template, Some(&participant), None).await,
+                    (StatusCode::OK, json!([]))
+                );
                 continue;
             }
             // Every member reads their own notification choices and inbox.

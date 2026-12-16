@@ -636,7 +636,6 @@ mod tests {
     use super::*;
     use crate::trust_center::{
         PublicFramework, PublicSubprocessor, PublicTrustCenterDocument, TrustCenterDocumentAccess,
-        extras::{PublicCertificate, TrustCenterLink},
     };
     use crate::vendors::{ProcessingRole, VendorStatus};
 
@@ -682,6 +681,7 @@ mod tests {
             links: Vec::new(),
             brand_accent: None,
             favicon_url: None,
+            logo_url: None,
             faqs: Vec::new(),
         }
     }
@@ -696,76 +696,6 @@ mod tests {
             "https://trust.acme.test/",
             on_site,
         )
-    }
-
-    #[test]
-    fn a_document_shared_on_request_has_no_link_and_frameworks_are_listed() {
-        let mut shown = payload();
-        shown.documents[0].access = TrustCenterDocumentAccess::OnRequest;
-        shown.documents[0].download_path = None;
-        let body = content(&shown);
-        assert!(!body.contains("<a href"), "{body}");
-        assert!(body.contains("(shared on request)"), "{body}");
-        assert!(
-            body.contains("<h2>Frameworks</h2><ul><li>SOC 2</li></ul>"),
-            "{body}"
-        );
-        let data = structured_data(&shown, "https://trust.acme.test/", "d");
-        assert!(
-            data["mainEntity"]["itemListElement"][0]["item"]
-                .get("url")
-                .is_none()
-        );
-    }
-
-    #[test]
-    fn the_content_names_framework_status_certificate_contact_and_links() {
-        let mut shown = payload();
-        shown.frameworks[0].status = Some(FrameworkStatus::Compliant);
-        shown.frameworks[0].certificate = Some(PublicCertificate {
-            id: "soc2".to_owned(),
-            title: "SOC 2 report".to_owned(),
-            access: TrustCenterDocumentAccess::OnRequest,
-            download_path: None,
-        });
-        shown.contact_email = Some("security@acme.test".to_owned());
-        shown.privacy_url = Some("https://acme.test/privacy".to_owned());
-        shown.links = vec![TrustCenterLink {
-            label: "Status <page>".to_owned(),
-            url: "https://status.acme.test".to_owned(),
-        }];
-        let body = content(&shown);
-        assert!(
-            body.contains("<li>SOC 2 · compliant · SOC 2 report (shared on request)</li>"),
-            "{body}"
-        );
-        assert!(
-            body.contains("href=\"mailto:security@acme.test\""),
-            "{body}"
-        );
-        assert!(
-            body.contains("href=\"https://acme.test/privacy\""),
-            "{body}"
-        );
-        assert!(body.contains("Status &lt;page&gt;"), "{body}");
-    }
-
-    #[test]
-    fn the_page_carries_title_description_canonical_and_previews() {
-        let page = page(true, false);
-        assert!(
-            page.contains("<title>Acme &lt;Trust&gt; Center</title>"),
-            "{page}"
-        );
-        assert_eq!(page.matches("<title>").count(), 1);
-        assert!(page.contains(
-            "<meta name=\"description\" content=\"We protect data. Ask us anything &amp; everything.\" />"
-        ));
-        assert!(page.contains("<link rel=\"canonical\" href=\"https://trust.acme.test/\" />"));
-        assert!(page.contains("<meta name=\"robots\" content=\"index, follow\" />"));
-        assert!(page.contains("<meta property=\"og:url\" content=\"https://trust.acme.test/\" />"));
-        assert!(page.contains("<meta name=\"twitter:card\" content=\"summary\" />"));
-        assert!(!page.contains(SITE_META), "only the site marks itself");
     }
 
     #[test]

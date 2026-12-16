@@ -2,8 +2,8 @@ import { CodeBlock } from "@astryxdesign/core/CodeBlock";
 import { ListItem } from "@astryxdesign/core/List";
 import { Text } from "@astryxdesign/core/Text";
 import type { ReactNode } from "react";
+import { useTranslation } from "react-i18next";
 import type { WorkspaceAccess } from "../api";
-import { TURN_ON_TITLE } from "../connectors/ConnectorTurnOnSteps";
 import { useExampleIdentity } from "../example-roles/useExampleRoster";
 import { Region, Rows } from "../ui/layout";
 import { NotSetUp } from "../ui/NotSetUp";
@@ -43,9 +43,10 @@ function Step({ label, detail }: { label: string; detail?: ReactNode }) {
  * what to do on this page afterwards. The setting names stay in the guide; this page names only what a person copies.
  */
 export function ServerTurnOnSteps({ capability }: { capability: ServerCapability }) {
+  const { t } = useTranslation("evidence-connectors");
   const label = capabilityLabels[capability];
   return (
-    <Region title={TURN_ON_TITLE}>
+    <Region title={t("connectors.howToTurnItOn")}>
       <Rows listStyle="decimal" aria-label={`Steps to turn on ${label.toLowerCase()}`}>
         {capability === "document-storage" && (
           <>

@@ -1,7 +1,6 @@
 import { useTranslation } from "react-i18next";
 import { formatInlineCount, translate } from "../i18n/controlsFrameworks";
 import { Button } from "@astryxdesign/core/Button";
-import { Link } from "@astryxdesign/core/Link";
 import type { ReactNode } from "react";
 import { CatalogueCard, ContentStack, EmptyState, Region, TileGrid } from "../ui/layout";
 import { Mark } from "../ui/marks/Mark";
@@ -18,11 +17,13 @@ type Listing = { description: string; categories: Category[] };
 
 const listings = new Map<string, Listing>([
   ["aicpa-soc2-security", { get description() { return translate("systemAccessAndSafeguards"); }, categories: ["Security"] }],
+  ["21-cfr-part-11", { get description() { return translate("fdaElectronicRecordsAndSignatures"); }, categories: ["Sector", "Regional"] }],
   ["aicpa-soc2-availability", { get description() { return translate("serviceUptimeAndRecovery"); }, categories: ["Security"] }],
   ["aicpa-soc2-confidentiality", { get description() { return translate("protectingConfidentialData"); }, categories: ["Security", "Privacy"] }],
   ["aicpa-soc2-privacy", { get description() { return translate("handlingPersonalInformation"); }, categories: ["Privacy"] }],
   ["aicpa-soc2-processing-integrity", { get description() { return translate("accurateCompleteProcessing"); }, categories: ["Security"] }],
   ["au-essential-eight", { get description() { return translate("australianCyberSafeguards"); }, categories: ["Security", "Regional"] }],
+  ["ca-pipeda", { get description() { return translate("canadianPersonalDataProtection"); }, categories: ["Privacy", "Regional"] }],
   ["ccpa-cpra", { get description() { return translate("californiaConsumerPrivacy"); }, categories: ["Privacy", "Regional"] }],
   ["cmmc", { get description() { return translate("usDefenseSupplierSecurity"); }, categories: ["Security", "Sector", "Regional"] }],
   ["eu-ai-act", { get description() { return translate("euRulesForAISystems"); }, categories: ["AI", "Regional"] }],
@@ -31,9 +32,13 @@ const listings = new Map<string, Listing>([
   ["eu-gdpr", { get description() { return translate("euPersonalDataProtection"); }, categories: ["Privacy", "Regional"] }],
   ["eu-nis2", { get description() { return translate("euCriticalSectorSecurity"); }, categories: ["Security", "Sector", "Regional"] }],
   ["fedramp", { get description() { return translate("usFederalCloudSecurity"); }, categories: ["Security", "Sector", "Regional"] }],
+  ["ferpa", { get description() { return translate("usStudentRecordPrivacy"); }, categories: ["Privacy", "Sector", "Regional"] }],
+  ["fr-hds", { get description() { return translate("frenchHealthDataHosting"); }, categories: ["Security", "Sector", "Regional"] }],
   ["ftc-safeguards", { get description() { return translate("financialCustomerDataSecurity"); }, categories: ["Privacy", "Sector", "Regional"] }],
   ["hipaa-security-rule", { get description() { return translate("electronicHealthDataSecurity"); }, categories: ["Security", "Privacy", "Sector", "Regional"] }],
   ["iso-iec-27001", { get description() { return translate("informationSecurityManagement"); }, categories: ["Security"] }],
+  ["iso-iec-27701", { get description() { return translate("privacyInformationManagement"); }, categories: ["Privacy", "Security"] }],
+  ["iso-iec-42001", { get description() { return translate("aiManagementSystem"); }, categories: ["AI"] }],
   ["nist-ai-rmf", { get description() { return translate("managingAIRisks"); }, categories: ["AI"] }],
   ["nist-csf", { get description() { return translate("cybersecurityRiskManagement"); }, categories: ["Security"] }],
   ["nist-sp-800-171", { get description() { return translate("controlledUnclassifiedData"); }, categories: ["Security", "Sector"] }],
@@ -107,9 +112,7 @@ function EntryCard({ entry, onPreview, onAdd }: { entry: FrameworkEntry; onPrevi
     <CatalogueCard
       mark={pack ? <Mark kind="framework" id={pack.framework} size="lg">{null}</Mark> : null}
       name={name}
-      nameLink={pack ? (
-        <Link href="#" color="inherit" onClick={(event) => { event.preventDefault(); onPreview(pack); }}>{name}</Link>
-      ) : undefined}
+      onOpen={pack ? () => onPreview(pack) : undefined}
       meta={meta(entry)}
       description={description(entry)}
       action={<Button variant="secondary" label={t("add")} aria-label={t("add1", { value: name })} onClick={() => onAdd(entry)} />}

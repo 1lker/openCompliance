@@ -129,7 +129,6 @@ export function RecentChecks({ overview }: { overview: Overview }) {
                       label={check.selfReported
                         ? `${check.title} ${check.repository} ${t("selfReported")}`
                         : `${check.title} ${check.repository}`}
-                      hasUnderline
                     >
                       {check.title}
                     </Link>

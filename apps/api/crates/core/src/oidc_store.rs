@@ -396,10 +396,14 @@ pub async fn sync_sign_in_profile(
 mod tests {
     use super::*;
 
-    static POLICY_DB_LOCK: tokio::sync::Mutex<()> = tokio::sync::Mutex::const_new(());
-
-    async fn connect_oidc_test_db() -> (tokio::sync::MutexGuard<'static, ()>, PgPool) {
-        let guard = POLICY_DB_LOCK.lock().await;
+    /// Serializes the tests that share the OIDC test database with a PostgreSQL advisory lock,
+    /// which also holds when each test runs in its own process.
+    async fn connect_oidc_test_db() -> (sqlx::PgConnection, PgPool) {
+        let guard = crate::test_support::acquire_serialized_test_turn(
+            &std::env::var("OPEN_COMPLIANCE_OIDC_TEST_DATABASE_URL").unwrap(),
+            "oidc-policy-database",
+        )
+        .await;
         let pool = crate::test_support::connect_and_migrate_env(
             "OPEN_COMPLIANCE_OIDC_TEST_DATABASE_URL",
             &open_compliance_migrations::MIGRATOR,

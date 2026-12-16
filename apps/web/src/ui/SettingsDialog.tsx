@@ -50,6 +50,9 @@ const LIVE_ATTRIBUTES = [
   "data-oc-page-scroller",
 ] as const;
 
+/** The header row the shell draws at the top of its main region (sidebar trigger and crumb). */
+const SHELL_HEADER = ".oc-inset-header";
+
 /** Copies the shell's main region as it is now, or returns null when there is none. */
 export function copyShellMain(): PageCopy | null {
   const main = document.querySelector<HTMLElement>('.astryx-layout-content[role="main"]');
@@ -62,7 +65,9 @@ export function copyShellMain(): PageCopy | null {
     }
     Array.from(element.children).forEach((child, index) => walk(child, [...path, index]));
   };
-  Array.from(main.children).forEach((child, index) => {
+  // The shell's own header row stays live above the page, so the copy leaves it out: copied, it would draw twice.
+  const page = Array.from(main.children).filter((child) => !child.matches(SHELL_HEADER));
+  page.forEach((child, index) => {
     walk(child, [index]);
     nodes.appendChild(child.cloneNode(true));
   });

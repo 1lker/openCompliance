@@ -194,7 +194,7 @@ export function VendorRecord({
     ...vendorPublicSignalsQuery(access, vendorId ?? ""),
     enabled: canManage && Boolean(vendorId),
   });
-  const panel = useRecordPanel(vendorId ? `vendor/${vendorId}` : null);
+  const panel = useRecordPanel();
   useRecordTitle(detail?.vendor.name);
   // A link to a remediation item brings that item into view; the heading takes focus otherwise.
   const itemShown = !!route.item && !!detail?.reviews.some((review) =>
@@ -225,12 +225,7 @@ export function VendorRecord({
   if (!detail) {
     if (state.status === "loading") {
       return (
-        <Page type="record" hideHeader overlays={overlays}>
-          <ContentStack>
-            {resolvedCrumbs}
-            <PageSkeleton kind="record" label="Loading vendor" />
-          </ContentStack>
-        </Page>
+        <PageSkeleton kind="record" label="Loading vendor" breadcrumbs={crumbs} overlays={overlays} />
       );
     }
     return (

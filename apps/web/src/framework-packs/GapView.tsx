@@ -71,6 +71,7 @@ import {
 import { RecordNotFound } from "../ui/states";
 import { Person, PersonFact, personName, personStatus } from "../ui/Person";
 import { isPlainLinkClick } from "../ui/plainLinkClick";
+import { TextLink } from "../ui/layout/TextLink";
 import { CoverageText } from "../ui/status/CoverageText";
 import PolicyStatus, { InForceNote } from "../policies/PolicyStatus";
 import { useActionToast } from "../ui/feedback";
@@ -353,7 +354,7 @@ function RequirementPolicies({ requirement }: { requirement: Requirement }) {
   return (
     <Region title={t("linkedPolicies")} level={3} headingId="framework-policies-heading">
       {policies.length === 0 ? (
-        <Text color="secondary">{t("noPolicyIsLinkedToTheControlsMapped")} <Link href={workspaceHref("policies")} color="inherit" type="inherit" hasUnderline>{t("linkOneFromPolicies")}</Link></Text>
+        <Text color="secondary">{t("noPolicyIsLinkedToTheControlsMapped")} <TextLink href={workspaceHref("policies")} color="inherit" type="inherit">{t("linkOneFromPolicies")}</TextLink></Text>
       ) : (
         <DividerRows aria-label={t("linkedPolicies")}>
           {policies.map((policy) => (
@@ -1061,6 +1062,7 @@ export default function GapView({ access, pack, requirement, missing, period, se
           compactLayout="replace"
           onCollapsedChange={setIsSplitCollapsed}
           detailLabel={t("selectedRequirement")}
+          detailKey={selectedId ?? undefined}
           list={requirementsRegion}
           detail={detailPane}
         />

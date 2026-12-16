@@ -1,3 +1,4 @@
+import { i18n } from "../i18n";
 import { isRestrictedExportClass, restrictedExportClassLabel } from "../audit-engagements/helpers";
 import { NO_INDEPENDENT_APPROVER } from "../check-exceptions/approvalMark";
 import {
@@ -123,6 +124,7 @@ const labels = new Map<string, string | (() => string)>([
   ["risk_snapshot_created", "Risk assessment snapshot frozen"],
   ["risk_snapshot_exported", "Risk assessment snapshot exported"],
   ["isms_objective_recorded", "ISMS objective recorded"],
+  ["governance_recorded", i18n.t("governance.saved")],
   ["isms_register_recorded", "ISMS register recorded"],
   ["isms_register_suggestion_dismissed", "ISMS register suggestion dismissed"],
   ["isms_register_suggestion_restored", "ISMS register suggestion restored"],
@@ -401,7 +403,7 @@ export const ALL_ACTIVITY_EVENT_KINDS: ReadonlySet<string> = new Set(labels.keys
 
 /**
  * Read/"viewed" event kinds hidden by default (`reads=exclude`) and matched by `reads=include`/`only`.
- * Kept in exact 20/20 parity with `apps/api/crates/views/src/workspace_activity/labels.rs::VIEWED_EVENT_KINDS`.
+ * Kept in parity with `apps/api/crates/views/src/workspace_activity/labels.rs::VIEWED_EVENT_KINDS`.
  */
 export const VIEWED_EVENT_KIND_SET: ReadonlySet<string> = new Set([
   "api_token_status_read",
@@ -416,6 +418,7 @@ export const VIEWED_EVENT_KIND_SET: ReadonlySet<string> = new Set([
   "audit_feedback_read",
   "audit_manual_evidence_read",
   "audit_applicability_statement_read",
+  "policy_signature_viewed",
   "audit_policy_read",
   "audit_policy_roster_read",
   "audit_vendor_read",
@@ -497,6 +500,7 @@ export function actionLabel(event: ActivityEvent): string {
 }
 
 export function eventKindLabel(kind: string): string {
+  if (kind === "cookie_banner_published") return i18n.t("cookies.publicationEvent");
   const label = labels.get(kind);
   return typeof label === "function" ? label() : label ?? "Recorded activity";
 }

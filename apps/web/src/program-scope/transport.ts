@@ -104,10 +104,6 @@ function decodeEntry(value: unknown): BaseScopeEntry {
 const statuses: ReadonlySet<unknown> = new Set<ScopeStatus>(["pending", "active", "retiring", "retired"]);
 const dayPattern = /^\d{4}-\d{2}-\d{2}$/;
 
-export function isScopeStatus(value: unknown): value is ScopeStatus {
-  return statuses.has(value);
-}
-
 export function isScopeDay(value: unknown): value is string {
   return typeof value === "string" && dayPattern.test(value) && Number.isFinite(Date.parse(`${value}T00:00:00Z`));
 }

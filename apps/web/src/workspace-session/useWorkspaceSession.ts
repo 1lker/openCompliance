@@ -5,6 +5,7 @@ import { sameAccess, sameMember, sessionScopeKey } from "../shared/access";
 import { ApiError, isExampleReadOnlyError } from "../shared/apiError";
 import { useWorkspaceSignOut } from "../EvidenceAccess";
 import { isEvidenceDocumentsRoute } from "../evidence-documents/route";
+import { isEvidenceExceptionsRoute } from "../check-exceptions/readinessRoute";
 import { isEvidenceRequestsRoute } from "../evidence-register/route";
 import { isFocusedExceptionRoute } from "../evidence/exceptionRoute";
 import { withoutPageCursor } from "../evidence/route";
@@ -47,6 +48,7 @@ const EMPTY_PARAMS: ReadonlySet<string> = new Set();
  */
 const LIST_ONLY_PARAMS: Partial<Record<WorkspaceView, ReadonlySet<string>>> = {
   "evidence-retention": new Set(["tab", "evidenceClass", "status"]),
+  governance: new Set(["tab", "q", "page"]),
   engagements: new Set(["after"]),
   findings: new Set(["q", "status", "after"]),
   "internal-audits": new Set(["section", "status", "source", "q", "before", "page"]),
@@ -101,10 +103,13 @@ const EVIDENCE_REQUESTS_LIST_PARAMS: ReadonlySet<string> = new Set([
   "page",
 ]);
 
+const EVIDENCE_EXCEPTIONS_LIST_PARAMS: ReadonlySet<string> = new Set(["section", "scope"]);
+
 function allowedListParams(targetView: WorkspaceView, targetSearch: string): ReadonlySet<string> {
   if (targetView === "evidence") {
     if (isEvidenceDocumentsRoute(targetSearch)) return EVIDENCE_DOCUMENTS_LIST_PARAMS;
     if (isEvidenceRequestsRoute(targetSearch)) return EVIDENCE_REQUESTS_LIST_PARAMS;
+    if (isEvidenceExceptionsRoute(targetSearch)) return EVIDENCE_EXCEPTIONS_LIST_PARAMS;
     return EMPTY_PARAMS;
   }
   return LIST_ONLY_PARAMS[targetView] ?? EMPTY_PARAMS;
@@ -177,11 +182,15 @@ export function useWorkspaceSession() {
     const targetFocusedException = !targetNotFound && targetView === "evidence" && isFocusedExceptionRoute(targetSearch);
     const targetEvidenceDocuments = !targetNotFound && targetView === "evidence" && isEvidenceDocumentsRoute(targetSearch);
     const targetEvidenceRequests = !targetNotFound && targetView === "evidence" && isEvidenceRequestsRoute(targetSearch);
-    const targetEvidenceSession = targetFocusedException || targetEvidenceDocuments || targetEvidenceRequests;
+    const targetEvidenceExceptions = !targetNotFound && targetView === "evidence" && isEvidenceExceptionsRoute(targetSearch);
+    const targetEvidenceSession = targetFocusedException || targetEvidenceDocuments || targetEvidenceRequests
+      || targetEvidenceExceptions;
     if (!targetNotFound && isCheckView(targetView) && !targetEvidenceSession) return true;
     if (targetNotFound) return true;
     if (!isTopLevelListAddress(targetPathname, targetSearch, targetView)) return true;
-    if (isRouteRestricted(currentAccess, targetView, targetEvidenceSession, targetEvidenceRequests, targetEvidenceDocuments)) {
+    if (isRouteRestricted(
+      currentAccess, targetView, targetEvidenceSession, targetEvidenceRequests, targetEvidenceDocuments, targetEvidenceExceptions,
+    )) {
       return true;
     }
     // External and non-operator roles always block behind session verification before mounting cached registers.
@@ -273,7 +282,8 @@ export function useWorkspaceSession() {
   const focusedException = !notFound && view === "evidence" && isFocusedExceptionRoute(search);
   const evidenceDocuments = !notFound && view === "evidence" && isEvidenceDocumentsRoute(search);
   const evidenceRequests = !notFound && view === "evidence" && isEvidenceRequestsRoute(search);
-  const evidenceSessionRoute = focusedException || evidenceDocuments || evidenceRequests;
+  const evidenceExceptions = !notFound && view === "evidence" && isEvidenceExceptionsRoute(search);
+  const evidenceSessionRoute = focusedException || evidenceDocuments || evidenceRequests || evidenceExceptions;
   const checkView = !notFound && isCheckView(view) && !evidenceSessionRoute;
   const sessionView = notFound || isSessionView(view) || evidenceSessionRoute;
   const protectedView = notFound || isProtectedView(view);
@@ -629,7 +639,9 @@ export function useWorkspaceSession() {
 
   const shellView: WorkspaceView = needsStartRedirect && startView ? startView : view;
   const refused = refusal !== undefined && refusal.navRevision === navRevision && refusal.sessionKey === sessionKey;
-  const roleRestricted = !notFound && (isRouteRestricted(access, view, evidenceSessionRoute, evidenceRequests, evidenceDocuments) || refused);
+  const roleRestricted = !notFound && (
+    isRouteRestricted(access, view, evidenceSessionRoute, evidenceRequests, evidenceDocuments, evidenceExceptions) || refused
+  );
   roleRestrictedRef.current = roleRestricted;
 
   return {
@@ -640,6 +652,7 @@ export function useWorkspaceSession() {
     focusedException,
     evidenceDocuments,
     evidenceRequests,
+    evidenceExceptions,
     shellView,
     checkView,
     protectedView,

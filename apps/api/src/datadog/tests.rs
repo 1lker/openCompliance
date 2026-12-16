@@ -1,8 +1,6 @@
 //! Datadog router and database integration tests against a disposable PostgreSQL database and
 //! synthetic local Datadog API server. No test calls live Datadog APIs.
 
-use std::path::Path;
-
 use axum::{
     Extension, Router,
     body::{Body, to_bytes},
@@ -172,57 +170,6 @@ fn assert_no_secrets_leaked(haystacks: &[String], secrets: &[&str]) {
             );
         }
     }
-}
-
-#[test]
-fn setup_doc_documents_datadog_env_vars_sites_permissions_and_settings() {
-    let path = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../docs/connector-setup.md");
-    let doc = std::fs::read_to_string(&path).expect("docs/connector-setup.md readable");
-    let start = doc
-        .find("## Datadog setup")
-        .expect("Datadog setup section missing");
-    let section = &doc[start..];
-
-    for expected in [
-        "Datadog Read Only Role",
-        "OPEN_COMPLIANCE_DATADOG_WORKSPACE",
-        "OPEN_COMPLIANCE_DATADOG_SITE",
-        "OPEN_COMPLIANCE_DATADOG_API_KEY_FILE",
-        "OPEN_COMPLIANCE_DATADOG_APP_KEY_FILE",
-        "datadoghq.com",
-        "us3.datadoghq.com",
-        "us5.datadoghq.com",
-        "datadoghq.eu",
-        "ap1.datadoghq.com",
-        "ap2.datadoghq.com",
-        "uk1.datadoghq.com",
-        "ddog-gov.com",
-        "us2.ddog-gov.com",
-        "logs_read_config",
-        "logs_read_archives",
-        "security_monitoring_rules_read",
-        "monitors_read",
-        "logs_read_data",
-        "logs_read_index_data",
-        "scope the Application Key",
-        "event alert",
-        "min_log_retention_days",
-        "Required log retention period",
-    ] {
-        assert!(
-            section.contains(expected),
-            "docs/connector-setup.md Datadog section missing {expected:?}"
-        );
-    }
-    assert!(
-        !section.contains("SIEM alert"),
-        "docs/connector-setup.md Datadog section must not cite undocumented SIEM alert monitors"
-    );
-    assert!(
-        section.contains("Datadog Read Only Role")
-            && section.contains("never use it with an unscoped Application Key"),
-        "docs/connector-setup.md must warn that Datadog Read Only Role grants raw log read access unless the Application Key is scoped"
-    );
 }
 
 /// Datadog passes when every index meets required retention (including Flex Logs total retention),

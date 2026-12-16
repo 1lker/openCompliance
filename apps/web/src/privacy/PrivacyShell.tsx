@@ -1,3 +1,5 @@
+import { useTranslation } from "react-i18next";
+import { i18n } from "../i18n";
 import { useMemo, type ReactNode } from "react";
 import type { WorkspaceAccess } from "../api";
 import { isProcessingActivityRecordPath, workspaceHref } from "../routes/paths";
@@ -7,18 +9,19 @@ import { PageHostProvider, type BreadcrumbSegment } from "../ui/layout/PageHostC
 import { isRoleRestricted } from "../workspace-session/selectors";
 import type { WorkspaceView } from "../workspace-session/types";
 
-export type PrivacyView = "data-subject-requests" | "processing-activities";
+export type PrivacyView = "data-subject-requests" | "processing-activities" | "cookie-banner";
 
 const PRIVACY_TABS: readonly { view: PrivacyView; label: string }[] = [
   { view: "data-subject-requests", label: "Data subject requests" },
   { view: "processing-activities", label: "Processing activities" },
+  { view: "cookie-banner", get label() { return i18n.t("cookies.name"); } },
 ];
 
 const EMPTY_BREADCRUMBS: readonly BreadcrumbSegment[] = [];
 const DETAIL_BREADCRUMBS: readonly BreadcrumbSegment[] = [{ label: "Program" }, { label: "Privacy" }];
 
 export function isPrivacyView(view: WorkspaceView | undefined): view is PrivacyView {
-  return view === "data-subject-requests" || view === "processing-activities";
+  return view === "data-subject-requests" || view === "cookie-banner" || view === "processing-activities";
 }
 
 export function firstAllowedPrivacyView(access: WorkspaceAccess | undefined): PrivacyView | undefined {
@@ -61,13 +64,14 @@ function PrivacyTabs({
  */
 export function PrivacyListTabs({ view, end }: { view: PrivacyView; end?: ReactNode }) {
   const { access } = useWorkspaceRoute();
+  const { t } = useTranslation();
   const tabs = useMemo(
     () => (access ? PRIVACY_TABS.filter((tab) => !isRoleRestricted(access, tab.view)) : []).map((tab) => ({
       id: tab.view,
-      label: tab.label,
+      label: tab.view === "cookie-banner" ? t("cookies.name") : tab.label,
       href: workspaceHref(tab.view),
     })),
-    [access],
+    [access, t],
   );
   return <ViewTabs label="Privacy sections" tabs={tabs} currentId={view} end={end} />;
 }

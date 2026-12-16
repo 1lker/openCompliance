@@ -313,7 +313,7 @@ export default function GdprOverview({
           onRetry={() => void query.refetch()}
         />
       ) : (
-        <PageSkeleton kind="register" label="Loading GDPR overview" />
+        <PageSkeleton kind="overview" label="Loading GDPR overview" />
       )}
     </Page>
   );

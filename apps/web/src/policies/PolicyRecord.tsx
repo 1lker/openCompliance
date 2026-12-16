@@ -38,6 +38,7 @@ import {
   ChangeReviewIntervalDialog,
   MarkPolicyReviewedDialog,
 } from "./PolicyGovernanceDialogs";
+import { ParticipantField } from "./PolicyParticipants";
 import PolicyHistory from "./PolicyHistory";
 import { PolicySignOff } from "./PolicyRevisionView";
 import PolicyRosterDrawer from "./PolicyRosterDrawer";
@@ -197,12 +198,18 @@ export default function PolicyRecord({
   }, [action, anyOverlayOpen]);
 
   const canManage = reachesSection(access, "managePolicies");
-  const canReview = reachesSection(access, "reviewPolicy");
+  const participants = currentRevision.participants ?? [];
+  const approvers = participants.filter((p) => p.duty === "approver");
+  const waitingForSignatures = currentRevision.state === "approved"
+    && participants.some((p) => p.duty === "signatory" && !p.signedAt);
+  const canReview = reachesSection(access, "reviewPolicy")
+    && !(currentRevision.state === "draft" && participants.length)
+    && (!approvers.length || approvers.some((p) => p.person.id === access.memberId && !p.decision));
   const canPublish = reachesSection(access, "publishPolicy");
   const approved = currentRevision.review?.decision === "approved";
   const scheduledFuture = currentRevision.state === "approved" && currentRevision.publication !== null;
   const isDraft = currentRevision.state === "draft";
-  const main = mainAction(detail, { canManage, canReview, canPublish });
+  const main = waitingForSignatures ? undefined : mainAction(detail, { canManage, canReview, canPublish });
   const disabled = !vm.canChoose;
   const retired = policy.retiredAt !== null;
   const saveOwner = usePolicyOwnerSave(access);
@@ -375,6 +382,19 @@ export default function PolicyRecord({
               />
             ) : <MemberPerson person={policy.owner} />,
           },
+          ...(["approver", "signatory"] as const).map((duty) => ({
+            label: duty === "approver" ? "Approvers" : "Signatories",
+            value: (
+              <ParticipantField
+                duty={duty}
+                access={access}
+                revision={currentRevision}
+                editable={canManage && isDraft && !disabled && !retired}
+                onRefresh={vm.reload}
+                onAuthFailure={vm.rejectScope}
+              />
+            ),
+          })),
           {
             label: sameAsInForce ? "Effective from" : "In force",
             value:
