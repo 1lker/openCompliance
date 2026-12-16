@@ -13,7 +13,7 @@ use axum::{
 };
 use chrono::{DateTime, Utc};
 use serde::{Deserialize, Serialize};
-use sqlx::{FromRow, PgConnection};
+use sqlx::{FromRow, PgConnection, Postgres, Transaction};
 use utoipa::ToSchema;
 
 use crate::{
@@ -1087,6 +1087,50 @@ fn matches_publish_request(
         && existing.access == requested_access
 }
 
+/// A version a publication would share on request, with its file.
+#[derive(Debug, PartialEq, Eq)]
+struct StampTarget {
+    version: i32,
+    content_type: String,
+    content_digest: String,
+}
+
+/// One pass of a publish or an update: it answered, or it ended its transaction before writing
+/// anything because the version it would share on request must be checked first.
+enum Pass<T> {
+    Answered(T),
+    CheckFirst(StampTarget),
+}
+
+/// Whether a pass must have `target` checked before it shares it on request: a PDF, unless an
+/// earlier pass checked that very version and file.
+fn needs_check(checked: Option<&StampTarget>, target: &StampTarget) -> bool {
+    access_requests::watermark::stamps(&target.content_type) && checked != Some(target)
+}
+
+/// Refuses a version shared on request when a grant download could not stamp its requester's
+/// line on it, and says why. It runs with no transaction open, so the stamp, and its wait for a
+/// stamp slot, holds no lock and no connection.
+async fn require_stampable(state: &AppState, target: &StampTarget) -> Result<(), AppError> {
+    let bytes = evidence_documents::storage(state)?
+        .read(&target.content_digest)
+        .await
+        .map_err(|_| {
+            tracing::error!("Trust Center document bytes are missing or changed");
+            AppError::internal(ErrorCode::DocumentUnavailable)
+        })?;
+    access_requests::watermark::check(&target.content_type, bytes)
+        .await
+        .map_err(|reason| AppError::unprocessable(reason.code()))
+}
+
+/// The publication request as validated once for both passes.
+struct PublishRequest {
+    document_id: i64,
+    title: Option<String>,
+    summary: Option<String>,
+}
+
 #[utoipa::path(
     post, path = "/api/trust-center/documents", operation_id = "publishTrustCenterDocument",
     request_body = PublishTrustCenterDocument,
@@ -1095,7 +1139,8 @@ fn matches_publish_request(
         (status = 201, description = "Document version published on the Trust Center and recorded in Activity", body = TrustCenterDocumentResponse),
         (status = 400, description = "Invalid publication request", body = ApiError),
         (status = 404, description = "Document version not found in this workspace", body = ApiError),
-        (status = 409, description = "Non-public disclosure confirmation required, request ID reused with different inputs, or this document version is already published", body = ApiError),
+        (status = 409, description = "Non-public disclosure confirmation required, request ID reused with different inputs, this document version is already published, or a newer version was added while the PDF to share on request was checked (document_changed)", body = ApiError),
+        (status = 422, description = "A PDF shared on request cannot carry the line each download stamps with its requester: it is encrypted (pdf_encrypted), cannot be read (pdf_unreadable), or it or its stamped copy is past the evidence store's object limit (pdf_too_large)", body = ApiError),
         (status = 500, description = "Document could not be published", body = ApiError)
     )
 )]
@@ -1104,7 +1149,7 @@ pub async fn publish_document(
     headers: HeaderMap,
     payload: Result<Json<PublishTrustCenterDocument>, JsonRejection>,
 ) -> Result<(StatusCode, Json<TrustCenterDocumentResponse>), AppError> {
-    let (mut tx, member) = access::guard(&state, &headers).await?;
+    let (tx, member) = access::guard(&state, &headers).await?;
     let Json(input) = payload.map_err(|_| invalid())?;
     bind_actor(&member, &input.workspace_id, &input.member_id)?;
     if !valid_id(&input.request_id) {
@@ -1114,8 +1159,34 @@ pub async fn publish_document(
     if input.version.is_some_and(|version| version <= 0) {
         return Err(invalid());
     }
-    let requested_title = optional_text(input.public_title.as_deref(), TITLE_MAX)?;
-    let requested_summary = optional_text(input.public_summary.as_deref(), TEXT_MAX)?;
+    let request = PublishRequest {
+        document_id,
+        title: optional_text(input.public_title.as_deref(), TITLE_MAX)?,
+        summary: optional_text(input.public_summary.as_deref(), TEXT_MAX)?,
+    };
+    let target = match publish_pass(tx, member, &input, &request, None).await? {
+        Pass::Answered(answer) => return Ok(answer),
+        Pass::CheckFirst(target) => target,
+    };
+    require_stampable(&state, &target).await?;
+    let (tx, member) = access::guard(&state, &headers).await?;
+    bind_actor(&member, &input.workspace_id, &input.member_id)?;
+    match publish_pass(tx, member, &input, &request, Some(&target)).await? {
+        Pass::Answered(answer) => Ok(answer),
+        Pass::CheckFirst(_) => Err(conflict(ErrorCode::DocumentChanged)),
+    }
+}
+
+/// One pass of a publish, in the transaction of `access::guard`. A pass that would share on
+/// request a PDF that `checked` is not ends before it writes and asks for the check.
+async fn publish_pass(
+    mut tx: Transaction<'static, Postgres>,
+    member: Member,
+    input: &PublishTrustCenterDocument,
+    request: &PublishRequest,
+    checked: Option<&StampTarget>,
+) -> Result<Pass<(StatusCode, Json<TrustCenterDocumentResponse>)>, AppError> {
+    let document_id = request.document_id;
 
     // Lock the workspace's evidence document row first so concurrent publishes of the same
     // document serialize cleanly and another workspace's document always answers 404.
@@ -1142,7 +1213,7 @@ pub async fn publish_document(
         DisclosureCheck::NoConfirmationNeeded => (None, None),
     };
 
-    let final_title = requested_title.unwrap_or(doc_title);
+    let final_title = request.title.clone().unwrap_or(doc_title);
 
     if let Some(existing) = load_document_by_request(&mut tx, &member, &input.request_id).await? {
         if !matches_publish_request(
@@ -1150,44 +1221,49 @@ pub async fn publish_document(
             document_id,
             input.version,
             &final_title,
-            requested_summary.as_deref(),
+            request.summary.as_deref(),
             input.access,
         ) {
             return Err(conflict(ErrorCode::RequestIdReused));
         }
         tx.commit().await.map_err(errors::database_unavailable)?;
-        return Ok((
+        return Ok(Pass::Answered((
             StatusCode::OK,
             Json(TrustCenterDocumentResponse {
                 access: member,
                 document: existing,
             }),
-        ));
+        )));
     }
 
-    let (version, content_digest): (i32, String) = match input.version {
+    let (version, content_digest, content_type): (i32, String, String) = match input.version {
         Some(requested_version) => {
-            let (version, content_digest, tombstoned_at): (i32, String, Option<DateTime<Utc>>) =
-                sqlx::query_as(
-                    "SELECT version, content_digest, tombstoned_at FROM evidence_document_versions
-                     WHERE workspace_id = $1 AND document_id = $2 AND version = $3
-                     FOR SHARE",
-                )
-                .bind(&member.workspace_id)
-                .bind(document_id)
-                .bind(requested_version)
-                .fetch_optional(&mut *tx)
-                .await
-                .map_err(errors::database_unavailable)?
-                .ok_or_else(not_found)?;
+            let (version, content_digest, content_type, tombstoned_at): (
+                i32,
+                String,
+                String,
+                Option<DateTime<Utc>>,
+            ) = sqlx::query_as(
+                "SELECT version, content_digest, content_type, tombstoned_at
+                 FROM evidence_document_versions
+                 WHERE workspace_id = $1 AND document_id = $2 AND version = $3
+                 FOR SHARE",
+            )
+            .bind(&member.workspace_id)
+            .bind(document_id)
+            .bind(requested_version)
+            .fetch_optional(&mut *tx)
+            .await
+            .map_err(errors::database_unavailable)?
+            .ok_or_else(not_found)?;
             if tombstoned_at.is_some() {
                 return Err(conflict(ErrorCode::EvidenceTombstoned));
             }
-            (version, content_digest)
+            (version, content_digest, content_type)
         }
         None => {
-            let active: Option<(i32, String)> = sqlx::query_as(
-                "SELECT version, content_digest FROM evidence_document_versions
+            let active: Option<(i32, String, String)> = sqlx::query_as(
+                "SELECT version, content_digest, content_type FROM evidence_document_versions
                  WHERE workspace_id = $1 AND document_id = $2 AND tombstoned_at IS NULL
                  ORDER BY version DESC LIMIT 1
                  FOR SHARE",
@@ -1236,6 +1312,17 @@ pub async fn publish_document(
     if already_published {
         return Err(conflict(ErrorCode::DocumentAlreadyPublished));
     }
+    if input.access == TrustCenterDocumentAccess::OnRequest {
+        let target = StampTarget {
+            version,
+            content_type,
+            content_digest: content_digest.clone(),
+        };
+        if needs_check(checked, &target) {
+            tx.commit().await.map_err(errors::database_unavailable)?;
+            return Ok(Pass::CheckFirst(target));
+        }
+    }
 
     let token =
         access::random_token().map_err(|_| AppError::internal(ErrorCode::AccessUnavailable))?;
@@ -1256,7 +1343,7 @@ pub async fn publish_document(
     .bind(version)
     .bind(&content_digest)
     .bind(&final_title)
-    .bind(&requested_summary)
+    .bind(&request.summary)
     .bind(&member.member_id)
     .bind(&input.request_id)
     .bind(&doc_classification)
@@ -1275,19 +1362,19 @@ pub async fn publish_document(
             document_id,
             input.version,
             &final_title,
-            requested_summary.as_deref(),
+            request.summary.as_deref(),
             input.access,
         ) {
             return Err(conflict(ErrorCode::RequestIdReused));
         }
         tx.commit().await.map_err(errors::database_unavailable)?;
-        return Ok((
+        return Ok(Pass::Answered((
             StatusCode::OK,
             Json(TrustCenterDocumentResponse {
                 access: member,
                 document: existing,
             }),
-        ));
+        )));
     };
 
     sqlx::query(
@@ -1313,13 +1400,19 @@ pub async fn publish_document(
         .await?
         .ok_or_else(|| errors::database_unavailable(sqlx::Error::RowNotFound))?;
     tx.commit().await.map_err(errors::database_unavailable)?;
-    Ok((
+    Ok(Pass::Answered((
         StatusCode::CREATED,
         Json(TrustCenterDocumentResponse {
             access: member,
             document,
         }),
-    ))
+    )))
+}
+
+/// The update request as validated once for both passes.
+struct UpdateRequest {
+    title: Option<String>,
+    summary: Option<Option<String>>,
 }
 
 #[utoipa::path(
@@ -1331,7 +1424,8 @@ pub async fn publish_document(
         (status = 200, description = "Published document updated in place and recorded in Activity", body = TrustCenterDocumentResponse),
         (status = 400, description = "Invalid document update request", body = ApiError),
         (status = 404, description = "Published document or requested version not found in this workspace", body = ApiError),
-        (status = 409, description = "Document is withdrawn, non-public disclosure confirmation is required, target version is tombstoned, or target version is already published", body = ApiError),
+        (status = 409, description = "Document is withdrawn, non-public disclosure confirmation is required, target version is tombstoned, target version is already published, or the publication changed while the PDF to share on request was checked (document_changed)", body = ApiError),
+        (status = 422, description = "A PDF shared on request cannot carry the line each download stamps with its requester: it is encrypted (pdf_encrypted), cannot be read (pdf_unreadable), or it or its stamped copy is past the evidence store's object limit (pdf_too_large)", body = ApiError),
         (status = 500, description = "Document could not be updated", body = ApiError)
     )
 )]
@@ -1341,7 +1435,7 @@ pub async fn update_document(
     headers: HeaderMap,
     payload: Result<Json<UpdateTrustCenterDocument>, JsonRejection>,
 ) -> Result<Json<TrustCenterDocumentResponse>, AppError> {
-    let (mut tx, member) = access::guard(&state, &headers).await?;
+    let (tx, member) = access::guard(&state, &headers).await?;
     let Json(input) = payload.map_err(|_| invalid())?;
     bind_actor(&member, &input.workspace_id, &input.member_id)?;
     if !valid_id(&id) {
@@ -1350,16 +1444,40 @@ pub async fn update_document(
     if input.version.is_some_and(|version| version <= 0) {
         return Err(invalid());
     }
-    let requested_title = match input.public_title.as_deref() {
-        Some(raw) => Some(text(raw, TITLE_MAX)?),
-        None => None,
+    let request = UpdateRequest {
+        title: match input.public_title.as_deref() {
+            Some(raw) => Some(text(raw, TITLE_MAX)?),
+            None => None,
+        },
+        summary: match &input.public_summary {
+            None => None,
+            Some(None) => Some(None),
+            Some(Some(raw)) => Some(optional_text(Some(raw), TEXT_MAX)?),
+        },
     };
-    let requested_summary = match input.public_summary {
-        None => None,
-        Some(None) => Some(None),
-        Some(Some(raw)) => Some(optional_text(Some(&raw), TEXT_MAX)?),
+    let target = match update_pass(tx, member, &id, &input, &request, None).await? {
+        Pass::Answered(answer) => return Ok(answer),
+        Pass::CheckFirst(target) => target,
     };
+    require_stampable(&state, &target).await?;
+    let (tx, member) = access::guard(&state, &headers).await?;
+    bind_actor(&member, &input.workspace_id, &input.member_id)?;
+    match update_pass(tx, member, &id, &input, &request, Some(&target)).await? {
+        Pass::Answered(answer) => Ok(answer),
+        Pass::CheckFirst(_) => Err(conflict(ErrorCode::DocumentChanged)),
+    }
+}
 
+/// One pass of an update, in the transaction of `access::guard`. A pass that would share on
+/// request a PDF that `checked` is not ends before it writes and asks for the check.
+async fn update_pass(
+    mut tx: Transaction<'static, Postgres>,
+    member: Member,
+    id: &str,
+    input: &UpdateTrustCenterDocument,
+    request: &UpdateRequest,
+    checked: Option<&StampTarget>,
+) -> Result<Pass<Json<TrustCenterDocumentResponse>>, AppError> {
     // Lock the parent evidence document before the publication row so concurrent publishes and
     // in-place updates acquire locks in the same order and never invert lock order.
     let parent_document_id: i64 = sqlx::query_scalar(
@@ -1368,7 +1486,7 @@ pub async fn update_document(
          WHERE workspace_id = $1 AND id = $2",
     )
     .bind(&member.workspace_id)
-    .bind(&id)
+    .bind(id)
     .fetch_optional(&mut *tx)
     .await
     .map_err(errors::database_unavailable)?
@@ -1403,7 +1521,7 @@ pub async fn update_document(
          FOR UPDATE",
     )
     .bind(&member.workspace_id)
-    .bind(&id)
+    .bind(id)
     .fetch_optional(&mut *tx)
     .await
     .map_err(errors::database_unavailable)?
@@ -1413,9 +1531,12 @@ pub async fn update_document(
         return Err(conflict(ErrorCode::Conflict));
     }
 
-    let next_title = requested_title.unwrap_or_else(|| existing.public_title.clone());
-    let next_summary = match requested_summary {
-        Some(summary) => summary,
+    let next_title = request
+        .title
+        .clone()
+        .unwrap_or_else(|| existing.public_title.clone());
+    let next_summary = match &request.summary {
+        Some(summary) => summary.clone(),
         None => existing.public_summary.clone(),
     };
 
@@ -1442,14 +1563,14 @@ pub async fn update_document(
     }
 
     if changed_fields.is_empty() {
-        let document = load_document(&mut tx, &member.workspace_id, &id)
+        let document = load_document(&mut tx, &member.workspace_id, id)
             .await?
             .ok_or_else(not_found)?;
         tx.commit().await.map_err(errors::database_unavailable)?;
-        return Ok(Json(TrustCenterDocumentResponse {
+        return Ok(Pass::Answered(Json(TrustCenterDocumentResponse {
             access: member,
             document,
-        }));
+        })));
     }
 
     if version_changed {
@@ -1467,19 +1588,20 @@ pub async fn update_document(
             DisclosureCheck::NoConfirmationNeeded => (None, None),
         };
 
-        let (content_digest, tombstoned_at): (String, Option<DateTime<Utc>>) = sqlx::query_as(
-            "SELECT content_digest, tombstoned_at
+        let (content_digest, content_type, tombstoned_at): (String, String, Option<DateTime<Utc>>) =
+            sqlx::query_as(
+                "SELECT content_digest, content_type, tombstoned_at
              FROM evidence_document_versions
              WHERE workspace_id = $1 AND document_id = $2 AND version = $3
              FOR SHARE",
-        )
-        .bind(&member.workspace_id)
-        .bind(existing.document_id)
-        .bind(target_version)
-        .fetch_optional(&mut *tx)
-        .await
-        .map_err(errors::database_unavailable)?
-        .ok_or_else(not_found)?;
+            )
+            .bind(&member.workspace_id)
+            .bind(existing.document_id)
+            .bind(target_version)
+            .fetch_optional(&mut *tx)
+            .await
+            .map_err(errors::database_unavailable)?
+            .ok_or_else(not_found)?;
 
         if tombstoned_at.is_some() {
             return Err(conflict(ErrorCode::EvidenceTombstoned));
@@ -1495,12 +1617,23 @@ pub async fn update_document(
         .bind(&member.workspace_id)
         .bind(existing.document_id)
         .bind(target_version)
-        .bind(&id)
+        .bind(id)
         .fetch_one(&mut *tx)
         .await
         .map_err(errors::database_unavailable)?;
         if already_published {
             return Err(conflict(ErrorCode::DocumentAlreadyPublished));
+        }
+        if next_access == TrustCenterDocumentAccess::OnRequest {
+            let target = StampTarget {
+                version: target_version,
+                content_type,
+                content_digest: content_digest.clone(),
+            };
+            if needs_check(checked, &target) {
+                tx.commit().await.map_err(errors::database_unavailable)?;
+                return Ok(Pass::CheckFirst(target));
+            }
         }
 
         // Preserve the original (published_by_member_id, request_id) so cross-operator edits
@@ -1521,7 +1654,7 @@ pub async fn update_document(
              WHERE workspace_id = $1 AND id = $2 AND withdrawn_at IS NULL",
         )
         .bind(&member.workspace_id)
-        .bind(&id)
+        .bind(id)
         .bind(target_version)
         .bind(&content_digest)
         .bind(&next_title)
@@ -1547,7 +1680,7 @@ pub async fn update_document(
         .bind(EVENT_DOCUMENT_UPDATED)
         .bind(existing.document_id)
         .bind(target_version)
-        .bind(&id)
+        .bind(id)
         .bind(confirmed_by)
         .bind(confirmed_classification)
         .bind(&changed_fields)
@@ -1556,6 +1689,27 @@ pub async fn update_document(
         .await
         .map_err(errors::database_unavailable)?;
     } else {
+        if access_changed && next_access == TrustCenterDocumentAccess::OnRequest {
+            let (content_type, content_digest): (String, String) = sqlx::query_as(
+                "SELECT content_type, content_digest FROM evidence_document_versions
+                 WHERE workspace_id = $1 AND document_id = $2 AND version = $3",
+            )
+            .bind(&member.workspace_id)
+            .bind(existing.document_id)
+            .bind(existing.document_version)
+            .fetch_one(&mut *tx)
+            .await
+            .map_err(errors::database_unavailable)?;
+            let target = StampTarget {
+                version: existing.document_version,
+                content_type,
+                content_digest,
+            };
+            if needs_check(checked, &target) {
+                tx.commit().await.map_err(errors::database_unavailable)?;
+                return Ok(Pass::CheckFirst(target));
+            }
+        }
         sqlx::query(
             "UPDATE trust_center_documents
              SET public_title = $3,
@@ -1566,7 +1720,7 @@ pub async fn update_document(
              WHERE workspace_id = $1 AND id = $2 AND withdrawn_at IS NULL",
         )
         .bind(&member.workspace_id)
-        .bind(&id)
+        .bind(id)
         .bind(&next_title)
         .bind(&next_summary)
         .bind(&member.member_id)
@@ -1586,21 +1740,21 @@ pub async fn update_document(
         .bind(EVENT_DOCUMENT_UPDATED)
         .bind(existing.document_id)
         .bind(existing.document_version)
-        .bind(&id)
+        .bind(id)
         .bind(&changed_fields)
         .execute(&mut *tx)
         .await
         .map_err(errors::database_unavailable)?;
     }
 
-    let document = load_document(&mut tx, &member.workspace_id, &id)
+    let document = load_document(&mut tx, &member.workspace_id, id)
         .await?
         .ok_or_else(not_found)?;
     tx.commit().await.map_err(errors::database_unavailable)?;
-    Ok(Json(TrustCenterDocumentResponse {
+    Ok(Pass::Answered(Json(TrustCenterDocumentResponse {
         access: member,
         document,
-    }))
+    })))
 }
 
 #[utoipa::path(

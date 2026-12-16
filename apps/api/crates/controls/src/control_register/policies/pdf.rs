@@ -14,6 +14,7 @@ use chrono::{DateTime, NaiveDate, Utc};
 
 pub(crate) use markdown::Style;
 pub(super) use render::Document;
+pub use render::{EmbeddedFont, EmbeddedLine, RenderError, embedded_line};
 pub(crate) use render::{Fonts, Op, PAGE_HEIGHT, PAGE_WIDTH, write};
 
 use super::{

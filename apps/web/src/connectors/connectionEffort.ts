@@ -1,6 +1,6 @@
 import type { ConnectorProvider } from "./transport";
 
-// Secret field labels from saved_settings/registry.rs, checked by connector-setup-guide.spec.ts.
+// Secret field labels from saved_settings/registry.rs.
 // The two local tools have no saved-settings form.
 export const connectionEffort: Record<ConnectorProvider, string> = {
   onepassword: "Client secret",
