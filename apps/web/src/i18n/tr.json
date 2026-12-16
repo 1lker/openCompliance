@@ -6,6 +6,17 @@
     "auto": "Tarayıcı ({{language}})",
     "preview": "Tarih ve sayı biçimi"
   },
+  "scopeReturn": {
+    "action": "Yeniden kapsama al",
+    "day": "Kapsama dönüş tarihi (UTC)",
+    "dateHint": "{{date}} tarihini veya daha sonraki bir günü seçin. Önceki dönemler korunur.",
+    "dateError": "{{date}} tarihini veya daha sonraki bir günü seçin.",
+    "reason": "Gerekçe",
+    "reasonHint": "Kaydın neden yeniden kapsama alındığını açıklayın.",
+    "reasonError": "Bir gerekçe girin.",
+    "length": "En fazla {{limit}} karakter kullanın.",
+    "saved": "{{name}} için yeni dönem kaydedildi."
+  },
   "headings": {
     "overview": "Open Compliance’a giriş yapın",
     "evidence": "Kanıtları görmek için giriş yapın",
