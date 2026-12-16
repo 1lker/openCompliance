@@ -1,3 +1,6 @@
+import { useTranslation } from "react-i18next";
+import { formatNumber } from "../i18n";
+import { formatInlineCount, translate } from "../i18n/privacy";
 import { TabCount } from "../ui/layout/TabCount";
 import { BreadcrumbItem, Breadcrumbs } from "@astryxdesign/core/Breadcrumbs";
 import { Button } from "@astryxdesign/core/Button";
@@ -47,17 +50,17 @@ function inTab(question: SecurityQuestion, tab: QuestionTab): boolean {
 function emptyTab(tab: QuestionTab, open: boolean): { title: string; description: string } {
   if (tab === "to_review") {
     return {
-      title: "Nothing to review",
-      description: "Suggested and edited answers wait here until someone approves them.",
+      title: translate("questionnaires.nothingToReview"),
+      description: translate("questionnaires.reviewHint"),
     };
   }
   if (tab === "unanswered") {
     return {
-      title: "Every question has an answer",
-      description: open ? "Review the answers, approve them, then mark the questionnaire complete." : "Every answer was approved before it was completed.",
+      title: translate("questionnaires.allAnswered"),
+      description: open ? translate("questionnaires.allAnsweredHint") : translate("questionnaires.allApproved"),
     };
   }
-  return { title: "No approved answers yet", description: "Open a question to write or check its answer, then approve it." };
+  return { title: translate("questionnaires.noApproved"), description: translate("questionnaires.noApprovedHint") };
 }
 
 /**
@@ -75,6 +78,7 @@ export default function QuestionnaireRecord({
   questionnaireId: string;
   onAccessChange: (error?: ApiError) => void;
 }) {
+  const { t } = useTranslation("privacy");
   useOwnPageHeader(true);
   const host = usePageHostContext();
   const queryClient = useQueryClient();
@@ -102,9 +106,10 @@ export default function QuestionnaireRecord({
     if (refused) onAccessChange(failure instanceof ApiError ? failure : undefined);
   }, [refused]);
 
+  const retry = <Button label={t("actions.retry")} variant="secondary" onClick={() => void query.refetch()} />;
   const crumbs = (title: string) => (
-    <Breadcrumbs label="Questionnaire navigation">
-      <BreadcrumbItem href={questionnairesHref()}>Security questionnaires</BreadcrumbItem>
+    <Breadcrumbs label={t("questionnaires.navigation")}>
+      <BreadcrumbItem href={questionnairesHref()}>{t("questionnaires.title")}</BreadcrumbItem>
       <BreadcrumbItem isCurrent>{title}</BreadcrumbItem>
     </Breadcrumbs>
   );
@@ -112,28 +117,28 @@ export default function QuestionnaireRecord({
   if (!detail) {
     if (failure instanceof ApiError && failure.status === 404) {
       return (
-        <Page type="record" title="Questionnaire" breadcrumbs={crumbs("Questionnaire")}>
+        <Page type="record" title={t("questionnaires.questionnaire")} breadcrumbs={crumbs(t("questionnaires.questionnaire"))}>
           <EmptyState
             headingLevel={2}
-            title="Questionnaire unavailable"
-            description="It does not exist in this workspace."
-            actions={<ActionLink href={questionnairesHref()} label="Back to questionnaires" />}
+            title={t("questionnaires.unavailable")}
+            description={t("questionnaires.missing")}
+            actions={<ActionLink href={questionnairesHref()} label={t("questionnaires.back")} />}
           />
         </Page>
       );
     }
     if (failure && !refused) {
       return (
-        <Page type="record" title="Questionnaire" breadcrumbs={crumbs("Questionnaire")}>
-          <PageFailure kind="load" title="Could not load this questionnaire." onRetry={() => void query.refetch()} />
+        <Page type="record" title={t("questionnaires.questionnaire")} breadcrumbs={crumbs(t("questionnaires.questionnaire"))}>
+          <PageFailure kind="load" title={t("questionnaires.loadFailed")} action={retry} />
         </Page>
       );
     }
     return (
       <Page type="record" hideHeader>
         <ContentStack>
-          <WayfindingBreadcrumbs areaBreadcrumbs={host?.areaBreadcrumbs} screenBreadcrumbs={crumbs("Questionnaire")} />
-          <PageSkeleton kind="record" label="Loading questionnaire" />
+          <WayfindingBreadcrumbs areaBreadcrumbs={host?.areaBreadcrumbs} screenBreadcrumbs={crumbs(t("questionnaires.questionnaire"))} />
+          <PageSkeleton kind="record" label={t("questionnaires.loading")} />
         </ContentStack>
       </Page>
     );
@@ -159,7 +164,7 @@ export default function QuestionnaireRecord({
   };
   const stale = () => {
     setAnswering(null);
-    toast.failed("This questionnaire changed. It now shows its latest state.");
+    toast.failed(t("questionnaires.stale"));
     void queryClient.invalidateQueries({ queryKey: questionnaireKeys.detail(access, questionnaireId), exact: true });
   };
   const saved = (next: QuestionnaireDetail) => rememberQuestionnaire(queryClient, access, next);
@@ -171,14 +176,12 @@ export default function QuestionnaireRecord({
       (next) => {
         saved(next);
         if (next.filled > 0) setTab("to_review");
-        toast.done(next.filled === 0
-          ? "No new suggestions. Add answers to the library or publish policies that cover these questions."
-          : next.filled === 1 ? "1 answer suggested. Review it before approving." : `${next.filled} answers suggested. Review them before approving.`);
+        toast.done(t("questionnaires.suggestions", { count: next.filled, value: formatInlineCount(next.filled) }));
       },
       (error: unknown) => {
         if (refuse(error)) return;
         if (apiErrorCode(error) === "questionnaire_completed") stale();
-        else toast.failed("Could not suggest answers. Try again.");
+        else toast.failed(t("questionnaires.suggestFailed"));
       },
     ).finally(() => setSuggesting(false));
   }
@@ -189,10 +192,10 @@ export default function QuestionnaireRecord({
     void exportQuestionnaire(access, questionnaireId, withRequestTimeout()).then(
       ({ blob, filename }) => {
         triggerBlobDownload(blob, filename);
-        toast.done("Approved answers exported as CSV.");
+        toast.done(t("questionnaires.exported"));
       },
       (error: unknown) => {
-        if (!refuse(error)) toast.failed("Could not export the answers.");
+        if (!refuse(error)) toast.failed(t("questionnaires.exportFailed"));
       },
     ).finally(() => setExporting(false));
   }
@@ -205,7 +208,7 @@ export default function QuestionnaireRecord({
       (next) => {
         saved(next);
         setCompleting(false);
-        toast.done("Questionnaire completed. Its answers can no longer change.");
+        toast.done(t("questionnaires.completed"));
       },
       (error: unknown) => {
         if (refuse(error)) return;
@@ -213,14 +216,14 @@ export default function QuestionnaireRecord({
         if (code === "questionnaire_not_ready" || code === "questionnaire_completed") {
           setCompleting(false);
           stale();
-        } else setCompleteError("Could not complete the questionnaire. Try again.");
+        } else setCompleteError("questionnaires.completeFailed");
       },
     ).finally(() => setCompleteBusy(false));
   }
 
   const columns: TableColumn<QuestionRow>[] = [{
     key: "question",
-    header: "Question",
+    header: t("questionnaires.question"),
     width: proportional(1, { minWidth: 0 }),
     renderCell: (question) => {
       const facts = [question.answer ? <bdi key="answer">{question.answer}</bdi> : question.section && <bdi key="section">{question.section}</bdi>];
@@ -254,39 +257,39 @@ export default function QuestionnaireRecord({
       headingRef={heading}
       primaryAction={open ? (
         <Button
-          label="Complete"
+          label={t("questionnaires.complete")}
           variant="primary"
           isDisabled={!ready}
-          tooltip={ready ? undefined : "Approve every answer first."}
+          tooltip={ready ? undefined : t("questionnaires.approveAll")}
           onClick={() => { setCompleteError(""); setCompleting(true); }}
         />
       ) : undefined}
       secondaryActions={(
         <>
-          {open && <Button label="Suggest answers" variant="secondary" isLoading={suggesting} onClick={suggest} />}
+          {open && <Button label={t("questionnaires.suggest")} variant="secondary" isLoading={suggesting} onClick={suggest} />}
           <Button
-            label="Export CSV"
+            label={t("questionnaires.export")}
             variant="secondary"
             isLoading={exporting}
             isDisabled={questionnaire.approvedCount === 0}
-            tooltip={questionnaire.approvedCount === 0 ? "Approve an answer first." : undefined}
+            tooltip={questionnaire.approvedCount === 0 ? t("questionnaires.approveOne") : undefined}
             onClick={download}
           />
         </>
       )}
       notice={query.isRefetchError ? (
-        <PageFailure kind="refresh" title="Could not refresh this questionnaire." onRetry={() => void query.refetch()} />
+        <PageFailure kind="refresh" title={t("questionnaires.refreshFailed")} action={retry} />
       ) : undefined}
       facts={(
         <Facts placement="page">
-          <MetadataListItem label="Sent by"><bdi>{questionnaire.requester}</bdi></MetadataListItem>
-          {questionnaire.dueOn && <MetadataListItem label="Due"><DateText value={questionnaire.dueOn} /></MetadataListItem>}
-          <MetadataListItem label="Uploaded">
+          <MetadataListItem label={t("questionnaires.sender")}><bdi>{questionnaire.requester}</bdi></MetadataListItem>
+          {questionnaire.dueOn && <MetadataListItem label={t("questionnaires.due")}><DateText value={questionnaire.dueOn} /></MetadataListItem>}
+          <MetadataListItem label={t("questionnaires.uploaded")}>
             <Person person={questionnaire.createdBy} secondary={<DateText value={questionnaire.createdAt} />} inline />
           </MetadataListItem>
-          <MetadataListItem label="Progress">{questionnaireProgress(questionnaire)}</MetadataListItem>
+          <MetadataListItem label={t("questionnaires.progress")}>{questionnaireProgress(questionnaire)}</MetadataListItem>
           {questionnaire.completedBy && questionnaire.completedAt && (
-            <MetadataListItem label="Completed">
+            <MetadataListItem label={t("questionnaires.completedBy")}>
               <Person person={questionnaire.completedBy} secondary={<DateText value={questionnaire.completedAt} />} inline />
             </MetadataListItem>
           )}
@@ -307,18 +310,19 @@ export default function QuestionnaireRecord({
                   saved(next);
                   if (addedToLibrary) refreshAnswers(queryClient, access);
                   setAnswering(null);
-                  toast.done(addedToLibrary ? "Answer saved and added to the library." : "Answer saved.");
+                  toast.done(addedToLibrary ? t("questionnaires.savedAndAdded") : t("questionnaires.saved"));
                 }}
               />
             )}
           </OverlayPresence>
           <ConfirmDialog
             isOpen={completing}
-            title="Complete this questionnaire?"
-            description="Its answers are fixed as sent and can no longer change. You can still export them."
-            actionLabel="Complete"
+            title={t("questionnaires.confirm")}
+            description={t("questionnaires.confirmHint")}
+            cancelLabel={t("actions.cancel")}
+            actionLabel={t("questionnaires.complete")}
             isBusy={completeBusy}
-            error={completeError}
+            error={completeError && t(completeError)}
             onClose={() => { if (!completeBusy) setCompleting(false); }}
             onConfirm={complete}
           />
@@ -327,19 +331,19 @@ export default function QuestionnaireRecord({
     >
       <ContentStack>
         <ViewTabs
-          label="Questions"
+          label={t("questionnaires.questions")}
           tabs={[
             ...(open ? [
-              { id: "to_review", label: "To review", endContent: <TabCount value={counts.to_review} />, href: questionnairesHref({ questionnaireId }) },
-              { id: "unanswered", label: "Unanswered", endContent: <TabCount value={counts.unanswered} />, href: questionnairesHref({ questionnaireId }) },
+              { id: "to_review", label: t("questionnaires.toReview"), endContent: <TabCount value={formatNumber(counts.to_review)} />, href: questionnairesHref({ questionnaireId }) },
+              { id: "unanswered", label: t("questionnaires.unanswered"), endContent: <TabCount value={formatNumber(counts.unanswered)} />, href: questionnairesHref({ questionnaireId }) },
             ] : []),
-            { id: "approved", label: "Approved", endContent: <TabCount value={counts.approved} />, href: questionnairesHref({ questionnaireId }) },
+            { id: "approved", label: t("questionnaires.approved"), endContent: <TabCount value={formatNumber(counts.approved)} />, href: questionnairesHref({ questionnaireId }) },
           ]}
           currentId={tab}
           onSelect={(id) => setTab(id === "unanswered" ? "unanswered" : id === "approved" ? "approved" : "to_review")}
           end={(
             <Text type="supporting" color="secondary" hasTabularNumbers>
-              {questionnaire.questionCount === 1 ? "1 question" : `${questionnaire.questionCount} questions`}
+              {t("questionnaires.questionCount", { count: questionnaire.questionCount, value: formatInlineCount(questionnaire.questionCount) })}
             </Text>
           )}
         />
@@ -348,7 +352,7 @@ export default function QuestionnaireRecord({
         ) : (
           <RegisterTable
             kind="records"
-            aria-label="Questions"
+            aria-label={t("questionnaires.questions")}
             data={shown.map((question) => ({ ...question, id: String(question.position) }))}
             idKey="id"
             columns={columns}

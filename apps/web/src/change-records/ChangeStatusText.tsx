@@ -1,12 +1,14 @@
+import { Trans, useTranslation } from "react-i18next";
+import { translate } from "../i18n/securityOperations";
 import { Text } from "@astryxdesign/core/Text";
 import type { ReactNode } from "react";
 import { DateText } from "../ui/DateText";
 import { ItemLines } from "../ui/layout";
 import { StatusMark, type StatusForm, type StatusTextSize } from "../ui/status/StatusMark";
 import {
-  CHANGE_OUTCOME_LABELS,
-  CHANGE_STATE_LABELS,
-  EMERGENCY_APPROVAL_STATUS_LABELS,
+  CHANGE_OUTCOME_LABEL_KEYS,
+  CHANGE_STATE_LABEL_KEYS,
+  EMERGENCY_APPROVAL_STATUS_LABEL_KEYS,
 } from "./constants";
 import type { ChangeOutcome, ChangeRecord, ChangeState, EmergencyApprovalStatus } from "./types";
 
@@ -49,8 +51,9 @@ export function ChangeStateText({
   implementedWithoutApproval?: boolean;
   detail?: ReactNode;
 }) {
+  const { t } = useTranslation("security-operations");
   const form = STATE_FORMS[state];
-  const label = CHANGE_STATE_LABELS[state];
+  const label = t(CHANGE_STATE_LABEL_KEYS[state]);
   const stateMark = form === "plain"
     ? <StatusMark form="plain" label={label} detail={detail} />
     : <StatusMark form={form} label={label} detail={detail} />;
@@ -60,14 +63,15 @@ export function ChangeStateText({
   return (
     <ItemLines>
       {stateMark}
-      <StatusMark form="attention" size="supporting" label={CHANGE_STATE_LABELS.implemented_without_approval} />
+      <StatusMark form="attention" size="supporting" label={t(CHANGE_STATE_LABEL_KEYS.implemented_without_approval)} />
     </ItemLines>
   );
 }
 
 /** Renders a change implementation outcome without badges (DESIGN.md 2.3). */
 export function ChangeOutcomeText({ outcome, detail }: { outcome: ChangeOutcome; detail?: ReactNode }) {
-  return <StatusMark form={OUTCOME_FORMS[outcome]} label={CHANGE_OUTCOME_LABELS[outcome]} detail={detail} />;
+  const { t } = useTranslation("security-operations");
+  return <StatusMark form={OUTCOME_FORMS[outcome]} label={t(CHANGE_OUTCOME_LABEL_KEYS[outcome])} detail={detail} />;
 }
 
 /** Renders the server-computed retrospective approval state for an emergency change. */
@@ -82,16 +86,17 @@ export function EmergencyApprovalStatusText({
   detail?: ReactNode;
   size?: StatusTextSize;
 }) {
+  const { t } = useTranslation("security-operations");
   if (status === "not_applicable") return null;
   const resolvedDetail = detail !== undefined
     ? detail
     : status === "pending" && dueAt === null
-      ? "no due time"
+      ? t("changes.noDueTime")
       : undefined;
   return (
     <StatusMark
       form={EMERGENCY_FORMS[status]}
-      label={EMERGENCY_APPROVAL_STATUS_LABELS[status]}
+      label={t(EMERGENCY_APPROVAL_STATUS_LABEL_KEYS[status])}
       detail={resolvedDetail}
       size={size}
     />
@@ -114,10 +119,10 @@ function awaitsEmergencyReview(record: ChangeRecord): boolean {
 function reviewClock(record: ChangeRecord): ReactNode {
   const dueAt = record.emergencyApprovalDueAt;
   if (record.emergencyApprovalStatus === "overdue") {
-    return dueAt ? <Text as="span" color="primary">was due <DateText value={dueAt} withTime /></Text> : null;
+    return dueAt ? <Text as="span" color="primary"><Trans ns="security-operations" i18nKey="changes.wasDue" components={{ date: <DateText value={dueAt} withTime /> }} /></Text> : null;
   }
   if (record.emergencyApprovalStatus === "pending") {
-    return dueAt ? <>due <DateText value={dueAt} withTime /></> : "no due time";
+    return dueAt ? <Trans ns="security-operations" i18nKey="changes.due" components={{ date: <DateText value={dueAt} withTime /> }} /> : translate("changes.noDueTime");
   }
   return null;
 }
@@ -129,6 +134,7 @@ function reviewClock(record: ChangeRecord): ReactNode {
  * is a finding), so the audit flag never leaves the row.
  */
 export function ChangeRowStatus({ record }: { record: ChangeRecord }) {
+  const { t } = useTranslation("security-operations");
   if (awaitsEmergencyReview(record)) {
     return <EmergencyApprovalStatusText status={record.emergencyApprovalStatus} detail={reviewClock(record)} />;
   }
@@ -136,8 +142,8 @@ export function ChangeRowStatus({ record }: { record: ChangeRecord }) {
     return (
       <StatusMark
         form="attention"
-        label={CHANGE_STATE_LABELS[record.state]}
-        detail={<Text as="span" color="primary">without approval</Text>}
+        label={t(CHANGE_STATE_LABEL_KEYS[record.state])}
+        detail={<Text as="span" color="primary">{t("changes.withoutApproval")}</Text>}
       />
     );
   }
@@ -150,7 +156,7 @@ export function ChangeRowStatus({ record }: { record: ChangeRecord }) {
  * emergency change awaiting its review reads the same way (its review's due time is in its status).
  */
 export function changeScheduleFact(record: ChangeRecord): ReactNode {
-  if (record.actualAt) return <>Actual <DateText value={record.actualAt} withTime /></>;
-  if (record.plannedAt) return <>Planned <DateText value={record.plannedAt} withTime /></>;
-  return <>Recorded <DateText value={record.createdAt} withTime /></>;
+  if (record.actualAt) return <Trans ns="security-operations" i18nKey="changes.actual" components={{ date: <DateText value={record.actualAt} withTime /> }} />;
+  if (record.plannedAt) return <Trans ns="security-operations" i18nKey="changes.planned" components={{ date: <DateText value={record.plannedAt} withTime /> }} />;
+  return <Trans ns="security-operations" i18nKey="changes.recorded" components={{ date: <DateText value={record.createdAt} withTime /> }} />;
 }

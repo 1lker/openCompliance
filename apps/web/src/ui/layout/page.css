@@ -161,20 +161,20 @@
 }
 
 /*
- * Facet filter chips (tables spec; shadcn's faceted filter, Stripe's filter chip, Linear's filter pills). `FilterBar`
- * draws every hidden-label ghost `Selector` / `MultiSelector` as a chip on the control line, in the row's one control
- * shape (`--radius-element` corners, not a pill): with nothing chosen, a dashed hairline, a leading plus and the
- * field's name in secondary ink; once it narrows the list, a solid hairline, the muted fill and primary ink,
- * "Field | value" and a clear button. Hover takes the overlay fill. The chip keeps the control's height, so it lines
- * up with the search and the sort.
+ * Facet filter buttons (tables spec). `FilterBar` draws every hidden-label ghost `Selector` / `MultiSelector` as a
+ * button in the row's one control shape (`--radius-element` corners, the height of the search and the sort) with the
+ * same solid hairline as they have: no dashed edge and no plus, which read as a different kind of control beside them
+ * (owner's review, 16 Dec 2026). With nothing chosen: the field's name in secondary ink and a chevron. Once it narrows
+ * the list: the muted fill and primary ink, "Field | value" and a clear button in the chevron's place. Hover takes
+ * the overlay fill.
  */
 .oc-filter-bar .oc-filter-chip {
-  border: 1px dashed var(--oc-filter-edge);
+  border: 1px solid var(--oc-filter-edge);
   border-radius: var(--radius-element);
   background-color: transparent;
   color: var(--color-text-secondary);
   padding-inline: var(--spacing-3) var(--spacing-2);
-  transition: background-color var(--duration-fast) var(--ease-standard), border-color var(--duration-fast) var(--ease-standard);
+  transition: background-color var(--duration-fast) var(--ease-standard), color var(--duration-fast) var(--ease-standard);
 }
 
 .oc-filter-bar .oc-filter-chip:hover {
@@ -185,12 +185,10 @@
   color: inherit;
 }
 
-/* A chip that always holds a value (a resting default, a scope) has a solid edge and primary ink, and keeps its chevron. */
+/* A chip that holds a value (a resting default, a scope, a chosen filter) or is open has primary ink. */
 .oc-filter-bar .oc-filter-chip-valued,
 .oc-filter-bar .oc-filter-chip-active,
 .oc-filter-bar .oc-filter-chip:has(button[aria-expanded="true"]) {
-  border-style: solid;
-  border-color: var(--oc-filter-edge);
   color: var(--color-text-primary);
 }
 
@@ -198,7 +196,8 @@
   background-color: var(--color-background-muted);
 }
 
-.oc-filter-bar .oc-filter-chip-clearable > span[aria-hidden="true"][data-state] {
+/* A chosen clearable filter shows its clear button where the chevron was. */
+.oc-filter-bar .oc-filter-chip-clearable.oc-filter-chip-active > span[aria-hidden="true"][data-state] {
   display: none;
 }
 
@@ -502,9 +501,10 @@
 }
 
 /*
- * R5: Hover- and focus-revealed trailing row controls (row MoreMenu "⋯" or one quiet row action on
- * rows without a page of their own). Always visible on coarse pointers, narrow screens, when open, or
- * while one of their actions is busy (`data-busy`, set by `RowHoverActions`).
+ * R5: Trailing row controls. A row's MoreMenu "⋯" is always there, in secondary ink (`actions.css`), in its own place
+ * after the status (owner's review, 16 Dec 2026: it used to appear over the status on hover). One quiet row action on
+ * rows without a page of their own is revealed on hover and focus; it is always visible on coarse pointers, narrow
+ * screens, or while it is busy (`data-busy`, set by `RowHoverActions`).
  */
 .oc-row-hover-actions {
   display: inline-flex;
@@ -515,9 +515,9 @@
 }
 
 @media (hover: hover) and (width >= 40rem) {
-  .oc-register-table tbody tr .oc-row-hover-actions,
-  .oc-divider-row .oc-row-hover-actions,
-  .oc-list-row-item .oc-row-hover-actions {
+  .oc-register-table tbody tr .oc-row-hover-actions:has(> :not([aria-haspopup="menu"], template)),
+  .oc-divider-row .oc-row-hover-actions:has(> :not([aria-haspopup="menu"], template)),
+  .oc-list-row-item .oc-row-hover-actions:has(> :not([aria-haspopup="menu"], template)) {
     opacity: 0;
   }
 
@@ -540,10 +540,27 @@
  * on the title line, date on the metadata line), the "⋯" menu last on the title line, a single-line
  * truncating metadata line preserving "·" separators, and ink-coloured non-underlined row links.
  * Rows are separated by one hairline between rows (none above the first or below the last), as a records
- * `RegisterTable` is. Hover and the selected row fill the row square between the hairlines; the fill and the
- * hairline reach `--spacing-3` past the text on both sides, so the text stays on the content line. Log rows
- * keep their dividers and no fill reach.
+ * `RegisterTable` is.
+ *
+ * The row's fill (hover, keyboard focus, the open record) is a rounded box that never sticks out of what holds the
+ * list (owner's review, 16 Dec 2026). Two variables set its place, and a `RegisterTable` reads the same two:
+ * - On the page (the default) the fill is the row: it runs from content edge to content edge, level with the tab line,
+ *   the search field and the hairlines, and the row's text sits `--oc-row-inset` (`--spacing-3`) inside it.
+ * - Inside a card (a record's section card, a Home card), whose padding gives it room, the text stays on the card's content line
+ *   and the fill reaches `--oc-row-reach` (`--spacing-3`) past it, short of the card's edge.
+ * A list none of whose rows can show a fill keeps its text on the content line.
  */
+/* The cards: a record page's and a reading pane's section cards and Properties, and Home's cards. */
+:is(.oc-detail-page .oc-page-regions, .oc-page-type-connection .oc-page-regions, .oc-detail-pane) .oc-region:not([data-title-hidden="true"]),
+.oc-detail-pane > :is(section, .astryx-collapsible),
+.oc-record-properties,
+.oc-home-card,
+.oc-home-group[data-framed="true"],
+.oc-home-panel {
+  --oc-row-reach: var(--spacing-3);
+  --oc-row-inset: 0px;
+}
+
 /* The list lets the row fill reach past its edges. */
 ul.oc-rows:has(> .oc-list-row-item),
 ol.oc-rows:has(> .oc-list-row-item) {
@@ -557,24 +574,29 @@ ol.oc-rows:has(> .oc-list-row-item) {
   padding-block: var(--spacing-3);
 }
 
+/* `:where` keeps this as light as a class, so a list that draws its rows as cards (a record tab) sets its own padding. */
+:where(ul, ol).oc-rows:where(:has(> .oc-list-row-item:is([data-interactive="true"], [data-current="true"]))) > .oc-list-row-item {
+  padding-inline: var(--oc-row-inset, var(--spacing-3));
+}
+
 /*
- * The row's fill (hover, keyboard focus, the open record) and its focus ring reach `--spacing-3` past the text on
- * both sides. They are drawn by this layer behind the row, so the row's box, its hairline and its text stay on the
- * content edge (nothing in the layout reaches past the column).
+ * The fill and the focus ring are drawn by this layer behind the row, so the row's box, its hairline and its text keep
+ * their place whatever the fill does.
  */
 .oc-list-row-item::before {
   content: "";
   position: absolute;
   inset-block: 0;
-  inset-inline: calc(-1 * var(--spacing-3));
+  inset-inline: calc(-1 * var(--oc-row-reach, 0px));
   z-index: -1;
+  border-radius: var(--radius-element);
   background-color: var(--oc-row-fill, transparent);
   pointer-events: none;
   transition: background-color var(--duration-fast) var(--ease-standard);
 }
 
 .oc-list-row-item + .oc-list-row-item {
-  border-block-start: 1px solid var(--color-border);
+  border-block-start: 1px solid var(--oc-row-rule, var(--color-border));
 }
 
 .oc-list-row-item[data-rows-kind="log"] {
@@ -740,6 +762,14 @@ ol.oc-rows:has(> .oc-list-row-item) {
 .oc-list-row-item[data-current="true"],
 .oc-list-row-item[data-interactive="true"][data-current="true"]:is(:hover, :focus-within:has(:focus-visible)) {
   --oc-row-fill: var(--color-overlay-pressed);
+}
+
+/* A filled row hides the hairline above and below it, so its rounded box reads as one shape. */
+.oc-list-row-item[data-interactive="true"]:is(:hover, :focus-within:has(:focus-visible)),
+.oc-list-row-item[data-current="true"],
+.oc-list-row-item[data-interactive="true"]:is(:hover, :focus-within:has(:focus-visible)) + .oc-list-row-item,
+.oc-list-row-item[data-current="true"] + .oc-list-row-item {
+  --oc-row-rule: transparent;
 }
 
 /*
@@ -949,6 +979,14 @@ button.oc-list-row-trigger {
   margin-block: 0;
 }
 
+/* The same in a table row on a wide screen, where the "⋯" now sits on the title line: it must not make the row taller. */
+@media (width >= 40rem) {
+  .oc-register-table tbody tr .oc-list-row-head > .oc-list-row-menu {
+    block-size: 0;
+    margin-block: 0;
+  }
+}
+
 @media (width < 40rem) {
   .oc-list-row-item .oc-list-row-head:has(> .oc-list-row-status):has(.oc-list-row-menu button:not([aria-haspopup]))
     > .oc-list-row-menu {
@@ -963,43 +1001,11 @@ button.oc-list-row-trigger {
 }
 
 /*
- * On a wide screen with hover, a row's "⋯" takes no width at rest (design-system fix round): it sits over the end of
- * the title line, where the status is, and shows on the row's hover and focus, while its menu is open or while it is
- * busy, the status under it fading out meanwhile. The status therefore ends on the row's end, and a row with no "⋯"
- * keeps no slot. A title with no status beside it wraps before the "⋯"'s place. Rows whose trailing control is a
- * text button, or that carry a row action, keep the control in the line.
+ * A row's "⋯" has its own place at the end of the title line, after the status, at every width (owner's review,
+ * 16 Dec 2026): it never sits over the status and the status never gives way to it, so the fact a row leads with is
+ * still there when the pointer reaches the row. A row without a "⋯" among rows that have one keeps the slot
+ * (`data-empty`), so every status in the list ends at one x.
  */
-@media (hover: hover) and (width >= 40rem) {
-  .oc-list-row-head:has(> .oc-list-row-menu button[aria-haspopup="menu"]):not(:has(> .oc-list-row-action)) {
-    position: relative;
-  }
-
-  .oc-list-row-head:not(:has(> .oc-list-row-action)) > .oc-list-row-menu:has(button[aria-haspopup="menu"]) {
-    position: absolute;
-    inset-block: 0;
-    inset-inline-end: 0;
-    z-index: 1;
-    block-size: auto;
-  }
-
-  .oc-list-row-head:not(:has(> .oc-list-row-action)) > .oc-list-row-menu[data-empty="true"] {
-    display: none;
-  }
-
-  .oc-list-row-head:has(> .oc-list-row-menu button[aria-haspopup="menu"]):not(:has(> .oc-list-row-action)):not(:has(> .oc-list-row-status)) > .oc-list-row-title {
-    padding-inline-end: var(--size-element-md);
-  }
-
-  .oc-list-row-status {
-    transition: opacity var(--duration-fast) var(--ease-standard);
-  }
-
-  :is(.oc-list-row-item, .oc-register-table tbody tr, .oc-divider-row):is(:hover, :focus-within, :has([aria-expanded="true"]))
-    .oc-list-row-head:has(> .oc-list-row-menu button[aria-haspopup="menu"]):not(:has(> .oc-list-row-action)) > .oc-list-row-status,
-  .oc-list-row-head:has(> .oc-list-row-menu [data-busy="true"]):not(:has(> .oc-list-row-action)) > .oc-list-row-status {
-    opacity: 0;
-  }
-}
 
 .oc-list-row-meta {
   display: flex;
@@ -1100,10 +1106,11 @@ button.oc-list-row-trigger {
 }
 
 /*
- * RowSection (tables spec; Linear's group headers; design-system fix round): the trigger is a plain group header on
- * the content edge, no fill and no corners at rest: the chevron, the group's label (medium) and its count (secondary,
- * tabular), over a 1 px hairline. Hover takes a subtle fill, drawn behind it and reaching `--spacing-3` past its text
- * on both sides as a row's fill does; the header's box and hairline stay on the content edge.
+ * RowSection (tables spec; Linear's group headers; design-system fix round): the trigger is a plain group header, no
+ * fill and no corners at rest: the chevron, the group's label (medium) and its count (secondary, tabular), over a 1 px
+ * hairline. Hover takes a subtle rounded fill, drawn behind it in the place a row's fill has (`--oc-row-reach`,
+ * `--oc-row-inset`): on the page the header is as wide as the content column and its chevron sits `--spacing-3`
+ * inside, where the rows' text starts.
  */
 .oc-row-section > button[aria-expanded] {
   position: relative;
@@ -1112,7 +1119,7 @@ button.oc-list-row-trigger {
   inline-size: 100%;
   margin-inline: 0;
   padding-block: var(--spacing-2);
-  padding-inline: 0;
+  padding-inline: var(--oc-row-inset, var(--spacing-3));
   border-radius: 0;
   border-block-end: var(--border-width) solid var(--color-border);
   background-color: transparent;
@@ -1122,9 +1129,9 @@ button.oc-list-row-trigger {
   content: "";
   position: absolute;
   inset-block: 0;
-  inset-inline: calc(-1 * var(--spacing-3));
+  inset-inline: calc(-1 * var(--oc-row-reach, 0px));
   z-index: -1;
-  border-radius: var(--radius-inner);
+  border-radius: var(--radius-element);
   background-color: transparent;
   pointer-events: none;
   transition: background-color var(--duration-fast) var(--ease-standard);

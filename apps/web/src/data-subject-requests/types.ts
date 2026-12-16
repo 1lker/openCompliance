@@ -59,7 +59,8 @@ export type DsrClockPause = Omit<Schemas["DsrClockPause"], "pausedDays" | "pause
 
 export type DsrAuditEvent = Omit<Schemas["DsrAuditEvent"], "actor" | "detail"> & {
   actor: PersonRecord | null;
-  detail: string | null;
+  /** Structured details are formatted in the active language when the event renders. */
+  detail: unknown;
 };
 
 export type DataSubjectRequestSummary = Omit<Schemas["DataSubjectRequestSummary"], "owner" | "ownerMemberId"> & {

@@ -1,3 +1,4 @@
+import { Trans, useTranslation } from "react-i18next";
 import { Text } from "@astryxdesign/core/Text";
 import type { ReactNode } from "react";
 import { DateText } from "../ui/DateText";
@@ -26,8 +27,8 @@ export function reviewDateFact(review: ManagementReview): ReactNode {
 
 /** A corrective action row's one date, under its status: its due date (missed in ink while it is open). */
 export function correctiveDueFact(nc: Nonconformity): ReactNode {
-  if (nc.status !== "closed" && nc.overdue) return missed(nc.dueOn);
-  return <>Due <DateText value={nc.dueOn} /></>;
+  if (nc.status !== "closed" && nc.overdue) return <Text type="supporting" color="primary"><Trans ns="incidents-actions-registers" i18nKey="wasDue" components={{ date: <DateText value={nc.dueOn} /> }} /></Text>;
+  return <><Trans ns="incidents-actions-registers" i18nKey="dueDateText" components={{ date: <DateText value={nc.dueOn} /> }} /></>;
 }
 
 /**
@@ -35,7 +36,8 @@ export function correctiveDueFact(nc: Nonconformity): ReactNode {
  * Critical keeps a mark, High is primary ink, Medium and Low stay muted.
  */
 export function SeverityFact({ severity }: { severity: Severity }) {
-  const label = `${SEVERITY_LABELS[severity]} severity`;
+  const { t } = useTranslation("incidents-actions-registers");
+  const label = t("severityLevel", { value: SEVERITY_LABELS[severity] });
   if (severity === "critical") return <StatusMark form="attention" label={label} />;
   if (severity === "high") return <Text type="supporting" color="primary">{label}</Text>;
   return <>{label}</>;

@@ -1,5 +1,6 @@
+import { translate } from "../i18n/securityOperations";
 import type { ApiError, WorkspaceAccess } from "../api";
-import { statusLabels, timelinessLabels, VULNERABILITY_SEVERITIES } from "./labels";
+import { statusLabels, VULNERABILITY_SEVERITIES } from "./labels";
 import type {
   Vulnerability,
   VulnerabilityListFilters,
@@ -32,35 +33,35 @@ type SectionDefinition = {
 export const VULNERABILITY_SECTIONS: readonly SectionDefinition[] = [
   {
     key: "past_due",
-    label: "Past due",
+    get label() { return translate("vulnerabilities.pastDue"); },
     needsAction: true,
     parts: [{ timeliness: "open_past_due" }],
     count: (summary) => summary.openPastDue,
   },
   {
     key: "open",
-    label: statusLabels.open,
+    get label() { return statusLabels.open; },
     needsAction: true,
     parts: [{ timeliness: "due_soon" }, { timeliness: "within_deadline" }],
     count: (summary) => summary.open + summary.inProgress - summary.openPastDue,
   },
   {
     key: "fixed",
-    label: statusLabels.fixed,
+    get label() { return statusLabels.fixed; },
     needsAction: false,
     parts: [{ status: "fixed" }],
     count: (summary) => summary.fixedOnTime + summary.fixedLate,
   },
   {
     key: "accepted",
-    label: statusLabels.accepted,
+    get label() { return statusLabels.accepted; },
     needsAction: false,
     parts: [{ status: "accepted" }],
     count: (summary) => summary.accepted,
   },
   {
     key: "false_positive",
-    label: statusLabels.false_positive,
+    get label() { return statusLabels.false_positive; },
     needsAction: false,
     parts: [{ status: "false_positive" }],
     count: (summary) => summary.falsePositive,
@@ -193,7 +194,9 @@ export function useVulnerabilitySections(
       const more = truncated.map((part) => ({
         part,
         count: count !== null && truncated.length === 1 ? count - wholeRows : null,
-        name: section.parts.length > 1 && part.timeliness ? timelinessLabels[part.timeliness].toLowerCase() : null,
+        name: section.parts.length > 1 && part.timeliness
+          ? translate(part.timeliness === "due_soon" ? "vulnerabilities.dueSoonGroup" : "vulnerabilities.withinDeadlineGroup")
+          : null,
       }));
       return { key: section.key, label: section.label, needsAction: section.needsAction, rows, count, more };
     })

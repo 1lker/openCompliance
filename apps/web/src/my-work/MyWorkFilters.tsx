@@ -2,6 +2,7 @@ import { Button } from "@astryxdesign/core/Button";
 import { Icon } from "@astryxdesign/core/Icon";
 import { MultiSelector } from "@astryxdesign/core/MultiSelector";
 import { TextInput } from "@astryxdesign/core/TextInput";
+import { i18n } from "../i18n";
 import type { DebouncedSearch } from "../ui/forms/useDebouncedSearch";
 import { WorkSegments, WorkToolbar } from "../ui/MyWorkLayout";
 import { useIsNarrow } from "../ui/breakpoints";
@@ -29,6 +30,7 @@ export const kindFilterLabels: Record<WorkKind, string> = {
   engagement: "Audit engagement",
   vendor_review: "Vendor review",
   vendor_certificate: "Vendor certificate",
+  get vendor_agreement_renewal() { return i18n.t("myWork.vendorAgreementRenewal"); },
   failed_check: "Failed check",
   insufficient_evidence: "Insufficient evidence",
   policy_approval: "Policy approval",
@@ -70,6 +72,7 @@ const NO_OWNER_KINDS: readonly WorkKind[] = [
   "risk_acceptance_review",
   "vendor_review",
   "vendor_certificate",
+  "vendor_agreement_renewal",
   "setup_evidence",
   "setup_policy",
   "processing_activity",

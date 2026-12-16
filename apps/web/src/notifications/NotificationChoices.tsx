@@ -1,3 +1,5 @@
+import { formatHourUtc } from "../ui/format";
+import { i18n } from "../i18n";
 import { Button } from "@astryxdesign/core/Button";
 import { Selector } from "@astryxdesign/core/Selector";
 import { Switch } from "@astryxdesign/core/Switch";
@@ -25,87 +27,85 @@ import {
   type WorkspaceDefault,
 } from "./choicesTransport";
 
+const t = i18n.getFixedT(null, "shell-home");
+
 /** What each kind of event is, in the member's words, and what it covers. */
 export const categoryText: Record<NotificationCategory, { label: string; description: string }> = {
   assignments: {
-    label: "Assigned to me",
-    description: "Evidence requests, tasks and policies given to you, and comments that mention you.",
+    get label() { return t("notifications.assignedToMe"); },
+    get description() { return t("notifications.assignedHelp"); },
   },
   approvals: {
-    label: "Approvals",
-    description: "When your approval is asked for, and when a decision is recorded.",
+    get label() { return t("notifications.approvals"); },
+    get description() { return t("notifications.approvalsHelp"); },
   },
   due_reminders: {
-    label: "Reminders",
-    description: "Reminders about work due or overdue, such as a policy to acknowledge.",
+    get label() { return t("notifications.reminders"); },
+    get description() { return t("notifications.remindersAboutWorkDueOrOverdue"); },
   },
   auditor_follow_ups: {
-    label: "Auditor follow-ups",
-    description: "Questions an auditor asks, the replies, and when one is resolved.",
+    get label() { return t("home.auditorFollowUps"); },
+    get description() { return t("notifications.followUpsHelp"); },
   },
   failed_checks: {
-    label: "Failed checks",
-    description: "Checks that failed, one message for each collection run.",
+    get label() { return t("home.failedChecks"); },
+    get description() { return t("notifications.checksThatFailedOneMessageFor"); },
   },
   connector_health: {
-    label: "Connector health",
-    description: "A connector that needs attention or lost its access.",
+    get label() { return t("notifications.connectorHealth"); },
+    get description() { return t("notifications.connectorHelp"); },
   },
   engagement_access: {
-    label: "Audit access",
-    description: "When you are given access to an audit.",
+    get label() { return t("notifications.auditAccess"); },
+    get description() { return t("notifications.whenYouAreGivenAccessTo"); },
   },
 };
 
 const choiceLabels: Record<NotificationChoice, string> = {
-  immediate: "As it happens",
-  digest: "In the digest",
-  off: "Off",
+  get immediate() { return t("notifications.asItHappens"); },
+  get digest() { return t("notifications.inTheDigest"); },
+  get off() { return t("notifications.off"); },
 };
 
 /** The email choice as its menu says it, so the menu reads on its own at every width. */
 const emailLabels: Record<NotificationChoice, string> = {
-  immediate: "Email as it happens",
-  digest: "Email in the digest",
-  off: "No email",
+  get immediate() { return t("notifications.emailAsItHappens"); },
+  get digest() { return t("notifications.emailInTheDigest"); },
+  get off() { return t("notifications.noEmail"); },
 };
 
 export function choiceLabel(choice: NotificationChoice) {
   return choiceLabels[choice];
 }
 
-const cadenceLabels: Record<DigestCadence, string> = { daily: "Daily", weekly: "Weekly", off: "Off" };
+const cadenceLabels: Record<DigestCadence, string> = { get daily() { return t("notifications.daily"); }, get weekly() { return t("notifications.weekly"); }, get off() { return t("notifications.off"); } };
 
-const WEEKDAYS = ["Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday", "Sunday"];
-
-function hour(value: number) {
-  return `${String(value).padStart(2, "0")}:00 UTC`;
-}
+const weekdays = () => [t("notifications.monday"), t("notifications.tuesday"), t("notifications.wednesday"), t("notifications.thursday"), t("notifications.friday"), t("notifications.saturday"), t("notifications.sunday")];
 
 function emailOptions(defaultChoice: NotificationChoice) {
   return (["immediate", "digest", "off"] as const).map((value) => ({
     value,
-    label: value === defaultChoice ? `${emailLabels[value]} (default)` : emailLabels[value],
+    label: value === defaultChoice ? t("notifications.default", { label: emailLabels[value] }) : emailLabels[value],
   }));
 }
 
 function digestDescription(preferences: MyNotificationPreferences, cadence: DigestCadence) {
-  const at = hour(preferences.digestHourUtc);
-  if (cadence === "daily") return `Your due work and the updates you chose, every day from ${at}.`;
+  const at = formatHourUtc(preferences.digestHourUtc);
+  if (cadence === "daily") return t("notifications.dailyAt", { at });
   if (cadence === "weekly") {
-    return `Your due work and the updates you chose, every ${WEEKDAYS[preferences.weeklyDigestDay - 1]} from ${at}.`;
+    return t("notifications.weeklyAt", { at, day: weekdays()[preferences.weeklyDigestDay - 1] });
   }
-  return "No digest. Updates set to Email in the digest are not sent.";
+  return t("notifications.digestOff");
 }
 
 function emailNote(preferences: MyNotificationPreferences) {
   if (!preferences.emailConfigured) {
-    return "Your inbox works now. Email is not set up on this server yet; your email choices apply once it is.";
+    return t("notifications.emailNotConfigured");
   }
   if (!preferences.hasContactEmail) {
-    return "You have no contact email on file, so email cannot reach you yet. An administrator adds it in Members.";
+    return t("notifications.noContact");
   }
-  return "Events show in your inbox and reach your contact email as you choose.";
+  return t("notifications.preferencesHelp");
 }
 
 function sameChoices(a: ChoiceInput[], b: ChoiceInput[]) {
@@ -157,20 +157,20 @@ function ChoiceRow({ category, inApp, choice, defaultChoice, defaultInApp, email
           first={(
             <InlineRow as="span" wrap="nowrap">
               <Switch
-                label={`${text.label}: ${inAppPurpose}`}
+                label={t("notifications.purpose", { label: text.label, purpose: inAppPurpose })}
                 isLabelHidden
                 size="sm"
                 value={inApp}
                 onChange={(checked) => onChange({ inApp: checked, choice })}
               />
               <Text type="supporting" color="secondary" aria-hidden>
-                {defaultInApp === inApp ? "In the app (default)" : "In the app"}
+                {defaultInApp === inApp ? t("notifications.inTheAppDefault") : t("notifications.inTheApp")}
               </Text>
             </InlineRow>
           )}
           second={(
             <Selector
-              label={`${text.label}: ${emailPurpose}`}
+              label={t("notifications.purpose", { label: text.label, purpose: emailPurpose })}
               isLabelHidden
               value={choice}
               options={emailOptions(defaultChoice)}
@@ -195,10 +195,10 @@ function SaveBar({ isDirty, isSaving, saveLabel, onSave, onDiscard }: {
 }) {
   return (
     <Actions align="end" aria-label={saveLabel}>
-      {isDirty && <Text type="supporting" color="secondary" role="status">Unsaved changes</Text>}
-      {isDirty && <Button label="Discard" variant="ghost" isDisabled={isSaving} onClick={onDiscard} />}
+      {isDirty && <Text type="supporting" color="secondary" role="status">{t("notifications.unsavedChanges")}</Text>}
+      {isDirty && <Button label={t("notifications.discard")} variant="ghost" isDisabled={isSaving} onClick={onDiscard} />}
       <Button
-        label="Save changes"
+        label={t("notifications.saveChanges")}
         variant="primary"
         isDisabled={!isDirty}
         isLoading={isSaving}
@@ -236,29 +236,29 @@ export function MyNotificationChoices({ access }: { access: WorkspaceAccess }) {
     onSuccess: (result) => {
       queryClient.setQueryData(key, result);
       setDraft(null);
-      toast.done("Notification choices saved");
+      toast.done(t("notifications.notificationChoicesSaved"));
     },
-    onError: () => toast.failed("Could not save your notification choices. Try again."),
+    onError: () => toast.failed(t("notifications.couldNotSaveYourNotificationChoices")),
   });
-  const guard = useUnsavedGuard(isDirty, "your notification choices");
+  const guard = useUnsavedGuard(isDirty, t("notifications.yourNotificationChoices"));
   useEffect(() => {
     if (draft && !isDirty) setDraft(null);
   }, [draft, isDirty]);
 
   if (query.isPending) {
     return (
-      <Region title="Your notifications">
-        <InlineTextSkeleton label="Loading your notification choices" />
+      <Region title={t("notifications.yourNotifications")}>
+        <InlineTextSkeleton label={t("notifications.loadingYourNotificationChoices")} />
       </Region>
     );
   }
   if (!saved || !current) {
     return (
-      <Region title="Your notifications">
+      <Region title={t("notifications.yourNotifications")}>
         <PageFailure
           kind="load"
           headingLevel={3}
-          title="Could not load your notification choices"
+          title={t("notifications.couldNotLoadYourNotificationChoices")}
           isRetrying={query.isFetching}
           onRetry={() => void query.refetch()}
         />
@@ -270,8 +270,8 @@ export function MyNotificationChoices({ access }: { access: WorkspaceAccess }) {
 
   return (
     <>
-      <Region title="Your notifications" description={emailNote(saved)}>
-        <SettingRows aria-label="Your notifications" controls="paired">
+      <Region title={t("notifications.yourNotifications")} description={emailNote(saved)}>
+        <SettingRows aria-label={t("notifications.yourNotifications")} controls="paired">
           {saved.categories.map((entry) => {
             const edited = current.categories.find((item) => item.category === entry.category) ?? entry;
             return (
@@ -282,8 +282,8 @@ export function MyNotificationChoices({ access }: { access: WorkspaceAccess }) {
                 choice={edited.choice}
                 defaultChoice={entry.defaultChoice}
                 defaultInApp={entry.defaultInApp}
-                emailPurpose="email"
-                inAppPurpose="in the app"
+                emailPurpose={t("notifications.emailPurpose")}
+                inAppPurpose={t("notifications.inTheAppLabel")}
                 onChange={(next) => edit({
                   categories: current.categories.map((item) => (
                     item.category === entry.category ? { ...item, ...next } : item
@@ -294,19 +294,19 @@ export function MyNotificationChoices({ access }: { access: WorkspaceAccess }) {
           })}
         </SettingRows>
       </Region>
-      <Region title="Digest">
-        <SettingRows aria-label="Digest">
+      <Region title={t("notifications.digest")}>
+        <SettingRows aria-label={t("notifications.digest")}>
           <SettingRow
-            label="Digest email"
+            label={t("notifications.digestEmail")}
             description={digestDescription(saved, current.digest)}
             value={(
               <Selector
-                label="Digest email: how often"
+                label={t("notifications.digestEmailHowOften")}
                 isLabelHidden
                 value={current.digest}
                 options={(["daily", "weekly", "off"] as const).map((value) => ({
                   value,
-                  label: value === "daily" ? `${cadenceLabels[value]} (default)` : cadenceLabels[value],
+                  label: value === "daily" ? t("notifications.default", { label: cadenceLabels[value] }) : cadenceLabels[value],
                 }))}
                 onChange={(value) => {
                   if (value && value !== current.digest) edit({ digest: value as DigestCadence });
@@ -318,7 +318,7 @@ export function MyNotificationChoices({ access }: { access: WorkspaceAccess }) {
         <SaveBar
           isDirty={isDirty}
           isSaving={save.isPending}
-          saveLabel="Save your notification choices"
+          saveLabel={t("notifications.saveYourNotificationChoices")}
           onSave={() => save.mutate(current)}
           onDiscard={() => setDraft(null)}
         />
@@ -353,21 +353,21 @@ export function WorkspaceNotificationDefaults({ access }: { access: WorkspaceAcc
       setDraft(null);
       // The administrator's own choices follow the defaults they did not change.
       void queryClient.invalidateQueries({ queryKey: mineKey, exact: true });
-      toast.done("Defaults saved");
+      toast.done(t("notifications.defaultsSaved"));
     },
-    onError: () => toast.failed("Could not save the defaults. Try again."),
+    onError: () => toast.failed(t("notifications.couldNotSaveTheDefaultsTry")),
   });
-  const guard = useUnsavedGuard(isDirty, "the defaults for members");
+  const guard = useUnsavedGuard(isDirty, t("notifications.theDefaultsForMembers"));
   useEffect(() => {
     if (draft && !isDirty) setDraft(null);
   }, [draft, isDirty]);
 
-  const title = "Defaults for members";
-  const description = "What each member gets until they choose for themselves. Members see only the events their role can receive.";
+  const title = t("notifications.defaultsForMembers");
+  const description = t("notifications.defaultsHelp");
   if (query.isPending) {
     return (
       <Region title={title} description={description}>
-        <InlineTextSkeleton label="Loading notification defaults" />
+        <InlineTextSkeleton label={t("notifications.loadingNotificationDefaults")} />
       </Region>
     );
   }
@@ -377,7 +377,7 @@ export function WorkspaceNotificationDefaults({ access }: { access: WorkspaceAcc
         <PageFailure
           kind="load"
           headingLevel={3}
-          title="Could not load the notification defaults"
+          title={t("notifications.couldNotLoadTheNotificationDefaults")}
           isRetrying={query.isFetching}
           onRetry={() => void query.refetch()}
         />
@@ -397,8 +397,8 @@ export function WorkspaceNotificationDefaults({ access }: { access: WorkspaceAcc
               choice={edited.choice}
               defaultChoice={entry.productDefault}
               defaultInApp
-              emailPurpose="default email for members"
-              inAppPurpose="in the app by default"
+              emailPurpose={t("notifications.defaultEmailForMembers")}
+              inAppPurpose={t("notifications.inTheAppByDefault")}
               onChange={(next) => setDraft(current.map((item) => (
                 item.category === entry.category ? { ...item, ...next } : item
               )))}
@@ -409,7 +409,7 @@ export function WorkspaceNotificationDefaults({ access }: { access: WorkspaceAcc
       <SaveBar
         isDirty={isDirty}
         isSaving={save.isPending}
-        saveLabel="Save the defaults for members"
+        saveLabel={t("notifications.saveTheDefaultsForMembers")}
         onSave={() => save.mutate(current)}
         onDiscard={() => setDraft(null)}
       />

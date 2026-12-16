@@ -171,7 +171,7 @@ fn state(pool: &PgPool, example: bool) -> AppState {
 
 #[tokio::test]
 #[ignore = "requires OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL for disposable PostgreSQL"]
-async fn switch_routes_are_absent_outside_example_mode_or_with_oidc() {
+async fn roster_is_empty_and_switch_is_absent_outside_example_mode_or_with_oidc() {
     let pool = crate::test_support::connect_and_migrate_env(
         "OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL",
     )
@@ -190,7 +190,7 @@ async fn switch_routes_are_absent_outside_example_mode_or_with_oidc() {
     for app in [&default_app, &oidc_app, &public_demo_app] {
         assert_eq!(
             send(app, "GET", ROSTER_PATH, None, None).await.status(),
-            StatusCode::NOT_FOUND
+            StatusCode::NO_CONTENT
         );
         assert_eq!(
             switch_to(app, None, roster::OPERATOR).await.status(),

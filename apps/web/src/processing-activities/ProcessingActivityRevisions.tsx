@@ -3,6 +3,9 @@ import { EmptyState } from "@astryxdesign/core/EmptyState";
 import { MetadataListItem } from "@astryxdesign/core/MetadataList";
 import { Text } from "@astryxdesign/core/Text";
 import type { ReactNode } from "react";
+import { useTranslation } from "react-i18next";
+import { formatInlineCount, translate } from "../i18n/privacy";
+import { RetryButton } from "../privacy/PrivacyFeedback";
 import type { ApiError, WorkspaceAccess } from "../api";
 import { REGISTER_PAGE_SIZE } from "../shared/limits";
 import { DateText } from "../ui/DateText";
@@ -15,9 +18,9 @@ import { ActivityLifecycleText } from "./ProcessingActivityStatus";
 import { useProcessingActivityRevisionsPageQuery } from "./queries";
 import {
   formatReviewInterval,
-  legalBasisLabels,
+  legalBasisKeys,
   processingActivityChangeLabel,
-  processingRoleLabels,
+  processingRoleKeys,
   type ProcessingActivity,
 } from "./types";
 
@@ -66,68 +69,69 @@ function boolRow(label: string, readBool: (activity: ProcessingActivity) => bool
   return {
     key: label,
     label,
-    read: (activity) => (readBool(activity) ? "Yes" : "No"),
-    show: (activity) => <Text>{readBool(activity) ? "Yes" : "No"}</Text>,
+    read: (activity) => String(readBool(activity)),
+    show: (activity) => <Text>{readBool(activity) ? translate("processing.yes") : translate("processing.no")}</Text>,
   };
 }
 
 const REVISION_FIELD_ROWS: readonly FieldRow[] = [
-  textRow("Name", (activity) => activity.name, false),
-  textRow("Purpose", (activity) => activity.purpose),
+  textRow("processing.name", (activity) => activity.name, false),
+  textRow("processing.purpose", (activity) => activity.purpose),
   {
     key: "role",
-    label: "Role",
+    label: "processing.role",
     read: (activity) => activity.role,
-    show: (activity) => <Text>{processingRoleLabels[activity.role]}</Text>,
+    show: (activity) => <Text>{translate(processingRoleKeys[activity.role])}</Text>,
   },
   {
     key: "status",
-    label: "Status",
+    label: "processing.statusLabel",
     read: (activity) => activity.status,
     show: (activity) => <ActivityLifecycleText status={activity.status} />,
   },
   {
     key: "owner",
-    label: "Owner",
+    label: "processing.owner",
     read: (activity) => activity.ownerMemberId,
     show: (activity) => <Person person={activity.owner} />,
   },
   {
     key: "legalBasis",
-    label: "Legal basis",
+    label: "processing.legalBasis",
     read: (activity) => activity.legalBasis,
-    show: (activity) => (activity.legalBasis ? <Text>{legalBasisLabels[activity.legalBasis]}</Text> : null),
+    show: (activity) => (activity.legalBasis ? <Text>{translate(legalBasisKeys[activity.legalBasis])}</Text> : null),
   },
-  textRow("Legal basis notes", (activity) => activity.legalBasisNotes),
-  textRow("Controller details", (activity) => activity.controllerDetails),
-  listRow("Categories of data subjects", (activity) => activity.categoriesOfDataSubjects),
-  listRow("Categories of personal data", (activity) => activity.categoriesOfPersonalData),
-  boolRow("Sensitive personal data", (activity) => activity.specialCategories),
-  boolRow("Large-scale processing", (activity) => activity.largeScale),
-  listRow("Recipients", (activity) => activity.recipients),
-  listRow("Processors", (activity) => activity.processors.map((vendor) => vendor.name)),
-  textRow("Transfers outside the EU/EEA", (activity) => activity.thirdCountryTransfers),
-  textRow("Transfer safeguard", (activity) => activity.transferSafeguard),
-  textRow("Retention period", (activity) => activity.retentionPeriod, false),
-  listRow("Security measures", (activity) => activity.securityMeasures.map((control) => control.title)),
-  listRow("Systems", (activity) => activity.systems.map((system) => system.name)),
+  textRow("processing.legalBasisNotes", (activity) => activity.legalBasisNotes),
+  textRow("processing.controllerDetails", (activity) => activity.controllerDetails),
+  listRow("processing.dataSubjects", (activity) => activity.categoriesOfDataSubjects),
+  listRow("processing.personalData", (activity) => activity.categoriesOfPersonalData),
+  boolRow("processing.sensitive", (activity) => activity.specialCategories),
+  boolRow("processing.largeScale", (activity) => activity.largeScale),
+  listRow("processing.recipients", (activity) => activity.recipients),
+  listRow("processing.processors", (activity) => activity.processors.map((vendor) => vendor.name)),
+  textRow("processing.outsideEea", (activity) => activity.thirdCountryTransfers),
+  textRow("processing.safeguard", (activity) => activity.transferSafeguard),
+  textRow("processing.retentionPeriod", (activity) => activity.retentionPeriod, false),
+  listRow("processing.securityMeasures", (activity) => activity.securityMeasures.map((control) => control.title)),
+  listRow("processing.systems", (activity) => activity.systems.map((system) => system.name)),
   {
     key: "reviewIntervalDays",
-    label: "Review interval",
+    label: "processing.reviewInterval",
     read: (activity) => String(activity.reviewIntervalDays),
     show: (activity) => <Text>{formatReviewInterval(activity.reviewIntervalDays)}</Text>,
   },
   {
     key: "lastReviewedOn",
-    label: "Last reviewed",
+    label: "processing.lastReviewed",
     read: (activity) => activity.lastReviewedOn,
     show: (activity) => (activity.lastReviewedOn ? <DateText value={activity.lastReviewedOn} /> : null),
   },
-  textRow("Review note", (activity) => activity.reviewNote),
+  textRow("processing.reviewNote", (activity) => activity.reviewNote),
 ];
 
 function Absent() {
-  return <Text color="secondary">Not set</Text>;
+  const { t } = useTranslation("privacy");
+  return <Text color="secondary">{t("processing.notSet")}</Text>;
 }
 
 function RevisionEntry({
@@ -137,6 +141,7 @@ function RevisionEntry({
   revision: ProcessingActivity;
   previous: ProcessingActivity | undefined;
 }) {
+  const { t } = useTranslation("privacy");
   const changed = previous
     ? REVISION_FIELD_ROWS.filter((row) => row.read(revision) !== row.read(previous))
     : [];
@@ -146,7 +151,10 @@ function RevisionEntry({
 
   return (
     <TimelineEntry
-      title={`Revision ${revision.revision} · ${processingActivityChangeLabel(revision.change)}`}
+      title={t("processing.revisionEvent", {
+        number: formatInlineCount(revision.revision),
+        change: processingActivityChangeLabel(revision.change),
+      })}
       meta={[
         <Person key="by" person={revision.revisedBy} inline />,
         <DateText key="at" value={revision.revisedAt} withTime />,
@@ -154,17 +162,17 @@ function RevisionEntry({
       changes={previous
         ? changed.map((row) => ({
           key: row.key,
-          label: row.label,
+          label: t(row.label),
           before: row.read(previous) === null ? <Absent /> : row.show(previous),
           after: row.read(revision) === null ? <Absent /> : row.show(revision),
           isProse: row.isProse,
         }))
         : undefined}
-      fullLabel={`Show full revision ${revision.revision}`}
+      fullLabel={t("processing.fullRevisionHint", { number: formatInlineCount(revision.revision) })}
       full={snapshotRows.length > 0 && (
-        <Facts placement="stack" aria-label="Full revision">
+        <Facts placement="stack" aria-label={t("processing.fullRevision")}>
           {snapshotRows.map((row) => (
-            <MetadataListItem key={row.key} label={row.label}>
+            <MetadataListItem key={row.key} label={t(row.label)}>
               {row.show(revision)}
             </MetadataListItem>
           ))}
@@ -184,6 +192,7 @@ export default function ProcessingActivityRevisions({
   activityId: string;
   onAccessChange: (error?: ApiError) => void;
 }) {
+  const { t } = useTranslation("privacy");
   const { revisions, hasLoaded, status, isFetching, page, hasMore, settled, goTo, retry } =
     useProcessingActivityRevisionsPageQuery(access, activityId);
 
@@ -191,15 +200,15 @@ export default function ProcessingActivityRevisions({
     return (
       <PageFailure
         kind="denied"
-        title="Revision history unavailable"
-        description="Could not confirm access to revision history in this workspace."
-        action={<Button label="Recheck access" variant="secondary" onClick={() => onAccessChange()} />}
+        title={t("processing.revisionsUnavailable")}
+        description={t("processing.unverifiedRevisions")}
+        action={<Button label={t("processing.recheckAccess")} variant="secondary" onClick={() => onAccessChange()} />}
       />
     );
   }
 
   if (status === "loading" && !hasLoaded) {
-    return <RegionSkeleton label="Loading revisions" rows={3} />;
+    return <RegionSkeleton label={t("processing.loadingRevisions")} rows={3} />;
   }
 
   const showPagination = page > 1 || hasMore;
@@ -210,10 +219,9 @@ export default function ProcessingActivityRevisions({
         <PageFailure
           kind={hasLoaded ? "refresh" : "load"}
           announcement="alert"
-          title="Revision history could not be loaded."
-          description={hasLoaded ? "Showing the last loaded page." : undefined}
-          isRetrying={isFetching}
-          onRetry={retry}
+          title={t("processing.revisionsFailed")}
+          description={hasLoaded ? t("processing.lastPage") : undefined}
+          action={<RetryButton isLoading={isFetching} onClick={retry} />}
         />
       )}
 
@@ -221,15 +229,15 @@ export default function ProcessingActivityRevisions({
         <EmptyState
           isCompact
           headingLevel={3}
-          title={page === 1 ? "No revisions recorded" : "No earlier revisions on this page"}
+          title={page === 1 ? t("processing.noRevisions") : t("processing.noEarlierRevisions")}
           description={
             page === 1
-              ? "Revisions appear here whenever this activity is created or updated."
-              : "Return to the previous page to see newer revisions."
+              ? t("processing.revisionsHint")
+              : t("processing.newerRevisions")
           }
         />
       ) : revisions.length > 0 ? (
-        <DividerRows kind="log" aria-label="Revision history">
+        <DividerRows kind="log" aria-label={t("processing.revisionHistory")}>
           {revisions.map((revision, index) => {
             const nextOlder = revisions[index + 1];
             const previous =
@@ -247,7 +255,7 @@ export default function ProcessingActivityRevisions({
 
       {showPagination && (
         <Pager
-          label="Revision history pages"
+          label={t("processing.revisionPages")}
           page={page}
           pageSize={REGISTER_PAGE_SIZE}
           itemCount={revisions.length}

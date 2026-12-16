@@ -1,7 +1,9 @@
+import { formatInlineCount, translate } from "../i18n/securityOperations";
+import { i18n } from "../i18n";
+import { useTranslation } from "react-i18next";
 import { Text } from "@astryxdesign/core/Text";
 import { frameworkGroup } from "../framework-packs/frameworkFamilies";
 import { RUN_REASONS } from "../collection-coverage/coverageText";
-import { connectorText } from "../connectors/connectorText";
 import { providerDisplay } from "../connectors/providerDisplay";
 import { workspaceHref } from "../routes/paths";
 import { InlineRow, MachineText, TightStack } from "../ui/layout";
@@ -12,28 +14,30 @@ import type { CoverageReason, TestCadence, TestCatalogEntry, TestRequirement, Te
 import { ActionLink } from "../ui/layout/ActionLink";
 
 const REASON_LABELS: Record<CoverageReason, string> = {
-  missing_permission: "A permission is missing",
-  pagination_gap: "Not every page could be read",
-  rate_limit: "The provider limited requests",
-  source_unavailable: "The source was unavailable",
-  out_of_licence: "Outside the provider licence",
-  unconfirmed_roster: "A roster difference is not yet decided",
-  setting_not_set: "A test setting is not set",
-  overlapping_settings: "Test settings overlap",
+  missing_permission: "tests.missingPermission",
+  pagination_gap: "tests.paginationGap",
+  rate_limit: "tests.rateLimit",
+  source_unavailable: "tests.sourceUnavailable",
+  out_of_licence: "tests.licence",
+  unconfirmed_roster: "tests.unconfirmedRoster",
+  setting_not_set: "tests.missingSetting",
+  overlapping_settings: "tests.overlappingSettings",
 };
 
-const settingListFormat = new Intl.ListFormat("en", { type: "conjunction" });
-
 function settingNotSetText(unsetSettings?: readonly string[]): string {
-  if (!unsetSettings || unsetSettings.length === 0) return REASON_LABELS.setting_not_set;
-  if (unsetSettings.length === 1) return `${unsetSettings[0]} is not set`;
-  return `${settingListFormat.format(unsetSettings)} are not set`;
+  if (!unsetSettings?.length) return translate(REASON_LABELS.setting_not_set);
+  return translate("tests.notSet", {
+    count: unsetSettings.length,
+    settings: new Intl.ListFormat(i18n.language).format(unsetSettings),
+  });
 }
 
 function overlappingSettingsText(overlappingSettings?: readonly string[]): string {
-  if (!overlappingSettings || overlappingSettings.length === 0) return REASON_LABELS.overlapping_settings;
-  if (overlappingSettings.length === 1) return `${overlappingSettings[0]} has overlapping values`;
-  return `${settingListFormat.format(overlappingSettings)} overlap`;
+  if (!overlappingSettings?.length) return translate(REASON_LABELS.overlapping_settings);
+  return translate("tests.overlap", {
+    count: overlappingSettings.length,
+    settings: new Intl.ListFormat(i18n.language).format(overlappingSettings),
+  });
 }
 
 /**
@@ -44,7 +48,7 @@ export function setupActionLabel(entry: Pick<TestCatalogEntry, "provider" | "con
   const provider = providerDisplay[entry.provider];
   // People joins is not connected as such: an HR roster and imports set it up, so its screen keeps its own label.
   if (entry.provider === "people_joins") return provider.setup.label;
-  return entry.connectorHealth === "not_configured" ? `Connect ${provider.label}` : provider.setup.label;
+  return entry.connectorHealth === "not_configured" ? translate("tests.connect", { provider: provider.label }) : provider.setup.label;
 }
 
 export function testHref(ruleId?: string) {
@@ -54,12 +58,12 @@ export function testHref(ruleId?: string) {
 /** `github.change-approval@1` reads as `Version 1`; any other form is shown whole. */
 export function versionLabel(version: string) {
   const at = version.lastIndexOf("@");
-  return at > 0 && at < version.length - 1 ? `Version ${version.slice(at + 1)}` : version;
+  return at > 0 && at < version.length - 1 ? translate("tests.version", { version: version.slice(at + 1) }) : version;
 }
 
 export function cadenceText(cadence: TestCadence, reviewer = false) {
-  if (cadence.kind === "on_request") return reviewer ? "On request" : "When an operator runs it";
-  return cadence.intervalHours === 1 ? "Every hour" : `Every ${cadence.intervalHours} hours`;
+  if (cadence.kind === "on_request") return reviewer ? translate("tests.onRequest") : translate("tests.byOperator");
+  return translate("tests.cadence", { count: cadence.intervalHours, number: formatInlineCount(cadence.intervalHours) });
 }
 
 export function reasonText(
@@ -71,7 +75,7 @@ export function reasonText(
     .map((reason) => {
       if (reason === "setting_not_set") return settingNotSetText(unsetSettings);
       if (reason === "overlapping_settings") return overlappingSettingsText(overlappingSettings);
-      return REASON_LABELS[reason];
+      return translate(REASON_LABELS[reason]);
     })
     .join(", ");
 }
@@ -89,17 +93,18 @@ export function partialReadReason(
 }
 
 const FEATURE_OFF_REASONS: Record<string, string> = {
-  "github.dependabot-critical-within-sla": "Dependabot alerts are off",
-  "github.dependabot-high-within-sla": "Dependabot alerts are off",
-  "github.dependabot-medium-low-within-sla": "Dependabot alerts are off",
-  get "github.code-scanning-enabled"() { return connectorText("providers.github.codeScanningOff"); },
-  get "github.code-scanning-critical-high-within-sla"() { return connectorText("providers.github.codeScanningOff"); },
-  "github.secret-alerts-resolved": "Secret scanning is off",
+  "github.dependabot-critical-within-sla": "tests.dependabotOff",
+  "github.dependabot-high-within-sla": "tests.dependabotOff",
+  "github.dependabot-medium-low-within-sla": "tests.dependabotOff",
+  "github.code-scanning-enabled": "tests.codeScanningOff",
+  "github.code-scanning-critical-high-within-sla": "tests.codeScanningOff",
+  "github.secret-alerts-resolved": "tests.secretScanningOff",
 };
 
 /** Why a GitHub rule with complete coverage still recorded insufficient evidence: its feature is off. */
 export function featureOffReason(ruleId: string): string | undefined {
-  return FEATURE_OFF_REASONS[ruleId];
+  const key = FEATURE_OFF_REASONS[ruleId];
+  return key ? translate(key) : undefined;
 }
 
 /** Why one recorded run could not decide, shared between the test peek and the test record runs table. */
@@ -118,7 +123,7 @@ function scopeReason(scope: TestScopeState, ruleId?: string) {
   if (scope.coverage === "complete") {
     return scope.result === "insufficient_evidence" && ruleId ? featureOffReason(ruleId) : undefined;
   }
-  return "Coverage incomplete";
+  return translate("tests.incompleteCoverage");
 }
 
 /**
@@ -164,7 +169,7 @@ export function requirementsByFramework(requirements: TestRequirement[]) {
 /** Why a disabled test does not run: its provider's custom reason, or `<label> is not connected`. */
 export function disabledReason(entry: TestCatalogEntry): string {
   const provider = providerDisplay[entry.provider];
-  return provider.disabledTestReason ?? `${provider.label} is not connected`;
+  return provider.disabledTestReason ?? translate("tests.disconnected", { provider: provider.label });
 }
 
 /**
@@ -191,10 +196,11 @@ export function EntryState({
   settingsHref?: string;
   reviewer?: boolean;
 }) {
+  const { t } = useTranslation("security-operations");
   if (entry.state === "disabled") {
     if (reviewer) {
       if (entry.scopes.length === 0) {
-        return <Text color="secondary">Shared evidence</Text>;
+        return <Text color="secondary">{t("tests.sharedEvidence")}</Text>;
       }
     } else {
       return (
@@ -220,7 +226,7 @@ export function EntryState({
           ruleId={entry.ruleId}
         />
       ))}
-      {settingsLink && <ActionLink isFlush href={settingsLink} label="Open test settings" />}
+      {settingsLink && <ActionLink isFlush href={settingsLink} label={t("tests.openSettings")} />}
     </TightStack>
   );
 }
@@ -305,19 +311,20 @@ export function countResults(entries: readonly TestCatalogEntry[], reviewer = fa
 }
 
 export const TEST_STATUS_OPTIONS: readonly { value: TestStatusFilter; label: string }[] = [
-  { value: "failed", label: CHECK_RESULT_FORMS.failed.label },
-  { value: "insufficient_evidence", label: CHECK_RESULT_FORMS.insufficient_evidence.label },
-  { value: "passed", label: CHECK_RESULT_FORMS.passed.label },
-  { value: "not_applicable", label: CHECK_RESULT_FORMS.not_applicable.label },
-  { value: "not_run", label: CHECK_RESULT_FORMS.not_run.label },
-  { value: "disabled", label: LIFECYCLES.test.disabled.label },
+  { value: "failed", get label() { return CHECK_RESULT_FORMS.failed.label; } },
+  { value: "insufficient_evidence", get label() { return CHECK_RESULT_FORMS.insufficient_evidence.label; } },
+  { value: "passed", get label() { return CHECK_RESULT_FORMS.passed.label; } },
+  { value: "not_applicable", get label() { return CHECK_RESULT_FORMS.not_applicable.label; } },
+  { value: "not_run", get label() { return CHECK_RESULT_FORMS.not_run.label; } },
+  { value: "disabled", get label() { return LIFECYCLES.test.disabled.label; } },
 ];
 
 /** Concise one-line status for narrow register rows (DESIGN.md 4.3, three-layer row). */
 export function NarrowEntryState({ entry, reviewer = false }: { entry: TestCatalogEntry; reviewer?: boolean }) {
+  const { t } = useTranslation("security-operations");
   const result = testEntryResult(entry, reviewer);
   if (result) return <CheckResultBadge result={result} />;
   return reviewer
-    ? <Text color="secondary">Shared evidence</Text>
+    ? <Text color="secondary">{t("tests.sharedEvidence")}</Text>
     : <LifecycleText kind="test" state="disabled" />;
 }

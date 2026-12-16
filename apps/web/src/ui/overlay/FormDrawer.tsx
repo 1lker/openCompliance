@@ -78,7 +78,7 @@ export function FormDrawerFooterContent({ children }: { children: ReactNode }) {
 export function FormDrawer({
   title, subtitle, size = "default", isOpen = true, onClose, onSubmit, submitLabel, cancelLabel = "Cancel", isSubmitting,
   isSecondarySubmitting = false, isDirty, error, disabledReason, isSubmitDisabled = false, secondaryActions, controlSize, onFormChange, formRef,
-  returnFocusFallbackRef, stepKey, onBack, isBackDisabled = false, children,
+  returnFocusFallbackRef, stepKey, onBack, backLabel = "Back", isBackDisabled = false, children,
 }: {
   title: string;
   /** The line under the title: a short phrase, or one line of facts (`InlineFacts`), such as a reference and its kind. */
@@ -122,6 +122,7 @@ export function FormDrawer({
    * entered, and a note says why.
    */
   onBack?: () => void;
+  backLabel?: string;
   isBackDisabled?: boolean;
   children: ReactNode;
 }) {
@@ -478,7 +479,7 @@ export function FormDrawer({
   const backAction = onBack ? (
     <Button
       type="button"
-      label="Back"
+      label={backLabel}
       variant="ghost"
       isDisabled={isSubmitting || isSecondarySubmitting || isBackDisabled || refusalHeld}
       aria-describedby={refusalHeld ? BACK_HELD_NOTE_ID : undefined}
