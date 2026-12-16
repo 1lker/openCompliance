@@ -31,6 +31,9 @@
   <a href="https://scorecard.dev/viewer/?uri=github.com/1lker/openCompliance">
     <img alt="OpenSSF Scorecard" src="https://api.scorecard.dev/projects/github.com/1lker/openCompliance/badge">
   </a>
+  <a href="https://www.bestpractices.dev/projects/18247">
+    <img alt="OpenSSF Best Practices" src="https://www.bestpractices.dev/projects/18247/badge">
+  </a>
   <a href="https://github.com/1lker/openCompliance/releases/latest">
     <img alt="Latest release" src="https://img.shields.io/github/v/release/1lker/openCompliance?display_name=tag">
   </a>
@@ -115,6 +118,7 @@ Details, costs and updates: [deploy/cloud](deploy/cloud/README.md).
 
 ## Documentation
 
+- [Kubernetes with Helm](docs/helm.md)
 - [Self-hosting](docs/self-hosting.md): install, HTTPS, external PostgreSQL, Trust Center domain, settings
 - [Sign-in and access](docs/sign-in-and-access.md): members, roles, invitations, single sign-on
 - [Connector setup](docs/connector-setup.md): credentials and permissions for each integration

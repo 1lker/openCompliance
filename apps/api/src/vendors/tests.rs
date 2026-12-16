@@ -2675,3 +2675,42 @@ mod public_signals;
 mod questions;
 mod remediation;
 mod ux_audit_fixes;
+
+#[tokio::test]
+#[ignore = "requires OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL for disposable PostgreSQL"]
+async fn transfer_assessments_are_workspace_bound_and_replay_safe() {
+    let f = fixture(None).await;
+    let vendor = f.create("host", "Host", "personal", "processor").await;
+    let route = "transfer-assessments";
+    let path = format!("{VENDORS}/{}/{route}", vendor["id"].as_str().unwrap());
+    let mut input = json!({
+        "destination":"DE", "description":"Account hosting", "mechanism":"Contract",
+        "risks":"Access by public authorities", "safeguards":"Local keys",
+        "residualRisk":"Metadata exposure", "decision":"suspend"
+    });
+    let submit = |body| f.change(&vendor, route, "transfer", body);
+    assert_eq!(submit(input.clone()).await.0, StatusCode::BAD_REQUEST);
+    input["destination"] = json!("US");
+    input["expectedRevision"] = json!(2);
+    assert_eq!(submit(input.clone()).await.0, StatusCode::CONFLICT);
+    input["expectedRevision"] = json!(1);
+    let saved = submit(input.clone()).await;
+    assert_eq!(saved.0, StatusCode::OK, "{saved:?}");
+    assert_eq!(submit(input.clone()).await, saved);
+    input["decision"] = json!("proceed");
+    assert_eq!(submit(input.clone()).await.0, StatusCode::CONFLICT);
+    let (status, page) = call(&f.app, &path, Some(&f.operator), None).await;
+    assert_eq!(status, StatusCode::OK);
+    assert_eq!(page["records"].as_array().unwrap().len(), 1);
+    assert_eq!(page["records"][0]["id"], saved.1);
+    assert_eq!(page["records"][0]["decision"], "suspend");
+    let other = fixture(None).await;
+    for body in [None, Some(input)] {
+        let result = if let Some(body) = body {
+            other.change(&vendor, route, "transfer", body).await
+        } else {
+            call(&other.app, &path, Some(&other.operator), None).await
+        };
+        assert_eq!(result.0, StatusCode::NOT_FOUND);
+    }
+}

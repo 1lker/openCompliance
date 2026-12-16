@@ -259,6 +259,12 @@ function useAlignActiveTabStrip(
 export type PageProps = Partial<PageHeaderProps> & {
   /** Page type deciding frame and `contentWidth` (LAYOUT-SPEC §2). */
   type: PageType;
+  /**
+   * A record's own text that is part of its data (a control's objective, a risk statement, a processing purpose, an
+   * incident summary), drawn as the first line of a record page's content. No page draws a description under its
+   * title (product owner, 16 Dec 2026), so this is ignored on every other page type.
+   */
+  summary?: string;
   /** Register filter row (`FilterBar`) or section switcher pinned inside `LayoutHeader` ([T:table-filter:4370]). */
   toolbar?: ReactNode;
   /** Record tabs (`TabList`) sitting directly on the header divider (`paddingBlockEnd={0}`, [T:detail-page:180]). */
@@ -285,6 +291,12 @@ export type PageProps = Partial<PageHeaderProps> & {
   overlays?: ReactNode;
   /** Suppresses the `LayoutHeader` slot while a dedicated record skeleton is shown. */
   hideHeader?: boolean;
+  /**
+   * `PageSkeleton` only: the header (and a record's summary line) drawn while the page's title is not known yet, in
+   * the place `PageHeader` (and `summary`) will take, with the tabs, toolbar and Properties panel around it as usual.
+   * A record always uses it (its title is the record's own); another page type uses it only without a title.
+   */
+  pending?: { header: ReactNode; summary?: ReactNode };
   /** Marks the content area busy while refreshing. */
   isBusy?: boolean;
   /** Landmark role for standalone pages outside `AppShell`; omit inside `AppShell` which owns `<main>`. */
@@ -298,14 +310,14 @@ export type PageProps = Partial<PageHeaderProps> & {
  * The one page frame for every screen in Open Compliance (LAYOUT-SPEC §1, §2, §3 and §6).
  *
  * Responsive contract (LAYOUT-SPEC §6):
- * - Navigation: >=1024 rail | 640-1023 mobile drawer | <640 bottom bar whose More opens the rail in a sheet (`AppShell mobileNav.breakpoint="lg"`, `useIsNarrow` in `WorkspaceShellFrame`)
+ * - Navigation: >=1024 sidebar | <1024 the same sidebar in a sheet from the start edge (`AppShell mobileNav.breakpoint="lg"`)
  * - Page header pinning: >=40rem wide and >=40rem tall pinned | <40rem wide or <40rem tall scrolls with content (`useIsAutoHeightViewport` in `Page`, `SplitView`, `SelectionToolbarSlot`, `SelectionToolbarFrame`)
  * - Page header actions: >=1024 on title row | 640-1023 on title row | <640 stack full width (`useIsNarrow` in `PageHeader`)
  * - Register table: >=1024 columns | 640-1023 columns | <640 stacked rows (`useIsNarrow` in `RegisterTable`)
  * - Content column (R1): every workspace page sits in one centred 960 px column (`Layout contentWidth={960}`),
  *   a record or connection page with a Properties panel in a 1200 px one, and short forms in a centred 640 px
  *   column (`contentWidth={640}`). Below that width it fills naturally.
- * - Record header pinning: pins breadcrumb, title, actions and tabs; the description and the content scroll
+ * - Record header pinning: pins breadcrumb, title, actions and tabs; the record summary and the content scroll
  * - Facts, TileGrid, SettingsGroup: reflow automatically (`MetadataList columns="multi"`, `Grid columns={{minWidth, max}}`)
  * - Split reading pane: >=1024 side by side resizable (`useResizable`) while the split holds both 320 px pane floors | otherwise stacked with Divider, or detail in place of the list (`useIsCompact` and the measured split width in `SplitView`)
  * - Peek and FormDrawer: >=640 400 / wide | <640 full width (`experimental.isFullWidthOnMobile`)
@@ -315,7 +327,7 @@ export function Page({
   title,
   mark,
   status,
-  description,
+  summary,
   arrivalBack,
   breadcrumbs,
   primaryAction,
@@ -331,6 +343,7 @@ export function Page({
   notice,
   overlays,
   hideHeader = false,
+  pending,
   isBusy,
   contentRole,
   id,
@@ -440,10 +453,6 @@ export function Page({
     activeHost?.mark !== undefined
       ? (activeHost.mark ?? undefined)
       : (mark !== undefined ? mark : (activeHost?.fallbackMark ?? (isRecord ? undefined : shell?.header?.mark)));
-  const resolvedDescription =
-    activeHost?.description !== undefined
-      ? activeHost.description
-      : (description !== undefined ? description : (isRecord ? undefined : shell?.header?.description));
   const hasExplicitActions = primaryAction !== undefined || secondaryActions !== undefined || actions !== undefined;
   const resolvedActions = hasExplicitActions ? actions : (isRecord ? undefined : shell?.header?.actions);
   const resolvedArrivalBack =
@@ -461,18 +470,8 @@ export function Page({
     />
   );
 
-  const showHeader = !hideHeader && resolvedTitle !== undefined;
-  const hidesHeaderDescription =
-    type === "register"
-    || type === "overview"
-    || type === "dashboard"
-    || type === "split"
-    || type === "settings"
-    || effectiveType === "register"
-    || effectiveType === "overview"
-    || effectiveType === "dashboard"
-    || effectiveType === "split"
-    || effectiveType === "settings";
+  const pendingHeader = pending && (isRecord || resolvedTitle === undefined) ? pending.header : undefined;
+  const showHeader = !hideHeader && (resolvedTitle !== undefined || pendingHeader !== undefined);
   const shellHeader = !isRecord ? shell?.header : undefined;
   const shellHeadingId =
     shellHeader?.headingId !== undefined
@@ -499,17 +498,19 @@ export function Page({
   const isDetailPage = (isRecord || type === "connection") && activeHost?.titleSize !== "section";
   const asideFacts = showHeader && (isRecord || type === "connection") && !factsOnTab && facts ? facts : undefined;
   const contentWidth = asideFacts ? RECORD_WITH_PROPERTIES_WIDTH : CONTENT_WIDTH_BY_TYPE[effectiveType];
-  const recordDescription = showHeader && isRecord && resolvedDescription ? (
-    <Text color="secondary" className="oc-header-description">{resolvedDescription}</Text>
+  const recordSummary = showHeader && isRecord && pendingHeader !== undefined && pending?.summary ? (
+    <div className="oc-record-summary">{pending.summary}</div>
+  ) : showHeader && isRecord && summary ? (
+    <Text color="secondary" className="oc-record-summary">{summary}</Text>
   ) : null;
   // Without a Properties panel (`factsOnTab`, or a page type that has none) the facts open the content.
   const contentFacts = asideFacts ? undefined : facts;
-  const recordIntro = recordDescription && contentFacts ? (
+  const recordIntro = recordSummary && contentFacts ? (
     <VStack gap={4}>
-      {recordDescription}
+      {recordSummary}
       {contentFacts}
     </VStack>
-  ) : (recordDescription ?? contentFacts);
+  ) : (recordSummary ?? contentFacts);
 
   const headerClassName = [
     "oc-layout-header",
@@ -525,11 +526,10 @@ export function Page({
       data-oc-scrolled={isScrolled ? "true" : undefined}
     >
       <VStack gap={4}>
-        <PageHeader
+        {pendingHeader ?? (resolvedTitle !== undefined && <PageHeader
           title={resolvedTitle}
           mark={resolvedMark}
           status={status}
-          description={isRecord || hidesHeaderDescription ? undefined : resolvedDescription}
           arrivalBack={resolvedArrivalBack}
           breadcrumbs={resolvedBreadcrumbs}
           primaryAction={primaryAction}
@@ -539,7 +539,7 @@ export function Page({
           headingRef={headingRef}
           titleSize={activeHost?.titleSize}
           areaRefs={areaRefs}
-        />
+        />)}
         {resolvedAreaTabs && resolvedTabs ? (
           <VStack gap={2}>
             <div ref={setAreaTabsContainer} className="oc-page-tabs">{resolvedAreaTabs}</div>
@@ -602,8 +602,10 @@ export function Page({
     <Layout
       height={isAutoHeight ? "auto" : "fill"}
       contentWidth={contentWidth}
+      // The page type names the frame's section style (`page.css`): a connection page's regions are cards, as a record's.
       className={[
         "oc-page-layout",
+        `oc-page-type-${effectiveType}`,
         contentWidth === 640 ? "oc-page-layout-narrow" : undefined,
         effectiveType === "dashboard" ? "oc-page-layout-dashboard" : undefined,
         isDetailPage && showHeader ? "oc-detail-page" : undefined,
@@ -613,7 +615,7 @@ export function Page({
     />
   );
 
-  const wrapped = isRecord && showHeader ? (
+  const wrapped = isRecord && showHeader && pendingHeader === undefined ? (
     <div
       id={id}
       role="region"

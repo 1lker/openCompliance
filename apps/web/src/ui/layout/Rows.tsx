@@ -3,14 +3,17 @@ import { HStack } from "@astryxdesign/core/HStack";
 import { Icon } from "@astryxdesign/core/Icon";
 import { Link } from "@astryxdesign/core/Link";
 import { List } from "@astryxdesign/core/List";
+import { MoreMenu, type MoreMenuProps } from "@astryxdesign/core/MoreMenu";
 import { VisuallyHidden } from "@astryxdesign/core/VisuallyHidden";
 import { SizeProvider } from "@astryxdesign/core/SizeContext";
 import { Text } from "@astryxdesign/core/Text";
 import { VStack } from "@astryxdesign/core/VStack";
-import { Children, createContext, isValidElement, useContext, useEffect, useRef, type MouseEvent, type ReactNode, type Ref } from "react";
+import { Children, cloneElement, createContext, isValidElement, useContext, useEffect, useRef, type MouseEvent, type ReactElement, type ReactNode, type Ref } from "react";
+import { formatCount } from "../format";
 import { isPlainLinkClick } from "../plainLinkClick";
 import "../ui.css";
 import "./page.css";
+import { withDestructiveLast } from "./menuOrder";
 import { activateRowTarget, isSyntheticRowDelegation } from "./rowClick";
 
 export type RowsKind = "records" | "log" | "settings" | "links";
@@ -181,29 +184,32 @@ export function FoldedRows({ label, defaultIsOpen = false, isOpen, onOpenChange,
 export function RowGoEnd({ count }: { count?: number }) {
   return (
     <span className="oc-row-go-end">
-      {count !== undefined && <Text type="supporting" color="secondary" hasTabularNumbers>{count}</Text>}
+      {count !== undefined && <Text type="supporting" color="secondary" hasTabularNumbers>{formatCount(count)}</Text>}
       <Icon icon="chevronRight" size="sm" color="secondary" />
     </span>
   );
 }
 
 /**
- * The groups of one list, each a `RowSection`, apart at the page's region rhythm (`gap={6}`), so a group's header reads
- * as the start of a new group and not as one more row.
+ * The groups of one list, each a `RowSection`. Each group's header sits on a hairline (Linear's grouped lists), so the
+ * groups need only `gap={4}` between them to read apart: a folded group is one header, and headers sit close.
  */
 export function RowSections({ children }: { children?: ReactNode }) {
-  return <VStack gap={6}>{children}</VStack>;
+  return <VStack gap={4}>{children}</VStack>;
 }
 
 /**
  * One group of a list as a section that folds, its label and count as the trigger ("Failed 49"): Astryx `Collapsible`
- * with the chevron at the start. A list puts the group that needs action first and opens it; groups that need
- * nothing start folded, so the first screen shows what to do (Linear's grouped lists).
+ * with the chevron at the start, drawn on the content edge over a hairline, no fill at rest (`.oc-row-section`). A
+ * list puts the group that needs action first and opens it; groups that need nothing start folded, so the first screen
+ * shows what to do (Linear's grouped lists).
  */
-export function RowSection({ label, count, defaultIsOpen = true, isOpen, onOpenChange, children }: {
+export function RowSection({ label, count, meta, defaultIsOpen = true, isOpen, onOpenChange, children }: {
   label: ReactNode;
   /** How many rows the group holds; left out when that is not known (a group cut short under a filter that no count follows). */
   count?: number;
+  /** Muted facts after the label, for a section that is not a group of rows (the risk register's "Risk matrix  3 high"). */
+  meta?: ReactNode;
   defaultIsOpen?: boolean;
   /** Whether the section is open, for a list that opens a section itself (the one holding the row a peek shows). */
   isOpen?: boolean;
@@ -212,20 +218,22 @@ export function RowSection({ label, count, defaultIsOpen = true, isOpen, onOpenC
 }) {
   return (
     <Collapsible
+      className="oc-row-section"
       defaultIsOpen={defaultIsOpen}
       isOpen={isOpen}
       onOpenChange={onOpenChange}
       chevronPosition="start"
       trigger={(
         // One row, so a label drawn as a status badge keeps its count beside it.
-        <HStack as="span" gap={1.5} vAlign="center">
+        <HStack as="span" gap={2} vAlign="center">
           <Text weight="medium">{label}</Text>
           {count === undefined ? null : (
             <>
               {" "}
-              <Text color="secondary">{count}</Text>
+              <Text type="supporting" color="secondary" hasTabularNumbers>{formatCount(count)}</Text>
             </>
           )}
+          {meta}
         </HStack>
       )}
     >
@@ -243,6 +251,9 @@ export function RowSection({ label, count, defaultIsOpen = true, isOpen, onOpenC
  * flight) and shows its progress on the trigger: the controls stay revealed, whether or not the
  * pointer or focus is still on the row, until it settles, and the menu's trigger reads as busy to
  * assistive technology (`aria-busy`; Astryx's `MoreMenu` takes no ARIA props of its own).
+ *
+ * A `MoreMenu` passed here lists its destructive items last, after a divider (`withDestructiveLast`), so every row
+ * menu orders them the same way whatever order its screen wrote them in.
  */
 export function RowHoverActions({ isBusy = false, children }: { isBusy?: boolean; children?: ReactNode }) {
   const ref = useRef<HTMLDivElement>(null);
@@ -252,7 +263,12 @@ export function RowHoverActions({ isBusy = false, children }: { isBusy?: boolean
     trigger?.setAttribute("aria-busy", "true");
     return () => trigger?.removeAttribute("aria-busy");
   }, [isBusy]);
-  return <div ref={ref} className="oc-row-hover-actions" data-busy={isBusy ? "true" : undefined}>{children}</div>;
+  const ordered = Children.map(children, (child) => (
+    isValidElement(child) && child.type === MoreMenu
+      ? cloneElement(child as ReactElement<MoreMenuProps>, { items: withDestructiveLast((child as ReactElement<MoreMenuProps>).props.items) })
+      : child
+  ));
+  return <div ref={ref} className="oc-row-hover-actions" data-busy={isBusy ? "true" : undefined}>{ordered}</div>;
 }
 
 export type RowSummaryProps = {
@@ -383,7 +399,7 @@ export type ListRowProps = {
  *   its own line under the status and keeps its height, so the row is taller by that line.
  * - Rows have no dividers; hover and the selected row fill the row with rounded ends that reach past
  *   the text on both sides, so the text stays on the content line.
- * - Links inside `body` use primary ink with hover-only underline and clean word wrapping.
+ * - Links inside `body` use primary ink with the link hover fill (never an underline) and clean word wrapping.
  */
 export function ListRow({
   title,

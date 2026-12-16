@@ -150,6 +150,16 @@ fn operands(document: &Document, page: ObjectId, operator: &str) -> Vec<Vec<Obje
         .collect()
 }
 
+/// The tests that build large files run one at a time, so the one that reads the memory budget
+/// around the slot count does not see another one's memory come and go.
+static ONE_AT_A_TIME: std::sync::Mutex<()> = std::sync::Mutex::new(());
+
+fn alone() -> std::sync::MutexGuard<'static, ()> {
+    ONE_AT_A_TIME
+        .lock()
+        .unwrap_or_else(std::sync::PoisonError::into_inner)
+}
+
 #[test]
 fn every_page_shows_the_line_and_keeps_its_own_content() {
     for modern in [false, true] {
@@ -301,6 +311,7 @@ fn a_copy_past_the_limit_is_refused() {
 
 #[test]
 fn a_page_the_tree_lists_many_times_is_stamped_once_and_so_is_every_page_after_it() {
+    let _alone = alone();
     // Each listing once took the whole stamp again, with a font list that grew each time, and
     // lopdf's own walk stops after as many kids as the file has objects, before the last page.
     let mut kids = vec!["3 0 R"; 100_000];
@@ -338,6 +349,7 @@ fn a_page_that_inherits_its_resources_by_reference_keeps_them() {
 
 #[test]
 fn an_object_stream_whose_members_overlap_is_refused_before_it_is_read() {
+    let _alone = alone();
     // 64 members all start at one array of a million numbers: read as lopdf reads them, that
     // is 64 million objects from a file of under 3 KB.
     let index: String = (0..64)
@@ -362,6 +374,7 @@ fn an_object_stream_whose_members_overlap_is_refused_before_it_is_read() {
 
 #[test]
 fn object_streams_that_inflate_past_the_limit_together_are_refused() {
+    let _alone = alone();
     // Each stream inflates to just over half the limit, which lopdf allows one stream alone.
     let member = [b"(".as_slice(), &b"x".repeat(MAX_WATERMARK_BYTES / 2), b")"].concat();
     let mut objects = one_page("3 0 R", "", PAGE_TEXT);
@@ -420,6 +433,7 @@ fn a_page_deep_in_the_tree_is_stamped() {
 
 #[test]
 fn pages_that_inherit_their_resources_share_one_copy() {
+    let _alone = alone();
     // The resources every page inherits hold a long array; a copy in each page would take the
     // stamped file far past the limit.
     let pages = 1_000;
@@ -448,6 +462,7 @@ fn pages_that_inherit_their_resources_share_one_copy() {
 
 #[test]
 fn pages_that_share_a_long_list_of_contents_are_refused_before_it_is_copied() {
+    let _alone = alone();
     // Each page's new contents repeats the list, so the copy would hold it once a page.
     let pages = 1_000;
     let kids: Vec<String> = (0..pages).map(|page| format!("{} 0 R", page + 6)).collect();
@@ -486,6 +501,7 @@ fn the_check_dates_its_line_on_the_day_whose_line_is_longest() {
 #[cfg(target_os = "linux")]
 #[test]
 fn no_more_stamps_run_at_once_than_the_memory_budget_holds() {
+    let _alone = alone();
     let per_stamp = u64::try_from(process::STAMP_MEMORY).unwrap();
     // The slots read the budget between the two reads here.
     let before = process::memory_budget().unwrap();

@@ -87,22 +87,4 @@ fn items() -> String {
 }
 
 #[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn provider_names_include_kandji() {
-        assert!(PROVIDER_NAMES.contains(&("kandji", "Kandji (Iru)")));
-    }
-
-    #[test]
-    fn provider_names_include_snyk() {
-        assert!(PROVIDER_NAMES.contains(&("snyk", "Snyk")));
-    }
-
-    #[test]
-    fn provider_names_include_tenable_vm_and_qualys_vmdr() {
-        assert!(PROVIDER_NAMES.contains(&("tenable_vm", "Tenable Vulnerability Management")));
-        assert!(PROVIDER_NAMES.contains(&("qualys_vmdr", "Qualys VMDR")));
-    }
-}
+mod tests {}

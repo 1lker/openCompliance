@@ -1,0 +1,58 @@
+---
+name: cards-and-tiles
+description: Use when you add or change a card, a stat tile, a region frame, a Properties panel, facts or a Home card in apps/web, or want to put a border around something.
+---
+
+# Cards, tiles and facts
+
+Rules: DESIGN.md §4.1 (frames), §4.10 "Cards", §4.9 (rhythm, count tiles), "Stat tiles and figures". Code:
+`apps/web/src/ui/layout/Grids.tsx` (`TileGrid`, `Tile`, `StatTile`, `WideTile`, `ProgressFigure`, `SecretCard`),
+`CatalogueCard.tsx`, `HomeCards.tsx` + `home-cards.css`, `record-page.css`, `page.css`, `ui/Region.tsx`,
+`layout/Facts.tsx`, `layout/InlineFacts.tsx`.
+
+## Who draws a frame
+
+- Astryx `Card` / `ClickableCard` are imported only in `ui/layout/Grids.tsx`, `CatalogueCard.tsx` and
+  `RingStatCard.tsx`. Screens never import `Card` (layout lint) and never build a bordered box.
+- Record and connection pages: `Page` and `src/ui` CSS draw each titled top-level `Region` as a card (1 px border,
+  container radius, a tinted title bar, 16 px apart; a connection page drops the tint below 640 px) and the
+  Properties panel. Screens pass `Region`s and `facts`; nothing else.
+- Register, overview, settings and form pages: regions are flat on the page, 32 px apart, no divider, no frame.
+- Home: `HomeCard` / `HomeGroup` (`home-cards.css`), the record page's section card.
+- One frame level: nothing bordered inside a card. No frames inside a drawer, peek or dialog, except `SecretCard`.
+- No shadow on anything in the page: a card, tile, region card, Properties panel, notice or Home card has a 1 px
+  hairline (or a surface step) as its edge, never a shadow, and never a shadow plus a border plus a fill change. Never
+  pass `elevation` to `Card`, `ClickableCard` or `Banner`; shadows belong to floating layers (`foundations-tokens`).
+
+## Card anatomy (`Tile`, `StatTile`, `CatalogueCard`, record card)
+
+1. Header row: mark (fixed size), title (one line, medium) with one muted meta line, then the status chip (only if it
+   differs from its group) and `⋯` at the end.
+2. Primary metric: one number or one bar, with at most two facts on one muted line.
+3. Actions: at most one, bottom right, an `ActionLink`; or the whole card is the link (`Tile href`, chevron shown); a
+   `CatalogueCard` with `onOpen` opens its preview from anywhere on the card, its one action on top.
+- No underlined link (at rest or on hover), no two chips, no free text in a card. Cards in one grid share height and padding (`padding={4}`).
+
+## Stat tiles
+
+- `TileGrid` holds tiles only: `Grid columns={{ minWidth: 240, max: 4 }} gap={4}`; two per row below 40rem
+  (12 px padding, 20 px figure).
+- `StatTile`: `label` plain text (what is counted), `value` the figure through `formatCount` / `formatFigure`,
+  `unit` (`open`, `24 of 31 met`), `progress` only with a real max, `facts` at most two and only problems with a
+  non-zero count. Never pass `<Text type|weight>` as label or value.
+- A percentage is never alone: `value="77%"` with `unit="24 of 31 met"` and the bar.
+- Empty register list: `Nothing recorded`; a tile whose answer is zero shows `0`. On a new screen prefer a fact to a tile for a count of artefacts (snapshots, versions). Never change the GDPR or ISO 27001 overview tiles' content without showing the product owner first.
+- `WideTile` for one fact across a row; `RingStatCard` is legacy (lint refuses it in screens).
+
+## Facts
+
+- A record's facts are `Facts`: the Properties panel on a record or connection page (label beside value, hairline
+  between facts, 300 px sticky beside the content from a 50rem column), `placement="peek"` in a peek. Blank facts are
+  not drawn. Never Astryx `MetadataList` in a screen (lint); `MetadataListItem` children are fine.
+- Meta lines: `InlineFacts` / `InlineFact`, at most three facts (who, when, one more), joined by `·`; a person in a meta
+  line is `PersonFact`. No zero counts, no IDs, no fact the column or section already shows.
+
+## Check
+
+Count the borders on the screen: is anything framed twice? Does every figure tell the reader to do something? Look
+at 1440 and 360, light and dark.

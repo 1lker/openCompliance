@@ -96,6 +96,8 @@ function isTrustCenterSettings(value: unknown): value is TrustCenterSettings {
 function withSettingsDefaults(settings: TrustCenterSettings): TrustCenterSettings {
   return {
     ...settings,
+    publicVisible: settings.publicVisible ?? true,
+    indexingEnabled: settings.indexingEnabled ?? true,
     contactEmail: settings.contactEmail ?? null,
     privacyUrl: settings.privacyUrl ?? null,
     links: Array.isArray(settings.links) ? settings.links : [],
@@ -117,6 +119,8 @@ function withFrameworkDefaults(value: unknown, index: number): TrustCenterFramew
   const framework = isRecord(value) ? value : {};
   return {
     packId: typeof framework.packId === "string" ? framework.packId : `unknown-${index}`,
+    origin: framework.origin === "shipped" ? "shipped" : "custom",
+    framework: typeof framework.framework === "string" ? framework.framework : "",
     name: typeof framework.name === "string" ? framework.name : "",
     status: framework.status === "in_progress" || framework.status === "compliant" ? framework.status : null,
     certificateId: typeof framework.certificateId === "string" ? framework.certificateId : null,
@@ -209,6 +213,8 @@ export async function updateTrustCenterSettings(
     workspaceId: access.workspaceId,
     memberId: access.memberId,
     subprocessorsEnabled: input.subprocessorsEnabled,
+    publicVisible: input.publicVisible,
+    indexingEnabled: input.indexingEnabled,
     ...(input.title !== undefined ? { title: input.title } : {}),
     ...(input.summary !== undefined ? { summary: input.summary } : {}),
     ...(input.frameworksEnabled !== undefined ? { frameworksEnabled: input.frameworksEnabled } : {}),

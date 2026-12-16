@@ -1,0 +1,750 @@
+/*
+ * The state components (DESIGN.md 4.5, "States"; redesign of 16 Dec 2026). One file for every way a screen says
+ * that nothing is there, something is loading, something went wrong or something is not set up, so each looks
+ * the same wherever a screen draws it. Astryx draws its components inside `@layer astryx-base`; these rules are
+ * unlayered, so they win over Astryx's own without `!important`. They reach Astryx only through its stable theme
+ * targets (`.astryx-<part>` and the `data-*` attributes Astryx sets for theming), never its atomic classes or its DOM
+ * structure. `src/main.tsx` loads this file once.
+ */
+
+/* ── Banner and Notice ──────────────────────────────────────────────────────────────────────────────────────────
+ * Every Astryx `Banner` (Notice, PageFailure, a form's error and the screens' own banners) is one calm callout,
+ * as shadcn's Alert and Stripe's dashboard draw it: a hairline in the tone's border colour, a faint tint of the
+ * tone, the tone only in the icon, the title in primary ink at medium weight and the description in secondary
+ * ink. Info is neutral: it states a fact, it is not a warning. 12 px corners (one and a half control radii). */
+.astryx-banner-frame {
+  --oc-callout-radius: calc(var(--oc-radius-control, 8px) * 1.5);
+  --oc-callout-border: var(--color-border);
+  --oc-callout-fill: var(--oc-gray-a2);
+  --oc-callout-icon: var(--color-icon-secondary);
+}
+
+/* A toned callout is its hue's subtle background (step 2), subtle border (step 6) and icon (step 11). */
+.astryx-banner-frame:has(> .astryx-banner[data-status="warning"]) {
+  --oc-callout-border: var(--oc-amber-6);
+  --oc-callout-fill: var(--oc-amber-2);
+  --oc-callout-icon: var(--oc-amber-11);
+}
+
+.astryx-banner-frame:has(> .astryx-banner[data-status="error"]) {
+  --oc-callout-border: var(--oc-red-6);
+  --oc-callout-fill: var(--oc-red-2);
+  --oc-callout-icon: var(--oc-red-11);
+}
+
+/* The card container: one hairline around header and content, the corners clip both. A full-width `section`
+ * banner keeps its square edge. */
+.astryx-banner-frame[data-container="card"] {
+  --_banner-radius: 0px;
+  overflow: hidden;
+  border: 1px solid var(--oc-callout-border);
+  border-radius: var(--oc-callout-radius);
+}
+
+.astryx-banner {
+  column-gap: var(--spacing-3);
+  color: var(--color-text-primary);
+  background-color: var(--oc-callout-fill);
+}
+
+.astryx-banner > .astryx-banner-icon {
+  color: var(--oc-callout-icon);
+}
+
+.astryx-banner-title {
+  color: var(--color-text-primary);
+  font-weight: var(--font-weight-medium);
+}
+
+.astryx-banner-description {
+  color: var(--color-text-secondary);
+}
+
+/* Banners that stand together (a form's error over a page notice) keep one small step between them. */
+.astryx-banner-frame + .astryx-banner-frame {
+  margin-block-start: var(--spacing-2);
+}
+
+/* ── Empty state ───────────────────────────────────────────────────────────────────────────────────────────────
+ * Two placements, chosen by where the state stands, so the 350 call sites need no prop:
+ * - On the page (a register with no records, a search that matched nothing, a tab with nothing in it): a blank
+ *   slate, as shadcn's Empty (outline), Vercel and Polaris draw it. A dashed hairline frame at the container
+ *   radius, the text centred in a 26rem column, the title at the large step in medium weight, the description in
+ *   secondary ink, the one action under it.
+ * - Inside a region, a peek, a drawer or a dialog: no frame and no centring. The title in body size at medium
+ *   weight and the description start on the region's content line, the action under them, as Linear and Carbon
+ *   draw a small empty area.
+ * `EmptyState` (ours, `.oc-empty-state`) and Astryx's `EmptyState` (`.astryx-empty-state`) read the same. */
+:is(.astryx-empty-state, .oc-empty-state) {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: var(--spacing-3);
+  box-sizing: border-box;
+  inline-size: 100%;
+  padding: var(--spacing-10) var(--spacing-6);
+  border: 1px dashed var(--oc-gray-a7);
+  border-radius: var(--radius-container);
+  text-align: center;
+}
+
+.oc-empty-state-text {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: var(--spacing-1);
+  max-inline-size: 26rem;
+}
+
+:is(.astryx-empty-state-title, .oc-empty-state-title) {
+  margin: 0;
+  color: var(--color-text-primary);
+  font-size: var(--text-large-size);
+  line-height: var(--text-large-leading);
+  font-weight: var(--font-weight-medium);
+  text-wrap: balance;
+}
+
+:is(.astryx-empty-state-description, .oc-empty-state-description) {
+  margin: 0;
+  color: var(--color-text-secondary);
+  font-size: var(--text-body-size);
+  line-height: var(--text-body-leading);
+  text-wrap: pretty;
+}
+
+.oc-empty-state-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: center;
+  gap: var(--spacing-2);
+}
+
+/* The quiet placement: inside a region, a peek, a drawer, a dialog or a popover, or asked for (`placement="region"`). */
+:is(.oc-region, dialog, [role="dialog"], [popover]) :is(.astryx-empty-state, .oc-empty-state),
+.oc-empty-state[data-placement="region"] {
+  align-items: flex-start;
+  gap: var(--spacing-2);
+  padding: var(--spacing-1) 0;
+  border: 0;
+  border-radius: 0;
+  text-align: start;
+}
+
+/* The title and description fill their column, so a short title starts on the description's edge. */
+:is(.oc-region, dialog, [role="dialog"], [popover]) :is(.astryx-empty-state-title, .astryx-empty-state-description, .oc-empty-state-title, .oc-empty-state-description),
+.oc-empty-state[data-placement="region"] :is(.oc-empty-state-title, .oc-empty-state-description) {
+  align-self: stretch;
+}
+
+:is(.oc-region, dialog, [role="dialog"], [popover]) .oc-empty-state :is(.oc-empty-state-text, .oc-empty-state-actions),
+.oc-empty-state[data-placement="region"] :is(.oc-empty-state-text, .oc-empty-state-actions) {
+  align-items: flex-start;
+  justify-content: flex-start;
+  max-inline-size: 40rem;
+}
+
+:is(.oc-region, dialog, [role="dialog"], [popover]) :is(.astryx-empty-state-title, .oc-empty-state-title),
+.oc-empty-state[data-placement="region"] .oc-empty-state-title {
+  font-size: var(--text-body-size);
+  line-height: var(--text-body-leading);
+}
+
+/* A region's empty state that is one line and nothing else reads as a muted line, not as a heading. */
+:is(.oc-region, dialog, [role="dialog"], [popover]) :is(.astryx-empty-state, .oc-empty-state):not(:has(:is(.astryx-empty-state-description, .oc-empty-state-description))) :is(.astryx-empty-state-title, .oc-empty-state-title),
+.oc-empty-state[data-placement="region"]:not(:has(.oc-empty-state-description)) .oc-empty-state-title {
+  color: var(--color-text-secondary);
+  font-weight: var(--font-weight-normal);
+}
+
+/*
+ * A settings pane is a page inside the settings dialog: an empty pane, or an empty group on it (API tokens, Message
+ * templates), takes the page's blank slate again (a dashed frame, the text centred), not the quiet inline line of a
+ * dialog. The frame is a little shorter than on a page.
+ */
+.oc-settings-dialog-pane :is(.oc-page-regions, .oc-region) :is(.astryx-empty-state, .oc-empty-state):not([data-placement="region"]) {
+  align-items: center;
+  gap: var(--spacing-3);
+  padding: var(--spacing-8) var(--spacing-6);
+  border: 1px dashed var(--oc-gray-a7);
+  border-radius: var(--radius-container);
+  text-align: center;
+}
+
+.oc-settings-dialog-pane :is(.oc-page-regions, .oc-region) :is(.astryx-empty-state, .oc-empty-state):not([data-placement="region"])
+  :is(.astryx-empty-state-title, .astryx-empty-state-description, .oc-empty-state-title, .oc-empty-state-description) {
+  align-self: center;
+  max-inline-size: 26rem;
+}
+
+.oc-settings-dialog-pane :is(.oc-page-regions, .oc-region) .oc-empty-state:not([data-placement="region"])
+  :is(.oc-empty-state-text, .oc-empty-state-actions) {
+  align-items: center;
+  justify-content: center;
+  max-inline-size: 26rem;
+}
+
+.oc-settings-dialog-pane :is(.oc-page-regions, .oc-region) :is(.astryx-empty-state, .oc-empty-state):not([data-placement="region"])
+  :is(.astryx-empty-state-title, .oc-empty-state-title) {
+  color: var(--color-text-primary);
+  font-size: var(--text-large-size);
+  line-height: var(--text-large-leading);
+  font-weight: var(--font-weight-medium);
+}
+
+@media (width < 40rem) {
+  .oc-settings-dialog-pane :is(.oc-page-regions, .oc-region) :is(.astryx-empty-state, .oc-empty-state):not([data-placement="region"]) {
+    padding: var(--spacing-6) var(--spacing-4);
+  }
+}
+
+/* A whole-page state (FullPageState) draws its own column; the blank-slate frame is not part of it. */
+.oc-full-page-state .astryx-empty-state {
+  padding: 0;
+  border: 0;
+}
+
+@media (width < 40rem) {
+  :is(.astryx-empty-state, .oc-empty-state) {
+    padding: var(--spacing-8) var(--spacing-4);
+  }
+}
+
+/* ── Whole-page state ──────────────────────────────────────────────────────────────────────────────────────────
+ * FullPageState and RecordNotFound sit in the middle of the content area, a third of the way down, so they read as
+ * the page and not as a line above an empty list. One mark above the title: the address's `404` as a quiet
+ * numeral, or a 40 px icon tile (a hairline on the muted fill, as shadcn's EmptyMedia draws it). */
+.oc-full-page-state {
+  display: flex;
+  justify-content: center;
+  padding-block: clamp(var(--spacing-8), 14vh, calc(var(--spacing-12) * 3)) var(--spacing-8);
+  text-align: center;
+}
+
+.oc-full-page-state .astryx-empty-state-title {
+  font-weight: var(--font-weight-semibold);
+}
+
+.oc-full-page-state-code {
+  display: block;
+  color: var(--color-text-secondary);
+  opacity: 0.45;
+  font-size: calc(var(--text-heading-1-size) * 2.25);
+  line-height: 1;
+  font-weight: var(--font-weight-medium);
+  font-variant-numeric: tabular-nums;
+  letter-spacing: -0.03em;
+  user-select: none;
+}
+
+.oc-full-page-state-glyph {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  inline-size: var(--size-element-lg);
+  block-size: var(--size-element-lg);
+  border-radius: calc(var(--oc-radius-control, 8px) * 1.5);
+  background: var(--color-background-muted);
+  box-shadow: inset 0 0 0 1px var(--color-border);
+  color: var(--color-icon-secondary);
+}
+
+.oc-full-page-state-reference {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--spacing-1);
+}
+
+/* ── Toast ─────────────────────────────────────────────────────────────────────────────────────────────────────
+ * One inverted card for every outcome, as Vercel and Sonner draw it: the same dark card for a failure as for a
+ * success, the failure told by its icon (`useActionToast` adds it), never by a red slab. 12 px corners. */
+.astryx-toast {
+  border-radius: calc(var(--oc-radius-control, 8px) * 1.5);
+}
+
+.astryx-toast[data-type="error"] {
+  background-color: var(--color-background-inverted);
+}
+
+.oc-toast-body {
+  display: inline-flex;
+  align-items: flex-start;
+  gap: var(--spacing-2);
+}
+
+.oc-toast-body > .oc-toast-icon {
+  display: inline-flex;
+  align-items: center;
+  flex-shrink: 0;
+  block-size: calc(var(--text-body-size) * var(--text-body-leading));
+  /* Inside the toast the theme follows the inverted card, so the error icon takes the ink that reads on it. */
+  color: var(--color-icon-error);
+}
+
+/* ── Not set up ────────────────────────────────────────────────────────────────────────────────────────────────
+ * A capability the server is not set up for: one bordered panel with a quiet plug tile, the name and its
+ * `Not connected` status on the first line, what cannot be done and who sets it up under them, and the one way
+ * forward as a link (no underline at rest). Inside a region or a dialog the panel drops its frame. */
+.oc-not-set-up {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  column-gap: var(--spacing-3);
+  align-items: start;
+  padding: var(--spacing-4);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-container);
+  background-color: var(--color-background-surface);
+}
+
+:is(.oc-region, dialog, [role="dialog"]) .oc-not-set-up {
+  padding: 0;
+  border: 0;
+  border-radius: 0;
+  background-color: transparent;
+}
+
+.oc-not-set-up-tile {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  inline-size: var(--size-element-md);
+  block-size: var(--size-element-md);
+  border-radius: var(--oc-radius-control, 8px);
+  background-color: var(--color-background-muted);
+  box-shadow: inset 0 0 0 1px var(--color-border);
+  color: var(--color-icon-secondary);
+}
+
+.oc-not-set-up-body {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: var(--spacing-1);
+  min-inline-size: 0;
+}
+
+.oc-not-set-up-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--spacing-2);
+  min-block-size: var(--size-element-md);
+}
+
+.oc-not-set-up-head :is(h2, h3) {
+  font-size: var(--text-body-size);
+  line-height: var(--text-body-leading);
+  font-weight: var(--font-weight-medium);
+}
+
+.oc-not-set-up-link {
+  margin-block-start: var(--spacing-2);
+}
+
+.oc-not-set-up-link a {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--spacing-1);
+  text-decoration: none;
+}
+
+/* ── Skeletons ─────────────────────────────────────────────────────────────────────────────────────────────────
+ * A placeholder has the shape of what replaces it (DESIGN.md 4.5): every part sits in the line box, row, card or
+ * grid cell the loaded page uses, so nothing moves when the data arrives. Lengths are tokens or the text steps'
+ * own custom properties; nothing here sets a colour (Astryx's skeleton fill) or a radius beyond the skeleton's own.
+ *
+ * `Line` (PageSkeleton.tsx): a line of text is its line box with a bar about 60% of it centred inside, so a
+ * placeholder is as tall as its text and reads as words, not as a field. Body 12 in 20, meta 10 in 17, the page title
+ * 20 in 34 (30 below 640 px), a tile's figure 20 in 32, Home's large figure 24 in 44. */
+.oc-skeleton-line {
+  --oc-skeleton-bar: var(--spacing-3);
+  display: flex;
+  align-items: center;
+  inline-size: 100%;
+  min-inline-size: 0;
+  block-size: var(--spacing-5);
+}
+
+.oc-skeleton-line[data-size="meta"] {
+  --oc-skeleton-bar: calc(var(--spacing-2) + var(--spacing-0-5));
+  block-size: calc(var(--oc-text-meta-size) * var(--oc-text-meta-leading));
+}
+
+.oc-skeleton-line[data-size="title"] {
+  --oc-skeleton-bar: var(--spacing-5);
+  block-size: var(--oc-page-title-leading);
+}
+
+.oc-skeleton-line[data-size="figure"] {
+  --oc-skeleton-bar: var(--spacing-5);
+  block-size: var(--spacing-8);
+}
+
+.oc-skeleton-line[data-size="display"] {
+  --oc-skeleton-bar: var(--spacing-6);
+  block-size: var(--spacing-11);
+}
+
+@media (width >= 40rem) {
+  .oc-skeleton-line[data-narrow-only="true"] {
+    display: none;
+  }
+}
+
+.oc-skeleton-inline {
+  display: inline-flex;
+  vertical-align: middle;
+  inline-size: 8.5rem;
+}
+
+.oc-skeleton-pair {
+  display: grid;
+  grid-template-columns: minmax(0, 2fr) minmax(0, 5fr);
+  gap: var(--spacing-3);
+}
+
+/*
+ * A register or list row (`RegisterTable`, `ListRow`): the title line with the status chip at its end, the meta line
+ * `--spacing-0-5` under it, `--spacing-3` above and below; 63 px. The hairline between rows is painted, as the table
+ * paints its own, so it adds no height. Below 640 px the row stacks as the table's does: title, chip, meta lines.
+ */
+.oc-skeleton-row {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: center;
+  column-gap: var(--spacing-4);
+  row-gap: var(--spacing-0-5);
+  padding-block: var(--spacing-3);
+}
+
+.oc-skeleton-row > .oc-skeleton-line:first-child {
+  grid-column: 1;
+}
+
+.oc-skeleton-row > .oc-skeleton-line:not(:first-child) {
+  grid-column: 1 / -1;
+}
+
+.oc-skeleton-row-status {
+  display: flex;
+  grid-column: 2;
+  grid-row: 1;
+}
+
+.oc-skeleton-row + .oc-skeleton-row {
+  background-image: linear-gradient(var(--color-border), var(--color-border));
+  background-size: 100% 1px;
+  background-repeat: no-repeat;
+}
+
+@media (width < 40rem) {
+  .oc-skeleton-row {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .oc-skeleton-row-status {
+    grid-column: 1;
+    grid-row: auto;
+  }
+}
+
+/* Rows inside a card (a Home card, a framed list) sit on the card's own inset; a Home group's rows as its body does. */
+:is(.oc-home-card, .oc-skeleton-framed-list) > .oc-skeleton-rows {
+  padding-inline: var(--spacing-5);
+}
+
+.oc-home-card > .oc-skeleton-rows {
+  padding-block: var(--spacing-2) var(--spacing-1);
+}
+
+/* Home's cards (`home-cards.css`): a column of lines, the phase track, count lines, meters, a stat tile's bar. */
+.oc-skeleton-stack {
+  display: flex;
+  flex-direction: column;
+  gap: var(--spacing-1);
+  min-inline-size: 0;
+}
+
+.oc-skeleton-stack[data-gap="meter"] {
+  gap: var(--spacing-1-5);
+}
+
+.oc-skeleton-stats {
+  display: flex;
+  flex-direction: column;
+  gap: var(--spacing-0-5);
+}
+
+.oc-skeleton-stat {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--spacing-3);
+  block-size: var(--spacing-8);
+}
+
+.oc-skeleton-stat > .oc-skeleton-line:last-child {
+  justify-content: flex-end;
+  inline-size: auto;
+}
+
+.oc-skeleton-meters {
+  display: flex;
+  flex-direction: column;
+  gap: var(--spacing-5);
+}
+
+.oc-skeleton-progress {
+  display: flex;
+  align-items: center;
+  block-size: var(--spacing-3);
+}
+
+/*
+ * The register's filter row (`Page toolbar`), as the loaded row stands:
+ * - `tabs-filters`: one 32 px line of view tabs (28 px pills), search, filter chips and sort, with the tab row's
+ *   hairline `--spacing-2` under it, in the selection toolbar's 44 px slot (`ViewTabs` holding a `FilterBar`);
+ * - `tabs`: the 28 px pills on their hairline (`AreaNav`), 37 px;
+ * - `filters`: the 32 px filter line alone, no hairline (`FilterBar`).
+ * What does not fit is clipped, never wrapped onto a line the loaded row does not have. Below 640 px the tabs keep
+ * their line (32 px pills) and the search takes the line under them at the touch height, as the loaded row folds.
+ */
+.oc-skeleton-toolbar {
+  --oc-skeleton-control: var(--size-element-md);
+  --oc-skeleton-pill: var(--size-element-sm);
+  display: grid;
+}
+
+.oc-skeleton-toolbar[data-variant="tabs-filters"] {
+  min-block-size: calc(var(--size-element-sm) + var(--spacing-4));
+}
+
+.oc-skeleton-toolbar-row {
+  display: flex;
+  align-items: center;
+  gap: var(--spacing-3);
+  align-self: start;
+  min-inline-size: 0;
+  overflow: hidden;
+}
+
+.oc-skeleton-toolbar:not([data-variant="filters"]) > .oc-skeleton-toolbar-row {
+  padding-block-end: var(--spacing-2);
+  border-block-end: 1px solid var(--color-border);
+}
+
+.oc-skeleton-toolbar-tabs {
+  display: flex;
+  align-items: center;
+  gap: var(--spacing-1);
+  flex: none;
+}
+
+.oc-skeleton-toolbar-filters {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: var(--spacing-3);
+  flex: 1 1 auto;
+  min-inline-size: 0;
+}
+
+.oc-skeleton-toolbar[data-variant="filters"] .oc-skeleton-toolbar-filters {
+  justify-content: flex-start;
+}
+
+.oc-skeleton-toolbar-search {
+  display: flex;
+  flex: 0 1 calc(var(--spacing-12) * 5 + var(--spacing-6));
+  min-inline-size: calc(var(--spacing-12) * 3);
+}
+
+.oc-skeleton-toolbar-chip,
+.oc-skeleton-toolbar-sort {
+  display: flex;
+  flex: none;
+}
+
+.oc-skeleton-toolbar[data-variant="filters"] .oc-skeleton-toolbar-sort {
+  margin-inline-start: auto;
+}
+
+@media (width < 40rem) {
+  .oc-skeleton-toolbar {
+    --oc-skeleton-control: var(--spacing-11);
+    --oc-skeleton-pill: var(--size-element-md);
+  }
+
+  .oc-skeleton-toolbar-row {
+    flex-direction: column;
+    align-items: stretch;
+    gap: var(--spacing-2);
+  }
+
+  .oc-skeleton-toolbar-search {
+    flex: 1 1 auto;
+    min-inline-size: 0;
+  }
+
+  .oc-skeleton-toolbar-chip {
+    display: none;
+  }
+}
+
+/* A tab that is not the current one: its label in the 32 px pill's box, on the label's inset. */
+.oc-skeleton-tab {
+  display: flex;
+  align-items: center;
+  block-size: var(--spacing-8);
+  padding-inline: var(--spacing-3);
+}
+
+.oc-skeleton-tabs {
+  display: flex;
+  align-items: center;
+  gap: var(--spacing-1);
+  overflow: hidden;
+}
+
+/*
+ * A record's header while its title loads (`Page pending`), as `PageHeader` stands: the wayfinding line in its 28 px
+ * row, `--spacing-2` above the title line, the actions level with the title's first line. Below 640 px the title takes
+ * the whole line (two lines of it) and the actions the line under it, at the end.
+ */
+.oc-skeleton-header {
+  display: flex;
+  flex-direction: column;
+  gap: var(--spacing-2);
+}
+
+.oc-skeleton-crumbs {
+  display: flex;
+  align-items: center;
+  min-block-size: var(--size-element-sm);
+}
+
+.oc-skeleton-title-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: var(--spacing-2) var(--spacing-4);
+}
+
+.oc-skeleton-title {
+  display: flex;
+  flex-direction: column;
+  flex: 1 1 0;
+  min-inline-size: 0;
+}
+
+.oc-skeleton-header-actions {
+  display: flex;
+  align-items: center;
+  gap: var(--spacing-2);
+  flex: none;
+  block-size: var(--oc-page-title-leading);
+  margin-inline-start: auto;
+}
+
+@media (width < 40rem) {
+  .oc-skeleton-title {
+    flex-basis: 100%;
+  }
+}
+
+/* The section title of a page whose regions have no frame, with an action at its end. */
+.oc-skeleton-region-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--spacing-4);
+  min-block-size: var(--size-element-sm);
+}
+
+/* A list in one frame (a settings group, Frameworks' active list), on the container radius. */
+.oc-skeleton-framed-list {
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-container);
+}
+
+/* The readiness rows of Frameworks' active list (`oc-readiness-row`) sit a step roomier than a register row. */
+.oc-skeleton-framed-list[data-rows-kind="readiness"] .oc-skeleton-row {
+  padding-block: var(--spacing-4);
+}
+
+.oc-skeleton-setting {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--spacing-4);
+  min-block-size: var(--spacing-11);
+  padding: var(--spacing-4) var(--spacing-5);
+}
+
+.oc-skeleton-setting > .oc-skeleton-line:last-child {
+  justify-content: flex-end;
+}
+
+.oc-skeleton-setting + .oc-skeleton-setting {
+  border-block-start: 1px solid var(--color-border);
+}
+
+.oc-skeleton-catalogue-head {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--spacing-3);
+}
+
+.oc-skeleton-catalogue-text {
+  display: flex;
+  flex-direction: column;
+  flex: 1 1 auto;
+  min-inline-size: 0;
+}
+
+/* A stepped form's steps (`Stepper`): four across with the bar over each name, or stacked with a dot where narrow. */
+.oc-skeleton-steps {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: var(--spacing-1);
+}
+
+.oc-skeleton-step {
+  display: flex;
+  flex-direction: column;
+  gap: var(--spacing-3);
+  min-block-size: calc(var(--spacing-10) + var(--spacing-0-5));
+}
+
+.oc-skeleton-step-dot {
+  display: none;
+}
+
+@media (width < 40rem) {
+  .oc-skeleton-steps {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .oc-skeleton-step {
+    flex-direction: row;
+    align-items: center;
+    min-block-size: var(--spacing-11);
+  }
+
+  .oc-skeleton-step-bar {
+    display: none;
+  }
+
+  .oc-skeleton-step-dot {
+    display: flex;
+  }
+}
+
+.oc-skeleton-choice {
+  display: flex;
+  align-items: center;
+  gap: var(--spacing-2);
+}

@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef, type RefObject } from "react";
 import type { WorkspaceAccess } from "../api";
 import { isEvidenceDocumentsRoute } from "../evidence-documents/route";
+import { isEvidenceExceptionsRoute } from "../check-exceptions/readinessRoute";
 import { isEvidenceRequestsRoute } from "../evidence-register/route";
 import { isFocusedExceptionRoute } from "../evidence/exceptionRoute";
 import { hrefForViewSearch, viewPaths, viewSearchForLocation } from "../routes/paths";
@@ -31,12 +32,14 @@ function isRouteRestrictedForSearch(admitted: WorkspaceAccess, search: string): 
   const focusedException = view === "evidence" && isFocusedExceptionRoute(search);
   const evidenceDocuments = view === "evidence" && isEvidenceDocumentsRoute(search);
   const evidenceRequests = view === "evidence" && isEvidenceRequestsRoute(search);
+  const evidenceExceptions = view === "evidence" && isEvidenceExceptionsRoute(search);
   return isRouteRestricted(
     admitted,
     view,
-    focusedException || evidenceDocuments || evidenceRequests,
+    focusedException || evidenceDocuments || evidenceRequests || evidenceExceptions,
     evidenceRequests,
     evidenceDocuments,
+    evidenceExceptions,
   );
 }
 

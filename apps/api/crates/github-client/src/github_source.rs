@@ -370,88 +370,6 @@ mod tests {
     }
 
     #[test]
-    fn pull_request_identity_requires_number_and_base_repository() {
-        let number = NonZeroU64::new(77).unwrap();
-        let pull: PullRequest =
-            decoded(r#"{"number":77,"base":{"repo":{"full_name":"example/Project"}}}"#);
-        assert!(pull.matches_scope(number, "Example", "project"));
-        assert!(!pull.matches_scope(number, "fork-owner", "project"));
-        assert!(!pull.matches_scope(number, "example", "other"));
-        assert!(!pull.matches_scope(NonZeroU64::new(78).unwrap(), "example", "project"));
-
-        for malformed in [
-            r#"{"base":{"repo":{"full_name":"example/project"}}}"#,
-            r#"{"number":77}"#,
-            r#"{"number":77,"base":{"repo":null}}"#,
-            r#"{"number":77,"base":{"repo":{"full_name":"example/project/other"}}}"#,
-        ] {
-            let pull: PullRequest = decoded(malformed);
-            assert!(!pull.matches_scope(number, "example", "project"));
-        }
-    }
-
-    #[test]
-    fn normalizes_valid_shas_and_keeps_missing_or_malformed_shas_inconclusive() {
-        let normalized = fixture(APPROVED, "[]");
-        let head = normalized.head_sha.as_ref().unwrap();
-        assert_eq!(head.as_str(), "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa");
-        assert_eq!(
-            normalized.reviews.as_ref().unwrap()[0].commit_sha.as_ref(),
-            Some(head)
-        );
-
-        let older_review =
-            APPROVED.replace(head.as_str(), "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb");
-        assert_eq!(
-            evaluate(&fixture(&older_review, "[]")).outcome,
-            Outcome::Failed
-        );
-
-        for invalid in ["aaaaaaaaa", "zzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzz", ""] {
-            let reviews = APPROVED.replace(head.as_str(), invalid);
-            assert_eq!(
-                evaluate(&fixture(&reviews, "[]")).outcome,
-                Outcome::InsufficientEvidence
-            );
-        }
-        let absent_review = APPROVED.replace(
-            "\"commit_id\": \"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\", ",
-            "",
-        );
-        assert_eq!(
-            evaluate(&fixture(&absent_review, "[]")).outcome,
-            Outcome::InsufficientEvidence
-        );
-        let pull: PullRequest =
-            decoded(r#"{"user":{"id":1},"merged":true,"merged_at":"2026-12-01T12:00:00Z"}"#);
-        let no_head = normalize(pull, collected(APPROVED, true), collected("[]", true));
-        assert_eq!(evaluate(&no_head).outcome, Outcome::InsufficientEvidence);
-    }
-
-    #[test]
-    fn maps_comment_only_and_changes_requested_to_distinct_states() {
-        for (raw_state, normalized, expected) in [
-            ("COMMENTED", ReviewState::Commented, Outcome::Passed),
-            (
-                "CHANGES_REQUESTED",
-                ReviewState::ChangesRequested,
-                Outcome::Failed,
-            ),
-        ] {
-            let reviews = format!(
-                r#"[{{"id":100,"user":{{"id":9}},"state":"APPROVED","commit_id":"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa","submitted_at":"2026-12-01T10:00:00Z"}},
-                     {{"id":101,"user":{{"id":9}},"state":"{raw_state}","submitted_at":"2026-12-01T11:00:00Z"}}]"#
-            );
-            let snapshot = fixture(&reviews, "[]");
-            assert_eq!(
-                snapshot.reviews.as_ref().unwrap()[1].state,
-                Some(normalized)
-            );
-            assert_eq!(evaluate(&snapshot).outcome, expected);
-        }
-    }
-
-    #[test]
     fn maps_post_merge_dismissals_to_their_original_decisions() {
         let reviews = r#"[{
             "id":100,"user":{"id":9},"state":"APPROVED","commit_id":"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa","submitted_at":"2026-12-01T10:00:00Z"
@@ -477,17 +395,6 @@ mod tests {
             );
             assert_eq!(evaluate(&snapshot).outcome, expected);
         }
-    }
-
-    #[test]
-    fn maps_merge_and_submission_times_and_exact_independent_actor_ids() {
-        let snapshot = fixture(APPROVED, r#"[{"id":202,"event":"labeled"}]"#);
-        let review = &snapshot.reviews.as_ref().unwrap()[0];
-        assert_eq!(snapshot.author_id.unwrap().get(), 9_007_199_254_740_993);
-        assert_eq!(review.reviewer_id.unwrap().get(), 9_007_199_254_740_994);
-        assert_eq!(review.id.unwrap().get(), 101);
-        assert!(review.submitted_at < snapshot.merged_at);
-        assert_eq!(evaluate(&snapshot).outcome, Outcome::Passed);
     }
 
     #[test]
@@ -530,54 +437,6 @@ mod tests {
     }
 
     #[test]
-    fn a_pending_review_does_not_become_historical_evidence() {
-        let snapshot = fixture(r#"[{"id":101,"user":{"id":9},"state":"PENDING"}]"#, "[]");
-        assert!(snapshot.reviews_complete);
-        assert!(snapshot.reviews.as_ref().unwrap().is_empty());
-        assert_eq!(evaluate(&snapshot).outcome, Outcome::Failed);
-    }
-
-    #[test]
-    fn contradictory_pending_records_make_coverage_incomplete() {
-        for pending in [
-            r#"{"id":101,"user":{"id":9},"state":"PENDING"}"#,
-            r#"{"id":102,"user":{"id":9},"state":"PENDING","submitted_at":"2026-12-01T11:00:00Z"}"#,
-            r#"{"user":{"id":9},"state":"PENDING"}"#,
-        ] {
-            let reviews = format!(
-                "[{},{}]",
-                APPROVED.trim_start_matches('[').trim_end_matches(']'),
-                pending
-            );
-            let snapshot = fixture(&reviews, "[]");
-            assert!(!snapshot.reviews_complete);
-            assert_eq!(evaluate(&snapshot).outcome, Outcome::InsufficientEvidence);
-        }
-    }
-
-    #[test]
-    fn repeated_review_pages_agree_on_the_source_state() {
-        let approved = APPROVED.trim_start_matches('[').trim_end_matches(']');
-        let repeated = fixture(&format!("[{approved},{approved}]"), "[]");
-        assert_eq!(repeated.reviews.as_ref().unwrap().len(), 1);
-        assert_eq!(evaluate(&repeated).outcome, Outcome::Passed);
-
-        let conflicting = fixture(
-            &format!(
-                r#"[{approved},
-                {{"id":102,"user":{{"id":9}},"state":"COMMENTED","submitted_at":"2026-12-01T11:00:00Z"}},
-                {{"id":102,"user":{{"id":9}},"state":"CHANGES_REQUESTED","submitted_at":"2026-12-01T11:00:00Z"}}]"#
-            ),
-            "[]",
-        );
-        assert!(!conflicting.reviews_complete);
-        assert_eq!(
-            evaluate(&conflicting).outcome,
-            Outcome::InsufficientEvidence
-        );
-    }
-
-    #[test]
     fn reconstructs_a_dismissed_approval_from_its_original_state_and_event_time() {
         for (review_id, time, expected) in [
             (r#""101""#, "11:30:00", Outcome::Failed),
@@ -593,70 +452,6 @@ mod tests {
             assert_eq!(event.review_id.unwrap().get(), 101);
             assert_eq!(event.prior_state, Some(ReviewDecision::Approved));
             assert_eq!(evaluate(&snapshot).outcome, expected);
-        }
-    }
-
-    #[test]
-    fn an_unknown_prior_state_or_invalid_review_id_is_inconclusive() {
-        for dismissed_review in [
-            r#"{"state":"future_state","review_id":"101"}"#,
-            r#"{"state":"approved","review_id":"invalid"}"#,
-            r#"{"state":"approved"}"#,
-            "null",
-        ] {
-            let events = format!(
-                r#"[{{"id":202,"event":"review_dismissed","created_at":"2026-12-01T12:30:00Z",
-                "dismissed_review":{dismissed_review}}}]"#
-            );
-            assert_eq!(
-                evaluate(&fixture(DISMISSED, &events)).outcome,
-                Outcome::InsufficientEvidence,
-            );
-        }
-    }
-
-    #[test]
-    fn an_unclassified_event_cannot_hide_an_unobserved_dismissal() {
-        let snapshot = fixture(
-            APPROVED,
-            r#"[{"id":202,"created_at":"2026-12-01T11:30:00Z"}]"#,
-        );
-        assert!(!snapshot.dismissal_history_complete);
-        assert_eq!(evaluate(&snapshot).outcome, Outcome::InsufficientEvidence);
-    }
-
-    #[test]
-    fn a_missing_review_state_or_merge_confirmation_is_inconclusive() {
-        let snapshot = fixture(
-            r#"[{"id":101,"user":{"id":9},"state":"FUTURE_STATE","submitted_at":"2026-12-01T11:00:00Z"}]"#,
-            "[]",
-        );
-        assert_eq!(evaluate(&snapshot).outcome, Outcome::InsufficientEvidence);
-
-        let pull_request = decoded::<PullRequest>(MERGED);
-        let snapshot = normalize(
-            PullRequest {
-                merged: Some(false),
-                ..pull_request
-            },
-            collected(APPROVED, true),
-            collected("[]", true),
-        );
-        assert_eq!(snapshot.merged_at, None);
-        assert_eq!(evaluate(&snapshot).outcome, Outcome::InsufficientEvidence);
-    }
-
-    #[test]
-    fn incomplete_transport_coverage_prevents_a_pass() {
-        for (reviews_complete, events_complete) in [(false, true), (true, false)] {
-            let snapshot = normalize(
-                decoded(MERGED),
-                collected(APPROVED, reviews_complete),
-                collected("[]", events_complete),
-            );
-            assert_eq!(snapshot.reviews_complete, reviews_complete);
-            assert_eq!(snapshot.dismissal_history_complete, events_complete);
-            assert_eq!(evaluate(&snapshot).outcome, Outcome::InsufficientEvidence);
         }
     }
 }

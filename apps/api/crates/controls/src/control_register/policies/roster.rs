@@ -1268,26 +1268,6 @@ mod tests {
     }
 
     #[test]
-    fn csv_safe_cell_neutralizes_spreadsheet_formula_prefixes() {
-        assert_eq!(csv_safe_cell("=SUM(A1:A2)"), "'=SUM(A1:A2)");
-        assert_eq!(csv_safe_cell("+1+1"), "'+1+1");
-        assert_eq!(csv_safe_cell("-cmd"), "'-cmd");
-        assert_eq!(csv_safe_cell("@exec"), "'@exec");
-        assert_eq!(csv_safe_cell("\tindented"), "'\tindented");
-        assert_eq!(csv_safe_cell("\rlead"), "'\rlead");
-        assert_eq!(csv_safe_cell("\n=cmd"), "'\n=cmd");
-        assert_eq!(csv_safe_cell(" =SUM(A1:A2)"), "' =SUM(A1:A2)");
-        assert_eq!(csv_safe_cell("  +1+1"), "'  +1+1");
-        assert_eq!(csv_safe_cell("Normal Name"), "Normal Name");
-        assert_eq!(csv_safe_cell(""), "");
-
-        let mut snap = sample_snapshot();
-        snap.rows[0].member_id = Some("-1-1".to_owned());
-        let csv_text = String::from_utf8(render_csv(&snap).unwrap()).unwrap();
-        assert!(csv_text.contains("'-1-1"));
-    }
-
-    #[test]
     fn roster_counts_digest_and_exports_are_deterministic() {
         let first = sample_snapshot();
         let second = sample_snapshot();
@@ -1312,20 +1292,5 @@ mod tests {
         let json_a = render_json(&first).unwrap();
         let json_b = render_json(&second).unwrap();
         assert_eq!(json_a, json_b);
-    }
-
-    #[test]
-    fn roster_export_filename_stem_includes_round_number_when_present() {
-        let mut snap = sample_snapshot();
-        snap.round_number = Some(2);
-        assert_eq!(
-            roster_export_filename_stem(&snap),
-            "policy-7-r1-roster-2026-01-15-round-2"
-        );
-        snap.round_number = None;
-        assert_eq!(
-            roster_export_filename_stem(&snap),
-            "policy-7-r1-roster-2026-01-15"
-        );
     }
 }

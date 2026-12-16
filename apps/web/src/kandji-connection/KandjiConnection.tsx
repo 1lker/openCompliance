@@ -1,10 +1,12 @@
+import { connectorCount, connectorText } from "../connectors/connectorText";
+import { useTranslation } from "react-i18next";
 import { Button } from "@astryxdesign/core/Button";
 import { ListItem } from "@astryxdesign/core/List";
 import { MetadataListItem } from "@astryxdesign/core/MetadataList";
 import { pixel, proportional, type TableColumn } from "@astryxdesign/core/Table";
 import { Text } from "@astryxdesign/core/Text";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { useCallback, useEffect, useId, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useId, useRef, useState } from "react";
 import type { WorkspaceAccess } from "../api";
 import { resolveRunUnsetSettings } from "../connectors/runCoverage";
 import { connectionHeaderLinks } from "../connectors/connectionMenu";
@@ -70,15 +72,9 @@ type CatalogLoadState = "loading" | "error" | "ready";
 const KANDJI_TESTS = [
   {
     ruleId: FILEVAULT_RULE_ID,
-    title: "FileVault disk encryption enabled on managed Macs",
+    get title() { return connectorText("providers.kandji.filevaultDiskEncryptionEnabledOnManagedMacs"); },
   },
 ] as const;
-
-const ACCESS_DESCRIPTION_SETUP =
-  "Create the API token under a dedicated service admin account (deleting the user who created an API token deletes all tokens they created) and grant only the read-only GET permissions below (confirm exact toggle labels under Access → API tokens on your tenant). Never grant Device FileVault recovery key, Device bypass code, Device recovery password, or any write permission. Kandji (Iru) enforces 10,000 requests per hour per tenant shared across all tokens; if Prism endpoints are not available on your tenant, ask your Customer Success Manager to enable API and Prism access.";
-
-const ACCESS_DESCRIPTION_CONNECTED =
-  "The read-only GET permissions the Bearer API token needs, and whether the latest run was allowed under each one. Create the token under a dedicated service admin account, never grant Device FileVault recovery key or write permissions, and note the shared 10,000 requests per hour tenant rate limit (contact your Customer Success Manager if Prism access is not enabled on your tenant).";
 
 type KandjiTestRow = {
   ruleId: string;
@@ -131,7 +127,7 @@ function buildTestRows(
     const summary = run && !run.failure && isFilevault
       && run.filevault.coverage !== "unknown"
       && (hasCompleteCollection(run.filevault) || run.filevault.inScope > 0)
-      ? `${run.filevault.encrypted} of ${run.filevault.inScope} encrypted`
+      ? connectorText("providers.common.ofEncrypted", { v0: connectorCount(run.filevault.encrypted), v1: connectorCount(run.filevault.inScope) })
       : null;
     const runFinishedAt = run ? timestampMs(run.finishedAt) : Number.NEGATIVE_INFINITY;
 
@@ -215,10 +211,11 @@ function buildTestRows(
 }
 
 function KandjiTestsTable({ rows, running }: { rows: readonly KandjiTestRow[]; running: boolean }) {
+  const { t } = useTranslation("evidence-connectors");
   const resultCell = (row: KandjiTestRow) => {
     if (row.status === "loading") return <CellPendingSkeleton />;
     if (row.status === "unavailable" || row.result === null) {
-      return <Text color="secondary">Not available</Text>;
+      return <Text color="secondary">{t("providers.common.notAvailable")}</Text>;
     }
     return (
       <TightStack>
@@ -245,18 +242,18 @@ function KandjiTestsTable({ rows, running }: { rows: readonly KandjiTestRow[]; r
 
   const checkedCell = (row: KandjiTestRow) => {
     if (row.status === "loading") return <CellPendingSkeleton />;
-    if (row.status === "unavailable") return <Text color="secondary">Not available</Text>;
+    if (row.status === "unavailable") return <Text color="secondary">{t("providers.common.notAvailable")}</Text>;
     return row.checkedAt ? (
       <TightStack>
         <DateText value={row.checkedAt} withTime />
-        {row.checkId && <ActionLink isFlush href={evidenceHref(row.checkId)} label="Open check" />}
+        {row.checkId && <ActionLink isFlush href={evidenceHref(row.checkId)} label={t("providers.common.openCheck")} />}
       </TightStack>
-    ) : checkedTime(row) ?? <Text color="secondary">Not run yet</Text>;
+    ) : checkedTime(row) ?? <Text color="secondary">{t("providers.common.notRunYet")}</Text>;
   };
 
   const narrowColumns: TableColumn<KandjiTestRow>[] = [{
     key: "test",
-    header: "Test",
+    header: t("providers.common.test"),
     width: proportional(1),
     renderCell: (row) => {
       const time = checkedTime(row);
@@ -266,7 +263,7 @@ function KandjiTestsTable({ rows, running }: { rows: readonly KandjiTestRow[]; r
           {(row.summary || time) && <InlineFacts items={[row.summary, time]} />}
           <InlineRow>
             {resultCell(row)}
-            {row.checkId && <ActionLink href={evidenceHref(row.checkId)} label="Open check" />}
+            {row.checkId && <ActionLink href={evidenceHref(row.checkId)} label={t("providers.common.openCheck")} />}
           </InlineRow>
         </TightStack>
       );
@@ -276,7 +273,7 @@ function KandjiTestsTable({ rows, running }: { rows: readonly KandjiTestRow[]; r
   const columns: TableColumn<KandjiTestRow>[] = [
     {
       key: "test",
-      header: "Test",
+      header: t("providers.common.test"),
       width: proportional(2, { minWidth: 0 }),
       renderCell: (row) => (
         <TightStack>
@@ -285,14 +282,14 @@ function KandjiTestsTable({ rows, running }: { rows: readonly KandjiTestRow[]; r
         </TightStack>
       ),
     },
-    { key: "result", header: "Result", width: pixel(CHECK_RESULT_COLUMN_WIDTH), renderCell: resultCell },
-    { key: "checked", header: "Checked", width: proportional(1.1, { minWidth: 0 }), renderCell: checkedCell },
+    { key: "result", header: t("providers.common.result"), width: pixel(CHECK_RESULT_COLUMN_WIDTH), renderCell: resultCell },
+    { key: "checked", header: t("providers.common.checked"), width: proportional(1.1, { minWidth: 0 }), renderCell: checkedCell },
   ];
 
   return (
     <RegisterTable
       kind="log"
-      aria-label="Kandji (Iru) tests"
+      aria-label={t("providers.kandji.kandjiIruTests")}
       data={rows}
       idKey="ruleId"
       columns={columns}
@@ -305,14 +302,15 @@ function AccessRegion({ permissions, description }: {
   permissions: readonly KandjiPermission[];
   description: string;
 }) {
+  const { t } = useTranslation("evidence-connectors");
   const narrow = useIsNarrow();
   return (
     <Region
-      title="Access"
-      meta={permissions.length === 1 ? "1 permission" : `${permissions.length} permissions`}
+      title={t("providers.common.access")}
+      meta={t("providers.common.permissions", { count: permissions.length, amount: connectorCount(permissions.length) })}
       description={description}
     >
-      <Rows aria-label="Kandji (Iru) permissions">
+      <Rows aria-label={t("providers.kandji.kandjiIruPermissions")}>
         {permissions.map((item) => {
           const status = (
             <LifecycleText
@@ -341,17 +339,18 @@ function AccessRegion({ permissions, description }: {
 
 function scheduleErrorMessage(error: unknown): string {
   if (error instanceof ApiError) {
-    if (error.code === "connector_disconnected") return "Kandji (Iru) is disconnected.";
-    if (error.code === "invalid_schedule_interval") return "Enter a whole number from 1 to 168 hours.";
-    if (error.status === 404) return "Kandji (Iru) is not configured for this workspace.";
+    if (error.code === "connector_disconnected") return connectorText("providers.kandji.kandjiIruIsDisconnected");
+    if (error.code === "invalid_schedule_interval") return connectorText("providers.common.enterAWholeNumberFrom1To1682");
+    if (error.status === 404) return connectorText("providers.kandji.kandjiIruIsNotConfiguredForThisWorkspace");
   }
-  return "The schedule could not be saved. Try again.";
+  return connectorText("providers.common.theScheduleCouldNotBeSavedTryAgain");
 }
 
 /** The Kandji (Iru) tenant this workspace reads through a Bearer API token: its test, managed Macs and access. */
 export default function KandjiConnection({ access }: {
   access: WorkspaceAccess;
 }) {
+  const { t } = useTranslation("evidence-connectors");
   const headingId = useId();
   const toast = useActionToast();
   const [editingSchedule, setEditingSchedule] = useState(false);
@@ -422,28 +421,28 @@ export default function KandjiConnection({ access }: {
 
   const runNow = useCallback(() => {
     startRun(undefined, {
-      onSuccess: () => toast.done("Run started"),
+      onSuccess: () => toast.done(t("providers.common.runStarted")),
       onError: (error) => {
         if (isAuthError(error)) return;
         if (error instanceof ApiError && error.status === 409) {
           if (error.code === "kandji_run_in_progress") {
-            toast.failed("A run is already in progress");
+            toast.failed(t("providers.common.aRunIsAlreadyInProgress2"));
           } else if (error.code === "connector_disconnected") {
-            toast.failed("Kandji (Iru) is disconnected");
+            toast.failed(t("providers.kandji.kandjiIruIsDisconnected2"));
           } else if (error.code === "collection_paused") {
-            toast.failed("Collection is paused until an administrator confirms this restored installation.");
+            toast.failed(t("providers.common.collectionIsPausedUntilAnAdministratorConfirmsThis"));
           } else {
-            toast.failed("The Kandji (Iru) check could not run.");
+            toast.failed(t("providers.kandji.theKandjiIruCheckCouldNotRun"));
           }
           refresh();
           return;
         }
         if (error instanceof ApiError && error.status === 404) {
-          toast.failed("Kandji (Iru) is not configured for this workspace.");
+          toast.failed(t("providers.kandji.kandjiIruIsNotConfiguredForThisWorkspace"));
           refresh();
           return;
         }
-        toast.failed("The Kandji (Iru) check could not run.", { retry: runNow });
+        toast.failed(t("providers.kandji.theKandjiIruCheckCouldNotRun"), { retry: runNow });
       },
     });
   }, [startRun, refresh, toast]);
@@ -459,7 +458,7 @@ export default function KandjiConnection({ access }: {
     saveSchedule(change, {
       onSuccess: () => {
         setEditingSchedule(false);
-        toast.done(change.enabled ? "Schedule saved" : "Schedule turned off");
+        toast.done(change.enabled ? t("providers.common.scheduleSaved") : t("providers.common.scheduleTurnedOff"));
       },
       onError: (error) => {
         if (isAuthError(error)) return;
@@ -476,31 +475,28 @@ export default function KandjiConnection({ access }: {
     mutateConnection(false, {
       onSuccess: () => {
         setConfirmingDisconnect(false);
-        toast.done("Kandji (Iru) is disconnected.");
+        toast.done(t("providers.kandji.kandjiIruIsDisconnected"));
       },
       onError: (error) => {
         if (isAuthError(error)) return;
-        setDisconnectError("Kandji (Iru) could not be disconnected. Try again.");
+        setDisconnectError(t("providers.kandji.kandjiIruCouldNotBeDisconnectedTryAgain"));
       },
     });
   }, [mutateConnection, toast]);
 
   const reconnect = useCallback(() => {
     mutateConnection(true, {
-      onSuccess: () => toast.done("Kandji (Iru) is connected again."),
+      onSuccess: () => toast.done(t("providers.kandji.kandjiIruIsConnectedAgain")),
       onError: (error) => {
         if (isAuthError(error)) return;
-        toast.failed("Kandji (Iru) could not be reconnected. Try again.");
+        toast.failed(t("providers.kandji.kandjiIruCouldNotBeReconnectedTryAgain"));
       },
     });
   }, [mutateConnection, toast]);
 
-  const testRows = useMemo(
-    () => (load.kind === "ready" && load.connection.configured
-      ? buildTestRows(load.connection, testsQuery.data?.entries, catalogState)
-      : []),
-    [load, testsQuery.data, catalogState],
-  );
+  const testRows = load.kind === "ready" && load.connection.configured
+    ? buildTestRows(load.connection, testsQuery.data?.entries, catalogState)
+    : [];
 
   if (load.kind === "loading") return <WorkspacePending view="kandji" />;
   if (load.kind === "unavailable") {
@@ -516,8 +512,8 @@ export default function KandjiConnection({ access }: {
         <PageFailure
           kind="load"
           headingLevel={2}
-          title="Could not load the Kandji (Iru) connection"
-          description="The connection and the latest result could not be read. Try again."
+          title={t("providers.kandji.couldNotLoadTheKandjiIruConnection")}
+          description={t("providers.common.theConnectionAndTheLatestResultCouldNot")}
           onRetry={() => refresh()}
         />
       </Page>
@@ -532,11 +528,11 @@ export default function KandjiConnection({ access }: {
           provider="kandji"
           labelledBy={headingId}
           access={access}
-          consequence="FileVault disk encryption checks and the shared Kandji (Iru) device roster cannot run until an administrator connects a Kandji (Iru) tenant with a read-only Bearer API token file."
+          consequence={t("providers.kandji.filevaultDiskEncryptionChecksAndTheSharedKandji")}
           permissions={connection.permissions.length > 0 && (
             <AccessRegion
               permissions={connection.permissions}
-              description={ACCESS_DESCRIPTION_SETUP}
+              description={t("providers.kandji.createTheAPITokenUnderADedicatedService")}
             />
           )}
         />
@@ -547,12 +543,12 @@ export default function KandjiConnection({ access }: {
   const { running, disconnected, schedule } = connection;
   const scheduleOn = schedule?.enabled ?? false;
   const intervalHours = schedule?.intervalHours ?? DEFAULT_INTERVAL_HOURS;
-  const runLabel = connection.latestRun ? "Run again" : "Run now";
+  const runLabel = connection.latestRun ? t("providers.common.runAgain2") : t("providers.common.runNow");
 
   const headerActions = (
     <>
       {!scheduleOn && (
-        <Button label="Enable schedule" variant="secondary" isDisabled={savingSchedule || disconnected} onClick={openSchedule} />
+        <Button label={t("providers.common.enableSchedule")} variant="secondary" isDisabled={savingSchedule || disconnected} onClick={openSchedule} />
       )}
       <Button
         label={runLabel}
@@ -562,12 +558,12 @@ export default function KandjiConnection({ access }: {
         onClick={runNow}
       />
       <PageHeaderMenu
-        label="Kandji (Iru) connection actions"
+        label={t("providers.kandji.kandjiIruConnectionActions")}
         items={[
           ...(scheduleOn ? [
-            { label: "Edit schedule", isDisabled: savingSchedule || disconnected, onClick: openSchedule },
+            { label: t("providers.common.editSchedule"), isDisabled: savingSchedule || disconnected, onClick: openSchedule },
             {
-              label: "Disable schedule",
+              label: t("providers.common.disableSchedule"),
               isDisabled: savingSchedule,
               onClick: () => changeSchedule({ intervalHours, enabled: false }, false),
             },
@@ -576,9 +572,9 @@ export default function KandjiConnection({ access }: {
           ...connectionHeaderLinks,
           { type: "divider" as const },
           ...(disconnected
-            ? [{ label: "Reconnect", isDisabled: togglingConnection, onClick: reconnect }]
+            ? [{ label: t("providers.common.reconnect"), isDisabled: togglingConnection, onClick: reconnect }]
             : [{
-              label: "Disconnect",
+              label: t("providers.common.disconnect"),
               variant: "destructive" as const,
               isDisabled: togglingConnection,
               onClick: () => {
@@ -609,21 +605,21 @@ export default function KandjiConnection({ access }: {
     : null;
 
   const facts = (
-    <ContentStack as="section" aria-label="Connection">
+    <ContentStack as="section" aria-label={t("providers.common.connection")}>
       <Facts placement="page">
-        <MetadataListItem label="Tenant">
-          {connection.apiHost ? <MachineText>{connection.apiHost}</MachineText> : "Not available"}
+        <MetadataListItem label={t("providers.common.tenant")}>
+          {connection.apiHost ? <MachineText>{connection.apiHost}</MachineText> : t("providers.common.notAvailable")}
         </MetadataListItem>
-        <MetadataListItem label="Schedule">
-          {connection.schedule?.enabled ? intervalText(connection.schedule.intervalHours) : "Off"}
+        <MetadataListItem label={t("providers.common.schedule")}>
+          {connection.schedule?.enabled ? intervalText(connection.schedule.intervalHours) : t("providers.common.off")}
         </MetadataListItem>
-        <MetadataListItem label="Latest run">
+        <MetadataListItem label={t("providers.common.latestRun")}>
           {connection.running ? <LifecycleText kind="connector_run" state="running" />
-            : connection.latestRun ? <DateText value={connection.latestRun.finishedAt} withTime /> : "No run yet"}
+            : connection.latestRun ? <DateText value={connection.latestRun.finishedAt} withTime /> : t("providers.common.noRunYet")}
         </MetadataListItem>
-        <MetadataListItem label="Next run">
+        <MetadataListItem label={t("providers.common.nextRun")}>
           {connection.nextRunAt ? <DateText value={connection.nextRunAt} withTime />
-            : connection.disconnected ? "Stopped" : "Not scheduled"}
+            : connection.disconnected ? t("providers.common.stopped") : t("providers.common.notScheduled")}
         </MetadataListItem>
       </Facts>
     </ContentStack>
@@ -637,7 +633,7 @@ export default function KandjiConnection({ access }: {
           intervalHours={intervalHours}
           busy={savingSchedule}
           error={scheduleError}
-          subtitle="Scheduled runs read the Kandji (Iru) tenant at this interval, in UTC, until you turn the schedule off."
+          subtitle={t("providers.kandji.scheduledRunsReadTheKandjiIruTenantAt")}
           onSave={(hours) => changeSchedule({ intervalHours: hours, enabled: true }, true)}
           onClose={() => setEditingSchedule(false)}
         />
@@ -646,9 +642,9 @@ export default function KandjiConnection({ access }: {
       <OverlayPresence value={confirmingDisconnect}>
         <ConfirmDialog
           onClose={() => setConfirmingDisconnect(false)}
-          title="Disconnect Kandji (Iru)?"
-          description="No new run starts, including scheduled runs. Every earlier run, check and receipt stays readable and exportable. You can reconnect later."
-          actionLabel="Disconnect"
+          title={t("providers.kandji.disconnectKandjiIru")}
+          description={t("providers.common.noNewRunStartsIncludingScheduledRunsEvery")}
+          actionLabel={t("providers.common.disconnect")}
           isBusy={togglingConnection}
           error={disconnectError || undefined}
           onConfirm={confirmDisconnect}
@@ -668,9 +664,9 @@ export default function KandjiConnection({ access }: {
       overlays={overlays}
     >
       <Region
-        title="Tests"
+        title={t("providers.common.tests")}
         meta={running ? <LifecycleText kind="connector_run" state="running" /> : undefined}
-        description="Every test that runs on Kandji (Iru). Open a test to inspect its history and settings."
+        description={t("providers.kandji.everyTestThatRunsOnKandjiIruOpen")}
       >
         <KandjiTestsTable rows={testRows} running={running} />
       </Region>
@@ -684,7 +680,7 @@ export default function KandjiConnection({ access }: {
 
       <AccessRegion
         permissions={connection.permissions}
-        description={ACCESS_DESCRIPTION_CONNECTED}
+        description={t("providers.kandji.theReadOnlyGETPermissionsTheBearerAPI")}
       />
     </Page>
   );

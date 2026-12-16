@@ -1,16 +1,21 @@
+import { VisuallyHidden } from "@astryxdesign/core/VisuallyHidden";
 import { Button } from "@astryxdesign/core/Button";
 import { Link } from "@astryxdesign/core/Link";
 import { MultiSelector } from "@astryxdesign/core/MultiSelector";
 import { proportional, type TableColumn, type TablePlugin } from "@astryxdesign/core/Table";
 import { TextInput } from "@astryxdesign/core/TextInput";
 import { useId, type KeyboardEvent, type ReactNode, type Ref } from "react";
+import { openThreadsFact } from "../comments/transport";
 import { personInSentence } from "../program-scope/ScopeRecords";
 import { useIsNarrow } from "../ui/breakpoints";
 import {
+  ActionLink,
+  Actions,
   ContentStack,
   EmptyState,
   FilterBar,
   InlineFacts,
+  NarrowFilters,
   RegisterTable,
   RowSection,
   RowSections,
@@ -57,6 +62,8 @@ const REVIEW_OPTIONS: { value: PolicyReviewFilter; label: string }[] = [
 ];
 
 type Props = {
+  /** Open comment threads by policy ID; a policy not listed has none. */
+  openThreads?: ReadonlyMap<string, number>;
   policies: Policy[];
   /** True when at least one page has loaded for the current query. */
   hasPage: boolean;
@@ -149,7 +156,8 @@ function inForceText(policy: Policy) {
  * One policy as a list row: the title, its state at the end of the title line, and one muted line with the owner,
  * the revision in force and the next review. The title link is described by the state and that line.
  */
-function PolicyRow({ policy, disabled, isCurrent, onSelect, linkRef }: {
+function PolicyRow({ policy, openThreads, disabled, isCurrent, onSelect, linkRef }: {
+  openThreads: number | undefined;
   policy: Policy;
   disabled: boolean;
   isCurrent: boolean;
@@ -183,6 +191,8 @@ function PolicyRow({ policy, disabled, isCurrent, onSelect, linkRef }: {
         />
       )}
       metaId={factsId}
+      // The end slot, not the meta line: a phone cuts that line's end, and an open thread waits on someone.
+      date={openThreadsFact(openThreads)}
     />
   );
 }
@@ -214,6 +224,7 @@ export default function PolicyRegister({
   sections,
   selectAll,
   sectionsBusy = false,
+  openThreads,
 }: Props) {
   const narrow = useIsNarrow();
   // One row per policy (list-row spec): the title, its state at the end of the title line, and one muted line with
@@ -223,6 +234,7 @@ export default function PolicyRegister({
       key: "title", header: "Policy", width: proportional(1, { minWidth: 0 }),
       renderCell: (policy) => (
         <PolicyRow
+          openThreads={openThreads?.get(policy.id)}
           policy={policy}
           disabled={!canOpen}
           isCurrent={peekId === policy.id}
@@ -298,7 +310,9 @@ export default function PolicyRegister({
                   onRecentlySavedEnd={onRecentlySavedEnd}
                 />
                 {section.rows.length < section.count && (
-                  <Link color="secondary" onClick={section.onShowAll}>{`Show all ${section.count}`}</Link>
+                  <Actions isFlush>
+                    <ActionLink label={`Show all ${section.count}`} onClick={section.onShowAll} />
+                  </Actions>
                 )}
               </RowSection>
             ))}
@@ -362,8 +376,54 @@ export function PolicyFilterBar({
   onReviewFilterChange: (next: PolicyReviewFilter[]) => void;
   onRecentlySavedEnd?: () => void;
 }) {
+  const narrow = useIsNarrow();
+  const facets = (
+    <>
+      <MultiSelector
+        label="State"
+        isLabelHidden
+        placeholder="State"
+        triggerDisplay="labels"
+        hasClear
+        value={[...stateFilter]}
+        options={STATE_OPTIONS}
+        onChange={(values) => {
+          onRecentlySavedEnd?.();
+          onStateFilterChange(values as PolicyState[]);
+        }}
+      />
+      {ownerOptions.length > 0 && (
+        <MultiSelector
+          label="Owner"
+          isLabelHidden
+          placeholder="Owner"
+          triggerDisplay="labels"
+          hasClear
+          value={[...ownerFilter]}
+          options={[...ownerOptions]}
+          onChange={(values) => {
+            onRecentlySavedEnd?.();
+            onOwnerFilterChange(values);
+          }}
+        />
+      )}
+      <MultiSelector
+        label="Next review"
+        isLabelHidden
+        placeholder="Review date"
+        triggerDisplay="labels"
+        hasClear
+        value={[...reviewFilter]}
+        options={REVIEW_OPTIONS}
+        onChange={(values) => {
+          onRecentlySavedEnd?.();
+          onReviewFilterChange(values as PolicyReviewFilter[]);
+        }}
+      />
+    </>
+  );
   return (
-    <FilterBar label="Filter policies" count={count}>
+    <FilterBar label="Filter policies" count={narrow && count ? <VisuallyHidden role="status">{count}</VisuallyHidden> : count}>
       <TextInput
         label="Search policies"
         isLabelHidden
@@ -379,47 +439,14 @@ export function PolicyFilterBar({
         }}
         onKeyDown={onQueryKeyDown}
       />
-      <MultiSelector
-        label="State"
-        isLabelHidden
-        placeholder="Any state"
-        triggerDisplay="labels"
-        hasClear
-        value={[...stateFilter]}
-        options={STATE_OPTIONS}
-        onChange={(values) => {
-          onRecentlySavedEnd?.();
-          onStateFilterChange(values as PolicyState[]);
-        }}
-      />
-      {ownerOptions.length > 0 && (
-        <MultiSelector
-          label="Owner"
-          isLabelHidden
-          placeholder="Any owner"
-          triggerDisplay="labels"
-          hasClear
-          value={[...ownerFilter]}
-          options={[...ownerOptions]}
-          onChange={(values) => {
-            onRecentlySavedEnd?.();
-            onOwnerFilterChange(values);
-          }}
-        />
-      )}
-      <MultiSelector
-        label="Next review"
-        isLabelHidden
-        placeholder="Any review date"
-        triggerDisplay="labels"
-        hasClear
-        value={[...reviewFilter]}
-        options={REVIEW_OPTIONS}
-        onChange={(values) => {
-          onRecentlySavedEnd?.();
-          onReviewFilterChange(values as PolicyReviewFilter[]);
-        }}
-      />
+      {narrow ? (
+        // Below 40rem the facets sit behind one "Filters" button on the search's line, as the controls register's do.
+        <NarrowFilters
+          activeCount={[stateFilter.length > 0, ownerFilter.length > 0, reviewFilter.length > 0].filter(Boolean).length}
+        >
+          {facets}
+        </NarrowFilters>
+      ) : facets}
     </FilterBar>
   );
 }

@@ -1,3 +1,5 @@
+import { connectorCount, connectorText } from "../connectors/connectorText";
+import { useTranslation } from "react-i18next";
 import { ListItem } from "@astryxdesign/core/List";
 import { MetadataListItem } from "@astryxdesign/core/MetadataList";
 import { Text } from "@astryxdesign/core/Text";
@@ -11,29 +13,29 @@ import type { JiraAuthMode, JiraScope } from "./transport";
 const REQUIRED_JIRA_SCOPES: readonly JiraScope[] = [
   {
     scope: "read:jira-work",
-    purpose: "Search issues in configured projects, read status transition history, and read remote pull request links.",
+    get purpose() { return connectorText("providers.jira.searchIssuesInConfiguredProjectsReadStatusTransition"); },
     granted: null,
   },
   {
     scope: "read:servicedesk-request",
-    purpose: "Read Jira Service Management approval records for service_desk projects; not requested for other Jira project types.",
+    get purpose() { return connectorText("providers.jira.readJiraServiceManagementApprovalRecordsForService"); },
     granted: null,
   },
   {
     scope: "read:jira-user",
-    purpose: "Read requester and approver account identities on issues, changelogs, and approval records to verify separation of duties.",
+    get purpose() { return connectorText("providers.jira.readRequesterAndApproverAccountIdentitiesOnIssues"); },
     granted: null,
   },
 ];
 
 function authModeLabel(authMode: JiraAuthMode | null): string {
   if (authMode === "scoped_api_token") {
-    return "Atlassian Scoped API Token";
+    return connectorText("providers.jira.atlassianScopedAPIToken");
   }
   if (authMode === "oauth_bearer") {
-    return "OAuth 2.0 bearer token";
+    return connectorText("providers.common.oauth20BearerToken");
   }
-  return "Atlassian API token";
+  return connectorText("providers.jira.atlassianAPIToken");
 }
 
 export function jiraSiteHost(siteUrl: string | null): string | null {
@@ -59,27 +61,28 @@ export default function JiraAccessRegion({
   description: string;
   configured: boolean;
 }) {
+  const { t } = useTranslation("evidence-connectors");
   const narrow = useIsNarrow();
   const displayedScopes = scopes.length > 0 ? scopes : REQUIRED_JIRA_SCOPES;
   const hasSiteHost = jiraSiteHost(siteUrl) !== null;
 
   return (
     <Region
-      title="Access"
-      meta={displayedScopes.length === 1 ? "1 scope" : `${displayedScopes.length} scopes`}
+      title={t("providers.common.access")}
+      meta={t("providers.common.scopes", { count: displayedScopes.length, amount: connectorCount(displayedScopes.length) })}
       description={description}
     >
       {configured && (
-        <Facts placement="page" aria-label="Credential model">
-          <MetadataListItem label="Signs in with">{authModeLabel(authMode)}</MetadataListItem>
+        <Facts placement="page" aria-label={t("providers.common.credentialModel")}>
+          <MetadataListItem label={t("providers.common.signsInWith")}>{authModeLabel(authMode)}</MetadataListItem>
           {cloudId && hasSiteHost && (
-            <MetadataListItem label="Cloud ID">
-              <Identifier value={cloudId} label="cloud ID" />
+            <MetadataListItem label={t("providers.jira.cloudID")}>
+              <Identifier value={cloudId} label={t("providers.jira.cloudID2")} />
             </MetadataListItem>
           )}
         </Facts>
       )}
-      <Rows aria-label="Jira Cloud scopes">
+      <Rows aria-label={t("providers.jira.jiraCloudScopes")}>
         {displayedScopes.map((item) => {
           const status = (
             <LifecycleText
@@ -103,8 +106,7 @@ export default function JiraAccessRegion({
         })}
       </Rows>
       <Text color="secondary">
-        The Atlassian account needs Browse projects access and visibility into relevant issue security levels; Jira
-        Service Management approvals also require customer-request access and a JSM plan with approvals.
+        {t("providers.jira.theAtlassianAccountNeedsBrowseProjectsAccessAnd")}
       </Text>
     </Region>
   );

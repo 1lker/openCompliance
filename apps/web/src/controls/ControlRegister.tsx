@@ -1,5 +1,11 @@
+import { useTranslation } from "react-i18next";
+import { useOpenThreadCounts } from "../comments/queries";
+import { formatInlineCount, translate } from "../i18n/controlsFrameworks";
+import { formatCount } from "../ui/format";
+import { frameworkGroup, frameworkNames } from "../framework-packs/frameworkFamilies";
 import { Banner } from "@astryxdesign/core/Banner";
 import { Button } from "@astryxdesign/core/Button";
+import { Icon } from "@astryxdesign/core/Icon";
 import { EmptyState } from "@astryxdesign/core/EmptyState";
 import { Link } from "@astryxdesign/core/Link";
 import { MoreMenu } from "@astryxdesign/core/MoreMenu";
@@ -100,11 +106,11 @@ export const NEW_CONTROL_BUTTON_ID = "new-control";
 const EMPTY_CONTROLS: Control[] = [];
 
 type BulkTarget = { id: string; title: string };
-const CONTROL_NOUN = { one: "control", many: "controls" };
+const CONTROL_NOUN = { get one() { return translate("controlNoun"); }, get many() { return translate("controlsNoun"); } };
 
 /** The owner as one fact; a former operator or a member who left says so in brackets. */
 function ownerFact(control: Control): string {
-  if (!control.owner) return control.ownerActive ? "Unknown member" : "Unknown member (no longer an operator)";
+  if (!control.owner) return control.ownerActive ? translate("unknownMember") : translate("unknownMemberNoLongerAnOperator");
   return personFact(control.owner, [], control.ownerActive);
 }
 
@@ -121,30 +127,33 @@ function frameworkFact(control: Control, activeFrameworks: number): string | und
   }
   const code = control.externalCode?.trim();
   if (code) return code;
-  const frameworks = control.frameworks ?? [];
+  // A framework shipped in parts (SOC 2) is one framework here.
+  const frameworks = frameworkNames(control.frameworks ?? []);
   if (activeFrameworks <= 1 || frameworks.length === 0) return undefined;
-  return frameworks.length > 1 ? `${frameworks[0]!.name} +${frameworks.length - 1}` : frameworks[0]!.name;
+  return frameworks.length > 1 ? `${frameworks[0]!} +${frameworks.length - 1}` : frameworks[0]!;
 }
 
 /** The next review as words; a late or near review is ranked by ink, not by an icon. */
 function ReviewFact({ control }: { control: Control }) {
+  const { t } = useTranslation("controls-frameworks");
   const date = nextReviewDate(control);
   if (!date) return null;
   if (control.reviewState === "overdue") {
-    return <Text type="supporting" color="primary">Review overdue, <DateText value={date} /></Text>;
+    return <Text type="supporting" color="primary">{t("reviewOverdue")} <DateText value={date} /></Text>;
   }
   if (control.reviewState === "due_soon") {
-    return <Text type="supporting" color="primary">Review due <DateText value={date} /></Text>;
+    return <Text type="supporting" color="primary">{t("reviewDue")} <DateText value={date} /></Text>;
   }
-  return <>Review <DateText value={date} /></>;
+  return <>{t("review")} <DateText value={date} /></>;
 }
 
 /** The row's one status: the server's health, or "Excluded" when the statement of applicability excludes it. */
 function RowStatus({ control }: { control: Control }) {
+  const { t } = useTranslation("controls-frameworks");
   if (!control.health && !control.freshness && control.applicability !== "excluded") return null;
   const state = control.health?.state;
   if (control.applicability === "excluded" && state !== "excluded" && state !== "retired") {
-    return <StatusMark form="plain" label="Excluded" />;
+    return <StatusMark form="plain" label={t("excluded")} />;
   }
   return <ControlEvidenceState control={control} compact />;
 }
@@ -190,6 +199,7 @@ export default function ControlRegister({
   onNavigateSearch: (nextSearch: string, options?: NavigateSearchOptions) => void;
   onAccessChange: (error?: ApiError) => void;
 }) {
+  const { t } = useTranslation("controls-frameworks");
   const requested = useMemo(() => parseControlsRegisterRoute(search), [search]);
   const [verifiedRoute, setVerifiedRoute] = useState<ControlsRegisterRoute | null>(
     verifyingNavigation ? null : requested,
@@ -221,6 +231,7 @@ export default function ControlRegister({
   const isAutoHeight = useIsAutoHeightViewport();
   const queryClient = useQueryClient();
   const canBulkActions = reachesSection(access, "reassignControlOwners");
+  const openThreads = useOpenThreadCounts(access, "control").data;
   const [form, setForm] = useState<"new" | Control>();
   const [requestingEvidence, setRequestingEvidence] = useState<Control>();
   const [bulkTargets, setBulkTargets] = useState<BulkTarget[] | null>(null);
@@ -315,7 +326,7 @@ export default function ControlRegister({
       // A fold choice holds while whether the group starts open stays the same.
       return { ...section, startsOpen, foldKey: `${section.key}:${startsOpen}` };
     });
-  }, [searching, wholeControls]);
+  }, [searching, wholeControls, t]);
   const [foldChoices, setFoldChoices] = useState<Readonly<Record<string, boolean>>>({});
   const setSectionOpen = useCallback((foldKey: string, isOpen: boolean) => {
     setFoldChoices((choices) => ({ ...choices, [foldKey]: isOpen }));
@@ -407,7 +418,7 @@ export default function ControlRegister({
   function loadSavedControl(receipt: Control, isCreate: boolean) {
     void refreshReplayed(receipt, (current) => {
       markSaved(current.id);
-      toast.done(isCreate ? "Control saved." : "Control revision saved.");
+      toast.done(isCreate ? t("controlSaved") : t("controlRevisionSaved"));
       openPeek(current.id, peekRoute !== undefined);
     });
   }
@@ -476,7 +487,7 @@ export default function ControlRegister({
     for (const target of bulkTargets ?? []) titleById.set(target.id, target.title);
     const skipped: SkippedOwnerItem[] = outcome.skipped.map((item) => ({
       id: item.id,
-      title: titleById.get(item.id) ?? "A control",
+      title: titleById.get(item.id) ?? t("aControl"),
       reason: item.reason,
     }));
     pendingFocus.current = "table";
@@ -492,9 +503,7 @@ export default function ControlRegister({
     }
     if (outcome.updated.length > 0) {
       toast.done(
-        outcome.updated.length === 1
-          ? "1 control reassigned."
-          : `${outcome.updated.length} controls reassigned.`,
+        t("recordControlsReassigned", { count: outcome.updated.length, value: formatCount(outcome.updated.length) }),
       );
     }
     refreshAfterBulk([
@@ -513,9 +522,7 @@ export default function ControlRegister({
       markSaved(created[0]!.controlId);
     }
     toast.done(
-      created.length === 1
-        ? "1 evidence request sent."
-        : `${created.length} evidence requests sent.`,
+      t("recordEvidenceRequestsSent", { count: created.length, value: formatCount(created.length) }),
     );
     refreshAfterBulk(created.map((item) => item.controlId));
     void queryClient.invalidateQueries({ queryKey: myWorkKeys.all(access) });
@@ -527,19 +534,26 @@ export default function ControlRegister({
     if (route.owner && !list.some((option) => option.value === route.owner)) {
       list.unshift({
         value: route.owner,
-        label: route.owner === access.memberId ? "Your controls" : "Selected owner",
+        label: route.owner === access.memberId ? t("yourControls") : t("selectedOwner"),
       });
     }
     return list;
-  }, [owners, route.owner, access.memberId]);
+  }, [owners, route.owner, access.memberId, t]);
 
   const frameworkOptions = useMemo(() => {
-    const list = frameworks.map((pack) => ({ value: pack.id, label: pack.name }));
-    if (route.framework && !list.some((option) => option.value === route.framework)) {
-      list.unshift({ value: route.framework, label: "Selected framework" });
+    // A framework shipped in parts (SOC 2) is one option, its first part's pack: the server's filter matches any part.
+    const list: { value: string; key: string; label: string; ids: string[] }[] = [];
+    for (const pack of frameworks) {
+      const group = pack.origin === "shipped" ? frameworkGroup(pack.slug, pack.name) : undefined;
+      const listed = group?.part ? list.find((option) => option.key === group.key) : undefined;
+      if (listed) listed.ids.push(pack.id);
+      else list.push({ value: pack.id, key: group?.key ?? `pack:${pack.id}`, label: group?.name ?? pack.name, ids: [pack.id] });
+    }
+    if (route.framework && !list.some((option) => option.ids.includes(route.framework!))) {
+      list.unshift({ value: route.framework, key: "selected", label: t("selectedFramework"), ids: [route.framework] });
     }
     return list;
-  }, [frameworks, route.framework]);
+  }, [frameworks, route.framework, t]);
 
   const peekIndex = peekId ? listedControls.findIndex((control) => control.id === peekId) : -1;
   const previousControl = peekIndex > 0 ? listedControls[peekIndex - 1] : undefined;
@@ -569,7 +583,7 @@ export default function ControlRegister({
                 loadSavedControl(control, wasCreate);
               } else {
                 markSaved(control.id);
-                toast.done(wasCreate ? "Control saved." : "Control revision saved.");
+                toast.done(wasCreate ? t("controlSaved") : t("controlRevisionSaved"));
                 openPeek(control.id, peekRoute !== undefined);
               }
             }}
@@ -596,7 +610,7 @@ export default function ControlRegister({
   if (state.kind === "unavailable") {
     return (
       <>
-        <Page type="register" description="">
+        <Page type="register">
           <PageUnavailable />
         </Page>
         {formDrawer}
@@ -606,16 +620,16 @@ export default function ControlRegister({
   if (state.kind === "error") {
     return (
       <>
-        <Page type="register" description="">
+        <Page type="register">
           <FullPageState
             kind="load-failed"
             isAlert
             headingLevel={2}
-            title="Could not load controls"
-            description="The server did not answer in time. Nothing was changed; try again in a moment."
+            title={t("couldNotLoadControls")}
+            description={t("theServerDidNotAnswerInTimeNothing")}
             onRetry={retry}
             reference={state.reference}
-            home={{ href: views[roleStartView(access)].href, label: `Go to ${viewLabel(roleStartView(access), access)}` }}
+            home={{ href: views[roleStartView(access)].href, label: t("goTo1", { value: viewLabel(roleStartView(access), access) }) }}
           />
         </Page>
         {formDrawer}
@@ -625,7 +639,7 @@ export default function ControlRegister({
   if (receiptRefresh) {
     return (
       <>
-        <Page type="register" description="">
+        <Page type="register">
           <SavedRevisionNotice
             receipt={receiptRefresh.receipt}
             failed={receiptRefresh.kind === "error"}
@@ -665,12 +679,12 @@ export default function ControlRegister({
     return (
       <MoreMenu
         alignment="end"
-        label={`Actions for ${control.title}`}
+        label={t("actionsFor1", { value: control.title })}
         items={[
-          { label: "Edit control", onClick: () => setForm(control) },
-          { label: "Request evidence", onClick: () => setRequestingEvidence(control) },
+          { label: t("editControl"), onClick: () => setForm(control) },
+          { label: t("requestEvidence"), onClick: () => setRequestingEvidence(control) },
           {
-            label: "Open full record",
+            label: t("openFullRecord"),
             onClick: () => onNavigateSearch(controlRecordSearch(control.id, { from })),
           },
         ]}
@@ -678,22 +692,28 @@ export default function ControlRegister({
     );
   };
 
+  const openThreadsText = (count: number | undefined) => (count
+    ? t("openThreadCount", { count, value: formatInlineCount(count) })
+    : undefined);
   const rowMeta = (control: Control) => [
     ownerFact(control),
-    frameworkFact(control, frameworks.length),
+    // Counted as frameworks: a workspace with only SOC 2's categories active has one framework.
+    frameworkFact(control, frameworkNames(frameworks).length),
     nextReviewDate(control) ? <ReviewFact key="review" control={control} /> : undefined,
   ].filter((item) => Boolean(item));
 
   const columns: TableColumn<Control>[] = [
     {
       key: "title",
-      header: "Control",
+      header: t("control"),
       width: proportional(1, { minWidth: 0 }),
       renderCell: (control) => (
         <RowSummary
           title={titleLink(control)}
           status={<RowStatus control={control} />}
           meta={<InlineFacts items={rowMeta(control)} />}
+          // The end slot, not the meta line: a phone cuts that line's end, and an open thread waits on someone.
+          date={openThreadsText(openThreads?.get(control.id))}
           menu={rowActions(control) ?? undefined}
         />
       ),
@@ -703,7 +723,7 @@ export default function ControlRegister({
   const effectiveSort = route.sort ?? DEFAULT_CONTROL_SORT;
   const showToolbar = controls.length > 0 || filtered || route.page > 1 || Boolean(route.sort);
   const countLabel = filtering || (sections && groupsPending)
-    ? "Loading controls"
+    ? t("loadingControls")
     : sections && wholeControls
       ? controlsCountText(wholeControls.length, wholeControls.length, 1, wholeControls.length, false)
       : controlsCountText(controls.length, state.totalCount, route.page, REGISTER_PAGE_SIZE, state.hasMore);
@@ -718,57 +738,57 @@ export default function ControlRegister({
     <>
       {(frameworkOptions.length > 0 || Boolean(route.framework)) && (
         <Selector
-          label="Framework"
+          label={t("framework")}
           isLabelHidden
-          options={frameworkOptions}
-          value={route.framework ?? null}
-          placeholder="Framework"
+          options={frameworkOptions.map(({ value, label }) => ({ value, label }))}
+          value={frameworkOptions.find((option) => route.framework && option.ids.includes(route.framework))?.value ?? null}
+          placeholder={t("framework")}
           hasClear
           onChange={(value) => updateFilters({ framework: parseFrameworkFilter(value) })}
         />
       )}
       <Selector
-        label="Owner"
+        label={t("owner")}
         isLabelHidden
         options={ownerOptions}
         value={route.owner ?? null}
-        placeholder="Owner"
+        placeholder={t("owner")}
         hasClear
         onChange={(value) => updateFilters({ owner: value ?? undefined })}
       />
       <Selector
-        label="Review"
+        label={t("review")}
         isLabelHidden
         options={REVIEW_FILTER_OPTIONS}
         value={route.review ?? null}
-        placeholder="Review"
+        placeholder={t("review")}
         hasClear
         onChange={(value) => updateFilters({ review: isReviewState(value) ? value : undefined })}
       />
       <Selector
-        label="Evidence state"
+        label={t("evidenceState")}
         isLabelHidden
         options={FRESHNESS_OPTIONS}
         value={route.freshness ?? null}
-        placeholder="Evidence"
+        placeholder={t("evidence")}
         hasClear
         onChange={(value) => updateFilters({ freshness: isFreshnessState(value) ? value : undefined })}
       />
       <Selector
-        label="Evidence type"
+        label={t("evidenceType")}
         isLabelHidden
         options={evidenceTypeFilterOptions}
         value={route.evidence ?? null}
-        placeholder="Evidence type"
+        placeholder={t("evidenceType")}
         hasClear
         onChange={(value) => updateFilters({ evidence: parseEvidenceTypeValue(value) })}
       />
       <Selector
-        label="Applicability"
+        label={t("applicability")}
         isLabelHidden
         options={APPLICABILITY_OPTIONS}
         value={route.applicability ?? null}
-        placeholder="Applicability"
+        placeholder={t("applicability")}
         hasClear
         onChange={(value) => updateFilters({ applicability: isControlApplicability(value) ? value : undefined })}
       />
@@ -787,14 +807,14 @@ export default function ControlRegister({
   );
 
   const filterBar = showToolbar ? (
-    <FilterBar label="Filter controls" count={narrow ? <VisuallyHidden role="status">{countLabel}</VisuallyHidden> : countLabel} endContent={sortControl}>
+    <FilterBar label={t("filterControls")} count={narrow ? <VisuallyHidden role="status">{countLabel}</VisuallyHidden> : countLabel} endContent={sortControl}>
       <TextInput
-        label="Search controls"
+        label={t("searchControls")}
         isLabelHidden
         type="search"
         enterKeyHint="search"
         startIcon="search"
-        placeholder="Search controls"
+        placeholder={t("searchControls")}
         hasClear
         value={searchBox.draft}
         onChange={searchBox.onChange}
@@ -805,17 +825,17 @@ export default function ControlRegister({
 {secondaryFilterControls}
 </NarrowFilters>
       ) : secondaryFilterControls}
-      {filtered && controls.length > 0 && <Button label="Clear filters" variant="ghost" onClick={clearFilters} />}
+      {filtered && controls.length > 0 && <Button label={t("clearFilters")} variant="ghost" icon={<Icon icon="close" />} onClick={clearFilters} />}
     </FilterBar>
   ) : undefined;
 
   const scope = route.owner === access.memberId ? "yours" : "all";
   const scopeRow = filterBar ? (
     <ViewTabs
-      label="Control scope"
+      label={t("controlScope")}
       tabs={[
-        { id: "all", label: "All", href: controlsRegisterHref({ ...route, owner: undefined, page: 1, peek: undefined }) },
-        { id: "yours", label: "Yours", href: controlsRegisterHref({ ...route, owner: access.memberId, page: 1, peek: undefined }) },
+        { id: "all", label: t("all"), href: controlsRegisterHref({ ...route, owner: undefined, page: 1, peek: undefined }) },
+        { id: "yours", label: t("yours"), href: controlsRegisterHref({ ...route, owner: access.memberId, page: 1, peek: undefined }) },
       ]}
       currentId={scope}
       onSelect={(id) => updateFilters({ owner: id === "yours" ? access.memberId : undefined })}
@@ -824,21 +844,21 @@ export default function ControlRegister({
   ) : undefined;
 
   const selectionToolbar = canBulkActions && !narrow && bulkSelection.state.hasSelection ? (
-    <SelectionToolbarFrame aria-label="Bulk control actions">
+    <SelectionToolbarFrame aria-label={t("bulkControlActions")}>
       <TableSelectionToolbar
         selection={bulkSelection.state}
-        label="Selected controls"
-        clearLabel="Unselect all"
+        label={t("selectedControls")}
+        clearLabel={t("unselectAll")}
         renderSelectionLabel={(count) => <Text as="span" role="status">{bulkSelection.countLabel(count)}</Text>}
         startContent={(
           <Actions>
             <Button
-              label="Reassign owner"
+              label={t("reassignOwner")}
               variant="secondary"
               onClick={openBulkReassign}
             />
             <Button
-              label="Request evidence"
+              label={t("requestEvidence")}
               variant="secondary"
               onClick={openBulkRequestEvidence}
             />
@@ -858,8 +878,8 @@ export default function ControlRegister({
   const staleBanner = staleSince ? (
     <PageFailure
       kind="refresh"
-      title="The list could not be refreshed"
-      description={<>Showing results loaded at <DateText value={staleSince} withTime />.</>}
+      title={t("theListCouldNotBeRefreshed")}
+      description={<>{t("showingResultsLoadedAt")} <DateText value={staleSince} withTime />.</>}
       isRetrying={relisting}
       onRetry={() => {
         retryRelist();
@@ -968,14 +988,14 @@ export default function ControlRegister({
 
   return (
     <>
-      <Page type="register" description="" toolbar={toolbar} notice={notice} overlays={overlays}>
+      <Page type="register" toolbar={toolbar} notice={notice} overlays={overlays}>
         {canAdoptStarter && (
           <PageHeaderActions>
             <PageHeaderMenu
-              label="More control register actions"
+              label={t("moreControlRegisterActions")}
               items={[
-                { label: "Add starter controls", onClick: () => onAddStarter("frameworks") },
-                { label: "Import controls", onClick: () => onAddStarter("import") },
+                { label: t("addStarterControls"), onClick: () => onAddStarter("frameworks") },
+                { label: t("importControls"), onClick: () => onAddStarter("import") },
               ]}
             />
           </PageHeaderActions>
@@ -1015,15 +1035,15 @@ export default function ControlRegister({
                       onRecentlySavedEnd={clearSaved}
                     />
                     {rows.length < section.rows.length && (
-                      <Link
-                        color="secondary"
-                        onClick={() => {
-                          focusAfterShowAll.current = section.key;
-                          setShownInFull((current) => new Set(current).add(section.key));
-                        }}
-                      >
-                        {`Show all ${section.rows.length}`}
-                      </Link>
+                      <Actions isFlush>
+                        <ActionLink
+                          label={t("showAll1", { value: formatCount(section.rows.length) })}
+                          onClick={() => {
+                            focusAfterShowAll.current = section.key;
+                            setShownInFull((current) => new Set(current).add(section.key));
+                          }}
+                        />
+                      </Actions>
                     )}
                   </RowSection>
                 );
@@ -1036,7 +1056,7 @@ export default function ControlRegister({
             <RegisterTable
               kind="records"
               tableRef={controlsTableRef}
-              aria-label="Control definitions"
+              aria-label={t("controlDefinitions")}
               aria-busy={filtering}
               data={controls}
               idKey="id"
@@ -1047,7 +1067,7 @@ export default function ControlRegister({
               onRecentlySavedEnd={clearSaved}
               pagination={(totalPages > 1 || route.page > 1) ? (
                 <Pager
-                  label="Controls pages"
+                  label={t("controlsPages")}
                   page={route.page}
                   pageSize={REGISTER_PAGE_SIZE}
                   totalItems={Math.max(state.totalCount, (route.page - 1) * REGISTER_PAGE_SIZE + controls.length)}
@@ -1062,25 +1082,25 @@ export default function ControlRegister({
           </ContentStack>
         ) : route.page > 1 ? (
           <EmptyState
-            title="No controls on this page"
+            title={t("noControlsOnThisPage")}
             headingLevel={2}
-            description="The controls changed since this page was read; they start again on the first page."
-            actions={<ActionLink href={controlsRegisterHref({ ...route, page: 1, peek: undefined })} label="Go to the first page" />}
+            description={t("theControlsChangedSinceThisPageWasRead")}
+            actions={<ActionLink href={controlsRegisterHref({ ...route, page: 1, peek: undefined })} label={t("goToTheFirstPage")} />}
           />
         ) : filtered ? (
           <EmptyState
-            title="No controls match"
+            title={t("noControlsMatch")}
             headingLevel={2}
-            description="Change or clear the search and filters to see more controls."
-            actions={<Button label="Clear filters" variant="secondary" onClick={clearFilters} />}
+            description={t("changeOrClearTheSearchAndFiltersTo")}
+            actions={<Button label={t("clearFilters")} variant="secondary" onClick={clearFilters} />}
           />
         ) : !form ? (
           <EmptyState
-            title="No controls yet"
+            title={t("noControlsYet")}
             headingLevel={2}
-            description="Start from a reviewed set mapped to your frameworks, or create a control to record its owner, scope and next review date."
+            description={t("startFromAReviewedSetMappedToYour")}
             actions={canAdoptStarter
-              ? <Button label="Add starter controls" variant="secondary" onClick={(event) => { event.currentTarget.focus(); onAddStarter("frameworks"); }} />
+              ? <Button label={t("addStarterControls")} variant="secondary" onClick={(event) => { event.currentTarget.focus(); onAddStarter("frameworks"); }} />
               : undefined}
           />
         ) : null}

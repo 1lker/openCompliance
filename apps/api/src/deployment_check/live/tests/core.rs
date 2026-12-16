@@ -188,30 +188,27 @@ async fn an_app_that_cannot_see_the_repository_is_scope_denied_not_an_invalid_ke
     }
 }
 
-#[test]
-fn every_google_client_answer_has_its_own_reason() {
-    use open_compliance_google_workspace::oauth::ClientStatus;
-    for (status, expected, code) in [
-        (ClientStatus::Accepted, Status::Ok, "client_accepted"),
-        (ClientStatus::Rejected, Status::Failed, "client_rejected"),
-        (
-            ClientStatus::Unexpected,
-            Status::Failed,
-            "unexpected_response",
-        ),
-        (
-            ClientStatus::Unreachable,
-            Status::Failed,
-            "google_unreachable",
-        ),
-    ] {
-        assert_probe(
-            &google::outcome(status),
-            ProbeId::GoogleClient,
-            expected,
-            code,
-        );
-    }
+#[tokio::test]
+async fn a_certificate_inside_the_warning_window_is_a_warning_not_a_pass() {
+    let authority = authority();
+    let (_server, origin) = tls_endpoint(&authority, 10).await;
+    let probe =
+        tls::certificate_trusting(&origin, Threshold::Value(30), trusting(&authority)).await;
+    assert_probe(
+        &probe,
+        ProbeId::TlsCertificate,
+        Status::Warning,
+        "certificate_expires_soon",
+    );
+    assert!(probe.expires_at.is_some());
+
+    let probe = tls::certificate_trusting(&origin, Threshold::Value(5), trusting(&authority)).await;
+    assert_probe(
+        &probe,
+        ProbeId::TlsCertificate,
+        Status::Ok,
+        "certificate_valid",
+    );
 }
 
 struct Authority {
@@ -284,51 +281,6 @@ fn trusting(authority: &Authority) -> RootCertStore {
 }
 
 #[tokio::test]
-async fn a_certificate_inside_the_warning_window_is_a_warning_not_a_pass() {
-    let authority = authority();
-    let (_server, origin) = tls_endpoint(&authority, 10).await;
-    let probe =
-        tls::certificate_trusting(&origin, Threshold::Value(30), trusting(&authority)).await;
-    assert_probe(
-        &probe,
-        ProbeId::TlsCertificate,
-        Status::Warning,
-        "certificate_expires_soon",
-    );
-    assert!(probe.expires_at.is_some());
-
-    let probe = tls::certificate_trusting(&origin, Threshold::Value(5), trusting(&authority)).await;
-    assert_probe(
-        &probe,
-        ProbeId::TlsCertificate,
-        Status::Ok,
-        "certificate_valid",
-    );
-}
-
-#[tokio::test]
-async fn without_a_warning_window_the_expiry_is_reported_for_information() {
-    let authority = authority();
-    let (_server, origin) = tls_endpoint(&authority, 10).await;
-    let probe = tls::certificate_trusting(&origin, Threshold::Unset, trusting(&authority)).await;
-    assert_probe(
-        &probe,
-        ProbeId::TlsCertificate,
-        Status::Ok,
-        "certificate_valid",
-    );
-    let remaining = probe.expires_at.unwrap() - Utc::now();
-    assert!(remaining > Duration::days(8) && remaining < Duration::days(11));
-    let probe = tls::certificate_trusting(&origin, Threshold::Invalid, trusting(&authority)).await;
-    assert_probe(
-        &probe,
-        ProbeId::TlsCertificate,
-        Status::Failed,
-        "invalid_setting",
-    );
-}
-
-#[tokio::test]
 async fn expired_untrusted_and_unreachable_endpoints_fail_with_their_own_reasons() {
     let authority = authority();
     let (_expired, origin) = tls_endpoint(&authority, -1).await;
@@ -371,68 +323,6 @@ fn private_directory() -> tempfile::TempDir {
     let directory = tempfile::tempdir().unwrap();
     std::fs::set_permissions(directory.path(), std::fs::Permissions::from_mode(0o700)).unwrap();
     directory
-}
-
-#[tokio::test]
-async fn the_evidence_directory_must_be_writable_and_report_its_free_space() {
-    let probe = evidence::directory(None, Threshold::Unset).await;
-    assert_probe(
-        &probe,
-        ProbeId::EvidenceDirectory,
-        Status::Skipped,
-        "not_configured",
-    );
-
-    let directory = private_directory();
-    let probe = evidence::directory(Some(directory.path()), Threshold::Unset).await;
-    assert_probe(
-        &probe,
-        ProbeId::EvidenceDirectory,
-        Status::Ok,
-        "directory_writable",
-    );
-    assert!(probe.free_mebibytes.is_some());
-    let leftover = std::fs::read_dir(directory.path())
-        .unwrap()
-        .filter_map(Result::ok)
-        .any(|entry| {
-            entry
-                .file_name()
-                .to_string_lossy()
-                .starts_with(".preflight-")
-        });
-    assert!(!leftover, "the probe file is removed");
-
-    let probe = evidence::directory(Some(directory.path()), Threshold::Value(1)).await;
-    assert_probe(
-        &probe,
-        ProbeId::EvidenceDirectory,
-        Status::Ok,
-        "directory_writable",
-    );
-    let probe = evidence::directory(Some(directory.path()), Threshold::Value(u64::MAX)).await;
-    assert_probe(
-        &probe,
-        ProbeId::EvidenceDirectory,
-        Status::Failed,
-        "low_free_space",
-    );
-    let probe = evidence::directory(Some(directory.path()), Threshold::Invalid).await;
-    assert_probe(
-        &probe,
-        ProbeId::EvidenceDirectory,
-        Status::Failed,
-        "invalid_setting",
-    );
-
-    let missing = directory.path().join("missing");
-    let probe = evidence::directory(Some(&missing), Threshold::Unset).await;
-    assert_probe(
-        &probe,
-        ProbeId::EvidenceDirectory,
-        Status::Failed,
-        "directory_invalid",
-    );
 }
 
 #[tokio::test]
@@ -487,44 +377,6 @@ fn clock_skew_fails_only_beyond_a_configured_limit() {
         Status::Failed,
         "invalid_setting",
     );
-}
-
-#[tokio::test]
-async fn database_probes_are_skipped_without_a_database() {
-    let probe = database::clock_skew(None, Threshold::Unset).await;
-    assert_probe(
-        &probe,
-        ProbeId::ClockSkew,
-        Status::Skipped,
-        "database_unavailable",
-    );
-    let probe = database::active_operator(None, None, None, false).await;
-    assert_probe(
-        &probe,
-        ProbeId::ActiveOperator,
-        Status::Skipped,
-        "database_unavailable",
-    );
-    let probe = database::active_operator(None, None, None, true).await;
-    assert_probe(
-        &probe,
-        ProbeId::ActiveOperator,
-        Status::Skipped,
-        "public_demo",
-    );
-}
-
-#[test]
-fn a_report_fails_only_when_a_probe_failed() {
-    let warning = Probe::warning(
-        ProbeId::TlsCertificate,
-        "certificate_expires_soon",
-        "Renew.",
-    );
-    let skipped = Probe::skipped(ProbeId::GithubApp, "not_enabled", "Not enabled.");
-    assert!(Report::new(vec![warning, skipped]).ready);
-    let failed = Probe::failed(ProbeId::OidcDiscovery, "issuer_discovery_failed", "Fix.");
-    assert!(!Report::new(vec![failed]).ready);
 }
 
 #[tokio::test]

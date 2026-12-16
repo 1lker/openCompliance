@@ -1,3 +1,5 @@
+import { i18n } from "./i18n";
+import { translate } from "./i18n/controlsFrameworks";
 import type { IconName } from "@astryxdesign/core/Icon";
 import type { ComponentType, SVGProps } from "react";
 import type { WorkspaceAccess } from "./api";
@@ -11,6 +13,7 @@ import {
   ChangesIcon,
   ConnectorsIcon,
   FrameworksIcon,
+  GovernanceIcon,
   HomeIcon,
   InboxIcon,
   PoliciesIcon,
@@ -81,6 +84,11 @@ export const views = {
   jira: { label: "Jira Cloud", href: workspaceHref("jira") },
   linear: { label: "Linear", href: workspaceHref("linear") },
   snyk: { label: "Snyk", href: workspaceHref("snyk") },
+  fleet: { label: "Fleet", href: workspaceHref("fleet") },
+  "sophos-central": { label: "Sophos Central", href: workspaceHref("sophos-central") },
+  snowflake: { label: "Snowflake", href: workspaceHref("snowflake") },
+  "tenable-vm": { label: "Tenable VM", href: workspaceHref("tenable-vm") },
+  "qualys-vmdr": { label: "Qualys VMDR", href: workspaceHref("qualys-vmdr") },
   "people-joins": { label: "People joins", href: workspaceHref("people-joins") },
   audits: { label: "Audits", href: workspaceHref("audits") },
   engagements: { label: "Audit engagements", href: workspaceHref("engagements") },
@@ -88,11 +96,12 @@ export const views = {
   "internal-audits": { label: "Internal audits", href: workspaceHref("internal-audits") },
   "access-reviews": { label: "Access reviews", href: workspaceHref("access-reviews") },
   questionnaires: { label: "Security questionnaires", href: workspaceHref("questionnaires") },
-  controls: { label: "Controls", href: workspaceHref("controls") },
+  controls: { get label() { return translate("controls"); }, href: workspaceHref("controls") },
   "program-scope": { label: "Program scope", href: workspaceHref("program-scope") },
   responsibilities: { label: "Responsibilities", href: workspaceHref("responsibilities") },
   "program-profile": { label: "Company profile", href: workspaceHref("program-profile") },
   "risk-register": { label: "Risks", href: workspaceHref("risk-register") },
+  "governance": { get label() { return i18n.t("governance.title"); }, href: workspaceHref("governance") },
   incidents: { label: "Incidents", href: workspaceHref("incidents") },
   vendors: { label: "Vendors", href: workspaceHref("vendors") },
   changes: { label: "Changes", href: workspaceHref("changes") },
@@ -105,7 +114,7 @@ export const views = {
   "api-tokens": { label: "API tokens", href: workspaceHref("api-tokens") },
   "ai-assistants": { label: "AI assistants", href: workspaceHref("ai-assistants") },
   activity: { label: "Activity log", href: workspaceHref("activity") },
-  frameworks: { label: "Frameworks", href: workspaceHref("frameworks") },
+  frameworks: { get label() { return translate("frameworks"); }, href: workspaceHref("frameworks") },
   "iso27001-isms": { label: "ISO 27001 ISMS", href: workspaceHref("iso27001-isms") },
   "hipaa-risk-assessment": { label: "HIPAA risk assessment", href: workspaceHref("hipaa-risk-assessment") },
   "setup-check": { label: "Workspace", href: workspaceHref("setup-check") },
@@ -117,6 +126,7 @@ export const views = {
   "connector-coverage": { label: "Connector coverage", href: workspaceHref("connector-coverage") },
   assets: { label: "Assets", href: workspaceHref("assets") },
   privacy: { label: "Privacy", href: workspaceHref("privacy") },
+  "cookie-banner": { get label() { return i18n.t("cookies.name"); }, href: workspaceHref("cookie-banner") },
   "processing-activities": { label: "Processing activities", href: workspaceHref("processing-activities") },
   "data-subject-requests": { label: "Data subject requests", href: workspaceHref("data-subject-requests") },
   vulnerabilities: { label: "Vulnerabilities", href: workspaceHref("vulnerabilities") },
@@ -138,82 +148,6 @@ export function viewLabel(key: ViewKey, access: WorkspaceAccess | undefined): st
   return key === "overview" && access?.role === "operator" ? OPERATOR_HOME_LABEL : views[key].label;
 }
 export type View = ViewKey | "github";
-
-/**
- * DESIGN.md 4.7: the one line a view's header shows under its title. A view that is not listed draws its own line
- * (Home, My work, Notifications, Policies, External findings, Frameworks, Tests, Connector coverage) or has none yet.
- */
-const viewDescriptions: Partial<Record<View, string>> = {
-  evidence: "Automated check results and collected compliance evidence.",
-  "evidence-retention": "Manage retention schedules, legal holds, and deletion receipts.",
-  controls: "The controls you operate, with their owners, evidence and review dates.",
-  "risk-register": "Risks to the program, with their owners, ratings and treatment.",
-  people: "Everyone the program covers, with their policies, trainings and screening.",
-  changes: "Changes made outside a code host, with their approvals, rollback plans and outcomes.",
-  incidents: "Security incidents and personal data breaches, with timelines and deadlines.",
-  "applicability-statements": "Statements of which controls apply, and why the others are excluded.",
-  "iso27001-isms": "ISO/IEC 27001:2022 Statement of Applicability, risk treatment, clauses 4–10 and gaps.",
-  engagements: "Engagements with independent auditors and the evidence shared with them.",
-  "internal-audits": "Internal audits, management reviews and corrective actions for your compliance program.",
-  "access-reviews": "Dated reviews of who can sign in to a system, with each keep or revoke decision and the removal that followed.",
-  questionnaires: "Security questionnaires from customers, answered from a reusable answer library and published policies, then exported.",
-  "api-tokens": "Tokens that let scripts read status, push custom rule results or upload evidence.",
-  "ai-assistants": "Connect Claude, ChatGPT or Cursor to this workspace with your own access. They change nothing unless you allow it.",
-  inbox: "Events you chose to see in the app, newest first.",
-  connectors: "The sources evidence is collected from, and their health.",
-  "program-scope": "The systems, entities and environments the program covers.",
-  responsibilities: "Who is accountable for each part of the security program.",
-  "program-profile": "What the company is and runs, so setup suggests the frameworks and connectors that fit.",
-  activity: "Who did what in this workspace, newest first.",
-  "setup-check": "Sign-in, connectors, the HTTPS endpoint and evidence storage, tested live.",
-  migrations: "Preview and run imports from another compliance platform, and review past reports.",
-  "trust-center": "Published security documents and the public subprocessor list for external readers.",
-  "google-workspace": "What Open Compliance reads from Google Workspace, when it runs and how its tests ran.",
-  "google-cloud": "What Open Compliance reads from Google Cloud, when it runs and how its tests ran.",
-  slack: "What Open Compliance reads from Slack, when it runs and how its tests ran.",
-  "email-domains": "Checks senders, signing and spoofing rules (SPF, DKIM, DMARC).",
-  azure: "What Open Compliance reads from Azure, when it runs and how its tests ran.",
-  aws: "What Open Compliance reads from AWS, when it runs and how its tests ran.",
-  entra: "What Open Compliance reads from Microsoft Entra ID, when it runs and how its tests ran.",
-  okta: "What Open Compliance reads from Okta, when it runs and how its tests ran.",
-  rippling: "What Open Compliance reads from Rippling, when it runs and how its tests ran.",
-  jumpcloud: "What Open Compliance reads from JumpCloud, when it runs and how its tests ran.",
-  supabase: "What Open Compliance reads from Supabase, when it runs and how its tests ran.",
-  vercel: "What Open Compliance reads from Vercel, when it runs and how its tests ran.",
-  cloudflare: "What Open Compliance reads from Cloudflare, when it runs and how its tests ran.",
-  netlify: "What Open Compliance reads from Netlify, when it runs and how its tests ran.",
-  heroku: "What Open Compliance reads from Heroku, when it runs and how its tests ran.",
-  render: "What Open Compliance reads from Render, when it runs and how its tests ran.",
-  digitalocean: "What Open Compliance reads from DigitalOcean, when it runs and how its tests ran.",
-  "mongodb-atlas": "What Open Compliance reads from MongoDB Atlas, when it runs and how its tests ran.",
-  intune: "What Open Compliance reads from Microsoft Intune, when it runs and how its tests ran.",
-  "jamf-pro": "What Open Compliance reads from Jamf Pro, when it runs and how its tests ran.",
-  kandji: "What Open Compliance reads from Kandji (Iru), when it runs and how its test ran.",
-  "azure-devops": "What Open Compliance reads from Azure DevOps, when it runs and how its tests ran.",
-  bitbucket: "What Open Compliance reads from Bitbucket Cloud, when it runs and how its tests ran.",
-  gitlab: "What Open Compliance reads from GitLab, when it runs and how its tests ran.",
-  "crowdstrike-falcon": "What Open Compliance reads from CrowdStrike Falcon, when it runs and how its tests ran.",
-  "microsoft-defender-endpoint": "What Open Compliance reads from Microsoft Defender for Endpoint, when it runs and how its tests ran.",
-  datadog: "What Open Compliance reads from Datadog, when it runs and how its test ran.",
-  knowbe4: "What Open Compliance reads from KnowBe4, when it runs and how its test ran.",
-  onepassword: "What Open Compliance reads from 1Password, when it runs and how its test ran.",
-  pagerduty: "What Open Compliance reads from PagerDuty, when it runs and how its test ran.",
-  bamboohr: "What Open Compliance reads from BambooHR, when it runs and how its tests ran.",
-  deel: "What Open Compliance reads from Deel, when it runs and how its tests ran.",
-  jira: "What Open Compliance reads from Jira Cloud, when it runs and how its tests ran.",
-  linear: "What Open Compliance reads from Linear, when it runs and how its tests ran.",
-  snyk: "What Open Compliance reads from Snyk, when it runs and how its tests ran.",
-  "people-joins": "Screening and training files joined to the HR roster, and the checks they feed.",
-  "processing-activities": "Record how the workspace processes personal data, with DPIA screening and review dates.",
-  "data-subject-requests": "Log GDPR rights requests, track statutory deadlines, and export pseudonymized proof.",
-  vulnerabilities: "Vulnerabilities from scanners and manual entry, with policy deadlines and closure.",
-  "prowler-scans": "Imported Prowler AWS reports, expected-scope coverage and check results.",
-  github: "What Open Compliance reads from GitHub, when it runs and how its tests ran.",
-};
-
-export function viewDescription(key: View): string | undefined {
-  return viewDescriptions[key];
-}
 
 export type NavIcon = IconName | ComponentType<SVGProps<SVGSVGElement>>;
 
@@ -261,6 +195,11 @@ export const roleViewKeys: Record<WorkspaceAccess["role"], readonly ViewKey[]> =
     "jira",
     "linear",
     "snyk",
+    "fleet",
+    "sophos-central",
+    "snowflake",
+    "tenable-vm",
+    "qualys-vmdr",
     "people-joins",
     "audits",
     "engagements",
@@ -273,6 +212,7 @@ export const roleViewKeys: Record<WorkspaceAccess["role"], readonly ViewKey[]> =
     "responsibilities",
     "program-profile",
     "risk-register",
+    "governance",
     "incidents",
     "vendors",
     "changes",
@@ -296,6 +236,7 @@ export const roleViewKeys: Record<WorkspaceAccess["role"], readonly ViewKey[]> =
     "tests",
     "prowler-scans",
     "privacy",
+    "cookie-banner",
     "processing-activities",
     "data-subject-requests",
     "vulnerabilities",
@@ -350,6 +291,7 @@ export const workflowNavGroups = [
       "policies",
       "assigned-policies",
       "risk-register",
+      "governance",
       "vendors",
       "incidents",
       "changes",
@@ -375,12 +317,12 @@ export const workflowNavGroups = [
 export const pinnedFooterItem = "settings" as const satisfies ViewKey;
 
 export type RailView = (typeof workflowNavGroups)[number]["items"][number];
-/** The member's inbox: its own tile in the icon rail under Home, with the unread count as a pill; no section holds it. */
+/** The member's inbox: its own row in the sidebar's Overview group, with the unread count at the row's end; no section holds it. */
 export const inboxItem = "inbox" as const satisfies ViewKey;
 
 export type RailNavKey = RailView | typeof pinnedFooterItem | typeof inboxItem;
 
-/** One icon per page in the section panels, plus the foot-pinned Settings and the inbox tile in the icon rail. */
+/** One icon per page (the command menu lists them), plus the foot-pinned Settings and the inbox. */
 export const viewIcons: Record<RailNavKey, NavIcon> = {
   inbox: InboxIcon,
   "my-work": "success",
@@ -394,6 +336,7 @@ export const viewIcons: Record<RailNavKey, NavIcon> = {
   policies: PoliciesIcon,
   "assigned-policies": "checkDouble",
   "risk-register": "warning",
+  "governance": GovernanceIcon,
   vendors: VendorsIcon,
   incidents: IncidentsIcon,
   changes: ChangesIcon,
@@ -451,6 +394,11 @@ const ACTIVE_RAIL_KEY_BY_VIEW: Record<View, RailNavKey> = {
   jira: "connectors",
   linear: "connectors",
   snyk: "connectors",
+  fleet: "connectors",
+  "sophos-central": "connectors",
+  snowflake: "connectors",
+  "tenable-vm": "connectors",
+  "qualys-vmdr": "connectors",
   "people-joins": "connectors",
   vulnerabilities: "vulnerabilities",
   controls: "controls",
@@ -462,11 +410,13 @@ const ACTIVE_RAIL_KEY_BY_VIEW: Record<View, RailNavKey> = {
   "assigned-policies": "assigned-policies",
   people: "policies",
   "risk-register": "risk-register",
+  "governance": "governance",
   vendors: "vendors",
   incidents: "incidents",
   changes: "changes",
   privacy: "privacy",
   "data-subject-requests": "privacy",
+  "cookie-banner": "privacy",
   "processing-activities": "privacy",
   audits: "audits",
   engagements: "audits",
@@ -609,6 +559,7 @@ const PROGRAM_AREA_VIEWS: ReadonlySet<View> = new Set([
   "people",
   "assigned-policies",
   "risk-register",
+  "governance",
   "vendors",
   "incidents",
   "changes",
@@ -687,7 +638,7 @@ export function areaBreadcrumbsForView(
   if (view === "iso27001-isms") {
     return [
       { label: "Program" },
-      { label: "Frameworks", href: workspaceHref("frameworks") },
+      { label: translate("frameworks"), href: workspaceHref("frameworks") },
       { label: "ISO/IEC 27001" },
     ];
   }
@@ -695,7 +646,7 @@ export function areaBreadcrumbsForView(
     // An assessment opens from the Risk assessment tab of the HIPAA Security Rule page.
     return [
       { label: "Program" },
-      { label: "Frameworks", href: workspaceHref("frameworks") },
+      { label: translate("frameworks"), href: workspaceHref("frameworks") },
       { label: HIPAA_PACK_NAME, href: hipaaPackHref() },
       { label: "Risk assessment", href: registerHref() },
     ];
@@ -703,12 +654,12 @@ export function areaBreadcrumbsForView(
   if (view === "applicability-statements") {
     return [
       { label: "Program" },
-      { label: "Frameworks", href: workspaceHref("frameworks") },
+      { label: translate("frameworks"), href: workspaceHref("frameworks") },
       { label: "Applicability" },
     ];
   }
 
-  if (view === "data-subject-requests" || view === "processing-activities") {
+  if (view === "data-subject-requests" || view === "cookie-banner" || view === "processing-activities") {
     return [
       { label: "Program" },
       { label: "Privacy", href: views.privacy.href },

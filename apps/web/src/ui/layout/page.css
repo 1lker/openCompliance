@@ -1,6 +1,7 @@
 /*
  * Shared page-frame and row styles owned by Page.tsx and RegisterTable.tsx (IAN-857, R1–R6).
- * Uses only defined Astryx CSS tokens, zero @import, and zero astryx-* selectors.
+ * Uses only defined Astryx CSS tokens and zero @import; the only astryx-* selectors are TabList's stable theme classes
+ * (`astryx-tab-list`, `astryx-tab-strip`, `astryx-tab`, `astryx-tab-indicator`), for the page's tab row.
  */
 
 /*
@@ -35,14 +36,47 @@
   min-inline-size: calc(var(--spacing-12) * 5);
 }
 
+/*
+ * One control shape on a filter row (design-system fix round): the search, the facet chips, the "Filters" disclosure
+ * and the sort are all 32 px boxes with `--radius-element` corners and a 1 px edge. The "Filters" disclosure (wide
+ * overflow and `NarrowFilters`) is a chip like the facets it holds: a solid hairline, tinted once a filter inside
+ * narrows the list.
+ */
+.oc-filter-bar,
+.oc-filter-popover {
+  --oc-filter-edge: var(--oc-gray-a7);
+}
+
 .oc-filter-overflow-trigger {
   font-weight: var(--font-weight-regular, 400);
   font-variant-numeric: tabular-nums;
   color: var(--color-text-secondary);
+  border-radius: var(--radius-element);
+  box-shadow: inset 0 0 0 1px var(--oc-filter-edge);
+}
+
+/*
+ * An end slot that holds only the screen-reader count (the tabs show the counts) takes no room, so the row's last
+ * control ends on the content edge instead of a gap before it.
+ */
+.oc-filter-bar-end:not(:has(> :not([role="status"]:not(.astryx-text)))) {
+  position: absolute;
+}
+
+/*
+ * The search: the same box, a hairline edge on no fill, its leading search icon. Astryx draws a field's edge in
+ * `--color-border-emphasized`, which the form fields set to transparent (`fields.css`); the toolbar search takes the
+ * row's edge colour there instead.
+ */
+.oc-filter-bar div:has(> input:is([type="search"], [enterkeyhint="search"])) {
+  --color-border-emphasized: var(--oc-filter-edge);
+  border-radius: var(--radius-element);
+  background-color: transparent;
 }
 
 .oc-filter-overflow-trigger[data-active="true"] {
   color: var(--color-text-primary);
+  background-color: var(--color-background-muted);
 }
 
 @media (width >= 40rem) {
@@ -78,20 +112,23 @@
     flex: none;
   }
 
-  .oc-filter-bar-controls > :has(input[type="search"]) {
+  .oc-filter-bar-controls > :has(input:is([type="search"], [enterkeyhint="search"])) {
     min-inline-size: calc(var(--spacing-12) * 3 + var(--spacing-6));
   }
 
-  /*
-   * Line test: pull a ghost filter trigger that starts a toolbar left by Astryx's ghost
-   * inline padding (--spacing-3) so its label aligns flush with the content left edge while
-   * keeping its hover/focus fill intact.
-   */
-  .oc-filter-bar-controls > .oc-filter-bar-item[data-oc-leading-ghost="true"]:first-child {
-    margin-inline-start: calc(-1 * var(--spacing-3));
+  /* The search is 176 px wide where it does not grow: a text field's own width follows the typeface's average
+   * character width, so the row would change with the font and fold filters into "Filters" sooner. */
+  .oc-filter-bar-controls > :has(input:is([type="search"], [enterkeyhint="search"])),
+  .oc-filter-bar-controls > :has(input:is([type="search"], [enterkeyhint="search"])) input {
+    inline-size: calc(var(--spacing-12) * 3 + var(--spacing-8));
   }
 
-  .oc-filter-bar-controls > .oc-filter-bar-item:first-child:not([data-oc-leading-ghost="true"]) .oc-filter-ghost-control {
+  /*
+   * Line test: pull a borderless ghost filter trigger that starts a toolbar left by Astryx's ghost
+   * inline padding (--spacing-3) so its label aligns flush with the content left edge while
+   * keeping its hover/focus fill intact. A chip has an edge of its own, which starts on the line instead.
+   */
+  .oc-filter-bar-controls > .oc-filter-bar-item:first-child .oc-filter-ghost-control:not(.oc-filter-chip) {
     margin-inline-start: calc(-1 * var(--spacing-3));
   }
 }
@@ -101,13 +138,13 @@
     inline-size: 100%;
   }
 
-  .oc-filter-bar .oc-filter-bar-controls .oc-filter-ghost-control {
+  .oc-filter-bar .oc-filter-bar-controls .oc-filter-ghost-control:not(.oc-filter-chip) {
     margin-inline-start: calc(-1 * var(--spacing-3));
     width: calc(100% + var(--spacing-3));
     inline-size: calc(100% + var(--spacing-3));
   }
 
-  .oc-filter-bar .oc-filter-bar-end > .oc-filter-bar-item:first-child .oc-filter-ghost-control {
+  .oc-filter-bar .oc-filter-bar-end > .oc-filter-bar-item:first-child .oc-filter-ghost-control:not(.oc-filter-chip) {
     margin-inline-start: calc(-1 * var(--spacing-3));
   }
 
@@ -121,6 +158,62 @@
     text-overflow: clip;
     text-align: start;
   }
+}
+
+/*
+ * Facet filter chips (tables spec; shadcn's faceted filter, Stripe's filter chip, Linear's filter pills). `FilterBar`
+ * draws every hidden-label ghost `Selector` / `MultiSelector` as a chip on the control line, in the row's one control
+ * shape (`--radius-element` corners, not a pill): with nothing chosen, a dashed hairline, a leading plus and the
+ * field's name in secondary ink; once it narrows the list, a solid hairline, the muted fill and primary ink,
+ * "Field | value" and a clear button. Hover takes the overlay fill. The chip keeps the control's height, so it lines
+ * up with the search and the sort.
+ */
+.oc-filter-bar .oc-filter-chip {
+  border: 1px dashed var(--oc-filter-edge);
+  border-radius: var(--radius-element);
+  background-color: transparent;
+  color: var(--color-text-secondary);
+  padding-inline: var(--spacing-3) var(--spacing-2);
+  transition: background-color var(--duration-fast) var(--ease-standard), border-color var(--duration-fast) var(--ease-standard);
+}
+
+.oc-filter-bar .oc-filter-chip:hover {
+  background-color: var(--color-overlay-hover);
+}
+
+.oc-filter-bar .oc-filter-chip button[role="combobox"] {
+  color: inherit;
+}
+
+/* A chip that always holds a value (a resting default, a scope) has a solid edge and primary ink, and keeps its chevron. */
+.oc-filter-bar .oc-filter-chip-valued,
+.oc-filter-bar .oc-filter-chip-active,
+.oc-filter-bar .oc-filter-chip:has(button[aria-expanded="true"]) {
+  border-style: solid;
+  border-color: var(--oc-filter-edge);
+  color: var(--color-text-primary);
+}
+
+.oc-filter-bar .oc-filter-chip-active {
+  background-color: var(--color-background-muted);
+}
+
+.oc-filter-bar .oc-filter-chip-clearable > span[aria-hidden="true"][data-state] {
+  display: none;
+}
+
+/* "Owner  Priya Shah": the facet in secondary ink, a hairline, then the value. Drawn, not text, so the value stays the control's text. */
+.oc-filter-chip-value::before {
+  content: attr(data-oc-facet);
+  content: attr(data-oc-facet) / "";
+  color: var(--color-text-secondary);
+  padding-inline-end: var(--spacing-2);
+  margin-inline-end: var(--spacing-2);
+  border-inline-end: 1px solid var(--color-border-emphasized);
+}
+
+.oc-filter-chip-value {
+  font-weight: var(--font-weight-medium);
 }
 
 /*
@@ -163,25 +256,76 @@
 }
 
 /*
- * The tab row starts on the title's left edge and ends on the content edge, every tab sits in primary ink
- * at one weight, and the current one differs by the thin ink underline alone. Narrow and touch screens keep
- * the touch height.
+ * One primary tab style (design-system fix round, 16 Dec 2026): the tab row of every page type is a row of quiet pills
+ * on a hairline, whether it holds a record's `TabList`, an area's `AreaNav` or a list's `ViewTabs` (`inner-nav.css`
+ * draws the last two the same way). The row starts on the content edge (the first pill's box sits on the title's left
+ * edge) and ends on it. Every tab is a 28 px pill (32 px on narrow and touch screens, with a 44 px touch area), at
+ * least `--spacing-12` wide, in secondary ink at the regular weight; hover fills it with the hover overlay and turns
+ * the ink primary; the current tab is filled with the muted surface, primary ink at medium weight.
  */
 .oc-page-tabs-list {
-  margin-inline-start: calc(-1 * var(--spacing-3));
-  inline-size: calc(100% + var(--spacing-3));
+  margin-inline-start: 0;
+  inline-size: 100%;
 }
 
-.oc-page-tabs [data-tab-value]:not(:disabled):not([aria-disabled="true"]) {
-  color: var(--color-text-primary);
+/* The row's hairline, under the last tab row of the header (an area's tabs over a record's keep one hairline). */
+.oc-page-tabs:has(:is(.oc-area-nav, .astryx-tab-list)):not(:has(+ .oc-page-tabs)) {
+  padding-block-end: var(--spacing-2);
+  border-block-end: var(--border-width) solid var(--color-border);
+}
+
+/* The hairline is the header's edge under a tab row: the scrolled header adds no second rule 12 px below it. */
+.oc-layout-header-scrolled:has(.oc-page-tabs :is(.oc-area-nav, .astryx-tab-list), .oc-view-tabs[data-has-tabs="true"]) {
+  box-shadow: none;
+}
+
+.oc-page-tabs .astryx-tab:not(:disabled):not([aria-disabled="true"]):not([data-selected="selected"]) {
+  color: var(--color-text-secondary);
   font-weight: var(--font-weight-normal);
 }
 
-.oc-page-tabs .astryx-tab-indicator {
-  background-color: var(--color-text-primary);
+.oc-page-tabs .astryx-tab:not(:disabled):not([aria-disabled="true"]):not([data-selected="selected"]):hover {
+  color: var(--color-text-primary);
 }
 
-/* Forced colors drop the underline's fill, so the border draws it in the system text colour. */
+.oc-page-tabs .astryx-tab {
+  /* Astryx's hover layer and focus ring read the control radius: on a pill they follow its round ends. */
+  --radius-element: var(--radius-full);
+  border-radius: var(--radius-full);
+  padding-inline: var(--spacing-3);
+  min-block-size: var(--size-element-sm);
+  min-inline-size: var(--spacing-12);
+}
+
+.oc-page-tabs .astryx-tab-strip {
+  column-gap: var(--spacing-1);
+}
+
+.oc-page-tabs .astryx-tab[data-selected="selected"] {
+  background-color: var(--color-background-muted);
+  color: var(--color-text-primary);
+  font-weight: var(--font-weight-medium);
+}
+
+/* A count inside the current tab takes the tab's ink at 70 %. */
+.oc-page-tabs .astryx-tab[data-selected="selected"] .astryx-text {
+  color: inherit;
+  opacity: 0.7;
+}
+
+/* The strip's scroll arrow sits on a solid surface, so a tab under it never shows through. */
+.oc-page-tabs .astryx-tab-scroll-button {
+  background-color: var(--color-background-surface);
+}
+
+/* The pill marks the current tab, so Astryx's underline is not drawn; forced colours keep it (below). */
+@media (forced-colors: none) {
+  .oc-page-tabs .astryx-tab-indicator {
+    display: none;
+  }
+}
+
+/* Forced colors drop the pill's fill, so the underline marks the current tab, drawn as a border in the system text colour. */
 @media (forced-colors: active) {
   .oc-page-tabs .astryx-tab-indicator[data-selected="selected"] {
     box-sizing: border-box;
@@ -190,14 +334,139 @@
 }
 
 @media (pointer: coarse), (width < 40rem) {
+  /* Room above and below the 32 px tabs for their 44 px touch area, which the scrolling strip would otherwise clip. */
+  .oc-page-tabs .astryx-tab-strip {
+    padding-block: var(--spacing-1-5);
+    margin-block: calc(-1 * var(--spacing-1-5));
+  }
+
   .oc-page-tabs [data-tab-value] {
+    position: relative;
+    min-block-size: var(--size-element-md);
+  }
+
+  .oc-page-tabs [data-tab-value]::before {
+    content: "";
+    position: absolute;
+    inset: calc(-1 * var(--spacing-1-5)) 0;
+  }
+}
+
+/*
+ * A `TabList` outside the page's tab row (a drawer's tabs, a row of tabs inside the content) is a secondary row, drawn
+ * as a secondary `ViewTabs` is (`inner-nav.css`): the same pills, quieter. The current tab is filled with the muted
+ * surface and keeps primary ink at medium weight; the others are secondary ink until hovered. Forced colours keep the
+ * underline, as on the page's row.
+ */
+.astryx-tab-list:not(.oc-page-tabs .astryx-tab-list) .astryx-tab {
+  --radius-element: var(--radius-full);
+  border-radius: var(--radius-full);
+  padding-inline: var(--spacing-3);
+  min-block-size: var(--spacing-8);
+}
+
+.astryx-tab-list:not(.oc-page-tabs .astryx-tab-list) .astryx-tab-strip {
+  column-gap: var(--spacing-1);
+}
+
+.astryx-tab-list:not(.oc-page-tabs .astryx-tab-list) .astryx-tab:not(:disabled):not([aria-disabled="true"]):not([data-selected="selected"]) {
+  color: var(--color-text-secondary);
+  font-weight: var(--font-weight-normal);
+}
+
+.astryx-tab-list:not(.oc-page-tabs .astryx-tab-list) .astryx-tab:not(:disabled):not([aria-disabled="true"]):not([data-selected="selected"]):hover {
+  color: var(--color-text-primary);
+}
+
+.astryx-tab-list:not(.oc-page-tabs .astryx-tab-list) .astryx-tab[data-selected="selected"] {
+  background-color: var(--color-background-muted);
+  color: var(--color-text-primary);
+  font-weight: var(--font-weight-medium);
+}
+
+@media (forced-colors: none) {
+  .astryx-tab-list:not(.oc-page-tabs .astryx-tab-list) .astryx-tab-indicator {
+    display: none;
+  }
+}
+
+@media (forced-colors: active) {
+  .astryx-tab-list:not(.oc-page-tabs .astryx-tab-list) .astryx-tab-indicator[data-selected="selected"] {
+    box-sizing: border-box;
+    border-block-end: var(--spacing-0-5) solid CanvasText;
+  }
+}
+
+@media (pointer: coarse), (width < 40rem) {
+  .astryx-tab-list:not(.oc-page-tabs .astryx-tab-list) .astryx-tab {
     min-block-size: var(--spacing-11);
   }
 }
 
 /*
+ * Regions (design-system page-frame, 16 Dec 2026).
+ * - A top-level region's title is the one section-title step: 15 / 20 semibold in primary ink, the title a record
+ *   page's section card carries (PR #1048). Astryx has no 15 px step; the size is the body step plus one pixel.
+ * - Flat pages (register, overview, settings, form): regions sit straight on the page, 32 px apart (the stack's
+ *   `--spacing-6` gap and the `--spacing-2` that `ui.css` puts before every region after the first).
+ * - A connection page is a connector's record: each top-level region is a card with a tinted title bar, `--spacing-4`
+ *   apart, the same section card a record page draws (`record-page.css`; this block mirrors its values). A card takes
+ *   no `--spacing-2` before it: inside its border that space would be a white band above the title bar.
+ */
+.oc-region-title h2 {
+  font-size: calc(var(--text-body-size) + 1px);
+  line-height: var(--spacing-5);
+  font-weight: var(--font-weight-semibold);
+}
+
+.oc-page-type-connection .oc-page-regions {
+  row-gap: var(--spacing-4);
+}
+
+.oc-page-type-connection .oc-page-regions > .oc-region:not([data-title-hidden="true"]) {
+  padding-block-start: 0;
+}
+
+.oc-page-type-connection .oc-page-regions .oc-region:not(.oc-region .oc-region):not([data-title-hidden="true"]) {
+  gap: 0;
+  overflow: hidden;
+  border: var(--border-width) solid var(--color-border);
+  border-radius: var(--radius-container);
+  background-color: var(--color-background-surface);
+}
+
+.oc-page-type-connection .oc-page-regions .oc-region:not(.oc-region .oc-region):not([data-title-hidden="true"]) > .oc-region-header {
+  padding: calc(var(--spacing-2) + var(--spacing-0-5)) calc(var(--spacing-4) + var(--spacing-0-5));
+  background-color: var(--color-background-muted);
+  border-block-end: var(--border-width) solid var(--color-border);
+}
+
+.oc-page-type-connection .oc-page-regions .oc-region:not(.oc-region .oc-region):not([data-title-hidden="true"]) > :not(.oc-region-header) {
+  padding: var(--spacing-4) calc(var(--spacing-4) + var(--spacing-0-5)) calc(var(--spacing-4) + var(--spacing-0-5));
+}
+
+/*
+ * Below 640 px a connection card's title bar loses its tint: on a phone the tinted band and the white body read as two
+ * boxes. The rule under the title stays. A region's action link (`Open on Tests`) goes on its own line under the title
+ * and gives back its ghost padding, so its label starts on the title's edge instead of 12 px in.
+ */
+@media (width < 40rem) {
+  .oc-page-type-connection .oc-page-regions .oc-region:not(.oc-region .oc-region):not([data-title-hidden="true"]) > .oc-region-header {
+    background-color: transparent;
+  }
+
+  .oc-page-type-connection .oc-region-title-row:has(> .oc-region-tools > .oc-region-actions > .oc-actions > .oc-action-link:first-child) > .oc-region-heading > .oc-region-title {
+    flex-basis: 100%;
+  }
+
+  .oc-page-type-connection .oc-region-tools > .oc-region-actions > .oc-actions > .oc-action-link:first-child {
+    margin-inline-start: calc(-1 * var(--spacing-3));
+  }
+}
+
+/*
  * R5: Row titles sit in primary ink with no underline and no accent link colour. Whole clickable
- * register rows show pointer cursor; secondary cell links underline on hover only.
+ * register rows show pointer cursor; secondary cell links take the link hover fill, never an underline.
  */
 .oc-register-table tbody tr:has(> td:first-child:not(.oc-selection-cell) :is(a[href], .oc-row-trigger, button:not([aria-haspopup="menu"]):not([disabled]))),
 .oc-register-table tbody tr:has(> td.oc-selection-cell + td :is(a[href], .oc-row-trigger, button:not([aria-haspopup="menu"]):not([disabled]))) {
@@ -210,10 +479,14 @@
   text-decoration: none;
 }
 
-.oc-register-table tbody td:not(:first-child):not(.oc-selection-cell + td) a[href]:not(.astryx-button):hover,
-.oc-divider-row a[href]:not(.astryx-button):hover {
-  text-decoration: underline;
-  text-underline-offset: 0.15em;
+/*
+ * A row title sits on the row's own hover fill, so its link takes no fill of its own (ui.css, "No link is underlined");
+ * a TextLink beside it and a secondary link in a later cell keep the link's fill, which marks each as a target of its own.
+ */
+.oc-register-table tbody :is(td:first-child:not(.oc-selection-cell), td.oc-selection-cell + td) :is(a[href], .oc-row-trigger):not(.oc-text-link):hover,
+.oc-list-row-trigger:hover {
+  background-color: transparent;
+  box-shadow: none;
 }
 
 /*
@@ -266,8 +539,9 @@
  * dead padding around the click target, a title that wraps rather than being cut, the end slot (status
  * on the title line, date on the metadata line), the "⋯" menu last on the title line, a single-line
  * truncating metadata line preserving "·" separators, and ink-coloured non-underlined row links.
- * Two-line rows have no dividers. Hover and the selected row fill the row with rounded ends; the fill
- * reaches `--spacing-3` past the text on both sides, so the text stays on the content line. Log rows
+ * Rows are separated by one hairline between rows (none above the first or below the last), as a records
+ * `RegisterTable` is. Hover and the selected row fill the row square between the hairlines; the fill and the
+ * hairline reach `--spacing-3` past the text on both sides, so the text stays on the content line. Log rows
  * keep their dividers and no fill reach.
  */
 /* The list lets the row fill reach past its edges. */
@@ -277,19 +551,43 @@ ol.oc-rows:has(> .oc-list-row-item) {
 }
 
 .oc-list-row-item {
+  position: relative;
+  isolation: isolate;
   list-style: none;
   padding-block: var(--spacing-3);
-  padding-inline: var(--spacing-3);
-  margin-inline: calc(var(--spacing-3) * -1);
-  border-radius: var(--radius-container);
+}
+
+/*
+ * The row's fill (hover, keyboard focus, the open record) and its focus ring reach `--spacing-3` past the text on
+ * both sides. They are drawn by this layer behind the row, so the row's box, its hairline and its text stay on the
+ * content edge (nothing in the layout reaches past the column).
+ */
+.oc-list-row-item::before {
+  content: "";
+  position: absolute;
+  inset-block: 0;
+  inset-inline: calc(-1 * var(--spacing-3));
+  z-index: -1;
+  background-color: var(--oc-row-fill, transparent);
+  pointer-events: none;
+  transition: background-color var(--duration-fast) var(--ease-standard);
+}
+
+.oc-list-row-item + .oc-list-row-item {
+  border-block-start: 1px solid var(--color-border);
 }
 
 .oc-list-row-item[data-rows-kind="log"] {
   padding-block: var(--spacing-2);
-  padding-inline: 0;
-  margin-inline: 0;
-  border-radius: 0;
   border-block-end: 1px solid var(--color-border);
+}
+
+.oc-list-row-item[data-rows-kind="log"]::before {
+  inset-inline: 0;
+}
+
+.oc-list-row-item[data-rows-kind="log"] + .oc-list-row-item {
+  border-block-start: 0;
 }
 
 .oc-list-row-item[data-rows-kind="log"]:last-child {
@@ -300,6 +598,15 @@ ol.oc-rows:has(> .oc-list-row-item) {
   padding-block: var(--spacing-4);
 }
 
+/* Rows that only go somewhere read as navigation, not records: no hairline, and a rounded fill like a menu item's. */
+.oc-list-row-item[data-rows-kind="links"]::before {
+  border-radius: var(--radius-element);
+}
+
+.oc-list-row-item[data-rows-kind="links"] + .oc-list-row-item {
+  border-block-start: 0;
+}
+
 /* Rows that only go somewhere sit as close as claude.ai's sidebar rows; below 40rem they keep the touch height. */
 @media (width >= 40rem) {
   .oc-list-row-item[data-rows-kind="links"] {
@@ -308,21 +615,34 @@ ol.oc-rows:has(> .oc-list-row-item) {
 }
 
 /*
- * Setting rows (layouts.md §3): the label and its description at the start, the value or its control at the end of the
- * label's line, one hairline between rows. Below 40rem the value moves under the text.
+ * Setting rows (layouts.md §3, DESIGN.md pattern 16): one bordered group per list, as Linear's, Vercel's and Stripe's
+ * settings draw them, with the record page's card edge (1 px border, container radius, `record-page.css`). Each row
+ * holds the label and its description at the start and the value or its control at the end of the label's line, one
+ * hairline between rows. Below 40rem the value moves under the text.
  */
 .oc-setting-rows {
   margin: 0;
   padding: 0;
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-container);
+  background-color: var(--color-background-surface);
 }
 
 .oc-setting-row {
   display: flex;
   align-items: flex-start;
   justify-content: space-between;
-  gap: var(--spacing-4);
-  padding-block: var(--spacing-3);
+  gap: var(--spacing-6);
+  min-block-size: calc(var(--spacing-12) + var(--spacing-4));
+  padding-block: var(--spacing-4);
+  padding-inline: var(--spacing-5);
   list-style: none;
+}
+
+/* The description is the meta step (13 px), a step above Astryx's 12 px supporting text, as Linear's and Stripe's. */
+.oc-setting-row-description {
+  font-size: var(--oc-text-meta-size);
+  line-height: var(--oc-text-meta-leading);
 }
 
 .oc-setting-row:not([data-described]) {
@@ -344,12 +664,18 @@ ol.oc-rows:has(> .oc-list-row-item) {
   text-align: end;
 }
 
+/* A value that is a button ("Create role") keeps its label whole; the row's text wraps instead. */
+.oc-setting-row-value:has(> button) {
+  flex-shrink: 0;
+}
+
 @media (width < 40rem) {
   .oc-setting-row,
   .oc-setting-row:not([data-described]) {
     flex-direction: column;
     align-items: flex-start;
-    gap: var(--spacing-1);
+    gap: var(--spacing-2);
+    padding-inline: var(--spacing-4);
   }
 
   .oc-setting-row-value {
@@ -405,16 +731,15 @@ ol.oc-rows:has(> .oc-list-row-item) {
 
 .oc-list-row-item[data-interactive="true"] {
   cursor: pointer;
-  transition: background-color var(--duration-fast) var(--ease-standard);
 }
 
 .oc-list-row-item[data-interactive="true"]:is(:hover, :focus-within:has(:focus-visible)) {
-  background-color: var(--color-overlay-hover);
+  --oc-row-fill: var(--color-overlay-hover);
 }
 
 .oc-list-row-item[data-current="true"],
 .oc-list-row-item[data-interactive="true"][data-current="true"]:is(:hover, :focus-within:has(:focus-visible)) {
-  background-color: var(--color-overlay-pressed);
+  --oc-row-fill: var(--color-overlay-pressed);
 }
 
 /*
@@ -469,10 +794,12 @@ ol.oc-rows:has(> .oc-list-row-item) {
   --text-supporting-leading: var(--oc-text-meta-leading);
 }
 
+/* The row's title: body size, medium weight, primary ink (tables spec), so it reads apart from the meta line under it. */
 .oc-list-row-title {
   flex: 1 1 auto;
   min-inline-size: 0;
   overflow-wrap: break-word;
+  font-weight: var(--font-weight-medium);
 }
 
 /*
@@ -582,8 +909,8 @@ button.oc-list-row-trigger {
   border-radius: var(--radius-inner);
 }
 
-/* The focused title link rings the whole row, not the title text, which may wrap over several lines. */
-.oc-list-row-item:has(.oc-list-row-trigger:focus-visible) {
+/* The focused title link rings the whole row (its fill layer), not the title text, which may wrap over several lines. */
+.oc-list-row-item:has(.oc-list-row-trigger:focus-visible)::before {
   outline: var(--focus-outline-width) var(--focus-outline-style) var(--focus-outline-color);
   outline-offset: calc(var(--focus-outline-width) * -1);
 }
@@ -633,6 +960,45 @@ button.oc-list-row-trigger {
 /* A row without a "⋯" in a list whose other rows have one keeps the menu button's width. */
 .oc-list-row-menu[data-empty="true"] {
   inline-size: var(--size-element-md);
+}
+
+/*
+ * On a wide screen with hover, a row's "⋯" takes no width at rest (design-system fix round): it sits over the end of
+ * the title line, where the status is, and shows on the row's hover and focus, while its menu is open or while it is
+ * busy, the status under it fading out meanwhile. The status therefore ends on the row's end, and a row with no "⋯"
+ * keeps no slot. A title with no status beside it wraps before the "⋯"'s place. Rows whose trailing control is a
+ * text button, or that carry a row action, keep the control in the line.
+ */
+@media (hover: hover) and (width >= 40rem) {
+  .oc-list-row-head:has(> .oc-list-row-menu button[aria-haspopup="menu"]):not(:has(> .oc-list-row-action)) {
+    position: relative;
+  }
+
+  .oc-list-row-head:not(:has(> .oc-list-row-action)) > .oc-list-row-menu:has(button[aria-haspopup="menu"]) {
+    position: absolute;
+    inset-block: 0;
+    inset-inline-end: 0;
+    z-index: 1;
+    block-size: auto;
+  }
+
+  .oc-list-row-head:not(:has(> .oc-list-row-action)) > .oc-list-row-menu[data-empty="true"] {
+    display: none;
+  }
+
+  .oc-list-row-head:has(> .oc-list-row-menu button[aria-haspopup="menu"]):not(:has(> .oc-list-row-action)):not(:has(> .oc-list-row-status)) > .oc-list-row-title {
+    padding-inline-end: var(--size-element-md);
+  }
+
+  .oc-list-row-status {
+    transition: opacity var(--duration-fast) var(--ease-standard);
+  }
+
+  :is(.oc-list-row-item, .oc-register-table tbody tr, .oc-divider-row):is(:hover, :focus-within, :has([aria-expanded="true"]))
+    .oc-list-row-head:has(> .oc-list-row-menu button[aria-haspopup="menu"]):not(:has(> .oc-list-row-action)) > .oc-list-row-status,
+  .oc-list-row-head:has(> .oc-list-row-menu [data-busy="true"]):not(:has(> .oc-list-row-action)) > .oc-list-row-status {
+    opacity: 0;
+  }
 }
 
 .oc-list-row-meta {
@@ -724,10 +1090,6 @@ button.oc-list-row-trigger {
   --_astryx-text-overflow-wrap: normal;
 }
 
-.oc-list-row a[href]:not(.oc-list-row-trigger):not(.astryx-button):hover {
-  text-decoration: underline;
-  text-underline-offset: 0.15em;
-}
 
 /*
  * R5: No decorative icons before plain values (calendar and clock go); icons stay only inside
@@ -735,6 +1097,54 @@ button.oc-list-row-trigger {
  */
 .oc-status-text[data-status-form="plain"] > .oc-status-mark {
   display: none;
+}
+
+/*
+ * RowSection (tables spec; Linear's group headers; design-system fix round): the trigger is a plain group header on
+ * the content edge, no fill and no corners at rest: the chevron, the group's label (medium) and its count (secondary,
+ * tabular), over a 1 px hairline. Hover takes a subtle fill, drawn behind it and reaching `--spacing-3` past its text
+ * on both sides as a row's fill does; the header's box and hairline stay on the content edge.
+ */
+.oc-row-section > button[aria-expanded] {
+  position: relative;
+  isolation: isolate;
+  box-sizing: border-box;
+  inline-size: 100%;
+  margin-inline: 0;
+  padding-block: var(--spacing-2);
+  padding-inline: 0;
+  border-radius: 0;
+  border-block-end: var(--border-width) solid var(--color-border);
+  background-color: transparent;
+}
+
+.oc-row-section > button[aria-expanded]::before {
+  content: "";
+  position: absolute;
+  inset-block: 0;
+  inset-inline: calc(-1 * var(--spacing-3));
+  z-index: -1;
+  border-radius: var(--radius-inner);
+  background-color: transparent;
+  pointer-events: none;
+  transition: background-color var(--duration-fast) var(--ease-standard);
+}
+
+.oc-row-section > button[aria-expanded]:is(:hover, :active, [data-astryx-press="on"]) {
+  background-color: transparent;
+}
+
+.oc-row-section > button[aria-expanded]:hover::before {
+  background-color: var(--color-overlay-hover);
+}
+
+.oc-row-section > button[aria-expanded] .astryx-text:first-child {
+  font-weight: var(--font-weight-medium);
+}
+
+/* The open group's first row sits a step under its header. */
+.oc-row-section > button[aria-expanded="true"] + * {
+  padding-block-start: var(--spacing-1);
 }
 
 /* The counts above a list (`CountLinks`): a plain list, its items on the line the stack lays out. */
@@ -778,23 +1188,18 @@ button.oc-list-row-trigger {
     max-inline-size: 100%;
   }
 
-  .oc-filter-bar[data-narrow-row="true"] .oc-filter-bar-item:not(:has(input[type="search"])) > *,
+  .oc-filter-bar[data-narrow-row="true"] .oc-filter-bar-item:not(:has(input:is([type="search"], [enterkeyhint="search"]))) > *,
   .oc-filter-bar[data-narrow-row="true"] .oc-filter-bar-controls .oc-filter-ghost-control {
     inline-size: auto;
     width: auto;
     margin-inline-start: 0;
   }
 
-  /* The line test, as above 40rem: a ghost filter that starts the row keeps its label on the content's left edge. */
-  .oc-filter-bar[data-narrow-row="true"] > .oc-filter-bar-controls > .oc-filter-bar-item[data-oc-leading-ghost="true"]:first-child {
-    margin-inline-start: calc(-1 * var(--spacing-3));
-  }
-
-  .oc-filter-bar[data-narrow-row="true"] > .oc-filter-bar-controls > .oc-filter-bar-item:has(input[type="search"]) {
+  .oc-filter-bar[data-narrow-row="true"] > .oc-filter-bar-controls > .oc-filter-bar-item:has(input:is([type="search"], [enterkeyhint="search"])) {
     flex: 1 1 10rem;
   }
 
-  .oc-filter-bar[data-narrow-row="true"] .oc-filter-bar-item:has(input[type="search"]) > * {
+  .oc-filter-bar[data-narrow-row="true"] .oc-filter-bar-item:has(input:is([type="search"], [enterkeyhint="search"])) > * {
     inline-size: 100%;
   }
 
@@ -828,4 +1233,65 @@ button.oc-list-row-trigger {
     calc(var(--oc-peek-overlap, 0px) + var(--spacing-4)),
     max(0px, calc(100% - var(--oc-page-column) - 2 * var(--spacing-6)))
   );
+}
+
+/*
+ * CatalogueCard with `onOpen`: the whole card opens the item's preview (claude.ai's plugin directory). The name is the
+ * button, and its `::after` covers the card, so a press anywhere on the card opens the preview; the action sits above
+ * that layer and keeps its own press. Hover gives the card the hover fill and keyboard focus rings the card. The name
+ * keeps its ink and is never underlined.
+ */
+/* `isolation` keeps the action's layer inside the card, so it never paints over the bottom bar or a sticky header. */
+.oc-catalogue-card-opens {
+  position: relative;
+  isolation: isolate;
+}
+
+.oc-catalogue-card-opens:has(.oc-catalogue-card-open:hover):not(:has(.oc-catalogue-card-action:hover)) {
+  background-image: linear-gradient(var(--color-overlay-hover), var(--color-overlay-hover));
+}
+
+/*
+ * One line with an ellipsis, as the plain name is: a button is an atomic box, so it clips itself. The card is the
+ * touch target (its `::after` layer), so the name keeps its line instead of the 44 px control minimum.
+ */
+.oc-catalogue-card-open {
+  appearance: none;
+  display: block;
+  max-inline-size: 100%;
+  min-block-size: 0;
+  min-inline-size: 0;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: inherit;
+  font: inherit;
+  text-align: start;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  cursor: pointer;
+}
+
+.oc-catalogue-card-open::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  border-radius: var(--radius-container);
+}
+
+.oc-catalogue-card-open:focus-visible {
+  outline: none;
+}
+
+/* The ring goes on the card itself: the card clips what it holds, so a ring on the button's layer would be cut off. */
+.oc-catalogue-card-opens:has(.oc-catalogue-card-open:focus-visible) {
+  outline: var(--focus-outline-width) var(--focus-outline-style) var(--focus-outline-color);
+  outline-offset: var(--focus-outline-offset);
+}
+
+.oc-catalogue-card-action {
+  position: relative;
+  z-index: 1;
 }

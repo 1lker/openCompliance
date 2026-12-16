@@ -39,9 +39,6 @@ use crate::{
     test_settings::BODY_LIMIT as MAX_ERROR_SNIFF_BYTES,
 };
 
-#[cfg(test)]
-pub(crate) use open_compliance_connectors::http::retry_after as parse_retry_after;
-
 /// Upper bound on pages followed in one paginated listing so a broken server cannot loop forever.
 const MAX_PAGES: usize = 200;
 /// Upper bound on nested group expansion depth for Project Collection Administrators.
@@ -266,13 +263,6 @@ impl AdoClient {
     /// connect).
     pub(crate) fn with_retry_budget(mut self, retry_budget: RetryBudget) -> Self {
         self.retry_budget = retry_budget;
-        self
-    }
-
-    /// Overrides the maximum response body size in tests.
-    #[cfg(test)]
-    pub(crate) fn with_max_response_bytes(mut self, max_response_bytes: usize) -> Self {
-        self.max_response_bytes = max_response_bytes;
         self
     }
 

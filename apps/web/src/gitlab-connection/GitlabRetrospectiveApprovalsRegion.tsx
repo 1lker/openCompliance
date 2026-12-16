@@ -1,3 +1,5 @@
+import { formatNumber } from "../i18n";
+import { useTranslation } from "react-i18next";
 import { Button } from "@astryxdesign/core/Button";
 import { Selector } from "@astryxdesign/core/Selector";
 import { proportional, type TableColumn } from "@astryxdesign/core/Table";
@@ -41,15 +43,16 @@ export function GitlabRetrospectiveApprovalsRegion({
   busy: boolean;
   onOpenDrawer: () => void;
 }) {
+  const { t } = useTranslation("evidence-connectors");
   const narrowColumns: TableColumn<SessionRetrospectiveApproval>[] = [{
     key: "approval",
-    header: "Retrospective approval",
+    header: t("providers.common.retrospectiveApproval"),
     width: proportional(1),
     renderCell: (item) => (
       <TightStack>
         <MachineText>{`${item.projectPath} !${item.mergeRequestIid}`}</MachineText>
         <Text type="supporting" color="secondary">
-          {item.receipt.approverGitlabUsername ? `@${item.receipt.approverGitlabUsername}` : "Verified approver"}
+          {item.receipt.approverGitlabUsername ? `@${item.receipt.approverGitlabUsername}` : t("providers.gitlab.verifiedApprover")}
           {" · "}
           <DateText value={item.receipt.approvedAt} withTime />
         </Text>
@@ -61,7 +64,7 @@ export function GitlabRetrospectiveApprovalsRegion({
   const columns: TableColumn<SessionRetrospectiveApproval>[] = [
     {
       key: "mergeRequest",
-      header: "Merge request",
+      header: t("providers.gitlab.mergeRequest"),
       width: proportional(1.4, { minWidth: 0 }),
       renderCell: (item) => (
         <MachineText><BreakAtSeparators value={`${item.projectPath} !${item.mergeRequestIid}`} /></MachineText>
@@ -69,14 +72,14 @@ export function GitlabRetrospectiveApprovalsRegion({
     },
     {
       key: "approver",
-      header: "Approver",
+      header: t("providers.common.approver"),
       width: proportional(1.1, { minWidth: 0 }),
       renderCell: (item) => (
         <TightStack>
           <MachineText>
             {item.receipt.approverGitlabUsername
               ? <BreakAtSeparators value={`@${item.receipt.approverGitlabUsername}`} />
-              : "Verified approver"}
+              : t("providers.gitlab.verifiedApprover")}
           </MachineText>
           {item.receipt.approverEmail && (
             <Text type="supporting" color="secondary"><BreakAtSeparators value={item.receipt.approverEmail} /></Text>
@@ -86,13 +89,13 @@ export function GitlabRetrospectiveApprovalsRegion({
     },
     {
       key: "approvedAt",
-      header: "Approved at",
+      header: t("providers.gitlab.approvedAt"),
       width: proportional(1, { minWidth: 0 }),
       renderCell: (item) => <DateText value={item.receipt.approvedAt} withTime />,
     },
     {
       key: "reason",
-      header: "Reason",
+      header: t("providers.common.reason"),
       width: proportional(1.5, { minWidth: 0 }),
       renderCell: (item) => <Text>{item.receipt.reason}</Text>,
     },
@@ -100,11 +103,11 @@ export function GitlabRetrospectiveApprovalsRegion({
 
   return (
     <Region
-      title="Retrospective approvals"
-      description="Record independent post-merge approval for an emergency-labeled GitLab merge request. The server stamps the approval time in UTC and rejects unknown project identities or self-approval."
+      title={t("providers.common.retrospectiveApprovals")}
+      description={t("providers.gitlab.recordIndependentPostMergeApprovalForAnEmergency")}
       actions={canRecord && connected ? (
         <Button
-          label="Record retrospective approval"
+          label={t("providers.common.recordRetrospectiveApproval")}
           variant="secondary"
           isDisabled={busy || projects.length === 0}
           onClick={onOpenDrawer}
@@ -112,17 +115,17 @@ export function GitlabRetrospectiveApprovalsRegion({
       ) : undefined}
     >
       {!connected ? (
-        <Text color="secondary">Connect GitLab to record retrospective approvals for emergency merge requests.</Text>
+        <Text color="secondary">{t("providers.gitlab.connectGitLabToRecordRetrospectiveApprovalsForEmergency")}</Text>
       ) : projects.length === 0 ? (
-        <Text color="secondary">Discover and select a GitLab project above before recording a retrospective approval.</Text>
+        <Text color="secondary">{t("providers.gitlab.discoverAndSelectAGitLabProjectAboveBefore")}</Text>
       ) : approvals.length === 0 ? (
         <Text color="secondary">
-          No retrospective approvals recorded in this session yet. Recorded receipts are stored on the server and evaluated on the next collection run.
+          {t("providers.gitlab.noRetrospectiveApprovalsRecordedInThisSessionYet")}
         </Text>
       ) : (
         <RegisterTable
           kind="log"
-          aria-label="Recorded retrospective approvals"
+          aria-label={t("providers.gitlab.recordedRetrospectiveApprovals")}
           data={approvals}
           idKey="key"
           columns={columns}
@@ -150,6 +153,7 @@ function GitlabRetrospectiveApprovalDrawerInner({
   onSubmit: (request: GitlabRetrospectiveApprovalRequest, projectPath: string) => void;
   onClose: () => void;
 }) {
+  const { t } = useTranslation("evidence-connectors");
   const orderedProjects = [...projects].sort((a, b) => {
     const aSelected = a.decision === "selected" ? 0 : 1;
     const bSelected = b.decision === "selected" ? 0 : 1;
@@ -172,32 +176,32 @@ function GitlabRetrospectiveApprovalDrawerInner({
   const reasonLength = codePointLength(trimmedReason);
 
   const mrError = submitted && parsedMrIid === null
-    ? "Enter a positive whole merge request IID."
+    ? t("providers.gitlab.enterAPositiveWholeMergeRequestIID")
     : undefined;
   const usernameFieldError = approverError
     || (submitted && trimmedApprover.length === 0
-      ? "Enter the approver's GitLab username."
+      ? t("providers.gitlab.enterTheApproverSGitLabUsername")
       : submitted && !approverValid
-        ? "Enter a valid GitLab username (letters, digits, '.', '_' or '-', starting and ending with a letter or digit)."
+        ? t("providers.gitlab.enterAValidGitLabUsernameLettersDigitsOr")
         : undefined);
   const reasonFieldError = submitted && reasonLength === 0
-    ? "Enter a reason for the retrospective approval."
+    ? t("providers.gitlab.enterAReasonForTheRetrospectiveApproval")
     : submitted && reasonLength > TEXT_MAX
-      ? `Use ${TEXT_MAX.toLocaleString("en-US")} characters or fewer.`
+      ? t("providers.gitlab.useCharactersOrFewer", { v0: formatNumber(TEXT_MAX) })
       : undefined;
 
   const disabledReason = !selectedProject
-    ? "Choose a GitLab project."
+    ? t("providers.gitlab.chooseAGitLabProject")
     : parsedMrIid === null
-      ? "Enter the merge request IID."
+      ? t("providers.gitlab.enterTheMergeRequestIID")
       : trimmedApprover.length === 0
-        ? "Enter the approver's GitLab username."
+        ? t("providers.gitlab.enterTheApproverSGitLabUsername")
         : !approverValid
-          ? "Enter a well-formed GitLab username."
+          ? t("providers.gitlab.enterAWellFormedGitLabUsername")
           : reasonLength === 0
-            ? "Enter a reason for the retrospective approval."
+            ? t("providers.gitlab.enterAReasonForTheRetrospectiveApproval")
             : reasonLength > TEXT_MAX
-              ? `Use ${TEXT_MAX.toLocaleString("en-US")} characters or fewer.`
+              ? t("providers.gitlab.useCharactersOrFewer", { v0: formatNumber(TEXT_MAX) })
               : undefined;
 
   const isDirty = projectIdText !== defaultProjectId
@@ -224,10 +228,10 @@ function GitlabRetrospectiveApprovalDrawerInner({
   return (
     <FormDrawer
       isOpen
-      title="Record retrospective approval"
-      subtitle="The server stamps the approval timestamp in UTC. Approval time cannot be backdated."
+      title={t("providers.common.recordRetrospectiveApproval")}
+      subtitle={t("providers.gitlab.theServerStampsTheApprovalTimestampInUTC")}
       size="wide"
-      submitLabel="Record approval"
+      submitLabel={t("providers.common.recordApproval")}
       isSubmitting={busy}
       isDirty={isDirty}
       disabledReason={disabledReason}
@@ -236,29 +240,29 @@ function GitlabRetrospectiveApprovalDrawerInner({
       onClose={onClose}
     >
       <Selector
-        label="GitLab project"
+        label={t("providers.gitlab.gitlabProject")}
         value={projectIdText}
         isRequired
         isDisabled={busy}
-        description="Projects discovered on this GitLab connection."
+        description={t("providers.gitlab.projectsDiscoveredOnThisGitLabConnection")}
         options={orderedProjects.map((project) => ({
           value: String(project.projectId),
           label: project.pathWithNamespace,
           description: project.decision === "selected"
-            ? "Selected"
+            ? t("providers.gitlab.selected2")
             : project.decision === "out_of_scope"
-              ? "Out of scope"
-              : "Not decided",
+              ? t("providers.common.outOfScope")
+              : t("providers.common.notDecided"),
         }))}
         onChange={(value) => { if (value) setProjectIdText(value); }}
       />
 
       <TextInput
-        label="Merge request IID"
+        label={t("providers.gitlab.mergeRequestIID")}
         type="text"
         inputMode="numeric"
         placeholder="42"
-        description="Numeric merge request IID shown as !42 in GitLab."
+        description={t("providers.gitlab.numericMergeRequestIIDShownAs42In")}
         value={mrIidText}
         onChange={setMrIidText}
         isDisabled={busy}
@@ -266,10 +270,10 @@ function GitlabRetrospectiveApprovalDrawerInner({
       />
 
       <TextInput
-        label="GitLab username"
+        label={t("providers.gitlab.gitlabUsername")}
         type="text"
-        placeholder="reviewer-handle"
-        description="GitLab username of the project member who approved this emergency change (must be read by the connector and not the merge request author)."
+        placeholder={t("providers.gitlab.reviewerHandle")}
+        description={t("providers.gitlab.gitlabUsernameOfTheProjectMemberWhoApproved")}
         value={approverUsername}
         onChange={(value) => {
           setApproverUsername(value);
@@ -280,8 +284,8 @@ function GitlabRetrospectiveApprovalDrawerInner({
       />
 
       <TextArea
-        label="Reason"
-        description={`Explain the emergency change review (up to ${TEXT_MAX.toLocaleString("en-US")} characters).`}
+        label={t("providers.common.reason")}
+        description={t("providers.gitlab.explainTheEmergencyChangeReviewUpToCharacters", { v0: formatNumber(TEXT_MAX) })}
         value={reason}
         onChange={setReason}
         rows={3}

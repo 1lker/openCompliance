@@ -570,9 +570,6 @@ export default function ChangeRecordPage({
   const evidenceCount = detail.evidenceDocuments.length;
   const historyCount = detail.history.length;
   const historyPaginated = historyPage > 1 || detail.nextHistoryBefore !== null;
-  const historyTabCount = historyPage === 1
-    ? (detail.nextHistoryBefore !== null ? `${historyCount}+` : String(historyCount))
-    : undefined;
   const historyMeta = historyPaginated
     ? `Page ${historyPage} · ${historyCount} ${historyCount === 1 ? "event" : "events"} on this page · newest first`
     : `${historyCount} ${historyCount === 1 ? "event" : "events"} · newest first`;
@@ -661,7 +658,7 @@ export default function ChangeRecordPage({
       type="record"
       breadcrumbs={breadcrumbs(record.title)}
       title={record.title}
-      description={`Change #${record.id} · ${CHANGE_TYPE_LABELS[record.changeType]} change · ${CHANGE_CATEGORY_SHORT_LABELS[record.category]}`}
+      summary={`Change #${record.id} · ${CHANGE_TYPE_LABELS[record.changeType]} change · ${CHANGE_CATEGORY_SHORT_LABELS[record.category]}`}
       headingRef={headingRef}
       primaryAction={primary ? (
         <Button label={primary.label} variant="primary" onClick={() => setActiveAction(primary.kind)} />
@@ -686,9 +683,6 @@ export default function ChangeRecordPage({
             value="history"
             label="History"
             panelId="change-tab-history"
-            endContent={historyTabCount !== undefined
-              ? <Text type="supporting" hasTabularNumbers>{historyTabCount}</Text>
-              : undefined}
           />
         </TabList>
       )}

@@ -21,13 +21,12 @@ use tracing_subscriber::fmt::MakeWriter;
 use url::Url;
 
 use crate::{
-    AppState, ErrorCode,
+    AppState,
     access::{self, AccessPolicy, Role},
     capabilities::{PRESETS, Preset},
     evidence_store::{self, EvidenceStore},
     github_routes::Connection,
     github_transport::{AppCredentials, GitHubTransport},
-    limits,
 };
 
 mod harness;

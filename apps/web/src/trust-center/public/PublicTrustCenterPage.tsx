@@ -71,12 +71,11 @@ export function PublicTrustCenterPage({
 
   const { data } = state;
   const summary = data.summary?.trim() || null;
-  const hasMultiLineSummary = summary !== null && summary.includes("\n");
 
   return (
     <PublicTrustCenterShell
       appearanceMenu={appearanceMenu}
-      pageHeader={hasMultiLineSummary ? (
+      pageHeader={summary ? (
         <ContentStack>
           <PageHeader title={data.title} />
           <ProseMeasure>
@@ -84,10 +83,7 @@ export function PublicTrustCenterPage({
           </ProseMeasure>
         </ContentStack>
       ) : (
-        <PageHeader
-          title={data.title}
-          description={summary ?? undefined}
-        />
+        <PageHeader title={data.title} />
       )}
       notice={state.refreshFailed ? (
         <PageFailure

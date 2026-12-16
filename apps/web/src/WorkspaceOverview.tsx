@@ -1,7 +1,8 @@
+import { useTranslation } from "react-i18next";
 import { Link } from "@astryxdesign/core/Link";
 import { Text } from "@astryxdesign/core/Text";
 import type { CheckStatus, Overview, WorkspaceAccess } from "./api";
-import { checkSubjectText, SELF_REPORTED } from "./evidence/CheckSourceFacts";
+import { checkSubjectText } from "./evidence/CheckSourceFacts";
 import { evidenceHref } from "./overview-workflow/workflowState";
 import { workspaceHref } from "./routes/paths";
 import { DateText } from "./ui/DateText";
@@ -12,8 +13,6 @@ import "./ui/icons";
 import { ActionLink } from "./ui/layout/ActionLink";
 
 export { evidenceHref };
-
-export const OVERVIEW_DESCRIPTION = "Recorded check results and recent checks for this workspace.";
 
 export function CalendarDate({ value }: { value: string }) {
   return <DateText value={value} />;
@@ -105,6 +104,7 @@ export default function WorkspaceOverview({ overview }: { overview: Overview }) 
 
 /** The latest checks, newest first, each linked to its record on Evidence. */
 export function RecentChecks({ overview }: { overview: Overview }) {
+  const { t } = useTranslation("controls-frameworks");
   const { total, recentChecks } = overview;
   return (
     <Region
@@ -127,9 +127,8 @@ export function RecentChecks({ overview }: { overview: Overview }) {
                     <Link
                       href={evidenceHref(check.id)}
                       label={check.selfReported
-                        ? `${check.title} ${check.repository} ${SELF_REPORTED}`
+                        ? `${check.title} ${check.repository} ${t("selfReported")}`
                         : `${check.title} ${check.repository}`}
-                      hasUnderline
                     >
                       {check.title}
                     </Link>

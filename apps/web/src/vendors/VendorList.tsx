@@ -6,6 +6,7 @@ import { proportional, type TableColumn, type TablePlugin } from "@astryxdesign/
 import { TextInput } from "@astryxdesign/core/TextInput";
 import { VisuallyHidden } from "@astryxdesign/core/VisuallyHidden";
 import { useMemo, type ReactNode, type RefObject } from "react";
+import { openThreadsFact } from "../comments/transport";
 import { personInSentence } from "../program-scope/ScopeRecords";
 import { useIsAutoHeightViewport, useIsNarrow } from "../ui/breakpoints";
 import { useDebouncedSearch } from "../ui/forms/useDebouncedSearch";
@@ -14,6 +15,7 @@ import {
   CursorPagination,
   FilterBar,
   InlineFacts,
+  NarrowFilters,
   Page,
   PageFailure,
   RegisterTable,
@@ -24,7 +26,7 @@ import {
 import { Mark } from "../ui/marks/Mark";
 import { personName } from "../ui/personName";
 import { SortMenu } from "../ui/SortMenu";
-import { RegionSkeleton } from "../ui/states/PageSkeleton";
+import { PageSkeleton } from "../ui/states/PageSkeleton";
 import { vendorMark } from "./catalog";
 import {
   NO_TIER,
@@ -72,7 +74,10 @@ export function VendorList({
   batchNotice,
   onRetry,
   onRoute,
+  openThreads,
 }: {
+  /** Open comment threads by vendor ID; a vendor not listed has none. */
+  openThreads?: ReadonlyMap<string, number>;
   route: VendorRoute;
   state: Loaded<VendorPage>;
   canManage: boolean;
@@ -161,7 +166,8 @@ export function VendorList({
             ]}
           />
         )}
-        date={<CertificateFact vendor={vendor} />}
+        // Open threads share the end slot: a phone cuts the meta line's end, and an open thread waits on someone.
+        date={<InlineFacts items={[openThreadsFact(openThreads?.get(vendor.id)), <CertificateFact key="certificate" vendor={vendor} />]} />}
       />
     ),
   }];
@@ -186,22 +192,13 @@ export function VendorList({
     />
   );
 
-  const toolbar = (
-    <FilterBar
-      label="Filter vendors"
-      count={narrow && countText ? <VisuallyHidden role="status">{countText}</VisuallyHidden> : countText}
-      endContent={sortControl}
-    >
-      <TextInput
-        label="Search vendors"
-        isLabelHidden
-        placeholder="Search by name"
-        type="search"
-        enterKeyHint="search"
-        value={searchBox.draft}
-        onChange={searchBox.onChange}
-        onKeyDown={searchBox.onKeyDown}
-      />
+  const facetCount = [
+    route.view !== "subprocessors" && route.status.length > 0,
+    route.tier.length > 0,
+    route.owner.length > 0,
+  ].filter(Boolean).length;
+  const facets = (
+    <>
       {route.view !== "subprocessors" && (
         <MultiSelector
           label="Status"
@@ -234,6 +231,30 @@ export function VendorList({
         options={ownerOptions}
         onChange={(values) => updateListRoute({ owner: values, ...FIRST_PAGE })}
       />
+    </>
+  );
+
+  const toolbar = (
+    <FilterBar
+      label="Filter vendors"
+      count={narrow && countText ? <VisuallyHidden role="status">{countText}</VisuallyHidden> : countText}
+      endContent={sortControl}
+    >
+      <TextInput
+        label="Search vendors"
+        isLabelHidden
+        placeholder="Search by name"
+        type="search"
+        enterKeyHint="search"
+        startIcon="search"
+        value={searchBox.draft}
+        onChange={searchBox.onChange}
+        onKeyDown={searchBox.onKeyDown}
+      />
+      {narrow ? (
+        // Below 40rem the facets sit behind one "Filters" button on the search's line, as the controls register's do.
+        <NarrowFilters activeCount={facetCount}>{facets}</NarrowFilters>
+      ) : facets}
     </FilterBar>
   );
 
@@ -292,7 +313,7 @@ export function VendorList({
     >
       <ContentStack>
         {!page && state.status === "loading" ? (
-          <RegionSkeleton label="Loading vendors" rows={3} />
+          <PageSkeleton kind="register" label="Loading vendors" />
         ) : vendors.length > 0 ? (
           <>
           <RegisterTable

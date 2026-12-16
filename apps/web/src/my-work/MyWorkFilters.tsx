@@ -1,8 +1,12 @@
 import { Button } from "@astryxdesign/core/Button";
+import { Icon } from "@astryxdesign/core/Icon";
 import { MultiSelector } from "@astryxdesign/core/MultiSelector";
-import { useIsCompact, useIsNarrow } from "../ui/breakpoints";
+import { TextInput } from "@astryxdesign/core/TextInput";
+import type { DebouncedSearch } from "../ui/forms/useDebouncedSearch";
+import { WorkSegments, WorkToolbar } from "../ui/MyWorkLayout";
+import { useIsNarrow } from "../ui/breakpoints";
 import { formatDateTime } from "../ui/format";
-import { Actions, FilterBar, ViewTabs, NarrowFilters } from "../ui/layout";
+import { FilterBar, ViewTabs, NarrowFilters } from "../ui/layout";
 import {
   allWorkKinds,
   groupRecords,
@@ -131,6 +135,7 @@ const SCOPE_TABS: readonly { id: WorkScope; label: string }[] = [
 ];
 
 export function MyWorkFilterBar({
+  search,
   canManageTeam,
   scope,
   scopeHref,
@@ -148,6 +153,7 @@ export function MyWorkFilterBar({
   isLoaded,
   hasFilters,
 }: {
+  search: DebouncedSearch;
   canManageTeam: boolean;
   scope: WorkScope;
   /** The address of the queue in another scope, with the filters kept. */
@@ -168,11 +174,12 @@ export function MyWorkFilterBar({
   hasFilters: boolean;
 }) {
   const narrow = useIsNarrow();
-  const compact = useIsCompact();
   const urgencyOptions = workGroupKeys
     .filter((key) => (groups ? groups[key].total > 0 : false) || selectedUrgencies.includes(key))
     .map((key) => ({ value: key, label: groupTitle(key, scope) }));
   const showKindFilter = selectedKinds.length > 0 || ((!isLoaded || total > 0) && kindOptions.length > 1);
+  // Every filter in the URL keeps a visible control that names it: Home's "Due today" opens this queue filtered by
+  // urgency, so the Urgency selector stays beside the urgency toggles.
   const showUrgencyFilter =
     urgencyOptions.length > 1
     || selectedUrgencies.length > 0
@@ -190,16 +197,11 @@ export function MyWorkFilterBar({
   const countNode = groups && asOf && showCount ? chips.map(({ label, keys, detail }) => {
     const count = keys.reduce((sum, key) => sum + groupRecords(groups[key]), 0);
     const active = selectedUrgencies.length === keys.length && keys.every((key) => selectedUrgencies.includes(key));
-    return (
-      <Button
-        key={label}
-        label={`${label} ${count}`}
-        tooltip={`${detail ? detail + ". " : ""}As of ${formatDateTime(asOf)}`}
-        variant={active ? "secondary" : "ghost"}
-        aria-pressed={active}
-        onClick={() => onUrgenciesChange(active ? [] : keys)}
-      />
-    );
+    return {
+      label, count, active,
+      tooltip: `${detail ? detail + ". " : ""}As of ${formatDateTime(asOf)}`,
+      toggle: () => onUrgenciesChange(active ? [] : keys),
+    };
   }) : undefined;
 
   const hasSecondaryControls = showKindFilter || showUrgencyFilter;
@@ -210,7 +212,7 @@ export function MyWorkFilterBar({
         <MultiSelector
           label="Kind"
           isLabelHidden
-          placeholder="All kinds"
+          placeholder="Kind"
           hasClear
           value={[...selectedKinds]}
           options={[...kindOptions]}
@@ -221,7 +223,7 @@ export function MyWorkFilterBar({
         <MultiSelector
           label="Urgency"
           isLabelHidden
-          placeholder="All urgency"
+          placeholder="Urgency"
           hasClear
           value={[...selectedUrgencies]}
           options={urgencyOptions}
@@ -231,35 +233,37 @@ export function MyWorkFilterBar({
     </>
   ) : null;
 
-  const hasFilterControls = hasSecondaryControls || hasFilters;
-  // Leave room for both selectors beside the scope tabs, including long kind names.
-  const separateCounts = canManageTeam && !narrow && (compact || selectedKinds.length > 0);
-  const countRow = countNode && <Actions isFlush aria-label="Filter by urgency">{countNode}</Actions>;
-  const filterBar = hasFilterControls ? (
-    <FilterBar label="Filter work queue" count={separateCounts ? undefined : countNode}>
-      {hasSecondaryControls && (narrow ? (
-        <NarrowFilters activeCount={secondaryCount}>
-          {secondaryControls}
-        </NarrowFilters>
-      ) : secondaryControls)}
-      {hasFilters && <Button label="Clear filters" variant="ghost" onClick={onClearFilters} />}
-    </FilterBar>
-  ) : null;
-
-  if (!canManageTeam) {
-    return filterBar ?? countRow ?? null;
-  }
-
   return (
-    <>
-      <ViewTabs
-        label="Queue scope"
-        tabs={SCOPE_TABS.map((tab) => ({ ...tab, href: scopeHref(tab.id) }))}
-        currentId={scope}
-        onSelect={(id) => onScopeChange(id as WorkScope)}
-        end={filterBar}
-      />
-      {(separateCounts || !hasFilterControls) && countRow}
-    </>
+    <WorkToolbar>
+      {canManageTeam && (
+        <ViewTabs
+          label="Queue scope"
+          tabs={SCOPE_TABS.map((tab) => ({ ...tab, href: scopeHref(tab.id) }))}
+          currentId={scope}
+          onSelect={(id) => onScopeChange(id as WorkScope)}
+          end={countNode && <WorkSegments items={countNode} />}
+        />
+      )}
+      {!canManageTeam && countNode && <WorkSegments items={countNode} />}
+      <FilterBar label="Filter work queue">
+        <TextInput
+          label="Search work"
+          isLabelHidden
+          placeholder="Search work"
+          type="search"
+          startIcon="search"
+          hasClear
+          value={search.draft}
+          onChange={search.onChange}
+          onKeyDown={search.onKeyDown}
+        />
+        {hasSecondaryControls && (narrow ? (
+          <NarrowFilters activeCount={secondaryCount}>{secondaryControls}</NarrowFilters>
+        ) : secondaryControls)}
+        {hasFilters && !narrow && (
+          <Button label="Clear filters" variant="ghost" icon={<Icon icon="close" />} onClick={onClearFilters} />
+        )}
+      </FilterBar>
+    </WorkToolbar>
   );
 }

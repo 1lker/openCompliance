@@ -1,3 +1,4 @@
+import { translate } from "../i18n/controlsFrameworks";
 import type { WorkspaceAccess } from "../api";
 import { isValidMemberId } from "../assignment-members/transport";
 import { declaredContentType, sha256, type Classification } from "../evidence-documents/transport";
@@ -224,7 +225,7 @@ export function coveredBeforeAnswer(request: EvidenceRequest) {
 
 /** What a refused change to a request that no longer waits for evidence says: evidence covered its period, or a submission answered it. */
 export function closedRequestMessage(covered: boolean) {
-  return covered ? "Already covered by other evidence." : "Evidence is already submitted.";
+  return covered ? translate("alreadyCoveredByOtherEvidence") : translate("evidenceIsAlreadySubmitted");
 }
 
 /** Operators and participants each read requests through their own role; any other role holds no requests. */

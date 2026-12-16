@@ -1,3 +1,4 @@
+import { translate } from "../../i18n/controlsFrameworks";
 import type { ReactNode } from "react";
 import type { OcIconName } from "../icons";
 import { StatusMark, formOf } from "./StatusMark";
@@ -13,10 +14,10 @@ type PeriodCoverageForm =
  * Covered periods take the done badge, gaps ask for attention, and open or unrequired periods stay neutral.
  */
 const PERIOD_COVERAGE_FORMS: Record<PeriodCoverage, PeriodCoverageForm> = {
-  covered: { label: "Covered", form: "done" },
-  gap: { label: "Not covered", form: "attention" },
-  open: { label: "Not covered yet", form: "plain", icon: "oc:periodOpen" },
-  not_required: { label: "Not required", form: "plain", icon: "oc:notApplicable" },
+  covered: { get label() { return translate("covered"); }, form: "done" },
+  gap: { get label() { return translate("notCovered"); }, form: "attention" },
+  open: { get label() { return translate("notCoveredYet"); }, form: "plain", icon: "oc:periodOpen" },
+  not_required: { get label() { return translate("notRequired"); }, form: "plain", icon: "oc:notApplicable" },
 };
 
 /**

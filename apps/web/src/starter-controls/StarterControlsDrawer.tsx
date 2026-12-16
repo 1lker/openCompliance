@@ -1,3 +1,7 @@
+import { useTranslation } from "react-i18next";
+import { translate } from "../i18n/controlsFrameworks";
+import { formatCount } from "../ui/format";
+import { frameworkGroup } from "../framework-packs/frameworkFamilies";
 import { Button } from "@astryxdesign/core/Button";
 import { CheckboxList, CheckboxListItem } from "@astryxdesign/core/CheckboxList";
 import { Heading } from "@astryxdesign/core/Heading";
@@ -41,32 +45,32 @@ import {
 type Mode = "starter" | "import";
 
 const intervalText: Record<OfferedEntry["reviewInterval"], string> = {
-  monthly: "Monthly review",
-  quarterly: "Quarterly review",
-  half_yearly: "Half-yearly review",
-  yearly: "Yearly review",
+  get monthly() { return translate("monthlyReview"); },
+  get quarterly() { return translate("quarterlyReview"); },
+  get half_yearly() { return translate("halfYearlyReview"); },
+  get yearly() { return translate("yearlyReview"); },
 };
 
-const stepLabels: Record<StarterStep, string> = { frameworks: "Frameworks", controls: "Controls", owner: "Owner", review: "Created" };
+const stepLabels: Record<StarterStep, string> = { get frameworks() { return translate("frameworks"); }, get controls() { return translate("controls"); }, get owner() { return translate("owner"); }, get review() { return translate("created"); } };
 const FIRST_STEP: StarterStep = "frameworks";
 
 /** "1 control" or "3 controls". */
 function controlCount(count: number): string {
-  return count === 1 ? "1 control" : `${count} controls`;
+  return translate("controlCount", { count, value: formatCount(count) });
 }
 
 /** Joins one or more names as "A", "A and B", or "A, B and C". */
 function formatNameList(names: readonly string[]): string {
   if (names.length <= 1) return names[0] ?? "";
-  if (names.length === 2) return `${names[0]} and ${names[1]}`;
-  return `${names.slice(0, -1).join(", ")} and ${names[names.length - 1]}`;
+  if (names.length === 2) return translate("joinNames", { value: names[0], second: names[1] });
+  return translate("joinNames", { value: names.slice(0, -1).join(", "), second: names[names.length - 1] });
 }
 
 /** Conflicts that a retry with the same request cannot clear: the library or workspace moved on. */
 const staleSelection: Record<string, string> = {
-  library_changed: "The starter set changed since you opened it. Nothing was created. Review the selection and create again.",
-  entry_unavailable: "Some of these controls were added in the meantime. Nothing was created. Review the selection and create again.",
-  pack_inactive: "A framework you chose is no longer active. Nothing was created. Check the frameworks and continue.",
+  get library_changed() { return translate("theStarterSetChangedSinceYouOpenedIt"); },
+  get entry_unavailable() { return translate("someOfTheseControlsWereAddedInThe"); },
+  get pack_inactive() { return translate("aFrameworkYouChoseIsNoLongerActive"); },
 };
 
 type CodeGroup = { name: string; codes: string[] };
@@ -76,7 +80,9 @@ function groupCodes(library: StarterLibrary, requirements: { framework: string; 
   const groups: CodeGroup[] = [];
   for (const requirement of requirements) {
     const key = libraryPackKey(requirement);
-    const name = library.packs.find((pack) => libraryPackKey(pack) === key)?.name ?? requirement.framework;
+    const pack = library.packs.find((candidate) => libraryPackKey(candidate) === key);
+    // A framework shipped in parts (SOC 2) is one group under its name.
+    const name = pack ? frameworkGroup(pack.framework, pack.name).name : requirement.framework;
     const group = groups.find((item) => item.name === name);
     if (group) group.codes.push(requirement.identifier);
     else groups.push({ name, codes: [requirement.identifier] });
@@ -114,6 +120,7 @@ export default function StarterControlsDrawer({ access, search, openOn, entryId,
   onNavigateSearch: (nextSearch: string, options?: { replace?: boolean }) => void;
   onAccessChange: (error?: ApiError) => void;
 }) {
+  const { t } = useTranslation("controls-frameworks");
   const isOpen = openOn !== undefined;
   const { isOpen: effectiveOpen } = useOverlayPresence(isOpen);
   const initialMode: Mode = openOn === "import" ? "import" : "starter";
@@ -237,7 +244,7 @@ export default function StarterControlsDrawer({ access, search, openOn, entryId,
   const hasUnchosenFrameworks = library !== undefined && library.packs.some((pack) => !packs.includes(libraryPackKey(pack)));
   const toActivate = chosenPacks.filter((pack) => !pack.active);
   const adoptedCount = library?.entries.filter((entry) => entry.status === "adopted").length ?? 0;
-  const packNames = chosenPacks.map((pack) => pack.name);
+  const packNames = [...new Set(chosenPacks.map((pack) => frameworkGroup(pack.framework, pack.name).name))];
   const mappingUpdates = library?.mappingUpdates ?? [];
   const updateFrameworks = library
     ? [...new Set(mappingUpdates.flatMap((update) => groupCodes(library, update.requirements).map((group) => group.name)))]
@@ -309,7 +316,7 @@ export default function StarterControlsDrawer({ access, search, openOn, entryId,
   /** Leaves the flow. `viewedControls` is set when the person goes on to the controls themselves. */
   function close(options: { viewedControls?: boolean; added?: boolean } = {}) {
     if (created && !options.viewedControls) {
-      toast.done(`${controlCount(created.count)} created from the starter set.`, { href: workspaceHref("controls") });
+      toast.done(t("createdFromStarterSet", { value: controlCount(created.count) }), { href: workspaceHref("controls") });
     }
     const addedControls = created !== undefined || options.added === true;
     const controlIds = created?.controlIds ?? [];
@@ -387,7 +394,7 @@ export default function StarterControlsDrawer({ access, search, openOn, entryId,
         goTo("frameworks");
         setError(stale);
       } else {
-        setError("Could not create the controls. Nothing was created. Try again.");
+        setError(t("couldNotCreateTheControlsNothingWasCreated"));
       }
     },
   });
@@ -417,7 +424,7 @@ export default function StarterControlsDrawer({ access, search, openOn, entryId,
       return added;
     },
     onSuccess: (added) => {
-      toast.done(added === 1 ? "Mappings added to 1 control." : `Mappings added to ${added} controls.`);
+      toast.done(t("mappingsAddedTo1Controls", { count: added, value: formatCount(added) }));
       refreshAfterCreating();
       if (openOn === "mappings") {
         close({ viewedControls: true, added: true });
@@ -429,8 +436,8 @@ export default function StarterControlsDrawer({ access, search, openOn, entryId,
       if (!(failure instanceof MappingsPartlyAdded)) return;
       if (rejectScope(failure.reason)) return;
       setError(failure.added === 0
-        ? "Could not add the mappings. No control was changed. Try again."
-        : `Mappings were added to ${failure.added} of ${failure.total} controls. Try again for the rest.`);
+        ? t("couldNotAddTheMappingsNoControlWas")
+        : t("mappingsWereAddedTo1Of2Controls", { value: failure.added, second: failure.total }));
       if (failure.added > 0) refreshAfterCreating();
     },
   });
@@ -445,23 +452,23 @@ export default function StarterControlsDrawer({ access, search, openOn, entryId,
         requestId.current = createRequestId();
         return;
       }
-      toast.done(`${result.adoption.created.length} controls imported.`, { href: workspaceHref("controls") });
+      toast.done(t("recordControlsImported", { value: result.adoption.created.length }), { href: workspaceHref("controls") });
       refreshAfterCreating();
       close({ viewedControls: true, added: true });
     },
     onError: (failure) => {
       if (rejectScope(failure)) return;
       setError(failure instanceof ApiError && failure.status === 413
-        ? "The file is larger than this server accepts. Nothing was imported. Split it into smaller files."
-        : "Could not import the list. Nothing was created. Try again.");
+        ? t("theFileIsLargerThanThisServerAccepts")
+        : t("couldNotImportTheListNothingWasCreated"));
     },
   });
 
   const busy = activate.isPending || create.isPending || addMappings.isPending || runImport.isPending;
 
   const ownerPicker = (
-    <PersonPicker access={access} role="operator" label="Owner" value={owner}
-      description="Owns every created control."
+    <PersonPicker access={access} role="operator" label={t("owner")} value={owner}
+      description={t("ownsEveryCreatedControl")}
       knownPeople={ownerRead.data ? [ownerRead.data] : undefined}
       onChange={(value) => { setOwner(value); changed(); }} onAuthFailure={onAccessChange} isRequired isDisabled={busy} />
   );
@@ -470,32 +477,31 @@ export default function StarterControlsDrawer({ access, search, openOn, entryId,
 
   const starterContent = !library ? (
     libraryRead.isError ? (
-      <PageFailure kind="load" title="Could not load the starter set."
+      <PageFailure kind="load" title={t("couldNotLoadTheStarterSet")}
         onRetry={() => void libraryRead.refetch()} />
     ) : (
-      <RegionSkeleton label="Loading the starter set" rows={2} />
+      <RegionSkeleton label={t("loadingTheStarterSet")} rows={2} />
     )
   ) : !isSeeded ? (
-    <RegionSkeleton label="Loading the starter set" rows={2} />
+    <RegionSkeleton label={t("loadingTheStarterSet")} rows={2} />
   ) : reviewingMappings ? (
     <ContentStack>
       <Text as="p">
-        Adds the mappings the starter set has for {formatNameList(updateFrameworks)} to controls you adopted earlier.
-        Each control gets a new revision; its text, owner and review date stay as they are.
+        {t("starterMappings", { frameworks: formatNameList(updateFrameworks) })}
       </Text>
       <InlineRow>
-        <Text role="status" hasTabularNumbers>{updateIds.length} of {mappingUpdates.length} selected</Text>
-        <Button label="Select all" variant="ghost"
+        <Text role="status" hasTabularNumbers>{t("selectedCount", { selected: formatCount(updateIds.length), total: formatCount(mappingUpdates.length) })}</Text>
+        <Button label={t("selectAll")} variant="ghost"
           isDisabled={busy || mappingUpdates.length === 0 || updateIds.length === mappingUpdates.length}
           tooltip={!busy && mappingUpdates.length > 0 && updateIds.length === mappingUpdates.length
-            ? "Every control is already selected."
+            ? t("everyControlIsAlreadySelected")
             : undefined}
           onClick={() => setUpdateIds(mappingUpdates.map((update) => update.controlId))} />
-        <Button label="Clear" variant="ghost" isDisabled={busy || updateIds.length === 0}
-          tooltip={!busy && updateIds.length === 0 ? "No controls are selected." : undefined}
+        <Button label={t("clear")} variant="ghost" isDisabled={busy || updateIds.length === 0}
+          tooltip={!busy && updateIds.length === 0 ? t("noControlsAreSelected") : undefined}
           onClick={() => setUpdateIds([])} />
       </InlineRow>
-      <CheckboxList label="Controls already in this workspace" isLabelHidden value={updateIds} hasDividers isDisabled={busy}
+      <CheckboxList label={t("controlsAlreadyInThisWorkspace")} isLabelHidden value={updateIds} hasDividers isDisabled={busy}
         onChange={setUpdateIds}>
         {mappingUpdates.map((update: MappingUpdate) => (
           <CheckboxListItem key={update.controlId} value={update.controlId} label={update.title}
@@ -505,7 +511,7 @@ export default function StarterControlsDrawer({ access, search, openOn, entryId,
     </ContentStack>
   ) : (
     <ContentStack>
-      <Stepper activeStep={stepIndex} label="Add starter controls" orientation={narrow ? "vertical" : "horizontal"}
+      <Stepper activeStep={stepIndex} label={t("addStarterControls")} orientation={narrow ? "vertical" : "horizontal"}
         onStepClick={(index) => { if (index < stepIndex && step !== "review") goTo(STARTER_STEPS[index]!); }}>
         {STARTER_STEPS.map((name, index) => (
           <Step key={name} step={index} label={stepLabels[name]} isDisabled={index > stepIndex} />
@@ -518,22 +524,22 @@ export default function StarterControlsDrawer({ access, search, openOn, entryId,
         <RowWithAction
           summary={(
             <Text color="secondary">
-              {`${mappingUpdates.length === 1 ? "1 control already in this workspace" : `${mappingUpdates.length} controls already in this workspace`} can be mapped to ${formatNameList(updateFrameworks)}.`}
+              {t("availableMappings", { value: t("existingControls", { count: mappingUpdates.length, value: formatCount(mappingUpdates.length) }), second: formatNameList(updateFrameworks) })}
             </Text>
           )}
           action={(
-            <Button label="Review mappings" variant="secondary" isDisabled={busy}
+            <Button label={t("reviewMappings")} variant="secondary" isDisabled={busy}
               onClick={() => { setReviewingMappings(true); setError(""); }} />
           )}
         />
       )}
       {step === "frameworks" && (
-        <CheckboxList label="Frameworks" isLabelHidden value={packs} isDisabled={busy}
-          description="Controls are mapped to the requirements of the frameworks you choose. Any inactive framework is activated when you continue."
+        <CheckboxList label={t("frameworks")} isLabelHidden value={packs} isDisabled={busy}
+          description={t("controlsAreMappedToTheRequirementsOfThe")}
           onChange={(value) => { setPacks(value); setEntryIds(undefined); changed(); }}>
           {library.packs.map((pack) => (
             <CheckboxListItem key={libraryPackKey(pack)} value={libraryPackKey(pack)} label={<Mark kind="framework" id={pack.framework} inline>{packListName({ ...pack, origin: "shipped" })}</Mark>}
-              description={pack.active ? "Active" : "Not active yet"} />
+              description={pack.active ? t("active") : t("notActiveYet")} />
           ))}
         </CheckboxList>
       )}
@@ -544,40 +550,39 @@ export default function StarterControlsDrawer({ access, search, openOn, entryId,
               <EmptyState
                 variant="first-use"
                 hint={hasUnchosenFrameworks
-                  ? "Choose another framework to add more controls, or close."
-                  : "All starter controls for these frameworks are already in this workspace."}
+                  ? t("chooseAnotherFrameworkToAddMoreControlsOr")
+                  : t("allStarterControlsForTheseFrameworksAreAlready")}
               >
-                Nothing left to add
+                {t("nothingLeftToAdd")}
               </EmptyState>
             ) : (
               <EmptyState
                 variant="first-use"
-                hint="This starter control was added since the page loaded, or its framework is no longer chosen. Close this to see the current list."
+                hint={t("thisStarterControlWasAddedSinceThePage")}
               >
-                No longer offered
+                {t("noLongerOffered")}
               </EmptyState>
             )
           ) : (
             <>
               <InlineRow>
-                <Text role="status" hasTabularNumbers>{selectedIds.length} of {offered.length} selected</Text>
-                <Button label="Select all" variant="ghost"
+                <Text role="status" hasTabularNumbers>{t("selectedCount", { selected: formatCount(selectedIds.length), total: formatCount(offered.length) })}</Text>
+                <Button label={t("selectAll")} variant="ghost"
                   isDisabled={busy || offered.length === 0 || selectedIds.length === offered.length}
                   tooltip={!busy && offered.length > 0 && selectedIds.length === offered.length
-                    ? "Every offered control is already selected."
+                    ? t("everyOfferedControlIsAlreadySelected")
                     : undefined}
                   onClick={() => { setEntryIds(offered.map((entry) => entry.id)); changed(); }} />
-                <Button label="Clear" variant="ghost" isDisabled={busy || selectedIds.length === 0}
-                  tooltip={!busy && selectedIds.length === 0 ? "No controls are selected." : undefined}
+                <Button label={t("clear")} variant="ghost" isDisabled={busy || selectedIds.length === 0}
+                  tooltip={!busy && selectedIds.length === 0 ? t("noControlsAreSelected") : undefined}
                   onClick={() => { setEntryIds([]); changed(); }} />
               </InlineRow>
               {entryId === undefined && adoptedCount > 0 && (
                 <Text color="secondary">
-                  {adoptedCount === 1 ? "1 starter control is already in this workspace and is not offered again."
-                    : `${adoptedCount} starter controls are already in this workspace and are not offered again.`}
+                  {t("alreadyAdopted", { count: adoptedCount, value: formatCount(adoptedCount) })}
                 </Text>
               )}
-              <CheckboxList label="Starter controls" isLabelHidden value={selectedIds} hasDividers isDisabled={busy}
+              <CheckboxList label={t("starterControls")} isLabelHidden value={selectedIds} hasDividers isDisabled={busy}
                 onChange={(value) => { setEntryIds(value); changed(); }}>
                 {offered.map((entry) => (
                   <CheckboxListItem key={entry.id} value={entry.id} label={entry.title}
@@ -588,7 +593,7 @@ export default function StarterControlsDrawer({ access, search, openOn, entryId,
                           items={[
                             intervalText[entry.reviewInterval],
                             evidenceTypeLabel(entry.evidence.evidenceCadence),
-                            entry.status === "not_adopted" ? "Not adopted before" : undefined,
+                            entry.status === "not_adopted" ? t("notAdoptedBefore") : undefined,
                           ]}
                         />
                         <CodeGroups groups={codesFor(entry)} />
@@ -604,12 +609,8 @@ export default function StarterControlsDrawer({ access, search, openOn, entryId,
         <ContentStack>
           {ownerPicker}
           <Text as="p">
-            Creates {controlCount(selectedIds.length)} mapped to {formatNameList(packNames)}.
-            {offered.length - selectedIds.length === 1
-              ? " The one you did not select is recorded as not adopted, so its requirements stay visible as gaps."
-              : offered.length > selectedIds.length
-                ? ` The ${offered.length - selectedIds.length} you did not select are recorded as not adopted, so their requirements stay visible as gaps.`
-                : ""}
+            {t("starterCreates", { controls: controlCount(selectedIds.length), frameworks: formatNameList(packNames) })}
+            {offered.length > selectedIds.length && t("unselectedControls", { count: offered.length - selectedIds.length, value: formatCount(offered.length - selectedIds.length) })}
           </Text>
         </ContentStack>
       )}
@@ -627,11 +628,11 @@ export default function StarterControlsDrawer({ access, search, openOn, entryId,
   const emptyCloseOnly = emptyControls && !emptyCanChooseMore;
 
   const missing = mode === "import"
-    ? (!file ? "Choose a file to import." : !owner ? "Choose an owner." : "")
-    : reviewingMappings ? (updateIds.length === 0 ? "Select at least one control." : "")
-    : step === "frameworks" ? (packs.length === 0 ? "Choose at least one framework." : "")
-      : step === "controls" ? (offered.length === 0 ? "" : selectedIds.length === 0 ? "Select at least one control." : "")
-        : step === "owner" ? (selectedIds.length === 0 ? "Select at least one control." : !owner ? "Choose an owner." : "") : "";
+    ? (!file ? t("chooseAFileToImport") : !owner ? t("chooseAnOwner") : "")
+    : reviewingMappings ? (updateIds.length === 0 ? t("selectAtLeastOneControl") : "")
+    : step === "frameworks" ? (packs.length === 0 ? t("chooseAtLeastOneFramework") : "")
+      : step === "controls" ? (offered.length === 0 ? "" : selectedIds.length === 0 ? t("selectAtLeastOneControl") : "")
+        : step === "owner" ? (selectedIds.length === 0 ? t("selectAtLeastOneControl") : !owner ? t("chooseAnOwner") : "") : "";
   const choseOtherFrameworks = packs.length !== initialPacks.length || packs.some((key) => !initialPacks.includes(key));
   const choseOtherControls = entryIds !== undefined
     && (initialEntryIds === undefined || entryIds.length !== initialEntryIds.length || entryIds.some((id) => !initialEntryIds.includes(id)));
@@ -641,23 +642,23 @@ export default function StarterControlsDrawer({ access, search, openOn, entryId,
     : choseOtherFrameworks || choseOtherControls || owner !== access.memberId);
 
   const action: { label: string; run: () => void } | undefined = mode === "import"
-    ? { label: "Import controls", run: () => runImport.mutate() }
-    : reviewingMappings ? { label: "Add mappings", run: () => addMappings.mutate() }
-      : step === "frameworks" ? { label: "Continue", run: () => (toActivate.length > 0 ? setConfirming(toActivate.map((pack) => packListName({ ...pack, origin: "shipped" }))) : goTo("controls")) }
+    ? { label: t("importControls"), run: () => runImport.mutate() }
+    : reviewingMappings ? { label: t("addMappings"), run: () => addMappings.mutate() }
+      : step === "frameworks" ? { label: t("continue"), run: () => (toActivate.length > 0 ? setConfirming(toActivate.map((pack) => packListName({ ...pack, origin: "shipped" }))) : goTo("controls")) }
         : step === "controls"
-          ? (emptyCanChooseMore ? { label: "Choose frameworks", run: () => goTo("frameworks") }
+          ? (emptyCanChooseMore ? { label: t("chooseFrameworks"), run: () => goTo("frameworks") }
             : emptyCloseOnly ? undefined
-              : { label: "Continue", run: () => goTo("owner") })
-          : step === "owner" ? { label: selectedIds.length === 0 ? "Create controls" : `Create ${controlCount(selectedIds.length)}`, run: () => create.mutate() }
-            : { label: "Open controls", run: openControls };
+              : { label: t("continue"), run: () => goTo("owner") })
+          : step === "owner" ? { label: selectedIds.length === 0 ? t("createControls") : t("create1", { value: controlCount(selectedIds.length) }), run: () => create.mutate() }
+            : { label: t("openControls"), run: openControls };
   const backTo: StarterStep | undefined = step === "controls" ? "frameworks" : step === "owner" ? "controls" : undefined;
   const drawerTitle = mode === "import"
-    ? "Import controls"
+    ? t("importControls")
     : openOn === "mappings" && reviewingMappings
-      ? "Review mappings"
-      : "Add starter controls";
+      ? t("reviewMappings")
+      : t("addStarterControls");
   const subtitle = mode === "starter" && reviewingMappings
-    ? "Add new framework mappings to adopted controls."
+    ? t("addNewFrameworkMappingsToAdoptedControls")
     : undefined;
   const stepKey = mode === "import" ? "import" : reviewingMappings ? "mappings" : step;
   return (
@@ -665,7 +666,7 @@ export default function StarterControlsDrawer({ access, search, openOn, entryId,
       <FormDrawer isOpen={isOpen} title={drawerTitle} size="wide"
         subtitle={subtitle}
         stepKey={stepKey}
-        cancelLabel={reviewing || emptyControls ? "Close" : "Cancel"}
+        cancelLabel={reviewing || emptyControls ? t("close") : t("cancel")}
         isDirty={isDirty} onClose={() => close()} onSubmit={action?.run} submitLabel={action?.label} isSubmitting={busy}
         isSubmitDisabled={missing !== "" || !ready}
         disabledReason={ready && missing ? missing : undefined} error={error || undefined}
@@ -696,7 +697,7 @@ export default function StarterControlsDrawer({ access, search, openOn, entryId,
       <OverlayPresence value={confirming ?? null}>
         {(activeNames) => (
           <ActivateFrameworksDialog names={activeNames} isBusy={activate.isPending}
-            error={activate.isError && !isScopeFailure(activate.error) ? "Could not activate every framework. Nothing else was changed." : undefined}
+            error={activate.isError && !isScopeFailure(activate.error) ? t("couldNotActivateEveryFrameworkNothingElseWas") : undefined}
             onConfirm={activateChosen} onCancel={() => { setConfirming(undefined); activate.reset(); }} />
         )}
       </OverlayPresence>
@@ -709,6 +710,6 @@ type LibraryPackChoice = { origin: "shipped"; framework: string; edition: string
 /** A mapping update that stopped partway: how many controls were done, of how many, and why it stopped. */
 class MappingsPartlyAdded extends Error {
   constructor(readonly added: number, readonly total: number, readonly reason: unknown) {
-    super("Mappings were not added to every control");
+    super(translate("mappingsWereNotAddedToEveryControl"));
   }
 }

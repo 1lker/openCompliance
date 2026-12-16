@@ -1,6 +1,11 @@
+import { useTranslation } from "react-i18next";
+import { formatCount } from "../ui/format";
 import { Text } from "@astryxdesign/core/Text";
 import { useId, type MouseEvent } from "react";
 import { FrameworkCoverage } from "../framework-packs/FrameworkCoverage";
+import {
+  entryMappedCount, entryName, entryPack, entryRequirementCount, frameworkEntries, isEntryActive,
+} from "../framework-packs/frameworkFamilies";
 import { packHref } from "../framework-packs/pack-display";
 import type { PackSummary } from "../framework-packs/transport";
 import { MemberPerson } from "../people/useMemberPeople";
@@ -25,30 +30,38 @@ export function StarterReview({ created, owner, packs, onLeave, isLoading, hasFa
   hasFailed: boolean;
   onRetry: () => void;
 }) {
+  const { t } = useTranslation("controls-frameworks");
   const headingId = useId();
   return (
     <ContentStack>
       {created && (
         <TightStack>
-          <Text type="label">{created.count === 1 ? "1 control created" : `${created.count} controls created`}</Text>
-          <Text type="supporting">Owner</Text>
+          <Text type="label">{t("recordControlsCreated", { count: created.count, value: formatCount(created.count) })}</Text>
+          <Text type="supporting">{t("owner")}</Text>
           <MemberPerson person={owner} />
-          <Text color="secondary">You can change the owner on each control.</Text>
+          <Text color="secondary">{t("youCanChangeTheOwnerOnEachControl")}</Text>
         </TightStack>
       )}
       <ContentStack as="section" aria-labelledby={headingId}>
-        <Text type="label" id={headingId}>Requirements with a control</Text>
+        <Text type="label" id={headingId}>{t("requirementsWithAControl")}</Text>
         {hasFailed ? (
-          <PageFailure kind="load" title="Could not load the frameworks." onRetry={onRetry} />
+          <PageFailure kind="load" title={t("couldNotLoadTheFrameworks")} onRetry={onRetry} />
         ) : isLoading ? (
-          <RegionSkeleton label="Loading the frameworks" rows={2} />
-        ) : packs.map((pack) => (
-          <TightStack key={pack.framework + pack.edition}>
-            <Mark kind="framework" id={pack.framework}><Text weight="semibold">{pack.name}</Text></Mark>
-            <FrameworkCoverage pack={pack} />
-            <ActionLink isFlush href={packHref(pack)} label="See the requirements" onClick={onLeave} />
-          </TightStack>
-        ))}
+          <RegionSkeleton label={t("loadingTheFrameworks")} rows={2} />
+        ) : frameworkEntries(packs).map((entry) => {
+          // A framework shipped in parts (SOC 2) is one entry, its active parts' counts summed.
+          const pack = entryPack(entry);
+          if (!pack) return null;
+          return (
+            <TightStack key={entry.key}>
+              <Mark kind="framework" id={pack.framework}><Text weight="semibold">{entryName(entry)}</Text></Mark>
+              <FrameworkCoverage
+                pack={{ active: isEntryActive(entry), requirementCount: entryRequirementCount(entry), mappedRequirementCount: entryMappedCount(entry) }}
+              />
+              <ActionLink isFlush href={packHref(pack)} label={t("seeTheRequirements")} onClick={onLeave} />
+            </TightStack>
+          );
+        })}
       </ContentStack>
     </ContentStack>
   );

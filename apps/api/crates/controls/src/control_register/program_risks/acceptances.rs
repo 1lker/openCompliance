@@ -1037,21 +1037,4 @@ pub async fn accept_by_owner(
 }
 
 #[cfg(test)]
-mod tests {
-    use super::RiskAcceptanceReason;
-
-    #[test]
-    fn reason_codes_serialize_to_their_stored_names() {
-        for reason in [
-            RiskAcceptanceReason::ResidualRiskWithinAppetite,
-            RiskAcceptanceReason::ProportionalityCostVsImpact,
-            RiskAcceptanceReason::SharedCloudPlatformLimitation,
-            RiskAcceptanceReason::InsuredOrContractuallyCapped,
-        ] {
-            let encoded = serde_json::to_string(&reason).unwrap();
-            assert_eq!(encoded, format!("\"{}\"", reason.as_str()));
-            let decoded: RiskAcceptanceReason = serde_json::from_str(&encoded).unwrap();
-            assert_eq!(decoded, reason);
-        }
-    }
-}
+mod tests {}

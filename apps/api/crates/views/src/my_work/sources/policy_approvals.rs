@@ -1,21 +1,36 @@
 use super::super::{Source, WorkAction, WorkKind};
 use crate::route_guard::APPROVE;
 
-/// Policies in use whose current revision was submitted for review and that no one has approved or
-/// returned yet, waiting since the submission. One row per policy: an earlier revision can no longer
-/// be reviewed once a later one exists, and a retired policy is not reviewed at all. Every member
-/// whose presets grant approval is asked.
+/// Show one open review per policy, keeping the workspace queue for unassigned reviews.
+/// Named reviewers see only their own pending votes. The everyone view groups pending
+/// voters into a single item so pagination by policy ID remains unambiguous.
 pub(super) const SOURCE: Source = Source {
     kind: WorkKind::PolicyApproval,
     action: WorkAction::ReviewPolicy,
     asks: APPROVE,
     grouped: false,
     items,
-    everyone_items: Some(items),
+    everyone_items: Some(everyone),
     no_owner_items: None,
 };
 
 fn items() -> String {
+    format!(
+        "{} AND NOT EXISTS (
+            SELECT FROM policy_participants a
+            WHERE (a.workspace_id,a.policy_id,a.revision)=(policy.workspace_id,policy.id,head.revision)
+              AND a.duty='approver'
+            GROUP BY a.workspace_id,a.policy_id,a.revision
+            HAVING NOT bool_or(a.member_id=$2)
+        ) AND NOT EXISTS (
+            SELECT FROM policy_votes v WHERE (v.workspace_id,v.policy_id,v.revision,v.member_id)
+                =(policy.workspace_id,policy.id,head.revision,$2)
+        )",
+        everyone()
+    )
+}
+
+fn everyone() -> String {
     "SELECT policy.id::text AS id,NULL::text AS parent_id,head.revision AS revision,
             NULL::text AS check_id,NULL::text AS evidence_revision_digest,head.title AS title,
             NULL::text AS detail,NULL::date AS due_on,

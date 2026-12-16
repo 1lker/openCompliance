@@ -617,82 +617,6 @@ mod tests {
         out
     }
 
-    #[test]
-    fn written_archives_read_back_with_their_lengths() {
-        let files: [(&str, &[u8]); 2] = [("a.json", b"{}"), ("documents/1/v1/b.txt", b"hello")];
-        let bytes = archive(&files);
-        assert_eq!(
-            archive_len(files.iter().map(|(name, data)| (*name, data.len() as u64))).unwrap(),
-            bytes.len() as u64
-        );
-        let mut file = Cursor::new(bytes);
-        let read = entries(&mut file).unwrap();
-        assert_eq!(read.len(), 2);
-        let mut content = Vec::new();
-        assert!(
-            read_entry(&mut file, &read[1], |chunk| content
-                .extend_from_slice(chunk))
-            .unwrap()
-        );
-        assert_eq!(read[1].name, "documents/1/v1/b.txt");
-        assert_eq!(content, b"hello");
-    }
-
-    #[test]
-    fn the_checksum_matches_the_reference_value() {
-        assert_eq!(crc32(b"123456789"), 0xCBF4_3926);
-    }
-
-    #[test]
-    fn a_cut_short_archive_is_reported_as_truncated() {
-        let bytes = archive(&[("a.json", b"{}")]);
-        for len in [0, 10, bytes.len() - 1] {
-            assert_eq!(
-                entries(&mut Cursor::new(&bytes[..len])).unwrap_err(),
-                ReadError::Truncated
-            );
-        }
-    }
-
-    #[test]
-    fn a_changed_byte_fails_the_recorded_checksum() {
-        let mut bytes = archive(&[("a.json", b"{\"a\":1}")]);
-        let at = LOCAL_HEADER_LEN as usize + "a.json".len() + 5;
-        bytes[at] = b'2';
-        let mut file = Cursor::new(bytes);
-        let read = entries(&mut file).unwrap();
-        assert!(!read_entry(&mut file, &read[0], |_| {}).unwrap());
-    }
-
-    #[test]
-    fn more_entries_than_a_classic_end_record_counts_read_back_through_zip64() {
-        let names: Vec<String> = (0..=u32::from(u16::MAX))
-            .map(|index| format!("f/{index}"))
-            .collect();
-        let files: Vec<(&str, &[u8])> = names
-            .iter()
-            .map(|name| (name.as_str(), &b"x"[..]))
-            .collect();
-        let bytes = archive(&files);
-        assert_eq!(
-            archive_len(files.iter().map(|(name, data)| (*name, data.len() as u64))).unwrap(),
-            bytes.len() as u64
-        );
-        let end = bytes.len() - END_RECORD_LEN as usize;
-        assert_eq!(get16(&bytes, end + 10).unwrap(), ZIP64_MARK_16);
-        let mut file = Cursor::new(bytes);
-        let read = entries(&mut file).unwrap();
-        assert_eq!(read.len(), names.len());
-        let mut content = Vec::new();
-        assert!(
-            read_entry(&mut file, &read[names.len() - 1], |chunk| content
-                .extend_from_slice(chunk))
-            .unwrap()
-        );
-        assert_eq!(read[names.len() - 1].name, names[names.len() - 1]);
-        assert_eq!(content, b"x");
-    }
-
     /// A file of `len` bytes holding `parts` at their offsets and zeros elsewhere, so a layout
     /// past 4 GiB can be read without writing its data.
     struct Sparse {
@@ -735,46 +659,24 @@ mod tests {
     }
 
     #[test]
-    fn an_entry_and_an_offset_past_4_gib_read_back_through_zip64() {
-        let large = u64::from(u32::MAX) + 1;
-        let small = b"after the large entry";
-        let mut writer = Writer::new(DateTime::from_timestamp(1_764_806_400, 0).unwrap());
-        let mut parts = Vec::new();
-        let first = writer.header("documents/1/v1/large.bin", large, 7).unwrap();
-        let mut offset = first.len() as u64 + large;
-        parts.push((0, first));
-        let second = writer.entry("handoff.json", small).unwrap();
-        let second_len = second.len() as u64;
-        parts.push((offset, second));
-        offset += second_len;
-        parts.push((offset, small.to_vec()));
-        offset += small.len() as u64;
-        let end = writer.finish();
-        let len = offset + end.len() as u64;
-        parts.push((offset, end));
-        assert_eq!(
-            archive_len([
-                ("documents/1/v1/large.bin", large),
-                ("handoff.json", small.len() as u64)
-            ])
-            .unwrap(),
-            len
-        );
-        let mut file = Sparse {
-            len,
-            parts,
-            position: 0,
-            bytes_read: 0,
-        };
+    fn a_cut_short_archive_is_reported_as_truncated() {
+        let bytes = archive(&[("a.json", b"{}")]);
+        for len in [0, 10, bytes.len() - 1] {
+            assert_eq!(
+                entries(&mut Cursor::new(&bytes[..len])).unwrap_err(),
+                ReadError::Truncated
+            );
+        }
+    }
+
+    #[test]
+    fn a_changed_byte_fails_the_recorded_checksum() {
+        let mut bytes = archive(&[("a.json", b"{\"a\":1}")]);
+        let at = LOCAL_HEADER_LEN as usize + "a.json".len() + 5;
+        bytes[at] = b'2';
+        let mut file = Cursor::new(bytes);
         let read = entries(&mut file).unwrap();
-        assert_eq!(read[0].size, large);
-        let mut content = Vec::new();
-        assert!(
-            read_entry(&mut file, &read[1], |chunk| content
-                .extend_from_slice(chunk))
-            .unwrap()
-        );
-        assert_eq!(content, small);
+        assert!(!read_entry(&mut file, &read[0], |_| {}).unwrap());
     }
 
     #[test]

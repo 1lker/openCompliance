@@ -6,7 +6,7 @@ export const site = {
   url: "https://secoa.ai",
   repo: "https://github.com/1lker/openCompliance",
   repoApi: "https://api.github.com/repos/1lker/openCompliance",
-  docs: "https://github.com/1lker/openCompliance/tree/main/docs",
+  docs: "/docs",
   // The public demo with synthetic data. OC_SITE_DEMO_URL="" hides the button.
   demoUrl: process.env.OC_SITE_DEMO_URL ?? "https://compliance.secoa.ai",
   licence: "Apache-2.0",

@@ -2,6 +2,7 @@ import { HStack } from "@astryxdesign/core/HStack";
 import { Link } from "@astryxdesign/core/Link";
 import { Text } from "@astryxdesign/core/Text";
 import type { MouseEvent, ReactNode } from "react";
+import { formatCount } from "../format";
 import "./page.css";
 
 export type CountLinkItem = {
@@ -28,7 +29,7 @@ export function CountLinks({ "aria-label": ariaLabel, items }: { "aria-label": s
         const content = (
           <HStack as="span" gap={1.5} vAlign="center" wrap="nowrap">
             {item.label}
-            <Text hasTabularNumbers color={item.count === 0 ? "secondary" : "primary"}>{item.count}</Text>
+            <Text hasTabularNumbers color={item.count === 0 ? "secondary" : "primary"}>{formatCount(item.count)}</Text>
           </HStack>
         );
         return (

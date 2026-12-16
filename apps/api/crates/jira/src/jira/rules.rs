@@ -15,8 +15,6 @@ mod receipt;
 mod result;
 mod types;
 
-#[cfg(test)]
-pub(crate) use self::catalog::{valid_jira_name, valid_project_key};
 pub use self::{
     catalog::{
         ACCESS_APPROVED_STATUSES, ACCESS_CATALOG, ACCESS_ISSUE_TYPES, ACCESS_JUDGE,

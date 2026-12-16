@@ -335,8 +335,6 @@ export function ProwlerScanRecordPage({
     ? <LifecycleText kind="record" state="active" />
     : <LifecycleText kind="record" state="superseded" />;
 
-  const description = `Imported AWS JSON-OCSF scan for account ${scan.accountId}, covering expected scope, findings, framework suggestions, and the stored source report.`;
-
   const notice = record.refreshError ? (
     <PageFailure
       kind="refresh"
@@ -368,7 +366,6 @@ export function ProwlerScanRecordPage({
       title={scan.fileName}
       mark={{ kind: "scanner", id: "prowler" }}
       status={headerStatus}
-      description={description}
       headingRef={headingRef}
       notice={notice}
       isBusy={record.isFetching}

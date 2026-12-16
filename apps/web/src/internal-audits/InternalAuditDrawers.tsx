@@ -400,6 +400,7 @@ export function InternalAuditFormDrawer({
         isDisabled={busy}
       />
       <MultiSelector
+        triggerDisplay="labels"
         label="Framework references"
         placeholder={frameworks.isLoading ? "Loading frameworks" : "Choose frameworks"}
         hasSearch
@@ -415,6 +416,7 @@ export function InternalAuditFormDrawer({
         isDisabled={busy}
       />
       <MultiSelector
+        triggerDisplay="labels"
         label="Audited controls"
         description="Checked against the auditor for independence."
         placeholder={loadingOptions ? "Loading controls" : "Choose audited controls"}
@@ -431,6 +433,7 @@ export function InternalAuditFormDrawer({
         isDisabled={busy}
       />
       <MultiSelector
+        triggerDisplay="labels"
         label="Program scope entries"
         placeholder={loadingOptions ? "Loading scope entries" : "Choose scope entries"}
         formatValue={formatMultiFilterValue}

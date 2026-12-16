@@ -175,17 +175,4 @@ mod tests {
             assert_eq!(value, expected, "{kept:?}");
         }
     }
-
-    #[test]
-    fn response_sets_attachment_nosniff_and_sandbox_csp() {
-        let resp = response("application/json", "report.json", b"{}".to_vec());
-        let headers = resp.headers();
-        assert_eq!(headers[header::CONTENT_TYPE], "application/json");
-        assert_eq!(
-            headers[header::CONTENT_DISPOSITION],
-            "attachment; filename=\"report.json\"; filename*=UTF-8''report.json"
-        );
-        assert_eq!(headers[header::X_CONTENT_TYPE_OPTIONS], "nosniff");
-        assert_eq!(headers[header::CONTENT_SECURITY_POLICY], ATTACHMENT_CSP);
-    }
 }

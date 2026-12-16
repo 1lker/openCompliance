@@ -80,7 +80,7 @@ import {
 } from "../controls/DocumentVersionPicker";
 import { ReviewDrawer, TierDrawer } from "./VendorDrawers";
 import { ActionLink } from "../ui/layout/ActionLink";
-import { RecordNotFound } from "../ui/states";
+import { Notice, RecordNotFound } from "../ui/states";
 
 const QUESTIONNAIRE_DOCUMENT_FIELD_ID = "vendor-questionnaire-document";
 
@@ -379,12 +379,7 @@ export function VendorQuestionnairePage({
   if (!detail) {
     if (state.status === "loading") {
       return (
-        <Page type="record" hideHeader>
-          <ContentStack>
-            {resolvedCrumbs}
-            <PageSkeleton kind="record" label="Loading review questionnaire" />
-          </ContentStack>
-        </Page>
+        <PageSkeleton kind="record" label="Loading review questionnaire" breadcrumbs={crumbs} />
       );
     }
     return (
@@ -708,6 +703,11 @@ function LoadedQuestionnairePage({
       />,
     );
   }
+  if (showHighTierNote) {
+    notices.push(
+      <Notice key="high-tier" status="info" title="High-tier reviews still require a report or certificate." />,
+    );
+  }
   if (readyFailureClauses.length > 0) {
     const isRetryingReadyFailure = (vm.refreshFailed && vm.isFetching)
       || (vm.draftSaveFailed && vm.isSavingDraft)
@@ -845,7 +845,6 @@ function LoadedQuestionnairePage({
       type="record"
       breadcrumbs={crumbs}
       title="Review questionnaire"
-      description={showHighTierNote ? "High-tier reviews still require a report or certificate." : undefined}
       headingRef={headingRef}
       primaryAction={primaryAction}
       secondaryActions={secondaryActions}

@@ -1,4 +1,5 @@
 import { Button } from "@astryxdesign/core/Button";
+import { Icon } from "@astryxdesign/core/Icon";
 import { EmptyState } from "@astryxdesign/core/EmptyState";
 import { Link } from "@astryxdesign/core/Link";
 import { MoreMenu, type MoreMenuProps } from "@astryxdesign/core/MoreMenu";
@@ -30,6 +31,7 @@ import { PageHostProvider } from "../ui/layout/PageHostContext";
 import { useRecentlySavedRow } from "../ui/motion/useRecentlySavedRow";
 import { ConfirmDialog } from "../ui/overlay/Dialogs";
 import { OverlayPresence } from "../ui/overlay/OverlayPresence";
+import { PageHeaderMenu } from "../ui/PageHeader";
 import { PersonFact } from "../ui/Person";
 import { Pager } from "../ui/states";
 import { PageSkeleton } from "../ui/states/PageSkeleton";
@@ -42,6 +44,7 @@ import {
 import DpiaRecordDrawer from "./DpiaRecordDrawer";
 import DpiaScreeningDrawer from "./DpiaScreeningDrawer";
 import ProcessingActivityExportDialog from "./ProcessingActivityExportDialog";
+import SavedProcessingExportsDrawer from "./SavedProcessingExportsDrawer";
 import ProcessingActivityFormDrawer from "./ProcessingActivityFormDrawer";
 import ProcessingActivityPeek, { type PeekAction } from "./ProcessingActivityPeek";
 import {
@@ -153,6 +156,7 @@ export default function ProcessingActivitiesPage({
 
   const [overlay, setOverlay] = useState<ActiveOverlay>(null);
   const [exportOpen, setExportOpen] = useState(false);
+  const [savedExportsOpen, setSavedExportsOpen] = useState(false);
   const [statusError, setStatusError] = useState("");
 
   const query = useProcessingActivitiesQuery(access, filters, route.before, onAccessChange);
@@ -523,7 +527,7 @@ export default function ProcessingActivitiesPage({
       label="Filter processing activities"
       count={narrow ? <VisuallyHidden role="status">{countStatus}</VisuallyHidden> : (countFacts ?? countStatus)}
       endContent={isFiltered && !showFilteredEmptyState ? (
-        <Button label="Clear filters" variant="ghost" onClick={clearFilters} />
+        <Button label="Clear filters" variant="ghost" icon={<Icon icon="close" />} onClick={clearFilters} />
       ) : undefined}
     >
       {searchInput}
@@ -697,6 +701,14 @@ export default function ProcessingActivitiesPage({
           onAccessChange={onAccessChange}
         />
       </OverlayPresence>
+
+      <OverlayPresence value={savedExportsOpen}>
+        <SavedProcessingExportsDrawer
+          access={access}
+          onClose={() => setSavedExportsOpen(false)}
+          onAccessChange={onAccessChange}
+        />
+      </OverlayPresence>
     </>
   );
 
@@ -714,7 +726,13 @@ export default function ProcessingActivitiesPage({
           />
         )}
         secondaryActions={showToolbar ? (
-          <Button label="Export register" variant="secondary" onClick={() => setExportOpen(true)} />
+          <>
+            <Button label="Export register" variant="secondary" onClick={() => setExportOpen(true)} />
+            <PageHeaderMenu
+              label="More records of processing actions"
+              items={[{ label: "Saved exports", onClick: () => setSavedExportsOpen(true) }]}
+            />
+          </>
         ) : undefined}
         notice={query.status === "error" ? (
           <PageFailure

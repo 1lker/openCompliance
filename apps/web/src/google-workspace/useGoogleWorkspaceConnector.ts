@@ -1,3 +1,5 @@
+import { connectorText } from "../connectors/connectorText";
+import { useTranslation } from "react-i18next";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { loadAuthentication, type WorkspaceAccess } from "../api";
 import { loadInventory, type Connector } from "../connectors/transport";
@@ -30,13 +32,10 @@ import { refuseUnlessDeferred } from "../ui/overlay/formAuthGuard";
 /** How often a connector screen reads its state again while it is open. */
 export const REVALIDATE_INTERVAL_MS = 15_000;
 
-/** Shown in the roster drawer when the roster changed after it opened; the drawer then shows what is current. */
-export const ROSTER_CHANGED_MESSAGE = "This administrator's roles or roster state changed since you opened this. Review them again.";
-
 /** The server refused a roster decision because the roster changed after the drawer opened. */
 class RosterChangedError extends Error {
   constructor() {
-    super("The roster changed");
+    super(connectorText("providers.googleWorkspace.theRosterChanged"));
     this.name = "RosterChangedError";
   }
 }
@@ -86,6 +85,7 @@ export function useGoogleWorkspaceConnector(
   access: WorkspaceAccess,
   onAccessChange: (error?: ApiError) => void,
 ) {
+  const { t } = useTranslation("evidence-connectors");
   const isDemo = access.workspaceId === "demo";
   const [viewState, setViewState] = useState<GoogleWorkspaceViewState>(() =>
     isDemo ? { kind: "demo_disabled" } : { kind: "loading" },
@@ -301,7 +301,7 @@ export function useGoogleWorkspaceConnector(
           sha256: verified.sha256,
           filename: verified.filename,
         });
-        toast.done("File downloaded.");
+        toast.done(t("providers.googleWorkspace.fileDownloaded"));
       } catch (failure) {
         if (lifetime.signal.aborted || controller.signal.aborted) return;
         if (isAuthError(failure)) {
@@ -329,7 +329,7 @@ export function useGoogleWorkspaceConnector(
         }
       }
     },
-    [access, cancelMutations, toast],
+    [access, cancelMutations, t, toast],
   );
 
   /**
@@ -387,11 +387,11 @@ export function useGoogleWorkspaceConnector(
       change(
         "schedule",
         (signal) => saveGoogleWorkspaceSchedule(access, { enabled: true, intervalHours }, signal),
-        "Schedule saved.",
-        "Could not save the schedule. Try again.",
+        t("providers.googleWorkspace.scheduleSaved2"),
+        t("providers.googleWorkspace.couldNotSaveTheScheduleTryAgain"),
         true,
       ),
-    [access, change],
+    [access, change, t],
   );
 
   const disableSchedule = useCallback(
@@ -399,11 +399,11 @@ export function useGoogleWorkspaceConnector(
       void change(
         "disable_schedule",
         (signal) => saveGoogleWorkspaceSchedule(access, { enabled: false, intervalHours }, signal),
-        "Schedule disabled.",
-        "Could not disable the schedule. Try again.",
+        t("providers.googleWorkspace.scheduleDisabled"),
+        t("providers.googleWorkspace.couldNotDisableTheScheduleTryAgain"),
         false,
       ),
-    [access, change],
+    [access, change, t],
   );
 
   const decide = useCallback(
@@ -427,12 +427,14 @@ export function useGoogleWorkspaceConnector(
             throw failure;
           }
         },
-        decision === "accept" ? "Difference accepted." : "Administrator excluded.",
-        "Could not save the decision. Try again.",
+        decision === "accept" ? t("providers.googleWorkspace.differenceAccepted") : t("providers.googleWorkspace.administratorExcluded"),
+        t("providers.googleWorkspace.couldNotSaveTheDecisionTryAgain"),
         true,
-        (failure) => (failure instanceof RosterChangedError ? ROSTER_CHANGED_MESSAGE : null),
+        (failure) => failure instanceof RosterChangedError
+          ? connectorText("providers.googleWorkspace.thisAdministratorSRolesOrRosterStateChanged")
+          : null,
       ),
-    [access, change],
+    [access, change, t],
   );
 
   const disconnect = useCallback(
@@ -442,7 +444,7 @@ export function useGoogleWorkspaceConnector(
         async (signal, cancelled) => {
           const result = await disconnectGoogleWorkspace(access, signal);
           if (!result.revokedAtGoogle) {
-            toast.failed("Google did not confirm the revocation. Remove Open Compliance from the Google account's third-party access.");
+            toast.failed(t("providers.googleWorkspace.googleDidNotConfirmTheRevocationRemoveOpen"));
           }
           // The server marked the connector disconnected: read it now, so the screen stops offering collection at once.
           // The read has its own time limit, and one that fails never undoes the disconnect: the screen keeps
@@ -459,11 +461,11 @@ export function useGoogleWorkspaceConnector(
           }
           return result.status;
         },
-        "Google Workspace disconnected.",
-        "Could not disconnect Google Workspace. Try again.",
+        t("providers.googleWorkspace.googleWorkspaceDisconnected"),
+        t("providers.googleWorkspace.couldNotDisconnectGoogleWorkspaceTryAgain"),
         true,
       ),
-    [access, change, toast],
+    [access, change, t, toast],
   );
 
   return {

@@ -37,7 +37,6 @@ import {
   resolvePinnedSettingsItem,
   resolveWorkflowNavGroups,
   roleLabels,
-  startHref,
   viewIcons,
   viewLabel,
   views,
@@ -234,7 +233,6 @@ export default function WorkspaceShell({
   onSignOut,
   signOutBusy = false,
   actions,
-  description,
   banners,
   arrivalBack,
   hasOwnHeader = false,
@@ -246,7 +244,6 @@ export default function WorkspaceShell({
   onSignOut?: () => void;
   signOutBusy?: boolean;
   actions?: ReactNode;
-  description?: string;
   /** Shell-level notices rendered inside the active `Page`'s content, right after the page header. */
   banners?: ReactNode;
   /** Cross-area arrival back link supplied by workspace navigation ("Why am I here", IAN-601). */
@@ -309,7 +306,7 @@ export default function WorkspaceShell({
   const isPrivacyViewActive =
     view === "privacy"
     || view === "data-subject-requests"
-    || view === "processing-activities";
+    || view === "cookie-banner" || view === "processing-activities";
 
   const bgPrivacyRecordsEnabled = Boolean(
     shouldCheckPrivacyPacks
@@ -407,7 +404,6 @@ export default function WorkspaceShell({
       ? presetLabels(access.presets, access.customRoleName)
       : roleLabels[access.role])
     : undefined;
-  const headingHref = access ? startHref(access) : "/";
 
   const title = view === undefined ? "Page not found" : view === "github" ? providerDisplay.github.label : viewLabel(view, access);
   useDocumentTitle(title);
@@ -452,7 +448,6 @@ export default function WorkspaceShell({
     <WorkspaceShellFrame
       commands={appearanceCommands}
       searchRecords={access ? searchRecords : undefined}
-      headingHref={headingHref}
       publicLinks={publicLinks}
       navGroups={navGroups}
       inbox={inbox}
@@ -475,7 +470,7 @@ export default function WorkspaceShell({
     >
       <ShellPageContext.Provider
         value={{
-          header: hasOwnHeader ? undefined : { title: areaTitle ?? title, headingId: pageHeadingId, mark, description, actions },
+          header: hasOwnHeader ? undefined : { title: areaTitle ?? title, headingId: pageHeadingId, mark, actions },
           banners,
         }}
       >

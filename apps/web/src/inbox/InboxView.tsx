@@ -16,8 +16,6 @@ import { DividerRowsSkeleton } from "../ui/states/PageSkeleton";
 import { StatusMark } from "../ui/status/StatusMark";
 import { InboxScopeError, inboxKeys, markRead, readInbox, type InboxItem, type InboxPage } from "./transport";
 
-export const INBOX_DESCRIPTION = "Events you chose to see in the app, newest first.";
-
 function categoryLabel(category: string): string {
   return (notificationCategories as readonly string[]).includes(category)
     ? categoryText[category as NotificationCategory].label
@@ -213,11 +211,11 @@ export default function InboxView({ access }: { access: WorkspaceAccess }) {
   ) : undefined;
 
   if (inbox.status === "pending") {
-    return <Page type="register" description={INBOX_DESCRIPTION}><DividerRowsSkeleton rows={6} label="Loading your inbox" /></Page>;
+    return <Page type="register"><DividerRowsSkeleton rows={6} label="Loading your inbox" /></Page>;
   }
   if (inbox.status === "error" && (!inbox.data || inbox.error instanceof InboxScopeError || isAuthError(inbox.error))) {
     return (
-      <Page type="register" description={INBOX_DESCRIPTION}>
+      <Page type="register">
         <PageFailure kind="load" title="Could not load your inbox" onRetry={retry} />
       </Page>
     );
@@ -226,7 +224,6 @@ export default function InboxView({ access }: { access: WorkspaceAccess }) {
   return (
     <Page
       type="register"
-      description={INBOX_DESCRIPTION}
       secondaryActions={markAll}
       notice={refreshFailed ? (
         <PageFailure kind="refresh" title="Your inbox could not be refreshed" onRetry={retry} />
