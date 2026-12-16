@@ -14,7 +14,7 @@ import { LifecycleText } from "../ui/status/LifecycleText";
 import { lacksViewCapability } from "../workspace-session/capabilities";
 import { CheckTimestamp } from "../WorkspaceOverview";
 import type { MemberAction } from "./MemberTable";
-import { memberState, newLinkLabel, signInLinkSummary } from "./signInLinkText";
+import { endMembershipLabel, memberState, newLinkLabel, signInLinkSummary } from "./signInLinkText";
 import { memberRoles, presetLabels, type MemberRow, type SignInMethod } from "./transport";
 
 export const MEMBER_PEEK_PREFIX = "member:";
@@ -139,7 +139,7 @@ function MemberPeekBody({
           ? []
           : [
             { type: "divider" as const },
-            { label: "Deactivate", variant: "destructive" as const, onClick: () => onAction(member, "deactivate", true) },
+            { label: endMembershipLabel(member), variant: "destructive" as const, onClick: () => onAction(member, "deactivate", true) },
           ]),
       ]}
     />
@@ -194,7 +194,7 @@ function MemberPeekBody({
           </MetadataListItem>
           {member.role === "operator" && member.presets?.length ? (
             <MetadataListItem label="Permissions">
-              <Text>{presetLabels(member.presets)}</Text>
+              <Text>{presetLabels(member.presets, member.customRoleName)}</Text>
             </MetadataListItem>
           ) : null}
           {member.contactEmail && (

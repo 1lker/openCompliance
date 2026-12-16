@@ -23,6 +23,7 @@ import {
   ReviewDrawer,
   StartUseDialog,
   TierDrawer,
+  VendorRiskDrawer,
   VendorFormDrawer,
   type VendorTask,
 } from "./VendorDrawers";
@@ -165,6 +166,7 @@ export default function VendorRegister({
         switch (active.kind) {
           case "edit": return <VendorFormDrawer {...props} vendor={vendor} onSaved={(_, message) => done(message)} />;
           case "tier": return <TierDrawer {...props} vendor={vendor} tiering={active.detail.tiering} onSaved={done} />;
+          case "risk": return <VendorRiskDrawer {...props} vendor={vendor} onSaved={done} />;
           case "approve": return <ApproveDrawer {...props} vendor={vendor} today={todayUtc()} onSaved={done} />;
           case "use": return <StartUseDialog {...props} vendor={vendor} onSaved={done} />;
           case "review": return (

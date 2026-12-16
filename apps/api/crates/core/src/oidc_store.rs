@@ -347,9 +347,9 @@ pub async fn member(
     subject: &str,
 ) -> Result<Option<Member>, sqlx::Error> {
     sqlx::query_as(
-        "SELECT m.workspace_id, m.member_id, m.role, m.presets
+        "SELECT m.*
          FROM oidc_identities identity
-         JOIN workspace_members m USING (workspace_id, member_id)
+         JOIN effective_workspace_members m USING (workspace_id, member_id)
          WHERE identity.workspace_id = $1 AND identity.issuer = $2 AND identity.subject = $3
          FOR SHARE OF m",
     )

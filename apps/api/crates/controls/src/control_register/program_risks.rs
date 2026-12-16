@@ -41,7 +41,8 @@ macro_rules! risk_fields_head {
         concat!(
             "risk.id::text AS id, snapshot.title, snapshot.risk_statement, snapshot.owner_member_id,
     snapshot.likelihood, snapshot.impact, snapshot.residual_likelihood, snapshot.residual_impact,
-    snapshot.annex_a_codes, risk.created_at, risk.created_by_member_id,
+    snapshot.likelihood_score, snapshot.impact_score, snapshot.residual_likelihood_score,
+    snapshot.residual_impact_score, snapshot.annex_a_codes, risk.created_at, risk.created_by_member_id,
     snapshot.revision, snapshot.revised_at, snapshot.revised_by_member_id,
     EXISTS (
         SELECT 1 FROM starter_risk_adoption_entries adopted
@@ -148,6 +149,56 @@ pub enum RiskLevel {
     High,
 }
 
+/// The lowest and highest likelihood or impact score.
+pub const RISK_SCORE_RANGE: std::ops::RangeInclusive<i16> = 1..=5;
+
+impl RiskLevel {
+    /// The band a 1-5 score falls in: 1-2 low, 3 medium, 4-5 high.
+    #[must_use]
+    pub const fn of_score(score: i16) -> Self {
+        match score {
+            ..=2 => Self::Low,
+            3 => Self::Medium,
+            _ => Self::High,
+        }
+    }
+
+    /// The score a rating made before scores existed stands for.
+    #[must_use]
+    pub const fn score(self) -> i16 {
+        match self {
+            Self::Low => 1,
+            Self::Medium => 3,
+            Self::High => 5,
+        }
+    }
+}
+
+/// Completes one rating from whichever half was sent: a score sets its band, and a band alone
+/// takes its score. A score outside 1-5, or a band that disagrees with its score, is refused.
+///
+/// # Errors
+///
+/// Invalid input when the score is off the scale or the two halves disagree.
+pub fn settle_rating(
+    level: &mut Option<RiskLevel>,
+    score: &mut Option<i16>,
+) -> Result<(), AppError> {
+    match (*level, *score) {
+        (_, Some(value)) if !RISK_SCORE_RANGE.contains(&value) => Err(invalid()),
+        (Some(band), Some(value)) if RiskLevel::of_score(value) != band => Err(invalid()),
+        (None, Some(value)) => {
+            *level = Some(RiskLevel::of_score(value));
+            Ok(())
+        }
+        (Some(band), None) => {
+            *score = Some(band.score());
+            Ok(())
+        }
+        _ => Ok(()),
+    }
+}
+
 #[derive(Clone, Copy, Debug, Deserialize, PartialEq, Eq, Serialize, sqlx::Type, ToSchema)]
 #[serde(rename_all = "snake_case")]
 #[sqlx(type_name = "risk_treatment_strategy", rename_all = "snake_case")]
@@ -201,6 +252,23 @@ pub struct CreateProgramRisk {
     residual_likelihood: Option<RiskLevel>,
     #[serde(default)]
     residual_impact: Option<RiskLevel>,
+    /// Inherent likelihood from 1 to 5. Sets `likelihood` to its band (1-2 low, 3 medium, 4-5
+    /// high); a `likelihood` sent alone takes the score 1, 3 or 5.
+    #[serde(default)]
+    #[schema(minimum = 1, maximum = 5)]
+    likelihood_score: Option<i16>,
+    /// Inherent impact from 1 to 5, banded like `likelihoodScore`.
+    #[serde(default)]
+    #[schema(minimum = 1, maximum = 5)]
+    impact_score: Option<i16>,
+    /// Residual likelihood from 1 to 5, banded like `likelihoodScore`.
+    #[serde(default)]
+    #[schema(minimum = 1, maximum = 5)]
+    residual_likelihood_score: Option<i16>,
+    /// Residual impact from 1 to 5, banded like `likelihoodScore`.
+    #[serde(default)]
+    #[schema(minimum = 1, maximum = 5)]
+    residual_impact_score: Option<i16>,
     treatment: Option<RiskTreatment>,
     /// Optional validated ISO/IEC 27001:2022 Annex A identifiers (`A.5.1`-`A.8.34`).
     #[serde(default)]
@@ -225,6 +293,13 @@ impl CreateProgramRisk {
         }
         self.title = text(&self.title, limits::TITLE_MAX)?;
         self.risk_statement = text(&self.risk_statement, limits::TEXT_MAX)?;
+        settle_rating(&mut self.likelihood, &mut self.likelihood_score)?;
+        settle_rating(&mut self.impact, &mut self.impact_score)?;
+        settle_rating(
+            &mut self.residual_likelihood,
+            &mut self.residual_likelihood_score,
+        )?;
+        settle_rating(&mut self.residual_impact, &mut self.residual_impact_score)?;
         if let Some(treatment) = &mut self.treatment {
             treatment.rationale = text(&treatment.rationale, limits::TEXT_MAX)?;
         }
@@ -275,6 +350,18 @@ struct ProgramRisk {
     residual_likelihood: Option<RiskLevel>,
     #[schema(required = false)]
     residual_impact: Option<RiskLevel>,
+    /// Inherent likelihood from 1 to 5; `likelihood` is its band.
+    #[schema(required = false, minimum = 1, maximum = 5)]
+    likelihood_score: Option<i16>,
+    /// Inherent impact from 1 to 5; `impact` is its band.
+    #[schema(required = false, minimum = 1, maximum = 5)]
+    impact_score: Option<i16>,
+    /// Residual likelihood from 1 to 5; `residualLikelihood` is its band.
+    #[schema(required = false, minimum = 1, maximum = 5)]
+    residual_likelihood_score: Option<i16>,
+    /// Residual impact from 1 to 5; `residualImpact` is its band.
+    #[schema(required = false, minimum = 1, maximum = 5)]
+    residual_impact_score: Option<i16>,
     #[schema(required = true)]
     #[sqlx(json)]
     treatment: Option<RiskTreatment>,
@@ -366,6 +453,10 @@ impl ProgramRisk {
             && self.impact == input.impact
             && self.residual_likelihood == input.residual_likelihood
             && self.residual_impact == input.residual_impact
+            && self.likelihood_score == input.likelihood_score
+            && self.impact_score == input.impact_score
+            && self.residual_likelihood_score == input.residual_likelihood_score
+            && self.residual_impact_score == input.residual_impact_score
             && self.treatment == input.treatment
             && self.annex_a_codes == input.annex_a_codes
             && self
@@ -465,9 +556,11 @@ pub enum RiskSort {
     TitleAsc,
     /// Risk title Z to A (case-insensitive), then newest ID first.
     TitleDesc,
-    /// Highest inherent rating first (unassessed last), then newest ID first.
+    /// Highest inherent rating first (unassessed last), then the higher score product, then newest
+    /// ID first.
     RatingDesc,
-    /// Lowest inherent rating first (unassessed last), then newest ID first.
+    /// Lowest inherent rating first (unassessed last), then the lower score product, then newest ID
+    /// first.
     RatingAsc,
 }
 
@@ -483,6 +576,7 @@ impl RiskSort {
                 CASE snapshot.impact WHEN 'high' THEN 3 WHEN 'medium' THEN 2 WHEN 'low' THEN 1 ELSE 0 END) DESC, \
                 (CASE snapshot.likelihood WHEN 'high' THEN 3 WHEN 'medium' THEN 2 WHEN 'low' THEN 1 ELSE 0 END \
                 + CASE snapshot.impact WHEN 'high' THEN 3 WHEN 'medium' THEN 2 WHEN 'low' THEN 1 ELSE 0 END) DESC, \
+                COALESCE(snapshot.likelihood_score, 0) * COALESCE(snapshot.impact_score, 0) DESC, \
                 CASE snapshot.impact WHEN 'high' THEN 3 WHEN 'medium' THEN 2 WHEN 'low' THEN 1 ELSE 0 END DESC, \
                 CASE snapshot.likelihood WHEN 'high' THEN 3 WHEN 'medium' THEN 2 WHEN 'low' THEN 1 ELSE 0 END DESC, \
                 risk.id DESC"
@@ -494,6 +588,7 @@ impl RiskSort {
                 CASE snapshot.impact WHEN 'high' THEN 3 WHEN 'medium' THEN 2 WHEN 'low' THEN 1 ELSE 0 END) ASC, \
                 (CASE snapshot.likelihood WHEN 'high' THEN 3 WHEN 'medium' THEN 2 WHEN 'low' THEN 1 ELSE 0 END \
                 + CASE snapshot.impact WHEN 'high' THEN 3 WHEN 'medium' THEN 2 WHEN 'low' THEN 1 ELSE 0 END) ASC, \
+                COALESCE(snapshot.likelihood_score, 0) * COALESCE(snapshot.impact_score, 0) ASC, \
                 CASE snapshot.impact WHEN 'high' THEN 3 WHEN 'medium' THEN 2 WHEN 'low' THEN 1 ELSE 0 END ASC, \
                 CASE snapshot.likelihood WHEN 'high' THEN 3 WHEN 'medium' THEN 2 WHEN 'low' THEN 1 ELSE 0 END ASC, \
                 risk.id DESC"
@@ -601,7 +696,8 @@ fn snapshot_join_sql() -> String {
     let acceptance_sql = acceptances::ACCEPTANCE_SQL;
     format!(
         "JOIN LATERAL (
-             SELECT revision, owner_member_id, title, risk_statement, likelihood, impact, treatment_strategy
+             SELECT revision, owner_member_id, title, risk_statement, likelihood, impact, treatment_strategy,
+                    likelihood_score, impact_score
              FROM program_risk_snapshots
              WHERE (workspace_id,risk_id)=(risk.workspace_id,risk.id)
              ORDER BY revision DESC LIMIT 1
@@ -897,8 +993,9 @@ pub async fn create(
         let created = sqlx::query_scalar::<_, i64>(
             "INSERT INTO program_risks (workspace_id,title,risk_statement,owner_member_id,active_owner_member_id,
                  likelihood,impact,residual_likelihood,residual_impact,treatment_strategy,treatment_rationale,
-                 annex_a_codes,created_by_member_id,request_id)
-             VALUES ($1,$2,$3,$4,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13)
+                 annex_a_codes,created_by_member_id,request_id,
+                 likelihood_score,impact_score,residual_likelihood_score,residual_impact_score)
+             VALUES ($1,$2,$3,$4,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17)
              ON CONFLICT (workspace_id,created_by_member_id,request_id) DO NOTHING RETURNING id",
         )
         .bind(&member.workspace_id)
@@ -914,6 +1011,10 @@ pub async fn create(
         .bind(&input.annex_a_codes)
         .bind(&member.member_id)
         .bind(&input.request_id)
+        .bind(input.likelihood_score)
+        .bind(input.impact_score)
+        .bind(input.residual_likelihood_score)
+        .bind(input.residual_impact_score)
         .fetch_optional(&mut *tx)
         .await
         .map_err(errors::database_input)?;
@@ -991,4 +1092,48 @@ async fn require_active_scope(
     )
     .await?;
     lock_active_entries(connection, member, scope_ids).await
+}
+
+#[cfg(test)]
+mod score_tests {
+    use super::{RiskLevel, settle_rating};
+
+    #[test]
+    fn a_score_sets_its_band_and_a_band_alone_takes_its_score() {
+        for (score, band) in [
+            (1, RiskLevel::Low),
+            (2, RiskLevel::Low),
+            (3, RiskLevel::Medium),
+            (4, RiskLevel::High),
+            (5, RiskLevel::High),
+        ] {
+            let (mut level, mut value) = (None, Some(score));
+            settle_rating(&mut level, &mut value).unwrap();
+            assert_eq!(level, Some(band));
+            let (mut level, mut value) = (Some(band), Some(score));
+            settle_rating(&mut level, &mut value).unwrap();
+        }
+        for (band, score) in [
+            (RiskLevel::Low, 1),
+            (RiskLevel::Medium, 3),
+            (RiskLevel::High, 5),
+        ] {
+            let (mut level, mut value) = (Some(band), None);
+            settle_rating(&mut level, &mut value).unwrap();
+            assert_eq!(value, Some(score));
+        }
+    }
+
+    #[test]
+    fn refuses_a_score_off_the_scale_or_against_its_band() {
+        for (level, score) in [
+            (None, 0),
+            (None, 6),
+            (Some(RiskLevel::High), 3),
+            (Some(RiskLevel::Low), 3),
+        ] {
+            let (mut level, mut value) = (level, Some(score));
+            assert!(settle_rating(&mut level, &mut value).is_err());
+        }
+    }
 }

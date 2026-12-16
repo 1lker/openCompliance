@@ -1105,3 +1105,25 @@ pub fn device_roster(inputs: &Inputs) -> device_roster::Roster {
         devices,
     }
 }
+
+/// What the Fleet run read about each host of [`device_roster`]: disk encryption, OS version and
+/// when the host was last seen. Fleet's host listing names no assigned user.
+pub fn device_postures(inputs: &Inputs) -> Vec<device_roster::DevicePosture> {
+    let excluded_platforms = normalize_platforms(inputs.parameters.excluded_platforms.clone());
+    let hosts_by_id = latest_hosts_by_id(&inputs.hosts);
+    let superseded = superseded_ids(&hosts_by_id, inputs.team_id);
+    hosts_by_id
+        .values()
+        .map(|host| device_roster::DevicePosture {
+            device_id: host.id.to_string(),
+            disk_encrypted: match standing(host, inputs, &superseded, &excluded_platforms).0 {
+                EncryptionStanding::Encrypted => Some(true),
+                EncryptionStanding::NotEncrypted => Some(false),
+                _ => None,
+            },
+            os_version: host.os_version.clone(),
+            last_seen_at: host.seen_time,
+            ..Default::default()
+        })
+        .collect()
+}

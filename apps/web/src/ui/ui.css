@@ -1173,6 +1173,12 @@ time:not(:has(.oc-date-part)) {
   white-space: nowrap;
 }
 
+/* An identifier a written sentence names stays in the sentence's line. */
+.oc-written-text .oc-identifier {
+  display: inline-flex;
+  vertical-align: middle;
+}
+
 /* A value shown whole wraps only at the separators BreakAtSeparators marks; a single part longer than the line still wraps. */
 .oc-break-at-separators,
 .oc-identifier.oc-break-at-separators code,
@@ -2049,4 +2055,96 @@ a:has(.oc-break-at-separators) {
 
 .oc-register-table[data-oc-gutter-selection="true"]:has(.oc-selection-cell):not(:has(tbody input:checked)) tbody tr:is(:hover, :focus-within) .oc-selection-cell > div {
   opacity: 1;
+}
+
+/* A segmented bar's legend key: a short piece of the same fill as its part of the bar, so key and part always match. */
+.oc-segment-key {
+  display: inline-block;
+  flex: none;
+  inline-size: var(--spacing-4);
+  overflow: hidden;
+}
+
+/* A segmented bar's fill shrinks to its part, however small, instead of keeping the progress bar's own minimum width. */
+.oc-segment-fill {
+  min-inline-size: 0;
+}
+
+/* Severity ramp (SeverityCell): Astryx's muted fills, translucent so body ink reads on each step in both themes. */
+.oc-severity-cell {
+  display: grid;
+  place-items: center;
+  min-block-size: var(--size-element-lg);
+  border-radius: var(--radius-element);
+  background-color: var(--color-background-muted);
+}
+
+.oc-severity-cell[data-severity="medium"] {
+  background-color: var(--color-warning-muted);
+}
+
+.oc-severity-cell[data-severity="high"] {
+  background-color: var(--color-error-muted);
+}
+
+.oc-severity-grid {
+  inline-size: 100%;
+  table-layout: fixed;
+  border-collapse: separate;
+  border-spacing: var(--spacing-1);
+}
+
+.oc-severity-grid th,
+.oc-severity-grid td {
+  padding: 0;
+  font-weight: inherit;
+  text-align: center;
+}
+
+.oc-severity-grid th[scope="row"],
+.oc-severity-grid thead th:first-child {
+  text-align: start;
+}
+
+.oc-severity-grid-axis {
+  inline-size: calc(var(--size-element-lg) * 4);
+}
+
+.oc-severity-grid[data-compact="true"] .oc-severity-grid-axis {
+  inline-size: var(--size-element-lg);
+}
+
+.oc-severity-cell > button {
+  inline-size: 100%;
+  min-inline-size: 0;
+}
+
+.oc-severity-legend {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--spacing-3);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.oc-severity-legend li {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--spacing-1);
+}
+
+.oc-severity-swatch {
+  inline-size: var(--spacing-3);
+  block-size: var(--spacing-3);
+  border-radius: var(--radius-inner);
+  background-color: var(--color-background-muted);
+}
+
+.oc-severity-swatch[data-severity="medium"] {
+  background-color: var(--color-warning-muted);
+}
+
+.oc-severity-swatch[data-severity="high"] {
+  background-color: var(--color-error-muted);
 }

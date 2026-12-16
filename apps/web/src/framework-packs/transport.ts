@@ -49,6 +49,7 @@ function isPack(value: unknown): value is PackSummary {
   return isRecord(value) && (value.origin === "shipped" || value.origin === "custom")
     && typeof value.framework === "string" && typeof value.edition === "string" && typeof value.name === "string"
     && typeof value.requirementCount === "number" && typeof value.mappedRequirementCount === "number"
+    && (value.superseded === undefined || typeof value.superseded === "boolean")
     && typeof value.active === "boolean" && (value.readiness == null || isReadinessFigure(value.readiness));
 }
 
@@ -104,6 +105,7 @@ export async function readControlTests(access: WorkspaceAccess, pack: PackKey, i
 function isLinkedRequirement(value: unknown, sources: number) {
   return isRecord(value) && typeof value.framework === "string" && typeof value.edition === "string"
     && typeof value.name === "string" && typeof value.identifier === "string" && typeof value.title === "string"
+    && (value.superseded === undefined || typeof value.superseded === "boolean")
     && typeof value.active === "boolean"
     && Array.isArray(value.controls) && value.controls.every((control) => isRecord(control)
       && typeof control.controlId === "string" && typeof control.title === "string")

@@ -19,8 +19,7 @@ use utoipa::ToSchema;
 use super::WorkKind;
 use crate::{
     ApiError, AppError, AppState, ErrorCode,
-    access::{self, Member, Role},
-    capabilities::Preset,
+    access::{self, Member},
     control_register::{
         CONTROL_OWNERS, PAGE_SIZE, TODAY_UTC, current_control_definitions,
         evidence_requests::{REQUEST_AWAITING_SUBMISSION, roles::ASSIGNEES},
@@ -313,9 +312,8 @@ async fn require_eligible_owner(
     owner_member_id: &str,
     items: &[ParsedItem],
 ) -> Result<(), AppError> {
-    let (role, presets) = sqlx::query_as::<_, (Role, Vec<Preset>)>(
-        "SELECT role, presets
-         FROM workspace_members
+    let target = sqlx::query_as::<_, Member>(
+        "SELECT * FROM effective_workspace_members
          WHERE workspace_id = $1 AND member_id = $2
          FOR SHARE",
     )
@@ -325,7 +323,6 @@ async fn require_eligible_owner(
     .await
     .map_err(errors::database_unavailable)?
     .ok_or_else(not_found)?;
-    let target = Member::new(workspace, owner_member_id, role, &presets);
     let kinds: BTreeSet<WorkKind> = items.iter().map(|item| item.kind).collect();
     for kind in kinds {
         match kind {
@@ -829,12 +826,14 @@ pub(crate) async fn assign_risk_owner(
         "INSERT INTO program_risk_revisions (
              workspace_id, risk_id, revision, title, risk_statement,
              owner_member_id, active_owner_member_id, likelihood, impact,
-             residual_likelihood, residual_impact, treatment_strategy,
+             residual_likelihood, residual_impact, likelihood_score, impact_score,
+             residual_likelihood_score, residual_impact_score, treatment_strategy,
              treatment_rationale, annex_a_codes, revised_by_member_id, request_id
          )
          SELECT workspace_id, risk_id, $3, title, risk_statement,
                 $4, $4, likelihood, impact,
-                residual_likelihood, residual_impact, treatment_strategy,
+                residual_likelihood, residual_impact, likelihood_score, impact_score,
+                residual_likelihood_score, residual_impact_score, treatment_strategy,
                 treatment_rationale, annex_a_codes, $5, $6
          FROM program_risk_snapshots
          WHERE workspace_id = $1 AND risk_id = $2 AND revision = $7",

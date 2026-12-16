@@ -2,7 +2,7 @@ import { Button } from "@astryxdesign/core/Button";
 import { MetadataListItem } from "@astryxdesign/core/MetadataList";
 import { Text } from "@astryxdesign/core/Text";
 import { useQuery } from "@tanstack/react-query";
-import { useMemo } from "react";
+import { useMemo, useState } from "react";
 import type { WorkspaceAccess } from "../api";
 import ControlPeekById from "../controls/ControlPeekById";
 import { EvidenceRequestStatus } from "../controls/EvidenceRequestFacts";
@@ -30,6 +30,9 @@ import { PeekPanel } from "../ui/overlay/PeekPanel";
 import { PeekSkeleton } from "../ui/states/PageSkeleton";
 import { WrittenText } from "../ui/WrittenText";
 import { isRoleRestricted } from "../workspace-session/selectors";
+import type { AdHocTask } from "./adHocTasks";
+import { AdHocTaskDrawer } from "./AdHocTaskDrawer";
+import { AdHocTaskForm } from "./AdHocTaskForm";
 import { workItemKey as workItemPeekKey, workRowHref, type WorkItem } from "./transport";
 import {
   isPeekableWorkItem,
@@ -233,6 +236,7 @@ export default function WorkItemPeek({
   onMutated,
 }: WorkItemPeekProps) {
   const inMyWork = useWorkspaceRoute().view === "my-work";
+  const [editingTask, setEditingTask] = useState<AdHocTask | null>(null);
   const steppableRows = useMemo(
     () => rows.filter((row) => isPeekableWorkItem(row, access, inMyWork)),
     [rows, access, inMyWork],
@@ -468,6 +472,27 @@ export default function WorkItemPeek({
             );
           }
 
+          if (peekItem.kind === "ad_hoc_task") {
+            return (
+              <AdHocTaskDrawer
+                key={focusKey}
+                access={access}
+                taskId={peekItem.id}
+                originLabel={originLabel}
+                onClose={onClosePeek}
+                onEdit={(task) => {
+                  onClosePeek();
+                  setEditingTask(task);
+                }}
+                onChanged={(message) => {
+                  onClosePeek();
+                  onMutated(message, false);
+                }}
+                onAccessError={onAccessError}
+              />
+            );
+          }
+
           if (peekItem.kind === "training") {
             return (
               <MyTrainingPeek
@@ -499,6 +524,21 @@ export default function WorkItemPeek({
             </PeekPanel>
           );
         }}
+      </OverlayPresence>
+      <OverlayPresence value={editingTask}>
+        {(task) => (
+          <AdHocTaskForm
+            access={access}
+            task={task}
+            today={null}
+            onClose={() => setEditingTask(null)}
+            onSaved={(_saved, message) => {
+              setEditingTask(null);
+              onMutated(message, false);
+            }}
+            onAccessError={onAccessError}
+          />
+        )}
       </OverlayPresence>
     </>
   );

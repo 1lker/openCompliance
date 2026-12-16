@@ -2,7 +2,7 @@
 
 use crate::{
     change_records, check_drafts, check_review, connector_record, control_register, custom_rules,
-    evidence_documents, evidence_upload, external_findings, framework_packs, offboarding,
+    devices, evidence_documents, evidence_upload, external_findings, framework_packs, offboarding,
     people_register, prowler_imports, restore_drills, security_questionnaires, training,
     vulnerabilities,
 };
@@ -185,6 +185,8 @@ define_openapi! {
         control_register::evidence_items::link_check,
         control_register::evidence_items::read_library_changes,
         control_register::evidence_items::apply_library_changes,
+        framework_packs::editor::read,
+        framework_packs::editor::write,
         framework_packs::packs::list,
         framework_packs::packs::preview,
         framework_packs::packs::import,
@@ -298,6 +300,8 @@ define_openapi! {
         people_register::list,
         people_register::org_chart,
         people_register::set_manager,
+        devices::list,
+        devices::list_mine,
         training::list,
         training::create,
         training::detail,

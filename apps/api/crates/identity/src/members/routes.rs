@@ -45,7 +45,7 @@ fn target(member_id: &str) -> Result<&str, AppError> {
 }
 
 /// Example roster members stay as the example defines them.
-fn changeable<'a>(
+pub(crate) fn changeable<'a>(
     policy: &AccessPolicy,
     actor: &Member,
     member: &'a str,
@@ -161,7 +161,7 @@ pub async fn list(
         (status = 401, description = "Sign-in required", body = ApiError),
         (status = 403, description = "Only operators manage members, or the request origin or session binding is wrong", body = ApiError),
         (status = 404, description = "Member management unavailable in this scope", body = ApiError),
-        (status = 409, description = "Member ID or identity already in use, or the request ID was used for a different request", body = ApiError),
+        (status = 409, description = "Member ID, identity or contact email already in use by a member who is not deactivated, or the request ID was used for a different request", body = ApiError),
         (status = 500, description = "Member could not be added", body = ApiError)
     )
 )]
@@ -189,6 +189,15 @@ pub async fn add(
                 .await?;
         (member_id, code)
     } else {
+        // One live membership per address: a second one would send a second invitation, and two
+        // open identity invitations for one email match neither.
+        if let Some(email) = valid.contact_email.as_deref()
+            && store::email_taken(&mut tx, &actor.workspace_id, email)
+                .await
+                .map_err(errors::database_unavailable)?
+        {
+            return Err(MemberError::MemberExists.into());
+        }
         let generated_member_id = valid.new_member_id.is_none();
         let member_id = match valid.new_member_id {
             Some(id) => id,

@@ -53,6 +53,8 @@ pub struct Member {
     pub member_id: String,
     pub role: Role,
     pub presets: Vec<Preset>,
+    pub custom_role_name: Option<String>,
+    custom_grants: Option<sqlx::types::Json<Vec<Grant>>>,
     /// What the member is called: their display name, else their contact email. `None` when the
     /// member has neither, and for a member read without a session.
     #[sqlx(default)]
@@ -75,7 +77,10 @@ struct MemberView<'a> {
     #[schema(required = false)]
     #[serde(skip_serializing_if = "<[_]>::is_empty")]
     presets: &'a [Preset],
-    /// What the presets grant, each capability at its widest reach. Left out for an external
+    #[serde(skip_serializing_if = "Option::is_none")]
+    #[schema(nullable = false)]
+    custom_role_name: Option<&'a str>,
+    /// What the presets and optional custom role grant, each capability at its widest reach. Left out for an external
     /// member.
     #[schema(required = false)]
     #[serde(skip_serializing_if = "Vec::is_empty")]
@@ -101,6 +106,8 @@ impl Member {
             } else {
                 Vec::new()
             },
+            custom_grants: None,
+            custom_role_name: None,
             display_name: None,
             workspace_name: None,
         }
@@ -112,6 +119,7 @@ impl Member {
             member_id: &self.member_id,
             role: self.role,
             presets: &self.presets,
+            custom_role_name: self.custom_role_name.as_deref(),
             capabilities: self.capabilities(),
             display_name: self.display_name.as_deref(),
             workspace_name: self.workspace_name.as_deref(),
@@ -160,10 +168,18 @@ impl Member {
                     .is_some_and(|reach| reach >= Reach::OwnControls))
     }
 
-    /// How far the member's presets reach with `capability`; `None` for an external member.
+    /// How far the member's combined permissions reach with `capability`; `None` for an external member.
     pub fn reach(&self, capability: Capability) -> Option<Reach> {
         if self.role == Role::Operator {
-            capabilities::reach(&self.presets, capability)
+            let custom = self
+                .custom_grants
+                .as_deref()
+                .into_iter()
+                .flatten()
+                .filter(|g| g.capability == capability && known_grant(g))
+                .map(|g| g.reach)
+                .max();
+            capabilities::reach(&self.presets, capability).max(custom)
         } else {
             None
         }
@@ -171,11 +187,26 @@ impl Member {
 
     /// Every capability the member holds, at its widest reach.
     pub fn capabilities(&self) -> Vec<Grant> {
-        if self.role == Role::Operator {
-            capabilities::held(&self.presets)
-        } else {
-            Vec::new()
-        }
+        capabilities::CAPABILITIES
+            .into_iter()
+            .filter_map(|capability| {
+                self.reach(capability)
+                    .map(|reach| Grant { capability, reach })
+            })
+            .collect()
+    }
+
+    /// Check both definition and assignment against the current actor, including reach.
+    pub fn may_delegate(&self, grants: &[Grant]) -> bool {
+        self.has_workspace_administration()
+            && !grants.is_empty()
+            && grants.iter().enumerate().all(|(i, grant)| {
+                known_grant(grant)
+                    && self.reach(grant.capability) >= Some(grant.reach)
+                    && !grants[..i]
+                        .iter()
+                        .any(|other| other.capability == grant.capability)
+            })
     }
 
     /// The member's own ID when their contribution reaches only their assigned work, or only
@@ -293,6 +324,12 @@ impl Member {
     }
 }
 
+fn known_grant(grant: &Grant) -> bool {
+    capabilities::MATRIX
+        .iter()
+        .any(|(_, row)| row.contains(grant))
+}
+
 fn unauthorized() -> AppError {
     errors::unauthorized(ErrorCode::SignInRequired)
 }
@@ -349,11 +386,11 @@ async fn session_holder(
     }
     sqlx::query_as(
         concat!(
-            "SELECT m.workspace_id, m.member_id, m.role, m.presets, ",
+            "SELECT m.*, ",
             crate::profile_display_name_sql!("p"),
             " AS display_name, w.display_name AS workspace_name
          FROM sessions s
-         JOIN workspace_members m USING (workspace_id, member_id)
+         JOIN effective_workspace_members m USING (workspace_id, member_id)
          LEFT JOIN workspace_member_profiles p
            ON p.workspace_id = m.workspace_id AND p.member_id = m.member_id
          JOIN workspaces w ON w.id = m.workspace_id
@@ -472,4 +509,67 @@ pub async fn current_session(
         .ok_or_else(unauthorized)?;
     sessions::refuse_ended_access(&mut connection, &member.workspace_id, &member.member_id).await?;
     Ok(Json(member))
+}
+
+#[cfg(test)]
+mod custom_role_tests {
+    use super::*;
+
+    const OWN: Grant = Grant {
+        capability: Capability::Contribution,
+        reach: Reach::OwnControls,
+    };
+    const ALL: Grant = Grant {
+        capability: Capability::Contribution,
+        reach: Reach::Workspace,
+    };
+
+    #[test]
+    fn delegation_requires_administration_and_the_requested_reach() {
+        let mut admin = Member::new(
+            "w",
+            "a",
+            Role::Operator,
+            &[Preset::Administrator, Preset::ControlOwner],
+        );
+        assert!(admin.may_delegate(&[OWN]));
+        assert!(!admin.may_delegate(&[ALL]));
+        assert!(!admin.may_delegate(&[]));
+        assert!(!admin.may_delegate(&[OWN, OWN]));
+        assert!(!admin.may_delegate(&[Grant {
+            capability: Capability::LegalHold,
+            reach: Reach::AssignedWork
+        }]));
+        admin.presets = vec![Preset::ComplianceManager];
+        assert!(!admin.may_delegate(&[OWN]));
+    }
+
+    #[test]
+    fn guard_and_session_use_widest_reach_and_revoke_immediately() {
+        let mut member = Member::new("w", "m", Role::Operator, &[Preset::Contributor]);
+        assert!(!route_guard::OWN_CONTROLS.admits(&member));
+        member.custom_grants = Some(sqlx::types::Json(vec![OWN]));
+        assert!(route_guard::OWN_CONTROLS.admits(&member));
+        assert!(!route_guard::ADMINISTER_AND_OWN_CONTROLS.admits(&member));
+        assert!(!route_guard::APPROVE.admits(&member));
+        assert_eq!(member.view().capabilities, vec![OWN]);
+        member.custom_grants = None;
+        assert!(!route_guard::OWN_CONTROLS.admits(&member));
+        assert!(route_guard::ASSIGNED_WORK.admits(&member));
+    }
+
+    #[test]
+    fn external_members_and_invalid_matrix_cells_fail_closed() {
+        let mut member = Member::new("w", "m", Role::Reviewer, &[]);
+        member.custom_grants = Some(sqlx::types::Json(vec![ALL]));
+        assert!(member.capabilities().is_empty());
+        assert!(!route_guard::ASSIGNED_WORK.admits(&member));
+        let mut internal = Member::new("w", "m", Role::Operator, &[Preset::Contributor]);
+        internal.custom_grants = Some(sqlx::types::Json(vec![Grant {
+            capability: Capability::ProgramManagement,
+            reach: Reach::OwnControls,
+        }]));
+        assert!(!internal.is_operator());
+        assert!(!route_guard::MANAGE_PROGRAM.admits(&internal));
+    }
 }

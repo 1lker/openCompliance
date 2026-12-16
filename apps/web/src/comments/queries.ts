@@ -6,6 +6,8 @@ import { withRequestTimeout } from "../shared/timeouts";
 import {
   addComment,
   changeThreadResolution,
+  deleteComment,
+  editComment,
   loadComments,
   loadOpenThreadCounts,
   markMentionDone,
@@ -166,6 +168,36 @@ export function useChangeThreadResolution(access: WorkspaceAccess, kind: RecordK
     onSuccess: (thread) => {
       queryClient.setQueryData<ThreadData>(key, (data) => writeThread(data, thread));
       void queryClient.invalidateQueries({ queryKey: commentKeys.openThreads(access, kind) });
+      void queryClient.invalidateQueries({ queryKey: myWorkKeys.all(access) });
+    },
+  });
+}
+
+/** Saves the new text of the signed-in member's own comment in place. */
+export function useEditComment(access: WorkspaceAccess, kind: RecordKind, recordId: string) {
+  const queryClient = useQueryClient();
+  const key = commentKeys.thread(access, kind, recordId);
+  return useMutation({
+    mutationFn: (input: { commentId: string; body: string; signal: AbortSignal }) =>
+      editComment(access, input.commentId, input.body, withRequestTimeout(input.signal)),
+    onSuccess: (comment) => {
+      queryClient.setQueryData<ThreadData>(key, (data) => writeComment(data, comment));
+    },
+  });
+}
+
+/**
+ * Deletes the signed-in member's own comment. The server decides whether its thread still shows and what the record
+ * counts, so the record's threads and open counts are read again, and My work, where its mentions asked.
+ */
+export function useDeleteComment(access: WorkspaceAccess, kind: RecordKind, recordId: string) {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: (input: { commentId: string; signal: AbortSignal }) =>
+      deleteComment(access, input.commentId, withRequestTimeout(input.signal)),
+    onSuccess: () => {
+      void queryClient.invalidateQueries({ queryKey: commentKeys.thread(access, kind, recordId), exact: true });
+      void queryClient.invalidateQueries({ queryKey: commentKeys.openThreads(access, kind), exact: true });
       void queryClient.invalidateQueries({ queryKey: myWorkKeys.all(access) });
     },
   });
