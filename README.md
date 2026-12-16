@@ -1,3 +1,3 @@
-# Screenshots for claude/project-thread-moimiz
+# Screenshots for claude-project-thread-moimiz
 
 Before is main, after is the branch.
