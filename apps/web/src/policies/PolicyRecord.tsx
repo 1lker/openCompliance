@@ -280,12 +280,14 @@ export default function PolicyRecord({
   }
   if (approved) {
     items.push(
-      { label: `Export revision ${currentRevision.revision}`, href: policyExportPath(currentRevision) },
-      { label: `Download revision ${currentRevision.revision} as PDF`, href: policyPdfPath(currentRevision) },
+      ...(items.length > 0 ? [{ type: "divider" as const }] : []),
+      { label: "Download Markdown", href: policyExportPath(currentRevision) },
+      { label: "Download PDF", href: policyPdfPath(currentRevision) },
     );
   }
   if (canManage) {
     items.push(
+      ...(approved ? [{ type: "divider" as const }] : []),
       {
         label: "Distribution settings",
         isDisabled: disabled || retired,
