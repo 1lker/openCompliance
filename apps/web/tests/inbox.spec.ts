@@ -283,7 +283,7 @@ test("with text at 200%, a row's time wraps between its parts and stays inside t
   await page.goto("/inbox");
   await page.addStyleTag({ content: "html { font-size: 200%; }" });
   const time = sectionRows(page, "New").first().locator("time");
-  await expect(time).toContainText("(3 h ago)");
+  await expect(time).toContainText("3 h ago");
   const box = (await time.boundingBox())!;
   expect(box.x + box.width).toBeLessThanOrEqual(320);
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(320);

@@ -1,8 +1,6 @@
 import { Grid, GridSpan } from "@astryxdesign/core/Grid";
-import { HStack } from "@astryxdesign/core/HStack";
-import { ProgressBar } from "@astryxdesign/core/ProgressBar";
-import { Text } from "@astryxdesign/core/Text";
-import { VStack } from "@astryxdesign/core/VStack";
+import { VisuallyHidden } from "@astryxdesign/core/VisuallyHidden";
+import "./ui.css";
 
 export type BarSegment = {
   /** What the segment counts, as its legend entry says it. */
@@ -12,24 +10,21 @@ export type BarSegment = {
 };
 
 /**
- * How a part is filled. `solid` is an Astryx `ProgressBar` fill, the ink of the bar (Connector coverage). `muted` is a
- * plain fill in the muted tone of the status badges (`error`, `warning` and `success` as their badges draw them,
- * `neutral` gray), for a bar beside the badges of the same states (Home's check results).
+ * How a part is filled. `solid` is the full ink of the part's state (accent, the status text colours, a mid gray for
+ * `neutral`), for a bar that is the figure (Connector coverage). `muted` is the muted fill of the status badges
+ * (`error`, `warning` and `success` as their badges draw them, `neutral` gray), for a bar beside the badges of the same
+ * states (Home's check results).
  */
 export type BarTone = "solid" | "muted";
 
-/** One part's fill, in the bar and in its legend key. */
-function Fill({ segment, tone }: { segment: BarSegment; tone: BarTone }) {
-  if (tone === "muted") return <span className="oc-segment" data-variant={segment.variant} />;
-  return <ProgressBar label={segment.label} isLabelHidden value={1} max={1} variant={segment.variant} className="oc-segment-fill" />;
-}
-
 /**
- * One bar split into the parts of a total, with a legend under it that gives every part's count as text
- * ("2 of 33"), also a part of zero, which the bar cannot draw. The bar is a picture of the legend and is hidden from
- * assistive technology; the legend is the content. The parts are fills on a grid of `total` equal tracks, so a
- * part's width is its share; `tone` says how they are filled. Where the parts are already listed beside the bar with
- * their counts (Home's check results, each a link), `hasLegend={false}` draws the bar alone.
+ * One bar split into the parts of a total (the dataviz "thin segmented bar"): 8 px high, round at its two ends, each
+ * part a square-ended block 2 px from the next, and the part of the total no segment counts left as the bare track.
+ * The parts are blocks on a grid of `total` equal tracks, so a part's width is its share; a part of zero draws nothing.
+ * The bar is a picture of the legend and is hidden from assistive technology; the legend is the content: a swatch, the
+ * part's name and its count for every part, also a part of zero, with the whole said once for screen readers
+ * (`2 of 33`). Where the parts are already listed beside the bar with their counts (Home's check results, each a link),
+ * `hasLegend={false}` draws the bar alone.
  */
 export function SegmentedBar({ total, segments, tone, hasLegend = true }: {
   total: number;
@@ -38,31 +33,37 @@ export function SegmentedBar({ total, segments, tone, hasLegend = true }: {
   hasLegend?: boolean;
 }) {
   const drawn = segments.filter((segment) => segment.count > 0);
+  const rest = Math.max(0, total - drawn.reduce((sum, segment) => sum + segment.count, 0));
   return (
-    <VStack gap={1}>
+    <div className="oc-segmented-bar" data-tone={tone}>
       {total > 0 && drawn.length > 0 && (
-        <Grid columns={total} gap={0} aria-hidden className={tone === "muted" ? "oc-segment-bar" : undefined}>
+        <Grid columns={total} gap={0} aria-hidden className="oc-segment-track">
           {drawn.map((segment) => (
             <GridSpan key={segment.label} columns={segment.count}>
-              <Fill segment={segment} tone={tone} />
+              <span className="oc-segment" data-variant={segment.variant} />
             </GridSpan>
           ))}
+          {rest > 0 && (
+            <GridSpan columns={rest}>
+              <span className="oc-segment" data-variant="rest" />
+            </GridSpan>
+          )}
         </Grid>
       )}
       {hasLegend && (
-        <HStack gap={3} wrap="wrap">
+        <ul className="oc-segment-legend">
           {segments.map((segment) => (
-            <HStack key={segment.label} gap={1} align="center">
-              <span className="oc-segment-key" aria-hidden>
-                <Fill segment={segment} tone={tone} />
+            <li key={segment.label}>
+              <span className="oc-segment-swatch" data-variant={segment.variant} aria-hidden="true" />
+              <span className="oc-segment-legend-label">{segment.label}</span>
+              <span className="oc-segment-legend-count">
+                {segment.count}
+                <VisuallyHidden>{` of ${total}`}</VisuallyHidden>
               </span>
-              <Text as="span" type="supporting" color="secondary" hasTabularNumbers>
-                {segment.label}: {segment.count} of {total}
-              </Text>
-            </HStack>
+            </li>
           ))}
-        </HStack>
+        </ul>
       )}
-    </VStack>
+    </div>
   );
 }
