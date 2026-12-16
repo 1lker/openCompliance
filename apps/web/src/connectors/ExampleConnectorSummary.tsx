@@ -9,6 +9,7 @@ import { reasonText, testEntryResult, testHref } from "../test-catalog/display";
 import type { TestCatalogEntry } from "../test-catalog/transport";
 import { useIsNarrow } from "../ui/breakpoints";
 import { DateText } from "../ui/DateText";
+import { Identifier } from "../ui/Identifier";
 import { ActionLink, ContentStack, Facts, MachineText, PageFailure, Region, Rows, TightStack } from "../ui/layout";
 import { CheckResultBadge } from "../ui/status/CheckResultBadge";
 import { ConnectorHealthText } from "../ui/status/ConnectorHealthText";
@@ -22,6 +23,47 @@ import type { ConnectorProvider } from "./transport";
 const EXAMPLE_NOTE =
   "Example workspace: this connection reads a synthetic account, and every run and result below is example data. "
   + "Connect your own account in your own workspace.";
+
+/** An AWS account ID is twelve digits; every other AWS resource the inventory lists is a Region. */
+const AWS_ACCOUNT_ID = /^\d{12}$/;
+
+/**
+ * The provider's selected resources as facts, one `MetadataListItem` each, for `Facts` to lay out. AWS lists its account ID and its Regions together: they are two facts,
+ * so the ID is copied on its own and neither value breaks inside a word on a phone.
+ */
+function resourceFacts(provider: ConnectorProvider, resources: readonly string[]) {
+  const label = providerDisplay[provider].resources;
+  if (resources.length === 0) {
+    return (
+      <MetadataListItem label={label}>
+        <Text>Example account</Text>
+      </MetadataListItem>
+    );
+  }
+  if (provider !== "aws") {
+    return (
+      <MetadataListItem label={label}>
+        <MachineText>{resources.join(", ")}</MachineText>
+      </MetadataListItem>
+    );
+  }
+  const accounts = resources.filter((resource) => AWS_ACCOUNT_ID.test(resource));
+  const regions = resources.filter((resource) => !AWS_ACCOUNT_ID.test(resource));
+  return (
+    <>
+      {accounts.map((account) => (
+        <MetadataListItem key={account} label="Account">
+          <Identifier value={account} label="account ID" />
+        </MetadataListItem>
+      ))}
+      {regions.length > 0 && (
+        <MetadataListItem label={regions.length === 1 ? "Region" : "Regions"}>
+          <MachineText>{regions.join(", ")}</MachineText>
+        </MetadataListItem>
+      )}
+    </>
+  );
+}
 
 function TestRow({ entry, narrow }: { entry: TestCatalogEntry; narrow: boolean }) {
   const result = testEntryResult(entry);
@@ -87,11 +129,7 @@ export function ExampleConnectorSummary({ provider, access }: {
           <MetadataListItem label="Connection">
             <ConnectorHealthText state={health} reason={reason} />
           </MetadataListItem>
-          <MetadataListItem label={display.resources}>
-            {connector && connector.resources.length > 0
-              ? <MachineText>{connector.resources.join(", ")}</MachineText>
-              : <Text>Example account</Text>}
-          </MetadataListItem>
+          {resourceFacts(provider, connector?.resources ?? [])}
           <MetadataListItem label="Schedule">
             {connector?.nextRunAt ? intervalText(24) : "On request"}
           </MetadataListItem>
