@@ -80,7 +80,7 @@ import {
 } from "../controls/DocumentVersionPicker";
 import { ReviewDrawer, TierDrawer } from "./VendorDrawers";
 import { ActionLink } from "../ui/layout/ActionLink";
-import { RecordNotFound } from "../ui/states";
+import { Notice, RecordNotFound } from "../ui/states";
 
 const QUESTIONNAIRE_DOCUMENT_FIELD_ID = "vendor-questionnaire-document";
 
@@ -708,6 +708,11 @@ function LoadedQuestionnairePage({
       />,
     );
   }
+  if (showHighTierNote) {
+    notices.push(
+      <Notice key="high-tier" status="info" title="High-tier reviews still require a report or certificate." />,
+    );
+  }
   if (readyFailureClauses.length > 0) {
     const isRetryingReadyFailure = (vm.refreshFailed && vm.isFetching)
       || (vm.draftSaveFailed && vm.isSavingDraft)
@@ -845,7 +850,6 @@ function LoadedQuestionnairePage({
       type="record"
       breadcrumbs={crumbs}
       title="Review questionnaire"
-      summary={showHighTierNote ? "High-tier reviews still require a report or certificate." : undefined}
       headingRef={headingRef}
       primaryAction={primaryAction}
       secondaryActions={secondaryActions}
