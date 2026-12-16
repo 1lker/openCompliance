@@ -1627,35 +1627,35 @@ export function EngagementDetailSheet({
       + (detail.nonconformities?.length ?? 0)
     : 0;
 
-  const availableSections: (Omit<PanelSection, "href"> & { id: EngagementSectionId })[] = [
-    { id: "overview", icon: "oc:home" as const, label: "Overview" },
-    ...(hasTeamSection ? [{ id: "team" as const, icon: "oc:members" as const, label: "Audit team", endContent: <TabCount value={detail.reviewers.length} /> }] : []),
+  const availableSections: PanelSection<EngagementSectionId>[] = [
+    { id: "overview", icon: "oc:home" as const, label: t("overview") },
+    ...(hasTeamSection ? [{ id: "team" as const, icon: "oc:members" as const, label: t("team"), endContent: <TabCount value={detail.reviewers.length} /> }] : []),
     ...(hasEvidenceSection
       ? [{
         id: "evidence" as const,
-        icon: "oc:evidence" as const, label: "Selected evidence",
+        icon: "oc:evidence" as const, label: t("evidence"),
         endContent: <TabCount value={selectedEvidenceCount} />,
       }]
       : []),
-    ...(hasGovernanceSection ? [{ id: "governance" as const, icon: "oc:policies" as const, label: "Policies & scope" }] : []),
+    ...(hasGovernanceSection ? [{ id: "governance" as const, icon: "oc:policies" as const, label: t("governance") }] : []),
     ...(hasGovernanceRecords
       ? [{
         id: "records" as const,
-        icon: "oc:frameworks" as const, label: "Governance records",
+        icon: "oc:frameworks" as const, label: t("records"),
         endContent: <TabCount value={govRecordCount} />,
       }]
       : []),
-    ...(hasRequestsSection ? [{ id: "requests" as const, icon: "oc:tasks" as const, label: "Requests", endContent: <RequestCount access={access} id={engagement.id} /> }] : []),
-    ...(hasSamplesSection ? [{ id: "samples" as const, icon: "oc:applicability" as const, label: "Samples", endContent: <SampleCount access={access} id={engagement.id} /> }] : []),
+    ...(hasRequestsSection ? [{ id: "requests" as const, icon: "oc:tasks" as const, label: t("requests"), endContent: <RequestCount access={access} id={engagement.id} /> }] : []),
+    ...(hasSamplesSection ? [{ id: "samples" as const, icon: "oc:applicability" as const, label: t("samples"), endContent: <SampleCount access={access} id={engagement.id} /> }] : []),
     ...(hasFeedbackSection
       ? [{
         id: "feedback" as const,
-        icon: "oc:markChat" as const, label: "Feedback",
+        icon: "oc:markChat" as const, label: t("feedback"),
         endContent: <TabCount value={detail.feedbackCount === undefined && (feedbackLoading || feedbackError)
           ? undefined : feedbackTabCount} />,
       }]
       : []),
-    { id: "details", icon: "oc:audits" as const, label: "Details" },
+    { id: "details", icon: "oc:audits" as const, label: t("details") },
   ];
   const availableSectionIds = new Set<EngagementSectionId>(availableSections.map((item) => item.id));
   let activeSection: EngagementSectionId =

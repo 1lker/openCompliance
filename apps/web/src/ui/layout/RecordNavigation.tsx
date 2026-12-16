@@ -36,12 +36,15 @@ export function useRecordPanel(key: string | null) {
   return context?.target;
 }
 
-export type PanelSection = {
-  id: string;
+export type PanelSection<Id extends string = string> = {
+  id: Id;
   label: string;
-  href: string;
   icon?: OcIconName;
   endContent?: ReactNode;
+};
+
+type SectionLink = PanelSection & {
+  href: string;
   onSelect?: () => void;
 };
 
@@ -90,7 +93,10 @@ function RecordSwitcher({ source, close }: { source: RecordSource; close: () => 
       <TextInput type="search" label={t("search")} startIcon="search" hasClear hasAutoFocus
         value={box.draft} onChange={box.onChange} onKeyDown={box.onKeyDown} />
       {query.isPending ? <Text color="secondary">{t("loading")}</Text> : query.isError ? (
-        <Button variant="secondary" label={t("retry")} onClick={() => void query.refetch()} />
+        <VStack gap={2}>
+          <Text color="secondary">{t("failed")}</Text>
+          <Button variant="secondary" label={t("retry")} onClick={() => void query.refetch()} />
+        </VStack>
       ) : records.length === 0 ? <Text color="secondary">{t("empty")}</Text> : (
         <>
           <Rows kind="links" aria-label={source.switchLabel}>
@@ -114,27 +120,27 @@ export function RecordNavigation({ target, title, back, sections, current, label
   target?: HTMLElement | null;
   title: string;
   back: { label: string; href: string };
-  sections: readonly PanelSection[];
+  sections: readonly SectionLink[];
   current: string;
   label: string;
   source: RecordSource;
 }) {
   const [open, setOpen] = useState(false);
   const selected = sections.find((section) => section.id === current);
-  const follow = (section: PanelSection) => (event: MouseEvent) => {
+  const follow = (section: SectionLink) => (event: MouseEvent) => {
     if (!section.onSelect || !isPlainLinkClick(event)) return;
     event.preventDefault();
     section.onSelect();
   };
   const switcher = (
-    <Button label={target ? title : source.switchLabel} aria-label={source.switchLabel}
-      tooltip={target ? title : source.switchLabel} variant="secondary" isIconOnly={!target}
+    <Button label={target ? title : source.switchLabel} aria-label={target ? `${source.switchLabel}, ${title}` : source.switchLabel}
+      tooltip={target ? undefined : source.switchLabel} variant="secondary" isIconOnly={!target}
       icon={<Icon icon="arrowsUpDown" size="sm" />} onClick={() => setOpen(true)} />
   );
   return (
     <>
       {target ? createPortal(
-        <nav aria-label={label} className="oc-panel-groups">
+        <nav id="oc-section-panel-title" aria-label={label} className="oc-panel-groups">
           <VStack gap={2}>
             <a className="oc-panel-link" href={back.href}>
               <Icon icon="oc:goBack" size="sm" color="inherit" />

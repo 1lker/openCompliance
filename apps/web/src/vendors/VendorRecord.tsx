@@ -303,15 +303,15 @@ export function VendorRecord({
     </ContentStack>
   );
 
-  const sections: (Omit<PanelSection, "href"> & { id: VendorTab })[] = [
-    { id: "reviews", label: "Reviews", icon: "oc:applicability", endContent: <TabCount value={detail.reviews.length} /> },
-    { id: "details", label: "Details", icon: "oc:workspace" },
+  const sections: PanelSection<VendorTab>[] = [
+    { id: "reviews", label: t("reviews"), icon: "oc:applicability", endContent: <TabCount value={detail.reviews.length} /> },
+    { id: "details", label: t("details"), icon: "oc:workspace" },
     ...(canManage ? [{
-      id: "signals" as const, label: "Public signals", icon: "oc:markCloud" as const,
+      id: "signals" as const, label: t("signals"), icon: "oc:markCloud" as const,
       endContent: <TabCount value={signals.data?.domains.length} />,
     }] : []),
-    { id: "history", label: "History", icon: "oc:activityLog" },
-    { id: "comments", label: "Comments", icon: "oc:markChat",
+    { id: "history", label: t("history"), icon: "oc:activityLog" },
+    { id: "comments", label: t("comments"), icon: "oc:markChat",
       endContent: <CommentCount access={access} kind="vendor" recordId={vendor.id} /> },
   ];
   const href = (vendorId: string, tab: VendorTab) =>

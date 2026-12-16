@@ -383,6 +383,8 @@ export function TwoTierNav({
   // A section the member picked shows until the page changes; then the panel follows the route again. Derived during
   // render rather than reset in an effect, so a navigation never paints the old section's list for a frame.
   const [picked, setPicked] = useState<{ id: string; signature: string } | null>(null);
+  // Returning to the same record later should start at its own sections again.
+  if (picked && picked.signature !== signature) setPicked(null);
   const pickedId = picked && picked.signature === signature && sections.some((section) => section.id === picked.id)
     ? picked.id
     : undefined;
@@ -469,7 +471,7 @@ export function TwoTierNav({
         </ul>
       </div>
       {!isCollapsed && (
-        <div className="oc-section-panel" id="oc-section-panel" role="region" aria-labelledby={shownSection && !pending && !showRecord ? "oc-section-panel-title" : undefined} aria-label={showRecord ? undefined : shownSection && !pending ? undefined : "Pages"}>
+        <div className="oc-section-panel" id="oc-section-panel" role="region" aria-labelledby={(showRecord || shownSection) && !pending ? "oc-section-panel-title" : undefined} aria-label={(showRecord || shownSection) && !pending ? undefined : "Pages"}>
           <div className="oc-panel-head">
             <div className="oc-panel-workspace">
               <span className="oc-panel-workspace-name">{workspaceName}</span>
