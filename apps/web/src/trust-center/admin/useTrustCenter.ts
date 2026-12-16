@@ -120,6 +120,9 @@ function updateDocumentFailureMessage(error: unknown): TrustCenterFailure {
     if (error.code === "evidence_tombstoned") {
       return { message: "The chosen document version was removed under retention and cannot be published." };
     }
+    if (error.code === "document_changed") {
+      return { message: "This publication changed while its PDF was checked. Showing the current list.", changed: true };
+    }
     if (error.code === "conflict") {
       return { message: "This publication was withdrawn and can no longer be edited.", changed: true };
     }

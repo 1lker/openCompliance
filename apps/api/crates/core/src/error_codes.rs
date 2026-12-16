@@ -163,6 +163,7 @@ define_error_codes! {
     DispositionNotExceptionNoted => "disposition_not_exception_noted",
     DocumentAccessDenied => "document_access_denied",
     DocumentAlreadyPublished => "document_already_published",
+    DocumentChanged => "document_changed",
     DocumentEmpty => "document_empty",
     DocumentHashMismatch => "document_hash_mismatch",
     DocumentStorageUnavailable => "document_storage_unavailable",

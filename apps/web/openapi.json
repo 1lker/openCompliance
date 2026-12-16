@@ -73939,7 +73939,7 @@
             }
           },
           "409": {
-            "description": "Non-public disclosure confirmation required, request ID reused with different inputs, this document version is already published, or a newer version was added while the PDF to share on request was checked (conflict)",
+            "description": "Non-public disclosure confirmation required, request ID reused with different inputs, this document version is already published, or a newer version was added while the PDF to share on request was checked (document_changed)",
             "content": {
               "application/json": {
                 "schema": {
@@ -74051,7 +74051,7 @@
             }
           },
           "409": {
-            "description": "Document is withdrawn, non-public disclosure confirmation is required, target version is tombstoned, target version is already published, or the publication changed while the PDF to share on request was checked (conflict)",
+            "description": "Document is withdrawn, non-public disclosure confirmation is required, target version is tombstoned, target version is already published, or the publication changed while the PDF to share on request was checked (document_changed)",
             "content": {
               "application/json": {
                 "schema": {
@@ -112330,6 +112330,7 @@
           "disposition_not_exception_noted",
           "document_access_denied",
           "document_already_published",
+          "document_changed",
           "document_empty",
           "document_hash_mismatch",
           "document_storage_unavailable",

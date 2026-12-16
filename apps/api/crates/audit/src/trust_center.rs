@@ -1139,7 +1139,7 @@ struct PublishRequest {
         (status = 201, description = "Document version published on the Trust Center and recorded in Activity", body = TrustCenterDocumentResponse),
         (status = 400, description = "Invalid publication request", body = ApiError),
         (status = 404, description = "Document version not found in this workspace", body = ApiError),
-        (status = 409, description = "Non-public disclosure confirmation required, request ID reused with different inputs, this document version is already published, or a newer version was added while the PDF to share on request was checked (conflict)", body = ApiError),
+        (status = 409, description = "Non-public disclosure confirmation required, request ID reused with different inputs, this document version is already published, or a newer version was added while the PDF to share on request was checked (document_changed)", body = ApiError),
         (status = 422, description = "A PDF shared on request cannot carry the line each download stamps with its requester: it is encrypted (pdf_encrypted), cannot be read (pdf_unreadable), or it or its stamped copy is past the evidence store's object limit (pdf_too_large)", body = ApiError),
         (status = 500, description = "Document could not be published", body = ApiError)
     )
@@ -1173,7 +1173,7 @@ pub async fn publish_document(
     bind_actor(&member, &input.workspace_id, &input.member_id)?;
     match publish_pass(tx, member, &input, &request, Some(&target)).await? {
         Pass::Answered(answer) => Ok(answer),
-        Pass::CheckFirst(_) => Err(conflict(ErrorCode::Conflict)),
+        Pass::CheckFirst(_) => Err(conflict(ErrorCode::DocumentChanged)),
     }
 }
 
@@ -1424,7 +1424,7 @@ struct UpdateRequest {
         (status = 200, description = "Published document updated in place and recorded in Activity", body = TrustCenterDocumentResponse),
         (status = 400, description = "Invalid document update request", body = ApiError),
         (status = 404, description = "Published document or requested version not found in this workspace", body = ApiError),
-        (status = 409, description = "Document is withdrawn, non-public disclosure confirmation is required, target version is tombstoned, target version is already published, or the publication changed while the PDF to share on request was checked (conflict)", body = ApiError),
+        (status = 409, description = "Document is withdrawn, non-public disclosure confirmation is required, target version is tombstoned, target version is already published, or the publication changed while the PDF to share on request was checked (document_changed)", body = ApiError),
         (status = 422, description = "A PDF shared on request cannot carry the line each download stamps with its requester: it is encrypted (pdf_encrypted), cannot be read (pdf_unreadable), or it or its stamped copy is past the evidence store's object limit (pdf_too_large)", body = ApiError),
         (status = 500, description = "Document could not be updated", body = ApiError)
     )
@@ -1464,7 +1464,7 @@ pub async fn update_document(
     bind_actor(&member, &input.workspace_id, &input.member_id)?;
     match update_pass(tx, member, &id, &input, &request, Some(&target)).await? {
         Pass::Answered(answer) => Ok(answer),
-        Pass::CheckFirst(_) => Err(conflict(ErrorCode::Conflict)),
+        Pass::CheckFirst(_) => Err(conflict(ErrorCode::DocumentChanged)),
     }
 }
 

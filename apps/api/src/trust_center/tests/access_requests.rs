@@ -774,7 +774,7 @@ async fn a_pdf_shared_on_request_is_checked_with_no_transaction_open() {
     let (status, body) = publishing.await.unwrap();
     assert_eq!(
         (status, body["error"].as_str()),
-        (StatusCode::CONFLICT, Some("conflict"))
+        (StatusCode::CONFLICT, Some("document_changed"))
     );
 
     // Asked again, it checks and publishes the newest version.
