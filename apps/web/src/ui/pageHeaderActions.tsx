@@ -68,6 +68,11 @@ function toMenuItem(button: ActionButton, trigger: RefObject<HTMLButtonElement |
 
 /** A label that creates a record: `New control`, `Add risk`, `Create token`. */
 const CREATE_LABEL = /^(New|Add|Create)\s/;
+/**
+ * Create buttons whose verb is the record's own (an incident is recorded, a rule defined): named one by one, so a
+ * step that starts with the same verb (`Record review`) never takes the plus by accident.
+ */
+const CREATE_LABELS: ReadonlySet<string> = new Set(["Record incident", "Record exercise", "Define custom rule"]);
 
 /**
  * The header's primary, with the create icon before its label when it creates a record and names no icon of its own
@@ -77,7 +82,7 @@ const CREATE_LABEL = /^(New|Add|Create)\s/;
 function withCreateIcon(button: ActionButton): ActionButton {
   const { label, children, icon, isIconOnly } = button.props;
   const text = typeof children === "string" ? children : label;
-  if (icon !== undefined || isIconOnly || !CREATE_LABEL.test(text)) return button;
+  if (icon !== undefined || isIconOnly || !(CREATE_LABEL.test(text) || CREATE_LABELS.has(text))) return button;
   return cloneElement(button, { icon: <Icon icon="oc:create" /> });
 }
 
