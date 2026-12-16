@@ -836,7 +836,7 @@ async function writeRisk(
     || risk.scenarios.length !== input.scenarios.length
     || risk.scenarios.some(({ threat, vulnerability, asset }, index) => {
       const sent = input.scenarios[index];
-      return sent.threat !== threat || sent.vulnerability !== vulnerability || sent.asset !== asset;
+      return !sent || sent.threat !== threat || sent.vulnerability !== vulnerability || sent.asset !== asset;
     })
     || returnedCodes.length !== input.annexACodes.length
     || returnedCodes.some((code, index) => code !== input.annexACodes[index])

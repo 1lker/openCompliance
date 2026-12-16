@@ -22,6 +22,7 @@ const revisionsPath = /\/api\/program\/risks\/(29|32)\/revisions(?:\?|$)/;
 const operator = { workspaceId: "risk-fixture", memberId: "fixture-operator", role: "operator" } satisfies WorkspaceAccess;
 const owner = "risk-owner";
 const original: Risk = {
+  scenarios: [],
   id: "29", title: "Restore job can miss its window", riskStatement: "A stalled job can delay data recovery.",
   ownerMemberId: "former-operator", ownerActive: false, scopeEntries: [], likelihood: null, impact: null, treatment: null,
   createdAt: "2026-12-01T10:11:12.123456Z", createdByMemberId: "original-recorder",
@@ -75,6 +76,7 @@ function report(input: CreateRisk, entries: ScopeEntry[] = [], overrides: Partia
 
 function recorded(input: CreateRisk, entries: ScopeEntry[], overrides: Partial<Risk>): Risk {
   return {
+    scenarios: input.scenarios ?? [],
     id: "32", title: input.title, riskStatement: input.riskStatement, ownerMemberId: input.ownerMemberId,
     ownerActive: true, createdAt: original.createdAt, createdByMemberId: input.memberId,
     revision: 1, revisedAt: original.createdAt, revisedByMemberId: input.memberId,

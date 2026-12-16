@@ -5,7 +5,6 @@ import { MetadataListItem } from "@astryxdesign/core/MetadataList";
 import { Text } from "@astryxdesign/core/Text";
 import { TextInput } from "@astryxdesign/core/TextInput";
 import { useTranslation } from "react-i18next";
-import { TITLE_MAX } from "../shared/limits";
 import { ContentStack, DividerRows, Facts, InlineRow } from "../ui/layout";
 import { MAX_SCENARIOS, type Scenario } from "./transport";
 
@@ -47,7 +46,7 @@ export function ScenarioEditor({ scenarios, locked, error, onChange }: {
           </InlineRow>
           {fields.map((field) => (
             <TextInput key={field} label={t(`riskHistory.${field}`)} value={scenario[field]}
-              isDisabled={locked} maxLength={TITLE_MAX}
+              isDisabled={locked}
               onChange={(value) => onChange(scenarios.map((item, position) =>
                 position === index ? { ...item, [field]: value } : item))} />
           ))}

@@ -112,7 +112,7 @@ export function HistoricalRatings({ access, asOf, onPick, onExit, onWithdraw }: 
                     ]} />} />
                 ))}
               </Rows>
-            ) : <EmptyState placement="region" variant="first-use" headingLevel={3} hint={t("riskHistory.future")}>
+            ) : <EmptyState placement="region" variant="first-use" headingLevel={3}>
               {t("riskHistory.empty")}
             </EmptyState>}
             <RecordPages label={t("riskHistory.pages")} page={trail.length} hasMore={query.data.nextBefore !== null}
