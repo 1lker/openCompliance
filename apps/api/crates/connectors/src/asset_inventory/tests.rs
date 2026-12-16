@@ -389,9 +389,15 @@ async fn aws_system_absence_requires_a_complete_listing_of_the_same_region() {
         details: Map::from_iter([("ownerTag".into(), json!("Operations"))]),
     };
     for source in [west, east] {
-        reconcile(&mut tx, &workspace, source, day(0), Some(std::slice::from_ref(&cluster)))
-            .await
-            .unwrap();
+        reconcile(
+            &mut tx,
+            &workspace,
+            source,
+            day(0),
+            Some(std::slice::from_ref(&cluster)),
+        )
+        .await
+        .unwrap();
     }
     reconcile(&mut tx, &workspace, west, day(1), None)
         .await
