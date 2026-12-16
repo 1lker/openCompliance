@@ -341,6 +341,8 @@ function useToggleFocus(isCollapsed: boolean, pendingRef: RefObject<boolean>) {
  * tabs over one list.
  */
 export function TwoTierNav({
+  recordKey,
+  recordTarget,
   sections,
   headingHref,
   inbox,
@@ -355,6 +357,8 @@ export function TwoTierNav({
   onNavigate,
   pending,
 }: {
+  recordKey: string | null;
+  recordTarget: (node: HTMLDivElement | null) => void;
   sections: readonly NavSection[];
   headingHref: string;
   inbox?: ShellNavItem;
@@ -375,7 +379,7 @@ export function TwoTierNav({
   const renderMode = useSideNavRenderMode();
   const inDrawer = renderMode === "drawer" || renderMode === "drawer-content";
   const routeSection = sectionOfRoute(sections);
-  const signature = routeSignature(sections, inbox, settings);
+  const signature = JSON.stringify([routeSignature(sections, inbox, settings), recordKey]);
   // A section the member picked shows until the page changes; then the panel follows the route again. Derived during
   // render rather than reset in an effect, so a navigation never paints the old section's list for a frame.
   const [picked, setPicked] = useState<{ id: string; signature: string } | null>(null);
@@ -383,7 +387,8 @@ export function TwoTierNav({
     ? picked.id
     : undefined;
   const shownSection = sections.find((section) => section.id === (pickedId ?? routeSection)) ?? sections[0];
-  const pick = (id: string) => setPicked({ id, signature });
+  const showRecord = recordKey && !pickedId && !pending;
+  const pick = (id: string) => setPicked(recordKey && pickedId === id ? null : { id, signature });
   const { collapseRef, expandRef } = useToggleFocus(isCollapsed, toggleFocusPendingRef);
   const panelScrollRef = useRef<HTMLDivElement>(null);
   useCurrentRowInView(panelScrollRef, `${signature} ${shownSection?.id} ${pending} ${isCollapsed}`);
@@ -464,7 +469,7 @@ export function TwoTierNav({
         </ul>
       </div>
       {!isCollapsed && (
-        <div className="oc-section-panel" id="oc-section-panel" role="region" aria-labelledby={shownSection && !pending ? "oc-section-panel-title" : undefined} aria-label={shownSection && !pending ? undefined : "Pages"}>
+        <div className="oc-section-panel" id="oc-section-panel" role="region" aria-labelledby={shownSection && !pending && !showRecord ? "oc-section-panel-title" : undefined} aria-label={showRecord ? undefined : shownSection && !pending ? undefined : "Pages"}>
           <div className="oc-panel-head">
             <div className="oc-panel-workspace">
               <span className="oc-panel-workspace-name">{workspaceName}</span>
@@ -488,7 +493,9 @@ export function TwoTierNav({
             </div>
           )}
           <div className="oc-panel-scroll" ref={panelScrollRef}>
-            {pending || !shownSection ? (
+            {showRecord ? (
+              <div ref={recordTarget} />
+            ) : pending || !shownSection ? (
               <PanelSkeleton />
             ) : (
               <>

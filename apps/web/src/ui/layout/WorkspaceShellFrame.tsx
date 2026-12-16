@@ -22,6 +22,7 @@ import type { NavIcon } from "../../workspace-nav";
 import { RailItemIcon } from "../nav-icons";
 import "../shell.css";
 import { WorkspaceBrandMark } from "./BrandMark";
+import { RecordPanelContext } from "./RecordNavigation";
 import { buildSections, CountPill, DockModeContext, inboxLabel, TwoTierNav } from "./TwoTierNav";
 
 export type ShellNavItem = {
@@ -339,8 +340,13 @@ export function WorkspaceShellFrame({
   }, []);
 
   const sections = useMemo(() => buildSections(navGroups, publicLinks), [navGroups, publicLinks]);
+  const [recordKey, register] = useState<string | null>(null);
+  const [target, setTarget] = useState<HTMLDivElement | null>(null);
+  const recordPanel = useMemo(() => ({ target, register }), [target]);
   const sideNav = (
     <TwoTierNav
+      recordKey={isCompact ? null : recordKey}
+      recordTarget={setTarget}
       sections={sections}
       headingHref={headingHref}
       inbox={inbox}
@@ -415,7 +421,7 @@ export function WorkspaceShellFrame({
       sideNav={sideNav}
       topNav={compactTopNav}
     >
-      {children}
+      <RecordPanelContext value={recordPanel}>{children}</RecordPanelContext>
       {overlays}
       {hasCommandMenu && (
         <CommandMenu

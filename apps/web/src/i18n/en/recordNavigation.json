@@ -1,0 +1,14 @@
+{
+  "vendor": "Switch vendor",
+  "engagement": "Switch audit engagement",
+  "vendors": "Vendors",
+  "engagements": "Audit engagements",
+  "vendorSections": "Vendor sections",
+  "engagementSections": "Audit engagement sections",
+  "search": "Search by name",
+  "loading": "Loading records…",
+  "empty": "No matching records.",
+  "current": "Current",
+  "retry": "Retry",
+  "more": "Show more"
+}

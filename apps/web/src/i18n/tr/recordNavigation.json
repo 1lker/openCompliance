@@ -1,0 +1,14 @@
+{
+  "vendor": "Tedarikçiyi değiştir",
+  "engagement": "Denetimi değiştir",
+  "vendors": "Tedarikçiler",
+  "engagements": "Denetimler",
+  "vendorSections": "Tedarikçi bölümleri",
+  "engagementSections": "Denetim bölümleri",
+  "search": "Ada göre ara",
+  "loading": "Kayıtlar yükleniyor…",
+  "empty": "Eşleşen kayıt yok.",
+  "current": "Geçerli",
+  "retry": "Tekrar dene",
+  "more": "Daha fazla göster"
+}

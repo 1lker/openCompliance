@@ -9,7 +9,8 @@ import { EmptyState } from "@astryxdesign/core/EmptyState";
 import { Heading } from "@astryxdesign/core/Heading";
 import { ListItem } from "@astryxdesign/core/List";
 import type { MoreMenuProps } from "@astryxdesign/core/MoreMenu";
-import { Tab, TabList } from "@astryxdesign/core/TabList";
+import { useTranslation } from "react-i18next";
+import { RecordNavigation, useRecordPanel, type PanelSection } from "../ui/layout/RecordNavigation";
 import { Text } from "@astryxdesign/core/Text";
 import { useQuery } from "@tanstack/react-query";
 import { useEffect, useId, useRef, type ReactNode } from "react";
@@ -36,7 +37,6 @@ import {
   Region,
   Rows,
   TightStack,
-  useTabPanelIds,
   type FactItem,
 } from "../ui/layout";
 import { usePageHostContext } from "../ui/layout/PageHostContext";
@@ -53,6 +53,7 @@ import { catalogQuery } from "./queries";
 import { canReadReviewQuestions } from "./questionnaireRules";
 import { buildVendorSearch, vendorQuestionnaireHref, type VendorRoute, type VendorTab } from "./route";
 import {
+  listVendors,
   changeVendor,
   dataSharedLabels,
   decisionLabels,
@@ -183,7 +184,7 @@ export function VendorRecord({
 }: VendorRecordProps) {
   const heading = useRef<HTMLHeadingElement>(null);
   const host = usePageHostContext();
-  const { tabId, panelId } = useTabPanelIds<VendorTab>();
+  const { t } = useTranslation("recordNavigation");
   const canManage = reachesSection(access, "manageVendors");
   const canApprove = reachesSection(access, "approveVendor");
   const detail = state.data;
@@ -192,6 +193,7 @@ export function VendorRecord({
     ...vendorPublicSignalsQuery(access, vendorId ?? ""),
     enabled: canManage && Boolean(vendorId),
   });
+  const panel = useRecordPanel(vendorId ? `vendor/${vendorId}` : null);
   useRecordTitle(detail?.vendor.name);
   // A link to a remediation item brings that item into view; the heading takes focus otherwise.
   const itemShown = !!route.item && !!detail?.reviews.some((review) =>
@@ -301,15 +303,37 @@ export function VendorRecord({
     </ContentStack>
   );
 
-  const tabs = (
-    <TabList role="tablist" value={tab} onChange={(value) => onTab(value as VendorTab)} aria-label="Vendor sections">
-      <Tab id={tabId("reviews")} panelId={panelId("reviews")} value="reviews" label="Reviews"
-        endContent={<TabCount value={detail.reviews.length} />} />
-      <Tab id={tabId("details")} panelId={panelId("details")} value="details" label="Details" />
-      {canManage && <Tab id={tabId("signals")} panelId={panelId("signals")} value="signals" label="Public signals" endContent={<TabCount value={signals.data?.domains.length} />} />}
-      <Tab id={tabId("history")} panelId={panelId("history")} value="history" label="History" />
-      <Tab id={tabId("comments")} panelId={panelId("comments")} value="comments" label="Comments" endContent={<CommentCount access={access} kind="vendor" recordId={vendor.id} />} />
-    </TabList>
+  const sections: (Omit<PanelSection, "href"> & { id: VendorTab })[] = [
+    { id: "reviews", label: "Reviews", icon: "oc:applicability", endContent: <TabCount value={detail.reviews.length} /> },
+    { id: "details", label: "Details", icon: "oc:workspace" },
+    ...(canManage ? [{
+      id: "signals" as const, label: "Public signals", icon: "oc:markCloud" as const,
+      endContent: <TabCount value={signals.data?.domains.length} />,
+    }] : []),
+    { id: "history", label: "History", icon: "oc:activityLog" },
+    { id: "comments", label: "Comments", icon: "oc:markChat",
+      endContent: <CommentCount access={access} kind="vendor" recordId={vendor.id} /> },
+  ];
+  const href = (vendorId: string, tab: VendorTab) =>
+    hrefForViewSearch(buildVendorSearch({ ...route, vendorId, tab, item: null }));
+  const navigation = (
+    <RecordNavigation key={vendor.id} target={panel} title={vendor.name}
+      back={{ href: backHref, label: t("vendors") }} label={t("vendorSections")} current={tab}
+      sections={sections.map((section) => ({
+        ...section, href: href(vendor.id, section.id), onSelect: () => onTab(section.id),
+      }))}
+      source={{
+        access, kind: "vendor", id: vendor.id, switchLabel: t("vendor"), onAccessChange,
+        href: (id) => href(id, tab),
+        read: async (search, cursor, signal) => {
+          const page = await listVendors({ view: "all", search }, cursor, signal);
+          return {
+            access: page.access, next: page.nextBefore,
+            records: page.vendors.map(({ id, name }) => ({ id, label: name })),
+          };
+        },
+      }}
+    />
   );
 
   const notice = state.status === "failed" ? (
@@ -343,11 +367,10 @@ export function VendorRecord({
         </>
       )}
       secondaryActions={secondaryActions}
-      tabs={tabs}
-      tabPanel={{ id: panelId(tab), labelledBy: tabId(tab) }}
+      tabs={!panel && navigation}
       facts={summaryFacts}
       notice={notice}
-      overlays={overlays}
+      overlays={<>{panel && navigation}{overlays}</>}
     >
       {tab === "reviews" && (
         <Reviews
