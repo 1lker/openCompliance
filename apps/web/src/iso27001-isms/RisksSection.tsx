@@ -1,5 +1,5 @@
+import { formatCount, formatDate } from "../i18n/incidents-actions-registers";
 import { useTranslation } from "react-i18next";
-import { formatCount } from "../ui/format";
 import { Button } from "@astryxdesign/core/Button";
 import { Link } from "@astryxdesign/core/Link";
 import { MetadataListItem } from "@astryxdesign/core/MetadataList";
@@ -20,7 +20,6 @@ import { TEXT_MAX, TITLE_MAX } from "../shared/limits";
 import { createRequestId } from "../shared/requestId";
 import { DateText } from "../ui/DateText";
 import { useActionToast } from "../ui/feedback";
-import { formatDate } from "../ui/format";
 import {
   EmptyState,
   Facts,

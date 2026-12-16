@@ -1,5 +1,5 @@
+import { formatCount, translate } from "../i18n/incidents-actions-registers";
 import { useTranslation } from "react-i18next";
-import { formatCount } from "../ui/format";
 import { Button } from "@astryxdesign/core/Button";
 import { EmptyState } from "@astryxdesign/core/EmptyState";
 import { Link } from "@astryxdesign/core/Link";
@@ -30,7 +30,7 @@ import { OverlayPresence } from "../ui/overlay/OverlayPresence";
 import { PeekBlock } from "../ui/overlay/PeekBlock";
 import { PeekPanel } from "../ui/overlay/PeekPanel";
 import { OwnerField } from "../ui/people/OwnerField";
-import { NO_OWNER_LABEL, PersonFact, UNKNOWN_MEMBER_LABEL } from "../ui/Person";
+import { PersonFact } from "../ui/Person";
 import { personName } from "../ui/personName";
 import { isPlainLinkClick } from "../ui/plainLinkClick";
 import { PeekSkeleton, RegionSkeleton } from "../ui/states/PageSkeleton";
@@ -64,12 +64,12 @@ const SOURCE_OPTIONS = (Object.keys(NONCONFORMITY_SOURCE_LABELS) as Nonconformit
 }));
 
 function ownerLabel(nc: Nonconformity): string {
-  return nc.owner ? personName(nc.owner) : nc.ownerMemberId ? UNKNOWN_MEMBER_LABEL : NO_OWNER_LABEL;
+  return nc.owner ? personName(nc.owner) : nc.ownerMemberId ? translate("unknownMember") : translate("noOwner");
 }
 
 /** The owner as one fact on a meta line: the name, and "left the workspace" when an operator's view says so. */
 function ownerFact(nc: Nonconformity): ReactNode {
-  return nc.ownerMemberId && !nc.owner ? UNKNOWN_MEMBER_LABEL : <PersonFact key="owner" person={nc.owner} />;
+  return nc.ownerMemberId && !nc.owner ? translate("unknownMember") : <PersonFact key="owner" person={nc.owner} emptyLabel={translate("noOwner")} />;
 }
 
 function matchesNonconformity(nc: Nonconformity, term: string): boolean {

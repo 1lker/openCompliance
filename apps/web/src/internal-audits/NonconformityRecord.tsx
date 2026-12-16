@@ -1,5 +1,5 @@
+import { formatCount, translate } from "../i18n/incidents-actions-registers";
 import { Trans, useTranslation } from "react-i18next";
-import { formatCount } from "../ui/format";
 import { BreadcrumbItem, Breadcrumbs } from "@astryxdesign/core/Breadcrumbs";
 import { Button } from "@astryxdesign/core/Button";
 import { EmptyState } from "@astryxdesign/core/EmptyState";
@@ -31,7 +31,6 @@ import {
   useTabPanelIds,
 } from "../ui/layout";
 import { OwnerField } from "../ui/people/OwnerField";
-import { UNKNOWN_MEMBER_LABEL } from "../ui/Person";
 import { personName } from "../ui/personName";
 import { Region } from "../ui/Region";
 import { PageSkeleton, RegionSkeleton } from "../ui/states/PageSkeleton";
@@ -527,7 +526,7 @@ export default function NonconformityRecord({
                   description={(
                     <TightStack>
                       <InlineFacts>
-                        <InlineFact>{t("reviewer", { value: review.reviewer ? personName(review.reviewer) : UNKNOWN_MEMBER_LABEL })}</InlineFact>
+                        <InlineFact>{t("reviewer", { value: review.reviewer ? personName(review.reviewer) : translate("unknownMember") })}</InlineFact>
                         <InlineFact><DateText value={review.recordedAt} withTime /></InlineFact>
                         <InlineFact>{t("actionRevision", { nonconformityRevision: review.nonconformityRevision })}</InlineFact>
                       </InlineFacts>

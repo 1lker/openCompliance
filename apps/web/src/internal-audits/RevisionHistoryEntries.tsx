@@ -1,6 +1,5 @@
+import { formatCount, translate } from "../i18n/incidents-actions-registers";
 import { Trans, useTranslation } from "react-i18next";
-import { translate } from "../i18n/incidents-actions-registers";
-import { formatCount } from "../ui/format";
 import { MetadataListItem } from "@astryxdesign/core/MetadataList";
 import { Text } from "@astryxdesign/core/Text";
 import { Fragment, type ReactNode } from "react";

@@ -13,12 +13,54 @@ import { approvalKey } from "./registerApprovalApi";
 import { Iso27001ScopeError, requestScopedJson } from "./transport";
 
 export const registers = {
-  context: { get label() { return translate("contextIssues41"); }, get noun() { return translate("issue"); }, get plural() { return translate("issues"); }, get title() { return translate("internalOrExternalIssue"); }, get details() { return translate("howItAffectsTheBusiness"); }, get response() { return translate("howWePlanToRespond"); } },
-  parties: { get label() { return translate("interestedParties42"); }, get noun() { return translate("party"); }, get plural() { return translate("parties"); }, get title() { return translate("personOrGroup"); }, get details() { return translate("whatTheyRequire"); }, get response() { return translate("commitmentsWeWillMeetAndHow"); } },
-  roles: { get label() { return translate("rolesAndCompetence53And7"); }, get noun() { return translate("role"); }, get plural() { return translate("roles"); }, get title() { return translate("roleTitle"); }, get details() { return translate("responsibilitiesAndDecisionAuthority"); }, get response() { return translate("skillsNeededAndHowWeVerifyThem"); } },
-  metrics: { get label() { return translate("measurementMetrics91"); }, get noun() { return translate("metric"); }, get plural() { return translate("metrics"); }, get title() { return translate("metricTitle"); }, get details() { return translate("dataSourceCalculationAndFrequency"); }, get response() { return translate("targetAndHowResultsAreEvaluated"); } },
-  software: { get label() { return translate("approvedSoftwareAnnexA595"); }, get noun() { return translate("software"); }, get plural() { return translate("software"); }, get title() { return translate("softwareOrService"); }, get details() { return translate("whatItIsUsedFor"); }, get response() { return translate("approvalConditionsAndTheDataItHolds"); } },
-  continuity: { get label() { return translate("continuityDependenciesAnnexA529And"); }, get noun() { return translate("dependency"); }, get plural() { return translate("dependencies"); }, get title() { return translate("dependencyTitle"); }, get details() { return translate("whatStopsWhenItIsUnavailable"); }, get response() { return translate("fallbackAndRecoveryTarget"); } },
+  context: {
+    get label() { return translate("contextIssues41"); },
+    get noun() { return translate("issue"); },
+    get plural() { return translate("issues"); },
+    get title() { return translate("internalOrExternalIssue"); },
+    get details() { return translate("howItAffectsTheBusiness"); },
+    get response() { return translate("howWePlanToRespond"); },
+  },
+  parties: {
+    get label() { return translate("interestedParties42"); },
+    get noun() { return translate("party"); },
+    get plural() { return translate("parties"); },
+    get title() { return translate("personOrGroup"); },
+    get details() { return translate("whatTheyRequire"); },
+    get response() { return translate("commitmentsWeWillMeetAndHow"); },
+  },
+  roles: {
+    get label() { return translate("rolesAndCompetence53And7"); },
+    get noun() { return translate("role"); },
+    get plural() { return translate("roles"); },
+    get title() { return translate("roleTitle"); },
+    get details() { return translate("responsibilitiesAndDecisionAuthority"); },
+    get response() { return translate("skillsNeededAndHowWeVerifyThem"); },
+  },
+  metrics: {
+    get label() { return translate("measurementMetrics91"); },
+    get noun() { return translate("metric"); },
+    get plural() { return translate("metrics"); },
+    get title() { return translate("metricTitle"); },
+    get details() { return translate("dataSourceCalculationAndFrequency"); },
+    get response() { return translate("targetAndHowResultsAreEvaluated"); },
+  },
+  software: {
+    get label() { return translate("approvedSoftwareAnnexA595"); },
+    get noun() { return translate("software"); },
+    get plural() { return translate("software"); },
+    get title() { return translate("softwareOrService"); },
+    get details() { return translate("whatItIsUsedFor"); },
+    get response() { return translate("approvalConditionsAndTheDataItHolds"); },
+  },
+  continuity: {
+    get label() { return translate("continuityDependenciesAnnexA529And"); },
+    get noun() { return translate("dependency"); },
+    get plural() { return translate("dependencies"); },
+    get title() { return translate("dependencyTitle"); },
+    get details() { return translate("whatStopsWhenItIsUnavailable"); },
+    get response() { return translate("fallbackAndRecoveryTarget"); },
+  },
 };
 export type Kind = keyof typeof registers;
 export const kinds = Object.keys(registers) as Kind[];

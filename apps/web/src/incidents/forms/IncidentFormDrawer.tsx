@@ -1,5 +1,5 @@
+import { formatCount } from "../../i18n/incidents-actions-registers";
 import { Trans, useTranslation } from "react-i18next";
-import { formatCount } from "../../ui/format";
 import { CheckboxInput } from "@astryxdesign/core/CheckboxInput";
 import { Divider } from "@astryxdesign/core/Divider";
 import { Heading } from "@astryxdesign/core/Heading";

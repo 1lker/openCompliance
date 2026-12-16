@@ -1,4 +1,4 @@
-import { formatCount } from "../ui/format";
+import { formatCount } from "../i18n/incidents-actions-registers";
 import { useTranslation } from "react-i18next";
 import { useCallback, useRef, useState, type Dispatch, type MutableRefObject, type SetStateAction } from "react";
 import { uploadFailureMessages } from "../evidence-documents/DocumentUploadDrawer";

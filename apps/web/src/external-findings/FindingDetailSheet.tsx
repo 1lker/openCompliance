@@ -1,6 +1,5 @@
+import { formatCount, translate } from "../i18n/incidents-actions-registers";
 import { Trans, useTranslation } from "react-i18next";
-import { translate } from "../i18n/incidents-actions-registers";
-import { formatCount } from "../ui/format";
 import { BreadcrumbItem, Breadcrumbs } from "@astryxdesign/core/Breadcrumbs";
 import { Button } from "@astryxdesign/core/Button";
 import { EmptyState } from "@astryxdesign/core/EmptyState";
@@ -16,7 +15,7 @@ import { hrefForViewSearch } from "../routes/paths";
 import { ReferenceOnly } from "../evidence-documents/ReferenceOnly";
 import { formatBytes } from "../evidence-documents/transport";
 import { useExampleRoster } from "../example-roles/useExampleRoster";
-import { SIGNED_IN_PERSON_LABEL, useMemberPeople } from "../people/useMemberPeople";
+import { useMemberPeople } from "../people/useMemberPeople";
 import { useOwnPageHeader } from "../routes/workspaceRouteContext";
 import { DateText } from "../ui/DateText";
 import { useRecordTitle } from "../ui/documentTitle";
@@ -35,7 +34,7 @@ import {
 } from "../ui/layout";
 import { usePageHostContext } from "../ui/layout/PageHostContext";
 import { WayfindingBreadcrumbs } from "../ui/layout/WayfindingBreadcrumbs";
-import { personName, personStatus, UNKNOWN_MEMBER_LABEL, type PersonRecord } from "../ui/Person";
+import { personName, personStatus, type PersonRecord } from "../ui/Person";
 import { RegisterLifecycle } from "../i18n/RegisterLifecycle";
 import { WrittenText } from "../ui/WrittenText";
 import { Pager } from "../ui/states";
@@ -63,21 +62,21 @@ function recorderFact(
   if (!resolved) {
     return (
       <>
-        {translate("recordedBy")} <bdi>{UNKNOWN_MEMBER_LABEL}</bdi>
-        {member === viewer.memberId ? ` (${SIGNED_IN_PERSON_LABEL})` : ""}
+        <Trans ns="incidents-actions-registers" i18nKey="memberName" components={{ person: <bdi>{translate("unknownMember")}</bdi> }} />
+        {member === viewer.memberId ? ` (${translate("you")})` : ""}
       </>
     );
   }
   const displayName = resolved.displayName.trim();
   const name = personName(resolved);
   const details = [
-    resolved.id === viewer.memberId ? SIGNED_IN_PERSON_LABEL : null,
+    resolved.id === viewer.memberId ? translate("you") : null,
     personStatus(resolved),
     !displayName ? resolved.id : null,
   ].filter((part): part is string => Boolean(part));
   return (
     <>
-      {translate("recordedBy")} <bdi>{name}</bdi>
+      <Trans ns="incidents-actions-registers" i18nKey="memberName" components={{ person: <bdi>{name}</bdi> }} />
       {details.length > 0 && <> ({details.join(", ")})</>}
     </>
   );
@@ -123,7 +122,7 @@ function ReportHistoryRow({
   const { t } = useTranslation("incidents-actions-registers");
   return (
     <TimelineEntry
-      title={t("revision", { revisionNumber: report.revisionNumber })}
+      title={t("revision", { revisionNumber: formatCount(report.revisionNumber) })}
       status={<RegisterLifecycle kind="finding" state={report.outcome} />}
       meta={[
         <Fragment key="by">{recorder}</Fragment>,
@@ -151,7 +150,7 @@ function ReportReceipt({ report }: { report: Report }) {
   const { file } = report;
   return (
     <ContentStack>
-      <Heading level={3}>{t("revision", { revisionNumber: report.revisionNumber })}</Heading>
+      <Heading level={3}>{t("revision", { revisionNumber: formatCount(report.revisionNumber) })}</Heading>
       <Facts placement="peek">
         <MetadataListItem label={t("recorded")}>
           <DateText value={report.recordedAt} withTime />

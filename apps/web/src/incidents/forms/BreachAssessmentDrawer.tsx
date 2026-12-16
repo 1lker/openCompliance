@@ -1,7 +1,6 @@
+import { formatCount, translate } from "../../i18n/incidents-actions-registers";
 import { checklistItems } from "../constants";
 import { useTranslation } from "react-i18next";
-import { translate } from "../../i18n/incidents-actions-registers";
-import { formatCount } from "../../ui/format";
 import { Banner } from "@astryxdesign/core/Banner";
 import { CheckboxList, CheckboxListItem } from "@astryxdesign/core/CheckboxList";
 import { Heading } from "@astryxdesign/core/Heading";

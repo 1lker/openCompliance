@@ -1,5 +1,5 @@
+import { formatCount } from "../i18n/incidents-actions-registers";
 import { useTranslation } from "react-i18next";
-import { formatCount } from "../ui/format";
 import { Button } from "@astryxdesign/core/Button";
 import { Divider } from "@astryxdesign/core/Divider";
 import { TextArea } from "@astryxdesign/core/TextArea";

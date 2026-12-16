@@ -1,12 +1,10 @@
-import { translate } from "../i18n/incidents-actions-registers";
-import { translate } from "../i18n/incidents-actions-registers";
+import { formatDate, translate } from "../i18n/incidents-actions-registers";
 import { allowedTypesText } from "../evidence-documents/DocumentUploadDrawer";
 import { declaredContentType, formatBytes, type DocumentLimits } from "../evidence-documents/transport";
 import { ApiError } from "../shared/apiError";
 import { codePointLength, isValidId } from "../shared/decoders";
 import { TEXT_MAX, TITLE_MAX } from "../shared/limits";
 import { createRequestId } from "../shared/requestId";
-import { formatDate } from "../ui/format";
 import { LIFECYCLES, type LifecycleState } from "../ui/status/LifecycleText";
 import {
   isValidIsoDate,

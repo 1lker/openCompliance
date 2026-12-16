@@ -1,15 +1,13 @@
+import { formatCount, translate } from "../i18n/incidents-actions-registers";
 import { useTranslation } from "react-i18next";
-import { translate } from "../i18n/incidents-actions-registers";
-import { formatCount } from "../ui/format";
 import { Banner } from "@astryxdesign/core/Banner";
 import { Button } from "@astryxdesign/core/Button";
 import { Divider } from "@astryxdesign/core/Divider";
 import { ListItem } from "@astryxdesign/core/List";
 import { Text } from "@astryxdesign/core/Text";
-import { useCallback, useEffect, useMemo } from "react";
+import { useCallback, useEffect } from "react";
 import type { ApiError, WorkspaceAccess } from "../api";
 import { restrictedExportClassLabel } from "../audit-engagements/helpers";
-import { OPINION_NOTICE } from "../audit-engagements/opinionNotice";
 import type { MissingRedaction, RestrictedExportClass } from "../audit-engagements/types";
 import { formatBytes } from "../evidence-documents/transport";
 import { DateText } from "../ui/DateText";
@@ -158,12 +156,12 @@ export function HandoffExportPanel({
     onAuthFailure,
   });
 
-  const sectionItems = useMemo(() => {
+  const sectionItems = (() => {
     if (!preview) return [];
     return PREVIEW_SECTION_LABELS
       .map(({ key, label }) => ({ key, label, count: preview.sections[key] }))
       .filter((item) => item.count > 0);
-  }, [preview]);
+  })();
 
   const omittedTotal = preview ? preview.omitted.withdrawn + preview.omitted.tombstoned : 0;
   const omittedDetail = preview ? formatOmittedDetail(preview.omitted) : null;
@@ -222,7 +220,7 @@ export function HandoffExportPanel({
         />
       )}
       <PeekBlock title={t("whatThePackageHolds")}>
-        <Text color="secondary">{OPINION_NOTICE}</Text>
+        <Text color="secondary">{translate("opinionNotice")}</Text>
         {previewStatus === "loading" && !preview && (
           <RegionSkeleton label={t("loadingPackageContents")} rows={3} />
         )}

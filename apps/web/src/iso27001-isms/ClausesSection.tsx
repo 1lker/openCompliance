@@ -1,6 +1,5 @@
-import { formatCount } from "../ui/format";
+import { formatCount, translate } from "../i18n/incidents-actions-registers";
 import { useTranslation } from "react-i18next";
-import { translate } from "../i18n/incidents-actions-registers";
 import { Link } from "@astryxdesign/core/Link";
 import { useQuery } from "@tanstack/react-query";
 import { useEffect, useRef, type MouseEvent } from "react";

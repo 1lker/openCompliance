@@ -1,6 +1,6 @@
+import { formatCount } from "../i18n/incidents-actions-registers";
 import { checklistItems } from "./constants";
 import { Trans, useTranslation } from "react-i18next";
-import { formatCount } from "../ui/format";
 import { BreadcrumbItem, Breadcrumbs } from "@astryxdesign/core/Breadcrumbs";
 import { Button } from "@astryxdesign/core/Button";
 import { EmptyState } from "@astryxdesign/core/EmptyState";

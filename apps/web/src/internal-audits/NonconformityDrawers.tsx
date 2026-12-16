@@ -1,6 +1,5 @@
+import { formatCount, formatDate, translate } from "../i18n/incidents-actions-registers";
 import { useTranslation } from "react-i18next";
-import { translate } from "../i18n/incidents-actions-registers";
-import { formatCount } from "../ui/format";
 import { Banner } from "@astryxdesign/core/Banner";
 import type { DateInputProps } from "@astryxdesign/core/DateInput";
 import { MetadataListItem } from "@astryxdesign/core/MetadataList";
@@ -17,7 +16,6 @@ import { createRequestId } from "../shared/requestId";
 import { withRequestTimeout } from "../shared/timeouts";
 import { DateField } from "../ui/DateField";
 import { DateText } from "../ui/DateText";
-import { formatDate } from "../ui/format";
 import { Facts } from "../ui/layout";
 import { FormDrawer } from "../ui/overlay/FormDrawer";
 import { Person, type PersonRecord } from "../ui/Person";

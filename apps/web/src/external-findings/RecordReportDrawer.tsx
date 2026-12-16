@@ -1,5 +1,5 @@
+import { formatCount, formatDate } from "../i18n/incidents-actions-registers";
 import { useTranslation } from "react-i18next";
-import { formatCount } from "../ui/format";
 import type { ISODateString } from "@astryxdesign/core/Calendar";
 import { FileInput } from "@astryxdesign/core/FileInput";
 import { RadioList, RadioListItem } from "@astryxdesign/core/RadioList";
@@ -9,7 +9,6 @@ import { allowedTypesText } from "../evidence-documents/DocumentUploadDrawer";
 import { acceptedFiles, formatBytes, type DocumentLimits } from "../evidence-documents/transport";
 import { TEXT_MAX } from "../shared/limits";
 import { DateField } from "../ui/DateField";
-import { formatDate } from "../ui/format";
 import { FormDrawer } from "../ui/overlay/FormDrawer";
 import { RETEST_OUTCOMES, type RecordReportValidation, type ReportDocumentMode } from "./helpers";
 import type { Report, RetestOutcome } from "./transport";

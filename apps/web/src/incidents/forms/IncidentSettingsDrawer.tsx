@@ -1,6 +1,5 @@
+import { formatCount, translate } from "../../i18n/incidents-actions-registers";
 import { useTranslation } from "react-i18next";
-import { translate } from "../../i18n/incidents-actions-registers";
-import { formatCount } from "../../ui/format";
 import { Button } from "@astryxdesign/core/Button";
 import { Divider } from "@astryxdesign/core/Divider";
 import { Heading } from "@astryxdesign/core/Heading";
@@ -101,14 +100,14 @@ function dueSoonProblem(value: number | undefined, rejected: boolean): FieldProb
   if (rejected) {
     return {
       field: "breachDueSoonHours",
-      message: translate("enterAWholeNumberFromToOr", { limit: MIN_DUE_SOON_HOURS, limit2: formatCount(MAX_DUE_SOON_HOURS) }),
+      message: translate("enterAWholeNumberFromToOr", { limit: formatCount(MIN_DUE_SOON_HOURS), limit2: formatCount(MAX_DUE_SOON_HOURS) }),
     };
   }
   if (value === undefined) return null;
   if (!Number.isSafeInteger(value) || value < MIN_DUE_SOON_HOURS || value > MAX_DUE_SOON_HOURS) {
     return {
       field: "breachDueSoonHours",
-      message: translate("enterAWholeNumberFromToOr", { limit: MIN_DUE_SOON_HOURS, limit2: formatCount(MAX_DUE_SOON_HOURS) }),
+      message: translate("enterAWholeNumberFromToOr", { limit: formatCount(MIN_DUE_SOON_HOURS), limit2: formatCount(MAX_DUE_SOON_HOURS) }),
     };
   }
   return null;
@@ -300,7 +299,7 @@ export function IncidentSettingsDrawer({
 
           <NumberInput
             label={t("dueSoonReminderWindow")}
-            units="hours"
+            units={t("hours")}
             description={t("wholeNumberFrom1To71Leave")}
             value={draft.breachDueSoonHours}
             hasClear
@@ -336,7 +335,7 @@ export function IncidentSettingsDrawer({
             const criteriaField: SettingsField = `tier:${tier.severity}:criteria`;
             const slaField: SettingsField = `tier:${tier.severity}:sla`;
             const tierHeadingId = `${tiersHeadingId}-${tier.severity}`;
-            const tierHeading = `${tier.code.toUpperCase()} · ${tier.label || tier.severity}`;
+            const tierHeading = t("tierHeading", { code: tier.code.toUpperCase(), label: tier.label || t(tier.severity) });
             return (
               <Fragment key={tier.severity}>
                 {index > 0 && <Divider />}
@@ -358,7 +357,7 @@ export function IncidentSettingsDrawer({
                     />
                     <NumberInput
                       label={t("initialResponseTime")}
-                      units="minutes"
+                      units={t("minutes")}
                       value={tier.initialResponseSlaMinutes}
                       hasClear
                       isIntegerOnly

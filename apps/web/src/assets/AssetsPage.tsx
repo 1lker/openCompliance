@@ -1,6 +1,5 @@
-import { translate } from "../i18n/incidents-actions-registers";
+import { formatCount, translate } from "../i18n/incidents-actions-registers";
 import { Trans, useTranslation } from "react-i18next";
-import { formatCount } from "../ui/format";
 import { Button } from "@astryxdesign/core/Button";
 import { EmptyState } from "@astryxdesign/core/EmptyState";
 import { Link } from "@astryxdesign/core/Link";
@@ -214,7 +213,7 @@ export function AssetsPage({ access, search, onNavigateSearch, onAccessChange }:
               assetKindText(asset),
               asset.owner
                 ? personInSentence(asset.owner)
-                : <PersonFact key="owner" person={null} open={asset.state === "active"} />,
+                : <PersonFact key="owner" person={null} emptyLabel={t("noOwner")} open={asset.state === "active"} />,
               scopeText(asset),
             ]}
           />
@@ -243,7 +242,6 @@ export function AssetsPage({ access, search, onNavigateSearch, onAccessChange }:
     <PageHostProvider areaTabs={connectorsViewTabs(access, "assets", showFilters ? filterBar : undefined)}>
       <Page
         type="register"
-        title={t("assets")}
         primaryAction={(
           <Button label={t("addSystem")} variant="primary" onClick={() => navigate({ ...route, openRecord: true }, false)} />
         )}

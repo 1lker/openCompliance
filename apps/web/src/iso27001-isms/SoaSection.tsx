@@ -1,6 +1,5 @@
+import { formatCount, translate } from "../i18n/incidents-actions-registers";
 import { useTranslation } from "react-i18next";
-import { translate } from "../i18n/incidents-actions-registers";
-import { formatCount } from "../ui/format";
 import { Button } from "@astryxdesign/core/Button";
 import { EmptyState as AstryxEmptyState } from "@astryxdesign/core/EmptyState";
 import { Link } from "@astryxdesign/core/Link";
@@ -12,7 +11,6 @@ import { TextInput } from "@astryxdesign/core/TextInput";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useEffect, useMemo, useRef, useState, type MouseEvent } from "react";
 import type { WorkspaceAccess } from "../api";
-import { NO_INDEPENDENT_APPROVER } from "../check-exceptions/approvalMark";
 import { ApiError, apiErrorCode, isAuthError, isNotFoundError } from "../shared/apiError";
 import { codePointLength, trimProgramText } from "../shared/decoders";
 import { TITLE_MAX } from "../shared/limits";
@@ -603,7 +601,7 @@ export default function SoaSection({
             <InlineFacts>
               <InlineFact>{t("applicableTotal", { total: formatCount(ver.applicableCount) })}</InlineFact>
               <InlineFact>{t("excludedTotal", { total: formatCount(ver.excludedCount) })}</InlineFact>
-              {ver.singleOperator && <InlineFact>{NO_INDEPENDENT_APPROVER}</InlineFact>}
+              {ver.singleOperator && <InlineFact>{translate("withoutApprover")}</InlineFact>}
             </InlineFacts>
           )}
         />
@@ -689,7 +687,7 @@ export default function SoaSection({
                   <DateText value={ver.approvedAt} />
                 </InlineFact>
               )}
-              {ver.singleOperator && <InlineFact>{NO_INDEPENDENT_APPROVER}</InlineFact>}
+              {ver.singleOperator && <InlineFact>{translate("withoutApprover")}</InlineFact>}
             </InlineFacts>
           )}
         />
@@ -783,7 +781,7 @@ export default function SoaSection({
                       state={currentVersion.status === "approved" ? "approved" : "draft"}
                     />
                     {currentVersion.singleOperator && (
-                      <Text type="supporting" color="secondary">{NO_INDEPENDENT_APPROVER}</Text>
+                      <Text type="supporting" color="secondary">{translate("withoutApprover")}</Text>
                     )}
                   </TightStack>
                 </MetadataListItem>

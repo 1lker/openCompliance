@@ -1,6 +1,5 @@
+import { formatCount, translate } from "../i18n/incidents-actions-registers";
 import { useTranslation } from "react-i18next";
-import { translate } from "../i18n/incidents-actions-registers";
-import { formatCount } from "../ui/format";
 import { BreadcrumbItem, Breadcrumbs } from "@astryxdesign/core/Breadcrumbs";
 import { EmptyState } from "@astryxdesign/core/EmptyState";
 import type { MoreMenuProps } from "@astryxdesign/core/MoreMenu";
@@ -36,7 +35,6 @@ import { usePageHostContext } from "../ui/layout/PageHostContext";
 import { WayfindingBreadcrumbs } from "../ui/layout/WayfindingBreadcrumbs";
 import { ConfirmDialog, FormDialog } from "../ui/overlay/Dialogs";
 import { OwnerField } from "../ui/people/OwnerField";
-import { NO_OWNER_LABEL } from "../ui/Person";
 import { RecordNotFound } from "../ui/states";
 import { PageSkeleton } from "../ui/states/PageSkeleton";
 import { WrittenText } from "../ui/WrittenText";
@@ -430,7 +428,7 @@ export function AssetRecordPage({ access, assetId, search, onNavigateSearch, onA
               access={access}
               owner={asset.owner ?? null}
               canChange={!retired}
-              emptyLabel={NO_OWNER_LABEL}
+              emptyLabel={translate("noOwner")}
               onSave={async (ownerMemberId) => {
                 // OwnerField confirms the change itself.
                 saved(await updateAsset(access, asset, { ownerMemberId }, withRequestTimeout(new AbortController().signal)));

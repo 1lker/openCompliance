@@ -1,6 +1,5 @@
+import { formatCount, translate } from "../i18n/incidents-actions-registers";
 import { Trans, useTranslation } from "react-i18next";
-import { translate } from "../i18n/incidents-actions-registers";
-import { formatCount } from "../ui/format";
 import { Button } from "@astryxdesign/core/Button";
 import { CheckboxInput } from "@astryxdesign/core/CheckboxInput";
 import { MetadataListItem } from "@astryxdesign/core/MetadataList";
@@ -10,7 +9,6 @@ import { TextArea } from "@astryxdesign/core/TextArea";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
 import type { WorkspaceAccess } from "../api";
-import { NO_INDEPENDENT_APPROVER } from "../check-exceptions/approvalMark";
 import { isTransientFailure } from "../data/queryClient";
 import { usePagedRecordsQuery } from "../data/usePagedRecordsQuery";
 import { apiErrorCode, isAuthError, type ApiError } from "../shared/apiError";
@@ -128,7 +126,7 @@ export function useRegisterApproval({ access, kind, isReady, onOpenRecord, onAcc
       <RegisterLifecycle kind="register_approval" state={data.state === "unchanged" ? "approved" : "changed"} />
       <Text><Trans ns="incidents-actions-registers" i18nKey="approved" components={{ date: <DateText value={approval.approvedAt} /> }} /></Text>
       <Person person={approval.approvedBy} inline />
-      {approval.singleOperator && <Text type="supporting" color="secondary">{NO_INDEPENDENT_APPROVER}</Text>}
+      {approval.singleOperator && <Text type="supporting" color="secondary">{translate("withoutApprover")}</Text>}
       {data.changeCount > 0 && (
         <TextLink onClick={() => setShowingChanges(true)}>
           {t("viewChange", { count: data.changeCount, changeCount: formatCount(data.changeCount) })}
@@ -173,7 +171,7 @@ function ApprovedBy({ approval, withTime }: { approval: RegisterApproval; withTi
       {withTime ? <Text><Trans ns="incidents-actions-registers" i18nKey="approved" components={{ date: <DateText value={approval.approvedAt} withTime /> }} /></Text>
         : <DateText value={approval.approvedAt} />}
       <Person person={approval.approvedBy} inline />
-      {approval.singleOperator && <Text type="supporting" color="secondary">{NO_INDEPENDENT_APPROVER}</Text>}
+      {approval.singleOperator && <Text type="supporting" color="secondary">{translate("withoutApprover")}</Text>}
     </InlineFacts>
   );
 }

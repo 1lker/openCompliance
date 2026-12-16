@@ -1,5 +1,5 @@
+import { formatCount, formatDate } from "../../i18n/incidents-actions-registers";
 import { useTranslation } from "react-i18next";
-import { formatCount } from "../../ui/format";
 import { Button } from "@astryxdesign/core/Button";
 import { CheckboxInput } from "@astryxdesign/core/CheckboxInput";
 import { Selector } from "@astryxdesign/core/Selector";
@@ -11,7 +11,6 @@ import { dayBefore } from "../../audit-engagements/helpers";
 import { listAuditEngagements } from "../../audit-engagements/transport";
 import type { AuditEngagement } from "../../audit-engagements/types";
 import { fieldStatus, type FieldProblem } from "../../ui/feedback";
-import { formatDate } from "../../ui/format";
 import { PageFailure } from "../../ui/layout";
 import { Pager } from "../../ui/states";
 import { AUDIT_ENGAGEMENT_PAGE_SIZE } from "../../shared/limits";
@@ -489,7 +488,7 @@ function PinEngagementDialog({
       label: engagement.title,
       description: engagement.asOfOn
         ? t("asOf", { value: formatDate(engagement.asOfOn) })
-        : `${formatDate(engagement.periodFrom)} – ${formatDate(dayBefore(engagement.periodUntil))}`,
+        : t("dateInterval", { start: formatDate(engagement.periodFrom), end: formatDate(dayBefore(engagement.periodUntil)) }),
     })),
     [availableEngagements],
   );

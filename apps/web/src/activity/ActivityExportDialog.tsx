@@ -1,6 +1,5 @@
-import { formatCount } from "../ui/format";
+import { formatCount, formatDate, translate } from "../i18n/incidents-actions-registers";
 import { useTranslation } from "react-i18next";
-import { translate } from "../i18n/incidents-actions-registers";
 import { Banner } from "@astryxdesign/core/Banner";
 import { Button } from "@astryxdesign/core/Button";
 import { Divider } from "@astryxdesign/core/Divider";
@@ -12,12 +11,10 @@ import { useEffect, useRef, useState } from "react";
 import { ApiError, isAuthError } from "../shared/apiError";
 import { DateText } from "../ui/DateText";
 import { useActionToast } from "../ui/feedback";
-import { formatDate } from "../ui/format";
 import { Identifier } from "../ui/Identifier";
 import { Facts, MachineText, TightStack } from "../ui/layout";
 import { FormDialog } from "../ui/overlay/Dialogs";
 import { PeekBlock } from "../ui/overlay/PeekBlock";
-import { UNKNOWN_MEMBER_LABEL } from "../ui/Person";
 import { eventKindLabel, systemActorLabel, VIEWED_EVENT_KIND_SET } from "./eventLabels";
 import {
   activityRecordTypeLabel,
@@ -178,14 +175,14 @@ export function ActivityExportDialog({
 
   const actorsText = filters.actors.length > 0
     ? filters.actors
-      .map((id) => actorLabels.get(id) ?? systemActorLabel(id) ?? UNKNOWN_MEMBER_LABEL)
+      .map((id) => actorLabels.get(id) ?? systemActorLabel(id) ?? translate("unknownMember"))
       .join(", ")
     : t("allActors");
 
   const resolvedRecordLabel = filters.recordId
     ? (recordLabel
       ?? (filters.recordType === "member"
-        ? (actorLabels.get(filters.recordId) ?? (filters.recordId === "system" ? t("system") : UNKNOWN_MEMBER_LABEL))
+        ? (actorLabels.get(filters.recordId) ?? (filters.recordId === "system" ? t("system") : translate("unknownMember")))
         : filters.recordId))
     : null;
 

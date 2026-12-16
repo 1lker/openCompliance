@@ -1,5 +1,5 @@
+import { formatCount } from "../i18n/incidents-actions-registers";
 import { Trans, useTranslation } from "react-i18next";
-import { formatCount } from "../ui/format";
 import { Button } from "@astryxdesign/core/Button";
 import { Collapsible } from "@astryxdesign/core/Collapsible";
 import { EmptyState as RecordMissing } from "@astryxdesign/core/EmptyState";

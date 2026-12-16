@@ -1,5 +1,5 @@
+import { formatCount, formatDate, translate } from "../i18n/incidents-actions-registers";
 import { useTranslation } from "react-i18next";
-import { formatCount } from "../ui/format";
 import { Button } from "@astryxdesign/core/Button";
 import { EmptyState } from "@astryxdesign/core/EmptyState";
 import { MetadataListItem } from "@astryxdesign/core/MetadataList";
@@ -7,12 +7,10 @@ import { Text } from "@astryxdesign/core/Text";
 import { useQuery } from "@tanstack/react-query";
 import { Fragment, type RefObject } from "react";
 import type { WorkspaceAccess } from "../api";
-import { NO_INDEPENDENT_APPROVER } from "../check-exceptions/approvalMark";
 import { riskReviewDateLabel } from "../risk-register/acceptance";
 import { formatLevelPair } from "./labels";
 import { isNotFoundError } from "../shared/apiError";
 import { DateText } from "../ui/DateText";
-import { formatDate } from "../ui/format";
 import { Identifier } from "../ui/Identifier";
 import {
   ContentStack,
@@ -245,7 +243,7 @@ export default function RiskSnapshotDrawer({
                             {singleOperator ? (
                               <TightStack>
                                 {statusMark}
-                                <Text type="supporting" color="secondary">{NO_INDEPENDENT_APPROVER}</Text>
+                                <Text type="supporting" color="secondary">{translate("withoutApprover")}</Text>
                               </TightStack>
                             ) : statusMark}
                           </MetadataListItem>

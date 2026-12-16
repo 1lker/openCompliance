@@ -1,5 +1,4 @@
-import { translate } from "../i18n/incidents-actions-registers";
-import { formatCount } from "../ui/format";
+import { formatCount, translate } from "../i18n/incidents-actions-registers";
 import type { WorkspaceAccess } from "../api";
 import { providerDisplay } from "../connectors/providerDisplay";
 import type { ConnectorProvider } from "../connectors/transport";
@@ -88,10 +87,10 @@ export function sourceLabel(asset: Pick<Asset, "provider">): string | null {
 export function scopeText(asset: Asset): string {
   if (asset.scopeEntry) return asset.scopeEntry.name;
   if (scopedOnGitHub(asset)) {
-    if (!asset.connectorScope) return "Not decided";
-    return asset.connectorScope.decision === "out_of_scope" ? "Out of scope" : "No scope entry";
+    if (!asset.connectorScope) return translate("notDecided");
+    return asset.connectorScope.decision === "out_of_scope" ? translate("outOfScope") : translate("noScopeEntry");
   }
-  return "Not in scope";
+  return translate("notInScope");
 }
 
 /** A GitHub repository, whose scope is its decision on the GitHub repositories screen, not one made here. */
