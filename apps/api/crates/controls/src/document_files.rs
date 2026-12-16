@@ -2,10 +2,10 @@
 //! and paragraphs. Exports build a [`Document`] and never write either format themselves, so this
 //! module is the one place to move to a shared document writer.
 //!
-//! The PDF embeds the subset of the bundled Roboto faces it uses, so every character they carry
-//! (Latin, Cyrillic, Greek and Vietnamese) prints as written; the common arrows and check marks
-//! they lack print as plain text, and any other character as U+FFFD. The DOCX keeps every
-//! character.
+//! The PDF is written by the policy PDF writer, which embeds the subset of its bundled Roboto
+//! faces a file uses, so every character they carry (Latin, Cyrillic, Greek and Vietnamese) prints
+//! as written; the common arrows and check marks they lack print as plain text, and any other
+//! character as U+FFFD. The DOCX keeps every character.
 
 pub mod docx;
 pub mod pdf;

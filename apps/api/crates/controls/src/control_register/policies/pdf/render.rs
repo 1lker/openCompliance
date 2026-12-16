@@ -33,8 +33,8 @@ const FONT_KEYS: [&[u8]; 4] = [b"F0", b"F1", b"F2", b"F3"];
 const REPLACEMENT: char = '\u{FFFD}';
 
 // Page geometry in PDF points: A4 with 20 mm margins and the footer 10 mm above the bottom edge.
-const PAGE_WIDTH: f32 = 595.28;
-const PAGE_HEIGHT: f32 = 841.89;
+pub(crate) const PAGE_WIDTH: f32 = 595.28;
+pub(crate) const PAGE_HEIGHT: f32 = 841.89;
 const MARGIN: f32 = 56.69;
 const FOOTER_BASELINE: f32 = 28.35;
 const TOP: f32 = PAGE_HEIGHT - MARGIN;
@@ -72,7 +72,7 @@ pub(in crate::control_register::policies) struct Document {
 
 /// The bundled faces could not be read or cut down; the file is not written.
 #[derive(Debug)]
-pub(in crate::control_register::policies) struct RenderError;
+pub(crate) struct RenderError;
 
 /// The plain text that prints for a character the faces lack: the arrows and check marks a
 /// policy uses in its lists and tables.
@@ -87,7 +87,7 @@ fn stand_in(character: char) -> Option<&'static str> {
     })
 }
 
-struct Font<'a> {
+pub(crate) struct Font<'a> {
     face: Face<'a>,
     scale: f32,
     replacement: u16,
@@ -134,7 +134,7 @@ impl<'a> Font<'a> {
         f32::from(self.face.glyph_hor_advance(GlyphId(glyph)).unwrap_or(0)) * self.scale
     }
 
-    fn width(&self, text: &str, size: f32) -> f32 {
+    pub(crate) fn width(&self, text: &str, size: f32) -> f32 {
         self.printable(text)
             .chars()
             .filter(|character| !character.is_control())
@@ -144,10 +144,10 @@ impl<'a> Font<'a> {
     }
 }
 
-struct Fonts<'a>([Font<'a>; 4]);
+pub(crate) struct Fonts<'a>([Font<'a>; 4]);
 
 impl Fonts<'static> {
-    fn load() -> Result<Self, RenderError> {
+    pub(crate) fn load() -> Result<Self, RenderError> {
         Ok(Self([
             Font::load(FONT_FILES[0])?,
             Font::load(FONT_FILES[1])?,
@@ -158,12 +158,12 @@ impl Fonts<'static> {
 }
 
 impl Fonts<'_> {
-    fn get(&self, style: Style) -> &Font<'_> {
+    pub(crate) fn get(&self, style: Style) -> &Font<'_> {
         &self.0[style.index()]
     }
 }
 
-enum Op {
+pub(crate) enum Op {
     Text {
         style: Style,
         size: f32,
@@ -812,7 +812,11 @@ pub(in crate::control_register::policies) fn render(
     write(&fonts, title, &pages)
 }
 
-fn write(fonts: &Fonts<'_>, title: &str, pages: &[Vec<Op>]) -> Result<Vec<u8>, RenderError> {
+pub(crate) fn write(
+    fonts: &Fonts<'_>,
+    title: &str,
+    pages: &[Vec<Op>],
+) -> Result<Vec<u8>, RenderError> {
     let mut remappers: [GlyphRemapper; 4] = std::array::from_fn(|_| GlyphRemapper::new());
     let mut to_unicode: [BTreeMap<u16, char>; 4] = Default::default();
     let mut used = [false; 4];
