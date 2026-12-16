@@ -511,3 +511,31 @@ async fn a_custom_domain_is_proved_by_its_txt_record_and_belongs_to_one_workspac
     assert_eq!(status, StatusCode::OK, "{body}");
     assert!(body["settings"]["customDomain"].is_null());
 }
+
+#[tokio::test]
+#[ignore = "requires OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL for disposable PostgreSQL"]
+async fn the_longest_questions_save_and_a_body_past_the_limit_says_it_is_too_large() {
+    let fx = fixture().await;
+    let faqs: Vec<Value> = (0..branding::FAQ_MAX)
+        .map(|index| {
+            json!({
+                "question": format!("{index} {}", "ü".repeat(branding::FAQ_QUESTION_MAX - 4)),
+                "answer": "ü\n".repeat(branding::FAQ_ANSWER_MAX / 2),
+            })
+        })
+        .collect();
+    let (status, body) = settings(&fx, json!({ "faqs": faqs })).await;
+    assert_eq!(status, StatusCode::OK, "{body}");
+    assert_eq!(
+        body["settings"]["faqs"].as_array().map(Vec::len),
+        Some(branding::FAQ_MAX)
+    );
+
+    let (status, body) = settings(
+        &fx,
+        json!({ "summary": "a".repeat(SETTINGS_BODY_LIMIT) }),
+    )
+    .await;
+    assert_eq!(status, StatusCode::PAYLOAD_TOO_LARGE, "{body}");
+    assert_eq!(body["error"], "payload_too_large");
+}
