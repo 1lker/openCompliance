@@ -12,6 +12,7 @@ test-support = ["dep:rcgen", "dep:tempfile"]
 [dependencies]
 axum.workspace = true
 chrono.workspace = true
+futures-util.workspace = true
 jsonwebtoken.workspace = true
 reqwest.workspace = true
 serde.workspace = true

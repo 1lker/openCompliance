@@ -719,3 +719,5 @@ pub async fn schedule(pool: PgPool, config: Arc<Config>) {
 
 #[cfg(test)]
 mod tests;
+
+pub use collect::review_accounts;

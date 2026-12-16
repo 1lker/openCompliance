@@ -1010,3 +1010,36 @@ pub async fn export(
         )],
     ))
 }
+
+pub async fn review_accounts(
+    config: &Config,
+    pool: &sqlx::PgPool,
+) -> Option<Vec<open_compliance_connectors::ReviewIdentity>> {
+    let grant = {
+        let mut db = pool.acquire().await.ok()?;
+        grant::read(&mut db, config.workspace(), false)
+            .await
+            .ok()??
+    };
+    let token = grant.token(config.seal()?, config.workspace())?;
+    let (client, secret) = config.client();
+    let (access, _) = client.refresh(&token, secret).await.ok()?;
+    let users = access
+        .review_users(config.directory(), config.customer())
+        .await
+        .ok()?;
+    Some(
+        users
+            .into_iter()
+            .map(|u| open_compliance_connectors::ReviewIdentity {
+                subject: None,
+                account: u.user_id,
+                display_name: u.name.and_then(|n| n.full_name),
+                email: u.primary_email,
+                roles: vec![if u.super_admin { "Super admin" } else { "User" }.to_owned()],
+                mfa: Some(u.enrolled),
+                last_activity: u.last_login_time.filter(|t| t.timestamp() > 0),
+            })
+            .collect(),
+    )
+}
