@@ -25,6 +25,7 @@ use crate::{
 pub mod export;
 pub mod filters;
 pub mod labels;
+pub mod records;
 
 pub use filters::{
     ActivityExportFormat, ActivityExportQuery, ActivityQuery, ActivityReadFilter,
