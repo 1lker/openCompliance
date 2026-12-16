@@ -1,4 +1,5 @@
 import { connectorText } from "../connectors/connectorText";
+import { Text } from "@astryxdesign/core/Text";
 import { useTranslation } from "react-i18next";
 import { CheckboxInput } from "@astryxdesign/core/CheckboxInput";
 import { TextArea } from "@astryxdesign/core/TextArea";
@@ -132,7 +133,7 @@ export default function AddDomainDrawer({ isOpen, initial, busy, error, onSave, 
     <FormDrawer
       isOpen={isOpen}
       title={editing ? t("providers.emailDomains.editDomain") : t("providers.emailDomains.addDomain")}
-      subtitle={editing ? initial.name : t("providers.emailDomains.readsPublicDNSRecordsOnlyNoCredentialsNeeded")}
+      subtitle={editing ? initial.name : undefined}
       onClose={onClose}
       onSubmit={submit}
       submitLabel={editing ? t("providers.emailDomains.saveChanges") : t("providers.emailDomains.addDomain")}
@@ -142,6 +143,7 @@ export default function AddDomainDrawer({ isOpen, initial, busy, error, onSave, 
       onFormChange={serverError.edited}
       formRef={form}
     >
+      {!editing && <Text color="secondary">{t("providers.emailDomains.readsPublicDNSRecordsOnlyNoCredentialsNeeded")}</Text>}
       {!editing && (
         <TextInput
           label={t("providers.emailDomains.domain")}

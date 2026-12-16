@@ -2595,7 +2595,14 @@
       "whyThisEmergencyChangeWasApprovedRetrospectivelyUp": "Bu acil değişikliğin sonradan onaylanma gerekçesi (en fazla {{v0}} karakter).",
       "windows": "Windows",
       "withAnRSACertificateAndKeyThenRun": "RSA sertifikası ve anahtarı kullanıp tekrar çalıştırın.",
-      "workspace": "Çalışma alanı"
+      "workspace": "Çalışma alanı",
+      "app": "Uygulama",
+      "credentials": "Kimlik bilgileri",
+      "exclusion": "Hariç tutma",
+      "mergeRequest": "Birleştirme isteği",
+      "requirements": "Gereksinimler",
+      "source": "Kaynak",
+      "thresholds": "Eşikler"
     },
     "crowdstrikeFalcon": {
       "aCrowdStrikeFalconRunIsAlreadyInProgress": "Bir CrowdStrike Falcon çalıştırması zaten sürüyor.",

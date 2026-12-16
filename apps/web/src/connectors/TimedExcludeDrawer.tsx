@@ -5,6 +5,7 @@ import { useState, type ReactNode } from "react";
 import { isControlDate } from "../controls/transport";
 import { TEXT_MAX } from "../shared/limits";
 import { DateField } from "../ui/DateField";
+import { FormSection } from "../ui/forms/FormSection";
 import { FormDrawer } from "../ui/overlay/FormDrawer";
 
 /** Current UTC calendar date (`YYYY-MM-DD`). */
@@ -66,7 +67,6 @@ export function TimedExcludeDrawer({
       size={size}
       isOpen={isOpen}
       title={editing ? t("connectors.changeExclusion") : t("connectors.excludeAdministrator")}
-      subtitle={subtitle ?? t("connectors.listedWithYourReasonUntilTheEnd")}
       submitLabel={editing ? t("connectors.saveExclusion") : t("connectors.exclude")}
       isSubmitting={busy}
       isDirty={reason.trim() !== initialReason.trim() || expiry !== initialExpiresOn}
@@ -75,6 +75,7 @@ export function TimedExcludeDrawer({
       onSubmit={() => onSave(reason.trim(), expiry)}
       onClose={onClose}
     >
+      <FormSection title={t("providers.common.exclusion")} description={subtitle ?? t("connectors.listedWithYourReasonUntilTheEnd")}>
       {subject}
       <TextArea
         label={t("connectors.reason")}
@@ -91,6 +92,7 @@ export function TimedExcludeDrawer({
         isDisabled={busy}
         min={today as DateInputProps["min"]}
       />
+      </FormSection>
     </FormDrawer>
   );
 }

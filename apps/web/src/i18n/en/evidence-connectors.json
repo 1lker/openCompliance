@@ -2595,7 +2595,14 @@
       "whyThisEmergencyChangeWasApprovedRetrospectivelyUp": "Why this emergency change was approved retrospectively (up to {{v0}} characters).",
       "windows": "Windows",
       "withAnRSACertificateAndKeyThenRun": "with an RSA certificate and key, then run again.",
-      "workspace": "Workspace"
+      "workspace": "Workspace",
+      "app": "App",
+      "credentials": "Credentials",
+      "exclusion": "Exclusion",
+      "mergeRequest": "Merge request",
+      "requirements": "Requirements",
+      "source": "Source",
+      "thresholds": "Thresholds"
     },
     "crowdstrikeFalcon": {
       "aCrowdStrikeFalconRunIsAlreadyInProgress": "A CrowdStrike Falcon run is already in progress.",

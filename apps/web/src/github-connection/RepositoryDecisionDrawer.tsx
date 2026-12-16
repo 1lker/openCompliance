@@ -27,6 +27,7 @@ import { createRequestId } from "../shared/requestId";
 import { withRequestTimeout } from "../shared/timeouts";
 import { DateText } from "../ui/DateText";
 import { EmptyState, Facts, TightStack } from "../ui/layout";
+import { FormSection } from "../ui/forms/FormSection";
 import { FormDrawer } from "../ui/overlay/FormDrawer";
 import type {
   DecisionFailure,
@@ -63,10 +64,15 @@ function initialDecision(repository: Repository): RepositoryDecision | "" {
 }
 
 /** Recorded decision audit, last collection window and checkpoint for this repository. */
+/** Whether `RepositoryDetails` has a fact to show: without one its section is left out. */
+function hasRepositoryDetails({ decidedBy, decidedAtUpgrade, lastWindow, checkpoint }: Repository): boolean {
+  return Boolean(decidedBy || decidedAtUpgrade || lastWindow || checkpoint);
+}
+
 function RepositoryDetails({ repository }: { repository: Repository }) {
   const { t } = useTranslation("evidence-connectors");
   const { decidedBy, decidedAt, decidedAtUpgrade, lastWindow, checkpoint } = repository;
-  if (!decidedBy && !decidedAtUpgrade && !lastWindow && !checkpoint) return null;
+  if (!hasRepositoryDetails(repository)) return null;
   return (
     <Facts placement="peek">
       {(decidedBy || decidedAtUpgrade) && (
@@ -280,9 +286,7 @@ export default function RepositoryDecisionDrawer({ repository, change, access, o
       formRef={formRef}
       onClose={onClose}
       onSubmit={() => void (creatingScope ? submitScope() : submit())}
-      subtitle={creatingScope
-        ? t("providers.github.startsInScopeTodayAndReturnsTo", { v0: repository.fullName })
-        : t("providers.github.savesYourDecisionForItIsRecordedIn", { v0: repository.fullName })}
+      subtitle={repository.fullName}
       submitLabel={creatingScope ? t("providers.github.saveScopeEntry") : submitLabels[decision || "none"]}
       isSubmitting={creatingScope ? savingScope : busy}
       isDirty={dirty || scopeDirty}
@@ -294,6 +298,7 @@ export default function RepositoryDecisionDrawer({ repository, change, access, o
         {scopeAnnouncement}
       </VisuallyHidden>
       {creatingScope ? (
+        <FormSection title={t("providers.common.scope")} description={t("providers.github.startsInScopeTodayAndReturnsTo", { v0: repository.fullName })}>
         <ScopeEntryFields
           kind={scopeKind}
           name={scopeName}
@@ -305,10 +310,16 @@ export default function RepositoryDecisionDrawer({ repository, change, access, o
           onNameChange={(value) => { setScopeName(value); changeScopeField(); }}
           onDescriptionChange={(value) => { setScopeDescription(value); changeScopeField(); }}
         />
+        </FormSection>
       ) : (
         <>
-          {guide && <Text as="p" color="secondary">{guide}</Text>}
-          <RepositoryDetails repository={repository} />
+          {(guide || hasRepositoryDetails(repository)) && (
+            <FormSection title={t("providers.common.repository")}>
+              {guide && <Text as="p" color="secondary">{guide}</Text>}
+              <RepositoryDetails repository={repository} />
+            </FormSection>
+          )}
+          <FormSection title={t("providers.common.decision")} description={t("providers.github.savesYourDecisionForItIsRecordedIn", { v0: repository.fullName })}>
           <RadioList label={t("providers.common.decision")} value={decision} isDisabled={busy}
             onChange={(value) => { setDecision(value as RepositoryDecision); setFailure(undefined); }}>
             <RadioListItem value="selected" label={t("providers.common.selectThisRepository")} isDisabled={!repository.accessible}
@@ -362,6 +373,7 @@ export default function RepositoryDecisionDrawer({ repository, change, access, o
               description={t("providers.common.upToCharacters", { v0: formatNumber(SHORT_REASON_MAX) })}
               status={submitted && missing ? { type: "error", message: missing } : undefined} />
           )}
+          </FormSection>
         </>
       )}
     </FormDrawer>

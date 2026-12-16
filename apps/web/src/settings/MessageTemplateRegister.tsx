@@ -133,7 +133,6 @@ function TemplateEditor({ access, action, close }: { access: WorkspaceAccess; ac
       isOpen
       size="wide"
       title={row ? "Edit template" : "Add template"}
-      subtitle="All workspace reviewers can see this text. Leave out private evidence."
       onClose={close}
       onSubmit={() => { if (!disabledReason && !save.isPending) save.mutate(); }}
       submitLabel="Save template"
@@ -145,7 +144,7 @@ function TemplateEditor({ access, action, close }: { access: WorkspaceAccess; ac
       <TextInput label="Template name" value={title} onChange={(text) => edit(setTitle, text)}
         status={nameTooLong ? { type: "error", message: `Use ${TITLE_MAX} characters or fewer.` } : undefined}
         isDisabled={save.isPending} />
-      <TextArea label="Message" value={message} onChange={(text) => edit(setMessage, text)}
+      <TextArea label="Message" description="All workspace reviewers can see this text. Leave out private evidence." value={message} onChange={(text) => edit(setMessage, text)}
         rows={5} maxLength={API_LIMITS.reviewMessageMax} isDisabled={save.isPending} />
     </FormDrawer>
   );
