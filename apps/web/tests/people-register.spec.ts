@@ -179,6 +179,7 @@ test("a later People page that falls inside one section keeps its heading", asyn
 });
 
 test("on a phone the People filters open from Filters", { tag: "@narrow" }, async ({ page }) => {
+  await page.setViewportSize({ width: 360, height: 800 });
   await routeBasics(page, operator);
   const reads: string[] = [];
   await page.route(/\/api\/program\/people(?:\?|$)/, (route) => {
