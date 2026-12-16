@@ -89,6 +89,15 @@ pub(crate) fn favicon_path(slug: &str, bytes: &[u8]) -> String {
     format!("/api/public/trust-center/{slug}/favicon?v={version}")
 }
 
+/// Where the page loads the workspace's logo from. The query names the upload time, so a
+/// replaced logo is a new address.
+pub(crate) fn logo_path(slug: &str, updated_at: chrono::DateTime<chrono::Utc>) -> String {
+    format!(
+        "/api/public/trust-center/{slug}/logo?v={}",
+        updated_at.timestamp_millis()
+    )
+}
+
 /// The questions and answers, trimmed and checked, in order.
 pub(crate) fn faqs(input: Vec<TrustCenterFaq>) -> Result<Vec<TrustCenterFaq>, AppError> {
     if input.len() > FAQ_MAX {

@@ -1,4 +1,6 @@
-import { useTranslation } from "react-i18next";
+import { Trans, useTranslation } from "react-i18next";
+import { formatInlineCount } from "../i18n/privacy";
+import { RetryButton } from "../privacy/PrivacyFeedback";
 import { TabCount } from "../ui/layout/TabCount";
 import { Banner } from "@astryxdesign/core/Banner";
 import { BreadcrumbItem, Breadcrumbs } from "@astryxdesign/core/Breadcrumbs";
@@ -15,7 +17,6 @@ import { Text } from "@astryxdesign/core/Text";
 import { useRouter } from "@tanstack/react-router";
 import { useEffect, useMemo, useRef, useState, type MouseEvent } from "react";
 import type { ApiError, WorkspaceAccess } from "../api";
-import { NO_INDEPENDENT_APPROVER } from "../check-exceptions/approvalMark";
 import { controlRecordHref } from "../controls/links";
 import { scopeHref } from "../program-scope/route";
 import { scopeKinds } from "../program-scope/transport";
@@ -81,17 +82,17 @@ import {
 import {
   CATALOG_PAGE_SIZE,
   DPIA_SCREENING_QUESTION_KEYS,
-  dpiaDecisionLabels,
-  dpiaScreeningOutcomeLabels,
-  dpiaScreeningQuestionLabels,
+  dpiaDecisionKeys,
+  dpiaScreeningOutcomeKeys,
+  dpiaScreeningQuestionKeys,
   effectiveDpiaStatus,
   formatReviewInterval,
   isApprovedDpiaDecision,
-  legalBasisLabels,
+  legalBasisKeys,
   matchingCurrentDpia,
   processingActivityChangeLabel,
-  processingActivityErrorMessage,
-  processingRoleLabels,
+  processingActivityErrorKey,
+  processingRoleKeys,
   type DpiaRecord,
   type DpiaScreening,
   type ProcessingActivity,
@@ -121,6 +122,7 @@ function DetailsTab({
   activeLinkedPeek: LinkedRecordPeekTarget | null;
   onOpenLinked: LinkedPeekOpener;
 }) {
+  const { t } = useTranslation("privacy");
   const hasProseDetails = Boolean(
     activity.controllerDetails
     || activity.legalBasisNotes
@@ -138,33 +140,35 @@ function DetailsTab({
 
   return (
     <>
-      <Region title="Processing details">
+      <Region title={t("processing.detailsTitle")}>
         <ContentStack>
           <Facts placement="pane">
             {(activity.legalBasis || activity.role === "controller") && (
-              <MetadataListItem label="Legal basis">
+              <MetadataListItem label={t("processing.legalBasis")}>
                 {activity.legalBasis
-                  ? <Text>{legalBasisLabels[activity.legalBasis]}</Text>
+                  ? <Text>{t(legalBasisKeys[activity.legalBasis])}</Text>
                   : <MissingLegalBasisText />}
               </MetadataListItem>
             )}
-            <MetadataListItem label="Sensitive personal data">
-              <Text>{activity.specialCategories ? "Yes" : "No"}</Text>
+            <MetadataListItem label={t("processing.sensitive")}>
+              <Text>{activity.specialCategories ? t("processing.yes") : t("processing.no")}</Text>
             </MetadataListItem>
-            <MetadataListItem label="Large-scale processing">
-              <Text>{activity.largeScale ? "Yes" : "No"}</Text>
+            <MetadataListItem label={t("processing.largeScale")}>
+              <Text>{activity.largeScale ? t("processing.yes") : t("processing.no")}</Text>
             </MetadataListItem>
             {activity.retentionPeriod && (
-              <MetadataListItem label="Retention period">
+              <MetadataListItem label={t("processing.retentionPeriod")}>
                 <WrittenText>{activity.retentionPeriod}</WrittenText>
               </MetadataListItem>
             )}
-            <MetadataListItem label="Review cadence">
+            <MetadataListItem label={t("processing.reviewCadence")}>
               <InlineFacts
                 tone="body"
                 items={[
                   formatReviewInterval(activity.reviewIntervalDays),
-                  activity.lastReviewedOn ? <>Last reviewed <DateText value={activity.lastReviewedOn} /></> : null,
+                  activity.lastReviewedOn ? (
+                    <Trans ns="privacy" i18nKey="processing.reviewedAt" components={{ date: <DateText value={activity.lastReviewedOn} /> }} />
+                  ) : null,
                 ]}
               />
             </MetadataListItem>
@@ -173,42 +177,42 @@ function DetailsTab({
           {hasProseDetails && (
             <Facts placement="stack">
               {activity.controllerDetails && (
-                <MetadataListItem label="Controller details">
+                <MetadataListItem label={t("processing.controllerDetails")}>
                   <WrittenText>{activity.controllerDetails}</WrittenText>
                 </MetadataListItem>
               )}
               {activity.legalBasisNotes && (
-                <MetadataListItem label="Legal basis notes">
+                <MetadataListItem label={t("processing.legalBasisNotes")}>
                   <WrittenText color="secondary">{activity.legalBasisNotes}</WrittenText>
                 </MetadataListItem>
               )}
               {activity.categoriesOfDataSubjects.length > 0 && (
-                <MetadataListItem label="Categories of data subjects">
+                <MetadataListItem label={t("processing.dataSubjects")}>
                   <Text>{activity.categoriesOfDataSubjects.join(", ")}</Text>
                 </MetadataListItem>
               )}
               {activity.categoriesOfPersonalData.length > 0 && (
-                <MetadataListItem label="Categories of personal data">
+                <MetadataListItem label={t("processing.personalData")}>
                   <Text>{activity.categoriesOfPersonalData.join(", ")}</Text>
                 </MetadataListItem>
               )}
               {activity.recipients.length > 0 && (
-                <MetadataListItem label="Recipients">
+                <MetadataListItem label={t("processing.recipients")}>
                   <Text>{activity.recipients.join(", ")}</Text>
                 </MetadataListItem>
               )}
               {activity.thirdCountryTransfers && (
-                <MetadataListItem label="Transfers outside the EU/EEA">
+                <MetadataListItem label={t("processing.outsideEea")}>
                   <WrittenText>{activity.thirdCountryTransfers}</WrittenText>
                 </MetadataListItem>
               )}
               {activity.transferSafeguard && (
-                <MetadataListItem label="Transfer safeguard">
+                <MetadataListItem label={t("processing.safeguard")}>
                   <WrittenText>{activity.transferSafeguard}</WrittenText>
                 </MetadataListItem>
               )}
               {activity.reviewNote && (
-                <MetadataListItem label="Latest review note">
+                <MetadataListItem label={t("processing.latestReviewNote")}>
                   <WrittenText color="secondary">{activity.reviewNote}</WrittenText>
                 </MetadataListItem>
               )}
@@ -218,10 +222,10 @@ function DetailsTab({
       </Region>
 
       {hasLinkedRecords && (
-        <Region title="Linked records">
+        <Region title={t("processing.linkedRecords")}>
           <Facts placement="pane">
             {activity.processors.length > 0 && (
-              <MetadataListItem label="Processors">
+              <MetadataListItem label={t("processing.processors")}>
                 <TightStack>
                   {activity.processors.map((vendor) => (
                     <InlineFacts
@@ -251,7 +255,7 @@ function DetailsTab({
               </MetadataListItem>
             )}
             {activity.securityMeasures.length > 0 && (
-              <MetadataListItem label="Security measures">
+              <MetadataListItem label={t("processing.securityMeasures")}>
                 <TightStack>
                   {activity.securityMeasures.map((control) => (
                     <OriginScope key={control.id} origin={activity.name}>
@@ -274,11 +278,11 @@ function DetailsTab({
               </MetadataListItem>
             )}
             {activity.systems.length > 0 && (
-              <MetadataListItem label="Systems">
+              <MetadataListItem label={t("processing.systems")}>
                 <TightStack>
                   {activity.systems.map((system) => {
                     const kindLabel = Object.hasOwn(scopeKinds, system.kind)
-                      ? scopeKinds[system.kind as keyof typeof scopeKinds]
+                      ? t(`processing.scope.${system.kind}`)
                       : system.kind;
                     return (
                       <InlineFacts
@@ -326,24 +330,24 @@ function DpiaRecordMetadata({
   activeLinkedPeek: LinkedRecordPeekTarget | null;
   onOpenLinked: LinkedPeekOpener;
 }) {
-  const { t } = useTranslation();
+  const { t } = useTranslation("privacy");
   return (
     <ContentStack>
       <Facts placement="page">
-        <MetadataListItem label="Decision">
+        <MetadataListItem label={t("processing.decision")}>
           <DpiaDecisionText decision={record.decision} />
         </MetadataListItem>
-        <MetadataListItem label="Approver">
+        <MetadataListItem label={t("processing.approver")}>
           <Person
             person={record.approver}
             inline
             secondary={[
-              record.singleOperator ? NO_INDEPENDENT_APPROVER : null,
-              <>Decided <DateText value={record.decidedAt} withTime /></>,
+              record.singleOperator ? t("processing.noIndependentApprover") : null,
+              <Trans ns="privacy" i18nKey="processing.decided" components={{ date: <DateText value={record.decidedAt} withTime /> }} />,
             ]}
           />
         </MetadataListItem>
-        <MetadataListItem label="Recorded by">
+        <MetadataListItem label={t("processing.recordedBy")}>
           <Person
             person={record.recordedBy}
             inline
@@ -352,14 +356,14 @@ function DpiaRecordMetadata({
         </MetadataListItem>
       </Facts>
       <Facts placement="stack">
-        <MetadataListItem label="Description">
+        <MetadataListItem label={t("processing.description")}>
           <WrittenText>{record.description}</WrittenText>
         </MetadataListItem>
-        <MetadataListItem label="Necessity and proportionality">
+        <MetadataListItem label={t("processing.necessity")}>
           <WrittenText>{record.necessityAndProportionality}</WrittenText>
         </MetadataListItem>
         {record.risks.length > 0 && (
-          <MetadataListItem label="Linked risks">
+          <MetadataListItem label={t("processing.linkedRisks")}>
             <TightStack>
               {record.risks.map((risk) => (
                 <OriginScope key={risk.id} origin={originLabel}>
@@ -381,14 +385,14 @@ function DpiaRecordMetadata({
             </TightStack>
           </MetadataListItem>
         )}
-        <MetadataListItem label="Measures">
+        <MetadataListItem label={t("processing.measures")}>
           <WrittenText>{record.measures}</WrittenText>
         </MetadataListItem>
-        <MetadataListItem label={t("impact.residualRisk")}>
-          <WrittenText>{record.residualRisk ?? t("impact.missing")}</WrittenText>
+        <MetadataListItem label={t("processing.residualRisk")}>
+          <WrittenText>{record.residualRisk ?? t("processing.missing")}</WrittenText>
         </MetadataListItem>
         {record.dpoAdvice && (
-          <MetadataListItem label="DPO advice">
+          <MetadataListItem label={t("processing.dpoAdvice")}>
             <WrittenText>{record.dpoAdvice}</WrittenText>
           </MetadataListItem>
         )}
@@ -418,6 +422,7 @@ function DpiaTab({
   onOpenDpia: () => void;
   onOpenLinked: LinkedPeekOpener;
 }) {
+  const { t } = useTranslation("privacy");
   const screeningsQuery = useDpiaScreeningsQuery(access, activity.id);
   const dpiaQuery = useDpiaRecordsQuery(access, activity.id);
 
@@ -453,11 +458,11 @@ function DpiaTab({
   return (
     <>
       <Region
-        title="DPIA screening"
-        meta={currentScreening ? `Revision ${currentScreening.activityRevision}` : undefined}
+        title={t("processing.screening")}
+        meta={currentScreening ? t("processing.revisionNumber", { number: formatInlineCount(currentScreening.activityRevision) }) : undefined}
         actions={activity.status === "active" ? (
           <Button
-            label={currentScreening ? "Update screening" : "Screen for DPIA"}
+            label={currentScreening ? t("processing.updateScreening") : t("processing.screen")}
             variant="secondary"
             onClick={onOpenScreening}
           />
@@ -468,22 +473,22 @@ function DpiaTab({
             <Banner
               status="warning"
               collapsible={false}
-              title="DPIA screening needs re-evaluation"
-              description="High-risk flags on this activity changed after the latest screening. Update screening to confirm whether a DPIA is needed."
+              title={t("processing.reEvaluate")}
+              description={t("processing.reEvaluateHint")}
             />
           )}
 
           {currentScreening ? (
             <>
               <Facts placement="page">
-                <MetadataListItem label="Outcome">
+                <MetadataListItem label={t("processing.outcome")}>
                   <DpiaScreeningOutcomeText
                     outcome={currentScreening.outcome}
                     approved={isApprovedDpiaDecision(currentDpia?.decision)}
                     stale={activity.dpiaScreeningStale}
                   />
                 </MetadataListItem>
-                <MetadataListItem label="Screened">
+                <MetadataListItem label={t("processing.screened")}>
                   <Person
                     person={currentScreening.screenedBy}
                     inline
@@ -491,43 +496,43 @@ function DpiaTab({
                   />
                 </MetadataListItem>
                 {currentScreening.approver && (
-                  <MetadataListItem label="Approver">
+                  <MetadataListItem label={t("processing.approver")}>
                     <Person
                       person={currentScreening.approver}
                       inline
-                      secondary={currentScreening.singleOperator ? NO_INDEPENDENT_APPROVER : undefined}
+                      secondary={currentScreening.singleOperator ? t("processing.noIndependentApprover") : undefined}
                     />
                   </MetadataListItem>
                 )}
               </Facts>
 
               <Facts placement="stack">
-                <MetadataListItem label="Triggered criteria">
+                <MetadataListItem label={t("processing.triggeredCriteria")}>
                   {triggeredCriteria.length > 0 ? (
                     <TightStack>
                       {triggeredCriteria.map((key) => (
-                        <Text key={key}>{dpiaScreeningQuestionLabels[key]}</Text>
+                        <Text key={key}>{t(dpiaScreeningQuestionKeys[key])}</Text>
                       ))}
                     </TightStack>
                   ) : (
-                    <Text color="secondary">None of the nine Article 35 criteria selected</Text>
+                    <Text color="secondary">{t("processing.noCriteria")}</Text>
                   )}
                 </MetadataListItem>
                 {currentScreening.reason && (
-                  <MetadataListItem label="Reason">
+                  <MetadataListItem label={t("processing.reason")}>
                     <WrittenText>{currentScreening.reason}</WrittenText>
                   </MetadataListItem>
                 )}
               </Facts>
 
-              <Collapsible defaultIsOpen={false} trigger={<Text as="span">Show all 9 screening answers</Text>}>
+              <Collapsible defaultIsOpen={false} trigger={<Text as="span">{t("processing.showAnswers")}</Text>}>
                 <ContentStack>
                   <Divider />
-                  <Facts placement="pane" aria-label="DPIA screening answers">
+                  <Facts placement="pane" aria-label={t("processing.answers")}>
                     {DPIA_SCREENING_QUESTION_KEYS.map((key) => (
-                      <MetadataListItem key={key} label={dpiaScreeningQuestionLabels[key]}>
+                      <MetadataListItem key={key} label={t(dpiaScreeningQuestionKeys[key])}>
                         <Text color={currentScreening.answers[key] ? "primary" : "secondary"}>
-                          {currentScreening.answers[key] ? "Yes" : "No"}
+                          {currentScreening.answers[key] ? t("processing.yes") : t("processing.no")}
                         </Text>
                       </MetadataListItem>
                     ))}
@@ -536,18 +541,18 @@ function DpiaTab({
               </Collapsible>
             </>
           ) : (
-            <Text color="secondary">Not screened yet</Text>
+            <Text color="secondary">{t("processing.notYetScreened")}</Text>
           )}
         </ContentStack>
       </Region>
 
       {showDpiaRegion && (
         <Region
-          title="Data protection impact assessment"
-          meta={currentDpia ? `Version ${currentDpia.version}` : undefined}
+          title={t("processing.assessment")}
+          meta={currentDpia ? t("processing.versionNumber", { number: formatInlineCount(currentDpia.version) }) : undefined}
           actions={canRecordDpia ? (
             <Button
-              label={currentDpia ? "Update DPIA" : "Record DPIA"}
+              label={currentDpia ? t("processing.updateDpia") : t("processing.recordDpia")}
               variant="secondary"
               onClick={onOpenDpia}
             />
@@ -566,8 +571,8 @@ function DpiaTab({
               <EmptyState
                 isCompact
                 headingLevel={3}
-                title="DPIA required"
-                description="Record the impact assessment, linked risks, mitigating measures, DPO advice, and approval decision."
+                title={t("processing.assessmentStatus.required")}
+                description={t("processing.assessmentHint")}
               />
             ) : null}
 
@@ -575,15 +580,20 @@ function DpiaTab({
               <ContentStack>
                 {currentDpia && <Divider />}
                 <Text color="secondary">
-                  {supersededDpias.length === 1
-                    ? "An earlier DPIA from a prior screening was superseded when this activity was re-screened."
-                    : `${supersededDpias.length} earlier DPIAs from prior screenings were superseded when this activity was re-screened.`}
+                  {t("processing.superseded", {
+                    count: supersededDpias.length,
+                    number: formatInlineCount(supersededDpias.length),
+                  })}
                 </Text>
                 {supersededDpias.map((record) => (
                   <Collapsible
                     key={record.id}
                     defaultIsOpen={false}
-                    trigger={<Text as="span">Show superseded DPIA (Version {record.version})</Text>}
+                    trigger={(
+                      <Text as="span">
+                        {t("processing.showSuperseded", { number: formatInlineCount(record.version) })}
+                      </Text>
+                    )}
                   >
                     <ContentStack>
                       <Divider />
@@ -639,6 +649,7 @@ function ActivityTab({
   access: WorkspaceAccess;
   activityId: string;
 }) {
+  const { t } = useTranslation("privacy");
   const [page, setPage] = useState(1);
   useEffect(() => {
     setPage(1);
@@ -662,11 +673,14 @@ function ActivityTab({
         stream: "revisions",
         at: rev.revisedAt,
         atMs: Date.parse(rev.revisedAt),
-        title: `Revision ${rev.revision} · ${processingActivityChangeLabel(rev.change)}`,
+        title: t("processing.revisionEvent", {
+          number: formatInlineCount(rev.revision),
+          change: processingActivityChangeLabel(rev.change),
+        }),
         actor: rev.revisedBy,
         detail: rev.change === "reviewed" ? (rev.reviewNote ?? undefined) : undefined,
       })),
-    [revisionsQuery.revisions],
+    [revisionsQuery.revisions, t],
   );
   const screeningEvents = useMemo<ActivityTimelineEvent[]>(
     () =>
@@ -675,12 +689,12 @@ function ActivityTab({
         stream: "screenings",
         at: screening.screenedAt,
         atMs: Date.parse(screening.screenedAt),
-        title: `DPIA screening · ${dpiaScreeningOutcomeLabels[screening.outcome]}`,
+        title: t("processing.screeningEvent", { outcome: t(dpiaScreeningOutcomeKeys[screening.outcome]) }),
         actor: screening.screenedBy,
         singleOperator: screening.singleOperator,
         detail: screening.reason ?? undefined,
       })),
-    [screeningsQuery.screenings],
+    [screeningsQuery.screenings, t],
   );
   const dpiaEvents = useMemo<ActivityTimelineEvent[]>(
     () =>
@@ -689,11 +703,14 @@ function ActivityTab({
         stream: "dpias",
         at: record.recordedAt,
         atMs: Date.parse(record.recordedAt),
-        title: `DPIA version ${record.version} · ${dpiaDecisionLabels[record.decision]}`,
+        title: t("processing.dpiaEvent", {
+          number: formatInlineCount(record.version),
+          decision: t(dpiaDecisionKeys[record.decision]),
+        }),
         actor: record.recordedBy,
         singleOperator: record.singleOperator,
       })),
-    [dpiaQuery.records],
+    [dpiaQuery.records, t],
   );
 
   const watermarks = useMemo(
@@ -805,38 +822,38 @@ function ActivityTab({
   const showPagination = page > 1 || hasMore;
 
   if (initialLoading && events.length === 0) {
-    return <RegionSkeleton label="Loading activity" rows={3} />;
+    return <RegionSkeleton label={t("processing.loadingEvents")} rows={3} />;
   }
 
   return (
-    <Region title="Activity">
+    <Region title={t("processing.eventLog")}>
       <ContentStack>
         {failed && (
           <PageFailure
             kind="load"
-            title="Some activity events could not be loaded."
-            onRetry={() => {
+            title={t("processing.eventsFailed")}
+            action={<RetryButton onClick={() => {
               if (revisionsQuery.isError) revisionsQuery.refetch();
               if (screeningsQuery.isError) screeningsQuery.refetch();
               if (dpiaQuery.isError) dpiaQuery.refetch();
-            }}
+            }} />}
           />
         )}
         {pageEvents.length === 0 && loadingMore ? (
-          <RegionSkeleton label="Loading older activity" rows={3} />
+          <RegionSkeleton label={t("processing.loadingOlderEvents")} rows={3} />
         ) : pageEvents.length === 0 ? (
           <EmptyState
             isCompact
             headingLevel={3}
-            title={page === 1 ? "No activity recorded yet" : "No older activity on this page"}
+            title={page === 1 ? t("processing.noEvents") : t("processing.noOlderEvents")}
             description={
               page === 1
-                ? "Revisions, reviews and DPIA events for this processing activity appear here."
-                : "Return to the previous page to see newer events."
+                ? t("processing.eventsHint")
+                : t("processing.newerEvents")
             }
           />
         ) : (
-          <Rows kind="log" aria-label="Processing activity events">
+          <Rows kind="log" aria-label={t("processing.events")}>
             {pageEvents.map((event) => (
               <ListItem
                 key={event.id}
@@ -847,7 +864,7 @@ function ActivityTab({
                       person={event.actor}
                       inline
                       secondary={[
-                        event.singleOperator ? NO_INDEPENDENT_APPROVER : null,
+                        event.singleOperator ? t("processing.noIndependentApprover") : null,
                         <DateText value={event.at} withTime />,
                       ]}
                     />
@@ -861,7 +878,7 @@ function ActivityTab({
 
         {showPagination && (
           <Pager
-            label="Activity pages"
+            label={t("processing.eventPages")}
             page={page}
             pageSize={CATALOG_PAGE_SIZE}
             itemCount={pageEvents.length}
@@ -891,6 +908,7 @@ export default function ProcessingActivityRecordPage({
   search: string;
   onAccessChange: (error?: ApiError) => void;
 }) {
+  const { t } = useTranslation("privacy");
   const router = useRouter();
   const host = usePageHostContext();
   const toast = useActionToast();
@@ -957,30 +975,34 @@ export default function ProcessingActivityRecordPage({
         requestId: createRequestId(),
       });
       setOverlay(null);
-      toast.done(nextStatus === "retired" ? "Processing activity retired." : "Processing activity reactivated.");
+      toast.done(nextStatus === "retired" ? t("processing.retiredSuccess") : t("processing.reactivatedSuccess"));
     } catch (failure) {
       setStatusError(
-        processingActivityErrorMessage(
+        processingActivityErrorKey(
           failure,
           nextStatus === "retired"
-            ? "Could not retire the processing activity. Try again."
-            : "Could not reactivate the processing activity. Try again.",
+            ? "processing.retireFailed"
+            : "processing.reactivateFailed",
         ),
       );
     }
   }
 
   const breadcrumbs = (current?: string) => (
-    <Breadcrumbs label="Processing activities navigation">
-      <BreadcrumbItem href={backHref}>Processing activities</BreadcrumbItem>
+    <Breadcrumbs label={t("processing.navigation")}>
+      <BreadcrumbItem href={backHref}>{t("processing.activities")}</BreadcrumbItem>
       {current && <BreadcrumbItem isCurrent>{current}</BreadcrumbItem>}
     </Breadcrumbs>
   );
 
   if (notFound) {
     return (
-      <Page type="record" title="Processing activity" breadcrumbs={breadcrumbs("Not found")}>
-        <RecordNotFound title="Processing activity not found" back={{ href: backHref, label: "Back to processing activities" }} />
+      <Page type="record" title={t("processing.processingActivity")} breadcrumbs={breadcrumbs(t("processing.missingRecord"))}>
+        <RecordNotFound
+          title={t("processing.notFound")}
+          description={t("actions.recordNotFoundHint")}
+          back={{ href: backHref, label: t("processing.backToActivities") }}
+        />
       </Page>
     );
   }
@@ -992,19 +1014,19 @@ export default function ProcessingActivityRecordPage({
           <ContentStack>
             <WayfindingBreadcrumbs
               areaBreadcrumbs={host?.areaBreadcrumbs}
-              screenBreadcrumbs={breadcrumbs("Loading")}
+              screenBreadcrumbs={breadcrumbs(t("processing.loadingRecord"))}
             />
-            <PageSkeleton kind="record" label="Loading processing activity" />
+            <PageSkeleton kind="record" label={t("processing.loadingActivity")} />
           </ContentStack>
         </Page>
       );
     }
     return (
-      <Page type="record" title="Processing activity" breadcrumbs={breadcrumbs("Load error")}>
+      <Page type="record" title={t("processing.processingActivity")} breadcrumbs={breadcrumbs(t("processing.loadError"))}>
         <PageFailure
           kind="load"
-          title="The processing activity could not be loaded."
-          onRetry={refetch}
+          title={t("processing.recordFailed")}
+          action={<RetryButton onClick={refetch} />}
         />
       </Page>
     );
@@ -1017,25 +1039,25 @@ export default function ProcessingActivityRecordPage({
   const menuItems: MoreMenuProps["items"] =
     activity.status === "active"
       ? [
-          { label: "Mark reviewed", onClick: () => openOverlay("review") },
-          { label: "Change review interval", onClick: () => openOverlay("interval") },
-          { label: "Screen for DPIA", onClick: () => openOverlay("screen") },
+          { label: t("processing.markReviewed"), onClick: () => openOverlay("review") },
+          { label: t("processing.changeInterval"), onClick: () => openOverlay("interval") },
+          { label: t("processing.screen"), onClick: () => openOverlay("screen") },
           ...(displayDpiaStatus === "required" || displayDpiaStatus === "completed" || currentDpiaForDrawer !== null
             ? [{
-                label: currentDpiaForDrawer !== null || displayDpiaStatus === "completed" ? "Update DPIA" : "Record DPIA",
+                label: currentDpiaForDrawer !== null || displayDpiaStatus === "completed" ? t("processing.updateDpia") : t("processing.recordDpia"),
                 onClick: () => openOverlay("dpia"),
               }]
             : []),
           { type: "divider" as const },
           {
-            label: "Retire activity",
+            label: t("processing.retire"),
             variant: "destructive" as const,
             onClick: () => { setStatusError(""); openOverlay("retire"); },
           },
         ]
       : [
           {
-            label: "Reactivate activity",
+            label: t("processing.reactivate"),
             onClick: () => { setStatusError(""); openOverlay("reactivate"); },
           },
         ];
@@ -1109,11 +1131,11 @@ export default function ProcessingActivityRecordPage({
       <OverlayPresence value={overlay === "retire"}>
         <ConfirmDialog
           onClose={() => setOverlay(null)}
-          title={`Retire ${activity.name}?`}
-          description="The activity moves to Retired status. All earlier revisions and DPIA history stay readable and included in historical as-of exports."
-          error={statusError || undefined}
-          actionLabel="Retire activity"
-          cancelLabel="Cancel"
+          title={t("processing.retireTitle", { name: activity.name })}
+          description={t("processing.retireHint")}
+          error={statusError ? t(statusError) : undefined}
+          actionLabel={t("processing.retire")}
+          cancelLabel={t("actions.cancel")}
           isBusy={statusMutation.isPending}
           onConfirm={() => void confirmStatusChange(activity, "retired")}
         />
@@ -1122,11 +1144,11 @@ export default function ProcessingActivityRecordPage({
       <OverlayPresence value={overlay === "reactivate"}>
         <ConfirmDialog
           onClose={() => setOverlay(null)}
-          title={`Reactivate ${activity.name}?`}
-          description="The activity returns to Active status and is included in current Article 30 exports."
-          error={statusError || undefined}
-          actionLabel="Reactivate activity"
-          cancelLabel="Cancel"
+          title={t("processing.reactivateTitle", { name: activity.name })}
+          description={t("processing.reactivateHint")}
+          error={statusError ? t(statusError) : undefined}
+          actionLabel={t("processing.reactivate")}
+          cancelLabel={t("actions.cancel")}
           isBusy={statusMutation.isPending}
           onConfirm={() => void confirmStatusChange(activity, "active")}
         />
@@ -1144,19 +1166,19 @@ export default function ProcessingActivityRecordPage({
       headingRef={headingRef}
       primaryAction={
         activity.status === "active" ? (
-          <Button label="Edit activity" variant="primary" onClick={() => openOverlay("edit")} />
+          <Button label={t("processing.edit")} variant="primary" onClick={() => openOverlay("edit")} />
         ) : undefined
       }
       secondaryActions={
-        <MoreMenu label={`More actions for ${activity.name}`} alignment="end" items={menuItems} />
+        <MoreMenu label={t("processing.moreActions", { name: activity.name })} alignment="end" items={menuItems} />
       }
       notice={isError ? (
         <PageFailure
           kind="refresh"
           announcement="alert"
-          title="The processing activity could not be refreshed."
-          description="Showing the last loaded record."
-          onRetry={refetch}
+          title={t("processing.recordRefreshFailed")}
+          description={t("processing.lastRecord")}
+          action={<RetryButton onClick={refetch} />}
         />
       ) : undefined}
       tabs={(
@@ -1164,32 +1186,32 @@ export default function ProcessingActivityRecordPage({
           role="tablist"
           value={activeTab}
           onChange={(value) => setTab(value as ProcessingActivityRecordTab)}
-          aria-label="Processing activity sections"
+          aria-label={t("processing.sections")}
         >
           <Tab
             id="processing-activity-tab-details"
             value="details"
-            label="Details"
+            label={t("processing.details")}
             panelId="processing-activity-panel-details"
           />
           <Tab
             id="processing-activity-tab-dpia"
             value="dpia"
-            label="DPIA"
+            label={t("processing.dpia")}
             endContent={<TabCount value={assessments} hasMore={hasMore} />}
             panelId="processing-activity-panel-dpia"
           />
           <Tab
             id="processing-activity-tab-revisions"
             value="revisions"
-            label="Revisions"
+            label={t("processing.revisions")}
             panelId="processing-activity-panel-revisions"
             endContent={<TabCount value={activity.revision} />}
           />
           <Tab
             id="processing-activity-tab-activity"
             value="activity"
-            label="Activity"
+            label={t("processing.eventLog")}
             endContent={<TabCount value={assessments === undefined ? undefined : activity.revision + assessments} hasMore={hasMore} />}
             panelId="processing-activity-panel-activity"
           />
@@ -1197,10 +1219,10 @@ export default function ProcessingActivityRecordPage({
       )}
       facts={(
         <Facts placement="page">
-          <MetadataListItem label="Role">
-            <Text>{processingRoleLabels[activity.role]}</Text>
+          <MetadataListItem label={t("processing.role")}>
+            <Text>{t(processingRoleKeys[activity.role])}</Text>
           </MetadataListItem>
-          <MetadataListItem label="Owner">
+          <MetadataListItem label={t("processing.owner")}>
             <OwnerField
               access={access}
               owner={activity.ownerActive ? activity.owner : null}
@@ -1210,10 +1232,10 @@ export default function ProcessingActivityRecordPage({
               onAuthFailure={onAccessChange}
             />
           </MetadataListItem>
-          <MetadataListItem label="DPIA">
+          <MetadataListItem label={t("processing.dpia")}>
             <DpiaStatusText status={displayDpiaStatus} stale={activity.dpiaScreeningStale} />
           </MetadataListItem>
-          <MetadataListItem label="Next review">
+          <MetadataListItem label={t("processing.nextReview")}>
             <ActivityReviewText activity={activity} />
           </MetadataListItem>
         </Facts>
@@ -1246,7 +1268,7 @@ export default function ProcessingActivityRecordPage({
           />
         )}
         {activeTab === "revisions" && (
-          <Region title="Revision history">
+          <Region title={t("processing.revisionHistory")}>
             <ProcessingActivityRevisions
               access={access}
               activityId={activity.id}

@@ -1,11 +1,10 @@
+import { useTranslation } from "react-i18next";
 import { Text } from "@astryxdesign/core/Text";
 import { EVIDENCE_OBJECT_MAX_BYTES } from "../shared/limits";
 import { Identifier } from "../ui/Identifier";
 import { ContentStack, TightStack } from "../ui/layout";
 import { formatByteSize, type ProwlerImportSettings } from "./prowlerRegisterTransport";
 import { formatProwlerExportCommand, PROWLER_COMPACT_COMMAND } from "./prowlerShared";
-
-const MAX_IMPORT_SIZE_LABEL = formatByteSize(EVIDENCE_OBJECT_MAX_BYTES);
 
 /**
  * Shared read-only instructions for exporting a Prowler AWS JSON-OCSF report and compacting it when
@@ -16,27 +15,28 @@ export function ProwlerExportInstructions({
 }: {
   settings?: ProwlerImportSettings | null;
 }) {
+  const { t } = useTranslation("security-operations");
+  const limit = formatByteSize(EVIDENCE_OBJECT_MAX_BYTES);
   const exportCommand = formatProwlerExportCommand(settings);
   return (
     <ContentStack>
       <TightStack>
         <Text color="secondary">
-          Run Prowler with your own read-only AWS credentials (SecurityAudit, ViewOnlyAccess, and optional
-          prowler-additions-policy.json). Scope with checks, services, or regions to stay within {MAX_IMPORT_SIZE_LABEL}.
+          {t("prowler.export.run", { limit })}
         </Text>
         <Identifier
           value={exportCommand}
-          label="Prowler export command"
+          label={t("prowler.export.command")}
           isWhole
         />
       </TightStack>
       <TightStack>
         <Text color="secondary">
-          If an export exceeds {MAX_IMPORT_SIZE_LABEL}, compact whitespace before uploading:
+          {t("prowler.export.compact", { limit })}
         </Text>
         <Identifier
           value={PROWLER_COMPACT_COMMAND}
-          label="jq compact command"
+          label={t("prowler.export.compactCommand")}
           isWhole
         />
       </TightStack>

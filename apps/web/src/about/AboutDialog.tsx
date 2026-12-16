@@ -1,3 +1,4 @@
+import { Trans, useTranslation } from "react-i18next";
 import { Heading } from "@astryxdesign/core/Heading";
 import { Text } from "@astryxdesign/core/Text";
 import { useQuery } from "@tanstack/react-query";
@@ -14,29 +15,30 @@ import { TextLink } from "../ui/layout/TextLink";
  * The version is the server's release, asked for once when the dialog first opens.
  */
 export default function AboutDialog({ isOpen = true, onClose }: { isOpen?: boolean; onClose: () => void }) {
+  const { t } = useTranslation("shell-home");
   const release = useQuery({ ...releaseQuery, enabled: isOpen });
   const version = release.data !== undefined
     ? releaseLabel(release.data)
-    : release.isError ? "Not available" : "Checking…";
+    : release.isError ? t("setup.notAvailable") : t("about.checking");
   return (
-    <InfoDialog isOpen={isOpen} title="About Open Compliance" hasHeaderClose={false} onClose={onClose}>
+    <InfoDialog isOpen={isOpen} title={t("about.title")} closeLabel={t("about.close")} hasHeaderClose={false} onClose={onClose}>
       <ContentStack as="section" aria-labelledby="about-open-compliance">
         <TightStack>
-          <Heading level={3} id="about-open-compliance">Open Compliance</Heading>
+          <Heading level={3} id="about-open-compliance">{t("nav.openCompliance")}</Heading>
           <Text as="p" color="secondary">
-            A self-hosted workspace for running compliance checks and reviewing their evidence.
+            {t("about.description")}
           </Text>
         </TightStack>
         <Facts
           placement="peek"
           items={[
-            { label: "Version", value: version },
-            { label: "License", value: OPEN_COMPLIANCE_LICENSE.license },
+            { label: t("about.version"), value: version },
+            { label: t("about.license"), value: OPEN_COMPLIANCE_LICENSE.license },
             {
-              label: "License text",
+              label: t("about.text"),
               value: (
                 <TextLink href={OPEN_COMPLIANCE_LICENSE.licenseText} isExternalLink>
-                  Open Compliance license
+                  {t("about.licenseLink")}
                 </TextLink>
               ),
             },
@@ -46,31 +48,32 @@ export default function AboutDialog({ isOpen = true, onClose }: { isOpen?: boole
       <ContentStack as="section" aria-labelledby="about-design-system">
         <TightStack>
           <Heading level={3} id="about-design-system">
-            Interface built with {ASTRYX_CREDIT.name}
+            {t("about.built", { name: ASTRYX_CREDIT.name })}
           </Heading>
           <Text as="p" color="secondary">
-            <TextLink href={ASTRYX_CREDIT.homepage} isExternalLink>{ASTRYX_CREDIT.name}</TextLink> is an open-source design
-            system by {ASTRYX_CREDIT.author}. Open Compliance
-            has one design language of its own, built on it.
+            <Trans ns="shell-home" t={t} i18nKey="about.credit"
+              components={{ credit: <TextLink href={ASTRYX_CREDIT.homepage} isExternalLink>{ASTRYX_CREDIT.name}</TextLink> }}
+              values={{ author: ASTRYX_CREDIT.author }}
+            />
           </Text>
         </TightStack>
         <Facts
           placement="peek"
           items={[
             {
-              label: "Packages",
+              label: t("about.packages"),
               value: (
                 <InlineRow>
                   {ASTRYX_CREDIT.packages.map((name) => <MachineText key={name}>{name}</MachineText>)}
                 </InlineRow>
               ),
             },
-            { label: "License", value: ASTRYX_CREDIT.license },
+            { label: t("about.license"), value: ASTRYX_CREDIT.license },
             {
-              label: "License text",
+              label: t("about.text"),
               value: (
                 <TextLink href={ASTRYX_CREDIT.licenseText} isExternalLink>
-                  {ASTRYX_CREDIT.name} license
+                  {t("about.creditLicense", { name: ASTRYX_CREDIT.name })}
                 </TextLink>
               ),
             },

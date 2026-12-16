@@ -1,3 +1,4 @@
+import { translate } from "../i18n/incidents-actions-registers";
 import { hrefForViewSearch, viewPaths } from "../routes/paths";
 import {
   INCIDENT_KINDS,
@@ -35,10 +36,10 @@ export interface IncidentDetailRoute {
 const PEEK_PREFIX = "incident:";
 
 export const INCIDENT_SORT_OPTIONS: { value: IncidentSort; label: string }[] = [
-  { value: "newest", label: "Newest first" },
-  { value: "severity_desc", label: "Highest severity" },
-  { value: "severity_asc", label: "Lowest severity" },
-  { value: "deadline_asc", label: "Deadline first" },
+  { value: "newest", get label() { return translate("newestFirst"); } },
+  { value: "severity_desc", get label() { return translate("highestSeverity"); } },
+  { value: "severity_asc", get label() { return translate("lowestSeverity"); } },
+  { value: "deadline_asc", get label() { return translate("deadlineFirst"); } },
 ];
 
 function parseSort(raw: string | null): IncidentSort {

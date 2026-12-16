@@ -1,3 +1,4 @@
+import { useTranslation } from "react-i18next";
 import { Button } from "@astryxdesign/core/Button";
 import { FormLayout } from "@astryxdesign/core/FormLayout";
 import { MetadataListItem } from "@astryxdesign/core/MetadataList";
@@ -38,6 +39,7 @@ export function RemediationOwnerPanel({
   onAssign,
   onAuthFailure,
 }: RemediationOwnerPanelProps) {
+  const { t } = useTranslation("security-operations");
   const isVerified = task?.proof != null;
   const ownerRemoved = task !== null && !task.ownerMemberId;
   const canChangeOwner = task !== null && canAssign && !isVerified;
@@ -63,8 +65,8 @@ export function RemediationOwnerPanel({
     <PersonPicker
       access={access}
       role="operator"
-      label="Remediation owner"
-      placeholder="Select an operator"
+      label={t("remediation.remediationOwner")}
+      placeholder={t("remediation.selectOperator")}
       value={selectedOwner}
       onChange={setSelectedOwner}
       onAuthFailure={onAuthFailure}
@@ -76,11 +78,11 @@ export function RemediationOwnerPanel({
   return (
     <ContentStack as="section" aria-labelledby={headingId}>
       <InlineRow justify="between">
-        <Text type="label" id={headingId}>Ownership</Text>
+        <Text type="label" id={headingId}>{t("remediation.ownership")}</Text>
         {canChangeOwner && (ownerRemoved ? (
           <Actions stretchBelow="narrow">
             <Button
-              label="Assign new owner"
+              label={t("remediation.assignNewOwner")}
               variant="secondary"
               isDisabled={busy}
               onClick={onStartEdit}
@@ -88,20 +90,20 @@ export function RemediationOwnerPanel({
           </Actions>
         ) : (
           <MoreMenu
-            label="Ownership actions"
+            label={t("remediation.ownershipActions")}
             alignment="end"
             isDisabled={busy}
-            items={[{ label: "Reassign owner", onClick: onStartEdit }]}
+            items={[{ label: t("remediation.reassignOwner"), onClick: onStartEdit }]}
           />
         ))}
       </InlineRow>
 
       {task && (
         <Facts placement="stack">
-          <MetadataListItem label="Owner">
+          <MetadataListItem label={t("common.owner")}>
             <RemediationPerson person={task.owner ?? null} viewer={access} />
           </MetadataListItem>
-          <MetadataListItem label="Assigned">
+          <MetadataListItem label={t("remediation.assigned")}>
             <TabularTimestamp value={task.assignedAt} />
           </MetadataListItem>
         </Facts>
@@ -109,7 +111,7 @@ export function RemediationOwnerPanel({
 
       {showFirstAssignment && (
         <form
-          aria-label="Remediation ownership"
+          aria-label={t("remediation.remediationOwnership")}
           onSubmit={handleSubmit}
         >
           <ContentStack>
@@ -119,7 +121,7 @@ export function RemediationOwnerPanel({
               <Button
                 type="submit"
                 variant="primary"
-                label="Assign owner"
+                label={t("remediation.assignOwner")}
                 isLoading={busy}
                 isDisabled={!selectedOwner || busy}
               />
@@ -130,11 +132,11 @@ export function RemediationOwnerPanel({
 
       <FormDialog
         isOpen={canChangeOwner && editing}
-        title={ownerRemoved ? "Assign new owner" : "Reassign owner"}
-        formAriaLabel="Remediation ownership"
+        title={ownerRemoved ? t("remediation.assignNewOwner") : t("remediation.reassignOwner")}
+        formAriaLabel={t("remediation.remediationOwnership")}
         onClose={onCancelEdit}
         onSubmit={submitOwner}
-        submitLabel="Save owner"
+        submitLabel={t("remediation.saveOwner")}
         isSubmitting={busy}
         isSubmitDisabled={!selectedOwner || busy}
       >
