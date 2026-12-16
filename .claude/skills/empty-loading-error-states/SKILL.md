@@ -45,6 +45,11 @@ Rules: DESIGN.md §4.5, "Skeletons and loading states", "Loading and refresh". C
 - Text lines are `Line` (a 12 px bar in a 20 px line box), alternating widths; no full-width slab; one slow pulse after
   `--duration-medium`. Never Astryx `Skeleton` in a screen (lint).
 - `Spinner` only in a busy button or an unknown-size area.
+- The skeleton has the loaded page's shape, so nothing jumps (DESIGN.md 4.5): same page type and width, the header's
+  title bar and actions, a record's tabs and Properties panel, a register's filter row, rows at real height filling the
+  window, tiles in `TileGrid`, Home's two columns. Pick the shape per view in `skeletonKind` (`WorkspaceFeedback.tsx`):
+  `toolbar`, `filters`, `recordSummary`, `overview`, `settings`; a record screen passes its `breadcrumbs`. Check it by
+  holding `/api/**` with `page.route` and overlaying the skeleton on the loaded page at 1440 and 360.
 
 ## Feedback
 
