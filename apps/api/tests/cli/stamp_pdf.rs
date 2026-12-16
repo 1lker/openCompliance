@@ -89,7 +89,7 @@ fn offset(at: usize) -> u32 {
 /// `members` members all at one array of `integers` integers.
 fn indirect_length(members: usize, integers: usize) -> Vec<u8> {
     let length_member = format!("{} ", CONTENT.len());
-    let mut index = format!("100 0");
+    let mut index = String::from("100 0");
     for number in 101..101 + members {
         index.push_str(&format!(" {number} {}", length_member.len()));
     }
