@@ -15,8 +15,8 @@ use sqlx::{FromRow, PgConnection};
 use utoipa::ToSchema;
 
 use super::{
-    PolicyListFilters, PolicyPage, PolicySummary, bind_actor, bind_session, links::head_revision,
-    record_event, require_policy, revision_number, summaries, summary, validate_calendar_date,
+    PolicySummary, bind_actor, bind_session, links::head_revision, record_event, require_policy,
+    revision_number, summary, validate_calendar_date,
 };
 use crate::{
     ApiError, AppError, AppState, ErrorCode,
@@ -788,39 +788,6 @@ pub async fn record_review(
             policy,
         }),
     ))
-}
-
-#[utoipa::path(
-    get, path="/api/program/policies/review-due", operation_id="listProgramPoliciesDueForReview",
-    params(("before"=Option<String>,Query,description="Use nextBefore from the preceding page")),
-    responses(
-        (status=200,description="Up to 30 in-force policies past their next review date (UTC)",body=PolicyPage),
-        (status=400,description="Invalid cursor",body=ApiError),
-        (status=401,description="Sign-in required",body=ApiError),
-        (status=404,description="Policies unavailable in this scope",body=ApiError),
-        (status=500,description="Policies could not be read",body=ApiError)
-    )
-)]
-pub async fn review_due(
-    State(state): State<AppState>,
-    headers: HeaderMap,
-    query: Result<Query<ControlQuery>, QueryRejection>,
-) -> Result<Json<PolicyPage>, AppError> {
-    let (mut tx, member) = crate::access::guard(&state, &headers).await?;
-    let Query(query) = query.map_err(|_| invalid())?;
-    let before = query.before.as_deref().map(positive_id).transpose()?;
-    let page = summaries(
-        &mut tx,
-        &member,
-        before,
-        true,
-        None,
-        &PolicyListFilters::default(),
-    )
-    .await?;
-    let acknowledgements = page.acknowledgements(&mut tx, &member).await?;
-    tx.commit().await.map_err(errors::database_unavailable)?;
-    Ok(Json(page.into_page(member, acknowledgements)))
 }
 
 #[derive(Deserialize, ToSchema)]

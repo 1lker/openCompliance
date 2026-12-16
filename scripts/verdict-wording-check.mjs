@@ -130,7 +130,8 @@ if (process.argv.includes("--self-test")) {
 
 const all = SCANNED.flatMap(files)
   .map((path) => path.split(sep).join("/"))
-  .filter((path) => (EXTENSIONS.test(path) || CATALOGUE.test(path)) && !SKIPPED.some((pattern) => pattern.test(`/${path}`)))
+  // Always scan default and namespaced catalogues, even under a locale such as "test".
+  .filter((path) => CATALOGUE.test(path) || (EXTENSIONS.test(path) && !SKIPPED.some((pattern) => pattern.test(`/${path}`))))
   .flatMap((path) => findings(relative(root, join(root, path)).split(sep).join("/"), readFileSync(join(root, path), "utf8")));
 
 if (all.length > 0) {

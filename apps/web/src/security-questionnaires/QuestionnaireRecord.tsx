@@ -1,3 +1,4 @@
+import { TabCount } from "../ui/layout/TabCount";
 import { BreadcrumbItem, Breadcrumbs } from "@astryxdesign/core/Breadcrumbs";
 import { Button } from "@astryxdesign/core/Button";
 import { EmptyState } from "@astryxdesign/core/EmptyState";
@@ -41,10 +42,6 @@ function inTab(question: SecurityQuestion, tab: QuestionTab): boolean {
   if (tab === "unanswered") return question.state === "open";
   if (tab === "approved") return question.state === "approved";
   return question.state === "suggested" || question.state === "drafted";
-}
-
-function tabLabel(label: string, count: number): string {
-  return count > 0 ? `${label} ${count}` : label;
 }
 
 function emptyTab(tab: QuestionTab, open: boolean): { title: string; description: string } {
@@ -333,10 +330,10 @@ export default function QuestionnaireRecord({
           label="Questions"
           tabs={[
             ...(open ? [
-              { id: "to_review", label: tabLabel("To review", counts.to_review), href: questionnairesHref({ questionnaireId }) },
-              { id: "unanswered", label: tabLabel("Unanswered", counts.unanswered), href: questionnairesHref({ questionnaireId }) },
+              { id: "to_review", label: "To review", endContent: <TabCount value={counts.to_review} />, href: questionnairesHref({ questionnaireId }) },
+              { id: "unanswered", label: "Unanswered", endContent: <TabCount value={counts.unanswered} />, href: questionnairesHref({ questionnaireId }) },
             ] : []),
-            { id: "approved", label: tabLabel("Approved", counts.approved), href: questionnairesHref({ questionnaireId }) },
+            { id: "approved", label: "Approved", endContent: <TabCount value={counts.approved} />, href: questionnairesHref({ questionnaireId }) },
           ]}
           currentId={tab}
           onSelect={(id) => setTab(id === "unanswered" ? "unanswered" : id === "approved" ? "approved" : "to_review")}

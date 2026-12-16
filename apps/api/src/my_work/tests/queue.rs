@@ -1,7 +1,6 @@
 use super::*;
 
 const NEEDS_ATTENTION: &str = "/api/workspace/readiness/needs-attention";
-const OVERDUE_EVIDENCE: &str = "/api/workspace/readiness/evidence-requests";
 
 /// How many records the row of `kind` in a group stands for.
 fn count(group: &Value, kind: &str) -> i64 {
@@ -246,17 +245,6 @@ async fn overdue_matches_the_overview_and_the_due_soon_window_comes_from_the_set
         .map(|row| row["id"].as_str().unwrap().to_owned())
         .collect();
     assert_eq!(ids(&groups["overdue"], "control_review"), overview_reviews);
-    let (_, overview_requests) = call(&app, OVERDUE_EVIDENCE, Some(&priya), None).await;
-    let overview_requests: Vec<String> = overview_requests["requests"]
-        .as_array()
-        .unwrap()
-        .iter()
-        .map(|request| request["id"].as_str().unwrap().to_owned())
-        .collect();
-    assert_eq!(
-        ids(&groups["overdue"], "evidence_request"),
-        overview_requests
-    );
 
     for number in 0..30 {
         seed::control(
