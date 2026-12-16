@@ -124,6 +124,7 @@ function AutomatedRuleField({ access, value, onChange, onAccessChange, isDisable
 export default function ControlDefinitionForm({
   access,
   initial,
+  initialApplicability,
   onAccessChange,
   save,
   onLoadLatest,
@@ -133,6 +134,7 @@ export default function ControlDefinitionForm({
 }: {
   access: WorkspaceAccess;
   initial?: Control;
+  initialApplicability?: Control["applicability"];
   onAccessChange: (error?: ApiError) => void;
   save: (
     definition: ControlDefinition,
@@ -150,7 +152,7 @@ export default function ControlDefinitionForm({
   const [objective, setObjective] = useState(initial?.objective ?? "");
   const [scope, setScope] = useState(initial?.scope ?? "");
   const [ownerMemberId, setOwnerMemberId] = useState(defaultOwnerId);
-  const [applicability, setApplicability] = useState<ControlDefinition["applicability"]>(initial?.applicability ?? "applicable");
+  const [applicability, setApplicability] = useState<ControlDefinition["applicability"]>(initialApplicability ?? initial?.applicability ?? "applicable");
   const [rationale, setRationale] = useState(initial?.applicabilityRationale ?? "");
   const [reviewDate, setReviewDate] = useState(initial?.nextReviewOn as ISODateString | undefined);
   const [reviewDateRejected, setReviewDateRejected] = useState(false);

@@ -1,3 +1,6 @@
+import { TabCount } from "../ui/layout/TabCount";
+import { NONCONFORMITY_STATUS_LABELS } from "./constants";
+import { RecordStatusSelect } from "../ui/status/RecordStatusSelect";
 import { BreadcrumbItem, Breadcrumbs } from "@astryxdesign/core/Breadcrumbs";
 import { Button } from "@astryxdesign/core/Button";
 import { EmptyState } from "@astryxdesign/core/EmptyState";
@@ -196,7 +199,7 @@ export default function NonconformityRecord({
   overlays?: ReactNode;
   onBack: () => void;
   onTab: (tab: NonconformityRecordTab) => void;
-  onEdit: (detail: NonconformityDetail) => void;
+  onEdit: (detail: NonconformityDetail, nextStatus?: "open" | "action_completed") => void;
   onReviewEffectiveness: (detail: NonconformityDetail) => void;
   onAccessChange: (error?: ApiError) => void;
 }) {
@@ -303,9 +306,9 @@ export default function NonconformityRecord({
         panelId={panelId("effectiveness")}
         value="effectiveness"
         label={narrow ? "Reviews" : "Effectiveness reviews"}
-        endContent={<Text type="supporting">{detail.effectivenessReviews.length}</Text>}
+        endContent={<TabCount value={detail.effectivenessReviews.length} />}
       />
-      <Tab id={tabId("history")} panelId={panelId("history")} value="history" label="History" endContent={<Text type="supporting">{detail.revisionCount}</Text>} />
+      <Tab id={tabId("history")} panelId={panelId("history")} value="history" label="History" />
     </TabList>
   );
 
@@ -344,34 +347,47 @@ export default function NonconformityRecord({
       arrivalBack={engagementBackLink(pinnedEngagementId)}
       breadcrumbs={crumbs}
       title={nc.title}
-      status={<NonconformityStatusText status={nc.status} />}
+      status={!canEdit && <NonconformityStatusText status={nc.status} />}
       summary={isPinned
         ? `NC-${nc.id} · Pinned revision ${nc.revision}`
         : `NC-${nc.id} · Revision ${nc.revision}`}
       headingRef={headingRef}
-      primaryAction={promoteEffectiveness ? (
-        <Button
-          label="Record effectiveness review"
-          variant="primary"
-          onClick={() => onReviewEffectiveness(detail)}
-        />
-      ) : canEdit ? (
-        <Button label="Edit details" variant="primary" onClick={() => onEdit(detail)} />
-      ) : canReviewEffectiveness ? (
-        <Button
-          label="Record effectiveness review"
-          variant="primary"
-          onClick={() => onReviewEffectiveness(detail)}
-        />
-      ) : undefined}
+      primaryAction={(
+        <>
+          {canEdit && (
+            <RecordStatusSelect
+              label="Corrective action status"
+              value={NONCONFORMITY_STATUS_LABELS[nc.status]}
+              transitions={[
+                {
+                  label: nc.status === "open" ? "Mark action completed" : "Return to open",
+                  onClick: () => onEdit(detail, nc.status === "open" ? "action_completed" : "open"),
+                },
+                ...(canReviewEffectiveness
+                  ? [{ label: "Record effectiveness review", onClick: () => onReviewEffectiveness(detail) }]
+                  : []),
+              ]}
+            />
+          )}
+          {promoteEffectiveness ? (
+            <Button
+              label="Record effectiveness review"
+              variant="primary"
+              onClick={() => onReviewEffectiveness(detail)}
+            />
+          ) : canEdit ? (
+            <Button label="Edit details" variant="primary" onClick={() => onEdit(detail)} />
+          ) : canReviewEffectiveness ? (
+            <Button
+              label="Record effectiveness review"
+              variant="primary"
+              onClick={() => onReviewEffectiveness(detail)}
+            />
+          ) : undefined}
+        </>
+      )}
       secondaryActions={promoteEffectiveness && canEdit ? (
         <Button label="Edit details" variant="secondary" onClick={() => onEdit(detail)} />
-      ) : !promoteEffectiveness && canEdit && canReviewEffectiveness ? (
-        <Button
-          label="Record effectiveness review"
-          variant="secondary"
-          onClick={() => onReviewEffectiveness(detail)}
-        />
       ) : undefined}
       tabs={tabs}
       tabPanel={{ id: panelId(tab), labelledBy: tabId(tab) }}
