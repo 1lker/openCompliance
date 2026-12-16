@@ -1,7 +1,8 @@
-import { getSchema, type JSONContent } from "@tiptap/core";
+import { Extension, getSchema, type JSONContent } from "@tiptap/core";
 import { TableKit } from "@tiptap/extension-table";
 import { MarkdownManager } from "@tiptap/markdown";
 import type { Node } from "@tiptap/pm/model";
+import { Plugin } from "@tiptap/pm/state";
 import StarterKit from "@tiptap/starter-kit";
 import { markdownSections } from "./markdownSource";
 
@@ -9,7 +10,33 @@ export function safeLink(href: string) {
   return /^(https?:\/\/|mailto:)\S+$/i.test(href);
 }
 
+// Browsers can insert a paragraph per line in one plain-text input event.
+// Preserve blank lines once, instead of adding a second gap between each pair.
+const multilineInput = Extension.create({
+  name: "multilineInput",
+  addProseMirrorPlugins() {
+    return [new Plugin({
+      appendTransaction(transactions, before, after) {
+        if (before.doc.content.size !== 2 || after.doc.childCount < 3 ||
+          transactions.some(tr => tr.getMeta("uiEvent") || tr.getMeta("addToHistory") === false)) return null;
+        const blocks = after.doc.content.content;
+        if (!blocks.every(block => block.type.name === "paragraph" &&
+          block.content.content.every(node => node.isText && !node.marks.length))) return null;
+        const lines = blocks.map(block => block.textContent);
+        if (!lines.includes("") || !lines[0] || !lines.at(-1)) return null;
+        const text = lines.join("\n");
+        const parsed = openMarkdown(text);
+        if (!parsed) return null;
+        const doc = after.schema.nodeFromJSON(parsed);
+        if (doc.textContent !== after.doc.textContent || doc.eq(after.doc)) return null;
+        return after.tr.replaceWith(0, after.doc.content.size, doc.content);
+      },
+    })];
+  },
+});
+
 export const extensions = [
+  multilineInput,
   StarterKit.configure({
     underline: false,
     link: { openOnClick: false, autolink: false, isAllowedUri: safeLink },
@@ -52,7 +79,8 @@ function comparable(source: string) {
     .replace(/&nbsp;/g, " ").replace(/\\([\\`*_\[\]~|])/g, "$1")
     .replace(/^([ \t]*)[+*] /gm, "$1- ")
     .replace(/(\|\s*:?)---+(?=:?\s*\|)/g, "$1---")
-    .replace(/\\?\s*\n/g, "\n").replace(/\s+/g, "");
+    .replace(/\[(https?:\/\/[^\]\s]+)\]\(\1\)/g, "$1")
+    .replace(/\\\n/g, "\n").replace(/\s+/g, "");
 }
 
 export function openMarkdown(value: string): JSONContent | null {
@@ -75,6 +103,7 @@ export function writeMarkdown(doc: Node, original: JSONContent, value: string) {
     if (doc.eq(doc.type.schema.nodeFromJSON(original))) return value;
     if (doc.childCount === 1 && doc.firstChild?.type.name === "paragraph" && !doc.firstChild.content.size) return "";
     const source = markdown.serialize(doc.toJSON())
+      .replace(/\[(https?:\/\/[^\]\s]+)\]\(\1\)/g, (link, url) => value.includes(link) ? link : url)
       .replace(/\\(\[[^\n\]]*?)\\\]/g, "$1]");
     const parsed = parse(source);
     return parsed && doc.eq(doc.type.schema.nodeFromJSON(parsed.toJSON())) ? source : null;

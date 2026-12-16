@@ -1,3 +1,4 @@
+import { readFileSync } from "node:fs";
 import { Transform } from "@tiptap/pm/transform";
 import { expect, test } from "@playwright/test";
 import { getSchema } from "@tiptap/core";
@@ -28,5 +29,21 @@ test("unsupported Markdown stays in source mode instead of losing content on imp
   for (const source of ["![diagram](https://example.org/image.png)", "<details>Private</details>",
     "- [x] Reviewed", "| A | B |\n| --- | --- |\n| 1 | 2 | hidden |"]) {
     expect(openMarkdown(source)).toBeNull();
+  }
+});
+
+test("shipped policy templates keep their content after editing and reopening", () => {
+  const schema = getSchema(extensions);
+  const templates: { id: string; content: string }[] = JSON.parse(
+    readFileSync("../api/policy-templates/policy-templates.json", "utf8"),
+  ).templates;
+  for (const { id, content } of templates) {
+    const original = openMarkdown(content);
+    expect(original, id).not.toBeNull();
+    const doc = schema.nodeFromJSON(original!);
+    const edited = new Transform(doc).insert(1, schema.text("Edited ")).doc;
+    const saved = writeMarkdown(edited, original!, content);
+    expect(saved, id).not.toBeNull();
+    expect(schema.nodeFromJSON(openMarkdown(saved!)!).eq(edited), id).toBe(true);
   }
 });
