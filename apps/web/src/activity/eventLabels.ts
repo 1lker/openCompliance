@@ -44,7 +44,13 @@ import {
 } from "./transport";
 import { vendorReadEventLabels } from "./vendorEventLabels";
 
+const syncKinds = new Set([
+  "linear_sync", "asana_sync", "linear_conflict", "asana_conflict",
+  "slack_conflict", "slack_completed", "slack_acknowledged",
+]);
+
 const labels = new Map<string, string | (() => string)>([
+  ...Array.from(syncKinds, (kind): [string, () => string] => [kind, () => i18n.t(`taskSync.${kind}`)]),
   ...controlEventLabels,
   ...checkExceptionEventLabels,
   ...riskAcceptanceEventLabels,
@@ -495,6 +501,12 @@ const REVISION_FINGERPRINT = /^sha256:[0-9a-f]{64}$/;
 export function actionLabel(event: ActivityEvent): string {
   if (event.kind === exampleRoleSwitched && event.previousMemberId === null) {
     return "Signed in";
+  }
+  if (syncKinds.has(event.kind)) {
+    const [type = "", id] = (event.syncRecord ?? "").split(" ");
+    const label = eventKindLabel(event.kind);
+    if (!["task", "action", "policy", "identity"].includes(type)) return label;
+    return [label, [i18n.t(`taskSync.${type}`), id].filter(Boolean).join(" ")].join(" · ");
   }
   return eventKindLabel(event.kind);
 }

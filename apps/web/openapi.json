@@ -68852,7 +68852,7 @@
             }
           },
           "503": {
-            "description": "Document storage is not configured",
+            "description": "Document storage is not configured, or there is not enough memory to watermark the PDF (pdf_insufficient_memory)",
             "content": {
               "application/json": {
                 "schema": {
@@ -73375,6 +73375,40 @@
         "x-required-capability": "program_management:workspace"
       }
     },
+    "/api/task-sync/{provider}": {
+      "post": {
+        "tags": [
+          "crate::task_sync"
+        ],
+        "operationId": "receive",
+        "parameters": [
+          {
+            "name": "provider",
+            "in": "path",
+            "description": "linear, asana or slack",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Provider delivery processed"
+          },
+          "401": {
+            "description": "Invalid signature or timestamp"
+          },
+          "404": {
+            "description": "Integration disabled"
+          },
+          "503": {
+            "description": "Retry delivery"
+          }
+        },
+        "x-required-capability": "public"
+      }
+    },
     "/api/test-catalog": {
       "get": {
         "tags": [
@@ -74844,6 +74878,16 @@
                 }
               }
             }
+          },
+          "503": {
+            "description": "Not enough memory to watermark the PDF (pdf_insufficient_memory)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
           }
         },
         "x-required-capability": "program_management:workspace"
@@ -74949,6 +74993,16 @@
           },
           "500": {
             "description": "Document could not be updated",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Not enough memory to watermark the PDF (pdf_insufficient_memory)",
             "content": {
               "application/json": {
                 "schema": {
@@ -85623,6 +85677,12 @@
               "null"
             ],
             "description": "Title of the applicability statement the event is about."
+          },
+          "syncRecord": {
+            "type": [
+              "string",
+              "null"
+            ]
           },
           "testRuleId": {
             "type": [
@@ -115322,6 +115382,7 @@
           "pause_interval_overlaps",
           "payload_too_large",
           "pdf_encrypted",
+          "pdf_insufficient_memory",
           "pdf_too_large",
           "pdf_unreadable",
           "people_joins_import_invalid",

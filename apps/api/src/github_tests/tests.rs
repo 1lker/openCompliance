@@ -1743,10 +1743,8 @@ async fn the_two_factor_listings_read_every_page_of_each_filter_with_a_members_t
     let read = read_accounts(&source).await;
     let members = evaluate::two_factor_accounts(&read[0]);
     assert_eq!(members.outcome, InsufficientEvidence);
-    assert_eq!(
-        members.gaps,
-        vec![Gap::because(CoverageReason::MissingPermission)]
-    );
+    assert_eq!(members.gaps[0].reason, CoverageReason::MissingPermission);
+    assert!(members.facts[0].2.contains("Members (read)"));
     assert_eq!(account_outcomes(&read)[1], Failed);
     source.with(|github| {
         github.refused.clear();
@@ -1912,13 +1910,74 @@ async fn code_scanning_reads_default_setup_then_the_default_branch_analyses() {
     // Advanced setup: default setup is off and the default branch has an analysis.
     source.with(|github| github.default_setup = "not-configured");
     let (_, repository, _) = read(&source).await;
+    let mut advanced = repository.unwrap();
     assert_eq!(
-        repository.unwrap().code_scanning,
+        advanced.code_scanning,
         CodeScanning {
             default_setup: Ok(CodeScanningState::Off),
             analyses: Some(Ok(CodeScanningState::On)),
         }
     );
+    assert_eq!(evaluate::code_scanning(&advanced).outcome, Outcome::Passed);
+    use CodeScanningState::{AdvancedSecurityDisabled, Disabled, Off, On};
+    let plan = Gap::because(CoverageReason::OutOfLicence);
+    let limited = Gap::because(CoverageReason::RateLimit);
+    let missing = missing_administration();
+    let now = chrono::Utc::now();
+    let target = Target {
+        id: REPOSITORY.to_string(),
+        name: "northwind/payments-api".to_owned(),
+    };
+    for (setup, analyses, expected, gaps) in [
+        // A default branch analysis is sufficient when default setup could not be read.
+        (Err(missing), Ok(On), Ok(true), vec![]),
+        (Err(limited), Ok(On), Ok(true), vec![]),
+        // Neither a historical analysis nor an unread source can hide an explicit refusal.
+        (Ok(Disabled), Ok(On), Ok(false), vec![]),
+        (Ok(AdvancedSecurityDisabled), Ok(On), Ok(false), vec![]),
+        (Err(plan), Ok(On), Err(plan), vec![plan]),
+        (Ok(Off), Ok(Disabled), Ok(false), vec![]),
+        (Ok(Off), Ok(AdvancedSecurityDisabled), Ok(false), vec![]),
+        (Ok(Off), Err(plan), Err(plan), vec![plan]),
+        (
+            Err(missing),
+            Ok(AdvancedSecurityDisabled),
+            Ok(false),
+            vec![missing],
+        ),
+        (Err(limited), Ok(Disabled), Ok(false), vec![limited]),
+        (Ok(Disabled), Err(limited), Ok(false), vec![limited]),
+        (
+            Err(missing),
+            Err(limited),
+            Err(missing),
+            vec![missing, limited],
+        ),
+    ] {
+        advanced.code_scanning = CodeScanning {
+            default_setup: setup,
+            analyses: Some(analyses),
+        };
+        assert_eq!(advanced.code_scanning.on(), expected);
+        let evaluation = evaluate::code_scanning(&advanced);
+        let outcome = if expected == Ok(true) {
+            Outcome::Passed
+        } else {
+            Outcome::InsufficientEvidence
+        };
+        assert_eq!(evaluation.outcome, outcome);
+        assert_eq!(evaluation.gaps, gaps);
+        // Recording settles the outcome against coverage, so check the stored result too.
+        let result = run::result(
+            "northwind",
+            rules::CODE_SCANNING,
+            target.clone(),
+            evaluation,
+            now,
+            now,
+        );
+        assert_eq!(result.outcome(), outcome);
+    }
     // Neither: GitHub's 404 for no analysis is a real "off".
     source.with(|github| github.analyses = 0);
     let (_, repository, _) = read(&source).await;
@@ -1927,7 +1986,27 @@ async fn code_scanning_reads_default_setup_then_the_default_branch_analyses() {
         facts.code_scanning.analyses,
         Some(Ok(CodeScanningState::Off))
     );
-    assert_eq!(evaluate::code_scanning(&facts).outcome, Outcome::Failed);
+    assert_eq!(
+        evaluate::code_scanning(&facts).outcome,
+        Outcome::InsufficientEvidence
+    );
+    // Identical evidence failed under v1. Both receipts must still replay as recorded.
+    for (rule, expected) in [
+        (rules::CODE_SCANNING_V1, Outcome::Failed),
+        (rules::CODE_SCANNING, Outcome::InsufficientEvidence),
+    ] {
+        let mut evaluation = evaluate::code_scanning(&facts);
+        if rule.version == "github.code-scanning-enabled@1" {
+            evaluation.outcome = Outcome::Failed;
+        }
+        let result = run::result("northwind", rule, target.clone(), evaluation, now, now);
+        let replay = crate::connector_contract::portable::export("northwind", &result)
+            .unwrap()
+            .replay(test_catalog::replayable_rules())
+            .unwrap();
+        assert_eq!(json!(replay)["ruleVersion"], rule.version);
+        assert_eq!(replay.outcome, expected);
+    }
     // Default setup refused, for example without GitHub Code Security on a private repository,
     // and no analysis: insufficient.
     source.with(|github| {
@@ -2241,10 +2320,32 @@ fn outcome_by_rule(target: &Value) -> BTreeMap<String, String> {
         .collect()
 }
 
+async fn assert_insufficient_receipt(
+    test: &Harness,
+    target: &Value,
+    rule: &str,
+    permission: Option<&str>,
+) {
+    let entry = target["tests"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|entry| entry["ruleId"] == rule)
+        .unwrap_or_else(|| panic!("missing {rule}"));
+    assert_eq!(entry["outcome"], "insufficient_evidence", "{entry}");
+    if let Some(permission) = permission {
+        let missing = entry["missingPermissions"].as_array().unwrap();
+        assert!(missing.contains(&json!(permission)), "{entry}");
+    }
+    let verified = alerts::replay_export(test, entry["checkId"].as_str().unwrap()).await;
+    assert_eq!(verified.outcome, Outcome::InsufficientEvidence, "{entry}");
+}
+
 #[tokio::test]
 #[ignore = "requires openssl and OPEN_COMPLIANCE_COLLECTION_POLICY_TEST_DATABASE_URL"]
 async fn run_now_records_every_test_per_selected_repository_and_names_missing_permissions() {
     let source = Synthetic::new(&["metadata", "pull_requests", CONTENTS]);
+    source.with(|github| github.visibility = "public");
     let test = harness(&source).await;
     let (status, before) = call(
         &test.router,
@@ -2282,6 +2383,35 @@ async fn run_now_records_every_test_per_selected_repository_and_names_missing_pe
         .map(|item| item["permission"].as_str().unwrap())
         .collect();
     assert!(missing.contains(&ADMINISTRATION), "{report}");
+    // Exercise all thirteen checks through collection, export and offline replay. Metadata
+    // shows a public repository, but the operator has not set the approved list yet.
+    let org = &report["organization"];
+    let repo = repository;
+    let dependabot = Some(rules::VULNERABILITY_ALERTS);
+    let scanning = Some(SECURITY_EVENTS);
+    let secrets = Some(rules::SECRET_SCANNING_ALERTS);
+    let administration = Some(ORGANIZATION_ADMINISTRATION);
+    for (target, rule, permission) in [
+        (org, rules::MEMBERS_TWO_FACTOR, Some(MEMBERS)),
+        (org, rules::COLLABORATORS_TWO_FACTOR, Some(MEMBERS)),
+        (org, rules::ORGANIZATION_OWNERS, Some(MEMBERS)),
+        (org, rules::ACCOUNTS_LINKED_TO_PEOPLE, Some(MEMBERS)),
+        (
+            org,
+            rules::DEFAULT_CODE_SECURITY_CONFIGURATION,
+            administration,
+        ),
+        (repo, rules::REPOSITORY_VISIBILITY, None),
+        (repo, rules::DEPENDABOT_CRITICAL, dependabot),
+        (repo, rules::DEPENDABOT_HIGH, dependabot),
+        (repo, rules::DEPENDABOT_MEDIUM_LOW, dependabot),
+        (repo, rules::CODE_SCANNING, scanning),
+        (repo, rules::CODE_SCANNING_CRITICAL_HIGH, scanning),
+        (repo, rules::SECRET_ALERTS_RESOLVED, secrets),
+        (repo, rules::SECURITY_ISSUES_RESOLVED, Some(rules::ISSUES)),
+    ] {
+        assert_insufficient_receipt(&test, target, rule.id, permission).await;
+    }
     let checks: i64 = sqlx::query_scalar(
         "SELECT count(*) FROM connector_check_records WHERE workspace_id = $1 AND rule_id LIKE 'github.%' AND rule_id <> 'github.change-approval'",
     )
@@ -2299,6 +2429,7 @@ async fn run_now_records_every_test_per_selected_repository_and_names_missing_pe
 
     // Once the owner accepts the permission, the next run reads the settings.
     source.with(|github| {
+        github.visibility = "private";
         github
             .accepted
             .insert(ADMINISTRATION.to_owned(), "read".to_owned());
@@ -2341,6 +2472,10 @@ async fn run_now_records_every_test_per_selected_repository_and_names_missing_pe
 async fn the_two_factor_and_code_scanning_results_are_recorded_and_replay_offline() {
     let source = Synthetic::new(&EVERY);
     source.with(|github| {
+        github.refused.insert(
+            "/orgs/northwind/outside_collaborators?filter=2fa_disabled&page=1".to_owned(),
+            StatusCode::FORBIDDEN,
+        );
         github.members[1].2 = "disabled";
         github.default_setup = "not-configured";
         github.analyses = 0;
@@ -2353,11 +2488,13 @@ async fn the_two_factor_and_code_scanning_results_are_recorded_and_replay_offlin
     let organization = outcome_by_rule(&report["organization"]);
     assert_eq!(organization[rules::ORGANIZATION_TWO_FACTOR.id], "passed");
     assert_eq!(organization[rules::MEMBERS_TWO_FACTOR.id], "failed");
-    assert_eq!(organization[rules::COLLABORATORS_TWO_FACTOR.id], "passed");
-    assert_eq!(
-        outcome_by_rule(&report["repositories"][0])[rules::CODE_SCANNING.id],
-        "failed"
-    );
+    // Replay the refused owner-only filter and the disabled feature without contacting GitHub.
+    for (target, rule) in [
+        (&report["organization"], rules::COLLABORATORS_TWO_FACTOR),
+        (&report["repositories"][0], rules::CODE_SCANNING),
+    ] {
+        assert_insufficient_receipt(&test, target, rule.id, None).await;
+    }
     assert_eq!(report["missingPermissions"], json!([]));
 
     // The failing members result exports as a receipt that replays offline to its outcome,

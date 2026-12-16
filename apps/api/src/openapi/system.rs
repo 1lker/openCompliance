@@ -11,6 +11,7 @@ use open_compliance_identity::roles;
 define_openapi! {
     pub(super) struct SystemApi("system");
     paths(
+        crate::task_sync::receive,
         ops_health::health,
         ops_health::live,
         ops_health::ready,

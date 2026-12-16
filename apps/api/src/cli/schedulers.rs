@@ -566,7 +566,9 @@ pub(super) async fn start_and_layer(
         router = router.layer(Extension(config));
     }
 
+    let task_sync = crate::task_sync::start(state, &mut router);
     let handles = [
+        task_sync,
         scheduler,
         evidence_schedule,
         failing_tests,

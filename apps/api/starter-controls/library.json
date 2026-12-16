@@ -1,6 +1,6 @@
 {
   "formatVersion": 1,
-  "version": 76,
+  "version": 77,
   "name": "Open Compliance starter controls",
   "note": "Written by the Open Compliance project in its own words. Requirements are named only by their codes in the shipped framework packs; no standard text is reproduced. Review intervals are suggestions for the team to change.",
   "entries": [
@@ -3509,7 +3509,7 @@
       "evidenceType": "record",
       "reviewInterval": "quarterly",
       "connectorTests": [
-        "github.code-scanning-enabled@1",
+        "github.code-scanning-enabled@2",
         "github.code-scanning-critical-high-within-sla@1",
         "github.default-code-security-configuration@1",
         "render-services-deploy-after-ci-or-manual@1",
@@ -4532,7 +4532,7 @@
       "connectorTests": [
         "azure-defender-plans-enabled@1",
         "github.dependabot-alerts-enabled@1",
-        "github.code-scanning-enabled@1",
+        "github.code-scanning-enabled@2",
         "github.dependabot-critical-within-sla@1",
         "github.dependabot-high-within-sla@1",
         "github.dependabot-medium-low-within-sla@1",

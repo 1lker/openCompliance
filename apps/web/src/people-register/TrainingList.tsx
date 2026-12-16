@@ -1,3 +1,5 @@
+import { useTranslation } from "react-i18next";
+import { inlineCount, translate } from "../i18n/people";
 import { Button } from "@astryxdesign/core/Button";
 import { Link } from "@astryxdesign/core/Link";
 import { proportional, type TableColumn } from "@astryxdesign/core/Table";
@@ -17,23 +19,24 @@ import type { Training } from "./transport";
 /** Who a training is assigned to, in a few words: `Everyone`, `Engineering, Sales`, `3 people`. */
 export function audienceText(training: Training): string {
   const { everyone, groups, people } = training.audience;
-  if (everyone) return "Everyone";
+  if (everyone) return translate("trainingList.everyone");
   const parts: string[] = groups.map((group) => group.name);
   const [only] = people;
-  if (only) parts.push(people.length === 1 ? only.displayName : `${people.length} people`);
-  return parts.join(", ") || "Nobody";
+  if (only) parts.push(people.length === 1 ? only.displayName : translate("trainingList.peopleCount", { count: people.length, value: inlineCount(people.length) }));
+  return parts.join(", ") || translate("trainingList.nobody");
 }
 
 /** `4 of 6 complete`, counting everyone the training applies to (excluded people are left out). */
 export function progressText(training: Training): string {
   const counted = training.counts.assigned - training.counts.excluded;
-  return `${training.counts.complete} of ${counted} complete`;
+  return translate("trainingList.progress", { done: inlineCount(training.counts.complete), total: inlineCount(counted) });
 }
 
 function TrainingState({ training }: { training: Training }) {
+  const { t } = useTranslation("people");
   const { overdue, complete, assigned, excluded } = training.counts;
-  if (overdue > 0) return <StatusMark form="attention" label={`${overdue} overdue`} />;
-  if (assigned - excluded > 0 && complete === assigned - excluded) return <StatusMark form="done" label="All complete" />;
+  if (overdue > 0) return <StatusMark form="attention" label={t("trainingList.overdueCount", { value: inlineCount(overdue) })} />;
+  if (assigned - excluded > 0 && complete === assigned - excluded) return <StatusMark form="done" label={t("trainingList.allComplete")} />;
   return null;
 }
 
@@ -54,6 +57,7 @@ export default function TrainingList({
   onCreate: () => void;
   onScopeError: (failure: unknown) => void;
 }) {
+  const { t } = useTranslation("people");
   const query = useQuery(trainingsQuery(access));
   const trainings = query.data?.trainings ?? [];
   const peekIndex = route.peek ? trainings.findIndex((training) => training.id === route.peek) : -1;
@@ -61,7 +65,7 @@ export default function TrainingList({
 
   const columns: TableColumn<Training>[] = [{
     key: "training",
-    header: "Training",
+    header: t("trainingList.training"),
     width: proportional(1, { minWidth: 0 }),
     renderCell: (training) => (
       <RowSummary
@@ -88,21 +92,21 @@ export default function TrainingList({
   return (
     <ContentStack>
       {query.isPending ? (
-        <RegionSkeleton label="Loading trainings" rows={5} />
+        <RegionSkeleton label={t("trainingList.loadingTrainings")} rows={5} />
       ) : query.isError && !query.data ? (
-        <PageFailure kind="load" title="Could not load trainings." isRetrying={query.isRefetching}
+        <PageFailure kind="load" title={t("trainingList.couldNotLoadTrainings")} isRetrying={query.isRefetching}
           onRetry={() => void query.refetch()} />
       ) : trainings.length === 0 ? (
-        <EmptyState variant="first-use" action={<Button label="New training" variant="secondary" onClick={onCreate} />}>
-          Add a training as a link, a video or a file, assign it to everyone or to groups, and each person completes it from My work.
+        <EmptyState variant="first-use" action={<Button label={t("trainingList.newTraining")} variant="secondary" onClick={onCreate} />}>
+          {t("trainingList.emptyTrainings")}
         </EmptyState>
       ) : (
         <>
           {query.isError && (
-            <PageFailure kind="refresh" title="Could not refresh trainings." loadedAt={query.dataUpdatedAt || undefined}
+            <PageFailure kind="refresh" title={t("trainingList.couldNotRefreshTrainings")} loadedAt={query.dataUpdatedAt || undefined}
               isRetrying={query.isRefetching} onRetry={() => void query.refetch()} />
           )}
-          <RegisterTable kind="records" aria-label="Trainings" data={trainings} idKey="id" columns={columns} isOneColumnList />
+          <RegisterTable kind="records" aria-label={t("trainingList.trainings")} data={trainings} idKey="id" columns={columns} isOneColumnList />
         </>
       )}
 
