@@ -1590,3 +1590,66 @@ async fn the_member_list_pages_through_members_who_need_an_action_then_active_th
         assert_eq!(status, StatusCode::BAD_REQUEST, "{cursor}: {refused}");
     }
 }
+
+#[tokio::test]
+#[ignore = "requires OPEN_COMPLIANCE_PURGE_POLICY_TEST_DATABASE_URL"]
+async fn saml_enforcement_rechecks_oidc_sessions_and_audits_only_recovery_callbacks() {
+    let _serial = PURGE_POLICY_DB.lock().await;
+    let pool = crate::test_support::connect_and_migrate_env(
+        "OPEN_COMPLIANCE_PURGE_POLICY_TEST_DATABASE_URL",
+    )
+    .await;
+    let env = OidcTestEnv::new(pool).await;
+    for id in ["owner", "other"] {
+        env.seed_member(id, crate::access::Role::Operator, id).await;
+        sqlx::query(
+            "INSERT INTO workspace_member_profiles (workspace_id,member_id,contact_email)
+            VALUES ($1,$2,$3)",
+        )
+        .bind(&env.workspace)
+        .bind(id)
+        .bind(format!("{id}@example.org"))
+        .execute(&env.pool)
+        .await
+        .unwrap();
+    }
+    sqlx::query("INSERT INTO workspace_saml (workspace_id,revision,metadata_xml,email_attribute,name_attribute,domains,enforced,tested_at,recovery_member)
+        VALUES ($1,'r','unused','email','name',ARRAY['example.org'],false,now(),'owner')")
+        .bind(&env.workspace).execute(&env.pool).await.unwrap();
+    let claims = IdpPersonClaims::default();
+    let other = env.sign_in_with_claims("other", &claims).await;
+    env.sign_in_with_claims("owner", &claims).await;
+    assert_eq!(
+        env.api_json("/api/session", &other, None).await.0,
+        StatusCode::OK
+    );
+    sqlx::query("UPDATE workspace_saml SET enforced=true WHERE workspace_id=$1")
+        .bind(&env.workspace)
+        .execute(&env.pool)
+        .await
+        .unwrap();
+    assert_eq!(
+        env.api_json("/api/session", &other, None).await.0,
+        StatusCode::UNAUTHORIZED
+    );
+    assert_eq!(
+        env.run_callback("other", None, None).await.status(),
+        StatusCode::UNAUTHORIZED
+    );
+    let owner = env.sign_in_with_claims("owner", &claims).await;
+    assert_eq!(
+        env.api_json("/api/session", &owner, None).await.0,
+        StatusCode::OK
+    );
+    let events: Vec<String> = sqlx::query_scalar(
+        "SELECT member_id FROM access_events WHERE workspace_id=$1 AND kind='break_glass_sign_in'",
+    )
+    .bind(&env.workspace)
+    .fetch_all(&env.pool)
+    .await
+    .unwrap();
+    assert_eq!(events, ["owner"]);
+    let recipients:Vec<String>=sqlx::query_scalar("SELECT recipient_member_id FROM in_app_notifications WHERE workspace_id=$1 AND event_kind='break_glass_sign_in'")
+        .bind(&env.workspace).fetch_all(&env.pool).await.unwrap();
+    assert_eq!(recipients, ["other"]);
+}

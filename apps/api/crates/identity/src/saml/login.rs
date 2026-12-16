@@ -9,14 +9,14 @@ use axum::{
 use base64::{Engine, engine::general_purpose::STANDARD};
 use sha2::{Digest, Sha256};
 
-use open_compliance_core::signin_throttle::{PeerAddr,SignInThrottle};
-const SKEW_SECONDS:i64=120;
+use open_compliance_core::signin_throttle::{PeerAddr, SignInThrottle};
+const SKEW_SECONDS: i64 = 120;
 
-#[derive(Serialize,ToSchema)]
+#[derive(Serialize, ToSchema)]
 pub struct SamlRedirect {
-    location:String,
-    #[serde(skip_serializing_if="Option::is_none")]
-    access:Option<access::Member>,
+    location: String,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    access: Option<access::Member>,
 }
 
 fn refused() -> AppError {
@@ -57,13 +57,13 @@ pub async fn metadata(
 pub async fn start(
     State(state): State<AppState>,
     headers: HeaderMap,
-    peer:PeerAddr,
+    peer: PeerAddr,
     Extension(throttle): Extension<SignInThrottle>,
     Json(input): Json<SamlStart>,
 ) -> Result<Response, AppError> {
     state.access.require_private_mode()?;
     state.access.require_origin(&headers)?;
-    throttle.admit_saml_start(throttle.source_ip(peer,&headers))?;
+    throttle.admit_saml_start(throttle.source_ip(peer, &headers))?;
     if !valid_id(&input.workspace_id) {
         return Err(errors::invalid());
     }
@@ -105,7 +105,7 @@ async fn begin(
     db: &mut PgConnection,
     state: &AppState,
     w: &str,
-    previous:Option<[u8;32]>,
+    previous: Option<[u8; 32]>,
     test: Option<access::Member>,
     target: Option<String>,
 ) -> Result<Response, AppError> {
@@ -141,11 +141,18 @@ async fn begin(
     .bind(target)
     .bind(previous.as_ref().map(|digest|digest.as_slice()))
     .execute(db).await.map_err(db_error)?;
-    let cookie=flow_cookie(state,&secret,300)?;
-    Ok(([(header::SET_COOKIE,cookie)],Json(SamlRedirect{location,access:test})).into_response())
+    let cookie = flow_cookie(state, &secret, 300)?;
+    Ok((
+        [(header::SET_COOKIE, cookie)],
+        Json(SamlRedirect {
+            location,
+            access: test,
+        }),
+    )
+        .into_response())
 }
 
-fn flow_cookie(state:&AppState,secret:&str,age:u32)->Result<HeaderValue,AppError>{
+fn flow_cookie(state: &AppState, secret: &str, age: u32) -> Result<HeaderValue, AppError> {
     let flags = if state.access.secure() {
         "None; Secure"
     } else {
@@ -280,7 +287,9 @@ pub async fn consume(
         return Err(refused());
     }
     if request.is_none() {
-        if !c.allow_idp_initiated || c.tested_at.is_none() { return Err(refused()); }
+        if !c.allow_idp_initiated || c.tested_at.is_none() {
+            return Err(refused());
+        }
         if post.confirm.as_deref() != Some("yes") {
             // Base64 is safe in a quoted attribute. No untrusted HTML or redirect target.
             let label = email
@@ -329,13 +338,19 @@ pub async fn consume(
         let secret = access::unique_cookie(&headers, flow_name(&state))
             .and_then(access::digest_token)
             .ok_or_else(refused)?;
-        sqlx::query_as::<_,(Option<String>,Option<String>,Option<Vec<u8>>)>(
+        sqlx::query_as::<_, (Option<String>, Option<String>, Option<Vec<u8>>)>(
             "DELETE FROM saml_requests WHERE workspace_id=$1 AND request_id=$2
              AND browser_digest=$3 AND revision=$4 AND expires_at>statement_timestamp()
              RETURNING test_member, return_to, previous_session_digest",
         )
-        .bind(&w).bind(id).bind(secret.as_slice()).bind(&c.revision)
-        .fetch_optional(&mut *tx).await.map_err(db_error)?.ok_or_else(refused)?
+        .bind(&w)
+        .bind(id)
+        .bind(secret.as_slice())
+        .bind(&c.revision)
+        .fetch_optional(&mut *tx)
+        .await
+        .map_err(db_error)?
+        .ok_or_else(refused)?
     } else {
         (None, None, None)
     };
@@ -369,7 +384,7 @@ pub async fn consume(
     if claimed.rows_affected() != 1 {
         return Err(refused());
     }
-    let clear_flow=flow_cookie(&state,"",0)?;
+    let clear_flow = flow_cookie(&state, "", 0)?;
     if let Some(expected) = test_member {
         if expected != *id || !member.has_workspace_administration() {
             return Err(refused());
@@ -380,17 +395,25 @@ pub async fn consume(
             .await
             .map_err(db_error)?;
         tx.commit().await.map_err(db_error)?;
-        return Ok(([(header::SET_COOKIE,clear_flow)], Redirect::to("/settings/workspace")).into_response());
+        return Ok((
+            [(header::SET_COOKIE, clear_flow)],
+            Redirect::to("/settings/workspace"),
+        )
+            .into_response());
     }
     if c.tested_at.is_none() {
         return Err(refused());
     }
     let secret = token()?;
     // The Strict session cookie is normally absent from an IdP POST.
-    let current=state.access.session_digest(&headers);
-    if let Some(previous)=previous {
-        let digest:[u8;32]=previous.try_into().map_err(|_|refused())?;
-        if Some(digest)!=current {access::end_session(&mut tx,&digest).await.map_err(db_error)?;}
+    let current = state.access.session_digest(&headers);
+    if let Some(previous) = previous {
+        let digest: [u8; 32] = previous.try_into().map_err(|_| refused())?;
+        if Some(digest) != current {
+            access::end_session(&mut tx, &digest)
+                .await
+                .map_err(db_error)?;
+        }
     }
     if let Some(previous) = current {
         access::end_session(&mut tx, &previous)
@@ -425,10 +448,15 @@ pub async fn consume(
         .await
         .map_err(db_error)?;
     tx.commit().await.map_err(db_error)?;
-    let mut response=Redirect::to(&oidc_routes::landing(member,target.as_deref())).into_response();
-    let [(name,value)]=state.access.cookie(&secret,access::SESSION_MAX_AGE_SECONDS);
-    response.headers_mut().append(name,value);
-    response.headers_mut().append(header::SET_COOKIE,clear_flow);
+    let mut response =
+        Redirect::to(&oidc_routes::landing(member, target.as_deref())).into_response();
+    let [(name, value)] = state
+        .access
+        .cookie(&secret, access::SESSION_MAX_AGE_SECONDS);
+    response.headers_mut().append(name, value);
+    response
+        .headers_mut()
+        .append(header::SET_COOKIE, clear_flow);
     Ok(response)
 }
 
@@ -467,5 +495,88 @@ mod tests {
         assert!(verify(&solicited, &expect).is_err());
         expect.request_id = Some("_request");
         assert!(verify(&solicited, &expect).is_ok());
+    }
+
+    #[test]
+    fn signed_assertions_must_be_current_and_for_this_provider_and_recipient() {
+        let now = 1_800_000_000;
+        let certs = [idp_cert_der()];
+        let expect = sp::Expect {
+            idp_entity_id: "issuer",
+            sp_entity_id: "workspace",
+            acs_url: "https://example.org/acs",
+            request_id: None,
+            now_unix: now,
+            skew_secs: SKEW_SECONDS,
+            certificates_der: &certs,
+        };
+        let valid = ResponseParams::new("issuer", "user", "workspace", expect.acs_url, now);
+        let accepts = |p: &ResponseParams| {
+            verify(&sign_response(&response_xml(p), Sign::Assertion), &expect).is_ok()
+        };
+        let mut p = valid.clone();
+        p.not_before = now + 119;
+        assert!(accepts(&p));
+        p.not_before = now + 121;
+        assert!(!accepts(&p));
+        p = valid.clone();
+        p.not_on_or_after = now + 3601;
+        assert!(!accepts(&p));
+        p = valid.clone();
+        p.issuer = "other".into();
+        assert!(!accepts(&p));
+        p = valid.clone();
+        p.destination = Some("https://example.org/other".into());
+        assert!(!accepts(&p));
+        p = valid.clone();
+        p.recipient = "https://example.org/other".into();
+        assert!(!accepts(&p));
+
+        // Expire each of the two independent deadlines without changing the other.
+        for element in ["saml:Conditions", "saml:SubjectConfirmationData"] {
+            let mut xml = response_xml(&valid);
+            let start = xml.find(&format!("<{element} ")).unwrap();
+            let pos = start
+                + xml[start..]
+                    .find(&sp::format_instant(valid.not_on_or_after))
+                    .unwrap();
+            xml.replace_range(
+                pos..pos + sp::format_instant(valid.not_on_or_after).len(),
+                &sp::format_instant(now - 121),
+            );
+            assert!(
+                verify(&sign_response(&xml, Sign::Assertion), &expect).is_err(),
+                "{element}"
+            );
+        }
+    }
+
+    #[test]
+    fn rejects_ambiguous_or_wrapped_signed_assertions() {
+        let now = 1_800_000_000;
+        let certs = [idp_cert_der()];
+        let expect = sp::Expect {
+            idp_entity_id: "issuer",
+            sp_entity_id: "workspace",
+            acs_url: "https://example.org/acs",
+            request_id: None,
+            now_unix: now,
+            skew_secs: SKEW_SECONDS,
+            certificates_der: &certs,
+        };
+        let p = ResponseParams::new("issuer", "user", "workspace", expect.acs_url, now);
+        let signed = sign_response(&response_xml(&p), Sign::Assertion);
+        assert!(verify(&signed, &expect).is_ok());
+        let start = signed.find("<saml:Assertion ").unwrap();
+        let end = signed.find("</samlp:Response>").unwrap();
+        let assertion = &signed[start..end];
+        let extra = format!(r#"<saml:Assertion ID="_second" Version="2.0"/>{assertion}"#);
+        for replacement in [
+            extra,
+            format!("<samlp:Extensions>{assertion}</samlp:Extensions>"),
+            format!(r#"<samlp:Extensions ID="{}"/>{assertion}"#, p.assertion_id),
+        ] {
+            assert!(verify(&signed.replace(assertion, &replacement), &expect).is_err());
+        }
     }
 }

@@ -2682,3 +2682,5 @@ fn openapi_schema_shapes_keep_import_source_import_pack_and_vulnerability_import
         );
     }
 }
+
+mod saml;

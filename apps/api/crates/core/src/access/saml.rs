@@ -126,13 +126,22 @@ mod tests {
                 .is_err()
         );
         assert!(check_fallback(&mut tx, &w, "reader", None).await.is_err());
-        sqlx::query("INSERT INTO workspace_member_profiles(workspace_id, member_id, contact_email)
-            VALUES ($1,'reader','a@other.example.org')")
-            .bind(&w).execute(&mut *tx).await.unwrap();
+        sqlx::query(
+            "INSERT INTO workspace_member_profiles(workspace_id, member_id, contact_email)
+            VALUES ($1,'reader','a@other.example.org')",
+        )
+        .bind(&w)
+        .execute(&mut *tx)
+        .await
+        .unwrap();
         check_fallback(&mut tx, &w, "reader", Some("a@other.example.org"))
             .await
             .unwrap();
-        for (enforced, domain) in [(false, "example.org"), (true, "elsewhere.org"), (true, "example.org")] {
+        for (enforced, domain) in [
+            (false, "example.org"),
+            (true, "elsewhere.org"),
+            (true, "example.org"),
+        ] {
             sqlx::query("UPDATE workspace_saml SET enforced=$2, domains=ARRAY[$3::text] WHERE workspace_id=$1")
                 .bind(&w).bind(enforced).bind(domain).execute(&mut *tx).await.unwrap();
             check_fallback(&mut tx, &w, "owner", None).await.unwrap();
@@ -140,7 +149,7 @@ mod tests {
         for _ in 0..2 {
             check_fallback(&mut tx, &w, "owner", None).await.unwrap();
         }
-        assert!(check_fallback(&mut tx,&w,"owner",None).await.is_err());
+        assert!(check_fallback(&mut tx, &w, "owner", None).await.is_err());
         let alerts: Vec<String> = sqlx::query_scalar(
             "SELECT recipient_member_id FROM in_app_notifications
             WHERE workspace_id=$1 AND event_kind='break_glass_sign_in' AND actor_member_id='owner'",

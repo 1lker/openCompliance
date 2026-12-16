@@ -486,10 +486,12 @@ impl SignInThrottle {
     pub fn admit_saml_start(&self, source: IpAddr) -> Result<(), crate::AppError> {
         let now = (self.clock)();
         let window = Duration::from_secs(self.settings.source_window_seconds);
-        let mut state = self.state.lock().unwrap_or_else(|p|p.into_inner());
+        let mut state = self.state.lock().unwrap_or_else(|p| p.into_inner());
         let bucket = state.saml_starts.bump(canonical_ip(source), window, now);
         if bucket.failures > self.settings.source_max_attempts {
-            return Err(crate::access::ended::rate_limited_error(bucket.remaining_seconds(window,now).unwrap_or(1)));
+            return Err(crate::access::ended::rate_limited_error(
+                bucket.remaining_seconds(window, now).unwrap_or(1),
+            ));
         }
         Ok(())
     }

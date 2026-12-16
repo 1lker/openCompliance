@@ -154,10 +154,14 @@ pub async fn read(
     headers: HeaderMap,
 ) -> Result<Json<SamlSettings>, AppError> {
     let (mut tx, actor) = access::guard(&state, &headers).await?;
-    settings(&mut tx,&state,actor).await
+    settings(&mut tx, &state, actor).await
 }
 
-async fn settings(db:&mut PgConnection,state:&AppState,actor:access::Member)->Result<Json<SamlSettings>,AppError>{
+async fn settings(
+    db: &mut PgConnection,
+    state: &AppState,
+    actor: access::Member,
+) -> Result<Json<SamlSettings>, AppError> {
     let w = &actor.workspace_id;
     let (entity_id, acs_url) = endpoints(state, w);
     let administrators = recovery_options(db, state, w).await?;
@@ -169,7 +173,7 @@ async fn settings(db:&mut PgConnection,state:&AppState,actor:access::Member)->Re
             name_attribute: c.name_attribute,
             domains: c.domains,
             enforced: c.enforced,
-            allow_idp_initiated:c.allow_idp_initiated,
+            allow_idp_initiated: c.allow_idp_initiated,
             recovery_member: c.recovery_member,
             tested_at: c.tested_at,
         })
@@ -177,7 +181,7 @@ async fn settings(db:&mut PgConnection,state:&AppState,actor:access::Member)->Re
         None
     };
     Ok(Json(SamlSettings {
-        access:actor,
+        access: actor,
         entity_id,
         acs_url,
         administrators,
@@ -208,11 +212,11 @@ pub async fn save(
         (None, xml) => xml,
         _ => return Err(errors::invalid()),
     };
-    let mut tx=state.pool.begin().await.map_err(db_error)?;
-    access::require_same_member(&mut tx,&state,&headers,&expected).await?;
-    let actor=expected;
-    let w=&actor.workspace_id;
-    access::lock_workspace(&mut tx,w).await.map_err(db_error)?;
+    let mut tx = state.pool.begin().await.map_err(db_error)?;
+    access::require_same_member(&mut tx, &state, &headers, &expected).await?;
+    let actor = expected;
+    let w = &actor.workspace_id;
+    access::lock_workspace(&mut tx, w).await.map_err(db_error)?;
     for d in &mut input.domains {
         *d = d.trim().to_ascii_lowercase();
     }
@@ -262,29 +266,44 @@ pub async fn save(
     access::event(&mut tx, w, &actor.member_id, "saml_settings_changed", None)
         .await
         .map_err(db_error)?;
-    let result=settings(&mut tx,&state,actor).await?;
+    let result = settings(&mut tx, &state, actor).await?;
     tx.commit().await.map_err(db_error)?;
     Ok(result)
 }
 
-#[derive(Deserialize,ToSchema)]
+#[derive(Deserialize, ToSchema)]
 pub struct DeleteSaml {
-    revision:String,
+    revision: String,
 }
 
 #[utoipa::path(delete,path="/api/workspace/saml",operation_id="deleteSaml",request_body=DeleteSaml,responses((status=200,body=SamlSettings)))]
-pub async fn delete(State(state):State<AppState>,headers:HeaderMap,Json(input):Json<DeleteSaml>)->Result<Json<SamlSettings>,AppError>{
-    let (mut tx,actor)=access::guard_locking_workspace(&state,&headers).await?;
-    let w=&actor.workspace_id;
+pub async fn delete(
+    State(state): State<AppState>,
+    headers: HeaderMap,
+    Json(input): Json<DeleteSaml>,
+) -> Result<Json<SamlSettings>, AppError> {
+    let (mut tx, actor) = access::guard_locking_workspace(&state, &headers).await?;
+    let w = &actor.workspace_id;
     // Outstanding requests cascade. Keep consumed assertion IDs until expiry,
     // including across a delete and immediate re-import of the same metadata.
-    let result=sqlx::query("DELETE FROM workspace_saml WHERE workspace_id=$1 AND revision=$2")
-        .bind(w).bind(input.revision).execute(&mut *tx).await.map_err(db_error)?;
-    if result.rows_affected()!=1{return Err(errors::invalid())}
+    let result = sqlx::query("DELETE FROM workspace_saml WHERE workspace_id=$1 AND revision=$2")
+        .bind(w)
+        .bind(input.revision)
+        .execute(&mut *tx)
+        .await
+        .map_err(db_error)?;
+    if result.rows_affected() != 1 {
+        return Err(errors::invalid());
+    }
     sqlx::query("DELETE FROM sessions WHERE workspace_id=$1 AND authentication_method='saml'")
-        .bind(w).execute(&mut *tx).await.map_err(db_error)?;
-    access::event(&mut tx,w,&actor.member_id,"saml_settings_changed",None).await.map_err(db_error)?;
-    let result=settings(&mut tx,&state,actor).await?;
+        .bind(w)
+        .execute(&mut *tx)
+        .await
+        .map_err(db_error)?;
+    access::event(&mut tx, w, &actor.member_id, "saml_settings_changed", None)
+        .await
+        .map_err(db_error)?;
+    let result = settings(&mut tx, &state, actor).await?;
     tx.commit().await.map_err(db_error)?;
     Ok(result)
 }
