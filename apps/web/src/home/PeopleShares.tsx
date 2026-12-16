@@ -1,23 +1,22 @@
+import { Link } from "@astryxdesign/core/Link";
+import { ProgressBar } from "@astryxdesign/core/ProgressBar";
 import { Text } from "@astryxdesign/core/Text";
 import { useQuery } from "@tanstack/react-query";
 import type { WorkspaceAccess } from "../api";
 import { trainingsQuery } from "../people-register/queries";
 import { peopleHref } from "../people-register/route";
 import { workspaceHref } from "../routes/paths";
-import { StatTile } from "../ui/layout";
+import { AsideSection } from "../ui/layout";
 import { reachesSection } from "../workspace-session/capabilities";
 import { isRoleRestricted } from "../workspace-session/selectors";
 import { setupChecklistQuery } from "./setupChecklist";
 
-/** A count of the assigned ones done, with a bar: never a percentage, which only a framework's readiness shows. */
-function ShareTile({ label, done, total, href }: { label: string; done: number; total: number; href?: string }) {
-  const count = `${done} of ${total}`;
-  const figure = {
-    label: <Text>{label}</Text>,
-    progress: { label, value: done, max: total, isLabelHidden: true },
-    facts: [count] as const,
-  };
-  return href ? <StatTile {...figure} href={href} linkLabel={`${label}: ${count}`} /> : <StatTile {...figure} />;
+/** One people figure on Home: how many of the assigned ones are done, and where its register opens. */
+export type PeopleShare = { key: string; label: string; done: number; total: number; href?: string };
+
+/** A people figure as its count, never a percentage, which only a framework's readiness shows. */
+function countOf(done: number, total: number) {
+  return `${done} of ${total}`;
 }
 
 /** Acknowledgements recorded, out of those assigned for a policy revision in force, as the setup checklist counts them. */
@@ -48,21 +47,43 @@ function useTrainingCompletion(access: WorkspaceAccess) {
  * are complete, each as a count of the assigned ones. A figure with nothing assigned, or whose read failed, is left out:
  * the setup checklist names the step that assigns it.
  */
-export function usePeopleShareTiles(access: WorkspaceAccess) {
+export function usePeopleShares(access: WorkspaceAccess): PeopleShare[] {
   const acknowledgements = useAcknowledgements(access);
   const training = useTrainingCompletion(access);
-  const tiles = [];
+  const shares: PeopleShare[] = [];
   if (acknowledgements && acknowledgements.total > 0) {
-    tiles.push(
-      <ShareTile key="acknowledgements" label="Policies acknowledged" {...acknowledgements}
-        href={isRoleRestricted(access, "policies") ? undefined : workspaceHref("policies")} />,
-    );
+    shares.push({
+      key: "acknowledgements",
+      label: "Policies acknowledged",
+      ...acknowledgements,
+      href: isRoleRestricted(access, "policies") ? undefined : workspaceHref("policies"),
+    });
   }
   if (training && training.total > 0) {
-    tiles.push(
-      <ShareTile key="training" label="Training completed" {...training}
-        href={peopleHref({ tab: "trainings" })} />,
-    );
+    shares.push({ key: "training", label: "Training completed", ...training, href: peopleHref({ tab: "trainings" }) });
   }
-  return tiles;
+  return shares;
+}
+
+/**
+ * One people figure as a block of Home's facts column, with no frame: its name as the heading, the count of the
+ * assigned ones done as the large figure (the link to its register for a member who can open it), then its bar, whose
+ * value a screen reader reads as the same count ("6 of 10").
+ */
+function ShareBlock({ share }: { share: PeopleShare }) {
+  const count = countOf(share.done, share.total);
+  const figure = <Text type="large" weight="medium" hasTabularNumbers>{count}</Text>;
+  return (
+    <AsideSection title={share.label}>
+      {share.href
+        ? <Link color="inherit" href={share.href} label={`${share.label}: ${count}`}>{figure}</Link>
+        : figure}
+      <ProgressBar label={share.label} value={share.done} max={share.total} isLabelHidden formatValueLabel={countOf} />
+    </AsideSection>
+  );
+}
+
+/** The people figures `usePeopleShares` read, one block each, in its order. */
+export function PeopleShares({ shares }: { shares: readonly PeopleShare[] }) {
+  return <>{shares.map((share) => <ShareBlock key={share.key} share={share} />)}</>;
 }
