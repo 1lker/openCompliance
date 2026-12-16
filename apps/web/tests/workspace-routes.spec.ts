@@ -28,6 +28,7 @@ const reviewer = { workspaceId: "northwind", memberId: "marcus-lee", role: "revi
 const riskPath = /\/api\/program\/risks(?:\?|$)/;
 const priya = person("priya-shah", "Priya Shah");
 const restoreRisk: Risk = {
+  scenarios: [],
   id: "29", title: "Restore job can miss its window", riskStatement: "A stalled job can delay data recovery.",
   ownerMemberId: "priya-shah", ownerActive: true, owner: priya, scopeEntries: [], likelihood: "medium", impact: "high",
   treatment: null, exceptions: [], createdAt: "2026-12-01T10:11:12Z", createdByMemberId: "priya-shah", createdBy: priya,

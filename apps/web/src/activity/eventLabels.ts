@@ -124,6 +124,7 @@ const labels = new Map<string, string | (() => string)>([
   ["risk_snapshot_created", "Risk assessment snapshot frozen"],
   ["risk_snapshot_exported", "Risk assessment snapshot exported"],
   ["isms_objective_recorded", "ISMS objective recorded"],
+  ["governance_recorded", i18n.t("governance.saved")],
   ["isms_register_recorded", "ISMS register recorded"],
   ["isms_register_suggestion_dismissed", "ISMS register suggestion dismissed"],
   ["isms_register_suggestion_restored", "ISMS register suggestion restored"],

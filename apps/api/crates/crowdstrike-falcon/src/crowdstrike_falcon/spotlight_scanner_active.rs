@@ -47,8 +47,6 @@ pub const DEFAULT_INTERNAL_MAX_SEEN_DAYS: u16 = 14;
 pub const MAX_EVALUATION_AGE_PARAMETER: &str = "maxEvaluationAgeDays";
 pub const INTERNET_FACING_MAX_SEEN_PARAMETER: &str = "internetFacingMaxSeenHours";
 pub const INTERNAL_MAX_SEEN_PARAMETER: &str = "internalMaxSeenDays";
-pub const INTERNET_FACING_HOST_GROUPS_PARAMETER: &str = "internetFacingHostGroups";
-pub const INTERNET_FACING_HOST_TAGS_PARAMETER: &str = "internetFacingHostTags";
 
 const HOSTS_ENDPOINT: &str = "GET /devices/combined/devices/v1";
 const SPOTLIGHT_ENDPOINT: &str = "GET /spotlight/combined/vulnerabilities/v1";

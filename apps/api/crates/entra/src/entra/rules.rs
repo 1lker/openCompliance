@@ -204,21 +204,6 @@ pub const RULES: [RuleIdentity; 11] = [
     RISK_DETECTIONS_TRIAGED,
 ];
 
-/// Every shipped Microsoft Entra ID catalog entry.
-pub const CATALOG_ALL: [CatalogRule; 11] = [
-    CATALOG,
-    CATALOG_BACKUP_ROLE_ASSIGNMENT_CONTROLS,
-    CATALOG_DEVICE_OS_VERSION_INVENTORY,
-    CATALOG_DEVICE_OS_RELEASE_CURRENCY,
-    CATALOG_M365_BACKUP_POLICIES,
-    CATALOG_M365_BACKUP_RESTORE_SESSIONS,
-    CATALOG_M365_SHAREPOINT_EXTERNAL_SHARING,
-    CATALOG_M365_SECURITY_ALERTS_TRIAGE,
-    CATALOG_M365_SECURE_SCORE_CONTROLS,
-    CATALOG_M365_AUDIT_LOG_ACTIVITY,
-    CATALOG_RISK_DETECTIONS_TRIAGED,
-];
-
 pub const RULE: RuleIdentity = RuleIdentity {
     id: "microsoft-entra-id-admin-mfa",
     version: "microsoft-entra-id-admin-mfa@1",

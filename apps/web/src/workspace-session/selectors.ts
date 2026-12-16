@@ -58,6 +58,7 @@ export function parseView(search: string): WorkspaceView {
     || requestedView === "program-scope"
     || requestedView === "responsibilities"
     || requestedView === "program-profile"
+    || requestedView === "governance"
     || requestedView === "risk-register"
     || requestedView === "people"
     || requestedView === "incidents"
@@ -138,7 +139,7 @@ export function isCheckView(view: WorkspaceView): view is "overview" | "evidence
 
 export function isSessionView(view: WorkspaceView): view is Exclude<ProtectedView, "overview" | "evidence"> {
   return view === "engagements" || view === "findings" || view === "internal-audits" || view === "access-reviews" || view === "questionnaires" || view === "controls" || view === "activity" || view === "members" || view === "api-tokens" || view === "ai-assistants"
-    || view === "program-scope" || view === "responsibilities" || view === "program-profile" || view === "risk-register" || view === "people" || view === "incidents" || view === "vendors" || view === "changes" || view === "applicability-statements" || view === "policies"
+    || view === "program-scope" || view === "responsibilities" || view === "program-profile" || view === "governance" || view === "risk-register" || view === "people" || view === "incidents" || view === "vendors" || view === "changes" || view === "applicability-statements" || view === "policies"
     || view === "assigned-policies" || view === "frameworks" || view === "iso27001-isms" || view === "hipaa-risk-assessment" || view === "my-work" || view === "inbox" || view === "google-workspace" || view === "email-domains"
     || view === "google-cloud" || view === "slack" || view === "azure" || view === "aws" || view === "entra" || view === "okta" || view === "rippling" || view === "jumpcloud" || view === "supabase" || view === "vercel" || view === "cloudflare" || view === "netlify" || view === "heroku" || view === "render" || view === "digitalocean" || view === "mongodb-atlas" || view === "intune" || view === "jamf-pro" || view === "kandji"
     || view === "azure-devops" || view === "bitbucket" || view === "gitlab"
@@ -198,6 +199,7 @@ export function isRoleRestricted(
   // those who administer it.
   if (view === "notifications") return access.workspaceId === "demo";
   if (access.role === "participant") return view !== "changes" || access.workspaceId === "demo";
+  if (view === "governance") return access.workspaceId === "demo" || access.role !== "operator";
   if (view === "changes") return access.workspaceId === "demo" || (access.role !== "operator" && access.role !== "reviewer");
   if (view === "google-workspace") return access.role !== "operator";
   // The public demo lists the connectors too, none of them enabled, so each connector's page has a way in.
