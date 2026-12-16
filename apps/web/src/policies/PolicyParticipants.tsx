@@ -1,4 +1,5 @@
 import { Button } from "@astryxdesign/core/Button";
+import { IconButton } from "@astryxdesign/core/IconButton";
 import { Icon } from "@astryxdesign/core/Icon";
 import { Text } from "@astryxdesign/core/Text";
 import { useMutation } from "@tanstack/react-query";
@@ -41,9 +42,13 @@ export function ParticipantField({ duty, access, revision, editable, onRefresh, 
       onRefresh();
     },
   });
-  return (
-    <TightStack>
-      {participants.map(({ person, decision, requestId, signedAt }) => (
+  const manage = approval ? "Manage approvers" : "Manage signatories";
+  function edit() {
+    setTarget("");
+    change.reset();
+    setOpen(true);
+  }
+  const people = participants.map(({ person, decision, requestId, signedAt }) => (
         <TightStack key={person.id}>
           <MemberPerson person={person} secondary={decision
             ? <LifecycleText kind="policy" state={decision} size="supporting" />
@@ -52,15 +57,22 @@ export function ParticipantField({ duty, access, revision, editable, onRefresh, 
             <SignatureActions access={access} id={requestId} signed={Boolean(signedAt)} onRefresh={onRefresh} />
           )}
         </TightStack>
-      ))}
+      ));
+  return (
+    <TightStack>
+      {editable && participants.length > 0 ? (
+        <InlineRow justify="between" wrap="nowrap">
+          <TightStack>{people}</TightStack>
+          <IconButton variant="ghost" icon={<Icon icon="oc:add" />} tooltip={manage} label={manage} onClick={edit} />
+        </InlineRow>
+      ) : people}
       {!editable && !participants.length && <Text color="secondary">None assigned</Text>}
       {editable && (
         <>
-          <Button variant="ghost" icon={<Icon icon="oc:add" />}
-            label={participants.length ? "Manage" : `Add ${duty}`}
-            aria-label={participants.length ? `Manage ${duty}s` : `Add ${duty}`}
-            onClick={() => { setTarget(""); change.reset(); setOpen(true); }} />
-          <FormDialog isOpen={open} title={`Manage ${duty}s`} onClose={() => setOpen(false)}
+          {!participants.length && (
+            <Button variant="ghost" icon={<Icon icon="oc:add" />} label={`Add ${duty}`} onClick={edit} />
+          )}
+          <FormDialog isOpen={open} title={manage} onClose={() => setOpen(false)}
             submitLabel={`Add ${duty}`} isSubmitting={change.isPending} isSubmitDisabled={!target}
             error={change.isError ? "Could not update this draft. Refresh and try again." : undefined}
             onSubmit={() => change.mutate({ member: target, add: true })}>
