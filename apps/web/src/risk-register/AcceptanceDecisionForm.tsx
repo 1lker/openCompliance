@@ -1,3 +1,5 @@
+import { useTranslation } from "react-i18next";
+import { formatNumber } from "../i18n";
 import { Banner } from "@astryxdesign/core/Banner";
 import { Button } from "@astryxdesign/core/Button";
 import { CheckboxInput } from "@astryxdesign/core/CheckboxInput";
@@ -11,8 +13,6 @@ import { riskApproverRefusals } from "./acceptance";
 import { focusFirstInvalid, normalizeAcceptanceReason } from "./AcceptanceProposalForm";
 import type { AcceptanceDecision } from "./transport";
 import type { AcceptanceField, NotIndependent } from "./useRiskAcceptance";
-
-const RATIONALE_ERROR = `Enter a rationale of up to ${TEXT_MAX.toLocaleString("en")} characters.`;
 
 type DecisionField = "rationale" | "decision" | "approver";
 
@@ -33,6 +33,7 @@ export default function AcceptanceDecisionForm({
   save: (decision: AcceptanceDecision) => void;
   cancel: () => void;
 }) {
+  const { t } = useTranslation("policies-risks-checks");
   const [decision, setDecision] = useState<AcceptanceDecision["decision"]>();
   const [reason, setReason] = useState("");
   const [singleOperator, setSingleOperator] = useState(false);
@@ -60,9 +61,9 @@ export default function AcceptanceDecisionForm({
   const rationaleProblem: FormFieldProblems<string> = hasFieldProblems(problems) ? problems : serverField;
   const showsApprover = notIndependent !== undefined && decision === "approved";
   const rejectUnavailableReason = notIndependent === "approver_is_proposer"
-    ? "Ask another approver to reject it, or withdraw your proposal instead."
+    ? t("risks.requestRejectionOrWithdraw")
     : notIndependent === "approver_is_risk_owner"
-      ? "Ask another approver to reject it."
+      ? t("risks.requestRejection")
       : undefined;
 
   useEffect(() => {
@@ -83,11 +84,11 @@ export default function AcceptanceDecisionForm({
     const rationale = normalizeAcceptanceReason(reason);
     const alone = notIndependent !== undefined && decision === "approved" && singleOperator;
     const next: FieldProblems<DecisionField> = {};
-    if (!decision) next.decision = notIndependent ? "Choose Approve." : "Choose Approve or Reject.";
-    else if (notIndependent && decision === "rejected") next.decision = "Ask another approver to reject it.";
-    if (!rationale) next.rationale = RATIONALE_ERROR;
+    if (!decision) next.decision = notIndependent ? t("risks.chooseApprove") : t("risks.chooseDecision");
+    else if (notIndependent && decision === "rejected") next.decision = t("risks.requestRejection");
+    if (!rationale) next.rationale = t("risks.invalidRationale", { limit: formatNumber(TEXT_MAX) });
     if (notIndependent && decision === "approved" && !alone) {
-      next.approver = "Ask another approver to decide it, or confirm an approval without an independent approver.";
+      next.approver = t("risks.confirmWithoutApprover");
     }
     setProblems(next);
     if (hasFieldProblems(next) || !decision || !rationale) {
@@ -101,16 +102,16 @@ export default function AcceptanceDecisionForm({
   }
 
   return (
-    <FormDrawer title="Decide acceptance" size="wide"
-      submitLabel="Save acceptance decision" isSubmitting={busy}
-      disabledReason={conflict ? "Reload the risk to decide acceptance." : undefined}
+    <FormDrawer title={t("risks.decideAcceptance")} size="wide"
+      submitLabel={t("risks.saveDecision")} isSubmitting={busy}
+      disabledReason={conflict ? t("risks.reloadBeforeDecision") : undefined}
       error={conflict ? "" : serverError.shown} onFormChange={serverError.edited} formRef={form}
       isDirty={decision !== undefined || reason !== "" || singleOperator} onSubmit={submit} onClose={cancel}>
       {conflict && (
         <Banner status="warning" role="alert" title={conflict} description={error || undefined}
-          endContent={<Button type="button" label="Reload risk" variant="secondary" isLoading={busy} onClick={onReload} />} />
+          endContent={<Button type="button" label={t("risks.reload")} variant="secondary" isLoading={busy} onClick={onReload} />} />
       )}
-      <RadioList label="Decision" value={decision ?? ""} isDisabled={busy}
+      <RadioList label={t("risks.decision")} value={decision ?? ""} isDisabled={busy}
         description={notIndependent ? riskApproverRefusals[notIndependent] : undefined}
         status={fieldStatus(problems, "decision") ?? (decision !== "approved" ? refusalStatus : undefined)}
         onChange={(value) => {
@@ -119,11 +120,11 @@ export default function AcceptanceDecisionForm({
           setDecision(value);
           choiceChanged();
         }}>
-        <RadioListItem value="approved" label="Approve" />
-        <RadioListItem value="rejected" label="Reject" isDisabled={Boolean(notIndependent)}
+        <RadioListItem value="approved" label={t("risks.approve")} />
+        <RadioListItem value="rejected" label={t("risks.reject")} isDisabled={Boolean(notIndependent)}
           description={rejectUnavailableReason} />
       </RadioList>
-      <TextArea label="Decision rationale" value={reason} rows={3} isDisabled={busy}
+      <TextArea label={t("risks.decisionRationale")} value={reason} rows={3} isDisabled={busy}
         onChange={(value) => {
           setReason(value);
           setProblems((current) => clearFieldProblem(current, "rationale"));
@@ -131,13 +132,13 @@ export default function AcceptanceDecisionForm({
         }}
         onBlur={() => {
           if (reason !== "" && !normalizeAcceptanceReason(reason)) {
-            setProblems((current) => (current.rationale ? current : { ...current, rationale: RATIONALE_ERROR }));
+            setProblems((current) => (current.rationale ? current : { ...current, rationale: t("risks.invalidRationale", { limit: formatNumber(TEXT_MAX) }) }));
           }
         }}
         status={fieldStatus(rationaleProblem, "rationale")} />
       {showsApprover && (
-        <CheckboxInput label="Approve without an independent approver"
-          description="The acceptance is marked as approved without an independent approver in every view and export."
+        <CheckboxInput label={t("risks.approveWithoutApprover")}
+          description={t("risks.approvalDisclosure")}
           value={singleOperator} isDisabled={busy} status={fieldStatus(problems, "approver") ?? refusalStatus}
           onChange={(value) => { setSingleOperator(value); choiceChanged(); }} />
       )}

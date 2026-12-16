@@ -67,6 +67,12 @@ const registerScreens = new Set([
   "internal-audits/NonconformityRecord.tsx",
 ]);
 const directories = new Set([
+  "people-register", "hr-roster", "people-joins", "program-profile", "comments",
+  "my-work", "settings", "members", "responsibilities", "program-scope", "evidence-retention",
+  "recovery", "migrations", "ai-assistants", "first-setup", "unsubscribe", "connector-screen",
+  "vendors",
+  "policies", "policy-acknowledgements", "risk-register", "starter-risks",
+  "check-exceptions", "custom-rules", "check-drafts",
   "assets", "incidents", "iso27001-isms",
   "evidence", "evidence-documents", "evidence-forms", "evidence-register", "evidence-items",
   "connectors", "connector-coverage", "connector-remediation", "connector-return",
@@ -91,7 +97,12 @@ function migrated(file) {
   return shellHome.has(file) || evidenceConnectors.has(file) || registerScreens.has(file) || directories.has(area) || area.endsWith("-connection");
 }
 const translatedAreas = [
+  "auditor-review/", "AuditorReview.tsx", "internal-audits/", "external-findings/", "ExternalFindings.tsx",
+  "handoff-package/", "applicability-statements/", "routes/screens/InternalAuditsScreen.tsx",
+  "routes/screens/FindingsScreen.tsx", "routes/screens/ApplicabilityStatementsScreen.tsx",
+  "audit-engagements/", "audits/", "AuditEngagements.tsx", "routes/screens/EngagementsScreen.tsx", "routes/screens/AuditsIndexScreen.tsx",
   "controls/", "framework-packs/", "control-reviews/", "starter-controls/",
+  "ui/MyWorkLayout.tsx",
   "home/", "inbox/", "notifications/", "about/", "ui/states/",
   "processing-activities/", "data-subject-requests/", "gdpr/", "privacy/", "hipaa-risk-assessment/",
   "cookie-banner/", "routes/screens/CookieBannerScreen.tsx", "security-questionnaires/",

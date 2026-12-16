@@ -1,3 +1,4 @@
+import { Trans, useTranslation } from "react-i18next";
 import { Banner } from "@astryxdesign/core/Banner";
 import { Button } from "@astryxdesign/core/Button";
 import { Code } from "@astryxdesign/core/Code";
@@ -14,14 +15,14 @@ type SetupFailure = { title: string; description?: string };
 function setupFailure(failure: unknown): SetupFailure {
   if (failure instanceof ApiError && failure.status === 404) {
     return {
-      title: "This setup link no longer works",
-      description: "A newer link replaced it, or setup is already done.",
+      title: "setup.expired",
+      description: "setup.superseded",
     };
   }
   if (failure instanceof ApiError && failure.status === 400) {
-    return { title: "Check your name and email, then try again." };
+    return { title: "setup.check" };
   }
-  return { title: "Could not create the administrator. Try again." };
+  return { title: "setup.failed" };
 }
 
 /**
@@ -33,6 +34,7 @@ export default function FirstSetup({ setupCode, onCreated }: {
   setupCode?: string;
   onCreated: (administrator: FirstAdministrator) => void;
 }) {
+  const { t } = useTranslation("workspace-admin");
   const [workspaceName, setWorkspaceName] = useState("");
   const [displayName, setDisplayName] = useState("");
   const [contactEmail, setContactEmail] = useState("");
@@ -45,12 +47,13 @@ export default function FirstSetup({ setupCode, onCreated }: {
     return (
       <ContentStack>
         <Text as="p" color="secondary">
-          This deployment has no administrator yet. Open the setup link the server printed when it started; it
-          creates the first one.
+          {t("setup.missing")}
         </Text>
         <Text as="p" color="secondary">
-          Find it with <Code>docker compose logs app</Code>, or print a new one
-          with <Code>docker compose exec app open-compliance-api setup-link</Code>.
+          <Trans ns="workspace-admin" i18nKey="setup.commands" components={{
+            logs: <Code>{t("setup.logs")}</Code>,
+            create: <Code>{t("setup.createLink")}</Code>,
+          }} />
         </Text>
       </ContentStack>
     );
@@ -85,20 +88,20 @@ export default function FirstSetup({ setupCode, onCreated }: {
     <form onSubmit={(event) => void submit(event)}>
       <ContentStack>
         <Text as="p" color="secondary">
-          Name your workspace and yourself. You become its first administrator and invite everyone else from Members.
+          {t("setup.intro")}
         </Text>
         <FormLayout defaultOptionality="required">
-          <TextInput label="Workspace name" value={workspaceName} onChange={setWorkspaceName} isOptional
-            isDisabled={busy} autoComplete="organization" description="Usually your company's name." />
-          <TextInput label="Your name" value={displayName} isRequired hasAutoFocus isDisabled={busy} autoComplete="name"
+          <TextInput label={t("setup.workspace")} value={workspaceName} onChange={setWorkspaceName} isOptional
+            isDisabled={busy} autoComplete="organization" description={t("setup.company")} />
+          <TextInput label={t("setup.name")} value={displayName} isRequired hasAutoFocus isDisabled={busy} autoComplete="name"
             onChange={(value) => { setDisplayName(value); setNameMissing(false); }}
-            status={nameMissing ? { type: "error", message: "Enter your name." } : undefined} />
-          <TextInput label="Work email" type="email" value={contactEmail} onChange={setContactEmail} isOptional
+            status={nameMissing ? { type: "error", message: t("setup.required") } : undefined} />
+          <TextInput label={t("setup.email")} type="email" value={contactEmail} onChange={setContactEmail} isOptional
             isDisabled={busy} autoComplete="email" inputMode="email" />
         </FormLayout>
-        {failure && <Banner status="error" role="alert" title={failure.title} description={failure.description} />}
+        {failure && <Banner status="error" role="alert" title={t(failure.title)} description={failure.description ? t(failure.description) : undefined} />}
         <Actions>
-          <Button type="submit" variant="primary" label="Create administrator" isLoading={busy} />
+          <Button type="submit" variant="primary" label={t("setup.create")} isLoading={busy} />
         </Actions>
       </ContentStack>
     </form>

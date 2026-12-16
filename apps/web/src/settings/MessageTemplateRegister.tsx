@@ -1,3 +1,5 @@
+import { formatInlineCount } from "../i18n/workspaceAdmin";
+import { useTranslation } from "react-i18next";
 import { Button } from "@astryxdesign/core/Button";
 import { EmptyState } from "@astryxdesign/core/EmptyState";
 import { MoreMenu } from "@astryxdesign/core/MoreMenu";
@@ -21,6 +23,7 @@ import { WrittenText } from "../ui/WrittenText";
 type Action = { kind: "add"; row: null } | { kind: "edit" | "delete"; row: MessageTemplate };
 
 export function MessageTemplateRegister({ access }: { access: WorkspaceAccess }) {
+  const { t } = useTranslation("workspace-admin");
   const [action, setAction] = useState<Action | null>(null);
   const templates = useQuery({
     queryKey: templateKey(access),
@@ -29,27 +32,27 @@ export function MessageTemplateRegister({ access }: { access: WorkspaceAccess })
 
   return (
     <Region
-      title="Message templates"
+      title={t("settings.templates")}
       headingId="message-templates-heading"
       level={2}
-      actions={<Button label="Add template" variant="secondary" onClick={() => setAction({ kind: "add", row: null })} />}
+      actions={<Button label={t("settings.addTemplate")} variant="secondary" onClick={() => setAction({ kind: "add", row: null })} />}
     >
-      {templates.isPending && <RegionSkeleton label="Loading message templates" rows={2} />}
+      {templates.isPending && <RegionSkeleton label={t("settings.loadingTemplates")} rows={2} />}
       {templates.isError && (
         <PageFailure
           kind={templates.data ? "refresh" : "load"}
           loadedAt={templates.data ? new Date(templates.dataUpdatedAt).toISOString() : undefined}
-          title="Could not load message templates"
+          title={t("settings.templatesFailed")}
           isRetrying={templates.isFetching}
           onRetry={() => void templates.refetch()}
         />
       )}
       {templates.data?.length === 0 && (
-        <EmptyState isCompact headingLevel={3} title="No workspace templates" description="Add a reply for reviewers to use alongside the standard templates." />
+        <EmptyState isCompact headingLevel={3} title={t("settings.noTemplates")} description={t("settings.templatesHint")} />
       )}
       {templates.data && templates.data.length > 0 && (
         // One bordered group of rows, as the workspace's identity and roles beside it are drawn.
-        <SettingRows aria-label="Message templates">
+        <SettingRows aria-label={t("settings.templates")}>
           {templates.data.map((row) => (
             <SettingRow
               key={row.id}
@@ -57,11 +60,11 @@ export function MessageTemplateRegister({ access }: { access: WorkspaceAccess })
               description={<WrittenText type="supporting" color="secondary">{row.message}</WrittenText>}
               value={(
                 <MoreMenu
-                  label={`Actions for ${row.title}`}
+                  label={t("settings.templateActions", { title: row.title })}
                   alignment="end"
                   items={[
-                    { id: "edit", label: "Edit template", onClick: () => setAction({ kind: "edit", row }) },
-                    { id: "delete", label: "Delete template", onClick: () => setAction({ kind: "delete", row }) },
+                    { id: "edit", label: t("settings.editTemplate"), onClick: () => setAction({ kind: "edit", row }) },
+                    { id: "delete", label: t("settings.deleteTemplate"), onClick: () => setAction({ kind: "delete", row }) },
                   ]}
                 />
               )}
@@ -77,6 +80,7 @@ export function MessageTemplateRegister({ access }: { access: WorkspaceAccess })
 }
 
 function TemplateEditor({ access, action, close }: { access: WorkspaceAccess; action: Action; close: () => void }) {
+  const { t } = useTranslation("workspace-admin");
   const { kind, row } = action;
   const [title, setTitle] = useState(row?.title ?? "");
   const [message, setMessage] = useState(row?.message ?? "");
@@ -89,7 +93,7 @@ function TemplateEditor({ access, action, close }: { access: WorkspaceAccess; ac
     onSuccess: () => {
       void refresh();
       close();
-      toast.done(kind === "delete" ? "Template deleted." : "Template saved.");
+      toast.done(kind === "delete" ? t("settings.deleted") : t("settings.saved"));
     },
     onError: (error) => {
       if (error instanceof ApiError && (error.status === 404 || error.status === 409)) void refresh();
@@ -97,16 +101,17 @@ function TemplateEditor({ access, action, close }: { access: WorkspaceAccess; ac
   });
   const error = !save.isError ? undefined
     : save.error instanceof ApiError && [404, 409].includes(save.error.status)
-      ? "This template changed. Close and reopen it to see the latest version."
+      ? t("settings.templateChanged")
       : save.error instanceof ApiError && save.error.status === 400
-        ? "Use a unique name and check the message."
-        : "Could not update message templates. Try again.";
+        ? t("settings.unique")
+        : t("settings.updateFailed");
   if (kind === "delete") {
     return (
       <ConfirmDialog
-        title="Delete template?"
-        description={`Reviewers will lose access to “${row.title}”. Existing replies stay unchanged.`}
-        actionLabel="Delete template"
+        cancelLabel={t("cancel")}
+        title={t("settings.confirmTemplate")}
+        description={t("settings.deleteNotice", { title: row.title })}
+        actionLabel={t("settings.deleteTemplate")}
         actionVariant="destructive"
         onClose={close}
         onConfirm={() => save.mutate()}
@@ -124,28 +129,29 @@ function TemplateEditor({ access, action, close }: { access: WorkspaceAccess; ac
   }
   const nameTooLong = [...title.trim()].length > TITLE_MAX;
   const dirty = title !== (row?.title ?? "") || message !== (row?.message ?? "");
-  const disabledReason = !title.trim() ? "Enter a name."
-    : nameTooLong ? "Shorten the template name."
-    : !message.trim() ? "Enter a message."
-    : !dirty ? "Change the name or message." : undefined;
+  const disabledReason = !title.trim() ? t("settings.nameRequired")
+    : nameTooLong ? t("settings.shorter")
+    : !message.trim() ? t("settings.messageRequired")
+    : !dirty ? t("settings.change") : undefined;
   return (
     <FormDrawer
+      cancelLabel={t("cancel")}
       isOpen
       size="wide"
-      title={row ? "Edit template" : "Add template"}
-      subtitle="All workspace reviewers can see this text. Leave out private evidence."
+      title={row ? t("settings.editTemplate") : t("settings.addTemplate")}
+      subtitle={t("settings.reminder")}
       onClose={close}
       onSubmit={() => { if (!disabledReason && !save.isPending) save.mutate(); }}
-      submitLabel="Save template"
+      submitLabel={t("settings.saveTemplate")}
       isSubmitting={save.isPending}
       isDirty={dirty}
       disabledReason={disabledReason}
       error={error}
     >
-      <TextInput label="Template name" value={title} onChange={(text) => edit(setTitle, text)}
-        status={nameTooLong ? { type: "error", message: `Use ${TITLE_MAX} characters or fewer.` } : undefined}
+      <TextInput label={t("settings.templateName")} value={title} onChange={(text) => edit(setTitle, text)}
+        status={nameTooLong ? { type: "error", message: t("settings.titleLimit", { limit: formatInlineCount(TITLE_MAX) }) } : undefined}
         isDisabled={save.isPending} />
-      <TextArea label="Message" value={message} onChange={(text) => edit(setMessage, text)}
+      <TextArea label={t("settings.message")} value={message} onChange={(text) => edit(setMessage, text)}
         rows={5} maxLength={API_LIMITS.reviewMessageMax} isDisabled={save.isPending} />
     </FormDrawer>
   );

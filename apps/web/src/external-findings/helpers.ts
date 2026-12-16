@@ -1,3 +1,4 @@
+import { auditText } from "../i18n/audit-review";
 import { formatDate, translate } from "../i18n/incidents-actions-registers";
 import { allowedTypesText } from "../evidence-documents/DocumentUploadDrawer";
 import { declaredContentType, formatBytes, type DocumentLimits } from "../evidence-documents/transport";
@@ -5,7 +6,7 @@ import { ApiError } from "../shared/apiError";
 import { codePointLength, isValidId } from "../shared/decoders";
 import { TEXT_MAX, TITLE_MAX } from "../shared/limits";
 import { createRequestId } from "../shared/requestId";
-import { LIFECYCLES, type LifecycleState } from "../ui/status/LifecycleText";
+import type { LifecycleState } from "../ui/status/LifecycleText";
 import {
   isValidIsoDate,
   type Finding,
@@ -25,7 +26,7 @@ export const FINDING_STATUSES: readonly FindingStatus[] = [
 ];
 
 export const FINDING_STATUS_OPTIONS: ReadonlyArray<{ value: FindingStatus; label: string }> = FINDING_STATUSES.map(
-  (value) => ({ value, label: LIFECYCLES.finding[value].label }),
+  (value) => ({ value, get label() { return auditText(value); } }),
 );
 
 export type FindingsTab = "reports" | "remediation" | "details";
@@ -235,16 +236,16 @@ export function mergeUniqueReports(existing: Report[], incoming: Report[]): Repo
 export function createErrorMessage(failure: unknown): string {
   if (failure instanceof ApiError) {
     if (failure.status === 400) {
-      return "Check the finding title, scope, and member IDs, then try again.";
+      return auditText("checkTheFindingTitleScopeAndMemberIDs");
     }
     if (failure.status === 404) {
-      return "The tester or remediation owner ID was not found with the required role in this workspace.";
+      return auditText("theTesterOrRemediationOwnerIDWasNot");
     }
     if (failure.status === 409 && failure.reason === "request_id_reused") {
-      return "This request ID was already used for different finding inputs. Review and submit again.";
+      return auditText("thisRequestIDWasAlreadyUsedForDifferent");
     }
   }
-  return "Could not create finding. Try again.";
+  return auditText("couldNotCreateFindingTryAgain");
 }
 
 export function reportErrorMessage(failure: unknown): string {
@@ -307,20 +308,20 @@ export function validateCreateFinding(
   const scopeError = findingScopeError(normalizedScope);
   const testerError = normalizedTesterId !== "" && (!isValidId(normalizedTesterId)
     || (returnedTesterIds !== undefined && !returnedTesterIds.has(normalizedTesterId)))
-    ? "Choose a tester."
+    ? auditText("chooseATester")
     : undefined;
   const ownerError = normalizedOwnerId !== "" && (!isValidId(normalizedOwnerId)
     || (returnedOwnerIds !== undefined && !returnedOwnerIds.has(normalizedOwnerId)))
-    ? "Choose a remediation owner."
+    ? auditText("chooseARemediationOwner")
     : undefined;
   const missing = normalizedTitle === ""
-    ? "Enter a title."
+    ? auditText("enterATitle")
     : normalizedScope === ""
-      ? "Enter the scope."
+      ? auditText("enterTheScope")
       : normalizedTesterId === ""
-        ? "Choose a tester."
+        ? auditText("chooseATester")
         : normalizedOwnerId === ""
-          ? "Choose a remediation owner."
+          ? auditText("chooseARemediationOwner")
           : undefined;
 
   return {
@@ -340,18 +341,18 @@ export function validateCreateFinding(
 /** What is wrong with a finding title that is given; an empty one is missing, not wrong. */
 export function findingTitleError(normalizedTitle: string): string | undefined {
   return normalizedTitle.includes("\0")
-    ? "Remove the null character from the title."
+    ? auditText("removeTheNullCharacterFromTheTitle")
     : codePointLength(normalizedTitle) > TITLE_MAX
-      ? "Title must be 160 characters or fewer."
+      ? auditText("titleMustBe160CharactersOrFewer")
       : undefined;
 }
 
 /** What is wrong with a finding scope that is given; an empty one is missing, not wrong. */
 export function findingScopeError(normalizedScope: string): string | undefined {
   return normalizedScope.includes("\0")
-    ? "Remove the null character from the scope."
+    ? auditText("removeTheNullCharacterFromTheScope")
     : codePointLength(normalizedScope) > TEXT_MAX
-      ? "Scope must be 2,000 characters or fewer."
+      ? auditText("scopeMustBe2000CharactersOrFewer")
       : undefined;
 }
 

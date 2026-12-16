@@ -1,17 +1,16 @@
 import { formatCount } from "../../i18n/incidents-actions-registers";
 import { Trans, useTranslation } from "react-i18next";
 import { CheckboxInput } from "@astryxdesign/core/CheckboxInput";
-import { Divider } from "@astryxdesign/core/Divider";
-import { Heading } from "@astryxdesign/core/Heading";
 import { RadioList, RadioListItem } from "@astryxdesign/core/RadioList";
 import { Selector } from "@astryxdesign/core/Selector";
 import { Text } from "@astryxdesign/core/Text";
 import { TextArea } from "@astryxdesign/core/TextArea";
 import { TextInput } from "@astryxdesign/core/TextInput";
-import { useEffect, useId, useMemo, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import type { ApiError, WorkspaceAccess } from "../../api";
 import { DateText } from "../../ui/DateText";
 import { fieldStatus, type FieldProblem } from "../../ui/feedback";
+import { FieldPair, FormSection } from "../../ui/forms/FormSection";
 import { FormDrawer } from "../../ui/overlay/FormDrawer";
 import { OverlayPresence, useOverlayPresence } from "../../ui/overlay/OverlayPresence";
 import { PersonPicker } from "../../ui/pickers/PersonPicker";
@@ -227,8 +226,6 @@ function IncidentFormDrawerBody({
   }>({});
   const [focusCount, setFocusCount] = useState(0);
   const formRef = useRef<HTMLFormElement>(null);
-  const breachHeadingId = useId();
-  const scopeHeadingId = useId();
   const write = useIncidentWrite(onAccessChange);
   const { syncSavedIncident } = useIncidentCacheSync(access);
 
@@ -448,13 +445,7 @@ function IncidentFormDrawerBody({
       cancelLabel={t("cancel")}
       isOpen={isOpen}
       title={incident ? (isExercise ? t("editExercise") : t("editIncident")) : (isExercise ? t("recordExercise") : t("recordIncident"))}
-      subtitle={
-        incident
-          ? t("updatesCoreDetailsAndLinkedRecords", { reference: incident.reference })
-          : isExercise
-            ? t("recordDrillDetailsSeverityOwnerAndAffected")
-            : t("recordDetectionDetailsSeverityOwnerAndAffected")
-      }
+      subtitle={incident ? incident.reference : undefined}
       size="wide"
       onClose={onClose}
       onSubmit={submit}
@@ -465,6 +456,7 @@ function IncidentFormDrawerBody({
       onFormChange={write.clearError}
       formRef={formRef}
     >
+      <FormSection title={t("basics")}>
       <TextInput
         label={t("title")}
         value={draft.title}
@@ -474,7 +466,19 @@ function IncidentFormDrawerBody({
         isDisabled={write.busy}
         status={fieldStatus(problem, "title")}
       />
-
+      <TextArea
+        label={t("description")}
+        description={t("initialIndicatorsScopeAndSummaryOfWhat")}
+        value={draft.description}
+        onChange={(value) => { setDraft((current) => ({ ...current, description: value })); clearField("description"); }}
+        onBlur={() => blurText("description")}
+        rows={4}
+        maxLength={MAX_TEXT_CHARS}
+        isDisabled={write.busy}
+        status={fieldStatus(problem, "description")}
+      />
+      </FormSection>
+      <FormSection title={t("classification")}>
       <RadioList
         label={t("incidentKind")}
         description={t("personalDataBreachesIncludeABreachAssessment")}
@@ -491,7 +495,6 @@ function IncidentFormDrawerBody({
           <RadioListItem key={kind} value={kind} label={INCIDENT_KIND_LABELS[kind]} />
         ))}
       </RadioList>
-
       {!incident && (
         <CheckboxInput
           label={t("markAsAnIncidentOrRecoveryExercise")}
@@ -503,7 +506,7 @@ function IncidentFormDrawerBody({
           isDisabled={write.busy}
         />
       )}
-
+      <FieldPair>
       <Selector
         label={t("severity")}
         options={severities}
@@ -513,7 +516,24 @@ function IncidentFormDrawerBody({
         }}
         isDisabled={write.busy}
       />
-
+      <Selector
+        label={t("responsePhase")}
+        description={t("lifecycleStageForReportingAndAuditTimelines")}
+        options={csfOptions}
+        value={draft.csfFunction}
+        onChange={(value) => setDraft((current) => ({ ...current, csfFunction: isCsfFunction(value) ? value : null }))}
+        hasClear
+        isOptional
+        isDisabled={write.busy}
+      />
+      </FieldPair>
+      {incident && isBreachKind(draft.kind) && !isBreachKind(incident.kind) && (
+        <Text color="secondary">
+          {t("afterSavingUseTheBreachAssessmentTab")}</Text>
+      )}
+      </FormSection>
+      <FormSection title={t("peopleAndTiming")}>
+      <FieldPair>
       <PersonPicker
         access={access}
         role="operator"
@@ -526,7 +546,6 @@ function IncidentFormDrawerBody({
         knownPeople={knownOwners}
         status={fieldStatus(problem, "owner")}
       />
-
       <PersonPicker
         access={access}
         role="operator"
@@ -539,7 +558,7 @@ function IncidentFormDrawerBody({
         knownPeople={knownReporters}
         status={fieldStatus(problem, "reporter")}
       />
-
+      </FieldPair>
       <DateTimeField
         label={t("detected")}
         description={t("whenTheIncidentWasFirstDetectedUTC")}
@@ -549,7 +568,6 @@ function IncidentFormDrawerBody({
         isDisabled={write.busy}
         error={dateProblems.detectedAt ?? null}
       />
-
       <DateTimeField
         label={t("reported")}
         description={t("whenTheIncidentWasReportedInternallyUTC")}
@@ -559,23 +577,9 @@ function IncidentFormDrawerBody({
         isDisabled={write.busy}
         error={dateProblems.reportedAt ?? null}
       />
-
-      <Selector
-        label={t("responsePhase")}
-        description={t("lifecycleStageForReportingAndAuditTimelines")}
-        options={csfOptions}
-        value={draft.csfFunction}
-        onChange={(value) => setDraft((current) => ({ ...current, csfFunction: isCsfFunction(value) ? value : null }))}
-        hasClear
-        isOptional
-        isDisabled={write.busy}
-      />
-
+      </FormSection>
       {showInitialBreach && (
-        <>
-          <Divider />
-          <Heading id={breachHeadingId} level={3} accessibilityLevel={2}>
-            {t("personalDataBreachClock")}</Heading>
+        <FormSection title={t("personalDataBreachClock")}>
           <Selector
             label={t("processingRole")}
             description={t("controllersNotifyAuthoritiesWithin72HoursProcessors")}
@@ -599,30 +603,9 @@ function IncidentFormDrawerBody({
           {awarePreview && (
             <Text type="supporting" color="secondary"><Trans ns="incidents-actions-registers" i18nKey="label72HourDeadlineGDPRArt331" components={{ date: <DateText value={awarePreview} withTime /> }} /></Text>
           )}
-        </>
+        </FormSection>
       )}
-
-      {incident && isBreachKind(draft.kind) && !isBreachKind(incident.kind) && (
-        <Text color="secondary">
-          {t("afterSavingUseTheBreachAssessmentTab")}</Text>
-      )}
-
-      <TextArea
-        label={t("description")}
-        description={t("initialIndicatorsScopeAndSummaryOfWhat")}
-        value={draft.description}
-        onChange={(value) => { setDraft((current) => ({ ...current, description: value })); clearField("description"); }}
-        onBlur={() => blurText("description")}
-        rows={4}
-        maxLength={MAX_TEXT_CHARS}
-        isDisabled={write.busy}
-        status={fieldStatus(problem, "description")}
-      />
-
-      <Divider />
-      <Heading id={scopeHeadingId} level={3} accessibilityLevel={2}>
-        {t("scopeAndLinkedRecords")}</Heading>
-
+      <FormSection title={t("scopeAndLinkedRecords")}>
       <AffectedSystemsField
         access={access}
         selected={draft.affectedSystems}
@@ -669,6 +652,7 @@ function IncidentFormDrawerBody({
         isDisabled={write.busy}
         error={problem?.field === "linkedDocuments" ? problem.message : undefined}
       />
+      </FormSection>
     </FormDrawer>
   );
 }

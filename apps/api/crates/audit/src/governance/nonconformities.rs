@@ -2360,12 +2360,41 @@ pub async fn append_revision(
     payload: Result<Json<ReviseNonconformity>, JsonRejection>,
 ) -> Result<(StatusCode, Json<NonconformityResponse>), AppError> {
     let (mut tx, member) = access::guard(&state, &headers).await?;
-    let actor = nonconformity_actor(&member)?;
+    let nc_id = positive_id(&id)?;
+    let Json(input) = payload.map_err(|_| invalid())?;
+    let status = revise(&mut tx, &member, nc_id, input).await?;
+
+    let nonconformity = load_detail(
+        &mut tx,
+        &member.workspace_id,
+        nc_id,
+        None,
+        None,
+        ReadScope::Operator,
+    )
+    .await?
+    .ok_or_else(|| errors::database_unavailable(sqlx::Error::RowNotFound))?;
+    tx.commit().await.map_err(errors::database_unavailable)?;
+    Ok((
+        status,
+        Json(NonconformityResponse {
+            access: member,
+            nonconformity,
+        }),
+    ))
+}
+
+/// Applies an attributed revision without bypassing owner scope or effectiveness review.
+pub async fn revise(
+    tx: &mut sqlx::Transaction<'_, sqlx::Postgres>,
+    member: &Member,
+    nc_id: i64,
+    input: ReviseNonconformity,
+) -> Result<StatusCode, AppError> {
+    let actor = nonconformity_actor(member)?;
     if actor == NonconformityActor::Reviewer {
         return Err(wrong_role_error());
     }
-    let nc_id = positive_id(&id)?;
-    let Json(input) = payload.map_err(|_| invalid())?;
     if input.expected_revision < 1 || !valid_id(&input.owner_member_id) || !valid_date(input.due_on)
     {
         return Err(invalid());
@@ -2375,7 +2404,7 @@ pub async fn append_revision(
         member_id: input.member_id.clone(),
         request_id: input.request_id.clone(),
     };
-    binding.bind(&member)?;
+    binding.bind(member)?;
     // Acceptance 3: closure happens only through an independent effectiveness review.
     if input.status == NonconformityStatus::Closed {
         return Err(conflict(ErrorCode::EffectivenessReviewRequired));
@@ -2408,7 +2437,7 @@ pub async fn append_revision(
     )
     .bind(&member.workspace_id)
     .bind(nc_id)
-    .fetch_optional(&mut *tx)
+    .fetch_optional(&mut **tx)
     .await
     .map_err(errors::database_unavailable)?
     .ok_or_else(not_found)?;
@@ -2421,7 +2450,7 @@ pub async fn append_revision(
     )
     .bind(&member.workspace_id)
     .bind(nc_id)
-    .fetch_one(&mut *tx)
+    .fetch_one(&mut **tx)
     .await
     .map_err(errors::database_unavailable)?;
 
@@ -2447,7 +2476,7 @@ pub async fn append_revision(
     .bind(nc_id)
     .bind(&member.member_id)
     .bind(&binding.request_id)
-    .fetch_optional(&mut *tx)
+    .fetch_optional(&mut **tx)
     .await
     .map_err(errors::database_unavailable)?;
 
@@ -2478,7 +2507,7 @@ pub async fn append_revision(
         )?;
 
         access::require_admitted_member(
-            &mut tx,
+            tx,
             &member.workspace_id,
             &input.owner_member_id,
             &REMEDIATION_OWNERS,
@@ -2490,7 +2519,7 @@ pub async fn append_revision(
             )
             .bind(&member.workspace_id)
             .bind(cid)
-            .fetch_optional(&mut *tx)
+            .fetch_optional(&mut **tx)
             .await
             .map_err(errors::database_unavailable)?;
             if exists.is_none() {
@@ -2529,13 +2558,13 @@ pub async fn append_revision(
         .bind(&member.member_id)
         .bind(&binding.request_id)
         .bind(digest.as_slice())
-        .execute(&mut *tx)
+        .execute(&mut **tx)
         .await
         .map_err(errors::database_input)?;
 
         if let Some(task_id) = nc_row.0 {
             update_nonconformity_task(
-                &mut tx,
+                tx,
                 &member.workspace_id,
                 &member.member_id,
                 task_id,
@@ -2548,7 +2577,7 @@ pub async fn append_revision(
         }
 
         record_event(
-            &mut tx,
+            tx,
             &member.workspace_id,
             &member.member_id,
             "nonconformity_revised",
@@ -2558,24 +2587,7 @@ pub async fn append_revision(
         StatusCode::CREATED
     };
 
-    let nonconformity = load_detail(
-        &mut tx,
-        &member.workspace_id,
-        nc_id,
-        None,
-        None,
-        ReadScope::Operator,
-    )
-    .await?
-    .ok_or_else(|| errors::database_unavailable(sqlx::Error::RowNotFound))?;
-    tx.commit().await.map_err(errors::database_unavailable)?;
-    Ok((
-        status,
-        Json(NonconformityResponse {
-            access: member,
-            nonconformity,
-        }),
-    ))
+    Ok(status)
 }
 
 #[derive(FromRow)]

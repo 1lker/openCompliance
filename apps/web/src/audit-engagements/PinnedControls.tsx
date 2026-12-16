@@ -1,3 +1,5 @@
+import { translate, inlineCount } from "../i18n/auditEngagements";
+import { useTranslation } from "react-i18next";
 import { Fragment } from "react";
 import { DateText } from "../ui/DateText";
 import { formatDate } from "../ui/format";
@@ -9,7 +11,7 @@ import { controlSelectionKey, type TargetDispositionSummary } from "./helpers";
 import type { PinnedControlApplicability, SelectedControl } from "./types";
 
 function applicabilityLabel(value: PinnedControlApplicability): string {
-  return value === "excluded" ? "Excluded" : "Applicable";
+  return value === "excluded" ? translate("excluded") : translate("applicable");
 }
 
 /** Control register records pinned into the engagement at their exact revision. */
@@ -26,13 +28,14 @@ export default function PinnedControls({
   activeControl?: { controlId: string; revision: number } | null;
   onInspect?: (control: SelectedControl) => void;
 }) {
+  const { t: auditT } = useTranslation("audit-engagements");
   return (
     <Region
-      title={`Controls (${items.length})`}
+      title={auditT("controlsValue", { value: inlineCount(items.length) })}
       headingId="pinned-controls-heading"
       level={headingLevel}
     >
-      <Rows aria-label="Pinned controls">
+      <Rows aria-label={auditT("pinnedControls")}>
         {items.map((control) => {
           const key = controlSelectionKey(control);
           const disposition = dispositions?.get(key);
@@ -42,9 +45,9 @@ export default function PinnedControls({
             && activeControl.revision === control.revision,
           );
           const metaTitle = [
-            `Revision ${control.revision}`,
+            auditT("revisionRevision", { revision: inlineCount(control.revision) }),
             applicabilityLabel(control.applicability),
-            `Next review ${formatDate(control.nextReviewOn)}`,
+            auditT("nextReviewNextReviewOn", { nextReviewOn: formatDate(control.nextReviewOn) }),
             control.owner ? personName(control.owner) : null,
           ].filter(Boolean).join(" · ");
           return (
@@ -60,16 +63,16 @@ export default function PinnedControls({
               meta={(
                 <InlineFacts
                   items={[
-                    `Revision ${control.revision}`,
+                    auditT("revisionRevision", { revision: inlineCount(control.revision) }),
                     applicabilityLabel(control.applicability),
-                    <Fragment key="review">Next review <DateText value={control.nextReviewOn} /></Fragment>,
+                    <Fragment key="review">{auditT("nextReview")} <DateText value={control.nextReviewOn} /></Fragment>,
                     control.owner ? <bdi key="owner">{personName(control.owner)}</bdi> : false,
                   ]}
                 />
               )}
               metaTitle={metaTitle}
               onActivate={onInspect ? () => onInspect(control) : undefined}
-              activateLabel={onInspect ? `Inspect ${control.title}, revision ${control.revision}` : undefined}
+              activateLabel={onInspect ? auditT("inspectTitleRevisionRevision", { title: control.title, revision: inlineCount(control.revision) }) : undefined}
               isCurrent={selected}
             />
           );

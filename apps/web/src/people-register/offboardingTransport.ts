@@ -1,3 +1,4 @@
+import { inlineCount, translate } from "../i18n/people";
 import type { WorkspaceAccess } from "../api";
 import { ControlScopeError, isControlDate } from "../controls/transport";
 import type { components } from "../generated/schema";
@@ -51,9 +52,10 @@ const path = "/api/program/offboarding";
 /** `3 of 4 systems removed`, or what is left to say when nothing applies. */
 export function removalText(record: OffboardingRecord): string {
   const { systems, onTime, late } = record.counts;
-  if (record.items.some((item) => item.kind === "checklist")) return `${onTime + late} of ${systems} completed`;
-  if (systems === 0) return "No system to check";
-  return `${onTime + late} of ${systems} ${systems === 1 ? "system" : "systems"} removed`;
+  const progress = { done: inlineCount(onTime + late), total: inlineCount(systems) };
+  if (record.items.some((item) => item.kind === "checklist")) return translate("leaverList.completed", progress);
+  if (systems === 0) return translate("leaverList.noSystem");
+  return translate("leaverList.removed", { count: systems, ...progress });
 }
 
 function isId(value: unknown): value is string {

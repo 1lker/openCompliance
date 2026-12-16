@@ -1,4 +1,5 @@
 import { i18n } from "../i18n";
+import { translate } from "../i18n/workspaceAdmin";
 import { createPageReads } from "../ui/states/pageReads";
 
 /**
@@ -7,40 +8,40 @@ import { createPageReads } from "../ui/states/pageReads";
  */
 const workspaceReads = createPageReads(
   {
-    auth: "sign-in method",
-    brand: "website and logo",
     get language() { return i18n.t("workspaceLanguage.part"); },
-    roles: "custom roles",
-    drafting: "drafting settings",
-    setupCheck: "the setup check",
-    signingKeys: "signing keys",
-    restoreDrills: "restore drills",
+    get auth() { return translate("settings.methodPart"); },
+    get brand() { return translate("settings.brandPart"); },
+    get roles() { return translate("settings.rolesPart"); },
+    get drafting() { return translate("settings.draftPart"); },
+    get setupCheck() { return translate("settings.setupPart"); },
+    get signingKeys() { return translate("settings.keysPart"); },
+    get restoreDrills() { return translate("settings.drillsPart"); },
   },
   {
     loadTitle: {
       get language() { return i18n.t("workspaceLanguage.loadError"); },
-      drafting: "Could not load drafting settings",
-      auth: "Could not load sign-in method",
-      brand: "Could not load the website and logo",
-      roles: "Could not load custom roles",
-      setupCheck: "Could not run the setup check",
-      signingKeys: "Signing keys could not be loaded",
-      restoreDrills: "Restore drills could not be loaded",
+      get drafting() { return translate("settings.draftLoad"); },
+      get auth() { return translate("settings.methodLoad"); },
+      get brand() { return translate("settings.brandLoad"); },
+      get roles() { return translate("settings.rolesLoad"); },
+      get setupCheck() { return translate("settings.setupLoad"); },
+      get signingKeys() { return translate("settings.keysLoad"); },
+      get restoreDrills() { return translate("settings.drillsLoad"); },
     },
-    loadDescription: { auth: "Try again to check how this workspace signs members in." },
+    loadDescription: { get auth() { return translate("settings.retry"); } },
     refreshTitle: {
       get language() { return i18n.t("workspaceLanguage.refreshError"); },
-      drafting: "Could not refresh drafting settings",
-      auth: "Sign-in method could not be refreshed",
-      brand: "Website and logo could not be refreshed",
-      roles: "Custom roles could not be refreshed",
-      setupCheck: "The setup check could not be refreshed",
-      signingKeys: "Signing keys could not be loaded",
-      restoreDrills: "Restore drills could not be loaded",
+      get drafting() { return translate("settings.draftRefresh"); },
+      get auth() { return translate("settings.methodRefresh"); },
+      get brand() { return translate("settings.brandRefresh"); },
+      get roles() { return translate("settings.rolesRefresh"); },
+      get setupCheck() { return translate("settings.setupRefresh"); },
+      get signingKeys() { return translate("settings.keysLoad"); },
+      get restoreDrills() { return translate("settings.drillsLoad"); },
     },
     refreshDescription: {
-      signingKeys: "Showing the last loaded page.",
-      restoreDrills: "Showing the last loaded page.",
+      get signingKeys() { return translate("settings.previousPage"); },
+      get restoreDrills() { return translate("settings.previousPage"); },
     },
   },
 );

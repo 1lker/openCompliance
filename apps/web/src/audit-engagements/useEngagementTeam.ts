@@ -1,3 +1,4 @@
+import { translate } from "../i18n/auditEngagements";
 import { useCallback, useEffect, useRef, useState } from "react";
 import type { WorkspaceAccess } from "../api";
 import { isAuthError, isNotFoundError, type ApiError } from "../shared/apiError";
@@ -7,20 +8,22 @@ import { EngagementApiError, type AuditEngagement, type InvitedPerson, type Invi
 
 export type TeamCommand = "release" | "complete" | "reopen" | "access";
 
-const REFUSALS: Record<string, string> = {
-  engagement_completed: "This engagement is completed. Reopen it before changing it.",
-  lead_reviewer_required: "Only the lead reviewer or an operator can complete this engagement.",
-  reason_required: "Enter the reason.",
-  access_window_too_long: "This end date is past the longest access this server allows.",
-  request_id_reused: "This request conflicts with one already saved. Review the details and try again.",
-  member_exists: "This person is already a member of this workspace. Choose them from existing reviewers.",
-  identity_linked: "This identity is already linked to another member.",
-};
+function refusals(): Record<string, string> {
+  return {
+    engagement_completed: translate("thisEngagementIsCompletedReopenItBeforeChangingIt"),
+    lead_reviewer_required: translate("onlyTheLeadReviewerOrAnOperatorCanComplete"),
+    reason_required: translate("enterTheReason"),
+    access_window_too_long: translate("thisEndDateIsPastTheLongestAccessThis"),
+    request_id_reused: translate("thisRequestConflictsWithOneAlreadySavedReviewThe"),
+    member_exists: translate("thisPersonIsAlreadyAMemberOfThisWorkspace"),
+    identity_linked: translate("thisIdentityIsAlreadyLinkedToAnotherMember"),
+  };
+}
 
 function refusalMessage(failure: unknown, fallback: string) {
-  const known = failure instanceof EngagementApiError && failure.code ? REFUSALS[failure.code] : undefined;
+  const known = failure instanceof EngagementApiError && failure.code ? refusals()[failure.code] : undefined;
   if (known) return known;
-  if (failure instanceof EngagementApiError && failure.status === 409) return "The engagement changed since you opened it. It now shows its current state.";
+  if (failure instanceof EngagementApiError && failure.status === 409) return translate("theEngagementChangedSinceYouOpenedItItNow");
   return fallback;
 }
 
@@ -67,7 +70,7 @@ export function useEngagementTeam({ access, engagementId, onChanged, onAuthFailu
 
   const command = useCallback(async (name: TeamCommand, body: { reason?: string; accessEndsOn?: string } = {}) => {
     const updated = await run((signal) => changeEngagement(access, engagementId, name, body, signal),
-      "Could not save this change. Try again.");
+      translate("couldNotSaveThisChangeTryAgain"));
     if (updated) onChanged(updated);
     return Boolean(updated);
   }, [access, engagementId, onChanged, run]);
@@ -75,14 +78,14 @@ export function useEngagementTeam({ access, engagementId, onChanged, onAuthFailu
   const invite = useCallback(async (input: { requestId: string; lead: boolean; person: InvitedPerson }):
     Promise<InvitedReviewer | undefined> => {
     const invited = await run((signal) => inviteReviewer(access, engagementId, input, signal),
-      "Could not invite this reviewer. Try again.");
+      translate("couldNotInviteThisReviewerTryAgain"));
     if (invited) onChanged();
     return invited;
   }, [access, engagementId, onChanged, run]);
 
   const remove = useCallback(async (memberId: string) => {
     const removed = await run((signal) => removeReviewer(access, engagementId, memberId, signal),
-      "Could not remove this reviewer. Try again.");
+      translate("couldNotRemoveThisReviewerTryAgain"));
     if (removed) onChanged();
     return Boolean(removed);
   }, [access, engagementId, onChanged, run]);

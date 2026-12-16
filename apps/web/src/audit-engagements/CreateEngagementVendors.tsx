@@ -1,3 +1,4 @@
+import { useTranslation } from "react-i18next";
 import { MultiSelector } from "@astryxdesign/core/MultiSelector";
 import { useCallback, useEffect, useRef } from "react";
 import type { WorkspaceAccess } from "../api";
@@ -22,6 +23,7 @@ export function CreateEngagementVendors({ id, access, selected, disabled, canFit
   canFit: (nextCount: number) => boolean;
   onChange: (next: ChosenVendor[]) => void;
 }) {
+  const { t: auditT } = useTranslation("audit-engagements");
   const read = useCallback(
     async (before: string | null, signal: AbortSignal) => {
       const page = await listVendors({ view: "all", search: "" }, before, signal);
@@ -46,14 +48,14 @@ export function CreateEngagementVendors({ id, access, selected, disabled, canFit
   return (
     <>
       {vendors.status === "error" && (
-        <PageFailure kind="load" title="Vendors could not be loaded" onRetry={() => void vendors.load(cursor)} />
+        <PageFailure kind="load" title={auditT("vendorsCouldNotBeLoaded")} onRetry={() => void vendors.load(cursor)} />
       )}
       <MultiSelector
         triggerDisplay="labels"
         id={id}
-        label="Vendors"
-        description="The audit team reads each vendor's record, reviews and findings."
-        placeholder={loading ? "Loading vendors…" : options.length > 0 ? "Pick from the vendor register" : "No vendors in the register yet"}
+        label={auditT("vendors")}
+        description={auditT("theAuditTeamReadsEachVendorSRecordReviews")}
+        placeholder={loading ? auditT("loadingVendors") : options.length > 0 ? auditT("pickFromTheVendorRegister") : auditT("noVendorsInTheRegisterYet")}
         options={options}
         value={selectedIds}
         onChange={(nextIds) => {

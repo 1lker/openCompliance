@@ -97,6 +97,7 @@ export default function InternalAuditsView({
   onNavigateSearch: (nextSearch: string, options?: NavigateSearchOptions) => void;
   onAccessChange: (error?: ApiError) => void;
 }) {
+  const { t: auditT } = useTranslation("audit-review");
   const { t } = useTranslation("incidents-actions-registers");
   const route = useMemo(() => parseGovernanceRoute(search), [search]);
   const queryClient = useQueryClient();
@@ -128,10 +129,10 @@ export default function InternalAuditsView({
   const isListView = !route.auditId && !route.reviewId && !route.nonconformityId;
   const effectiveSection: GovernanceSection = canReadProgramRecords ? route.section : "corrective-actions";
   const pageTitle = effectiveSection === "reviews"
-    ? "Management reviews"
+    ? auditT("managementReviews")
     : effectiveSection === "corrective-actions"
       ? t("correctiveActions")
-      : "Internal audits";
+      : auditT("internalAudits");
   useScreenTitle(pageTitle);
 
   const savedRowScopeKey = JSON.stringify([
@@ -168,7 +169,7 @@ export default function InternalAuditsView({
       setDrawer({ kind: "revise-audit", detail });
     } catch (failure: unknown) {
       if (failure instanceof ApiError && (failure.status === 401 || failure.status === 403)) return;
-      toast.failed("Could not load the internal audit to edit.");
+      toast.failed(auditT("couldNotLoadTheInternalAuditToEdit"));
     }
   }
 
@@ -181,7 +182,7 @@ export default function InternalAuditsView({
       setDrawer({ kind: "edit-review", detail });
     } catch (failure: unknown) {
       if (failure instanceof ApiError && (failure.status === 401 || failure.status === 403)) return;
-      toast.failed("Could not load the management review to edit.");
+      toast.failed(auditT("couldNotLoadTheManagementReviewToEdit"));
     }
   }
 
@@ -268,7 +269,7 @@ export default function InternalAuditsView({
 
   const primaryAction = canManageProgram ? (
     effectiveSection === "reviews" ? (
-      <Button label="New management review" variant="primary" onClick={() => setDrawer({ kind: "create-review" })} />
+      <Button label={auditT("newManagementReview")} variant="primary" onClick={() => setDrawer({ kind: "create-review" })} />
     ) : effectiveSection === "corrective-actions" ? (
       <Button
         label={t("newCorrectiveAction")}
@@ -277,7 +278,7 @@ export default function InternalAuditsView({
         onClick={() => setDrawer({ kind: "create-nc", seed: null })}
       />
     ) : (
-      <Button label="Plan internal audit" variant="primary" onClick={() => setDrawer({ kind: "plan-audit" })} />
+      <Button label={auditT("planInternalAudit")} variant="primary" onClick={() => setDrawer({ kind: "plan-audit" })} />
     )
   ) : undefined;
 
@@ -294,7 +295,7 @@ export default function InternalAuditsView({
                   setDrawer(null);
                   queryClient.setQueryData(governanceKeys.cadence(access), updated);
                   invalidateReadiness();
-                  toast.done("Review cadences saved.");
+                  toast.done(auditT("reviewCadencesSaved"));
                 }}
                 onClose={() => setDrawer(null)}
                 onAccessChange={onAccessChange}
@@ -334,7 +335,7 @@ export default function InternalAuditsView({
                   void queryClient.invalidateQueries({ queryKey: governanceKeys.selectorAudits(access), exact: true });
                   void queryClient.invalidateQueries({ queryKey: governanceKeys.auditRevisions(access, id), exact: true });
                   invalidateReadiness();
-                  toast.done("Audit finding recorded.");
+                  toast.done(auditT("auditFindingRecorded"));
                 }}
                 onClose={() => setDrawer(null)}
                 onAccessChange={onAccessChange}
@@ -397,7 +398,7 @@ export default function InternalAuditsView({
                   void queryClient.invalidateQueries({ queryKey: governanceKeys.reviewLists(access) });
                   void queryClient.invalidateQueries({ queryKey: governanceKeys.reviewRevisions(access, id), exact: true });
                   invalidateReadiness();
-                  toast.done("Review action added.");
+                  toast.done(auditT("reviewActionAdded"));
                 }}
                 onClose={() => setDrawer(null)}
                 onAccessChange={onAccessChange}
@@ -448,7 +449,7 @@ export default function InternalAuditsView({
         <Page type="record" hideHeader>
           <EmptyState
             headingLevel={1}
-            title="Internal audits are not available"
+            title={auditT("internalAuditsAreNotAvailable")}
             description={t("youCanViewAndUpdateCorrectiveActions")}
             actions={
               <Button
@@ -485,7 +486,7 @@ export default function InternalAuditsView({
         <Page type="record" hideHeader>
           <EmptyState
             headingLevel={1}
-            title="Management reviews are not available"
+            title={auditT("managementReviewsAreNotAvailable")}
             description={t("youCanViewAndUpdateCorrectiveActions")}
             actions={
               <Button
@@ -570,42 +571,42 @@ export default function InternalAuditsView({
   const cadenceFacts = !canReadCadence || !cadence.data || effectiveSection === "corrective-actions" ? undefined
     : effectiveSection === "reviews" ? (
       hasReviewCadence ? (
-        <Facts placement="page" aria-label="Governance review cadences">
-          <MetadataListItem label="Management review cadence">
+        <Facts placement="page" aria-label={auditT("governanceReviewCadences")}>
+          <MetadataListItem label={auditT("managementReviewCadence")}>
             <CadenceIntervalText intervalMonths={cadence.data.managementReview.intervalMonths} />
           </MetadataListItem>
-          <MetadataListItem label="Next management review">
+          <MetadataListItem label={auditT("nextManagementReview")}>
             <CadenceDueText schedule={cadence.data.managementReview} asOf={cadence.data.asOf} />
           </MetadataListItem>
         </Facts>
       ) : (
-        <Facts placement="page" aria-label="Governance review cadences">
-          <MetadataListItem label="Management review cadence">
-            <Text color="secondary">No review cadence</Text>
+        <Facts placement="page" aria-label={auditT("governanceReviewCadences")}>
+          <MetadataListItem label={auditT("managementReviewCadence")}>
+            <Text color="secondary">{auditT("noReviewCadence")}</Text>
           </MetadataListItem>
         </Facts>
       )
     ) : hasAuditCadence ? (
-      <Facts placement="page" aria-label="Governance review cadences">
-        <MetadataListItem label="Internal audit cadence">
+      <Facts placement="page" aria-label={auditT("governanceReviewCadences")}>
+        <MetadataListItem label={auditT("internalAuditCadence")}>
           <CadenceIntervalText intervalMonths={cadence.data.internalAudit.intervalMonths} />
         </MetadataListItem>
-        <MetadataListItem label="Next internal audit">
+        <MetadataListItem label={auditT("nextInternalAudit")}>
           <CadenceDueText schedule={cadence.data.internalAudit} asOf={cadence.data.asOf} />
         </MetadataListItem>
       </Facts>
     ) : (
-      <Facts placement="page" aria-label="Governance review cadences">
-        <MetadataListItem label="Internal audit cadence">
-          <Text color="secondary">No review cadence</Text>
+      <Facts placement="page" aria-label={auditT("governanceReviewCadences")}>
+        <MetadataListItem label={auditT("internalAuditCadence")}>
+          <Text color="secondary">{auditT("noReviewCadence")}</Text>
         </MetadataListItem>
       </Facts>
     );
 
   const secondaryActions = canManageProgram && effectiveSection !== "corrective-actions" ? (
     <PageHeaderMenu
-      label={effectiveSection === "reviews" ? "More management review actions" : "More internal audit actions"}
-      items={[{ label: "Set review cadences", onClick: () => setDrawer({ kind: "cadence" }) }]}
+      label={effectiveSection === "reviews" ? auditT("moreManagementReviewActions") : auditT("moreInternalAuditActions")}
+      items={[{ label: auditT("setReviewCadences"), onClick: () => setDrawer({ kind: "cadence" }) }]}
     />
   ) : undefined;
 

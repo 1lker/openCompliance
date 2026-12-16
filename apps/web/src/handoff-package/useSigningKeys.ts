@@ -1,3 +1,4 @@
+import { auditText } from "../i18n/audit-review";
 import { useQueryClient } from "@tanstack/react-query";
 import { useCallback, useRef, useState } from "react";
 import type { WorkspaceAccess } from "../api";
@@ -9,9 +10,9 @@ import { createRequestId } from "../shared/requestId";
 import { loadSigningKeys, rotateSigningKey, type SigningKeys } from "./transport";
 
 const refusals: Record<string, string> = {
-  handoff_signing_not_configured: "Signing is not set up on this server, so no key can be created.",
+  get handoff_signing_not_configured() { return auditText("signingIsNotSetUpOnThisServer"); },
 };
-const GENERIC = "The key was not rotated. Try again.";
+function rotationError() { return auditText("theKeyWasNotRotatedTryAgain"); }
 
 /** Query keys of the workspace's handoff signing keys, scoped to the signed-in session. */
 export const signingKeysKeys = {
@@ -59,7 +60,7 @@ export function useSigningKeys(access: WorkspaceAccess, onAccessChange: (error?:
         return "";
       }
       const code = apiErrorCode(err);
-      return (code && refusals[code]) || GENERIC;
+      return (code && refusals[code]) || rotationError();
     } finally {
       setBusy(false);
     }

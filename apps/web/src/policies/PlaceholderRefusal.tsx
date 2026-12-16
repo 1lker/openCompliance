@@ -1,3 +1,5 @@
+import { useTranslation } from "react-i18next";
+import { formatInlineCount } from "../i18n/policiesRisksChecks";
 import { Banner } from "@astryxdesign/core/Banner";
 import { ListItem } from "@astryxdesign/core/List";
 import { Text } from "@astryxdesign/core/Text";
@@ -18,12 +20,13 @@ export default function PlaceholderRefusal({ placeholders, subject, description,
   /** Whether the list shows at first: on a page it is the content, in a drawer it waits above the form it would push down. */
   isOpen: boolean;
 }) {
+  const { t } = useTranslation("policies-risks-checks");
   const count = placeholders.length;
   return (
     <Banner status="error" role="alert" collapsible={{ defaultIsOpen: isOpen }}
-      title={count === 1 ? `A placeholder is still in this ${subject}` : `${count} placeholders are still in this ${subject}`}
+      title={t(subject === "draft" ? "policies.draftPlaceholder" : "policies.revisionPlaceholder", { count, value: formatInlineCount(count) })}
       description={description} endContent={endContent}>
-      <Rows aria-label={`Placeholders still in the ${subject}`}>
+      <Rows aria-label={t(subject === "draft" ? "policies.draftPlaceholderList" : "policies.revisionPlaceholderList")}>
         {placeholders.map((placeholder) => <ListItem key={placeholder} label={<Text dir="auto">{placeholder}</Text>} />)}
       </Rows>
     </Banner>
