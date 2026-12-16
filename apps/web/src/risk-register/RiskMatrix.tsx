@@ -7,7 +7,7 @@ import { ContentStack, InlineFacts, InlineRow, TightStack } from "../ui/layout";
 import { TileGrid } from "../ui/layout/Grids";
 import { SeverityCell } from "../ui/layout/SeverityCell";
 import { useIsNarrow } from "../ui/breakpoints";
-import { useState, type ReactNode } from "react";
+import { useState } from "react";
 import {
   impactScores, likelihoodScores, riskLevels, riskScoresOf, RISK_SCORES, scoreLevel, type Risk, type RiskLevel, type RiskScore,
 } from "./transport";
@@ -54,20 +54,19 @@ function cellLevel(likelihood: RiskScore, impact: RiskScore): RiskLevel {
   return order.indexOf(a) > order.indexOf(b) ? a : b;
 }
 
-function Matrix({ assessment, counts, selected, onChange, isNarrow, tools }: {
+function Matrix({ assessment, counts, selected, onChange, isNarrow }: {
   assessment: Assessment;
   counts: Map<MatrixCell, number>;
   selected: MatrixCell | null;
   onChange: (cell: MatrixCell | null) => void;
   isNarrow: boolean;
-  tools?: ReactNode;
 }) {
   const name = assessment === "inherent" ? "Inherent" : "Residual";
   const columns: TableColumn<MatrixRow>[] = [
     {
       key: "likelihood",
       header: "Likelihood / Impact",
-      width: proportional(2.5, { minWidth: 0 }),
+      width: proportional(2, { minWidth: 0 }),
       renderCell: ({ likelihood }) => (
         <InlineRow><Text hasTabularNumbers>{likelihood}</Text><Text color="secondary">{likelihoodScores[likelihood]}</Text></InlineRow>
       ),
@@ -100,7 +99,7 @@ function Matrix({ assessment, counts, selected, onChange, isNarrow, tools }: {
   ];
   return (
     <TightStack>
-      {!isNarrow && <InlineRow justify="between"><Text weight="medium">{name}</Text>{tools}</InlineRow>}
+      {!isNarrow && <Text weight="medium">{name}</Text>}
       <Table aria-label={`${name} risk matrix, likelihood by impact`} data={rows} idKey="likelihood" columns={columns} dividers="none" />
     </TightStack>
   );
@@ -158,12 +157,12 @@ export default function RiskMatrix({ risks, selected, onChange }: {
           ? <Matrix assessment={shown} counts={counts} selected={selected} onChange={onChange} isNarrow />
           : (
             <TileGrid maxColumns={2} aria-label="Risk matrices">
-              {/* A risk without an inherent assessment is in neither grid: its count sits with the inherent one. */}
-              <Matrix assessment="inherent" counts={counts} selected={selected} onChange={onChange} isNarrow={false}
-                tools={unassessedToggle} />
+              <Matrix assessment="inherent" counts={counts} selected={selected} onChange={onChange} isNarrow={false} />
               <Matrix assessment="residual" counts={counts} selected={selected} onChange={onChange} isNarrow={false} />
             </TileGrid>
           )}
+        {/* A risk without an inherent assessment is in neither grid: its count follows them. */}
+        {!isNarrow && <InlineRow justify="end">{unassessedToggle}</InlineRow>}
       </ContentStack>
     </Collapsible>
   );
