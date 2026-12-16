@@ -423,6 +423,7 @@ impl CreateApiToken {
         // An AI assistant token reads as its creator: each member creates their own, alone, in
         // AI assistants (`ai_assistant::create_token`), never here.
         if scopes.is_empty()
+            || (scopes.contains(&Scope::Scim) && scopes.len() != 1)
             || scopes.contains(&Scope::AiAssistant)
             || scopes.contains(&Scope::AiAssistantWrite)
         {

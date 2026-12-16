@@ -91,6 +91,7 @@ export const viewRequirements: Partial<Record<WorkspaceView, { route: string; re
   "iso27001-isms": { route: "GET /api/iso-27001/readiness", requires: "program_management:workspace" },
   "hipaa-risk-assessment": { route: "GET /api/hipaa-sra/assessments", requires: "program_management:workspace" },
   members: { route: "GET /api/members", requires: "workspace_administration:workspace" },
+  "scim": { route: "GET /api/workspace/scim", requires: "workspace_administration:workspace" },
   "api-tokens": { route: "GET /api/api-tokens", requires: "workspace_administration:workspace" },
   "ai-assistants": { route: "GET /api/ai-assistant", requires: "any_internal_member | reviewer | tester | participant" },
   activity: { route: "GET /api/workspace/activity", requires: "workspace_administration:workspace" },

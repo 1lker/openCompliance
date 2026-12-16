@@ -20,6 +20,7 @@ export { sameAccess };
 export const SETTINGS_SECTION_VIEWS = [
   "setup-check",
   "members",
+  "scim",
   "api-tokens",
   "ai-assistants",
   "notifications",
@@ -66,6 +67,7 @@ export function parseView(search: string): WorkspaceView {
     || requestedView === "policies"
     || requestedView === "assigned-policies"
     || requestedView === "members"
+    || requestedView === "scim"
     || requestedView === "api-tokens"
     || requestedView === "ai-assistants"
     || requestedView === "my-work"
@@ -135,7 +137,7 @@ export function isCheckView(view: WorkspaceView): view is "overview" | "evidence
 }
 
 export function isSessionView(view: WorkspaceView): view is Exclude<ProtectedView, "overview" | "evidence"> {
-  return view === "engagements" || view === "findings" || view === "internal-audits" || view === "access-reviews" || view === "questionnaires" || view === "controls" || view === "activity" || view === "members" || view === "api-tokens" || view === "ai-assistants"
+  return view === "engagements" || view === "findings" || view === "internal-audits" || view === "access-reviews" || view === "questionnaires" || view === "controls" || view === "activity" || view === "members" || view === "scim" || view === "api-tokens" || view === "ai-assistants"
     || view === "program-scope" || view === "responsibilities" || view === "program-profile" || view === "risk-register" || view === "people" || view === "incidents" || view === "vendors" || view === "changes" || view === "applicability-statements" || view === "policies"
     || view === "assigned-policies" || view === "frameworks" || view === "iso27001-isms" || view === "hipaa-risk-assessment" || view === "my-work" || view === "inbox" || view === "google-workspace" || view === "email-domains"
     || view === "google-cloud" || view === "slack" || view === "azure" || view === "aws" || view === "entra" || view === "okta" || view === "rippling" || view === "jumpcloud" || view === "supabase" || view === "vercel" || view === "cloudflare" || view === "netlify" || view === "heroku" || view === "render" || view === "digitalocean" || view === "mongodb-atlas" || view === "intune" || view === "jamf-pro" || view === "kandji"
@@ -212,7 +214,7 @@ export function isRoleRestricted(
   if (view === "vulnerabilities") return access.workspaceId === "demo" || (access.role !== "operator" && access.role !== "reviewer");
   if (view === "tests") return (access.role !== "operator" && access.role !== "reviewer") || access.workspaceId === "demo";
   return (
-    ((view === "controls" || view === "activity" || view === "members" || view === "api-tokens" || view === "program-scope" || view === "responsibilities" || view === "program-profile" || view === "risk-register" || view === "applicability-statements" || view === "policies" || view === "frameworks" || view === "iso27001-isms" || view === "hipaa-risk-assessment" || view === "setup-check" || view === "migrations" || view === "connector-coverage" || view === "assets" || view === "email-domains" || view === "trust-center" || view === "azure" || view === "aws" || view === "entra" || view === "okta" || view === "rippling" || view === "jumpcloud" || view === "supabase" || view === "vercel" || view === "cloudflare" || view === "netlify" || view === "heroku" || view === "render" || view === "digitalocean" || view === "mongodb-atlas" || view === "intune" || view === "jamf-pro" || view === "kandji" || view === "azure-devops" || view === "bitbucket" || view === "gitlab" || view === "crowdstrike-falcon" || view === "microsoft-defender-endpoint" || view === "datadog" || view === "knowbe4" || view === "onepassword" || view === "pagerduty" || view === "bamboohr" || view === "deel" || view === "jira" || view === "linear" || view === "snyk" || view === "people-joins" || view === "processing-activities" || view === "prowler-scans" || view === "evidence-retention")
+    ((view === "controls" || view === "activity" || view === "members" || view === "scim" || view === "api-tokens" || view === "program-scope" || view === "responsibilities" || view === "program-profile" || view === "risk-register" || view === "applicability-statements" || view === "policies" || view === "frameworks" || view === "iso27001-isms" || view === "hipaa-risk-assessment" || view === "setup-check" || view === "migrations" || view === "connector-coverage" || view === "assets" || view === "email-domains" || view === "trust-center" || view === "azure" || view === "aws" || view === "entra" || view === "okta" || view === "rippling" || view === "jumpcloud" || view === "supabase" || view === "vercel" || view === "cloudflare" || view === "netlify" || view === "heroku" || view === "render" || view === "digitalocean" || view === "mongodb-atlas" || view === "intune" || view === "jamf-pro" || view === "kandji" || view === "azure-devops" || view === "bitbucket" || view === "gitlab" || view === "crowdstrike-falcon" || view === "microsoft-defender-endpoint" || view === "datadog" || view === "knowbe4" || view === "onepassword" || view === "pagerduty" || view === "bamboohr" || view === "deel" || view === "jira" || view === "linear" || view === "snyk" || view === "people-joins" || view === "processing-activities" || view === "prowler-scans" || view === "evidence-retention")
       && (access.role !== "operator" || access.workspaceId === "demo"))
     || (access.role === "tester"
       && (view === "overview" || view === "evidence" || view === "engagements" || view === "github"))

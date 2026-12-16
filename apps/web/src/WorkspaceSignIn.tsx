@@ -41,6 +41,7 @@ const signInHeadings: Record<ProtectedView, string> = {
   policies: "Sign in to view policies",
   "assigned-policies": "Sign in to view assigned policies",
   members: "Sign in to manage members",
+  "scim": "Sign in to manage SCIM provisioning",
   "api-tokens": "Sign in to manage API tokens",
   "ai-assistants": "Sign in to connect an AI assistant",
   "my-work": "Sign in to view my work",

@@ -587,6 +587,7 @@ pub async fn add(
     )
     .await?;
     match sign_in {
+        SignInSetup::Provisioned => Ok(None),
         SignInSetup::AccessCode => issue_code(
             connection,
             workspace,
