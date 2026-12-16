@@ -15,7 +15,10 @@ pub(super) const SOURCE: Source = Source {
 };
 
 fn items() -> String {
-    format!("{} AND (assigned.member_id IS NULL OR assigned.member_id=$2)", everyone())
+    format!(
+        "{} AND (assigned.member_id IS NULL OR assigned.member_id=$2)",
+        everyone()
+    )
 }
 
 fn everyone() -> String {

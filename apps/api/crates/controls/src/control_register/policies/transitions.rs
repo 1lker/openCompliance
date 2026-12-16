@@ -228,7 +228,7 @@ pub async fn submit(
             return Err(errors::conflict(ErrorCode::RevisionNotDraft));
         }
         refuse_placeholders(&draft.title, &draft.content)?;
-        super::signatures::validate(&mut tx,&member,id,number).await?;
+        super::signatures::validate(&mut tx, &member, id, number).await?;
         sqlx::query(
             "INSERT INTO program_policy_submissions (workspace_id,policy_id,revision,submitted_by_member_id,request_id)
              VALUES ($1,$2,$3,$4,$5)",
@@ -365,26 +365,43 @@ pub async fn review(
         if !current.participants.is_empty() && current.submission.is_none() {
             return Err(errors::conflict(ErrorCode::RevisionChanged));
         }
-        if current.participants.iter().any(|p| p.duty=="approver") {
-            let mut remaining=0;
-            let mut assigned=false;
-            for p in &current.participants { if p.duty!="approver" {continue;}
-                if p.person.id==member.member_id {
-                    assigned=true;
-                    if p.decision.is_some(){return Err(errors::conflict(ErrorCode::RevisionAlreadyReviewed));}
-                } else if p.decision.is_none() {remaining+=1;}
+        if current.participants.iter().any(|p| p.duty == "approver") {
+            let mut remaining = 0;
+            let mut assigned = false;
+            for p in &current.participants {
+                if p.duty != "approver" {
+                    continue;
+                }
+                if p.person.id == member.member_id {
+                    assigned = true;
+                    if p.decision.is_some() {
+                        return Err(errors::conflict(ErrorCode::RevisionAlreadyReviewed));
+                    }
+                } else if p.decision.is_none() {
+                    remaining += 1;
+                }
             }
-            if !assigned {return Err(super::not_found());}
+            if !assigned {
+                return Err(super::not_found());
+            }
             sqlx::query("INSERT INTO policy_votes (workspace_id,policy_id,revision,member_id,request_id,decision,reason,single_operator)
                 VALUES ($1,$2,$3,$4,$5,$6,$7,$8)")
                 .bind(&member.workspace_id).bind(id).bind(number).bind(&member.member_id)
                 .bind(&input.request_id).bind(input.decision).bind(&reason).bind(input.single_operator)
                 .execute(&mut *tx).await.map_err(errors::database_input)?;
-            if remaining>0 && input.decision==PolicyReviewDecision::Approved {
-                if schedule.effective_from.is_some(){return Err(errors::conflict(ErrorCode::RevisionNotApproved));}
-                let revision=revision(&mut tx,&member,id,number).await?;
+            if remaining > 0 && input.decision == PolicyReviewDecision::Approved {
+                if schedule.effective_from.is_some() {
+                    return Err(errors::conflict(ErrorCode::RevisionNotApproved));
+                }
+                let revision = revision(&mut tx, &member, id, number).await?;
                 tx.commit().await.map_err(errors::database_unavailable)?;
-                return Ok((StatusCode::CREATED,Json(PolicyRevisionResponse{access:member,revision})));
+                return Ok((
+                    StatusCode::CREATED,
+                    Json(PolicyRevisionResponse {
+                        access: member,
+                        revision,
+                    }),
+                ));
             }
         }
         sqlx::query(
@@ -403,8 +420,8 @@ pub async fn review(
         .await
         .map_err(errors::database_input)?;
         record_event(&mut tx, &member, id, number, "policy_revision_reviewed").await?;
-        if input.decision==PolicyReviewDecision::Approved {
-            super::signatures::request(&mut tx,&member,id,number).await?;
+        if input.decision == PolicyReviewDecision::Approved {
+            super::signatures::request(&mut tx, &member, id, number).await?;
         }
         if schedule.effective_from.is_some() {
             put_in_force(&mut tx, &member, id, number, &input.request_id, schedule).await?;
@@ -546,8 +563,12 @@ async fn put_in_force(
     request_id: &str,
     schedule: Schedule,
 ) -> Result<(), AppError> {
-    let saved=revision(connection,member,id,number).await?;
-    if saved.participants.iter().any(|p|p.duty=="signatory" && p.signed_at.is_none()){
+    let saved = revision(connection, member, id, number).await?;
+    if saved
+        .participants
+        .iter()
+        .any(|p| p.duty == "signatory" && p.signed_at.is_none())
+    {
         return Err(errors::conflict(ErrorCode::RevisionNotApproved));
     }
     let (effective_day, not_past, after_latest, review_after, review_interval_months): (
