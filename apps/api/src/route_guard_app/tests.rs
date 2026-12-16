@@ -1441,7 +1441,7 @@ const PUBLIC_ROUTES: [(&str, &str); 33] = [
     ("POST", "/session"),
     // Signs out, also when the session has already ended.
     ("DELETE", "/session"),
-    // The approval example's synthetic roster, only in example mode.
+    // Sign-in checks for the synthetic roster before a session exists.
     ("GET", "/example/roster"),
     // The approval example switches between its synthetic members, only in example mode.
     ("POST", "/example/session"),

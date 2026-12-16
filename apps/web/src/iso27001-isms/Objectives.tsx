@@ -1,3 +1,5 @@
+import { formatCount } from "../i18n/incidents-actions-registers";
+import { Trans, useTranslation } from "react-i18next";
 import { Button } from "@astryxdesign/core/Button";
 import { proportional, type TableColumn } from "@astryxdesign/core/Table";
 import { Text } from "@astryxdesign/core/Text";
@@ -11,14 +13,13 @@ import { EmptyState, ItemLines, PageFailure, Region, RegisterTable, TableRowButt
 import { OverlayPresence } from "../ui/overlay/OverlayPresence";
 import { Person } from "../ui/Person";
 import { RegionSkeleton } from "../ui/states/PageSkeleton";
-import { LifecycleText } from "../ui/status/LifecycleText";
+import { RegisterLifecycle } from "../i18n/RegisterLifecycle";
 import { ReadinessText } from "../ui/status/ReadinessText";
 import ObjectiveDrawer from "./ObjectiveDrawer";
 import { invalidateObjectiveQueries, ismsObjectivesQuery } from "./queries";
 import type { IsmsObjective } from "./transport";
 
 /** The objectives' name wherever the tab lists or opens them, with the clause that asks for them. */
-export const OBJECTIVES_LABEL = "Information security objectives (6.2)";
 export const OBJECTIVES_HEADING_ID = "isms-objectives";
 
 function objectiveLifecycleState(status: Exclude<IsmsObjective["status"], "met">) {
@@ -31,6 +32,7 @@ export default function Objectives({ access, canManageObjectives, onAccessChange
   canManageObjectives: boolean;
   onAccessChange: (error?: ApiError) => void;
 }) {
+  const { t } = useTranslation("incidents-actions-registers");
   const queryClient = useQueryClient();
   const toast = useActionToast();
   const [drawerMode, setDrawerMode] = useState<{ kind: "create" } | { kind: "edit"; objective: IsmsObjective } | null>(
@@ -44,7 +46,7 @@ export default function Objectives({ access, canManageObjectives, onAccessChange
   const objectiveColumns: TableColumn<IsmsObjective>[] = [
     {
       key: "title",
-      header: "Objective",
+      header: t("objective"),
       width: proportional(2.6, { minWidth: 0 }),
       renderCell: (obj) => (
         <ItemLines
@@ -54,7 +56,7 @@ export default function Objectives({ access, canManageObjectives, onAccessChange
           body={(
             <TightStack>
               <Text>{obj.description}</Text>
-              <Text color="secondary">Measured by: {obj.measurementMethod}</Text>
+              <Text color="secondary">{t("measuredBy", { measurementMethod: obj.measurementMethod })}</Text>
             </TightStack>
           )}
         />
@@ -62,33 +64,33 @@ export default function Objectives({ access, canManageObjectives, onAccessChange
     },
     {
       key: "status",
-      header: "Status",
+      header: t("status"),
       width: proportional(0.9, { minWidth: 0 }),
       renderCell: (obj) => (
         obj.status === "met"
           ? <ReadinessText state="met" />
-          : <LifecycleText kind="record" state={objectiveLifecycleState(obj.status)} />
+          : <RegisterLifecycle kind="record" state={objectiveLifecycleState(obj.status)} />
       ),
     },
     {
       key: "owner",
-      header: "Owner",
+      header: t("owner"),
       width: proportional(1.2, { minWidth: 0 }),
       renderCell: (obj) => <Person person={obj.owner} operator={obj.ownerActive} inline />,
     },
     {
       key: "targetOn",
-      header: "Target date",
+      header: t("targetDate"),
       width: proportional(1.0, { minWidth: 0 }),
       renderCell: (obj) => <DateText value={obj.targetOn} />,
     },
     {
       key: "controls",
-      header: "Linked controls",
+      header: t("linkedControls"),
       width: proportional(0.9, { minWidth: 0 }),
       renderCell: (obj) => (
         <Text hasTabularNumbers>
-          {obj.linkedControlIds.length} {obj.linkedControlIds.length === 1 ? "control" : "controls"}
+          {t("controlCount", { count: obj.linkedControlIds.length, length: formatCount(obj.linkedControlIds.length) })}
         </Text>
       ),
     },
@@ -97,7 +99,7 @@ export default function Objectives({ access, canManageObjectives, onAccessChange
   const narrowObjectiveColumns: TableColumn<IsmsObjective>[] = [
     {
       key: "title",
-      header: "Objective",
+      header: t("objective"),
       width: proportional(1, { minWidth: 0 }),
       renderCell: (obj) => (
         <ItemLines
@@ -108,19 +110,17 @@ export default function Objectives({ access, canManageObjectives, onAccessChange
             <TightStack>
               {obj.status === "met"
                 ? <ReadinessText state="met" size="supporting" />
-                : <LifecycleText kind="record" state={objectiveLifecycleState(obj.status)} size="supporting" />}
-              <Text type="supporting" color="secondary">
-                Target <DateText value={obj.targetOn} />
-              </Text>
+                : <RegisterLifecycle kind="record" state={objectiveLifecycleState(obj.status)} size="supporting" />}
+              <Text type="supporting" color="secondary"><Trans ns="incidents-actions-registers" i18nKey="target" components={{ date: <DateText value={obj.targetOn} /> }} /></Text>
               <Text type="supporting" color="secondary" hasTabularNumbers>
-                {obj.linkedControlIds.length} {obj.linkedControlIds.length === 1 ? "control" : "controls"}
+                {t("controlCount", { count: obj.linkedControlIds.length, length: formatCount(obj.linkedControlIds.length) })}
               </Text>
             </TightStack>
           )}
           body={(
             <TightStack>
               <Text>{obj.description}</Text>
-              <Text color="secondary">Measured by: {obj.measurementMethod}</Text>
+              <Text color="secondary">{t("measuredBy", { measurementMethod: obj.measurementMethod })}</Text>
             </TightStack>
           )}
         />
@@ -130,7 +130,7 @@ export default function Objectives({ access, canManageObjectives, onAccessChange
 
   const addObjectiveButton = canManageObjectives ? (
     <Button
-      label="Add objective"
+      label={t("addObjective")}
       variant={objectives.length === 0 ? "primary" : "secondary"}
       onClick={(event) => {
         event.currentTarget.focus();
@@ -142,23 +142,23 @@ export default function Objectives({ access, canManageObjectives, onAccessChange
   return (
     <>
     <Region
-      title={OBJECTIVES_LABEL}
+      title={t("informationSecurityObjectives62")}
       headingId={OBJECTIVES_HEADING_ID}
       isFocusTarget
       actions={objectives.length > 0 ? addObjectiveButton : undefined}
     >
       {objectivesQuery.isLoading && !objectivesQuery.data ? (
-        <RegionSkeleton label="Loading ISMS objectives" rows={3} />
+        <RegionSkeleton label={t("loadingISMSObjectives")} rows={3} />
       ) : objectivesQuery.isError && !objectivesQuery.data ? (
         <PageFailure
           kind="load"
-          title="Could not load ISMS objectives"
+          title={t("couldNotLoadISMSObjectives")}
           onRetry={() => void objectivesQuery.refetch()}
         />
       ) : (
         <RegisterTable<IsmsObjective>
           kind="records"
-          aria-label="Clause 6.2 ISMS objectives"
+          aria-label={t("clause62ISMSObjectives")}
           data={objectives}
           idKey="id"
           columns={objectiveColumns}
@@ -167,11 +167,10 @@ export default function Objectives({ access, canManageObjectives, onAccessChange
             <EmptyState
               variant="first-use"
               placement="region"
-              hint="Add a Clause 6.2 objective with how it is measured, who owns it, and when it is targeted."
+              hint={t("addAClause62ObjectiveWith")}
               action={addObjectiveButton}
             >
-              No ISMS objectives recorded yet
-            </EmptyState>
+              {t("noISMSObjectivesRecordedYet")}</EmptyState>
           )}
         />
       )}

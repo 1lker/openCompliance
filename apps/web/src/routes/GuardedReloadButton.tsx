@@ -1,16 +1,9 @@
+import { useTranslation } from "react-i18next";
 import { Button } from "@astryxdesign/core/Button";
 import { useRef, useState } from "react";
 import { getUnsavedChanges } from "../shared/unsavedChanges";
 import { ConfirmDialog } from "../ui/overlay/Dialogs";
 import { OverlayPresence } from "../ui/overlay/OverlayPresence";
-
-function reloadWarningDescription(labels: readonly string[]): string {
-  const [single] = labels;
-  if (labels.length === 1 && single) {
-    return `Reloading this page will discard what you entered in ${single}.`;
-  }
-  return "Reloading this page will discard your unsaved changes.";
-}
 
 /**
  * Retry button for a screen whose code failed to load. Reloads the page at the same address
@@ -18,12 +11,13 @@ function reloadWarningDescription(labels: readonly string[]): string {
  * shared `ConfirmDialog` so the member can stay without losing input.
  */
 export function GuardedReloadButton({
-  label = "Retry",
+  label,
   onReload = () => window.location.reload(),
 }: {
   label?: string;
   onReload?: () => void;
 }) {
+  const { t } = useTranslation("shell-home");
   const [pendingLabels, setPendingLabels] = useState<string[] | null>(null);
   const triggerRef = useRef<HTMLButtonElement>(null);
 
@@ -38,17 +32,19 @@ export function GuardedReloadButton({
 
   return (
     <>
-      <Button ref={triggerRef} label={label} onClick={handleClick} />
+      <Button ref={triggerRef} label={label ?? t("shell.retry")} onClick={handleClick} />
       <OverlayPresence value={pendingLabels}>
         {(labels) => (
           <ConfirmDialog
             isOpen
             onClose={() => setPendingLabels(null)}
-            title="Reload and discard changes?"
-            description={reloadWarningDescription(labels)}
-            actionLabel="Reload page"
+            title={t("states.reloadTitle")}
+            description={labels.length === 1 && labels[0]
+              ? t("states.discardForm", { name: labels[0] })
+              : t("states.discardAll")}
+            actionLabel={t("states.reloadPage")}
             actionVariant="destructive"
-            cancelLabel="Keep editing"
+            cancelLabel={t("states.edit")}
             returnFocusFallbackRef={triggerRef}
             onConfirm={() => {
               setPendingLabels(null);

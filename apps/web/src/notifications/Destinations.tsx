@@ -1,3 +1,6 @@
+import { Trans, useTranslation } from "react-i18next";
+import { i18n } from "../i18n";
+import { formatCount } from "../ui/format";
 import { Banner } from "@astryxdesign/core/Banner";
 import { Button } from "@astryxdesign/core/Button";
 import { CheckboxInput } from "@astryxdesign/core/CheckboxInput";
@@ -49,55 +52,57 @@ import {
   type DestinationKind,
 } from "./transport";
 
+const t = i18n.getFixedT(null, "shell-home");
+
 const kindText: Record<DestinationKind, { label: string; address: string; hint: string; placeholder: string }> = {
   slack: {
-    label: "Slack",
-    address: "Incoming webhook URL",
-    hint: "From an incoming webhook of a Slack app, which posts to one channel.",
-    placeholder: "https://hooks.slack.com/services/…",
+    get label() { return t("nav.slack"); },
+    get address() { return t("destinations.slackUrl"); },
+    get hint() { return t("destinations.slackHelp"); },
+    get placeholder() { return t("destinations.slackExample"); },
   },
   teams: {
-    label: "Microsoft Teams",
-    address: "Workflow URL",
-    hint: "From a Teams workflow that posts to a channel when a webhook request is received. Office 365 connector URLs no longer work.",
-    placeholder: "https://…",
+    get label() { return t("notifications.microsoftTeams"); },
+    get address() { return t("destinations.workflowUrl"); },
+    get hint() { return t("destinations.teamsHelp"); },
+    get placeholder() { return t("destinations.urlExample"); },
   },
   webhook: {
-    label: "Signed webhook",
-    address: "Endpoint URL",
-    hint: "An HTTPS endpoint of yours. Each request is signed with a secret you get once it is added.",
-    placeholder: "https://…",
+    get label() { return t("destinations.signedWebhook"); },
+    get address() { return t("destinations.endpoint"); },
+    get hint() { return t("destinations.webhookHelp"); },
+    get placeholder() { return t("destinations.urlExample"); },
   },
 };
 
 /** What a destination can receive, in the workspace's words (a destination is a channel, not a member). */
 const eventText: Record<DestinationEvent, { label: string; description: string }> = {
-  failed_checks: { label: "Failed checks", description: "Checks that failed, one message for each collection run." },
-  connector_health: { label: "Connector health", description: "A connector that needs attention or lost its access." },
-  assignments: { label: "Assigned work", description: "Evidence requests, tasks and policies given to someone." },
-  approvals: { label: "Approvals", description: "An approval that is asked for, and the decision." },
-  due_reminders: { label: "Reminders", description: "Work that is due or overdue." },
-  auditor_follow_ups: { label: "Auditor follow-ups", description: "Questions an auditor asks, the replies, and when one is resolved." },
-  engagement_access: { label: "Audit access", description: "When someone is given access to an audit." },
-  work_digest: { label: "Digest", description: "The digest of work due, at the workspace's digest hour." },
+  failed_checks: { get label() { return t("home.failedChecks"); }, get description() { return t("notifications.checksThatFailedOneMessageFor"); } },
+  connector_health: { get label() { return t("notifications.connectorHealth"); }, get description() { return t("notifications.connectorHelp"); } },
+  assignments: { get label() { return t("notifications.assignedWork"); }, get description() { return t("destinations.assignmentsHelp"); } },
+  approvals: { get label() { return t("notifications.approvals"); }, get description() { return t("destinations.approvalsHelp"); } },
+  due_reminders: { get label() { return t("notifications.reminders"); }, get description() { return t("destinations.dueHelp"); } },
+  auditor_follow_ups: { get label() { return t("home.auditorFollowUps"); }, get description() { return t("notifications.followUpsHelp"); } },
+  engagement_access: { get label() { return t("notifications.auditAccess"); }, get description() { return t("destinations.accessHelp"); } },
+  work_digest: { get label() { return t("notifications.digest"); }, get description() { return t("destinations.digestHelp"); } },
 };
 
 /** The events a new destination starts with: the two a shared channel is usually for. */
 const DEFAULT_EVENTS: DestinationEvent[] = ["failed_checks", "connector_health"];
 
 function eventsSummary(events: readonly DestinationEvent[]): string {
-  if (events.length === 0) return "No events";
-  if (events.length === destinationEvents.length) return "Every event";
+  if (events.length === 0) return t("destinations.noEvents");
+  if (events.length === destinationEvents.length) return t("destinations.allEvents");
   const labels = destinationEvents.filter((event) => events.includes(event)).map((event) => eventText[event].label);
-  return labels.length <= 2 ? labels.join(", ") : `${labels.slice(0, 2).join(", ")} and ${labels.length - 2} more`;
+  return labels.length <= 2 ? labels.join(", ") : t("destinations.more", { labels: labels.slice(0, 2).join(", "), count: labels.length - 2, value: formatCount(labels.length - 2) });
 }
 
 function DestinationStatus({ destination }: { destination: Destination }) {
   const health = destination.health as DestinationHealth;
   const detail = destination.lastAttemptAt
-    ? <>{destination.lastStatus === "sent" ? "Last sent" : "Last tried"} <DateText value={destination.lastAttemptAt} withTime /></>
-    : health === "paused" ? undefined : "No messages yet";
-  if (health === "paused") return <StatusMark form="plain" label="Paused" detail={detail} />;
+    ? <>{destination.lastStatus === "sent" ? t("destinations.lastSent") : t("destinations.lastTried")} <DateText value={destination.lastAttemptAt} withTime /></>
+    : health === "paused" ? undefined : t("notifications.noMessagesYetLabel");
+  if (health === "paused") return <StatusMark form="plain" label={t("destinations.paused")} detail={detail} />;
   return (
     <ConnectorHealthText
       state={health === "delivery_failed" ? "failing" : health === "needs_attention" ? "degraded" : "verified"}
@@ -110,15 +115,15 @@ function DestinationStatus({ destination }: { destination: Destination }) {
 function saveFailure(error: unknown): string {
   switch (apiErrorCode(error)) {
     case "retired_teams_webhook":
-      return "This is an Office 365 connector URL, which Microsoft retired. Create a Teams workflow and use its URL.";
+      return t("destinations.retired");
     case "invalid_endpoint_url":
-      return "Enter a public https:// address. Slack needs a hooks.slack.com address.";
+      return t("destinations.publicUrl");
     case "encryption_not_configured":
-      return "The server has no encryption secret, so it cannot keep the address. Set one on the server first.";
+      return t("destinations.secretRequired");
     case "invalid_request":
-      return "Enter a name on one line and choose at least one event.";
+      return t("destinations.invalid");
     default:
-      return "The destination could not be saved. Try again.";
+      return t("destinations.saveFailed");
   }
 }
 
@@ -141,9 +146,9 @@ function DestinationDrawer({ target, busy, error, onClose, onAdd, onSave }: {
 
   const trimmedName = name.trim();
   const trimmedUrl = url.trim();
-  const nameProblem = !trimmedName || [...trimmedName].length > TITLE_MAX ? `Enter a name of up to ${TITLE_MAX} characters.` : undefined;
-  const urlProblem = (editing && !trimmedUrl) || /^https:\/\/\S+$/.test(trimmedUrl) ? undefined : "Enter an address that starts with https://.";
-  const eventsProblem = events.length === 0 ? "Choose at least one event." : undefined;
+  const nameProblem = !trimmedName || [...trimmedName].length > TITLE_MAX ? t("destinations.nameLimit", { max: TITLE_MAX }) : undefined;
+  const urlProblem = (editing && !trimmedUrl) || /^https:\/\/\S+$/.test(trimmedUrl) ? undefined : t("destinations.httpsRequired");
+  const eventsProblem = events.length === 0 ? t("destinations.eventsRequired") : undefined;
   const sameEvents = editing !== null && editing.events.length === events.length && editing.events.every((event) => events.includes(event));
   const isDirty = editing
     ? trimmedName !== editing.name || trimmedUrl !== "" || !sameEvents
@@ -167,27 +172,27 @@ function DestinationDrawer({ target, busy, error, onClose, onAdd, onSave }: {
 
   return (
     <FormDrawer
-      title={editing ? `Edit ${editing.name}` : "Add destination"}
+      title={editing ? t("destinations.editTitle", { name: editing.name }) : t("destinations.add")}
       onClose={onClose}
       onSubmit={submit}
-      submitLabel={editing ? "Save destination" : "Add destination"}
+      submitLabel={editing ? t("destinations.save") : t("destinations.add")}
       isSubmitting={busy}
       isDirty={isDirty}
       error={error || undefined}
     >
       {!editing && (
-        <RadioList label="Send to" value={kind} isDisabled={busy} onChange={(next) => setKind(next as DestinationKind)}>
+        <RadioList label={t("destinations.sendTo")} value={kind} isDisabled={busy} onChange={(next) => setKind(next as DestinationKind)}>
           {destinationKinds.map((option) => (
             <RadioListItem key={option} value={option} label={kindText[option].label} description={kindText[option].hint} />
           ))}
         </RadioList>
       )}
       <TextInput
-        label="Name"
+        label={t("destinations.name")}
         value={name}
         isDisabled={busy}
         hasAutoFocus
-        description="How the delivery log names it, such as the channel it posts to."
+        description={t("destinations.nameHelp")}
         status={submitted && nameProblem ? { type: "error", message: nameProblem } : undefined}
         onChange={setName}
       />
@@ -198,14 +203,14 @@ function DestinationDrawer({ target, busy, error, onClose, onAdd, onSave }: {
         isOptional={editing !== null}
         placeholder={editing ? editing.targetHint : text.placeholder}
         description={editing
-          ? "Saved and never shown again. Leave empty to keep it, or enter a new one to replace it."
-          : "Kept encrypted on the server and never shown again."}
+          ? t("destinations.editUrlHelp")
+          : t("destinations.urlHelp")}
         status={submitted && urlProblem ? { type: "error", message: urlProblem } : undefined}
         onChange={setUrl}
       />
       <CheckboxList
-        label="Events"
-        description="What is posted there. Members keep their own choices for email and the inbox."
+        label={t("destinations.events")}
+        description={t("destinations.eventsHelp")}
         value={events}
         isDisabled={busy}
         status={submitted && eventsProblem ? { type: "error", message: eventsProblem } : undefined}
@@ -231,35 +236,37 @@ function SigningSecretDialog({ destination, secret, rotated, onClose }: {
   useEffect(() => { copyButton.current?.focus(); }, []);
   return (
     <InfoDialog
-      title={rotated ? "New signing secret" : "Signing secret"}
+      title={rotated ? t("destinations.newSecret") : t("destinations.secret")}
       subtitle={<bdi>{destination.name}</bdi>}
       purpose="required"
       hasHeaderClose={false}
       onClose={() => undefined}
-      footer={<Button label="Done" variant={stored ? "primary" : "secondary"} isDisabled={!stored} onClick={onClose} />}
+      footer={<Button label={t("home.done")} variant={stored ? "primary" : "secondary"} isDisabled={!stored} onClick={onClose} />}
     >
       <Banner
         status="warning"
-        title="This signing secret is shown only once"
+        title={t("destinations.oneTime")}
         description={rotated
-          ? "Requests are signed with it from now on, so update your endpoint now. If it is lost, rotate it again."
-          : "It cannot be shown again. If it is lost, rotate it for a new one."}
+          ? t("destinations.rotatedHelp")
+          : t("destinations.secretHelp")}
       />
       <SecretCard>
         <OneTimeValueField
           value={secret}
-          label="Signing secret"
-          copyLabel="Copy signing secret"
-          copiedAnnouncement="Signing secret copied"
-          copyFailedMessage="Could not copy the signing secret. Select it and copy it manually."
+          label={t("destinations.secret")}
+          copyLabel={t("destinations.copy")}
+          copiedAnnouncement={t("destinations.copied")}
+          copyFailedMessage={t("destinations.copyFailed")}
           copyButtonRef={copyButton}
         />
       </SecretCard>
       <Text as="p" color="secondary">
-        Your endpoint checks each request's <MachineText>X-Open-Compliance-Signature</MachineText> header: an HMAC-SHA256
-        of the timestamp header, a dot and the request body, made with this secret.
+        <Trans ns="shell-home" t={t} i18nKey="destinations.signature"
+          values={{ headerName: "X-Open-Compliance-Signature" }}
+          components={{ signatureHeader: <MachineText>{null}</MachineText> }}
+        />
       </Text>
-      <CheckboxInput label="I stored this signing secret" value={stored} onChange={setStored} />
+      <CheckboxInput label={t("destinations.stored")} value={stored} onChange={setStored} />
     </InfoDialog>
   );
 }
@@ -283,6 +290,7 @@ export function Destinations({ access, destinations, encryptionConfigured, onCha
   /** Reads the page again: a change here also shows in the delivery log. */
   onChanged: () => void;
 }) {
+  const { t } = useTranslation("shell-home");
   const toast = useActionToast();
   const [task, setTask] = useState<Task>();
   const fail = (error: unknown, message: string) => {
@@ -297,7 +305,7 @@ export function Destinations({ access, destinations, encryptionConfigured, onCha
       if (signingSecret) setTask({ kind: "secret", destination, secret: signingSecret, rotated: false });
       else {
         setTask(undefined);
-        toast.done(`${destination.name} added`);
+        toast.done(t("destinations.added", { name: destination.name }));
       }
     },
     onError: (error) => fail(error, saveFailure(error)),
@@ -309,7 +317,7 @@ export function Destinations({ access, destinations, encryptionConfigured, onCha
     onSuccess: (destination) => {
       onChanged();
       setTask(undefined);
-      toast.done(`${destination.name} saved`);
+      toast.done(t("destinations.saved", { name: destination.name }));
     },
     onError: (error) => fail(error, saveFailure(error)),
   });
@@ -317,17 +325,17 @@ export function Destinations({ access, destinations, encryptionConfigured, onCha
     mutationFn: (destination: Destination) => updateDestination(access, destination.id, { enabled: !destination.enabled }),
     onSuccess: (destination) => {
       onChanged();
-      toast.done(destination.enabled ? `${destination.name} resumed` : `${destination.name} paused`);
+      toast.done(destination.enabled ? t("destinations.resumed", { name: destination.name }) : t("destinations.pausedToast", { name: destination.name }));
     },
-    onError: (error) => { if (!isAuthError(error)) toast.failed("The destination could not be changed. Try again."); },
+    onError: (error) => { if (!isAuthError(error)) toast.failed(t("destinations.changeFailed")); },
   });
   const test = useMutation({
     mutationFn: (destination: Destination) => testDestination(access, destination.id),
     onSuccess: (_delivery, destination) => {
       onChanged();
-      toast.done(`Test message queued for ${destination.name}`);
+      toast.done(t("destinations.queued", { name: destination.name }));
     },
-    onError: (error) => { if (!isAuthError(error)) toast.failed("The test message could not be queued. Try again."); },
+    onError: (error) => { if (!isAuthError(error)) toast.failed(t("notifications.testQueueFailure")); },
   });
   const rotate = useMutation({
     mutationFn: (destination: Destination) => rotateDestinationSecret(access, destination.id),
@@ -335,31 +343,31 @@ export function Destinations({ access, destinations, encryptionConfigured, onCha
       onChanged();
       setTask({ kind: "secret", destination, secret: signingSecret, rotated: true });
     },
-    onError: (error) => fail(error, "The signing secret could not be rotated. Try again."),
+    onError: (error) => fail(error, t("destinations.rotateFailed")),
   });
   const remove = useMutation({
     mutationFn: (destination: Destination) => removeDestination(access, destination.id),
     onSuccess: (_result, destination) => {
       onChanged();
       setTask(undefined);
-      toast.done(`${destination.name} removed`);
+      toast.done(t("destinations.removed", { name: destination.name }));
     },
-    onError: (error) => fail(error, "The destination could not be removed. Try again."),
+    onError: (error) => fail(error, t("destinations.removeFailed")),
   });
 
   const menu = (destination: Destination) => (
     <RowHoverActions isBusy={pause.isPending || test.isPending}>
       <MoreMenu
         alignment="end"
-        label={`Actions for ${destination.name}`}
+        label={t("destinations.actionsFor", { name: destination.name })}
         items={[
-          { label: "Edit", onClick: () => setTask({ kind: "form", target: { kind: "edit", destination }, error: "" }) },
-          { label: "Send test message", isDisabled: !destination.enabled || test.isPending, onClick: () => test.mutate(destination) },
-          { label: destination.enabled ? "Pause" : "Resume", isDisabled: pause.isPending, onClick: () => pause.mutate(destination) },
+          { label: t("destinations.edit"), onClick: () => setTask({ kind: "form", target: { kind: "edit", destination }, error: "" }) },
+          { label: t("destinations.sendTest"), isDisabled: !destination.enabled || test.isPending, onClick: () => test.mutate(destination) },
+          { label: destination.enabled ? t("destinations.pause") : t("destinations.resume"), isDisabled: pause.isPending, onClick: () => pause.mutate(destination) },
           ...(destination.kind === "webhook"
-            ? [{ label: "Rotate signing secret", onClick: () => setTask({ kind: "rotate", destination, error: "" }) }]
+            ? [{ label: t("destinations.rotate"), onClick: () => setTask({ kind: "rotate", destination, error: "" }) }]
             : []),
-          { label: "Remove", variant: "destructive" as const, onClick: () => setTask({ kind: "remove", destination, error: "" }) },
+          { label: t("destinations.remove"), variant: "destructive" as const, onClick: () => setTask({ kind: "remove", destination, error: "" }) },
         ]}
       />
     </RowHoverActions>
@@ -378,13 +386,13 @@ export function Destinations({ access, destinations, encryptionConfigured, onCha
     </ItemLines>
   );
   const columns: TableColumn<Destination>[] = [
-    { key: "destination", header: "Destination", width: proportional(2, { minWidth: 0 }), renderCell: (destination) => identity(destination, false) },
-    { key: "health", header: "Status", width: proportional(1.3, { minWidth: 0 }), renderCell: (destination) => <DestinationStatus destination={destination} /> },
-    { key: "actions", header: <VisuallyHidden>Actions</VisuallyHidden>, width: pixel(56), align: "end", renderCell: menu },
+    { key: "destination", header: t("destinations.destination"), width: proportional(2, { minWidth: 0 }), renderCell: (destination) => identity(destination, false) },
+    { key: "health", header: t("notifications.status"), width: proportional(1.3, { minWidth: 0 }), renderCell: (destination) => <DestinationStatus destination={destination} /> },
+    { key: "actions", header: <VisuallyHidden>{t("notifications.actions")}</VisuallyHidden>, width: pixel(56), align: "end", renderCell: menu },
   ];
   const narrowColumns: TableColumn<Destination>[] = [{
     key: "destination",
-    header: "Destination",
+    header: t("destinations.destination"),
     width: proportional(1, { minWidth: 0 }),
     renderCell: (destination) => (
       <InlineRow vAlign="start" wrap="nowrap" fill="start" justify="between">
@@ -401,11 +409,11 @@ export function Destinations({ access, destinations, encryptionConfigured, onCha
 
   return (
     <Region
-      title="Destinations"
+      title={t("destinations.title")}
       headingId="notifications-destinations"
       actions={encryptionConfigured ? (
         <Button
-          label="Add destination"
+          label={t("destinations.add")}
           variant="secondary"
           onClick={() => { toast.clearFailures(); setTask({ kind: "form", target: { kind: "add" }, error: "" }); }}
         />
@@ -414,7 +422,7 @@ export function Destinations({ access, destinations, encryptionConfigured, onCha
       {destinations.length > 0 ? (
         <RegisterTable
           kind="records"
-          aria-label="Notification destinations"
+          aria-label={t("destinations.landmark")}
           data={[...destinations]}
           idKey="id"
           verticalAlign="middle"
@@ -422,17 +430,17 @@ export function Destinations({ access, destinations, encryptionConfigured, onCha
           narrowColumns={narrowColumns}
         />
       ) : encryptionConfigured ? (
-        <EmptyState variant="first-use" placement="region" hint="Add a Slack or Microsoft Teams channel, or a signed webhook of your own.">
-          No destinations yet
+        <EmptyState variant="first-use" placement="region" hint={t("destinations.hint")}>
+          {t("destinations.empty")}
         </EmptyState>
       ) : null}
       {!encryptionConfigured && (
         <NotSetUp
-          capability="Destinations"
-          consequence="Slack, Microsoft Teams and webhook destinations cannot be added until the server has an encryption secret to keep their addresses."
+          capability={t("destinations.title")}
+          consequence={t("destinations.requiresEncryption")}
           access={access}
           setupGuideHref={serverCapabilityGuideHref.notifications}
-          guideAdvice="Your server administrator sets the encryption secret in the server's settings, as the guide lists."
+          guideAdvice={t("destinations.adminGuide")}
         />
       )}
       <OverlayPresence value={formTask}>
@@ -451,10 +459,10 @@ export function Destinations({ access, destinations, encryptionConfigured, onCha
         {(active) => (
           <ConfirmDialog
             onClose={() => setTask(undefined)}
-            title={`Remove ${active.destination.name}?`}
-            description="Nothing more is posted there and its saved address is deleted. Messages already in the delivery log stay."
+            title={t("destinations.removeTitle", { name: active.destination.name })}
+            description={t("destinations.removeHelp")}
             error={active.error || undefined}
-            actionLabel={active.error ? "Retry" : "Remove destination"}
+            actionLabel={active.error ? t("shell.retry") : t("destinations.removeDestination")}
             isBusy={remove.isPending}
             onConfirm={() => remove.mutate(active.destination)}
           />
@@ -464,10 +472,10 @@ export function Destinations({ access, destinations, encryptionConfigured, onCha
         {(active) => (
           <ConfirmDialog
             onClose={() => setTask(undefined)}
-            title={`Rotate the signing secret of ${active.destination.name}?`}
-            description="The current secret stops working at once: every request after this is signed with the new one, so your endpoint refuses them until it has it."
+            title={t("destinations.rotateTitle", { name: active.destination.name })}
+            description={t("destinations.rotateHelp")}
             error={active.error || undefined}
-            actionLabel={active.error ? "Retry" : "Rotate secret"}
+            actionLabel={active.error ? t("shell.retry") : t("destinations.rotateSecret")}
             isBusy={rotate.isPending}
             onConfirm={() => rotate.mutate(active.destination)}
           />
