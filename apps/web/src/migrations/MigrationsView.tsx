@@ -32,8 +32,8 @@ import {
   importDisplayTitle,
   preservedSummary,
   sourcePlatformLabels,
-  totalUnresolved,
-} from "./labels";
+} from "./display";
+import { totalUnresolved } from "./labels";
 import MigrationRehearsal from "./MigrationRehearsal";
 import MigrationReportView from "./MigrationReportView";
 import { migrationHref, migrationsSearch, parseMigrationsRoute } from "./route";

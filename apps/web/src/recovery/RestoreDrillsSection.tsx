@@ -28,11 +28,8 @@ import { RegionSkeleton } from "../ui/states/PageSkeleton";
 import { LifecycleText } from "../ui/status/LifecycleText";
 import { reachesSection } from "../workspace-session/capabilities";
 import { AttachDrillDrawer } from "./AttachDrillDrawer";
-import {
-  formatDrillDuration,
-  formatDrillPeekParam,
-  parseDrillPeekParam,
-} from "./format";
+import { formatDrillDuration } from "./format";
+import { formatDrillPeekParam, parseDrillPeekParam } from "./route";
 import { refuseUnlessDeferred } from "../ui/overlay/formAuthGuard";
 import { RecordRestoreDrillDrawer } from "./RecordRestoreDrillDrawer";
 import { RestoreDrillPeek } from "./RestoreDrillPeek";

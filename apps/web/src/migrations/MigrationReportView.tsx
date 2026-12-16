@@ -23,12 +23,10 @@ import {
   formatFrameworkText,
   formatObservationPeriod,
   importDisplayTitle,
-  isFileContentLink,
   reasonCodeLabel,
   sourcePlatformLabels,
-  totalPreserved,
-  totalUnresolved,
-} from "./labels";
+} from "./display";
+import { isFileContentLink, totalPreserved, totalUnresolved } from "./labels";
 import { FindingsTable, SourceLinksTable } from "./MigrationTables";
 import { migrationHref } from "./route";
 import { MIGRATION_REPORT_PAGE_SIZE } from "./transport";

@@ -18,6 +18,7 @@ import { useActionToast } from "../ui/feedback";
 import { Identifier } from "../ui/Identifier";
 import { Actions, ContentStack, Facts } from "../ui/layout";
 import { FormDrawer } from "../ui/overlay/FormDrawer";
+import { EVIDENCE_RETENTION_CLASSES } from "./classScope";
 import { focusFirstInvalid } from "./formFocus";
 import { usePlaceLegalHoldMutation } from "./queries";
 import {
@@ -26,7 +27,6 @@ import {
   RetentionScopeError,
 } from "./transport";
 import {
-  EVIDENCE_RETENTION_CLASSES,
   RETENTION_REASON_MAX,
   RETENTION_TITLE_MAX,
   type EvidenceRetentionClass,

@@ -1,15 +1,5 @@
-import { formatNumber, i18n } from "../i18n";
-import english from "../i18n/en/workspace-admin.json";
-import { formatInlineCount, translate } from "../i18n/workspaceAdmin";
 import { workspaceHref } from "../routes/paths";
-import { formatDate } from "../ui/format";
-import type {
-  MigrationCounts,
-  MigrationFindingCategory,
-  MigrationImportSummary,
-  ObservationPeriod,
-  SourcePlatform,
-} from "./transport";
+import type { MigrationCounts, MigrationFindingCategory, SourcePlatform } from "./transport";
 
 export type MigrationLimitSettings = {
   documentStorageAvailable: boolean;
@@ -20,59 +10,12 @@ export type MigrationLimitSettings = {
   allowedEvidenceTypes: string[];
 };
 
-const KB = 1024;
-const MB = KB * KB;
-
-/** Formats byte limits in plain KB/MB without binary MiB/KiB notation. */
-export function formatMegabytes(bytes: number): string {
-  if (bytes < KB) return translate("migrations.labels.size.bytes", { value: formatInlineCount(bytes) });
-  if (bytes < MB) return translate("migrations.labels.size.kb", { value: formatInlineCount(Math.round(bytes / KB)) });
-  const mb = bytes / MB;
-  const digits = Number.isInteger(mb) ? 0 : 1;
-  return translate("migrations.labels.size.mb", {
-    value: formatNumber(mb, {
-      useGrouping: i18n.language !== "en",
-      minimumFractionDigits: digits,
-      maximumFractionDigits: digits,
-    }),
-  });
-}
-
-export const sourcePlatformLabels: Record<SourcePlatform, string> = {
-  get ciso_assistant() { return translate("migrations.labels.platform.ciso_assistant"); },
-  get drata() { return translate("migrations.labels.platform.drata"); },
-};
-
 export const sourcePlatformFileAccept: Record<SourcePlatform, string> = {
   ciso_assistant: ".tar.gz,.tgz,application/gzip,application/x-gzip",
   drata: ".tar.gz,.tgz,.json,application/gzip,application/x-gzip,application/json",
 };
 
-export const sourcePlatformFileLabel: Record<SourcePlatform, string> = {
-  get ciso_assistant() { return translate("migrations.labels.file.ciso_assistant"); },
-  get drata() { return translate("migrations.labels.file.drata"); },
-};
-
-export function sourcePlatformMissingFileMessage(sourcePlatform: SourcePlatform): string {
-  return translate(`migrations.labels.missingFile.${sourcePlatform}`);
-}
-
-/** Builds plain-language file-input guidance from live server settings without hardcoding byte limits. */
-export function fileInputDescription(
-  sourcePlatform: SourcePlatform,
-  settings?: MigrationLimitSettings,
-): string {
-  const extensions = translate(`migrations.labels.extension.${sourcePlatform}`);
-  if (!settings) return translate("migrations.labels.fileHint", { extensions });
-  const fileLimit = formatMegabytes(settings.maxEvidenceFileBytes);
-  return settings.maxStagedArchiveBytes === null
-    ? translate("migrations.labels.fileLimit", { extensions, fileLimit })
-    : translate("migrations.labels.archiveLimit", {
-      extensions, fileLimit, archiveLimit: formatMegabytes(settings.maxStagedArchiveBytes),
-    });
-}
-
-const entityTypeKeys: Record<string, string> = {
+export const entityTypeKeys: Readonly<Record<string, string>> = {
   applied_control: "migrations.labels.entity.control",
   control: "migrations.labels.entity.control",
   program_control: "migrations.labels.entity.control",
@@ -150,13 +93,7 @@ const entityTypeKeys: Record<string, string> = {
   "tprm.solution": "migrations.labels.entity.third_party_solution",
 };
 
-// Some API details repeat the finding summary. Match those before localizing so they still collapse.
-const detailKeys = new Map<string, string>([
-  ...Object.entries(english.migrations.labels.reason).map(([code, text]) => [text, `migrations.labels.reason.${code}`] as const),
-  ...Object.entries(english.migrations.labels.detail).map(([code, text]) => [text, `migrations.labels.detail.${code}`] as const),
-]);
-
-const categoryKeys: Record<MigrationFindingCategory, string> = {
+export const categoryKeys: Readonly<Record<MigrationFindingCategory, string>> = {
   missing_link: "migrations.labels.category.missing_link",
   unsupported_field: "migrations.labels.category.unsupported_field",
   unsupported_entity: "migrations.labels.category.unsupported_entity",
@@ -165,7 +102,7 @@ const categoryKeys: Record<MigrationFindingCategory, string> = {
   no_inferred_pass: "migrations.labels.category.no_inferred_pass",
 };
 
-const FRAMEWORK_SLUGS: ReadonlyArray<[RegExp, string]> = [
+export const FRAMEWORK_SLUGS: ReadonlyArray<[RegExp, string]> = [
   [/\baicpa-soc2-security\/2017\b/gi, "migrations.labels.framework.soc_2_2017"],
   [/\baicpa-soc2-availability\/2017\b/gi, "migrations.labels.framework.soc_2_availability_2017"],
   [/\baicpa-soc2-confidentiality\/2017\b/gi, "migrations.labels.framework.soc_2_confidentiality_2017"],
@@ -260,52 +197,6 @@ export function isFileContentLink(targetEntityType: string, sourceEntityType: st
   return FILE_ENTITY_TYPES.has(targetEntityType) || FILE_ENTITY_TYPES.has(sourceEntityType);
 }
 
-/** Replaces raw Open Compliance framework pack slugs with readable names. */
-export function formatFrameworkText(text: string): string {
-  let formatted = text;
-  for (const [pattern, key] of FRAMEWORK_SLUGS) {
-    formatted = formatted.replace(pattern, () => translate(key));
-  }
-  return formatted;
-}
-
-export function entityTypeLabel(kind: string): string {
-  if (Object.hasOwn(entityTypeKeys, kind)) return translate(entityTypeKeys[kind]!);
-  const bare = kind.includes(".") ? kind.slice(kind.lastIndexOf(".") + 1) : kind;
-  const spaced = bare.replaceAll("_", " ").trim();
-  return spaced ? `${spaced[0]!.toUpperCase()}${spaced.slice(1)}` : kind;
-}
-
-export function reasonCodeLabel(code: string): string {
-  return Object.hasOwn(english.migrations.labels.reason, code)
-    ? translate(`migrations.labels.reason.${code}`)
-    : code.replaceAll("_", " ");
-}
-
-export function categoryLabel(category: MigrationFindingCategory): string {
-  return translate(categoryKeys[category]);
-}
-
-export function formatObservationPeriod(period: ObservationPeriod | null): string {
-  if (!period) return translate("migrations.labels.period.all");
-  if (period.kind === "as_of") {
-    return translate("migrations.labels.period.asOf", { date: formatDate(period.asOfOn) });
-  }
-  return translate("migrations.labels.period.range", {
-    start: formatDate(period.periodFrom), end: formatDate(period.periodUntil),
-  });
-}
-
-/** Formats an import record's display title from its archive filename or source workspace. */
-export function importDisplayTitle(summary: Pick<MigrationImportSummary, "archiveFileName" | "sourceWorkspaceName" | "sourcePlatform">): string {
-  if (summary.archiveFileName?.trim()) return summary.archiveFileName.trim();
-  const platform = sourcePlatformLabels[summary.sourcePlatform];
-  const workspace = summary.sourceWorkspaceName?.trim();
-  return workspace
-    ? translate("migrations.labels.title.workspace", { platform, workspace })
-    : translate("migrations.labels.title.fallback", { platform });
-}
-
 /** Counts every preserved record (created + reused) in a preview or completed import. */
 export function totalPreserved(counts: MigrationCounts): number {
   return (
@@ -324,18 +215,6 @@ export function totalUnresolved(counts: MigrationCounts): number {
   return counts.missingLinks + counts.unsupportedItems + counts.outsidePeriodEvidence + counts.provenanceOnlyItems;
 }
 
-/** Compact summary sentence for one import row's preserved counts. */
-export function preservedSummary(counts: MigrationCounts): string {
-  const controls = counts.controlsCreated + counts.controlsReused;
-  const documents = counts.evidenceDocumentsCreated + counts.evidenceDocumentsReused;
-  const policies = counts.policiesCreated + counts.policiesReused;
-  const parts: string[] = [];
-  if (controls > 0) parts.push(translate("migrations.labels.summary.controls", { count: controls, value: formatInlineCount(controls) }));
-  if (documents > 0) parts.push(translate("migrations.labels.summary.documents", { count: documents, value: formatInlineCount(documents) }));
-  if (policies > 0) parts.push(translate("migrations.labels.summary.policies", { count: policies, value: formatInlineCount(policies) }));
-  return parts.length > 0 ? parts.join(", ") : translate("migrations.labels.summary.empty");
-}
-
 /** Links a migrated Open Compliance target record to its native screen when one exists. */
 export function targetRecordHref(targetEntityType: string, targetId: string): string | undefined {
   if (targetEntityType === "control" || targetEntityType === "program_control") {
@@ -348,43 +227,4 @@ export function targetRecordHref(targetEntityType: string, targetId: string): st
     return workspaceHref("policies");
   }
   return undefined;
-}
-
-const ISO_DATE_IN_TEXT = /\b\d{4}-\d{2}-\d{2}\b/g;
-
-/** Replaces standalone ISO dates and raw framework slugs in server detail sentences with readable formats. */
-export function formatDetailText(text: string): string {
-  const key = detailKeys.get(text);
-  if (key) return translate(key);
-  return formatFrameworkText(text.replace(ISO_DATE_IN_TEXT, (iso) => formatDate(iso)));
-}
-
-/** Maps a migration API error into a clear operator-facing message. */
-export function migrationErrorMessage(
-  code: string | undefined,
-  action: "preview" | "import",
-  sourcePlatform: SourcePlatform = "ciso_assistant",
-): string {
-  switch (code) {
-    case "archive_empty":
-      return translate(`migrations.labels.error.empty.${sourcePlatform}`);
-    case "archive_too_large":
-      return translate("migrations.labels.error.tooLarge");
-    case "archive_invalid":
-      return translate(`migrations.labels.error.invalid.${sourcePlatform}`);
-    case "archive_digest_mismatch":
-      return translate("migrations.labels.error.changed");
-    case "upload_offset_mismatch":
-      return translate("migrations.labels.error.offset");
-    case "not_found":
-      return translate("migrations.labels.error.expired");
-    case "document_storage_unavailable":
-      return translate("migrations.labels.error.storage");
-    case "request_id_reused":
-      return translate("migrations.labels.error.conflict");
-    case "invalid_request":
-      return translate("migrations.labels.error.invalidRequest");
-    default:
-      return translate(`migrations.labels.error.${action}`);
-  }
 }

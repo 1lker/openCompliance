@@ -14,12 +14,10 @@ import {
   entityTypeLabel,
   formatDetailText,
   formatFrameworkText,
-  frameworkMarkId,
-  isFileContentLink,
   reasonCodeLabel,
   sourcePlatformLabels,
-  targetRecordHref,
-} from "./labels";
+} from "./display";
+import { frameworkMarkId, isFileContentLink, targetRecordHref } from "./labels";
 import type {
   MigrationFindingItem,
   MigrationPreviewPreservedItem,

@@ -64,9 +64,6 @@ function preset(value: MemberPreset) {
   };
 }
 
-/** Least-privilege permission checked by default when adding an operator on the web (no admin permissions). */
-export const DEFAULT_OPERATOR_PRESETS: readonly MemberPreset[] = ["contributor"];
-
 export function presetLabels(presets: readonly MemberPreset[] | undefined, customRoleName?: string): string {
   const labels = (presets ?? []).map((preset) => memberPresets[preset].label);
   if (customRoleName) labels.push(translate("members.customRole", { name: customRoleName }));

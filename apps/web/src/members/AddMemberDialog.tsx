@@ -38,7 +38,8 @@ export default function AddMemberDialog({ isOpen = true, method, busy, error, pr
     .map(([value, label]) => ({ value, label, description: t(`members.description.${value}`) }));
   const [draft, setDraft] = useState<AddMemberDraft>(emptyDraft);
   const [invalidFields, setInvalidFields] = useState<string[]>([]);
-  const validation = validateDraft(draft, method);
+  const validation = validateDraft(draft, method, (key) =>
+    t(`members.validation.${key}`, { limit: formatInlineCount(TITLE_MAX) }));
   const fieldError = (field: keyof AddMemberDraft) => invalidFields.includes(field) ? validation.errors?.[field] : undefined;
   const [mode, setMode] = useState<"one" | "many">("one");
   const [listText, setListText] = useState("");

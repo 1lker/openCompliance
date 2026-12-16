@@ -15,7 +15,7 @@ import { ReasonDialog } from "../ui/overlay/Dialogs";
 import { refuseUnlessDeferred } from "../ui/overlay/formAuthGuard";
 import { PageSkeleton } from "../ui/states/PageSkeleton";
 import type { NavigateSearchOptions } from "../workspace-session/useWorkspaceNavigation";
-import { canRunRetentionScope } from "./classScope";
+import { canRunRetentionScope, EVIDENCE_RETENTION_CLASSES } from "./classScope";
 import { ConfigureRetentionDrawer } from "./ConfigureRetentionDrawer";
 import { LegalHoldsTab } from "./LegalHoldsTab";
 import { PlaceLegalHoldDrawer } from "./PlaceLegalHoldDrawer";
@@ -31,7 +31,6 @@ import { formatTombstonePeekParam, parseTombstonePeekParam } from "./TombstonePe
 import { TombstonesTab } from "./TombstonesTab";
 import { isRetentionScopeFailure, retentionErrorKey } from "./transport";
 import {
-  EVIDENCE_RETENTION_CLASSES,
   isEvidenceRetentionClass,
   RETENTION_REASON_MAX,
   type EvidenceRetentionClass,

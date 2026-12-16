@@ -1,7 +1,7 @@
 import type { IconName } from "@astryxdesign/core/Icon";
 import type { WorkspaceAccess } from "../api";
 import type { OcIconName } from "../ui/icons";
-import { parseDrillPeekParam } from "../recovery/format";
+import { parseDrillPeekParam } from "../recovery/route";
 import { workspaceHref } from "../routes/paths";
 import { isRoleRestricted } from "../workspace-session/selectors";
 import type { WorkspaceView } from "../workspace-session/types";

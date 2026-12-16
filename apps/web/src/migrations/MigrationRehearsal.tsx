@@ -28,14 +28,11 @@ import {
   formatMegabytes,
   formatObservationPeriod,
   migrationErrorMessage,
-  sourcePlatformFileAccept,
   sourcePlatformFileLabel,
   sourcePlatformLabels,
   sourcePlatformMissingFileMessage,
-  totalPreserved,
-  totalUnresolved,
-  type MigrationLimitSettings,
-} from "./labels";
+} from "./display";
+import { sourcePlatformFileAccept, totalPreserved, totalUnresolved, type MigrationLimitSettings } from "./labels";
 import { FindingsTable, PreservedRecordsTable } from "./MigrationTables";
 import { migrationHref } from "./route";
 import { apiErrorCode } from "../shared/apiError";

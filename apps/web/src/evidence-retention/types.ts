@@ -162,13 +162,6 @@ export const SYSTEM_RETENTION_ACTOR = "system:retention-scheduler";
 export const SYSTEM_RETENTION_ACTOR_LABEL = english.retention.scheduler;
 export const KEPT_INDEFINITELY = english.retention.kept;
 
-export const EVIDENCE_RETENTION_CLASSES: readonly EvidenceRetentionClass[] = [
-  "connector_receipts",
-  "uploaded_documents",
-  "people_records",
-  "activity_log",
-];
-
 export const EVIDENCE_CLASS_LABELS: Record<EvidenceRetentionClass, string> = {
   get connector_receipts() { return translate("retention.classes.connector_receipts"); },
   get uploaded_documents() { return translate("retention.classes.uploaded_documents"); },
