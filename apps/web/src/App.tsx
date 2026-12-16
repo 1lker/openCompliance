@@ -26,6 +26,7 @@ import { AdminInstallationNotice } from "./recovery/InstallationIdentityNotice";
 import { isPublicPagePath } from "./routes/paths";
 import { isSettingsDialogView, workspaceSectionId } from "./settings/sections";
 import SettingsShell from "./settings/SettingsShell";
+import { useSessionLanguage } from "./settings/language";
 import { PublicAppearanceProvider } from "./routes/publicAppearance";
 import { trustCenterSiteSlug } from "./trust-center/public/embedded";
 import { PublicTrustCenterShell } from "./trust-center/public/PublicTrustCenterShell";
@@ -83,6 +84,7 @@ function WorkspaceApp({
   } = session;
   useRouteSessionAccess(access);
   useQuerySessionScope(sessionKey, onAccessChange);
+  useSessionLanguage(access, sessionResolved);
   // A screen that owns its page header says so once it renders; while its code loads or after that load failed, the shell's stays.
   const [screenOwnsHeader, setScreenOwnsHeader] = useState(false);
   const refusedConnector = useRefusedForRole(notFound ? "" : view, access);

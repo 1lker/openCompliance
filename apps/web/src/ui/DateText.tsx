@@ -1,5 +1,4 @@
 import { useTranslation } from "react-i18next";
-import { formatDate as localizedDate } from "../i18n";
 import { formatDate, formatDateTime, formatTime, isCalendarDate, parseInstant, UNAVAILABLE_DATE_TEXT } from "./format";
 import { VisuallyHidden } from "@astryxdesign/core/VisuallyHidden";
 import "./ui.css";
@@ -20,12 +19,10 @@ export function DateText({
   withTime?: boolean;
   timeOnly?: boolean;
 }) {
-  const { t, i18n } = useTranslation();
+  const { t } = useTranslation();
   const instant = parseInstant(value);
   if (!instant) return <>{t("date.unavailable")}</>;
-  const date = i18n.language === "tr"
-    ? localizedDate(instant, { day: "numeric", month: "short", year: "numeric", timeZone: "UTC" })
-    : formatDate(value);
+  const date = formatDate(value);
   const clock = (timeOnly || withTime) && !isCalendarDate(value) ? formatTime(value) : undefined;
   if (!clock || timeOnly) {
     return <time dateTime={value} className="oc-date-part">{clock ?? date}</time>;

@@ -1,72 +1,82 @@
 import { createInstance, type Resource, type ResourceKey } from "i18next";
-import en from "./en.json";
-import tr from "./tr.json";
+import type en from "./en.json";
+import languageNames from "../languages.json";
 import type { ProtectedView } from "../workspace-session/types";
 
-// Keep the English fallback exhaustive as new protected routes are added.
-const english = en satisfies { headings: Record<ProtectedView, string> };
+export { languageNames };
+export type Language = keyof typeof languageNames;
+export type Preference = Language | "auto";
 
-const resources: Resource = { en: { translation: english }, tr: { translation: tr } };
+const roots = import.meta.glob<ResourceKey>("./*.json", { eager: true, import: "default" });
+// Keep the English fallback exhaustive as new protected routes are added.
+export const english = roots["./en.json"] as typeof en satisfies { headings: Record<ProtectedView, string> };
+
+export function isLanguage(value: string): value is Language {
+  return Object.hasOwn(languageNames, value) && Object.hasOwn(roots, `./${value}.json`);
+}
+
+export const languages = Object.keys(languageNames).filter(isLanguage);
+const resources: Resource = {};
+for (const language of languages) {
+  resources[language] = { translation: roots[`./${language}.json`]! };
+}
 const catalogues = import.meta.glob<ResourceKey>("./*/*.json", { eager: true, import: "default" });
 for (const [path, catalogue] of Object.entries(catalogues)) {
   const [, locale, namespace] = path.slice(0, -".json".length).split("/");
-  if (locale && namespace && namespace !== "translation") {
-    (resources[locale] ??= {})[namespace] = catalogue;
-  }
+  const bundles = locale && resources[locale];
+  if (bundles && namespace && namespace !== "translation") bundles[namespace] = catalogue;
 }
 
 const key = "open-compliance.language";
-type Language = "en" | "tr";
-export type Preference = Language | "auto";
 
-export function browserLanguage(): Language {
-  if (typeof navigator === "undefined") return "en";
+export function matchingBrowserLanguage(): Language | undefined {
+  if (typeof navigator === "undefined") return;
   for (const locale of navigator.languages?.length ? navigator.languages : [navigator.language]) {
-    const language = locale.toLowerCase().split("-")[0];
-    if (language === "tr" || language === "en") return language;
+    const base = locale.toLowerCase().split("-")[0];
+    const match = languages.find((code) => code.split("-")[0] === base);
+    if (match) return match;
   }
-  return "en";
 }
 
-function readPreference(): Preference {
+export function browserLanguage(workspaceDefault: Language = "en"): Language {
+  return matchingBrowserLanguage() ?? workspaceDefault;
+}
+
+function firstPaintLanguage(): Language {
   try {
     const value = localStorage.getItem(key);
-    if (value === "en" || value === "tr") return value;
+    if (value && isLanguage(value)) return value;
   } catch {
     // Storage may be disabled in a private window.
   }
-  return "auto";
+  return browserLanguage();
 }
 
 export const i18n = createInstance();
-let preference = readPreference();
-const language = () => preference === "auto" ? browserLanguage() : preference;
 i18n.on("languageChanged", (locale) => { if (typeof document !== "undefined") document.documentElement.lang = locale; });
 void i18n.init({
   resources,
-  lng: language(),
+  lng: firstPaintLanguage(),
   fallbackLng: "en",
+  returnEmptyString: false,
   interpolation: { escapeValue: false },
 });
 
-export function languagePreference() {
-  return preference;
-}
+let autoFallback: Language | undefined = "en";
 
-export function selectLanguage(value: Preference) {
-  preference = value;
-  void i18n.changeLanguage(language());
+export function applyLanguage(preference: Preference, workspaceDefault: Language) {
+  autoFallback = preference === "auto" ? workspaceDefault : undefined;
+  const language = preference === "auto" ? browserLanguage(workspaceDefault) : preference;
+  void i18n.changeLanguage(language);
   try {
-    if (value === "auto") localStorage.removeItem(key);
-    else localStorage.setItem(key, value);
-    return true;
+    localStorage.setItem(key, language);
   } catch {
-    return false;
+    // The account is authoritative even if this browser cannot cache the first paint.
   }
 }
 
 if (typeof window !== "undefined") window.addEventListener("languagechange", () => {
-  if (preference === "auto") void i18n.changeLanguage(browserLanguage());
+  if (autoFallback) applyLanguage("auto", autoFallback);
 });
 
 export function formatDate(value: Date | number, options?: Intl.DateTimeFormatOptions) {

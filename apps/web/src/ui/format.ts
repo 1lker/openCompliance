@@ -1,3 +1,5 @@
+import { formatDate as localizedDate, formatNumber, i18n } from "../i18n";
+
 /**
  * The English date format. Dates read "3 Dec 2026", times read
  * "3 Dec 2026, 09:00 UTC". Always UTC, never seconds, never ISO. The month
@@ -18,14 +20,9 @@ export function isCalendarDate(value: string): boolean {
   return CALENDAR_DATE.test(value);
 }
 
-const COUNT_FORMAT = new Intl.NumberFormat("en");
-
-/**
- * A count as the product prints it: grouped in thousands ("1,329"), in one fixed locale so every browser prints the
- * same text, as the dates above are.
- */
+/** Counts use the same grouping as the member’s number preview. */
 export function formatCount(value: number): string {
-  return COUNT_FORMAT.format(value);
+  return formatNumber(value);
 }
 
 /** A figure passed as a node: a number is printed as a count, anything else as it is. */
@@ -47,6 +44,9 @@ export function parseInstant(value: string): Date | null {
 }
 
 function dayText(date: Date): string {
+  if (i18n.language !== "en") {
+    return localizedDate(date, { day: "numeric", month: "short", year: "numeric", timeZone: "UTC" });
+  }
   return `${date.getUTCDate()} ${MONTHS[date.getUTCMonth()] ?? ""} ${date.getUTCFullYear()}`;
 }
 

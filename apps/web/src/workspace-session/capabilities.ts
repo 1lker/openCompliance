@@ -158,6 +158,7 @@ export const sectionRequirements = {
   frameworkCounts: { route: "GET /api/framework-packs", requires: "program_management:workspace" },
   setupChecklist: { route: "GET /api/workspace/setup-checklist", requires: "program_management:workspace" },
   aiDrafting: { route: "GET /api/ai-drafting/settings", requires: "workspace_administration:workspace" },
+  workspaceLanguage: { route: "PUT /api/workspace/language", requires: "workspace_administration:workspace" },
   renameWorkspace: { route: "PUT /api/workspace/name", requires: "workspace_administration:workspace" },
   aiAssistantAccess: { route: "PUT /api/ai-assistant", requires: "workspace_administration:workspace" },
   notificationChannels: { route: "GET /api/notifications", requires: "workspace_administration:workspace" },

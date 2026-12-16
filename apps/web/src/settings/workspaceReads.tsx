@@ -1,3 +1,4 @@
+import { i18n } from "../i18n";
 import { createPageReads } from "../ui/states/pageReads";
 
 /**
@@ -8,6 +9,7 @@ const workspaceReads = createPageReads(
   {
     auth: "sign-in method",
     brand: "website and logo",
+    get language() { return i18n.t("workspaceLanguage.part"); },
     roles: "custom roles",
     drafting: "drafting settings",
     setupCheck: "the setup check",
@@ -16,6 +18,7 @@ const workspaceReads = createPageReads(
   },
   {
     loadTitle: {
+      get language() { return i18n.t("workspaceLanguage.loadError"); },
       drafting: "Could not load drafting settings",
       auth: "Could not load sign-in method",
       brand: "Could not load the website and logo",
@@ -26,6 +29,7 @@ const workspaceReads = createPageReads(
     },
     loadDescription: { auth: "Try again to check how this workspace signs members in." },
     refreshTitle: {
+      get language() { return i18n.t("workspaceLanguage.refreshError"); },
       drafting: "Could not refresh drafting settings",
       auth: "Sign-in method could not be refreshed",
       brand: "Website and logo could not be refreshed",

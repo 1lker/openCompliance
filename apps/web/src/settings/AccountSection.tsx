@@ -1,46 +1,51 @@
-import { Selector } from "@astryxdesign/core/Selector";
+import { Button } from "@astryxdesign/core/Button";
 import { Text } from "@astryxdesign/core/Text";
-import { Languages } from "lucide-react";
-import { useState } from "react";
+import { useQuery } from "@tanstack/react-query";
 import { useTranslation } from "react-i18next";
-import { browserLanguage, formatNumber, languagePreference, selectLanguage } from "../i18n";
+import type { WorkspaceAccess } from "../api";
+import { formatNumber, languageNames, matchingBrowserLanguage } from "../i18n";
 import { DateText } from "../ui/DateText";
-import { Page, SettingRow, SettingRows } from "../ui/layout";
+import { Page, PageFailure, SettingRow, SettingRows } from "../ui/layout";
+import { InlineTextSkeleton } from "../ui/states/PageSkeleton";
+import { LanguagePicker } from "./LanguagePicker";
+import { languageQuery } from "./language";
 
-const names = { en: "English", tr: "Türkçe" };
-
-export default function AccountSection() {
+export default function AccountSection({ access }: { access: WorkspaceAccess }) {
   const { t } = useTranslation();
-  const [saved, setSaved] = useState(true);
+  const { data, isError, isFetching, refetch } = useQuery(languageQuery(access));
+  const browser = matchingBrowserLanguage();
+  const source = data?.language === "auto"
+    ? t(browser ? "account.browser" : "account.workspace", { language: languageNames[browser ?? data.workspaceDefault] })
+    : undefined;
   return (
     <Page type="settings">
-      <SettingRows aria-label={t("settings.sections.account")}>
-        <SettingRow
-          label={t("account.language")}
-          description={saved ? t("account.local") : t("account.temporary")}
-          value={
-            <Selector
-              label={t("account.language")}
-              isLabelHidden
-              startIcon={<Languages size={16} aria-hidden />}
-              value={languagePreference()}
-              options={[
-                { value: "auto", label: t("account.auto", { language: names[browserLanguage()] }) },
-                { value: "en", label: names.en },
-                { value: "tr", label: names.tr },
-              ]}
-              onChange={(value) => {
-                if (value === "auto" || value === "en" || value === "tr") setSaved(selectLanguage(value));
-              }}
-            />
-          }
+      {isError && (
+        <PageFailure
+          kind={data ? "refresh" : "load"}
+          title={t(data ? "account.refreshError" : "account.loadError")}
+          action={<Button label={t("account.retry")} variant="secondary" isLoading={isFetching} onClick={() => void refetch()} />}
         />
-        <SettingRow label={t("account.preview")} value={
-          <Text aria-live="polite">
-            <DateText value={new Date().toISOString()} /> · {formatNumber(12345.67)}
-          </Text>
-        } />
-      </SettingRows>
+      )}
+      {(data || !isError) && (
+        <SettingRows aria-label={t("settings.sections.account")}>
+          <SettingRow
+            label={t("account.language")}
+            description={t("account.scope")}
+            value={data
+              ? <LanguagePicker access={access} target="account" value={data.language} />
+              : <InlineTextSkeleton label={t("account.loading")} />}
+          />
+          <SettingRow
+            label={t("account.preview")}
+            description={source}
+            value={
+              <Text aria-live="polite">
+                <DateText value={new Date().toISOString()} /> · {formatNumber(12345.67)}
+              </Text>
+            }
+          />
+        </SettingRows>
+      )}
     </Page>
   );
 }

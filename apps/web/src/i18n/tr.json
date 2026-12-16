@@ -34,10 +34,31 @@
   },
   "account": {
     "language": "Arayüz dili",
-    "local": "Bu seçim yalnızca bu tarayıcıda geçerlidir.",
-    "temporary": "Tercihiniz kaydedilemedi. Sayfayı yenileyene kadar bu dil kullanılacak.",
-    "auto": "Tarayıcı ({{language}})",
-    "preview": "Tarih ve sayı biçimi"
+    "scope": "Seçiminiz tüm cihazlarınızda geçerlidir.",
+    "automatic": "Otomatik",
+    "follow": "Tarayıcı dilini kullan",
+    "browser": "Tarayıcı dili · {{language}}",
+    "workspace": "Çalışma alanının varsayılan dili · {{language}}",
+    "preview": "Tarih ve sayı biçimi",
+    "loading": "Dil tercihiniz yükleniyor",
+    "loadError": "Dil tercihiniz yüklenemedi",
+    "refreshError": "Dil tercihiniz yenilenemedi",
+    "retry": "Tekrar dene",
+    "saved": "Dil tercihiniz hesabınıza kaydedildi",
+    "saveError": "Dil tercihiniz kaydedilemedi. Tekrar deneyin.",
+    "changed": "Hesap dili değiştirildi"
+  },
+  "workspaceLanguage": {
+    "label": "Varsayılan dil",
+    "hint": "Otomatik seçiliyken tarayıcı dili desteklenmiyorsa bu dil kullanılır.",
+    "part": "varsayılan dil",
+    "loading": "Varsayılan dil yükleniyor",
+    "unavailable": "Kullanılamıyor",
+    "loadError": "Varsayılan dil yüklenemedi",
+    "refreshError": "Varsayılan dil yenilenemedi",
+    "saved": "Varsayılan dil kaydedildi",
+    "saveError": "Varsayılan dil kaydedilemedi. Tekrar deneyin.",
+    "changed": "Çalışma alanının dili değiştirildi"
   },
   "scopeReturn": {
     "action": "Yeniden kapsama al",

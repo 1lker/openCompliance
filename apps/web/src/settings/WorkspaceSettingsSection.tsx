@@ -10,6 +10,7 @@ import { useExampleIdentity } from "../example-roles/useExampleRoster";
 import { ContentStack, InlineRow, SettingRow, SettingRows } from "../ui/layout";
 import { SET_BY_SERVER_NOTE } from "../ui/NotSetUp";
 import { InlineTextSkeleton } from "../ui/states/PageSkeleton";
+import { WorkspaceLanguageRow } from "./LanguagePicker";
 import { MessageTemplateRegister } from "./MessageTemplateRegister";
 import { meets, reachesSection } from "../workspace-session/capabilities";
 import { UNNAMED_WORKSPACE_LABEL, useSessionNames } from "../workspace-session/sessionNames";
@@ -165,6 +166,7 @@ export function WorkspaceSettingsSection({ access }: { access: WorkspaceAccess }
           {/* A member who cannot change them sees the rows only once there is something to show. */}
           {showsBrand && (canRename || brand?.website) && websiteRow}
           {showsBrand && (canRename || brand?.logo) && logoRow}
+          {reachesSection(access, "workspaceLanguage") && <WorkspaceLanguageRow access={access} />}
           <SettingRow label="Sign-in method" description={SET_BY_SERVER_NOTE} value={signInValue} />
         </SettingRows>
         {guideRow}

@@ -1,4 +1,4 @@
-import en from "../i18n/en.json";
+import { english as en } from "../i18n";
 import type { IconName } from "@astryxdesign/core/Icon";
 import type { WorkspaceAccess } from "../api";
 import type { OcIconName } from "../ui/icons";

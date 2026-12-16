@@ -25,15 +25,29 @@ function messages(tree, prefix = "") {
   return entries;
 }
 
+function hasMessage(value) {
+  return typeof value === "string" && value.trim().length > 0;
+}
+
 const en = catalogue("en");
 const tr = catalogue("tr");
 for (const path of new Set([...en.keys(), ...tr.keys()])) {
   for (const [locale, value] of [["en", en.get(path)], ["tr", tr.get(path)]]) {
-    if (typeof value !== "string" || !value.trim()) {
+    if (!hasMessage(value)) {
       console.error(`Missing ${locale}: ${path}`);
       process.exitCode = 1;
     }
   }
+}
+
+// Other shipped languages can rely on English while their translations catch up.
+for (const file of readdirSync("src/i18n").sort()) {
+  if (!file.endsWith(".json") || file === "en.json" || file === "tr.json") continue;
+  const locale = file.slice(0, -".json".length);
+  const translations = catalogue(locale);
+  const missing = [...en.keys()].filter((path) => !hasMessage(translations.get(path)));
+  console.log(`Coverage ${locale}: ${en.size - missing.length}/${en.size} keys (${missing.length} missing)`);
+  for (const path of missing) console.log(`Missing ${locale}: ${path}`);
 }
 
 // Only migrated screens fail CI. Control-owned components belong to the Controls translation pass.

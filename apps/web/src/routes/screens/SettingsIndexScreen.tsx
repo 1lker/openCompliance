@@ -29,5 +29,5 @@ export default function SettingsIndexScreen() {
     return <ViewUnavailable access={access} view="settings" />;
   }
 
-  return account ? <AccountSection /> : <WorkspacePending view="settings" />;
+  return account ? <AccountSection access={access} /> : <WorkspacePending view="settings" />;
 }

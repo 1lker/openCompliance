@@ -8,7 +8,6 @@ import type { WorkspaceAccess } from "../api";
 import { ControlScopeError, isControlDate, requestControlResponse } from "../controls/transport";
 import { useScopeWithdrawal } from "../data/useScopeWithdrawal";
 import type { components } from "../generated/schema";
-import { formatDate as localizedDate } from "../i18n";
 import { formatDate } from "../ui/format";
 import { isProgramRecordId } from "../program-scope/transport";
 import { isPositiveSafeInteger, isRecord, isTrimmedText } from "../shared/decoders";
@@ -75,7 +74,7 @@ export function HistoricalRatings({ access, asOf, onPick, onExit, onWithdraw }: 
   onExit: () => void;
   onWithdraw: () => void;
 }) {
-  const { t, i18n } = useTranslation();
+  const { t } = useTranslation();
   const [choosing, setChoosing] = useState(false);
   const [trail, setTrail] = useState<(string | null)[]>([null]);
   const before = trail.at(-1) ?? null;
@@ -87,11 +86,7 @@ export function HistoricalRatings({ access, asOf, onPick, onExit, onWithdraw }: 
     enabled: !withdrawn,
     queryFn: ({ signal }) => readRatings(access, asOf, before, withRequestTimeout(signal)),
   });
-  const title = t("riskHistory.ratings", {
-    date: i18n.language === "tr"
-      ? localizedDate(new Date(asOf), { timeZone: "UTC", day: "numeric", month: "short", year: "numeric" })
-      : formatDate(asOf),
-  });
+  const title = t("riskHistory.ratings", { date: formatDate(asOf) });
   function pair(likelihood: number | null, impact: number | null) {
     return likelihood === null && impact === null ? t("riskHistory.unrated") : `${likelihood ?? "–"} × ${impact ?? "–"}`;
   }

@@ -21,6 +21,7 @@ import { useWorkspaceRoute } from "../workspaceRouteContext";
 import OverviewFallback from "./OverviewFallback";
 
 const categories = ["preferences", "analytics", "marketing"];
+// The public cookie embed supports a separate set of visitor languages.
 const languages = ["en", "tr"];
 
 export default function CookieBannerScreen() {
@@ -48,7 +49,7 @@ function Cookies({ access }: { access: WorkspaceAccess }) {
     message: t("cookies.defaultMessage", { lng: language }),
   });
   const settings = draft?.settings ?? notice?.settings ?? {
-    origin: "", categories: ["analytics"], texts: [defaults(i18n.language)],
+    origin: "", categories: ["analytics"], texts: [defaults(languages.includes(i18n.language) ? i18n.language : "en")],
   };
   const update = (patch: Partial<BannerSettings>) => {
     setError("");
