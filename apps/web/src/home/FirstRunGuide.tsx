@@ -88,10 +88,13 @@ export default function FirstRunGuide({ access }: { access: WorkspaceAccess }) {
   const enabled = !hidden;
   const profile = useQuery({ ...programProfileQuery(access), enabled });
   const brand = useQuery({ ...workspaceBrandQuery(access), enabled });
-  const invited = useQuery({ ...invitedQuery(access), enabled });
+  const openProfileStep = profile.isSuccess ? firstOpenStep(profile.data) : undefined;
+  // The directory is read only once the steps before it are done: until then the guide already has a step to show.
+  const earlierDone = profile.isSuccess && openProfileStep === undefined && brand.isSuccess && brand.data.website !== null;
+  const invited = useQuery({ ...invitedQuery(access), enabled: enabled && earlierDone });
   if (hidden) return null;
   // A failed read leaves the guide out: the setup checklist below still names every step.
-  if (!profile.isSuccess || !brand.isSuccess || !invited.isSuccess) return null;
+  if (!profile.isSuccess || !brand.isSuccess || (earlierDone && !invited.isSuccess)) return null;
 
   const hide = () => {
     rememberHidden(access);
@@ -106,8 +109,7 @@ export default function FirstRunGuide({ access }: { access: WorkspaceAccess }) {
       {children}
     </Region>
   );
-  const openProfileStep = firstOpenStep(profile.data);
-  const done = [openProfileStep === undefined, brand.data.website !== null, invited.data];
+  const done = [openProfileStep === undefined, brand.data.website !== null, invited.data === true];
   const active = done.findIndex((step) => !step);
   if (active < 0) return null;
   const steps: { label: string; body: string; action: ReactNode }[] = [
