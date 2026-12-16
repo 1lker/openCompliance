@@ -963,7 +963,7 @@ mod tests {
         include_str!("../../../../migrations/0347_policy_signatures.sql"),
         include_str!("../../../../migrations/0348_cookie_consent.sql"),
         include_str!("../../../../migrations/0350_governance_registers.sql"),
-        include_str!("../../../../migrations/0440_language_settings.sql"),
+        include_str!("../../../../migrations/0352_language_settings.sql"),
     ];
     const CUSTOM_ROLES_CHECK: &str = include_str!("../../../../migrations/0310_custom_roles.sql");
     const LAST_LITERAL_CHECK: &str = include_str!("../../../../migrations/0308_ai_drafting.sql");
