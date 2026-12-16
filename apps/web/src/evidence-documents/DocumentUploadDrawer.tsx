@@ -1,3 +1,5 @@
+import { evidenceText } from "../evidence/messages";
+import { useTranslation } from "react-i18next";
 import type { ISODateString } from "@astryxdesign/core/Calendar";
 import { FileInput } from "@astryxdesign/core/FileInput";
 import { Selector } from "@astryxdesign/core/Selector";
@@ -28,26 +30,26 @@ import {
 } from "./transport";
 
 const typeNames: Record<string, string> = {
-  "application/pdf": "PDF",
-  "image/png": "PNG",
-  "image/jpeg": "JPEG",
-  "text/plain": "plain text",
-  "text/csv": "CSV",
-  "application/vnd.openxmlformats-officedocument.presentationml.presentation": "PowerPoint",
-  "application/vnd.openxmlformats-officedocument.wordprocessingml.document": "Word",
-  "video/mp4": "MP4 video",
+  get "application/pdf"() { return evidenceText("evidence.pdf"); },
+  get "image/png"() { return evidenceText("evidence.png"); },
+  get "image/jpeg"() { return evidenceText("evidence.jpeg"); },
+  get "text/plain"() { return evidenceText("evidence.plainText"); },
+  get "text/csv"() { return evidenceText("evidence.csv"); },
+  get "application/vnd.openxmlformats-officedocument.presentationml.presentation"() { return evidenceText("evidence.powerPoint"); },
+  get "application/vnd.openxmlformats-officedocument.wordprocessingml.document"() { return evidenceText("evidence.word"); },
+  get "video/mp4"() { return evidenceText("evidence.mp4Video"); },
 };
 
 const STORAGE_UNAVAILABLE = "document_storage_unavailable";
 
 /** What each upload refusal means, by the server's reason code. */
 export const uploadFailureMessages: Record<string, string> = {
-  [STORAGE_UNAVAILABLE]: "Document storage is not set up on this server.",
-  document_type_not_allowed: "This file type is not accepted.",
-  document_too_large: "This file is larger than the upload limit.",
-  document_hash_mismatch: "The file changed while uploading. Choose it again.",
-  document_empty: "This file is empty.",
-  document_access_denied: "Your role cannot upload documents.",
+  get [STORAGE_UNAVAILABLE]() { return evidenceText("evidence.documentStorageIsNotSetUpOn"); },
+  get document_type_not_allowed() { return evidenceText("evidence.thisFileTypeIsNotAccepted"); },
+  get document_too_large() { return evidenceText("evidence.thisFileIsLargerThanTheUpload"); },
+  get document_hash_mismatch() { return evidenceText("evidence.theFileChangedWhileUploadingChooseIt"); },
+  get document_empty() { return evidenceText("evidence.thisFileIsEmpty"); },
+  get document_access_denied() { return evidenceText("evidence.yourRoleCannotUploadDocuments"); },
 };
 
 export type UploadTarget = { kind: "new" } | { kind: "version"; documentId: string; title: string };
@@ -75,6 +77,7 @@ export function DocumentUploadDrawer({ access, limits, target, onClose, onUpload
   onStorageUnavailable: () => void;
   onAccessChange: (error?: ApiError) => void;
 }) {
+  const { t } = useTranslation("evidence-connectors");
   const [file, setFile] = useState<File | null>(null);
   const [title, setTitle] = useState("");
   const [classification, setClassification] = useState<Classification>("internal");
@@ -118,18 +121,18 @@ export function DocumentUploadDrawer({ access, limits, target, onClose, onUpload
   const fileProblem = storedUpload !== null
     ? null
     : file === null
-      ? "Choose a file to upload."
+      ? t("evidence.chooseAFileToUpload")
       : file.size === 0
-        ? "This file is empty."
+        ? t("evidence.thisFileIsEmpty")
         : limits !== null && file.size > limits.maxBytes
-          ? `This file is ${formatBytes(file.size)}; the limit is ${formatBytes(limits.maxBytes)}.`
+          ? t("evidence.thisFileIsTheLimitIs", { value: formatBytes(file.size), second: formatBytes(limits.maxBytes) })
           : limits !== null && !limits.contentTypes.includes(declaredContentType(file))
-            ? `Upload ${allowedTypesText(limits)}.`
+            ? t("evidence.upload", { value: allowedTypesText(limits) })
             : null;
-  const titleProblem = storedUpload === null && target?.kind === "new" && !title.trim() ? "Enter a document title." : null;
-  const ownerProblem = storedUpload === null && target?.kind === "new" && !ownerMemberId ? "Choose the owner." : null;
+  const titleProblem = storedUpload === null && target?.kind === "new" && !title.trim() ? t("evidence.enterADocumentTitle") : null;
+  const ownerProblem = storedUpload === null && target?.kind === "new" && !ownerMemberId ? t("evidence.chooseTheOwner") : null;
   const dateProblem = selectedControlIds.length > 0 && (!evidenceOn || !isControlDate(evidenceOn))
-    ? "Enter the evidence date."
+    ? t("evidence.enterTheEvidenceDate")
     : null;
   const missing = fileProblem ?? titleProblem ?? ownerProblem ?? dateProblem;
   const { getRequestId, rotateRequestId } = useStableRequestId(JSON.stringify([
@@ -155,7 +158,7 @@ export function DocumentUploadDrawer({ access, limits, target, onClose, onUpload
       .map((id) => controlChoices.controls.find((control) => control.id === id))
       .filter((control): control is NonNullable<typeof control> => control !== undefined);
     if (selectedControlIds.length > 0 && pinTargets.length !== selectedControlIds.length) {
-      setError("Reload the controls list and choose again.");
+      setError(evidenceText("evidence.reloadTheControlsListAndChooseAgain"));
       return;
     }
 
@@ -189,7 +192,7 @@ export function DocumentUploadDrawer({ access, limits, target, onClose, onUpload
           onStorageUnavailable();
           return;
         }
-        setError((reason && uploadFailureMessages[reason]) ?? "The document could not be uploaded. Try again.");
+        setError((reason && uploadFailureMessages[reason]) ?? evidenceText("evidence.theDocumentCouldNotBeUploadedTry"));
         return;
       } finally {
         if (!currentController.signal.aborted) setBusy(false);
@@ -205,17 +208,17 @@ export function DocumentUploadDrawer({ access, limits, target, onClose, onUpload
       return;
     }
     onUploaded(uploaded.documentId, target.kind === "new"
-      ? `${uploaded.title} uploaded.`
-      : `Version ${uploaded.version} of ${uploaded.title} uploaded.`);
+      ? evidenceText("evidence.uploaded", { value: uploaded.title })
+      : evidenceText("evidence.versionOfUploaded", { version: uploaded.version, second: uploaded.title }));
   }
 
   const isVersion = target?.kind === "version";
-  const heading = isVersion ? "Upload new version" : "Upload document";
+  const heading = isVersion ? t("evidence.uploadNewVersion") : t("evidence.uploadDocument");
   const submitLabel = storedUpload !== null
-    ? "Pin to control"
+    ? t("evidence.pinToControl")
     : isVersion
-      ? "Upload version"
-      : "Upload document";
+      ? t("evidence.uploadVersion")
+      : t("evidence.uploadDocument");
   const fileLocked = busy || pinAction.busy || storedUpload !== null;
 
   return (
@@ -238,7 +241,7 @@ export function DocumentUploadDrawer({ access, limits, target, onClose, onUpload
       error={error ?? (pinAction.error || undefined)}
     >
       <FileInput
-        label="File"
+        label={t("evidence.file")}
         value={file}
         onChange={(next) => {
           const chosen = Array.isArray(next) ? next[0] ?? null : next;
@@ -246,21 +249,21 @@ export function DocumentUploadDrawer({ access, limits, target, onClose, onUpload
           if (chosen && target?.kind === "new" && !title.trim()) setTitle(titleFromFile(chosen.name));
         }}
         accept={limits ? acceptedFiles(limits) : undefined}
-        description={limits ? `${allowedTypesText(limits)}, up to ${formatBytes(limits.maxBytes)}.` : undefined}
+        description={limits ? t("evidence.upTo", { value: allowedTypesText(limits), second: formatBytes(limits.maxBytes) }) : undefined}
         status={submitted && fileProblem ? { type: "error", message: fileProblem } : undefined}
         isDisabled={fileLocked}
       />
       {target?.kind === "new" && (
         <>
           <TextInput
-            label="Title"
+            label={t("evidence.title")}
             value={title}
             onChange={setTitle}
             status={submitted && titleProblem ? { type: "error", message: titleProblem } : undefined}
             isDisabled={fileLocked}
           />
           <Selector
-            label="Classification"
+            label={t("evidence.classification")}
             value={classification}
             onChange={(value) => { if (value) setClassification(value as Classification); }}
             options={(Object.keys(classificationLabels) as Classification[]).map((value) => ({
@@ -272,7 +275,7 @@ export function DocumentUploadDrawer({ access, limits, target, onClose, onUpload
           <PersonPicker
             access={access}
             role="operator"
-            label="Owner"
+            label={t("evidence.owner")}
             value={ownerMemberId}
             onChange={setOwnerMemberId}
             onAuthFailure={onAccessChange}
@@ -284,7 +287,7 @@ export function DocumentUploadDrawer({ access, limits, target, onClose, onUpload
       )}
       {canPin && (
         <ControlPinFields
-          label="Pin to controls"
+          label={t("evidence.pinToControls")}
           isOptional
           controls={controlChoices.controls}
           isLoading={controlChoices.isLoading}

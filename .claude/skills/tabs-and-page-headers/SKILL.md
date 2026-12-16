@@ -19,7 +19,7 @@ Rules: DESIGN.md §4.1, §4.2, §4.4 (wayfinding line), §4.8, §4.9, "Areas wit
 
 ## Title and header
 
-- `PageHeader` alone draws the one `h1`: 28 / 34 semibold, tight tracking, balanced; 24 / 30 below 640 px. A Settings
+- `PageHeader` alone draws the one `h1`: 24 / 32 semibold, tight tracking, balanced; 22 / 28 below 640 px. A Settings
   pane title is 20 / 28 semibold. Never `Text as="h1"`–`"h3"` or a `Heading` with `weight`/`size`/`type` in a screen
   (lint); `Heading level={1}` stays inside `PageHeader`.
 - Header actions: `[one secondary] [⋯ PageHeaderMenu] [+ Primary]`; below 640 px the title and `⋯` share the first
@@ -35,8 +35,8 @@ Rules: DESIGN.md §4.1, §4.2, §4.4 (wayfinding line), §4.8, §4.9, "Areas wit
 ## Tabs: one style
 
 - Primary rows (`Page tabs` / `TabList`, `AreaNav`, header `ViewTabs`): 28 px pills (`--size-element-sm`, min width
-  `--spacing-12`, `--spacing-3` padding) in secondary ink at regular weight on a hairline. The current tab is a
-  filled pill in primary ink with surface-coloured text at medium weight (direction B, chosen 16 Dec 2026); its count at 70% opacity.
+  `--spacing-12`, `--spacing-3` padding) in secondary ink at regular weight on a hairline. The current tab is the
+  current marker: `--oc-current-bg` with `--oc-current-ink` at medium weight (Indigo direction, 16 Dec 2026); its count at 70% opacity.
 - The row starts at the content edge and fades at an overflowing end. On touch and below 640 px tabs are 32 px with a
   44 px hit area.
 - Secondary rows (`ViewTabs level="secondary"` or inside the page's regions) are a segmented control: muted track,
@@ -48,11 +48,15 @@ Rules: DESIGN.md §4.1, §4.2, §4.4 (wayfinding line), §4.8, §4.9, "Areas wit
 ## Regions
 
 - `Region`: title 15 / 20 semibold `h2` (`h3` for `level={3}`), count beside it, actions at the end of the title row
-  (`sm` controls at a fine pointer from 640 px), `gap={3}` to the content.
+  (default `md` controls, 32 px at a fine pointer, as in the header; DESIGN.md §4.8), `gap={3}` to the content.
 - Flat pages: regions 32 px apart, no dividers. Record and connection pages: each titled region a card with a tinted
   title bar, 16 px apart (connection tint dropped below 640 px). Nothing bordered inside a card.
+- The record in a `SplitView` reading pane is a `DetailPane`: `PaneHeader`, one `Notice` for a record that needs attention, `PaneProperties`, then `Region` cards (DESIGN.md "Reading pane of a split view").
 - `SplitView` only for the Evidence inspector, audit evidence review and the requirement tree (no `ResizeHandle` or
   `useResizable` in screens, lint).
+- One scroller per view: the page's content at a desktop width, the shell's panel on a phone, never both. Do not put
+  `overflow: auto` on a region of a page. In a split, pass `detailKey` so the reading pane returns to its top when the
+  record changes; an `embedded` split keeps its reading pane sticky beside the list (DESIGN.md §4.8).
 
 ## Check
 

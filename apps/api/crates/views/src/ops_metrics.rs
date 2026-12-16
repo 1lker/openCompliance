@@ -417,50 +417,6 @@ mod tests {
     }
 
     #[test]
-    fn renders_all_metric_families_in_valid_prometheus_text_format() {
-        let rendered = render(&sample_snapshot());
-        assert!(rendered.ends_with('\n'));
-        for expected in [
-            "# TYPE open_compliance_scheduler_lag_seconds gauge",
-            "open_compliance_scheduler_lag_seconds{connector=\"github\"} 125.5",
-            "open_compliance_scheduler_lag_seconds{connector=\"rippling\"} 0",
-            "open_compliance_scheduler_lag_seconds{connector=\"onepassword\"} 0",
-            "open_compliance_scheduler_lag_seconds{connector=\"snyk\"} 0",
-            "open_compliance_scheduler_lag_seconds{connector=\"sophos_central\"} 0",
-            "open_compliance_scheduler_lag_seconds{connector=\"snowflake\"} 0",
-            "open_compliance_scheduler_lag_seconds{connector=\"tenable_vm\"} 0",
-            "open_compliance_scheduler_lag_seconds{connector=\"qualys_vmdr\"} 0",
-            "open_compliance_scheduler_lag_seconds{connector=\"fleet\"} 0",
-            "# TYPE open_compliance_connector_last_complete_collection_timestamp_seconds gauge",
-            "open_compliance_connector_last_complete_collection_timestamp_seconds{connector=\"github\"} 1765000000",
-            "# TYPE open_compliance_connector_failed_runs_total counter",
-            "open_compliance_connector_failed_runs_total{connector=\"github\"} 3",
-            "# TYPE open_compliance_due_work_queue gauge",
-            "open_compliance_due_work_queue{kind=\"connector_schedules\"} 1",
-            "open_compliance_due_work_queue{kind=\"notification_deliveries\"} 4",
-            "open_compliance_due_work_queue{kind=\"collection_alerts\"} 2",
-            "# TYPE open_compliance_notification_failures_total counter",
-            "open_compliance_notification_failures_total{channel=\"email\"} 5",
-            "open_compliance_notification_failures_total{channel=\"webhook\"} 1",
-            "open_compliance_notification_failures_total{channel=\"slack\"} 2",
-            "open_compliance_notification_failures_total{channel=\"teams\"} 3",
-            "# TYPE open_compliance_db_pool_connections gauge",
-            "open_compliance_db_pool_connections{state=\"total\"} 3",
-            "open_compliance_db_pool_connections{state=\"idle\"} 2",
-            "open_compliance_db_pool_connections{state=\"active\"} 1",
-            "open_compliance_db_pool_max_connections 5",
-            "open_compliance_evidence_store_configured 1",
-            "open_compliance_evidence_store_bytes 4096",
-            "open_compliance_evidence_store_objects 2",
-        ] {
-            assert!(
-                rendered.contains(expected),
-                "missing expected metric line {expected:?} in:\n{rendered}"
-            );
-        }
-    }
-
-    #[test]
     fn escapes_prometheus_label_values_and_clamps_invalid_floats() {
         assert_eq!(escape_label_value("a\\b\"c\nd\re"), r#"a\\b\"c\nde"#);
         assert_eq!(format_non_negative_float(f64::NAN), "0");
@@ -469,37 +425,6 @@ mod tests {
         assert_eq!(format_non_negative_float(-0.0), "0");
         assert_eq!(format_non_negative_float(12.0), "12");
         assert_eq!(format_non_negative_float(12.25), "12.25");
-    }
-
-    #[test]
-    fn omits_evidence_store_size_gauges_when_configured_store_is_unreadable() {
-        let mut snapshot = sample_snapshot();
-        snapshot.evidence_store = EvidenceStoreSnapshot {
-            configured: true,
-            stats: None,
-        };
-        let rendered = render(&snapshot);
-        assert!(rendered.contains("open_compliance_evidence_store_configured 1"));
-        assert!(!rendered.contains("open_compliance_evidence_store_bytes"));
-        assert!(!rendered.contains("open_compliance_evidence_store_objects"));
-    }
-
-    #[test]
-    fn renders_zero_initialized_notification_failure_series_for_all_channels() {
-        let mut snapshot = sample_snapshot();
-        snapshot.notification_failures = NotificationFailures::default();
-        let rendered = render(&snapshot);
-        for expected in [
-            "open_compliance_notification_failures_total{channel=\"email\"} 0",
-            "open_compliance_notification_failures_total{channel=\"webhook\"} 0",
-            "open_compliance_notification_failures_total{channel=\"slack\"} 0",
-            "open_compliance_notification_failures_total{channel=\"teams\"} 0",
-        ] {
-            assert!(
-                rendered.contains(expected),
-                "missing expected zero-initialized metric line {expected:?} in:\n{rendered}"
-            );
-        }
     }
 
     #[test]

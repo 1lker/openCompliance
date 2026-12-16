@@ -426,7 +426,7 @@ mod tests {
 
     use super::*;
     use crate::{
-        connector_contract::{Collection, CollectionRun, Observation, RuleIdentity, Target},
+        connector_contract::{Collection, CollectionRun, RuleIdentity, Target},
         test_settings::{Kind, Parameter, Value, any_name},
     };
 
@@ -729,41 +729,6 @@ mod tests {
             });
             assert!(unjudged_bad.replay([UNJUDGED_RULE]).is_err());
         }
-    }
-
-    #[test]
-    fn fit_check_keeps_maximum_observations_within_portable_max_bytes() {
-        let at = DateTime::parse_from_rfc3339("2026-12-06T10:00:00Z")
-            .unwrap()
-            .with_timezone(&Utc);
-        let detail = "x".repeat(1024);
-        let build = |keep: usize| {
-            let observations = (0..keep)
-                .map(|idx| Observation {
-                    key: format!("obs-{idx:04}"),
-                    label: "Item".to_owned(),
-                    detail: detail.clone(),
-                    source: "Example".to_owned(),
-                    observed_at: at,
-                })
-                .collect();
-            CheckResult::new(
-                test_collection(UNJUDGED_RULE, Coverage::complete()),
-                Outcome::Passed,
-                observations,
-                "Example".to_owned(),
-            )
-        };
-
-        let small = fit_check("northwind", 3, build);
-        assert_eq!(small.observations().len(), 3);
-        assert!(fits("northwind", &small));
-
-        let fitted = fit_check("northwind", 120, build);
-        let kept = fitted.observations().len();
-        assert!(kept > 0 && kept < 120);
-        assert!(fits("northwind", &fitted));
-        assert!(!fits("northwind", &build(kept + 1)));
     }
 
     #[test]

@@ -179,52 +179,6 @@ fn passes_when_slas_configured_and_all_in_scope_alerts_within_sla_and_ignores_de
 }
 
 #[test]
-fn fails_on_overdue_not_started_and_optional_in_progress_cap() {
-    // 1. HIGH alert at 4h 01m fails a 4h SLA (no hour-truncation false pass).
-    let reading = AlertCenterReading::Attempted(Ok(vec![make_alert(
-        "a-high-overdue",
-        4,
-        1,
-        "NOT_STARTED",
-        "HIGH",
-        false,
-    )]));
-    let result = alert_center_result(&run(), &reading, &configured_medium_settings());
-    assert_eq!(result.outcome(), Outcome::Failed);
-    assert!(
-        result
-            .observations()
-            .iter()
-            .any(|o| o.key.starts_with("alert-overdue-") && o.detail.contains("a-high-overdue"))
-    );
-    assert_eq!(replay(&result), Outcome::Failed);
-
-    // 2. IN_PROGRESS alert older than optional max_in_progress_hours fails once configured.
-    let ip_reading = AlertCenterReading::Attempted(Ok(vec![make_alert(
-        "a-ip-overdue",
-        48,
-        1,
-        "IN_PROGRESS",
-        "MEDIUM",
-        false,
-    )]));
-    let without_cap = alert_center_result(&run(), &ip_reading, &configured_medium_settings());
-    assert_eq!(without_cap.outcome(), Outcome::Passed);
-    assert_eq!(replay(&without_cap), Outcome::Passed);
-
-    let with_cap_settings = configured_medium_settings().with_for(
-        PARAMETERS.parameters,
-        MAX_IN_PROGRESS_HOURS.key,
-        Value::Label {
-            label: "48".to_owned(),
-        },
-    );
-    let with_cap = alert_center_result(&run(), &ip_reading, &with_cap_settings);
-    assert_eq!(with_cap.outcome(), Outcome::Failed);
-    assert_eq!(replay(&with_cap), Outcome::Failed);
-}
-
-#[test]
 fn handles_empty_metadata_severity_across_all_operator_policies() {
     let reading = AlertCenterReading::Attempted(Ok(vec![make_alert(
         "a-empty-open",

@@ -1681,25 +1681,3 @@ pub fn evaluate_all_for_test(
 ) -> Vec<CheckResult> {
     evaluate_all(inputs, started_at, finished_at)
 }
-
-#[cfg(test)]
-pub(crate) fn evaluate_all_v1_for_test(
-    inputs: &Inputs,
-    started_at: DateTime<Utc>,
-    finished_at: DateTime<Utc>,
-) -> Vec<CheckResult> {
-    eval::evaluate_all_with_versions(
-        inputs,
-        started_at,
-        finished_at,
-        eval::EvalVersions {
-            leavers_removed_v1: true,
-            admin_count_v1: true,
-            members_linked_to_people_v1: true,
-            members_allowed_domains_v1: true,
-            no_inactive_members_v1: true,
-            web_services_ip_allowlist_v1: true,
-            postgres_storage_autoscaling_v1: true,
-        },
-    )
-}

@@ -72,6 +72,7 @@ import {
 } from "./VendorFacts";
 import { History } from "./VendorHistory";
 import { RecordNotFound } from "../ui/states";
+import { TransferAssessments } from "./TransferAssessments";
 import { VendorSignals } from "./VendorSignals";
 import { TextLink } from "../ui/layout/TextLink";
 
@@ -222,12 +223,7 @@ export function VendorRecord({
   if (!detail) {
     if (state.status === "loading") {
       return (
-        <Page type="record" hideHeader overlays={overlays}>
-          <ContentStack>
-            {resolvedCrumbs}
-            <PageSkeleton kind="record" label="Loading vendor" />
-          </ContentStack>
-        </Page>
+        <PageSkeleton kind="record" label="Loading vendor" breadcrumbs={crumbs} overlays={overlays} />
       );
     }
     return (
@@ -362,7 +358,7 @@ export function VendorRecord({
         />
       )}
       {tab === "details" && (
-        <Details access={access} vendor={vendor} tiering={detail.tiering}
+        <Details onAccessChange={onAccessChange} access={access} vendor={vendor} tiering={detail.tiering}
           onAssessRisk={assessesRisk ? () => runTask("risk") : undefined} />
       )}
       {tab === "signals" && (
@@ -563,7 +559,8 @@ function CatalogReference({ access, catalogVendorId }: { access: WorkspaceAccess
   );
 }
 
-function Details({ access, vendor, tiering, onAssessRisk }: {
+function Details({ onAccessChange, access, vendor, tiering, onAssessRisk }: {
+  onAccessChange: (error?: ApiError) => void;
   access: WorkspaceAccess; vendor: Vendor; tiering: Tiering; onAssessRisk?: () => void;
 }) {
   const baselineTier: VendorTier = tiering.dataShared.tiers[vendor.dataShared] ?? "low";
@@ -636,6 +633,9 @@ function Details({ access, vendor, tiering, onAssessRisk }: {
           ]} />
         ) : <Text color="secondary">Not assessed</Text>}
       </Region>
+      {reachesSection(access, "manageVendors") && (
+        <TransferAssessments key={vendor.id} vendor={vendor} access={access} onAccessChange={onAccessChange} />
+      )}
       <Region title="Approval and contracts">
         <Facts placement="pane" aria-label="Approval and contracts" items={agreementItems} />
       </Region>

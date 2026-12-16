@@ -1,3 +1,4 @@
+import { connectorText } from "../connectors/connectorText";
 import {
   decodeWorkspaceAccess,
   isCheckStatus,
@@ -52,10 +53,10 @@ export const RETROSPECTIVE_APPROVAL_DAYS_KEY = "retrospective_approval_days";
 export const REQUIRED_APPROVALS_KEY = "required_approvals";
 
 export const GITLAB_SHIPPED_RULES = [
-  { ruleId: MERGED_MR_RULE_ID, title: "GitLab merged merge requests approved" },
-  { ruleId: APPROVAL_RULE_ID, title: "GitLab approval rule on production branch" },
-  { ruleId: AUTHOR_COMMITTER_RULE_ID, title: "GitLab authors and committers cannot approve" },
-  { ruleId: RESET_ON_PUSH_RULE_ID, title: "GitLab approvals reset on new push" },
+  { ruleId: MERGED_MR_RULE_ID, get title() { return connectorText("providers.gitlab.gitlabMergedMergeRequestsApproved"); } },
+  { ruleId: APPROVAL_RULE_ID, get title() { return connectorText("providers.gitlab.gitlabApprovalRuleOnProductionBranch"); } },
+  { ruleId: AUTHOR_COMMITTER_RULE_ID, get title() { return connectorText("providers.gitlab.gitlabAuthorsAndCommittersCannotApprove"); } },
+  { ruleId: RESET_ON_PUSH_RULE_ID, get title() { return connectorText("providers.gitlab.gitlabApprovalsResetOnNewPush"); } },
 ] as const;
 
 const VALID_COVERAGE: ReadonlySet<string> = new Set(["complete", "partial", "unknown"]);
@@ -272,98 +273,98 @@ export function extractRetroApproverError(error: unknown): GitlabRetrospectiveAp
 export function describeConnectError(error: unknown): string {
   const conflict = extractTargetConflict(error);
   if (conflict) {
-    return `Already connected to ${conflict.currentBaseUrl}. Disconnect before connecting to ${conflict.requestedBaseUrl}.`;
+    return connectorText("providers.gitlab.alreadyConnectedToDisconnectBeforeConnectingTo", { v0: conflict.currentBaseUrl, v1: conflict.requestedBaseUrl });
   }
   if (error instanceof ApiError) {
     switch (error.code) {
       case "gitlab_base_url_forbidden":
-        return "That GitLab URL resolves to a forbidden local or link-local address.";
+        return connectorText("providers.gitlab.thatGitLabURLResolvesToAForbiddenLocal");
       case "gitlab_token_scope_must_be_read_api_only":
-        return "The server GitLab token must have only the read_api scope.";
+        return connectorText("providers.gitlab.theServerGitLabTokenMustHaveOnlyThe");
       case "gitlab_token_file_unreadable":
-        return "The server could not read the GitLab token file. Ask the server administrator to check the file path, permissions, and token syntax.";
+        return connectorText("providers.gitlab.theServerCouldNotReadTheGitLabToken");
       case "gitlab_token_refused":
-        return "GitLab refused the server access token. Check that the token is active and not expired.";
+        return connectorText("providers.gitlab.gitlabRefusedTheServerAccessTokenCheckThat");
       case "gitlab_scope_denied":
-        return "GitLab denied access for the configured token. Ensure it grants read_api.";
+        return connectorText("providers.gitlab.gitlabDeniedAccessForTheConfiguredTokenEnsure");
       case "invalid_expiry_warning_days":
-        return `Token expiry warning must be a whole number from 0 to ${MAX_TOKEN_EXPIRY_WARNING_DAYS} days.`;
+        return connectorText("providers.gitlab.tokenExpiryWarningMustBeAWholeNumber", { v0: MAX_TOKEN_EXPIRY_WARNING_DAYS });
       case "invalid_schedule_interval":
-        return "Schedule interval must be a whole number from 1 to 168 hours.";
+        return connectorText("providers.gitlab.scheduleIntervalMustBeAWholeNumberFrom");
       case "collection_paused":
-        return "Collection is paused until an administrator confirms this restored installation.";
+        return connectorText("providers.common.collectionIsPausedUntilAnAdministratorConfirmsThis2");
       case "connector_disconnected":
-        return "GitLab was disconnected while saving. Try connecting again.";
+        return connectorText("providers.gitlab.gitlabWasDisconnectedWhileSavingTryConnectingAgain");
       case "gitlab_rate_limited":
-        return "GitLab rate limited requests. Wait and try again.";
+        return connectorText("providers.gitlab.gitlabRateLimitedRequestsWaitAndTryAgain");
       case "gitlab_unavailable":
-        return "GitLab could not be reached or TLS verification failed. Check the base URL and optional private CA bundle.";
+        return connectorText("providers.gitlab.gitlabCouldNotBeReachedOrTLSVerification");
       case "invalid_gitlab_connection":
-        return "Check the GitLab base URL and optional private CA PEM certificate.";
+        return connectorText("providers.gitlab.checkTheGitLabBaseURLAndOptionalPrivate");
       default:
-        if (error.status === 404) return "GitLab is not set up on the server for this workspace.";
-        if (error.status === 429) return "GitLab rate limited requests. Wait and try again.";
-        if (error.status === 502) return "GitLab could not be reached. Check the instance URL and try again.";
+        if (error.status === 404) return connectorText("providers.gitlab.gitlabIsNotSetUpOnTheServer");
+        if (error.status === 429) return connectorText("providers.gitlab.gitlabRateLimitedRequestsWaitAndTryAgain");
+        if (error.status === 502) return connectorText("providers.gitlab.gitlabCouldNotBeReachedCheckTheInstance");
     }
   }
-  return "GitLab could not be connected. Try again.";
+  return connectorText("providers.gitlab.gitlabCouldNotBeConnectedTryAgain");
 }
 
 export function describeRunError(error: unknown): string {
   if (error instanceof ApiError) {
     switch (error.code) {
       case "gitlab_run_in_progress":
-        return "A GitLab collection run is already in progress.";
+        return connectorText("providers.gitlab.aGitLabCollectionRunIsAlreadyInProgress");
       case "connector_disconnected":
-        return "GitLab is disconnected. Reconnect before starting a run.";
+        return connectorText("providers.gitlab.gitlabIsDisconnectedReconnectBeforeStartingARun");
       case "collection_paused":
-        return "Collection is paused until an administrator confirms this restored installation.";
+        return connectorText("providers.common.collectionIsPausedUntilAnAdministratorConfirmsThis2");
       case "invalid_window":
-        return "The requested collection window is invalid.";
+        return connectorText("providers.gitlab.theRequestedCollectionWindowIsInvalid");
       default:
-        if (error.status === 404) return "GitLab is not connected.";
+        if (error.status === 404) return connectorText("providers.gitlab.gitlabIsNotConnected");
     }
   }
-  return "The GitLab collection run could not complete. Try again.";
+  return connectorText("providers.gitlab.theGitLabCollectionRunCouldNotCompleteTry");
 }
 
 export function describeScheduleError(error: unknown): string {
   if (error instanceof ApiError) {
     switch (error.code) {
       case "invalid_schedule_interval":
-        return "Schedule interval must be a whole number from 1 to 168 hours.";
+        return connectorText("providers.gitlab.scheduleIntervalMustBeAWholeNumberFrom");
       case "invalid_expiry_warning_days":
-        return `Token expiry warning must be a whole number from 0 to ${MAX_TOKEN_EXPIRY_WARNING_DAYS} days.`;
+        return connectorText("providers.gitlab.tokenExpiryWarningMustBeAWholeNumber", { v0: MAX_TOKEN_EXPIRY_WARNING_DAYS });
       case "connector_disconnected":
-        return "GitLab is disconnected. Reconnect before changing the schedule.";
+        return connectorText("providers.gitlab.gitlabIsDisconnectedReconnectBeforeChangingTheSchedule");
       default:
-        if (error.status === 404) return "GitLab is not connected.";
+        if (error.status === 404) return connectorText("providers.gitlab.gitlabIsNotConnected");
     }
   }
-  return "The GitLab schedule could not be saved. Try again.";
+  return connectorText("providers.gitlab.theGitLabScheduleCouldNotBeSavedTry");
 }
 
 export function describeProjectDecisionError(error: unknown): string {
   if (error instanceof ApiError) {
     switch (error.code) {
       case "out_of_scope_reason_required":
-        return "Enter a reason before marking a project out of scope.";
+        return connectorText("providers.gitlab.enterAReasonBeforeMarkingAProjectOut");
       case "invalid_gitlab_project_decision":
       case "invalid_gitlab_project":
-        return "Check the project selection details and try again.";
+        return connectorText("providers.gitlab.checkTheProjectSelectionDetailsAndTryAgain");
       case "connector_disconnected":
-        return "GitLab is disconnected. Reconnect before changing project scope.";
+        return connectorText("providers.gitlab.gitlabIsDisconnectedReconnectBeforeChangingProjectScope");
       case "gitlab_token_unreadable":
-        return "The stored GitLab token could not be opened. Reconnect GitLab from this page.";
+        return connectorText("providers.gitlab.theStoredGitLabTokenCouldNotBeOpened");
       case "collection_paused":
-        return "Collection is paused until an administrator confirms this restored installation.";
+        return connectorText("providers.common.collectionIsPausedUntilAnAdministratorConfirmsThis2");
       case "gitlab_unavailable":
-        return "GitLab could not be reached to verify the project. Try again.";
+        return connectorText("providers.gitlab.gitlabCouldNotBeReachedToVerifyThe");
       default:
-        if (error.status === 404) return "GitLab is not connected.";
+        if (error.status === 404) return connectorText("providers.gitlab.gitlabIsNotConnected");
     }
   }
-  return "The project decision could not be saved. Try again.";
+  return connectorText("providers.gitlab.theProjectDecisionCouldNotBeSavedTry");
 }
 
 export function describeRetroApprovalError(error: unknown): string {
@@ -372,14 +373,14 @@ export function describeRetroApprovalError(error: unknown): string {
   if (error instanceof ApiError) {
     switch (error.code) {
       case "invalid_retrospective_approval":
-        return "Check the project, merge request IID, approver username, and reason.";
+        return connectorText("providers.gitlab.checkTheProjectMergeRequestIIDApproverUsername");
       case "connector_disconnected":
-        return "GitLab is disconnected. Reconnect before recording retrospective approvals.";
+        return connectorText("providers.gitlab.gitlabIsDisconnectedReconnectBeforeRecordingRetrospectiveApprovals");
       default:
-        if (error.status === 404) return "GitLab is not connected.";
+        if (error.status === 404) return connectorText("providers.gitlab.gitlabIsNotConnected");
     }
   }
-  return "The retrospective approval could not be recorded. Try again.";
+  return connectorText("providers.common.theRetrospectiveApprovalCouldNotBeRecordedTry");
 }
 
 async function requestGitlab(path: string, access: WorkspaceAccess, options: RequestInit): Promise<unknown> {

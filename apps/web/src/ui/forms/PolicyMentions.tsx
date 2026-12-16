@@ -1,0 +1,90 @@
+import { useEffect, useId, useState } from "react";
+import type { Editor } from "@tiptap/react";
+import type { WorkspaceAccess } from "../../api";
+import { listAssignmentMembers, type AssignmentMember } from "../../assignment-members/transport";
+import { sameMemberScope } from "../../shared/access";
+import { withRequestTimeout } from "../../shared/timeouts";
+import { Person } from "../Person";
+
+export function mentionAtCursor(editor: Editor) {
+  const { empty, $from } = editor.state.selection;
+  if (!empty || editor.isActive("codeBlock") || editor.isActive("code") || editor.isActive("link")) return;
+  const before = $from.parent.textBetween(0, $from.parentOffset, "", "\n");
+  return /(?:^|\s)@([^\s@]{0,63})$/.exec(before)?.[1];
+}
+
+export function PolicyMentions({ editor, access, query }: { editor: Editor; access: WorkspaceAccess; query: string }) {
+  const id = useId();
+  const [people, setPeople] = useState<AssignmentMember[]>();
+  const [failed, setFailed] = useState(false);
+  const [index, setIndex] = useState(0);
+  const [dismissed, setDismissed] = useState(false);
+  useEffect(() => {
+    const controller = new AbortController();
+    const timer = setTimeout(async () => {
+      try {
+        const pages = await Promise.all((["operator", "reviewer", "tester", "participant"] as const).map(role =>
+          listAssignmentMembers({ workspaceId: access.workspaceId, memberId: access.memberId, role, prefix: query },
+            withRequestTimeout(controller.signal))));
+        if (controller.signal.aborted) return;
+        if (pages.some(page => !sameMemberScope(page.access, access))) throw new Error("Workspace changed");
+        const members = new Map<string, AssignmentMember>();
+        for (const page of pages) {
+          for (const person of page.members ?? []) {
+            if (person.displayName && page.memberIds.includes(person.memberId)) members.set(person.memberId, person);
+          }
+        }
+        setPeople([...members.values()].slice(0, 6));
+      } catch {
+        if (!controller.signal.aborted) setFailed(true);
+      }
+    }, 150);
+    return () => { clearTimeout(timer); controller.abort(); };
+  }, [access, query]);
+
+  function choose(person: AssignmentMember) {
+    const to = editor.state.selection.from;
+    if (mentionAtCursor(editor) !== query) return;
+    editor.chain().focus().insertContentAt({ from: to - query.length - 1, to }, [
+      { type: "text", text: "@" + person.displayName, marks: [{ type: "bold" }] },
+      { type: "text", text: " ", marks: [] },
+    ]).unsetBold().run();
+  }
+
+  useEffect(() => {
+    if (dismissed) return;
+    const field = editor.view.dom;
+    function keydown(e: KeyboardEvent) {
+      if (e.isComposing) return;
+      if (e.key === "Escape") setDismissed(true);
+      else if (!people?.length) return;
+      else if (e.key === "Enter") choose(people[index]!);
+      else if (e.key === "ArrowDown" || e.key === "ArrowUp") {
+        setIndex((index + (e.key === "ArrowDown" ? 1 : -1) + people.length) % people.length);
+      } else return;
+      e.preventDefault();
+      e.stopPropagation();
+    }
+    field.addEventListener("keydown", keydown, true);
+    field.setAttribute("aria-controls", id);
+    if (people?.length) field.setAttribute("aria-activedescendant", id + index);
+    return () => {
+      field.removeEventListener("keydown", keydown, true);
+      field.removeAttribute("aria-controls");
+      field.removeAttribute("aria-activedescendant");
+    };
+  });
+
+  if (dismissed) return null;
+  return (
+    <div className="pe-members" id={id} role="listbox" aria-label="Workspace members">
+      {people?.length ? people.map((person, i) => (
+        <button type="button" key={person.memberId} role="option" aria-selected={i === index} id={id + i}
+          onMouseDown={e => e.preventDefault()} onClick={() => choose(person)}>
+          <Person person={{ id: person.memberId, displayName: person.displayName, active: true }} inline
+            secondary={person.contactEmail} />
+        </button>
+      )) : <span role="status">{failed ? "Couldn’t load members." : people ? "No matching members" : "Finding members…"}</span>}
+    </div>
+  );
+}

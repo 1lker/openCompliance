@@ -4608,11 +4608,6 @@ fn check_waf_managed_rules_enabled_with_version(
     })
 }
 
-#[cfg(test)]
-pub(crate) fn check_waf_managed_rules_enabled_v1(workspace: &str, inputs: &Inputs) -> CheckResult {
-    check_waf_managed_rules_enabled_with_version(workspace, inputs, WafRuleVersion::V1)
-}
-
 fn results_with_waf_version(
     workspace: &str,
     inputs: &Inputs,

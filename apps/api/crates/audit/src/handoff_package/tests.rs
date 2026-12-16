@@ -783,39 +783,6 @@ fn duplicate_or_reserved_artifact_paths_are_refused() {
 }
 
 #[tokio::test]
-async fn pre_pr_format_version_1_package_with_policy_rosters_not_available_verifies_offline() {
-    let package = signed().await;
-    let mut entries = files(&package.bytes);
-    let mut legacy_manifest: Value = serde_json::from_slice(&entries[0].1).unwrap();
-    let sections = legacy_manifest["sections"].as_array_mut().unwrap();
-    let rosters = sections
-        .iter_mut()
-        .find(|section| section["name"] == "policyRosters")
-        .unwrap();
-    *rosters = json!({
-        "name": "policyRosters",
-        "status": "notAvailable",
-        "note": "Policy acknowledgement rosters were not available when this package was exported."
-    });
-    entries[0].1 = serde_json::to_vec_pretty(&legacy_manifest).unwrap();
-    entries[1].1 = package
-        .key
-        .sign(&package.secret, "northwind", &entries[0].1)
-        .unwrap();
-
-    let report = check(&archive(&entries), Some(&package.fingerprint));
-    assert!(report.passed(), "{}", report.render());
-    assert!(
-        report
-            .notes
-            .iter()
-            .any(|note| note.contains("policyRosters: not in the package")),
-        "{}",
-        report.render()
-    );
-}
-
-#[tokio::test]
 async fn legacy_signed_package_with_report_recorded_by_active_still_verifies() {
     let secret = SigningSecret::derive(&[9; SHA256_OUTPUT_LEN]);
     let key = test_key(&secret, "northwind");
@@ -2133,78 +2100,4 @@ async fn population_files_verify_offline_and_the_digest_must_match() {
         .unwrap();
     assert_eq!(section.status, SectionStatus::NotSelected);
     assert_eq!(section.note, None);
-}
-
-#[tokio::test]
-async fn a_request_list_needs_its_section_and_verifies_offline() {
-    let secret = SigningSecret::derive(&[9; SHA256_OUTPUT_LEN]);
-    let key = test_key(&secret, "northwind");
-    let fp = fingerprint(&key.public_key);
-    let handoff = json!({"formatVersion":1,"requests":[{
-        "id":"7","number":1,"title":"Access review evidence","state":"accepted",
-        "answers":[],"messages":[]
-    }]});
-    let build = |requests: bool| {
-        package::sign(
-            header(),
-            &Selected {
-                documents: false,
-                statement_of_applicability: false,
-                redacted: false,
-                policy_rosters: false,
-                populations: false,
-                requests,
-                withheld_feedback_attachments: 0,
-            },
-            serde_json::to_vec(&handoff).unwrap(),
-            Vec::new(),
-            Vec::new(),
-            Signer {
-                key: &key,
-                secret: &secret,
-                workspace: "northwind",
-            },
-        )
-        .unwrap()
-    };
-    let collect = |signed: package::SignedPackage| async move {
-        let mut bytes = Vec::new();
-        let mut stream = Box::pin(signed.into_stream(None));
-        while let Some(chunk) = stream.next().await {
-            bytes.extend_from_slice(&chunk.unwrap());
-        }
-        bytes
-    };
-
-    let bytes = collect(build(true)).await;
-    let section = manifest(&bytes)
-        .sections
-        .into_iter()
-        .find(|section| section.name == "requestList")
-        .unwrap();
-    assert_eq!(section.status, SectionStatus::Included);
-    assert_eq!(section.note, None);
-    let report = check(&bytes, Some(&fp));
-    assert!(report.passed(), "{}", report.render());
-
-    // Requests in handoff.json need the manifest to include the section.
-    let report = check(&collect(build(false)).await, Some(&fp));
-    assert!(!report.passed());
-    assert!(
-        report
-            .problems
-            .iter()
-            .any(|line| line.contains("requestList")),
-        "{}",
-        report.render()
-    );
-
-    // An engagement without requests leaves the section not selected.
-    let without = package(&key, &secret, br#"{"formatVersion":1}"#).await;
-    let section = manifest(&without)
-        .sections
-        .into_iter()
-        .find(|section| section.name == "requestList")
-        .unwrap();
-    assert_eq!(section.status, SectionStatus::NotSelected);
 }

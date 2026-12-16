@@ -679,14 +679,7 @@ async fn emergency_change_post_hoc_approval_stays_permanently_emergency_with_bot
     .await;
 
     // Unconfigured workspace has no default emergency review window.
-    let unset_settings = send(
-        &app,
-        Method::GET,
-        &format!("{CHANGES}/settings"),
-        Auth::Session(&alice),
-        None,
-    )
-    .await;
+    let unset_settings = send(&app, Method::GET, CHANGES, Auth::Session(&alice), None).await;
     assert_eq!(unset_settings.status, StatusCode::OK);
     assert!(unset_settings.body["settings"]["emergencyApprovalWindowHours"].is_null());
     assert!(unset_settings.body["settings"].get("isDefault").is_none());
@@ -1370,7 +1363,7 @@ async fn participant_can_request_and_submit_but_cannot_approve_implement_import_
     let part_settings = send(
         &app,
         Method::GET,
-        &format!("{CHANGES}/settings"),
+        CHANGES,
         Auth::Session(&participant),
         None,
     )
@@ -1664,14 +1657,7 @@ async fn reviewer_sees_only_sampled_changes_tester_refused_and_cross_workspace_i
     )
     .await;
     assert_eq!(set_ws1.status, StatusCode::OK, "{}", set_ws1.text);
-    let rev_settings = send(
-        &app,
-        Method::GET,
-        &format!("{CHANGES}/settings"),
-        Auth::Session(&reviewer),
-        None,
-    )
-    .await;
+    let rev_settings = send(&app, Method::GET, CHANGES, Auth::Session(&reviewer), None).await;
     assert_eq!(rev_settings.status, StatusCode::OK);
     assert_eq!(
         rev_settings.body["settings"]["emergencyApprovalWindowHours"],
@@ -2332,14 +2318,7 @@ async fn emergency_review_window_has_no_default_and_no_upper_bound() {
     .await;
 
     // Unset workspace has NO default emergency review window.
-    let unset = send(
-        &app,
-        Method::GET,
-        &format!("{CHANGES}/settings"),
-        Auth::Session(&alice),
-        None,
-    )
-    .await;
+    let unset = send(&app, Method::GET, CHANGES, Auth::Session(&alice), None).await;
     assert_eq!(unset.status, StatusCode::OK, "{}", unset.text);
     assert!(
         unset.body["settings"]["emergencyApprovalWindowHours"].is_null(),
@@ -3530,14 +3509,7 @@ async fn put_settings_rejects_overflowing_emergency_window_and_preserves_saved_s
         overflow_unset.text
     );
 
-    let after_unset = send(
-        &app,
-        Method::GET,
-        &format!("{CHANGES}/settings"),
-        Auth::Session(&alice),
-        None,
-    )
-    .await;
+    let after_unset = send(&app, Method::GET, CHANGES, Auth::Session(&alice), None).await;
     assert_eq!(after_unset.status, StatusCode::OK, "{}", after_unset.text);
     assert!(
         after_unset.body["settings"]["emergencyApprovalWindowHours"].is_null(),
@@ -3575,14 +3547,7 @@ async fn put_settings_rejects_overflowing_emergency_window_and_preserves_saved_s
         overflow_set.text
     );
 
-    let after_set = send(
-        &app,
-        Method::GET,
-        &format!("{CHANGES}/settings"),
-        Auth::Session(&alice),
-        None,
-    )
-    .await;
+    let after_set = send(&app, Method::GET, CHANGES, Auth::Session(&alice), None).await;
     assert_eq!(after_set.status, StatusCode::OK, "{}", after_set.text);
     assert_eq!(
         after_set.body["settings"]["emergencyApprovalWindowHours"], 24,

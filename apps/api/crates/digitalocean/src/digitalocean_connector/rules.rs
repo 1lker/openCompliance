@@ -32,13 +32,7 @@ pub(crate) use self::catalog::{
 };
 pub use self::catalog::{CATALOG, RULES, V1_RULES};
 #[cfg(test)]
-pub(crate) use self::catalog::{
-    CSPM_NO_CRITICAL_HIGH_FINDINGS, DATABASE_BACKUPS_PRESENT, DATABASE_HIGH_AVAILABILITY,
-    DATABASE_LOGSINK_AND_AUDIT_LOGGING, DATABASE_SUPPORTED_VERSION,
-    DOKS_NETWORK_ISOLATION_AND_CONTROL_PLANE_FIREWALL, DOKS_SSO_ENFORCED,
-    DOKS_SUPPORTED_VERSION_AND_AUTO_UPGRADE, DROPLET_BACKUPS_ENABLED, LOG_EXPORT_CONFIGURED,
-    MONITORING_ALERT_POLICIES_ACTIVE,
-};
+pub(crate) use self::catalog::{DATABASE_BACKUPS_PRESENT, DATABASE_SUPPORTED_VERSION};
 use crate::{
     ErrorCode,
     connector_contract::{
@@ -1583,22 +1577,6 @@ impl Receipt {
             inputs: self.inputs.clone(),
             assessments,
         }
-    }
-
-    /// Replays every rule into full contract [`CheckResult`] records (including observations)
-    /// using the same recorded-version dispatch as [`Receipt::replay`].
-    #[cfg(test)]
-    pub(crate) fn replay_checks(
-        &self,
-        workspace: &str,
-        started_at: DateTime<Utc>,
-        finished_at: DateTime<Utc>,
-    ) -> Vec<CheckResult> {
-        let observed_at = self.inputs.observed_at.min(finished_at.max(started_at));
-        self.replay_evaluations(observed_at)
-            .into_iter()
-            .map(|ev| ev.into_check_result(workspace, &self.inputs, started_at, finished_at))
-            .collect()
     }
 }
 

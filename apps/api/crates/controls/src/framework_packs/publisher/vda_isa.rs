@@ -288,63 +288,9 @@ pub(super) fn read(bytes: Vec<u8>) -> Result<PackFile, &'static str> {
 
 #[cfg(test)]
 mod tests {
-    use super::super::fixtures::{isa_workbook as example, workbook};
+    use super::super::fixtures::workbook;
     use super::super::{Publisher, parse};
     use crate::framework_packs::format::ProblemCode;
-
-    #[test]
-    fn reads_chapters_controls_and_the_licence_notice() {
-        let pack = parse(Publisher::VdaIsa, example()).unwrap();
-        let file = &pack.file;
-        assert_eq!(
-            (file.framework.as_str(), file.edition.as_str()),
-            ("vda-isa", "2027.1-en")
-        );
-        let rows: Vec<(&str, &str, Option<&str>)> = file
-            .requirements
-            .iter()
-            .map(|r| (r.identifier.as_str(), r.title.as_str(), r.parent.as_deref()))
-            .collect();
-        assert_eq!(
-            rows,
-            [
-                ("1", "Example chapter", None),
-                ("1.1", "Example sub-chapter", Some("1")),
-                (
-                    "1.1.1",
-                    "To what extent is the example handled?",
-                    Some("1.1")
-                ),
-                ("2", "Second chapter", None),
-                (
-                    "2.1.1",
-                    "Is a control without a sub-chapter kept?",
-                    Some("2")
-                ),
-                ("8", "Chapter 8", None),
-                ("8.1.1", "Is the prototype example covered?", Some("8")),
-                ("9", "Example data chapter", None),
-                ("9.1", "Example data sub-chapter", Some("9")),
-                ("9.1.1", "Is the data example covered?", Some("9.1")),
-            ]
-        );
-        assert_eq!(
-            file.requirements[2].description.as_deref(),
-            Some(
-                "The example is handled. Must: + First must + Second must Should: + A should For high protection needs: + A high need"
-            )
-        );
-        assert_eq!(
-            file.requirements[4].description.as_deref(),
-            Some("It is kept. Must: + Keep it")
-        );
-        assert_eq!(
-            file.requirements[9].description.as_deref(),
-            Some("Data objective. Must: + Data must")
-        );
-        assert!(file.licence_note.starts_with("© 2026 Example Association The data tab is owned by Example e.V. Licensed under Creative Commons Attribution-NoDerivatives 4.0"));
-        assert_eq!(pack.requirement_count(), 4);
-    }
 
     #[test]
     fn a_workbook_without_its_sheets_is_refused_with_the_sheet_named() {

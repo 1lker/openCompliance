@@ -1,3 +1,4 @@
+import { useTranslation } from "react-i18next";
 import { TabCount } from "../ui/layout/TabCount";
 import { Banner } from "@astryxdesign/core/Banner";
 import { BreadcrumbItem, Breadcrumbs } from "@astryxdesign/core/Breadcrumbs";
@@ -325,6 +326,7 @@ function DpiaRecordMetadata({
   activeLinkedPeek: LinkedRecordPeekTarget | null;
   onOpenLinked: LinkedPeekOpener;
 }) {
+  const { t } = useTranslation();
   return (
     <ContentStack>
       <Facts placement="page">
@@ -381,6 +383,9 @@ function DpiaRecordMetadata({
         )}
         <MetadataListItem label="Measures">
           <WrittenText>{record.measures}</WrittenText>
+        </MetadataListItem>
+        <MetadataListItem label={t("impact.residualRisk")}>
+          <WrittenText>{record.residualRisk ?? t("impact.missing")}</WrittenText>
         </MetadataListItem>
         {record.dpoAdvice && (
           <MetadataListItem label="DPO advice">

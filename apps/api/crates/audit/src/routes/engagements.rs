@@ -11,6 +11,12 @@ use crate::{audit_engagement, handoff_package};
 pub(super) fn routes() -> ApiRoutes {
     ApiRoutes::new()
         .route(
+            "/audit-programme",
+            route_guard::get(Members(MANAGE_PROGRAM), audit_engagement::programme::list)
+                .post(Members(MANAGE_PROGRAM), audit_engagement::programme::save)
+                .layer(DefaultBodyLimit::max(limits::BODY_LIMIT)),
+        )
+        .route(
             "/audit-engagements",
             route_guard::get(
                 Members(MANAGE_PROGRAM.or(&[Role::Reviewer])),

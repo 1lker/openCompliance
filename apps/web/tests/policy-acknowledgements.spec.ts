@@ -79,6 +79,10 @@ test("identifies staff before any legacy route reads and acknowledges only verif
     const path = new URL(request.url()).pathname;
     // The inbox's unread count is the member's own, read once they are identified.
     if (path === "/api/me/inbox/unread") return;
+    // So are the documents waiting for their signature, listed beside their acknowledgements.
+    if (path === "/api/document-signatures") return;
+    // The sidebar shows the workspace's logo; every member may read the brand, once they are identified.
+    if (path === "/api/workspace/brand") return;
     if (path.startsWith("/api/") && path !== "/api/session" && !path.startsWith("/api/policy-acknowledgements")) forbidden.push(path);
   });
   await page.route("**/api/session", async (route) => {

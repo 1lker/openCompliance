@@ -1,3 +1,5 @@
+import { evidenceText } from "./messages";
+import { formatNumber } from "../i18n";
 import { MetadataListItem } from "@astryxdesign/core/MetadataList";
 import { Text } from "@astryxdesign/core/Text";
 import type { ReactNode } from "react";
@@ -23,7 +25,7 @@ export function observationIdentifierItems(observations: readonly Observation[])
   return named.map((observation, index) => (
     <MetadataListItem
       key={observation.id}
-      label={named.length > 1 ? `${observation.label} ${index + 1}` : observation.label}
+      label={named.length > 1 ? evidenceText("evidence.row", { label: observation.label, row: formatNumber(index + 1) }) : observation.label}
     >
       <TightStack>
         {observation.identifiers?.map(({ label, value }) => (

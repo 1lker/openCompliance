@@ -26,6 +26,7 @@ type OpenWork = paths["/api/program/scope/{id}/open-work"]["get"]["responses"][2
 type Create = Entries["post"]["requestBody"]["content"]["application/json"];
 type Revise = Revisions["post"]["requestBody"]["content"]["application/json"];
 type Retire = paths["/api/program/scope/{id}/retirement"]["post"]["requestBody"]["content"]["application/json"];
+type Reenter = paths["/api/program/scope/{id}/periods"]["post"]["requestBody"]["content"]["application/json"];
 type CorrectFirstDay = paths["/api/program/scope/{id}/first-day"]["post"]["requestBody"]["content"]["application/json"];
 type Attach = Assignments["post"]["requestBody"]["content"]["application/json"];
 export type ScopeRegisterEntry = OptionalPeople<
@@ -102,10 +103,6 @@ function decodeEntry(value: unknown): BaseScopeEntry {
 
 const statuses: ReadonlySet<unknown> = new Set<ScopeStatus>(["pending", "active", "retiring", "retired"]);
 const dayPattern = /^\d{4}-\d{2}-\d{2}$/;
-
-export function isScopeStatus(value: unknown): value is ScopeStatus {
-  return statuses.has(value);
-}
 
 export function isScopeDay(value: unknown): value is string {
   return typeof value === "string" && dayPattern.test(value) && Number.isFinite(Date.parse(`${value}T00:00:00Z`));
@@ -314,7 +311,7 @@ export function listScopeAssignments(access: WorkspaceAccess, controlId: string,
   return listProgramRecords(controlPath(controlId), "links", decodeAssignment, access, before, signal);
 }
 
-async function post(path: string, access: WorkspaceAccess, body: Create | Attach | Revise | Retire | CorrectFirstDay, signal: AbortSignal) {
+async function post(path: string, access: WorkspaceAccess, body: Create | Attach | Revise | Retire | Reenter | CorrectFirstDay, signal: AbortSignal) {
   const { payload, status } = await requestControlResponse(path, access, {
     method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body), signal,
   });
@@ -407,5 +404,18 @@ export async function correctScopeFirstDay(
     || (saved.latestPeriodId === firstPeriod.id && saved.inScopeFrom !== input.inScopeFrom)) {
     throw new ControlScopeError();
   }
+  return saved;
+}
+
+export async function reenterScopeEntry(
+  access: WorkspaceAccess, entry: ScopeRegisterEntry, input: Pick<Reenter, "inScopeFrom" | "reason">,
+  requestId: string, signal: AbortSignal,
+) {
+  const { payload } = await post(entryPath(entry.id, "/periods"), access, {
+    ...input, requestId, expectedPeriodId: entry.latestPeriodId, workspaceId: access.workspaceId, memberId: access.memberId,
+  }, signal);
+  const saved = decodeRegisterEntry(payload.entry);
+  if (saved.id !== entry.id || saved.latestPeriodId === entry.latestPeriodId
+    || saved.inScopeFrom !== input.inScopeFrom) throw new ControlScopeError();
   return saved;
 }

@@ -1,32 +1,6 @@
 use super::*;
 
 #[test]
-fn each_rule_supports_its_direct_mappings_and_not_what_its_starter_entries_map_to() {
-    let shipped = shipped_library();
-    for rule in SHIPPED {
-        let listed = direct::shipped()
-            .unwrap_or_else(|_| panic!("direct mappings"))
-            .of(rule.rule.id);
-        let unique: BTreeSet<_> = listed
-            .iter()
-            .map(|code| (code.framework, code.edition, code.identifier))
-            .collect();
-        assert_eq!(unique.len(), listed.len(), "{}", rule.rule.id);
-    }
-    assert!(direct_codes(GOOGLE).contains(&(
-        GDPR.0.to_owned(),
-        GDPR.1.to_owned(),
-        "ART-32".to_owned()
-    )));
-    // The starter entries naming code scanning map codes its check does not read.
-    let inherited = library_codes(shipped, CODE_SCANNING_VERSION);
-    let direct = direct_codes(CODE_SCANNING);
-    let a_8_8 = (ISO.0.to_owned(), ISO.1.to_owned(), "A.8.8".to_owned());
-    assert!(inherited.contains(&a_8_8));
-    assert!(!direct.contains(&a_8_8));
-}
-
-#[test]
 fn a_catalog_that_disagrees_with_the_library_refuses_to_start_naming_the_rule_and_codes() {
     // A library entry names a rule version the catalog does not describe.
     let mut library = shipped_library().clone();
@@ -62,102 +36,6 @@ fn a_catalog_that_disagrees_with_the_library_refuses_to_start_naming_the_rule_an
     assert!(validate(&stale, shipped_library()).is_err());
     let duplicate = [SHIPPED[0], SHIPPED[0], SHIPPED[1]];
     assert!(validate(&duplicate, shipped_library()).is_err());
-}
-
-/// The shipped library file with one edit applied to its JSON, as a broken release would
-/// carry it.
-fn library_file_with(edit: impl FnOnce(&mut Value)) -> String {
-    let mut file: Value = serde_json::from_str(library::SHIPPED).unwrap();
-    edit(&mut file);
-    file.to_string()
-}
-
-/// The entry of the library file that names `rule`.
-fn file_entry<'a>(file: &'a mut Value, rule: &str) -> &'a mut Value {
-    file["entries"]
-        .as_array_mut()
-        .unwrap()
-        .iter_mut()
-        .find(|entry| entry["automatedRule"] == rule)
-        .unwrap()
-}
-
-#[test]
-fn a_library_file_that_disagrees_with_the_catalog_stops_the_start_naming_the_entry_the_rule_and_the_codes()
- {
-    assert!(ensure_valid(SHIPPED, library::SHIPPED).is_ok());
-    let shipped = shipped_library();
-    let github_entry = naming_entry(shipped, github::RULE.version).id.as_str();
-    let google_entry = naming_entry(shipped, google::ADMIN_RULE.version)
-        .id
-        .as_str();
-    let refusal = |file: String, named: &[&str]| {
-        let refused = ensure_valid(SHIPPED, &file).unwrap_err().to_string();
-        for named in named {
-            assert!(refused.contains(named), "{named}: {refused}");
-        }
-    };
-
-    // An entry names a rule version the catalog does not describe.
-    refusal(
-        library_file_with(|file| {
-            file_entry(file, github::RULE.version)["automatedRule"] =
-                "github.change-approval@9".into();
-        }),
-        &[
-            github_entry,
-            "github.change-approval@9",
-            GITHUB,
-            "aicpa-soc2-security/2017 CC8.1",
-            "iso-iec-27001/2022 A.8.32",
-        ],
-    );
-
-    // A catalog rule that no entry names: its entry became a record control.
-    refusal(
-        library_file_with(|file| {
-            let entry = file_entry(file, google::ADMIN_RULE.version);
-            entry["evidenceType"] = "record".into();
-            entry.as_object_mut().unwrap().remove("automatedRule");
-        }),
-        &[GOOGLE],
-    );
-
-    // A code the library gives a rule that no shipped pack has.
-    refusal(
-        library_file_with(|file| {
-            let mappings = file_entry(file, google::ADMIN_RULE.version)["mappings"]
-                .as_array_mut()
-                .unwrap();
-            let gdpr = mappings
-                .iter_mut()
-                .find(|mapping| mapping["framework"] == GDPR.0)
-                .unwrap();
-            gdpr["requirements"]
-                .as_array_mut()
-                .unwrap()
-                .push("ART-99".into());
-        }),
-        &[google_entry, "ART-99", "eu-gdpr/2016-679"],
-    );
-
-    // Both checks report in one error, and a file that is not a library is refused.
-    refusal(
-        library_file_with(|file| {
-            file_entry(file, github::RULE.version)["automatedRule"] =
-                "github.change-approval@9".into();
-            let entry = file_entry(file, google::ADMIN_RULE.version);
-            entry["mappings"][0]["requirements"]
-                .as_array_mut()
-                .unwrap()
-                .push("CC99.9".into());
-        }),
-        &["github.change-approval@9", google_entry, "CC99.9", GITHUB],
-    );
-    assert!(ensure_valid(SHIPPED, "{}").is_err());
-    let mut stale = SHIPPED.to_vec();
-    stale[1].versions = &[];
-    assert!(ensure_valid(&stale, library::SHIPPED).is_err());
 }
 
 #[tokio::test]

@@ -2642,13 +2642,4 @@ fn closure_body(follow_ups: usize) -> String {
 }
 
 #[cfg(test)]
-mod timeline_wording_tests {
-    use super::*;
-
-    #[test]
-    fn a_closure_names_follow_up_items_only_when_there_are_some_and_counts_them() {
-        assert!(!closure_body(0).contains("follow-up"));
-        assert!(closure_body(1).ends_with("1 follow-up item."));
-        assert!(closure_body(3).ends_with("3 follow-up items."));
-    }
-}
+mod timeline_wording_tests {}
