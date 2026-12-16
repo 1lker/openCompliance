@@ -12,7 +12,7 @@ import {
 } from "../connector-coverage/summary";
 import { DateText } from "../ui/DateText";
 import { formatDate } from "../ui/format";
-import { InlineFacts, RegisterTable, RowSummary, TightStack } from "../ui/layout";
+import { InlineFacts, RegisterTable, RowSection, RowSections, RowSummary, TightStack } from "../ui/layout";
 import { Mark } from "../ui/marks/Mark";
 import { isPlainLinkClick } from "../ui/plainLinkClick";
 import { CellPendingSkeleton } from "../ui/states/PageSkeleton";
@@ -30,6 +30,15 @@ import {
 import type { ConnectorRow, OwnRead, SummaryTone } from "./useConnectorRows";
 
 export type ConnectorAction = "validate" | "scope" | "rotate" | "disconnect" | "reconnect";
+
+/** One group of the list by connection state, drawn as a section that folds, its label and count as the trigger. */
+export type ConnectorSection = {
+  id: string;
+  label: string;
+  rows: ConnectorRow[];
+  isOpen: boolean;
+  onOpenChange: (isOpen: boolean) => void;
+};
 
 /**
  * One repository's own health, drawn as connection health: the kit decides the form, and the
@@ -365,10 +374,12 @@ function canTurnOff(provider: ConnectorProvider): boolean {
 /**
  * Every connector the release ships, one row each at every width (list-row spec): the logo and name (its own page) with
  * one status at the end of the title line, over what it reads, its test count (its tests peek) and its last complete run
- * or the state that needs attention; enabled rows carry their actions in the row's "⋯".
+ * or the state that needs attention; enabled rows carry their actions in the row's "⋯". Given `sections`, the rows are
+ * drawn in their groups, each a section that folds; a row reads the same in every group.
  */
 export default function ConnectorTable({
   rows,
+  sections,
   coverageByProvider,
   coveragePending,
   coverageFailed,
@@ -380,7 +391,10 @@ export default function ConnectorTable({
   onConnect,
   emptyState,
 }: {
+  /** Every row the list shows, in order. */
   rows: ConnectorRow[];
+  /** The same rows grouped by connection state; when given, each group is a section that folds, in place of one list. */
+  sections?: readonly ConnectorSection[];
   coveragePending: boolean;
   coverageFailed: boolean;
   coverageByProvider?: ReadonlyMap<ConnectorProvider, ConnectorCoverageSummary>;
@@ -472,6 +486,31 @@ export default function ConnectorTable({
       );
     },
   };
+  if (sections && sections.length > 0) {
+    return (
+      <RowSections>
+        {sections.map((section) => (
+          <RowSection
+            key={section.id}
+            label={section.label}
+            count={section.rows.length}
+            isOpen={section.isOpen}
+            onOpenChange={section.onOpenChange}
+          >
+            <RegisterTable
+              kind="records"
+              aria-label={section.label}
+              data={section.rows}
+              idKey="provider"
+              verticalAlign="top"
+              columns={[column]}
+              isOneColumnList
+            />
+          </RowSection>
+        ))}
+      </RowSections>
+    );
+  }
   return (
     <RegisterTable
       kind="records"

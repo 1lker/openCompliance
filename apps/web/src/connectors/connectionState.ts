@@ -82,3 +82,22 @@ export function connectorRowHealth(row: ConnectorRow): ConnectorRowHealth {
   if (row.read.status === "failed") return "failed";
   return row.read.connection.health;
 }
+
+/**
+ * A connection that reached its source and whose last run read only part of it: still connected, with a run that left
+ * evidence out, so it is listed with the connections that need attention.
+ */
+function lastRunIncomplete(row: ConnectorRow): boolean {
+  return row.kind === "inventory" && connectionState(row.connector).state === "verified"
+    && row.connector.lastRunCoverage === "incomplete";
+}
+
+/**
+ * A connection someone must look at: failing, degraded or revoked, one whose own read failed, or one whose last run was
+ * incomplete. The Needs attention group and the Status filter of that name list the same rows.
+ */
+export function needsAttention(row: ConnectorRow): boolean {
+  const health = connectorRowHealth(row);
+  return health === "failing" || health === "degraded" || health === "revoked" || health === "failed"
+    || lastRunIncomplete(row);
+}

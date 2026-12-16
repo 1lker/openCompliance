@@ -4,7 +4,7 @@ import { MetadataListItem } from "@astryxdesign/core/MetadataList";
 import { Text } from "@astryxdesign/core/Text";
 import { TextInput } from "@astryxdesign/core/TextInput";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { useMemo, useState } from "react";
+import { useCallback, useMemo, useState } from "react";
 import type { WorkspaceAccess } from "../api";
 import { ConnectorCatalogue } from "../connector-coverage/ConnectorCatalogue";
 import ConnectorPeek from "../connector-coverage/ConnectorPeek";
@@ -33,13 +33,15 @@ import { LifecycleText } from "../ui/status/LifecycleText";
 import { lacksViewCapability } from "../workspace-session/capabilities";
 import type { NavigateSearchOptions } from "../workspace-session/useWorkspaceNavigation";
 import { WorkspacePending } from "../WorkspaceFeedback";
-import { connectorRowHealth } from "./connectionState";
+import { connectorRowHealth, needsAttention } from "./connectionState";
 import { CONNECTOR_RELOAD_WAIT_MS, switchConnector } from "./connectorSettings";
 import { connectorsViewTabs } from "./ConnectorsShell";
 import { ConnectorConnect } from "./ConnectorConnect";
 import type { ScreenlessConnectorProvider } from "./sections";
 import ConnectorDrawer, { type DrawerTask } from "./ConnectorDrawer";
-import ConnectorTable, { hasSecretReference, NextRun, SecretReference, type ConnectorAction } from "./ConnectorTable";
+import ConnectorTable, {
+  hasSecretReference, NextRun, SecretReference, type ConnectorAction, type ConnectorSection,
+} from "./ConnectorTable";
 import {
   CONNECTOR_CATEGORY_LABELS,
   CONNECTOR_CATEGORY_ORDER,
@@ -117,11 +119,49 @@ function rowBucket(row: ConnectorRow): RowBucket {
 
 function matchesStatusFilter(row: ConnectorRow, filter: StatusFilter): boolean {
   if (filter === "all") return true;
+  if (filter === "attention") return needsAttention(row);
   const health = connectorRowHealth(row);
-  const needsAttention = health === "failing" || health === "degraded" || health === "revoked";
-  if (filter === "attention") return needsAttention || health === "failed";
-  if (filter === "connected") return health === "verified" || health === "configured" || needsAttention;
+  if (filter === "connected") {
+    return health === "verified" || health === "configured"
+      || health === "failing" || health === "degraded" || health === "revoked";
+  }
   return health === "not_configured" || health === "loading";
+}
+
+type SectionId = "attention" | "connected" | "not_connected";
+
+/** Without a Status filter the list is grouped by connection state, in the order a reader acts on it. */
+const SECTIONS: readonly { id: SectionId; label: string }[] = [
+  { id: "attention", label: "Needs attention" },
+  { id: "connected", label: "Connected" },
+  { id: "not_connected", label: "Not connected" },
+];
+
+/**
+ * The group a row is listed in. A row still reading its state waits with the connected ones, where its pending status
+ * stays in view, rather than in a folded group.
+ */
+function sectionOf(row: ConnectorRow): SectionId {
+  if (needsAttention(row)) return "attention";
+  return connectorRowHealth(row) === "not_configured" ? "not_connected" : "connected";
+}
+
+type SectionGroup = { id: SectionId; label: string; rows: ConnectorRow[]; startsOpen: boolean; foldKey: string };
+
+/**
+ * The groups that have rows. Needs attention and Connected start open; Not connected starts folded, unless it is the only
+ * group, so the list never starts with every group folded.
+ */
+function sectionGroups(rows: readonly ConnectorRow[]): SectionGroup[] {
+  const groups = SECTIONS
+    .map(({ id, label }) => ({ id, label, rows: rows.filter((row) => sectionOf(row) === id) }))
+    .filter((group) => group.rows.length > 0);
+  return groups.map((group) => {
+    const startsOpen = group.id !== "not_connected" || groups.length === 1;
+    // A fold choice holds while whether the group starts open stays the same, so a search that leaves a group the only
+    // one opens it again.
+    return { ...group, startsOpen, foldKey: `${group.id}:${startsOpen}` };
+  });
 }
 
 function sortConnectorRows(rows: readonly ConnectorRow[]): ConnectorRow[] {
@@ -229,6 +269,31 @@ export default function ConnectorInventory({ access, search = "", onNavigateSear
       .includes(needle);
   }), [sortedRows, statusFilter, categoryFilter, needle]);
 
+  const groups = useMemo(
+    () => (statusFilter === "all" ? sectionGroups(filteredRows) : undefined),
+    [statusFilter, filteredRows],
+  );
+  const [foldChoices, setFoldChoices] = useState<Readonly<Record<string, boolean>>>({});
+  const setGroupOpen = useCallback((foldKey: string, isOpen: boolean) => {
+    setFoldChoices((choices) => ({ ...choices, [foldKey]: isOpen }));
+  }, []);
+  const sections = useMemo<ConnectorSection[] | undefined>(
+    () => groups?.map(({ id, label, rows: groupRows, startsOpen, foldKey }) => ({
+      id,
+      label,
+      rows: groupRows,
+      isOpen: foldChoices[foldKey] ?? startsOpen,
+      onOpenChange: (isOpen: boolean) => setGroupOpen(foldKey, isOpen),
+    })),
+    [groups, foldChoices, setGroupOpen],
+  );
+  // Every row the list shows, in its order; the peek steps through the rows of the open groups only.
+  const listedRows = useMemo(() => sections?.flatMap((section) => section.rows) ?? filteredRows, [sections, filteredRows]);
+  const shownRows = useMemo(
+    () => sections?.flatMap((section) => (section.isOpen ? section.rows : [])) ?? filteredRows,
+    [sections, filteredRows],
+  );
+
   const coverageConnectorByProvider = useMemo(() => {
     const map = new Map<ConnectorProvider, CoverageConnector>();
     if (!canReadCoverage) return map;
@@ -247,8 +312,8 @@ export default function ConnectorInventory({ access, search = "", onNavigateSear
   }, [coverageConnectorByProvider]);
 
   const inspectableProviders = useMemo(
-    () => filteredRows.map((row) => row.provider).filter((provider) => coverageConnectorByProvider.has(provider)),
-    [filteredRows, coverageConnectorByProvider],
+    () => shownRows.map((row) => row.provider).filter((provider) => coverageConnectorByProvider.has(provider)),
+    [shownRows, coverageConnectorByProvider],
   );
 
   const hasFilters = Boolean(needle) || statusFilter !== "all" || categoryFilter !== "all";
@@ -491,7 +556,8 @@ export default function ConnectorInventory({ access, search = "", onNavigateSear
             onReconnect={(connector) => void reconnect(connector)} />
         ) : (
           <ConnectorTable
-            rows={filteredRows}
+            rows={listedRows}
+            sections={sections}
             coverageByProvider={coverageSummaryByProvider}
             coveragePending={canReadCoverage && coverageQuery.isPending}
             coverageFailed={coverageFailed}
