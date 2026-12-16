@@ -1162,10 +1162,21 @@ async fn a_token_tracks_administration_from_a_custom_role() {
 #[tokio::test]
 #[ignore = "requires OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL for disposable PostgreSQL"]
 async fn automation_scopes_are_independent_and_follow_current_permissions() {
+    async fn manager(pool: &PgPool, app: &Router, workspace: &str) -> String {
+        let cookie = sign_in(pool, app, workspace, "admin").await;
+        sqlx::query("UPDATE workspace_members SET presets=$2 WHERE workspace_id=$1")
+            .bind(workspace)
+            .bind(&[Preset::Administrator, Preset::ComplianceManager][..])
+            .execute(pool)
+            .await
+            .unwrap();
+        cookie
+    }
+
     let pool = database().await;
     let app = app(&pool, None);
     let workspace = access::random_token().unwrap();
-    let cookie = sign_in(&pool, &app, &workspace, "admin").await;
+    let cookie = manager(&pool, &app, &workspace).await;
     let expiry = register(&app, &cookie).await.body["expiry"]["defaultExpiresOn"].clone();
     let routes = [
         ("read_records", Method::GET, "/api/v1/records?kind=controls"),
@@ -1194,7 +1205,7 @@ async fn automation_scopes_are_independent_and_follow_current_permissions() {
             ),
         )
         .await;
-        assert_eq!(created.status, StatusCode::OK, "{}", created.text);
+        assert_eq!(created.status, StatusCode::OK, "{scope}: {}", created.text);
         let value = created.body["value"].as_str().unwrap().to_owned();
         for (required, method, path) in &routes {
             if scope != required {
@@ -1254,7 +1265,7 @@ async fn automation_scopes_are_independent_and_follow_current_permissions() {
     assert_eq!(replay.status, StatusCode::OK, "{}", replay.text);
     assert_eq!(saved.body["evidence"]["id"], replay.body["evidence"]["id"]);
     let other = access::random_token().unwrap();
-    let other_cookie = sign_in(&pool, &app, &other, "admin").await;
+    let other_cookie = manager(&pool, &app, &other).await;
     let foreign = send(&app, Method::POST, TOKENS, Credentials::Session(&other_cookie),
         Some(json!({"name":"foreign", "requestId":"foreign", "scopes":["read_records"], "expiresOn":expiry}))).await;
     let other_token = Credentials::Token(foreign.body["value"].as_str().unwrap());
