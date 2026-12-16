@@ -15,24 +15,24 @@ use crate::{
 pub fn routes() -> ApiRoutes {
     ApiRoutes::new()
         .route("/workspace/scim", route_guard::get(Members(ADMINISTER), scim::settings))
-        .route("/scim/v2/{workspace}/Users",
+        .route("/v1/scim/v2/{workspace}/Users",
             route_guard::get(Token(Scope::Scim), scim::list_users)
                 .post(Token(Scope::Scim), scim::create_user)
                 .layer(DefaultBodyLimit::max(limits::BODY_LIMIT_256K)),
         )
-        .route("/scim/v2/{workspace}/Users/{id}",
+        .route("/v1/scim/v2/{workspace}/Users/{id}",
             route_guard::get(Token(Scope::Scim), scim::read_user)
                 .put(Token(Scope::Scim), scim::replace_user)
                 .patch(Token(Scope::Scim), scim::patch_user)
                 .delete(Token(Scope::Scim), scim::delete_user)
                 .layer(DefaultBodyLimit::max(limits::BODY_LIMIT_256K)),
         )
-        .route("/scim/v2/{workspace}/Groups",
+        .route("/v1/scim/v2/{workspace}/Groups",
             route_guard::get(Token(Scope::Scim), scim::list_groups)
                 .post(Token(Scope::Scim), scim::create_group)
                 .layer(DefaultBodyLimit::max(limits::BODY_LIMIT_256K)),
         )
-        .route("/scim/v2/{workspace}/Groups/{id}",
+        .route("/v1/scim/v2/{workspace}/Groups/{id}",
             route_guard::get(Token(Scope::Scim), scim::read_group)
                 .put(Token(Scope::Scim), scim::replace_group)
                 .patch(Token(Scope::Scim), scim::patch_group)

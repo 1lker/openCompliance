@@ -1173,7 +1173,7 @@ async fn scim_is_workspace_bound_and_repeated_deactivation_opens_one_departure()
     ).await;
     assert_eq!(issued.status, StatusCode::OK);
     let bearer = issued.body["value"].as_str().unwrap();
-    let base = format!("/api/scim/v2/{workspace}");
+    let base = format!("/api/v1/scim/v2/{workspace}");
     let users = format!("{base}/Users");
     let (_, other_scope) = create(&app, &admin, "Status").await;
     assert_eq!(
@@ -1198,7 +1198,7 @@ async fn scim_is_workspace_bound_and_repeated_deactivation_opens_one_departure()
     .await;
     assert_eq!(created.status, StatusCode::CREATED, "{}", created.text);
     let id = created.body["id"].as_str().unwrap();
-    let foreign = format!("/api/scim/v2/other/Users/{id}");
+    let foreign = format!("/api/v1/scim/v2/other/Users/{id}");
     assert_eq!(
         send(
             &app,

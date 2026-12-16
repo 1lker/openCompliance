@@ -1,5 +1,5 @@
 use super::*;
-#[utoipa::path(get, path="/api/scim/v2/{workspace}/Users", operation_id="list_users", params(("workspace" = String, Path)),
+#[utoipa::path(get, path="/api/v1/scim/v2/{workspace}/Users", operation_id="list_users", params(("workspace" = String, Path)),
     responses((status=200, description="SCIM 2.0 Users")))]
 pub async fn list_users(
     State(state): State<AppState>,
@@ -10,7 +10,7 @@ pub async fn list_users(
     serve(state, headers, path, query, Kind::Users, Action::List).await
 }
 
-#[utoipa::path(post, path="/api/scim/v2/{workspace}/Users", operation_id="create_user", params(("workspace" = String, Path)),
+#[utoipa::path(post, path="/api/v1/scim/v2/{workspace}/Users", operation_id="create_user", params(("workspace" = String, Path)),
     responses((status=201, description="SCIM 2.0 Users")))]
 pub async fn create_user(
     State(state): State<AppState>,
@@ -30,7 +30,7 @@ pub async fn create_user(
     .await
 }
 
-#[utoipa::path(get, path="/api/scim/v2/{workspace}/Users/{id}", operation_id="read_user", params(("workspace" = String, Path), ("id" = String, Path)),
+#[utoipa::path(get, path="/api/v1/scim/v2/{workspace}/Users/{id}", operation_id="read_user", params(("workspace" = String, Path), ("id" = String, Path)),
     responses((status=200, description="SCIM 2.0 Users")))]
 pub async fn read_user(
     State(state): State<AppState>,
@@ -41,7 +41,7 @@ pub async fn read_user(
     serve(state, headers, path, query, Kind::Users, Action::Read).await
 }
 
-#[utoipa::path(put, path="/api/scim/v2/{workspace}/Users/{id}", operation_id="replace_user", params(("workspace" = String, Path), ("id" = String, Path)),
+#[utoipa::path(put, path="/api/v1/scim/v2/{workspace}/Users/{id}", operation_id="replace_user", params(("workspace" = String, Path), ("id" = String, Path)),
     responses((status=200, description="SCIM 2.0 Users")))]
 pub async fn replace_user(
     State(state): State<AppState>,
@@ -61,7 +61,7 @@ pub async fn replace_user(
     .await
 }
 
-#[utoipa::path(patch, path="/api/scim/v2/{workspace}/Users/{id}", operation_id="patch_user", params(("workspace" = String, Path), ("id" = String, Path)),
+#[utoipa::path(patch, path="/api/v1/scim/v2/{workspace}/Users/{id}", operation_id="patch_user", params(("workspace" = String, Path), ("id" = String, Path)),
     responses((status=200, description="SCIM 2.0 Users")))]
 pub async fn patch_user(
     State(state): State<AppState>,
@@ -81,7 +81,7 @@ pub async fn patch_user(
     .await
 }
 
-#[utoipa::path(delete, path="/api/scim/v2/{workspace}/Users/{id}", operation_id="delete_user", params(("workspace" = String, Path), ("id" = String, Path)),
+#[utoipa::path(delete, path="/api/v1/scim/v2/{workspace}/Users/{id}", operation_id="delete_user", params(("workspace" = String, Path), ("id" = String, Path)),
     responses((status=204, description="SCIM 2.0 Users")))]
 pub async fn delete_user(
     State(state): State<AppState>,
@@ -92,7 +92,7 @@ pub async fn delete_user(
     serve(state, headers, path, query, Kind::Users, Action::Delete).await
 }
 
-#[utoipa::path(get, path="/api/scim/v2/{workspace}/Groups", operation_id="list_groups", params(("workspace" = String, Path)),
+#[utoipa::path(get, path="/api/v1/scim/v2/{workspace}/Groups", operation_id="list_groups", params(("workspace" = String, Path)),
     responses((status=200, description="SCIM 2.0 Groups")))]
 pub async fn list_groups(
     State(state): State<AppState>,
@@ -103,7 +103,7 @@ pub async fn list_groups(
     serve(state, headers, path, query, Kind::Groups, Action::List).await
 }
 
-#[utoipa::path(post, path="/api/scim/v2/{workspace}/Groups", operation_id="create_group", params(("workspace" = String, Path)),
+#[utoipa::path(post, path="/api/v1/scim/v2/{workspace}/Groups", operation_id="create_group", params(("workspace" = String, Path)),
     responses((status=201, description="SCIM 2.0 Groups")))]
 pub async fn create_group(
     State(state): State<AppState>,
@@ -123,7 +123,7 @@ pub async fn create_group(
     .await
 }
 
-#[utoipa::path(get, path="/api/scim/v2/{workspace}/Groups/{id}", operation_id="read_group", params(("workspace" = String, Path), ("id" = String, Path)),
+#[utoipa::path(get, path="/api/v1/scim/v2/{workspace}/Groups/{id}", operation_id="read_group", params(("workspace" = String, Path), ("id" = String, Path)),
     responses((status=200, description="SCIM 2.0 Groups")))]
 pub async fn read_group(
     State(state): State<AppState>,
@@ -134,7 +134,7 @@ pub async fn read_group(
     serve(state, headers, path, query, Kind::Groups, Action::Read).await
 }
 
-#[utoipa::path(put, path="/api/scim/v2/{workspace}/Groups/{id}", operation_id="replace_group", params(("workspace" = String, Path), ("id" = String, Path)),
+#[utoipa::path(put, path="/api/v1/scim/v2/{workspace}/Groups/{id}", operation_id="replace_group", params(("workspace" = String, Path), ("id" = String, Path)),
     responses((status=200, description="SCIM 2.0 Groups")))]
 pub async fn replace_group(
     State(state): State<AppState>,
@@ -154,7 +154,7 @@ pub async fn replace_group(
     .await
 }
 
-#[utoipa::path(patch, path="/api/scim/v2/{workspace}/Groups/{id}", operation_id="patch_group", params(("workspace" = String, Path), ("id" = String, Path)),
+#[utoipa::path(patch, path="/api/v1/scim/v2/{workspace}/Groups/{id}", operation_id="patch_group", params(("workspace" = String, Path), ("id" = String, Path)),
     responses((status=200, description="SCIM 2.0 Groups")))]
 pub async fn patch_group(
     State(state): State<AppState>,
@@ -174,7 +174,7 @@ pub async fn patch_group(
     .await
 }
 
-#[utoipa::path(delete, path="/api/scim/v2/{workspace}/Groups/{id}", operation_id="delete_group", params(("workspace" = String, Path), ("id" = String, Path)),
+#[utoipa::path(delete, path="/api/v1/scim/v2/{workspace}/Groups/{id}", operation_id="delete_group", params(("workspace" = String, Path), ("id" = String, Path)),
     responses((status=204, description="SCIM 2.0 Groups")))]
 pub async fn delete_group(
     State(state): State<AppState>,

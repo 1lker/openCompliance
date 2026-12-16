@@ -184,7 +184,7 @@ async fn serve(
         let resource = read(&mut tx, w, kind, Some(id), page).await?;
         if action == "created" {
             let mut result = response(StatusCode::CREATED, resource);
-            let location = format!("/api/scim/v2/{w}/{}s/{id}", kind.name());
+            let location = format!("/api/v1/scim/v2/{w}/{}s/{id}", kind.name());
             result
                 .headers_mut()
                 .insert(header::LOCATION, location.parse().map_err(|_| invalid())?);

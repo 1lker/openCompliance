@@ -71,7 +71,7 @@ function Provisioning({ access }: { access: WorkspaceAccess }) {
   if (settings.isError) return <Page type="settings"><PageFailure kind="load" title="Could not load provisioning"
     headingLevel={2} isRetrying={settings.isFetching} onRetry={() => void settings.refetch()} /></Page>;
   const { tokens, events, expiry: range } = settings.data;
-  const url = new URL("/api/scim/v2/" + encodeURIComponent(access.workspaceId), window.location.origin).href;
+  const url = new URL("/api/v1/scim/v2/" + encodeURIComponent(access.workspaceId), window.location.origin).href;
   function create() {
     setName("");
     setProblem("");

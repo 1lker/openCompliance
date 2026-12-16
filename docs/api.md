@@ -14,7 +14,7 @@ Set `OPEN_COMPLIANCE_API_TOKEN_DEFAULT_DAYS` to the expiry the create form start
 
 In **Settings → SCIM provisioning**, copy the workspace base URL and create a bearer token. Enter both in the identity provider. The token has only the `scim` scope. To rotate it, create a replacement, switch the provider over, confirm a sync and revoke the old token. Revoking a token stops future requests. Existing memberships stay in place.
 
-The base URL is `/api/scim/v2/{workspace}`. Send JSON with `Content-Type: application/scim+json`. Both `/Users` and `/Groups` support GET and POST. Individual records support GET, PUT, PATCH and DELETE. List requests accept one-based `startIndex`, `count` (up to 200) and equality filters on `id`, `externalId`, `userName` for users and `displayName` for groups.
+The base URL is `/api/v1/scim/v2/{workspace}`. Send JSON with `Content-Type: application/scim+json`. Both `/Users` and `/Groups` support GET and POST. Individual records support GET, PUT, PATCH and DELETE. List requests accept one-based `startIndex`, `count` (up to 200) and equality filters on `id`, `externalId`, `userName` for users and `displayName` for groups.
 
 - Send a unique `userName` and a primary email. An email address as the username works on its own. An existing active member with the same email causes a conflict. SCIM cannot adopt a manually managed account. Sign-in stays separate. Issue the first invitation from **Members**.
 - Group members reference SCIM user IDs. Group names match **Compliance manager**, **Control owner**, **Contributor** and **Approver** without regard to case. Permissions combine across matching groups. Users without a match have Participant access. Keep administrator access under manual control.
