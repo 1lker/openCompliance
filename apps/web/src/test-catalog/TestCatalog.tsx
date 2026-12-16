@@ -37,6 +37,7 @@ import {
   Region,
   RegisterTable,
   RowSection,
+  RowSections,
   RowSummary,
   TightStack,
   ViewTabs,
@@ -598,7 +599,7 @@ function CatalogList({
 
     if (sections) {
       return (
-        <ContentStack>
+        <RowSections>
           {sections.map(({ section, rows, isOpen }) => (
             // A group remounts when whether it starts open changes, so a filter that leaves it the only group opens it.
             <RowSection key={`${section}:${isOpen}`} label={sectionLabel(section)} count={rows.length} defaultIsOpen={isOpen}>
@@ -625,7 +626,7 @@ function CatalogList({
               ) : null}
             </RowSection>
           ))}
-        </ContentStack>
+        </RowSections>
       );
     }
 

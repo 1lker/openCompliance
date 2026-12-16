@@ -162,6 +162,14 @@ export function FoldedRows({ label, defaultIsOpen = false, children }: { label: 
 }
 
 /**
+ * The groups of one list, each a `RowSection`, apart at the page's region rhythm (`gap={6}`), so a group's header reads
+ * as the start of a new group and not as one more row.
+ */
+export function RowSections({ children }: { children?: ReactNode }) {
+  return <VStack gap={6}>{children}</VStack>;
+}
+
+/**
  * One group of a list as a section that folds, its label and count as the trigger ("Failed 49"): Astryx `Collapsible`
  * with the chevron at the start. A list puts the group that needs action first and opens it; groups that need
  * nothing start folded, so the first screen shows what to do (Linear's grouped lists).
