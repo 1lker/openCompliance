@@ -1,3 +1,4 @@
+import { useTranslation } from "react-i18next";
 import { Button } from "@astryxdesign/core/Button";
 import type { ISODateString } from "@astryxdesign/core/Calendar";
 import { Selector } from "@astryxdesign/core/Selector";
@@ -41,13 +42,15 @@ export default function ReassignRecipientDialog({
   onSaved: (detail: PolicyDistributionRoundDetail) => void;
   onScopeError: (failure: unknown) => void;
 }) {
+  const { t } = useTranslation("policies-risks-checks");
   const toast = useActionToast();
   const [dueOn, setDueOn] = useState<ISODateString | undefined>(recipient.dueOn as ISODateString);
   const [dueDateRejected, setDueDateRejected] = useState(false);
   const [replacementPersonId, setReplacementPersonId] = useState<string | null>(null);
   const [reason, setReason] = useState("");
   const [submitting, setSubmitting] = useState(false);
-  const [error, setError] = useState("");
+  const [errorKey, setErrorKey] = useState("");
+  const error = errorKey && t(errorKey);
   const requestRef = useRef<{ key: string; id: string } | undefined>(undefined);
   const submitAbortRef = useRef<AbortController | null>(null);
   const onCloseRef = useRef(onClose);
@@ -88,7 +91,7 @@ export default function ReassignRecipientDialog({
     setDueDateRejected(false);
     setReplacementPersonId(null);
     setReason("");
-    setError("");
+    setErrorKey("");
     requestRef.current = undefined;
   }, [isOpen, recipient.id, recipient.dueOn]);
 
@@ -108,17 +111,17 @@ export default function ReassignRecipientDialog({
       const known = peoplePicker.knownById.get(replacementPersonId);
       options.push({
         value: replacementPersonId,
-        label: known ? known.displayName : `Person ${replacementPersonId}`,
+        label: known ? known.displayName : t("ack.personId", { id: replacementPersonId }),
         description: known ? [known.email, known.department].filter(Boolean).join(" · ") || undefined : undefined,
       });
     }
     return options;
-  }, [peoplePicker.knownById, peoplePicker.people, recipient.personId, replacementPersonId]);
+  }, [peoplePicker.knownById, peoplePicker.people, recipient.personId, replacementPersonId, t]);
 
   const showServerSearch =
     peoplePicker.hasMultiplePages || peoplePicker.hasMore || peoplePicker.searchQuery.length > 0;
 
-  const disabledReason = dueDateRejected || !dueOn ? "Enter a valid UTC due date." : undefined;
+  const disabledReason = dueDateRejected || !dueOn ? t("ack.enterDueDate") : undefined;
   const isDirty =
     dueOn !== (recipient.dueOn as ISODateString) ||
     replacementPersonId !== null ||
@@ -142,7 +145,7 @@ export default function ReassignRecipientDialog({
     const controller = new AbortController();
     submitAbortRef.current = controller;
     setSubmitting(true);
-    setError("");
+    setErrorKey("");
     try {
       const updated = await reassignPolicyRecipient(
         access,
@@ -158,8 +161,8 @@ export default function ReassignRecipientDialog({
       setSubmitting(false);
       toast.done(
         replacementPersonId
-          ? `Reassigned acknowledgement from ${recipient.displayName}.`
-          : `Updated due date for ${recipient.displayName}.`,
+          ? t("ack.reassignedFrom", { name: recipient.displayName })
+          : t("ack.dueUpdated", { name: recipient.displayName }),
       );
       onSavedRef.current(updated);
       onCloseRef.current();
@@ -175,12 +178,12 @@ export default function ReassignRecipientDialog({
       }
       const code = failure instanceof ControlApiError ? failure.code : undefined;
       if (code === "policy_recipient_closed") {
-        setError("This recipient is already closed or acknowledged and can no longer be reassigned.");
+        setErrorKey("ack.recipientClosed");
       } else if (code === "request_id_reused") {
         requestRef.current = undefined;
-        setError("This request conflicted with a prior reassignment. Review your changes and try again.");
+        setErrorKey("ack.reassignmentConflict");
       } else {
-        setError("Could not save changes. Check the due date and try again.");
+        setErrorKey("ack.dueDateSaveFailed");
       }
     } finally {
       if (submitAbortRef.current === controller) submitAbortRef.current = null;
@@ -189,23 +192,23 @@ export default function ReassignRecipientDialog({
 
   return (
     <FormDrawer
-      title="Reassign or change due date"
+      title={t("ack.reassignOrChangeTitle")}
       subtitle={recipient.displayName}
       size="wide"
       isOpen={isOpen}
       onClose={onClose}
       onSubmit={() => void handleSubmit()}
-      submitLabel="Save changes"
+      submitLabel={t("ack.saveChanges")}
       isSubmitting={submitting}
       isDirty={isDirty}
       disabledReason={disabledReason}
       error={error || undefined}
     >
       <Text color="secondary">
-        Update the due date for this recipient, or transfer the open acknowledgement to a replacement person.
+        {t("ack.reassignHint")}
       </Text>
       <DateField
-        label="Due date (UTC)"
+        label={t("ack.dueDateUtc")}
         presentation="popover"
         value={dueOn}
         isDisabled={submitting}
@@ -215,32 +218,32 @@ export default function ReassignRecipientDialog({
       <TightStack>
         {showServerSearch && (
           <TextInput
-            label="Search directory people"
+            label={t("ack.searchDirectoryPeople")}
             isOptional
             type="search"
             startIcon="search"
             hasClear
-            placeholder="Search directory by name, email, or department"
+            placeholder={t("ack.searchDirectoryHint")}
             value={peoplePicker.searchQuery}
             isDisabled={submitting}
             onChange={peoplePicker.setSearchQuery}
           />
         )}
         <Selector
-          label="Reassign to another person"
+          label={t("ack.reassign")}
           isOptional
-          description="Closes this person's open entry as not required and opens a pending entry for the replacement."
-          placeholder={!peoplePicker.hasLoaded && peoplePicker.loading ? "Loading active people" : "Keep current recipient"}
+          description={t("ack.reassignDescription")}
+          placeholder={!peoplePicker.hasLoaded && peoplePicker.loading ? t("ack.loadingActive") : t("ack.keepRecipient")}
           options={replacementOptions}
           value={replacementPersonId}
           onChange={setReplacementPersonId}
           hasClear
           hasSearch
-          searchPlaceholder="Search active people"
+          searchPlaceholder={t("ack.searchActivePeople")}
           emptyText={
             peoplePicker.hasMore
-              ? "No other loaded people match. Search or load more people."
-              : "No other active people in directory"
+              ? t("ack.noOtherMatches")
+              : t("ack.noOtherPeople")
           }
           isLoading={peoplePicker.loading}
           isDisabled={submitting}
@@ -256,7 +259,7 @@ export default function ReassignRecipientDialog({
           <Actions>
             <Button
               type="button"
-              label="Load more people"
+              label={t("ack.loadMorePeople")}
               variant="ghost"
               isLoading={peoplePicker.loadingMore}
               isDisabled={submitting}
@@ -266,10 +269,10 @@ export default function ReassignRecipientDialog({
         )}
       </TightStack>
       <TextInput
-        label="Reason"
+        label={t("ack.reason")}
         isOptional
-        description="Recorded in round history and workspace activity."
-        placeholder="For example Extended due window or Role transfer"
+        description={t("ack.reasonHint")}
+        placeholder={t("ack.reasonPlaceholder")}
         value={reason}
         isDisabled={submitting}
         onChange={setReason}

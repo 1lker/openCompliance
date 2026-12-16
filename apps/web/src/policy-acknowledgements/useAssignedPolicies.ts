@@ -1,3 +1,5 @@
+import { useTranslation } from "react-i18next";
+import { translate } from "../i18n/policiesRisksChecks";
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
 import type { WorkspaceAccess } from "../api";
 import { ControlScopeError } from "../controls/transport";
@@ -33,10 +35,12 @@ export function useAssignedPolicies(
   onAssignmentChange?: (assignmentId: string | null, options?: { replace?: boolean }) => void,
   paging?: { page: number; onPageChange: (page: number) => void },
 ) {
+  const { t } = useTranslation("policies-risks-checks");
   const [screen, setScreen] = useState<Screen>({ kind: "loading" });
   const [pageRead, setPageRead] = useState<"loading" | "error">();
   const [saving, setSaving] = useState(false);
-  const [error, setError] = useState("");
+  const [errorKey, setErrorKey] = useState("");
+  const error = errorKey && t(errorKey);
   const toast = useActionToast();
   const target = useRef<Target | undefined>(undefined);
   const operation = useRef<Operation | null>(null);
@@ -153,7 +157,7 @@ export function useAssignedPolicies(
       setScreen({ kind: "loading" });
       setPageRead(undefined);
       setSaving(false);
-      setError("");
+      setErrorKey("");
       run(
         async (signal) => {
           const page = await readPages(signal, pendingDeepLink);
@@ -168,7 +172,7 @@ export function useAssignedPolicies(
             } else {
               onAssignmentChangeRef.current?.(null, { replace: true });
               setScreen({ kind: "list", page });
-              toast.failed("This assignment is unavailable.");
+              toast.failed(translate("ack.assignmentUnavailable"));
               return;
             }
           }
@@ -194,7 +198,7 @@ export function useAssignedPolicies(
                 kind: "list",
                 page: keepPage({ ...page, items: page.items.filter(({ id }) => id !== openTarget.assignment.id) }),
               });
-              toast.failed("This assignment is unavailable.");
+              toast.failed(translate("ack.assignmentUnavailable"));
             } else {
               setScreen({ kind: "reading-error", page, target: openTarget });
             }
@@ -235,7 +239,7 @@ export function useAssignedPolicies(
           target.current = undefined;
           request.current = undefined;
           onAssignmentChangeRef.current?.(null);
-          if (current.kind === "detail") refresh("This assignment is unavailable.");
+          if (current.kind === "detail") refresh(translate("ack.assignmentUnavailable"));
           else setScreen({ kind: "unavailable" });
         } else if (extending) setPageRead("error");
       },
@@ -260,13 +264,13 @@ export function useAssignedPolicies(
     target.current = undefined;
     request.current = undefined;
     onAssignmentChangeRef.current?.(null, { replace: true });
-    refresh("This assignment is unavailable.");
+    refresh(translate("ack.assignmentUnavailable"));
   }
 
   const open = useCallback(
     (page: Page, chosen: Target, updateUrl = true) => {
       target.current = chosen;
-      setError("");
+      setErrorKey("");
       setScreen({ kind: "opening", page, target: chosen });
       if (updateUrl) onAssignmentChangeRef.current?.(chosen.assignment.id, { replace: false });
       run(
@@ -280,7 +284,7 @@ export function useAssignedPolicies(
             target.current = undefined;
             request.current = undefined;
             onAssignmentChangeRef.current?.(null, { replace: true });
-            refresh("This assignment is unavailable.");
+            refresh(translate("ack.assignmentUnavailable"));
           } else {
             setScreen({ kind: "reading-error", page, target: chosen });
           }
@@ -300,7 +304,7 @@ export function useAssignedPolicies(
       target.current = undefined;
       deepLinkRef.current = null;
       stop();
-      setError("");
+      setErrorKey("");
       const current = screenRef.current;
       if (current.kind === "detail" || current.kind === "opening" || current.kind === "reading-error") {
         setScreen({ kind: "list", page: current.page });
@@ -367,7 +371,7 @@ export function useAssignedPolicies(
     }
     const { nonce } = request.current;
     setSaving(true);
-    setError("");
+    setErrorKey("");
     run(
       async (signal) => {
         const assignment = await acknowledgePolicy(access, detail, nonce, withRequestTimeout(signal));
@@ -378,15 +382,15 @@ export function useAssignedPolicies(
           keepPage({ ...page, items: page.items.map((item) => (item.id === id ? assignment : item)) }),
           { ...detail, assignment },
         );
-        toast.done("Policy revision acknowledged.");
+        toast.done(translate("ack.revisionAcknowledged"));
       },
       (failure) => {
         setSaving(false);
         if (rejectScope(failure)) return;
         if (isNotFoundError(failure)) unavailable();
         else if (failure instanceof ApiError && failure.status === 409) {
-          refresh("This policy revision changed or was already acknowledged. Showing the current record.");
-        } else setError("Could not acknowledge the revision. Try again.");
+          refresh(translate("ack.revisionChanged"));
+        } else setErrorKey("ack.acknowledgeFailed");
       },
     );
   }

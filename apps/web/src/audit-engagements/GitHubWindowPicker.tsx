@@ -1,3 +1,5 @@
+import { translate, inlineCount } from "../i18n/auditEngagements";
+import { useTranslation } from "react-i18next";
 import { Banner } from "@astryxdesign/core/Banner";
 import { Button } from "@astryxdesign/core/Button";
 import { Divider } from "@astryxdesign/core/Divider";
@@ -37,6 +39,7 @@ type PickerProps = {
 function WindowPreview({ window, access, periodFrom, periodUntil, existingChecks, disabled, pinLabel, canPin, onPin, onResolveCheckTitle, onAuthFailure }: PickerProps & {
   window: CollectionWindow;
 }) {
+  const { t: auditT } = useTranslation("audit-engagements");
   const [candidates, setCandidates] = useState<WindowCandidate[]>();
   const [loading, setLoading] = useState(true);
   const [attempt, setAttempt] = useState(0);
@@ -68,7 +71,7 @@ function WindowPreview({ window, access, periodFrom, periodUntil, existingChecks
           setSamples([]);
           onAuthFailure(isAuthError(failure) ? failure : undefined);
         } else {
-          setError("Could not load this collection window.");
+          setError(translate("couldNotLoadThisCollectionWindow"));
         }
       },
     ).finally(() => { if (!signal.aborted) setLoading(false); });
@@ -100,7 +103,7 @@ function WindowPreview({ window, access, periodFrom, periodUntil, existingChecks
       const next = [...samples.filter((sample) => sample.checkId !== candidate.checkId),
         { checkId: candidate.checkId, evidenceRevisionDigest: digest }];
       if (!canPin(next)) {
-        setSampleError("At most 50 selections can be included in one engagement.");
+        setSampleError(auditT("atMost50SelectionsCanBeIncludedInOne"));
         return;
       }
       if (resolvedTitle) {
@@ -110,7 +113,7 @@ function WindowPreview({ window, access, periodFrom, periodUntil, existingChecks
     } catch (failure) {
       if (signal.aborted) return;
       if (isAuthError(failure)) onAuthFailure(failure);
-      else setSampleError("Could not load the exact evidence revision. Try again.");
+      else setSampleError(auditT("couldNotLoadTheExactEvidenceRevisionTryAgain"));
     } finally {
       if (!signal.aborted) {
         pendingSample.current = false;
@@ -129,12 +132,10 @@ function WindowPreview({ window, access, periodFrom, periodUntil, existingChecks
     <>
       <Divider />
       <ContentStack as="section" aria-labelledby="collection-window-preview-heading">
-        <Heading level={3} accessibilityLevel={3} id="collection-window-preview-heading" ref={heading} tabIndex={-1}>
-          Collection window preview
-        </Heading>
+        <Heading level={3} accessibilityLevel={3} id="collection-window-preview-heading" ref={heading} tabIndex={-1}>{auditT("collectionWindowPreview")}</Heading>
         <GitHubWindowFacts window={window} sampled={samples.length} />
-        {!withinPeriod && <Banner status="warning" title="The complete window must fit within the engagement’s UTC dates" />}
-        {loading && <RegionSkeleton label="Loading collection window" rows={3} />}
+        {!withinPeriod && <Banner status="warning" title={auditT("theCompleteWindowMustFitWithinTheEngagementS")} />}
+        {loading && <RegionSkeleton label={auditT("loadingCollectionWindow")} rows={3} />}
         {error && (
           <PageFailure
             kind="load"
@@ -143,17 +144,17 @@ function WindowPreview({ window, access, periodFrom, periodUntil, existingChecks
           />
         )}
         {candidates && window.populationCount > 0 && !options.length && (
-          <Text as="p" color="secondary">None of the window’s checks were selected in this engagement.</Text>
+          <Text as="p" color="secondary">{auditT("noneOfTheWindowSChecksWereSelectedIn")}</Text>
         )}
         {options.length > 0 && (
-          <Rows kind="log" aria-label="Window sample candidates">
+          <Rows kind="log" aria-label={auditT("windowSampleCandidates")}>
             {options.map(({ candidate, check }) => {
               const pin = samples.find((sample) => sample.checkId === candidate.checkId);
               const picked = pin !== undefined && (!check || pin.evidenceRevisionDigest === check.evidenceRevisionDigest);
-              const action = `${picked ? "Remove" : "Select"} PR #${candidate.pullRequest}`;
+              const action = auditT("valuePRPullRequest", { value: picked ? translate("remove") : translate("select"), pullRequest: candidate.pullRequest });
               return (
                 <ListItem key={`${candidate.checkId}:${check?.evidenceRevisionDigest ?? ""}`}
-                  label={<Text weight="semibold">PR #{candidate.pullRequest}</Text>} description={(
+                  label={<Text weight="semibold">{auditT("pr")}{candidate.pullRequest}</Text>} description={(
                     <Actions stretchBelow="narrow">
                       <Button type="button" label={action} variant="secondary"
                         isLoading={resolving === candidate.checkId} isDisabled={disabled || !withinPeriod || Boolean(resolving)}
@@ -178,6 +179,7 @@ function WindowPreview({ window, access, periodFrom, periodUntil, existingChecks
 }
 
 export default function GitHubWindowPicker(props: PickerProps) {
+  const { t: auditT } = useTranslation("audit-engagements");
   const { access, disabled, onAuthFailure } = props;
   const [windowId, setWindowId] = useState<string>();
   const read = useCallback((before: string | null, signal: AbortSignal) => listCollectionWindows(access, before, signal), [access]);
@@ -189,14 +191,14 @@ export default function GitHubWindowPicker(props: PickerProps) {
   return (
     <ContentStack>
       {catalogue.page?.items.length ? (
-        <Rows kind="log" aria-label="Collection windows">
+        <Rows kind="log" aria-label={auditT("collectionWindows")}>
           {catalogue.page.items.map((window) => (
-            <ListItem key={window.collectionRunId} label={<Text weight="semibold">Collection run {window.collectionRunId}</Text>} description={(
+            <ListItem key={window.collectionRunId} label={<Text weight="semibold">{auditT("collectionRunLabel", { id: window.collectionRunId })}</Text>} description={(
               <TightStack>
-                <Text type="supporting" color="secondary"><CheckTimestamp value={window.windowFrom} /> to <CheckTimestamp value={window.windowUntil} /> (exclusive)</Text>
-                <Text type="supporting" color="secondary">{window.populationCount} pull {window.populationCount === 1 ? "request" : "requests"}</Text>
+                <Text type="supporting" color="secondary"><CheckTimestamp value={window.windowFrom} /> {auditT("to")} <CheckTimestamp value={window.windowUntil} /> {auditT("exclusive")}</Text>
+                <Text type="supporting" color="secondary">{translate("counts.pullRequest", { count: window.populationCount, value: inlineCount(window.populationCount) })}</Text>
                 <Actions stretchBelow="narrow">
-                  <Button type="button" label={`Review collection window ${window.collectionRunId}`} variant="secondary" isDisabled={disabled}
+                  <Button type="button" label={auditT("reviewCollectionWindowCollectionRunId", { collectionRunId: window.collectionRunId })} variant="secondary" isDisabled={disabled}
                     aria-current={window.collectionRunId === windowId ? "true" : undefined}
                     onClick={() => setWindowId(window.collectionRunId)} />
                 </Actions>
@@ -204,8 +206,8 @@ export default function GitHubWindowPicker(props: PickerProps) {
             )} />
           ))}
         </Rows>
-      ) : catalogue.page && <Text as="p" color="secondary">No completed collection windows are available.</Text>}
-      <ScopePageActions label="collection windows" status={catalogue.status} hasOlder={cursor !== null}
+      ) : catalogue.page && <Text as="p" color="secondary">{auditT("noCompletedCollectionWindowsAreAvailable")}</Text>}
+      <ScopePageActions label={auditT("collectionWindows2")} status={catalogue.status} hasOlder={cursor !== null}
         disabled={disabled} load={() => void catalogue.load(cursor)} />
       {selectedWindow && <WindowPreview key={selectedWindow.collectionRunId} window={selectedWindow} {...props} />}
     </ContentStack>

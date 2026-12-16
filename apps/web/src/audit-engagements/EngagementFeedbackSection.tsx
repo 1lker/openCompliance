@@ -1,3 +1,5 @@
+import { translate } from "../i18n/auditEngagements";
+import { useTranslation } from "react-i18next";
 import { Button } from "@astryxdesign/core/Button";
 import { Link } from "@astryxdesign/core/Link";
 import { MoreMenu } from "@astryxdesign/core/MoreMenu";
@@ -6,7 +8,7 @@ import { CheckTimestamp } from "../WorkspaceOverview";
 import { nonconformityHref } from "../internal-audits/route";
 import { formatDateTime } from "../ui/format";
 import { Actions, ContentStack, ListRow, PageFailure, ProseMeasure, Rows, TightStack } from "../ui/layout";
-import { Person, personName, UNKNOWN_MEMBER_LABEL, UnknownPerson, type PersonRecord, type PersonSecondary } from "../ui/Person";
+import { Person, personName, UnknownPerson, type PersonRecord, type PersonSecondary } from "../ui/Person";
 import { Region } from "../ui/Region";
 import { RegionSkeleton } from "../ui/states/PageSkeleton";
 import { WrittenText } from "../ui/WrittenText";
@@ -18,7 +20,7 @@ import type { AuditFeedbackEvent, FeedbackSelection, FollowUpTurnState } from ".
 function feedbackAuthorLabel(entry: AuditFeedbackEvent): string {
   if (entry.author) return personName(entry.author);
   const trimmed = entry.authorDisplayName?.trim();
-  return trimmed || UNKNOWN_MEMBER_LABEL;
+  return trimmed || translate("unknownMember");
 }
 
 export function EngagementFeedbackSection({
@@ -59,15 +61,16 @@ export function EngagementFeedbackSection({
   onOpenFollowUp: (followUpId: string) => void;
   onRaiseNonconformity?: (entry: AuditFeedbackEvent) => void;
 }) {
+  const { t: auditT } = useTranslation("audit-engagements");
   return (
     <Region
-      title="Reviewer feedback"
+      title={auditT("reviewerFeedback")}
       headingId="feedback-ledger-heading"
       level={headingLevel}
       isTitleHidden={isTitleHidden}
     >
       <ContentStack>
-        {loading && entries.length === 0 && <RegionSkeleton label="Loading reviewer feedback" rows={3} />}
+        {loading && entries.length === 0 && <RegionSkeleton label={auditT("loadingReviewerFeedback")} rows={3} />}
         {error && (
           <PageFailure
             kind="load"
@@ -76,10 +79,10 @@ export function EngagementFeedbackSection({
           />
         )}
         {!loading && !error && entries.length === 0 && (
-          <Text as="p" color="secondary">No feedback events have been recorded for this engagement.</Text>
+          <Text as="p" color="secondary">{auditT("noFeedbackEventsHaveBeenRecordedForThisEngagement")}</Text>
         )}
         {entries.length > 0 && (
-          <Rows aria-label="Feedback entries">
+          <Rows aria-label={auditT("feedbackEntries")}>
             {entries.map((entry) => {
               const selectionLabel = formatSelectionLabel(entry.selection, titles);
               const targetThreadId = entry.kind === "follow_up" ? entry.id : entry.followUpId ?? undefined;
@@ -89,9 +92,9 @@ export function EngagementFeedbackSection({
               const summary = feedbackEntryLabel(entry.kind, entry.disposition);
               const metaTitle = `${feedbackAuthorLabel(entry)} · ${roleLabel(entry.authorRole)} · ${formatDateTime(entry.recordedAt)} · ${selectionLabel}`;
               const menuItems = [
-                { label: `Inspect ${selectionLabel}`, onClick: () => onInspectSelection(entry.selection) },
+                { label: auditT("inspectSelectionLabel", { selectionLabel }), onClick: () => onInspectSelection(entry.selection) },
                 ...(isException && !linkedNonconformityId && operator && onRaiseNonconformity
-                  ? [{ label: "Raise nonconformity", onClick: () => onRaiseNonconformity(entry) }]
+                  ? [{ label: auditT("raiseNonconformity"), onClick: () => onRaiseNonconformity(entry) }]
                   : []),
               ];
               const hasBody = Boolean(
@@ -106,10 +109,10 @@ export function EngagementFeedbackSection({
                   title={<FeedbackKindText kind={entry.kind} disposition={entry.disposition} />}
                   status={turnState ? <FollowUpTurnStateText state={turnState} /> : undefined}
                   onActivate={targetThreadId ? () => onOpenFollowUp(targetThreadId) : undefined}
-                  activateHint={targetThreadId ? `View thread for ${selectionLabel}` : undefined}
+                  activateHint={targetThreadId ? auditT("viewThreadForSelectionLabel", { selectionLabel }) : undefined}
                   menu={(
                     <MoreMenu
-                      label={`Actions for ${summary} on ${selectionLabel}`}
+                      label={auditT("actionsForSummaryOnSelectionLabel", { summary, selectionLabel })}
                       alignment="end"
                       items={menuItems}
                     />
@@ -133,12 +136,10 @@ export function EngagementFeedbackSection({
                         {entry.message && <WrittenText>{entry.message}</WrittenText>}
                         <FeedbackAttachments engagementId={engagementId} entry={entry} />
                         {isException && linkedNonconformityId && (
-                          <Link href={nonconformityHref(linkedNonconformityId)} color="inherit">
-                            View nonconformity
-                          </Link>
+                          <Link href={nonconformityHref(linkedNonconformityId)} color="inherit">{auditT("viewNonconformity")}</Link>
                         )}
                         {isException && !linkedNonconformityId && operator && onRaiseNonconformity && (
-                          <Text type="supporting" color="secondary">No corrective action yet</Text>
+                          <Text type="supporting" color="secondary">{auditT("noCorrectiveActionYet")}</Text>
                         )}
                       </TightStack>
                     </ProseMeasure>
@@ -151,7 +152,7 @@ export function EngagementFeedbackSection({
         {nextBefore && (
           <Actions stretchBelow="narrow">
             <Button
-              label="Load older feedback"
+              label={auditT("loadOlderFeedback")}
               variant="secondary"
               isLoading={loadingMore}
               onClick={onLoadOlder}

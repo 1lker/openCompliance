@@ -1,3 +1,5 @@
+import { useTranslation } from "react-i18next";
+import { formatInlineCount } from "../i18n/policiesRisksChecks";
 import { Button } from "@astryxdesign/core/Button";
 import { useEffect, useId, useState } from "react";
 import type { WorkspaceAccess } from "../api";
@@ -16,6 +18,7 @@ export default function TemplateComparison({ access, policyId, template, onScope
   template: PolicyTemplateOrigin & { latestVersion: number };
   onScopeError: (failure: unknown) => boolean;
 }) {
+  const { t } = useTranslation("policies-risks-checks");
   const headingId = useId();
   const [isOpen, setIsOpen] = useState(false);
   const [changes, setChanges] = useState<PolicyComparison["changes"]>();
@@ -33,13 +36,12 @@ export default function TemplateComparison({ access, policyId, template, onScope
 
   return (
     <Region
-      title={`Template version ${template.latestVersion} available`}
+      title={t("policies.templateAvailable", { value: formatInlineCount(template.latestVersion) })}
       headingId={headingId}
-      description={`${template.title ?? "The template"} has changed since this policy was started from version ${template.version}. `
-        + "Nothing changes in the policy until you add the parts you want to a new draft revision."}
+      description={t("policies.templateChanged", { title: template.title ?? t("policies.theTemplate"), version: formatInlineCount(template.version) })}
       actions={(
         <Button
-          label={isOpen ? "Hide comparison" : "Compare with this policy"}
+          label={isOpen ? t("policies.hideComparison") : t("policies.compareWithThisPolicy")}
           variant="secondary"
           aria-expanded={isOpen}
           onClick={() => setIsOpen((open) => !open)}
@@ -47,10 +49,10 @@ export default function TemplateComparison({ access, policyId, template, onScope
       )}
     >
       {isOpen && failed && (
-        <PageFailure kind="load" title="Could not load the comparison." onRetry={() => setAttempt((count) => count + 1)} />
+        <PageFailure kind="load" title={t("policies.couldNotLoadTheComparison")} onRetry={() => setAttempt((count) => count + 1)} />
       )}
-      {isOpen && !changes && !failed && <RegionSkeleton label="Loading comparison" rows={2} />}
-      {isOpen && changes && <TextChanges changes={changes} label={`Changes from this policy to template version ${template.latestVersion}`} />}
+      {isOpen && !changes && !failed && <RegionSkeleton label={t("policies.loadingComparison")} rows={2} />}
+      {isOpen && changes && <TextChanges changes={changes} label={t("policies.templateComparison", { value: formatInlineCount(template.latestVersion) })} />}
     </Region>
   );
 }

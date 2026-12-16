@@ -1,3 +1,5 @@
+import { useTranslation } from "react-i18next";
+import { formatInlineCount } from "../i18n/policiesRisksChecks";
 import { useCallback, useEffect, useState } from "react";
 import type { WorkspaceAccess } from "../api";
 import ExactControlPicker from "../controls/ExactControlPicker";
@@ -25,6 +27,7 @@ export default function TreatmentControlForm({ access, riskRevision, busy, error
   save: (control: Control) => void;
   cancel: () => void;
 }) {
+  const { t } = useTranslation("policies-risks-checks");
   const [choice, setChoice] = useState<{ selected?: Control; locked: boolean }>({ locked: false });
   const syncChoice = useCallback((nextSelected: Control | undefined, nextLocked: boolean) => {
     setChoice((current) => (current.selected === nextSelected && current.locked === nextLocked
@@ -33,12 +36,12 @@ export default function TreatmentControlForm({ access, riskRevision, busy, error
 
   return (
     <FormDrawer
-      title="Add treatment control"
-      subtitle={`Links a control to risk revision ${riskRevision}`}
-      submitLabel="Link treatment control"
+      title={t("risks.addControl")}
+      subtitle={t("risks.linkControlHint", { revision: formatInlineCount(riskRevision) })}
+      submitLabel={t("risks.linkControl")}
       isSubmitting={busy}
       isSubmitDisabled={choice.locked || !choice.selected}
-      disabledReason={!choice.selected ? "Choose a control to link." : undefined}
+      disabledReason={!choice.selected ? t("risks.chooseControl") : undefined}
       isDirty={choice.selected !== undefined}
       error={error || undefined}
       onSubmit={() => { if (choice.selected && !choice.locked) save(choice.selected); }}

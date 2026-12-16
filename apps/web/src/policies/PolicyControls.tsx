@@ -1,8 +1,10 @@
+import { Trans, useTranslation } from "react-i18next";
+import { translate, formatInlineCount } from "../i18n/policiesRisksChecks";
 import { Banner } from "@astryxdesign/core/Banner";
 import { Button } from "@astryxdesign/core/Button";
 import { MoreMenu } from "@astryxdesign/core/MoreMenu";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
-import { Fragment, useEffect, useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import type { ApiError as SessionApiError, WorkspaceAccess } from "../api";
 import ControlPeekById from "../controls/ControlPeekById";
 import { controlHref } from "../controls/links";
@@ -35,6 +37,7 @@ export default function PolicyControls({ access, policy, canWrite, canManage = t
   onAccessError?: (failure: unknown) => void;
   onAccessChange?: (error?: SessionApiError) => void;
 }) {
+  const { t } = useTranslation("policies-risks-checks");
   const narrow = useIsNarrow();
   const queryClient = useQueryClient();
   const links = useLinkQuery(
@@ -84,7 +87,7 @@ export default function PolicyControls({ access, policy, canWrite, canManage = t
     setError("");
     try {
       await restoreLink.mutateAsync({ link, unlinkRequestId, signal: withRequestTimeout(signal) });
-      toast.done(`Link to ${link.controlTitle} restored.`);
+      toast.done(t("policies.linkRestored", { title: link.controlTitle }));
     } catch (failure) {
       if (signal.aborted || links.rejectScope(failure)) return;
       const refusal = restoreRefusal(failure, link);
@@ -92,7 +95,7 @@ export default function PolicyControls({ access, policy, canWrite, canManage = t
         void invalidateLinkReads(queryClient, access, policy.id, [link]);
         toast.failed(refusal);
       } else {
-        toast.failed(`Could not restore the link to ${link.controlTitle}.`, { retry: () => void restore(link, unlinkRequestId) });
+        toast.failed(t("policies.restoreFailed", { title: link.controlTitle }), { retry: () => void restore(link, unlinkRequestId) });
       }
     } finally {
       restoring.current.delete(link.id);
@@ -113,9 +116,9 @@ export default function PolicyControls({ access, policy, canWrite, canManage = t
       if (peekControlId === link.controlId) setPeekControlId(null);
       if (fromConfirm) setConfirmUnlink(null);
       if (retired) {
-        toast.done(`Unlinked from ${link.controlTitle}.`);
+        toast.done(t("policies.unlinkedFrom", { title: link.controlTitle }));
       } else {
-        toast.done(`Unlinked from ${link.controlTitle}.`, { undo: () => void restore(link, unlinkRequestId) });
+        toast.done(t("policies.unlinkedFrom", { title: link.controlTitle }), { undo: () => void restore(link, unlinkRequestId) });
       }
     } catch (failure) {
       if (signal.aborted) return;
@@ -123,7 +126,7 @@ export default function PolicyControls({ access, policy, canWrite, canManage = t
         if (fromConfirm) setConfirmUnlink(null);
         return;
       }
-      const message = "Could not unlink the control. Try again.";
+      const message = t("policies.couldNotUnlinkTheControlTryAgain");
       if (fromConfirm) setConfirmError(message);
       else setError(message);
     }
@@ -131,9 +134,9 @@ export default function PolicyControls({ access, policy, canWrite, canManage = t
 
   const canOpenControls = !lacksViewCapability(access, "controls");
   const menu = (link: PolicyControlLink) => (
-    <MoreMenu label={`More actions for ${link.controlTitle}`}
+    <MoreMenu label={t("policies.actionsFor", { title: link.controlTitle })}
       items={[{
-        label: "Unlink",
+        label: t("policies.unlink"),
         variant: "destructive",
         isDisabled: !canWrite || busy,
         onClick: () => {
@@ -149,23 +152,23 @@ export default function PolicyControls({ access, policy, canWrite, canManage = t
 
   return (
     <Region
-      title="Controls this policy supports"
+      title={t("policies.controlsThisPolicySupports")}
       actions={
         canManage ? (
-          <Button label="Link controls" variant="secondary" isDisabled={!canWrite || retired || !links.data || busy}
+          <Button label={t("policies.linkControls")} variant="secondary" isDisabled={!canWrite || retired || !links.data || busy}
             onClick={() => setLinking(true)} />
         ) : undefined
       }
     >
       <ContentStack>
         {links.status === "loading" && !links.data && (
-          <RegionSkeleton label="Loading linked controls" rows={2} />
+          <RegionSkeleton label={t("policies.loadingLinkedControls")} rows={2} />
         )}
         {error && <Banner status="error" role="alert" title={error} />}
         {links.status === "error" && (
           <PageFailure
             kind="load"
-            title="Could not load the linked controls."
+            title={t("policies.couldNotLoadTheLinkedControls")}
             onRetry={links.refetch}
           />
         )}
@@ -175,18 +178,18 @@ export default function PolicyControls({ access, policy, canWrite, canManage = t
             placement="region"
             hint={
               retired
-                ? "This policy is retired."
+                ? t("policies.thisPolicyIsRetired")
                 : canManage
-                  ? "Link the controls this policy supports. It then counts for the requirements they are mapped to."
-                  : "No controls are linked to this policy yet."
+                  ? t("policies.linkControlsHint")
+                  : t("policies.noControlsAreLinkedToThisPolicyYet")
             }
           >
-            Not linked to a control
+            {t("policies.notLinkedToAControl")}
           </EmptyState>
         )}
         {current.length > 0 && (
           <OriginScope origin={canOpenControls ? policy.title : undefined}>
-            <Rows aria-label="Linked controls">
+            <Rows aria-label={t("policies.linkedControls")}>
               {current.map((link) => (
                 <ListRow
                   key={link.id}
@@ -198,8 +201,11 @@ export default function PolicyControls({ access, policy, canWrite, canManage = t
                     <>
                       <InlineFacts
                         items={[
-                          <Fragment key="linked">Linked <DateText value={link.linkedAt} /> by <bdi>{personInSentence(link.linkedBy)}</bdi></Fragment>,
-                          `at revision ${link.policyRevision}`,
+                          <Trans key="linked" ns="policies-risks-checks" i18nKey="policies.linkedBy" components={{
+                            date: <DateText value={link.linkedAt} />,
+                            person: <bdi>{personInSentence(link.linkedBy)}</bdi>,
+                          }} />,
+                          t("policies.atRevision", { value: formatInlineCount(link.policyRevision) }),
                         ]}
                       />
                       <RequirementCodes requirements={link.requirements} />
@@ -212,7 +218,7 @@ export default function PolicyControls({ access, policy, canWrite, canManage = t
           </OriginScope>
         )}
         {ended.length > 0 && (
-          <Region title="Earlier links" headingId="policy-controls-ended-heading" level={3}>
+          <Region title={t("policies.earlierLinks")} headingId="policy-controls-ended-heading" level={3}>
             <Rows aria-labelledby="policy-controls-ended-heading">
               {ended.map((link) => (
                 <ListRow
@@ -221,12 +227,15 @@ export default function PolicyControls({ access, policy, canWrite, canManage = t
                   body={(
                     <InlineFacts
                       items={[
-                        <Fragment key="linked">Linked <DateText value={link.linkedAt} /></Fragment>,
+                        <Trans key="linked" ns="policies-risks-checks" i18nKey="policies.linkedOn"
+                          components={{ date: <DateText value={link.linkedAt} /> }} />,
                         link.unlinkedAt && (
-                          <Fragment key="unlinked">
-                            Unlinked <DateText value={link.unlinkedAt} />
-                            {link.unlinkedBy && <> by <bdi>{personInSentence(link.unlinkedBy)}</bdi></>}
-                          </Fragment>
+                          <Trans key="unlinked" ns="policies-risks-checks"
+                            i18nKey={link.unlinkedBy ? "policies.unlinkedBy" : "policies.unlinkedOn"}
+                            components={{
+                              date: <DateText value={link.unlinkedAt} />,
+                              person: <bdi>{link.unlinkedBy && personInSentence(link.unlinkedBy)}</bdi>,
+                            }} />
                         ),
                       ]}
                     />
@@ -261,16 +270,18 @@ export default function PolicyControls({ access, policy, canWrite, canManage = t
           onClose={() => setLinking(false)} onScopeFailure={links.rejectScope}
           onLinked={(created) => {
             setLinking(false);
-            toast.done(created.length === 1 ? `Linked to ${created[0]?.controlTitle ?? "the control"}.` : `Linked to ${created.length} controls.`);
+            toast.done(t("policies.linkedToControls", {
+              count: created.length, value: formatInlineCount(created.length), control: created[0]?.controlTitle ?? t("policies.theControl"),
+            }));
           }} />
       </OverlayPresence>
       <OverlayPresence value={confirmUnlink}>
         {(activeLink) => (
           <ConfirmDialog
             isOpen
-            title={`Unlink ${activeLink.controlTitle}?`}
-            description="This policy is retired, so the control cannot be linked again. The earlier link stays in this policy's history."
-            actionLabel="Unlink"
+            title={t("policies.confirmUnlink", { title: activeLink.controlTitle })}
+            description={t("policies.cannotRestoreRetired")}
+            actionLabel={t("policies.unlink")}
             actionVariant="destructive"
             error={confirmError || undefined}
             isBusy={busy}
@@ -285,8 +296,8 @@ export default function PolicyControls({ access, policy, canWrite, canManage = t
 
 function restoreRefusal(failure: unknown, link: PolicyControlLink): string | undefined {
   if (!(failure instanceof ApiError)) return undefined;
-  if (failure.status === 409 && failure.code === "policy_retired") return "This policy is retired and can no longer be linked.";
-  if (failure.status === 409 && failure.code === "policy_control_already_linked") return `Already linked to ${link.controlTitle}.`;
-  if (failure.status === 404) return `${link.controlTitle} is no longer available.`;
+  if (failure.status === 409 && failure.code === "policy_retired") return translate("policies.cannotLinkRetired");
+  if (failure.status === 409 && failure.code === "policy_control_already_linked") return translate("policies.alreadyLinkedTo", { title: link.controlTitle });
+  if (failure.status === 404) return translate("policies.noLongerAvailableNamed", { title: link.controlTitle });
   return undefined;
 }

@@ -1,3 +1,4 @@
+import { formatInlineCount } from "./labels";
 import { Button } from "@astryxdesign/core/Button";
 import { RadioList, RadioListItem } from "@astryxdesign/core/RadioList";
 import { Selector } from "@astryxdesign/core/Selector";
@@ -88,7 +89,7 @@ export function TransferAssessments({ vendor, access, onAccessChange }: Props) {
       )}
       {selected && (
         <PeekPanel isOpen title={country(selected.destination)} onClose={() => setSelected(undefined)}
-          subtitle={t("impact.revision", { number: selected.vendorRevision })}>
+          subtitle={t("impact.revision", { number: formatInlineCount(selected.vendorRevision) })}>
           <PeekBlock>
             <Facts placement="peek" aria-label={title} items={[
               { label: t("impact.decision"), value: t(`impact.${selected.decision}`) },

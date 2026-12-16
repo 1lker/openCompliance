@@ -1,4 +1,5 @@
-import { useLayoutEffect, useRef, useState } from "react";
+import { useTranslation } from "react-i18next";
+import { useLayoutEffect, useMemo, useRef, useState } from "react";
 import type { WorkspaceAccess } from "../api";
 import { ControlScopeError } from "../controls/transport";
 import { workspaceHref } from "../routes/paths";
@@ -12,10 +13,10 @@ import { MANAGE_CONTROL_REQUIRES, meets } from "../workspace-session/capabilitie
 import { useCustomRulesChanged, type useCustomCatalog } from "./queries";
 import { createCustomRule, type NewCustomRule } from "./transport";
 
-const REFUSALS: Record<string, { message: string; field?: "id" }> = {
-  rule_id_taken: { field: "id", message: "Another rule has this identifier. Choose another." },
-  request_id_reused: { message: "This request conflicts with one already saved. Review the details and try again." },
-  invalid_custom_rule: { message: "Check the rule's details and try again." },
+const REFUSALS: Record<string, { key: string; field?: "id" }> = {
+  rule_id_taken: { field: "id", key: "rules.taken" },
+  request_id_reused: { key: "rules.conflict" },
+  invalid_custom_rule: { key: "rules.invalid" },
 };
 
 export function customRuleHref(ruleId: string) {
@@ -41,11 +42,13 @@ export function useDefineCustomRule({
   onDefined?: () => void;
   onWithdrawn?: () => void;
 }) {
+  const { t } = useTranslation("policies-risks-checks");
   const canDefine = access.role === "operator" && meets(access, MANAGE_CONTROL_REQUIRES);
   const [isOpen, setIsOpen] = useState(false);
   const [busy, setBusy] = useState(false);
   const busyRef = useRef(false);
-  const [error, setError] = useState<{ message: string; field?: "id" }>();
+  const [refusal, setRefusal] = useState<{ key: string; field?: "id" }>();
+  const error = useMemo(() => refusal && { field: refusal.field, message: t(refusal.key) }, [refusal, t]);
   const [requestId, setRequestId] = useState(() => createRequestId());
   const lifetime = useRef<AbortController | null>(null);
   const toast = useActionToast();
@@ -65,7 +68,7 @@ export function useDefineCustomRule({
   }, []);
 
   function open() {
-    setError(undefined);
+    setRefusal(undefined);
     setIsOpen(true);
   }
 
@@ -78,7 +81,7 @@ export function useDefineCustomRule({
     if (!signal || signal.aborted || busyRef.current) return;
     busyRef.current = true;
     setBusy(true);
-    setError(undefined);
+    setRefusal(undefined);
     try {
       const rule = await createCustomRule(access, input, requestId, withRequestTimeout(signal));
       if (signal.aborted) return;
@@ -88,7 +91,7 @@ export function useDefineCustomRule({
         rule.id,
         catalog.searching || !catalog.searchable ? UNFILTERED_SAVED_ROW_SCOPE_KEY : undefined,
       );
-      toast.done(`Defined ${rule.title}`, { href: customRuleHref(rule.id) });
+      toast.done(t("rules.definedRule", { title: rule.title }), { href: customRuleHref(rule.id) });
       changed();
       onDefined?.();
     } catch (failure) {
@@ -111,7 +114,7 @@ export function useDefineCustomRule({
       const code = apiErrorCode(failure);
       if (code === "request_id_reused") setRequestId(createRequestId());
       // A fresh object each time, so a second refusal like the first still shows and moves focus.
-      setError({ ...((code && REFUSALS[code]) || { message: "Could not define the rule. Try again." }) });
+      setRefusal({ ...((code && REFUSALS[code]) || { key: "rules.defineFailed" }) });
     } finally {
       busyRef.current = false;
       if (!signal.aborted) setBusy(false);
