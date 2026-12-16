@@ -186,7 +186,7 @@ async fn plan_limit_403_fails_branch_tests_and_keeps_connection_healthy() {
 
 #[tokio::test]
 #[ignore = "requires openssl and OPEN_COMPLIANCE_COLLECTION_POLICY_TEST_DATABASE_URL"]
-async fn code_scanning_not_enabled_403_fails_as_off_and_keeps_connection_healthy() {
+async fn code_scanning_not_enabled_403_is_insufficient_and_keeps_connection_healthy() {
     for body in [
         code_scanning_disabled_body(
             "https://docs.github.com/rest/code-scanning/code-scanning#get-a-code-scanning-default-setup-configuration",
@@ -218,7 +218,10 @@ async fn code_scanning_not_enabled_403_fails_as_off_and_keeps_connection_healthy
         );
 
         let enabled = repository_test(&report, CODE_SCANNING.id);
-        assert_eq!(enabled["outcome"], "failed", "{body}: {enabled}");
+        assert_eq!(
+            enabled["outcome"], "insufficient_evidence",
+            "{body}: {enabled}"
+        );
         assert_eq!(enabled["coverage"], "complete", "{body}: {enabled}");
         assert_eq!(enabled["coverageReasons"], json!([]), "{body}: {enabled}");
         let observations = observations_of(&test, enabled["checkId"].as_str().unwrap()).await;
@@ -459,10 +462,7 @@ async fn github_free_private_repo_records_plan_and_disabled_without_permission_e
         );
     }
 
-    for failed_rule in BRANCH_RULE_IDS
-        .into_iter()
-        .chain([DEPENDABOT_ALERTS.id, CODE_SCANNING.id])
-    {
+    for failed_rule in BRANCH_RULE_IDS.into_iter().chain([DEPENDABOT_ALERTS.id]) {
         assert_eq!(
             repository_test(&report, failed_rule)["outcome"],
             "failed",
@@ -470,15 +470,16 @@ async fn github_free_private_repo_records_plan_and_disabled_without_permission_e
         );
     }
 
-    for off_sla_rule in [
+    for off_rule in [
+        CODE_SCANNING.id,
         DEPENDABOT_CRITICAL.id,
         DEPENDABOT_HIGH.id,
         DEPENDABOT_MEDIUM_LOW.id,
         CODE_SCANNING_CRITICAL_HIGH.id,
     ] {
-        let entry = repository_test(&report, off_sla_rule);
-        assert_eq!(entry["outcome"], "insufficient_evidence", "{off_sla_rule}");
-        assert_eq!(entry["coverageReasons"], json!([]), "{off_sla_rule}");
+        let entry = repository_test(&report, off_rule);
+        assert_eq!(entry["outcome"], "insufficient_evidence", "{off_rule}");
+        assert_eq!(entry["coverageReasons"], json!([]), "{off_rule}");
     }
 
     test.server.abort();
@@ -751,8 +752,9 @@ async fn off_alert_sla_tests_stay_undecided_and_not_covered_in_connector_coverag
             .unwrap_or_else(|| panic!("{rule_id} missing from connector-coverage"))
     };
 
-    // Undecided feature-off alert-SLA tests must never count as covered.
+    // A disabled feature cannot provide coverage.
     for rule_id in [
+        CODE_SCANNING.id,
         DEPENDABOT_CRITICAL.id,
         DEPENDABOT_HIGH.id,
         DEPENDABOT_MEDIUM_LOW.id,
@@ -769,7 +771,7 @@ async fn off_alert_sla_tests_stay_undecided_and_not_covered_in_connector_coverag
     }
 
     // Decided Failed checks remain decided and covered (failing control/framework readiness).
-    for rule_id in [BRANCH_PROTECTED.id, DEPENDABOT_ALERTS.id, CODE_SCANNING.id] {
+    for rule_id in [BRANCH_PROTECTED.id, DEPENDABOT_ALERTS.id] {
         let entry = repository_test(&report, rule_id);
         assert_eq!(entry["outcome"], "failed", "{rule_id}");
         let cov = find_test(rule_id);

@@ -4,11 +4,10 @@ import { Banner } from "@astryxdesign/core/Banner";
 import { Button } from "@astryxdesign/core/Button";
 import { Icon } from "@astryxdesign/core/Icon";
 import { CheckboxInput } from "@astryxdesign/core/CheckboxInput";
-import { Divider } from "@astryxdesign/core/Divider";
 import { MoreMenu } from "@astryxdesign/core/MoreMenu";
 import { TableSelectionToolbar, useTableSelectionState } from "@astryxdesign/core/Table";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
-import { Fragment, useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { ApiError, type WorkspaceAccess } from "../api";
 import type { Assignment } from "../policy-acknowledgements/transport";
 import { invalidateControlData } from "../controls/useControlRegister";
@@ -20,6 +19,7 @@ import { withRequestTimeout } from "../shared/timeouts";
 import { useIsAutoHeightViewport, useIsNarrow } from "../ui/breakpoints";
 import { DateText } from "../ui/DateText";
 import { useActionToast } from "../ui/feedback";
+import { formatCount } from "../ui/format";
 import {
   ContentStack,
   EmptyState,
@@ -27,13 +27,12 @@ import {
   HomeFocus,
   HomePanel,
   HomeStack,
-  InlineFacts,
   Page,
   PageFailure,
-  Region,
   SelectionToolbarFrame,
   SelectionToolbarSlot,
 } from "../ui/layout";
+import { WorkGroup, WorkGroups } from "../ui/MyWorkLayout";
 import { OverlayPresence } from "../ui/overlay/OverlayPresence";
 import { Pager } from "../ui/states";
 import { RegionSkeleton } from "../ui/states/PageSkeleton";
@@ -278,7 +277,7 @@ function groupCountLabel(view: GroupPageView): string {
   const { page, startIndex, group } = view;
   const shown = group.items.length;
   if (page === 1 && group.nextCursor === null && shown === group.total) {
-    return itemCount(groupRecords(group));
+    return formatCount(groupRecords(group));
   }
   if (shown === 0) {
     return translate("myWork.range.empty", { total: formatInlineCount(group.total) });
@@ -419,7 +418,6 @@ function WorkGroupSection({
     : null;
   if (policyCard && rows.length === 1) return policyCard;
 
-  const meta = withinDays && countLabel ? <InlineFacts items={[withinDays, countLabel]} /> : (countLabel ?? withinDays);
   const body = (
     <>
       {view.isRestoring ? (
@@ -466,9 +464,16 @@ function WorkGroupSection({
     );
   }
   return (
-    <Region title={title} headingId={headingId} selection={selectAll} meta={meta}>
+    <WorkGroup
+      title={title}
+      headingId={headingId}
+      tone={groupKey === "overdue" ? "danger" : groupKey === "dueToday" ? "attention" : "neutral"}
+      count={countLabel}
+      meta={withinDays}
+      selection={selectAll}
+    >
       {body}
-    </Region>
+    </WorkGroup>
   );
 }
 
@@ -1164,16 +1169,11 @@ export default function MyWork({
         emptyState
       ) : isAutoHeight && selectionToolbar ? (
         <ContentStack>
-          {visibleViews.map((entry, index) => (
-            <Fragment key={entry.key}>
-              {index > 0 && <Divider />}
-              {renderSection(entry, data)}
-            </Fragment>
-          ))}
+          <WorkGroups>{visibleViews.map((entry) => renderSection(entry, data))}</WorkGroups>
           {selectionToolbar}
         </ContentStack>
       ) : (
-        visibleViews.map((entry) => renderSection(entry, data))
+        <WorkGroups>{visibleViews.map((entry) => renderSection(entry, data))}</WorkGroups>
       )}
     </Page>
   );

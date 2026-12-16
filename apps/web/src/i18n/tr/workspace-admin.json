@@ -1312,7 +1312,9 @@
       "dueToday": "Son gün bugün",
       "dueSoon": "Süresi yaklaşıyor",
       "upcoming": "Yaklaşanlar",
-      "noDate": "Son tarih yok"
+      "noDate": "Son tarih yok",
+      "collapse": "{{title}} grubunu daralt",
+      "expand": "{{title}} grubunu genişlet"
     },
     "check": "Doğrulama",
     "workspace": "Çalışma alanı",
@@ -1333,20 +1335,20 @@
     "reviewControls_one": "{{value}} kontrolü incele",
     "reviewControls_other": "{{value}} kontrolü incele",
     "checks": {
-      "summary_one": "{{value}} doğrulama · {{connector}} · {{account}}",
-      "summary_other": "{{value}} doğrulama · {{connector}} · {{account}}",
+      "tally_one": "{{value}} doğrulama",
+      "tally_other": "{{value}} doğrulama",
       "example": "Örnek hesap",
       "ending": "Sonu {{suffix}} ile biten hesap",
       "copied": "Doğrulama bağlantıları kopyalandı.",
       "copyFailed": "Bağlantılar kopyalanamadı. Bunun yerine seçilen doğrulamaları indirin.",
+      "count_one": "{{value}} başarısız doğrulama",
+      "count_other": "{{value}} başarısız doğrulama",
       "copy": "Bağlantıları kopyala",
       "download": "JSON dosyasını indir",
       "targetId": "Hedef kimliği",
       "accountId": "hesap kimliği",
       "account": "Hesap",
       "failed": "Başarısız doğrulamalar",
-      "count_one": "{{value}} başarısız doğrulama",
-      "count_other": "{{value}} başarısız doğrulama",
       "selectAll": "Tümünü seç ({{value}} seçildi)"
     },
     "row": {

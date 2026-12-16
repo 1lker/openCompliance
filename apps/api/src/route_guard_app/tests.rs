@@ -1406,6 +1406,8 @@ fn test_code_is_found_by_its_module_declaration_not_its_file_name() {
 /// route fails `public_routes_are_the_reviewed_list` until it is added here, where its reason is
 /// reviewed.
 const PUBLIC_ROUTES: &[(&str, &str)] = &[
+    // The provider signs the raw delivery. Only explicitly mapped members can perform writes.
+    ("POST", "/task-sync/{provider}"),
     // Embedded visitors read the notice and submit choices or observed names only.
     ("GET", "/cookie-banner/{site}"),
     ("POST", "/cookie-banner/{site}"),

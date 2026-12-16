@@ -48,6 +48,104 @@
   font-variant-numeric: tabular-nums;
 }
 
+/*
+ * The queue (design "Dense list", product owner, 16 Dec 2026): one 40 px line per item with no hairline between rows,
+ * under a band per urgency group that stays in view while its rows scroll.
+ */
+.work-groups {
+  display: grid;
+  gap: var(--spacing-5);
+  min-inline-size: 0;
+}
+
+.work-group {
+  min-inline-size: 0;
+}
+
+.work-group-band {
+  position: sticky;
+  inset-block-start: 0;
+  z-index: 1;
+  display: flex;
+  align-items: center;
+  gap: var(--spacing-2);
+  min-block-size: var(--spacing-9);
+  padding-inline: var(--spacing-3);
+  border-radius: var(--radius-element);
+  background: var(--color-background-muted);
+  font-size: var(--oc-text-meta-size);
+}
+
+.work-group-band > button:first-of-type {
+  margin-inline: calc(-1 * var(--spacing-1));
+}
+
+.work-group-select {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  inline-size: var(--size-element-sm);
+}
+
+.work-group-dot {
+  flex: none;
+  inline-size: var(--spacing-2);
+  block-size: var(--spacing-2);
+  border-radius: var(--radius-full);
+  background: var(--color-border-strong, var(--color-text-secondary));
+}
+
+.work-group-dot[data-tone="danger"] {
+  background: var(--color-error);
+}
+
+.work-group-dot[data-tone="attention"] {
+  background: var(--color-warning);
+}
+
+.work-group-title {
+  margin: 0;
+  font-size: inherit;
+  line-height: var(--oc-text-meta-leading);
+  font-weight: var(--font-weight-semibold, 600);
+  color: var(--color-text-primary);
+  white-space: nowrap;
+}
+
+.work-group-title:focus-visible {
+  outline: var(--focus-outline-width) var(--focus-outline-style) var(--focus-outline-color);
+  outline-offset: var(--spacing-0-5);
+  border-radius: var(--radius-inner);
+}
+
+.work-group-count,
+.work-group-meta {
+  color: var(--color-text-secondary);
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.work-group-count {
+  flex: 0 1 auto;
+  min-inline-size: 0;
+}
+
+.work-group-meta {
+  margin-inline-start: auto;
+}
+
+.work-group-body {
+  padding-block-start: var(--spacing-1);
+}
+
+.work-list .oc-list-row-item {
+  padding-block: calc(var(--spacing-2) + var(--spacing-0-5));
+  --oc-row-rule: transparent;
+}
+
 /* Keep the full button hit area centered on the title without increasing row height. */
 .work-list .oc-list-row-select {
   block-size: var(--spacing-5);
@@ -55,7 +153,8 @@
 
 .work-list .oc-list-row-head {
   display: grid;
-  grid-template-columns: minmax(0, 1fr) max(21%, 11.5rem) 8rem 6rem var(--size-element-md);
+  /* The owner column holds the "No owner" mark of a record that needs one, so it is as wide as that mark. */
+  grid-template-columns: minmax(0, 1fr) 10.5rem 12.5rem 6rem var(--size-element-md);
   gap: var(--spacing-3);
   align-items: center;
   color: var(--color-text-secondary);
@@ -71,36 +170,87 @@
   font-size: var(--text-body-size);
 }
 
-.work-title .oc-mark {
-  flex-wrap: nowrap;
-}
-
-.work-title .oc-mark-name {
-  min-inline-size: 0;
-  overflow: hidden;
-  text-overflow: ellipsis;
-}
-
-.work-list .oc-list-row-trigger,
-.work-title,
-.work-kind,
-.work-owner span:last-child {
+.work-list .oc-list-row-trigger {
   display: block;
-  white-space: nowrap;
-  text-overflow: ellipsis;
-  overflow: hidden;
   max-inline-size: 100%;
 }
 
-.work-date .oc-urgency,
-.work-owner {
+.work-title {
   display: flex;
   align-items: center;
-  gap: var(--spacing-1);
+  gap: var(--spacing-2);
+  min-inline-size: 0;
+}
+
+.work-title .oc-mark {
+  flex-wrap: nowrap;
+  min-inline-size: 0;
+}
+
+.work-glyph {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  inline-size: var(--spacing-5);
+  block-size: var(--spacing-5);
+  color: var(--color-text-secondary);
+}
+
+.work-name,
+.work-title .oc-mark-name,
+.work-detail,
+.work-kind {
+  min-inline-size: 0;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+  overflow: hidden;
+}
+
+.work-name,
+.work-title .oc-mark {
+  flex: 0 1 auto;
+}
+
+.work-detail {
+  flex: 0 100 auto;
+  color: var(--color-text-secondary);
+  font-size: var(--oc-text-meta-size);
+  font-weight: var(--font-weight-regular, 400);
+}
+
+.work-kind {
+  display: block;
+  max-inline-size: 100%;
+}
+
+.work-date {
+  justify-self: end;
+  white-space: nowrap;
+  font-variant-numeric: tabular-nums;
+}
+
+.work-date .oc-urgency {
+  display: flex;
+  align-items: baseline;
+  gap: var(--spacing-2);
+  font-size: inherit;
+}
+
+.work-date .oc-urgency[data-tone="neutral"] {
+  font-weight: var(--font-weight-regular, 400);
+}
+
+.work-date .oc-urgency[data-tone="danger"] > :last-child:not(:only-child) {
+  color: var(--color-text-secondary);
+  font-weight: var(--font-weight-regular, 400);
 }
 
 .work-owner {
-  justify-content: center;
+  display: flex;
+  align-items: center;
+  justify-content: flex-start;
+  gap: var(--spacing-1);
 }
 
 .work-owner > span:last-child {
@@ -129,12 +279,42 @@
 
   .work-list .oc-list-row-head {
     grid-template-columns: minmax(0, 1fr) auto var(--size-element-md);
-    grid-template-areas: "title date date" "kind owner menu";
-    gap: var(--spacing-1) var(--spacing-2);
+    grid-template-areas: "title title menu" "kind date owner";
+    gap: var(--spacing-0-5) var(--spacing-2);
   }
 
   .work-list .oc-list-row-head > .oc-list-row-title {
     grid-area: title;
+  }
+
+  /* The panel scrolls under its own top bar on a phone, so the band stops below that bar. */
+  .work-group-band {
+    inset-block-start: var(--oc-inset-header-size, 0px);
+  }
+
+  /* The source keeps its own line under the title, so two accounts of one connector stay apart. */
+  .work-title {
+    flex-wrap: wrap;
+    row-gap: 0;
+  }
+
+  .work-name,
+  .work-title .oc-mark {
+    flex: 1 1 0;
+  }
+
+  .work-detail {
+    flex: 1 0 100%;
+    padding-inline-start: calc(var(--spacing-5) + var(--spacing-2));
+  }
+
+  .work-group-select:empty {
+    display: none;
+  }
+
+  /* On a phone the empty checkbox slot is given back to the title until a row is being selected. */
+  .work-list:not(:has(.oc-list-row-select > *)) .oc-list-row-select {
+    display: none;
   }
 
   .work-kind,
@@ -142,26 +322,24 @@
     grid-area: kind;
   }
 
+  .work-kind {
+    padding-inline-start: calc(var(--spacing-5) + var(--spacing-2));
+  }
+
+  /* A status is never cut or wrapped: it starts at the row's edge, under the mark. */
+  .work-status {
+    white-space: nowrap;
+  }
+
   .work-date {
     grid-area: date;
-    justify-self: end;
     font-size: var(--text-supporting-size);
   }
 
   .work-owner,
   .work-unassigned {
     grid-area: owner;
-    justify-self: end;
-    max-inline-size: 6rem;
-  }
-
-  .work-owner > span:last-child {
-    display: block;
-  }
-
-  /* Leave the badge whole beside the avatar on phones. */
-  .work-status ~ .work-owner > span:last-child {
-    display: none;
+    justify-self: center;
   }
 
   .work-list .oc-row-hover-actions {

@@ -1,3 +1,5 @@
+import { useTranslation } from "react-i18next";
+import { translate } from "../i18n/people";
 import { CheckboxInput } from "@astryxdesign/core/CheckboxInput";
 import { FileInput } from "@astryxdesign/core/FileInput";
 import { RadioList, RadioListItem } from "@astryxdesign/core/RadioList";
@@ -38,30 +40,30 @@ const MATERIAL_KINDS: readonly TrainingMaterialKind[] = ["video", "link", "file"
 
 /** Why a chosen file cannot be material, before it is sent; the server checks the bytes either way. */
 export function materialFileProblem(file: File, limits: DocumentLimits): string | undefined {
-  if (file.size === 0) return "This file is empty.";
-  if (!limits.contentTypes.includes(declaredContentType(file))) return `Choose a ${allowedTypesText(limits)} file.`;
-  if (file.size > limits.maxBytes) return `Choose a file up to ${formatBytes(limits.maxBytes)}. Host longer videos elsewhere and add them as a video.`;
+  if (file.size === 0) return translate("trainingDrawer.thisFileIsEmpty");
+  if (!limits.contentTypes.includes(declaredContentType(file))) return translate("trainingDrawer.allowedFile", { types: allowedTypesText(limits) });
+  if (file.size > limits.maxBytes) return translate("trainingDrawer.sizeLimit", { limit: formatBytes(limits.maxBytes) });
   return undefined;
 }
 
 /** A failed material upload, kept apart from a failed save so its reason shows on the file field. */
 class MaterialUploadError extends Error {
   constructor(readonly failure: unknown) {
-    super("Training material upload failed");
+    super(translate("trainingDrawer.trainingMaterialUploadFailed"));
   }
 }
 
 const uploadProblems: Record<string, string> = {
-  document_type_not_allowed: "This file's contents do not match its type. Choose a PDF, slides, a Word document, an MP4 video or an image.",
-  document_too_large: "This file is larger than the upload limit. Host it elsewhere and add it as a video or link.",
-  document_empty: "This file is empty.",
+  get document_type_not_allowed() { return translate("trainingDrawer.wrongFileType"); },
+  get document_too_large() { return translate("trainingDrawer.oversizedFile"); },
+  get document_empty() { return translate("trainingDrawer.thisFileIsEmpty"); },
 };
 
 const RENEWAL_OPTIONS = [
-  { value: "once", label: "Once" },
-  { value: "6", label: "Every 6 months" },
-  { value: "12", label: "Every year" },
-  { value: "24", label: "Every 2 years" },
+  { value: "once", get label() { return translate("trainingDrawer.once"); } },
+  { value: "6", get label() { return translate("trainingDrawer.every6Months"); } },
+  { value: "12", get label() { return translate("trainingDrawer.everyYear"); } },
+  { value: "24", get label() { return translate("trainingDrawer.every2Years"); } },
 ];
 
 /** Whether `value` is an http(s) address with a host and no credentials, as the server accepts. */
@@ -94,6 +96,7 @@ export default function TrainingDrawer({
   onSaved: (detail: TrainingDetail) => void;
   onScopeError: (failure: unknown) => void;
 }) {
+  const { t } = useTranslation("people");
   const toast = useActionToast();
   const [title, setTitle] = useState(training?.title ?? "");
   const [description, setDescription] = useState(training?.description ?? "");
@@ -138,15 +141,15 @@ export default function TrainingDrawer({
     const keptFile = isFile && !materialFile ? training?.materialFile ?? null : null;
     const days = /^\d{1,3}$/.test(dueDays.trim()) ? Number(dueDays.trim()) : NaN;
     const next: Partial<Record<Field, string>> = {};
-    if (!trimmedTitle || trimmedTitle.length > TITLE_MAX || trimmedTitle.includes("\n")) next.title = "Name the training in one line.";
-    if (!isFile && !isMaterialUrl(url)) next.url = "Enter an address that starts with https://.";
-    if (isFile && !materialFile && !keptFile) next.file = "Choose the file people should take.";
+    if (!trimmedTitle || trimmedTitle.length > TITLE_MAX || trimmedTitle.includes("\n")) next.title = translate("trainingDrawer.nameTheTrainingInOneLine");
+    if (!isFile && !isMaterialUrl(url)) next.url = translate("trainingDrawer.enterAnAddressThatStartsWithHttps");
+    if (isFile && !materialFile && !keptFile) next.file = translate("trainingDrawer.chooseTheFilePeopleShouldTake");
     if (isFile && materialFile && fileLimits) {
       const problem = materialFileProblem(materialFile, fileLimits);
       if (problem) next.file = problem;
     }
-    if (!(days >= 1 && days <= 365)) next.dueDays = "Enter 1 to 365 days.";
-    if (!everyone && groupIds.length === 0 && personIds.length === 0) next.audience = "Choose everyone, a group or a person.";
+    if (!(days >= 1 && days <= 365)) next.dueDays = translate("trainingDrawer.enter1To365Days");
+    if (!everyone && groupIds.length === 0 && personIds.length === 0) next.audience = translate("trainingDrawer.chooseEveryoneAGroupOrAPerson");
     setProblems(next);
     if (Object.keys(next).length) return;
 
@@ -192,7 +195,7 @@ export default function TrainingDrawer({
       (detail) => {
         if (controller.signal.aborted) return;
         requestKey.current = undefined;
-        toast.done(training ? "Training saved." : "Training added.");
+        toast.done(training ? translate("trainingDrawer.trainingSaved") : translate("trainingDrawer.trainingAdded"));
         onSaved(detail);
       },
       (caught: unknown) => {
@@ -205,20 +208,20 @@ export default function TrainingDrawer({
         }
         if (failure instanceof ControlScopeError
           || (failure instanceof ApiError && (failure.status === 401 || failure.status === 403))) refuse(failure);
-        else if (code === "training_title_taken") setProblems({ title: "Another training has this name." });
-        else if (code === "training_limit") setError("This workspace has 200 active trainings, the most it keeps. Archive one you no longer assign, then add this one.");
-        else if (code === "training_material_url_invalid") setProblems({ url: "Enter an address that starts with https://." });
+        else if (code === "training_title_taken") setProblems({ title: translate("trainingDrawer.anotherTrainingHasThisName") });
+        else if (code === "training_limit") setError(translate("trainingDrawer.trainingLimit"));
+        else if (code === "training_material_url_invalid") setProblems({ url: translate("trainingDrawer.enterAnAddressThatStartsWithHttps") });
         else if (code === "training_material_file_unknown") {
           storedFile.current = null;
-          setProblems({ file: "The file could not be found. Choose it again." });
-        } else if (code === "document_storage_unavailable") setError("This server does not store files. Add the training as a video or a link.");
-        else if (code === "training_audience_empty") setProblems({ audience: "Choose everyone, a group or a person." });
+          setProblems({ file: translate("trainingDrawer.missingFile") });
+        } else if (code === "document_storage_unavailable") setError(translate("trainingDrawer.storageUnavailable"));
+        else if (code === "training_audience_empty") setProblems({ audience: translate("trainingDrawer.chooseEveryoneAGroupOrAPerson") });
         else if (code === "training_audience_unknown") {
-          setProblems({ audience: "A group or person was removed from the directory. Choose again." });
+          setProblems({ audience: translate("trainingDrawer.audienceChanged") });
         } else if (code === "request_id_reused") {
           requestKey.current = undefined;
-          setError("A training was already added with other details. Check them and save again.");
-        } else setError(training ? "Could not save the training. Try again." : "Could not add the training. Try again.");
+          setError(translate("trainingDrawer.conflictingTraining"));
+        } else setError(training ? translate("trainingDrawer.couldNotSaveTheTrainingTryAgain") : translate("trainingDrawer.couldNotAddTheTrainingTryAgain"));
       },
     ).finally(() => {
       if (mutation.current === controller) mutation.current = null;
@@ -239,59 +242,59 @@ export default function TrainingDrawer({
 
   return (
     <FormDrawer
-      title={training ? "Edit training" : "New training"}
+      title={training ? t("trainingDrawer.editTraining") : t("trainingDrawer.newTraining")}
       size="wide"
       onClose={() => { if (!mutation.current) onClose(); }}
       onSubmit={submit}
-      submitLabel={training ? "Save training" : "Add training"}
+      submitLabel={training ? t("trainingDrawer.saveTraining") : t("trainingDrawer.addTraining")}
       isSubmitting={busy}
       isDirty={dirty}
       error={serverError.shown}
       onFormChange={serverError.edited}
     >
       <TextInput
-        label="Title"
-        placeholder="For example Security awareness 2027"
+        label={t("trainingDrawer.title")}
+        placeholder={t("trainingDrawer.forExampleSecurityAwareness2027")}
         value={title}
         onChange={setTitle}
         status={status("title")}
         isDisabled={busy}
       />
       <RadioList
-        label="Material"
+        label={t("trainingDrawer.material")}
         value={materialKind}
         isDisabled={busy}
         onChange={(value) => setMaterialKind(MATERIAL_KINDS.find((kind) => kind === value) ?? "video")}
       >
-        <RadioListItem value="video" label="A video" description="On YouTube, Vimeo, your drive or any other page." />
-        <RadioListItem value="link" label="A link" description="A course, a document or a quiz on another site." />
+        <RadioListItem value="video" label={t("trainingDrawer.chooseVideo")} description={t("trainingDrawer.videoHint")} />
+        <RadioListItem value="link" label={t("trainingDrawer.chooseLink")} description={t("trainingDrawer.linkHint")} />
         <RadioListItem
           value="file"
-          label="A file"
+          label={t("trainingDrawer.chooseFile")}
           isDisabled={!fileLimits && materialKind !== "file"}
           description={fileLimits
-            ? "Slides, a PDF, a document or a short video, stored here privately."
-            : "File storage is not set up on this server."}
+            ? t("trainingDrawer.fileHintDescription")
+            : t("trainingDrawer.storageNotConfigured")}
         />
       </RadioList>
       {materialKind === "file" ? (
         <FileInput
-          label={training?.materialFile ? "Replace the file" : "File"}
+          label={training?.materialFile ? t("trainingDrawer.replaceTheFile") : t("trainingDrawer.file")}
           isOptional={Boolean(training?.materialFile)}
           value={materialFile}
           onChange={(next) => setMaterialFile(Array.isArray(next) ? next[0] ?? null : next)}
           accept={fileLimits ? acceptedFiles(fileLimits) : undefined}
           description={training?.materialFile && !materialFile
-            ? `Now: ${training.materialFile.fileName}. Choose a file only to replace it.`
-            : fileLimits ? `${allowedTypesText(fileLimits)}, up to ${formatBytes(fileLimits.maxBytes)}.` : undefined}
+            ? t("trainingDrawer.currentFile", { name: training.materialFile.fileName })
+            : fileLimits ? t("trainingDrawer.fileHint", { types: allowedTypesText(fileLimits), limit: formatBytes(fileLimits.maxBytes) }) : undefined}
           status={status("file")}
           isDisabled={busy}
         />
       ) : (
         <TextInput
-          label="Address"
+          label={t("trainingDrawer.address")}
           type="url"
-          placeholder="https://"
+          placeholder={t("trainingDrawer.addressPlaceholder")}
           value={materialUrl}
           onChange={setMaterialUrl}
           status={status("url")}
@@ -299,17 +302,17 @@ export default function TrainingDrawer({
         />
       )}
       <TextArea
-        label="Instructions"
+        label={t("trainingDrawer.instructions")}
         isOptional
-        description="Shown to each person beside the material."
+        description={t("trainingDrawer.shownToEachPersonBesideTheMaterial")}
         value={description}
         maxLength={TEXT_MAX}
         onChange={setDescription}
         isDisabled={busy}
       />
       <TextInput
-        label="Days to complete"
-        description="Counted from the day it is assigned to each person."
+        label={t("trainingDrawer.daysToComplete")}
+        description={t("trainingDrawer.countedFromTheDayItIsAssigned")}
         inputMode="numeric"
         value={dueDays}
         onChange={setDueDays}
@@ -317,16 +320,16 @@ export default function TrainingDrawer({
         isDisabled={busy}
       />
       <Selector
-        label="Repeats"
-        description="A repeating training is due again that long after each completion."
+        label={t("trainingDrawer.repeats")}
+        description={t("trainingDrawer.renewalHint")}
         options={RENEWAL_OPTIONS}
         value={renewal}
         onChange={(value) => setRenewal(value ?? "once")}
         isDisabled={busy}
       />
       <CheckboxInput
-        label="Assign to everyone"
-        description="Every active person in the directory, including people who join later. Auditors and testers are left out."
+        label={t("trainingDrawer.assignToEveryone")}
+        description={t("trainingDrawer.everyoneHint")}
         value={everyone}
         onChange={setEveryone}
         isDisabled={busy}
@@ -356,7 +359,7 @@ export default function TrainingDrawer({
           onPeopleSearchChange={peoplePicker.setSearchQuery}
           peopleError={peoplePicker.error || undefined}
           onRetryPeople={peoplePicker.retry}
-          groupsDescription="Everyone in the group, now and later."
+          groupsDescription={t("trainingDrawer.everyoneInTheGroupNowAndLater")}
           isLoading={!groupsPicker.hasLoaded && groupsPicker.loading}
           isDisabled={busy}
         />

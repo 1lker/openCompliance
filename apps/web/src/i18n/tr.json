@@ -1,4 +1,17 @@
 {
+  "taskSync": {
+    "linear_sync": "Linear’dan güncellendi",
+    "asana_sync": "Asana’dan güncellendi",
+    "linear_conflict": "Linear eşitleme çakışması",
+    "asana_conflict": "Asana eşitleme çakışması",
+    "slack_conflict": "Slack eşitleme çakışması",
+    "slack_completed": "Görev Slack’te tamamlandı",
+    "slack_acknowledged": "Politika Slack’te onaylandı",
+    "task": "Görev",
+    "action": "Düzeltici faaliyet",
+    "policy": "Politika ataması",
+    "identity": "Hesap eşlemesi"
+  },
   "myWork": {
     "vendorAgreementRenewal": "Tedarikçi sözleşmesi yenileme"
   },
@@ -34,6 +47,10 @@
     "loading": "Aktarım değerlendirmeleri yükleniyor",
     "missing": "Bu sürümde kaydedilmedi",
     "signHint": "Adınız ve tarih bu kararla birlikte kaydedilecek."
+  },
+  "trustCenter": {
+    "publishChanged": "PDF kontrol edilirken yeni bir sürüm eklendi. Sürümü gözden geçirip tekrar deneyin.",
+    "publishMemory": "Sunucuda bu PDF’ye filigran eklemek için yeterli bellek yok. Daha sonra tekrar deneyin."
   },
   "account": {
     "language": "Arayüz dili",

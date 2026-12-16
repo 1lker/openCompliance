@@ -146,6 +146,16 @@ fn a_missing_permission_or_a_listing_cut_short_is_insufficient_and_names_the_per
             "{rule}"
         );
     }
+    // An empty listing and historical analysis cannot clear an explicit scanning refusal.
+    let mut disabled = with_alerts(Vec::new(), Vec::new(), Vec::new());
+    disabled.code_scanning = CodeScanning {
+        default_setup: Ok(CodeScanningState::Disabled),
+        analyses: Some(Ok(CodeScanningState::On)),
+    };
+    assert_eq!(
+        decided(CODE_SCANNING_CRITICAL_HIGH.id, Ok(&disabled), &settings),
+        Outcome::InsufficientEvidence
+    );
     // Whether the feature is on could not be read: Administration is named, and nothing passes.
     let unread = RepositoryFacts {
         dependabot_alerts: Err(missing_administration()),
