@@ -309,7 +309,8 @@ const foundationTokens = {
 
 /**
  * Neutral's touch-and-narrow rule (16 px base) writes its own heading weights, bold for `h3` and `h4`; this rule, after
- * it, keeps them semibold there too.
+ * it, keeps them semibold there too. That rule also writes the font families again from Neutral's own typography, so
+ * the typefaces are restated here, or a phone would fall back to Neutral's.
  */
 const foundationAdaptations: ThemeAdaptations = {
   rules: [
@@ -317,6 +318,7 @@ const foundationAdaptations: ThemeAdaptations = {
       when: { pointer: "coarse", width: { below: "lg" } },
       value: {
         tokens: {
+          ...typefaceTokens,
           "--text-heading-3-weight": "var(--font-weight-semibold)",
           "--text-heading-4-weight": "var(--font-weight-semibold)",
         },
