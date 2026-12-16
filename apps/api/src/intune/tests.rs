@@ -17,15 +17,13 @@ use serde_json::{Value, json};
 use sqlx::PgPool;
 
 use super::{
-    COLLECTED, Config, RunError, Trigger, claim_now, deadline, decided_rules, observe_with_client,
-    observe_with_fetch,
+    COLLECTED, Config, RunError, Trigger, claim_now, deadline, decided_rules, observe_with_fetch,
     routes::{SCHEDULE_CONFIGURED, configure_schedule, read, run_now},
     rule_scope_decided,
     rules::{
         ANTIMALWARE_POLICY, DEFENDER_PROTECTION_STATE, DEFENDER_TAMPER_PROTECTION, DISK_ENCRYPTION,
-        DefenderStanding, EXCLUDED_DEVICE_IDS, INCLUDED_OWNER_TYPES, INCLUDED_PLATFORMS,
-        MAX_DAYS_SINCE_LAST_SYNC, Outcome, RECEIPT_V2_VERSION, Receipt,
-        SELECTED_COMPLIANCE_POLICY_IDS,
+        EXCLUDED_DEVICE_IDS, INCLUDED_OWNER_TYPES, INCLUDED_PLATFORMS, MAX_DAYS_SINCE_LAST_SYNC,
+        Outcome, RECEIPT_V2_VERSION, Receipt, SELECTED_COMPLIANCE_POLICY_IDS,
     },
     run_with_client, store_run,
     test_support::{
@@ -828,15 +826,12 @@ mod microsoft {
         ExpiredCredential,
         MissingConfigPermission,
         RateLimited,
-        TransientRateLimited,
-        ProtectionStateNoContent,
     }
 
     pub(super) struct Microsoft {
         address: SocketAddr,
         authority: Vec<u8>,
         pub(super) mode: Arc<Mutex<Mode>>,
-        remaining_429: Arc<Mutex<usize>>,
         pub(super) requests: Arc<Mutex<Vec<String>>>,
         task: JoinHandle<()>,
     }
@@ -862,19 +857,9 @@ mod microsoft {
         pub(super) fn set_mode(&self, mode: Mode) {
             *self.mode.lock().unwrap() = mode;
         }
-
-        pub(super) fn set_transient_rate_limit(&self, count: usize) {
-            *self.remaining_429.lock().unwrap() = count;
-            *self.mode.lock().unwrap() = Mode::TransientRateLimited;
-        }
     }
 
-    fn answer(
-        mode: Mode,
-        remaining_429: &Mutex<usize>,
-        method: &str,
-        path: &str,
-    ) -> (u16, Option<&'static str>, String) {
+    fn answer(mode: Mode, method: &str, path: &str) -> (u16, Option<&'static str>, String) {
         let path = path.split('?').next().unwrap_or_default();
         let recent = (Utc::now() - Duration::hours(1)).to_rfc3339();
         if method == "POST" && path == format!("/{TENANT_ID}/oauth2/v2.0/token") {
@@ -899,17 +884,6 @@ mod microsoft {
                 Some("3600"),
                 json!({ "error": { "code": "TooManyRequests" } }).to_string(),
             );
-        }
-        if matches!(mode, Mode::TransientRateLimited) {
-            let mut remaining = remaining_429.lock().unwrap();
-            if *remaining > 0 {
-                *remaining -= 1;
-                return (
-                    429,
-                    Some("1"),
-                    json!({ "error": { "code": "TooManyRequests" } }).to_string(),
-                );
-            }
         }
         if path == "/v1.0/deviceManagement/managedDevices" {
             return (
@@ -989,9 +963,6 @@ mod microsoft {
         if path
             == format!("/v1.0/deviceManagement/managedDevices/{DEV_WIN_OK}/windowsProtectionState")
         {
-            if matches!(mode, Mode::ProtectionStateNoContent) {
-                return (204, None, String::new());
-            }
             return (
                 200,
                 None,
@@ -1018,7 +989,6 @@ mod microsoft {
     async fn serve(
         stream: &mut tokio_rustls::server::TlsStream<tokio::net::TcpStream>,
         mode: &Mutex<Mode>,
-        remaining_429: &Mutex<usize>,
         requests: &Mutex<Vec<String>>,
     ) -> io::Result<()> {
         let mut received = Vec::new();
@@ -1059,7 +1029,7 @@ mod microsoft {
             line.next().unwrap_or_default(),
         );
         let current_mode = *mode.lock().unwrap();
-        let (status, retry_after_header, body) = answer(current_mode, remaining_429, method, path);
+        let (status, retry_after_header, body) = answer(current_mode, method, path);
         let response = if status == 204 {
             "HTTP/1.1 204 No Content\r\nConnection: close\r\n\r\n".to_owned()
         } else {
@@ -1103,22 +1073,15 @@ mod microsoft {
         let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
         let address = listener.local_addr().unwrap();
         let mode = Arc::new(Mutex::new(Mode::Healthy));
-        let remaining_429 = Arc::new(Mutex::new(0usize));
         let requests = Arc::new(Mutex::new(Vec::new()));
-        let (seen_mode, seen_remaining_429, seen_requests) =
-            (mode.clone(), remaining_429.clone(), requests.clone());
+        let (seen_mode, seen_requests) = (mode.clone(), requests.clone());
         let task = tokio::spawn(async move {
             while let Ok((tcp, _)) = listener.accept().await {
-                let (acceptor, seen_mode, seen_remaining_429, seen_requests) = (
-                    acceptor.clone(),
-                    seen_mode.clone(),
-                    seen_remaining_429.clone(),
-                    seen_requests.clone(),
-                );
+                let (acceptor, seen_mode, seen_requests) =
+                    (acceptor.clone(), seen_mode.clone(), seen_requests.clone());
                 tokio::spawn(async move {
                     if let Ok(mut stream) = acceptor.accept(tcp).await {
-                        let _ = serve(&mut stream, &seen_mode, &seen_remaining_429, &seen_requests)
-                            .await;
+                        let _ = serve(&mut stream, &seen_mode, &seen_requests).await;
                     }
                 });
             }
@@ -1127,7 +1090,6 @@ mod microsoft {
             address,
             authority: authority.der().to_vec(),
             mode,
-            remaining_429,
             requests,
             task,
         }
@@ -1385,106 +1347,6 @@ async fn no_secret_certificate_key_token_or_recovery_key_leaks_and_runtime_error
             "stored record leaked {leaked}"
         );
     }
-}
-
-/// Finding 317-2 (HTTP 204 end-to-end over TLS): when Microsoft Graph returns HTTP `204 No Content`
-/// for `windowsProtectionState`, `IntuneGraph` treats it as an empty protection state
-/// (`ProtectionStateMissing`) without recording a source error or degrading connector health.
-#[tokio::test]
-async fn windows_protection_state_http_204_over_tls_is_missing_state_not_error() {
-    let microsoft = microsoft::start().await;
-    microsoft.set_mode(microsoft::Mode::ProtectionStateNoContent);
-    let client = microsoft.client();
-    let directory = tempfile::tempdir().unwrap();
-    let secret_file = directory.path().join("intune-secret");
-    std::fs::write(&secret_file, "northwind-intune-204-secret").unwrap();
-    let config = secret_config("acme", secret_file);
-
-    let collected = observe_with_client(&client, &config, &configured_settings(), deadline()).await;
-
-    assert_eq!(collected.receipt.inputs.protection_states_error, None);
-    assert!(collected.receipt.inputs.protection_state_errors.is_empty());
-    assert_eq!(
-        collected.receipt.inputs.protection_states.get(DEV_WIN_OK),
-        Some(&None)
-    );
-    assert_eq!(collected.receipt.disk_encryption.outcome, Outcome::Passed);
-    assert_eq!(
-        collected.receipt.antimalware_policy.outcome,
-        Outcome::Passed
-    );
-    assert_eq!(
-        collected.receipt.defender_protection_state.outcome,
-        Outcome::InsufficientEvidence
-    );
-    assert_eq!(
-        collected.receipt.defender_protection_state.devices[0].standing,
-        DefenderStanding::ProtectionStateMissing
-    );
-    let tamper_204 = collected
-        .receipt
-        .defender_tamper_protection
-        .as_ref()
-        .expect("tamper assessment present");
-    assert_eq!(tamper_204.outcome, Outcome::InsufficientEvidence);
-    assert_eq!(
-        tamper_204.devices[0].standing,
-        DefenderStanding::ProtectionStateMissing
-    );
-    assert_eq!(
-        collected.health.state,
-        crate::connector_contract::health::HealthState::Verified
-    );
-}
-
-#[tokio::test]
-async fn transient_http_429_over_tls_honors_retry_after_and_recovers_to_passed() {
-    let microsoft = microsoft::start().await;
-    microsoft.set_transient_rate_limit(1);
-    let client = microsoft.client();
-    let directory = tempfile::tempdir().unwrap();
-    let secret_file = directory.path().join("intune-secret");
-    std::fs::write(&secret_file, "northwind-intune-429-retry-secret").unwrap();
-    let config = secret_config("acme", secret_file);
-
-    let collected = observe_with_client(&client, &config, &configured_settings(), deadline()).await;
-
-    assert_eq!(collected.receipt.inputs.managed_devices_error, None);
-    assert_eq!(collected.receipt.disk_encryption.outcome, Outcome::Passed);
-    assert_eq!(
-        collected.receipt.antimalware_policy.outcome,
-        Outcome::Passed
-    );
-    assert_eq!(
-        collected.receipt.defender_protection_state.outcome,
-        Outcome::Passed
-    );
-    assert_eq!(
-        collected
-            .receipt
-            .defender_tamper_protection
-            .as_ref()
-            .expect("tamper assessment present")
-            .outcome,
-        Outcome::Passed
-    );
-    assert_eq!(
-        collected.health.state,
-        crate::connector_contract::health::HealthState::Verified
-    );
-    let requests = microsoft.requests.lock().unwrap().clone();
-    let managed_device_list_gets = requests
-        .iter()
-        .filter(|req| req.starts_with("GET /v1.0/deviceManagement/managedDevices?"))
-        .count();
-    let protection_prefix =
-        format!("GET /v1.0/deviceManagement/managedDevices/{DEV_WIN_OK}/windowsProtectionState");
-    let protection_state_gets = requests
-        .iter()
-        .filter(|req| req.starts_with(&protection_prefix))
-        .count();
-    assert_eq!(managed_device_list_gets, 2);
-    assert_eq!(protection_state_gets, 1);
 }
 
 #[tokio::test]

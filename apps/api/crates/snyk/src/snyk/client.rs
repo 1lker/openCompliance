@@ -16,8 +16,6 @@
 use std::{collections::BTreeSet, fmt, time::Duration};
 
 use chrono::{DateTime, Utc};
-#[cfg(test)]
-pub(crate) use open_compliance_connectors::http::retry_after;
 use reqwest::{Client, StatusCode, header};
 use serde::{Deserialize, Deserializer, de};
 use tokio::time::Instant;
@@ -29,8 +27,6 @@ use super::model::{
     SnykIssue, SnykOrg, SnykProblem, SnykProject, SnykSeverity, SnykTarget, SourceError,
     is_official_origin,
 };
-#[cfg(test)]
-pub(crate) use crate::http_support::ratelimit_reset;
 pub use crate::http_support::{MAX_PAGES, MAX_RESPONSE_BODY_BYTES};
 use crate::{
     http_support::{

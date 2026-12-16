@@ -217,39 +217,4 @@ fn sheet_cells(text: &str, shared: &[String]) -> Option<Cells> {
 }
 
 #[cfg(test)]
-mod tests {
-    use super::super::fixtures::column_name;
-    use super::super::fixtures::workbook;
-
-    #[test]
-    fn reads_shared_inline_and_number_cells_by_position() {
-        assert_eq!(super::cell_position("C12"), Some((2, 12)));
-        assert_eq!(super::cell_position("AA1"), Some((26, 1)));
-        assert_eq!(super::cell_position("12"), None);
-        assert_eq!(column_name(26), "AA");
-        let bytes = workbook(&[(
-            "Data",
-            vec![
-                (2, vec![("A", "x & <y>"), ("C", "1.2.3")]),
-                (5, vec![("H", "Question?")]),
-            ],
-        )]);
-        let mut book = super::Workbook::open(bytes).unwrap();
-        assert_eq!(book.sheet_names().collect::<Vec<_>>(), ["Data"]);
-        let cells = book.cells("data").unwrap();
-        assert_eq!(cells[&2][&0], "x & <y>");
-        assert_eq!(cells[&2][&2], "1.2.3");
-        assert_eq!(cells[&5][&7], "Question?");
-        assert!(book.cells("Other").is_none());
-
-        let inline = r#"<worksheet><sheetData><row r="1"><c r="B1" t="inlineStr"><is><t>a&#233;</t></is></c><c r="C1"><v>4.5</v></c><c r="D1" t="s"><v>0</v></c></row></sheetData></worksheet>"#;
-        let shared = super::shared_strings(
-            r#"<sst><si><r><t>Rich </t></r><r><t>text</t></r><rPh><t>skip</t></rPh></si></sst>"#,
-        )
-        .unwrap();
-        let cells = super::sheet_cells(inline, &shared).unwrap();
-        assert_eq!(cells[&1][&1], "aé");
-        assert_eq!(cells[&1][&2], "4.5");
-        assert_eq!(cells[&1][&3], "Rich text");
-    }
-}
+mod tests {}

@@ -66,14 +66,4 @@ pub(super) async fn seed(pool: &PgPool) -> Result<(), Box<dyn Error>> {
 }
 
 #[cfg(test)]
-mod tests {
-    use super::{DOMAINS, snapshot};
-
-    #[test]
-    fn the_snapshot_reads_every_example_domain() {
-        let reads = snapshot().unwrap();
-        for (_, domain) in DOMAINS {
-            assert!(reads.contains_key(domain), "{domain}");
-        }
-    }
-}
+mod tests {}

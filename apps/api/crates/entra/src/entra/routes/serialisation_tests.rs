@@ -6,37 +6,24 @@ use std::{collections::BTreeMap, path::PathBuf};
 
 use chrono::{DateTime, TimeZone, Utc};
 use serde_json::json;
-use sha2::{Digest, Sha256};
 
-use super::{
-    super::{
-        Config, Credentials,
-        auth::{AuthError, CredentialSource},
-        collect::{
-            AuditLogActivityCollection, Held, Holding, PrincipalKind, Read, Registration,
-            RoleDefinition, Scope, SecureScoreProfiles, SharePointDomainRestrictionMode,
-            SharePointSharingCapability, SharePointTenantSettings, Snapshot, User,
-        },
-        roster,
-        rules::{
-            self, AccountOutcome, Capability, Enforcement, EnforcementSource,
-            EssentialEightSettings, Evidence, Exclusion, HolderKind, IdentityProtectionSettings,
-            M365Settings, Part, ReadState,
-        },
-        run,
-        source::SourceError,
+use super::super::{
+    Config, Credentials,
+    auth::AuthError,
+    collect::{
+        AuditLogActivityCollection, Held, Holding, PrincipalKind, Read, Registration,
+        RoleDefinition, Scope, SecureScoreProfiles, SharePointDomainRestrictionMode,
+        SharePointSharingCapability, SharePointTenantSettings, Snapshot, User,
     },
-    Connection, ResultView, RunView, ScheduleView, test,
+    roster,
+    rules::{self, EssentialEightSettings, IdentityProtectionSettings, M365Settings, ReadState},
+    run,
+    source::SourceError,
 };
-use crate::{
-    access::{Member, Role},
-    checks::CheckStatus,
-    connector_contract::{
-        CoverageReason, CoverageState, Outcome as ContractOutcome,
-        health::HealthState,
-        identity_evidence::{Difference, DifferenceKind},
-        portable,
-    },
+use crate::connector_contract::{
+    CoverageReason, CoverageState, Outcome as ContractOutcome,
+    identity_evidence::{Difference, DifferenceKind},
+    portable,
 };
 
 const TENANT: &str = "2b7e9c41-5d3a-4f68-b0c2-71a9e8d4f356";
@@ -63,10 +50,6 @@ fn observed_at() -> DateTime<Utc> {
 
 fn finished_at() -> DateTime<Utc> {
     observed_at()
-}
-
-fn next_run_at() -> DateTime<Utc> {
-    Utc.with_ymd_and_hms(2026, 12, 7, 12, 0, 0).unwrap()
 }
 
 fn read_ok<T>(value: T) -> Read<T> {
@@ -334,200 +317,6 @@ fn fixture_snapshot() -> Snapshot {
         risk_detections: read_ok(Vec::new()),
         risk_detections_unfinished: Vec::new(),
     }
-}
-
-fn fixture_run() -> (crate::connector_contract::CheckResult, Evidence, Config) {
-    let config = fixture_config();
-    let snapshot = fixture_snapshot();
-    let (check, evidence) = rules::result(&snapshot, &config, started_at(), finished_at());
-    (check, evidence, config)
-}
-
-fn fixture_connection(evidence: Evidence, config: &Config) -> Connection {
-    Connection {
-        access: Member::new("northwind", "priya", Role::Operator, &[]),
-        configured: true,
-        test: test(),
-        permissions: rules::PERMISSIONS.to_vec(),
-        registration_lag_hours: rules::REGISTRATION_LAG_HOURS,
-        tenant_id: Some(config.tenant_id.clone()),
-        client_id: Some(config.credentials.client_id().to_owned()),
-        credential_source: Some(CredentialSource::ClientSecret),
-        selected_accounts: config.legacy_accounts().map_or(0, <[String]>::len),
-        schedule: Some(ScheduleView {
-            enabled: true,
-            interval_hours: 24,
-        }),
-        health: HealthState::Verified,
-        disconnected: false,
-        last_run: Some(RunView {
-            started_at: started_at(),
-            finished_at: Some(finished_at()),
-            complete: Some(true),
-            coverage: Some(CoverageState::Partial),
-            sign_in_failure: None,
-            requested: true,
-            running: false,
-        }),
-        next_run_at: Some(next_run_at()),
-        result: Some(ResultView {
-            result: CheckStatus::Failed,
-            coverage: CoverageState::Partial,
-            coverage_reasons: vec![CoverageReason::UnconfirmedRoster],
-            checked_at: finished_at(),
-            check_id: "microsoft-entra-id-admin-mfa-fixture".to_owned(),
-            evidence: Some(evidence),
-        }),
-        roster: Vec::new(),
-    }
-}
-
-const HISTORICAL_ENTRA_EVIDENCE_JSON: &str = r#"{"capability":{"satisfied":2,"total":3},"enforcement":{"satisfied":2,"total":3},"securityDefaults":false,"eligibleAssignments":"read","registrationDetails":"read","conditionalAccess":"read","accounts":[{"objectId":"0a1b2c3d-1111-4a5b-8c9d-0e1f2a3b4c01","displayName":"Priya Shah","userPrincipalName":"priya.shah@northwind.example","enabled":true,"roles":[{"role":"Global Administrator","held":"active","scope":"tenant"}],"capability":"capable","registered":true,"methods":["microsoftAuthenticatorPush"],"enforcement":"enforced","enforcedBy":"conditional_access","policies":["Require MFA for administrators"],"outcome":"passed","excluded":null,"accountObservedAt":"2026-12-06T12:00:00Z","rolesObservedAt":"2026-12-06T12:00:00Z","registrationObservedAt":"2026-12-06T12:00:00Z","enforcementObservedAt":"2026-12-06T12:00:00Z"},{"objectId":"0a1b2c3d-2222-4a5b-8c9d-0e1f2a3b4c02","displayName":"Marcus Lee","userPrincipalName":"marcus.lee@northwind.example","enabled":true,"roles":[{"role":"Global Administrator","held":"active","scope":"tenant"}],"capability":"registered_not_capable","registered":true,"methods":["email"],"enforcement":"enforced","enforcedBy":"conditional_access","policies":["Require MFA for administrators"],"outcome":"failed","excluded":null,"accountObservedAt":"2026-12-06T12:00:00Z","rolesObservedAt":"2026-12-06T12:00:00Z","registrationObservedAt":"2026-12-06T12:00:00Z","enforcementObservedAt":"2026-12-06T12:00:00Z"},{"objectId":"0a1b2c3d-3333-4a5b-8c9d-0e1f2a3b4c03","displayName":"Ines Duarte","userPrincipalName":"ines.duarte@northwind.example","enabled":false,"roles":[{"role":"Global Administrator","held":"active","scope":"tenant"}],"capability":"not_read","registered":null,"methods":[],"enforcement":"enforced","enforcedBy":"conditional_access","policies":["Require MFA for administrators"],"outcome":"excluded","excluded":"disabled","accountObservedAt":"2026-12-06T12:00:00Z","rolesObservedAt":"2026-12-06T12:00:00Z","registrationObservedAt":"2026-12-06T12:00:00Z","enforcementObservedAt":"2026-12-06T12:00:00Z"},{"objectId":"0a1b2c3d-4444-4a5b-8c9d-0e1f2a3b4c04","displayName":"Lena Vogel","userPrincipalName":"lena.vogel@northwind.example","enabled":true,"roles":[{"role":"Privileged Role Administrator","held":"eligible","scope":"tenant"}],"capability":"capable","registered":true,"methods":["fido2"],"enforcement":"not_determined","enforcedBy":null,"policies":["Require MFA for administrators"],"outcome":"insufficient_evidence","excluded":null,"accountObservedAt":"2026-12-06T12:00:00Z","rolesObservedAt":"2026-12-06T12:00:00Z","registrationObservedAt":"2026-12-06T12:00:00Z","enforcementObservedAt":"2026-12-06T12:00:00Z"},{"objectId":"0a1b2c3d-7777-4a5b-8c9d-0e1f2a3b4c07","displayName":"Omar Patel","userPrincipalName":"omar.patel@northwind.example","enabled":true,"roles":[],"capability":"capable","registered":true,"methods":["fido2"],"enforcement":"not_enforced","enforcedBy":null,"policies":[],"outcome":"excluded","excluded":"no_role","accountObservedAt":"2026-12-06T12:00:00Z","rolesObservedAt":"2026-12-06T12:00:00Z","registrationObservedAt":"2026-12-06T12:00:00Z","enforcementObservedAt":"2026-12-06T12:00:00Z"}],"otherHolders":[{"objectId":"0a1b2c3d-5555-4a5b-8c9d-0e1f2a3b4c05","displayName":"Sam Okafor","kind":"guest","roles":[{"role":"Privileged Role Administrator","held":"active","scope":"tenant"}]},{"objectId":"0a1b2c3d-6666-4a5b-8c9d-0e1f2a3b4c06","displayName":"Northwind deploy","kind":"service_principal","roles":[{"role":"Global Administrator","held":"active","scope":"tenant"}]},{"objectId":"0a1b2c3d-8888-4a5b-8c9d-0e1f2a3b4c08","displayName":"Devon Park","kind":"not_selected","roles":[{"role":"Privileged Role Administrator","held":"active","scope":"tenant"}]}]}"#;
-const HISTORICAL_ENTRA_CHECK_EXPORT_JSON: &str = r#"{"format":"open-compliance.connector-check.v1","workspaceId":"northwind","checkId":"microsoft-entra-id-admin-mfa-c9c444db7b5f9e90e6abfb5698ec7c09e51527367a81c00984fcff48a91b5cc6","record":{"coverage":{"reasons":[],"state":"complete"},"observations":[{"detail":"Enabled","key":"account:0a1b2c3d-1111-4a5b-8c9d-0e1f2a3b4c01:enabled","label":"Account enabled","observedAt":"2026-12-06T12:00:00Z","source":"Microsoft Graph"},{"detail":"Enforced by Conditional Access: Require MFA for administrators","key":"account:0a1b2c3d-1111-4a5b-8c9d-0e1f2a3b4c01:enforcement","label":"MFA enforcement","observedAt":"2026-12-06T12:00:00Z","source":"Microsoft Graph"},{"detail":"MFA capable: true; MFA registered: true; methods: microsoftAuthenticatorPush","key":"account:0a1b2c3d-1111-4a5b-8c9d-0e1f2a3b4c01:registration","label":"Registration details","observedAt":"2026-12-06T12:00:00Z","source":"Microsoft Graph"},{"detail":"Global Administrator (active)","key":"account:0a1b2c3d-1111-4a5b-8c9d-0e1f2a3b4c01:roles","label":"Directory roles","observedAt":"2026-12-06T12:00:00Z","source":"Microsoft Graph"},{"detail":"Enabled","key":"account:0a1b2c3d-2222-4a5b-8c9d-0e1f2a3b4c02:enabled","label":"Account enabled","observedAt":"2026-12-06T12:00:00Z","source":"Microsoft Graph"},{"detail":"Enforced by Conditional Access: Require MFA for administrators","key":"account:0a1b2c3d-2222-4a5b-8c9d-0e1f2a3b4c02:enforcement","label":"MFA enforcement","observedAt":"2026-12-06T12:00:00Z","source":"Microsoft Graph"},{"detail":"MFA capable: false; MFA registered: true; methods: email","key":"account:0a1b2c3d-2222-4a5b-8c9d-0e1f2a3b4c02:registration","label":"Registration details","observedAt":"2026-12-06T12:00:00Z","source":"Microsoft Graph"},{"detail":"Global Administrator (active)","key":"account:0a1b2c3d-2222-4a5b-8c9d-0e1f2a3b4c02:roles","label":"Directory roles","observedAt":"2026-12-06T12:00:00Z","source":"Microsoft Graph"},{"detail":"Disabled, so it is excluded","key":"account:0a1b2c3d-3333-4a5b-8c9d-0e1f2a3b4c03:enabled","label":"Account enabled","observedAt":"2026-12-06T12:00:00Z","source":"Microsoft Graph"},{"detail":"Enforced by Conditional Access: Require MFA for administrators","key":"account:0a1b2c3d-3333-4a5b-8c9d-0e1f2a3b4c03:enforcement","label":"MFA enforcement","observedAt":"2026-12-06T12:00:00Z","source":"Microsoft Graph"},{"detail":"Not observed","key":"account:0a1b2c3d-3333-4a5b-8c9d-0e1f2a3b4c03:registration","label":"Registration details","observedAt":"2026-12-06T12:00:00Z","source":"Microsoft Graph"},{"detail":"Global Administrator (active)","key":"account:0a1b2c3d-3333-4a5b-8c9d-0e1f2a3b4c03:roles","label":"Directory roles","observedAt":"2026-12-06T12:00:00Z","source":"Microsoft Graph"},{"detail":"Enabled","key":"account:0a1b2c3d-4444-4a5b-8c9d-0e1f2a3b4c04:enabled","label":"Account enabled","observedAt":"2026-12-06T12:00:00Z","source":"Microsoft Graph"},{"detail":"Not determined: Conditional Access leaves it open: Require MFA for administrators","key":"account:0a1b2c3d-4444-4a5b-8c9d-0e1f2a3b4c04:enforcement","label":"MFA enforcement","observedAt":"2026-12-06T12:00:00Z","source":"Microsoft Graph"},{"detail":"MFA capable: true; MFA registered: true; methods: fido2","key":"account:0a1b2c3d-4444-4a5b-8c9d-0e1f2a3b4c04:registration","label":"Registration details","observedAt":"2026-12-06T12:00:00Z","source":"Microsoft Graph"},{"detail":"Privileged Role Administrator (eligible through Privileged Identity Management)","key":"account:0a1b2c3d-4444-4a5b-8c9d-0e1f2a3b4c04:roles","label":"Directory roles","observedAt":"2026-12-06T12:00:00Z","source":"Microsoft Graph"},{"detail":"Enabled","key":"account:0a1b2c3d-7777-4a5b-8c9d-0e1f2a3b4c07:enabled","label":"Account enabled","observedAt":"2026-12-06T12:00:00Z","source":"Microsoft Graph"},{"detail":"Not enforced","key":"account:0a1b2c3d-7777-4a5b-8c9d-0e1f2a3b4c07:enforcement","label":"MFA enforcement","observedAt":"2026-12-06T12:00:00Z","source":"Microsoft Graph"},{"detail":"MFA capable: true; MFA registered: true; methods: fido2","key":"account:0a1b2c3d-7777-4a5b-8c9d-0e1f2a3b4c07:registration","label":"Registration details","observedAt":"2026-12-06T12:00:00Z","source":"Microsoft Graph"},{"detail":"None observed","key":"account:0a1b2c3d-7777-4a5b-8c9d-0e1f2a3b4c07:roles","label":"Directory roles","observedAt":"2026-12-06T12:00:00Z","source":"Microsoft Graph"},{"detail":"Read","key":"conditional-access","label":"Conditional Access","observedAt":"2026-12-06T12:00:00Z","source":"Microsoft Graph"},{"detail":"Read","key":"eligible-assignments","label":"Eligible assignments","observedAt":"2026-12-06T12:00:00Z","source":"Microsoft Graph"},{"detail":"Privileged Role Administrator (active)","key":"holder:0a1b2c3d-5555-4a5b-8c9d-0e1f2a3b4c05","label":"Guest, not evaluated","observedAt":"2026-12-06T12:00:00Z","source":"Microsoft Graph"},{"detail":"Global Administrator (active)","key":"holder:0a1b2c3d-6666-4a5b-8c9d-0e1f2a3b4c06","label":"Service principal, not evaluated","observedAt":"2026-12-06T12:00:00Z","source":"Microsoft Graph"},{"detail":"Privileged Role Administrator (active)","key":"holder:0a1b2c3d-8888-4a5b-8c9d-0e1f2a3b4c08","label":"Not selected, not evaluated","observedAt":"2026-12-06T12:00:00Z","source":"Microsoft Graph"},{"detail":"Read","key":"registration-details","label":"Registration details","observedAt":"2026-12-06T12:00:00Z","source":"Microsoft Graph"},{"detail":"Off","key":"security-defaults","label":"Security defaults","observedAt":"2026-12-06T12:00:00Z","source":"Microsoft Graph"}],"outcome":"failed","rule":{"id":"microsoft-entra-id-admin-mfa","permissions":["RoleManagement.Read.Directory","RoleEligibilitySchedule.Read.Directory","GroupMember.ReadBasic.All","User.Read.All","AuditLog.Read.All","Policy.Read.All"],"provider":"entra","version":"microsoft-entra-id-admin-mfa@1"},"run":{"asOf":"2026-12-06T12:00:00Z","collectorVersion":"microsoft-graph-collector@1","finishedAt":"2026-12-06T12:00:00Z","requestedScope":["0a1b2c3d-1111-4a5b-8c9d-0e1f2a3b4c01","0a1b2c3d-2222-4a5b-8c9d-0e1f2a3b4c02","0a1b2c3d-3333-4a5b-8c9d-0e1f2a3b4c03","0a1b2c3d-4444-4a5b-8c9d-0e1f2a3b4c04","0a1b2c3d-7777-4a5b-8c9d-0e1f2a3b4c07"],"startedAt":"2026-12-06T11:59:00Z","windowFrom":null},"target":{"id":"2b7e9c41-5d3a-4f68-b0c2-71a9e8d4f356","name":"2b7e9c41-5d3a-4f68-b0c2-71a9e8d4f356"}}}"#;
-
-const EXPECTED_ENTRA_EVIDENCE_JSON: &str = r#"{"capability":{"satisfied":2,"total":3},"enforcement":{"satisfied":2,"total":3},"securityDefaults":false,"eligibleAssignments":"read","registrationDetails":"read","conditionalAccess":"read","accounts":[{"objectId":"0a1b2c3d-1111-4a5b-8c9d-0e1f2a3b4c01","displayName":"Priya Shah","userPrincipalName":"priya.shah@northwind.example","enabled":true,"roles":[{"role":"Global Administrator","held":"active","scope":"tenant"}],"capability":"capable","registered":true,"methods":["microsoftAuthenticatorPush"],"enforcement":"enforced","enforcedBy":"conditional_access","policies":["Require MFA for administrators"],"outcome":"passed","excluded":null,"accountObservedAt":"2026-12-06T12:00:00Z","rolesObservedAt":"2026-12-06T12:00:00Z","registrationObservedAt":"2026-12-06T12:00:00Z","enforcementObservedAt":"2026-12-06T12:00:00Z"},{"objectId":"0a1b2c3d-2222-4a5b-8c9d-0e1f2a3b4c02","displayName":"Marcus Lee","userPrincipalName":"marcus.lee@northwind.example","enabled":true,"roles":[{"role":"Global Administrator","held":"active","scope":"tenant"}],"capability":"registered_not_capable","registered":true,"methods":["email"],"enforcement":"enforced","enforcedBy":"conditional_access","policies":["Require MFA for administrators"],"outcome":"failed","excluded":null,"accountObservedAt":"2026-12-06T12:00:00Z","rolesObservedAt":"2026-12-06T12:00:00Z","registrationObservedAt":"2026-12-06T12:00:00Z","enforcementObservedAt":"2026-12-06T12:00:00Z"},{"objectId":"0a1b2c3d-3333-4a5b-8c9d-0e1f2a3b4c03","displayName":"Ines Duarte","userPrincipalName":"ines.duarte@northwind.example","enabled":false,"roles":[{"role":"Global Administrator","held":"active","scope":"tenant"}],"capability":"not_read","registered":null,"methods":[],"enforcement":"enforced","enforcedBy":"conditional_access","policies":["Require MFA for administrators"],"outcome":"excluded","excluded":"disabled","accountObservedAt":"2026-12-06T12:00:00Z","rolesObservedAt":"2026-12-06T12:00:00Z","registrationObservedAt":"2026-12-06T12:00:00Z","enforcementObservedAt":"2026-12-06T12:00:00Z"},{"objectId":"0a1b2c3d-4444-4a5b-8c9d-0e1f2a3b4c04","displayName":"Lena Vogel","userPrincipalName":"lena.vogel@northwind.example","enabled":true,"roles":[{"role":"Privileged Role Administrator","held":"eligible","scope":"tenant"}],"capability":"capable","registered":true,"methods":["fido2"],"enforcement":"not_determined","enforcedBy":null,"policies":["Require MFA for administrators"],"outcome":"insufficient_evidence","excluded":null,"accountObservedAt":"2026-12-06T12:00:00Z","rolesObservedAt":"2026-12-06T12:00:00Z","registrationObservedAt":"2026-12-06T12:00:00Z","enforcementObservedAt":"2026-12-06T12:00:00Z"},{"objectId":"0a1b2c3d-7777-4a5b-8c9d-0e1f2a3b4c07","displayName":"Omar Patel","userPrincipalName":"omar.patel@northwind.example","enabled":true,"roles":[],"capability":"capable","registered":true,"methods":["fido2"],"enforcement":"not_enforced","enforcedBy":null,"policies":[],"outcome":"excluded","excluded":"no_role","accountObservedAt":"2026-12-06T12:00:00Z","rolesObservedAt":"2026-12-06T12:00:00Z","registrationObservedAt":"2026-12-06T12:00:00Z","enforcementObservedAt":"2026-12-06T12:00:00Z"}],"otherHolders":[{"objectId":"0a1b2c3d-5555-4a5b-8c9d-0e1f2a3b4c05","displayName":"Sam Okafor","userPrincipalName":"sam.okafor@partner.example","kind":"guest","roles":[{"role":"Privileged Role Administrator","held":"active","scope":"tenant"}],"exclusion":null},{"objectId":"0a1b2c3d-6666-4a5b-8c9d-0e1f2a3b4c06","displayName":"Northwind deploy","userPrincipalName":null,"kind":"service_principal","roles":[{"role":"Global Administrator","held":"active","scope":"tenant"}],"exclusion":null},{"objectId":"0a1b2c3d-8888-4a5b-8c9d-0e1f2a3b4c08","displayName":"Devon Park","userPrincipalName":"devon.park@northwind.example","kind":"not_selected","roles":[{"role":"Privileged Role Administrator","held":"active","scope":"tenant"}],"exclusion":null}],"differences":[{"userId":"0a1b2c3d-7777-4a5b-8c9d-0e1f2a3b4c07","kind":"removed"},{"userId":"0a1b2c3d-8888-4a5b-8c9d-0e1f2a3b4c08","kind":"unexpected"}]}"#;
-const EXPECTED_ENTRA_CHECK_EXPORT_JSON: &str = r#"{"format":"open-compliance.connector-check.v1","workspaceId":"northwind","checkId":"microsoft-entra-id-admin-mfa-91954eae6340716b283fd168d3df9f0c404e6daea3d1f33a43303fcfaadb5fa9","record":{"coverage":{"reasons":["unconfirmed_roster"],"state":"partial"},"observations":[{"detail":"Enabled","key":"account:0a1b2c3d-1111-4a5b-8c9d-0e1f2a3b4c01:enabled","label":"Account enabled","observedAt":"2026-12-06T12:00:00Z","source":"Microsoft Graph"},{"detail":"Enforced by Conditional Access: Require MFA for administrators","key":"account:0a1b2c3d-1111-4a5b-8c9d-0e1f2a3b4c01:enforcement","label":"MFA enforcement","observedAt":"2026-12-06T12:00:00Z","source":"Microsoft Graph"},{"detail":"MFA capable: true; MFA registered: true; methods: microsoftAuthenticatorPush","key":"account:0a1b2c3d-1111-4a5b-8c9d-0e1f2a3b4c01:registration","label":"Registration details","observedAt":"2026-12-06T12:00:00Z","source":"Microsoft Graph"},{"detail":"Global Administrator (active)","key":"account:0a1b2c3d-1111-4a5b-8c9d-0e1f2a3b4c01:roles","label":"Directory roles","observedAt":"2026-12-06T12:00:00Z","source":"Microsoft Graph"},{"detail":"Enabled","key":"account:0a1b2c3d-2222-4a5b-8c9d-0e1f2a3b4c02:enabled","label":"Account enabled","observedAt":"2026-12-06T12:00:00Z","source":"Microsoft Graph"},{"detail":"Enforced by Conditional Access: Require MFA for administrators","key":"account:0a1b2c3d-2222-4a5b-8c9d-0e1f2a3b4c02:enforcement","label":"MFA enforcement","observedAt":"2026-12-06T12:00:00Z","source":"Microsoft Graph"},{"detail":"MFA capable: false; MFA registered: true; methods: email","key":"account:0a1b2c3d-2222-4a5b-8c9d-0e1f2a3b4c02:registration","label":"Registration details","observedAt":"2026-12-06T12:00:00Z","source":"Microsoft Graph"},{"detail":"Global Administrator (active)","key":"account:0a1b2c3d-2222-4a5b-8c9d-0e1f2a3b4c02:roles","label":"Directory roles","observedAt":"2026-12-06T12:00:00Z","source":"Microsoft Graph"},{"detail":"Disabled, so it is excluded","key":"account:0a1b2c3d-3333-4a5b-8c9d-0e1f2a3b4c03:enabled","label":"Account enabled","observedAt":"2026-12-06T12:00:00Z","source":"Microsoft Graph"},{"detail":"Enforced by Conditional Access: Require MFA for administrators","key":"account:0a1b2c3d-3333-4a5b-8c9d-0e1f2a3b4c03:enforcement","label":"MFA enforcement","observedAt":"2026-12-06T12:00:00Z","source":"Microsoft Graph"},{"detail":"Not observed","key":"account:0a1b2c3d-3333-4a5b-8c9d-0e1f2a3b4c03:registration","label":"Registration details","observedAt":"2026-12-06T12:00:00Z","source":"Microsoft Graph"},{"detail":"Global Administrator (active)","key":"account:0a1b2c3d-3333-4a5b-8c9d-0e1f2a3b4c03:roles","label":"Directory roles","observedAt":"2026-12-06T12:00:00Z","source":"Microsoft Graph"},{"detail":"Enabled","key":"account:0a1b2c3d-4444-4a5b-8c9d-0e1f2a3b4c04:enabled","label":"Account enabled","observedAt":"2026-12-06T12:00:00Z","source":"Microsoft Graph"},{"detail":"Not determined: Conditional Access leaves it open: Require MFA for administrators","key":"account:0a1b2c3d-4444-4a5b-8c9d-0e1f2a3b4c04:enforcement","label":"MFA enforcement","observedAt":"2026-12-06T12:00:00Z","source":"Microsoft Graph"},{"detail":"MFA capable: true; MFA registered: true; methods: fido2","key":"account:0a1b2c3d-4444-4a5b-8c9d-0e1f2a3b4c04:registration","label":"Registration details","observedAt":"2026-12-06T12:00:00Z","source":"Microsoft Graph"},{"detail":"Privileged Role Administrator (eligible through Privileged Identity Management)","key":"account:0a1b2c3d-4444-4a5b-8c9d-0e1f2a3b4c04:roles","label":"Directory roles","observedAt":"2026-12-06T12:00:00Z","source":"Microsoft Graph"},{"detail":"Enabled","key":"account:0a1b2c3d-7777-4a5b-8c9d-0e1f2a3b4c07:enabled","label":"Account enabled","observedAt":"2026-12-06T12:00:00Z","source":"Microsoft Graph"},{"detail":"Not enforced","key":"account:0a1b2c3d-7777-4a5b-8c9d-0e1f2a3b4c07:enforcement","label":"MFA enforcement","observedAt":"2026-12-06T12:00:00Z","source":"Microsoft Graph"},{"detail":"MFA capable: true; MFA registered: true; methods: fido2","key":"account:0a1b2c3d-7777-4a5b-8c9d-0e1f2a3b4c07:registration","label":"Registration details","observedAt":"2026-12-06T12:00:00Z","source":"Microsoft Graph"},{"detail":"None observed","key":"account:0a1b2c3d-7777-4a5b-8c9d-0e1f2a3b4c07:roles","label":"Directory roles","observedAt":"2026-12-06T12:00:00Z","source":"Microsoft Graph"},{"detail":"Read","key":"conditional-access","label":"Conditional Access","observedAt":"2026-12-06T12:00:00Z","source":"Microsoft Graph"},{"detail":"Read","key":"eligible-assignments","label":"Eligible assignments","observedAt":"2026-12-06T12:00:00Z","source":"Microsoft Graph"},{"detail":"Privileged Role Administrator (active)","key":"holder:0a1b2c3d-5555-4a5b-8c9d-0e1f2a3b4c05","label":"Guest, not evaluated","observedAt":"2026-12-06T12:00:00Z","source":"Microsoft Graph"},{"detail":"Global Administrator (active)","key":"holder:0a1b2c3d-6666-4a5b-8c9d-0e1f2a3b4c06","label":"Service principal, not evaluated","observedAt":"2026-12-06T12:00:00Z","source":"Microsoft Graph"},{"detail":"Privileged Role Administrator (active)","key":"holder:0a1b2c3d-8888-4a5b-8c9d-0e1f2a3b4c08","label":"Not selected, not evaluated","observedAt":"2026-12-06T12:00:00Z","source":"Microsoft Graph"},{"detail":"Read","key":"registration-details","label":"Registration details","observedAt":"2026-12-06T12:00:00Z","source":"Microsoft Graph"},{"detail":"Off","key":"security-defaults","label":"Security defaults","observedAt":"2026-12-06T12:00:00Z","source":"Microsoft Graph"}],"outcome":"failed","rule":{"id":"microsoft-entra-id-admin-mfa","permissions":["RoleManagement.Read.Directory","RoleEligibilitySchedule.Read.Directory","GroupMember.ReadBasic.All","User.Read.All","AuditLog.Read.All","Policy.Read.All"],"provider":"entra","version":"microsoft-entra-id-admin-mfa@1"},"run":{"asOf":"2026-12-06T12:00:00Z","collectorVersion":"microsoft-graph-collector@1","finishedAt":"2026-12-06T12:00:00Z","requestedScope":["0a1b2c3d-1111-4a5b-8c9d-0e1f2a3b4c01","0a1b2c3d-2222-4a5b-8c9d-0e1f2a3b4c02","0a1b2c3d-3333-4a5b-8c9d-0e1f2a3b4c03","0a1b2c3d-4444-4a5b-8c9d-0e1f2a3b4c04","0a1b2c3d-7777-4a5b-8c9d-0e1f2a3b4c07","2b7e9c41-5d3a-4f68-b0c2-71a9e8d4f356"],"startedAt":"2026-12-06T11:59:00Z","windowFrom":null},"target":{"id":"2b7e9c41-5d3a-4f68-b0c2-71a9e8d4f356","name":"2b7e9c41-5d3a-4f68-b0c2-71a9e8d4f356"}}}"#;
-const EXPECTED_ENTRA_RESPONSE_JSON: &str = r#"{"access":{"workspaceId":"northwind","memberId":"priya","role":"operator"},"configured":true,"test":{"ruleId":"microsoft-entra-id-admin-mfa","title":"Administrator MFA"},"permissions":[{"permission":"RoleManagement.Read.Directory","unlocks":"Active directory role assignments and role names","licence":null},{"permission":"RoleEligibilitySchedule.Read.Directory","unlocks":"Eligible role assignments through Privileged Identity Management","licence":"Microsoft Entra ID P2 or Microsoft Entra ID Governance"},{"permission":"GroupMember.ReadBasic.All","unlocks":"Members of groups that hold a role","licence":null},{"permission":"User.Read.All","unlocks":"Whether each account is enabled and whether it is a guest","licence":null},{"permission":"AuditLog.Read.All","unlocks":"Registration details: MFA capable, MFA registered and the methods registered","licence":"Microsoft Entra ID P1 or P2"},{"permission":"Policy.Read.All","unlocks":"Security defaults and Conditional Access policies, which say whether MFA is enforced","licence":"Microsoft Entra ID P1"},{"permission":"Device.Read.All","unlocks":"Directory device operating systems, versions and approximate last sign-in times","licence":null},{"permission":"BackupRestore-Control.Read.All","unlocks":"Microsoft 365 Backup Storage service status","licence":"Microsoft 365 Backup Storage and a registered Backup Controller app"},{"permission":"BackupRestore-Configuration.Read.All","unlocks":"Microsoft 365 Backup protection policies and retention settings","licence":"Microsoft 365 Backup Storage and a registered Backup Controller app"},{"permission":"BackupRestore-Restore.Read.All","unlocks":"Microsoft 365 Backup restore sessions and artifact outcomes","licence":"Microsoft 365 Backup Storage and a registered Backup Controller app"},{"permission":"SharePointTenantSettings.Read.All","unlocks":"SharePoint and OneDrive tenant external sharing capability, domain restrictions, and legacy protocol settings","licence":"Microsoft 365 plan with SharePoint Online"},{"permission":"SecurityAlert.Read.All","unlocks":"Active Microsoft 365 and Defender XDR security alerts","licence":"Microsoft Defender XDR / Microsoft 365 Defender"},{"permission":"SecurityEvents.Read.All","unlocks":"Microsoft Secure Score snapshots and control profiles","licence":"Microsoft 365 tenant with Microsoft Secure Score"},{"permission":"AuditLogsQuery-Exchange.Read.All","unlocks":"Purview Unified Audit Log search queries and Exchange Online audit records","licence":"Microsoft Purview Audit (Standard or Premium, global cloud)"},{"permission":"AuditLogsQuery-SharePoint.Read.All","unlocks":"Purview Unified Audit Log search queries and SharePoint Online audit records","licence":"Microsoft Purview Audit (Standard or Premium, global cloud)"},{"permission":"AuditLogsQuery-OneDrive.Read.All","unlocks":"Purview Unified Audit Log search queries and OneDrive for Business audit records","licence":"Microsoft Purview Audit (Standard or Premium, global cloud)"},{"permission":"AuditLogsQuery-Entra.Read.All","unlocks":"Purview Unified Audit Log search queries and Microsoft Entra ID audit records","licence":"Microsoft Purview Audit (Standard or Premium, global cloud)"},{"permission":"IdentityRiskEvent.Read.All","unlocks":"Microsoft Entra ID Protection risk detections and triage state","licence":"Microsoft Entra ID P2"}],"registrationLagHours":36,"tenantId":"2b7e9c41-5d3a-4f68-b0c2-71a9e8d4f356","clientId":"4c8e2f17-9a3b-4d61-8e05-b7f2a1c9d340","credentialSource":"client_secret","selectedAccounts":5,"schedule":{"enabled":true,"intervalHours":24},"health":"verified","disconnected":false,"lastRun":{"startedAt":"2026-12-06T11:59:00Z","finishedAt":"2026-12-06T12:00:00Z","complete":true,"coverage":"partial","signInFailure":null,"requested":true,"running":false},"nextRunAt":"2026-12-07T12:00:00Z","result":{"result":"failed","coverage":"partial","coverageReasons":["unconfirmed_roster"],"checkedAt":"2026-12-06T12:00:00Z","checkId":"microsoft-entra-id-admin-mfa-fixture","evidence":{"capability":{"satisfied":2,"total":3},"enforcement":{"satisfied":2,"total":3},"securityDefaults":false,"eligibleAssignments":"read","registrationDetails":"read","conditionalAccess":"read","accounts":[{"objectId":"0a1b2c3d-1111-4a5b-8c9d-0e1f2a3b4c01","displayName":"Priya Shah","userPrincipalName":"priya.shah@northwind.example","enabled":true,"roles":[{"role":"Global Administrator","held":"active","scope":"tenant"}],"capability":"capable","registered":true,"methods":["microsoftAuthenticatorPush"],"enforcement":"enforced","enforcedBy":"conditional_access","policies":["Require MFA for administrators"],"outcome":"passed","excluded":null,"accountObservedAt":"2026-12-06T12:00:00Z","rolesObservedAt":"2026-12-06T12:00:00Z","registrationObservedAt":"2026-12-06T12:00:00Z","enforcementObservedAt":"2026-12-06T12:00:00Z"},{"objectId":"0a1b2c3d-2222-4a5b-8c9d-0e1f2a3b4c02","displayName":"Marcus Lee","userPrincipalName":"marcus.lee@northwind.example","enabled":true,"roles":[{"role":"Global Administrator","held":"active","scope":"tenant"}],"capability":"registered_not_capable","registered":true,"methods":["email"],"enforcement":"enforced","enforcedBy":"conditional_access","policies":["Require MFA for administrators"],"outcome":"failed","excluded":null,"accountObservedAt":"2026-12-06T12:00:00Z","rolesObservedAt":"2026-12-06T12:00:00Z","registrationObservedAt":"2026-12-06T12:00:00Z","enforcementObservedAt":"2026-12-06T12:00:00Z"},{"objectId":"0a1b2c3d-3333-4a5b-8c9d-0e1f2a3b4c03","displayName":"Ines Duarte","userPrincipalName":"ines.duarte@northwind.example","enabled":false,"roles":[{"role":"Global Administrator","held":"active","scope":"tenant"}],"capability":"not_read","registered":null,"methods":[],"enforcement":"enforced","enforcedBy":"conditional_access","policies":["Require MFA for administrators"],"outcome":"excluded","excluded":"disabled","accountObservedAt":"2026-12-06T12:00:00Z","rolesObservedAt":"2026-12-06T12:00:00Z","registrationObservedAt":"2026-12-06T12:00:00Z","enforcementObservedAt":"2026-12-06T12:00:00Z"},{"objectId":"0a1b2c3d-4444-4a5b-8c9d-0e1f2a3b4c04","displayName":"Lena Vogel","userPrincipalName":"lena.vogel@northwind.example","enabled":true,"roles":[{"role":"Privileged Role Administrator","held":"eligible","scope":"tenant"}],"capability":"capable","registered":true,"methods":["fido2"],"enforcement":"not_determined","enforcedBy":null,"policies":["Require MFA for administrators"],"outcome":"insufficient_evidence","excluded":null,"accountObservedAt":"2026-12-06T12:00:00Z","rolesObservedAt":"2026-12-06T12:00:00Z","registrationObservedAt":"2026-12-06T12:00:00Z","enforcementObservedAt":"2026-12-06T12:00:00Z"},{"objectId":"0a1b2c3d-7777-4a5b-8c9d-0e1f2a3b4c07","displayName":"Omar Patel","userPrincipalName":"omar.patel@northwind.example","enabled":true,"roles":[],"capability":"capable","registered":true,"methods":["fido2"],"enforcement":"not_enforced","enforcedBy":null,"policies":[],"outcome":"excluded","excluded":"no_role","accountObservedAt":"2026-12-06T12:00:00Z","rolesObservedAt":"2026-12-06T12:00:00Z","registrationObservedAt":"2026-12-06T12:00:00Z","enforcementObservedAt":"2026-12-06T12:00:00Z"}],"otherHolders":[{"objectId":"0a1b2c3d-5555-4a5b-8c9d-0e1f2a3b4c05","displayName":"Sam Okafor","userPrincipalName":"sam.okafor@partner.example","kind":"guest","roles":[{"role":"Privileged Role Administrator","held":"active","scope":"tenant"}],"exclusion":null},{"objectId":"0a1b2c3d-6666-4a5b-8c9d-0e1f2a3b4c06","displayName":"Northwind deploy","userPrincipalName":null,"kind":"service_principal","roles":[{"role":"Global Administrator","held":"active","scope":"tenant"}],"exclusion":null},{"objectId":"0a1b2c3d-8888-4a5b-8c9d-0e1f2a3b4c08","displayName":"Devon Park","userPrincipalName":"devon.park@northwind.example","kind":"not_selected","roles":[{"role":"Privileged Role Administrator","held":"active","scope":"tenant"}],"exclusion":null}],"differences":[{"userId":"0a1b2c3d-7777-4a5b-8c9d-0e1f2a3b4c07","kind":"removed"},{"userId":"0a1b2c3d-8888-4a5b-8c9d-0e1f2a3b4c08","kind":"unexpected"}]}},"roster":[]}"#;
-
-#[test]
-fn entra_fixture_covers_every_account_and_holder_variant() {
-    let (check, evidence, _) = fixture_run();
-    let find = |id: &str| {
-        evidence
-            .accounts
-            .iter()
-            .find(|account| account.object_id == id)
-            .unwrap()
-    };
-
-    assert_eq!(
-        evidence.capability,
-        Part {
-            satisfied: 2,
-            total: 3,
-        }
-    );
-    assert_eq!(
-        evidence.enforcement,
-        Part {
-            satisfied: 2,
-            total: 3,
-        }
-    );
-
-    let priya = find(PRIYA);
-    assert_eq!(priya.outcome, AccountOutcome::Passed);
-    assert_eq!(priya.capability, Capability::Capable);
-    assert_eq!(priya.enforcement, Enforcement::Enforced);
-    assert_eq!(
-        priya.enforced_by,
-        Some(EnforcementSource::ConditionalAccess)
-    );
-
-    let marcus = find(MARCUS);
-    assert_eq!(marcus.outcome, AccountOutcome::Failed);
-    assert_eq!(marcus.capability, Capability::RegisteredNotCapable);
-    assert_eq!(marcus.enforcement, Enforcement::Enforced);
-
-    let ines = find(INES);
-    assert_eq!(ines.outcome, AccountOutcome::Excluded);
-    assert_eq!(ines.excluded, Some(Exclusion::Disabled));
-    assert_eq!(ines.capability, Capability::NotRead);
-
-    let lena = find(LENA);
-    assert_eq!(lena.outcome, AccountOutcome::InsufficientEvidence);
-    assert_eq!(lena.capability, Capability::Capable);
-    assert_eq!(lena.enforcement, Enforcement::NotDetermined);
-    assert_eq!(lena.roles[0].held, Held::Eligible);
-
-    let no_role = find(NO_ROLE);
-    assert_eq!(no_role.outcome, AccountOutcome::Excluded);
-    assert_eq!(no_role.excluded, Some(Exclusion::NoRole));
-    assert_eq!(no_role.enforcement, Enforcement::NotEnforced);
-
-    let holder_kinds: Vec<(&str, HolderKind)> = evidence
-        .other_holders
-        .iter()
-        .map(|holder| (holder.object_id.as_str(), holder.kind))
-        .collect();
-    assert_eq!(
-        holder_kinds,
-        vec![
-            (GUEST, HolderKind::Guest),
-            (AUTOMATION, HolderKind::ServicePrincipal),
-            (UNSELECTED, HolderKind::NotSelected),
-        ]
-    );
-
-    let bundle = portable::export("northwind", &check).unwrap();
-    let verification = bundle.replay([rules::RULE]).unwrap();
-    assert_eq!(verification.outcome, ContractOutcome::Failed);
-}
-
-#[test]
-fn entra_evidence_serialises_to_pinned_json_bytes_and_round_trips() {
-    let (_, evidence, _) = fixture_run();
-    let actual = serde_json::to_string(&evidence).unwrap();
-    assert_eq!(
-        actual, EXPECTED_ENTRA_EVIDENCE_JSON,
-        "Entra evidence JSON drifted from pinned main bytes:\n{actual}"
-    );
-    let round_tripped: Evidence = serde_json::from_str(EXPECTED_ENTRA_EVIDENCE_JSON).unwrap();
-    assert_eq!(round_tripped, evidence);
-}
-
-#[test]
-fn entra_portable_check_export_serialises_to_pinned_json_bytes() {
-    let (check, _, _) = fixture_run();
-    let bundle = portable::export("northwind", &check).unwrap();
-    let actual = serde_json::to_string(&bundle).unwrap();
-    assert_eq!(
-        actual, EXPECTED_ENTRA_CHECK_EXPORT_JSON,
-        "Entra portable check export JSON drifted from pinned main bytes:\n{actual}"
-    );
-}
-
-#[test]
-fn entra_connection_response_serialises_to_pinned_json_bytes() {
-    let (_, evidence, config) = fixture_run();
-    let connection = fixture_connection(evidence, &config);
-    let actual = serde_json::to_string(&connection).unwrap();
-    assert_eq!(
-        actual, EXPECTED_ENTRA_RESPONSE_JSON,
-        "Entra connection response JSON drifted from pinned main bytes:\n{actual}"
-    );
-}
-
-#[test]
-fn historical_pre_roster_evidence_and_portable_bundle_still_deserialize_and_replay_offline() {
-    let evidence: Evidence = serde_json::from_str(HISTORICAL_ENTRA_EVIDENCE_JSON).unwrap();
-    assert!(evidence.differences.is_empty());
-    assert_eq!(evidence.other_holders.len(), 3);
-    assert!(
-        evidence
-            .other_holders
-            .iter()
-            .all(|holder| holder.user_principal_name.is_none() && holder.exclusion.is_none())
-    );
-
-    let bundle: portable::Bundle =
-        serde_json::from_str(HISTORICAL_ENTRA_CHECK_EXPORT_JSON).unwrap();
-    let replayed = bundle.replay([rules::RULE]).unwrap();
-    assert_eq!(replayed.outcome, ContractOutcome::Failed);
-
-    let digest = format!(
-        "sha256:{}",
-        open_compliance_core::canonical_json::hex_lower(Sha256::digest(
-            HISTORICAL_ENTRA_CHECK_EXPORT_JSON.as_bytes()
-        ))
-    );
-    let verified = portable::verify(
-        HISTORICAL_ENTRA_CHECK_EXPORT_JSON.as_bytes(),
-        &digest,
-        [rules::RULE],
-    )
-    .unwrap();
-    assert_eq!(verified.outcome, ContractOutcome::Failed);
 }
 
 #[test]

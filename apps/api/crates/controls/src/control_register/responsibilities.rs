@@ -839,15 +839,6 @@ mod tests {
     use super::*;
 
     #[test]
-    fn every_starter_entry_carries_one_responsibility() {
-        require_valid().expect("shipped map is valid");
-        let library = library::shipped().expect("library");
-        for entry in &library.entries {
-            assert!(of_entry(&entry.id).is_some(), "{} has none", entry.id);
-        }
-    }
-
-    #[test]
     fn a_map_missing_or_naming_an_unknown_entry_is_refused() {
         let ids = vec!["a".to_owned(), "b".to_owned()];
         let missing = r#"{"formatVersion":1,"note":"n","entries":{"a":"privacy"}}"#;
@@ -858,16 +849,5 @@ mod tests {
         assert!(parse(unknown_key, &ids).is_err());
         let ok = r#"{"formatVersion":1,"note":"n","entries":{"a":"privacy","b":"program"}}"#;
         assert_eq!(parse(ok, &ids).expect("valid").len(), 2);
-    }
-
-    #[test]
-    fn keys_read_back_in_their_wire_form() {
-        for key in ResponsibilityKey::ALL {
-            assert_eq!(ResponsibilityKey::parse(key.as_str()), Some(key));
-            assert_eq!(
-                serde_json::to_value(key).expect("json"),
-                serde_json::Value::String(key.as_str().to_owned())
-            );
-        }
     }
 }

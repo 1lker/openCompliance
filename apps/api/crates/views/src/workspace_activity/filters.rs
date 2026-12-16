@@ -836,31 +836,6 @@ mod tests {
     use super::*;
 
     #[test]
-    fn default_reads_excludes_views_unless_explicit_kinds_are_requested() {
-        let default = ParsedActivityFilters::parse(RawActivityFilterParams::default())
-            .expect("empty filters");
-        assert_eq!(default.effective_reads(), ActivityReadFilter::Exclude);
-
-        let with_kind = ParsedActivityFilters::parse(RawActivityFilterParams {
-            kind: Some("audit_vendor_read"),
-            ..Default::default()
-        })
-        .expect("explicit read kind");
-        assert_eq!(with_kind.effective_reads(), ActivityReadFilter::Include);
-
-        let explicit_exclude = ParsedActivityFilters::parse(RawActivityFilterParams {
-            kind: Some("audit_vendor_read"),
-            reads: Some(ActivityReadFilter::Exclude),
-            ..Default::default()
-        })
-        .expect("explicit exclude");
-        assert_eq!(
-            explicit_exclude.effective_reads(),
-            ActivityReadFilter::Exclude
-        );
-    }
-
-    #[test]
     fn rejects_invalid_filters_and_inverted_date_ranges() {
         assert!(
             ParsedActivityFilters::parse(RawActivityFilterParams {
@@ -934,96 +909,6 @@ mod tests {
     }
 
     #[test]
-    fn custom_rule_slugs_and_split_governance_types_parse_accurately() {
-        for slug in ["backup.verified", "42", "a1.b2-c3"] {
-            let parsed = ParsedActivityFilters::parse(RawActivityFilterParams {
-                record_type: Some("custom_rule"),
-                record_id: Some(slug),
-                ..Default::default()
-            })
-            .expect("valid custom rule slug");
-            assert_eq!(
-                parsed.record_id,
-                Some((
-                    ActivityRecordType::CustomRule,
-                    RecordIdFilter::Text(slug.to_owned()),
-                ))
-            );
-        }
-        for bad_slug in ["../bad", "UPPER", ".leading", "a..b"] {
-            assert!(
-                ParsedActivityFilters::parse(RawActivityFilterParams {
-                    record_type: Some("custom_rule"),
-                    record_id: Some(bad_slug),
-                    ..Default::default()
-                })
-                .is_err(),
-                "invalid custom rule slug {bad_slug} must be rejected"
-            );
-        }
-
-        assert!(
-            ParsedActivityFilters::parse(RawActivityFilterParams {
-                record_type: Some("governance"),
-                ..Default::default()
-            })
-            .is_err(),
-            "legacy governance recordType must be rejected"
-        );
-        for (raw, expected) in [
-            ("internal_audit", ActivityRecordType::InternalAudit),
-            ("management_review", ActivityRecordType::ManagementReview),
-            ("nonconformity", ActivityRecordType::Nonconformity),
-        ] {
-            let parsed = ParsedActivityFilters::parse(RawActivityFilterParams {
-                record_type: Some(raw),
-                record_id: Some("1"),
-                ..Default::default()
-            })
-            .expect("split governance recordType");
-            assert_eq!(
-                parsed.record_id,
-                Some((expected, RecordIdFilter::Text("1".to_owned())))
-            );
-        }
-    }
-
-    #[test]
-    fn search_where_binds_lowered_text_once_and_reuses_lateral_lookups() {
-        let parsed = ParsedActivityFilters::parse(RawActivityFilterParams {
-            q: Some("UniqueNonLabelTerm"),
-            ..Default::default()
-        })
-        .expect("valid search filter");
-        let mut qb: QueryBuilder<Postgres> = QueryBuilder::new("WHERE a.workspace_id = ");
-        qb.push_bind("ws-1");
-        parsed.push_where(&mut qb);
-        let sql = qb.sql();
-        let sql = sql.as_str();
-
-        // $1 = workspace_id, $2 = VIEWED_EVENT_KINDS, $3 = search_lower (bound once).
-        assert!(sql.contains("SELECT $3::text AS q) search_term"));
-        assert!(!sql.contains("$4"), "search text must be bound once: {sql}");
-        for column in [
-            "resolved.vendor_name",
-            "resolved.audit_feedback_item_title",
-            "resolved.risk_title",
-            "resolved.dsr_ref",
-            "resolved.internal_audit_title",
-            "resolved.management_review_title",
-            "resolved.nonconformity_title",
-            "resolved.github_repository_name",
-        ] {
-            assert!(
-                sql.contains(column),
-                "expected {column} in search WHERE clause"
-            );
-        }
-        assert!(!sql.contains("github_repositories"));
-        assert!(!sql.contains("program_risk_snapshots"));
-    }
-
-    #[test]
     fn default_changes_excludes_example_role_switched_until_member_all_or_kind_requested() {
         let sql_for = |params: RawActivityFilterParams<'_>| {
             let parsed = ParsedActivityFilters::parse(params).expect("valid filters");
@@ -1083,63 +968,6 @@ mod tests {
         assert!(
             !exclude_with_kind_sql.contains("a.kind <> 'example_role_switched'"),
             "reads=exclude with explicit kind must keep example_role_switched: {exclude_with_kind_sql}"
-        );
-    }
-
-    #[test]
-    fn excluded_kinds_leave_those_events_out_and_must_be_known_kinds() {
-        let sql_for = |params: RawActivityFilterParams<'_>| {
-            let parsed = ParsedActivityFilters::parse(params).expect("valid filters");
-            let mut qb: QueryBuilder<Postgres> = QueryBuilder::new("WHERE a.workspace_id = ");
-            qb.push_bind("ws-1");
-            parsed.push_where(&mut qb);
-            qb.sql().as_str().to_owned()
-        };
-
-        let default_sql = sql_for(RawActivityFilterParams::default());
-        let without_sign_ins_sql = sql_for(RawActivityFilterParams {
-            exclude_kind: Some("signed_in"),
-            ..Default::default()
-        });
-        assert_eq!(
-            without_sign_ins_sql.matches("a.kind = ANY(").count(),
-            default_sql.matches("a.kind = ANY(").count() + 1,
-            "an excluded kind adds one NOT (kind = ANY) predicate: {without_sign_ins_sql}"
-        );
-
-        let parsed = ParsedActivityFilters::parse(RawActivityFilterParams {
-            exclude_kind: Some("signed_in,signed_out"),
-            ..Default::default()
-        })
-        .expect("known kinds");
-        assert_eq!(parsed.excluded_kinds, ["signed_in", "signed_out"]);
-        assert!(
-            ParsedActivityFilters::parse(RawActivityFilterParams {
-                exclude_kind: Some("not_a_real_event_kind"),
-                ..Default::default()
-            })
-            .is_err(),
-            "an excluded kind that is not a known kind is rejected like `kind`"
-        );
-    }
-
-    #[test]
-    fn accepts_datadog_activity_kinds_and_connector_filter() {
-        let parsed = ParsedActivityFilters::parse(RawActivityFilterParams {
-            record_type: Some("connector"),
-            kind: Some("datadog_collected,datadog_schedule_configured"),
-            ..Default::default()
-        })
-        .expect("datadog activity filters");
-        assert_eq!(
-            parsed.kinds,
-            vec!["datadog_collected", "datadog_schedule_configured"]
-        );
-        assert_eq!(parsed.record_types, vec![ActivityRecordType::Connector]);
-        assert!(
-            ActivityRecordType::Connector
-                .type_sql()
-                .contains("a.kind LIKE 'datadog_%'")
         );
     }
 

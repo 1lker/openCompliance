@@ -41,9 +41,6 @@ use super::{
     },
 };
 
-#[cfg(test)]
-pub(crate) use open_compliance_connectors::http::retry_after;
-
 /// The production Microsoft Defender for Endpoint API origin.
 pub const API_ORIGIN: &str = "https://api.security.microsoft.com";
 /// The production Microsoft Graph API origin.

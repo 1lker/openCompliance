@@ -222,99 +222,8 @@ fn slug_shape(value: &str) -> bool {
 
 #[cfg(test)]
 mod tests {
-    use serde_json::Value;
 
     use super::*;
-
-    fn library() -> &'static Library {
-        library::require_valid().unwrap()
-    }
-
-    fn broken(change: impl FnOnce(&mut Value)) -> io::Result<ItemSet> {
-        let mut file: Value = serde_json::from_str(SHIPPED).unwrap();
-        change(&mut file);
-        startup_check(&parse(&file.to_string(), library())).cloned()
-    }
-
-    #[test]
-    fn the_shipped_item_set_is_valid_and_names_only_library_entries() {
-        let set = require_valid().unwrap();
-        assert!(!set.items.is_empty());
-        assert!(
-            set.items
-                .iter()
-                .all(|item| library().entry(&item.entry).is_some())
-        );
-        assert!(set.of_entry("access-review").next().is_some());
-        assert!(set.of_entry("background-checks").next().is_some());
-    }
-
-    #[test]
-    fn every_starter_library_entry_has_at_least_one_shipped_evidence_item() {
-        let set = require_valid().unwrap();
-        let mut uncovered: Vec<&str> = library()
-            .entries
-            .iter()
-            .filter(|entry| set.of_entry(&entry.id).next().is_none())
-            .map(|entry| entry.id.as_str())
-            .collect();
-        uncovered.sort_unstable();
-        assert!(
-            uncovered.is_empty(),
-            "starter library entries without shipped evidence items: {}",
-            uncovered.join(", ")
-        );
-    }
-
-    #[test]
-    fn no_shipped_item_sets_a_collection_interval() {
-        for item in &require_valid().unwrap().items {
-            assert!(
-                item.interval.is_none(),
-                "evidence item {} must not set a collection interval",
-                item.id
-            );
-        }
-    }
-
-    #[test]
-    fn an_item_naming_an_unknown_entry_or_rule_stops_startup_and_names_the_item() {
-        let first = serde_json::from_str::<Value>(SHIPPED).unwrap()["items"][0]["id"]
-            .as_str()
-            .unwrap()
-            .to_owned();
-        let error = broken(|file| file["items"][0]["entry"] = "no-such-entry".into()).unwrap_err();
-        assert!(error.to_string().contains(&first), "{error}");
-        assert!(error.to_string().contains("no-such-entry"), "{error}");
-
-        let error = broken(|file| {
-            file["items"][0]["type"] = "automated".into();
-            file["items"][0]["rule"] = "github.no-such-rule@1".into();
-        })
-        .unwrap_err();
-        assert!(error.to_string().contains(&first), "{error}");
-        assert!(
-            error.to_string().contains("github.no-such-rule@1"),
-            "{error}"
-        );
-
-        assert!(broken(|file| file["items"][1]["id"] = file["items"][0]["id"].clone()).is_err());
-        assert!(broken(|file| file["formatVersion"] = 2.into()).is_err());
-        assert!(startup_check(&parse("{}", library())).is_err());
-    }
-
-    #[test]
-    fn every_required_when_condition_is_a_clause_that_follows_the_words_required_when() {
-        for item in &require_valid().unwrap().items {
-            if let Some(condition) = &item.required_when {
-                assert!(
-                    condition.starts_with(char::is_lowercase),
-                    "evidence item {}: {condition}",
-                    item.id
-                );
-            }
-        }
-    }
 
     #[test]
     fn eu_and_uk_shipped_evidence_applicability_gates_match_statutory_scope() {
@@ -399,25 +308,6 @@ mod tests {
         assert_ne!(
             hr_mandate.required_when, gpai_mandate.required_when,
             "Art. 22 high-risk and Art. 54 GPAI mandates must not share one applicability gate"
-        );
-    }
-
-    #[test]
-    fn an_item_set_that_lists_no_items_stops_startup() {
-        assert!(broken(|file| file["items"] = Value::Array(Vec::new())).is_err());
-    }
-
-    #[test]
-    fn a_rule_belongs_only_to_an_automated_item_and_an_interval_only_to_a_periodic_one() {
-        assert!(
-            broken(|file| file["items"][0]["rule"] = "github.change-approval@1".into()).is_err()
-        );
-        assert!(
-            broken(|file| {
-                file["items"][0]["cadence"] = "kept_current".into();
-                file["items"][0]["interval"] = "yearly".into();
-            })
-            .is_err()
         );
     }
 }

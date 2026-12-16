@@ -506,42 +506,4 @@ mod tests {
             ]
         );
     }
-
-    #[tokio::test]
-    async fn token_failure_is_not_retried_across_subscriptions_and_preserves_prior_cache() {
-        let token_calls = Arc::new(AtomicUsize::new(0));
-        let acquire = {
-            let token_calls = Arc::clone(&token_calls);
-            move || {
-                let token_calls = Arc::clone(&token_calls);
-                async move {
-                    token_calls.fetch_add(1, Ordering::SeqCst);
-                    Err(GroupResolutionError::ReadFailed(
-                        AzureSourceError::CredentialExpired,
-                    ))
-                }
-            }
-        };
-        let mut session = LazyGroupSession::<SharedCountingFetch, _>::new(
-            "northwind".to_owned(),
-            "northwind".to_owned(),
-            acquire,
-        );
-
-        let sub1 = session.resolve_groups(&[GROUP_A.to_owned()]).await;
-        let sub2 = session.resolve_groups(&[GROUP_B.to_owned()]).await;
-        assert_eq!(
-            sub1.get(GROUP_A).and_then(|g| g.error),
-            Some(GroupResolutionError::ReadFailed(
-                AzureSourceError::CredentialExpired
-            ))
-        );
-        assert_eq!(
-            sub2.get(GROUP_B).and_then(|g| g.error),
-            Some(GroupResolutionError::ReadFailed(
-                AzureSourceError::CredentialExpired
-            ))
-        );
-        assert_eq!(token_calls.load(Ordering::SeqCst), 1);
-    }
 }

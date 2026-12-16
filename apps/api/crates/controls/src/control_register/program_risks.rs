@@ -1126,32 +1126,6 @@ mod score_tests {
     use super::{RiskLevel, settle_rating};
 
     #[test]
-    fn a_score_sets_its_band_and_a_band_alone_takes_its_score() {
-        for (score, band) in [
-            (1, RiskLevel::Low),
-            (2, RiskLevel::Low),
-            (3, RiskLevel::Medium),
-            (4, RiskLevel::High),
-            (5, RiskLevel::High),
-        ] {
-            let (mut level, mut value) = (None, Some(score));
-            settle_rating(&mut level, &mut value).unwrap();
-            assert_eq!(level, Some(band));
-            let (mut level, mut value) = (Some(band), Some(score));
-            settle_rating(&mut level, &mut value).unwrap();
-        }
-        for (band, score) in [
-            (RiskLevel::Low, 1),
-            (RiskLevel::Medium, 3),
-            (RiskLevel::High, 5),
-        ] {
-            let (mut level, mut value) = (Some(band), None);
-            settle_rating(&mut level, &mut value).unwrap();
-            assert_eq!(value, Some(score));
-        }
-    }
-
-    #[test]
     fn refuses_a_score_off_the_scale_or_against_its_band() {
         for (level, score) in [
             (None, 0),

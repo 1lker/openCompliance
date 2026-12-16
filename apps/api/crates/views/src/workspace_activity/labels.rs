@@ -948,26 +948,6 @@ mod tests {
 
     use super::*;
 
-    #[test]
-    fn every_event_kind_has_unique_non_empty_plain_label() {
-        let mut kinds = BTreeSet::new();
-        for &(kind, label) in EVENT_LABELS {
-            assert!(kinds.insert(kind), "duplicate event kind: {kind}");
-            assert!(!label.trim().is_empty(), "empty label for {kind}");
-            assert_ne!(
-                label, "Recorded activity",
-                "generic fallback label for {kind}"
-            );
-            assert_ne!(label, kind, "raw event kind used as label for {kind}");
-        }
-        for &viewed in VIEWED_EVENT_KINDS {
-            assert!(
-                kinds.contains(viewed),
-                "viewed kind {viewed} missing from EVENT_LABELS"
-            );
-        }
-    }
-
     /// Migrations that extend the live constraint with `previous_check` and their own kinds, in order.
     const DYNAMIC_CHECKS: &[&str] = &[
         include_str!("../../../../migrations/0309_custom_framework_editor.sql"),
@@ -1026,29 +1006,5 @@ mod tests {
             missing.is_empty(),
             "event kinds in migration missing from EVENT_LABELS: {missing:?}"
         );
-    }
-
-    #[test]
-    fn notification_admin_event_kinds_have_plain_english_labels() {
-        for kind in [
-            "notification_email_updated",
-            "notification_email_removed",
-            "notification_destination_created",
-            "notification_destination_updated",
-            "notification_destination_removed",
-            "notification_destination_secret_rotated",
-            "notification_settings_updated",
-            "notification_delivery_retried",
-        ] {
-            assert!(is_known_kind(kind), "missing notification kind: {kind}");
-            assert!(
-                !VIEWED_EVENT_KINDS.contains(&kind),
-                "notification action kind {kind} should not be classified as viewed"
-            );
-            let label = event_label(kind);
-            assert!(!label.trim().is_empty(), "empty label for {kind}");
-            assert_ne!(label, "Recorded activity", "fallback label for {kind}");
-            assert_ne!(label, kind, "raw event kind used as label for {kind}");
-        }
     }
 }

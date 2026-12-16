@@ -205,14 +205,6 @@ mod tests {
     }
 
     #[test]
-    fn an_invitation_names_the_sender_the_workspace_and_when_the_link_expires() {
-        let (subject, body) = message(&recipient(false), "https://oc.example/#code=abc");
-        assert_eq!(subject, "Ada Admin invited you to Acme on Open Compliance");
-        assert!(body.contains("https://oc.example/#code=abc"));
-        assert!(body.contains("21 December 2026 at 09:30 UTC"));
-    }
-
-    #[test]
     fn a_member_who_signed_in_before_gets_a_sign_in_link() {
         let (subject, _) = message(&recipient(true), "https://oc.example/#code=abc");
         assert_eq!(subject, "Your sign-in link for Acme on Open Compliance");

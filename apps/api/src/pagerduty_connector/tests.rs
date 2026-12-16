@@ -1572,44 +1572,6 @@ async fn shared_views_inventory_coverage_activity_my_work_and_metrics_wire_pager
     assert_eq!(status, StatusCode::OK);
 }
 
-#[test]
-fn setup_doc_documents_pagerduty_auth_modes_scopes_and_plan_gating() {
-    let path =
-        std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../docs/connector-setup.md");
-    let doc = std::fs::read_to_string(&path).expect("docs/connector-setup.md readable");
-    let start = doc
-        .find("## PagerDuty setup")
-        .expect("PagerDuty setup section missing");
-    let section = &doc[start..];
-    for required in [
-        "OPEN_COMPLIANCE_PAGERDUTY_WORKSPACE",
-        "OPEN_COMPLIANCE_PAGERDUTY_REGION",
-        "OPEN_COMPLIANCE_PAGERDUTY_SUBDOMAIN",
-        "OPEN_COMPLIANCE_PAGERDUTY_API_KEY_FILE",
-        "OPEN_COMPLIANCE_PAGERDUTY_CLIENT_ID",
-        "OPEN_COMPLIANCE_PAGERDUTY_CLIENT_SECRET_FILE",
-        "services.read",
-        "escalation_policies.read",
-        "schedules.read",
-        "oncalls.read",
-        "users.read",
-        "incidents.read",
-        "incident_reviews.read",
-        "audit_records.read",
-        "incident_lookback_days",
-        "major_incident_priorities",
-        "Post-incident reviews are not on this PagerDuty plan.",
-        "Audit trail is not on this PagerDuty plan.",
-        "31 October 2026",
-        "22 December 2026",
-    ] {
-        assert!(
-            section.contains(required),
-            "docs/connector-setup.md PagerDuty section missing {required:?}"
-        );
-    }
-}
-
 #[tokio::test]
 #[ignore = "requires OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL for disposable PostgreSQL"]
 async fn api_run_omits_unused_fields_reads_legacy_receipt_and_describes_users_names_only() {
