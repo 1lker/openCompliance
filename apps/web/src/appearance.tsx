@@ -6,7 +6,7 @@ import {
   DropdownMenuRadioGroup,
   DropdownMenuRadioItem,
 } from "@astryxdesign/core/DropdownMenu";
-import { defineTheme } from "@astryxdesign/core/theme";
+import { defineTheme, type ThemeAdaptations } from "@astryxdesign/core/theme";
 import { neutralPalettes } from "@astryxdesign/theme-neutral";
 import { neutralTheme } from "@astryxdesign/theme-neutral/built";
 import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore, type FocusEvent } from "react";
@@ -92,10 +92,87 @@ function readAppearance(): Appearance {
   }
 }
 
+/**
+ * The control edge (`--color-border-emphasized`: field, checkbox, radio and switch-track borders, scrollbar thumbs). It
+ * keeps WCAG 1.4.11's 3:1 against the surface it sits on (neutral 60 on white 3.2:1, dark 50 on the dark page 3.9:1)
+ * without the dark grey outline neutral 45 drew around every checkbox, radio and outlined field (foundations, 16 Dec 2026).
+ */
 const emphasizedBorder: [string, string] = [
-  neutralPalettes.neutral.light["45"],
-  neutralPalettes.neutral.dark["60"],
+  neutralPalettes.neutral.light["60"],
+  neutralPalettes.neutral.dark["50"],
 ];
+
+/**
+ * Foundations every accent shares (design-system review, 16 Dec 2026; DESIGN.md "Foundations"), measured against
+ * shadcn/ui (neutral), Vercel Geist and Linear:
+ * - Ink in three tiers. Primary text is near-black (neutral 10, the monochrome accent, 17:1 on white) and near-white
+ *   in dark mode (dark 95), never pure #000 / #fff. Secondary text is neutral 40 (6.5:1 on white, 5.2:1 on the pressed
+ *   row fill), one clear step under primary; Neutral's 30 (9.4:1) read as a second primary. Placeholders
+ *   (`--oc-placeholder-ink`, `ui.css`) stay a step lighter again.
+ * - Dark surfaces climb with elevation: the canvas behind the rail is dark 5, the page, dialogs and drawers dark 10,
+ *   and menus, popovers and tinted bars (`--color-background-muted`) dark 15. Neutral drew the page at 15 and its menus
+ *   at 10, so a menu sank below the page it opened over and the page read grey rather than dark.
+ * - Corners: cards, row fills, popovers and the page panel take 12 px (`--radius-container`), Neutral's "Extra
+ *   rounded" 18 px read soft and bubbly; controls stay 8 px and badges 6 px.
+ * - Focus: the 2 px accent ring sits 2 px off the control instead of 3 px, so it hugs the control.
+ * - Type: section headings (`h3`, `h4`) are semibold, as in every reference system, not bold; supporting text (12 px)
+ *   sits on a 16 px line instead of 20 px, so metadata lines bind to what they describe.
+ * - Elevation: shadows are short and soft (one tight contact shadow and one wide, faint ambient shadow) instead of a
+ *   dark 4–8 px drop; a popover, whose shadow is its only edge in light mode, adds a hairline ring (`overlayComponents`).
+ */
+const foundationTokens = {
+  "--color-text-primary": [neutralPalettes.neutral.light["10"], neutralPalettes.neutral.dark["95"]],
+  "--color-icon-primary": [neutralPalettes.neutral.light["10"], neutralPalettes.neutral.dark["95"]],
+  "--color-text-secondary": [neutralPalettes.neutral.light["40"], neutralPalettes.neutral.dark["65"]],
+  "--color-background-body": [neutralPalettes.neutral.light["95"], neutralPalettes.neutral.dark["5"]],
+  "--color-background-surface": [neutralPalettes.neutral.light["100"], neutralPalettes.neutral.dark["10"]],
+  "--color-background-card": [neutralPalettes.neutral.light["100"], neutralPalettes.neutral.dark["10"]],
+  "--color-background-popover": [neutralPalettes.neutral.light["100"], neutralPalettes.neutral.dark["15"]],
+  "--color-background-muted": [neutralPalettes.neutral.light["95"], neutralPalettes.neutral.dark["15"]],
+  "--radius-container": "0.75rem",
+  "--focus-outline-offset": "2px",
+  "--text-heading-3-weight": "var(--font-weight-semibold)",
+  "--text-heading-4-weight": "var(--font-weight-semibold)",
+  "--text-supporting-leading": "1.3333",
+  "--shadow-low":
+    "0 1px 2px light-dark(oklch(0 0 0 / 5%), oklch(0 0 0 / 30%)), "
+    + "0 4px 12px light-dark(oklch(0 0 0 / 6%), oklch(0 0 0 / 35%)), "
+    + "inset 0 0 0 1px light-dark(transparent, oklch(1 0 0 / 8%))",
+  "--shadow-med":
+    "0 2px 4px light-dark(oklch(0 0 0 / 5%), oklch(0 0 0 / 35%)), "
+    + "0 8px 24px light-dark(oklch(0 0 0 / 8%), oklch(0 0 0 / 45%)), "
+    + "inset 0 0 0 1px light-dark(transparent, oklch(1 0 0 / 10%))",
+  "--shadow-high":
+    "0 4px 8px light-dark(oklch(0 0 0 / 6%), oklch(0 0 0 / 45%)), "
+    + "0 16px 40px light-dark(oklch(0 0 0 / 12%), oklch(0 0 0 / 60%)), "
+    + "inset 0 0 0 1px light-dark(transparent, oklch(1 0 0 / 12%))",
+} satisfies Record<string, string | [string, string]>;
+
+/**
+ * Neutral's touch-and-narrow rule (16 px base) writes its own heading weights, bold for `h3` and `h4`; this rule, after
+ * it, keeps them semibold there too.
+ */
+const foundationAdaptations: ThemeAdaptations = {
+  rules: [
+    {
+      when: { pointer: "coarse", width: { below: "lg" } },
+      value: {
+        tokens: {
+          "--text-heading-3-weight": "var(--font-weight-semibold)",
+          "--text-heading-4-weight": "var(--font-weight-semibold)",
+        },
+      },
+    },
+  ],
+};
+
+/** Page and section titles tighten slightly as they grow (Geist and Tailwind `tracking-tight`); body text keeps 0. */
+const headingComponents = {
+  heading: {
+    "level:1": { letterSpacing: "-0.015em" },
+    "level:2": { letterSpacing: "-0.01em" },
+  },
+} as const;
 
 const progressBarComponents = {
   "progress-bar": {
@@ -245,8 +322,15 @@ const overlayComponents = {
   "dropdown-menu-item": {
     "size:md": { paddingBlock: "var(--spacing-1)" },
   },
+  /**
+   * A popover's shadow is its only edge in light mode, so it carries a hairline ring under the theme's medium shadow
+   * (shadcn's `border` + `shadow-md`); dark mode's ring is already in the shadow token.
+   */
   popover: {
-    base: { borderRadius: "var(--oc-radius-menu)" },
+    base: {
+      borderRadius: "var(--oc-radius-menu)",
+      boxShadow: "0 0 0 1px light-dark(oklch(0 0 0 / 7%), transparent), var(--shadow-med)",
+    },
   },
   dialog: {
     base: { borderRadius: "var(--oc-radius-dialog)", padding: "var(--spacing-6)" },
@@ -257,7 +341,11 @@ const overlayComponents = {
   },
 } as const;
 
-/** Astryx's documented "Extra rounded" radius scale (expandRadiusScale: inner 6px, element 12px, container 18px, page 42px). */
+/**
+ * Astryx's documented "Extra rounded" radius scale (expandRadiusScale: inner 6px, element 12px, container 18px, page
+ * 42px). The element radius is the control radius (`controlRadiusTokens`, 8px) and the container radius 12px
+ * (`foundationTokens`), so only inner (6px) and page come from the scale.
+ */
 const appRadius = { base: 4, multiplier: 1.5 } as const;
 
 /** Astryx's documented motion knobs: keeps Neutral's 125/300/700 ms duration scale at tempo 1 with crisp, non-overshooting entrances and moves. */
@@ -286,13 +374,15 @@ function selectedRowComponents(palette: (typeof accents)[Accent]["palette"]) {
   } as const;
 }
 
+/** The dark page's own step (`--color-background-surface` in `foundationTokens`). */
+const darkSurfaceStep = "10";
+
 /**
  * Neutral's dark warning and error fills are the light tone at a quarter opacity, which turns olive and maroon over
  * the dark surface. In dark mode both fills take the hue's own stop at the surface's step, so a warning banner and a
  * destructive button read as the surface carrying the tone; a badge takes its own stop (`badgeComponents`). Light mode
  * keeps Neutral's pair.
  */
-const darkSurfaceStep = "15";
 const statusFills = {
   "--color-warning-muted": [neutralPalettes.yellow.dark["90"], neutralPalettes.yellow.dark[darkSurfaceStep]],
   "--color-error-muted": [neutralPalettes.red.light["85"], neutralPalettes.red.dark[darkSurfaceStep]],
@@ -326,14 +416,21 @@ const monochromeTheme = defineTheme({
   extends: neutralTheme,
   radius: appRadius,
   motion: appMotion,
+  adaptations: foundationAdaptations,
   tokens: {
     "--color-border-emphasized": emphasizedBorder,
+    ...foundationTokens,
     ...controlRadiusTokens,
     ...statusFills,
     ...statusMarks,
   },
   localTokens: measuredLocalTokens,
-  components: { ...appComponents, ...overlayComponents, ...selectedRowComponents(accents.monochrome.palette) },
+  components: {
+    ...appComponents,
+    ...headingComponents,
+    ...overlayComponents,
+    ...selectedRowComponents(accents.monochrome.palette),
+  },
 });
 
 function accentTheme(value: Exclude<Accent, "monochrome">) {
@@ -345,18 +442,20 @@ function accentTheme(value: Exclude<Accent, "monochrome">) {
     extends: neutralTheme,
     radius: appRadius,
     motion: appMotion,
+    adaptations: foundationAdaptations,
     tokens: {
       "--color-accent": accent,
       "--color-accent-muted": [palette.light["90"], palette.dark["25"]],
       "--color-text-accent": accent,
       "--color-icon-accent": accent,
       "--color-border-emphasized": emphasizedBorder,
+      ...foundationTokens,
       ...controlRadiusTokens,
       ...statusFills,
       ...statusMarks,
     },
     localTokens: measuredLocalTokens,
-    components: { ...appComponents, ...overlayComponents, ...selectedRowComponents(palette) },
+    components: { ...appComponents, ...headingComponents, ...overlayComponents, ...selectedRowComponents(palette) },
   });
 }
 
