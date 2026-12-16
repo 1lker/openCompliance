@@ -56,6 +56,7 @@ import {
   type RiskAssessmentSnapshot,
   type RiskAssessmentSnapshotHeader,
 } from "./transport";
+import { ActionLink } from "../ui/layout/ActionLink";
 
 function FreezeSnapshotDialog({
   access,
@@ -581,9 +582,7 @@ export default function RisksSection({
         title="Live risk register summary"
         description="Maintain inherent and residual ratings, Annex A references, treatment options, and treatment plan items directly in the Risk register."
         actions={(
-          <Link href={workspaceHref("risk-register")} hasUnderline>
-            Open risk register
-          </Link>
+          <ActionLink href={workspaceHref("risk-register")} label="Open risk register" />
         )}
       >
         <Facts placement="page" aria-label="Live risk register summary">

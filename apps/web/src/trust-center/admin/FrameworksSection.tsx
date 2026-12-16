@@ -1,6 +1,5 @@
 import { Button } from "@astryxdesign/core/Button";
 import { EmptyState } from "@astryxdesign/core/EmptyState";
-import { Link } from "@astryxdesign/core/Link";
 import { MoreMenu } from "@astryxdesign/core/MoreMenu";
 import { Text } from "@astryxdesign/core/Text";
 import { workspaceHref } from "../../routes/paths";
@@ -8,6 +7,7 @@ import { DividerRows, InlineFact, InlineFacts, ItemLines } from "../../ui/layout
 import { Region } from "../../ui/Region";
 import { TrustFrameworkStatusText } from "../../ui/status/TrustFrameworkStatusText";
 import type { TrustCenterDocument, TrustCenterFramework } from "../types";
+import { TextLink } from "../../ui/layout/TextLink";
 
 /**
  * DESIGN.md pattern 18 (Region toggle): the active frameworks the public page can list, each with
@@ -35,7 +35,7 @@ export default function FrameworksSection({
     <Region
       title="Frameworks"
       meta={!enabled ? "Hidden" : undefined}
-      description={<>Active frameworks from <Link href={workspaceHref("frameworks")} hasUnderline>Frameworks</Link>.</>}
+      description={<>Active frameworks from <TextLink href={workspaceHref("frameworks")}>Frameworks</TextLink>.</>}
       actions={!enabled ? (
         <Button label="Turn on" variant="secondary" isLoading={busy} isDisabled={busy} onClick={onTurnOn} />
       ) : frameworks.length > 0 ? (

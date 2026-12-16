@@ -1,4 +1,3 @@
-import { Link } from "@astryxdesign/core/Link";
 import { Fragment } from "react";
 import { Text } from "@astryxdesign/core/Text";
 import { type MemberViewer, useMemberPeople } from "../people/useMemberPeople";
@@ -8,6 +7,7 @@ import { WrittenText } from "../ui/WrittenText";
 import { CheckTimestamp } from "../WorkspaceOverview";
 import { safeExternalReferenceHref } from "./selectors";
 import type { FollowUpResponse } from "./types";
+import { TextLink } from "../ui/layout/TextLink";
 
 export function FollowUpResponseList({ responses, viewer }: { responses: FollowUpResponse[]; viewer: MemberViewer }) {
   const people = useMemberPeople(viewer);
@@ -34,14 +34,13 @@ export function FollowUpResponseList({ responses, viewer }: { responses: FollowU
                   <Text as="p" type="supporting" color="secondary">
                     Source reference:{" "}
                     {safeHref ? (
-                      <Link
+                      <TextLink
                         href={safeHref}
                         target="_blank"
                         rel="noopener noreferrer"
-                        hasUnderline
                       >
                         <BreakAtSeparators value={response.sourceReference} />
-                      </Link>
+                      </TextLink>
                     ) : (
                       <MachineText type="supporting" color="secondary">
                         <BreakAtSeparators value={response.sourceReference} />

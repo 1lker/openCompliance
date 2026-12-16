@@ -1,7 +1,6 @@
 import { Banner } from "@astryxdesign/core/Banner";
 import { Button } from "@astryxdesign/core/Button";
 import { CodeBlock } from "@astryxdesign/core/CodeBlock";
-import { Link } from "@astryxdesign/core/Link";
 import { MetadataListItem } from "@astryxdesign/core/MetadataList";
 import { pixel, proportional, type TableColumn } from "@astryxdesign/core/Table";
 import { Text } from "@astryxdesign/core/Text";
@@ -30,6 +29,8 @@ import type {
   NarrowedGoogleRecordedRun,
   NarrowedGoogleSelectedListRun,
 } from "./types";
+import { TextLink } from "../ui/layout/TextLink";
+import { ActionLink } from "../ui/layout/ActionLink";
 
 const ADMIN_2SV_RULE_ID = "google-workspace.selected-super-admin-2sv";
 const ADMIN_2SV_TITLE = "Super admin 2-Step Verification";
@@ -114,11 +115,11 @@ function TestsTable({ latest }: { latest: NarrowedGoogleRecordedRun | null }) {
     width: proportional(1),
     renderCell: (item) => (
       <TightStack>
-        <Link href={testHref(item.ruleId)} hasUnderline>{item.title}</Link>
+        <TextLink href={testHref(item.ruleId)}>{item.title}</TextLink>
         <InlineRow>
           <CheckResultBadge result={item.outcome} />
           {item.checkedAt && <Text type="supporting" color="secondary"><DateText value={item.checkedAt} withTime /></Text>}
-          {item.checkId && <Link href={evidenceHref(item.checkId)} hasUnderline>Open check</Link>}
+          {item.checkId && <ActionLink href={evidenceHref(item.checkId)} label="Open check" />}
         </InlineRow>
       </TightStack>
     ),
@@ -128,7 +129,7 @@ function TestsTable({ latest }: { latest: NarrowedGoogleRecordedRun | null }) {
       key: "test",
       header: "Test",
       width: proportional(2.2, { minWidth: 0 }),
-      renderCell: (item) => <Link href={testHref(item.ruleId)} hasUnderline>{item.title}</Link>,
+      renderCell: (item) => <TextLink href={testHref(item.ruleId)}>{item.title}</TextLink>,
     },
     {
       key: "result",
@@ -144,7 +145,7 @@ function TestsTable({ latest }: { latest: NarrowedGoogleRecordedRun | null }) {
         item.checkedAt ? (
           <TightStack>
             <DateText value={item.checkedAt} withTime />
-            {item.checkId && <Link href={evidenceHref(item.checkId)} hasUnderline>Open check</Link>}
+            {item.checkId && <ActionLink href={evidenceHref(item.checkId)} label="Open check" />}
           </TightStack>
         ) : (
           <Text color="secondary">Not run yet</Text>

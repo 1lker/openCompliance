@@ -2,7 +2,8 @@ import { TextInput } from "@astryxdesign/core/TextInput";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { useEffect, useRef, useState } from "react";
 import type { WorkspaceAccess } from "../api";
-import { ApiError } from "../shared/apiError";
+import { readOnlyMessage } from "../example-roles/ExampleRoleNotice";
+import { ApiError, isExampleReadOnlyError } from "../shared/apiError";
 import { withRequestTimeout } from "../shared/timeouts";
 import { useActionToast } from "../ui/feedback";
 import { FormDialog } from "../ui/overlay/Dialogs";
@@ -18,6 +19,7 @@ export function useSaveWebsite(access: WorkspaceAccess) {
 }
 
 export function websiteFailure(failure: unknown) {
+  if (isExampleReadOnlyError(failure)) return readOnlyMessage;
   return failure instanceof ApiError && failure.status === 400
     ? "Enter an address that starts with https://, such as https://example.com."
     : "Could not save the website. Try again.";

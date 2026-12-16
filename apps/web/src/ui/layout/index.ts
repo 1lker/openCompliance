@@ -1,5 +1,6 @@
 export { Actions, type ActionsProps } from "./Actions";
 export { ActionLink, type ActionLinkProps } from "./ActionLink";
+export { TextLink, type TextLinkProps } from "./TextLink";
 export { AreaNav, type AreaNavItem, type AreaNavProps } from "./AreaNav";
 export { ViewTabs, type ViewTab, type ViewTabsProps } from "./ViewTabs";
 export { CountLinks, type CountLinkItem } from "./CountLinks";
@@ -44,7 +45,7 @@ export {
   type RowsKind,
   type RowsProps,
 } from "./Rows";
-export { SettingRow, SettingRows, type SettingRowProps } from "./SettingRow";
+export { SettingControlPair, SettingRow, SettingRows, type SettingRowProps } from "./SettingRow";
 export { SettingsGroup, type SettingsGroupProps } from "./SettingsGroup";
 export { SplitView, type SplitViewProps } from "./SplitView";
 export { useTabPanelIds, type TabPanelIds } from "./tabPanelIds";

@@ -1,5 +1,4 @@
 import { Icon } from "@astryxdesign/core/Icon";
-import { Link } from "@astryxdesign/core/Link";
 import { Text } from "@astryxdesign/core/Text";
 import { useMemo } from "react";
 import { type MemberViewer, useMemberPeople } from "../people/useMemberPeople";
@@ -11,6 +10,7 @@ import { WrittenText } from "../ui/WrittenText";
 import { CheckTimestamp, evidenceHref } from "../WorkspaceOverview";
 import { buildTimelineFromHistory } from "./selectors";
 import type { RemediationDisplayStatus, RemediationTask, ScheduleRun } from "./types";
+import { TextLink } from "../ui/layout/TextLink";
 
 export function RemediationStatusText({ status }: { status: RemediationDisplayStatus }) {
   return <LifecycleText kind="remediation" state={status} />;
@@ -100,9 +100,9 @@ export function RemediationTimeline({
                     </>
                   ),
                   isVerified && entry.proofCheckId && (
-                    <Link key="proof" href={evidenceHref(entry.proofCheckId)} type="inherit" hasUnderline>
+                    <TextLink key="proof" href={evidenceHref(entry.proofCheckId)} type="inherit">
                       Later passing check
-                    </Link>
+                    </TextLink>
                   ),
                   isVerified && entry.proofCheckId && entry.proofObservedAt && (
                     <>

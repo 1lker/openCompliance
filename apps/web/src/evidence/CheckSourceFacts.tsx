@@ -1,4 +1,3 @@
-import { Link } from "@astryxdesign/core/Link";
 import { MetadataListItem } from "@astryxdesign/core/MetadataList";
 import { Text } from "@astryxdesign/core/Text";
 import type { Check, CheckSource, SelfReportedSource, WorkspaceAccess } from "../api";
@@ -7,6 +6,7 @@ import { changesSettings } from "../test-catalog/TestSettings";
 import { MachineText, TightStack } from "../ui/layout";
 import { ConnectorHealthText } from "../ui/status/ConnectorHealthText";
 import { CoverageText, type Coverage } from "../ui/status/CoverageText";
+import { ActionLink } from "../ui/layout/ActionLink";
 
 const coverage: Record<CheckSource["coverage"], Coverage> = {
   complete: "covered",
@@ -188,7 +188,7 @@ export function CheckSourceFacts({
         {settingsHref ? (
           <TightStack>
             <CoverageText coverage={coverage[source.coverage]} detail={gaps || undefined} />
-            <Link href={settingsHref} color="inherit" hasUnderline>Open test settings</Link>
+            <ActionLink href={settingsHref} label="Open test settings" />
           </TightStack>
         ) : (
           <CoverageText coverage={coverage[source.coverage]} detail={gaps || undefined} />

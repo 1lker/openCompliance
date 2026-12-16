@@ -1,6 +1,5 @@
 import { Button } from "@astryxdesign/core/Button";
 import { EmptyState } from "@astryxdesign/core/EmptyState";
-import { Link } from "@astryxdesign/core/Link";
 import { MetadataListItem } from "@astryxdesign/core/MetadataList";
 import { Text } from "@astryxdesign/core/Text";
 import type { MouseEvent } from "react";
@@ -19,6 +18,7 @@ import { statementPageHref } from "./route";
 import { StatementDecision, StatementEntryMeta } from "./StatementControlList";
 import StatementExportAction from "./StatementExportAction";
 import type { Statement, StatementEntry } from "./transport";
+import { TextLink } from "../ui/layout/TextLink";
 
 function isPlainLeftClick(event: MouseEvent) {
   return event.button === 0 && !event.metaKey && !event.ctrlKey && !event.shiftKey && !event.altKey;
@@ -172,13 +172,12 @@ export default function StatementPeek({
                   </Rows>
                 </OriginScope>
                 {detail.hasMore && (
-                  <Link
+                  <TextLink
                     href={resolveRecordHref(statement.id)}
-                    hasUnderline
                     onClick={(event) => handleOpenRecord(event, statement.id)}
                   >
                     View all {statement.entryCount} controls
-                  </Link>
+                  </TextLink>
                 )}
               </>
             )}

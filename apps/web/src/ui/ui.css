@@ -2281,3 +2281,25 @@ a:has(.oc-break-at-separators) {
 .oc-severity-swatch[data-severity="high"] {
   background-color: var(--color-error-muted);
 }
+
+/*
+ * TextLink: a link inside a sentence or a fact. No underline at rest; semibold weight marks it apart from the
+ * words around it (not by colour alone, WCAG 1.4.1), and the underline appears on hover and keyboard focus.
+ */
+.oc-text-link {
+  text-decoration-line: none;
+  font-weight: var(--font-weight-semibold);
+}
+
+.oc-text-link:hover,
+.oc-text-link:focus-visible {
+  text-decoration-line: underline;
+  text-decoration-thickness: 1px;
+  text-underline-offset: 0.2em;
+}
+
+@media (forced-colors: active) {
+  .oc-text-link {
+    text-decoration-line: underline;
+  }
+}

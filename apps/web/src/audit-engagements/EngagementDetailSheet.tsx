@@ -137,6 +137,7 @@ import { useEngagementDetail } from "./useEngagementDetail";
 import { useEngagementFeedbackLedger } from "./useEngagementFeedback";
 import { useEngagementTeam } from "./useEngagementTeam";
 import { ActionLink } from "../ui/layout/ActionLink";
+import { TextLink } from "../ui/layout/TextLink";
 
 export type { EngagementSectionId } from "./helpers";
 
@@ -1146,15 +1147,14 @@ export function EngagementDetailSheet({
           ? <Text>{assuranceLabel(engagement.assuranceType)}</Text>
           : operator && !locked
             ? (
-              <Link
-                hasUnderline
+              <TextLink
                 onClick={() => {
                   clearActiveDrawers();
                   setSettingType(true);
                 }}
               >
                 Set audit type
-              </Link>
+              </TextLink>
             )
             : <Text color="secondary">Not set</Text>}
       </MetadataListItem>
@@ -2077,9 +2077,8 @@ export function EngagementDetailSheet({
                 }
                 actions={
                   hasGovernanceSection && (hasGovernancePinned || hasGovernanceRecords) ? (
-                    <Link
+                    <TextLink
                       href={engagementHref({ engagementId: engagement.id, section: "governance" })}
-                      hasUnderline
                       onClick={(event) => {
                         if (!isPlainLinkClick(event)) return;
                         event.preventDefault();
@@ -2087,7 +2086,7 @@ export function EngagementDetailSheet({
                       }}
                     >
                       Open Policies & scope
-                    </Link>
+                    </TextLink>
                   ) : undefined
                 }
               />
@@ -2134,14 +2133,13 @@ export function EngagementDetailSheet({
                         />
                       ) : false,
                       firstOpenFollowUp ? (
-                        <Link
+                        <TextLink
                           key="follow-up"
                           href={engagementHref({
                             engagementId: engagement.id,
                             section: "feedback",
                             followUpId: firstOpenFollowUp.id,
                           })}
-                          hasUnderline
                           onClick={(event) => {
                             if (!isPlainLinkClick(event)) return;
                             event.preventDefault();
@@ -2151,7 +2149,7 @@ export function EngagementDetailSheet({
                           {firstOpenFollowUp.turnState === "waiting_on_reviewer"
                             ? "Answered follow-up"
                             : "Open follow-up"}
-                        </Link>
+                        </TextLink>
                       ) : false,
                       selfReported ? SELF_REPORTED : false,
                       redaction ? (

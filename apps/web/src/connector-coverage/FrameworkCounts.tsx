@@ -13,6 +13,7 @@ import {
 import { countOf } from "./display";
 import type { CoverageFramework } from "./transport";
 import { ActionLink } from "../ui/layout/ActionLink";
+import { TextLink } from "../ui/layout/TextLink";
 
 const FRAMEWORKS_HEADING_ID = "connector-coverage-frameworks";
 
@@ -57,7 +58,7 @@ export default function FrameworkCounts({ frameworks }: { frameworks: CoverageFr
       description={frameworks.length > 0 ? (
         <>
           {COUNTING_RULE} Check{" "}
-          <Link href={workspaceHref("frameworks")} type="inherit" hasUnderline>Frameworks</Link>{" "}
+          <TextLink href={workspaceHref("frameworks")} type="inherit">Frameworks</TextLink>{" "}
           to see which requirements also have a control.
         </>
       ) : undefined}>

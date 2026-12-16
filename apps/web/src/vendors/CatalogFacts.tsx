@@ -1,7 +1,6 @@
 import { Collapsible } from "@astryxdesign/core/Collapsible";
 import { Divider } from "@astryxdesign/core/Divider";
 import { Heading } from "@astryxdesign/core/Heading";
-import { Link } from "@astryxdesign/core/Link";
 import { Text } from "@astryxdesign/core/Text";
 import { VisuallyHidden } from "@astryxdesign/core/VisuallyHidden";
 import { useQuery } from "@tanstack/react-query";
@@ -20,10 +19,11 @@ import {
 } from "./catalog";
 import { catalogQuery } from "./queries";
 import type { CatalogCertification, CatalogLegalEntity, CatalogVendor } from "./transport";
+import { TextLink } from "../ui/layout/TextLink";
 
 /** The page a fact was read from, at the supporting line's own size, named for what it is the source of. */
 function Source({ href, of }: { href: string; of: string }) {
-  return <Link href={href} type="inherit" isExternalLink hasUnderline>Source<VisuallyHidden> of {of}</VisuallyHidden></Link>;
+  return <TextLink href={href} type="inherit" isExternalLink>Source<VisuallyHidden> of {of}</VisuallyHidden></TextLink>;
 }
 
 function Section({ title, children }: { title: string; children: ReactNode }) {

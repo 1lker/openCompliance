@@ -1,6 +1,5 @@
 import { Button } from "@astryxdesign/core/Button";
 import { CheckboxInput } from "@astryxdesign/core/CheckboxInput";
-import { Link } from "@astryxdesign/core/Link";
 import { MetadataListItem } from "@astryxdesign/core/MetadataList";
 import { MoreMenu } from "@astryxdesign/core/MoreMenu";
 import { Text } from "@astryxdesign/core/Text";
@@ -38,6 +37,7 @@ import {
   type RegisterFormat,
 } from "./registerApprovalApi";
 import { IndependentApproverRequiredError, triggerFileDownload } from "./transport";
+import { TextLink } from "../ui/layout/TextLink";
 
 type Options = {
   access: WorkspaceAccess;
@@ -126,9 +126,9 @@ export function useRegisterApproval({ access, kind, isReady, onOpenRecord, onAcc
       <Person person={approval.approvedBy} inline />
       {approval.singleOperator && <Text type="supporting" color="secondary">{NO_INDEPENDENT_APPROVER}</Text>}
       {data.changeCount > 0 && (
-        <Link onClick={() => setShowingChanges(true)} hasUnderline>
+        <TextLink onClick={() => setShowingChanges(true)}>
           {data.changeCount === 1 ? "View 1 change" : "View " + data.changeCount + " changes"}
-        </Link>
+        </TextLink>
       )}
     </InlineFacts>
   );

@@ -1,6 +1,5 @@
 import { Button } from "@astryxdesign/core/Button";
 import { EmptyState } from "@astryxdesign/core/EmptyState";
-import { Link } from "@astryxdesign/core/Link";
 import { pixel, proportional, type TableColumn } from "@astryxdesign/core/Table";
 import { Text } from "@astryxdesign/core/Text";
 import { useMemo, type ReactNode } from "react";
@@ -39,6 +38,7 @@ import { migrationHref, migrationsSearch, parseMigrationsRoute } from "./route";
 import type { MigrationImportSummary } from "./transport";
 import { useMigrationList } from "./useMigrations";
 import { PageUnavailable } from "../routes/ViewUnavailable";
+import { TextLink } from "../ui/layout/TextLink";
 
 function ImportHistoryTable({
   imports,
@@ -62,16 +62,15 @@ function ImportHistoryTable({
         const unresolved = totalUnresolved(item.counts);
         return (
           <ItemLines>
-            <Link
+            <TextLink
               href={migrationHref({ kind: "report", importId: item.id })}
-              hasUnderline
               onClick={(event) => {
                 event.preventDefault();
                 onOpen(item.id);
               }}
             >
               {importDisplayTitle(item)}
-            </Link>
+            </TextLink>
             <InlineFacts
               items={[
                 sourcePlatformLabels[item.sourcePlatform],
@@ -97,16 +96,15 @@ function ImportHistoryTable({
       width: proportional(3),
       renderCell: (item) => (
         <ItemLines>
-          <Link
+          <TextLink
             href={migrationHref({ kind: "report", importId: item.id })}
-            hasUnderline
             onClick={(event) => {
               event.preventDefault();
               onOpen(item.id);
             }}
           >
             {importDisplayTitle(item)}
-          </Link>
+          </TextLink>
           <InlineFacts
             items={[
               sourcePlatformLabels[item.sourcePlatform],

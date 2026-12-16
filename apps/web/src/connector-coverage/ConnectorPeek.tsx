@@ -18,13 +18,14 @@ import { lacksViewCapability } from "../workspace-session/capabilities";
 import { COUNTED_TEST } from "./counting";
 import { CONNECTOR_STATES, notCountedReason, RequirementCodes, setupGuideHref, UnreadScopes } from "./display";
 import type { CoverageConnector, CoverageTest } from "./transport";
+import { TextLink } from "../ui/layout/TextLink";
 
 function TestControls({ test }: { test: CoverageTest }) {
   if (test.intendedControls.length > 0) {
     return (
       <CommaList>
         {test.intendedControls.map((control) => (
-          <Link key={control.controlId} href={controlHref(control.controlId)} type="inherit" hasUnderline>{control.title}</Link>
+          <TextLink key={control.controlId} href={controlHref(control.controlId)} type="inherit">{control.title}</TextLink>
         ))}
       </CommaList>
     );
@@ -33,7 +34,7 @@ function TestControls({ test }: { test: CoverageTest }) {
   return (
     <>
       No control names this test yet. Adopt {test.starterControls.map((control) => control.title).join(", ")} on{" "}
-      <Link href={workspaceHref("frameworks")} type="inherit" hasUnderline>Frameworks</Link>.
+      <TextLink href={workspaceHref("frameworks")} type="inherit">Frameworks</TextLink>.
     </>
   );
 }
