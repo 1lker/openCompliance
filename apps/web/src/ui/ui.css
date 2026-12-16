@@ -1983,6 +1983,32 @@ a:has(.oc-break-at-separators) {
   user-select: none;
 }
 
+/*
+ * SelectAllRow: the one select-all of a list drawn as several RegisterTables (RowSection groups), where a single
+ * table's header row would be. Its checkbox sits in the rows' checkbox column and its label where the row titles
+ * start; with gutter selection both move out with the register, the checkbox into the gutter.
+ */
+.oc-select-all-row {
+  display: flex;
+  align-items: center;
+  gap: var(--spacing-5);
+  padding-block: var(--spacing-2);
+}
+
+.oc-select-all-row > .oc-selection-cell {
+  flex: none;
+  inline-size: var(--spacing-6);
+}
+
+.oc-select-all-row .oc-select-all-label {
+  font-weight: var(--font-weight-medium);
+}
+
+.oc-select-all-row[data-oc-gutter-selection="true"] {
+  margin-inline-start: calc(-1 * var(--spacing-6));
+  gap: 0;
+}
+
 /* WideTile: one tile across every column of its TileGrid, its label, value and facts on one wrapping line. */
 .oc-wide-tile {
   grid-column: 1 / -1;
