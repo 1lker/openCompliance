@@ -1,3 +1,4 @@
+import { useTranslation } from "react-i18next";
 import { Outlet, useRouter, useRouterState, type ErrorComponentProps } from "@tanstack/react-router";
 import AuditsShell from "../audits/AuditsShell";
 import ConnectorsShell from "../connectors/ConnectorsShell";
@@ -32,6 +33,7 @@ export class ScreenLoadError extends Error {
 }
 
 export function WorkspaceRouteError({ error }: ErrorComponentProps) {
+  const { t } = useTranslation("shell-home");
   const insidePage = useIsInsidePage();
   const router = useRouter();
   const { access } = useWorkspaceRoute();
@@ -43,8 +45,8 @@ export function WorkspaceRouteError({ error }: ErrorComponentProps) {
     <PageFailure
       kind="load"
       headingLevel={2}
-      title="Could not load this view"
-      description="The page could not be loaded. Try again."
+      title={t("states.loadView")}
+      description={t("states.retryView")}
       {...retryProps}
     />
   );

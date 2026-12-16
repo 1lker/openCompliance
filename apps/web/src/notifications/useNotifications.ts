@@ -1,9 +1,12 @@
+import { i18n } from "../i18n";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { ApiError, type WorkspaceAccess } from "../api";
 import { ControlScopeError } from "../controls/transport";
 import { useWorkspaceRoute } from "../routes/workspaceRouteContext";
 import { notificationsHref, notificationsSearch, parseNotificationsRoute } from "./route";
 import { listDeliveries, sendTest, type DeliveryStatus, type NotificationLog, type NotificationSettings } from "./transport";
+
+const t = i18n.getFixedT(null, "shell-home");
 
 export type NotificationsState =
   | { kind: "loading"; last?: Loaded }
@@ -197,11 +200,11 @@ export function useNotifications(
       (error: unknown) => {
         if (controller.signal.aborted) return;
         if (error instanceof ApiError && error.status === NOT_CONFIGURED) {
-          setTestResult({ kind: "failed", message: "Set up email or a webhook on the server first.", retryable: false });
+          setTestResult({ kind: "failed", message: t("notifications.setUpEmailOrAWebhook"), retryable: false });
         } else if (error instanceof ApiError && (error.status === 401 || error.status === 403)) {
           fail(error);
         } else {
-          setTestResult({ kind: "failed", message: "The test message could not be queued. Try again.", retryable: true });
+          setTestResult({ kind: "failed", message: t("notifications.theTestMessageCouldNotBe"), retryable: true });
         }
       },
     ).finally(() => {

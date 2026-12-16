@@ -1062,6 +1062,7 @@ export default function GapView({ access, pack, requirement, missing, period, se
           compactLayout="replace"
           onCollapsedChange={setIsSplitCollapsed}
           detailLabel={t("selectedRequirement")}
+          detailKey={selectedId ?? undefined}
           list={requirementsRegion}
           detail={detailPane}
         />

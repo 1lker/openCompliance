@@ -1,3 +1,7 @@
+import { formatDate as localizedDate, i18n } from "../i18n";
+
+const t = i18n.getFixedT(null, "shell-home");
+
 /**
  * The English date format. Dates read "3 Dec 2026", times read
  * "3 Dec 2026, 09:00 UTC". Always UTC, never seconds, never ISO. The month
@@ -18,14 +22,15 @@ export function isCalendarDate(value: string): boolean {
   return CALENDAR_DATE.test(value);
 }
 
-const COUNT_FORMAT = new Intl.NumberFormat("en");
+const counts = new Map<string, Intl.NumberFormat>();
 
-/**
- * A count as the product prints it: grouped in thousands ("1,329"), in one fixed locale so every browser prints the
- * same text, as the dates above are.
- */
 export function formatCount(value: number): string {
-  return COUNT_FORMAT.format(value);
+  let formatter = counts.get(i18n.language);
+  if (!formatter) {
+    formatter = new Intl.NumberFormat(i18n.language);
+    counts.set(i18n.language, formatter);
+  }
+  return formatter.format(value);
 }
 
 /** A figure passed as a node: a number is printed as a count, anything else as it is. */
@@ -47,7 +52,12 @@ export function parseInstant(value: string): Date | null {
 }
 
 function dayText(date: Date): string {
+  if (i18n.language === "tr") return localizedDate(date, { day: "numeric", month: "short", year: "numeric", timeZone: "UTC" });
   return `${date.getUTCDate()} ${MONTHS[date.getUTCMonth()] ?? ""} ${date.getUTCFullYear()}`;
+}
+
+export function formatHourUtc(hour: number) {
+  return formatTime(new Date(Date.UTC(2000, 0, 1, hour)).toISOString());
 }
 
 function twoDigits(value: number): string {
@@ -88,7 +98,7 @@ export function formatLateness(dueValue: string, asOfValue: string): string | nu
   if (!due || !asOf) return null;
   const days = Math.floor(asOf.getTime() / MS_PER_DAY) - Math.floor(due.getTime() / MS_PER_DAY);
   if (days < 1) return null;
-  return days === 1 ? "1 day late" : `${days} days late`;
+  return t("time.late", { count: days, value: formatCount(days) });
 }
 
 /** The last day a date holds. A stored end on it means the end was left open, never a real date to show. */
