@@ -1,6 +1,6 @@
 import { site } from "../site.config.mjs";
 import { frameworks } from "../lib/frameworks.mjs";
-import { html, icon } from "../lib/html.mjs";
+import { icon, markup } from "../lib/html.mjs";
 import { breadcrumbSchema, ctaBand } from "../lib/layout.mjs";
 
 const total = frameworks.reduce((sum, f) => sum + f.requirements, 0);
@@ -23,7 +23,7 @@ export default {
       itemListElement: frameworks.map((f, i) => ({ "@type": "ListItem", position: i + 1, name: f.name })),
     },
   ],
-  body: html`
+  body: markup`
 <section class="page-head">
   <div class="wrap">
     <p class="eyebrow">Frameworks</p>
@@ -34,11 +34,11 @@ export default {
 <section class="wrap fw-section">
   <div class="fw-grid">
     ${frameworks.map((f) => {
-      const inner = html`<span class="fw-top"><strong>${f.name}</strong><span class="region">${f.region}</span></span>
+      const inner = markup`<span class="fw-top"><strong>${f.name}</strong><span class="region">${f.region}</span></span>
         <span class="detail">${f.detail}</span>
         <span class="count">${f.requirements.toLocaleString("en-US")} requirements</span>
-        ${f.page ? html`<span class="guide">Read the guide ${icon("arrow", { size: 14 })}</span>` : ""}`;
-      return f.page ? `<a class="fw-card" href="${f.page}">${inner}</a>` : `<div class="fw-card">${inner}</div>`;
+        ${f.page && markup`<span class="guide">Read the guide ${icon("arrow", { size: 14 })}</span>`}`;
+      return f.page ? markup`<a class="fw-card" href="${f.page}">${inner}</a>` : markup`<div class="fw-card">${inner}</div>`;
     })}
   </div>
   <div class="prose fw-more">
