@@ -1490,6 +1490,8 @@ mod policy_acknowledgements;
 
 mod policy_distribution;
 
+mod policy_files;
+
 mod needs_attention;
 
 mod policy_governance;

@@ -13,9 +13,9 @@ use axum::{
 };
 use chrono::Utc;
 use openidconnect::{
-    Audience, AuthenticationContextClass, EmptyAdditionalClaims, EndUserEmail, EndUserName,
-    EndUserUsername, IssuerUrl, LocalizedClaim, Nonce, PkceCodeChallenge, PkceCodeVerifier,
-    StandardClaims, SubjectIdentifier,
+    Audience, AuthenticationContextClass, AuthenticationMethodReference, EmptyAdditionalClaims,
+    EndUserEmail, EndUserName, EndUserUsername, IssuerUrl, LocalizedClaim, Nonce,
+    PkceCodeChallenge, PkceCodeVerifier, StandardClaims, SubjectIdentifier,
     core::{CoreHmacKey, CoreIdToken, CoreIdTokenClaims, CoreJwsSigningAlgorithm},
     url::{Url, form_urlencoded},
 };
@@ -214,6 +214,8 @@ struct IdpPersonClaims<'a> {
     email: Option<&'a str>,
     email_verified: Option<bool>,
     userinfo_json: Option<String>,
+    /// The ID token's `amr` values; left out of the token when `None`.
+    methods: Option<&'a [&'a str]>,
 }
 
 struct OidcIdpFixture {
@@ -346,7 +348,13 @@ impl OidcIdpFixture {
             EmptyAdditionalClaims {},
         )
         .set_nonce(Some(Nonce::new(nonce.to_owned())))
-        .set_auth_context_ref(Some(AuthenticationContextClass::new(OIDC_ACR.to_owned())));
+        .set_auth_context_ref(Some(AuthenticationContextClass::new(OIDC_ACR.to_owned())))
+        .set_auth_method_refs(person.methods.map(|methods| {
+            methods
+                .iter()
+                .map(|method| AuthenticationMethodReference::new((*method).to_owned()))
+                .collect()
+        }));
         let token = CoreIdToken::new(
             claims,
             &CoreHmacKey::new(OIDC_CLIENT_SECRET.as_bytes().to_vec()),
@@ -816,6 +824,7 @@ async fn oidc_sign_in_names_people_across_records_falling_back_to_username_then_
                 email: Some("ilker@example.invalid"),
                 email_verified: Some(true),
                 userinfo_json: None,
+                methods: None,
             },
         )
         .await;
@@ -830,6 +839,7 @@ async fn oidc_sign_in_names_people_across_records_falling_back_to_username_then_
                 email: Some("email-only@example.invalid"),
                 email_verified: Some(true),
                 userinfo_json: None,
+                methods: None,
             },
         )
         .await;
@@ -844,6 +854,7 @@ async fn oidc_sign_in_names_people_across_records_falling_back_to_username_then_
                 email: Some("priya@example.invalid"),
                 email_verified: Some(true),
                 userinfo_json: None,
+                methods: None,
             },
         )
         .await;
@@ -858,6 +869,7 @@ async fn oidc_sign_in_names_people_across_records_falling_back_to_username_then_
                 email: Some("admin-set@example.invalid"),
                 email_verified: Some(true),
                 userinfo_json: None,
+                methods: None,
             },
         )
         .await;
@@ -874,6 +886,7 @@ async fn oidc_sign_in_names_people_across_records_falling_back_to_username_then_
                 userinfo_json: Some(
                     r#"{"sub":"sub-userinfo","preferred_username":"from-userinfo"}"#.to_owned(),
                 ),
+                methods: None,
             },
         )
         .await;
@@ -1395,4 +1408,50 @@ async fn a_verified_email_claims_the_one_invitation_with_that_contact_email_and_
         .await;
     assert_eq!(location(&stranger), "/?signIn=not_a_member");
     assert!(!starts_session(&stranger));
+}
+
+#[tokio::test]
+#[ignore = "requires OPEN_COMPLIANCE_PURGE_POLICY_TEST_DATABASE_URL for disposable PostgreSQL"]
+async fn the_member_list_shows_whether_the_latest_identity_sign_in_used_a_second_factor() {
+    let _serial = PURGE_POLICY_DB.lock().await;
+    let pool = crate::test_support::connect_and_migrate_env(
+        "OPEN_COMPLIANCE_PURGE_POLICY_TEST_DATABASE_URL",
+    )
+    .await;
+    let env = OidcTestEnv::new(pool).await;
+    env.seed_member("admin", crate::access::Role::Operator, "sub-admin")
+        .await;
+    env.seed_member("pat", crate::access::Role::Operator, "sub-pat")
+        .await;
+    sqlx::query("UPDATE workspace_members SET presets = $2 WHERE workspace_id = $1")
+        .bind(&env.workspace)
+        .bind(&[crate::capabilities::Preset::Administrator][..])
+        .execute(&env.pool)
+        .await
+        .unwrap();
+    let factor = |members: &Value, id: &str| {
+        members["members"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .find(|member| member["memberId"] == id)
+            .unwrap()["secondFactor"]
+            .clone()
+    };
+    // This deployment requires the approved MFA context, so a sign-in counts as two-factor whatever
+    // `amr` names; a member who has not signed in through the provider has no answer yet.
+    let password = IdpPersonClaims {
+        methods: Some(&["pwd"][..]),
+        ..IdpPersonClaims::default()
+    };
+    let admin = env.sign_in_with_claims("sub-admin", &password).await;
+    let (status, members) = env.api_json("/api/members", &admin, None).await;
+    assert_eq!(status, StatusCode::OK, "{members}");
+    assert_eq!(factor(&members, "admin"), true);
+    assert_eq!(factor(&members, "pat"), Value::Null);
+
+    env.sign_in_with_claims("sub-pat", &IdpPersonClaims::default())
+        .await;
+    let (_, members) = env.api_json("/api/members", &admin, None).await;
+    assert_eq!(factor(&members, "pat"), true);
 }

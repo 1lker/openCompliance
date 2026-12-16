@@ -3021,32 +3021,30 @@ async fn every_labelled_kind_can_be_inserted_under_the_installed_access_events_c
         "OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL",
     )
     .await;
-    let mut tx = pool.begin().await.unwrap();
-    // Copy just the installed kind check. The live table also requires different foreign
-    // keys and payloads for each kind, which are exercised by the individual writers.
-    sqlx::query(
-        "DO $$
-         DECLARE kind_check text;
-         BEGIN
-             SELECT pg_get_constraintdef(oid) INTO STRICT kind_check
-             FROM pg_constraint
-             WHERE conrelid = 'access_events'::regclass AND conname = 'access_events_kind_check';
-             CREATE TEMP TABLE access_events (kind text PRIMARY KEY) ON COMMIT DROP;
-             EXECUTE format('ALTER TABLE pg_temp.access_events ADD %s', kind_check);
-         END $$",
+    // Evaluate the installed kind check against every labelled kind, without copying the table:
+    // the live table also requires different foreign keys and payloads for each kind, which are
+    // exercised by the individual writers.
+    let check: String = sqlx::query_scalar(
+        "SELECT pg_get_expr(conbin, conrelid)
+         FROM pg_constraint
+         WHERE conrelid = 'access_events'::regclass AND conname = 'access_events_kind_check'",
     )
-    .execute(&mut *tx)
+    .fetch_one(&pool)
     .await
     .unwrap();
     let kinds: Vec<_> = EVENT_LABELS.iter().map(|&(kind, _)| kind).collect();
-    let inserted =
-        sqlx::query("INSERT INTO pg_temp.access_events (kind) SELECT unnest($1::text[])")
-            .bind(&kinds)
-            .execute(&mut *tx)
-            .await
-            .unwrap();
-    assert_eq!(inserted.rows_affected(), kinds.len() as u64);
-    tx.rollback().await.unwrap();
+    let refused: Vec<String> = sqlx::query_scalar(sqlx::AssertSqlSafe(format!(
+        "SELECT kind FROM unnest($1::text[]) AS access_events(kind) WHERE NOT ({check})"
+    )))
+    .bind(&kinds)
+    .fetch_all(&pool)
+    .await
+    .unwrap();
+    assert!(!kinds.is_empty());
+    assert!(
+        refused.is_empty(),
+        "labelled kinds the installed check refuses: {refused:?}"
+    );
 }
 
 #[tokio::test]

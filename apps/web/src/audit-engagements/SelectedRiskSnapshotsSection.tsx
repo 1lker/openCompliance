@@ -11,7 +11,7 @@ import { ControlScopeError } from "../controls/transport";
 import { usePagedRecordsQuery } from "../data/usePagedRecordsQuery";
 import { isAuthError, isNotFoundError, type ApiError } from "../shared/apiError";
 import { SELECTION_LIST_MAX } from "../shared/limits";
-import { formatRatingPair } from "../risk-register/riskStatus";
+import { formatLevelPair } from "../risk-register/riskStatus";
 import { treatmentStrategies } from "../risk-register/transport";
 import { DateText } from "../ui/DateText";
 import { useActionToast } from "../ui/feedback";
@@ -184,8 +184,8 @@ function SelectRiskSnapshotDrawer({
 }
 
 function FrozenRiskBlock({ entry }: { entry: FrozenRiskEntry }) {
-  const inherent = formatRatingPair(entry.likelihood, entry.impact) ?? "Not assessed";
-  const residual = formatRatingPair(entry.residualLikelihood, entry.residualImpact) ?? "Not assessed";
+  const inherent = formatLevelPair(entry.likelihood, entry.impact) ?? "Not assessed";
+  const residual = formatLevelPair(entry.residualLikelihood, entry.residualImpact) ?? "Not assessed";
   const treatment = entry.treatment ? treatmentStrategies[entry.treatment.strategy] : "None";
   return (
     <ContentStack>

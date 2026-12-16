@@ -55,6 +55,22 @@ pub struct ReviseProgramRisk {
     residual_likelihood: Option<RiskLevel>,
     #[serde(default)]
     residual_impact: Option<RiskLevel>,
+    /// Inherent likelihood from 1 to 5; see `CreateProgramRisk.likelihoodScore`.
+    #[serde(default)]
+    #[schema(minimum = 1, maximum = 5)]
+    likelihood_score: Option<i16>,
+    /// Inherent impact from 1 to 5.
+    #[serde(default)]
+    #[schema(minimum = 1, maximum = 5)]
+    impact_score: Option<i16>,
+    /// Residual likelihood from 1 to 5.
+    #[serde(default)]
+    #[schema(minimum = 1, maximum = 5)]
+    residual_likelihood_score: Option<i16>,
+    /// Residual impact from 1 to 5.
+    #[serde(default)]
+    #[schema(minimum = 1, maximum = 5)]
+    residual_impact_score: Option<i16>,
     treatment: Option<RiskTreatment>,
     #[serde(default)]
     #[schema(max_items = 93)]
@@ -75,6 +91,10 @@ impl From<ReviseProgramRisk> for CreateProgramRisk {
             impact: revision.impact,
             residual_likelihood: revision.residual_likelihood,
             residual_impact: revision.residual_impact,
+            likelihood_score: revision.likelihood_score,
+            impact_score: revision.impact_score,
+            residual_likelihood_score: revision.residual_likelihood_score,
+            residual_impact_score: revision.residual_impact_score,
             treatment: revision.treatment,
             annex_a_codes: revision.annex_a_codes,
         }
@@ -263,6 +283,12 @@ pub async fn append(
             impact: input.impact,
             residual_likelihood: input.residual_likelihood,
             residual_impact: input.residual_impact,
+            scores: [
+                input.likelihood_score,
+                input.impact_score,
+                input.residual_likelihood_score,
+                input.residual_impact_score,
+            ],
             treatment_strategy: input.treatment.as_ref().map(|plan| plan.strategy),
             treatment_rationale: input.treatment.as_ref().map(|plan| plan.rationale.as_str()),
             annex_a_codes: &input.annex_a_codes,
@@ -318,6 +344,8 @@ struct RiskRevisionFields<'a> {
     impact: Option<RiskLevel>,
     residual_likelihood: Option<RiskLevel>,
     residual_impact: Option<RiskLevel>,
+    /// Likelihood, impact, residual likelihood and residual impact scores, in that order.
+    scores: [Option<i16>; 4],
     treatment_strategy: Option<RiskTreatmentStrategy>,
     treatment_rationale: Option<&'a str>,
     annex_a_codes: &'a [String],
@@ -336,8 +364,9 @@ async fn insert_revision(
     sqlx::query(
         "INSERT INTO program_risk_revisions (workspace_id,risk_id,revision,title,risk_statement,
              owner_member_id,active_owner_member_id,likelihood,impact,residual_likelihood,residual_impact,
-             treatment_strategy,treatment_rationale,annex_a_codes,revised_by_member_id,request_id)
-         VALUES ($1,$2,$3,$4,$5,$6,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15)",
+             treatment_strategy,treatment_rationale,annex_a_codes,revised_by_member_id,request_id,
+             likelihood_score,impact_score,residual_likelihood_score,residual_impact_score)
+         VALUES ($1,$2,$3,$4,$5,$6,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,$18,$19)",
     )
     .bind(&member.workspace_id)
     .bind(risk_id)
@@ -354,6 +383,10 @@ async fn insert_revision(
     .bind(fields.annex_a_codes)
     .bind(&member.member_id)
     .bind(request_id)
+    .bind(fields.scores[0])
+    .bind(fields.scores[1])
+    .bind(fields.scores[2])
+    .bind(fields.scores[3])
     .execute(&mut *connection)
     .await
     .map_err(errors::database_input)?;
@@ -527,6 +560,10 @@ struct CurrentRiskSnapshot {
     impact: Option<RiskLevel>,
     residual_likelihood: Option<RiskLevel>,
     residual_impact: Option<RiskLevel>,
+    likelihood_score: Option<i16>,
+    impact_score: Option<i16>,
+    residual_likelihood_score: Option<i16>,
+    residual_impact_score: Option<i16>,
     treatment_strategy: Option<RiskTreatmentStrategy>,
     treatment_rationale: Option<String>,
     annex_a_codes: Vec<String>,
@@ -539,8 +576,9 @@ async fn current_snapshot(
 ) -> Result<CurrentRiskSnapshot, AppError> {
     sqlx::query_as(
         "SELECT revision, title, risk_statement, owner_member_id, likelihood, impact,
-                residual_likelihood, residual_impact, treatment_strategy, treatment_rationale,
-                annex_a_codes
+                residual_likelihood, residual_impact, likelihood_score, impact_score,
+                residual_likelihood_score, residual_impact_score, treatment_strategy,
+                treatment_rationale, annex_a_codes
          FROM program_risk_snapshots
          WHERE workspace_id = $1 AND risk_id = $2
          ORDER BY revision DESC
@@ -655,6 +693,12 @@ pub async fn bulk_reassign_owner(
             impact: head.impact,
             residual_likelihood: head.residual_likelihood,
             residual_impact: head.residual_impact,
+            scores: [
+                head.likelihood_score,
+                head.impact_score,
+                head.residual_likelihood_score,
+                head.residual_impact_score,
+            ],
             treatment_strategy: head.treatment_strategy,
             treatment_rationale: head.treatment_rationale.as_deref(),
             annex_a_codes: &head.annex_a_codes,

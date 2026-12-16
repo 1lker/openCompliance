@@ -16,7 +16,8 @@ export type SkippedOwnerNotice = { updatedCount: number; skipped: SkippedOwnerIt
 /** Matches existing 5-item inline preview cap (`ProwlerFrameworkSuggestionsRegion.tsx:63`, `TestPeek.tsx:36`). */
 export const NAMED_SKIPPED_LIMIT = 5;
 
-function namedList(items: readonly SkippedOwnerItem[]): string {
+/** The first titles of a batch's skipped records, and how many more: `A, B, and 3 more`. */
+export function namedList(items: readonly { title: string }[]): string {
   const shown = items.slice(0, NAMED_SKIPPED_LIMIT).map((item) => item.title);
   const remaining = items.length - shown.length;
   return remaining > 0 ? `${shown.join(", ")}, and ${remaining} more` : shown.join(", ");

@@ -15,7 +15,7 @@ import {
   type ReactNode,
   type Ref,
 } from "react";
-import { NARROW_BREAKPOINT_PX, useIsNarrow } from "../breakpoints";
+import { GUTTER_SELECTION_QUERY, NARROW_BREAKPOINT_PX, useIsNarrow, useMediaQuery } from "../breakpoints";
 import { STATUS_BADGE_CLASS } from "../status/StatusMark";
 import {
   keepWholeUnitsInNode,
@@ -106,6 +106,12 @@ export type RegisterTableProps<T extends Record<string, unknown>> = {
    * hides the columns' labels. A screen reader still reads the column names.
    */
   isOneColumnList?: boolean;
+  /**
+   * Whether the header row offers select-all (default). A list drawn as several tables, one for each `RowSection`,
+   * passes false and puts one `SelectAllRow` above its groups: each table's header row then holds no checkbox and,
+   * as a one-column list, takes no height.
+   */
+  hasSelectAll?: boolean;
   /** Optional Pagination rendered directly under the table. */
   pagination?: ReactNode;
   /** Optional row ID that was just saved or added; receives one brief highlight via `src/ui/motion.css`. */
@@ -467,6 +473,7 @@ export function RegisterTable<T extends Record<string, unknown>>({
   tableRef,
   pagination,
   isOneColumnList = false,
+  hasSelectAll = true,
   recentlySavedRowId,
   onRecentlySavedEnd,
 }: RegisterTableProps<T>) {
@@ -612,11 +619,16 @@ export function RegisterTable<T extends Record<string, unknown>>({
   // A list column may be followed by one figure column (a readiness bar) whose meaning the rows show in words, or by
   // its row menu column.
   const oneColumn = activeColumns.length === 1 ? (narrow || isOneColumnList) : isOneColumnList && activeColumns.length === 2;
-  const hidesHeaderRow = oneColumn && !plugins;
-  const hidesHeaderLabel = isOneColumnList && oneColumn && Boolean(plugins);
+  const hidesHeaderRow = oneColumn && (!plugins || !hasSelectAll);
+  const hidesHeaderLabel = isOneColumnList && oneColumn && Boolean(plugins) && hasSelectAll;
+  const dropsSelectAll = Boolean(plugins) && !hasSelectAll;
   const density = kind === "log" ? "compact" : "balanced";
   const controlSize = kind === "log" ? "sm" : null;
-  const selectionWidth = kind === "log" ? 52 : 56;
+  // With a fine pointer on a wide screen the checkbox sits in the gutter left of the titles (ui.css): the column holds
+  // the row's start edge and padding (--spacing-3 each) and the checkbox (--spacing-6) only, and shows the checkbox on
+  // hover, on focus and once a row is selected.
+  const gutterSelection = useMediaQuery(GUTTER_SELECTION_QUERY);
+  const selectionWidth = gutterSelection ? 48 : kind === "log" ? 52 : 56;
 
   const hasSavedRow =
     recentlySavedRowId !== undefined
@@ -682,6 +694,8 @@ export function RegisterTable<T extends Record<string, unknown>>({
           if (column.key !== SELECTION_COLUMN_KEY) return props;
           return {
             ...props,
+            // The list's one `SelectAllRow` selects; this table's header keeps no checkbox of its own.
+            ...(dropsSelectAll ? { content: null } : {}),
             htmlProps: {
               ...props.htmlProps,
               className: props.htmlProps.className
@@ -765,7 +779,7 @@ export function RegisterTable<T extends Record<string, unknown>>({
       };
     }
     if (hidesHeaderRow) {
-      // A stacked list with one column and no select-all has nothing for a visible header row to label.
+      // A stacked list with one column and no select-all of its own has nothing for a visible header row to label.
       nextPlugins.ocHideHeaderRow = {
         rowModel: "flat",
         transformHeaderCell: (props) => ({
@@ -816,7 +830,7 @@ export function RegisterTable<T extends Record<string, unknown>>({
       },
     };
     return Object.keys(nextPlugins).length > 0 ? nextPlugins : undefined;
-  }, [plugins, selectionWidth, recentlySavedRowId, idKey, onRecentlySavedEnd, keepsWholeWords, hidesHeaderRow, hidesHeaderLabel, stacked, kind]);
+  }, [plugins, selectionWidth, dropsSelectAll, recentlySavedRowId, idKey, onRecentlySavedEnd, keepsWholeWords, hidesHeaderRow, hidesHeaderLabel, stacked, kind]);
 
   const table = (
     <SizeProvider value={controlSize}>
@@ -824,6 +838,7 @@ export function RegisterTable<T extends Record<string, unknown>>({
         ref={observeContainer}
         className="oc-whole-times oc-register-table"
         data-oc-kind={kind}
+        data-oc-gutter-selection={gutterSelection ? "true" : undefined}
         data-oc-row-hover={hasHover ? "true" : undefined}
         data-oc-whole-words={keepsWholeWords ? "true" : undefined}
         data-oc-empty={data.length === 0 && emptyState ? "true" : undefined}
