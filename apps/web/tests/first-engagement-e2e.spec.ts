@@ -293,7 +293,6 @@ async function openRecord(page: Page, title: string) {
 
 test(
   "a new workspace completes every setup checklist stage through the real API to its first audit engagement",
-  { tag: "@matrix" },
   async ({ browser, baseURL, viewport }, info) => {
     test.setTimeout(180_000);
     const runId = randomBytes(4).toString("hex");

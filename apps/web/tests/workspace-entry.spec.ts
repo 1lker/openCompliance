@@ -33,7 +33,7 @@ function issueCode(member: string): string {
   return code;
 }
 
-test("keeps evidence private until sign-in and opens the real workspace sidebar", async ({ page, baseURL }, info) => {
+test("keeps evidence private until sign-in and opens the real workspace sidebar", { tag: "@narrow" }, async ({ page, baseURL }, info) => {
   if (baseURL !== origin) throw new Error("The browser must point at the isolated example origin");
   await page.goto("/");
   const signIn = page.getByRole("heading", { name: signInTitle, exact: true });
