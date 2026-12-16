@@ -1,9 +1,9 @@
 import { expect, test, type Page } from "@playwright/test";
 import type { WorkspaceAccess } from "../src/api";
-import type { components } from "../src/generated/schema";
+import type { AiAssistantTokenRow } from "../src/ai-assistants/transport";
 import { mockNotificationChoices } from "./support/notificationChoices";
 
-type Row = components["schemas"]["ApiTokenRow"];
+type Row = AiAssistantTokenRow;
 const operator = { workspaceId: "assistant-fixture", memberId: "owner", role: "operator" } satisfies WorkspaceAccess;
 const olivia = { id: "owner", displayName: "Olivia Operator", active: true };
 const expiry = { defaultExpiresOn: "2027-03-14", earliestExpiresOn: "2026-12-15", latestExpiresOn: "2027-12-14" };
@@ -29,22 +29,23 @@ async function mockAssistant(page: Page, access: WorkspaceAccess = operator, ini
     return route.fulfill({ json: answer() });
   });
   await page.route(/\/api\/ai-assistant\/tokens$/, (route) => {
-    const body = route.request().postDataJSON() as { name: string; expiresOn: string; requestId: string };
+    const body = route.request().postDataJSON() as { name: string; expiresOn: string; allowChanges: boolean; requestId: string };
     writes.push({ method: "POST", path: "/api/ai-assistant/tokens", body });
     const token: Row = {
-      id: "21", name: body.name, scopes: ["ai_assistant"], allowsChanges: false, customRules: [], controls: [],
-      evidenceRequests: [],
-      hint: value.slice(0, 20), state: "active", createdBy: olivia, createdAt: "2026-12-14T10:05:00Z",
+      id: String(21 + tokens.length), name: body.name, scopes: ["ai_assistant"], customRules: [], controls: [],
+      evidenceRequests: [], hint: value.slice(0, 20), state: "active", createdBy: olivia, createdAt: "2026-12-14T10:05:00Z",
       expiresAt: `${body.expiresOn}T00:00:00Z`, lastUsedAt: null, revokedAt: null, revokedBy: null,
+      allowsChanges: body.allowChanges,
     };
-    tokens = [token];
+    tokens = [token, ...tokens];
     return route.fulfill({ json: { access: operator, token, value } });
   });
   await page.route(/\/api\/ai-assistant\/tokens\/\d+\/revoke$/, (route) => {
-    writes.push({ method: "POST", path: new URL(route.request().url()).pathname, body: null });
-    const token: Row = { ...tokens[0]!, state: "revoked", revokedAt: "2026-12-14T10:10:00Z", revokedBy: olivia };
-    tokens = [token];
-    return route.fulfill({ json: { access: operator, token } });
+    const path = new URL(route.request().url()).pathname;
+    writes.push({ method: "POST", path, body: null });
+    const revoked: Row = { ...tokens.find((token) => path.includes(`/tokens/${token.id}/`))!, state: "revoked", revokedAt: "2026-12-14T10:10:00Z", revokedBy: olivia };
+    tokens = tokens.map((token) => (token.id === revoked.id ? revoked : token));
+    return route.fulfill({ json: { access: operator, token: revoked } });
   });
   return writes;
 }
@@ -65,7 +66,7 @@ test("an administrator turns on the MCP server, creates a token once and revokes
   const drawer = page.getByRole("dialog", { name: "Create AI assistant token" });
   await drawer.getByRole("textbox", { name: /Name/ }).fill("Claude Desktop");
   await drawer.getByRole("button", { name: "Create token" }).click();
-  expect(writes[1]).toMatchObject({ method: "POST", path: "/api/ai-assistant/tokens", body: { name: "Claude Desktop" } });
+  expect(writes[1]).toMatchObject({ method: "POST", path: "/api/ai-assistant/tokens", body: { name: "Claude Desktop", allowChanges: false } });
 
   const shown = page.getByRole("alertdialog", { name: "New AI assistant token" });
   await expect(shown.getByRole("group", { name: "AI assistant token", exact: true })).toHaveText(value);
@@ -81,6 +82,37 @@ test("an administrator turns on the MCP server, creates a token once and revokes
   await page.getByRole("menuitem", { name: "Revoke" }).click();
   await page.getByRole("button", { name: "Revoke token" }).click();
   await expect.poll(() => writes.at(-1)?.path).toBe("/api/ai-assistant/tokens/21/revoke");
+});
+
+test("a token may be allowed to make changes, and the register shows which tokens may @narrow", async ({ page }) => {
+  const writes = await mockAssistant(page, operator, true);
+  await page.goto("/settings/ai-assistants");
+
+  async function createToken(name: string, allowChanges: boolean) {
+    await page.getByRole("button", { name: "Create token", exact: true }).first().click();
+    const drawer = page.getByRole("dialog", { name: "Create AI assistant token" });
+    const option = drawer.getByRole("checkbox", { name: /Allow changes/ });
+    await expect(option).not.toBeChecked();
+    await drawer.getByRole("textbox", { name: /Name/ }).fill(name);
+    if (allowChanges) await option.check();
+    await drawer.getByRole("button", { name: "Create token" }).click();
+    const shown = page.getByRole("alertdialog", { name: "New AI assistant token" });
+    await shown.getByRole("checkbox", { name: "I stored this token" }).check();
+    await shown.getByRole("button", { name: "Done" }).click();
+    await expect(shown).toBeHidden();
+  }
+
+  await createToken("Reader", false);
+  await createToken("Writer", true);
+  expect(writes.map((write) => (write.body as { name: string; allowChanges: boolean }))).toMatchObject([
+    { name: "Reader", allowChanges: false },
+    { name: "Writer", allowChanges: true },
+  ]);
+
+  const register = page.getByRole("table", { name: "Your AI assistant tokens" });
+  await expect(register.getByRole("row").filter({ hasText: "Writer" })).toContainText("Can make changes");
+  await expect(register.getByRole("row").filter({ hasText: "Reader" })).toContainText("Read-only");
+  await expect(register.getByRole("row").filter({ hasText: "Reader" })).not.toContainText("Can make changes");
 });
 
 test("setup steps show the server address for each assistant, and ChatGPT signs in with OAuth", async ({ page }) => {
@@ -130,18 +162,22 @@ const signIn = new URLSearchParams({
   scope: "read",
 }).toString();
 
-async function mockSignIn(page: Page, access: WorkspaceAccess, prompt: { enabled: boolean; problem?: string | null } | { error: string }) {
-  const decisions: Array<{ allow: boolean; request: Record<string, string> }> = [];
+async function mockSignIn(page: Page, access: WorkspaceAccess,
+  prompt: { enabled: boolean; requestsChanges?: boolean; problem?: string | null } | { error: string }) {
+  const decisions: Array<{ allow: boolean; allowChanges: boolean; request: Record<string, string> }> = [];
   await page.route(/\/api\/oauth\/authorize/, (route) => {
     if (route.request().method() === "POST") {
-      const body = route.request().postDataJSON() as { allow: boolean; request: Record<string, string> };
+      const body = route.request().postDataJSON() as { allow: boolean; allowChanges: boolean; request: Record<string, string> };
       decisions.push(body);
       const outcome = body.allow ? "code=abc" : "error=access_denied";
       return route.fulfill({ json: { access, redirectTo: `${new URL(page.url()).origin}/returned?${outcome}&state=xyz` } });
     }
     if ("error" in prompt) return route.fulfill({ status: 400, json: { error: prompt.error } });
     return route.fulfill({
-      json: { access, clientName: "ChatGPT", returnsTo: "https://chatgpt.com", enabled: prompt.enabled, problem: prompt.problem ?? null },
+      json: {
+        access, clientName: "ChatGPT", returnsTo: "https://chatgpt.com", enabled: prompt.enabled,
+        requestsChanges: prompt.requestsChanges ?? false, problem: prompt.problem ?? null,
+      },
     });
   });
   await page.route("**/returned*", (route) => route.fulfill({ contentType: "text/html", body: "<h1>Back at the assistant</h1>" }));
@@ -158,7 +194,40 @@ test("an assistant's sign-in asks the member to allow it and returns the browser
   await expect(dialog.getByText("https://chatgpt.com")).toBeVisible();
   await dialog.getByRole("button", { name: "Allow" }).click();
   await expect(page).toHaveURL(/\/returned\?code=abc&state=xyz$/);
-  expect(decisions).toEqual([{ allow: true, request: Object.fromEntries(new URLSearchParams(signIn)) }]);
+  expect(decisions).toEqual([{ allow: true, allowChanges: false, request: Object.fromEntries(new URLSearchParams(signIn)) }]);
+});
+
+test("an assistant that asks to make changes is allowed to read only unless the member chooses otherwise @narrow", async ({ page }) => {
+  await mockAssistant(page, operator, true);
+  const decisions = await mockSignIn(page, operator, { enabled: true, requestsChanges: true });
+  await page.goto(`/settings/ai-assistants?${signIn}`);
+  const dialog = page.getByRole("alertdialog", { name: "Connect ChatGPT?" });
+  await expect(dialog.getByRole("radio", { name: /^Read only/ })).toBeChecked();
+  await expect(dialog.getByRole("radio", { name: /Read and make changes/ })).not.toBeChecked();
+  await dialog.getByRole("button", { name: "Allow" }).click();
+  await expect(page).toHaveURL(/code=abc/);
+  expect(decisions.map(({ allow, allowChanges }) => ({ allow, allowChanges }))).toEqual([{ allow: true, allowChanges: false }]);
+});
+
+test("a member allows an assistant to read and make changes @narrow", async ({ page }) => {
+  await mockAssistant(page, operator, true);
+  const decisions = await mockSignIn(page, operator, { enabled: true, requestsChanges: true });
+  await page.goto(`/settings/ai-assistants?${signIn}`);
+  const dialog = page.getByRole("alertdialog", { name: "Connect ChatGPT?" });
+  await dialog.getByRole("radio", { name: /Read and make changes/ }).click();
+  await expect(dialog.getByRole("radio", { name: /Read and make changes/ })).toBeChecked();
+  await dialog.getByRole("button", { name: "Allow" }).click();
+  await expect(page).toHaveURL(/code=abc/);
+  expect(decisions.map(({ allow, allowChanges }) => ({ allow, allowChanges }))).toEqual([{ allow: true, allowChanges: true }]);
+});
+
+test("an assistant that only reads is not asked what to allow", async ({ page }) => {
+  await mockAssistant(page, operator, true);
+  await mockSignIn(page, operator, { enabled: true });
+  await page.goto(`/settings/ai-assistants?${signIn}`);
+  const dialog = page.getByRole("alertdialog", { name: "Connect ChatGPT?" });
+  await expect(dialog.getByRole("button", { name: "Allow" })).toBeVisible();
+  await expect(dialog.getByRole("radio")).toHaveCount(0);
 });
 
 test("refusing an assistant's sign-in returns access_denied, and an administrator can turn access on to allow it", async ({ page }) => {
