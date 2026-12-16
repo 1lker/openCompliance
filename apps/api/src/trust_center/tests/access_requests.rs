@@ -494,3 +494,110 @@ async fn expiry_decline_limits_and_other_workspaces() {
         (StatusCode::TOO_MANY_REQUESTS, Some("rate_limited"))
     );
 }
+
+/// A synthetic one-page PDF, written out by hand; `label` tells two of them apart.
+fn one_page_pdf(label: &str) -> Vec<u8> {
+    let objects = [
+        "<< /Type /Catalog /Pages 2 0 R >>",
+        "<< /Type /Pages /Kids [3 0 R] /Count 1 /MediaBox [0 0 595 842] >>",
+        "<< /Type /Page /Parent 2 0 R >>",
+    ];
+    let mut pdf = format!("%PDF-1.4\n% {label}\n").into_bytes();
+    let mut offsets = Vec::new();
+    for (index, object) in objects.iter().enumerate() {
+        offsets.push(pdf.len());
+        pdf.extend(format!("{} 0 obj\n{object}\nendobj\n", index + 1).into_bytes());
+    }
+    let xref = pdf.len();
+    let size = objects.len() + 1;
+    pdf.extend(format!("xref\n0 {size}\n0000000000 65535 f \n").into_bytes());
+    for offset in offsets {
+        pdf.extend(format!("{offset:010} 00000 n \n").into_bytes());
+    }
+    pdf.extend(
+        format!("trailer\n<< /Size {size} /Root 1 0 R >>\nstartxref\n{xref}\n%%EOF\n").into_bytes(),
+    );
+    pdf
+}
+
+#[tokio::test]
+#[ignore = "requires OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL for disposable PostgreSQL"]
+async fn a_granted_pdf_names_its_requester_and_a_public_one_is_served_as_stored() {
+    let fx = fixture().await;
+    let actor = UploadActor {
+        app: &fx.app,
+        workspace: &fx.workspace,
+        member: "priya",
+        cookie: &fx.operator,
+    };
+    let report_bytes = one_page_pdf("report");
+    let overview_bytes = one_page_pdf("overview");
+    let report = upload_pdf(
+        &actor,
+        "up-report",
+        "SOC 2 report",
+        "soc2.pdf",
+        &report_bytes,
+    )
+    .await;
+    let overview = upload_pdf(
+        &actor,
+        "up-overview",
+        "Security overview",
+        "overview.pdf",
+        &overview_bytes,
+    )
+    .await;
+    let private_id = publish(
+        &fx,
+        "pub-report",
+        report["document"]["id"].as_str().unwrap(),
+        "on_request",
+    )
+    .await;
+    let public_id = publish(
+        &fx,
+        "pub-overview",
+        overview["document"]["id"].as_str().unwrap(),
+        "public",
+    )
+    .await;
+    let slug = fx.workspace.clone();
+
+    let email = "buyer@stamp.example";
+    assert_eq!(
+        ask(&fx, &slug, email, &[&private_id]).await.0,
+        StatusCode::ACCEPTED
+    );
+    let id = pending_id(&fx, email).await;
+    let (status, decision) = decide(&fx, &id, "approve", json!({})).await;
+    assert_eq!(status, StatusCode::OK, "{decision}");
+    let token = token_of(decision["accessUrl"].as_str().unwrap());
+    let (status, _, stamped) = send_raw(
+        &fx.app,
+        Method::GET,
+        &format!("/api/public/trust-center/{slug}/access/{token}/documents/{private_id}/download"),
+        None,
+        None,
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK);
+    assert!(stamped.starts_with(b"%PDF-"));
+    assert_ne!(stamped, report_bytes);
+    assert!(
+        stamped
+            .windows(email.len())
+            .any(|window| window == email.as_bytes())
+    );
+
+    let (status, _, public) = send_raw(
+        &fx.app,
+        Method::GET,
+        &format!("/api/public/trust-center/{slug}/documents/{public_id}/download"),
+        None,
+        None,
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK);
+    assert_eq!(public, overview_bytes);
+}

@@ -31,6 +31,8 @@ use crate::{
     validation::{optional_text, single_line_text, valid_email},
 };
 
+mod watermark;
+
 /// Maximum JSON body of a public access request.
 pub const REQUEST_BODY_LIMIT: usize = BODY_LIMIT_8K;
 /// Maximum JSON body of an operator decision or a confidentiality acceptance.
@@ -44,6 +46,9 @@ const MAX_REQUESTS_PER_HOUR: i64 = 30;
 const MAX_PENDING_REQUESTS: i64 = 200;
 /// Most requests the operator list returns, newest first after every waiting one.
 const LIST_LIMIT: i64 = 200;
+/// Largest PDF a grant download parses to stamp; a larger one is served as stored. It is the
+/// evidence store's object limit, so every PDF the store holds is stamped.
+const MAX_WATERMARK_BYTES: usize = crate::evidence_store::MAX_OBJECT_BYTES;
 const REQUEST_ID_LEN: usize = 32;
 
 const EVENT_APPROVED: &str = "trust_center_access_approved";
@@ -1062,6 +1067,7 @@ struct StoredGrant {
     id: String,
     title: String,
     requester_name: String,
+    requester_email: String,
     organisation: String,
     status: String,
     expires_at: DateTime<Utc>,
@@ -1080,7 +1086,8 @@ async fn open_grant(
 ) -> Result<StoredGrant, AppError> {
     let digest = access::digest_token(token).ok_or_else(not_found)?;
     let statement = format!(
-        "SELECT r.id, coalesce(s.title, $3) AS title, r.requester_name, r.organisation, r.status,
+        "SELECT r.id, coalesce(s.title, $3) AS title, r.requester_name, r.requester_email,
+                r.organisation, r.status,
                 r.expires_at, r.expires_at <= statement_timestamp() AS expired,
                 n.body AS nda_text, r.nda_version, r.nda_accepted_at
          FROM trust_center_access_requests r
@@ -1320,6 +1327,12 @@ pub async fn download(
         tracing::error!("Granted Trust Center document bytes are missing or changed");
         AppError::internal(ErrorCode::DocumentUnavailable)
     })?;
+    let bytes = watermark::served(
+        &content_type,
+        bytes,
+        watermark::line(&grant.requester_email, &grant.title, Utc::now()),
+    )
+    .await;
     record_download(&state, &slug, &id, version, Some(&grant.id)).await;
     Ok(evidence_documents::attachment(
         &content_type,
