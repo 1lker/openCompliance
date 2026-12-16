@@ -87,12 +87,12 @@ test("operators and reviewers see their scope in the browser", async ({ page, br
     compose("app", ["open-compliance-api", "revoke-access", "alpha", reviewer]);
     await reviewPage.clock.fastForward(15_000);
     await expect(reviewPage.getByRole("heading", { name: "Sign in to view evidence" })).toBeVisible();
-    await expect(reviewPage.getByRole("button", { name: /Alpha shared check/ })).toHaveCount(0);
+    await expect(reviewPage.getByRole("link", { name: /Alpha shared check/ })).toHaveCount(0);
   } finally {
     await context.close();
   }
   const nav = page.getByRole("navigation", { name: "Workspace navigation", exact: true });
-  await nav.getByRole("button", { name: operatorChipLabel, exact: true }).click();
+  await nav.getByRole("button", { name: operatorChipLabel }).click();
   await page.getByRole("menuitem", { name: "Sign out", exact: true }).click();
   await expect(page.getByRole("heading", { name: "Sign in to view evidence" })).toBeVisible();
 });
@@ -320,9 +320,9 @@ test("refreshes authorized checks when re-issued access for the same reviewer na
 
   await page.goto("/evidence");
   await expectAccountRole(page, "Reviewer");
-  const revokedButton = page.getByRole("button", { name: /Alpha internal check/ });
-  await expect(revokedButton).toBeVisible();
-  await expect(page.getByRole("button", { name: /Alpha shared check/ })).toBeVisible();
+  const revokedLink = page.getByRole("link", { name: /Alpha internal check/ });
+  await expect(revokedLink).toBeVisible();
+  await expect(page.getByRole("link", { name: /Alpha shared check/ })).toBeVisible();
   expect(overviewGets).toBe(0);
   expect(checksGets).toBeGreaterThanOrEqual(1);
   const spaMarker = await page.evaluate(() => {
@@ -348,7 +348,7 @@ test("refreshes authorized checks when re-issued access for the same reviewer na
     "Download evidence",
     "Download verification bundle",
   ]);
-  await revokedButton.click();
+  await revokedLink.click();
   await expect(page).toHaveURL("/evidence?check=private");
   await expect(page.getByRole("heading", { name: "Check not found", exact: true })).toBeVisible();
   await expect(page.getByText("Alpha internal check")).toHaveCount(0);
@@ -379,8 +379,8 @@ test("refreshes authorized checks when re-issued access for the same reviewer na
   await startLeakWatch("/evidence", ["Alpha internal check"]);
   await page.goForward();
   await expect(page).toHaveURL("/evidence");
-  await expect(page.getByRole("button", { name: /Alpha shared check/ })).toBeVisible();
-  await expect(page.getByRole("button", { name: /Alpha internal check/ })).toHaveCount(0);
+  await expect(page.getByRole("link", { name: /Alpha shared check/ })).toBeVisible();
+  await expect(page.getByRole("link", { name: /Alpha internal check/ })).toHaveCount(0);
   expect(checksGets).toBeGreaterThan(checksBeforeForward);
   expect(overviewGets).toBe(0);
   expect(await readLeaks()).toEqual([]);
