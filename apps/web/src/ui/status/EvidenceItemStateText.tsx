@@ -1,3 +1,4 @@
+import { useTranslation } from "react-i18next";
 import { DateText } from "../DateText";
 import { DueText } from "./DueText";
 import { StatusMark, type StatusTextSize } from "./StatusMark";
@@ -16,31 +17,32 @@ export function EvidenceItemStateText({ state, required, evidenceOn, dueOn, size
   dueOn: string | null;
   size?: StatusTextSize;
 }) {
+  const { t } = useTranslation("controls-frameworks");
   switch (state) {
     case "missing":
       return required
-        ? <StatusMark form="attention" label="Missing" size={size} />
-        : <StatusMark form="plain" icon="oc:evidenceNeverProvided" label="Missing" size={size} />;
+        ? <StatusMark form="attention" label={t("missing")} size={size} />
+        : <StatusMark form="plain" icon="oc:evidenceNeverProvided" label={t("missing")} size={size} />;
     case "current":
       return (
         <StatusMark
           form="done"
-          label="Current"
-          detail={evidenceOn ? <>evidence <DateText value={evidenceOn} /></> : undefined}
+          label={t("current")}
+          detail={evidenceOn ? <>{t("evidenceText")} <DateText value={evidenceOn} /></> : undefined}
           size={size}
         />
       );
     case "due_soon":
       return dueOn
         ? <DueText date={dueOn} state="due_soon" size={size} />
-        : <StatusMark form="progress" label="Due soon" size={size} />;
+        : <StatusMark form="progress" label={t("dueSoon")} size={size} />;
     case "stale":
       return evidenceOn
         ? <DueText date={evidenceOn} state="stale" size={size} />
-        : <StatusMark form="attention" label="Stale" size={size} />;
+        : <StatusMark form="attention" label={t("stale")} size={size} />;
     case "not_applicable":
-      return <StatusMark form="plain" label="Not applicable" size={size} />;
+      return <StatusMark form="plain" label={t("notApplicableText")} size={size} />;
     default:
-      return <StatusMark form="plain" label="Not available" size={size} />;
+      return <StatusMark form="plain" label={t("notAvailable")} size={size} />;
   }
 }

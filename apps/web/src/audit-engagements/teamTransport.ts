@@ -1,6 +1,7 @@
 import type { WorkspaceAccess } from "../api";
 import { sameMemberScope } from "../shared/access";
-import { isRecord, isTimestamp } from "../shared/decoders";
+import type { components } from "../generated/schema";
+import { isNullableString, isRecord, isTimestamp, isValidId } from "../shared/decoders";
 import { isAuditEngagement, isEngagementReviewer, isMember } from "./helpers";
 import { fetchJson, parseErrorResponse } from "./transport";
 import type {
@@ -72,6 +73,35 @@ export async function inviteReviewer(
     reviewer: payload.reviewer,
     accessCode: payload.accessCode == null ? null : payload.accessCode as InvitedReviewer["accessCode"],
   };
+}
+
+/** An active reviewer member of the workspace, as the reviewer directory lists them. */
+export type WorkspaceReviewer = components["schemas"]["WorkspaceReviewer"];
+type ReviewerSignInMethod = components["schemas"]["SignInMethod"];
+
+function isWorkspaceReviewer(value: unknown): value is WorkspaceReviewer {
+  return isRecord(value) && isValidId(value.memberId) && isNullableString(value.displayName)
+    && isNullableString(value.contactEmail);
+}
+
+/**
+ * One page of the reviewer directory: the workspace's active reviewers in member ID order and how the
+ * workspace signs in. Readable with program management, so no workspace administration is needed.
+ */
+export async function listAuditReviewers(
+  access: WorkspaceAccess,
+  after: string | null,
+  signal: AbortSignal,
+): Promise<{ signInMethod: ReviewerSignInMethod; reviewers: WorkspaceReviewer[]; nextAfter: string | null }> {
+  const query = after === null ? "" : `?after=${encodeURIComponent(after)}`;
+  const payload = await fetchJson(`/api/audit-engagements/reviewers${query}`, { signal });
+  if (!isRecord(payload) || !isMember(payload.access) || !sameMemberScope(payload.access, access)
+    || (payload.signInMethod !== "oidc" && payload.signInMethod !== "accessCode")
+    || !Array.isArray(payload.reviewers) || !payload.reviewers.every(isWorkspaceReviewer)
+    || !(payload.nextAfter === null || isValidId(payload.nextAfter))) {
+    throw new Error("Invalid reviewer directory");
+  }
+  return { signInMethod: payload.signInMethod, reviewers: payload.reviewers, nextAfter: payload.nextAfter };
 }
 
 export async function removeReviewer(

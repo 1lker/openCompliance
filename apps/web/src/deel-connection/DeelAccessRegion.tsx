@@ -1,3 +1,5 @@
+import { connectorCount } from "../connectors/connectorText";
+import { Trans, useTranslation } from "react-i18next";
 import { ListItem } from "@astryxdesign/core/List";
 import { MetadataListItem } from "@astryxdesign/core/MetadataList";
 import { Text } from "@astryxdesign/core/Text";
@@ -19,22 +21,23 @@ export default function DeelAccessRegion({
   scopes: readonly DeelScope[];
   configured: boolean;
 }) {
+  const { t } = useTranslation("evidence-connectors");
   const narrow = useIsNarrow();
 
   return (
     <Region
-      title="Access"
-      meta={scopes.length === 1 ? "1 scope" : `${scopes.length} scopes`}
-      description="The Deel Organization API token Read-only preset scopes, showing what is required today versus included in the preset for future checks."
+      title={t("providers.common.access")}
+      meta={t("providers.common.scopesCount", { count: scopes.length, amount: connectorCount(scopes.length) })}
+      description={t("providers.deel.theDeelOrganizationAPITokenReadOnlyPreset")}
     >
       {configured && (
-        <Facts placement="page" aria-label="Credential model">
-          <MetadataListItem label="Signs in with">Organization API token file on the server</MetadataListItem>
-          <MetadataListItem label="Token preset">Read-only</MetadataListItem>
+        <Facts placement="page" aria-label={t("providers.common.credentialModel")}>
+          <MetadataListItem label={t("providers.common.signsInWith")}>{t("providers.deel.organizationAPITokenFileOnTheServer")}</MetadataListItem>
+          <MetadataListItem label={t("providers.deel.tokenPreset")}>{t("providers.common.readOnly")}</MetadataListItem>
         </Facts>
       )}
       {scopes.length > 0 && (
-        <Rows aria-label="Deel scopes">
+        <Rows aria-label={t("providers.deel.deelScopes")}>
           {scopes.map((item) => {
             const status = (
               <LifecycleText
@@ -60,13 +63,13 @@ export default function DeelAccessRegion({
       )}
       <ContentStack>
         <Text color="secondary">
-          Create a Deel Organization token with the Read-only preset (survives staff turnover and uses immutable scopes) and have the server administrator store it in the Deel token file on the server. No token is entered or stored in Open Compliance.
+          {t("providers.deel.createADeelOrganizationTokenWithTheRead")}
         </Text>
         <Text color="secondary">
-          Customer Due Diligence (CDD) requirement: creating Deel API tokens requires a completed Customer Due Diligence (CDD) check for your organization and the <MachineText>developer_center.manage</MachineText> permission. If Deel refuses token creation, contact your Deel representative.
+          <Trans ns="evidence-connectors" i18nKey="providers.deel.dueDiligence" components={{ part0: <MachineText>{t("providers.deel.developerCenter")}</MachineText> }} />
         </Text>
         <Text color="secondary">
-          Privacy and expiry: enable Hide compensation data when generating the token, and do not enable Hide personally identifiable information (hiding work emails makes the roster incomplete). Organization tokens default to 90-day expiry — rotate the server token file before expiry. Multiple HR connectors (Rippling, BambooHR, and Deel) may be active for the same workspace; Open Compliance composes their rosters and flags conflicting records.
+          {t("providers.deel.privacyAndExpiryEnableHideCompensationDataWhen")}
         </Text>
       </ContentStack>
     </Region>

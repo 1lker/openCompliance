@@ -20,6 +20,8 @@ struct SiteFixture {
 }
 
 async fn site_fixture() -> SiteFixture {
+    // A test binary has no stamp command, so a grant download stamps its PDF on a thread.
+    crate::trust_center::access_requests::watermark::stamp_on_this_process();
     let pool = pool().await;
     let store_dir = tempfile::tempdir().unwrap();
     std::fs::set_permissions(store_dir.path(), std::fs::Permissions::from_mode(0o700)).unwrap();
@@ -450,6 +452,22 @@ async fn the_app_indexes_and_lists_a_trust_center_exactly_when_it_has_public_con
     check(false, "the only document withdrawn").await;
     save_settings(&fx.app, &other, &operator, true).await;
     check(true, "the list switched on after the withdrawal").await;
+
+    let (status, saved) = call_json(
+        &fx.app,
+        Method::PUT,
+        "/api/trust-center/settings",
+        Some(&operator),
+        Some(json!({
+            "workspaceId": other, "memberId": "priya", "subprocessorsEnabled": true,
+            "indexingEnabled": false
+        })),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{saved}");
+    assert_eq!(saved["settings"]["indexingEnabled"], false);
+    save_settings(&fx.app, &other, &operator, true).await;
+    check(false, "an unrelated edit preserves the indexing opt-out").await;
 }
 
 #[tokio::test]

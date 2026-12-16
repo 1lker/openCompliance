@@ -1,3 +1,4 @@
+import { useTranslation } from "react-i18next";
 import { Button } from "@astryxdesign/core/Button";
 import { LayerProvider } from "@astryxdesign/core/Layer";
 import { Theme } from "@astryxdesign/core/theme";
@@ -52,6 +53,7 @@ function WorkspaceApp({
 }: {
   appearanceMenu: ReactNode;
 }) {
+  const { t } = useTranslation("controls-frameworks");
   const session = useWorkspaceRoute();
   const narrow = useIsNarrow();
   const {
@@ -232,6 +234,7 @@ function WorkspaceApp({
         || (view === "incidents" && (access?.role === "operator" || access?.role === "reviewer") && access.workspaceId !== "demo")
         || ((view === "controls" || view === "policies") && access?.role === "operator")
         || (view === "applicability-statements" && access?.role === "operator")
+        || view === "governance"
         || (view === "risk-register" && access?.role === "operator")
         || (view === "people" && access?.role === "operator" && access.workspaceId !== "demo")
         || (view === "frameworks" && access?.role === "operator")
@@ -239,6 +242,7 @@ function WorkspaceApp({
         || (view === "findings" && (access?.role === "operator" || access?.role === "tester"))
         || (view === "github" && access?.role === "operator")
         || (view === "migrations" && access?.role === "operator" && access.workspaceId !== "demo")
+        || (view === "cookie-banner" && access?.role === "operator" && access.workspaceId !== "demo")
         || (view === "processing-activities" && access?.role === "operator" && access.workspaceId !== "demo")
         || (view === "data-subject-requests" && (access?.role === "operator" || access?.role === "reviewer") && access.workspaceId !== "demo")
         || (view === "vulnerabilities" && (access?.role === "operator" || access?.role === "reviewer") && access.workspaceId !== "demo")
@@ -315,7 +319,7 @@ function WorkspaceApp({
         ripplingHeaderAction
       ) : access?.role === "operator" && view === "controls" && parseControlsRoute(search).kind === "catalogue"
         && meets(access, CREATE_CONTROL_REQUIRES) && !roleRestricted && !verifyingNavigation ? (
-        <Button id={NEW_CONTROL_BUTTON_ID} label="New control" variant="primary"
+        <Button id={NEW_CONTROL_BUTTON_ID} label={t("newControl")} variant="primary"
           onClick={() => setControlCreateRequested(true)} />
       ) : access?.role === "operator" && view === "members" && !roleRestricted && !verifyingNavigation ? (
         <Button id={ADD_MEMBER_BUTTON_ID} label="Add member" variant="primary" onClick={() => setMemberAddRequest((count) => count + 1)} />

@@ -1,3 +1,5 @@
+import { evidenceText } from "./messages";
+import { useTranslation } from "react-i18next";
 import { Button } from "@astryxdesign/core/Button";
 import { EmptyState } from "@astryxdesign/core/EmptyState";
 import { ListItem } from "@astryxdesign/core/List";
@@ -69,6 +71,7 @@ export default function CheckPeek({
   onAssigned,
   onClose,
 }: CheckPeekProps) {
+  const { t } = useTranslation("evidence-connectors");
   const [assignOpen, setAssignOpen] = useState(false);
 
   useEffect(() => {
@@ -98,7 +101,7 @@ export default function CheckPeek({
 
   const title = check?.title
     ?? fallbackTitle
-    ?? (loading ? "Loading check" : loadFailed ? "Could not load check" : "Check");
+    ?? (loading ? t("evidence.loadingCheck") : loadFailed ? t("evidence.couldNotLoadCheck") : t("evidence.check"));
   const subtitle = check
     ? checkSubjectText({ repository: check.repository, selfReported: check.selfReported })
     : fallbackSubtitle;
@@ -138,7 +141,7 @@ export default function CheckPeek({
     const failure = await remediation.assign(choice);
     if (!failure) {
       setAssignOpen(false);
-      onAssigned?.("Owner assigned");
+      onAssigned?.(evidenceText("evidence.ownerAssigned"));
     }
     return failure;
   }
@@ -146,9 +149,9 @@ export default function CheckPeek({
   const footer = check ? (
     <OriginScope origin={originLabel}>
       <>
-        <Button label="Open full record" variant="secondary" href={openHref} />
+        <Button label={t("evidence.openFullRecord")} variant="secondary" href={openHref} />
         {canAssignNow && (
-          <Button label="Assign owner" variant="primary" onClick={() => setAssignOpen(true)} />
+          <Button label={t("evidence.assignOwner")} variant="primary" onClick={() => setAssignOpen(true)} />
         )}
       </>
     </OriginScope>
@@ -169,11 +172,11 @@ export default function CheckPeek({
         footer={footer}
       >
       {loading ? (
-        <PeekSkeleton label="Loading check" />
+        <PeekSkeleton label={t("evidence.loadingCheck")} />
       ) : loadFailed ? (
         <PageFailure
           kind="load"
-          title="Could not load the check"
+          title={t("evidence.couldNotLoadTheCheck")}
           isRetrying={query.isRefetching}
           onRetry={() => void query.refetch()}
         />
@@ -181,15 +184,15 @@ export default function CheckPeek({
         <EmptyState
           isCompact
           headingLevel={3}
-          title="Check not found"
-          description="It may not exist in this workspace, or it may not be shared with you."
+          title={t("evidence.checkNotFound")}
+          description={t("evidence.itMayNotExistInThisWorkspace")}
         />
       ) : unavailable || !check ? (
         <PageFailure
           kind="denied"
-          title="Check unavailable"
-          description="Your access to this workspace changed while this page was open."
-          action={onAccessError ? <Button label="Recheck access" variant="secondary" onClick={() => onAccessError()} /> : undefined}
+          title={t("evidence.checkUnavailable")}
+          description={t("evidence.yourAccessToThisWorkspaceChangedWhile")}
+          action={onAccessError ? <Button label={t("evidence.recheckAccess")} variant="secondary" onClick={() => onAccessError()} /> : undefined}
         />
       ) : (
         <>
@@ -197,8 +200,8 @@ export default function CheckPeek({
             {refreshFailed && (
               <PageFailure
                 kind="refresh"
-                title="Could not refresh the check"
-                description={query.dataUpdatedAt > 0 ? undefined : "Showing the last loaded check."}
+                title={t("evidence.couldNotRefreshTheCheck")}
+                description={query.dataUpdatedAt > 0 ? undefined : t("evidence.showingTheLastLoadedCheck")}
                 loadedAt={query.dataUpdatedAt > 0 ? query.dataUpdatedAt : undefined}
                 isRetrying={query.isRefetching}
                 onRetry={() => void query.refetch()}
@@ -211,20 +214,20 @@ export default function CheckPeek({
             <OriginScope origin={originLabel}>
               <Facts placement="peek">
                 <CheckSourceFacts check={check} access={access} omitSubject />
-                <MetadataListItem label="Checked">
+                <MetadataListItem label={t("evidence.checked")}>
                   <DateText value={check.checkedAt} withTime />
                 </MetadataListItem>
               </Facts>
             </OriginScope>
           </ContentStack>
 
-          <PeekBlock title="Rule">
+          <PeekBlock title={t("evidence.rule")}>
             <WrittenText>{check.rule}</WrittenText>
           </PeekBlock>
 
-          <PeekBlock title="Observations">
+          <PeekBlock title={t("evidence.observations")}>
             {check.observations.length > 0 ? (
-              <Rows kind="log" listStyle="decimal" aria-label="Observations">
+              <Rows kind="log" listStyle="decimal" aria-label={t("evidence.observations")}>
                 {check.observations.map((observation) => (
                   <ListItem
                     key={observation.id}
@@ -242,7 +245,7 @@ export default function CheckPeek({
                 ))}
               </Rows>
             ) : (
-              <Text color="secondary">No observations were recorded for this check.</Text>
+              <Text color="secondary">{t("evidence.noObservationsWereRecordedForThisCheck")}</Text>
             )}
           </PeekBlock>
         </>

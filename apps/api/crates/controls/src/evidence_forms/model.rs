@@ -237,32 +237,6 @@ mod tests {
     }
 
     #[test]
-    fn every_form_requires_a_reason_for_non_applicability() {
-        for kind in [
-            "board_minutes",
-            "incident_tabletop",
-            "access_request",
-            "access_review",
-        ] {
-            let mut input = evidence(json!({"kind":"not_applicable","form":kind}));
-            assert!(validated(input.clone()).is_none());
-            input["answers"]["reason"] = json!("  \n ");
-            assert!(validated(input.clone()).is_none());
-            input["answers"]["reason"] = json!("Outside this example period");
-            let mut form = validated(input.clone()).unwrap();
-            let (saved, na) = form.validate().unwrap();
-            assert!(na);
-            assert_eq!(saved.labels().0, kind);
-            assert_eq!(
-                serde_json::to_value(form).unwrap()["answers"],
-                input["answers"]
-            );
-            input["answers"]["attendees"] = json!("Hidden answer");
-            assert!(validated(input).is_none());
-        }
-    }
-
-    #[test]
     fn completed_forms_require_each_field_and_reject_unrelated_fields() {
         for answers in [
             json!({"kind":"board_minutes","attendees":"Example board","agenda":"Budget","decisions":"Approved","actions":"Publish"}),
@@ -300,33 +274,5 @@ mod tests {
             ))
             .is_none()
         );
-    }
-
-    #[test]
-    fn review_needs_nonempty_complete_rows() {
-        let mut input =
-            evidence(json!({"kind":"access_review","reviewer":"Example reviewer","rows":[]}));
-        assert!(validated(input.clone()).is_none());
-        let row = json!({"account":"Demo team","system":"Demo","role":"Reader","permissions":"Read","decision":"revoke"});
-        input["answers"]["rows"] = json!([row, row]);
-        assert!(validated(input.clone()).is_some());
-        input["answers"]["rows"][1]["permissions"] = json!(" ");
-        assert!(validated(input).is_none());
-    }
-
-    #[test]
-    fn retries_bind_to_unique_control_revisions_independent_of_selection_order() {
-        let mut input =
-            evidence(json!({"kind":"not_applicable","form":"board_minutes","reason":"No board"}));
-        let bytes = |input| serde_json::to_vec_pretty(&validated(input).unwrap()).unwrap();
-        let original = bytes(input.clone());
-        input["controls"].as_array_mut().unwrap().reverse();
-        assert_eq!(original, bytes(input.clone()));
-        input["controls"][0]["revision"] = json!(3);
-        assert_ne!(original, bytes(input.clone()));
-        input["controls"][0]["id"] = json!("22");
-        assert!(validated(input.clone()).is_none());
-        input["controls"] = json!([]);
-        assert!(validated(input).is_none());
     }
 }

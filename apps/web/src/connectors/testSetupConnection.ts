@@ -1,3 +1,4 @@
+import { connectorText } from "./connectorText";
 import { isConnectorHealth, type WorkspaceAccess } from "../api";
 import { VERIFICATION_TIMEOUT_MS, withRequestTimeout } from "../shared/timeouts";
 import { connectionState, type ConnectionState } from "./connectionState";
@@ -7,7 +8,7 @@ type SetupResult = ConnectionState | { state: null; detail: string };
 
 function probeResult({ health }: { health: unknown }): SetupResult {
   if (!isConnectorHealth(health)) throw new Error("Invalid verification health");
-  if (health === "configured") return { state: null, detail: "Settings saved. Access has not been tested yet." };
+  if (health === "configured") return { state: null, detail: connectorText("connectors.settingsSavedAccessHasNotBeenTested") };
   return { state: health };
 }
 
@@ -18,7 +19,7 @@ async function verifyAccount(
 ): Promise<SetupResult> {
   if (!account.configured) return { state: "not_configured" };
   if (!account.connection || account.disconnected) {
-    return { state: null, detail: "Server settings found. Open the connection and connect your account to verify access." };
+    return { state: null, detail: connectorText("connectors.serverSettingsFoundOpenTheConnectionAnd") };
   }
   return probeResult(await verify());
 }
@@ -79,7 +80,7 @@ export async function testSetupConnection(access: WorkspaceAccess, provider: Con
       }
       // Inventory health can reflect a previous run. Only a new probe may confirm this setup.
       if (connector.collection !== "connected" || connector.secretProblem) return connectionState(connector);
-      return { state: null, detail: "Server settings found. Open the connection to finish setup and run tests to verify access." };
+      return { state: null, detail: connectorText("connectors.serverSettingsFoundOpenTheConnectionTo") };
     }
   }
 }

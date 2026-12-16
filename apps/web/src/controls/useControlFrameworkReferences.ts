@@ -1,3 +1,4 @@
+import { useTranslation } from "react-i18next";
 import { useCallback, useLayoutEffect, useRef, useState } from "react";
 import type { WorkspaceAccess } from "../api";
 import { useNumberedPages } from "../data/useNumberedPages";
@@ -28,6 +29,7 @@ export function useControlFrameworkReferences(
   onStaleControl: () => void,
   onReloadControl: (signal: AbortSignal) => Promise<unknown>,
 ) {
+  const { t } = useTranslation("controls-frameworks");
   const [formOpen, setFormOpen] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
@@ -90,13 +92,13 @@ export function useControlFrameworkReferences(
         (shown) => ({ ...shown, references: mergeReferences(shown.references, [result.reference]) }),
       );
       setFormOpen(false);
-      toast.done(result.status === 201 ? "External reference saved." : "External reference already recorded.");
+      toast.done(result.status === 201 ? t("externalReferenceSaved") : t("externalReferenceAlreadyRecorded"));
     }, (failure) => {
       if (failure instanceof ApiError && failure.status === 409 && failure.code === "revision_changed") {
         onStaleControl();
         setFormOpen(false);
       } else {
-        setError("Could not save the external reference. Try again.");
+        setError(t("couldNotSaveTheExternalReferenceTryAgain"));
       }
     });
   }
@@ -114,13 +116,13 @@ export function useControlFrameworkReferences(
       await removeFrameworkReference(access, id, reference.id, withRequestTimeout(signal));
       if (signal.aborted) return;
       forget(reference);
-      toast.done(`Removed ${reference.referenceCode}.`);
+      toast.done(t("removed1", { value: reference.referenceCode }));
     }, (failure) => {
       if (failure instanceof ApiError && failure.status === 404) {
         forget(reference);
-        toast.done(`${reference.referenceCode} was already removed.`);
+        toast.done(t("recordWasAlreadyRemoved", { value: reference.referenceCode }));
       } else {
-        toast.failed(`Could not remove ${reference.referenceCode}.`, { retry: () => remove(reference) });
+        toast.failed(t("couldNotRemove1", { value: reference.referenceCode }), { retry: () => remove(reference) });
       }
     });
   }
@@ -135,6 +137,6 @@ export function useControlFrameworkReferences(
       setFormOpen(true);
     },
     closeForm: () => { if (!acting.current) setFormOpen(false); },
-    reload: () => act(onReloadControl, () => setError("Could not load the current control revision.")),
+    reload: () => act(onReloadControl, () => setError(t("couldNotLoadTheCurrentControlRevision"))),
   };
 }

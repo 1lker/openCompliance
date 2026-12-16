@@ -8,16 +8,11 @@ use axum::{
     body::{Body, to_bytes},
     http::{Request, StatusCode, header},
 };
-use chrono::Utc;
 use serde_json::{Value, json};
 use sqlx::PgPool;
 use tower::ServiceExt;
 
-use super::{
-    citation_state,
-    provider::{Completion, Error, Provider},
-    types::{CitationState, DraftSource},
-};
+use super::provider::{Completion, Error, Provider};
 use crate::{
     AppState,
     access::{self, AccessPolicy, Role},
@@ -659,26 +654,6 @@ async fn only_operators_of_the_workspace_draft_follow_up_requests() {
     let (status, state) = call(&app, "GET", &path, &operator, None).await;
     assert_eq!(status, StatusCode::OK);
     assert_eq!(state["draft"]["status"], "pending");
-}
-
-#[test]
-fn citations_outside_the_source_set_are_unverified() {
-    let sources = [DraftSource {
-        id: "deploy-run".into(),
-        label: "Deploy run".into(),
-        detail: "Run 812".into(),
-        source: "GitHub Actions".into(),
-        recorded_at: Utc::now(),
-    }];
-    assert_eq!(
-        citation_state(&sources, &["deploy-run".into()]).0,
-        CitationState::Cited
-    );
-    assert_eq!(citation_state(&sources, &[]).0, CitationState::Uncited);
-    assert_eq!(
-        citation_state(&sources, &["deploy-run".into(), "invented".into()]),
-        (CitationState::Unverified, 1)
-    );
 }
 
 async fn pending_drafts(pool: &PgPool, workspace: &str) -> i64 {

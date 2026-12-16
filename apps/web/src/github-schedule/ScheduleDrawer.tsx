@@ -1,3 +1,5 @@
+import { useTranslation } from "react-i18next";
+import { connectorCount } from "../connectors/connectorText";
 import { TextInput } from "@astryxdesign/core/TextInput";
 import { useEffect, useState } from "react";
 import { FormDrawer } from "../ui/overlay/FormDrawer";
@@ -10,8 +12,6 @@ export function isInterval(value: unknown): value is number {
   return typeof value === "number" && Number.isInteger(value) && value >= 1 && value <= MAX_INTERVAL_HOURS;
 }
 
-const INTERVAL_RULE = `Enter a whole number from 1 to ${MAX_INTERVAL_HOURS}.`;
-
 /** A schedule's interval form, opened from a connector's schedule section. */
 export default function ScheduleDrawer({
   isOpen,
@@ -19,7 +19,7 @@ export default function ScheduleDrawer({
   intervalHours,
   busy,
   error,
-  subtitle = "Scheduled runs collect from the last complete checkpoint, in UTC.",
+  subtitle,
   onSave,
   onClose,
 }: {
@@ -33,10 +33,12 @@ export default function ScheduleDrawer({
   onSave: (intervalHours: number) => void;
   onClose: () => void;
 }) {
+  const { t } = useTranslation("evidence-connectors");
+  const intervalRule = t("connectors.enterAWholeNumberFrom1To", { limit: connectorCount(MAX_INTERVAL_HOURS) });
   const [interval, setInterval] = useState(String(intervalHours));
   const hours = Number(interval.trim());
   const valid = /^[0-9]+$/.test(interval.trim()) && isInterval(hours);
-  const title = enabled ? "Edit schedule" : "Enable schedule";
+  const title = enabled ? t("connectors.editSchedule") : t("connectors.enableSchedule");
 
   useEffect(() => {
     if (isOpen) setInterval(String(intervalHours));
@@ -47,15 +49,15 @@ export default function ScheduleDrawer({
   }
 
   return (
-    <FormDrawer isOpen={isOpen} title={title} subtitle={subtitle}
-      onClose={onClose} onSubmit={submit} submitLabel={enabled ? "Save schedule" : "Enable schedule"} isSubmitting={busy}
+    <FormDrawer isOpen={isOpen} title={title} subtitle={subtitle ?? t("connectors.githubSchedule.scheduleHint")}
+      onClose={onClose} onSubmit={submit} submitLabel={enabled ? t("connectors.saveSchedule") : t("connectors.enableSchedule")} isSubmitting={busy}
       isDirty={interval !== String(intervalHours)}
-      disabledReason={valid ? undefined : INTERVAL_RULE} error={error || undefined}>
+      disabledReason={valid ? undefined : intervalRule} error={error || undefined}>
       <TextInput
-        label="Interval (hours)"
+        label={t("connectors.intervalHours")}
         type="text"
         inputMode="numeric"
-        description={INTERVAL_RULE}
+        description={intervalRule}
         value={interval}
         onChange={setInterval}
         isDisabled={busy}

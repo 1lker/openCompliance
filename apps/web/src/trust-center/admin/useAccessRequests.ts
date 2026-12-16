@@ -32,13 +32,14 @@ function failureMessage(action: AccessRequestAction, error: unknown): AccessDeci
 }
 
 /** Loads the Trust Center's access requests and records approve, decline, revoke and new-link decisions. */
-export function useAccessRequests(access: WorkspaceAccess) {
+export function useAccessRequests(access: WorkspaceAccess, enabled: boolean) {
   const queryClient = useQueryClient();
   const scope = JSON.stringify(trustCenterKeys.accessRequests(access));
   const listKey = useMemo(() => trustCenterKeys.accessRequests(access), [scope]);
   const overviewKey = useMemo(() => trustCenterKeys.overview(access), [scope]);
 
   const query = useQuery({
+    enabled,
     queryKey: listKey,
     queryFn: ({ signal }) => loadAccessRequests(access, signal),
   });

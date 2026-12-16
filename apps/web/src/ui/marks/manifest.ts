@@ -112,6 +112,8 @@ const nistLogo = {
  * from the 2026-12-04 audit and was not re-read for a logo file on 2026-12-06.
  */
 const noPackYet = "No pack ships for this framework yet, so the text tile is shown until one does.";
+/** A pack whose owner was not asked for a logo file: its usage terms were not read, so nothing of the owner's is shown. */
+const noLogoSought = "No logo file of the owner was looked for and its usage terms were not read, so the pack uses a plain text tile.";
 
 export const frameworkMarks: Record<string, FrameworkMark> = {
   "aicpa-soc2-security": { ...soc2Logo, text: "SOC 2" },
@@ -177,6 +179,33 @@ export const frameworkMarks: Record<string, FrameworkMark> = {
     guidelinesUrl: "https://www.canada.ca/en/canadian-heritage/services/commercial-use-symbols-canada.html",
     rule: "Canada reserves its wordmark for government use, so the pack uses a plain text tile.",
     checkedOn: "2026-12-15",
+  },
+  "21-cfr-part-11": {
+    decision: "monogram",
+    text: "21 CFR 11",
+    owner: "U.S. Food and Drug Administration (FDA)",
+    sourceUrl: "https://www.ecfr.gov/current/title-21/chapter-I/subchapter-A/part-11",
+    guidelinesUrl: "not_found",
+    rule: noLogoSought,
+    checkedOn: "2026-12-16",
+  },
+  ferpa: {
+    decision: "monogram",
+    text: "FERPA",
+    owner: "U.S. Department of Education",
+    sourceUrl: "https://studentprivacy.ed.gov/ferpa",
+    guidelinesUrl: "not_found",
+    rule: noLogoSought,
+    checkedOn: "2026-12-16",
+  },
+  "fr-hds": {
+    decision: "monogram",
+    text: "HDS",
+    owner: "Agence du Numérique en Santé (ANS), France",
+    sourceUrl: "https://esante.gouv.fr/produits-services/hds",
+    guidelinesUrl: "not_found",
+    rule: noLogoSought,
+    checkedOn: "2026-12-16",
   },
   "pci-dss": {
     decision: "monogram",

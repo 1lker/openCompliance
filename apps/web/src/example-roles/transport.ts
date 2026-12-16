@@ -1,4 +1,4 @@
-import { decodeWorkspaceAccess, type WorkspaceAccess } from "../api";
+import { decodeWorkspaceAccess } from "../api";
 import type { components } from "../generated/schema";
 import { ApiError } from "../shared/apiError";
 import { isRecord } from "../shared/decoders";
@@ -6,14 +6,6 @@ import { SESSION_TIMEOUT_MS, withRequestTimeout } from "../shared/timeouts";
 
 export type ExampleRoster = components["schemas"]["ExampleRoster"];
 export type ExampleRosterMember = components["schemas"]["RosterMember"];
-
-/** What each role does in the example workspace, one short line for the role chooser. */
-export const exampleRoleSummaries: Record<WorkspaceAccess["role"], string> = {
-  operator: "Manages the compliance program, its approvals and the workspace's members and settings.",
-  reviewer: "Examines the evidence in an audit engagement and follows up.",
-  tester: "Records what an external test found.",
-  participant: "Reads an assigned policy and acknowledges it.",
-};
 
 function decodeRoster(value: unknown): ExampleRoster {
   if (!isRecord(value)) {

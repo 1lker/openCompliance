@@ -77,6 +77,17 @@ export async function mockOperatorWorld(page: Page, world: TeamWorld) {
     },
   }));
   await routeChecks(page, (route) => route.fulfill({ json: { checks: [check], access: operator } }));
+  // The reviewer directory the pickers read; registered last, so it answers before the engagement routes.
+  const reviewerDirectory = (route: Route) => route.fulfill({
+    json: {
+      access: operator, signInMethod: "accessCode", nextAfter: null,
+      reviewers: [
+        { memberId: priya.memberId, displayName: "Priya Shah", contactEmail: "priya.shah@halden.example" },
+        { memberId: mina.memberId, displayName: "Mina Kaya", contactEmail: "mina.kaya@halden.example" },
+        { memberId: "daniel-okafor", displayName: "Daniel Okafor", contactEmail: "daniel.okafor@halden.example" },
+      ],
+    },
+  });
   await routeEvidenceCandidates(page, operator, [checkCandidate(check), policyCandidate(changePolicy)]);
   await page.route("**/api/checks/check-1/review", (route) => route.fulfill({
     json: {
@@ -167,6 +178,7 @@ export async function mockOperatorWorld(page: Page, world: TeamWorld) {
   await page.route("**/api/audit-engagements/*/access", command);
   await page.route("**/api/audit-engagements/*/reviewers", command);
   await page.route("**/api/audit-engagements/*/reviewers/*/remove", command);
+  await page.route("**/api/audit-engagements/reviewers*", reviewerDirectory);
 }
 
 /** The default Northwind world: one draft engagement with Priya Shah as lead and Mina Kaya not yet signed in. */

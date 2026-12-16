@@ -1,3 +1,4 @@
+import { connectorText } from "../connectors/connectorText";
 import type { components, paths } from "../generated/schema";
 import { ApiError, errorCodeFromPayload } from "../shared/apiError";
 import { isIsoTimestamp, isRecord } from "../shared/decoders";
@@ -7,15 +8,15 @@ export type VerificationScope = VerifyConnection["requestBody"]["content"]["appl
 export type VerificationResult = VerifyConnection["responses"][200]["content"]["application/json"];
 type CoverageWindow = components["schemas"]["CoverageWindow"];
 
-const providerMessages = new Map([
-  ["source_rate_limited", "GitHub rate limited the request. Try again later."],
-  ["source_scope_unavailable", "The GitHub App could not verify access to the configured repository with the required read permissions."],
-  ["source_authentication_failed", "GitHub App authentication failed."],
-  ["source_coverage_incomplete", "GitHub returned incomplete source data."],
-  ["source_page_limit", "GitHub comparison pagination reached its limit."],
-  ["source_window_limit", "The window exceeded the pull request limit."],
-  ["source_timeout", "GitHub did not respond in time."],
-  ["source_unavailable", "GitHub could not supply the repository data."],
+const providerMessages = () => new Map([
+  ["source_rate_limited", connectorText("providers.github.githubRateLimitedTheRequestTryAgainLater")],
+  ["source_scope_unavailable", connectorText("providers.github.theGitHubAppCouldNotVerifyAccessTo")],
+  ["source_authentication_failed", connectorText("providers.github.githubAppAuthenticationFailed")],
+  ["source_coverage_incomplete", connectorText("providers.github.githubReturnedIncompleteSourceData")],
+  ["source_page_limit", connectorText("providers.github.githubComparisonPaginationReachedItsLimit")],
+  ["source_window_limit", connectorText("providers.github.theWindowExceededThePullRequestLimit")],
+  ["source_timeout", connectorText("providers.github.githubDidNotRespondInTime")],
+  ["source_unavailable", connectorText("providers.github.githubCouldNotSupplyTheRepositoryData")],
 ]);
 
 class VerificationProviderError extends ApiError {
@@ -34,23 +35,23 @@ function isCoverageWindow(value: unknown): value is CoverageWindow {
 
 export function collectionFailureMessage(reason: string | null): string | undefined {
   if (reason === null) return undefined;
-  return providerMessages.get(reason) ?? "The collector did not record a recognized reason.";
+  return providerMessages().get(reason) ?? connectorText("providers.github.theCollectorDidNotRecordARecognizedReason");
 }
 
 export function verificationFailureMessage(failure: unknown): string {
   if (failure instanceof VerificationProviderError) {
-    return failure.explanation ?? "GitHub could not verify the configured repository.";
+    return failure.explanation ?? connectorText("providers.github.githubCouldNotVerifyTheConfiguredRepository");
   }
   if (failure instanceof ApiError && failure.status === 429) {
-    return "GitHub rate limited the verification. Try again later.";
+    return connectorText("providers.github.githubRateLimitedTheVerificationTryAgainLater");
   }
   if (failure instanceof ApiError && failure.status === 404) {
-    return "The configured connection is no longer available.";
+    return connectorText("providers.github.theConfiguredConnectionIsNoLongerAvailable");
   }
   if (failure instanceof DOMException && failure.name === "TimeoutError") {
-    return "Verification timed out. Try again.";
+    return connectorText("providers.github.verificationTimedOutTryAgain");
   }
-  return "Try again.";
+  return connectorText("providers.common.tryAgain");
 }
 
 export async function verifyConnection(
@@ -68,7 +69,7 @@ export async function verifyConnection(
     const payload: unknown = await response.json().catch(() => undefined);
     if (errorCodeFromPayload(payload) === "connector_disconnected") {
       throw new VerificationProviderError(
-        "GitHub is disconnected. Reconnect it on Connectors to verify.",
+        connectorText("providers.github.githubIsDisconnectedReconnectItOnConnectorsTo3"),
         409,
         "connector_disconnected",
       );
@@ -78,7 +79,7 @@ export async function verifyConnection(
   if (response.status === 502) {
     const payload: unknown = await response.json().catch(() => undefined);
     const code = errorCodeFromPayload(payload);
-    const message = code ? providerMessages.get(code) : undefined;
+    const message = code ? providerMessages().get(code) : undefined;
     throw new VerificationProviderError(message, 502, code);
   }
   if (!response.ok) throw new ApiError(response.status);

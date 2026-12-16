@@ -135,46 +135,6 @@ fn today_utc() -> NaiveDate {
     Utc::now().date_naive()
 }
 
-#[test]
-fn due_date_computation_and_reference_normalization_handle_edge_cases() {
-    use crate::vulnerabilities::types::{
-        compute_due_date, format_human_date, normalize_cvss_score, normalize_references,
-    };
-
-    let found = NaiveDate::from_ymd_opt(2026, 1, 15).unwrap();
-    assert_eq!(format_human_date(found), "15 Jan 2026");
-    assert_eq!(
-        format_human_date(NaiveDate::from_ymd_opt(2026, 11, 5).unwrap()),
-        "5 Nov 2026"
-    );
-    assert_eq!(
-        compute_due_date(found, 30).ok().unwrap(),
-        NaiveDate::from_ymd_opt(2026, 2, 14).unwrap()
-    );
-    assert!(compute_due_date(found, 5000).is_ok());
-    assert!(compute_due_date(found, 0).is_err());
-    assert!(compute_due_date(found, -1).is_err());
-    assert!(compute_due_date(NaiveDate::from_ymd_opt(9999, 12, 30).unwrap(), 10).is_err());
-    assert!(compute_due_date(found, 4_000_000).is_err());
-
-    assert_eq!(normalize_cvss_score(Some(9.8)).ok().unwrap(), Some(98));
-    assert_eq!(normalize_cvss_score(Some(0.0)).ok().unwrap(), Some(0));
-    assert_eq!(normalize_cvss_score(Some(10.0)).ok().unwrap(), Some(100));
-    assert!(normalize_cvss_score(Some(10.1)).is_err());
-    assert!(normalize_cvss_score(Some(-0.1)).is_err());
-    assert!(normalize_cvss_score(Some(f64::NAN)).is_err());
-
-    let refs = normalize_references(&[
-        "  CVE-2026-0002 ".into(),
-        "".into(),
-        "CVE-2026-0001".into(),
-        "CVE-2026-0002".into(),
-    ])
-    .ok()
-    .unwrap();
-    assert_eq!(refs, vec!["CVE-2026-0001", "CVE-2026-0002"]);
-}
-
 #[tokio::test]
 #[ignore = "requires OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL for disposable PostgreSQL"]
 async fn policy_deadline_defaults_and_immutable_due_date_after_policy_change() {

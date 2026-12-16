@@ -3,6 +3,39 @@ html, body {
   color: var(--color-text-primary);
 }
 
+/* Inter at text sizes runs a little loose; -0.006 em is its own recommended tracking at 14 px. Headings set their own. */
+body {
+  letter-spacing: -0.006em;
+}
+
+/*
+ * Scrollbars, app-wide: thin, no track, in the control-edge colour (3:1 on the surface in both themes). Where a pointer
+ * can hover, a bar stays out of sight until the pointer is over its scroller or the scroller moves (`data-oc-scrolling`,
+ * set by `ui/scrollbars.ts`), so two panes that scroll side by side do not stand as grey columns. A touch screen draws
+ * its own bar while a finger scrolls, and forced colours keep the system's bar.
+ */
+* {
+  scrollbar-width: thin;
+  scrollbar-color: var(--color-border-emphasized) transparent;
+}
+
+@media (hover: hover) {
+  * {
+    scrollbar-color: transparent transparent;
+  }
+
+  :hover,
+  [data-oc-scrolling] {
+    scrollbar-color: var(--color-border-emphasized) transparent;
+  }
+}
+
+@media (forced-colors: active) {
+  * {
+    scrollbar-color: auto;
+  }
+}
+
 .workspace-app,
 .oc-page-root {
   display: contents;
@@ -187,19 +220,19 @@ html, body {
 
 /*
  * One page title step on every page type (design-system page-frame, 16 Dec 2026; the record title of PR #1048):
- * 28 / 34 semibold with a slightly tightened tracking, 24 / 30 below 640 px. Astryx has no 28 px step, so the two
- * custom properties hold it in one place; `PageHeader` centres the header actions on `--oc-page-title-leading`. A
+ * 24 / 32 semibold with tightened tracking, 22 / 28 below 640 px (Inter runs wider than the face before it, so the
+ * title stepped down from 28 px with the Indigo direction, Dec 2026). The two custom properties hold it in one place; `PageHeader` centres the header actions on `--oc-page-title-leading`. A
  * title drawn at the section-heading step (the Settings dialog's pane) keeps that step.
  */
 .oc-page-header {
-  --oc-page-title-size: 1.75rem;
-  --oc-page-title-leading: 2.125rem;
+  --oc-page-title-size: 1.5rem;
+  --oc-page-title-leading: 2rem;
 }
 
 @media (width < 40rem) {
   .oc-page-header {
-    --oc-page-title-size: 1.5rem;
-    --oc-page-title-leading: 1.875rem;
+    --oc-page-title-size: 1.375rem;
+    --oc-page-title-leading: 1.75rem;
   }
 }
 
@@ -207,7 +240,7 @@ html, body {
   font-size: var(--oc-page-title-size);
   line-height: var(--oc-page-title-leading);
   font-weight: var(--font-weight-semibold);
-  letter-spacing: -0.015em;
+  letter-spacing: -0.022em;
   text-wrap: balance;
 }
 
@@ -453,6 +486,19 @@ nav > ol > li > span:not([aria-hidden="true"]) {
 
 .oc-split-embedded-list {
   padding-inline-end: var(--spacing-6);
+}
+
+/*
+ * Embedded and side by side: the list scrolls with the page and the reading pane stays in view beside it, so a row
+ * picked far down the list is read where it was picked. A pane taller than what the page shows (`SplitView` measures
+ * it) scrolls on its own.
+ */
+.oc-split-embedded .oc-split-panes:not(.oc-split-panes-compact) > [role="complementary"] {
+  position: sticky;
+  inset-block-start: 0;
+  align-self: flex-start;
+  max-block-size: var(--oc-split-visible-block, none);
+  overflow-y: auto;
 }
 
 .oc-split-embedded-detail {
@@ -913,20 +959,6 @@ nav > ol > li > span:not([aria-hidden="true"]) {
   --color-text-secondary: var(--color-text-gray);
 }
 
-.oc-skeleton-row {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: var(--spacing-4);
-  padding-block: var(--spacing-3);
-}
-
-/* The text bars are sized in % of this column, which had no width of its own and drew nothing. */
-.oc-skeleton-row > :first-child {
-  flex: 1;
-  min-inline-size: 0;
-}
-
 /*
  * Placeholders read as examples, not as saved values: lighter than entered text (Astryx draws them in
  * --color-text-secondary, #474747 on white, close to a filled value) and still 4.5:1 on the field.
@@ -1259,12 +1291,12 @@ textarea::placeholder {
 }
 
 /*
- * Monospace takes Figtree's x-height (0.5 of the size), so a repository name or a fingerprint is no taller than the
- * words beside it: SF Mono, Consolas and Liberation Mono run about 6 % larger at the same size.
+ * Monospace takes Inter's x-height (0.546 of the size), so a repository name or a fingerprint is no taller than the
+ * words beside it, in JetBrains Mono and in a fallback face alike.
  */
 :where(code, kbd, samp, pre),
 .oc-machine-text {
-  font-size-adjust: 0.5;
+  font-size-adjust: 0.546;
 }
 
 /* A hyphen of a requirement code with the character after it: the line never breaks between them (RequirementCode). */
@@ -1420,17 +1452,6 @@ a:has(.oc-break-at-separators) {
   grid-row: 1;
   justify-self: end;
   align-self: center;
-}
-
-/*
- * Decision D1 (12 Dec 2026): a region's controls are `--size-element-sm` (28) at a fine pointer from 640 px, the same
- * height as the page header's; touch and narrow screens keep `md`. Every Astryx control reads `--size-element-md`, so
- * the heading row's tools point that token at the `sm` one.
- */
-@media (width >= 40rem) and (not (pointer: coarse)) {
-  .oc-region-tools {
-    --size-element-md: var(--size-element-sm);
-  }
 }
 
 @media (width >= 40rem) {
@@ -1629,8 +1650,11 @@ a:has(.oc-break-at-separators) {
     align-items: center;
   }
 
+  /* An `ActionLink` that goes somewhere is a link inside the span that carries its mark, which the rule above leaves at
+   * its line; it is a button-shaped step, so it takes the touch target as its `onClick` twin does. */
   .oc-row-trigger,
-  .oc-wrap-button {
+  .oc-wrap-button,
+  .oc-action-link > a[href] {
     min-block-size: var(--spacing-11);
   }
 }
@@ -1656,14 +1680,29 @@ a:has(.oc-break-at-separators) {
     min-inline-size: var(--spacing-11);
   }
 
+  /*
+   * The search and the facet chips are 44 px boxes like the row's buttons: the control inside fills the box inside its
+   * 1 px edge, so the edge does not make the box 46 and the row keeps one height (DESIGN.md §4.8 "Control sizes").
+   */
   .oc-filter-bar div:has(> :is(input, [role="combobox"], button[aria-haspopup="listbox"])) {
+    box-sizing: border-box;
     block-size: auto;
     min-block-size: var(--spacing-11);
     padding-block: 0;
   }
 
+  .oc-filter-bar div:has(> :is(input, [role="combobox"], button[aria-haspopup="listbox"])) > :is(input, [role="combobox"], button[aria-haspopup="listbox"]),
   .oc-filter-bar input {
-    min-block-size: var(--spacing-11);
+    min-block-size: calc(var(--spacing-11) - 2 * var(--border-width));
+  }
+
+  /*
+   * A segmented control is one 44 px track like the buttons beside it: its segments are 36 px inside the track's 4 px
+   * inset (`--spacing-1`), still a touch target in the 36–44 px range Neutral's touch adaptation keeps, instead of
+   * 44 px segments in a 52 px track.
+   */
+  .astryx-segmented-control-item {
+    min-block-size: calc(var(--spacing-11) - 2 * var(--spacing-1));
   }
 
   /*
@@ -1775,6 +1814,21 @@ a:has(.oc-break-at-separators) {
 
 .oc-selection-toolbar-sticky .oc-selection-toolbar-inner {
   border-radius: var(--radius-none);
+}
+
+/*
+ * While the sticky toolbar is held at the bottom edge over rows that scroll under it, it floats, so it takes the low
+ * elevation of a popover (DESIGN.md "Foundations", elevation); resting after its table it is part of the page and
+ * casts none. Browsers without scroll-state queries keep the hairline alone.
+ */
+.oc-selection-toolbar-sticky {
+  container-type: scroll-state;
+}
+
+@container scroll-state(stuck: bottom) {
+  .oc-selection-toolbar-sticky .oc-selection-toolbar-inner {
+    box-shadow: var(--shadow-low);
+  }
 }
 
 @media (width < 40rem) {
@@ -2526,8 +2580,9 @@ a:has(.oc-break-at-separators) {
 }
 
 /*
- * Solid: the part's full ink, except neutral, the part nobody acts on here (manual evidence only), which is the quiet
- * gray of an emphasis chart, never the near-black of the monochrome accent beside it.
+ * Solid: the part's solid step (9) of its scale, except accent, the accent itself, and neutral, the part nobody acts on
+ * here (manual evidence only), which is gray 9, the quiet mid gray of an emphasis chart, never the near-black of the
+ * monochrome accent beside it.
  */
 .oc-segment[data-variant="rest"] {
   background-color: var(--color-background-muted);
@@ -2540,42 +2595,42 @@ a:has(.oc-break-at-separators) {
 
 [data-tone="solid"] .oc-segment[data-variant="success"],
 [data-tone="solid"] .oc-segment-swatch[data-variant="success"] {
-  background-color: var(--color-text-success);
+  background-color: var(--oc-green-9);
 }
 
 [data-tone="solid"] .oc-segment[data-variant="warning"],
 [data-tone="solid"] .oc-segment-swatch[data-variant="warning"] {
-  background-color: var(--color-text-warning);
+  background-color: var(--oc-amber-9);
 }
 
 [data-tone="solid"] .oc-segment[data-variant="error"],
 [data-tone="solid"] .oc-segment-swatch[data-variant="error"] {
-  background-color: var(--color-text-error);
+  background-color: var(--oc-red-9);
 }
 
 [data-tone="solid"] .oc-segment[data-variant="neutral"],
 [data-tone="solid"] .oc-segment-swatch[data-variant="neutral"] {
-  background-color: color-mix(in srgb, var(--color-text-disabled) 60%, transparent);
+  background-color: var(--oc-gray-9);
 }
 
 /*
- * Muted: the muted fill of the status badge of the same state, so the bar and the badges beside it match. In the dark
- * theme those fills are near-black and a failed or insufficient part disappeared into the track, so the two parts that
- * need action take their solid status colour there.
+ * Muted: the selected component background (step 5) of the state's scale, one step stronger than the badge fill of
+ * the same state beside it, so a part keeps its length against the track. In the dark theme step 5 sits near the
+ * track, so the two parts that need action take their solid step (9) there.
  */
 [data-tone="muted"] .oc-segment[data-variant="error"],
 [data-tone="muted"] .oc-segment-swatch[data-variant="error"] {
-  background-color: light-dark(var(--color-error-muted), var(--color-error));
+  background-color: light-dark(var(--oc-red-5), var(--oc-red-9));
 }
 
 [data-tone="muted"] .oc-segment[data-variant="warning"],
 [data-tone="muted"] .oc-segment-swatch[data-variant="warning"] {
-  background-color: light-dark(var(--color-warning-muted), var(--color-warning));
+  background-color: light-dark(var(--oc-amber-5), var(--oc-amber-9));
 }
 
 [data-tone="muted"] .oc-segment[data-variant="success"],
 [data-tone="muted"] .oc-segment-swatch[data-variant="success"] {
-  background-color: var(--color-success-muted);
+  background-color: var(--oc-green-5);
 }
 
 [data-tone="muted"] .oc-segment[data-variant="neutral"],
@@ -2584,16 +2639,29 @@ a:has(.oc-break-at-separators) {
 }
 
 /*
- * Severity ramp (SeverityCell): Astryx's muted fills, translucent so body ink reads on each step in both themes. An
- * empty cell is the faintest neutral, so the grid's shape shows without competing with the cells that hold risks; low
- * is one gray step stronger than empty, so a low cell and its legend swatch never read as nothing.
- * Dark theme: the muted fills are near-black there and the grid read as one dark slab, so an empty cell is only its
- * 1 px outline on the surface, and medium and high take their status colour at 40 % over the surface.
+ * Requirements met (`ReadinessRows`) is progress, not a verdict: the met part is the success solid on the neutral
+ * track, where a red remainder made a framework at 9 % read as a failure.
+ */
+.oc-readiness-row-bar [data-tone="muted"] .oc-segment[data-variant="success"] {
+  background-color: var(--color-success);
+}
+
+.oc-readiness-row-bar [data-tone="muted"] .oc-segment[data-variant="error"] {
+  background-color: var(--color-background-gray);
+}
+
+/*
+ * Severity ramp (SeverityCell): low is gray 5, medium amber and high red, each a component-background or subtle-border
+ * step of its scale chosen so the ramp also climbs by lightness: high is the darkest cell in light (amber 4, red 6)
+ * and the brightest in dark (amber 6, red 7), and body ink keeps 9:1 or more on every cell. An empty cell is the subtle
+ * background (gray 2), so the grid's shape shows without competing with the cells that hold risks. Dark theme: gray 2
+ * is the page itself, so an empty cell is only its hairline on the surface.
  */
 .oc-severity-cell,
 .oc-severity-swatch {
-  --oc-severity-medium: light-dark(var(--color-warning-muted), color-mix(in srgb, var(--color-warning) 40%, transparent));
-  --oc-severity-high: light-dark(var(--color-error-muted), color-mix(in srgb, var(--color-error) 40%, transparent));
+  --oc-severity-low: var(--oc-gray-5);
+  --oc-severity-medium: light-dark(var(--oc-amber-4), var(--oc-amber-6));
+  --oc-severity-high: light-dark(var(--oc-red-6), var(--oc-red-7));
 }
 
 .oc-severity-cell {
@@ -2601,7 +2669,7 @@ a:has(.oc-break-at-separators) {
   place-items: center;
   min-block-size: var(--size-element-lg);
   border-radius: var(--radius-inner);
-  background-color: light-dark(color-mix(in srgb, var(--color-background-muted) 55%, transparent), transparent);
+  background-color: light-dark(var(--oc-gray-2), transparent);
   box-shadow: inset 0 0 0 var(--border-width) light-dark(transparent, var(--color-border));
 }
 
@@ -2610,7 +2678,7 @@ a:has(.oc-break-at-separators) {
 }
 
 .oc-severity-cell[data-severity="low"] {
-  background-color: var(--color-background-gray);
+  background-color: var(--oc-severity-low);
 }
 
 .oc-severity-cell[data-severity="medium"] {
@@ -2691,7 +2759,7 @@ a:has(.oc-break-at-separators) {
 }
 
 .oc-severity-swatch[data-severity="low"] {
-  background-color: var(--color-background-gray);
+  background-color: var(--oc-severity-low);
 }
 
 .oc-severity-swatch[data-severity="medium"] {
@@ -2757,23 +2825,32 @@ a:has(.oc-break-at-separators) {
 }
 
 /*
- * TextLink: a link inside a sentence or a fact. No underline at rest; semibold weight marks it apart from the
- * words around it (not by colour alone, WCAG 1.4.1), and the underline appears on hover and keyboard focus.
+ * No link is underlined: not at rest, not on hover, not on keyboard focus (DESIGN.md 4.10; product owner, 16 Dec 2026).
+ * A link reads as a link by where it stands (a title, a row, a card), by its weight (a TextLink is semibold, a cue that
+ * is not colour alone, WCAG 1.4.1) or by its arrow (ActionLink). On hover the words take the faint hover fill, 2 px past
+ * them on every side, and keyboard focus draws the focus ring. These rules are unlayered, so they win over Astryx's own
+ * hover underline and over `hasUnderline`. A row, a card or a tab that owns its hover turns the fill off for the link
+ * inside it. Forced colours keep an underline, because the weight and the fill are lost there.
  */
-.oc-text-link {
+.astryx-link,
+.astryx-link:hover,
+.astryx-link:focus-visible {
   text-decoration-line: none;
+}
+
+:where(.astryx-link):hover {
+  background-color: var(--color-overlay-hover);
+  box-shadow: 0 0 0 2px var(--color-overlay-hover);
+  border-radius: var(--radius-inner);
+}
+
+/* TextLink: a link inside a sentence or a fact, marked apart from the words around it by its semibold weight. */
+.oc-text-link {
   font-weight: var(--font-weight-semibold);
 }
 
-.oc-text-link:hover,
-.oc-text-link:focus-visible {
-  text-decoration-line: underline;
-  text-decoration-thickness: 1px;
-  text-underline-offset: 0.2em;
-}
-
 @media (forced-colors: active) {
-  .oc-text-link {
+  .astryx-link {
     text-decoration-line: underline;
   }
 }

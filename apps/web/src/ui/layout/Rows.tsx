@@ -399,7 +399,7 @@ export type ListRowProps = {
  *   its own line under the status and keeps its height, so the row is taller by that line.
  * - Rows have no dividers; hover and the selected row fill the row with rounded ends that reach past
  *   the text on both sides, so the text stays on the content line.
- * - Links inside `body` use primary ink with hover-only underline and clean word wrapping.
+ * - Links inside `body` use primary ink with the link hover fill (never an underline) and clean word wrapping.
  */
 export function ListRow({
   title,

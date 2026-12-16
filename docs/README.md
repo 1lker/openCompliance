@@ -21,6 +21,7 @@
 ## Run it
 
 - [Self-hosting](self-hosting.md): local and demo installs, deployment checks, external PostgreSQL, HTTPS, the Trust Center on its own address, resource limits and workspace settings
+- [Install and upgrade on Kubernetes with Helm](helm.md)
 - [Install on Google Cloud, AWS or Oracle Cloud](../deploy/cloud/README.md): one-step installs with HTTPS and nightly backups
 - [Backup, restore and upgrade](workspace-recovery.md)
 - [Recovery drill](recovery-drill.md): the last lost-server exercise, its timings and findings

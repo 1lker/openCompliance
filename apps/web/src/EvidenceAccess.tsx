@@ -1,3 +1,5 @@
+import { evidenceText } from "./evidence/messages";
+import { useTranslation } from "react-i18next";
 import { Button } from "@astryxdesign/core/Button";
 import { FormLayout } from "@astryxdesign/core/FormLayout";
 import { Heading } from "@astryxdesign/core/Heading";
@@ -26,6 +28,7 @@ export function EvidenceSignIn({
   /** The code of the invitation or sign-in link the page was opened with. */
   invitationCode?: string;
 }) {
+  const { t } = useTranslation();
   const [method, setMethod] = useState<"loading" | "unavailable" | "oidc" | "code">("loading");
   const [knownWorkspace, setKnownWorkspace] = useState<string | null>(null);
   const [attempt, setAttempt] = useState(0);
@@ -50,16 +53,16 @@ export function EvidenceSignIn({
   const sectionLevel = showHeading ? 3 : 2;
   return (
     <ContentStack as={showHeading ? "section" : "div"}>
-      {showHeading && <Heading level={2}>Sign in to view evidence</Heading>}
-      {method === "loading" && <RegionSkeleton label="Loading sign-in options" rows={2} />}
+      {showHeading && <Heading level={2}>{t("headings.evidence")}</Heading>}
+      {method === "loading" && <RegionSkeleton label={t("signIn.loading")} rows={2} />}
       {method === "unavailable" && (
         <PageFailure
           kind="load"
-          title="Could not load sign-in options."
-          onRetry={() => {
+          title={t("signIn.loadError")}
+          action={<Button variant="secondary" label={t("signIn.retry")} onClick={() => {
             setMethod("loading");
             setAttempt((previous) => previous + 1);
-          }}
+          }} />}
         />
       )}
       {method === "oidc" && (
@@ -89,6 +92,7 @@ function OidcSignIn({ headingLevel, returnTo, knownWorkspace, invitationCode }: 
   /** The code of the invitation link the page was opened with; it names the workspace. */
   invitationCode?: string;
 }) {
+  const { t } = useTranslation();
   const [workspaceId, setWorkspaceId] = useState("");
   const blockedId = useId();
   const asksWorkspace = !invitationCode && !knownWorkspace;
@@ -100,7 +104,7 @@ function OidcSignIn({ headingLevel, returnTo, knownWorkspace, invitationCode }: 
     : undefined;
 
   return (
-    <Region title="Single sign-on" level={headingLevel}>
+    <Region title={t("signIn.sso")} level={headingLevel}>
       <form method="post" action="/api/oidc/start">
         {encodedReturnTo && <input type="hidden" name="returnTo" value={encodedReturnTo} />}
         {invitationCode && <input type="hidden" name="invitation" value={invitationCode} />}
@@ -108,15 +112,15 @@ function OidcSignIn({ headingLevel, returnTo, knownWorkspace, invitationCode }: 
         <ContentStack>
           <Text as="p" color="secondary">
             {invitationCode
-              ? "Continue with your work account to accept your invitation. Your first sign-in links that account to this workspace."
+              ? t("signIn.invite")
               : asksWorkspace
-                ? "This workspace signs in through your organization's identity provider. Enter the workspace ID your administrator gave you, then sign in there with your work account."
-                : "This workspace signs in through your organization's identity provider. Continue to sign in there with your work account."}
+                ? t("signIn.workspace")
+                : t("signIn.known")}
           </Text>
           {asksWorkspace && (
             <FormLayout defaultOptionality="required">
               <TextInput
-                label="Workspace ID"
+                label={t("signIn.id")}
                 htmlName="workspaceId"
                 type="text"
                 autoCapitalize="none"
@@ -129,9 +133,9 @@ function OidcSignIn({ headingLevel, returnTo, knownWorkspace, invitationCode }: 
             </FormLayout>
           )}
           <TightStack>
-            {blocked && <SignInBlocked id={blockedId}>Enter the workspace ID to continue.</SignInBlocked>}
+            {blocked && <SignInBlocked id={blockedId}>{t("signIn.required")}</SignInBlocked>}
             <Actions>
-              <Button type="submit" variant="primary" label="Continue with SSO" isDisabled={blocked}
+              <Button type="submit" variant="primary" label={t("signIn.continueSso")} isDisabled={blocked}
                 aria-describedby={blocked ? blockedId : undefined} />
             </Actions>
           </TightStack>
@@ -146,6 +150,7 @@ function AccessCodeSignIn({ headingLevel, onSuccess, invitationCode }: {
   onSuccess: () => void;
   invitationCode?: string;
 }) {
+  const { t } = useTranslation();
   const [code, setCode] = useState(invitationCode ?? "");
   const [fromLink, setFromLink] = useState(Boolean(invitationCode));
   const [error, setError] = useState<SignInErrorNotice | null>(null);
@@ -176,17 +181,17 @@ function AccessCodeSignIn({ headingLevel, onSuccess, invitationCode }: {
   }
 
   return (
-    <Region title="Sign in with a link" level={headingLevel}>
+    <Region title={t("signIn.link")} level={headingLevel}>
       <form onSubmit={(event) => void submit(event)}>
         <ContentStack>
           <Text as="p" color="secondary">
             {fromLink
-              ? "Your link is filled in. Sign in to continue; the link then stops working."
-              : "Open the invitation or sign-in link an administrator sent you, or paste it here."}
+              ? t("signIn.filled")
+              : t("signIn.paste")}
           </Text>
           <FormLayout defaultOptionality="required">
             <TextInput
-              label="Sign-in link or code"
+              label={t("signIn.code")}
               type="password"
               autoComplete="one-time-code"
               isRequired
@@ -203,9 +208,9 @@ function AccessCodeSignIn({ headingLevel, onSuccess, invitationCode }: {
             />
           )}
           <TightStack>
-            {blocked && <SignInBlocked id={blockedId}>Paste your sign-in link to continue.</SignInBlocked>}
+            {blocked && <SignInBlocked id={blockedId}>{t("signIn.blocked")}</SignInBlocked>}
             <Actions>
-              <Button type="submit" variant="primary" label="Sign in" isLoading={busy} isDisabled={!code.trim()}
+              <Button type="submit" variant="primary" label={t("signIn.submit")} isLoading={busy} isDisabled={!code.trim()}
                 aria-describedby={blocked ? blockedId : undefined} />
             </Actions>
           </TightStack>
@@ -218,8 +223,8 @@ function AccessCodeSignIn({ headingLevel, onSuccess, invitationCode }: {
 type ExportAction = "export" | "bundle";
 
 const exportErrors: Record<ExportAction, string> = {
-  export: "Could not download this evidence.",
-  bundle: "Could not download this verification bundle.",
+  get export() { return evidenceText("evidence.couldNotDownloadThisEvidence"); },
+  get bundle() { return evidenceText("evidence.couldNotDownloadThisVerificationBundle"); },
 };
 
 export function EvidenceExportAction({
@@ -233,6 +238,7 @@ export function EvidenceExportAction({
   bundleAvailable?: boolean;
   onEnd: () => void;
 }) {
+  const { t } = useTranslation("evidence-connectors");
   const [busy, setBusy] = useState<ExportAction>();
   const toast = useActionToast();
   const pending = useRef<AbortController | undefined>(undefined);
@@ -254,7 +260,7 @@ export function EvidenceExportAction({
       link.download = bundle ? "evidence-bundle.tar" : "evidence.json";
       link.click();
       window.setTimeout(() => URL.revokeObjectURL(url), 1_000);
-      toast.done(bundle ? "Verification bundle downloaded" : "Evidence downloaded");
+      toast.done(bundle ? evidenceText("evidence.verificationBundleDownloaded") : evidenceText("evidence.evidenceDownloaded"));
     } catch (failure) {
       if (controller.signal.aborted) return;
       if (failure instanceof ApiError && failure.status === 401) {
@@ -271,7 +277,7 @@ export function EvidenceExportAction({
   return (
     <Actions stretchBelow="narrow">
       <Button
-        label="Download evidence"
+        label={t("evidence.downloadEvidence")}
         variant="secondary"
         isLoading={busy === "export"}
         isDisabled={busy !== undefined}
@@ -279,11 +285,11 @@ export function EvidenceExportAction({
       />
       {bundleAvailable && (
         <PageHeaderMenu
-          label="More evidence actions"
+          label={t("evidence.moreEvidenceActions")}
           isDisabled={busy !== undefined}
           items={[
             {
-              label: "Download verification bundle",
+              label: t("evidence.downloadVerificationBundle"),
               isDisabled: busy !== undefined,
               onClick: () => void download("bundle"),
             },
@@ -322,7 +328,7 @@ export function useWorkspaceSignOut(onEnd: () => void, resetKey?: string) {
       if (failure instanceof ApiError && failure.status === 401) {
         onEnd();
       } else {
-        setError("Could not sign out. Try again.");
+        setError(evidenceText("evidence.couldNotSignOutTryAgain"));
       }
     } finally {
       pending.current = undefined;

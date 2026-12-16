@@ -17,9 +17,6 @@ use super::rules::{
     ZoneSettingValue,
 };
 
-#[cfg(test)]
-pub(crate) use open_compliance_connectors::http::retry_after;
-
 /// The production Cloudflare Client API origin.
 pub const API_ORIGIN: &str = "https://api.cloudflare.com";
 /// Largest page size documented for `/members` and `/zones` (`per_page` 5..=50).

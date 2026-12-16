@@ -1,14 +1,16 @@
+import { evidenceText } from "../../evidence/messages";
+import { useTranslation } from "react-i18next";
 import { StatusMark } from "./StatusMark";
 
 /** Where an evidence request stands in the register; the server computes it with the evidence-freshness rule. */
 export type EvidenceRequestState = "collected" | "due_soon" | "overdue" | "stale" | "never_provided";
 
 export const EVIDENCE_REQUEST_STATE_LABELS: Record<EvidenceRequestState, string> = {
-  collected: "Collected",
-  due_soon: "Due soon",
-  overdue: "Overdue",
-  stale: "Stale",
-  never_provided: "Never provided",
+  get collected() { return evidenceText("evidence.collected"); },
+  get due_soon() { return evidenceText("evidence.dueSoon"); },
+  get overdue() { return evidenceText("evidence.overdue"); },
+  get stale() { return evidenceText("evidence.stale"); },
+  get never_provided() { return evidenceText("evidence.neverProvided"); },
 };
 
 /**
@@ -16,6 +18,7 @@ export const EVIDENCE_REQUEST_STATE_LABELS: Record<EvidenceRequestState, string>
  * plain with a clock, `Overdue` and `Stale` ask for attention (DESIGN.md 2.2, time state).
  */
 export function EvidenceRequestStateText({ state }: { state: EvidenceRequestState }) {
+  const { t } = useTranslation("evidence-connectors");
   const label = EVIDENCE_REQUEST_STATE_LABELS[state];
   switch (state) {
     case "collected":
@@ -28,6 +31,6 @@ export function EvidenceRequestStateText({ state }: { state: EvidenceRequestStat
     case "never_provided":
       return <StatusMark form="plain" icon="oc:evidenceNeverProvided" label={label} />;
     default:
-      return <StatusMark form="plain" label="Not available" />;
+      return <StatusMark form="plain" label={t("evidence.notAvailable")} />;
   }
 }

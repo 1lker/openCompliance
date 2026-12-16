@@ -28,6 +28,7 @@ const reviewer = { workspaceId: "northwind", memberId: "marcus-lee", role: "revi
 const riskPath = /\/api\/program\/risks(?:\?|$)/;
 const priya = person("priya-shah", "Priya Shah");
 const restoreRisk: Risk = {
+  scenarios: [],
   id: "29", title: "Restore job can miss its window", riskStatement: "A stalled job can delay data recovery.",
   ownerMemberId: "priya-shah", ownerActive: true, owner: priya, scopeEntries: [], likelihood: "medium", impact: "high",
   treatment: null, exceptions: [], createdAt: "2026-12-01T10:11:12Z", createdByMemberId: "priya-shah", createdBy: priya,
@@ -121,6 +122,8 @@ function pendingViewProp(element: unknown, expectedComponent: unknown): string |
   if (typeof record.type === "function" && record.props?.children !== undefined) {
     return pendingViewProp(record.props.children, expectedComponent);
   }
+  // A wrapper that picks the pending shape at render time (ScreenPending) passes its view on.
+  if (typeof record.type === "function" && typeof record.props?.view === "string") return record.props.view;
   return undefined;
 }
 

@@ -570,17 +570,6 @@ impl M365Settings {
         self
     }
 
-    pub fn with_require_legacy_auth_disabled(mut self, required: bool) -> Self {
-        self.sharepoint_external_sharing = with_normalized(
-            self.sharepoint_external_sharing,
-            &REQUIRE_LEGACY_AUTH_DISABLED,
-            SettingValue::Label {
-                label: required.to_string(),
-            },
-        );
-        self
-    }
-
     pub fn with_security_alerts_triage(
         self,
         severities: &[&str],

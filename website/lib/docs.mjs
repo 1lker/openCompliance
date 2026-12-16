@@ -3,7 +3,7 @@ import { dirname, join, posix } from "node:path";
 import GithubSlugger from "github-slugger";
 import MarkdownIt from "markdown-it";
 import { site } from "../site.config.mjs";
-import { esc, html, icon, logo } from "./html.mjs";
+import { icon, logo, markup, raw } from "./html.mjs";
 
 const groups = {
   "Get started": {
@@ -81,6 +81,8 @@ const steps = {
   "/docs/first-audit": "clipboard",
 };
 
+// HTML in the Markdown sources is escaped (markdown-it's default), so a doc can only add markup
+// through Markdown syntax.
 const markdown = new MarkdownIt();
 markdown.renderer.rules.link_open = (tokens, i, options, env, renderer) => {
   const step = env.overview && steps[tokens[i].attrGet("href")];
@@ -117,27 +119,29 @@ function render(page, source, index) {
 }
 
 function sidebar(page) {
-  return Object.keys(groups).map((group) => html`<section><h2>${group}</h2>
+  return Object.keys(groups).map((group) => markup`<section><h2>${group}</h2>
     ${pages.filter((p) => p.group === group).map((p) =>
-      `<a href="${p.path}"${page === p ? ' aria-current="page"' : ""}>${p.label}</a>`)}
+      markup`<a href="${p.path}"${page === p && raw(' aria-current="page"')}>${p.label}</a>`)}
   </section>`);
 }
 
+const docsScript = markup`<script defer src="/assets/docs.js"></script>`;
+
 function layout(page, { title, outline, body }, previous, next) {
   const description = `${page.label} in Open Compliance. Browse ${page.group.toLowerCase()} documentation, related guides and step-by-step instructions for your workspace.`;
-  const toc = outline.map(({ id, text }) => `<a href="#${id}">${esc(text)}</a>`);
-  return html`<!doctype html>
+  const toc = outline.map(({ id, text }) => markup`<a href="#${id}">${text}</a>`);
+  return markup`<!doctype html>
 <html lang="en">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>${esc(title)} · Open Compliance</title>
-<meta name="description" content="${esc(description)}">
+<title>${title} · Open Compliance</title>
+<meta name="description" content="${description}">
 <link rel="canonical" href="${site.url}${page.path}">
 <meta property="og:image" content="${site.url}/og.png">
 <link rel="icon" href="/favicon.svg">
 <link rel="stylesheet" href="/assets/docs.css">
-<script defer src="/assets/docs.js"></script>
+${docsScript}
 </head>
 <body>
 <a class="skip" href="#article">Skip to content</a>
@@ -152,11 +156,11 @@ function layout(page, { title, outline, body }, previous, next) {
   <nav id="navigation" aria-label="Documentation">${sidebar(page)}</nav>
   <main id="article" tabindex="-1">
     <div class="crumb">${page.group} <span>/</span> ${page.label}</div>
-    ${toc.length > 0 && html`<details><summary>On this page</summary>${toc}</details>`}
-    <article class="${page.path === "/docs" ? "overview" : ""}">${body}</article>
+    ${toc.length > 0 && markup`<details><summary>On this page</summary>${toc}</details>`}
+    <article class="${page.path === "/docs" ? "overview" : ""}">${raw(body)}</article>
     <footer>
-      ${previous && `<a href="${previous.path}">← ${previous.label}</a>`}
-      ${next && `<a href="${next.path}">${next.label} →</a>`}
+      ${previous && markup`<a href="${previous.path}">← ${previous.label}</a>`}
+      ${next && markup`<a href="${next.path}">${next.label} →</a>`}
     </footer>
   </main>
   <aside>
@@ -164,7 +168,7 @@ function layout(page, { title, outline, body }, previous, next) {
       <button id="copy" data-source="/assets/${page.file}">${icon("copy", { size: 16 })}<span aria-live="polite">Copy as Markdown</span></button>
       <a href="${site.repo}/edit/main/${page.file}">${icon("github", { size: 16 })}Edit on GitHub</a>
     </div>
-    ${toc.length > 0 && html`<nav aria-label="On this page"><h2>On this page</h2>${toc}</nav>`}
+    ${toc.length > 0 && markup`<nav aria-label="On this page"><h2>On this page</h2>${toc}</nav>`}
   </aside>
 </div>
 <dialog aria-label="Search documentation">
@@ -188,7 +192,7 @@ export function buildDocs(root, dist) {
     mkdirSync(dirname(output), { recursive: true });
     copyFileSync(source, download);
     const content = render(page, readFileSync(source, "utf8"), index);
-    writeFileSync(output, layout(page, content, pages[i - 1], pages[i + 1]));
+    writeFileSync(output, String(layout(page, content, pages[i - 1], pages[i + 1])));
   }
   writeFileSync(join(dist, "assets", "search.json"), JSON.stringify(index));
   return pages;

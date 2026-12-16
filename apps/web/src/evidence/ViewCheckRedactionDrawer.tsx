@@ -1,3 +1,5 @@
+import { evidenceText } from "./messages";
+import { useTranslation } from "react-i18next";
 import { Button } from "@astryxdesign/core/Button";
 import { CodeBlock } from "@astryxdesign/core/CodeBlock";
 import { ListItem } from "@astryxdesign/core/List";
@@ -46,7 +48,7 @@ function maskedObservations(record: Record<string, unknown>): MaskedObservation[
     if (!isRecord(raw)) continue;
     items.push({
       id: stringField(raw, "id") ?? `obs-${index}`,
-      label: stringField(raw, "label") ?? "Observation",
+      label: stringField(raw, "label") ?? evidenceText("evidence.observation"),
       detail: stringField(raw, "detail") ?? "",
       source: stringField(raw, "source"),
       recordedAt: stringField(raw, "recordedAt"),
@@ -73,6 +75,7 @@ export function ViewCheckRedactionDrawer({
   onClose: () => void;
   onAccessChange?: (error?: ApiError) => void;
 }) {
+  const { t } = useTranslation("evidence-connectors");
   const toast = useActionToast();
   const [downloading, setDownloading] = useState(false);
   const downloadController = useRef<AbortController | null>(null);
@@ -103,16 +106,16 @@ export function ViewCheckRedactionDrawer({
     try {
       await downloadCheckRedactionFile(checkId, revisionDigest, redaction.id, current.signal);
       if (!current.signal.aborted) {
-        toast.done("Redacted copy downloaded");
+        toast.done(evidenceText("evidence.redactedCopyDownloaded"));
       }
     } catch (failure) {
       if (current.signal.aborted) return;
       if (isAuthError(failure)) {
         onAccessChange?.(failure);
       } else if (apiErrorCode(failure) === "evidence_tombstoned") {
-        toast.failed("This redacted copy was deleted under retention.");
+        toast.failed(evidenceText("evidence.thisRedactedCopyWasDeletedUnderRetention"));
       } else {
-        toast.failed("Could not download this redacted copy.");
+        toast.failed(evidenceText("evidence.couldNotDownloadThisRedactedCopy"));
       }
     } finally {
       if (downloadController.current === current) downloadController.current = null;
@@ -128,13 +131,13 @@ export function ViewCheckRedactionDrawer({
   return (
     <InfoDrawer
       isOpen={redaction !== null}
-      title="Redacted copy"
+      title={t("evidence.redactedCopy")}
       subtitle={checkTitle}
       wholeTimes
       onClose={onClose}
       footer={redaction && !tombstoned && !unavailable ? (
         <Button
-          label="Download"
+          label={t("evidence.download")}
           variant="secondary"
           isLoading={downloading}
           isDisabled={downloading}
@@ -146,72 +149,72 @@ export function ViewCheckRedactionDrawer({
         <>
           <ContentStack>
             <Facts placement="peek">
-              <MetadataListItem label="Created">
+              <MetadataListItem label={t("evidence.created")}>
                 <DateText value={redaction.createdAt} withTime />
               </MetadataListItem>
-              <MetadataListItem label="Created by">
+              <MetadataListItem label={t("evidence.createdBy")}>
                 <Person person={redaction.createdBy} inline />
               </MetadataListItem>
-              <MetadataListItem label="Hidden fields">
+              <MetadataListItem label={t("evidence.hiddenFields")}>
                 <Text>{formatRedactedFieldList(redaction.redactedFields)}</Text>
               </MetadataListItem>
-              <MetadataListItem label="Reason">
+              <MetadataListItem label={t("evidence.reason")}>
                 <WrittenText>{redaction.reason}</WrittenText>
               </MetadataListItem>
             </Facts>
           </ContentStack>
 
-          <PeekBlock title="Fingerprints">
+          <PeekBlock title={t("evidence.fingerprints")}>
             <Facts placement="peek">
-              <MetadataListItem label="Copy">
-                <Identifier value={redaction.redactedDigest} label="redacted copy fingerprint" />
+              <MetadataListItem label={t("evidence.copy")}>
+                <Identifier value={redaction.redactedDigest} label={t("evidence.redactedCopyFingerprint")} />
               </MetadataListItem>
-              <MetadataListItem label="Original">
-                <Identifier value={redaction.originalDigest} label="original revision fingerprint" />
+              <MetadataListItem label={t("evidence.original")}>
+                <Identifier value={redaction.originalDigest} label={t("evidence.originalRevisionFingerprint")} />
               </MetadataListItem>
             </Facts>
           </PeekBlock>
 
-          <PeekBlock title="Masked check">
+          <PeekBlock title={t("evidence.maskedCheck")}>
             {query.isPending ? (
-              <RegionSkeleton label="Loading redacted copy" rows={3} />
+              <RegionSkeleton label={t("evidence.loadingRedactedCopy")} rows={3} />
             ) : tombstoned ? (
               <PageFailure
                 kind="denied"
-                title="Redacted copy deleted"
-                description="This redacted copy was deleted under retention."
+                title={t("evidence.redactedCopyDeleted")}
+                description={t("evidence.thisRedactedCopyWasDeletedUnderRetention")}
               />
             ) : unavailable ? (
               <PageFailure
                 kind="denied"
-                title="Redacted copy unavailable"
-                description="It may no longer exist in this workspace, or you may not have access to it."
+                title={t("evidence.redactedCopyUnavailable")}
+                description={t("evidence.itMayNoLongerExistInThis")}
               />
             ) : query.isError || !query.data ? (
               <PageFailure
                 kind="load"
-                title="Could not load redacted copy"
+                title={t("evidence.couldNotLoadRedactedCopy")}
                 onRetry={() => void query.refetch()}
               />
             ) : parsed ? (
               <Facts placement="peek">
                 {stringField(parsed, "title") && stringField(parsed, "title") !== checkTitle && (
-                  <MetadataListItem label="Title">
+                  <MetadataListItem label={t("evidence.title")}>
                     <Text>{stringField(parsed, "title")}</Text>
                   </MetadataListItem>
                 )}
                 {stringField(parsed, "repository") && (
-                  <MetadataListItem label="Subject">
+                  <MetadataListItem label={t("evidence.subject")}>
                     <Text>{stringField(parsed, "repository")}</Text>
                   </MetadataListItem>
                 )}
                 {stringField(parsed, "description") && (
-                  <MetadataListItem label="Summary">
+                  <MetadataListItem label={t("evidence.summary")}>
                     <WrittenText>{stringField(parsed, "description")}</WrittenText>
                   </MetadataListItem>
                 )}
                 {stringField(parsed, "rule") && (
-                  <MetadataListItem label="Rule">
+                  <MetadataListItem label={t("evidence.rule")}>
                     <WrittenText>{stringField(parsed, "rule")}</WrittenText>
                   </MetadataListItem>
                 )}
@@ -220,8 +223,8 @@ export function ViewCheckRedactionDrawer({
           </PeekBlock>
 
           {!query.isPending && !tombstoned && !unavailable && !query.isError && query.data && observations.length > 0 && (
-            <PeekBlock title="Observations">
-              <Rows kind="log" listStyle="decimal" aria-label="Masked observations">
+            <PeekBlock title={t("evidence.observations")}>
+              <Rows kind="log" listStyle="decimal" aria-label={t("evidence.maskedObservations")}>
                 {observations.map((observation) => (
                   <ListItem
                     key={observation.id}
@@ -247,7 +250,7 @@ export function ViewCheckRedactionDrawer({
 
           {!query.isPending && !tombstoned && !unavailable && !query.isError && query.data && (
             <ContentStack>
-              <FoldedRows label="Redacted JSON">
+              <FoldedRows label={t("evidence.redactedJSON")}>
                 <CodeBlock
                   title={query.data.fileName}
                   language="json"

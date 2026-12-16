@@ -1419,7 +1419,7 @@ async fn listing_controls_filters_by_framework_and_reports_totals_checks_and_cou
     assert_eq!(all["totalCount"], 3);
     assert_eq!(
         all["frameworks"],
-        json!([{"id": active_pack.to_string(), "name": "SOC 2"}])
+        json!([{"id": active_pack.to_string(), "name": "SOC 2", "slug": "soc2", "origin": "custom"}])
     );
     let ordered_ids: Vec<&str> = all["controls"]
         .as_array()
@@ -1435,7 +1435,7 @@ async fn listing_controls_filters_by_framework_and_reports_totals_checks_and_cou
     assert_eq!(first["latestCheck"]["result"], "passed");
     assert_eq!(
         first["frameworks"],
-        json!([{"id": active_pack.to_string(), "name": "SOC 2"}])
+        json!([{"id": active_pack.to_string(), "name": "SOC 2", "slug": "soc2", "origin": "custom"}])
     );
     assert_eq!(first["requirementRefs"], json!(["CC6.1", "CC6.2"]));
     // c3 is mapped only to the inactive pack, so it lists no requirement.
@@ -1488,6 +1488,96 @@ async fn listing_controls_filters_by_framework_and_reports_totals_checks_and_cou
         .await;
         assert_eq!(status, StatusCode::BAD_REQUEST, "{err}");
     }
+}
+
+#[tokio::test]
+#[ignore = "requires OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL for disposable PostgreSQL"]
+async fn filtering_controls_by_one_soc2_category_matches_the_workspaces_other_categories_only() {
+    let (pool, app) = setup(Some(14)).await;
+    let workspace = access::random_token().unwrap();
+    let foreign_workspace = access::random_token().unwrap();
+    let alice = sign_in(&pool, &app, &workspace, "alice", Role::Operator).await;
+    let bob = sign_in(&pool, &app, &foreign_workspace, "bob", Role::Operator).await;
+    let day = utc_day(&pool, 60).await;
+
+    // Activates a shipped SOC 2 category, maps a new control to one of its requirements and
+    // returns the control and the category's pack id.
+    let mapped =
+        async |workspace: &str, member: &str, session: &str, category: &str, requirement: &str| {
+            let (status, body) = call(
+                &app,
+                &format!("/api/framework-packs/shipped/aicpa-soc2-{category}/2017/activation"),
+                Some(session),
+                Some(json!({
+                    "workspaceId": workspace, "memberId": member,
+                    "requestId": format!("activate-{category}"), "active": true,
+                })),
+            )
+            .await;
+            assert_eq!(status, StatusCode::OK, "{body}");
+            let mut control = control_payload(
+                workspace,
+                &format!("soc2-{category}"),
+                category,
+                json!({"nextReviewOn": day}),
+            );
+            control["memberId"] = json!(member);
+            control["ownerMemberId"] = json!(member);
+            let (status, body) = call(&app, CONTROLS, Some(session), Some(control)).await;
+            assert_eq!(status, StatusCode::CREATED, "{body}");
+            let control_id = body["control"]["id"].as_str().unwrap().to_owned();
+            let (status, body) = call(
+                &app,
+                &format!("/api/framework-packs/shipped/aicpa-soc2-{category}/2017/mappings"),
+                Some(session),
+                Some(json!({
+                    "workspaceId": workspace, "memberId": member,
+                    "requestId": format!("map-{category}"),
+                    "requirementIdentifier": requirement, "controlId": control_id,
+                })),
+            )
+            .await;
+            assert_eq!(status, StatusCode::CREATED, "{body}");
+            let pack: i64 = sqlx::query_scalar(
+                "SELECT id FROM framework_packs WHERE workspace_id = $1 AND framework = $2",
+            )
+            .bind(workspace)
+            .bind(format!("aicpa-soc2-{category}"))
+            .fetch_one(&pool)
+            .await
+            .unwrap();
+            (control_id, pack)
+        };
+    let (security_control, security) =
+        mapped(&workspace, "alice", &alice, "security", "CC6.1").await;
+    let (availability_control, _) =
+        mapped(&workspace, "alice", &alice, "availability", "A1.2").await;
+    let (_, foreign_security) = mapped(&foreign_workspace, "bob", &bob, "security", "CC6.1").await;
+
+    let listed = async |pack: i64| {
+        let (status, body) = call(
+            &app,
+            &format!("{CONTROLS}?framework={pack}"),
+            Some(&alice),
+            None,
+        )
+        .await;
+        assert_eq!(status, StatusCode::OK, "{body}");
+        let mut ids: Vec<String> = body["controls"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .map(|row| row["id"].as_str().unwrap().to_owned())
+            .collect();
+        ids.sort();
+        ids
+    };
+    // One category's pack stands for SOC 2: both categories' controls are listed.
+    let mut both = vec![security_control, availability_control];
+    both.sort();
+    assert_eq!(listed(security).await, both);
+    // Another workspace's SOC 2 pack matches nothing here, not even this workspace's SOC 2.
+    assert!(listed(foreign_security).await.is_empty());
 }
 
 #[tokio::test]

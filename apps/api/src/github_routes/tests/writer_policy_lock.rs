@@ -37,6 +37,14 @@ struct Writer {
     event: Option<&'static str>,
 }
 
+fn governance_body(workspace: &str, member: &str) -> Value {
+    json!({
+        "workspaceId": workspace, "memberId": member, "requestId": "governance-lock",
+        "kind": "obligation", "title": "Access review", "source": "Contract",
+        "requirement": "Review access annually", "ownerMemberId": member, "linkedIds": [],
+    })
+}
+
 fn register_body(workspace: &str, member: &str) -> Value {
     json!({
         "workspaceId": workspace, "memberId": member, "requestId": "register-lock",
@@ -50,7 +58,7 @@ fn vendor_section_body(workspace: &str, member: &str) -> Value {
     json!({"workspaceId":workspace,"memberId":member,"requestId":"section-lock","expectedRevision":0,"items":[]})
 }
 
-fn writers() -> [Writer; 217] {
+fn writers() -> [Writer; 224] {
     [
         Writer {
             name: "replace vendor services",
@@ -78,6 +86,48 @@ fn writers() -> [Writer; 217] {
             method: Method::PUT,
             path: "/api/vendors/1/stakeholders",
             body: vendor_section_body,
+            event: None,
+        },
+        Writer {
+            name: "plan an audit",
+            method: Method::POST,
+            path: "/api/audit-programme",
+            body: |workspace, member| {
+                json!({
+                    "workspaceId": workspace, "memberId": member, "audit": { "id": "audit-lock", "revision": 0,
+                    "framework": "iso27001", "scope": "Platform", "auditType": "Surveillance",
+                    "targetStart": "2028-03-01", "targetEnd": "2028-03-15" }
+                })
+            },
+            event: None,
+        },
+        Writer {
+            name: "publish a cookie banner",
+            method: Method::PUT,
+            path: "/api/cookie-banner",
+            body: |workspace, member| {
+                json!({
+                    "workspaceId": workspace, "memberId": member, "version": 0,
+                    "settings": {
+                        "origin": "https://shop.example", "categories": ["analytics"],
+                        "texts": [{"language": "en", "title": "Cookies", "message": "Choose cookies"}]
+                    }
+                })
+            },
+            event: Some("cookie_banner_published"),
+        },
+        Writer {
+            name: "record a vendor transfer assessment",
+            method: Method::POST,
+            path: "/api/vendors/1/transfer-assessments",
+            body: |workspace, member| {
+                json!({
+                    "workspaceId": workspace, "memberId": member, "requestId": "transfer-lock",
+                    "expectedRevision": 1, "destination": "US", "description": "Hosting",
+                    "mechanism": "Contract", "risks": "Disclosure", "safeguards": "Local keys",
+                    "residualRisk": "Metadata", "decision": "suspend"
+                })
+            },
             event: None,
         },
         Writer {
@@ -399,6 +449,20 @@ fn writers() -> [Writer; 217] {
                 })
             },
             event: Some("policy_acknowledged"),
+        },
+        Writer {
+            name: "assign a policy approver",
+            method: Method::POST,
+            path: "/api/program/policies/1/revisions/1/participants",
+            body: |workspace, member| json!({"workspaceId":workspace,"memberId":member,"target":member,"duty":"approver","add":true}),
+            event: Some("policy_approver_added"),
+        },
+        Writer {
+            name: "view a document for signing",
+            method: Method::POST,
+            path: "/api/document-signatures/1",
+            body: |workspace, member| json!({"workspaceId":workspace,"memberId":member}),
+            event: Some("policy_signature_viewed"),
         },
         Writer {
             name: "change a policy owner",
@@ -1765,6 +1829,24 @@ fn writers() -> [Writer; 217] {
                 })
             },
             event: Some("risk_snapshot_exported"),
+        },
+        Writer {
+            name: "create a governance record",
+            method: Method::POST,
+            path: "/api/governance",
+            body: governance_body,
+            event: Some("governance_recorded"),
+        },
+        Writer {
+            name: "revise a governance record",
+            method: Method::PUT,
+            path: "/api/governance/1",
+            body: |workspace, member| {
+                let mut input = governance_body(workspace, member);
+                input["expectedRevision"] = json!(1);
+                input
+            },
+            event: Some("governance_recorded"),
         },
         Writer {
             name: "create an ISMS register record",

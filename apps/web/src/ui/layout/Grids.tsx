@@ -17,16 +17,22 @@ import "../ui.css";
  */
 export function TileGrid({
   maxColumns = 4,
+  isBesidePanel = false,
   "aria-label": ariaLabel,
   children,
 }: {
   maxColumns?: 2 | 3 | 4;
+  /**
+   * For a row of tiles in the main column of a page with a Properties panel (about 740 px at 1440): the tile floor
+   * drops to 200 px so three tiles share one row instead of leaving the third alone on a second row.
+   */
+  isBesidePanel?: boolean;
   "aria-label"?: string;
   children?: ReactNode;
 }) {
   return (
     <Grid
-      columns={{ minWidth: 240, max: maxColumns }}
+      columns={{ minWidth: isBesidePanel ? 200 : 240, max: maxColumns }}
       gap={4}
       className="oc-tile-grid"
       role={ariaLabel ? "group" : undefined}

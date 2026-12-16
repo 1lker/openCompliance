@@ -82,14 +82,6 @@ pub const APPLOCKER_EVENT_CHANNELS: &[&str] = &[
     "Microsoft-Windows-AppLocker/Packaged app-Execution",
 ];
 
-/// All Windows Event Log channels associated with ISM-1660 application control logging.
-pub const APP_CONTROL_EVENT_CHANNELS: &[&str] = &[
-    WDAC_EVENT_CHANNEL,
-    "Microsoft-Windows-AppLocker/EXE and DLL",
-    "Microsoft-Windows-AppLocker/MSI and Script",
-    "Microsoft-Windows-AppLocker/Packaged app-Execution",
-];
-
 /// Windows Event Log channel required for ISM-1623 (E8-UH, ML2/ML3: "Centrally log PowerShell
 /// module, script block, and transcription events"), per Microsoft PowerShell logging docs
 /// (`sources.md` #250, #279, #285).

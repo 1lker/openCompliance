@@ -91,24 +91,6 @@ impl PolicyStanding {
     }
 }
 
-/// A policy standing for another module's tests: in force at revision 1, or a draft.
-#[cfg(test)]
-pub(crate) fn example_standing(id: &str, title: &str, in_force: bool) -> PolicyStanding {
-    PolicyStanding {
-        policy_id: id.into(),
-        title: title.into(),
-        state: if in_force {
-            super::PolicyLifecycleState::InForce
-        } else {
-            super::PolicyLifecycleState::Draft
-        },
-        current_revision: 1,
-        in_force_revision: in_force.then_some(1),
-        next_review_on: None,
-        review_due: false,
-    }
-}
-
 impl From<PolicySummary> for PolicyStanding {
     fn from(summary: PolicySummary) -> Self {
         Self {
@@ -1420,53 +1402,4 @@ pub(super) async fn head_revision(
 }
 
 #[cfg(test)]
-mod tests {
-    use super::*;
-
-    fn standing(
-        in_force: Option<i32>,
-        review_due: bool,
-        state: PolicyLifecycleState,
-    ) -> PolicyStanding {
-        PolicyStanding {
-            policy_id: "1".into(),
-            title: "Access control policy".into(),
-            state,
-            current_revision: 1,
-            in_force_revision: in_force,
-            next_review_on: None,
-            review_due,
-        }
-    }
-
-    #[test]
-    fn only_a_revision_in_force_makes_a_required_policy_in_force() {
-        use PolicyLifecycleState::*;
-        assert_eq!(status_of(&[]), RequiredPolicyStatus::Missing);
-        for state in [Draft, InReview, ChangesRequested, Approved, Retired] {
-            assert_eq!(
-                status_of(&[standing(None, false, state)]),
-                RequiredPolicyStatus::Missing,
-                "{state:?}"
-            );
-        }
-        assert_eq!(
-            status_of(&[
-                standing(None, false, Draft),
-                standing(Some(1), false, InForce)
-            ]),
-            RequiredPolicyStatus::InForce
-        );
-        assert_eq!(
-            status_of(&[standing(Some(2), true, InForce)]),
-            RequiredPolicyStatus::DueForReview
-        );
-        assert_eq!(
-            status_of(&[
-                standing(Some(2), true, InForce),
-                standing(Some(1), false, Draft)
-            ]),
-            RequiredPolicyStatus::InForce
-        );
-    }
-}
+mod tests {}

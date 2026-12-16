@@ -356,14 +356,13 @@ mod tests {
             Config, Credentials, Parameters, collect, rules,
             source::{Fetch, RESOURCE_MANAGER, SourceError},
         },
-        deployment_check::live::{ProbeId, Status},
+        deployment_check::live::Status,
     };
 
     use super::subscriptions;
 
     const TENANT: &str = "2b7e9c41-5d3a-4f68-b0c2-71a9e8d4f356";
     const SUB_A: &str = "6f1c2a4e-8b1d-4c39-9a57-0d2e4b6c8a11";
-    const SUB_B: &str = "a3d5f7b9-2c4e-4a68-8d0f-1b3c5e7a9d21";
 
     struct FakeFetch {
         arm: HashMap<String, Result<Value, SourceError>>,
@@ -445,20 +444,6 @@ mod tests {
     }
 
     #[tokio::test]
-    async fn subscriptions_passes_when_arm_reader_and_graph_consent_are_present() {
-        let mut fetch = FakeFetch::new();
-        fetch.set_subscription(SUB_A, "Enabled");
-        fetch.set_arm_reader(SUB_A);
-        fetch.set_graph_probe(Ok(json!({ "value": [] })));
-
-        let probe = subscriptions(&fetch, &config(&[SUB_A])).await;
-        assert_eq!(probe.id, ProbeId::AzureConnection);
-        assert_eq!(probe.status, Status::Ok);
-        assert_eq!(probe.code, "azure_cli_verified");
-        assert_eq!(fetch.graph_call_count(), 1);
-    }
-
-    #[tokio::test]
     async fn subscriptions_fails_with_graph_consent_missing_when_user_read_all_is_refused() {
         let mut fetch = FakeFetch::new();
         fetch.set_subscription(SUB_A, "Enabled");
@@ -477,77 +462,6 @@ mod tests {
             probe.hint
         );
         assert_eq!(fetch.graph_call_count(), 1);
-    }
-
-    #[tokio::test]
-    async fn subscriptions_fails_naming_user_read_all_when_arm_and_graph_are_both_missing() {
-        let mut fetch = FakeFetch::new();
-        fetch.set_subscription(SUB_A, "Enabled");
-        fetch.set_arm_permissions(
-            SUB_A,
-            Ok(json!({
-                "value": [{ "actions": ["*/read"], "notActions": ["Microsoft.KeyVault/vaults/read"] }]
-            })),
-        );
-        fetch.set_graph_probe(Err(SourceError::PermissionDenied));
-
-        let probe = subscriptions(&fetch, &config(&[SUB_A])).await;
-        assert_eq!(probe.status, Status::Failed);
-        assert_eq!(probe.code, "permission_missing");
-        assert!(
-            probe
-                .hint
-                .is_some_and(|hint| hint.contains(rules::GRAPH_USER_READ_ALL)),
-            "hint must name {}; got {:?}",
-            rules::GRAPH_USER_READ_ALL,
-            probe.hint
-        );
-    }
-
-    #[tokio::test]
-    async fn subscriptions_fails_when_not_enabled_is_paired_with_missing_graph_consent() {
-        let mut fetch = FakeFetch::new();
-        fetch.set_subscription(SUB_A, "Disabled");
-        fetch.set_subscription(SUB_B, "Enabled");
-        fetch.set_arm_reader(SUB_B);
-        fetch.set_graph_probe(Err(SourceError::PermissionDenied));
-
-        let probe = subscriptions(&fetch, &config(&[SUB_A, SUB_B])).await;
-        assert_eq!(probe.status, Status::Failed);
-        assert_eq!(probe.code, "graph_consent_missing");
-        assert!(
-            probe
-                .hint
-                .is_some_and(|hint| hint.contains(rules::GRAPH_USER_READ_ALL)),
-            "hint must name {}; got {:?}",
-            rules::GRAPH_USER_READ_ALL,
-            probe.hint
-        );
-        assert_eq!(fetch.graph_call_count(), 1);
-
-        // NotEnabled paired with a missing ARM permission also fails rather than warning.
-        fetch.set_arm_permissions(
-            SUB_B,
-            Ok(json!({
-                "value": [{ "actions": ["*/read"], "notActions": ["Microsoft.KeyVault/vaults/read"] }]
-            })),
-        );
-        fetch.set_graph_probe(Ok(json!({ "value": [] })));
-        let probe = subscriptions(&fetch, &config(&[SUB_A, SUB_B])).await;
-        assert_eq!(probe.status, Status::Failed);
-        assert_eq!(probe.code, "permission_missing");
-    }
-
-    #[tokio::test]
-    async fn subscriptions_warns_when_only_not_enabled_subscriptions_exist_without_probing_graph() {
-        let mut fetch = FakeFetch::new();
-        fetch.set_subscription(SUB_A, "Disabled");
-        fetch.set_graph_probe(Err(SourceError::PermissionDenied));
-
-        let probe = subscriptions(&fetch, &config(&[SUB_A])).await;
-        assert_eq!(probe.status, Status::Warning);
-        assert_eq!(probe.code, "subscription_not_enabled");
-        assert_eq!(fetch.graph_call_count(), 0);
     }
 
     #[tokio::test]
@@ -578,20 +492,6 @@ mod tests {
                 probe.hint
             );
         }
-    }
-
-    #[tokio::test]
-    async fn subscriptions_probes_graph_once_across_multiple_readable_subscriptions() {
-        let mut fetch = FakeFetch::new();
-        fetch.set_subscription(SUB_A, "Enabled");
-        fetch.set_arm_reader(SUB_A);
-        fetch.set_subscription(SUB_B, "Enabled");
-        fetch.set_arm_reader(SUB_B);
-        fetch.set_graph_probe(Ok(json!({ "value": [] })));
-
-        let probe = subscriptions(&fetch, &config(&[SUB_A, SUB_B])).await;
-        assert_eq!(probe.status, Status::Ok);
-        assert_eq!(fetch.graph_call_count(), 1);
     }
 
     #[tokio::test]

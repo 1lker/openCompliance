@@ -1,5 +1,5 @@
 import { site } from "../site.config.mjs";
-import { faq, html, icon } from "../lib/html.mjs";
+import { faq, icon, markup } from "../lib/html.mjs";
 import { breadcrumbSchema, ctaBand } from "../lib/layout.mjs";
 
 const rows = [
@@ -16,7 +16,7 @@ const rows = [
 const questions = [
   ["Is open-source compliance software good enough for a real audit?", "<p>Auditors care about your controls and evidence, not which tool holds them. What matters is that evidence is complete, timestamped and traceable to the system it came from. Open Compliance records what each check observed and which rule version judged it, and exports packages auditors can verify offline.</p>"],
   ["What do I give up by self-hosting?", "<p>Someone on your team runs the server: upgrades, backups and monitoring. The one-step installs for Google Cloud, AWS and Oracle Cloud set up HTTPS and nightly backups, and upgrades are a single command, but it is still your server. If you have no one to own that, a hosted tool may suit you better.</p>"],
-  ["Can I migrate from a SaaS compliance tool?", `<p>Yes. Open Compliance can import controls, evidence, policies and framework mappings from another platform's exports. See <a href="${site.repo}/blob/main/docs/migrations.md">import from another platform</a>.</p>`],
+  ["Can I migrate from a SaaS compliance tool?", markup`<p>Yes. Open Compliance can import controls, evidence, policies and framework mappings from another platform's exports. See <a href="${site.repo}/blob/main/docs/migrations.md">import from another platform</a>.</p>`],
 ];
 
 export default {
@@ -31,7 +31,7 @@ export default {
       ["Why open source", "/open-source-compliance-software"],
     ]),
   ],
-  body: html`
+  body: markup`
 <section class="page-head">
   <div class="wrap">
     <p class="eyebrow">Why open source</p>
@@ -44,7 +44,7 @@ export default {
   <div class="table-scroll">
   <table class="compare">
     <thead><tr><th></th><th>Open Compliance</th><th>Hosted SaaS tools</th></tr></thead>
-    <tbody>${rows.map(([k, a, b]) => `<tr><td>${k}</td><td>${a}</td><td>${b}</td></tr>`)}</tbody>
+    <tbody>${rows.map(([k, a, b]) => markup`<tr><td>${k}</td><td>${a}</td><td>${b}</td></tr>`)}</tbody>
   </table>
   </div>
   <p class="source-note">Hosted tools differ from each other and change often; check each vendor's current offer. Vanta, Drata and Secureframe are trademarks of their owners and are named here only for comparison.</p>

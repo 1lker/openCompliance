@@ -46,6 +46,7 @@ pub mod sections;
 pub(crate) mod selection;
 mod store;
 pub mod tiering;
+pub mod transfers;
 mod types;
 
 pub use mutations::*;

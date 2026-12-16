@@ -633,6 +633,7 @@ pub struct MyWorkPage {
 pub struct QueueQuery {
     scope: Option<WorkScope>,
     kind: Option<String>,
+    q: Option<String>,
 }
 
 #[derive(Deserialize)]
@@ -641,6 +642,7 @@ pub struct PageQuery {
     cursor: Option<String>,
     scope: Option<WorkScope>,
     kind: Option<String>,
+    q: Option<String>,
 }
 
 /// Parses a comma-separated list of `WorkKind` filters; absent or empty matches every kind.
@@ -821,6 +823,7 @@ pub(crate) fn queue_sql_for(
                          WHEN due_on IS NULL THEN 'waiting'
                          ELSE {dated_state} END AS state
              FROM items
+             WHERE $20::text IS NULL OR strpos(lower(title), lower($20)) > 0
          ), collapsed AS (
              SELECT classified.*,1::bigint AS count FROM classified
              WHERE kind <> ALL (ARRAY[{grouped}]::text[])
@@ -873,6 +876,7 @@ async fn read_queue(
     rows: Rows,
     page: Option<(WorkState, Option<&Cursor>)>,
     inputs: &QueueInputs,
+    search: Option<&str>,
     github_installation: Option<NonZeroU64>,
 ) -> Result<Snapshot, sqlx::Error> {
     let cursor = page.and_then(|(_, cursor)| cursor);
@@ -900,6 +904,7 @@ async fn read_queue(
     .bind(&inputs.setup.policy_titles)
     .bind(&inputs.setup.policy_unconditional)
     .bind(&inputs.setup.step_parent_ids)
+    .bind(search.map(str::trim).filter(|q| !q.is_empty()))
     .fetch_one(connection)
     .await
 }
@@ -963,6 +968,7 @@ pub async fn due_work(
         Rows::PerRecord,
         None,
         &inputs,
+        None,
         github_installation,
     )
     .await?;
@@ -1067,7 +1073,8 @@ fn rows_for_scope(scope: WorkScope) -> Rows {
     get, path = "/api/my-work", operation_id = "listMyWork",
     params(
         ("scope" = Option<WorkScope>, Query, description = "Queue scope: mine (default), everyone, or no_owner (program managers only)"),
-        ("kind" = Option<String>, Query, description = "Comma-separated WorkKind values to include")
+        ("kind" = Option<String>, Query, description = "Comma-separated WorkKind values to include"),
+        ("q" = Option<String>, Query, description = "Case-insensitive substring of the work title")
     ),
     responses(
         (status = 200, description = "Open work grouped as overdue, due today, due soon, upcoming, waiting and no date, with unpaged totals and the first 30 items per group", body = MyWork),
@@ -1133,6 +1140,7 @@ pub async fn list(
         rows_for_scope(scope),
         None,
         &inputs,
+        query.q.as_deref(),
         github_installation,
     )
     .await
@@ -1162,7 +1170,8 @@ pub async fn list(
         ("group" = WorkState, Path, description = "The group to read"),
         ("cursor" = Option<String>, Query, description = "Use nextCursor from the preceding page"),
         ("scope" = Option<WorkScope>, Query, description = "Queue scope: mine (default), everyone, or no_owner (program managers only)"),
-        ("kind" = Option<String>, Query, description = "Comma-separated WorkKind values to include")
+        ("kind" = Option<String>, Query, description = "Comma-separated WorkKind values to include"),
+        ("q" = Option<String>, Query, description = "Case-insensitive substring of the work title")
     ),
     responses(
         (status = 200, description = "Up to 30 open items in one group, continuing after the cursor", body = MyWorkPage),
@@ -1235,6 +1244,7 @@ pub async fn list_group(
         rows_for_scope(scope),
         Some((group, cursor.as_ref())),
         &inputs,
+        query.q.as_deref(),
         github_installation,
     )
     .await

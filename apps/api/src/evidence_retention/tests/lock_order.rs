@@ -3,7 +3,7 @@ use super::*;
 #[tokio::test]
 #[ignore = "requires OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL for disposable PostgreSQL"]
 async fn b75c_356_45b_retention_vs_0162_code_host_writers_no_deadlock() {
-    let _job_guard = JOB_RUN_ONCE_GUARD.read().await;
+    let _job_guard = job_run_once_turn(false).await;
     let pool = test_pool().await;
     let (_dir, _store, app) = build_signed_app(pool.clone());
     let workspace = access::random_token().unwrap();
@@ -585,7 +585,7 @@ async fn b75c_356_45b_retention_vs_0162_code_host_writers_no_deadlock() {
 async fn b75c_356_45_github_window_store_record_canonical_lock_order_no_deadlock() {
     use std::num::NonZeroU64;
 
-    let _job_guard = JOB_RUN_ONCE_GUARD.read().await;
+    let _job_guard = job_run_once_turn(false).await;
     let pool = test_pool().await;
     let (_dir, store, app) = build_signed_app(pool.clone());
     let workspace = access::random_token().unwrap();
@@ -775,7 +775,7 @@ async fn b75c_356_45_github_window_store_record_canonical_lock_order_no_deadlock
 async fn b75d_356_61_github_remediation_checks_before_remediation_tasks_no_deadlock() {
     use std::num::NonZeroU64;
 
-    let _job_guard = JOB_RUN_ONCE_GUARD.read().await;
+    let _job_guard = job_run_once_turn(false).await;
     let pool = test_pool().await;
     let (_dir, store, app) = build_signed_app(pool.clone());
     let workspace = access::random_token().unwrap();

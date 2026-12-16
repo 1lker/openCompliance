@@ -1,3 +1,4 @@
+import { useTranslation } from "react-i18next";
 import { useQueryClient, type QueryClient, type QueryKey } from "@tanstack/react-query";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import type { WorkspaceAccess } from "../api";
@@ -133,6 +134,7 @@ export function useControlRegister(
   onAccessChange: (error?: ApiError) => void,
   filters: ControlListFilters | null,
 ) {
+  const { t } = useTranslation("controls-frameworks");
   const { q, framework, owner, review, applicability, evidenceCadence, freshness, sort, page } = filters ?? {};
   const enabled = filters !== null;
   const queryClient = useQueryClient();
@@ -443,7 +445,7 @@ export function useControlRegister(
   async function readLatest(controlId: string, signal: AbortSignal): Promise<Control> {
     const result = await listControlRevisions(access, controlId, null, withRequestTimeout(signal));
     const latest = result.revisions[0];
-    if (!latest) throw new Error("Latest revision unavailable");
+    if (!latest) throw new Error(t("latestRevisionUnavailable"));
     return latest;
   }
 
@@ -497,7 +499,7 @@ export function useControlRegister(
     try {
       const latest = await readLatest(control.id, signal);
       if (signal.aborted) return;
-      if (latest.revision <= control.revision) throw new Error("Latest revision unavailable");
+      if (latest.revision <= control.revision) throw new Error(t("latestRevisionUnavailable"));
       rememberControl(latest);
       return latest;
     } catch (failure) {

@@ -13,13 +13,6 @@ use crate::{control_register, governance, incidents, vendors};
 pub(super) fn routes() -> ApiRoutes {
     ApiRoutes::new()
         .route(
-            "/program/policies/review-due",
-            route_guard::get(
-                Members(MANAGE_PROGRAM),
-                control_register::policies::governance::review_due,
-            ),
-        )
-        .route(
             "/program/policies/{id}/governance",
             route_guard::post(
                 Members(MANAGE_PROGRAM),
@@ -130,6 +123,12 @@ pub(super) fn routes() -> ApiRoutes {
             "/vendors/{id}/reopen",
             route_guard::post(Members(MANAGE_PROGRAM), vendors::reopen)
                 .layer(DefaultBodyLimit::max(control_register::BODY_LIMIT)),
+        )
+        .route(
+            "/vendors/{id}/transfer-assessments",
+            route_guard::get(Members(MANAGE_PROGRAM), vendors::transfers::list)
+                .post(Members(MANAGE_PROGRAM), vendors::transfers::record)
+                .layer(DefaultBodyLimit::max(limits::BODY_LIMIT_64K)),
         )
         .route(
             "/vendors/{id}/reviews",
