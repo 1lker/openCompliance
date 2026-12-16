@@ -916,8 +916,7 @@ test("with text at 200%, a policy record's menu scrolls to its last item on a ph
   await doubleTextSize(page);
 
   await page.getByRole("button", { name: "More policy actions", exact: true }).click();
-  await expect(page.getByRole("menuitem", { name: "Download Markdown", exact: true }))
-    .toHaveAttribute("href", "/api/program/policies/12/revisions/3/export");
+  await expect(page.getByRole("menuitem", { name: "Download Markdown", exact: true })).toBeEnabled();
   await expect(page.getByRole("menuitem", { name: "Download PDF", exact: true })).toBeEnabled();
   const last = page.getByRole("menuitem", { name: "Audience directory & exclusions", exact: true });
   await last.scrollIntoViewIfNeeded();
@@ -948,6 +947,33 @@ test("a policy record's PDF downloads from its menu, and a server error keeps th
   const saved = page.waitForEvent("download");
   await notifications(page).getByRole("button", { name: "Retry", exact: true }).click();
   expect((await saved).suggestedFilename()).toBe("acceptable-use-policy-revision-3.pdf");
+  await expect(heading).toBeVisible();
+});
+
+test("a policy record's Markdown downloads from its menu, and a server error keeps the record and says so", { tag: "@webkit" }, async ({ page }) => {
+  await fixture(page);
+  let failing = true;
+  await page.route("**/api/program/policies/12/revisions/3/export", (route) => failing
+    ? route.fulfill({ status: 500, json: { error: "internal_error" } })
+    : route.fulfill({
+      status: 200,
+      headers: { "content-type": "text/markdown; charset=utf-8", "content-disposition": 'attachment; filename="acceptable-use-policy-revision-3.md"' },
+      body: "# Acceptable use policy\n",
+    }));
+  await page.goto("/policies/12");
+  const heading = page.getByRole("heading", { name: overdue.title, level: 1 });
+  await expect(heading).toBeVisible();
+
+  await page.getByRole("button", { name: "More policy actions", exact: true }).click();
+  await page.getByRole("menuitem", { name: "Download Markdown", exact: true }).click();
+  await expect(notifications(page).getByRole("button", { name: "Retry", exact: true })).toBeVisible();
+  await expect(heading).toBeVisible();
+  await expect(page).toHaveURL("/policies/12");
+
+  failing = false;
+  const saved = page.waitForEvent("download");
+  await notifications(page).getByRole("button", { name: "Retry", exact: true }).click();
+  expect((await saved).suggestedFilename()).toBe("acceptable-use-policy-revision-3.md");
   await expect(heading).toBeVisible();
 });
 

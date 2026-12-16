@@ -543,12 +543,25 @@ export function policyPdfPath(revision: PolicyRevision) {
   return `${policiesPath}/${encodeURIComponent(revision.policyId)}/revisions/${revision.revision}/pdf`;
 }
 
-/** A revision's PDF, read first so a failure is reported on the page instead of replacing it. */
-export async function downloadPolicyPdf(revision: PolicyRevision, signal: AbortSignal): Promise<DownloadedExport> {
-  const response = await fetch(policyPdfPath(revision), { method: "GET", cache: "no-store", signal });
+/** The formats a revision downloads in. */
+export type PolicyDownloadFormat = "markdown" | "pdf";
+
+const DOWNLOADS: Record<PolicyDownloadFormat, { path: (revision: PolicyRevision) => string; fallback: string }> = {
+  markdown: { path: policyExportPath, fallback: "policy.md" },
+  pdf: { path: policyPdfPath, fallback: "policy.pdf" },
+};
+
+/** A revision as a Markdown or PDF file, read first so a failure is reported on the page instead of replacing it. */
+export async function downloadPolicyRevision(
+  revision: PolicyRevision,
+  format: PolicyDownloadFormat,
+  signal: AbortSignal,
+): Promise<DownloadedExport> {
+  const { path, fallback } = DOWNLOADS[format];
+  const response = await fetch(path(revision), { method: "GET", cache: "no-store", signal });
   if (!response.ok) throw await readApiError(response, { includePayload: true });
   const blob = await response.blob();
-  return { blob, filename: parseContentDispositionFilename(response.headers.get("content-disposition"), "policy.pdf") };
+  return { blob, filename: parseContentDispositionFilename(response.headers.get("content-disposition"), fallback) };
 }
 
 /** One PDF of every policy in force, each at its in-force revision. */

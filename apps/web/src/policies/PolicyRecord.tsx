@@ -40,10 +40,10 @@ import { listPolicyTemplates } from "./templatesTransport";
 import PolicyStatus, { PolicyNextReview } from "./PolicyStatus";
 import type { PolicyRecordTab } from "./policyRoute";
 import {
-  downloadPolicyPdf,
+  downloadPolicyRevision,
   hasNewerTemplate,
-  policyExportPath,
   triggerBlobDownload,
+  type PolicyDownloadFormat,
   type PolicyDetail,
   type PolicyRecipientState,
 } from "./transport";
@@ -116,7 +116,7 @@ export default function PolicyRecord({
   const [rosterTarget, setRosterTarget] = useState<RosterTarget | null>(null);
   const [distributionVersion, setDistributionVersion] = useState(0);
   const [preferredRoundId, setPreferredRoundId] = useState<string | undefined>(undefined);
-  const [downloadingPdf, setDownloadingPdf] = useState(false);
+  const [downloading, setDownloading] = useState(false);
   const toast = useActionToast();
 
   const heading = useRef<HTMLHeadingElement>(null);
@@ -252,18 +252,18 @@ export default function PolicyRecord({
     else vm.start(next);
   }
 
-  /** Reads the PDF before saving it, so a failure is told in a toast and the record stays on screen. */
-  async function downloadPdf() {
-    if (downloadingPdf) return;
-    setDownloadingPdf(true);
+  /** Reads the file before saving it, so a failure is told in a toast and the record stays on screen. */
+  async function download(format: PolicyDownloadFormat) {
+    if (downloading) return;
+    setDownloading(true);
     try {
-      const file = await downloadPolicyPdf(currentRevision, withRequestTimeout());
+      const file = await downloadPolicyRevision(currentRevision, format, withRequestTimeout());
       triggerBlobDownload(file.blob, file.filename);
     } catch (failure: unknown) {
       if (failure instanceof ApiError && (failure.status === 401 || failure.status === 403)) vm.rejectScope(failure);
-      else toast.failed("Could not download the policy. Try again.", { retry: () => void downloadPdf() });
+      else toast.failed("Could not download the policy. Try again.", { retry: () => void download(format) });
     } finally {
-      setDownloadingPdf(false);
+      setDownloading(false);
     }
   }
 
@@ -307,8 +307,8 @@ export default function PolicyRecord({
   if (approved) {
     items.push(
       ...(items.length > 0 ? [{ type: "divider" as const }] : []),
-      { label: "Download Markdown", href: policyExportPath(currentRevision) },
-      { label: "Download PDF", isDisabled: downloadingPdf, onClick: () => void downloadPdf() },
+      { label: "Download Markdown", isDisabled: downloading, onClick: () => void download("markdown") },
+      { label: "Download PDF", isDisabled: downloading, onClick: () => void download("pdf") },
     );
   }
   if (canManage) {
