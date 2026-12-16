@@ -241,6 +241,8 @@
 /* Properties: compact rows, one unbroken hairline between facts. */
 .oc-detail-pane > .oc-record-properties {
   grid-area: auto;
+  /* The record page pins its Properties column from 50rem; in the pane the card scrolls with the record. */
+  position: static;
   padding-block: var(--spacing-2);
 }
 .oc-detail-pane > .oc-record-properties .oc-facts > dl,
