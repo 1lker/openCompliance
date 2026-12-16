@@ -97744,6 +97744,16 @@
               }
             ]
           },
+          "impactScore": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int32",
+            "description": "Inherent impact from 1 to 5, banded like `likelihoodScore`.",
+            "maximum": 5,
+            "minimum": 1
+          },
           "likelihood": {
             "oneOf": [
               {
@@ -97753,6 +97763,16 @@
                 "type": "null"
               }
             ]
+          },
+          "likelihoodScore": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int32",
+            "description": "Inherent likelihood from 1 to 5. Sets `likelihood` to its band (1-2 low, 3 medium, 4-5\nhigh); a `likelihood` sent alone takes the score 1, 3 or 5.",
+            "maximum": 5,
+            "minimum": 1
           },
           "memberId": {
             "type": "string"
@@ -97776,6 +97796,16 @@
               }
             ]
           },
+          "residualImpactScore": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int32",
+            "description": "Residual impact from 1 to 5, banded like `likelihoodScore`.",
+            "maximum": 5,
+            "minimum": 1
+          },
           "residualLikelihood": {
             "oneOf": [
               {
@@ -97785,6 +97815,16 @@
                 "type": "null"
               }
             ]
+          },
+          "residualLikelihoodScore": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int32",
+            "description": "Residual likelihood from 1 to 5, banded like `likelihoodScore`.",
+            "maximum": 5,
+            "minimum": 1
           },
           "riskStatement": {
             "type": "string",
@@ -147869,6 +147909,16 @@
               }
             ]
           },
+          "impactScore": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int32",
+            "description": "Inherent impact from 1 to 5; `impact` is its band.",
+            "maximum": 5,
+            "minimum": 1
+          },
           "likelihood": {
             "oneOf": [
               {
@@ -147878,6 +147928,16 @@
                 "type": "null"
               }
             ]
+          },
+          "likelihoodScore": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int32",
+            "description": "Inherent likelihood from 1 to 5; `likelihood` is its band.",
+            "maximum": 5,
+            "minimum": 1
           },
           "owner": {
             "$ref": "#/components/schemas/PersonRef",
@@ -147910,6 +147970,16 @@
               }
             ]
           },
+          "residualImpactScore": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int32",
+            "description": "Residual impact from 1 to 5; `residualImpact` is its band.",
+            "maximum": 5,
+            "minimum": 1
+          },
           "residualLikelihood": {
             "oneOf": [
               {
@@ -147919,6 +147989,16 @@
                 "type": "null"
               }
             ]
+          },
+          "residualLikelihoodScore": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int32",
+            "description": "Residual likelihood from 1 to 5; `residualLikelihood` is its band.",
+            "maximum": 5,
+            "minimum": 1
           },
           "revisedAt": {
             "type": "string",
@@ -159079,6 +159159,16 @@
               }
             ]
           },
+          "impactScore": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int32",
+            "description": "Inherent impact from 1 to 5.",
+            "maximum": 5,
+            "minimum": 1
+          },
           "likelihood": {
             "oneOf": [
               {
@@ -159088,6 +159178,16 @@
                 "type": "null"
               }
             ]
+          },
+          "likelihoodScore": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int32",
+            "description": "Inherent likelihood from 1 to 5; see `CreateProgramRisk.likelihoodScore`.",
+            "maximum": 5,
+            "minimum": 1
           },
           "memberId": {
             "type": "string"
@@ -159111,6 +159211,16 @@
               }
             ]
           },
+          "residualImpactScore": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int32",
+            "description": "Residual impact from 1 to 5.",
+            "maximum": 5,
+            "minimum": 1
+          },
           "residualLikelihood": {
             "oneOf": [
               {
@@ -159120,6 +159230,16 @@
                 "type": "null"
               }
             ]
+          },
+          "residualLikelihoodScore": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int32",
+            "description": "Residual likelihood from 1 to 5.",
+            "maximum": 5,
+            "minimum": 1
           },
           "riskStatement": {
             "type": "string",
@@ -160377,6 +160497,29 @@
             "type": "string"
           }
         }
+      },
+      "RiskScores": {
+        "type": "object",
+        "description": "A likelihood and an impact score from 1 to 5.",
+        "required": [
+          "likelihood",
+          "impact"
+        ],
+        "properties": {
+          "impact": {
+            "type": "integer",
+            "format": "int32",
+            "maximum": 5,
+            "minimum": 1
+          },
+          "likelihood": {
+            "type": "integer",
+            "format": "int32",
+            "maximum": 5,
+            "minimum": 1
+          }
+        },
+        "additionalProperties": false
       },
       "RiskTreatment": {
         "type": "object",
@@ -174873,7 +175016,19 @@
           "inherent": {
             "oneOf": [
               {
-                "$ref": "#/components/schemas/RiskLevel"
+                "$ref": "#/components/schemas/RiskLevel",
+                "description": "The higher band of the inherent scores."
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "inherentScores": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/RiskScores",
+                "description": "Inherent likelihood and impact from 1 to 5; null until assessed."
               },
               {
                 "type": "null"
@@ -174883,7 +175038,30 @@
           "residual": {
             "oneOf": [
               {
-                "$ref": "#/components/schemas/RiskLevel"
+                "$ref": "#/components/schemas/RiskLevel",
+                "description": "The higher band of the residual scores."
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "residualScores": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/RiskScores",
+                "description": "Residual likelihood and impact from 1 to 5; null until assessed."
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "treatment": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/RiskTreatmentStrategy",
+                "description": "The chosen treatment; null until chosen."
               },
               {
                 "type": "null"
@@ -174899,7 +175077,18 @@
             "oneOf": [
               {
                 "$ref": "#/components/schemas/RiskLevel",
-                "description": "Before controls. Omit to preserve or send null to clear."
+                "description": "Before controls. Omit to preserve or send null to clear. A level sent without\n`inherentScores` records the scores 1, 3 or 5 for both likelihood and impact."
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "inherentScores": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/RiskScores",
+                "description": "Inherent likelihood and impact. Sets `inherent` to the higher band of the two scores\n(1-2 low, 3 medium, 4-5 high). Omit to preserve or send null to clear."
               },
               {
                 "type": "null"
@@ -174911,6 +175100,28 @@
               {
                 "$ref": "#/components/schemas/RiskLevel",
                 "description": "After controls. Requires an inherent level at least as high."
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "residualScores": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/RiskScores",
+                "description": "Residual likelihood and impact, banded like `inherentScores`. Their product may not exceed\nthe inherent product."
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "treatment": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/RiskTreatmentStrategy",
+                "description": "How the vendor risk is treated. Requires an inherent assessment. Omit to preserve or send\nnull to clear."
               },
               {
                 "type": "null"

@@ -17352,12 +17352,33 @@ export interface components {
             /** @description Optional validated ISO/IEC 27001:2022 Annex A identifiers (`A.5.1`-`A.8.34`). */
             annexACodes?: string[];
             impact?: components["schemas"]["RiskLevel"] | null;
+            /**
+             * Format: int32
+             * @description Inherent impact from 1 to 5, banded like `likelihoodScore`.
+             */
+            impactScore?: number | null;
             likelihood?: components["schemas"]["RiskLevel"] | null;
+            /**
+             * Format: int32
+             * @description Inherent likelihood from 1 to 5. Sets `likelihood` to its band (1-2 low, 3 medium, 4-5
+             *     high); a `likelihood` sent alone takes the score 1, 3 or 5.
+             */
+            likelihoodScore?: number | null;
             memberId: string;
             ownerMemberId: string;
             requestId: string;
             residualImpact?: components["schemas"]["RiskLevel"] | null;
+            /**
+             * Format: int32
+             * @description Residual impact from 1 to 5, banded like `likelihoodScore`.
+             */
+            residualImpactScore?: number | null;
             residualLikelihood?: components["schemas"]["RiskLevel"] | null;
+            /**
+             * Format: int32
+             * @description Residual likelihood from 1 to 5, banded like `likelihoodScore`.
+             */
+            residualLikelihoodScore?: number | null;
             /** @description Up to 2,000 characters after trimming. */
             riskStatement: string;
             /** @description Up to 30 program scope entry IDs. */
@@ -31250,14 +31271,34 @@ export interface components {
             exceptions: components["schemas"]["RiskException"][];
             id: string;
             impact: components["schemas"]["RiskLevel"] | null;
+            /**
+             * Format: int32
+             * @description Inherent impact from 1 to 5; `impact` is its band.
+             */
+            impactScore?: number | null;
             likelihood: components["schemas"]["RiskLevel"] | null;
+            /**
+             * Format: int32
+             * @description Inherent likelihood from 1 to 5; `likelihood` is its band.
+             */
+            likelihoodScore?: number | null;
             /** @description The owner by display name. */
             owner: components["schemas"]["PersonRef"];
             ownerAcceptance: components["schemas"]["RiskOwnerAcceptance"] | null;
             ownerActive: boolean;
             ownerMemberId: string;
             residualImpact?: components["schemas"]["RiskLevel"] | null;
+            /**
+             * Format: int32
+             * @description Residual impact from 1 to 5; `residualImpact` is its band.
+             */
+            residualImpactScore?: number | null;
             residualLikelihood?: components["schemas"]["RiskLevel"] | null;
+            /**
+             * Format: int32
+             * @description Residual likelihood from 1 to 5; `residualLikelihood` is its band.
+             */
+            residualLikelihoodScore?: number | null;
             /** Format: date-time */
             revisedAt: string;
             revisedBy: components["schemas"]["PersonRef"];
@@ -34432,12 +34473,32 @@ export interface components {
             /** Format: int32 */
             expectedRevision: number;
             impact?: components["schemas"]["RiskLevel"] | null;
+            /**
+             * Format: int32
+             * @description Inherent impact from 1 to 5.
+             */
+            impactScore?: number | null;
             likelihood?: components["schemas"]["RiskLevel"] | null;
+            /**
+             * Format: int32
+             * @description Inherent likelihood from 1 to 5; see `CreateProgramRisk.likelihoodScore`.
+             */
+            likelihoodScore?: number | null;
             memberId: string;
             ownerMemberId: string;
             requestId: string;
             residualImpact?: components["schemas"]["RiskLevel"] | null;
+            /**
+             * Format: int32
+             * @description Residual impact from 1 to 5.
+             */
+            residualImpactScore?: number | null;
             residualLikelihood?: components["schemas"]["RiskLevel"] | null;
+            /**
+             * Format: int32
+             * @description Residual likelihood from 1 to 5.
+             */
+            residualLikelihoodScore?: number | null;
             /** @description Up to 2,000 characters after trimming. */
             riskStatement: string;
             /** @description Up to 30 program scope entry IDs. */
@@ -34822,6 +34883,13 @@ export interface components {
             id: string;
             kind: components["schemas"]["ScopeKind"];
             name: string;
+        };
+        /** @description A likelihood and an impact score from 1 to 5. */
+        RiskScores: {
+            /** Format: int32 */
+            impact: number;
+            /** Format: int32 */
+            likelihood: number;
         };
         RiskTreatment: {
             /** @description Explanation of the planned treatment, up to 2,000 characters after trimming. */
@@ -39002,11 +39070,17 @@ export interface components {
         };
         VendorRisk: {
             inherent: components["schemas"]["RiskLevel"] | null;
+            inherentScores?: components["schemas"]["RiskScores"] | null;
             residual: components["schemas"]["RiskLevel"] | null;
+            residualScores?: components["schemas"]["RiskScores"] | null;
+            treatment?: components["schemas"]["RiskTreatmentStrategy"] | null;
         };
         VendorRiskInput: {
             inherent?: components["schemas"]["RiskLevel"] | null;
+            inherentScores?: components["schemas"]["RiskScores"] | null;
             residual?: components["schemas"]["RiskLevel"] | null;
+            residualScores?: components["schemas"]["RiskScores"] | null;
+            treatment?: components["schemas"]["RiskTreatmentStrategy"] | null;
         };
         /** @description One listed domain and what was last read for it. */
         VendorSignalDomain: {

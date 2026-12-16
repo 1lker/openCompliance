@@ -826,12 +826,14 @@ pub(crate) async fn assign_risk_owner(
         "INSERT INTO program_risk_revisions (
              workspace_id, risk_id, revision, title, risk_statement,
              owner_member_id, active_owner_member_id, likelihood, impact,
-             residual_likelihood, residual_impact, treatment_strategy,
+             residual_likelihood, residual_impact, likelihood_score, impact_score,
+             residual_likelihood_score, residual_impact_score, treatment_strategy,
              treatment_rationale, annex_a_codes, revised_by_member_id, request_id
          )
          SELECT workspace_id, risk_id, $3, title, risk_statement,
                 $4, $4, likelihood, impact,
-                residual_likelihood, residual_impact, treatment_strategy,
+                residual_likelihood, residual_impact, likelihood_score, impact_score,
+                residual_likelihood_score, residual_impact_score, treatment_strategy,
                 treatment_rationale, annex_a_codes, $5, $6
          FROM program_risk_snapshots
          WHERE workspace_id = $1 AND risk_id = $2 AND revision = $7",
