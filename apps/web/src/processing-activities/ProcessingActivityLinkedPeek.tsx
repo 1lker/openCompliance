@@ -30,6 +30,7 @@ import { withRequestTimeout } from "../shared/timeouts";
 import { DateText } from "../ui/DateText";
 import { ContentStack, Facts, InlineRow, PageFailure } from "../ui/layout";
 import { OriginScope } from "../ui/layout/OriginScope";
+import { PeekBlock } from "../ui/overlay/PeekBlock";
 import { PeekPanel } from "../ui/overlay/PeekPanel";
 import { Person } from "../ui/Person";
 import { PeekSkeleton } from "../ui/states/PageSkeleton";
@@ -259,6 +260,7 @@ function LinkedScopeEntryPeek({
     <PeekPanel
       title={missing ? "Scope entry" : (entry?.name ?? fallbackTitle)}
       subtitle={entry ? scopeKinds[entry.kind] : undefined}
+      status={entry ? <ScopeLifecycle entry={entry} /> : undefined}
       isOpen
       wholeTimes
       focusKey={`scope:${entryId}`}
@@ -295,8 +297,6 @@ function LinkedScopeEntryPeek({
         <PeekSkeleton label="Loading scope entry" />
       ) : (
         <ContentStack>
-          <ScopeLifecycle entry={entry} />
-          <WrittenText as="p">{entry.description}</WrittenText>
           <Facts placement="peek">
             <MetadataListItem label="In scope">
               <ScopeInScopeFact detail={detail} />
@@ -323,6 +323,9 @@ function LinkedScopeEntryPeek({
               </InlineRow>
             </MetadataListItem>
           </Facts>
+          <PeekBlock title="Description">
+            <WrittenText as="p">{entry.description}</WrittenText>
+          </PeekBlock>
         </ContentStack>
       )}
     </PeekPanel>

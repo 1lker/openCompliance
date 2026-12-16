@@ -123,6 +123,7 @@ export default function ProcessingActivityPeek({
     <PeekPanel
       title={title}
       subtitle={subtitle}
+      status={activity ? <ActivityLifecycleText status={activity.status} /> : undefined}
       isOpen
       onClose={onClose}
       onPrevious={onPrevious}
@@ -156,7 +157,6 @@ export default function ProcessingActivityPeek({
       ) : activity ? (
         <>
           <ContentStack>
-            <ActivityLifecycleText status={activity.status} />
             {isError && (
               <PageFailure
                 kind="refresh"

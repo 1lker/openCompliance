@@ -1,6 +1,5 @@
 import { CheckboxInput } from "@astryxdesign/core/CheckboxInput";
 import type { DateInputProps } from "@astryxdesign/core/DateInput";
-import { Divider } from "@astryxdesign/core/Divider";
 import { NumberInput } from "@astryxdesign/core/NumberInput";
 import { RadioList, RadioListItem } from "@astryxdesign/core/RadioList";
 import { Selector, SelectorOption, type SelectorOptionData } from "@astryxdesign/core/Selector";
@@ -14,8 +13,8 @@ import { ApiError } from "../shared/apiError";
 import { createRequestId } from "../shared/requestId";
 import { DateField } from "../ui/DateField";
 import { useActionToast } from "../ui/feedback";
+import { FieldPair, FormSection } from "../ui/forms/FormSection";
 import { FormDrawer } from "../ui/overlay/FormDrawer";
-import { PeekBlock } from "../ui/overlay/PeekBlock";
 import {
   ActivityPersonPicker,
   ProcessorVendorsPicker,
@@ -550,8 +549,7 @@ export function ProcessingActivityFormDrawer({
       }}
       formRef={formRef}
     >
-      <PeekBlock title="Basics" />
-
+      <FormSection title="Basics">
       <TextInput
         label="Name"
         value={draft.name}
@@ -599,6 +597,23 @@ export function ProcessingActivityFormDrawer({
         ))}
       </RadioList>
 
+      <TextArea
+        label="Controller details"
+        isOptional
+        value={draft.controllerDetails}
+        rows={2}
+        isDisabled={busy}
+        description="Name and contact details of the controller, joint controller, or representative."
+        onChange={(value) => {
+          setDraft((prev) => ({ ...prev, controllerDetails: value }));
+          clearError("controllerDetails");
+        }}
+        onBlur={() => validateFieldOnBlur("controllerDetails", draft.controllerDetails.trim().length > 0)}
+        status={errorStatus(errors.controllerDetails)}
+      />
+      </FormSection>
+
+      <FormSection title="Ownership and review">
       <ActivityPersonPicker
         access={access}
         label="Owner"
@@ -614,6 +629,7 @@ export function ProcessingActivityFormDrawer({
         status={errorStatus(errors.ownerMemberId)}
       />
 
+      <FieldPair>
       <NumberInput
         label="Review interval"
         units="days"
@@ -639,25 +655,37 @@ export function ProcessingActivityFormDrawer({
         }}
         status={errorStatus(errors.reviewIntervalDays)}
       />
+      {!activity && (
+        <DateField
+          label="Last reviewed on (UTC)"
+          isOptional
+          description="Date on or before today. Leave blank if not yet reviewed."
+          value={draft.lastReviewedOn}
+          isDisabled={busy}
+          onChange={(value) => {
+            committedDate.current.value = value;
+            setDraft((prev) => ({ ...prev, lastReviewedOn: value }));
+            clearError("lastReviewedOn");
+          }}
+          onEntryErrorChange={(entry) => {
+            committedDate.current.rejected = entry !== null;
+            setDateRejected(entry !== null);
+            if (entry === null) clearError("lastReviewedOn");
+          }}
+          onBlur={() => {
+            const { value, rejected } = committedDate.current;
+            if (value !== undefined || rejected) {
+              const message = validateLastReviewedOn(value, rejected);
+              if (message) setErrors((current) => ({ ...current, lastReviewedOn: message }));
+            }
+          }}
+          status={errorStatus(errors.lastReviewedOn)}
+        />
+      )}
+      </FieldPair>
+      </FormSection>
 
-      <TextArea
-        label="Controller details"
-        isOptional
-        value={draft.controllerDetails}
-        rows={2}
-        isDisabled={busy}
-        description="Name and contact details of the controller, joint controller, or representative."
-        onChange={(value) => {
-          setDraft((prev) => ({ ...prev, controllerDetails: value }));
-          clearError("controllerDetails");
-        }}
-        onBlur={() => validateFieldOnBlur("controllerDetails", draft.controllerDetails.trim().length > 0)}
-        status={errorStatus(errors.controllerDetails)}
-      />
-
-      <Divider />
-      <PeekBlock title="Legal basis" />
-
+      <FormSection title="Legal basis">
       <Selector
         label="Legal basis"
         isOptional
@@ -689,10 +717,9 @@ export function ProcessingActivityFormDrawer({
         onBlur={() => validateFieldOnBlur("legalBasisNotes", draft.legalBasisNotes.trim().length > 0)}
         status={errorStatus(errors.legalBasisNotes)}
       />
+      </FormSection>
 
-      <Divider />
-      <PeekBlock title="Data" />
-
+      <FormSection title="Data">
       <TextArea
         label="Categories of data subjects"
         isOptional
@@ -766,10 +793,9 @@ export function ProcessingActivityFormDrawer({
         onBlur={() => validateFieldOnBlur("retentionPeriod", draft.retentionPeriod.trim().length > 0)}
         status={errorStatus(errors.retentionPeriod)}
       />
+      </FormSection>
 
-      <Divider />
-      <PeekBlock title="Transfers and links" />
-
+      <FormSection title="Transfers">
       <TextArea
         label="Transfers outside the EU/EEA"
         isOptional
@@ -800,7 +826,9 @@ export function ProcessingActivityFormDrawer({
         onBlur={() => validateFieldOnBlur("transferSafeguard", draft.transferSafeguard.trim().length > 0)}
         status={errorStatus(errors.transferSafeguard)}
       />
+      </FormSection>
 
+      <FormSection title="Links">
       <ProcessorVendorsPicker
         access={access}
         value={draft.processorVendorIds}
@@ -845,34 +873,7 @@ export function ProcessingActivityFormDrawer({
         isDisabled={busy}
         status={errorStatus(errors.systemScopeEntryIds)}
       />
-
-      {!activity && (
-        <DateField
-          label="Last reviewed on (UTC)"
-          isOptional
-          description="Date on or before today. Leave blank if not yet reviewed."
-          value={draft.lastReviewedOn}
-          isDisabled={busy}
-          onChange={(value) => {
-            committedDate.current.value = value;
-            setDraft((prev) => ({ ...prev, lastReviewedOn: value }));
-            clearError("lastReviewedOn");
-          }}
-          onEntryErrorChange={(entry) => {
-            committedDate.current.rejected = entry !== null;
-            setDateRejected(entry !== null);
-            if (entry === null) clearError("lastReviewedOn");
-          }}
-          onBlur={() => {
-            const { value, rejected } = committedDate.current;
-            if (value !== undefined || rejected) {
-              const message = validateLastReviewedOn(value, rejected);
-              if (message) setErrors((current) => ({ ...current, lastReviewedOn: message }));
-            }
-          }}
-          status={errorStatus(errors.lastReviewedOn)}
-        />
-      )}
+      </FormSection>
     </FormDrawer>
   );
 }

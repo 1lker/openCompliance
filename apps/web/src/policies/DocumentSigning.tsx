@@ -14,6 +14,7 @@ import { withRequestTimeout } from "../shared/timeouts";
 import { useActionToast } from "../ui/feedback";
 import { MarkdownText } from "../ui/forms/MarkdownEditorPreview";
 import { InlineRow, ListRow, Region, Rows, TightStack } from "../ui/layout";
+import { FormSection } from "../ui/forms/FormSection";
 import { FormDrawer } from "../ui/overlay/FormDrawer";
 import { triggerBlobDownload } from "./transport";
 
@@ -82,11 +83,15 @@ export function SignatureActions({ access, id, signed, onRefresh }: {
           error={sign.isError ? "Could not confirm the signature. Reload the request before trying again." : undefined}
           disabledReason={!/\p{L}/u.test(name) ? "Enter your full name." : Array.from(name.trim()).length > 160
             ? "Use at most 160 characters." : !consent ? "Confirm your consent to sign." : undefined}>
-          <MarkdownText text={doc.content} />
+          <FormSection title="Document">
+            <MarkdownText text={doc.content} />
+          </FormSection>
+          <FormSection title="Signature">
           <TextInput label="Full name" value={name} onChange={setName} isDisabled={sign.isPending} />
           <CheckboxInput label="I agree to sign this revision electronically." value={consent} onChange={setConsent}
             description="Your name and the times you viewed, consented and signed will appear on the completion certificate."
             isDisabled={sign.isPending} />
+          </FormSection>
         </FormDrawer>
       )}
     </>

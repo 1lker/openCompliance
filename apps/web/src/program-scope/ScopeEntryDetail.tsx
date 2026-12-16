@@ -72,11 +72,10 @@ function Loaded({ access, state: { detail: { entry, periods, firstDayCorrections
   state: Extract<DetailState, { status: "ready" }>;
 }) {
   useRecordTitle(entry.name);
+  const { t } = useTranslation();
   return (
     <>
       <ContentStack>
-        <ScopeLifecycle entry={entry} />
-        <Text as="p">{entry.description}</Text>
         <Facts placement="peek">
           <MetadataListItem label="In scope">
             <InScope entry={entry} periods={periods} />
@@ -90,6 +89,9 @@ function Loaded({ access, state: { detail: { entry, periods, firstDayCorrections
             <CheckTimestamp value={entry.revisedAt} />
           </MetadataListItem>
         </Facts>
+        <PeekBlock title={t("panelSections.description")}>
+          <Text as="p">{entry.description}</Text>
+        </PeekBlock>
       </ContentStack>
       <PeekBlock title="In-scope periods">
         <Rows aria-label="In-scope periods">
@@ -189,6 +191,7 @@ export default function ScopeEntryDetail({
     <PeekPanel
       title={header.title}
       subtitle={header.subtitle}
+      status={isOpen && ready ? <ScopeLifecycle entry={ready.detail.entry} /> : undefined}
       isOpen={isOpen}
       isBusy={busy}
       wholeTimes

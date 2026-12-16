@@ -1,7 +1,6 @@
 import { Banner } from "@astryxdesign/core/Banner";
 import { CheckboxInput } from "@astryxdesign/core/CheckboxInput";
 import { EmptyState } from "@astryxdesign/core/EmptyState";
-import { Heading } from "@astryxdesign/core/Heading";
 import { RadioList, RadioListItem } from "@astryxdesign/core/RadioList";
 import { Text } from "@astryxdesign/core/Text";
 import { TextArea } from "@astryxdesign/core/TextArea";
@@ -12,6 +11,7 @@ import { ApiError } from "../shared/apiError";
 import { createRequestId } from "../shared/requestId";
 import { useActionToast } from "../ui/feedback";
 import { ContentStack, PageFailure } from "../ui/layout";
+import { FormSection } from "../ui/forms/FormSection";
 import { FormDrawer } from "../ui/overlay/FormDrawer";
 import { RegionSkeleton } from "../ui/states/PageSkeleton";
 import { lacksViewCapability } from "../workspace-session/capabilities";
@@ -401,17 +401,17 @@ export function DpiaScreeningDrawer({
             />
           )}
 
-          <Text as="p" color="secondary">
-            Check whether this activity is likely to create high risk to people (GDPR Art. 35).
-            {requiresOverride && !singleOperatorWorkspace
-              ? " Flagged as sensitive and large-scale: marking No DPIA needed requires a reason and an approver."
-              : ""}
-          </Text>
-
-          <ContentStack as="section" aria-labelledby="dpia-screening-criteria-heading">
-            <Heading id="dpia-screening-criteria-heading" level={3} accessibilityLevel={2}>
-              Screening criteria
-            </Heading>
+          <FormSection
+            title="Screening criteria"
+            description={(
+              <>
+                Check whether this activity is likely to create high risk to people (GDPR Art. 35).
+                {requiresOverride && !singleOperatorWorkspace
+                  ? " Flagged as sensitive and large-scale: marking No DPIA needed requires a reason and an approver."
+                  : ""}
+              </>
+            )}
+          >
             <Text type="supporting" color="secondary" role="status">
               {selectedCriteriaCount} of {DPIA_SCREENING_QUESTION_KEYS.length} selected — meeting two or more generally requires a DPIA.
             </Text>
@@ -429,8 +429,9 @@ export function DpiaScreeningDrawer({
                 }}
               />
             ))}
-          </ContentStack>
+          </FormSection>
 
+          <FormSection title="Outcome">
           <RadioList
             label="Screening outcome"
             value={draft.outcome}
@@ -538,6 +539,7 @@ export function DpiaScreeningDrawer({
               status={errorStatus(errors.approverMemberId)}
             />
           ) : null}
+          </FormSection>
         </>
       )}
     </FormDrawer>

@@ -6,6 +6,7 @@ import { apiErrorCode } from "../shared/apiError";
 import { createRequestId } from "../shared/requestId";
 import { withRequestTimeout } from "../shared/timeouts";
 import { PageFailure } from "../ui/layout";
+import { FormSection } from "../ui/forms/FormSection";
 import { FormDrawer } from "../ui/overlay/FormDrawer";
 import { ControlPicker, type NamedControl } from "../ui/pickers/ControlPicker";
 import { linkPolicyControls, listPolicyChoices, type PolicyControlLink } from "./linksTransport";
@@ -92,9 +93,10 @@ export default function LinkControlsDrawer({ access, start, isOpen, onClose, onL
 
   return (
     <FormDrawer isOpen={isOpen} title={actionLabel} isDirty={dirty}
-      subtitle="Link this policy to the controls it supports. It then counts for the requirements those controls cover."
       onClose={onClose} onSubmit={() => void submit()} submitLabel={actionLabel} isSubmitting={busy}
       disabledReason={missing || undefined} error={error || undefined}>
+      <FormSection title="Controls"
+        description="Link this policy to the controls it supports. It then counts for the requirements those controls cover.">
       {policies.status === "error" && (
         <PageFailure
           kind="load"
@@ -110,6 +112,7 @@ export default function LinkControlsDrawer({ access, start, isOpen, onClose, onL
       <ControlPicker access={access} label="Controls" isMultiple value={chosen} onChange={setChosen} isDisabled={busy}
         unavailableReason={(id) => (linked.has(id) ? "Already linked to this policy" : undefined)}
         onAccessError={onScopeFailure} />
+      </FormSection>
     </FormDrawer>
   );
 }

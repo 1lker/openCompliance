@@ -102,6 +102,7 @@ export function DsrPeekDrawer({
     <PeekPanel
       title={title}
       subtitle={subtitle}
+      status={record ? <DsrQueueStateText state={record.queueState} clockPaused={record.clockPaused} /> : undefined}
       isOpen
       focusKey={requestId}
       onClose={onClose}
@@ -134,8 +135,6 @@ export function DsrPeekDrawer({
       ) : (
         <>
           <ContentStack>
-            <DsrQueueStateText state={record.queueState} clockPaused={record.clockPaused} />
-
             {detailQuery.isError && !notFound && (
               <PageFailure
                 kind="refresh"

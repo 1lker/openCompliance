@@ -437,5 +437,11 @@
     "choicesError": "Couldn’t load engagements.",
     "period": "Audit period",
     "status": "Status"
+  },
+  "panelSections": {
+    "assessment": "Assessment",
+    "risksAndMeasures": "Risks and measures",
+    "decision": "Decision",
+    "description": "Description"
   }
 }

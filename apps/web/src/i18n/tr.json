@@ -437,5 +437,11 @@
     "choicesError": "Denetim çalışmaları yüklenemedi.",
     "period": "Denetim dönemi",
     "status": "Durum"
+  },
+  "panelSections": {
+    "assessment": "Değerlendirme",
+    "risksAndMeasures": "Riskler ve önlemler",
+    "decision": "Karar",
+    "description": "Açıklama"
   }
 }

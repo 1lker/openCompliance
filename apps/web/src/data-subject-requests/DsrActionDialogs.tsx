@@ -14,6 +14,7 @@ import { DateField } from "../ui/DateField";
 import { DateText } from "../ui/DateText";
 import { formatDate } from "../ui/format";
 import { ConfirmDialog, FormDialog } from "../ui/overlay/Dialogs";
+import { FormSection } from "../ui/forms/FormSection";
 import { FormDrawer } from "../ui/overlay/FormDrawer";
 import { OverlayPresence } from "../ui/overlay/OverlayPresence";
 import {
@@ -184,7 +185,7 @@ function VerifyIdentityDialogBody({ access, request, onClose, onSaved, onAccessC
   return (
     <FormDrawer
       title="Update identity verification"
-      subtitle={`${request.requesterRef} · Verify identity proportionally under GDPR Art. 12(6).`}
+      subtitle={request.requesterRef}
       isOpen
       onClose={onClose}
       onSubmit={submit}
@@ -196,6 +197,7 @@ function VerifyIdentityDialogBody({ access, request, onClose, onSaved, onAccessC
     >
       <Selector
         label="Verification status"
+        description="Verify identity proportionally under GDPR Art. 12(6)."
         value={status}
         options={DSR_VERIFICATION_STATUSES.map((value) => ({
           value,
@@ -487,7 +489,7 @@ function ExtendDeadlineDialogBody({ access, request, onClose, onSaved, onAccessC
   return (
     <FormDrawer
       title="Extend statutory deadline"
-      subtitle={`${request.requesterRef} · GDPR Art. 12(3) allows one extension of up to 2 months with notice inside the first month.`}
+      subtitle={request.requesterRef}
       isOpen
       onClose={onClose}
       onSubmit={submit}
@@ -499,6 +501,7 @@ function ExtendDeadlineDialogBody({ access, request, onClose, onSaved, onAccessC
     >
       <RadioList
         label="Additional months"
+        description="GDPR Art. 12(3) allows one extension of up to 2 months with notice inside the first month."
         value={additionalMonths ?? ""}
         onChange={(value) => {
           if (value === "1" || value === "2") {
@@ -708,6 +711,7 @@ function RecordOutcomeDialogBody({ access, request, onClose, onSaved, onAccessCh
           description={openTasksReason}
         />
       )}
+      <FormSection title="Response">
       <RadioList
         label="Outcome"
         value={outcome ?? ""}
@@ -773,6 +777,8 @@ function RecordOutcomeDialogBody({ access, request, onClose, onSaved, onAccessCh
           />
         </>
       )}
+      </FormSection>
+      <FormSection title="Evidence">
       <TextInput
         label="Evidence reference"
         isOptional
@@ -781,8 +787,16 @@ function RecordOutcomeDialogBody({ access, request, onClose, onSaved, onAccessCh
         onChange={(value) => { setEvidenceRef(value); mutation.clearErrors(); }}
         isDisabled={mutation.busy || closureBlocked}
       />
+      <CheckboxInput
+        label="Third-party rights and personal data redacted"
+        description="Confirm that other individuals' data and secrets were redacted where required (GDPR Art. 15(4))."
+        value={thirdPartyRedacted}
+        onChange={(checked) => { setThirdPartyRedacted(checked); mutation.clearErrors(); }}
+        isDisabled={mutation.busy || closureBlocked}
+      />
+      </FormSection>
       {request.art19Applicable && (
-        <>
+        <FormSection title="Recipient notice">
           <Selector
             label="Article 19 recipient notice"
             value={art19Status}
@@ -819,15 +833,8 @@ function RecordOutcomeDialogBody({ access, request, onClose, onSaved, onAccessCh
             maxLength={DSR_TEXT_MAX}
             isDisabled={mutation.busy || closureBlocked}
           />
-        </>
+        </FormSection>
       )}
-      <CheckboxInput
-        label="Third-party rights and personal data redacted"
-        description="Confirm that other individuals' data and secrets were redacted where required (GDPR Art. 15(4))."
-        value={thirdPartyRedacted}
-        onChange={(checked) => { setThirdPartyRedacted(checked); mutation.clearErrors(); }}
-        isDisabled={mutation.busy || closureBlocked}
-      />
     </FormDrawer>
   );
 }

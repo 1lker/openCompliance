@@ -286,7 +286,7 @@ function DsrErasureDrawer({
       isOpen={isOpen}
       size="wide"
       title="Execute evidence erasure"
-      subtitle={`${request.requesterRef} · Removes the selected evidence and keeps a deletion receipt.`}
+      subtitle={request.requesterRef}
       onClose={onClose}
       onSubmit={() => void submit()}
       submitLabel={requiresLegalBasis ? "Record legal basis and execute" : "Execute erasure"}
@@ -309,6 +309,7 @@ function DsrErasureDrawer({
 
       <Selector
         label="Evidence class"
+        description="Removes the selected evidence and keeps a deletion receipt."
         value={activeEvidenceClass}
         options={allowedOptions}
         onChange={(next) => {
