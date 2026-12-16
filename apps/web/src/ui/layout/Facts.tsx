@@ -92,12 +92,12 @@ function filledFacts(nodes: ReactNode, keyPrefix = ""): ReactElement[] {
   return facts;
 }
 
-/** A record or connection page's facts strip holds at most this many facts (DESIGN.md 4.1). */
+/** A record or connection page's Properties panel holds at most this many facts (DESIGN.md 4.1). */
 const STRIP_FACT_LIMIT = 5;
 
 /**
  * A record's facts in reading order, split where its strip ends. `strip` is the first `STRIP_FACT_LIMIT` facts that
- * have a value, for the page's `facts`; `details` is every fact after them, for the record's Details tab or section, so
+ * have a value, for the page's Properties panel; `details` is every fact after them, for the record's Details tab or section, so
  * no fact is lost. Empty facts are left out before the split, so the strip is as full as the record allows. Each child
  * is one fact: a `MetadataListItem`, or a component that draws one.
  */

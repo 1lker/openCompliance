@@ -267,9 +267,9 @@ export type PageProps = Partial<PageHeaderProps> & {
    */
   tabPanel?: { id: string; labelledBy: string };
   /**
-   * Record-level or connection-level `Facts` strip. On a record page with a tab row it sits between the title and the
-   * tabs, one row of equal columns while every value fits; otherwise it opens the content, above the regions. A pinned
-   * header holds it only while it fits one row; as label and value pairs it opens the content and scrolls with it.
+   * Record-level or connection-level `Facts`. On a record or connection page they fill the Properties panel beside
+   * (or, in a narrow column, above) the content, the same on every tab; with `factsOnTab`, or on another page type,
+   * they open the content above the regions.
    */
   facts?: ReactNode;
   /**
@@ -301,8 +301,9 @@ export type PageProps = Partial<PageHeaderProps> & {
  * - Page header actions: >=1024 on title row | 640-1023 on title row | <640 stack full width (`useIsNarrow` in `PageHeader`)
  * - Register table: >=1024 columns | 640-1023 columns | <640 stacked rows (`useIsNarrow` in `RegisterTable`)
  * - Content column (R1): every workspace page sits in one centred 960 px column (`Layout contentWidth={960}`),
- *   with short forms keeping their centred 640 px column (`contentWidth={640}`). Below 960 px it fills naturally.
- * - Record header pinning: pins breadcrumb, title, actions, the facts strip while it fits one row, and tabs; description (and facts that fall back to pairs) scroll with the content (IAN-772)
+ *   a record or connection page with a Properties panel in a 1200 px one, and short forms in a centred 640 px
+ *   column (`contentWidth={640}`). Below that width it fills naturally.
+ * - Record header pinning: pins breadcrumb, title, actions and tabs; the description and the content scroll
  * - Facts, TileGrid, SettingsGroup: reflow automatically (`MetadataList columns="multi"`, `Grid columns={{minWidth, max}}`)
  * - Split reading pane: >=1024 side by side resizable (`useResizable`) while the split holds both 320 px pane floors | otherwise stacked with Divider, or detail in place of the list (`useIsCompact` and the measured split width in `SplitView`)
  * - Peek and FormDrawer: >=640 400 / wide | <640 full width (`experimental.isFullWidthOnMobile`)
@@ -487,10 +488,11 @@ export function Page({
     showHeader,
     aliasedHeadingId,
   );
-  // A record's facts live in the Properties panel beside its content (product owner, 16 Dec 2026): sticky at the end
-  // of the column from 1024 px, above the content below that, the same on every tab. `factsOnTab` keeps them on one tab.
-  // Connection pages (a connector's own page) share the record template, Properties panel included.
-  const isDetailPage = isRecord || type === "connection" || type === "settings";
+  // A record's facts live in the Properties panel (product owner, 16 Dec 2026): beside the content while the page
+  // column is at least 50rem wide, above it below that, the same on every tab. `factsOnTab` keeps them on one tab.
+  // Connection pages (a connector's own page) share the record template, Properties panel included. Settings panes
+  // and any page hosted in a dialog keep their unframed sections (no frames inside a dialog).
+  const isDetailPage = (isRecord || type === "connection") && activeHost?.titleSize !== "section";
   const asideFacts = showHeader && (isRecord || type === "connection") && !factsOnTab && facts ? facts : undefined;
   const contentWidth = asideFacts ? RECORD_WITH_PROPERTIES_WIDTH : CONTENT_WIDTH_BY_TYPE[effectiveType];
   const recordDescription = showHeader && isRecord && resolvedDescription ? (

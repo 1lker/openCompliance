@@ -60,7 +60,6 @@
 /* ── Title ── */
 .oc-page-header:has(> .astryx-breadcrumbs, > .oc-arrival-back) .oc-header-heading {
   font-weight: var(--font-weight-semibold, 600);
-  letter-spacing: -0.01em;
 }
 
 /* ── Pill tabs on a hairline: every page tab row (record tabs, area tabs such as Audits and Settings) ── */
