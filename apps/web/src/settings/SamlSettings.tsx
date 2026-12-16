@@ -1,4 +1,5 @@
 import { Button } from "@astryxdesign/core/Button";
+import { FormLayout } from "@astryxdesign/core/FormLayout";
 import { FileInput } from "@astryxdesign/core/FileInput";
 import { CheckboxInput } from "@astryxdesign/core/CheckboxInput";
 import { MoreMenu } from "@astryxdesign/core/MoreMenu";
@@ -12,8 +13,9 @@ import type { WorkspaceAccess } from "../api";
 import { withDestructiveLast } from "../ui/layout/menuOrder";
 import { ConfirmDialog } from "../ui/overlay/Dialogs";
 import { useActionToast } from "../ui/feedback";
+import { useIsNarrow } from "../ui/breakpoints";
 import { Identifier } from "../ui/Identifier";
-import { Facts, FormRow, InlineRow, Notice, SettingRow, SettingsGroup } from "../ui/layout";
+import { Facts, InlineRow, Notice, SettingRow, SettingsGroup } from "../ui/layout";
 import { FormDrawer } from "../ui/overlay/FormDrawer";
 import { InlineTextSkeleton } from "../ui/states/PageSkeleton";
 import { deleteSaml, readSaml, samlKey, saveSaml, testSaml, type SamlSettings } from "./saml";
@@ -71,6 +73,7 @@ export function SamlRow({ access }: { access: WorkspaceAccess }) {
 function SamlDrawer({ settings, access, close, saved }: {
   settings: SamlSettings; access: WorkspaceAccess; close: () => void; saved: (settings: SamlSettings) => void;
 }) {
+  const narrow = useIsNarrow();
   const member = access.memberId;
   const c = settings.connection;
   const toast = useActionToast();
@@ -137,27 +140,29 @@ function SamlDrawer({ settings, access, close, saved }: {
         </SettingsGroup>
       </> : <>
         <SettingsGroup title="Attribute mapping" asForm>
-          <FormRow>
+          <FormLayout defaultOptionality="required" direction={narrow ? "vertical" : "horizontal"}>
             <TextInput label="Email attribute" value={email} onChange={setEmail} isRequired />
             <TextInput label="Name attribute" value={name} onChange={setName} isRequired />
-          </FormRow>
+          </FormLayout>
           <Text color="secondary">The email must match one active workspace member. Sign-in never creates a new account.</Text>
         </SettingsGroup>
-        <SettingsGroup title="Sign-in policy" asForm>
-          <TextInput label="Email domains" placeholder="example.com, example.org" value={domains} onChange={setDomains}
-            description="Separate exact domains with commas." isRequired />
-          <Selector label="Break-glass administrator" value={recovery} isRequired
-            options={settings.administrators.map((a) => ({ value: a.memberId, label: a.displayName ?? "Unnamed administrator" }))}
-            onChange={(value) => setRecovery(value ?? "")} />
-          <Text color="secondary">When this administrator bypasses required SAML, the activity log records it and other administrators receive an inbox alert.</Text>
-          <CheckboxInput label="Allow sign-in from the identity provider" value={allowIdpInitiated} onChange={setAllowIdpInitiated}
-            description="Members can launch this workspace from their provider and confirm their account here." />
-          <RadioList label="SAML sign-in" value={enforced ? "required" : "optional"} onChange={(value) => setEnforced(value === "required")}>
-            <RadioListItem value="optional" label="Optional" />
-            <RadioListItem value="required" label="Required" isDisabled={!canEnforce} />
-          </RadioList>
-          {!canEnforce && <Text color="secondary">Save, then test with your own account before requiring SAML.</Text>}
-          {enforced && <Notice status="warning" title="Members on these domains must use SAML. Members without a contact email cannot sign in unless designated for recovery." />}
+        <SettingsGroup title="Sign-in policy">
+          <FormLayout defaultOptionality="required">
+            <TextInput label="Email domains" placeholder="example.com, example.org" value={domains} onChange={setDomains}
+              description="Separate exact domains with commas." isRequired />
+            <Selector label="Break-glass administrator" value={recovery} isRequired
+              options={settings.administrators.map((a) => ({ value: a.memberId, label: a.displayName ?? "Unnamed administrator" }))}
+              onChange={(value) => setRecovery(value ?? "")} />
+            <Text color="secondary">When this administrator bypasses required SAML, the activity log records it and other administrators receive an inbox alert.</Text>
+            <CheckboxInput label="Allow sign-in from the identity provider" value={allowIdpInitiated} onChange={setAllowIdpInitiated}
+              description="Members can launch this workspace from their provider and confirm their account here." />
+            <RadioList label="SAML sign-in" value={enforced ? "required" : "optional"} onChange={(value) => setEnforced(value === "required")}>
+              <RadioListItem value="optional" label="Optional" />
+              <RadioListItem value="required" label="Required" isDisabled={!canEnforce} />
+            </RadioList>
+            {!canEnforce && <Text color="secondary">Save, then test with your own account before requiring SAML.</Text>}
+            {enforced && <Notice status="warning" title="Members on these domains must use SAML. Members without a contact email cannot sign in unless designated for recovery." />}
+          </FormLayout>
         </SettingsGroup>
       </>}
     </FormDrawer>

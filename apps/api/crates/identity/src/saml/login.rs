@@ -109,7 +109,14 @@ async fn begin(
     test: Option<access::Member>,
     target: Option<String>,
 ) -> Result<Response, AppError> {
-    let c = connection(db, w).await?.ok_or_else(refused)?;
+    let c = connection(db, w).await?.ok_or_else(|| {
+        // A signed-in administrator testing an absent connection still has a valid session.
+        if test.is_some() {
+            errors::not_found()
+        } else {
+            refused()
+        }
+    })?;
     if test.is_none() && c.tested_at.is_none() {
         return Err(refused());
     }
