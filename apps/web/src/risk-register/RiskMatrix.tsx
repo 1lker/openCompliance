@@ -66,7 +66,7 @@ function Matrix({ assessment, counts, selected, onChange, isNarrow }: {
     {
       key: "likelihood",
       header: "Likelihood / Impact",
-      width: proportional(2, { minWidth: 0 }),
+      width: proportional(2.5, { minWidth: 0 }),
       renderCell: ({ likelihood }) => (
         <InlineRow><Text hasTabularNumbers>{likelihood}</Text><Text color="secondary">{likelihoodScores[likelihood]}</Text></InlineRow>
       ),
