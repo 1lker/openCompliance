@@ -1,3 +1,5 @@
+import { evidenceText } from "../evidence/messages";
+import { useTranslation } from "react-i18next";
 import { Button } from "@astryxdesign/core/Button";
 import { EmptyState } from "@astryxdesign/core/EmptyState";
 import { Link } from "@astryxdesign/core/Link";
@@ -88,6 +90,7 @@ export default function EvidenceRequestPeek({
   onMutated: () => void;
   onAccessChange: (error?: ApiError) => void;
 }) {
+  const { t } = useTranslation("evidence-connectors");
   const queryClient = useQueryClient();
   const toast = useActionToast();
   const [action, setAction] = useState<PeekAction>();
@@ -199,14 +202,14 @@ export default function EvidenceRequestPeek({
       submissionKeys.current = undefined;
       syncRequest(saved);
       setAction(undefined);
-      toast.done("Evidence submitted.");
+      toast.done(evidenceText("evidence.evidenceSubmitted"));
     }, (failure) => {
       const code = apiErrorCode(failure);
       if (code === "evidence_request_assignee_required" || code === "evidence_request_already_submitted" || code === "evidence_request_covered") {
         setAction(undefined);
         void detail.refetch();
         toast.failed(code === "evidence_request_assignee_required"
-          ? "Only the assigned member can submit evidence."
+          ? evidenceText("evidence.onlyTheAssignedMemberCanSubmitEvidence")
           : closedRequestMessage(code === "evidence_request_covered"));
       } else if (handleScopeFailure(failure)) {
         return;
@@ -214,9 +217,9 @@ export default function EvidenceRequestPeek({
         setError(submissionFailure(code));
       } else if (code === "request_id_reused") {
         submissionKeys.current = undefined;
-        setError("This request conflicts with a saved operation. Review the details before retrying.");
+        setError(evidenceText("evidence.thisRequestConflictsWithASavedOperation"));
       } else {
-        setError("Could not submit evidence. Try again.");
+        setError(evidenceText("evidence.couldNotSubmitEvidenceTryAgain"));
       }
     });
   }
@@ -232,7 +235,7 @@ export default function EvidenceRequestPeek({
       requestKeyRef.current = undefined;
       syncRequest(saved);
       setAction(undefined);
-      toast.done("Evidence request reassigned.");
+      toast.done(evidenceText("evidence.evidenceRequestReassigned"));
     }, (failure) => {
       const code = apiErrorCode(failure);
       if (code === "evidence_request_not_open" || code === "evidence_request_covered") {
@@ -242,14 +245,14 @@ export default function EvidenceRequestPeek({
       } else if (handleScopeFailure(failure)) {
         return;
       } else if (code === "evidence_request_assignee_role_not_allowed") {
-        setError("Only an operator or a participant can be asked for evidence.");
+        setError(evidenceText("evidence.onlyAnOperatorOrAParticipantCan"));
       } else if (failure instanceof ApiError && failure.status === 404) {
-        setError("The new assignee is unavailable.");
+        setError(evidenceText("evidence.theNewAssigneeIsUnavailable"));
       } else if (code === "request_id_reused") {
         requestKeyRef.current = undefined;
-        setError("This request conflicts with a saved operation. Review the details before retrying.");
+        setError(evidenceText("evidence.thisRequestConflictsWithASavedOperation"));
       } else {
-        setError("Could not reassign the request. Try again.");
+        setError(evidenceText("evidence.couldNotReassignTheRequestTryAgain"));
       }
     });
   }
@@ -278,19 +281,19 @@ export default function EvidenceRequestPeek({
       if (skipped?.reason === "not_open") {
         toast.failed(closedRequestMessage(coveredBeforeAnswer(refreshed)));
       } else if (skipped?.reason === "unchanged") {
-        toast.done("The request already had that due date.");
+        toast.done(evidenceText("evidence.theRequestAlreadyHadThatDueDate"));
       } else {
-        toast.done("Due date changed.");
+        toast.done(evidenceText("evidence.dueDateChanged"));
       }
     }, (failure) => {
       const code = apiErrorCode(failure);
       if (handleScopeFailure(failure)) return;
-      if (code === "invalid_due_date") setError("Choose today or a later UTC date.");
+      if (code === "invalid_due_date") setError(evidenceText("evidence.chooseTodayOrALaterUTCDate"));
       else if (code === "request_id_reused") {
         requestKeyRef.current = undefined;
-        setError("This request conflicts with a saved operation. Review the details before retrying.");
+        setError(evidenceText("evidence.thisRequestConflictsWithASavedOperation"));
       } else {
-        setError("Could not change the due date. Try again.");
+        setError(evidenceText("evidence.couldNotChangeTheDueDateTry"));
       }
     });
   }
@@ -304,13 +307,13 @@ export default function EvidenceRequestPeek({
         setAction(undefined);
         setReviewSubject(undefined);
         toast.failed(current.review
-          ? "A review is already recorded."
-          : "Submission refreshed. Review it again before recording a decision.");
+          ? evidenceText("evidence.aReviewIsAlreadyRecorded")
+          : evidenceText("evidence.submissionRefreshedReviewItAgainBeforeRecording"));
       } else {
         setReviewSubject(current);
       }
     }, (failure) => {
-      if (!handleScopeFailure(failure)) setError("Could not load the submitted custody record.");
+      if (!handleScopeFailure(failure)) setError(evidenceText("evidence.couldNotLoadTheSubmittedCustodyRecord"));
     });
   }
 
@@ -347,8 +350,8 @@ export default function EvidenceRequestPeek({
         }
         setAction(undefined);
         toast.failed(refreshed.review
-          ? "A review is already recorded."
-          : "Submission refreshed. Review it again before recording a decision.");
+          ? evidenceText("evidence.aReviewIsAlreadyRecorded")
+          : evidenceText("evidence.submissionRefreshedReviewItAgainBeforeRecording"));
         return;
       }
       if (signal.aborted) return;
@@ -360,24 +363,24 @@ export default function EvidenceRequestPeek({
       setReviewSubject(undefined);
       setAction(undefined);
       toast.done({
-        accepted: "Evidence acceptance recorded.",
-        follow_up_requested: "Follow-up request sent.",
-        returned: "Evidence returned to the assignee.",
-        rejected: "Evidence rejected.",
+        accepted: evidenceText("evidence.evidenceAcceptanceRecorded"),
+        follow_up_requested: evidenceText("evidence.followUpRequestSent"),
+        returned: evidenceText("evidence.evidenceReturnedToTheAssignee"),
+        rejected: evidenceText("evidence.evidenceRejected"),
       }[draft.kind]);
     }, (failure) => {
       const code = apiErrorCode(failure);
       if (code === "evidence_review_not_independent") {
-        setError("You submitted this evidence. Another active operator must review it.");
+        setError(evidenceText("evidence.youSubmittedThisEvidenceAnotherActiveOperator"));
         return;
       }
       if (handleScopeFailure(failure)) return;
-      if (code === "invalid_due_date") setError("Choose today or a later UTC date.");
+      if (code === "invalid_due_date") setError(evidenceText("evidence.chooseTodayOrALaterUTCDate"));
       else if (code === "request_id_reused") {
         requestKeyRef.current = undefined;
-        setError("This request conflicts with a saved operation. Review the details before retrying.");
+        setError(evidenceText("evidence.thisRequestConflictsWithASavedOperation"));
       } else {
-        setError("Could not record the review. Try again.");
+        setError(evidenceText("evidence.couldNotRecordTheReviewTryAgain"));
       }
     });
   }
@@ -390,34 +393,34 @@ export default function EvidenceRequestPeek({
   const reviewLoadFailed = action?.kind === "review" && !reviewSubject && !busy && Boolean(error);
   const drawerActive = action?.kind === "submit" || (action?.kind === "review" && Boolean(reviewSubject));
 
-  const title = request?.prompt ?? summary?.prompt ?? "Evidence request";
+  const title = request?.prompt ?? summary?.prompt ?? t("evidence.evidenceRequest");
   // The control's requirements, every code under its framework's name: the register row shows them short.
   const requirementLines = summary && (!request || summary.controlId === request.controlId)
     ? groupRequirements(summary.requirements)
     : [];
-  const subtitle = request ? `Revision ${request.controlRevision}` : undefined;
+  const subtitle = request ? t("evidence.revision", { controlRevision: request.controlRevision }) : undefined;
   const hasRelated = Boolean(request?.review?.followUpRequestId || request?.followsUpOn);
 
   const headerMenu = canManage ? (
     <MoreMenu
-      label="More evidence request actions"
+      label={t("evidence.moreEvidenceRequestActions")}
       alignment="end"
       isDisabled={Boolean(action) || busy}
       items={[
-        { label: "Reassign", onClick: () => openAction({ kind: "reassign" }) },
-        { label: "Change due date", onClick: () => openAction({ kind: "due" }) },
+        { label: t("evidence.reassign"), onClick: () => openAction({ kind: "reassign" }) },
+        { label: t("evidence.changeDueDate"), onClick: () => openAction({ kind: "due" }) },
       ]}
     />
   ) : undefined;
 
   const footer = request ? (
     <>
-      <Button label="Open in control" variant="secondary" href={evidenceRequestHref(request.controlId, request.id)} />
+      <Button label={t("evidence.openInControl")} variant="secondary" href={evidenceRequestHref(request.controlId, request.id)} />
       {canSubmit ? (
-        <Button label="Submit evidence" variant="primary" isDisabled={Boolean(action) || busy}
+        <Button label={t("evidence.submitEvidence")} variant="primary" isDisabled={Boolean(action) || busy}
           onClick={() => openAction({ kind: "submit" })} />
       ) : canReview ? (
-        <Button label="Review submission" variant="primary" isLoading={loadingReview} isDisabled={Boolean(action) || busy}
+        <Button label={t("evidence.reviewSubmission")} variant="primary" isLoading={loadingReview} isDisabled={Boolean(action) || busy}
           onClick={() => startReview(request)} />
       ) : null}
     </>
@@ -444,52 +447,52 @@ export default function EvidenceRequestPeek({
             kind="load"
             title={error}
             onRetry={() => loadReview(action.source, reviewNeedsRefresh)}
-            action={<Button label="Cancel review" variant="ghost" onClick={closeAction} />}
+            action={<Button label={t("evidence.cancelReview")} variant="ghost" onClick={closeAction} />}
           />
         )}
         {detail.isPending && !request ? (
-          <PeekSkeleton label="Loading evidence request" />
+          <PeekSkeleton label={t("evidence.loadingEvidenceRequest")} />
         ) : unavailable ? (
           <EmptyState
             isCompact
             headingLevel={3}
-            title="Evidence request unavailable"
-            description="This evidence request could not be found in the current workspace."
+            title={t("evidence.evidenceRequestUnavailable")}
+            description={t("evidence.thisEvidenceRequestCouldNotBeFound")}
           />
         ) : detail.isError && !request ? (
           <PageFailure
             kind="load"
-            title="Could not load the evidence request."
-            description="Try again."
+            title={t("evidence.couldNotLoadTheEvidenceRequest")}
+            description={t("evidence.tryAgain")}
             onRetry={() => void detail.refetch()}
           />
         ) : request ? (
           <>
             <PeekBlock>
               <EvidenceRequestStatus request={request} />
-              <Facts placement="peek" aria-label="Evidence request facts">
-                <MetadataListItem label="Control">
+              <Facts placement="peek" aria-label={t("evidence.evidenceRequestFacts")}>
+                <MetadataListItem label={t("evidence.control")}>
                   <Link href={controlHref(request.controlId)} hasUnderline={false} color="primary">{request.controlTitle}</Link>
                 </MetadataListItem>
-                <MetadataListItem label="Assignee">
+                <MetadataListItem label={t("evidence.assignee")}>
                   <MemberPerson person={request.assignee} operator={request.assigneeActive} inline />
                 </MetadataListItem>
-                <MetadataListItem label="Requested">
+                <MetadataListItem label={t("evidence.requested")}>
                   {request.requestedBy ? (
                     <Person person={request.requestedBy} secondary={<DateText value={request.requestedAt} withTime />} inline />
                   ) : (
-                    <ScopeRecordTime label="Requested by" member={request.requestedByMemberId} timestamp={request.requestedAt} />
+                    <ScopeRecordTime label={t("evidence.requestedBy")} member={request.requestedByMemberId} timestamp={request.requestedAt} />
                   )}
                 </MetadataListItem>
                 {requirementLines.length > 0 && (
-                  <MetadataListItem label="Requirements">
+                  <MetadataListItem label={t("evidence.requirements")}>
                     <TightStack>
                       {requirementLines.map((line) => <Text key={line}>{line}</Text>)}
                     </TightStack>
                   </MetadataListItem>
                 )}
                 {request.period && (
-                  <MetadataListItem label="Period">
+                  <MetadataListItem label={t("evidence.period")}>
                     <DateText value={request.period.start} /> – <DateText value={request.period.end} />
                   </MetadataListItem>
                 )}
@@ -497,7 +500,7 @@ export default function EvidenceRequestPeek({
             </PeekBlock>
 
             {request.submission && (
-              <PeekBlock title="Submission">
+              <PeekBlock title={t("evidence.submission")}>
                 <TightStack>
                   <Text type="supporting" weight="semibold">{request.submission.evidence.title}</Text>
                   <SubmittedBy submission={request.submission} />
@@ -512,23 +515,23 @@ export default function EvidenceRequestPeek({
             )}
 
             {request.review && (
-              <PeekBlock title="Internal review">
+              <PeekBlock title={t("evidence.internalReview")}>
                 <ReviewFacts review={request.review} />
               </PeekBlock>
             )}
 
             {hasRelated && (
-              <PeekBlock title="Related requests">
-                <Rows aria-label="Related requests">
+              <PeekBlock title={t("evidence.relatedRequests")}>
+                <Rows aria-label={t("evidence.relatedRequests")}>
                   {request.review?.followUpRequestId && (
                     <ListRow
-                      title="Open follow-up request"
+                      title={t("evidence.openFollowUpRequest")}
                       onActivate={() => onSelectRequest({ controlId: request.controlId, id: request.review!.followUpRequestId! })}
                     />
                   )}
                   {request.followsUpOn && (
                     <ListRow
-                      title="Open parent request"
+                      title={t("evidence.openParentRequest")}
                       onActivate={() => onSelectRequest({ controlId: request.controlId, id: request.followsUpOn!.requestId })}
                     />
                   )}

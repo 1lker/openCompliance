@@ -1,3 +1,4 @@
+import { useTranslation } from "react-i18next";
 import { useCallback } from "react";
 import type { WorkspaceAccess } from "../api";
 import { ApiError } from "../shared/apiError";
@@ -21,6 +22,7 @@ export default function ConnectorCoverage({ access, search, onNavigateSearch, on
   onNavigateSearch: (nextSearch: string, options?: NavigateSearchOptions) => void;
   onAccessChange: (error?: ApiError) => void;
 }) {
+  const { t } = useTranslation("evidence-connectors");
   const accessFailure = useCallback((failure: unknown) => {
     onAccessChange(failure instanceof ApiError ? failure : undefined);
   }, [onAccessChange]);
@@ -42,7 +44,7 @@ export default function ConnectorCoverage({ access, search, onNavigateSearch, on
         <PageFailure
           kind="load"
           headingLevel={2}
-          title="Could not load connector coverage"
+          title={t("connectors.couldNotLoadConnectorCoverage")}
           onRetry={reload}
         />
       </Page>
@@ -57,7 +59,7 @@ export default function ConnectorCoverage({ access, search, onNavigateSearch, on
       notice={status === "error" ? (
         <PageFailure
           kind="refresh"
-          title="Could not refresh connector coverage"
+          title={t("connectors.couldNotRefreshConnectorCoverage")}
           loadedAt={loadedAt}
           onRetry={reload}
         />

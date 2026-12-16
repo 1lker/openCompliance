@@ -1,3 +1,5 @@
+import { connectorCount, connectorText } from "../connectors/connectorText";
+import { useTranslation } from "react-i18next";
 import { MetadataListItem } from "@astryxdesign/core/MetadataList";
 import { proportional, type TableColumn } from "@astryxdesign/core/Table";
 import { Text } from "@astryxdesign/core/Text";
@@ -34,14 +36,15 @@ function trainingSummary(item: Knowbe4PersonResult): string {
   if (item.moduleName?.trim()) parts.push(item.moduleName.trim());
   if (item.campaignName?.trim()) parts.push(item.campaignName.trim());
   if (parts.length > 0) return parts.join(" · ");
-  if (item.knowbe4Status?.toLowerCase() === "archived") return "Archived KnowBe4 user";
-  if (item.knowbe4UserId !== null) return "Active KnowBe4 user";
-  return "No matching KnowBe4 user";
+  if (item.knowbe4Status?.toLowerCase() === "archived") return connectorText("providers.knowbe4.archivedKnowBe4User");
+  if (item.knowbe4UserId !== null) return connectorText("providers.knowbe4.activeKnowBe4User");
+  return connectorText("providers.knowbe4.noMatchingKnowBe4User");
 }
 
 function PeopleTable({ people }: { people: readonly Knowbe4PersonResult[] }) {
+  const { t } = useTranslation("evidence-connectors");
   const personCell = (item: Knowbe4PersonResult) => {
-    const idSubtext = item.workEmail?.trim() ? null : "Missing work email";
+    const idSubtext = item.workEmail?.trim() ? null : t("providers.knowbe4.missingWorkEmail");
     return (
       <TightStack>
         <PersonIdentity workEmail={item.workEmail} fallbackId={item.rosterPersonId} />
@@ -49,7 +52,7 @@ function PeopleTable({ people }: { people: readonly Knowbe4PersonResult[] }) {
           items={[
             item.department?.trim() || null,
             idSubtext,
-            item.startDate ? <>Started <DateText value={item.startDate} /></> : null,
+            item.startDate ? <>{t("providers.knowbe4.started")} <DateText value={item.startDate} /></> : null,
           ]}
         />
       </TightStack>
@@ -66,7 +69,7 @@ function PeopleTable({ people }: { people: readonly Knowbe4PersonResult[] }) {
           {trainingSummary(item)}
         </Text>
         {item.knowbe4Status && !summaryStatesUserStatus && (
-          <Text type="supporting" color="secondary">{`KnowBe4: ${item.knowbe4Status}`}</Text>
+          <Text type="supporting" color="secondary">{t("providers.knowbe4.knowbe4", { v0: item.knowbe4Status })}</Text>
         )}
       </TightStack>
     );
@@ -75,7 +78,7 @@ function PeopleTable({ people }: { people: readonly Knowbe4PersonResult[] }) {
   const completedCell = (item: Knowbe4PersonResult) => (
     item.latestCompletionAt
       ? <DateText value={item.latestCompletionAt} withTime />
-      : <Text color="secondary">Not completed</Text>
+      : <Text color="secondary">{t("providers.knowbe4.notCompleted")}</Text>
   );
 
   const standingCell = (item: Knowbe4PersonResult) => (
@@ -84,7 +87,7 @@ function PeopleTable({ people }: { people: readonly Knowbe4PersonResult[] }) {
 
   const narrowColumns: TableColumn<Knowbe4PersonResult>[] = [{
     key: "person",
-    header: "Person",
+    header: t("providers.common.person"),
     width: proportional(1),
     renderCell: (item) => (
       <TightStack>
@@ -93,7 +96,7 @@ function PeopleTable({ people }: { people: readonly Knowbe4PersonResult[] }) {
           items={[
             item.department?.trim() || null,
             trainingSummary(item),
-            item.latestCompletionAt ? <>Completed <DateText value={item.latestCompletionAt} withTime /></> : null,
+            item.latestCompletionAt ? <>{t("providers.knowbe4.completed")} <DateText value={item.latestCompletionAt} withTime /></> : null,
           ]}
         />
         {standingCell(item)}
@@ -102,16 +105,16 @@ function PeopleTable({ people }: { people: readonly Knowbe4PersonResult[] }) {
   }];
 
   const columns: TableColumn<Knowbe4PersonResult>[] = [
-    { key: "person", header: "Person", width: proportional(1.5, { minWidth: 0 }), renderCell: personCell },
-    { key: "training", header: "Training", width: proportional(1.4, { minWidth: 0 }), renderCell: trainingCell },
-    { key: "completed", header: "Latest completion", width: proportional(1.1, { minWidth: 0 }), renderCell: completedCell },
-    { key: "standing", header: "Standing", width: proportional(1.1, { minWidth: 0 }), renderCell: standingCell },
+    { key: "person", header: t("providers.common.person"), width: proportional(1.5, { minWidth: 0 }), renderCell: personCell },
+    { key: "training", header: t("providers.knowbe4.training"), width: proportional(1.4, { minWidth: 0 }), renderCell: trainingCell },
+    { key: "completed", header: t("providers.knowbe4.latestCompletion"), width: proportional(1.1, { minWidth: 0 }), renderCell: completedCell },
+    { key: "standing", header: t("providers.common.standing"), width: proportional(1.1, { minWidth: 0 }), renderCell: standingCell },
   ];
 
   return (
     <RegisterTable
       kind="log"
-      aria-label="KnowBe4 people and training enrolments"
+      aria-label={t("providers.knowbe4.knowbe4PeopleAndTrainingEnrolments")}
       data={people}
       idKey="rosterPersonId"
       columns={columns}
@@ -121,9 +124,10 @@ function PeopleTable({ people }: { people: readonly Knowbe4PersonResult[] }) {
 }
 
 function UnmatchedRosterPeopleTable({ people }: { people: readonly Knowbe4UnmatchedRosterPerson[] }) {
+  const { t } = useTranslation("evidence-connectors");
   const narrowColumns: TableColumn<Knowbe4UnmatchedRosterPerson>[] = [{
     key: "person",
-    header: "HR roster person",
+    header: t("providers.knowbe4.hrRosterPerson"),
     width: proportional(1),
     renderCell: (item) => (
       <TightStack>
@@ -131,8 +135,8 @@ function UnmatchedRosterPeopleTable({ people }: { people: readonly Knowbe4Unmatc
         <InlineFacts
           items={[
             item.department?.trim() || null,
-            item.startDate ? <>Started <DateText value={item.startDate} /></> : "Start date not reported",
-            item.archivedKnowbe4UserId !== null ? "Archived KnowBe4 user found" : null,
+            item.startDate ? <>{t("providers.knowbe4.started")} <DateText value={item.startDate} /></> : t("providers.knowbe4.startDateNotReported"),
+            item.archivedKnowbe4UserId !== null ? t("providers.knowbe4.archivedKnowBe4UserFound") : null,
           ]}
         />
         <LifecycleText kind="knowbe4_person" state={item.standing} />
@@ -143,7 +147,7 @@ function UnmatchedRosterPeopleTable({ people }: { people: readonly Knowbe4Unmatc
   const columns: TableColumn<Knowbe4UnmatchedRosterPerson>[] = [
     {
       key: "person",
-      header: "HR roster person",
+      header: t("providers.knowbe4.hrRosterPerson"),
       width: proportional(1.6, { minWidth: 0 }),
       renderCell: (item) => (
         <TightStack>
@@ -151,7 +155,7 @@ function UnmatchedRosterPeopleTable({ people }: { people: readonly Knowbe4Unmatc
           <InlineFacts
             items={[
               item.department?.trim() || null,
-              item.archivedKnowbe4UserId !== null ? "Archived KnowBe4 user only" : null,
+              item.archivedKnowbe4UserId !== null ? t("providers.knowbe4.archivedKnowBe4UserOnly") : null,
             ]}
           />
         </TightStack>
@@ -159,15 +163,15 @@ function UnmatchedRosterPeopleTable({ people }: { people: readonly Knowbe4Unmatc
     },
     {
       key: "startDate",
-      header: "Start date",
+      header: t("providers.common.startDate"),
       width: proportional(1.0, { minWidth: 0 }),
       renderCell: (item) => (
-        item.startDate ? <DateText value={item.startDate} /> : <Text color="secondary">Not reported</Text>
+        item.startDate ? <DateText value={item.startDate} /> : <Text color="secondary">{t("providers.common.notReported")}</Text>
       ),
     },
     {
       key: "standing",
-      header: "Standing",
+      header: t("providers.common.standing"),
       width: proportional(1.1, { minWidth: 0 }),
       renderCell: (item) => <LifecycleText kind="knowbe4_person" state={item.standing} />,
     },
@@ -176,7 +180,7 @@ function UnmatchedRosterPeopleTable({ people }: { people: readonly Knowbe4Unmatc
   return (
     <RegisterTable
       kind="log"
-      aria-label="Unmatched HR roster people"
+      aria-label={t("providers.knowbe4.unmatchedHRRosterPeople")}
       data={people}
       idKey="rosterPersonId"
       columns={columns}
@@ -186,15 +190,16 @@ function UnmatchedRosterPeopleTable({ people }: { people: readonly Knowbe4Unmatc
 }
 
 function UnmatchedKnowBe4UsersTable({ users }: { users: readonly Knowbe4UnmatchedUser[] }) {
+  const { t } = useTranslation("evidence-connectors");
   const hrStatusCell = (user: Knowbe4UnmatchedUser) => (
     user.hrRosterStatus
       ? <LifecycleText kind="hr_person" state={user.hrRosterStatus} />
-      : <Text color="secondary">Not on HR roster</Text>
+      : <Text color="secondary">{t("providers.knowbe4.notOnHRRoster")}</Text>
   );
 
   const narrowColumns: TableColumn<Knowbe4UnmatchedUser>[] = [{
     key: "user",
-    header: "KnowBe4 user",
+    header: t("providers.knowbe4.knowbe4User"),
     width: proportional(1),
     renderCell: (user) => {
       const email = user.email?.trim();
@@ -202,8 +207,8 @@ function UnmatchedKnowBe4UsersTable({ users }: { users: readonly Knowbe4Unmatche
         <TightStack>
           {email
             ? <Text weight="semibold"><BreakAtSeparators value={email} /></Text>
-            : <MachineText>{`User ${user.userId}`}</MachineText>}
-          <InlineFacts items={[user.department?.trim() || null, user.status || "Status unknown"]} />
+            : <MachineText>{t("providers.knowbe4.user2", { v0: user.userId })}</MachineText>}
+          <InlineFacts items={[user.department?.trim() || null, user.status || t("providers.knowbe4.statusUnknown")]} />
           {hrStatusCell(user)}
         </TightStack>
       );
@@ -213,7 +218,7 @@ function UnmatchedKnowBe4UsersTable({ users }: { users: readonly Knowbe4Unmatche
   const columns: TableColumn<Knowbe4UnmatchedUser>[] = [
     {
       key: "user",
-      header: "KnowBe4 user",
+      header: t("providers.knowbe4.knowbe4User"),
       width: proportional(1.6, { minWidth: 0 }),
       renderCell: (user) => {
         const email = user.email?.trim();
@@ -221,7 +226,7 @@ function UnmatchedKnowBe4UsersTable({ users }: { users: readonly Knowbe4Unmatche
           <TightStack>
             {email
               ? <Text weight="semibold"><BreakAtSeparators value={email} /></Text>
-              : <MachineText>{`User ${user.userId}`}</MachineText>}
+              : <MachineText>{t("providers.knowbe4.user2", { v0: user.userId })}</MachineText>}
             {user.department?.trim() && <Text type="supporting" color="secondary">{user.department.trim()}</Text>}
           </TightStack>
         );
@@ -229,15 +234,15 @@ function UnmatchedKnowBe4UsersTable({ users }: { users: readonly Knowbe4Unmatche
     },
     {
       key: "status",
-      header: "KnowBe4 status",
+      header: t("providers.knowbe4.knowbe4Status"),
       width: proportional(0.9, { minWidth: 0 }),
       renderCell: (user) => (
-        user.status ? <Text>{user.status}</Text> : <Text color="secondary">Not reported</Text>
+        user.status ? <Text>{user.status}</Text> : <Text color="secondary">{t("providers.common.notReported")}</Text>
       ),
     },
     {
       key: "hrStatus",
-      header: "HR roster status",
+      header: t("providers.knowbe4.hrRosterStatus"),
       width: proportional(1.1, { minWidth: 0 }),
       renderCell: hrStatusCell,
     },
@@ -246,7 +251,7 @@ function UnmatchedKnowBe4UsersTable({ users }: { users: readonly Knowbe4Unmatche
   return (
     <RegisterTable
       kind="log"
-      aria-label="Unmatched KnowBe4 users"
+      aria-label={t("providers.knowbe4.unmatchedKnowBe4Users")}
       data={users}
       idKey="userId"
       columns={columns}
@@ -266,6 +271,7 @@ export default function KnowBe4PeopleRegion({
   connection: Knowbe4Connection;
   runLabel: string;
 }) {
+  const { t } = useTranslation("evidence-connectors");
   const { parameters, latestRun: run } = connection;
   const completedAssessment = run && run.failure === null && hasCompleteCollection(run.assessment)
     ? run.assessment
@@ -276,25 +282,25 @@ export default function KnowBe4PeopleRegion({
 
   return (
     <Region
-      title="People & enrolments"
-      description="Active people from the workspace's latest HR roster matched by work email against active KnowBe4 users and non-cancelled training enrolments."
+      title={t("providers.knowbe4.peopleEnrolments")}
+      description={t("providers.knowbe4.activePeopleFromTheWorkspaceSLatestHR")}
       actions={
-        <ActionLink href={testRecordHref(TRAINING_COMPLETION_RULE_ID, "settings")} label="Test settings" />
+        <ActionLink href={testRecordHref(TRAINING_COMPLETION_RULE_ID, "settings")} label={t("providers.common.testSettings2")} />
       }
     >
-      <Facts placement="page" aria-label="Training completion settings">
-        <MetadataListItem label="Training window">{formatDays(parameters.trainingWindowDays)}</MetadataListItem>
-        <MetadataListItem label="Onboarding grace">{formatDays(parameters.onboardingGraceDays)}</MetadataListItem>
-        <MetadataListItem label="Excluded work emails">
+      <Facts placement="page" aria-label={t("providers.knowbe4.trainingCompletionSettings")}>
+        <MetadataListItem label={t("providers.knowbe4.trainingWindow")}>{formatDays(parameters.trainingWindowDays)}</MetadataListItem>
+        <MetadataListItem label={t("providers.knowbe4.onboardingGrace")}>{formatDays(parameters.onboardingGraceDays)}</MetadataListItem>
+        <MetadataListItem label={t("providers.knowbe4.excludedWorkEmails")}>
           <BreakAtSeparators value={formatExcludedEmails(parameters.excludedEmails)} />
         </MetadataListItem>
         {completedAssessment && (
-          <MetadataListItem label="Completed">
-            {`${completedAssessment.completed} of ${completedAssessment.inScope}`}
+          <MetadataListItem label={t("providers.knowbe4.completed")}>
+            {t("providers.common.of2", { v0: connectorCount(completedAssessment.completed), v1: connectorCount(completedAssessment.inScope) })}
           </MetadataListItem>
         )}
         {completedAssessment && (
-          <MetadataListItem label="Within onboarding grace">
+          <MetadataListItem label={t("providers.knowbe4.withinOnboardingGrace")}>
             {String(completedAssessment.withinOnboardingGrace)}
           </MetadataListItem>
         )}
@@ -305,15 +311,15 @@ export default function KnowBe4PeopleRegion({
       ) : people.length > 0 ? (
         <PeopleTable people={people} />
       ) : (
-        <Text color="secondary">No active HR roster people in scope in the latest run.</Text>
+        <Text color="secondary">{t("providers.knowbe4.noActiveHRRosterPeopleInScopeIn")}</Text>
       )}
 
       {unmatchedRosterPeople.length > 0 && (
         <Region
           level={3}
-          title="Unmatched HR roster people"
-          meta={unmatchedRosterPeople.length === 1 ? "1 person" : `${unmatchedRosterPeople.length} people`}
-          description="Active non-excluded HR roster people who did not match an active KnowBe4 user or training enrolment."
+          title={t("providers.knowbe4.unmatchedHRRosterPeople")}
+          meta={t("providers.common.people2", { count: unmatchedRosterPeople.length, amount: connectorCount(unmatchedRosterPeople.length) })}
+          description={t("providers.knowbe4.activeNonExcludedHRRosterPeopleWhoDid")}
         >
           <UnmatchedRosterPeopleTable people={unmatchedRosterPeople} />
         </Region>
@@ -322,9 +328,9 @@ export default function KnowBe4PeopleRegion({
       {unmatchedKnowbe4Users.length > 0 && (
         <Region
           level={3}
-          title="Unmatched KnowBe4 users"
-          meta={unmatchedKnowbe4Users.length === 1 ? "1 user" : `${unmatchedKnowbe4Users.length} users`}
-          description="Active KnowBe4 users whose email addresses and aliases did not match an active HR roster person."
+          title={t("providers.knowbe4.unmatchedKnowBe4Users")}
+          meta={t("providers.knowbe4.users", { count: unmatchedKnowbe4Users.length, amount: connectorCount(unmatchedKnowbe4Users.length) })}
+          description={t("providers.knowbe4.activeKnowBe4UsersWhoseEmailAddressesAndAliases")}
         >
           <UnmatchedKnowBe4UsersTable users={unmatchedKnowbe4Users} />
         </Region>

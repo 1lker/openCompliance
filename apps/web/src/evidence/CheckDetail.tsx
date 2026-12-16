@@ -1,3 +1,5 @@
+import { evidenceText } from "./messages";
+import { useTranslation } from "react-i18next";
 import { BreadcrumbItem, Breadcrumbs } from "@astryxdesign/core/Breadcrumbs";
 import { Button } from "@astryxdesign/core/Button";
 import { Collapsible } from "@astryxdesign/core/Collapsible";
@@ -32,7 +34,8 @@ import { apiErrorCode, isAuthError } from "../shared/apiError";
 import { REGISTER_PAGE_SIZE } from "../shared/limits";
 import { DateText } from "../ui/DateText";
 import { useActionToast } from "../ui/feedback";
-import { formatDateTime } from "../ui/format";
+import { formatDateTime, formatTime, parseInstant } from "../ui/format";
+import { formatDate, i18n } from "../i18n";
 import { Identifier } from "../ui/Identifier";
 import { truncateMiddle } from "../ui/truncate";
 import { Actions, ContentStack, Facts, InlineFacts, InlineRow, ListRow, MachineText, PageFailure, RecordPages, Region, Rows, TightStack } from "../ui/layout";
@@ -54,9 +57,16 @@ import { ViewCheckRedactionDrawer } from "./ViewCheckRedactionDrawer";
 
 type ExportAction = "export" | "bundle" | "record";
 
+function redactionTime(value: string) {
+  const date = parseInstant(value);
+  if (!date || i18n.language === "en") return formatDateTime(value);
+  const day = formatDate(date, { day: "numeric", month: "short", year: "numeric", timeZone: "UTC" });
+  return evidenceText("evidence.redactionTime", { day, time: formatTime(value) });
+}
+
 const EXPORT_ERRORS: Record<ExportAction, string> = {
-  export: "Could not download this evidence.",
-  bundle: "Could not download this verification bundle.",
+  get export() { return evidenceText("evidence.couldNotDownloadThisEvidence"); },
+  get bundle() { return evidenceText("evidence.couldNotDownloadThisVerificationBundle"); },
   record: "Could not download this connector record.",
 };
 
@@ -67,8 +77,8 @@ const EXPORT_FILES: Record<ExportAction, string> = {
 };
 
 const EXPORT_DONE: Record<ExportAction, string> = {
-  export: "Evidence downloaded",
-  bundle: "Verification bundle downloaded",
+  get export() { return evidenceText("evidence.evidenceDownloaded"); },
+  get bundle() { return evidenceText("evidence.verificationBundleDownloaded"); },
   record: "Connector record downloaded",
 };
 
@@ -129,17 +139,18 @@ function CheckRedactionsRegion({
   onView: (redaction: RedactionRecord) => void;
   onDownload: (redaction: RedactionRecord) => void;
 }) {
+  const { t } = useTranslation("evidence-connectors");
   const pages = useInfinitePageNumber(query);
   const redactions = pages.shown?.redactions ?? [];
 
   return (
     <Region
-      title="Redacted copies"
+      title={t("evidence.redactedCopies")}
       level={3}
       headingId="check-redactions-heading"
       actions={canCreate ? (
         <Button
-          label="Create redacted copy"
+          label={t("evidence.createRedactedCopy")}
           variant="secondary"
           onClick={(event) => {
             event.currentTarget.focus();
@@ -149,22 +160,22 @@ function CheckRedactionsRegion({
       ) : undefined}
     >
       {query.isPending ? (
-        <RegionSkeleton label="Loading redacted copies" rows={2} />
+        <RegionSkeleton label={t("evidence.loadingRedactedCopies")} rows={2} />
       ) : query.isError && redactions.length === 0 ? (
         <PageFailure
           kind="load"
-          title="Could not load redacted copies"
-          description="Try loading redacted copies again."
+          title={t("evidence.couldNotLoadRedactedCopies")}
+          description={t("evidence.tryLoadingRedactedCopiesAgain")}
           onRetry={() => void query.refetch()}
         />
       ) : redactions.length > 0 ? (
         <ContentStack>
-          <Rows aria-label="Check redacted copies">
+          <Rows aria-label={t("evidence.checkRedactedCopies")}>
             {redactions.map((redaction) => {
               const titleText = redaction.reason.trim();
-              const hiddenLabel = `Hidden: ${formatRedactedFieldList(redaction.redactedFields)}`;
+              const hiddenLabel = t("evidence.hidden", { value: formatRedactedFieldList(redaction.redactedFields) });
               const metaTitle = [
-                titleText ? formatDateTime(redaction.createdAt) : null,
+                titleText ? redactionTime(redaction.createdAt) : null,
                 hiddenLabel,
                 redaction.redactedDigest,
               ].filter(Boolean).join(", ");
@@ -179,7 +190,7 @@ function CheckRedactionsRegion({
                     </Text>
                   )}
                   onActivate={() => onView(redaction)}
-                  activateHint={`View redacted copy ${redaction.id}`}
+                  activateHint={t("evidence.viewRedactedCopy", { id: redaction.id })}
                   meta={(
                     <InlineFacts
                       items={[
@@ -196,12 +207,12 @@ function CheckRedactionsRegion({
                   metaTitle={metaTitle}
                   menu={(
                     <MoreMenu
-                      label={`Actions for redacted copy ${redaction.id}`}
+                      label={t("evidence.actionsForRedactedCopy", { id: redaction.id })}
                       alignment="end"
                       isDisabled={downloadingId !== null}
                       items={[
-                        { id: "view", label: "View redacted copy", onClick: () => onView(redaction) },
-                        { id: "download", label: "Download", onClick: () => onDownload(redaction) },
+                        { id: "view", label: t("evidence.viewRedactedCopyLabel"), onClick: () => onView(redaction) },
+                        { id: "download", label: t("evidence.download"), onClick: () => onDownload(redaction) },
                       ]}
                     />
                   )}
@@ -209,15 +220,15 @@ function CheckRedactionsRegion({
               );
             })}
           </Rows>
-          <RecordPages label="Redacted copy pages" page={pages.page} hasMore={pages.hasMore} isDisabled={query.isFetching}
+          <RecordPages label={t("evidence.redactedCopyPages")} page={pages.page} hasMore={pages.hasMore} isDisabled={query.isFetching}
             pageSize={REGISTER_PAGE_SIZE} itemCount={redactions.length}
             onChange={pages.goTo}
             failure={pages.pageFailed
-              ? { title: "Could not load this page of redacted copies.", onRetry: pages.retry, isRetrying: query.isFetching }
+              ? { title: t("evidence.couldNotLoadThisPageOfRedactedcopies"), onRetry: pages.retry, isRetrying: query.isFetching }
               : undefined} />
         </ContentStack>
       ) : (
-        <Text color="secondary">No redacted copies for this revision yet.</Text>
+        <Text color="secondary">{t("evidence.noRedactedCopiesForThisRevisionYet")}</Text>
       )}
     </Region>
   );
@@ -253,6 +264,7 @@ export function CheckDetail({
   onReviewNotFound?: (checkId: string, scope: ReviewNotFoundScope) => void;
   onAccessChange?: (error?: ApiError) => void;
 }) {
+  const { t } = useTranslation("evidence-connectors");
   const {
     notDemo,
     canPlaceLegalHold,
@@ -365,16 +377,16 @@ export function CheckDetail({
     try {
       await downloadCheckRedactionFile(check.id, revisionDigest, redaction.id, controller.signal);
       if (!controller.signal.aborted) {
-        toast.done("Redacted copy downloaded");
+        toast.done(evidenceText("evidence.redactedCopyDownloaded"));
       }
     } catch (failure) {
       if (controller.signal.aborted) return;
       if (isAuthError(failure)) {
         onAccessChange?.(failure);
       } else if (apiErrorCode(failure) === "evidence_tombstoned") {
-        toast.failed("This redacted copy was deleted under retention.");
+        toast.failed(evidenceText("evidence.thisRedactedCopyWasDeletedUnderRetention"));
       } else {
-        toast.failed("Could not download this redacted copy.");
+        toast.failed(evidenceText("evidence.couldNotDownloadThisRedactedCopy"));
       }
     } finally {
       if (redactionDownloadController.current === controller) redactionDownloadController.current = null;
@@ -403,7 +415,7 @@ export function CheckDetail({
   );
   const checkMenuItems = [
     ...(canExport && check.bundleAvailable === true ? [{
-      label: "Download verification bundle",
+      label: t("evidence.downloadVerificationBundle"),
       isDisabled: exporting !== undefined,
       onClick: () => void downloadEvidence("bundle"),
     }] : []),
@@ -413,7 +425,7 @@ export function CheckDetail({
       onClick: () => void downloadEvidence("record"),
     }] : []),
     ...(access && canPlaceLegalHold ? [{
-      label: "Place legal hold",
+      label: t("evidence.placeLegalHold"),
       onClick: openPlaceHold,
     }] : []),
   ];
@@ -446,10 +458,10 @@ export function CheckDetail({
       <ContentStack as="article" id="check-detail" aria-labelledby="selected-check">
         <TightStack as="header">
           {showBack && (
-            <Breadcrumbs label="Check navigation">
+            <Breadcrumbs label={t("evidence.checkNavigation")}>
               <BreadcrumbItem href={checksHref} onClick={(event) => {
                 if (isPlainLinkClick(event)) rememberReturnFocus(check.id);
-              }}>Checks</BreadcrumbItem>
+              }}>{t("evidence.checks")}</BreadcrumbItem>
             </Breadcrumbs>
           )}
           {canExport || checkMenuItems.length > 0 ? (
@@ -460,7 +472,7 @@ export function CheckDetail({
               <Actions align="end" stretchBelow="narrow">
                 {canExport && (
                   <Button
-                    label="Download evidence"
+                    label={t("evidence.downloadEvidence")}
                     variant="secondary"
                     isLoading={exporting === "export"}
                     isDisabled={exporting !== undefined}
@@ -470,7 +482,7 @@ export function CheckDetail({
                 {checkMenuItems.length > 0 && (
                   <MoreMenu
                     ref={holdMenuRef}
-                    label="More check actions"
+                    label={t("evidence.moreCheckActions")}
                     alignment="end"
                     isDisabled={exporting !== undefined}
                     items={checkMenuItems}
@@ -494,9 +506,9 @@ export function CheckDetail({
 
         <Facts placement="strip">
           <CheckSourceFacts check={check} access={access} />
-          <MetadataListItem label="Checked"><DateText value={check.checkedAt} withTime /></MetadataListItem>
+          <MetadataListItem label={t("evidence.checked")}><DateText value={check.checkedAt} withTime /></MetadataListItem>
           {notDemo && (
-            <MetadataListItem label="Retention due">
+            <MetadataListItem label={t("evidence.retentionDue")}>
               {effectiveRetentionDueAt ? (
                 <DateText value={effectiveRetentionDueAt} withTime />
               ) : (
@@ -542,11 +554,11 @@ export function CheckDetail({
           />
         )}
 
-        <Region title="Rule" level={3} headingId="rule-heading">
+        <Region title={t("evidence.rule")} level={3} headingId="rule-heading">
           <Text as="p">{check.rule}</Text>
         </Region>
 
-        <Region title="Observations" level={3} headingId="observation-heading">
+        <Region title={t("evidence.observations")} level={3} headingId="observation-heading">
           {check.observations.length ? (
             <Rows listStyle="decimal">
               {check.observations.map((observation) => (
@@ -566,7 +578,7 @@ export function CheckDetail({
               ))}
             </Rows>
           ) : (
-            <Text as="p" color="secondary">No observations were recorded for this check.</Text>
+            <Text as="p" color="secondary">{t("evidence.noObservationsWereRecordedForThisCheck")}</Text>
           )}
         </Region>
 
@@ -574,22 +586,22 @@ export function CheckDetail({
 
         <Collapsible
           defaultIsOpen={false}
-          trigger={<Text as="span" type="label" weight="semibold" id="check-details-heading">Details</Text>}
+          trigger={<Text as="span" type="label" weight="semibold" id="check-details-heading">{t("evidence.details")}</Text>}
         >
           <Facts placement="peek">
-            <MetadataListItem label="Check"><Identifier value={check.id} label="check" /></MetadataListItem>
+            <MetadataListItem label={t("evidence.check")}><Identifier value={check.id} label={t("evidence.checkLower")} /></MetadataListItem>
             {observationIdentifierItems(check.observations)}
             {revisionDigest !== undefined && (
-              <MetadataListItem label="Revision fingerprint">
-                <Identifier value={revisionDigest} label="revision fingerprint" />
+              <MetadataListItem label={t("evidence.revisionFingerprint")}>
+                <Identifier value={revisionDigest} label={t("evidence.revisionFingerprintLabel")} />
               </MetadataListItem>
             )}
           </Facts>
         </Collapsible>
 
         {blockers.length > 0 && (
-          <Region title="Active holders" level={3} headingId="check-holders-heading">
-            <Rows aria-label="Active holders">
+          <Region title={t("evidence.activeHolders")} level={3} headingId="check-holders-heading">
+            <Rows aria-label={t("evidence.activeHolders")}>
               {blockers.map((blocker) => (
                 <ListRow
                   key={`${blocker.kind}:${blocker.id}`}

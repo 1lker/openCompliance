@@ -1,3 +1,6 @@
+import { connectorText } from "../connectors/connectorText";
+import { useTranslation } from "react-i18next";
+import { i18n } from "../i18n";
 import { Banner } from "@astryxdesign/core/Banner";
 import type { ReactNode } from "react";
 import { hasCompleteCollection } from "../connectors/runCoverage";
@@ -19,23 +22,22 @@ import {
 import { TextLink } from "../ui/layout/TextLink";
 
 const API_KEY_FILE_SETTING = "OPEN_COMPLIANCE_KNOWBE4_API_KEY_FILE";
-const listFormat = new Intl.ListFormat("en", { type: "conjunction" });
+const listFormat = () => new Intl.ListFormat(i18n.language, { type: "conjunction" });
 
 const FAILURES: Record<Knowbe4RunFailure, { status: "error" | "warning"; title: string; description: ReactNode }> = {
   secret_unreadable: {
     status: "error",
-    title: "The KnowBe4 Reporting API key file could not be read",
+    get title() { return connectorText("providers.knowbe4.theKnowBe4ReportingAPIKeyFileCouldNot"); },
     description: (
       <>
-        Nothing was read from KnowBe4. Check that <SettingCode value={API_KEY_FILE_SETTING} /> names a readable file
-        on the server holding the read-only Reporting API Bearer token, then run again.
+        {connectorText("providers.knowbe4.nothingWasReadFromKnowBe4CheckThat")} <SettingCode value={API_KEY_FILE_SETTING} /> {connectorText("providers.knowbe4.namesAReadableFileOnTheServerHolding")}
       </>
     ),
   },
 };
 
 function missingParameterNames(names: readonly string[]): string {
-  return listFormat.format(names.map(parameterLabel));
+  return listFormat().format(names.map(parameterLabel));
 }
 
 /**
@@ -48,15 +50,16 @@ export default function KnowBe4Notice({ connection, dataFailure }: {
   connection: Knowbe4Connection;
   dataFailure: DataFailure | null;
 }) {
+  const { t } = useTranslation("evidence-connectors");
   if (dataFailure) {
     if (dataFailure.connectionRefetchFailed && dataFailure.testsLoadFailed) {
       return (
         <PageFailure
           kind="load"
-          title="KnowBe4 data could not be refreshed and the tests catalog could not be loaded"
+          title={t("providers.knowbe4.knowbe4DataCouldNotBeRefreshedAndThe")}
           description={dataFailure.connectionLoadedAt
-            ? <>Showing connection results loaded at <DateText value={dataFailure.connectionLoadedAt} withTime />.</>
-            : "Try again."}
+            ? <>{t("providers.common.showingConnectionResultsLoadedAt2")} <DateText value={dataFailure.connectionLoadedAt} withTime />.</>
+            : t("providers.common.tryAgain")}
           onRetry={dataFailure.retry}
         />
       );
@@ -66,9 +69,9 @@ export default function KnowBe4Notice({ connection, dataFailure }: {
       return (
         <PageFailure
           kind="refresh"
-          title="KnowBe4 data and the tests catalog could not be refreshed"
+          title={t("providers.knowbe4.knowbe4DataAndTheTestsCatalogCouldNot")}
           loadedAt={loadedAt ?? undefined}
-          description={loadedAt ? undefined : "Try again."}
+          description={loadedAt ? undefined : t("providers.common.tryAgain")}
           onRetry={dataFailure.retry}
         />
       );
@@ -77,9 +80,9 @@ export default function KnowBe4Notice({ connection, dataFailure }: {
       return (
         <PageFailure
           kind="refresh"
-          title="KnowBe4 data could not be refreshed"
+          title={t("providers.knowbe4.knowbe4DataCouldNotBeRefreshed")}
           loadedAt={dataFailure.connectionLoadedAt ?? undefined}
-          description={dataFailure.connectionLoadedAt ? undefined : "Try again."}
+          description={dataFailure.connectionLoadedAt ? undefined : t("providers.common.tryAgain")}
           onRetry={dataFailure.retry}
         />
       );
@@ -88,9 +91,9 @@ export default function KnowBe4Notice({ connection, dataFailure }: {
       return (
         <PageFailure
           kind="refresh"
-          title="The tests catalog could not be refreshed"
+          title={t("providers.common.theTestsCatalogCouldNotBeRefreshed")}
           loadedAt={dataFailure.testsLoadedAt ?? undefined}
-          description={dataFailure.testsLoadedAt ? undefined : "Try again."}
+          description={dataFailure.testsLoadedAt ? undefined : t("providers.common.tryAgain")}
           onRetry={dataFailure.retry}
         />
       );
@@ -99,8 +102,8 @@ export default function KnowBe4Notice({ connection, dataFailure }: {
       return (
         <PageFailure
           kind="load"
-          title="The tests catalog could not be loaded"
-          description="KnowBe4 connection details are shown below, but test catalog links could not be read. Try again."
+          title={t("providers.common.theTestsCatalogCouldNotBeLoaded")}
+          description={t("providers.knowbe4.knowbe4ConnectionDetailsAreShownBelowButTest")}
           onRetry={dataFailure.retry}
         />
       );
@@ -112,8 +115,8 @@ export default function KnowBe4Notice({ connection, dataFailure }: {
       <Banner
         status="warning"
         role="status"
-        title="KnowBe4 is disconnected"
-        description="Scheduled and manual runs are stopped. Every earlier run, check and receipt stays readable and exportable. Reconnect from this page's action menu or Connectors when ready."
+        title={t("providers.knowbe4.knowbe4IsDisconnected2")}
+        description={t("providers.common.scheduledAndManualRunsAreStoppedEveryEarlier2")}
       />
     );
   }
@@ -137,8 +140,8 @@ export default function KnowBe4Notice({ connection, dataFailure }: {
       <Banner
         status="warning"
         role="status"
-        title="KnowBe4 refused a required Reporting API read endpoint"
-        description={`Confirm the token is a KnowBe4 Reporting API Bearer token with read access to ${listFormat.format(missingScopes)} (never a User Event API key), then run again.`}
+        title={t("providers.knowbe4.knowbe4RefusedARequiredReportingAPIReadEndpoint")}
+        description={t("providers.knowbe4.confirmTheTokenIsAKnowBe4ReportingAPI", { v0: listFormat().format(missingScopes) })}
       />
     );
   }
@@ -147,11 +150,10 @@ export default function KnowBe4Notice({ connection, dataFailure }: {
     <Banner
       status="error"
       role="alert"
-      title="KnowBe4 refused the Reporting API Bearer token"
+      title={t("providers.knowbe4.knowbe4RefusedTheReportingAPIBearerToken")}
       description={(
         <>
-          Replace the read-only Reporting API Bearer token in <SettingCode value={API_KEY_FILE_SETTING} /> on the
-          server (never a User Event API key), then run again.
+          {t("providers.knowbe4.replaceTheReadOnlyReportingAPIBearerToken")} <SettingCode value={API_KEY_FILE_SETTING} /> {t("providers.knowbe4.onTheServerNeverAUserEventAPI")}
         </>
       )}
     />
@@ -164,8 +166,8 @@ export default function KnowBe4Notice({ connection, dataFailure }: {
         <Banner
           status="warning"
           role="status"
-          title="KnowBe4 rate-limited the Reporting API listing"
-          description="The run stopped before every user, campaign, and enrolment could be listed and recorded insufficient evidence. Wait and run again later."
+          title={t("providers.knowbe4.knowbe4RateLimitedTheReportingAPIListing")}
+          description={t("providers.knowbe4.theRunStoppedBeforeEveryUserCampaignAnd")}
         />
       );
     }
@@ -174,8 +176,8 @@ export default function KnowBe4Notice({ connection, dataFailure }: {
         <Banner
           status="warning"
           role="status"
-          title="The KnowBe4 listing ended early"
-          description="A cursor pagination gap prevented reading every KnowBe4 user, campaign, or enrolment, so training completion recorded insufficient evidence. Run again."
+          title={t("providers.knowbe4.theKnowBe4ListingEndedEarly")}
+          description={t("providers.knowbe4.aCursorPaginationGapPreventedReadingEveryKnowBe4")}
         />
       );
     }
@@ -187,8 +189,8 @@ export default function KnowBe4Notice({ connection, dataFailure }: {
         <Banner
           status="warning"
           role="status"
-          title="KnowBe4 Reporting API is not included in this subscription plan"
-          description="Reporting API access requires KnowBe4 Platinum, Diamond, SAT Foundation, or SAT Advanced. Training completion stays insufficient evidence until Reporting API access is enabled."
+          title={t("providers.knowbe4.knowbe4ReportingAPIIsNotIncludedInThis")}
+          description={t("providers.knowbe4.reportingAPIAccessRequiresKnowBe4PlatinumDiamondSAT")}
         />
       );
     }
@@ -198,12 +200,11 @@ export default function KnowBe4Notice({ connection, dataFailure }: {
           <Banner
             status="warning"
             role="status"
-            title="No HR roster is recorded yet"
+            title={t("providers.knowbe4.noHRRosterIsRecordedYet")}
             description={(
               <>
-                KnowBe4 compares training enrolments against the workspace&apos;s HR people roster. Connect and run an
-                HR connector such as Rippling on{" "}
-                <TextLink href={views.connectors.href}>Connectors</TextLink>, then run again.
+                {t("providers.knowbe4.knowbe4ComparesTrainingEnrolmentsAgainstTheWorkspaceApos")}{" "}
+                <TextLink href={views.connectors.href}>{t("providers.common.connectors")}</TextLink>{t("providers.common.thenRunAgain")}
               </>
             )}
           />
@@ -213,11 +214,11 @@ export default function KnowBe4Notice({ connection, dataFailure }: {
         <Banner
           status="warning"
           role="status"
-          title={`The latest HR roster from ${assessment.rosterSource} is incomplete`}
+          title={t("providers.knowbe4.theLatestHRRosterFromIsIncomplete", { v0: assessment.rosterSource })}
           description={(
             <>
-              Training completion stays undecided until a complete HR roster is recorded. Check{" "}
-              <TextLink href={views.connectors.href}>Connectors</TextLink> and run again once the roster completes.
+              {t("providers.knowbe4.trainingCompletionStaysUndecidedUntilACompleteHR")}{" "}
+              <TextLink href={views.connectors.href}>{t("providers.common.connectors")}</TextLink> {t("providers.common.andRunAgainOnceTheRosterCompletes")}
             </>
           )}
         />
@@ -228,8 +229,8 @@ export default function KnowBe4Notice({ connection, dataFailure }: {
         <Banner
           status="warning"
           role="status"
-          title="KnowBe4 returned anonymized or unidentifiable records"
-          description="Active KnowBe4 users or training enrolments arrived without identifiable emails or user IDs, so population completeness could not be verified. Training completion stays insufficient evidence."
+          title={t("providers.knowbe4.knowbe4ReturnedAnonymizedOrUnidentifiableRecords")}
+          description={t("providers.knowbe4.activeKnowBe4UsersOrTrainingEnrolmentsArrivedWithout")}
         />
       );
     }
@@ -238,8 +239,8 @@ export default function KnowBe4Notice({ connection, dataFailure }: {
         <Banner
           status="warning"
           role="status"
-          title="KnowBe4 refused access to the Reporting API"
-          description="Confirm the server secret file holds a KnowBe4 Reporting API Bearer token (never a User Event API key) with read access on this account, then run again."
+          title={t("providers.knowbe4.knowbe4RefusedAccessToTheReportingAPI")}
+          description={t("providers.knowbe4.confirmTheServerSecretFileHoldsAKnowBe4")}
         />
       );
     }
@@ -248,8 +249,8 @@ export default function KnowBe4Notice({ connection, dataFailure }: {
         <Banner
           status="warning"
           role="status"
-          title="KnowBe4 records could not be read completely"
-          description="KnowBe4 did not return a complete user, campaign, and enrolment listing in the latest run, so training completion recorded insufficient evidence. Run again."
+          title={t("providers.knowbe4.knowbe4RecordsCouldNotBeReadCompletely")}
+          description={t("providers.knowbe4.knowbe4DidNotReturnACompleteUserCampaign")}
         />
       );
     }
@@ -260,14 +261,14 @@ export default function KnowBe4Notice({ connection, dataFailure }: {
       <Banner
         status="warning"
         role="status"
-        title={`Set ${missingParameterNames(assessment.missingParameters)} before deciding training completion`}
+        title={t("providers.knowbe4.setBeforeDecidingTrainingCompletion", { v0: missingParameterNames(assessment.missingParameters) })}
         description={(
           <>
-            KnowBe4 defines no default training window, onboarding grace, or exclusions. Configure these parameters on{" "}
+            {t("providers.knowbe4.knowbe4DefinesNoDefaultTrainingWindowOnboardingGrace")}{" "}
             <TextLink href={testRecordHref(TRAINING_COMPLETION_RULE_ID, "settings")}>
-              the test&apos;s Settings tab
+              {t("providers.knowbe4.theTestAposSSettingsTab")}
             </TextLink>
-            , then run again.
+            {t("providers.common.thenRunAgain")}
           </>
         )}
       />
@@ -283,8 +284,8 @@ export default function KnowBe4Notice({ connection, dataFailure }: {
       <Banner
         status="warning"
         role="status"
-        title="KnowBe4 needs attention"
-        description="The latest attempt did not complete cleanly. Run again or inspect the latest check for details."
+        title={t("providers.knowbe4.knowbe4NeedsAttention")}
+        description={t("providers.common.theLatestAttemptDidNotCompleteCleanlyRun2")}
       />
     );
   }
@@ -294,8 +295,8 @@ export default function KnowBe4Notice({ connection, dataFailure }: {
       <Banner
         status="warning"
         role="status"
-        title="No active HR roster people were in scope"
-        description="The latest HR roster contained no active non-excluded people, so training completion recorded insufficient evidence."
+        title={t("providers.knowbe4.noActiveHRRosterPeopleWereInScope")}
+        description={t("providers.knowbe4.theLatestHRRosterContainedNoActiveNon")}
       />
     );
   }

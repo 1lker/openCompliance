@@ -1,3 +1,6 @@
+import { connectorCount, connectorText } from "../connectors/connectorText";
+import { useTranslation } from "react-i18next";
+import { i18n } from "../i18n";
 import { Banner } from "@astryxdesign/core/Banner";
 import { DateText } from "../ui/DateText";
 import { PageFailure } from "../ui/layout";
@@ -7,9 +10,9 @@ import type { EntraConnection } from "./transport";
 import type { EntraDataFailure } from "./useEntraConnection";
 import { ActionLink } from "../ui/layout/ActionLink";
 
-const listFormat = new Intl.ListFormat("en", { type: "conjunction" });
+const listFormat = () => new Intl.ListFormat(i18n.language, { type: "conjunction" });
 
-const INSUFFICIENT = "The result is insufficient evidence, not a failure, and the next run tries again.";
+const insufficientText = () => connectorText("providers.entra.theResultIsInsufficientEvidenceNotAFailure");
 
 /**
  * Why a run that read nothing from Microsoft Graph read nothing: the credential was refused, the
@@ -19,45 +22,45 @@ function nothingRead({ health, lastRun }: EntraConnection) {
   const failure = lastRun?.signInFailure ?? null;
   if (health === "revoked" || failure === "refused") {
     return {
-      title: "Microsoft Entra ID refused the app's credential",
-      description: `Nothing was read from Microsoft Graph in the latest run. ${INSUFFICIENT}`,
+      title: connectorText("providers.entra.microsoftEntraIDRefusedTheAppSCredential"),
+      description: connectorText("providers.entra.nothingWasReadFromMicrosoftGraphInThe", { v0: insufficientText() }),
     };
   }
   if (failure === "not_rsa_key") {
     return {
-      title: "The certificate's private key is not an RSA key",
-      description: "Microsoft's certificate sign-in needs an RSA key, so the latest run could not sign in and read nothing from Microsoft Graph. Create an RSA certificate for the app registration and give the server its PEM file. The result is insufficient evidence, not a failure.",
+      title: connectorText("providers.entra.theCertificateSPrivateKeyIsNotAn"),
+      description: connectorText("providers.entra.microsoftSCertificateSignInNeedsAnRSA"),
     };
   }
   if (failure === "unreadable") {
     return {
-      title: "Nothing was read from Microsoft Graph",
-      description: `The latest run could not sign in: the server could not read the credential file. ${INSUFFICIENT}`,
+      title: connectorText("providers.entra.nothingWasReadFromMicrosoftGraph"),
+      description: connectorText("providers.entra.theLatestRunCouldNotSignInThe", { v0: insufficientText() }),
     };
   }
   if (failure === "unavailable") {
     return {
-      title: "Nothing was read from Microsoft Graph",
-      description: `The latest run could not sign in: Microsoft's sign-in endpoint could not be reached. ${INSUFFICIENT}`,
+      title: connectorText("providers.entra.nothingWasReadFromMicrosoftGraph"),
+      description: connectorText("providers.entra.theLatestRunCouldNotSignInMicrosoft", { v0: insufficientText() }),
     };
   }
   return {
-    title: "Nothing was read from Microsoft Graph",
-    description: `The latest run observed nothing from the tenant. ${INSUFFICIENT}`,
+    title: connectorText("providers.entra.nothingWasReadFromMicrosoftGraph"),
+    description: connectorText("providers.entra.theLatestRunObservedNothingFromTheTenant", { v0: insufficientText() }),
   };
 }
 
 function someNotObserved(reads: NotObservedRead[]) {
-  const named = (state: NotObservedRead["state"]) => listFormat.format(
+  const named = (state: NotObservedRead["state"]) => listFormat().format(
     reads.filter((read) => read.state === state).map((read) => read.fact),
   );
   const sentences = [
-    reads.some((read) => read.state === "refused") && `Microsoft refused ${named("refused")}.`,
-    reads.some((read) => read.state === "unread") && `${named("unread")} could not be read in full.`,
+    reads.some((read) => read.state === "refused") && connectorText("providers.entra.microsoftRefused", { v0: named("refused") }),
+    reads.some((read) => read.state === "unread") && connectorText("providers.entra.couldNotBeReadInFull", { v0: named("unread") }),
   ].filter(Boolean);
   return {
-    title: "Some facts were not observed",
-    description: `${sentences.join(" ")} Results that depend on them are insufficient evidence, not failures. The Access list says which permission and licence each read needs.`,
+    title: connectorText("providers.entra.someFactsWereNotObserved"),
+    description: connectorText("providers.entra.resultsThatDependOnThemAreInsufficientEvidence", { v0: sentences.join(" ") }),
   };
 }
 
@@ -73,15 +76,16 @@ export default function EntraNotice({
   connection: EntraConnection;
   dataFailure: EntraDataFailure | null;
 }) {
+  const { t } = useTranslation("evidence-connectors");
   if (dataFailure) {
     if (dataFailure.connectionRefetchFailed && dataFailure.testsLoadFailed) {
       return (
         <PageFailure
           kind="load"
-          title="Microsoft Entra ID data could not be refreshed and the tests catalog could not be loaded"
+          title={t("providers.entra.microsoftEntraIDDataCouldNotBeRefreshed")}
           description={dataFailure.connectionLoadedAt
-            ? <>Showing connection results loaded at <DateText value={dataFailure.connectionLoadedAt} withTime />.</>
-            : "Try again."}
+            ? <>{t("providers.common.showingConnectionResultsLoadedAt")} <DateText value={dataFailure.connectionLoadedAt} withTime />.</>
+            : t("providers.common.tryAgain")}
           isRetrying={dataFailure.retrying}
           onRetry={dataFailure.retry}
         />
@@ -92,9 +96,9 @@ export default function EntraNotice({
       return (
         <PageFailure
           kind="refresh"
-          title="Microsoft Entra ID data and the tests catalog could not be refreshed"
+          title={t("providers.entra.microsoftEntraIDDataAndTheTestsCatalog")}
           loadedAt={loadedAt ?? undefined}
-          description={loadedAt ? undefined : "Try again."}
+          description={loadedAt ? undefined : t("providers.common.tryAgain")}
           isRetrying={dataFailure.retrying}
           onRetry={dataFailure.retry}
         />
@@ -104,9 +108,9 @@ export default function EntraNotice({
       return (
         <PageFailure
           kind="refresh"
-          title="Microsoft Entra ID data could not be refreshed"
+          title={t("providers.entra.microsoftEntraIDDataCouldNotBeRefreshed2")}
           loadedAt={dataFailure.connectionLoadedAt ?? undefined}
-          description={dataFailure.connectionLoadedAt ? undefined : "Try again."}
+          description={dataFailure.connectionLoadedAt ? undefined : t("providers.common.tryAgain")}
           isRetrying={dataFailure.retrying}
           onRetry={dataFailure.retry}
         />
@@ -116,9 +120,9 @@ export default function EntraNotice({
       return (
         <PageFailure
           kind="refresh"
-          title="The tests catalog could not be refreshed"
+          title={t("providers.common.theTestsCatalogCouldNotBeRefreshed")}
           loadedAt={dataFailure.testsLoadedAt ?? undefined}
-          description={dataFailure.testsLoadedAt ? undefined : "Try again."}
+          description={dataFailure.testsLoadedAt ? undefined : t("providers.common.tryAgain")}
           isRetrying={dataFailure.retrying}
           onRetry={dataFailure.retry}
         />
@@ -128,8 +132,8 @@ export default function EntraNotice({
       return (
         <PageFailure
           kind="load"
-          title="The tests catalog could not be loaded"
-          description="Additional Microsoft Entra ID and Microsoft 365 tests could not be loaded. Try again."
+          title={t("providers.common.theTestsCatalogCouldNotBeLoaded")}
+          description={t("providers.entra.additionalMicrosoftEntraIDAndMicrosoft365Tests")}
           isRetrying={dataFailure.retrying}
           onRetry={dataFailure.retry}
         />
@@ -141,9 +145,9 @@ export default function EntraNotice({
     return (
       <Banner
         status="warning"
-        title="Microsoft Entra ID is disconnected"
-        description="Scheduled runs are stopped and earlier results stay. Reconnect it on Connectors to run the tests again."
-        endContent={<ActionLink href={views.connectors.href} label="Open Connectors" />}
+        title={t("providers.entra.microsoftEntraIDIsDisconnected2")}
+        description={t("providers.entra.scheduledRunsAreStoppedAndEarlierResultsStay4")}
+        endContent={<ActionLink href={views.connectors.href} label={t("providers.common.openConnectors")} />}
       />
     );
   }
@@ -162,10 +166,8 @@ export default function EntraNotice({
   return (
     <Banner
       status="warning"
-      title={differences === 1
-        ? "1 administrator differs from the roster"
-        : `${differences} administrators differ from the roster`}
-      description="Coverage stays partial until each difference is decided. Decisions apply from the next run."
+      title={t("providers.entra.administratorsDifferFromTheRosterCount", { count: differences, amount: connectorCount(differences) })}
+      description={t("providers.entra.coverageStaysPartialUntilEachDifferenceIsDecided")}
     />
   );
 }

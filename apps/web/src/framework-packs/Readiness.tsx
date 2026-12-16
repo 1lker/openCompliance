@@ -114,8 +114,8 @@ function missingHref(pack: PackKey, part: MissingPart, period: string | null) {
 }
 
 /**
- * A link to one missing list. The list that is open marks its link current (DESIGN.md 1.5): no underline, the
- * primary text colour and a heavier weight, where the others stay underlined links.
+ * A link to one missing list. The list that is open marks its link current (DESIGN.md 1.5): the primary text colour
+ * and a heavier weight, where the others are plain links (no link is underlined, DESIGN.md 4.10).
  */
 function MissingLink({ pack, period, part, active, label, type, children }: {
   pack: PackKey;

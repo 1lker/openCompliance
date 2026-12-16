@@ -1,3 +1,4 @@
+import { useTranslation } from "react-i18next";
 import { CheckboxList, CheckboxListItem } from "@astryxdesign/core/CheckboxList";
 import { Text } from "@astryxdesign/core/Text";
 import { useEffect, useState } from "react";
@@ -20,6 +21,7 @@ export function LibraryItemsDrawer({ isOpen, changes, busy, error, onApply, onCl
   onApply: (libraryItemIds: string[]) => void;
   onClose: () => void;
 }) {
+  const { t } = useTranslation("evidence-connectors");
   const [skipped, setSkipped] = useState<string[]>([]);
   useEffect(() => { if (isOpen) setSkipped([]); }, [isOpen]);
   useEffect(() => {
@@ -36,28 +38,28 @@ export function LibraryItemsDrawer({ isOpen, changes, busy, error, onApply, onCl
   const isDirty = chosen.length < changes.length;
   return (
     <FormDrawer
-      title="Starter library items"
-      subtitle={hasOffers ? "Choose the items this control should list. The rest stay offered here." : undefined}
+      title={t("evidence.starterLibraryItems")}
+      subtitle={hasOffers ? t("evidence.chooseTheItemsThisControlShouldList") : undefined}
       size="wide"
       isOpen={isOpen}
       onClose={onClose}
       onSubmit={hasOffers ? () => onApply(chosen) : undefined}
       submitLabel={hasOffers
-        ? (changes.every((change) => change.change === "added") ? "Add chosen items" : "Apply chosen items")
+        ? (changes.every((change) => change.change === "added") ? t("evidence.addChosenItems") : t("evidence.applyChosenItems"))
         : undefined}
-      cancelLabel={hasOffers ? "Cancel" : "Close"}
+      cancelLabel={hasOffers ? t("evidence.cancel") : t("evidence.close")}
       isSubmitting={busy}
       isDirty={isDirty}
       error={error}
-      disabledReason={hasOffers && chosen.length === 0 ? "Choose at least one item." : undefined}
+      disabledReason={hasOffers && chosen.length === 0 ? t("evidence.chooseAtLeastOneItem") : undefined}
     >
       {hasUpdates && (
         <Text as="p" color="secondary">
-          Updated in the library. Applying it records the new text as a new revision.
+          {t("evidence.updatedInTheLibraryApplyingItRecords")}
         </Text>
       )}
       {hasOffers ? (
-        <CheckboxList label="Evidence items" isLabelHidden value={chosen} hasDividers isDisabled={busy}
+        <CheckboxList label={t("evidence.evidenceItems")} isLabelHidden value={chosen} hasDividers isDisabled={busy}
           onChange={(next) => setSkipped(changes.map((change) => change.libraryItemId).filter((id) => !next.includes(id)))}>
           {changes.map((change) => (
             <CheckboxListItem key={change.libraryItemId} value={change.libraryItemId} align="first-line"
@@ -66,7 +68,7 @@ export function LibraryItemsDrawer({ isOpen, changes, busy, error, onApply, onCl
                 <TightStack>
                   <InlineFacts
                     items={[
-                      change.change === "changed" && "Updated",
+                      change.change === "changed" && t("evidence.updated"),
                       ITEM_TYPE_LABELS[change.shipped.type],
                       cadenceText(change.shipped),
                       change.shipped.providingRole,
@@ -82,9 +84,9 @@ export function LibraryItemsDrawer({ isOpen, changes, busy, error, onApply, onCl
         <EmptyState
           variant="first-use"
           placement="region"
-          hint="All offered items have already been applied or withdrawn. Close this drawer to see the control's current items."
+          hint={t("evidence.allOfferedItemsHaveAlreadyBeenApplied")}
         >
-          No library items left to review
+          {t("evidence.noLibraryItemsLeftToReview")}
         </EmptyState>
       )}
     </FormDrawer>

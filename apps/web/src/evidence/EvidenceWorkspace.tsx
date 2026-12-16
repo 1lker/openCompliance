@@ -1,3 +1,4 @@
+import { useTranslation } from "react-i18next";
 import { Text } from "@astryxdesign/core/Text";
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import type { ApiError, Check, CheckCursor, CheckSummary, WorkspaceAccess } from "../api";
@@ -81,6 +82,7 @@ export default function EvidenceWorkspace({
   onReviewNotFound: (checkId: string, scope: ReviewNotFoundScope) => void;
   onAccessChange: (error?: ApiError) => void;
 }) {
+  const { t } = useTranslation("evidence-connectors");
   const focusOnMount = useRef(openDetail);
   const headingRef = useRef<HTMLHeadingElement>(null);
   const failedDetailRef = useRef<HTMLDivElement>(null);
@@ -89,7 +91,7 @@ export default function EvidenceWorkspace({
   const detailId = check?.id;
   const [listCollapsed, setListCollapsed] = useState(false);
   const searchBridge = useRef<CheckSearchBridge | null>(null);
-  useRecordTitle(missingCheckId ? "Check not found" : openDetail ? check?.title : undefined);
+  useRecordTitle(missingCheckId ? t("evidence.checkNotFound") : openDetail ? check?.title : undefined);
 
   const detailData = useCheckDetailData({
     check,
@@ -209,24 +211,24 @@ export default function EvidenceWorkspace({
         ) : openingId ? (
           <CheckDetailPending />
         ) : detailFailed ? (
-          <ContentStack as="section" aria-label="Could not load check" tabIndex={-1} containerRef={failedDetailRef}>
+          <ContentStack as="section" aria-label={t("evidence.couldNotLoadCheck")} tabIndex={-1} containerRef={failedDetailRef}>
             <PageFailure
               kind="load"
               headingLevel={2}
-              title="Could not load check"
-              description="This check could not be retrieved. Try again."
+              title={t("evidence.couldNotLoadCheck")}
+              description={t("evidence.thisCheckCouldNotBeRetrievedTry")}
               onRetry={onRetryDetail}
             />
           </ContentStack>
         ) : missingCheckId ? (
-          <RecordNotFound title="Check not found" back={{ href: checksHref, label: "Back to checks" }} />
+          <RecordNotFound title={t("evidence.checkNotFound")} back={{ href: checksHref, label: t("evidence.backToChecks") }} />
         ) : hasActiveEvidenceFilters(filters) && checks.length === 0 && !listCollapsed ? (
-          <ContentStack as="section" aria-label="No check selected">
-            <Text color="secondary">Adjust or clear the filters to inspect a check.</Text>
+          <ContentStack as="section" aria-label={t("evidence.noCheckSelected")}>
+            <Text color="secondary">{t("evidence.adjustOrClearTheFiltersToInspect")}</Text>
           </ContentStack>
         ) : undefined}
         detailKey={openingId ?? check?.id ?? failedCheckId ?? missingCheckId}
-        detailLabel="Selected check"
+        detailLabel={t("evidence.selectedCheck")}
         compactLayout="replace"
         onCollapsedChange={setListCollapsed}
       />

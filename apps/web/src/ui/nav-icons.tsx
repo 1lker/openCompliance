@@ -55,6 +55,15 @@ export function FrameworksIcon(props: SVGProps<SVGSVGElement>) {
   );
 }
 
+export function GovernanceIcon(props: SVGProps<SVGSVGElement>) {
+  return (
+    <NavIcon {...props}>
+      <path d="M12 3v17M7 20h10M3 6h18" />
+      <path d="m6 6-4 8a5 5 0 0 0 8 0L6 6Zm12 0-4 8a5 5 0 0 0 8 0l-4-8Z" />
+    </NavIcon>
+  );
+}
+
 /** A page with a folded corner and text lines. */
 export function PoliciesIcon(props: SVGProps<SVGSVGElement>) {
   return (

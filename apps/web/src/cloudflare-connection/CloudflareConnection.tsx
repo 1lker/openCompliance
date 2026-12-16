@@ -1,3 +1,5 @@
+import { connectorText } from "../connectors/connectorText";
+import { Trans, useTranslation } from "react-i18next";
 import { Banner } from "@astryxdesign/core/Banner";
 import { Button } from "@astryxdesign/core/Button";
 import { ListItem } from "@astryxdesign/core/List";
@@ -57,16 +59,16 @@ type ScheduleChange = { intervalHours: number; enabled: boolean };
 
 /** Canonical Wave-1 Cloudflare tests, in run order. */
 const CLOUDFLARE_TESTS = [
-  { ruleId: "cloudflare-account-2fa-enforced", title: "Cloudflare account enforces two-factor authentication" },
-  { ruleId: "cloudflare-admins-2fa", title: "Cloudflare administrators have two-factor authentication enabled" },
-  { ruleId: "cloudflare-all-members-2fa", title: "Every active Cloudflare member has two-factor authentication enabled" },
-  { ruleId: "cloudflare-super-admin-count", title: "Cloudflare Super Administrator count within allowed range" },
-  { ruleId: "cloudflare-leavers-removed", title: "Departed personnel are removed from the Cloudflare account" },
-  { ruleId: "cloudflare-audit-logs-active", title: "Cloudflare account Audit Logs v2 are active and readable" },
-  { ruleId: "cloudflare-ssl-mode-full-strict", title: "Active Cloudflare zones enforce Full (strict) SSL/TLS mode" },
-  { ruleId: "cloudflare-always-use-https", title: "Active Cloudflare zones enable Always Use HTTPS" },
-  { ruleId: "cloudflare-min-tls-version", title: "Active Cloudflare zones enforce Minimum TLS 1.2 or 1.3" },
-  { ruleId: "cloudflare-waf-managed-rules-enabled", title: "Cloudflare WAF Managed Rulesets are deployed and enforcing" },
+  { ruleId: "cloudflare-account-2fa-enforced", get title() { return connectorText("providers.cloudflare.cloudflareAccountEnforcesTwoFactorAuthentication"); } },
+  { ruleId: "cloudflare-admins-2fa", get title() { return connectorText("providers.cloudflare.cloudflareAdministratorsHaveTwoFactorAuthenticationEnabled"); } },
+  { ruleId: "cloudflare-all-members-2fa", get title() { return connectorText("providers.cloudflare.everyActiveCloudflareMemberHasTwoFactorAuthentication"); } },
+  { ruleId: "cloudflare-super-admin-count", get title() { return connectorText("providers.cloudflare.cloudflareSuperAdministratorCountWithinAllowedRange"); } },
+  { ruleId: "cloudflare-leavers-removed", get title() { return connectorText("providers.cloudflare.departedPersonnelAreRemovedFromTheCloudflareAccount"); } },
+  { ruleId: "cloudflare-audit-logs-active", get title() { return connectorText("providers.cloudflare.cloudflareAccountAuditLogsV2AreActiveAnd"); } },
+  { ruleId: "cloudflare-ssl-mode-full-strict", get title() { return connectorText("providers.cloudflare.activeCloudflareZonesEnforceFullStrictSSLTLS"); } },
+  { ruleId: "cloudflare-always-use-https", get title() { return connectorText("providers.cloudflare.activeCloudflareZonesEnableAlwaysUseHTTPS"); } },
+  { ruleId: "cloudflare-min-tls-version", get title() { return connectorText("providers.cloudflare.activeCloudflareZonesEnforceMinimumTLS12"); } },
+  { ruleId: "cloudflare-waf-managed-rules-enabled", get title() { return connectorText("providers.cloudflare.cloudflareWAFManagedRulesetsAreDeployedAndEnforcing"); } },
 ] as const;
 
 type CloudflareTestRow = {
@@ -82,16 +84,16 @@ type CloudflareTestRow = {
 /** Why a run read nothing, in the words the setup guide uses. */
 const FAILURES: Record<NonNullable<CloudflareRun["failure"]>, { title: string; description: string }> = {
   token_unreadable: {
-    title: "The Account API Token could not be read",
-    description: "Nothing was read. Check that OPEN_COMPLIANCE_CLOUDFLARE_TOKEN_FILE names a readable file that holds the token, then run again.",
+    get title() { return connectorText("providers.cloudflare.theAccountAPITokenCouldNotBeRead"); },
+    get description() { return connectorText("providers.cloudflare.nothingWasReadCheckThatOPENCOMPLIANCECLOUDFLARE"); },
   },
   token_refused: {
-    title: "Cloudflare refused the Account API Token",
-    description: "Nothing was read. The token may have expired or been revoked: create a new read-only Account API Token as the setup guide describes, then run again.",
+    get title() { return connectorText("providers.cloudflare.cloudflareRefusedTheAccountAPIToken"); },
+    get description() { return connectorText("providers.cloudflare.nothingWasReadTheTokenMayHaveExpired2"); },
   },
 };
 
-const COLLECTION_PAUSED_MESSAGE = "Collection is paused until an administrator confirms this restored installation.";
+const collectionPausedMessageText = () => connectorText("providers.common.collectionIsPausedUntilAnAdministratorConfirmsThis2");
 
 /** How much of the account and zones a check read, as the shared coverage text words it. */
 const COVERAGE_KINDS: Record<CloudflareCheckSummary["coverage"], Coverage> = {
@@ -152,6 +154,7 @@ function PageNotice({ connection, refreshFailure }: {
   connection: Connection;
   refreshFailure: { loadedAt: string | null; retry: () => void } | null;
 }) {
+  const { t } = useTranslation("evidence-connectors");
   const run = connection.latestRun;
   const missingPermissions = connection.permissions
     .filter((permission) => permission.granted === false)
@@ -161,17 +164,17 @@ function PageNotice({ connection, refreshFailure }: {
     return (
       <PageFailure
         kind="refresh"
-        title="Cloudflare data could not be refreshed"
+        title={t("providers.cloudflare.cloudflareDataCouldNotBeRefreshed")}
         loadedAt={refreshFailure.loadedAt ?? undefined}
-        description={refreshFailure.loadedAt ? undefined : "Try again."}
+        description={refreshFailure.loadedAt ? undefined : t("providers.common.tryAgain")}
         onRetry={refreshFailure.retry}
       />
     );
   }
   if (connection.disconnected) {
     return (
-      <Banner status="warning" role="status" title="Cloudflare is disconnected"
-        description={<>Scheduled runs are stopped and earlier results stay. Reconnect Cloudflare on <TextLink href={views.connectors.href}>{views.connectors.label}</TextLink> to run checks again.</>} />
+      <Banner status="warning" role="status" title={t("providers.cloudflare.cloudflareIsDisconnected")}
+        description={<><Trans ns="evidence-connectors" i18nKey="providers.cloudflare.cloudflareReconnect" components={{ part0: <TextLink href={views.connectors.href}>{views.connectors.label}</TextLink> }} /></>} />
     );
   }
   if (run?.failure) {
@@ -180,14 +183,15 @@ function PageNotice({ connection, refreshFailure }: {
   }
   if (missingPermissions.length > 0) {
     return (
-      <Banner status="warning" role="status" title={`Cloudflare did not grant ${missingPermissions.join(", ")}`}
-        description="Checks that need it record insufficient evidence until an administrator adds the permission to the Account API Token." />
+      <Banner status="warning" role="status" title={t("providers.cloudflare.cloudflareDidNotGrant", { v0: missingPermissions.join(", ") })}
+        description={t("providers.cloudflare.checksThatNeedItRecordInsufficientEvidenceUntil")} />
     );
   }
   return null;
 }
 
 function CloudflareTestsTable({ rows, running }: { rows: readonly CloudflareTestRow[]; running: boolean }) {
+  const { t } = useTranslation("evidence-connectors");
   const resultCell = (row: CloudflareTestRow) => (
     <TightStack>
       <CheckResultBadge result={row.result} />
@@ -210,13 +214,13 @@ function CloudflareTestsTable({ rows, running }: { rows: readonly CloudflareTest
     row.checkedAt ? (
       <TightStack>
         <DateText value={row.checkedAt} withTime />
-        {row.checkId && <ActionLink isFlush href={evidenceHref(row.checkId)} label="Open check" />}
+        {row.checkId && <ActionLink isFlush href={evidenceHref(row.checkId)} label={t("providers.common.openCheck2")} />}
       </TightStack>
-    ) : checkedTime(row) ?? <Text color="secondary">Not run yet</Text>
+    ) : checkedTime(row) ?? <Text color="secondary">{t("providers.common.notRunYet")}</Text>
   );
   const narrowColumns: TableColumn<CloudflareTestRow>[] = [{
     key: "test",
-    header: "Test",
+    header: t("providers.common.test"),
     width: proportional(1),
     renderCell: (row) => {
       const time = checkedTime(row);
@@ -226,7 +230,7 @@ function CloudflareTestsTable({ rows, running }: { rows: readonly CloudflareTest
           {time && <Text type="supporting" color="secondary">{time}</Text>}
           <InlineRow>
             {resultCell(row)}
-            {row.checkId && <ActionLink href={evidenceHref(row.checkId)} label="Open check" />}
+            {row.checkId && <ActionLink href={evidenceHref(row.checkId)} label={t("providers.common.openCheck2")} />}
           </InlineRow>
         </TightStack>
       );
@@ -235,17 +239,17 @@ function CloudflareTestsTable({ rows, running }: { rows: readonly CloudflareTest
   const columns: TableColumn<CloudflareTestRow>[] = [
     {
       key: "test",
-      header: "Test",
+      header: t("providers.common.test"),
       width: proportional(2, { minWidth: 0 }),
       renderCell: (row) => <TextLink href={testHref(row.ruleId)}>{row.title}</TextLink>,
     },
-    { key: "result", header: "Result", width: pixel(CHECK_RESULT_COLUMN_WIDTH), renderCell: resultCell },
-    { key: "checked", header: "Checked", width: proportional(1.1, { minWidth: 0 }), renderCell: checkedCell },
+    { key: "result", header: t("providers.common.result"), width: pixel(CHECK_RESULT_COLUMN_WIDTH), renderCell: resultCell },
+    { key: "checked", header: t("providers.common.checked"), width: proportional(1.1, { minWidth: 0 }), renderCell: checkedCell },
   ];
   return (
     <RegisterTable
       kind="log"
-      aria-label="Cloudflare tests"
+      aria-label={t("providers.cloudflare.cloudflareTests")}
       data={rows}
       idKey="ruleId"
       columns={columns}
@@ -258,6 +262,7 @@ function CloudflareTestsTable({ rows, running }: { rows: readonly CloudflareTest
 export default function CloudflareConnection({ access }: {
   access: WorkspaceAccess;
 }) {
+  const { t } = useTranslation("evidence-connectors");
   const headingId = useId();
   const toast = useActionToast();
   const [editingSchedule, setEditingSchedule] = useState(false);
@@ -299,24 +304,24 @@ export default function CloudflareConnection({ access }: {
 
   const runNow = useCallback(() => {
     startRun(undefined, {
-      onSuccess: () => toast.done("Run started"),
+      onSuccess: () => toast.done(t("providers.common.runStarted")),
       onError: (error) => {
         // An ended session or a refusal goes to the sign-in or the refusal through the query client's session scope.
         if (isAuthError(error)) return;
         if (error instanceof ApiError && error.code === "cloudflare_run_in_progress") {
-          toast.failed("A run is already in progress");
+          toast.failed(t("providers.common.aRunIsAlreadyInProgress2"));
           refresh();
         } else if (error instanceof ApiError && error.code === "connector_disconnected") {
-          toast.failed("Cloudflare is disconnected");
+          toast.failed(t("providers.cloudflare.cloudflareIsDisconnected"));
           refresh();
         } else if (error instanceof ApiError && error.code === "collection_paused") {
-          toast.failed(COLLECTION_PAUSED_MESSAGE);
+          toast.failed(collectionPausedMessageText());
           refresh();
         } else if (error instanceof ApiError && error.status === 404) {
-          toast.failed("Cloudflare is not configured for this workspace.");
+          toast.failed(t("providers.cloudflare.cloudflareIsNotConfiguredForThisWorkspace"));
           refresh();
         } else {
-          toast.failed("The Cloudflare checks could not run.", { retry: runNow });
+          toast.failed(t("providers.cloudflare.theCloudflareChecksCouldNotRun"), { retry: runNow });
         }
       },
     });
@@ -334,17 +339,17 @@ export default function CloudflareConnection({ access }: {
     saveSchedule(change, {
       onSuccess: () => {
         setEditingSchedule(false);
-        toast.done(change.enabled ? "Schedule saved" : "Schedule turned off");
+        toast.done(change.enabled ? t("providers.common.scheduleSaved") : t("providers.common.scheduleTurnedOff"));
       },
       onError: (error) => {
         if (isAuthError(error)) return;
         const message = error instanceof ApiError && error.code === "connector_disconnected"
-          ? "Cloudflare is disconnected"
+          ? t("providers.cloudflare.cloudflareIsDisconnected")
           : error instanceof ApiError && error.code === "collection_paused"
-            ? COLLECTION_PAUSED_MESSAGE
+            ? collectionPausedMessageText()
             : error instanceof ApiError && error.status === 404
-              ? "Cloudflare is not configured for this workspace."
-              : "The schedule could not be saved. Try again.";
+              ? t("providers.cloudflare.cloudflareIsNotConfiguredForThisWorkspace")
+              : t("providers.common.theScheduleCouldNotBeSavedTryAgain");
         if (fromDialog) setScheduleError(message);
         else toast.failed(message);
         refresh();
@@ -357,14 +362,14 @@ export default function CloudflareConnection({ access }: {
     mutateConnection(false, {
       onSuccess: () => {
         setConfirmingDisconnect(false);
-        toast.done("Cloudflare is disconnected.");
+        toast.done(t("providers.cloudflare.cloudflareIsDisconnected2"));
       },
       onError: (error) => {
         if (isAuthError(error)) return;
         setDisconnectError(
           error instanceof ApiError && error.code === "collection_paused"
-            ? COLLECTION_PAUSED_MESSAGE
-            : "Cloudflare could not be disconnected. Try again.",
+            ? collectionPausedMessageText()
+            : t("providers.cloudflare.cloudflareCouldNotBeDisconnectedTryAgain"),
         );
       },
     });
@@ -372,13 +377,13 @@ export default function CloudflareConnection({ access }: {
 
   const reconnect = useCallback(() => {
     mutateConnection(true, {
-      onSuccess: () => toast.done("Cloudflare is connected again."),
+      onSuccess: () => toast.done(t("providers.cloudflare.cloudflareIsConnectedAgain")),
       onError: (error) => {
         if (isAuthError(error)) return;
         toast.failed(
           error instanceof ApiError && error.code === "collection_paused"
-            ? COLLECTION_PAUSED_MESSAGE
-            : "Cloudflare could not be reconnected. Try again.",
+            ? collectionPausedMessageText()
+            : t("providers.cloudflare.cloudflareCouldNotBeReconnectedTryAgain"),
         );
       },
     });
@@ -398,8 +403,8 @@ export default function CloudflareConnection({ access }: {
         <PageFailure
           kind="load"
           headingLevel={2}
-          title="Could not load the Cloudflare connection"
-          description="The connection and the latest result could not be read. Try again."
+          title={t("providers.cloudflare.couldNotLoadTheCloudflareConnection")}
+          description={t("providers.common.theConnectionAndTheLatestResultCouldNot2")}
           onRetry={() => refresh()}
         />
       </Page>
@@ -414,7 +419,7 @@ export default function CloudflareConnection({ access }: {
           provider="cloudflare"
           labelledBy={headingId}
           access={access}
-          consequence="Cloudflare security checks cannot run until an administrator connects a Cloudflare account with a read-only Account API Token."
+          consequence={t("providers.cloudflare.cloudflareSecurityChecksCannotRunUntilAnAdministrator")}
         />
       </Page>
     );
@@ -424,20 +429,20 @@ export default function CloudflareConnection({ access }: {
   const scheduleOn = schedule?.enabled ?? false;
   const intervalHours = schedule?.intervalHours ?? DEFAULT_INTERVAL_HOURS;
   // DESIGN.md pattern 18: Run now before the first run, Run again after it.
-  const runLabel = connection.latestRun ? "Run again" : "Run now";
+  const runLabel = connection.latestRun ? t("providers.common.runAgain") : t("providers.common.runNow");
 
   const headerActions = (
     <>
       {!scheduleOn && (
-        <Button label="Enable schedule" variant="secondary" isDisabled={savingSchedule || disconnected} onClick={openSchedule} />
+        <Button label={t("providers.common.enableSchedule")} variant="secondary" isDisabled={savingSchedule || disconnected} onClick={openSchedule} />
       )}
       <Button label={runLabel} variant="secondary" isLoading={starting || running}
         isDisabled={starting || running || disconnected} onClick={runNow} />
-      <PageHeaderMenu label="Cloudflare connection actions" items={[
+      <PageHeaderMenu label={t("providers.cloudflare.cloudflareConnectionActions")} items={[
         ...(scheduleOn ? [
-          { label: "Edit schedule", isDisabled: savingSchedule || disconnected, onClick: openSchedule },
+          { label: t("providers.common.editSchedule"), isDisabled: savingSchedule || disconnected, onClick: openSchedule },
           {
-            label: "Disable schedule", isDisabled: savingSchedule,
+            label: t("providers.common.disableSchedule"), isDisabled: savingSchedule,
             onClick: () => changeSchedule({ intervalHours, enabled: false }, false),
           },
           { type: "divider" as const },
@@ -445,9 +450,9 @@ export default function CloudflareConnection({ access }: {
         ...connectionHeaderLinks,
         { type: "divider" as const },
         ...(disconnected
-          ? [{ label: "Reconnect", isDisabled: togglingConnection, onClick: reconnect }]
+          ? [{ label: t("providers.common.reconnect"), isDisabled: togglingConnection, onClick: reconnect }]
           : [{
-            label: "Disconnect", variant: "destructive" as const, isDisabled: togglingConnection,
+            label: t("providers.common.disconnect"), variant: "destructive" as const, isDisabled: togglingConnection,
             onClick: () => {
               setDisconnectError("");
               setConfirmingDisconnect(true);
@@ -465,21 +470,21 @@ export default function CloudflareConnection({ access }: {
     : null;
 
   const facts = (
-    <ContentStack as="section" aria-label="Connection">
+    <ContentStack as="section" aria-label={t("providers.common.connection")}>
       <Facts placement="page">
-        <MetadataListItem label="Account">
-          {connection.target ? <MachineText>{connection.target}</MachineText> : "Not available"}
+        <MetadataListItem label={t("providers.common.account")}>
+          {connection.target ? <MachineText>{connection.target}</MachineText> : t("providers.common.notAvailable")}
         </MetadataListItem>
-        <MetadataListItem label="Schedule">
-          {connection.schedule?.enabled ? intervalText(connection.schedule.intervalHours) : "Off"}
+        <MetadataListItem label={t("providers.common.schedule")}>
+          {connection.schedule?.enabled ? intervalText(connection.schedule.intervalHours) : t("providers.common.off")}
         </MetadataListItem>
-        <MetadataListItem label="Latest run">
+        <MetadataListItem label={t("providers.common.latestRun")}>
           {connection.running ? <LifecycleText kind="connector_run" state="running" />
-            : connection.latestRun ? <DateText value={connection.latestRun.finishedAt} withTime /> : "No run yet"}
+            : connection.latestRun ? <DateText value={connection.latestRun.finishedAt} withTime /> : t("providers.common.noRunYet")}
         </MetadataListItem>
-        <MetadataListItem label="Next run">
+        <MetadataListItem label={t("providers.common.nextRun")}>
           {connection.nextRunAt ? <DateText value={connection.nextRunAt} withTime />
-            : connection.disconnected ? "Stopped" : "Not scheduled"}
+            : connection.disconnected ? t("providers.common.stopped") : t("providers.common.notScheduled")}
         </MetadataListItem>
       </Facts>
     </ContentStack>
@@ -489,7 +494,7 @@ export default function CloudflareConnection({ access }: {
     <>
       <OverlayPresence value={editingSchedule}>
         <ScheduleDialog enabled={scheduleOn} intervalHours={intervalHours} busy={savingSchedule} error={scheduleError}
-          subtitle="Scheduled runs read the Cloudflare account at this interval, in UTC, until you turn the schedule off."
+          subtitle={t("providers.cloudflare.scheduledRunsReadTheCloudflareAccountAtThis")}
           onSave={(hours) => changeSchedule({ intervalHours: hours, enabled: true }, true)}
           onClose={() => setEditingSchedule(false)} />
       </OverlayPresence>
@@ -497,9 +502,9 @@ export default function CloudflareConnection({ access }: {
       <OverlayPresence value={confirmingDisconnect}>
         <ConfirmDialog
           onClose={() => setConfirmingDisconnect(false)}
-          title="Disconnect Cloudflare?"
-          description="No new run starts, including scheduled runs. Every earlier run, check and receipt stays readable and exportable. You can reconnect later."
-          actionLabel="Disconnect"
+          title={t("providers.cloudflare.disconnectCloudflare")}
+          description={t("providers.common.noNewRunStartsIncludingScheduledRunsEvery2")}
+          actionLabel={t("providers.common.disconnect")}
           isBusy={togglingConnection}
           error={disconnectError || undefined}
           onConfirm={confirmDisconnect}
@@ -518,14 +523,14 @@ export default function CloudflareConnection({ access }: {
       facts={facts}
       overlays={overlays}
     >
-      <Region title="Tests"
+      <Region title={t("providers.common.tests")}
         meta={running ? <LifecycleText kind="connector_run" state="running" /> : undefined}
-        description="Automated security checks for the connected Cloudflare account and its active zones. Open a test to inspect its history and settings.">
+        description={t("providers.cloudflare.automatedSecurityChecksForTheConnectedCloudflareAccount")}>
         <CloudflareTestsTable rows={testRows} running={running} />
       </Region>
 
-      <Region title="Access" description="The read-only permissions the Account API Token needs, and whether the latest run was allowed each one.">
-        <Rows aria-label="Cloudflare access">
+      <Region title={t("providers.common.access")} description={t("providers.cloudflare.theReadOnlyPermissionsTheAccountAPIToken")}>
+        <Rows aria-label={t("providers.cloudflare.cloudflareAccess")}>
           {connection.permissions.map((permission) => (
             <ListItem
               key={permission.permission}

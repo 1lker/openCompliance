@@ -1,3 +1,4 @@
+import { connectorCount, connectorText } from "../connectors/connectorText";
 import { resolveRunUnsetSettings } from "../connectors/runCoverage";
 import type { CoverageReason, TestCatalogEntry, TestScopeState } from "../test-catalog/transport";
 import type { CheckResult } from "../ui/status/CheckResultBadge";
@@ -20,53 +21,53 @@ export const DEFENDER_TAMPER_RULE_ID = "microsoft-intune.defender-tamper-protect
 export const INTUNE_RULES = [
   {
     ruleId: DISK_ENCRYPTION_RULE_ID,
-    shortTitle: "Disk encryption",
-    title: "Disk encryption on Intune managed devices",
+    get shortTitle() { return connectorText("providers.common.diskEncryption"); },
+    get title() { return connectorText("providers.intune.diskEncryptionOnIntuneManagedDevices"); },
   },
   {
     ruleId: ANTIMALWARE_POLICY_RULE_ID,
-    shortTitle: "Anti-malware policy",
-    title: "Anti-malware compliance policy on Intune Windows devices",
+    get shortTitle() { return connectorText("providers.intune.antiMalwarePolicy"); },
+    get title() { return connectorText("providers.intune.antiMalwareCompliancePolicyOnIntuneWindowsDevices"); },
   },
   {
     ruleId: DEFENDER_PROTECTION_RULE_ID,
-    shortTitle: "Defender protection state",
-    title: "Microsoft Defender protection state on Intune Windows devices",
+    get shortTitle() { return connectorText("providers.intune.defenderProtectionState"); },
+    get title() { return connectorText("providers.intune.microsoftDefenderProtectionStateOnIntuneWindowsDevices"); },
   },
   {
     ruleId: DEFENDER_TAMPER_RULE_ID,
-    shortTitle: "Defender Tamper Protection",
-    title: "Microsoft Defender Tamper Protection on Intune Windows devices",
+    get shortTitle() { return connectorText("providers.intune.defenderTamperProtection"); },
+    get title() { return connectorText("providers.intune.microsoftDefenderTamperProtectionOnIntuneWindowsDevices"); },
   },
 ] as const;
 
 export const CREDENTIAL_LABELS: Record<IntuneCredentialSource, string> = {
-  client_secret: "Client secret file",
-  client_certificate: "Client certificate file",
+  get client_secret() { return connectorText("providers.common.clientSecretFile"); },
+  get client_certificate() { return connectorText("providers.common.clientCertificateFile"); },
 };
 
 export const PLATFORM_LABELS: Record<IntunePlatform, string> = {
-  windows: "Windows",
+  get windows() { return connectorText("providers.common.windows"); },
   macos: "macOS",
   ios: "iOS",
   ipados: "iPadOS",
-  android: "Android",
-  linux: "Linux",
+  get android() { return connectorText("providers.common.android"); },
+  get linux() { return connectorText("providers.common.linux"); },
 };
 
 export const OWNER_TYPE_LABELS: Record<IntuneOwnerType, string> = {
-  company: "Company",
-  personal: "Personal",
-  unknown: "Unknown",
+  get company() { return connectorText("providers.intune.company"); },
+  get personal() { return connectorText("providers.common.personal"); },
+  get unknown() { return connectorText("providers.common.unknown"); },
 };
 
 /** Research names emitted in `missingParameters[]`, mapped to Test Settings labels. */
 export const PARAMETER_LABELS: Record<string, string> = {
-  maxDaysSinceLastSync: "Last-sync window",
-  includedOwnerTypes: "Owner types in scope",
-  includedPlatforms: "Platforms in scope",
-  selectedCompliancePolicyIds: "Selected anti-malware compliance policies",
-  excludedDeviceIds: "Excluded device IDs",
+  get maxDaysSinceLastSync() { return connectorText("providers.intune.lastSyncWindow"); },
+  get includedOwnerTypes() { return connectorText("providers.intune.ownerTypesInScope"); },
+  get includedPlatforms() { return connectorText("providers.common.platformsInScope"); },
+  get selectedCompliancePolicyIds() { return connectorText("providers.intune.selectedAntiMalwareCompliancePolicies"); },
+  get excludedDeviceIds() { return connectorText("providers.intune.excludedDeviceIDs"); },
 };
 
 export const COVERAGE_KINDS: Record<IntuneRun["diskEncryption"]["coverage"], Coverage> = {
@@ -105,32 +106,32 @@ export function parameterLabel(researchName: string): string {
 }
 
 export function formatSyncWindow(days: number | null): string {
-  if (days === null) return "Not set";
-  return days === 1 ? "1 day" : `${days} days`;
+  if (days === null) return connectorText("providers.common.notSet");
+  return connectorText("providers.common.days2", { count: days, amount: connectorCount(days) });
 }
 
 export function formatPlatforms(platforms: readonly IntunePlatform[] | null): string {
-  if (platforms === null) return "Not set";
-  if (platforms.length === 0) return "None";
+  if (platforms === null) return connectorText("providers.common.notSet");
+  if (platforms.length === 0) return connectorText("providers.common.none");
   return platforms.map((platform) => PLATFORM_LABELS[platform]).join(", ");
 }
 
 export function formatOwnerTypes(owners: readonly IntuneOwnerType[] | null): string {
-  if (owners === null) return "Not set";
-  if (owners.length === 0) return "None";
+  if (owners === null) return connectorText("providers.common.notSet");
+  if (owners.length === 0) return connectorText("providers.common.none");
   return owners.map((owner) => OWNER_TYPE_LABELS[owner]).join(", ");
 }
 
 export function formatPolicyIds(policyIds: readonly string[] | null): string {
-  if (policyIds === null) return "Not set";
-  if (policyIds.length === 0) return "None";
+  if (policyIds === null) return connectorText("providers.common.notSet");
+  if (policyIds.length === 0) return connectorText("providers.common.none");
   if (policyIds.length <= 2) return policyIds.join(", ");
-  return `${policyIds.slice(0, 2).join(", ")} (+${policyIds.length - 2} more)`;
+  return connectorText("providers.common.more", { v0: policyIds.slice(0, 2).join(", "), v1: policyIds.length - 2 });
 }
 
 export function formatExcludedDevices(ids: readonly string[]): string | null {
   if (ids.length === 0) return null;
-  return ids.length === 1 ? "1 excluded device" : `${ids.length} excluded devices`;
+  return connectorText("providers.intune.excludedDevices", { count: ids.length, amount: connectorCount(ids.length) });
 }
 
 export function deviceDisplayName(device: {
@@ -149,7 +150,7 @@ export function deviceOsLabel(device: {
   const version = device.osVersion?.trim();
   if (os && version) return `${os} ${version}`;
   if (os) return os;
-  return "Platform not reported";
+  return connectorText("providers.common.platformNotReported");
 }
 
 function timestampMs(value: string): number {
@@ -178,12 +179,12 @@ type RuleRunSnapshot = {
 function countDetail(failing: number, failingLabel: string, undecided: number): string | null {
   const parts: string[] = [];
   if (failing > 0) parts.push(`${failing} ${failingLabel}`);
-  if (undecided > 0) parts.push(`${undecided} undecided`);
+  if (undecided > 0) parts.push(connectorText("providers.common.undecided", { v0: connectorCount(undecided) }));
   return parts.length > 0 ? parts.join(" · ") : null;
 }
 
 function formatScopeCount(passing: number, inScope: number, word: string): string {
-  return inScope === 0 ? "0 devices in scope" : `${passing} of ${inScope} ${word}`;
+  return inScope === 0 ? connectorText("providers.intune.0DevicesInScope") : connectorText("providers.common.of", { v0: connectorCount(passing), v1: connectorCount(inScope), v2: word });
 }
 
 function ruleRunSnapshot(run: IntuneRun, ruleId: string): RuleRunSnapshot | null {
@@ -194,8 +195,8 @@ function ruleRunSnapshot(run: IntuneRun, ruleId: string): RuleRunSnapshot | null
       coverage: COVERAGE_KINDS[assessment.coverage],
       coverageReasons: assessment.coverageReasons,
       missingParameters: assessment.missingParameters,
-      scopeSummary: run.failure ? null : formatScopeCount(assessment.encrypted, assessment.inScope, "encrypted"),
-      scopeDetail: run.failure ? null : countDetail(assessment.notEncrypted, "not encrypted", assessment.undecided),
+      scopeSummary: run.failure ? null : formatScopeCount(assessment.encrypted, assessment.inScope, connectorText("providers.intune.scopeEncrypted")),
+      scopeDetail: run.failure ? null : countDetail(assessment.notEncrypted, connectorText("providers.intune.notEncrypted"), assessment.undecided),
     };
   }
   if (ruleId === ANTIMALWARE_POLICY_RULE_ID) {
@@ -205,7 +206,7 @@ function ruleRunSnapshot(run: IntuneRun, ruleId: string): RuleRunSnapshot | null
       coverage: COVERAGE_KINDS[assessment.coverage],
       coverageReasons: assessment.coverageReasons,
       missingParameters: assessment.missingParameters,
-      scopeSummary: run.failure ? null : formatScopeCount(assessment.compliant, assessment.inScope, "compliant"),
+      scopeSummary: run.failure ? null : formatScopeCount(assessment.compliant, assessment.inScope, connectorText("providers.intune.scopeCompliant")),
       scopeDetail: run.failure ? null : countDetail(assessment.nonCompliant, "non-compliant", assessment.undecided),
     };
   }
@@ -216,7 +217,7 @@ function ruleRunSnapshot(run: IntuneRun, ruleId: string): RuleRunSnapshot | null
       coverage: COVERAGE_KINDS[assessment.coverage],
       coverageReasons: assessment.coverageReasons,
       missingParameters: assessment.missingParameters,
-      scopeSummary: run.failure ? null : formatScopeCount(assessment.protected, assessment.inScope, "protected"),
+      scopeSummary: run.failure ? null : formatScopeCount(assessment.protected, assessment.inScope, connectorText("providers.intune.scopeProtected")),
       scopeDetail: run.failure ? null : countDetail(assessment.unprotected, "unprotected", assessment.undecided),
     };
   }
@@ -227,7 +228,7 @@ function ruleRunSnapshot(run: IntuneRun, ruleId: string): RuleRunSnapshot | null
       coverage: COVERAGE_KINDS[assessment.coverage],
       coverageReasons: assessment.coverageReasons,
       missingParameters: assessment.missingParameters,
-      scopeSummary: run.failure ? null : formatScopeCount(assessment.protected, assessment.inScope, "protected"),
+      scopeSummary: run.failure ? null : formatScopeCount(assessment.protected, assessment.inScope, connectorText("providers.intune.scopeProtected")),
       scopeDetail: run.failure ? null : countDetail(assessment.unprotected, "unprotected", assessment.undecided),
     };
   }

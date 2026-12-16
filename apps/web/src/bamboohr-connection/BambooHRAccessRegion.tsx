@@ -1,3 +1,5 @@
+import { connectorCount, connectorText } from "../connectors/connectorText";
+import { useTranslation } from "react-i18next";
 import { ListItem } from "@astryxdesign/core/List";
 import { MetadataListItem } from "@astryxdesign/core/MetadataList";
 import { Text } from "@astryxdesign/core/Text";
@@ -8,9 +10,9 @@ import { LifecycleText } from "../ui/status/LifecycleText";
 import type { BamboohrCredentialSource, BamboohrScope } from "./transport";
 
 function credentialSourceLabel(source: BamboohrCredentialSource | null): string {
-  if (source === "api_key") return "API key file on the server";
-  if (source === "access_token") return "OAuth access token file on the server";
-  return "API key or OAuth access token file on the server";
+  if (source === "api_key") return connectorText("providers.bamboohr.apiKeyFileOnTheServer");
+  if (source === "access_token") return connectorText("providers.bamboohr.oauthAccessTokenFileOnTheServer");
+  return connectorText("providers.bamboohr.apiKeyOrOAuthAccessTokenFileOn");
 }
 
 /**
@@ -28,24 +30,25 @@ export default function BambooHRAccessRegion({
   subdomain: string | null;
   credentialSource: BamboohrCredentialSource | null;
 }) {
+  const { t } = useTranslation("evidence-connectors");
   const narrow = useIsNarrow();
 
   return (
     <Region
-      title="Access"
-      meta={scopes.length === 1 ? "1 scope" : `${scopes.length} scopes`}
-      description="The BambooHR scopes documented for this connector, showing what is required today versus optional for future checks."
+      title={t("providers.common.access")}
+      meta={t("providers.common.scopesCount", { count: scopes.length, amount: connectorCount(scopes.length) })}
+      description={t("providers.bamboohr.theBambooHRScopesDocumentedForThisConnectorShowing")}
     >
       {configured && (
-        <Facts placement="page" aria-label="Credential model">
-          <MetadataListItem label="Signs in with">{credentialSourceLabel(credentialSource)}</MetadataListItem>
-          <MetadataListItem label="Company host">
-            <BreakAtSeparators value={subdomain ? `${subdomain}.bamboohr.com` : "Not available"} />
+        <Facts placement="page" aria-label={t("providers.common.credentialModel")}>
+          <MetadataListItem label={t("providers.common.signsInWith")}>{credentialSourceLabel(credentialSource)}</MetadataListItem>
+          <MetadataListItem label={t("providers.bamboohr.companyHost")}>
+            <BreakAtSeparators value={subdomain ? `${subdomain}.bamboohr.com` : t("providers.common.notAvailable")} />
           </MetadataListItem>
         </Facts>
       )}
       {scopes.length > 0 && (
-        <Rows aria-label="BambooHR scopes">
+        <Rows aria-label={t("providers.bamboohr.bamboohrScopes")}>
           {scopes.map((item) => {
             const status = (
               <LifecycleText
@@ -71,13 +74,13 @@ export default function BambooHRAccessRegion({
       )}
       <ContentStack>
         <Text color="secondary">
-          The server administrator configures one credential file on the server — either an API key or an OAuth 2.0 Bearer access token. No credential is entered or stored in Open Compliance.
+          {t("providers.bamboohr.theServerAdministratorConfiguresOneCredentialFileOn")}
         </Text>
         <Text color="secondary">
-          Read-only verification caveat: BambooHR&apos;s API documentation still lists the plain employee scope on write endpoints (Update Employee), and an API key inherits its BambooHR user&apos;s access level. Create a dedicated BambooHR user with a custom View-only access level (no Edit permissions on any employee fields) and verify that writes are refused before production use.
+          {t("providers.bamboohr.readOnlyVerificationCaveatBambooHRSAPIDocumentation")}
         </Text>
         <Text color="secondary">
-          BambooHR offers Core, Pro, and Elite plans (BambooHR does not publish a minimum plan for Open API access). Multiple HR connectors (Rippling, BambooHR, and Deel) may be active for the same workspace; Open Compliance composes their rosters and flags conflicting records.
+          {t("providers.bamboohr.bamboohrOffersCoreProAndElitePlansBambooHR")}
         </Text>
       </ContentStack>
     </Region>
