@@ -16,6 +16,10 @@ pub(super) fn routes() -> ApiRoutes {
                 .layer(DefaultBodyLimit::max(limits::BODY_LIMIT_256K)),
         )
         .route(
+            "/access-reviews/sources",
+            route_guard::get(Members(MANAGE_PROGRAM), access_reviews::sources),
+        )
+        .route(
             "/access-reviews/{id}",
             route_guard::get(Members(ANY_INTERNAL_MEMBER), access_reviews::read),
         )

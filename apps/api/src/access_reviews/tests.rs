@@ -933,3 +933,31 @@ async fn the_reviewer_reads_only_their_reviews_and_another_workspace_reads_none(
     assert_eq!(status, StatusCode::BAD_REQUEST, "{body}");
     assert_eq!(body["error"], "access_review_reviewer_not_eligible");
 }
+
+#[tokio::test]
+#[ignore = "requires OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL for disposable PostgreSQL"]
+async fn failed_sources_never_create_partial_reviews_and_csv_cannot_bypass_self_review() {
+    let fixture = fixture().await;
+    let (status, failure) = fixture.start("sources", json!({
+        "source": "connected", "providers": ["okta", "aws"]
+    })).await;
+    assert_eq!(status, StatusCode::FAILED_DEPENDENCY, "{failure}");
+    assert_eq!(failure["failedSources"], json!(["aws", "okta"]));
+
+    // The failed request did not consume its ID or create an empty review.
+    let (status, detail) = fixture.start("sources", json!({
+        "source": "csv", "sourceNote": "export.csv",
+        "csv": "account,displayName,role\r\nDANA@example.com,\"Dana, D.\",Owner\r\n"
+    })).await;
+    assert_eq!(status, StatusCode::CREATED, "{detail}");
+    assert_eq!(detail["accounts"][0]["displayName"], "Dana, D.");
+    let review = detail["review"]["id"].as_str().unwrap();
+    let account = account_id(&detail, "DANA@example.com");
+    let (status, _) = fixture.decide(&fixture.dana, "dana", review, &account, "change", Some("Reader")).await;
+    assert_eq!(status, StatusCode::FORBIDDEN);
+    let (status, _) = fixture.decide(&fixture.priya, "priya", review, &account, "change", None).await;
+    assert_eq!(status, StatusCode::BAD_REQUEST);
+    let (status, changed) = fixture.decide(&fixture.priya, "priya", review, &account, "change", Some("Reader")).await;
+    assert_eq!(status, StatusCode::OK, "{changed}");
+    assert_eq!(changed["accounts"][0]["state"], "changed");
+}

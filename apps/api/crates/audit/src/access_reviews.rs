@@ -1,15 +1,7 @@
-//! Dated user access reviews (IAN-72): a frozen list of one system's accounts, a keep or revoke
-//! decision on each with who made it and when, the removal of each revoked account with its
-//! reference, and a sign-off by a program manager who is neither the reviewer nor anyone who
-//! decided an account.
-//!
-//! The list is frozen when the review starts: this workspace's own members, or a list pasted from
-//! the system's export with a note naming that export. The assigned reviewer reads and decides only
-//! their own reviews; program management reads and decides every review, covering for an absent
-//! reviewer, and then someone else signs it off. Nobody decides on their own account or records its
-//! removal. A review is signed off only when every account is decided and every revoked account has
-//! a recorded removal; from then on the API refuses every change and the database refuses every
-//! write to it, so a signed-off review is evidence and an open one never is.
+//! Dated access reviews freeze each account and its source at campaign start.
+//! Reviewers decide assigned accounts. Program managers can cover for another reviewer.
+//! Nobody decides on their own account or records its removal. Sign-off requires an
+//! independent manager and a removal record for every revocation.
 
 mod live;
 use axum::{
@@ -75,8 +67,7 @@ pub enum AccessDecision {
     Revoke,
 }
 
-/// Where one account stands: not decided yet, kept, revoked with its removal still to record, or
-/// revoked and removed.
+/// The decision and, for revoked access, whether removal has been recorded.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, ToSchema, sqlx::Type)]
 #[serde(rename_all = "snake_case")]
 #[sqlx(type_name = "text", rename_all = "snake_case")]
@@ -95,7 +86,7 @@ pub struct AccessReview {
     pub id: String,
     pub system_name: String,
     pub source: AccessReviewSource,
-    /// Which export a pasted list came from; null for workspace members.
+    /// Export provenance or the selected providers. Null for workspace members.
     #[schema(required = true)]
     pub source_note: Option<String>,
     /// When the review started and its list of accounts was frozen.
@@ -248,7 +239,7 @@ pub struct StartAccessReview {
     pub due_on: NaiveDate,
 }
 
-/// Keeps or revokes one account. A revoke needs a reason.
+/// Changes and revocations require a reason.
 #[derive(Deserialize, ToSchema)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct RecordAccessDecision {
@@ -685,6 +676,69 @@ pub async fn read(
     Ok(Json(detail))
 }
 
+/// Only the systems available to this workspace, without connector settings or credentials.
+#[derive(Serialize, ToSchema)]
+pub struct AccessReviewSystems {
+    pub access: Member,
+    pub providers: Vec<String>,
+}
+
+#[utoipa::path(
+    get,
+    path = "/api/access-reviews/sources",
+    operation_id = "accessReviewSystems",
+    responses(
+        (status = 200, description = "Available account sources", body = AccessReviewSystems),
+        (status = 401, description = "Sign-in required", body = ApiError),
+        (status = 403, description = "Program management required", body = ApiError),
+        (status = 500, description = "Sources could not be read", body = ApiError)
+    )
+)]
+pub async fn sources(
+    State(state): State<AppState>,
+    headers: HeaderMap,
+    google: Option<Extension<Arc<open_compliance_google::google_routes::Config>>>,
+    aws: Option<Extension<Arc<open_compliance_aws::aws_connector::Config>>>,
+    okta: Option<Extension<Arc<open_compliance_okta::okta_connector::Config>>>,
+    entra: Option<Extension<Arc<open_compliance_entra::entra::Config>>>,
+) -> Result<Json<AccessReviewSystems>, AppError> {
+    use open_compliance_connectors::{connector_contract::Provider, connector_inventory::{connected_fence, ConnectedFence}};
+    let (mut tx, access) = access::guard(&state, &headers).await?;
+    let workspace = &access.workspace_id;
+    let mut providers = Vec::new();
+    let configured = [
+        (Provider::Github, open_compliance_github::github_routes::connection(&state).is_some_and(|c| c.workspace() == workspace)),
+        (Provider::GoogleWorkspace, google.is_some_and(|c| c.workspace() == workspace)
+            && sqlx::query_scalar::<_,bool>("SELECT EXISTS (SELECT 1 FROM google_workspace_grants WHERE workspace_id = $1)")
+                .bind(workspace).fetch_one(&mut *tx).await.map_err(errors::database_unavailable)?),
+        (Provider::Aws, aws.is_some_and(|c| c.workspace() == workspace)),
+        (Provider::Entra, entra.is_some_and(|c| &c.workspace == workspace)),
+        (Provider::Okta, okta.is_some_and(|c| c.workspace() == workspace)),
+    ];
+    for (provider, enabled) in configured {
+        if enabled && matches!(connected_fence(&mut tx, workspace, provider).await.map_err(errors::database_unavailable)?, ConnectedFence::Connected(_)) {
+            providers.push(provider.as_str().to_owned());
+        }
+    }
+    tx.commit().await.map_err(errors::database_unavailable)?;
+    Ok(Json(AccessReviewSystems { access, providers }))
+}
+
+#[derive(Serialize, ToSchema)]
+#[serde(rename_all = "camelCase")]
+pub struct AccessReviewCollectionFailure {
+    pub error: String,
+    pub failed_sources: Vec<String>,
+}
+
+async fn require_collection(db: &mut PgConnection) -> Result<(), AppError> {
+    use open_compliance_core::installation_identity;
+    if installation_identity::is_paused_held(db).await.map_err(errors::database_unavailable)? {
+        return Err(installation_identity::collection_paused_failure());
+    }
+    Ok(())
+}
+
 #[utoipa::path(
     post,
     path = "/api/access-reviews",
@@ -692,13 +746,13 @@ pub async fn read(
     request_body = StartAccessReview,
     responses(
         (status = 200, description = "The review this requestId already started", body = AccessReviewDetail),
-        (status = 424, description = "No review started. failedSources lists the systems to retry or omit."),
+        (status = 424, description = "No review started. failedSources lists the systems to retry or omit.", body = AccessReviewCollectionFailure),
         (status = 201, description = "Review started with its list of accounts frozen now", body = AccessReviewDetail),
         (status = 400, description = "Invalid review, a pasted list with no accounts or a repeated account, or a reviewer who is not an internal member (access_review_reviewer_not_eligible)", body = ApiError),
         (status = 401, description = "Sign-in required", body = ApiError),
         (status = 403, description = "Program management or matching session required", body = ApiError),
         (status = 404, description = "Workspace unavailable in this scope", body = ApiError),
-        (status = 409, description = "requestId was already used for a different review", body = ApiError),
+        (status = 409, description = "requestId was already used for a different review or live collection is paused (collection_paused)", body = ApiError),
         (status = 500, description = "Access review could not be stored", body = ApiError)
     )
 )]
@@ -775,6 +829,7 @@ pub async fn start(
 
     let mut snapshots = Vec::new();
     if !valid.providers.is_empty() {
+        require_collection(&mut tx).await?;
         tx.commit().await.map_err(errors::database_unavailable)?;
         let connections = live::Connections {
             google,
@@ -791,12 +846,13 @@ pub async fn start(
             .await
             .map_err(errors::database_unavailable)?;
         access::require_same_member(&mut tx, &state, &headers, &member).await?;
+        require_collection(&mut tx).await?;
         for read in &reads {
             read.check(&mut tx, &member.workspace_id, &mut failed)
                 .await?;
         }
         if !failed.is_empty() {
-            return Ok((StatusCode::FAILED_DEPENDENCY,Json(serde_json::json!({"error":"access_review_collection_failed","failedSources":failed}))).into_response());
+            return Ok((StatusCode::FAILED_DEPENDENCY,Json(AccessReviewCollectionFailure { error:"access_review_collection_failed".into(), failed_sources:failed })).into_response());
         }
         snapshots = reads;
     }

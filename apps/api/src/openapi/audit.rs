@@ -228,6 +228,7 @@ define_openapi! {
         audit_engagement::requests::download_attachment,
         access_reviews::list,
         access_reviews::start,
+        access_reviews::sources,
         access_reviews::read,
         access_reviews::decide,
         access_reviews::record_removal,
