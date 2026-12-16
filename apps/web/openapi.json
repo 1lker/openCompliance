@@ -37755,15 +37755,8 @@
               }
             }
           },
-          "404": {
-            "description": "Only the approval example offers a role switch",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ApiError"
-                }
-              }
-            }
+          "204": {
+            "description": "No example role switch is available"
           }
         },
         "x-required-capability": "public"
