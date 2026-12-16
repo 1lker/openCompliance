@@ -14,6 +14,7 @@ import {
   CursorPagination,
   FilterBar,
   InlineFacts,
+  NarrowFilters,
   Page,
   PageFailure,
   RegisterTable,
@@ -186,22 +187,13 @@ export function VendorList({
     />
   );
 
-  const toolbar = (
-    <FilterBar
-      label="Filter vendors"
-      count={narrow && countText ? <VisuallyHidden role="status">{countText}</VisuallyHidden> : countText}
-      endContent={sortControl}
-    >
-      <TextInput
-        label="Search vendors"
-        isLabelHidden
-        placeholder="Search by name"
-        type="search"
-        enterKeyHint="search"
-        value={searchBox.draft}
-        onChange={searchBox.onChange}
-        onKeyDown={searchBox.onKeyDown}
-      />
+  const facetCount = [
+    route.view !== "subprocessors" && route.status.length > 0,
+    route.tier.length > 0,
+    route.owner.length > 0,
+  ].filter(Boolean).length;
+  const facets = (
+    <>
       {route.view !== "subprocessors" && (
         <MultiSelector
           label="Status"
@@ -234,6 +226,30 @@ export function VendorList({
         options={ownerOptions}
         onChange={(values) => updateListRoute({ owner: values, ...FIRST_PAGE })}
       />
+    </>
+  );
+
+  const toolbar = (
+    <FilterBar
+      label="Filter vendors"
+      count={narrow && countText ? <VisuallyHidden role="status">{countText}</VisuallyHidden> : countText}
+      endContent={sortControl}
+    >
+      <TextInput
+        label="Search vendors"
+        isLabelHidden
+        placeholder="Search by name"
+        type="search"
+        enterKeyHint="search"
+        startIcon="search"
+        value={searchBox.draft}
+        onChange={searchBox.onChange}
+        onKeyDown={searchBox.onKeyDown}
+      />
+      {narrow ? (
+        // Below 40rem the facets sit behind one "Filters" button on the search's line, as the controls register's do.
+        <NarrowFilters activeCount={facetCount}>{facets}</NarrowFilters>
+      ) : facets}
     </FilterBar>
   );
 

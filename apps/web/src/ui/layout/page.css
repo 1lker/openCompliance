@@ -36,13 +36,42 @@
   min-inline-size: calc(var(--spacing-12) * 5);
 }
 
-/* The "Filters" disclosure (wide overflow and `NarrowFilters`) is a chip like the facets it holds: hairline pill, tinted once a filter inside narrows the list. */
+/*
+ * One control shape on a filter row (design-system fix round): the search, the facet chips, the "Filters" disclosure
+ * and the sort are all 32 px boxes with `--radius-element` corners and a 1 px edge. The "Filters" disclosure (wide
+ * overflow and `NarrowFilters`) is a chip like the facets it holds: a solid hairline, tinted once a filter inside
+ * narrows the list.
+ */
+.oc-filter-bar,
+.oc-filter-popover {
+  --oc-filter-edge: color-mix(in srgb, var(--color-text-primary) 16%, transparent);
+}
+
 .oc-filter-overflow-trigger {
   font-weight: var(--font-weight-regular, 400);
   font-variant-numeric: tabular-nums;
   color: var(--color-text-secondary);
-  border-radius: var(--radius-full);
-  box-shadow: inset 0 0 0 1px var(--color-border);
+  border-radius: var(--radius-element);
+  box-shadow: inset 0 0 0 1px var(--oc-filter-edge);
+}
+
+/*
+ * An end slot that holds only the screen-reader count (the tabs show the counts) takes no room, so the row's last
+ * control ends on the content edge instead of a gap before it.
+ */
+.oc-filter-bar-end:not(:has(> :not([role="status"]:not(.astryx-text)))) {
+  position: absolute;
+}
+
+/*
+ * The search: the same box, a hairline edge on no fill, its leading search icon. Astryx draws a field's edge in
+ * `--color-border-emphasized`, which the form fields set to transparent (`fields.css`); the toolbar search takes the
+ * row's edge colour there instead.
+ */
+.oc-filter-bar div:has(> input:is([type="search"], [enterkeyhint="search"])) {
+  --color-border-emphasized: var(--oc-filter-edge);
+  border-radius: var(--radius-element);
+  background-color: transparent;
 }
 
 .oc-filter-overflow-trigger[data-active="true"] {
@@ -83,7 +112,7 @@
     flex: none;
   }
 
-  .oc-filter-bar-controls > :has(input[type="search"]) {
+  .oc-filter-bar-controls > :has(input:is([type="search"], [enterkeyhint="search"])) {
     min-inline-size: calc(var(--spacing-12) * 3 + var(--spacing-6));
   }
 
@@ -126,14 +155,15 @@
 
 /*
  * Facet filter chips (tables spec; shadcn's faceted filter, Stripe's filter chip, Linear's filter pills). `FilterBar`
- * draws every hidden-label ghost `Selector` / `MultiSelector` as a pill on the control line: with nothing chosen, a
- * dashed hairline, a leading plus and the facet name in secondary ink; once it narrows the list, a solid hairline, the
- * muted fill and primary ink, the facet name before its value. Hover takes the overlay fill. The pill keeps the
- * control's height, so it lines up with the search and the sort.
+ * draws every hidden-label ghost `Selector` / `MultiSelector` as a chip on the control line, in the row's one control
+ * shape (`--radius-element` corners, not a pill): with nothing chosen, a dashed hairline, a leading plus and the
+ * field's name in secondary ink; once it narrows the list, a solid hairline, the muted fill and primary ink,
+ * "Field | value" and a clear button. Hover takes the overlay fill. The chip keeps the control's height, so it lines
+ * up with the search and the sort.
  */
 .oc-filter-bar .oc-filter-chip {
-  border: 1px dashed var(--color-border-emphasized);
-  border-radius: var(--radius-full);
+  border: 1px dashed var(--oc-filter-edge);
+  border-radius: var(--radius-element);
   background-color: transparent;
   color: var(--color-text-secondary);
   padding-inline: var(--spacing-3) var(--spacing-2);
@@ -153,7 +183,7 @@
 .oc-filter-bar .oc-filter-chip-active,
 .oc-filter-bar .oc-filter-chip:has(button[aria-expanded="true"]) {
   border-style: solid;
-  border-color: var(--color-border);
+  border-color: var(--oc-filter-edge);
   color: var(--color-text-primary);
 }
 
@@ -1127,18 +1157,18 @@ button.oc-list-row-trigger {
     max-inline-size: 100%;
   }
 
-  .oc-filter-bar[data-narrow-row="true"] .oc-filter-bar-item:not(:has(input[type="search"])) > *,
+  .oc-filter-bar[data-narrow-row="true"] .oc-filter-bar-item:not(:has(input:is([type="search"], [enterkeyhint="search"]))) > *,
   .oc-filter-bar[data-narrow-row="true"] .oc-filter-bar-controls .oc-filter-ghost-control {
     inline-size: auto;
     width: auto;
     margin-inline-start: 0;
   }
 
-  .oc-filter-bar[data-narrow-row="true"] > .oc-filter-bar-controls > .oc-filter-bar-item:has(input[type="search"]) {
+  .oc-filter-bar[data-narrow-row="true"] > .oc-filter-bar-controls > .oc-filter-bar-item:has(input:is([type="search"], [enterkeyhint="search"])) {
     flex: 1 1 10rem;
   }
 
-  .oc-filter-bar[data-narrow-row="true"] .oc-filter-bar-item:has(input[type="search"]) > * {
+  .oc-filter-bar[data-narrow-row="true"] .oc-filter-bar-item:has(input:is([type="search"], [enterkeyhint="search"])) > * {
     inline-size: 100%;
   }
 

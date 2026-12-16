@@ -289,7 +289,7 @@ test("each Home result count opens Evidence filtered to that result with matchin
   // Clearing the filter drops ?result and lists all 7 checks.
   await page.getByRole("button", { name: "Clear filters", exact: true }).click();
   await expect(page).toHaveURL((url) => url.pathname === "/evidence" && !url.searchParams.has("result"));
-  await expect(page.getByRole("combobox", { name: "Result" })).toContainText("All results");
+  await expect(page.getByRole("combobox", { name: "Result" })).toContainText("Result");
   await expect(checkRows(page)).toHaveCount(checks.length);
   // One page read and one opened-check read per view: Failed, Insufficient evidence, Not applicable, Passed, reload, Back, Clear filters.
   await expect.poll(() => detailRequests.length).toBe(7);
@@ -371,7 +371,7 @@ test("each Home result count opens Evidence filtered to that result with matchin
     && url.searchParams.get("q") === "change approval"
     && !url.searchParams.has("provider"));
   await expect(searchInput).toHaveValue("change approval");
-  await expect(connectorButton).toContainText("All connectors");
+  await expect(connectorButton).toContainText("Connector");
   await expect(checkRows(page)).toHaveCount(2);
 
   await page.goBack();
@@ -536,8 +536,8 @@ test("paging keeps the active result filter and an unknown result parameter read
 
   // Malformed ?result and ?provider values are ignored rather than sending invalid API queries.
   await page.goto("/evidence?result=not_a_real_result&provider=not_a_connector");
-  await expect(page.getByRole("combobox", { name: "Result" })).toContainText("All results");
-  await expect(connectorButton).toContainText("All connectors");
+  await expect(page.getByRole("combobox", { name: "Result" })).toContainText("Result");
+  await expect(connectorButton).toContainText("Connector");
   await expect(checkRows(page)).toHaveCount(MOCK_PAGE_SIZE);
   expect(requests.at(-1)?.searchParams.get("result")).toBeNull();
   expect(requests.at(-1)?.searchParams.get("provider")).toBeNull();

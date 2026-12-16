@@ -1554,9 +1554,7 @@ test("lets an operator switch between mine, everyone, and no owner, filter by ki
   await expect(headings).toHaveText(filteredGroups);
   await expect(page.getByText("Showing 1–30 of 31")).toBeVisible();
 
-  await page.getByRole("combobox", { name: "Urgency" }).click();
-  await page.getByRole("option", { name: "Overdue", exact: true }).click();
-  await page.keyboard.press("Escape");
+  await page.getByRole("button", { name: "Overdue 2", exact: true }).click();
   await expect(page.getByRole("heading", { level: 2 })).toHaveText(["Overdue"]);
   await expect(overdue.getByRole("listitem")).toHaveCount(2);
   await expect(page.getByRole("button", { name: "Overdue 2", pressed: true })).toBeVisible();
@@ -1674,17 +1672,14 @@ test("renders team owner column and sticky bulk toolbar cleanly across 1440, 768
 
   if (!isWide(page)) {
     await expect(page.getByRole("combobox", { name: "Kind" })).toBeHidden();
-    await expect(page.getByRole("combobox", { name: "Urgency" })).toBeHidden();
     const filterToggle = page.getByRole("button", { name: /^Filters/ });
     await expect(filterToggle).toBeVisible();
     await filterToggle.click();
     await expect(page.getByRole("combobox", { name: "Kind" })).toBeVisible();
-    await expect(page.getByRole("combobox", { name: "Urgency" })).toBeVisible();
     await filterToggle.click();
   } else {
     await expect(page.getByRole("button", { name: /^Filters/ })).toHaveCount(0);
     await expect(page.getByRole("combobox", { name: "Kind" })).toBeVisible();
-    await expect(page.getByRole("combobox", { name: "Urgency" })).toBeVisible();
   }
 
   await overdue.getByRole("checkbox", { name: "Production change approval" }).check();
@@ -2555,9 +2550,7 @@ test("syncs scope, kind, and urgency filters in the URL across reload and browse
   await page.getByRole("combobox", { name: "Kind" }).click();
   await page.getByRole("option", { name: "Evidence request", exact: true }).click();
   await page.keyboard.press("Escape");
-  await page.getByRole("combobox", { name: "Urgency" }).click();
-  await page.getByRole("option", { name: "Overdue", exact: true }).click();
-  await page.keyboard.press("Escape");
+  await page.getByRole("button", { name: /^Overdue \d+$/ }).click();
 
   const urlParams = () => {
     const url = new URL(page.url());

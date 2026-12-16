@@ -879,7 +879,7 @@ test("with text at 200%, the policy filters show their chosen value whole on a p
   await doubleTextSize(page);
 
   const nextReview = page.getByRole("combobox", { name: "Next review", exact: true });
-  await expect(nextReview).toHaveText(/Any review date/);
+  await expect(nextReview).toHaveText(/Review date/);
   await expect.poll(() => horizontalOverflow(page)).toBe(0);
   for (const name of ["State", "Owner", "Next review"]) {
     await expect.poll(() => clippedText(page.getByRole("combobox", { name, exact: true }))).toEqual([]);

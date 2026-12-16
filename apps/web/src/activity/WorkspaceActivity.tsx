@@ -479,7 +479,7 @@ export default function WorkspaceActivity({
       <MultiSelector
         label="Actor"
         isLabelHidden
-        placeholder="All actors"
+        placeholder="Actor"
         hasClear
         hasSearch
         searchPlaceholder="Search actors"
@@ -491,7 +491,7 @@ export default function WorkspaceActivity({
       <Selector
         label="Record type"
         isLabelHidden
-        placeholder="All records"
+        placeholder="Record"
         hasClear
         isOptional
         value={parsed.recordType}

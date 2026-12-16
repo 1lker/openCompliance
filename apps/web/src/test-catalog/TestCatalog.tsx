@@ -30,6 +30,7 @@ import {
   EmptyState as EmptyLine,
   FilterBar,
   FilterSelector,
+  NarrowFilters,
   InlineFacts,
   ItemLines,
   MachineText,
@@ -760,6 +761,85 @@ function CatalogList({
 
   const shownCount = (text: string | undefined) => narrow && text ? <VisuallyHidden role="status">{text}</VisuallyHidden> : text;
 
+  const builtInFilterCount = [
+    filters.provider.length > 0,
+    filters.status.length > 0,
+    filters.framework.length > 0,
+    filters.owner !== null,
+    waitsForSource && showAll,
+  ].filter(Boolean).length;
+  const builtInFilters = (
+    <>
+      <MultiSelector
+        label="Provider"
+        isLabelHidden
+        placeholder="Provider"
+        hasClear
+        value={filters.provider}
+        options={providerOptions}
+        onChange={(values) => updateFilters({ provider: values })}
+      />
+      <MultiSelector
+        label="Status"
+        isLabelHidden
+        placeholder="Status"
+        hasClear
+        value={filters.status}
+        options={statusOptions}
+        onChange={(values) => updateFilters({ status: values as TestStatusFilter[] })}
+      />
+      <MultiSelector
+        label="Framework"
+        isLabelHidden
+        placeholder="Framework"
+        hasClear
+        value={filters.framework}
+        options={frameworkOptions}
+        onChange={(values) => updateFilters({ framework: values })}
+      />
+      {ownerOptions.length > 0 && (
+        <Selector
+          label="Owner"
+          isLabelHidden
+          placeholder="Owner"
+          hasClear
+          value={filters.owner}
+          options={ownerOptions}
+          onChange={(value) => updateFilters({ owner: value ?? null })}
+        />
+      )}
+      {waitsForSource && (
+        <FilterSelector
+          label="Tests shown"
+          isLabelHidden
+          defaultValue={CAN_RUN}
+          value={showAll ? ALL_TESTS : CAN_RUN}
+          options={[
+            { value: CAN_RUN, label: "Tests that can run" },
+            { value: ALL_TESTS, label: "All tests" },
+          ]}
+          onChange={(value) => updateFilters(value === ALL_TESTS
+            ? { showAll: true }
+            : { showAll: false, status: filters.status.filter((status) => status !== "disabled") })}
+        />
+      )}
+      {hasActiveFrameworks && (
+        <FilterSelector
+          label="Frameworks shown"
+          isLabelHidden
+          isScope
+          defaultValue={ACTIVE_FRAMEWORKS}
+          value={frameworksShown}
+          options={[
+            { value: ACTIVE_FRAMEWORKS, label: "Active frameworks" },
+            { value: ALL_FRAMEWORKS, label: "All frameworks" },
+          ]}
+          onChange={(value) => updateFilters({ allFrameworks: value === ALL_FRAMEWORKS })}
+        />
+      )}
+    </>
+  );
+
   const builtInFilterBar = searchable ? (
     <FilterBar label="Filter tests" count={shownCount(entries.length > 0 ? countText : undefined)}>
       <TextInput
@@ -773,77 +853,10 @@ function CatalogList({
         onChange={searchBox.onChange}
         onKeyDown={searchBox.onKeyDown}
       />
-      {entries.length > 0 && (
-        <>
-          <MultiSelector
-            label="Provider"
-            isLabelHidden
-            placeholder="Provider"
-            hasClear
-            value={filters.provider}
-            options={providerOptions}
-            onChange={(values) => updateFilters({ provider: values })}
-          />
-          <MultiSelector
-            label="Status"
-            isLabelHidden
-            placeholder="Status"
-            hasClear
-            value={filters.status}
-            options={statusOptions}
-            onChange={(values) => updateFilters({ status: values as TestStatusFilter[] })}
-          />
-          <MultiSelector
-            label="Framework"
-            isLabelHidden
-            placeholder="Framework"
-            hasClear
-            value={filters.framework}
-            options={frameworkOptions}
-            onChange={(values) => updateFilters({ framework: values })}
-          />
-          {ownerOptions.length > 0 && (
-            <Selector
-              label="Owner"
-              isLabelHidden
-              placeholder="Owner"
-              hasClear
-              value={filters.owner}
-              options={ownerOptions}
-              onChange={(value) => updateFilters({ owner: value ?? null })}
-            />
-          )}
-          {waitsForSource && (
-            <FilterSelector
-              label="Tests shown"
-              isLabelHidden
-              defaultValue={CAN_RUN}
-              value={showAll ? ALL_TESTS : CAN_RUN}
-              options={[
-                { value: CAN_RUN, label: "Tests that can run" },
-                { value: ALL_TESTS, label: "All tests" },
-              ]}
-              onChange={(value) => updateFilters(value === ALL_TESTS
-                ? { showAll: true }
-                : { showAll: false, status: filters.status.filter((status) => status !== "disabled") })}
-            />
-          )}
-          {hasActiveFrameworks && (
-            <FilterSelector
-              label="Frameworks shown"
-              isLabelHidden
-              isScope
-              defaultValue={ACTIVE_FRAMEWORKS}
-              value={frameworksShown}
-              options={[
-                { value: ACTIVE_FRAMEWORKS, label: "Active frameworks" },
-                { value: ALL_FRAMEWORKS, label: "All frameworks" },
-              ]}
-              onChange={(value) => updateFilters({ allFrameworks: value === ALL_FRAMEWORKS })}
-            />
-          )}
-        </>
-      )}
+      {entries.length > 0 && (narrow ? (
+        // Below 40rem the facets sit behind one "Filters" button on the search's line, as the controls register's do.
+        <NarrowFilters activeCount={builtInFilterCount}>{builtInFilters}</NarrowFilters>
+      ) : builtInFilters)}
     </FilterBar>
   ) : undefined;
 

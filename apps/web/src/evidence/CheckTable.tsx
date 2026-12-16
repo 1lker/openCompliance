@@ -18,7 +18,8 @@ import { hrefForViewSearch } from "../routes/paths";
 import { SEARCH_DEBOUNCE_MS } from "../shared/limits";
 import { BreakAtSeparators } from "../ui/BreakAtSeparators";
 import { DateText } from "../ui/DateText";
-import { Actions, ContentStack, FilterBar, InlineFacts, InlineRow, ListRow, Rows } from "../ui/layout";
+import { Actions, ContentStack, FilterBar, InlineFacts, InlineRow, ListRow, NarrowFilters, Rows } from "../ui/layout";
+import { useIsNarrow } from "../ui/breakpoints";
 import { CHECK_RESULT_FORMS, CheckResultBadge } from "../ui/status/CheckResultBadge";
 import { SELF_REPORTED } from "./CheckSourceFacts";
 import { clearReturnFocus, pendingReturnFocus } from "./returnFocus";
@@ -347,12 +348,13 @@ export function CheckFilters({
     commit({ ...filters, ...patch, q: draft.replace(/\0/g, "").trim() });
   }
 
-  return (
-    <FilterBar label="Filter checks by result and connector">
+  const narrow = useIsNarrow();
+  const facets = (
+    <>
       <Selector
         label="Result"
         isLabelHidden
-        placeholder="All results"
+        placeholder="Result"
         hasClear
         options={RESULT_OPTIONS}
         value={filters.result}
@@ -361,13 +363,22 @@ export function CheckFilters({
       <Selector
         label="Connector"
         isLabelHidden
-        placeholder="All connectors"
+        placeholder="Connector"
         hasSearch
         hasClear
         options={CONNECTOR_OPTIONS}
         value={filters.provider}
         onChange={(value) => commitDiscreteFilter({ provider: isConnectorProvider(value) ? value : null })}
       />
+    </>
+  );
+
+  return (
+    <FilterBar label="Filter checks by result and connector">
+      {narrow ? (
+        // Below 40rem the facets sit behind one "Filters" button, as the controls register's do.
+        <NarrowFilters activeCount={(filters.result ? 1 : 0) + (filters.provider ? 1 : 0)}>{facets}</NarrowFilters>
+      ) : facets}
       {hasFilters && checksCount > 0 && (
         <Button
           label="Clear filters"

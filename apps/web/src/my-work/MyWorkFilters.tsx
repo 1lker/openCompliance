@@ -8,7 +8,6 @@ import { Actions, FilterBar, ViewTabs, NarrowFilters } from "../ui/layout";
 import {
   allWorkKinds,
   groupRecords,
-  workGroupKeys,
   type WorkGroupKey,
   type WorkGroups,
   type WorkKind,
@@ -171,14 +170,7 @@ export function MyWorkFilterBar({
 }) {
   const narrow = useIsNarrow();
   const compact = useIsCompact();
-  const urgencyOptions = workGroupKeys
-    .filter((key) => (groups ? groups[key].total > 0 : false) || selectedUrgencies.includes(key))
-    .map((key) => ({ value: key, label: groupTitle(key, scope) }));
   const showKindFilter = selectedKinds.length > 0 || ((!isLoaded || total > 0) && kindOptions.length > 1);
-  const showUrgencyFilter =
-    urgencyOptions.length > 1
-    || selectedUrgencies.length > 0
-    || (canManageTeam && urgencyOptions.length > 0);
   const showCount = total > 0 || scope !== "mine" || hasFilters;
   const weekDetail = dueSoonDays == null
     ? "Due today only"
@@ -203,33 +195,19 @@ export function MyWorkFilterBar({
     );
   }) : undefined;
 
-  const hasSecondaryControls = showKindFilter || showUrgencyFilter;
-  const secondaryCount = (selectedKinds.length > 0 ? 1 : 0) + (selectedUrgencies.length > 0 ? 1 : 0);
+  // The urgency toggles ("Overdue 5", "This week 1") filter by urgency, so the bar holds no urgency selector of its own.
+  const hasSecondaryControls = showKindFilter;
+  const secondaryCount = selectedKinds.length > 0 ? 1 : 0;
   const secondaryControls = hasSecondaryControls ? (
-    <>
-      {showKindFilter && (
-        <MultiSelector
-          label="Kind"
-          isLabelHidden
-          placeholder="All kinds"
-          hasClear
-          value={[...selectedKinds]}
-          options={[...kindOptions]}
-          onChange={(values) => onKindsChange(values as WorkKind[])}
-        />
-      )}
-      {showUrgencyFilter && (
-        <MultiSelector
-          label="Urgency"
-          isLabelHidden
-          placeholder="All urgency"
-          hasClear
-          value={[...selectedUrgencies]}
-          options={urgencyOptions}
-          onChange={(values) => onUrgenciesChange(values as WorkGroupKey[])}
-        />
-      )}
-    </>
+    <MultiSelector
+      label="Kind"
+      isLabelHidden
+      placeholder="Kind"
+      hasClear
+      value={[...selectedKinds]}
+      options={[...kindOptions]}
+      onChange={(values) => onKindsChange(values as WorkKind[])}
+    />
   ) : null;
 
   const hasFilterControls = hasSecondaryControls || hasFilters;

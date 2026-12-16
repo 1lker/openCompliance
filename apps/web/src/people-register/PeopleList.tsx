@@ -236,6 +236,7 @@ export default function PeopleList({
           placeholder="Search people"
           type="search"
           enterKeyHint="search"
+          startIcon="search"
           value={searchBox.draft}
           onChange={searchBox.onChange}
           onKeyDown={searchBox.onKeyDown}
