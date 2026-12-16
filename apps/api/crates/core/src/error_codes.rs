@@ -424,6 +424,7 @@ define_error_codes! {
     InvalidVerificationGraceHours => "invalid_verification_grace_hours",
     InvalidWindow => "invalid_window",
     InvitationEmailFailed => "invitation_email_failed",
+    IsmsRegisterEmpty => "isms_register_empty",
     Iso27001NoAdoptedControls => "iso27001_no_adopted_controls",
     Iso27001SoaDraftAlreadyExists => "iso27001_soa_draft_already_exists",
     Iso27001SoaIncomplete => "iso27001_soa_incomplete",

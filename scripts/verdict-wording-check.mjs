@@ -20,6 +20,9 @@ const SCANNED = [
   "apps/api/crates/audit/src/audit_engagement",
   "apps/api/crates/audit/src/handoff_package",
   "apps/api/crates/audit/src/applicability_statements",
+  "apps/api/crates/controls/src/document_files",
+  "apps/api/crates/controls/src/document_files.rs",
+  "apps/api/crates/controls/src/isms_registers",
   "apps/api/crates/core/src/trust_center_site.rs",
   "README.md",
 ];

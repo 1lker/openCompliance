@@ -14,6 +14,7 @@ pub mod connector_settings_routes;
 pub mod custom_rule_view;
 pub mod gdpr_readiness;
 pub mod invitation_email;
+pub mod isms_suggestions;
 pub mod iso27001_isms;
 pub mod member_handover;
 pub mod my_work;
@@ -41,7 +42,7 @@ use open_compliance_connectors::{
 };
 use open_compliance_controls::{
     check_review, check_review_store, control_register, evidence_documents, framework_packs,
-    test_catalog,
+    isms_registers, test_catalog,
 };
 use open_compliance_core::{
     ApiError, AppError, AppState, ErrorCode, access, api_tokens, canonical_json, capabilities,

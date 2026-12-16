@@ -65,6 +65,14 @@ export function isRecordLevelForbiddenError(error: unknown): error is ApiError {
     && (error.code === "audit_record_withdrawn" || error.code === "unredacted_export_restricted");
 }
 
+/**
+ * Whether `error` is the public example's refusal of a change (`403 example_read_only`). The member's role still
+ * includes the view, so the save fails where it was made and the shell says why; it never reaches the session.
+ */
+export function isExampleReadOnlyError(error: unknown): error is ApiError {
+  return error instanceof ApiError && error.status === 403 && error.code === "example_read_only";
+}
+
 /** Whether `error` is an `ApiError` representing a not-found (404) response. */
 export function isNotFoundError(error: unknown): error is ApiError {
   return error instanceof ApiError && error.status === 404;

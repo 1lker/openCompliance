@@ -37,6 +37,7 @@ const BOUNDED_BY_DEFINITION: Record<string, string> = {
   "/api/framework-packs/editor": "one choice per custom framework an operator imports or drafts by hand, with only the selected working copy returned in full",
   "/api/email-domains": "the organization's own sending domains, which an operator lists by hand; each carries the fixed set of the release's rules",
   "/api/people-joins": "the active HR roster sources and API training snapshots are bounded by the fixed set of HR and training providers the release supports",
+  "/api/iso-27001/registers/suggestions": "a register's suggestions come from the fixed set of company profile answers and at most 200 approved or in-use vendors",
   "/api/program/trainings": "the workspace's active trainings, newest first, at most 200",
   "/api/program/responsibilities": "the fixed set of five program responsibilities and their 500 newest changes",
   "/api/trainings/mine": "the trainings assigned to the signed-in member, at most 200",
@@ -115,7 +116,7 @@ const BOUNDED_BY_DEFINITION: Record<string, string> = {
 const PAGED_BY_NUMBER: Record<string, string> = {
   "/api/iso-27001/registers": "30 current records or revisions per zero-based page, with hasMore for the next page",
   "/api/program/devices": "50 devices a page, by person, then device name",
-  "/api/program/people": "50 people a page, by name",
+  "/api/program/people": "50 people a page, by section (overdue first), then name",
   "/api/program/people/org-chart": "50 active people a page, by manager and department",
   "/api/program/offboarding": "50 leavers a page, newest end date first; the systems are the workspace's own, which an operator lists by hand (at most 100 active), and the connectors are one per connected account whose leaver rule has run",
 };

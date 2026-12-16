@@ -33,6 +33,7 @@ export {
   ListRow,
   RowGroup,
   RowGroups,
+  RowGoEnd,
   RowHoverActions,
   RowSection,
   RowSections,
@@ -43,7 +44,7 @@ export {
   type RowsKind,
   type RowsProps,
 } from "./Rows";
-export { SettingRow, SettingRows, type SettingRowProps } from "./SettingRow";
+export { SettingControlPair, SettingRow, SettingRows, type SettingRowProps } from "./SettingRow";
 export { SettingsGroup, type SettingsGroupProps } from "./SettingsGroup";
 export { SplitView, type SplitViewProps } from "./SplitView";
 export { useTabPanelIds, type TabPanelIds } from "./tabPanelIds";

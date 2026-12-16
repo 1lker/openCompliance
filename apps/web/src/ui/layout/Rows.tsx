@@ -1,5 +1,6 @@
 import { Collapsible } from "@astryxdesign/core/Collapsible";
 import { HStack } from "@astryxdesign/core/HStack";
+import { Icon } from "@astryxdesign/core/Icon";
 import { Link } from "@astryxdesign/core/Link";
 import { List } from "@astryxdesign/core/List";
 import { VisuallyHidden } from "@astryxdesign/core/VisuallyHidden";
@@ -12,7 +13,7 @@ import "../ui.css";
 import "./page.css";
 import { activateRowTarget, isSyntheticRowDelegation } from "./rowClick";
 
-export type RowsKind = "records" | "log" | "settings";
+export type RowsKind = "records" | "log" | "settings" | "links";
 
 const RowsKindContext = createContext<RowsKind>("records");
 
@@ -20,6 +21,7 @@ const densityByKind = {
   records: "balanced",
   log: "compact",
   settings: "spacious",
+  links: "compact",
 } as const;
 
 export type RowsProps = {
@@ -28,6 +30,8 @@ export type RowsProps = {
    * - `"records"` (default): `balanced`
    * - `"log"`: `compact` with `sm` controls ([T:incident-console:369])
    * - `"settings"`: `spacious`
+   * - `"links"`: `compact`, for rows that only go somewhere (a name, then `RowGoEnd`): one line each, as close as
+   *   claude.ai's sidebar rows, so the groups they sit in read apart at the page's region gap
    */
   kind?: RowsKind;
   listStyle?: "none" | "disc" | "decimal" | "circle";
@@ -151,13 +155,35 @@ export function RowGroups({ children }: { children?: ReactNode }) {
 /**
  * Rows that need no decision, folded behind one quiet trigger at the end of a list ("3 stages done"): Astryx
  * `Collapsible`, closed by default (`defaultIsOpen` opens it when a row inside needs attention on arrival), its
- * chevron at the start so the trigger text starts on the list's left edge.
+ * chevron at the start so the trigger text starts on the list's left edge. `isOpen` with `onOpenChange` makes it
+ * controlled.
  */
-export function FoldedRows({ label, defaultIsOpen = false, children }: { label: string; defaultIsOpen?: boolean; children?: ReactNode }) {
+export function FoldedRows({ label, defaultIsOpen = false, isOpen, onOpenChange, children }: {
+  label: string;
+  defaultIsOpen?: boolean;
+  /** Controlled: the list decides, as when the row it shows beside a peek is inside. */
+  isOpen?: boolean;
+  onOpenChange?: (isOpen: boolean) => void;
+  children?: ReactNode;
+}) {
   return (
-    <Collapsible defaultIsOpen={defaultIsOpen} chevronPosition="start" trigger={<Text color="secondary">{label}</Text>}>
+    <Collapsible defaultIsOpen={defaultIsOpen} isOpen={isOpen} onOpenChange={onOpenChange} chevronPosition="start"
+      trigger={<Text color="secondary">{label}</Text>}>
       {children}
     </Collapsible>
+  );
+}
+
+/**
+ * The end slot (`ListRow status`) of a row that only goes somewhere: how many items wait there, when the page counts
+ * them, then a quiet chevron. The chevron says the row is a way in; a bare name reads as a label.
+ */
+export function RowGoEnd({ count }: { count?: number }) {
+  return (
+    <span className="oc-row-go-end">
+      {count !== undefined && <Text type="supporting" color="secondary" hasTabularNumbers>{count}</Text>}
+      <Icon icon="chevronRight" size="sm" color="secondary" />
+    </span>
   );
 }
 
