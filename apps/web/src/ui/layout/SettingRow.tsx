@@ -32,13 +32,34 @@ export function SettingRow({ label, description, value }: SettingRowProps) {
   );
 }
 
-/** A list of `SettingRow`s, one hairline between each, with the list's own accessible name. */
-export function SettingRows({ "aria-label": ariaLabel, children }: { "aria-label": string; children?: ReactNode }) {
+/**
+ * A list of `SettingRow`s, one hairline between each, with the list's own accessible name. `controls="paired"` is
+ * for rows whose value is a `SettingControlPair`: every row's two controls then sit in the same two fixed columns.
+ */
+export function SettingRows({ "aria-label": ariaLabel, controls, children }: {
+  "aria-label": string;
+  controls?: "paired";
+  children?: ReactNode;
+}) {
   const rows = Children.toArray(children);
   if (rows.length === 0) return null;
   return (
-    <ul className="oc-setting-rows" aria-label={ariaLabel}>
+    <ul className="oc-setting-rows" data-controls={controls} aria-label={ariaLabel}>
       {rows}
     </ul>
+  );
+}
+
+/**
+ * Two controls for one setting (a switch with its label, then a menu), in fixed columns so they line up from row to
+ * row in a `SettingRows controls="paired"` list whatever the row's text. When the list is narrow they stack in one
+ * column of the same width.
+ */
+export function SettingControlPair({ first, second }: { first: ReactNode; second: ReactNode }) {
+  return (
+    <div className="oc-setting-control-pair">
+      <div className="oc-setting-control-pair-first">{first}</div>
+      <div className="oc-setting-control-pair-second">{second}</div>
+    </div>
   );
 }
