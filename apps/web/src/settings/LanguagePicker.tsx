@@ -29,7 +29,8 @@ export function LanguagePicker({ access, target, value }: {
   const options: SelectorOptionData[] = languages.map((code) => {
     const label = languageNames[code];
     const translated = names.of(code);
-    return { value: code, label, description: translated === label ? undefined : translated };
+    const sameName = translated?.localeCompare(label, i18n.language, { sensitivity: "accent" }) === 0;
+    return { value: code, label, description: sameName ? undefined : translated };
   });
   if (account) {
     options.unshift({ value: "auto", label: t("account.automatic"), description: t("account.follow") });
@@ -39,6 +40,7 @@ export function LanguagePicker({ access, target, value }: {
     <Selector
       label={t(account ? "account.language" : "workspaceLanguage.label")}
       isLabelHidden
+      presentation="adaptive"
       startIcon={<Languages size={16} aria-hidden />}
       value={value}
       placeholder={t("account.unavailable")}
