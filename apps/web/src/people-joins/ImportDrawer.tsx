@@ -39,9 +39,9 @@ function failureText(failure: unknown, kind: ImportKind): string {
   if (refusal) return refusalText(refusal, kind);
   if (failure instanceof ApiError) {
     if (failure.status === 413) return translate("importDrawer.fileTooLarge", { limit: importMaxLabel() });
-    if (failure.status === 400) return translate("importDrawer.theSourceNameOrTheFileName");
+    if (failure.status === 400) return translate("importDrawer.invalidFileName");
   }
-  return translate("importDrawer.theFileCouldNotBeImportedTry");
+  return translate("importDrawer.importFailed");
 }
 
 /**
@@ -153,7 +153,7 @@ export default function ImportDrawer({ kind, isOpen, isSubmitting, onClose, onIm
       />
       <CheckboxInput
         label={t("importDrawer.completeExport")}
-        description={t("importDrawer.clearItForAPartialExportThe")}
+        description={t("importDrawer.partialHint")}
         value={complete}
         isDisabled={isSubmitting}
         onChange={setComplete}

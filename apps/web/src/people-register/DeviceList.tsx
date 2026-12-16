@@ -323,7 +323,7 @@ function DevicePeek({
       {loading ? (
         <RegionSkeleton label={t("deviceList.loadingDevice")} rows={4} />
       ) : !device ? (
-        <PageFailure kind="denied" title={t("deviceList.thisDeviceIsNotOnThisPage")}
+        <PageFailure kind="denied" title={t("deviceList.deviceMissing")}
           description={t("deviceList.searchForItOrClearTheFilters")} />
       ) : (
         <>
@@ -336,7 +336,7 @@ function DevicePeek({
                 {device.owner
                   ? <Person person={device.owner} secondary={device.owner.email} />
                   : device.userNamed
-                    ? <Text>{t("deviceList.noPersonInPeopleUsesThisDevice")}</Text>
+                    ? <Text>{t("deviceList.unmatchedEmail")}</Text>
                     : <Text>{t("deviceList.noUser", { source: device.source })}</Text>}
               </MetadataListItem>
               <MetadataListItem label={t("deviceList.operatingSystem")}>

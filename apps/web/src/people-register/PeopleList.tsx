@@ -265,7 +265,7 @@ export default function PeopleList({
         ) : (
           <EmptyState variant="first-use"
             action={<Button label={t("peopleList.groupsExclusions")} variant="secondary" onClick={onOpenDirectory} />}>
-            {t("peopleList.membersOfThisWorkspaceAppearHereAs")}
+            {t("peopleList.emptyDirectory")}
           </EmptyState>
         )
       ) : (
@@ -354,7 +354,7 @@ function PersonPeek({
       {loading ? (
         <RegionSkeleton label={t("peopleList.loadingPerson")} rows={4} />
       ) : !person ? (
-        <PageFailure kind="denied" title={t("peopleList.thisPersonIsNotOnThisPage")}
+        <PageFailure kind="denied" title={t("peopleList.personMissing")}
           description={t("peopleList.searchForThemOrClearTheFilters")} />
       ) : (
         <>

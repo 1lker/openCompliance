@@ -463,7 +463,7 @@ export default function RecordComments({
       } else if (code === "mention_not_readable") {
         showError(translate("recordComments.mentionDenied", { noun }));
       } else {
-        toast.failed(translate("recordComments.couldNotAddYourCommentYourText"));
+        toast.failed(translate("recordComments.addFailed"));
       }
       return;
     }
@@ -502,7 +502,7 @@ export default function RecordComments({
       toast.done(translate("recordComments.mentionMarkedDone"));
     } catch (failure: unknown) {
       if (controller.current.signal.aborted || refused(failure)) return;
-      toast.failed(translate("recordComments.couldNotMarkTheMentionDoneTry"));
+      toast.failed(translate("recordComments.mentionFailed"));
     }
   }
 
@@ -524,7 +524,7 @@ export default function RecordComments({
     // The edit box empties itself as it submits, so a change that is not saved puts its text back.
     const keep = (error: string) => setEditing({ id: comment.id, value: "", error, fill: value });
     if (!body) {
-      keep(translate("recordComments.aCommentNeedsSomeTextToRemove"));
+      keep(translate("recordComments.emptyComment"));
       return;
     }
     if (codePointLength(body) > COMMENT_MAX) {
@@ -547,7 +547,7 @@ export default function RecordComments({
         return;
       }
       keep("");
-      toast.failed(translate("recordComments.couldNotSaveYourCommentYourText"));
+      toast.failed(translate("recordComments.saveFailed"));
     }
   }
 
@@ -647,7 +647,7 @@ export default function RecordComments({
     <TightStack>
       {threadComposer}
       <Text type="supporting" color="secondary">
-        {t("recordComments.reviewersInAnOpenEngagementThatSelects")}
+        {t("recordComments.reviewerAccess")}
       </Text>
     </TightStack>
   ) : threadComposer;

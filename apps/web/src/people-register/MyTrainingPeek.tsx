@@ -93,7 +93,7 @@ export default function MyTrainingPeek({
         return;
       }
       setError(isNotFoundError(failure)
-        ? t("myTrainingPeek.thisTrainingIsNoLongerAssignedTo")
+        ? t("myTrainingPeek.assignmentRemoved")
         : t("myTrainingPeek.couldNotRecordTheCompletionTryAgain"));
     },
   });
@@ -149,8 +149,8 @@ export default function MyTrainingPeek({
       ) : unavailable || missing ? (
         <PageFailure
           kind="denied"
-          title={t("myTrainingPeek.thisTrainingIsNoLongerAssignedTo")}
-          description={t("myTrainingPeek.itMayHaveBeenCompletedArchivedOr")}
+          title={t("myTrainingPeek.assignmentRemoved")}
+          description={t("myTrainingPeek.missingAssignmentHint")}
         />
       ) : query.isError || !training ? (
         <PageFailure
@@ -190,7 +190,8 @@ export default function MyTrainingPeek({
           )}
           <PeekBlock title={t("myTrainingPeek.howToCompleteIt")}>
             <Text color="secondary">
-              {training.materialFile ? t("myTrainingPeek.downloadInstructions") : t("myTrainingPeek.openInstructions")}</Text>
+              {training.materialFile ? t("myTrainingPeek.downloadInstructions") : t("myTrainingPeek.openInstructions")}
+            </Text>
           </PeekBlock>
         </>
       )}

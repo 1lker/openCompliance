@@ -14,27 +14,27 @@ export const PEOPLE_JOINS_TESTS = [
     key: "backgroundCheck",
     checkIdKey: "backgroundCheckId",
     ruleId: "people-joins-background-check-before-start",
-    get title() { return translate("imports.everyJoinerCompletedAPreEmploymentBackground"); },
+    get title() { return translate("imports.backgroundCheck"); },
   },
   {
     key: "trainingOnHire",
     checkIdKey: "trainingOnHireCheckId",
     ruleId: "people-joins-training-completed-on-hire",
-    get title() { return translate("imports.everyJoinerCompletedSecurityAwarenessTrainingWithin"); },
+    get title() { return translate("imports.trainingOnHire"); },
   },
   {
     key: "trainingAnnual",
     checkIdKey: "trainingAnnualCheckId",
     ruleId: "people-joins-training-completed-annually",
-    get title() { return translate("imports.everyTenuredActivePersonCompletedRecurringSecurity"); },
+    get title() { return translate("imports.annualTraining"); },
   },
 ] as const;
 
 export const SOURCE_KIND_LABELS = {
   get screening_csv() { return translate("imports.screeningCSV"); },
   get knowbe4_csv() { return translate("imports.knowBe4Export"); },
-  get hris_training_csv() { return translate("imports.hRTrainingExport"); },
-  get hris_fields() { return translate("imports.hRSystemFields"); },
+  get hris_training_csv() { return translate("imports.hrTrainingExport"); },
+  get hris_fields() { return translate("imports.hrSystemFields"); },
 } as const;
 
 export function recordCount(count: number): string {
@@ -49,21 +49,21 @@ export function peopleCount(count: number): string {
 export function importedAfterRunText(kinds: readonly ImportKind[]): string {
   const training = kinds.includes("training");
   if (training && kinds.includes("screening")) {
-    return translate("imports.theLatestScreeningAndTrainingFilesWere");
+    return translate("imports.bothAfterRun");
   }
   return translate(training ? "imports.trainingAfterRun" : "imports.screeningAfterRun");
 }
 
 /** The match keys a screening file needs a column for, and the column every file needs. */
 const HEADER_RULES: Record<ImportKind, string> = {
-  get screening() { return translate("imports.theHeaderRowNeedsAStatusColumn"); },
-  get training() { return translate("imports.theHeaderRowNeedsAWorkEmail"); },
+  get screening() { return translate("imports.screeningHeaders"); },
+  get training() { return translate("imports.trainingHeaders"); },
 };
 
 /** The columns a file needs, said once beside its file field; the server ignores every other column. */
 export const IMPORT_COLUMNS_HINT: Record<ImportKind, string> = {
-  get screening() { return translate("imports.needsAStatusColumnAndAWork"); },
-  get training() { return translate("imports.needsAWorkEmailColumnAndA"); },
+  get screening() { return translate("imports.screeningColumns"); },
+  get training() { return translate("imports.trainingColumns"); },
 };
 
 const REASON_TEXT: Record<PeopleJoinsImportReason, (row: string, kind: ImportKind) => string> = {
@@ -73,7 +73,7 @@ const REASON_TEXT: Record<PeopleJoinsImportReason, (row: string, kind: ImportKin
   malformed_csv: (row) => translate("imports.malformed", { row }),
   ragged_row: (row) => translate("imports.ragged", { row }),
   missing_required_headers: (_row, kind) => HEADER_RULES[kind],
-  duplicate_header: () => translate("imports.twoColumnsInTheHeaderRowMean"),
+  duplicate_header: () => translate("imports.duplicateHeader"),
   invalid_row: (row) => translate("imports.invalidRow", { row }),
   invalid_email: (row) => translate("imports.invalidEmail", { row }),
   invalid_date: (row) => translate("imports.invalidDate", { row }),

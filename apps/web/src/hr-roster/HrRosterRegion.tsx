@@ -300,7 +300,7 @@ function JoinersAndLeaversRegion({
 
   let result: ReactNode = null;
   if (!complete || rosterIncompleteError) {
-    result = <Text color="secondary">{t("hrRosterRegion.theLatestRosterWasNotReadIn")}</Text>;
+    result = <Text color="secondary">{t("hrRosterRegion.incompleteRoster")}</Text>;
   } else if (showTables && query.data) {
     result = (
       <ContentStack>
@@ -332,7 +332,7 @@ function JoinersAndLeaversRegion({
               value={to}
               onChange={setTo}
               isDisabled={!complete}
-              status={complete && toBeforeFrom ? { type: "error", message: t("hrRosterRegion.theLastDayMustBeOnOr") } : undefined}
+              status={complete && toBeforeFrom ? { type: "error", message: t("hrRosterRegion.invalidPeriod") } : undefined}
             />
             <Button
               type="submit"

@@ -130,7 +130,7 @@ export default function OffboardingSetupDrawer({
     <>
       <InfoDrawer
         title={hasChecklist ? t("offboardingSetupDrawer.offboardingSettings") : t("offboardingSetupDrawer.systemsDeadline")}
-        subtitle={hasChecklist ? t("offboardingSetupDrawer.accessRemovalAndChecklistItems") : t("offboardingSetupDrawer.whatEveryLeaverSAccessIsChecked")}
+        subtitle={hasChecklist ? t("offboardingSetupDrawer.accessRemovalAndChecklistItems") : t("offboardingSetupDrawer.accessScope")}
         isOpen={isOpen && opened === null}
         isBusy={busy}
         onClose={onClose}
@@ -152,7 +152,7 @@ export default function OffboardingSetupDrawer({
         <PeekBlock title={t("offboardingSetupDrawer.connectedCount", { value: inlineCount(connectors.length) })}>
           {connectors.length === 0 ? (
             <Text color="secondary">
-              {t("offboardingSetupDrawer.noConnectorWithALeaverCheckHas")}
+              {t("offboardingSetupDrawer.noConnectedSystems")}
             </Text>
           ) : (
             <Rows aria-label={t("offboardingSetupDrawer.connectedSystems")}>
@@ -177,7 +177,7 @@ export default function OffboardingSetupDrawer({
         >
           {active.length === 0 ? (
             <Text color="secondary">
-              {t("offboardingSetupDrawer.addTheSystemsWithoutAConnectorThat")}
+              {t("offboardingSetupDrawer.manualSystemsHint")}
             </Text>
           ) : (
             <Rows aria-label={hasChecklist ? t("offboardingSetupDrawer.trackedByHand") : t("offboardingSetupDrawer.systemsTrackedByHand")}>
@@ -212,7 +212,7 @@ export default function OffboardingSetupDrawer({
         >
           <TextInput
             label={t("offboardingSetupDrawer.daysAfterTheEndDate")}
-            description={t("offboardingSetupDrawer.0MeansByTheEndOfThe")}
+            description={t("offboardingSetupDrawer.zeroDaysHint")}
             inputMode="numeric"
             value={days}
             onChange={setDays}
@@ -250,15 +250,15 @@ export default function OffboardingSetupDrawer({
                 description={t("offboardingSetupDrawer.enter0ForTheEndDateItself")} isDisabled={busy} />
               <CheckboxInput label={t("offboardingSetupDrawer.requireEvidence")} description={t("offboardingSetupDrawer.requireATicketLinkOrOtherReference")}
                 value={required} onChange={setRequired} isDisabled={busy} />
-              <Text color="secondary">{t("offboardingSetupDrawer.onlyNewDeparturesAreIncludedTheOwner")}</Text>
+              <Text color="secondary">{t("offboardingSetupDrawer.newDepartureHint")}</Text>
             </>
           ) : (
             <RadioList label={t("offboardingSetupDrawer.whatToConfirm")} value={kind} isDisabled={busy}
               onChange={(value) => setKind(value === "shared_account" ? "shared_account" : "system")}>
               <RadioListItem value="system" label={t("offboardingSetupDrawer.theLeaverSAccountWasRemoved")}
-                description={t("offboardingSetupDrawer.aSystemThePersonHadTheirOwn")} />
+                description={t("offboardingSetupDrawer.individualAccountHint")} />
               <RadioListItem value="shared_account" label={t("offboardingSetupDrawer.theCredentialsWereRotated")}
-                description={t("offboardingSetupDrawer.aSharedOrServiceAccountThePerson")} />
+                description={t("offboardingSetupDrawer.sharedAccountHint")} />
             </RadioList>
           )}
         </FormDrawer>
@@ -269,8 +269,8 @@ export default function OffboardingSetupDrawer({
           <ConfirmDialog
             title={t("offboardingSetupDrawer.archiveName", { name: system.name })}
             description={system.kind === "checklist"
-              ? t("offboardingSetupDrawer.newDeparturesWillNoLongerIncludeThis")
-              : t("offboardingSetupDrawer.peopleWhoLeaveAfterTodayAreNo")}
+              ? t("offboardingSetupDrawer.archiveItemHint")
+              : t("offboardingSetupDrawer.archiveSystemHint")}
             actionLabel={system.kind === "checklist" ? t("offboardingSetupDrawer.archiveItem") : t("offboardingSetupDrawer.archiveSystem")}
             actionVariant="destructive"
             isBusy={busy}

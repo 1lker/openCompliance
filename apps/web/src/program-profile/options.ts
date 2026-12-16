@@ -27,7 +27,7 @@ export const MARKET_LABELS: Record<Schemas["Market"], string> = {
   get eu() { return translate("options.europeanUnion"); },
   get uk() { return translate("options.unitedKingdom"); },
   get us() { return translate("options.unitedStates"); },
-  get tr() { return translate("options.tRkiye"); },
+  get tr() { return translate("options.turkey"); },
   get other() { return translate("options.elsewhere"); },
 };
 
@@ -87,10 +87,10 @@ export function suggestedFrameworks(answers: Answers): FrameworkSuggestion[] {
   const data = new Set(answers.dataKinds);
   const suggestions: FrameworkSuggestion[] = [];
   if (markets.has("us")) {
-    suggestions.push({ framework: "aicpa-soc2-security", reason: translate("options.uSCustomersUsuallyAskForASOC") });
+    suggestions.push({ framework: "aicpa-soc2-security", reason: translate("options.soc2Suggestion") });
   }
   if (markets.has("eu") || markets.has("uk") || markets.has("tr") || markets.has("other") || markets.size === 0) {
-    suggestions.push({ framework: "iso-iec-27001", reason: translate("options.customersOutsideTheUSUsuallyAskFor") });
+    suggestions.push({ framework: "iso-iec-27001", reason: translate("options.iso27001Suggestion") });
   }
   if (data.has("personal")) {
     if (markets.has("eu")) suggestions.push({ framework: "eu-gdpr", reason: translate("options.euData") });
@@ -98,16 +98,16 @@ export function suggestedFrameworks(answers: Answers): FrameworkSuggestion[] {
     if (markets.has("tr")) suggestions.push({ framework: "tr-kvkk", reason: translate("options.trData") });
   }
   if (data.has("card_payments")) {
-    suggestions.push({ framework: "pci-dss", reason: translate("options.youStoreProcessOrTransmitPaymentCard") });
+    suggestions.push({ framework: "pci-dss", reason: translate("options.pciSuggestion") });
   }
   if (data.has("health") && markets.has("us")) {
-    suggestions.push({ framework: "hipaa-security-rule", reason: translate("options.youHandleHealthInformationInTheUS") });
+    suggestions.push({ framework: "hipaa-security-rule", reason: translate("options.hipaaSuggestion") });
   }
   if (markets.has("uk")) {
-    suggestions.push({ framework: "uk-cyber-essentials", reason: translate("options.uKPublicSectorBuyersAskForCyber") });
+    suggestions.push({ framework: "uk-cyber-essentials", reason: translate("options.cyberEssentialsSuggestion") });
   }
   if (markets.has("eu") && LARGER.has(answers.headcount)) {
-    suggestions.push({ framework: "eu-nis2", reason: translate("options.companiesOfMoreThan50PeopleIn") });
+    suggestions.push({ framework: "eu-nis2", reason: translate("options.nis2Suggestion") });
   }
   return suggestions;
 }

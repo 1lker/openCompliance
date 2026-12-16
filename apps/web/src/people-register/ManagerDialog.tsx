@@ -41,8 +41,8 @@ export default function ManagerDialog({ access, person, onClose, onScopeError }:
     <FormDialog title={t("managerDialog.changeManager")} subtitle={personName(person)} onClose={onClose}
       onSubmit={() => save.mutate()} submitLabel={t("managerDialog.save")} isSubmitting={save.isPending}
       isSubmitDisabled={manager?.id === person.manager?.id}
-      error={isNotFoundError(error) ? t("managerDialog.thePersonOrManagerIsNoLonger")
-        : error instanceof ApiError && error.status === 400 ? t("managerDialog.chooseSomeoneOutsideThisPersonSReporting")
+      error={isNotFoundError(error) ? t("managerDialog.managerUnavailable")
+        : error instanceof ApiError && error.status === 400 ? t("managerDialog.managerCycle")
           : error ? t("managerDialog.couldNotSaveTheManagerTryAgain") : undefined}>
       <SearchPicker<Manager> access={access} label={t("managerDialog.manager")} isOptional isDisabled={save.isPending}
         value={manager ? option(manager) : null} toItem={option}

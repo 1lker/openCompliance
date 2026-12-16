@@ -133,7 +133,7 @@ function ProfileSteps({ access, profile, reloaded, onStale, packs, packsFailed, 
   const [chosen, setChosen] = useState<string[] | null>(null);
   const [confirming, setConfirming] = useState(false);
   const [failure, setFailure] = useState<string | undefined>(
-    reloaded ? t("programProfileView.someoneElseSavedTheProfileWhileYou") : undefined,
+    reloaded ? t("programProfileView.profileReloaded") : undefined,
   );
   /**
    * The revision these answers were read at, kept apart from the query: a refetch while the page is open (such as on
@@ -187,11 +187,11 @@ function ProfileSteps({ access, profile, reloaded, onStale, packs, packsFailed, 
       if (isAuthError(error)) return;
       if (apiErrorCode(error) === "revision_changed") {
         if (!(await onStale())) {
-          setFailure(translate("programProfileView.someoneElseSavedTheProfileAndThe"));
+          setFailure(translate("programProfileView.reloadFailed"));
         }
         return;
       }
-      setFailure(translate("programProfileView.couldNotSaveThisStepYourAnswers"));
+      setFailure(translate("programProfileView.saveFailed"));
     }
   }
 
@@ -258,7 +258,7 @@ function ProfileSteps({ access, profile, reloaded, onStale, packs, packsFailed, 
           onChange={(value) => change({ workModel: value as ProgramAnswers["workModel"] })}>
           {Object.entries(WORK_MODEL_LABELS).map(([key, label]) => <RadioListItem key={key} value={key} label={label} />)}
         </RadioList>
-        <ListAnswer label={t("programProfileView.whereAreYourCustomersOrThePeople")} labels={MARKET_LABELS}
+        <ListAnswer label={t("programProfileView.markets")} labels={MARKET_LABELS}
           value={answers.markets} isDisabled={busy} onChange={(markets) => change({ markets })} />
         <ListAnswer label={t("programProfileView.whichOfTheseDoYouHandle")} labels={DATA_KIND_LABELS} value={answers.dataKinds} isDisabled={busy} onChange={(dataKinds) => change({ dataKinds })} />
       </FormLayout>
@@ -288,7 +288,7 @@ function ProfileSteps({ access, profile, reloaded, onStale, packs, packsFailed, 
   } else if (active === 2) {
     body = (
       <FormLayout defaultOptionality="optional">
-        <ListAnswer label={t("programProfileView.howDoesTheTeamSignInTo")} labels={IDENTITY_PROVIDER_LABELS}
+        <ListAnswer label={t("programProfileView.signInTools")} labels={IDENTITY_PROVIDER_LABELS}
           value={answers.identityProviders} isDisabled={busy} onChange={(identityProviders) => change({ identityProviders })} />
         <ListAnswer label={t("programProfileView.whereDoYouHostApplicationsAndData")} labels={CLOUD_PROVIDER_LABELS}
           value={answers.cloudProviders} isDisabled={busy} onChange={(cloudProviders) => change({ cloudProviders })} />
@@ -307,7 +307,7 @@ function ProfileSteps({ access, profile, reloaded, onStale, packs, packsFailed, 
     {
       key: "starter-controls",
       lead: t("programProfileView.starterControls"),
-      supporting: t("programProfileView.adoptTheControlsYourActiveFrameworksNeed"),
+      supporting: t("programProfileView.starterControlsHint"),
       href: workspaceHref("controls", { starter: "frameworks" }),
       label: t("programProfileView.addStarterControls"),
       view: "controls",
@@ -315,7 +315,7 @@ function ProfileSteps({ access, profile, reloaded, onStale, packs, packsFailed, 
     {
       key: "starter-risks",
       lead: t("programProfileView.starterRisks"),
-      supporting: t("programProfileView.startTheRiskRegisterFromCommonRisks"),
+      supporting: t("programProfileView.starterRisksHint"),
       href: workspaceHref("risk-register"),
       label: t("programProfileView.openRisks"),
       view: "risk-register",
@@ -323,7 +323,7 @@ function ProfileSteps({ access, profile, reloaded, onStale, packs, packsFailed, 
     {
       key: "policies",
       lead: t("programProfileView.policies"),
-      supporting: t("programProfileView.startYourPoliciesFromTheShippedTemplates"),
+      supporting: t("programProfileView.policiesHint"),
       href: workspaceHref("policies"),
       label: t("programProfileView.openPolicies"),
       view: "policies",
@@ -371,7 +371,7 @@ function ProfileSteps({ access, profile, reloaded, onStale, packs, packsFailed, 
           requirementCount={selectedPacks.length === 1 ? selectedPacks[0]?.requirementCount : undefined}
           isIso={selectedPacks.length === 1 && selectedPacks[0]?.framework === "iso-iec-27001"}
           isBusy={busy}
-          error={activate.isError ? t("programProfileView.couldNotActivateEveryFrameworkTheOnes") : undefined}
+          error={activate.isError ? t("programProfileView.activationFailed") : undefined}
           onConfirm={() => void confirmActivation()}
           onCancel={() => { if (!busy) setConfirming(false); }}
         />

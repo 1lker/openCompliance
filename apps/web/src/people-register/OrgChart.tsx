@@ -57,7 +57,7 @@ export default function OrgChart({ access, route, onNavigate, onScopeError }: {
         )}>{t("orgChart.noPeopleOnThisPage")}</EmptyState>
       ) : !data.count && !route.q ? (
         <EmptyState variant="first-use">
-          {t("orgChart.noActivePeopleYetSyncAnHR")}
+          {t("orgChart.emptyDirectory")}
         </EmptyState>
       ) : !data.count ? (
         <EmptyState variant="no-results" action={(

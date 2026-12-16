@@ -54,8 +54,8 @@ class MaterialUploadError extends Error {
 }
 
 const uploadProblems: Record<string, string> = {
-  get document_type_not_allowed() { return translate("trainingDrawer.thisFileSContentsDoNotMatch"); },
-  get document_too_large() { return translate("trainingDrawer.thisFileIsLargerThanTheUpload"); },
+  get document_type_not_allowed() { return translate("trainingDrawer.wrongFileType"); },
+  get document_too_large() { return translate("trainingDrawer.oversizedFile"); },
   get document_empty() { return translate("trainingDrawer.thisFileIsEmpty"); },
 };
 
@@ -209,18 +209,18 @@ export default function TrainingDrawer({
         if (failure instanceof ControlScopeError
           || (failure instanceof ApiError && (failure.status === 401 || failure.status === 403))) refuse(failure);
         else if (code === "training_title_taken") setProblems({ title: translate("trainingDrawer.anotherTrainingHasThisName") });
-        else if (code === "training_limit") setError(translate("trainingDrawer.thisWorkspaceHas200ActiveTrainingsThe"));
+        else if (code === "training_limit") setError(translate("trainingDrawer.trainingLimit"));
         else if (code === "training_material_url_invalid") setProblems({ url: translate("trainingDrawer.enterAnAddressThatStartsWithHttps") });
         else if (code === "training_material_file_unknown") {
           storedFile.current = null;
-          setProblems({ file: translate("trainingDrawer.theFileCouldNotBeFoundChoose") });
-        } else if (code === "document_storage_unavailable") setError(translate("trainingDrawer.thisServerDoesNotStoreFilesAdd"));
+          setProblems({ file: translate("trainingDrawer.missingFile") });
+        } else if (code === "document_storage_unavailable") setError(translate("trainingDrawer.storageUnavailable"));
         else if (code === "training_audience_empty") setProblems({ audience: translate("trainingDrawer.chooseEveryoneAGroupOrAPerson") });
         else if (code === "training_audience_unknown") {
-          setProblems({ audience: translate("trainingDrawer.aGroupOrPersonWasRemovedFrom") });
+          setProblems({ audience: translate("trainingDrawer.audienceChanged") });
         } else if (code === "request_id_reused") {
           requestKey.current = undefined;
-          setError(translate("trainingDrawer.aTrainingWasAlreadyAddedWithOther"));
+          setError(translate("trainingDrawer.conflictingTraining"));
         } else setError(training ? translate("trainingDrawer.couldNotSaveTheTrainingTryAgain") : translate("trainingDrawer.couldNotAddTheTrainingTryAgain"));
       },
     ).finally(() => {
@@ -266,15 +266,15 @@ export default function TrainingDrawer({
         isDisabled={busy}
         onChange={(value) => setMaterialKind(MATERIAL_KINDS.find((kind) => kind === value) ?? "video")}
       >
-        <RadioListItem value="video" label={t("trainingDrawer.chooseVideo")} description={t("trainingDrawer.onYouTubeVimeoYourDriveOrAny")} />
-        <RadioListItem value="link" label={t("trainingDrawer.chooseLink")} description={t("trainingDrawer.aCourseADocumentOrAQuiz")} />
+        <RadioListItem value="video" label={t("trainingDrawer.chooseVideo")} description={t("trainingDrawer.videoHint")} />
+        <RadioListItem value="link" label={t("trainingDrawer.chooseLink")} description={t("trainingDrawer.linkHint")} />
         <RadioListItem
           value="file"
           label={t("trainingDrawer.chooseFile")}
           isDisabled={!fileLimits && materialKind !== "file"}
           description={fileLimits
-            ? t("trainingDrawer.slidesAPDFADocumentOrA")
-            : t("trainingDrawer.fileStorageIsNotSetUpOn")}
+            ? t("trainingDrawer.fileHintDescription")
+            : t("trainingDrawer.storageNotConfigured")}
         />
       </RadioList>
       {materialKind === "file" ? (
@@ -294,7 +294,7 @@ export default function TrainingDrawer({
         <TextInput
           label={t("trainingDrawer.address")}
           type="url"
-          placeholder="https://"
+          placeholder={t("trainingDrawer.addressPlaceholder")}
           value={materialUrl}
           onChange={setMaterialUrl}
           status={status("url")}
@@ -321,7 +321,7 @@ export default function TrainingDrawer({
       />
       <Selector
         label={t("trainingDrawer.repeats")}
-        description={t("trainingDrawer.aRepeatingTrainingIsDueAgainThat")}
+        description={t("trainingDrawer.renewalHint")}
         options={RENEWAL_OPTIONS}
         value={renewal}
         onChange={(value) => setRenewal(value ?? "once")}
@@ -329,7 +329,7 @@ export default function TrainingDrawer({
       />
       <CheckboxInput
         label={t("trainingDrawer.assignToEveryone")}
-        description={t("trainingDrawer.everyActivePersonInTheDirectoryIncluding")}
+        description={t("trainingDrawer.everyoneHint")}
         value={everyone}
         onChange={setEveryone}
         isDisabled={busy}

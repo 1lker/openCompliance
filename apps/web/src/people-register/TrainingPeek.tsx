@@ -103,8 +103,8 @@ export default function TrainingPeek({
     }
     const code = apiErrorCode(failure);
     setError(code === "training_completion_date_invalid"
-      ? t("trainingPeek.enterADayFrom2000UpTo")
-      : isNotFoundError(failure) ? t("trainingPeek.thisPersonIsNoLongerAssignedThe") : fallback);
+      ? t("trainingPeek.invalidDate")
+      : isNotFoundError(failure) ? t("trainingPeek.assignmentRemoved") : fallback);
   };
   const close = () => { setOpened(null); setError(""); };
 
@@ -198,7 +198,7 @@ export default function TrainingPeek({
             )}
             <PeekBlock title={t("trainingPeek.peopleCount", { value: inlineCount(detail.people.length) })}>
               {detail.people.length === 0 ? (
-                <Text color="secondary">{t("trainingPeek.nobodyIsAssignedYetEditTheTraining")}</Text>
+                <Text color="secondary">{t("trainingPeek.noAssignments")}</Text>
               ) : (
                 <Rows aria-label={t("trainingPeek.assignedPeople")}>
                   {detail.people.map((person) => (
@@ -249,7 +249,7 @@ export default function TrainingPeek({
             <TextInput
               label={t("trainingPeek.reference")}
               isOptional
-              description={t("trainingPeek.aCertificateNumberOrWhereTheProof")}
+              description={t("trainingPeek.referenceHint")}
               value={reference}
               onChange={setReference}
               isDisabled={record.isPending}
@@ -277,7 +277,7 @@ export default function TrainingPeek({
       <OverlayPresence value={opened?.kind === "archive" ? true : null}>
         <ConfirmDialog
           title={t("trainingPeek.archiveQuestion")}
-          description={t("trainingPeek.nobodyIsAskedToTakeItAny")}
+          description={t("trainingPeek.archiveHint")}
           actionLabel={t("trainingPeek.archiveTraining")}
           actionVariant="destructive"
           isBusy={archive.isPending}

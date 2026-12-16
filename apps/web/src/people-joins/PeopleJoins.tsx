@@ -241,7 +241,7 @@ function rosterFact(status: PeopleJoinsStatus): ReactNode {
 
 function runFailureText(failure: unknown): string {
   return failure instanceof ApiError && failure.status === 409
-    ? translate("peopleJoins.anotherChangeToTheChecksWasRecorded")
+    ? translate("peopleJoins.runConflict")
     : translate("peopleJoins.theChecksCouldNotRunTryAgain");
 }
 
@@ -376,7 +376,7 @@ export default function PeopleJoins({ access }: { access: WorkspaceAccess }) {
         )}
         {latestRun && !latestRun.complete && (
           <Text as="p" color="secondary" role="status">
-            {t("peopleJoins.someInputWasMissingOrPartialSo")}
+            {t("peopleJoins.incompleteInputs")}
           </Text>
         )}
         <TestsTable rows={testRows(latestRun, lastRun)} />

@@ -72,7 +72,7 @@ function proof(item: OffboardingItem): ReactNode[] {
     default:
       if (item.kind === "checklist") return [translate("leaverPeek.awaitingCompletion")];
       return [item.kind === "connector"
-        ? translate("leaverPeek.notVerifiedNoCompleteRunListsThis")
+        ? translate("leaverPeek.unverifiedRemoval")
         : item.kind === "shared_account" ? translate("leaverPeek.credentialsNotConfirmedRotated") : translate("leaverPeek.removalNotConfirmed")];
   }
 }
@@ -131,7 +131,7 @@ export default function LeaverPeek({
     const code = apiErrorCode(failure);
     const task = opened?.item.kind === "checklist";
     if (code === "offboarding_removal_date_invalid") {
-      setError(t("leaverPeek.enterADayFrom2000UpTo"));
+      setError(t("leaverPeek.invalidDate"));
     } else if (code === "offboarding_self_confirmation") {
       setError(t(task ? "leaverPeek.ownDeparture" : "leaverPeek.ownRemoval"));
     } else if (code === "offboarding_already_confirmed") {
@@ -189,8 +189,8 @@ export default function LeaverPeek({
         {loading ? (
           <RegionSkeleton label={t("leaverPeek.loadingLeaver")} rows={4} />
         ) : !record ? (
-          <PageFailure kind="denied" title={t("leaverPeek.thisLeaverIsNotOnThisPage")}
-            description={t("leaverPeek.changeThePeriodOrStateOrClear")} />
+          <PageFailure kind="denied" title={t("leaverPeek.leaverMissing")}
+            description={t("leaverPeek.changeFilters")} />
         ) : (
           <>
             <ContentStack>
@@ -216,8 +216,8 @@ export default function LeaverPeek({
               {items.length === 0 ? (
                 <Text color="secondary">
                   {checklistConfigured
-                    ? t("leaverPeek.noItemsApplyToThisDepartureChecklist")
-                    : t("leaverPeek.noSystemAppliesYetConnectASystem")}
+                    ? t("leaverPeek.noApplicableItems")
+                    : t("leaverPeek.noApplicableSystems")}
                 </Text>
               ) : (
                 <Rows aria-label={hasChecklist ? t("leaverPeek.offboardingItems") : t("leaverPeek.systems")}>
@@ -270,7 +270,7 @@ export default function LeaverPeek({
             submitLabel={confirmLabel(item)}
             isSubmitting={confirm.isPending}
             disabledReason={!removedOn ? item.kind === "checklist" ? t("leaverPeek.enterTheCompletionDate") : t("leaverPeek.enterTheDayAccessWasRemoved")
-              : (item.kind !== "checklist" || item.evidenceRequired) && !reference.trim() ? t("leaverPeek.enterATicketALinkOrAnother")
+              : (item.kind !== "checklist" || item.evidenceRequired) && !reference.trim() ? t("leaverPeek.referenceRequired")
                 : reference.trim().length > 300 ? t("leaverPeek.keepTheReferenceTo300Characters") : undefined}
             error={error || undefined}
           >
@@ -282,7 +282,7 @@ export default function LeaverPeek({
             />
             <TextInput
               label={item.kind === "checklist" && !item.evidenceRequired ? t("leaverPeek.referenceOptional") : t("leaverPeek.reference")}
-              description={t("leaverPeek.theTicketChangeOrScreenshotThatShows")}
+              description={t("leaverPeek.referenceHint")}
               placeholder={t("leaverPeek.forExampleIT1042")}
               value={reference}
               onChange={setReference}
