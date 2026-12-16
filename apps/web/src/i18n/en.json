@@ -15,7 +15,8 @@
     "reasonHint": "Explain why this entry is back in scope.",
     "reasonError": "Enter a reason.",
     "length": "Use up to {{limit}} characters.",
-    "saved": "New period saved for {{name}}.",
+    "saved": "New period saved for {{name}}."
+  },
   "setupCheck": {
     "result": "Server and connector checks",
     "coverage": "This list groups server checks by connector. Slack, Email domains and People joins have no server setup check. Prowler appears here because imports need a workspace."
