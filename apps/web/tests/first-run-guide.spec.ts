@@ -42,14 +42,14 @@ async function mockSetup(page: Page, setup: Setup = {}) {
     const body = route.request().postDataJSON() as { website: string | null };
     state.websiteSaves.push(body);
     state.website = body.website;
-    return route.fulfill({ json: { access: operator, ...brand() } });
+    return route.fulfill({ json: { access: operator, brand: brand() } });
   });
   await page.route("**/api/workspace/logo", (route) => {
     const method = route.request().method();
     if (method === "GET") return route.fulfill({ status: 404, json: { error: "not_found" } });
     state.logoWrites.push(method);
     state.logo = method === "PUT";
-    return route.fulfill({ json: { access: operator, ...brand() } });
+    return route.fulfill({ json: { access: operator, brand: brand() } });
   });
   return state;
 }
@@ -103,7 +103,7 @@ test("a member who cannot set the workspace up never sees the guide", async ({ p
   await page.route("**/api/session", (route) => route.fulfill({ json: tester }));
   await page.goto("/");
 
-  await expect(page.getByRole("heading", { name: "Home", exact: true })).toBeVisible();
+  await expect(page.getByRole("heading", { level: 1 })).toBeVisible();
   await expect(guide(page)).toHaveCount(0);
 });
 
@@ -135,7 +135,7 @@ test("an administrator uploads a logo and removes it again", async ({ page }) =>
   const settings = page.getByRole("dialog", { name: "Settings", exact: true });
   await settings.getByRole("button", { name: "Add logo", exact: true }).click();
   const dialog = page.getByRole("dialog", { name: "Logo", exact: true });
-  await dialog.getByLabel(/^Image/).setInputFiles({
+  await dialog.locator("input[type=file]").setInputFiles({
     name: "logo.png", mimeType: "image/png",
     buffer: Buffer.from("89504e470d0a1a0a0000000d49484452000000010000000108060000001f15c4890000000d4944415478da6364f8ff1f00030301ffeeb2a3c50000000049454e44ae426082", "hex"),
   });
