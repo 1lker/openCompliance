@@ -1,3 +1,5 @@
+import { useTranslation } from "react-i18next";
+import { formatInlineCount, translate } from "../i18n/policiesRisksChecks";
 import { NumberInput } from "@astryxdesign/core/NumberInput";
 import { TextArea } from "@astryxdesign/core/TextArea";
 import { TextInput } from "@astryxdesign/core/TextInput";
@@ -35,7 +37,7 @@ function textProblem(value: string, max: number, message: string): string | null
 function cadenceProblem(hours: number | undefined, rejected: boolean): string | null {
   return !rejected && hours !== undefined && Number.isSafeInteger(hours) && hours > 0 && hours <= CADENCE_MAX_HOURS
     ? null
-    : `Enter a whole number of hours from 1 to ${CADENCE_MAX_HOURS}.`;
+    : translate("rules.invalidInterval", { limit: formatInlineCount(CADENCE_MAX_HOURS) });
 }
 
 /**
@@ -51,6 +53,7 @@ export default function DefineCustomRuleDrawer({ rule, busy, error, onClose, onS
   onClose: () => void;
   onSubmit: (input: NewCustomRule) => void;
 }) {
+  const { t } = useTranslation("policies-risks-checks");
   const [id, setId] = useState(rule?.id ?? "");
   const [title, setTitle] = useState(rule?.title ?? "");
   const [description, setDescription] = useState(rule?.description ?? "");
@@ -90,11 +93,11 @@ export default function DefineCustomRuleDrawer({ rule, busy, error, onClose, onS
   const checks: Record<Field, () => string | null> = {
     id: () => isRuleId(id.trim())
       ? null
-      : `Use lowercase letters and digits, in words joined by dots or hyphens, up to ${CUSTOM_RULE_ID_MAX} characters.`,
-    title: () => textProblem(title, TITLE_MAX, `Enter a title of up to ${TITLE_MAX} characters.`),
-    description: () => textProblem(description, TEXT_MAX, `Say what the rule checks, in up to ${TEXT_MAX} characters.`),
-    passesWhen: () => textProblem(passesWhen, TEXT_MAX, `Say when it passes, in up to ${TEXT_MAX} characters.`),
-    failsWhen: () => textProblem(failsWhen, TEXT_MAX, `Say when it fails, in up to ${TEXT_MAX} characters.`),
+      : t("rules.invalidId", { limit: formatInlineCount(CUSTOM_RULE_ID_MAX) }),
+    title: () => textProblem(title, TITLE_MAX, t("rules.invalidTitle", { limit: formatInlineCount(TITLE_MAX) })),
+    description: () => textProblem(description, TEXT_MAX, t("rules.invalidDescription", { limit: formatInlineCount(TEXT_MAX) })),
+    passesWhen: () => textProblem(passesWhen, TEXT_MAX, t("rules.invalidPass", { limit: formatInlineCount(TEXT_MAX) })),
+    failsWhen: () => textProblem(failsWhen, TEXT_MAX, t("rules.invalidFail", { limit: formatInlineCount(TEXT_MAX) })),
     cadenceHours: () => cadenceProblem(cadenceHours, cadenceRejected),
   };
   /** DESIGN.md 1.6: a field that holds input is checked when it loses focus; an empty one waits for submit. */
@@ -136,36 +139,36 @@ export default function DefineCustomRuleDrawer({ rule, busy, error, onClose, onS
 
   return (
     <FormDrawer
-      title={rule ? "Edit custom rule" : "Define custom rule"}
-      subtitle={rule ? rule.title : "A script reports its results through an API token"}
+      title={rule ? t("rules.editRule") : t("rules.defineRule")}
+      subtitle={rule ? rule.title : t("rules.subtitle")}
       size="wide"
-      onClose={onClose} onSubmit={submit} submitLabel={rule ? "Save changes" : "Define rule"} isSubmitting={busy}
+      onClose={onClose} onSubmit={submit} submitLabel={rule ? t("rules.save") : t("rules.define")} isSubmitting={busy}
       isDirty={isDirty}
       isSubmitDisabled={Boolean(rule) && !isDirty}
-      disabledReason={rule && !isDirty ? "No changes to save." : undefined}
+      disabledReason={rule && !isDirty ? t("rules.noChanges") : undefined}
       error={serverError.shown || undefined} onFormChange={serverError.edited} formRef={form}>
       {rule ? (
-        <TextInput label="Identifier" value={rule.id} isReadOnly />
+        <TextInput label={t("rules.identifier")} value={rule.id} isReadOnly />
       ) : (
-        <TextInput label="Identifier" value={id} isDisabled={busy} hasAutoFocus
-          description="The name a script sends results to, such as backups.restore-tested. It cannot change later."
+        <TextInput label={t("rules.identifier")} value={id} isDisabled={busy} hasAutoFocus
+          description={t("rules.idHint")}
           onChange={(value) => { setId(value); clear("id"); }} onBlur={() => blur("id", Boolean(id.trim()))}
           status={problemStatus(problems, fieldError, "id")} />
       )}
-      <TextInput label="Title" value={title} isDisabled={busy} hasAutoFocus={Boolean(rule)}
+      <TextInput label={t("rules.ruleTitle")} value={title} isDisabled={busy} hasAutoFocus={Boolean(rule)}
         onChange={(value) => { setTitle(value); clear("title"); }} onBlur={() => blur("title", Boolean(title.trim()))}
         status={problemStatus(problems, fieldError, "title")} />
-      <TextArea label="What it checks" value={description} isDisabled={busy}
+      <TextArea label={t("rules.whatItChecks")} value={description} isDisabled={busy}
         onChange={(value) => { setDescription(value); clear("description"); }}
         onBlur={() => blur("description", Boolean(description.trim()))} status={problemStatus(problems, fieldError, "description")} />
-      <TextArea label="Passes when" value={passesWhen} isDisabled={busy}
+      <TextArea label={t("rules.passesWhen")} value={passesWhen} isDisabled={busy}
         onChange={(value) => { setPassesWhen(value); clear("passesWhen"); }}
         onBlur={() => blur("passesWhen", Boolean(passesWhen.trim()))} status={problemStatus(problems, fieldError, "passesWhen")} />
-      <TextArea label="Fails when" value={failsWhen} isDisabled={busy}
+      <TextArea label={t("rules.failsWhen")} value={failsWhen} isDisabled={busy}
         onChange={(value) => { setFailsWhen(value); clear("failsWhen"); }}
         onBlur={() => blur("failsWhen", Boolean(failsWhen.trim()))} status={problemStatus(problems, fieldError, "failsWhen")} />
-      <NumberInput label="Expected every" units="hours" value={cadenceHours} isDisabled={busy} min={1} isIntegerOnly
-        description="With no result in this time, the rule shows as not reported."
+      <NumberInput label={t("rules.expectedEvery")} units={t("rules.hours")} value={cadenceHours} isDisabled={busy} min={1} isIntegerOnly
+        description={t("rules.intervalHint")}
         onChange={(value) => {
           committedCadence.current.hours = value ?? undefined;
           setCadenceHours(value ?? undefined);

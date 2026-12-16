@@ -1,3 +1,4 @@
+import { useTranslation } from "react-i18next";
 import { Banner } from "@astryxdesign/core/Banner";
 import { Button } from "@astryxdesign/core/Button";
 import { MetadataListItem } from "@astryxdesign/core/MetadataList";
@@ -55,6 +56,7 @@ export default function VerifiedRetestPicker({ access, checkId, busy, error, onA
   onLink: (candidate: RetestCandidate) => void;
   onCancel: () => void;
 }) {
+  const { t } = useTranslation("policies-risks-checks");
   const [state, setState] = useState<Lookup>({ kind: "loading" });
   const lifetime = useRef<AbortController | null>(null);
   const pending = useRef(false);
@@ -141,9 +143,9 @@ export default function VerifiedRetestPicker({ access, checkId, busy, error, onA
 
   return (
     <FormDrawer
-      title="Choose verified retest"
+      title={t("exceptions.chooseRetest")}
       size="wide"
-      submitLabel="Link verified retest"
+      submitLabel={t("exceptions.linkRetest")}
       isSubmitting={busy}
       isSubmitDisabled={state.kind !== "ready"}
       isDirty={false}
@@ -151,37 +153,37 @@ export default function VerifiedRetestPicker({ access, checkId, busy, error, onA
       onSubmit={() => { if (!busy && state.kind === "ready") onLink(state.candidate); }}
       onClose={onCancel}
     >
-      {state.kind === "loading" && <RegionSkeleton label="Finding verified retest" rows={2} />}
-      {state.kind === "unavailable" && <Text as="p" color="secondary">Verified retest lookup is unavailable.</Text>}
-      {state.kind === "absent" && <Text as="p" color="secondary">No verified scheduled retest was found for this check.</Text>}
+      {state.kind === "loading" && <RegionSkeleton label={t("exceptions.findingRetest")} rows={2} />}
+      {state.kind === "unavailable" && <Text as="p" color="secondary">{t("exceptions.unavailable")}</Text>}
+      {state.kind === "absent" && <Text as="p" color="secondary">{t("exceptions.noRetest")}</Text>}
       {state.kind === "incomplete" && (
-        <Banner status="info" title="Remediation lookup incomplete"
-          endContent={<Button type="button" label="Search older remediations" variant="secondary"
+        <Banner status="info" title={t("exceptions.incomplete")}
+          endContent={<Button type="button" label={t("exceptions.searchOlder")} variant="secondary"
             isDisabled={busy} onClick={() => void load(state.before)} />} />
       )}
       {state.kind === "error" && (
         <PageFailure
           kind="load"
-          title="Could not find the verified retest"
+          title={t("exceptions.searchFailed")}
           action={(
-            <Button type="button" label="Retry" variant="secondary"
+            <Button type="button" label={t("exceptions.retry")} variant="secondary"
               isDisabled={busy} onClick={() => void load(state.before)} />
           )}
         />
       )}
       {state.kind === "ready" && (
         <Facts placement="peek">
-          <MetadataListItem label="Remediation"><MachineText>{state.candidate.id}</MachineText></MetadataListItem>
-          <MetadataListItem label="Proof check"><MachineText>{state.candidate.proof.checkId}</MachineText></MetadataListItem>
+          <MetadataListItem label={t("exceptions.remediation")}><MachineText>{state.candidate.id}</MachineText></MetadataListItem>
+          <MetadataListItem label={t("exceptions.proofCheck")}><MachineText>{state.candidate.proof.checkId}</MachineText></MetadataListItem>
           {state.candidate.proof.runId && (
-            <MetadataListItem label="Scheduled run"><MachineText>{state.candidate.proof.runId}</MachineText></MetadataListItem>
+            <MetadataListItem label={t("exceptions.scheduledRun")}><MachineText>{state.candidate.proof.runId}</MachineText></MetadataListItem>
           )}
-          <MetadataListItem label="Observed"><CheckTimestamp value={state.candidate.proof.observedAt} /></MetadataListItem>
-          <MetadataListItem label="Verified by">
+          <MetadataListItem label={t("exceptions.observed")}><CheckTimestamp value={state.candidate.proof.observedAt} /></MetadataListItem>
+          <MetadataListItem label={t("exceptions.verifiedBy")}>
             <TightStack>
               {state.candidate.proof.verifiedBy
                 ? <MemberPerson person={state.candidate.proof.verifiedByPerson} inline />
-                : <Text>Passing run</Text>}
+                : <Text>{t("exceptions.passingRun")}</Text>}
               <Text type="supporting" color="secondary"><CheckTimestamp value={state.candidate.proof.verifiedAt} /></Text>
             </TightStack>
           </MetadataListItem>

@@ -1,3 +1,5 @@
+import { translate, inlineCount } from "../i18n/auditEngagements";
+import { useTranslation } from "react-i18next";
 import { Button } from "@astryxdesign/core/Button";
 import type { ISODateString } from "@astryxdesign/core/Calendar";
 import { Heading } from "@astryxdesign/core/Heading";
@@ -157,6 +159,7 @@ export default function PolicyRosterPicker({
   onRemoveRoster?: (item: SelectedPolicyRosterPin) => void;
   onAuthFailure: (failure?: ApiError) => void;
 }) {
+  const { t: auditT } = useTranslation("audit-engagements");
   const asOfDate = useAsOfDate();
   const [browsing, setBrowsing] = useState(false);
   const [loadedPolicies, setLoadedPolicies] = useState<Policy[]>();
@@ -214,7 +217,7 @@ export default function PolicyRosterPicker({
         if (isAuthError(failure) || failure instanceof ControlScopeError) {
           onAuthFailure(failure instanceof ControlScopeError ? undefined : failure);
         } else {
-          setPoliciesError("Could not load published policies.");
+          setPoliciesError(translate("couldNotLoadPublishedPolicies"));
         }
       },
     ).finally(() => { if (!controller.signal.aborted) setLoadingPolicies(false); });
@@ -265,7 +268,7 @@ export default function PolicyRosterPicker({
         if (isAuthError(failure) || failure instanceof ControlScopeError) {
           onAuthFailure(failure instanceof ControlScopeError ? undefined : failure);
         } else {
-          setTimelineError("Could not load policy versions for these dates.");
+          setTimelineError(translate("couldNotLoadPolicyVersionsForTheseDates"));
         }
       },
     ).finally(() => { if (!controller.signal.aborted) setTimelineLoading(false); });
@@ -308,27 +311,27 @@ export default function PolicyRosterPicker({
 
   const rosterDateError = useMemo(() => {
     if (!activeRosterVersion || !rosterAsOf) return undefined;
-    if (!isValidIsoDate(rosterAsOf)) return "Enter a valid UTC date.";
+    if (!isValidIsoDate(rosterAsOf)) return auditT("enterAValidUTCDate");
     if (rosterAsOf > todayUtcIso()) {
-      return "Date cannot be in the future (UTC).";
+      return auditT("dateCannotBeInTheFutureUTC");
     }
     if (rosterAsOf < activeRosterVersion.effectiveFrom) {
-      return "Date must be on or after this version's effective date.";
+      return auditT("dateMustBeOnOrAfterThisVersionS");
     }
     if (activeRosterVersion.supersededOn !== null && rosterAsOf >= activeRosterVersion.supersededOn) {
-      return "Date must be before this version was superseded.";
+      return auditT("dateMustBeBeforeThisVersionWasSuperseded");
     }
     if (asOfDate && isValidIsoDate(asOfDate)) {
-      if (rosterAsOf > asOfDate) return "Date must be on or before the engagement's as-of date.";
+      if (rosterAsOf > asOfDate) return auditT("dateMustBeOnOrBeforeTheEngagementS");
       return undefined;
     }
     if (isValidIsoDate(periodFrom) && isValidIsoDate(periodUntil)) {
       if (rosterAsOf < periodFrom || rosterAsOf >= periodUntil) {
-        return "Date must fall inside the engagement's UTC period.";
+        return auditT("dateMustFallInsideTheEngagementSUTCPeriod");
       }
     }
     return undefined;
-  }, [activeRosterVersion, asOfDate, periodFrom, periodUntil, rosterAsOf]);
+  }, [auditT, activeRosterVersion, asOfDate, periodFrom, periodUntil, rosterAsOf]);
 
   useEffect(() => {
     rosterRequest.current?.abort();
@@ -359,7 +362,7 @@ export default function PolicyRosterPicker({
         if (isAuthError(failure) || failure instanceof ControlScopeError) {
           onAuthFailure(failure instanceof ControlScopeError ? undefined : failure);
         } else {
-          setRosterError("Could not load the acknowledgement roster preview for this date.");
+          setRosterError(translate("couldNotLoadTheAcknowledgementRosterPreviewForThis"));
         }
       },
     ).finally(() => { if (!controller.signal.aborted) setRosterLoading(false); });
@@ -471,22 +474,22 @@ export default function PolicyRosterPicker({
       rosterPreview.roundId,
       rosterPreview.roundNumber,
     )
-      ? "Already added"
+      ? auditT("alreadyAdded")
       : isRosterSelected(
         rosterPreview.policyId,
         rosterPreview.revision,
         rosterPreview.asOfOn,
         rosterPreview.roundId,
       )
-      ? "Selected"
-      : "Add dated roster")
-    : "Add dated roster";
+      ? auditT("selected")
+      : auditT("addDatedRoster"))
+    : auditT("addDatedRoster");
 
   const toggleButton = (
     <Actions stretchBelow="narrow">
       <Button
         type="button"
-        label={browsing ? "Hide policy versions and rosters" : "Browse policy versions and rosters"}
+        label={browsing ? auditT("hidePolicyVersionsAndRosters") : auditT("browsePolicyVersionsAndRosters")}
         variant="secondary"
         aria-expanded={browsing}
         aria-controls={browsing ? "engagement-policy-roster-controls" : undefined}
@@ -503,9 +506,7 @@ export default function PolicyRosterPicker({
     >
       {embedded ? (
         <InlineRow justify="between">
-          <Text as="p" color="secondary">
-            Policies picked above pin versions in force for these dates. Pin a specific revision or dated acknowledgement roster here.
-          </Text>
+          <Text as="p" color="secondary">{auditT("policiesPickedAbovePinVersionsInForceForThese")}</Text>
           {toggleButton}
         </InlineRow>
       ) : (
@@ -515,14 +516,10 @@ export default function PolicyRosterPicker({
               level={3}
               accessibilityLevel={inDrawer ? 2 : undefined}
               id="engagement-policy-roster-picker-heading"
-            >
-              Frozen policy versions and acknowledgement rosters
-            </Heading>
+            >{auditT("frozenPolicyVersionsAndAcknowledgementRosters")}</Heading>
             {toggleButton}
           </InlineRow>
-          <Text as="p" color="secondary">
-            Pin specific published policy versions or dated acknowledgement rosters for these dates.
-          </Text>
+          <Text as="p" color="secondary">{auditT("pinSpecificPublishedPolicyVersionsOrDatedAcknowledgementRosters")}</Text>
         </TightStack>
       )}
 
@@ -538,14 +535,14 @@ export default function PolicyRosterPicker({
             />
           )}
           {availablePolicies === undefined && !loadedPolicies && !policiesError && (
-            <RegionSkeleton label="Loading published policies" rows={2} />
+            <RegionSkeleton label={auditT("loadingPublishedPolicies")} rows={2} />
           )}
 
           {(availablePolicies !== undefined || loadedPolicies !== undefined) && (
             <>
           <Selector
-            label="Policy"
-            placeholder={publishedPolicies.length > 0 ? "Choose a published policy" : "No published policies yet"}
+            label={auditT("policy")}
+            placeholder={publishedPolicies.length > 0 ? auditT("chooseAPublishedPolicy") : auditT("noPublishedPoliciesYet")}
             value={selectedPolicyId}
             onChange={(value) => setSelectedPolicyId(value ?? "")}
             options={publishedPolicies.map((policy) => ({ value: policy.id, label: policy.title }))}
@@ -555,7 +552,7 @@ export default function PolicyRosterPicker({
           {availablePolicies === undefined && olderPolicies && !policiesError && (
             <Actions stretchBelow="narrow">
               <Button
-                label="Load older policies"
+                label={auditT("loadOlderPolicies")}
                 variant="secondary"
                 isDisabled={disabled}
                 isLoading={loadingPolicies}
@@ -565,13 +562,11 @@ export default function PolicyRosterPicker({
           )}
 
           {selectedPolicy && !periodValid && (
-            <Text color="secondary">
-              Enter the engagement's dates to see which published versions were in force.
-            </Text>
+            <Text color="secondary">{auditT("enterTheEngagementSDatesToSeeWhichPublished")}</Text>
           )}
 
           {selectedPolicy && periodValid && timelineLoading && (
-            <RegionSkeleton label="Loading policy versions" rows={2} />
+            <RegionSkeleton label={auditT("loadingPolicyVersions")} rows={2} />
           )}
 
           {selectedPolicy && periodValid && timelineError && (
@@ -584,15 +579,13 @@ export default function PolicyRosterPicker({
 
           {selectedPolicy && periodValid && !timelineLoading && !timelineError && timelineVersions && (
             inForceVersions.length === 0 ? (
-              <Text as="p" color="secondary">
-                No published version of {selectedPolicy.title} was in force on this engagement's dates.
-              </Text>
+              <Text as="p" color="secondary">{auditT("noVersionInForce", { title: selectedPolicy.title })}</Text>
             ) : (
               <ContentStack>
                 {!asOfDate && inForceVersions.length > 1 && selectableInForceVersions.length > 0 && (
                   <Actions stretchBelow="narrow">
                     <Button
-                      label={`Freeze all ${selectableInForceVersions.length} versions in force`}
+                      label={auditT("freezeAllValueVersionsInForce", { value: inlineCount(selectableInForceVersions.length) })}
                       variant="secondary"
                       isDisabled={disabled || atLimit || remainingCapacity <= 0}
                       onClick={handleFreezeAllInForce}
@@ -600,7 +593,7 @@ export default function PolicyRosterPicker({
                   </Actions>
                 )}
 
-                <DividerRows aria-label="Published policy versions in force">
+                <DividerRows aria-label={auditT("publishedPolicyVersionsInForce")}>
                   {inForceVersions.map((version) => {
                     const held = isVersionHeld(selectedPolicy.id, version.revision);
                     const picked = isVersionSelected(selectedPolicy.id, version.revision);
@@ -609,18 +602,16 @@ export default function PolicyRosterPicker({
                     return (
                       <InlineRow key={version.revision} justify="between" vAlign="start">
                         <TightStack>
-                          <Text weight="semibold">
-                            Version {version.revision} · {version.title}
+                          <Text weight="semibold">{auditT("versionVersionNumberTitle", { title: version.title, versionNumber: inlineCount(version.revision) })}
                           </Text>
                           <InlineFacts
                             items={[
-                              <>
-                                Effective <DateText value={version.effectiveFrom} />
+                              <>{auditT("effective")} <DateText value={version.effectiveFrom} />
                                 {version.supersededOn && <> – <DateText value={version.supersededOn} /></>}
                               </>,
-                              !version.supersededOn && "Current",
+                              !version.supersededOn && auditT("current"),
                               version.approval
-                                ? `Approved by ${version.approval.reviewedBy.displayName}`
+                                ? auditT("approvedByDisplayName", { displayName: version.approval.reviewedBy.displayName })
                                 : undefined,
                             ]}
                           />
@@ -630,7 +621,7 @@ export default function PolicyRosterPicker({
                         </TightStack>
                         <Actions stretchBelow="narrow">
                           <Button
-                            label={held ? "Already added" : picked ? "Selected" : "Freeze version"}
+                            label={held ? auditT("alreadyAdded") : picked ? auditT("selected") : auditT("freezeVersion")}
                             variant="secondary"
                             isDisabled={!canFreeze}
                             onClick={() => {
@@ -638,7 +629,7 @@ export default function PolicyRosterPicker({
                             }}
                           />
                           <Button
-                            label={activeForRoster ? "Roster selected" : "Choose for roster"}
+                            label={activeForRoster ? auditT("rosterSelected") : auditT("chooseForRoster")}
                             variant="ghost"
                             isDisabled={disabled || activeForRoster}
                             onClick={() => {
@@ -661,15 +652,15 @@ export default function PolicyRosterPicker({
                 {activeRosterVersion && (
                   <ContentStack>
                     <DateField
-                      label={`Acknowledgement roster as-of date (Version ${activeRosterVersion.revision})`}
-                      description="UTC. Shows who had acknowledged this version by the end of this day; later acknowledgements and joiners are excluded."
+                      label={auditT("acknowledgementRosterAsOfDateVersionRevision", { revision: inlineCount(activeRosterVersion.revision) })}
+                      description={auditT("utcShowsWhoHadAcknowledgedThisVersionByThe")}
                       value={asDate(rosterAsOf)}
                       onChange={(next) => setRosterAsOf(next ?? "")}
                       isDisabled={disabled}
                       status={rosterDateError ? { type: "error", message: rosterDateError } : undefined}
                     />
 
-                    {rosterLoading && <RegionSkeleton label="Loading acknowledgement roster preview" rows={2} />}
+                    {rosterLoading && <RegionSkeleton label={auditT("loadingAcknowledgementRosterPreview")} rows={2} />}
 
                     {rosterError && (
                       <PageFailure
@@ -682,21 +673,20 @@ export default function PolicyRosterPicker({
                     {rosterPreview && !rosterLoading && !rosterError && (
                       <InlineRow justify="between" vAlign="start">
                         <TightStack>
-                          <Text weight="semibold" hasTabularNumbers>
-                            Acknowledged {rosterPreview.counts.acknowledged} of {rosterPreview.counts.requiredTotal}
+                          <Text weight="semibold" hasTabularNumbers>{auditT("acknowledgedAcknowledgedOfRequiredTotal", { acknowledged: inlineCount(rosterPreview.counts.acknowledged), requiredTotal: inlineCount(rosterPreview.counts.requiredTotal) })}
                           </Text>
                           <InlineFacts
                             items={[
-                              <>As of <DateText value={rosterPreview.asOfOn} /></>,
-                              rosterPreview.roundNumber !== null ? `Round ${rosterPreview.roundNumber}` : undefined,
-                              rosterPreview.counts.overdue > 0 ? `${rosterPreview.counts.overdue} overdue` : undefined,
-                              rosterPreview.counts.pending > 0 ? `${rosterPreview.counts.pending} pending` : undefined,
-                              rosterPreview.counts.excluded > 0 ? `${rosterPreview.counts.excluded} excluded` : undefined,
-                              rosterPreview.counts.notRequired > 0 ? `${rosterPreview.counts.notRequired} not required` : undefined,
+                              <>{auditT("asOf")} <DateText value={rosterPreview.asOfOn} /></>,
+                              rosterPreview.roundNumber !== null ? auditT("roundRoundNumber", { roundNumber: inlineCount(rosterPreview.roundNumber) }) : undefined,
+                              rosterPreview.counts.overdue > 0 ? auditT("overdueOverdue", { overdue: inlineCount(rosterPreview.counts.overdue) }) : undefined,
+                              rosterPreview.counts.pending > 0 ? auditT("pendingPending", { pending: inlineCount(rosterPreview.counts.pending) }) : undefined,
+                              rosterPreview.counts.excluded > 0 ? auditT("excludedExcluded", { excluded: inlineCount(rosterPreview.counts.excluded) }) : undefined,
+                              rosterPreview.counts.notRequired > 0 ? auditT("notrequiredNotRequired", { notRequired: inlineCount(rosterPreview.counts.notRequired) }) : undefined,
                             ]}
                           />
                           <InlineRow>
-                            <Text type="supporting" color="secondary">Roster fingerprint</Text>
+                            <Text type="supporting" color="secondary">{auditT("rosterFingerprint")}</Text>
                             <MachineText type="supporting" color="secondary" title={rosterPreview.rosterDigest}>
                               {truncateMiddle(rosterPreview.rosterDigest)}
                             </MachineText>
@@ -737,7 +727,7 @@ export default function PolicyRosterPicker({
       )}
 
       {!embedded && selectedVersions.length > 0 && (
-        <Rows aria-label="Selected frozen policy versions">
+        <Rows aria-label={auditT("selectedFrozenPolicyVersions")}>
           {selectedVersions.map((item) => {
             const refusal = refusals?.get(periodKey(policyVersionRecord(item)));
             const outsideWindow = !refusal
@@ -751,19 +741,18 @@ export default function PolicyRosterPicker({
                 tabIndex={refusal ? -1 : undefined}
                 label={(
                   <Text weight="semibold">
-                    {item.policyTitle}, version {item.revision}
+                    {auditT("policyWithVersion", { title: item.policyTitle, revision: inlineCount(item.revision) })}
                   </Text>
                 )}
                 description={(
                   <TightStack>
                     <InlineFacts
                       items={[
-                        <>
-                          Effective <DateText value={item.effectiveFrom} />
+                        <>{auditT("effective")} <DateText value={item.effectiveFrom} />
                           {item.supersededOn && <> – <DateText value={item.supersededOn} /></>}
                         </>,
-                        !item.supersededOn && "Current",
-                        "Frozen at selection",
+                        !item.supersededOn && auditT("current"),
+                        auditT("frozenAtSelection"),
                       ]}
                     />
                     {refusal ? (
@@ -779,7 +768,7 @@ export default function PolicyRosterPicker({
                 )}
                 endContent={(
                   <Button
-                    label="Remove"
+                    label={auditT("remove")}
                     variant="ghost"
                     isDisabled={disabled}
                     onClick={() => onRemoveVersion?.(item)}
@@ -792,7 +781,7 @@ export default function PolicyRosterPicker({
       )}
 
       {!embedded && selectedRosters.length > 0 && (
-        <Rows aria-label="Selected policy acknowledgement rosters">
+        <Rows aria-label={auditT("selectedPolicyAcknowledgementRosters")}>
           {selectedRosters.map((item) => {
             const refusal = refusals?.get(periodKey(policyRosterRecord(item)));
             const outsideWindow = !refusal
@@ -806,18 +795,17 @@ export default function PolicyRosterPicker({
                 tabIndex={refusal ? -1 : undefined}
                 label={(
                   <Text weight="semibold">
-                    {item.policyTitle}, version {item.revision} roster
-                  </Text>
+                    {auditT("policyWithRoster", { title: item.policyTitle, revision: inlineCount(item.revision) })}</Text>
                 )}
                 description={(
                   <TightStack>
                     <InlineFacts
                       items={[
-                        <>As of <DateText value={item.asOfOn} /></>,
-                        item.roundNumber !== null && item.roundNumber !== undefined ? `Round ${item.roundNumber}` : undefined,
-                        `Acknowledged ${item.counts.acknowledged} of ${item.counts.requiredTotal}`,
-                        item.counts.overdue > 0 ? `${item.counts.overdue} overdue` : undefined,
-                        item.counts.excluded > 0 ? `${item.counts.excluded} excluded` : undefined,
+                        <>{auditT("asOf")} <DateText value={item.asOfOn} /></>,
+                        item.roundNumber !== null && item.roundNumber !== undefined ? auditT("roundRoundNumber", { roundNumber: inlineCount(item.roundNumber) }) : undefined,
+                        auditT("acknowledgedAcknowledgedOfRequiredTotal", { acknowledged: inlineCount(item.counts.acknowledged), requiredTotal: inlineCount(item.counts.requiredTotal) }),
+                        item.counts.overdue > 0 ? auditT("overdueOverdue", { overdue: inlineCount(item.counts.overdue) }) : undefined,
+                        item.counts.excluded > 0 ? auditT("excludedExcluded", { excluded: inlineCount(item.counts.excluded) }) : undefined,
                       ]}
                     />
                     {refusal ? (
@@ -833,7 +821,7 @@ export default function PolicyRosterPicker({
                 )}
                 endContent={(
                   <Button
-                    label="Remove"
+                    label={auditT("remove")}
                     variant="ghost"
                     isDisabled={disabled}
                     onClick={() => onRemoveRoster?.(item)}

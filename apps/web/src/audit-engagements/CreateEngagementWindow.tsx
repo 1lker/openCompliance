@@ -1,3 +1,4 @@
+import { useTranslation } from "react-i18next";
 import { Banner } from "@astryxdesign/core/Banner";
 import { Button } from "@astryxdesign/core/Button";
 import { Heading } from "@astryxdesign/core/Heading";
@@ -19,6 +20,7 @@ export default function CreateEngagementWindow({
   onResolveCheckTitle?: (selection: SampleCheck, title: string) => void;
   onAuthFailure: (error?: ApiError) => void;
 }) {
+  const { t: auditT } = useTranslation("audit-engagements");
   const [open, setOpen] = useState(false);
   const chooseButton = useRef<HTMLButtonElement>(null);
   const removeButton = useRef<HTMLButtonElement>(null);
@@ -30,16 +32,16 @@ export default function CreateEngagementWindow({
   }, [pinned]);
   const heading = (
     <Mark kind="connector" id="github" size="lg">
-      <Heading level={3} accessibilityLevel={2} id="create-engagement-window-heading">GitHub collection window</Heading>
+      <Heading level={3} accessibilityLevel={2} id="create-engagement-window-heading">{auditT("githubCollectionWindow")}</Heading>
     </Mark>
   );
   const action = (
     <Actions stretchBelow="narrow">
       {pinned ? (
-        <Button ref={removeButton} type="button" label="Remove window sample" variant="ghost"
+        <Button ref={removeButton} type="button" label={auditT("removeWindowSample")} variant="ghost"
           isDisabled={disabled} onClick={onRemove} />
       ) : (
-        <Button ref={chooseButton} type="button" label={open ? "Hide collection windows" : "Choose collection window"}
+        <Button ref={chooseButton} type="button" label={open ? auditT("hideCollectionWindows") : auditT("chooseCollectionWindow")}
           variant="secondary" isDisabled={disabled || (!open && atLimit)}
           aria-expanded={open} aria-controls={open ? "create-engagement-window-picker" : undefined}
           onClick={() => setOpen((current) => !current)} />
@@ -56,16 +58,16 @@ export default function CreateEngagementWindow({
         <>
           <GitHubWindowFacts window={pinned.window} sampled={pinned.samples.length} />
           {!windowFits(pinned.window, periodFrom, periodUntil) && (
-            <Banner status="warning" title="The pinned window must fit within the engagement’s UTC dates" />
+            <Banner status="warning" title={auditT("thePinnedWindowMustFitWithinTheEngagementS")} />
           )}
           {pinned.window.populationCount > 0 && pinned.samples.length === 0 && (
-            <Banner status="warning" title="Remove this window sample and choose at least one check before pinning it again" />
+            <Banner status="warning" title={auditT("removeThisWindowSampleAndChooseAtLeastOne")} />
           )}
         </>
       ) : open && (
         <ContentStack id="create-engagement-window-picker">
           <GitHubWindowPicker access={access} periodFrom={periodFrom} periodUntil={periodUntil} disabled={disabled || atLimit}
-            pinLabel="Pin window sample" canPin={canPin} onResolveCheckTitle={onResolveCheckTitle} onAuthFailure={onAuthFailure}
+            pinLabel={auditT("pinWindowSample")} canPin={canPin} onResolveCheckTitle={onResolveCheckTitle} onAuthFailure={onAuthFailure}
             onPin={(sample) => { onPin(sample); setOpen(false); }} />
         </ContentStack>
       )}

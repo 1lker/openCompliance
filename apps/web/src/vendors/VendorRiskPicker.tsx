@@ -1,3 +1,4 @@
+import { useTranslation } from "react-i18next";
 import { Text } from "@astryxdesign/core/Text";
 import {
   Typeahead,
@@ -49,6 +50,7 @@ export function VendorRiskPicker({
   onChange: (riskId: string) => void;
   onAccessChange: (error?: ApiError) => void;
 }) {
+  const { t: tVendor } = useTranslation("vendors");
   const riskRequirement = viewRequirements["risk-register"]?.requires;
   const canReadRisks = riskRequirement !== undefined && meets(access, riskRequirement);
   const [selected, setSelected] = useState<RiskItem | null>(null);
@@ -124,11 +126,11 @@ export function VendorRiskPicker({
   if (!canReadRisks) return null;
 
   const currentItem = value
-    ? (selected?.id === value ? selected : cacheRef.current.get(value) ?? { id: value, label: `Risk ${value}` })
+    ? (selected?.id === value ? selected : cacheRef.current.get(value) ?? { id: value, label: tVendor("riskId", { id: value }) })
     : null;
 
   const status: TypeaheadStatus | undefined = nobody && !failed
-    ? { type: "warning", message: "No risks yet. Add a risk in Risks first." }
+    ? { type: "warning", message: tVendor("noRisks") }
     : undefined;
 
   const menu: BaseTypeaheadMenu = {
@@ -139,7 +141,7 @@ export function VendorRiskPicker({
         {hasMore && !isEmptySearch && (
           <TightStack>
             <Text as="p" type="supporting" color="secondary">
-              More risks match. Type more of the title to narrow the list.
+              {tVendor("moreRisks")}
             </Text>
           </TightStack>
         )}
@@ -154,7 +156,7 @@ export function VendorRiskPicker({
         handleRef={handleRef}
         label={label}
         isOptional
-        placeholder="Search risks"
+        placeholder={tVendor("searchRisks")}
         searchSource={source}
         value={currentItem}
         onChange={(item) => {
@@ -168,14 +170,14 @@ export function VendorRiskPicker({
         startIcon="search"
         isDisabled={isDisabled}
         status={status}
-        emptySearchText="No matching risks"
+        emptySearchText={tVendor("noMatchingRisks")}
         menu={menu}
         renderItem={(item) => <TypeaheadItem item={item} />}
       />
       {failed && (
         <PageFailure
           kind="load"
-          title="Could not load risks."
+          title={tVendor("couldNotLoadRisks")}
           onRetry={() => {
             inputRef.current?.focus();
             handleRef.current?.open();

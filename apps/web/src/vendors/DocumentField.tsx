@@ -1,3 +1,6 @@
+import { useTranslation } from "react-i18next";
+import { i18n } from "../i18n";
+import { formatInlineCount, translate } from "./labels";
 import { Button } from "@astryxdesign/core/Button";
 import { DropdownMenu } from "@astryxdesign/core/DropdownMenu";
 import { Field, type FieldStatusInput } from "@astryxdesign/core/Field";
@@ -10,30 +13,36 @@ import type { DocumentVersionChoice } from "../controls/DocumentVersionPicker";
 export type ReviewDocumentKind = "report" | "questionnaire" | "certificate";
 
 export const reviewDocumentPickerTitles: Record<ReviewDocumentKind, string> = {
-  report: "Choose report",
-  questionnaire: "Choose questionnaire",
-  certificate: "Choose certificate document",
+  get report() { return translate("chooseReport"); },
+  get questionnaire() { return translate("chooseQuestionnaire"); },
+  get certificate() { return translate("chooseCertificateDocument"); },
 };
 
 export const reviewDocumentUploadTitles: Record<ReviewDocumentKind, string> = {
-  report: "Upload report",
-  questionnaire: "Upload questionnaire",
-  certificate: "Upload certificate document",
+  get report() { return translate("uploadReport"); },
+  get questionnaire() { return translate("uploadQuestionnaire"); },
+  get certificate() { return translate("uploadCertificateDocument"); },
 };
 
-export const reviewDocumentPickerSubtitle = "The review points at this exact version and never copies it.";
-export const reviewDocumentUploadSubtitle = "Stored in Evidence documents and attached to this review.";
+function ReviewDocumentSubtitle({ upload }: { upload: boolean }) {
+  const { t } = useTranslation("vendors");
+  return <>{t(upload ? "uploadSubtitle" : "pickerSubtitle")}</>;
+}
+
+export const reviewDocumentPickerSubtitle = <ReviewDocumentSubtitle upload={false} />;
+export const reviewDocumentUploadSubtitle = <ReviewDocumentSubtitle upload />;
 
 /** Displays a chosen document version title and token provenance, or the empty-selection placeholder. */
 export function DocumentVersionText({ value }: { value: DocumentVersionChoice | null }) {
+  const { t: tVendor } = useTranslation("vendors");
   return (
     <Text color={value ? undefined : "secondary"} dir="auto">
       {value ? (
         <>
-          {value.title}, version {value.version}
-          {value.uploadedThrough && <> · Uploaded<ThroughApiToken name={value.uploadedThrough} /></>}
+          {tVendor("version", { title: value.title, number: formatInlineCount(value.version) })}
+          {value.uploadedThrough && <> {tVendor("uploaded")}<ThroughApiToken name={value.uploadedThrough} /></>}
         </>
-      ) : "No document chosen"}
+      ) : tVendor("noDocumentChosen")}
     </Text>
   );
 }
@@ -51,6 +60,7 @@ export function DocumentField({ id, label, description, isOptional = true, value
   onUpload?: () => void;
   onClear: () => void;
 }) {
+  const { t: tVendor } = useTranslation("vendors");
   const labelId = `${id}-label`;
   const describedBy = [description && `${id}-desc`, status?.message && `${id}-status`].filter(Boolean).join(" ");
   return (
@@ -65,23 +75,23 @@ export function DocumentField({ id, label, description, isOptional = true, value
                 <DropdownMenu
                   button={{
                     id,
-                    label: value ? "Change document" : "Add document",
-                    "aria-label": `${value ? "Change" : "Add"} document for ${label.toLowerCase()}`,
+                    label: value ? tVendor("changeDocument") : tVendor("addDocument"),
+                    "aria-label": tVendor(value ? "changeFor" : "addFor", { label: label.toLocaleLowerCase(i18n.language) }),
                     variant: "secondary",
                     isDisabled,
                   }}
                   alignment="end"
                   items={[
-                    { label: "Choose document", onClick: onChoose },
-                    { label: "Upload file", onClick: onUpload },
+                    { label: tVendor("chooseDocument"), onClick: onChoose },
+                    { label: tVendor("uploadFile"), onClick: onUpload },
                   ]}
                 />
               ) : (
-                <Button id={id} label={value ? "Change document" : "Choose document"}
-                  aria-label={`${value ? "Change" : "Choose"} document for ${label.toLowerCase()}`}
+                <Button id={id} label={value ? tVendor("changeDocument") : tVendor("chooseDocument")}
+                  aria-label={tVendor(value ? "changeFor" : "chooseFor", { label: label.toLocaleLowerCase(i18n.language) })}
                   variant="secondary" onClick={onChoose} isDisabled={isDisabled} />
               )}
-              {value && <Button label="Clear" aria-label={`Clear ${label.toLowerCase()}`} variant="ghost" onClick={onClear} isDisabled={isDisabled} />}
+              {value && <Button label={tVendor("clear")} aria-label={tVendor("clearField", { label: label.toLocaleLowerCase(i18n.language) })} variant="ghost" onClick={onClear} isDisabled={isDisabled} />}
             </>
           )}
         />

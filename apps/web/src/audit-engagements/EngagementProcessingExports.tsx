@@ -1,3 +1,4 @@
+import { useTranslation } from "react-i18next";
 import { Button } from "@astryxdesign/core/Button";
 import { MoreMenu } from "@astryxdesign/core/MoreMenu";
 import { useEffect, useRef, useState } from "react";
@@ -26,6 +27,7 @@ export default function EngagementProcessingExports({ access, engagementId, list
   canRemove: boolean;
   onAuthFailure: (error?: ApiError) => void;
 }) {
+  const { t: auditT } = useTranslation("audit-engagements");
   const toast = useActionToast();
   const remove = useRemoveEngagementExportMutation(access, engagementId);
   const [downloadingId, setDownloadingId] = useState<string>();
@@ -46,7 +48,7 @@ export default function EngagementProcessingExports({ access, engagementId, list
     } catch (failure) {
       if (controller.signal.aborted) return;
       if (failure instanceof ApiError && failure.status === 401) onAuthFailure(failure);
-      else toast.failed("The export could not be downloaded. Try again.");
+      else toast.failed(auditT("theExportCouldNotBeDownloadedTryAgain"));
     } finally {
       if (active.current === controller) {
         active.current = null;
@@ -61,7 +63,7 @@ export default function EngagementProcessingExports({ access, engagementId, list
     remove.mutate({ exportId: removing.id }, {
       onSuccess: () => {
         setRemoving(undefined);
-        toast.done("Export removed from the engagement");
+        toast.done(auditT("exportRemovedFromTheEngagement"));
       },
       onError: (failure) => {
         if (failure instanceof ApiError && failure.status === 401) {
@@ -74,23 +76,23 @@ export default function EngagementProcessingExports({ access, engagementId, list
           list.refetch();
           return;
         }
-        setRemoveError(processingActivityErrorMessage(failure, "The export could not be removed. Try again."));
+        setRemoveError(processingActivityErrorMessage(failure, auditT("theExportCouldNotBeRemovedTryAgain")));
       },
     });
   }
 
   if (list.exports.length === 0 && !list.isError) return null;
   return (
-    <Region title="Records of processing" headingId="engagement-processing-exports-heading" level={2}>
+    <Region title={auditT("recordsOfProcessing")} headingId="engagement-processing-exports-heading" level={2}>
       {list.isError && (
         <PageFailure
           kind={list.exports.length > 0 ? "refresh" : "load"}
-          title="Records of processing exports could not be loaded"
+          title={auditT("recordsOfProcessingExportsCouldNotBeLoaded")}
           onRetry={list.refetch}
         />
       )}
       {list.exports.length > 0 && (
-        <Rows aria-label="Records of processing exports">
+        <Rows aria-label={auditT("recordsOfProcessingExports")}>
           {list.exports.map(({ export: item }) => (
             <ProcessingExportRow
               key={item.id}
@@ -98,13 +100,13 @@ export default function EngagementProcessingExports({ access, engagementId, list
               onDownload={() => void download(item)}
               menu={canRemove ? (
                 <MoreMenu
-                  label={`Actions for ${exportTitle(item)}`}
+                  label={auditT("actionsForValue", { value: exportTitle(item) })}
                   alignment="end"
                   items={[
-                    { label: "Download", isDisabled: downloadingId !== undefined, onClick: () => void download(item) },
+                    { label: auditT("download"), isDisabled: downloadingId !== undefined, onClick: () => void download(item) },
                     { type: "divider" },
                     {
-                      label: "Remove from engagement",
+                      label: auditT("removeFromEngagement"),
                       variant: "destructive",
                       onClick: () => { setRemoveError(""); setRemoving(item); },
                     },
@@ -117,14 +119,14 @@ export default function EngagementProcessingExports({ access, engagementId, list
       )}
       {list.hasMore && (
         <Actions>
-          <Button label="Show older exports" variant="ghost" isLoading={list.isFetchingNextPage} onClick={list.loadMore} />
+          <Button label={auditT("showOlderExports")} variant="ghost" isLoading={list.isFetchingNextPage} onClick={list.loadMore} />
         </Actions>
       )}
       <ConfirmDialog
         isOpen={removing !== undefined}
-        title="Remove this export from the engagement?"
-        description="The audit team can no longer download it here. The saved export stays in Records of processing."
-        actionLabel="Remove from engagement"
+        title={auditT("removeThisExportFromTheEngagement")}
+        description={auditT("theAuditTeamCanNoLongerDownloadItHere")}
+        actionLabel={auditT("removeFromEngagement")}
         actionVariant="destructive"
         isBusy={remove.isPending}
         error={removeError || undefined}

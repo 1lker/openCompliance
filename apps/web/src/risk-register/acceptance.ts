@@ -1,3 +1,4 @@
+import { translate } from "../i18n/policiesRisksChecks";
 import type { PersonRecord } from "../ui/Person";
 import { personOf } from "../people/personRecord";
 import { isValidMemberId } from "../assignment-members/transport";
@@ -12,28 +13,28 @@ import { TEXT_MAX } from "../shared/limits";
  */
 export const riskAcceptanceReasons = {
   RESIDUAL_RISK_WITHIN_APPETITE: {
-    shortLabel: "Within risk appetite",
-    summary: "Remaining risk sits below the approved acceptance threshold.",
-    label: "Residual risk within approved organizational risk appetite",
-    whenValid: "After existing controls, remaining likelihood and impact fall below the organization's approved risk-acceptance threshold and further mitigation cost is disproportionate to risk reduction.",
+    get shortLabel() { return translate("risks.appetiteShort"); },
+    get summary() { return translate("risks.appetiteSummary"); },
+    get label() { return translate("risks.appetiteLabel"); },
+    get whenValid() { return translate("risks.appetiteDefinition"); },
   },
   PROPORTIONALITY_COST_VS_IMPACT: {
-    shortLabel: "Mitigation cost exceeds impact",
-    summary: "Eliminating the risk costs far more than its worst-case impact.",
-    label: "Mitigation cost grossly disproportionate to low impact",
-    whenValid: "Low-severity or edge-case threat where technical/financial cost of full elimination clearly exceeds worst-case operational or privacy impact, documented via NIST SP 800-30 risk assessment.",
+    get shortLabel() { return translate("risks.costShort"); },
+    get summary() { return translate("risks.costSummary"); },
+    get label() { return translate("risks.costLabel"); },
+    get whenValid() { return translate("risks.costDefinition"); },
   },
   SHARED_CLOUD_PLATFORM_LIMITATION: {
-    shortLabel: "Cloud or SaaS platform limit",
-    summary: "Provider shared-responsibility boundary; customer controls are maximized.",
-    label: "Inherent third-party cloud/SaaS platform architecture limit",
-    whenValid: "Risk stems from a well-understood shared-responsibility boundary of a vetted Tier-1 cloud/SaaS provider (covered by provider assurance reports and contractual terms) where customer-side controls are maximized.",
+    get shortLabel() { return translate("risks.platformShort"); },
+    get summary() { return translate("risks.platformSummary"); },
+    get label() { return translate("risks.platformLabel"); },
+    get whenValid() { return translate("risks.platformDefinition"); },
   },
   INSURED_OR_CONTRACTUALLY_CAPPED: {
-    shortLabel: "Partially transferred (insured or capped)",
-    summary: "Financial impact is partly transferred; the remaining exposure is accepted.",
-    label: "Residual financial impact partially transferred with documented acceptance of remainder",
-    whenValid: "Used with an Accept treatment strategy when cyber insurance or a contractual liability cap covers part of the financial loss and the organization formally accepts the remaining operational, reputational, or uncovered exposure.",
+    get shortLabel() { return translate("risks.transferredShort"); },
+    get summary() { return translate("risks.transferredSummary"); },
+    get label() { return translate("risks.transferredLabel"); },
+    get whenValid() { return translate("risks.transferredDefinition"); },
   },
 } as const;
 export type RiskAcceptanceReason = keyof typeof riskAcceptanceReasons;
@@ -51,12 +52,12 @@ export type RiskAcceptanceState = (typeof riskAcceptanceStates)[number];
 export function riskReviewDateLabel(state: RiskAcceptanceState): string | null {
   switch (state) {
     case "approved":
-      return "Review on";
+      return translate("risks.reviewOn");
     case "review_due":
-      return "Review was due";
+      return translate("risks.reviewWasDue");
     case "pending":
     case "lapsed":
-      return "Requested review on";
+      return translate("risks.requestedReview");
     case "rejected":
     case "withdrawn":
     case "superseded":
@@ -205,6 +206,6 @@ export function acceptanceOpen(acceptance: RiskAcceptance | null): boolean {
 
 /** Why the server refused an approver, as the decision form says it. */
 export const riskApproverRefusals = {
-  approver_is_proposer: "You proposed this acceptance, so another approver decides it. On a team of one, approve it without an independent approver.",
-  approver_is_risk_owner: "You own this risk, so another approver decides its acceptance. On a team of one, approve it without an independent approver.",
+  get approver_is_proposer() { return translate("risks.proposedByYou"); },
+  get approver_is_risk_owner() { return translate("risks.ownedByYou"); },
 } as const;

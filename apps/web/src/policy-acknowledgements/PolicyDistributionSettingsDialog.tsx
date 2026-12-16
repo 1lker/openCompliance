@@ -1,3 +1,4 @@
+import { useTranslation } from "react-i18next";
 import { Text } from "@astryxdesign/core/Text";
 import { TextInput } from "@astryxdesign/core/TextInput";
 import { useEffect, useRef, useState } from "react";
@@ -38,12 +39,14 @@ export default function PolicyDistributionSettingsDialog({
   onSaved: () => void;
   onScopeError: (failure: unknown) => void;
 }) {
+  const { t } = useTranslation("policies-risks-checks");
   const toast = useActionToast();
   const [dueDaysText, setDueDaysText] = useState("");
   const [renewalText, setRenewalText] = useState("");
   const [loading, setLoading] = useState(false);
   const [submitting, setSubmitting] = useState(false);
-  const [error, setError] = useState("");
+  const [errorKey, setErrorKey] = useState("");
+  const error = errorKey && t(errorKey);
   const requestRef = useRef<{ key: string; id: string } | undefined>(undefined);
   const submitAbortRef = useRef<AbortController | null>(null);
   const onCloseRef = useRef(onClose);
@@ -70,7 +73,7 @@ export default function PolicyDistributionSettingsDialog({
     if (!isOpen) return undefined;
     const controller = new AbortController();
     setLoading(true);
-    setError("");
+    setErrorKey("");
     requestRef.current = undefined;
     void getPolicyDistribution(access, policyId, withRequestTimeout(controller.signal)).then(
       (overview) => {
@@ -91,7 +94,7 @@ export default function PolicyDistributionSettingsDialog({
           onCloseRef.current();
           return;
         }
-        setError("Could not load distribution settings. Try again.");
+        setErrorKey("ack.settingsLoadFailed");
       },
     );
     return () => controller.abort();
@@ -102,9 +105,9 @@ export default function PolicyDistributionSettingsDialog({
 
   let disabledReason: string | undefined;
   if (dueDays === "invalid") {
-    disabledReason = "Due window must be a whole number of at least 1 day, or empty.";
+    disabledReason = t("ack.invalidWindow");
   } else if (renewalMonths === "invalid") {
-    disabledReason = "Renewal interval must be a whole number of at least 1 month, or empty.";
+    disabledReason = t("ack.invalidInterval");
   }
 
   async function handleSubmit() {
@@ -123,13 +126,13 @@ export default function PolicyDistributionSettingsDialog({
     const controller = new AbortController();
     submitAbortRef.current = controller;
     setSubmitting(true);
-    setError("");
+    setErrorKey("");
     try {
       await updatePolicyDistributionSettings(access, policyId, input, requestId, withRequestTimeout(controller.signal));
       if (controller.signal.aborted) return;
       requestRef.current = undefined;
       setSubmitting(false);
-      toast.done("Distribution settings saved.");
+      toast.done(t("ack.settingsSaved"));
       onSavedRef.current();
       onCloseRef.current();
     } catch (failure: unknown) {
@@ -143,9 +146,9 @@ export default function PolicyDistributionSettingsDialog({
       const code = failure instanceof ControlApiError ? failure.code : undefined;
       if (code === "request_id_reused") {
         requestRef.current = undefined;
-        setError("This request conflicted with a prior settings update. Review your entries and try again.");
+        setErrorKey("ack.settingsConflict");
       } else {
-        setError("Could not save distribution settings. Try again.");
+        setErrorKey("ack.settingsSaveFailed");
       }
     } finally {
       if (submitAbortRef.current === controller) submitAbortRef.current = null;
@@ -154,43 +157,42 @@ export default function PolicyDistributionSettingsDialog({
 
   return (
     <FormDialog
-      title="Distribution settings"
+      title={t("ack.settings")}
       subtitle={policyTitle}
       isOpen={isOpen}
       onClose={onClose}
       onSubmit={() => void handleSubmit()}
-      submitLabel="Save settings"
+      submitLabel={t("ack.saveSettings")}
       isSubmitting={submitting}
       isSubmitDisabled={loading}
       disabledReason={disabledReason}
       error={error || undefined}
     >
       <Text color="secondary">
-        Defaults apply when a material revision takes effect, when joiners enter targeted groups, or when a renewal
-        round opens.
+        {t("ack.defaultsHint")}
       </Text>
       <TextInput
-        label="Due window (days)"
+        label={t("ack.dueWindow")}
         isOptional
-        description="Calendar days after issue until acknowledgement is due."
+        description={t("ack.dueWindowDescription")}
         inputMode="numeric"
-        placeholder="Leave empty to set per round"
+        placeholder={t("ack.perRound")}
         value={dueDaysText}
         isDisabled={loading || submitting}
         onChange={setDueDaysText}
-        status={dueDays === "invalid" ? { type: "error", message: "Enter a whole number of at least 1." } : undefined}
+        status={dueDays === "invalid" ? { type: "error", message: t("ack.positiveInteger") } : undefined}
       />
       <TextInput
-        label="Periodic renewal interval (months)"
+        label={t("ack.renewalInterval")}
         isOptional
-        description="Opens a new round on the same version."
+        description={t("ack.renewalIntervalDescription")}
         inputMode="numeric"
-        placeholder="Leave empty for no renewal"
+        placeholder={t("ack.noRenewal")}
         value={renewalText}
         isDisabled={loading || submitting}
         onChange={setRenewalText}
         status={
-          renewalMonths === "invalid" ? { type: "error", message: "Enter a whole number of at least 1." } : undefined
+          renewalMonths === "invalid" ? { type: "error", message: t("ack.positiveInteger") } : undefined
         }
       />
     </FormDialog>
