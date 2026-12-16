@@ -1,3 +1,5 @@
+import { formatCount } from "../i18n/incidents-actions-registers";
+import { useTranslation } from "react-i18next";
 import { Button } from "@astryxdesign/core/Button";
 import { TextArea } from "@astryxdesign/core/TextArea";
 import { TextInput } from "@astryxdesign/core/TextInput";
@@ -29,6 +31,7 @@ export default function RiskMethodDrawer({
   onClose: () => void;
   onAccessChange: (error?: ApiError) => void;
 }) {
+  const { t } = useTranslation("incidents-actions-registers");
   const initialRef = useRef({
     title: existing?.title ?? "",
     likelihoodLow: existing?.likelihoodCriteria.low ?? "",
@@ -81,23 +84,23 @@ export default function RiskMethodDrawer({
 
   const missingReason = (() => {
     const trimmedTitle = trimProgramText(title);
-    if (!trimmedTitle) return "Enter a method title.";
-    if (codePointLength(trimmedTitle) > TITLE_MAX) return `Keep the title within ${TITLE_MAX} characters.`;
+    if (!trimmedTitle) return t("enterAMethodTitle");
+    if (codePointLength(trimmedTitle) > TITLE_MAX) return t("keepTheTitleWithinCharacters", { limit: formatCount(TITLE_MAX) });
     const requiredText: [string, string][] = [
-      [likelihoodLow, "Describe the low likelihood level."],
-      [likelihoodMedium, "Describe the medium likelihood level."],
-      [likelihoodHigh, "Describe the high likelihood level."],
-      [impactLow, "Describe the low impact level."],
-      [impactMedium, "Describe the medium impact level."],
-      [impactHigh, "Describe the high impact level."],
-      [ratingMatrixNote, "Explain how likelihood and impact combine."],
-      [acceptanceCriteria, "Document risk acceptance criteria."],
-      [reviewCadenceNote, "Document the review cadence."],
+      [likelihoodLow, t("describeTheLowLikelihoodLevel")],
+      [likelihoodMedium, t("describeTheMediumLikelihoodLevel")],
+      [likelihoodHigh, t("describeTheHighLikelihoodLevel")],
+      [impactLow, t("describeTheLowImpactLevel")],
+      [impactMedium, t("describeTheMediumImpactLevel")],
+      [impactHigh, t("describeTheHighImpactLevel")],
+      [ratingMatrixNote, t("explainHowLikelihoodAndImpactCombine")],
+      [acceptanceCriteria, t("documentRiskAcceptanceCriteria")],
+      [reviewCadenceNote, t("documentTheReviewCadence")],
     ];
     for (const [value, message] of requiredText) {
       const trimmed = trimProgramText(value);
       if (!trimmed) return message;
-      if (codePointLength(trimmed) > TEXT_MAX) return `Keep every criteria field within ${TEXT_MAX} characters.`;
+      if (codePointLength(trimmed) > TEXT_MAX) return t("keepEveryCriteriaFieldWithinCharacters", { limit: formatCount(TEXT_MAX) });
     }
     return null;
   })();
@@ -145,10 +148,10 @@ export default function RiskMethodDrawer({
       }
       if (apiErrorCode(failure) === "revision_changed") {
         setRevisionConflict(true);
-        setError("The risk assessment method changed since you opened it. Reload before saving again.");
+        setError(t("theRiskAssessmentMethodChangedSinceYou"));
         return;
       }
-      setError("Could not save the risk assessment method. Try again.");
+      setError(t("couldNotSaveTheRiskAssessmentMethod"));
     } finally {
       if (controllerRef.current === controller) {
         controllerRef.current = null;
@@ -159,20 +162,21 @@ export default function RiskMethodDrawer({
 
   function fieldError(value: string, label: string, max: number = TEXT_MAX) {
     const trimmed = trimProgramText(value);
-    if (submitted && !trimmed) return { type: "error" as const, message: `${label} is required.` };
-    if (codePointLength(trimmed) > max) return { type: "error" as const, message: `Keep within ${max} characters.` };
+    if (submitted && !trimmed) return { type: "error" as const, message: t("isRequired", { label }) };
+    if (codePointLength(trimmed) > max) return { type: "error" as const, message: t("maxCharacters", { max: formatCount(max) }) };
     return undefined;
   }
 
   return (
     <FormDrawer
-      title={existing ? "Edit risk assessment method" : "Document risk assessment method"}
-      subtitle={existing ? `Saves revision ${existing.revision + 1}` : undefined}
+      cancelLabel={t("cancel")}
+      title={existing ? t("editRiskAssessmentMethod") : t("documentRiskAssessmentMethod")}
+      subtitle={existing ? t("savesRevision", { value: formatCount(existing.revision + 1) }) : undefined}
       size="wide"
       isOpen
       onClose={onClose}
       onSubmit={() => void handleSubmit()}
-      submitLabel="Save method"
+      submitLabel={t("saveMethod")}
       isSubmitting={busy}
       isDirty={isDirty}
       error={revisionConflict ? undefined : error || undefined}
@@ -181,11 +185,11 @@ export default function RiskMethodDrawer({
       {revisionConflict && (
         <Notice
           status="error"
-          title="Method changed since you opened it"
+          title={t("methodChangedSinceYouOpenedIt")}
           description={error}
           action={(
             <Button
-              label="Reload method"
+              label={t("reloadMethod")}
               variant="secondary"
               onClick={() => {
                 onReload();
@@ -197,108 +201,108 @@ export default function RiskMethodDrawer({
       )}
 
       <FormSection
-        title="Basics"
-        description={existing ? undefined : "Records your organisation's ISO 27001 Clause 6.1.2 criteria and scales."}
+        title={t("basics")}
+        description={existing ? undefined : t("recordsYourOrganisationSISO27001Clause")}
       >
         <TextInput
-          label="Method title"
+          label={t("methodTitle")}
           value={title}
           onChange={(value) => { setTitle(value); setError(""); }}
           isDisabled={busy}
-          status={fieldError(title, "Method title", TITLE_MAX)}
+          status={fieldError(title, t("methodTitle"), TITLE_MAX)}
         />
       </FormSection>
 
-      <FormSection title="Likelihood scale">
+      <FormSection title={t("likelihoodScale")}>
         <TextArea
-          label="Low likelihood"
+          label={t("lowLikelihood")}
           value={likelihoodLow}
           onChange={(value) => { setLikelihoodLow(value); setError(""); }}
           rows={2}
           maxLength={TEXT_MAX}
           isDisabled={busy}
-          status={fieldError(likelihoodLow, "Low likelihood")}
+          status={fieldError(likelihoodLow, t("lowLikelihood"))}
         />
         <TextArea
-          label="Medium likelihood"
+          label={t("mediumLikelihood")}
           value={likelihoodMedium}
           onChange={(value) => { setLikelihoodMedium(value); setError(""); }}
           rows={2}
           maxLength={TEXT_MAX}
           isDisabled={busy}
-          status={fieldError(likelihoodMedium, "Medium likelihood")}
+          status={fieldError(likelihoodMedium, t("mediumLikelihood"))}
         />
         <TextArea
-          label="High likelihood"
+          label={t("highLikelihood")}
           value={likelihoodHigh}
           onChange={(value) => { setLikelihoodHigh(value); setError(""); }}
           rows={2}
           maxLength={TEXT_MAX}
           isDisabled={busy}
-          status={fieldError(likelihoodHigh, "High likelihood")}
+          status={fieldError(likelihoodHigh, t("highLikelihood"))}
         />
       </FormSection>
 
-      <FormSection title="Impact scale">
+      <FormSection title={t("impactScale")}>
         <TextArea
-          label="Low impact"
+          label={t("lowImpact")}
           value={impactLow}
           onChange={(value) => { setImpactLow(value); setError(""); }}
           rows={2}
           maxLength={TEXT_MAX}
           isDisabled={busy}
-          status={fieldError(impactLow, "Low impact")}
+          status={fieldError(impactLow, t("lowImpact"))}
         />
         <TextArea
-          label="Medium impact"
+          label={t("mediumImpact")}
           value={impactMedium}
           onChange={(value) => { setImpactMedium(value); setError(""); }}
           rows={2}
           maxLength={TEXT_MAX}
           isDisabled={busy}
-          status={fieldError(impactMedium, "Medium impact")}
+          status={fieldError(impactMedium, t("mediumImpact"))}
         />
         <TextArea
-          label="High impact"
+          label={t("highImpact")}
           value={impactHigh}
           onChange={(value) => { setImpactHigh(value); setError(""); }}
           rows={2}
           maxLength={TEXT_MAX}
           isDisabled={busy}
-          status={fieldError(impactHigh, "High impact")}
+          status={fieldError(impactHigh, t("highImpact"))}
         />
       </FormSection>
 
-      <FormSection title="Evaluation, acceptance, and cadence">
+      <FormSection title={t("evaluationAcceptanceAndCadence")}>
         <TextArea
-          label="Rating matrix and evaluation criteria"
-          description="How inherent and residual likelihood and impact combine to prioritise risks."
+          label={t("ratingMatrixAndEvaluationCriteria")}
+          description={t("howInherentAndResidualLikelihoodAndImpact")}
           value={ratingMatrixNote}
           onChange={(value) => { setRatingMatrixNote(value); setError(""); }}
           rows={3}
           maxLength={TEXT_MAX}
           isDisabled={busy}
-          status={fieldError(ratingMatrixNote, "Rating matrix note")}
+          status={fieldError(ratingMatrixNote, t("ratingMatrixNote"))}
         />
         <TextArea
-          label="Risk acceptance criteria"
-          description="Threshold and approval rule for accepting residual risks."
+          label={t("riskAcceptanceCriteria")}
+          description={t("thresholdAndApprovalRuleForAcceptingResidual")}
           value={acceptanceCriteria}
           onChange={(value) => { setAcceptanceCriteria(value); setError(""); }}
           rows={3}
           maxLength={TEXT_MAX}
           isDisabled={busy}
-          status={fieldError(acceptanceCriteria, "Acceptance criteria")}
+          status={fieldError(acceptanceCriteria, t("acceptanceCriteria"))}
         />
         <TextArea
-          label="Review cadence"
-          description="How often risk assessments and treatment plans are reviewed."
+          label={t("reviewCadence")}
+          description={t("howOftenRiskAssessmentsAndTreatmentPlans")}
           value={reviewCadenceNote}
           onChange={(value) => { setReviewCadenceNote(value); setError(""); }}
           rows={2}
           maxLength={TEXT_MAX}
           isDisabled={busy}
-          status={fieldError(reviewCadenceNote, "Review cadence")}
+          status={fieldError(reviewCadenceNote, t("reviewCadence"))}
         />
       </FormSection>
     </FormDrawer>

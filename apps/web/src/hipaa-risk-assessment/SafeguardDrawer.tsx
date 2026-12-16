@@ -2,6 +2,8 @@ import { RadioList, RadioListItem } from "@astryxdesign/core/RadioList";
 import { Text } from "@astryxdesign/core/Text";
 import { TextArea } from "@astryxdesign/core/TextArea";
 import { useState } from "react";
+import { useTranslation } from "react-i18next";
+import { formatNumber } from "../i18n";
 import type { WorkspaceAccess } from "../api";
 import type { ApiError } from "../shared/apiError";
 import { codePointLength } from "../shared/decoders";
@@ -14,7 +16,7 @@ import { InfoDrawer } from "../ui/overlay/InfoDrawer";
 import { PeekBlock } from "../ui/overlay/PeekBlock";
 import { Person } from "../ui/Person";
 import { WrittenText } from "../ui/WrittenText";
-import { requirementText, safeguardName, safeguardStatusLabels, SafeguardStatusText } from "./labels";
+import { requirementText, safeguardText, SafeguardStatusText } from "./labels";
 import { useAssessmentCacheSync } from "./queries";
 import {
   answerSafeguard,
@@ -41,27 +43,28 @@ function SafeguardPeek({ safeguard, answer, onClose }: {
   answer: SafeguardAnswer | undefined;
   onClose: () => void;
 }) {
+  const { t } = useTranslation("privacy");
   return (
     <InfoDrawer
-      title={safeguardName(safeguard)}
+      title={safeguardText(safeguard, "name")}
       subtitle={<RequirementLine safeguard={safeguard} />}
       size="default"
       isOpen
       onClose={onClose}
     >
-      <PeekBlock title="Answer">
+      <PeekBlock title={t("hipaa.answer")}>
         <Facts
           placement="stack"
           items={[
-            { label: "Answer", value: <SafeguardStatusText status={answer?.status ?? null} /> },
-            { label: "Note", value: answer?.note ? <WrittenText>{answer.note}</WrittenText> : null },
-            { label: "Answered", value: answer ? <LastAnswer answer={answer} /> : null },
-            ...(safeguard.specification ? [{ label: "Standard", value: safeguard.standard }] : []),
+            { label: t("hipaa.answer"), value: <SafeguardStatusText status={answer?.status ?? null} /> },
+            { label: t("hipaa.note"), value: answer?.note ? <WrittenText>{answer.note}</WrittenText> : null },
+            { label: t("hipaa.answered"), value: answer ? <LastAnswer answer={answer} /> : null },
+            ...(safeguard.specification ? [{ label: t("hipaa.standard"), value: safeguardText(safeguard, "standard") }] : []),
           ]}
         />
       </PeekBlock>
-      <PeekBlock title="Safeguard">
-        <Text color="secondary">{safeguard.summary}</Text>
+      <PeekBlock title={t("hipaa.safeguard")}>
+        <Text color="secondary">{safeguardText(safeguard, "summary")}</Text>
       </PeekBlock>
     </InfoDrawer>
   );
@@ -77,6 +80,7 @@ function SafeguardForm({ access, assessment, safeguard, answer, onClose, onAcces
   onAccessChange: (error?: ApiError) => void;
   onStale: () => void;
 }) {
+  const { t } = useTranslation("privacy");
   const [status, setStatus] = useState<SafeguardStatus | null>(answer?.status ?? null);
   const [note, setNote] = useState(answer?.note ?? "");
   const write = useAssessmentWrite(onAccessChange, onStale);
@@ -84,8 +88,8 @@ function SafeguardForm({ access, assessment, safeguard, answer, onClose, onAcces
   const toast = useActionToast();
 
   const trimmedNote = note.trim();
-  const missing = status === null ? "Choose an answer."
-    : codePointLength(trimmedNote) > TEXT_MAX ? `Keep the note to ${TEXT_MAX.toLocaleString("en")} characters.`
+  const missing = status === null ? t("hipaa.chooseAnswer")
+    : codePointLength(trimmedNote) > TEXT_MAX ? t("hipaa.noteLength", { limit: formatNumber(TEXT_MAX) })
       : undefined;
   const isDirty = status !== (answer?.status ?? null) || note !== (answer?.note ?? "");
 
@@ -95,29 +99,30 @@ function SafeguardForm({ access, assessment, safeguard, answer, onClose, onAcces
       (_requestId, signal) => answerSafeguard(access, assessment.id, safeguard.id, { status, note: trimmedNote }, signal),
       (saved) => {
         sync.answerSaved(assessment, saved);
-        toast.done("Answer saved");
+        toast.done(t("hipaa.answerSaved"));
         onClose();
       },
-      "The answer could not be saved. Try again.",
+      "hipaa.saveAnswerFailed",
     );
   }
 
   return (
     <FormDrawer
-      title={safeguardName(safeguard)}
+      title={safeguardText(safeguard, "name")}
       subtitle={<RequirementLine safeguard={safeguard} />}
       onClose={onClose}
       onSubmit={submit}
-      submitLabel="Save answer"
+      cancelLabel={t("actions.cancel")}
+      submitLabel={t("hipaa.saveAnswer")}
       isSubmitting={write.busy}
       isDirty={isDirty}
       error={write.error || undefined}
       disabledReason={missing}
       isSubmitDisabled={Boolean(missing)}
     >
-      <Text color="secondary">{safeguard.summary}</Text>
+      <Text color="secondary">{safeguardText(safeguard, "summary")}</Text>
       <RadioList
-        label="Answer"
+        label={t("hipaa.answer")}
         value={status ?? ""}
         onChange={(value) => {
           write.clearError();
@@ -127,18 +132,18 @@ function SafeguardForm({ access, assessment, safeguard, answer, onClose, onAcces
         isDisabled={write.busy}
       >
         {SAFEGUARD_STATUSES.map((value) => (
-          <RadioListItem key={value} value={value} label={safeguardStatusLabels[value]} />
+          <RadioListItem key={value} value={value} label={t(`hipaa.status.${value}`)} />
         ))}
       </RadioList>
       <TextArea
-        label="Note"
+        label={t("hipaa.note")}
         isOptional
         rows={3}
         value={note}
         onChange={(value) => { write.clearError(); setNote(value); }}
         isDisabled={write.busy}
       />
-      {answer && <Facts placement="stack" items={[{ label: "Last answered", value: <LastAnswer answer={answer} /> }]} />}
+      {answer && <Facts placement="stack" items={[{ label: t("hipaa.lastAnswered"), value: <LastAnswer answer={answer} /> }]} />}
     </FormDrawer>
   );
 }

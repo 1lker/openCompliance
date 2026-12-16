@@ -1,3 +1,6 @@
+import { InternationalizationProvider } from "@astryxdesign/core/i18n";
+import turkish from "@astryxdesign/core/locales/tr-TR.generated.js";
+import { useTranslation } from "react-i18next";
 import { AppShell } from "@astryxdesign/core/AppShell";
 import { Button } from "@astryxdesign/core/Button";
 import { Icon } from "@astryxdesign/core/Icon";
@@ -66,18 +69,19 @@ export function PublicRailDockSlot({
   renderAppearance: (options: { compactRail: boolean }) => ReactNode;
   onOpenAbout: () => void;
 }) {
+  const { t } = useTranslation("shell-home");
   const mode = use(DockModeContext);
   const compactRail = mode === "rail";
   return (
     <div className="workspace-rail-dock workspace-public-dock" data-mode={mode}>
       {renderAppearance({ compactRail })}
       <Button
-        label="About"
+        label={t("shell.about")}
         variant="ghost"
         size="sm"
         isIconOnly={compactRail}
         icon={<Icon icon="info" size="sm" />}
-        tooltip={compactRail ? "About" : undefined}
+        tooltip={compactRail ? t("shell.about") : undefined}
         onClick={onOpenAbout}
       />
     </div>
@@ -96,7 +100,8 @@ export function WorkspaceShellFrame({
   pinnedFooterNav,
   inbox,
   footer,
-  workspaceName = "Open Compliance",
+  workspaceName: name,
+  workspaceMark,
   workspaceNote,
   railPending = false,
   onNavigate,
@@ -113,6 +118,8 @@ export function WorkspaceShellFrame({
   footer: ReactNode;
   /** The name at the top of the section panel: the workspace's, or the product's while the workspace has none. */
   workspaceName?: ReactNode;
+  /** The mark before that name: the workspace's logo (`WorkspaceLogoMark`). Without it, the product mark. */
+  workspaceMark?: ReactNode;
   /** A short line under that name, such as "Example workspace". */
   workspaceNote?: ReactNode;
   /** True on a fresh device while the rail's privacy and account gates resolve for the first time. */
@@ -128,6 +135,8 @@ export function WorkspaceShellFrame({
   searchRecords?: (query: string, signal: AbortSignal) => Promise<RecordCommand[]>;
   children: ReactNode;
 }) {
+  const { t, i18n } = useTranslation("shell-home");
+  const workspaceName = name ?? t("nav.openCompliance");
   const isCompact = useIsCompact();
   const [moreOpen, setMoreOpen] = useState(false);
   const [isRailCollapsed, setRailCollapsed] = useState<boolean>(() => readRailCollapsed());
@@ -172,22 +181,28 @@ export function WorkspaceShellFrame({
     ].map(({ item, area }) => ({
       id: `go:${item.key}`,
       label: item.label,
-      group: "Go to",
+      group: t("shell.goTo"),
       icon: item.icon,
       keywords: area ? [area] : [],
-      hint: item.isSelected ? "Current page" : undefined,
+      hint: item.isSelected ? t("shell.currentPage") : undefined,
       run: () => followRailHref(item.href),
     }));
     const layout: ShellCommand[] = isCompact ? [] : [{
       id: "shell:rail",
-      label: isRailCollapsed ? "Expand sidebar" : "Collapse sidebar",
-      group: "Layout",
+      label: isRailCollapsed ? t("shell.expandSidebar") : t("shell.collapseSidebar"),
+      group: t("shell.layout"),
       icon: "oc:sidebar",
       keywords: ["sidebar", "navigation", "rail"],
       run: () => handleRailCollapsedChange(!isRailCollapsed),
     }];
-    return [...pages, ...commands, ...layout];
-  }, [commands, publicLinks, inbox, navGroups, pinnedFooterNav, isCompact, isRailCollapsed, handleRailCollapsedChange]);
+    const localized = commands.map((command) => command.id.startsWith("theme:") ? {
+      ...command,
+      label: t(`theme.${command.id.slice(6)}`),
+      group: t("theme.group"),
+      hint: command.hint && t("theme.current"),
+    } : command);
+    return [...pages, ...localized, ...layout];
+  }, [t, commands, publicLinks, inbox, navGroups, pinnedFooterNav, isCompact, isRailCollapsed, handleRailCollapsedChange]);
 
   const handleMobileNavOpenChange = useCallback((open: boolean) => {
     if (open) return;
@@ -219,9 +234,9 @@ export function WorkspaceShellFrame({
   // The crumb names where the page sits, never the page itself (its own heading does that).
   const selectedGroup = navGroups.find((group) => group.items.some((item) => item.isSelected));
   const crumb = pinnedFooterNav?.isSelected
-    ? "Workspace"
+    ? t("nav.workspace")
     : inbox?.isSelected || selectedGroup?.id === "primary" || publicLinks?.some((item) => item.isSelected)
-      ? "Overview"
+      ? t("nav.overview")
       : selectedGroup?.title;
 
   const sideNav = (
@@ -232,6 +247,7 @@ export function WorkspaceShellFrame({
       settings={pinnedFooterNav}
       dock={footer}
       workspaceName={workspaceName}
+      workspaceMark={workspaceMark}
       workspaceNote={workspaceNote}
       isCollapsed={!isCompact && isRailCollapsed}
       onCollapsedChange={handleRailCollapsedChange}
@@ -242,69 +258,71 @@ export function WorkspaceShellFrame({
   );
 
   return (
-    <AppShell
-      className="signed-workspace"
-      height="fill"
-      variant="elevated"
-      contentPadding={0}
-      data-oc-sidebar={isCompact ? "sheet" : isRailCollapsed ? "collapsed" : "expanded"}
-      mobileNav={{
-        breakpoint: "lg",
-        hasToggle: false,
-        isOpen: moreOpen,
-        onOpenChange: (open: boolean) => {
-          setMoreOpen(open);
-          handleMobileNavOpenChange(open);
-        },
-        content: (
-          <MobileNav
-            isOpen={moreOpen}
-            onOpenChange={setMoreOpen}
-            side="start"
-            width={288}
-            label="Navigation"
-            className="oc-sb-sheet"
-          >
-            <SideNavRenderContext value="drawer-content">{sideNav}</SideNavRenderContext>
-          </MobileNav>
-        ),
-      }}
-      sideNav={sideNav}
-    >
-      <header className="oc-inset-header">
-        <Tooltip content={isCompact ? "Open navigation" : `Toggle sidebar (${shortcutText().replace("K", "B")})`} placement="below">
-          <button
-            ref={mobileToggleRef}
-            type="button"
-            className="oc-sb-trigger"
-            aria-label="Toggle sidebar"
-            aria-expanded={isCompact ? moreOpen : !isRailCollapsed}
-            onClick={toggleSidebar}
-          >
-            <SidebarTriggerGlyph />
-          </button>
-        </Tooltip>
-        <span className="oc-inset-sep" aria-hidden="true" />
-        <nav aria-label="Location" className="oc-inset-crumbs">
-          <span className="oc-inset-crumb-root">{workspaceName}</span>
-          {crumb && (
-            <>
-              <ChevronRight className="oc-inset-crumb-sep" size={14} strokeWidth={1.75} aria-hidden="true" />
-              <span className="oc-inset-crumb">{crumb}</span>
-            </>
-          )}
-        </nav>
-      </header>
-      <div className="oc-inset-body">{children}</div>
-      {overlays}
-      {hasCommandMenu && (
-        <CommandMenu
-          commands={allCommands}
-          isOpen={commandMenuOpen}
-          onOpenChange={handleCommandMenuOpenChange}
-          searchRecords={searchRecords}
-        />
-      )}
-    </AppShell>
+    <InternationalizationProvider locale={i18n.language === "tr" ? "tr-TR" : "en"} messages={{ "tr-TR": turkish }}>
+      <AppShell
+        className="signed-workspace"
+        height="fill"
+        variant="elevated"
+        contentPadding={0}
+        data-oc-sidebar={isCompact ? "sheet" : isRailCollapsed ? "collapsed" : "expanded"}
+        mobileNav={{
+          breakpoint: "lg",
+          hasToggle: false,
+          isOpen: moreOpen,
+          onOpenChange: (open: boolean) => {
+            setMoreOpen(open);
+            handleMobileNavOpenChange(open);
+          },
+          content: (
+            <MobileNav
+              isOpen={moreOpen}
+              onOpenChange={setMoreOpen}
+              side="start"
+              width={288}
+              label={t("shell.navigation")}
+              className="oc-sb-sheet"
+            >
+              <SideNavRenderContext value="drawer-content">{sideNav}</SideNavRenderContext>
+            </MobileNav>
+          ),
+        }}
+        sideNav={sideNav}
+      >
+        <header className="oc-inset-header">
+          <Tooltip content={isCompact ? t("shell.openNavigation") : t("shell.toggleShortcut", { shortcut: shortcutText().replace("K", "B") })} placement="below">
+            <button
+              ref={mobileToggleRef}
+              type="button"
+              className="oc-sb-trigger"
+              aria-label={t("shell.toggle")}
+              aria-expanded={isCompact ? moreOpen : !isRailCollapsed}
+              onClick={toggleSidebar}
+            >
+              <SidebarTriggerGlyph />
+            </button>
+          </Tooltip>
+          <span className="oc-inset-sep" aria-hidden="true" />
+          <nav aria-label={t("shell.locationCrumb")} className="oc-inset-crumbs">
+            <span className="oc-inset-crumb-root">{workspaceName}</span>
+            {crumb && (
+              <>
+                <ChevronRight className="oc-inset-crumb-sep" size={14} strokeWidth={1.75} aria-hidden="true" />
+                <span className="oc-inset-crumb">{crumb}</span>
+              </>
+            )}
+          </nav>
+        </header>
+        <div className="oc-inset-body">{children}</div>
+        {overlays}
+        {hasCommandMenu && (
+          <CommandMenu
+            commands={allCommands}
+            isOpen={commandMenuOpen}
+            onOpenChange={handleCommandMenuOpenChange}
+            searchRecords={searchRecords}
+          />
+        )}
+      </AppShell>
+    </InternationalizationProvider>
   );
 }

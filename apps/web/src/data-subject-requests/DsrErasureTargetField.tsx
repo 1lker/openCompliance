@@ -1,13 +1,15 @@
 import { Button } from "@astryxdesign/core/Button";
 import { Text } from "@astryxdesign/core/Text";
 import { useEffect, useRef, useState } from "react";
+import { useTranslation } from "react-i18next";
+import { formatInlineCount, translate } from "../i18n/privacy";
 import {
   loadCheckPage,
   type CheckCursor,
   type CheckSummary,
   type WorkspaceAccess,
 } from "../api";
-import { actionLabel, eventActor, namedTargets, systemActorLabel } from "../activity/eventLabels";
+import { actionLabel, eventActor, namedTargets, SYSTEM_RETENTION_ACTOR } from "../activity/eventLabels";
 import { DEFAULT_ACTIVITY_FILTERS } from "../activity/filters";
 import { listActivity, type ActivityEvent } from "../activity/transport";
 import { DocumentVersionField } from "../controls/DocumentVersionPicker";
@@ -42,23 +44,22 @@ export type DsrErasureTargetFieldProps = {
 };
 
 type VersionsLoadError = {
-  message: string;
   documentId: string;
   before: string | null;
 };
 
 function activityActorText(event: ActivityEvent): string {
   const actor = eventActor(event);
-  if (typeof actor === "string") {
-    return systemActorLabel(actor) ?? "Workspace member";
-  }
-  return actor.displayName.trim() || systemActorLabel(actor.id) || "Workspace member";
+  const id = typeof actor === "string" ? actor : actor.id;
+  if (id === SYSTEM_RETENTION_ACTOR) return translate("dsr.retentionScheduler");
+  if (typeof actor !== "string" && actor.displayName.trim()) return actor.displayName.trim();
+  return id === "system" ? translate("dsr.scopeSystem") : translate("dsr.member");
 }
 
 function activityReferenceText(event: ActivityEvent): string | undefined {
   const targets = namedTargets(event);
   const first = targets.find((target) => !target.supporting) ?? targets[0];
-  return first ? `${first.label}: ${first.value}` : undefined;
+  return first ? translate("dsr.target", { label: first.label, value: first.value }) : undefined;
 }
 
 function isSingleVersionRemoved(doc: EvidenceDocument): boolean {
@@ -77,11 +78,11 @@ function toDocumentPickerRecord(doc: EvidenceDocument): PickerRecord {
   return {
     key: doc.id,
     title: doc.title,
-    kind: "Uploaded document",
-    reference: `Version ${doc.currentVersion.version} · ${doc.currentVersion.fileName}`,
+    kind: translate("dsr.uploadedDocument"),
+    reference: translate("dsr.version", { version: formatInlineCount(doc.currentVersion.version), fileName: doc.currentVersion.fileName }),
     result: <Text color="secondary">{classificationLabels[doc.classification]}</Text>,
     date: <DateText value={doc.currentVersion.uploadedAt} />,
-    disabledReason: isSingleVersionRemoved(doc) ? "Already removed" : undefined,
+    disabledReason: isSingleVersionRemoved(doc) ? translate("dsr.alreadyRemoved") : undefined,
   };
 }
 
@@ -111,7 +112,7 @@ function toCheckPickerRecord(check: CheckSummary): PickerRecord {
   return {
     key: check.id,
     title: check.title,
-    kind: "Connector receipt",
+    kind: translate("dsr.connectorReceipt"),
     reference: check.repository || undefined,
     result: <CheckResultBadge result={check.status} />,
     date: <DateText value={check.checkedAt} />,
@@ -138,14 +139,14 @@ function activityKey(event: ActivityEvent): string {
 
 function activityTrayLabel(event: ActivityEvent): string {
   const reference = activityReferenceText(event);
-  return reference ? `${actionLabel(event)} · ${reference}` : actionLabel(event);
+  return reference ? translate("dsr.activityReference", { action: actionLabel(event), reference }) : actionLabel(event);
 }
 
 function toActivityPickerRecord(event: ActivityEvent): PickerRecord {
   return {
     key: event.id,
     title: actionLabel(event),
-    kind: "Activity event",
+    kind: translate("dsr.activityEvent"),
     reference: activityReferenceText(event),
     result: <Text color="secondary">{activityActorText(event)}</Text>,
     date: <DateText value={event.recordedAt} withTime />,
@@ -191,6 +192,7 @@ function UploadedDocumentTargetPicker({
   isDisabled: boolean;
   onAccessChange: (error?: ApiError) => void;
 }) {
+  const { t } = useTranslation("privacy");
   const canBrowse = reachesSection(access, "evidenceDocuments");
   const [selectedDoc, setSelectedDoc] = useState<EvidenceDocument | null>(null);
   const [versions, setVersions] = useState<DocumentVersion[]>();
@@ -275,9 +277,6 @@ function UploadedDocumentTargetPicker({
           return;
         }
         setVersionsError({
-          message: before === null
-            ? "Could not load versions for this document."
-            : "Could not load older versions for this document.",
           documentId: docId,
           before,
         });
@@ -327,24 +326,24 @@ function UploadedDocumentTargetPicker({
       toPickerRecord={toDocumentPickerRecord}
       canSelectItem={canSelectDocument}
       trayLabel={(doc) => (
-        selectedVersion !== undefined ? `${doc.title} (Version ${selectedVersion})` : doc.title
+        selectedVersion !== undefined ? t("dsr.documentVersion", { title: doc.title, version: formatInlineCount(selectedVersion) }) : doc.title
       )}
       fetchPage={fetchDocumentPage}
       onSelectItem={handleSelectDoc}
       onReset={resetVersions}
       resetSignal={resetSignal}
-      label="Documents"
-      noun="uploaded documents"
-      columns={{ record: "Document", result: "Classification", date: "Uploaded" }}
-      searchLabel="Search uploaded documents"
-      searchDescription="Search by document title. Press Enter to search."
-      emptyText="No uploaded documents in this workspace."
-      noMatchText="No uploaded documents match this search."
-      loadErrorMessage="Could not load uploaded documents."
-      deniedTitle="Uploaded documents cannot be browsed"
-      deniedDescription="Ask an administrator of this workspace for document access, or enter the record ID manually."
-      manualDescription="Format: <documentId>:v<version>, for example 12:v1."
-      manualPlaceholder="12:v1"
+      label={t("dsr.documents")}
+      noun={t("dsr.documentsNoun")}
+      columns={{ record: t("dsr.document"), result: t("dsr.classification"), date: t("dsr.uploaded") }}
+      searchLabel={t("dsr.searchDocuments")}
+      searchDescription={t("dsr.searchDocumentsHint")}
+      emptyText={t("dsr.noDocuments")}
+      noMatchText={t("dsr.noMatchingDocuments")}
+      loadErrorMessage={t("dsr.documentsFailed")}
+      deniedTitle={t("dsr.documentsUnavailable")}
+      deniedDescription={t("dsr.documentsAccess")}
+      manualDescription={t("dsr.documentIdFormat")}
+      manualPlaceholder={t("dsr.versionExample")}
     >
       {selectedDoc && (
         <ContentStack>
@@ -352,10 +351,10 @@ function UploadedDocumentTargetPicker({
             <PageFailure
               kind="load"
               announcement="status"
-              title={versionsError.message}
+              title={versionsError.before === null ? t("dsr.versionsFailed") : t("dsr.olderVersionsFailed")}
               action={(
                 <Button
-                  label="Retry"
+                  label={t("actions.retry")}
                   variant="secondary"
                   isLoading={loadingVersions}
                   isDisabled={isDisabled}
@@ -367,8 +366,8 @@ function UploadedDocumentTargetPicker({
           {versions !== undefined && versions.length === 0 && !versionsError && (
             <Text color="secondary">
               {olderVersions
-                ? "All loaded versions of this document have already been removed. Load older versions to check earlier uploads."
-                : "All versions of this document have already been removed."}
+                ? t("dsr.loadedVersionsRemoved")
+                : t("dsr.versionsRemoved")}
             </Text>
           )}
           {(versions !== undefined || !versionsError) && (
@@ -408,6 +407,7 @@ export function DsrErasureTargetField({
   isDisabled = false,
   onAccessChange,
 }: DsrErasureTargetFieldProps) {
+  const { t } = useTranslation("privacy");
   useEffect(() => {
     if (evidenceClass !== "uploaded_documents") {
       onWaitingChange?.(false);
@@ -459,18 +459,18 @@ export function DsrErasureTargetField({
           toPickerRecord={toCheckPickerRecord}
           trayLabel={checkTrayLabel}
           fetchPage={fetchCheckPage}
-          label="Connector receipts"
-          noun="connector receipts"
-          columns={{ record: "Check", result: "Result", date: "Checked" }}
-          searchLabel="Search connector receipts"
-          searchDescription="Search by check name or repository. Press Enter to search."
-          emptyText="No connector receipts in this workspace."
-          noMatchText="No connector receipts match this search."
-          loadErrorMessage="Could not load connector receipts."
-          deniedTitle="Connector receipts cannot be browsed"
-          deniedDescription="Ask an administrator of this workspace for evidence access, or enter the record ID manually."
-          manualDescription="Check identifier, for example github-branch-protection."
-          manualPlaceholder="check-id"
+          label={t("dsr.connectorReceipts")}
+          noun={t("dsr.receiptsNoun")}
+          columns={{ record: t("dsr.check"), result: t("dsr.result"), date: t("dsr.checked") }}
+          searchLabel={t("dsr.searchReceipts")}
+          searchDescription={t("dsr.searchReceiptsHint")}
+          emptyText={t("dsr.noReceipts")}
+          noMatchText={t("dsr.noMatchingReceipts")}
+          loadErrorMessage={t("dsr.receiptsFailed")}
+          deniedTitle={t("dsr.receiptsUnavailable")}
+          deniedDescription={t("dsr.receiptsAccess")}
+          manualDescription={t("dsr.checkId")}
+          manualPlaceholder={t("dsr.checkIdExample")}
         />
       );
     }
@@ -492,18 +492,18 @@ export function DsrErasureTargetField({
           toPickerRecord={toActivityPickerRecord}
           trayLabel={activityTrayLabel}
           fetchPage={fetchActivityPage}
-          label="Activity log entries"
-          noun="activity log entries"
-          columns={{ record: "Activity event", result: "Actor", date: "Recorded" }}
-          searchLabel="Search activity log"
-          searchDescription="Search by action, person, or record name. Press Enter to search."
-          emptyText="No activity log entries in this workspace."
-          noMatchText="No activity log entries match this search."
-          loadErrorMessage="Could not load activity log entries."
-          deniedTitle="Activity log cannot be browsed"
-          deniedDescription="Ask an administrator of this workspace for activity log access, or enter the record ID manually."
-          manualDescription="Numeric activity event identifier."
-          manualPlaceholder="event-id"
+          label={t("dsr.activities")}
+          noun={t("dsr.activitiesNoun")}
+          columns={{ record: t("dsr.activityEvent"), result: t("dsr.actor"), date: t("dsr.recorded") }}
+          searchLabel={t("dsr.searchActivity")}
+          searchDescription={t("dsr.searchActivityHint")}
+          emptyText={t("dsr.noActivity")}
+          noMatchText={t("dsr.noMatchingActivity")}
+          loadErrorMessage={t("dsr.activityFailed")}
+          deniedTitle={t("dsr.activityUnavailable")}
+          deniedDescription={t("dsr.activityAccess")}
+          manualDescription={t("dsr.activityId")}
+          manualPlaceholder={t("dsr.eventIdExample")}
         />
       );
     }

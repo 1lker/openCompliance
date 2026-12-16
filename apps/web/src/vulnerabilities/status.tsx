@@ -1,3 +1,4 @@
+import { Trans, useTranslation } from "react-i18next";
 import { Text } from "@astryxdesign/core/Text";
 import type { ReactNode } from "react";
 import { DateText } from "../ui/DateText";
@@ -7,6 +8,7 @@ import { StatusMark, type StatusForm } from "../ui/status/StatusMark";
 import {
   acceptanceStateLabels,
   falsePositiveStateLabels,
+  formatCvssScore,
   severityLabels,
   severityScaleLabels,
   statusLabels,
@@ -30,6 +32,7 @@ const STATUS_FORMS: Record<VulnerabilityStatus, Exclude<StatusForm, "badge">> = 
 
 /** Vulnerability lifecycle state rendered via DESIGN.md 2.1–2.3 forms (never a Badge). */
 export function VulnerabilityStatusText({ status }: { status: VulnerabilityStatus }) {
+  useTranslation("security-operations");
   const form = STATUS_FORMS[status];
   return form === "plain"
     ? <StatusMark form="plain" label={statusLabels[status]} />
@@ -47,7 +50,8 @@ export function VulnerabilityTimelinessText({
   timeliness: VulnerabilityTimeliness;
   everClosedLate?: boolean;
 }) {
-  const detail = everClosedLate && timeliness !== "late" ? "Previously closed late" : undefined;
+  const { t } = useTranslation("security-operations");
+  const detail = everClosedLate && timeliness !== "late" ? t("vulnerabilities.previouslyClosedLate") : undefined;
   switch (timeliness) {
     case "within_deadline":
       return <StatusMark form="plain" label={timelinessLabels.within_deadline} detail={detail} />;
@@ -71,19 +75,23 @@ export function VulnerabilityTimelinessText({
  * or permanent on-time/late closure record.
  */
 export function VulnerabilityDueCell({ vulnerability }: { vulnerability: Vulnerability }) {
+  const { t } = useTranslation("security-operations");
   if (vulnerability.status === "fixed") {
     const isLate = vulnerability.closedTimeliness === "late" || vulnerability.timeliness === "late" || vulnerability.everClosedLate;
+    const detail = (
+      <Trans ns="security-operations" i18nKey="vulnerabilities.dueOnLower" components={{ date: <DateText value={vulnerability.dueDate} /> }} />
+    );
     return isLate
-      ? <StatusMark form="attention" label="Late" detail={<>due <DateText value={vulnerability.dueDate} /></>} />
-      : <StatusMark form="done" label="On time" detail={<>due <DateText value={vulnerability.dueDate} /></>} />;
+      ? <StatusMark form="attention" label={t("vulnerabilities.late")} detail={detail} />
+      : <StatusMark form="done" label={t("vulnerabilities.onTime")} detail={detail} />;
   }
   if (vulnerability.status === "accepted") {
     const expiresOn = vulnerability.acceptance?.expiresOn ?? null;
     return (
       <TightStack>
-        <DueText date={expiresOn} state={expiresOn ? "expiring" : "none"} noDateText="Accepted" />
+        <DueText date={expiresOn} state={expiresOn ? "expiring" : "none"} noDateText={t("vulnerabilities.accepted")} />
         <Text type="supporting" color="secondary">
-          Due <DateText value={vulnerability.dueDate} />
+          <Trans ns="security-operations" i18nKey="vulnerabilities.dueOn" components={{ date: <DateText value={vulnerability.dueDate} /> }} />
         </Text>
       </TightStack>
     );
@@ -91,7 +99,7 @@ export function VulnerabilityDueCell({ vulnerability }: { vulnerability: Vulnera
   if (vulnerability.status === "false_positive") {
     return (
       <Text color="secondary">
-        Due <DateText value={vulnerability.dueDate} />
+        <Trans ns="security-operations" i18nKey="vulnerabilities.dueOn" components={{ date: <DateText value={vulnerability.dueDate} /> }} />
       </Text>
     );
   }
@@ -102,9 +110,9 @@ export function VulnerabilityDueCell({ vulnerability }: { vulnerability: Vulnera
       : "none";
   return (
     <TightStack>
-      <DueText date={vulnerability.dueDate} state={timeState} prefix={timeState === "none" ? "Due" : undefined} />
+      <DueText date={vulnerability.dueDate} state={timeState} prefix={timeState === "none" ? t("vulnerabilities.due") : undefined} />
       {vulnerability.everClosedLate && (
-        <Text type="supporting" color="secondary">Previously closed late</Text>
+        <Text type="supporting" color="secondary">{t("vulnerabilities.previouslyClosedLate")}</Text>
       )}
     </TightStack>
   );
@@ -115,6 +123,7 @@ export function VulnerabilityDueCell({ vulnerability }: { vulnerability: Vulnera
  * High reads in primary ink, Medium and Low stay muted.
  */
 export function VulnerabilitySeverityFact({ severity }: { severity: Vulnerability["severity"] }) {
+  useTranslation("security-operations");
   const label = severityLabels[severity];
   if (severity === "critical") return <StatusMark form="attention" label={label} />;
   if (severity === "high") return <Text type="supporting" color="primary">{label}</Text>;
@@ -128,25 +137,28 @@ export function VulnerabilitySeverityFact({ severity }: { severity: Vulnerabilit
  * and the record keep the marks (`VulnerabilityDueCell`).
  */
 export function VulnerabilityDeadlineFact({ vulnerability }: { vulnerability: Vulnerability }) {
-  const due = <DateText value={vulnerability.dueDate} />;
+  useTranslation("security-operations");
+  const due = <Trans ns="security-operations" i18nKey="vulnerabilities.dueOn" components={{ date: <DateText value={vulnerability.dueDate} /> }} />;
   const urgent = (text: ReactNode) => <Text type="supporting" color="primary">{text}</Text>;
   switch (vulnerability.status) {
     case "fixed": {
       const isLate = vulnerability.closedTimeliness === "late" || vulnerability.timeliness === "late" || vulnerability.everClosedLate;
-      return isLate ? urgent(<>Late, due {due}</>) : <>On time, due {due}</>;
+      return isLate
+        ? urgent(<Trans ns="security-operations" i18nKey="vulnerabilities.lateDue" components={{ date: <DateText value={vulnerability.dueDate} /> }} />)
+        : <Trans ns="security-operations" i18nKey="vulnerabilities.onTimeDue" components={{ date: <DateText value={vulnerability.dueDate} /> }} />;
     }
     case "accepted": {
       const expiresOn = vulnerability.acceptance?.expiresOn ?? null;
-      return expiresOn ? <>Acceptance ends <DateText value={expiresOn} /></> : <>Due {due}</>;
+      return expiresOn ? <Trans ns="security-operations" i18nKey="vulnerabilities.acceptanceEnds" components={{ date: <DateText value={expiresOn} /> }} /> : due;
     }
     case "false_positive":
-      return <>Due {due}</>;
+      return due;
     default:
       if (vulnerability.timeliness === "open_past_due") {
         return <DueText date={vulnerability.dueDate} state="overdue" size="supporting" />;
       }
-      if (vulnerability.timeliness === "due_soon") return urgent(<>Due {due}</>);
-      return <>Due {due}</>;
+      if (vulnerability.timeliness === "due_soon") return urgent(due);
+      return due;
   }
 }
 
@@ -161,8 +173,9 @@ export function VulnerabilitySeverityText({
   vulnerability: Pick<Vulnerability, "severity" | "severityScale" | "cvssScore">;
   showScale?: boolean;
 }) {
+  const { t } = useTranslation("security-operations");
   const scorePart = vulnerability.cvssScore !== null
-    ? `${vulnerability.cvssScore.toFixed(1)} ${severityScaleLabels[vulnerability.severityScale]}`
+    ? t("vulnerabilities.scoreScale", { score: formatCvssScore(vulnerability.cvssScore), scale: severityScaleLabels[vulnerability.severityScale] })
     : showScale
       ? severityScaleLabels[vulnerability.severityScale]
       : null;
@@ -183,6 +196,7 @@ const ACCEPTANCE_FORMS: Record<VulnerabilityAcceptanceState, Exclude<StatusForm,
 };
 
 export function AcceptanceStateText({ state }: { state: VulnerabilityAcceptanceState }) {
+  useTranslation("security-operations");
   const form = ACCEPTANCE_FORMS[state];
   return form === "plain"
     ? <StatusMark form="plain" label={acceptanceStateLabels[state]} />
@@ -196,6 +210,7 @@ const FALSE_POSITIVE_FORMS: Record<FalsePositiveProposalState, Exclude<StatusFor
 };
 
 export function FalsePositiveStateText({ state }: { state: FalsePositiveProposalState }) {
+  useTranslation("security-operations");
   const form = FALSE_POSITIVE_FORMS[state];
   return form === "plain"
     ? <StatusMark form="plain" label={falsePositiveStateLabels[state]} />

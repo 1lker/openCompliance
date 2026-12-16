@@ -1,3 +1,6 @@
+import { withRegisterLocale } from "../i18n/RegisterLocale";
+import { formatCount, formatDate } from "../i18n/incidents-actions-registers";
+import { useTranslation } from "react-i18next";
 import type { ISODateString } from "@astryxdesign/core/Calendar";
 import { FileInput } from "@astryxdesign/core/FileInput";
 import { RadioList, RadioListItem } from "@astryxdesign/core/RadioList";
@@ -7,7 +10,6 @@ import { allowedTypesText } from "../evidence-documents/DocumentUploadDrawer";
 import { acceptedFiles, formatBytes, type DocumentLimits } from "../evidence-documents/transport";
 import { TEXT_MAX } from "../shared/limits";
 import { DateField } from "../ui/DateField";
-import { formatDate } from "../ui/format";
 import { FormSection } from "../ui/forms/FormSection";
 import { FormDrawer } from "../ui/overlay/FormDrawer";
 import { RETEST_OUTCOMES, type RecordReportValidation, type ReportDocumentMode } from "./helpers";
@@ -68,15 +70,17 @@ export function RecordReportDrawer({
   validation,
   onSubmit,
 }: RecordReportDrawerProps) {
-  const heading = isRetest ? "Record retest" : "Record original report";
-  return (
+  const { t } = useTranslation("incidents-actions-registers");
+  const heading = isRetest ? t("recordRetest") : t("recordOriginalReport");
+  return withRegisterLocale(
     <FormDrawer
+      cancelLabel={t("cancel")}
       isOpen={isOpen}
       title={heading}
       size="wide"
       subtitle={isRetest && latestReport
-        ? `Saved as revision ${latestReport.revisionNumber + 1}.`
-        : "Saved as revision 1: Finding confirmed."}
+        ? t("savedAsRevision", { value: formatCount(latestReport.revisionNumber + 1) })
+        : t("savedAsRevision1FindingConfirmed")}
       onClose={() => onOpenChange(false)}
       onSubmit={() => void onSubmit()}
       submitLabel={heading}
@@ -86,10 +90,10 @@ export function RecordReportDrawer({
         || documentReference !== "" || documentDigest !== "" || summary !== ""}
       error={error || undefined}
     >
-      <FormSection title="Assessment">
+      <FormSection title={t("assessment")}>
         {isRetest && (
           <RadioList
-            label="Retest outcome"
+            label={t("retestOutcome")}
             value={retestOutcome ?? ""}
             onChange={(value) => onRetestOutcomeChange(value as RetestOutcome)}
             isDisabled={busy}
@@ -106,32 +110,32 @@ export function RecordReportDrawer({
         )}
 
         <DateField
-          label="Assessed on (UTC)"
+          label={t("assessedOnUTC")}
           presentation="native"
           value={(assessedOn || undefined) as ISODateString | undefined}
           onChange={(value) => onAssessedOnChange(value ?? "")}
           isDisabled={busy}
-          description={isRetest && latestReport ? `On or after ${formatDate(latestReport.assessedOn)}.` : undefined}
+          description={isRetest && latestReport ? t("onOrAfter", { value: formatDate(latestReport.assessedOn) }) : undefined}
           status={submitted && validation.assessedOnError ? { type: "error", message: validation.assessedOnError } : undefined}
         />
 
         <TextArea
-          label="Report summary"
+          label={t("reportSummary")}
           value={summary}
           onChange={onSummaryChange}
           isDisabled={busy}
           rows={4}
           maxLength={TEXT_MAX}
-          description={isRetest ? "What the retest showed." : "What the test found."}
+          description={isRetest ? t("whatTheRetestShowed") : t("whatTheTestFound")}
           status={submitted && validation.summaryError ? { type: "error", message: validation.summaryError } : undefined}
         />
       </FormSection>
 
-      <FormSection title="Report document">
+      <FormSection title={t("reportDocument")}>
         <RadioList
-          label="Report document"
+          label={t("reportDocument")}
           description={fileLimits === null
-            ? "File storage is not set up here, so reference the document. An operator can set it up."
+            ? t("fileStorageIsNotSetUpHere")
             : undefined}
           value={documentMode}
           onChange={(value) => onDocumentModeChange(value as ReportDocumentMode)}
@@ -139,50 +143,50 @@ export function RecordReportDrawer({
         >
           <RadioListItem
             value="file"
-            label="Attach the file"
+            label={t("attachTheFile")}
             isDisabled={fileLimits === null}
-            description={fileLimits === null ? undefined : "Stored privately."}
+            description={fileLimits === null ? undefined : t("storedPrivately")}
           />
           <RadioListItem
             value="custodian"
-            label="Reference a document kept elsewhere"
-            description="Give its reference and fingerprint."
+            label={t("referenceADocumentKeptElsewhere")}
+            description={t("giveItsReferenceAndFingerprint")}
           />
         </RadioList>
 
         {documentMode === "file" ? (
           <FileInput
-            label="Report file"
+            label={t("reportFile")}
             value={file}
             onChange={(next) => onFileChange(Array.isArray(next) ? next[0] ?? null : next)}
             accept={fileLimits ? acceptedFiles(fileLimits) : undefined}
-            description={fileLimits ? `${allowedTypesText(fileLimits)}, up to ${formatBytes(fileLimits.maxBytes)}.` : undefined}
+            description={fileLimits ? t("upTo", { value: allowedTypesText(fileLimits), value2: formatBytes(fileLimits.maxBytes) }) : undefined}
             status={submitted && validation.fileError ? { type: "error", message: validation.fileError } : undefined}
             isDisabled={busy}
           />
         ) : (
           <>
             <TextInput
-              label="Document reference"
+              label={t("documentReference")}
               value={documentReference}
               onChange={onDocumentReferenceChange}
               isDisabled={busy}
               autoCapitalize="none"
               hasAutoCorrect={false}
               hasSpellCheck={false}
-              description="Up to 160 letters, digits, dots, dashes or underscores."
+              description={t("upTo160LettersDigitsDotsDashes")}
               status={submitted && validation.docRefError ? { type: "error", message: validation.docRefError } : undefined}
             />
             <TextInput
-              label="Revision fingerprint"
+              label={t("revisionFingerprint")}
               value={documentDigest}
               onChange={onDocumentDigestChange}
               isDisabled={busy}
               autoCapitalize="none"
               hasAutoCorrect={false}
               hasSpellCheck={false}
-              placeholder="sha256:..."
-              description="The document's full SHA-256 fingerprint, starting with sha256: and all in lowercase."
+              placeholder={t("fingerprintPlaceholder")}
+              description={t("theDocumentSFullSHA256Fingerprint")}
               status={submitted && validation.docDigestError ? { type: "error", message: validation.docDigestError } : undefined}
             />
           </>

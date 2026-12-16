@@ -1,3 +1,6 @@
+import { formatNumber } from "../i18n";
+import { translate } from "../i18n/securityOperations";
+import { useTranslation } from "react-i18next";
 import { TextArea } from "@astryxdesign/core/TextArea";
 import { useRef, useState } from "react";
 import { codePointLength } from "../shared/decoders";
@@ -6,8 +9,8 @@ import { FormDialog } from "../ui/overlay/Dialogs";
 
 function validateNote(value: string): string {
   const trimmed = value.trim();
-  if (!trimmed || trimmed.includes("\0")) return "Enter a closure note.";
-  if (codePointLength(trimmed) > TEXT_MAX) return `Use ${TEXT_MAX.toLocaleString("en")} characters or fewer.`;
+  if (!trimmed || trimmed.includes("\0")) return translate("remediation.enterNote");
+  if (codePointLength(trimmed) > TEXT_MAX) return translate("remediation.maxCharacters", { limit: formatNumber(TEXT_MAX) });
   return "";
 }
 
@@ -33,6 +36,7 @@ export function CloseDecisionDialog({
   onSubmit,
   onClose,
 }: CloseDecisionDialogProps) {
+  const { t } = useTranslation("security-operations");
   const [note, setNote] = useState("");
   const [touched, setTouched] = useState(false);
   const [wasOpen, setWasOpen] = useState(isOpen);
@@ -61,19 +65,19 @@ export function CloseDecisionDialog({
   return (
     <FormDialog
       isOpen={isOpen}
-      title="Close by decision"
+      title={t("remediation.closeByDecision")}
       subtitle={taskTitle}
       onClose={onClose}
       onSubmit={submit}
-      submitLabel="Close task"
+      submitLabel={t("remediation.closeTask")}
       isSubmitting={busy}
       isSubmitDisabled={busy}
       error={error || undefined}
       formRef={formRef}
     >
       <TextArea
-        label="Closure note"
-        description="Explain why this task is closed by decision. The note stays in the task history."
+        label={t("remediation.closureNote")}
+        description={t("remediation.explainDecision")}
         value={note}
         onChange={setNote}
         onBlur={() => setTouched(true)}

@@ -27,6 +27,27 @@
   color: var(--color-on-accent);
 }
 
+/* The workspace's uploaded logo in the mark's tile: the whole image, on no ink square. */
+.oc-brand-logo {
+  overflow: hidden;
+  background-color: transparent;
+}
+
+.oc-brand-logo img {
+  inline-size: 100%;
+  block-size: 100%;
+  object-fit: contain;
+}
+
+/* The organisation's logo in the public Trust Center's top bar: one text line taller than the name it replaces. */
+.oc-public-logo {
+  display: block;
+  block-size: 32px;
+  max-inline-size: min(200px, 60vw);
+  object-fit: contain;
+  object-position: left center;
+}
+
 /* The palette keeps its top edge where it opened while results narrow, as a launcher does. */
 dialog.oc-command-menu {
   margin-block: min(14vh, calc(var(--spacing-12) * 2)) auto;

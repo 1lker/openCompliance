@@ -6,11 +6,13 @@ import { PublicTrustCenterFrame } from "../../ui/layout";
  * zero internal workspace chrome).
  */
 export function PublicTrustCenterShell({
+  logo,
   appearanceMenu,
   pageHeader,
   notice,
   children,
 }: {
+  logo?: { src: string; name: string };
   appearanceMenu?: ReactNode;
   pageHeader?: ReactNode;
   notice?: ReactNode;
@@ -18,6 +20,7 @@ export function PublicTrustCenterShell({
 }) {
   return (
     <PublicTrustCenterFrame
+      logo={logo}
       appearanceMenu={appearanceMenu}
       pageHeader={pageHeader}
       notice={notice}

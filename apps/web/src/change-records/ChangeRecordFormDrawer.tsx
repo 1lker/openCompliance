@@ -1,3 +1,6 @@
+import { useTranslation } from "react-i18next";
+import { formatInlineCount } from "../i18n/securityOperations";
+import { formatCount } from "../ui/format";
 import { Button } from "@astryxdesign/core/Button";
 import type { DateInputProps } from "@astryxdesign/core/DateInput";
 import { RadioList, RadioListItem } from "@astryxdesign/core/RadioList";
@@ -12,22 +15,22 @@ import { fieldStatus, useServerError, type FieldProblem } from "../ui/feedback";
 import { FormRow } from "../ui/layout";
 import { FormDrawer } from "../ui/overlay/FormDrawer";
 import {
-  CHANGE_ACTION_NOT_FOUND_MESSAGES,
+  CHANGE_ACTION_NOT_FOUND_KEYS,
   CHANGE_CATEGORIES,
-  CHANGE_CATEGORY_LABELS,
-  CHANGE_SYSTEM_KIND_LABELS,
+  CHANGE_CATEGORY_LABEL_KEYS,
+  CHANGE_SYSTEM_KIND_LABEL_KEYS,
   CHANGE_TEXT_MAX,
   CHANGE_TICKET_MAX,
   CHANGE_TITLE_MAX,
   CHANGE_TYPES,
-  CHANGE_TYPE_DESCRIPTIONS,
-  CHANGE_TYPE_LABELS,
+  CHANGE_TYPE_DESCRIPTION_KEYS,
+  CHANGE_TYPE_LABEL_KEYS,
 } from "./constants";
 import { useChangeSystemsQuery } from "./queries";
 import {
   ChangeApiError,
   ChangeScopeError,
-  changeErrorMessage,
+  changeErrorKey,
   createChangeRecord,
   updateChangeRecord,
 } from "./transport";
@@ -66,11 +69,6 @@ interface FormValues {
 
 const ISO_DATE_PATTERN = /^(\d{4})-(\d{2})-(\d{2})$/;
 const UTC_TIME_PATTERN = /^([01]\d|2[0-3]):([0-5]\d)$/;
-
-const CATEGORY_OPTIONS = CHANGE_CATEGORIES.map((value) => ({
-  value,
-  label: CHANGE_CATEGORY_LABELS[value],
-}));
 
 function isValidIsoCalendarDate(value: string): boolean {
   const match = ISO_DATE_PATTERN.exec(value);
@@ -149,56 +147,56 @@ function validateField(
   switch (field) {
     case "title": {
       const trimmed = values.title.trim();
-      if (!trimmed) return { field, message: "Enter a change title." };
+      if (!trimmed) return { field, message: "changes.titleRequired" };
       if ([...trimmed].length > CHANGE_TITLE_MAX) {
-        return { field, message: `Use ${CHANGE_TITLE_MAX} characters or fewer.` };
+        return { field, message: "changes.maxCharacters" };
       }
       return null;
     }
     case "description": {
       const trimmed = values.description.trim();
-      if (!trimmed) return { field, message: "Enter a description of the change." };
+      if (!trimmed) return { field, message: "changes.descriptionRequired" };
       if ([...trimmed].length > CHANGE_TEXT_MAX) {
-        return { field, message: `Use ${CHANGE_TEXT_MAX.toLocaleString("en")} characters or fewer.` };
+        return { field, message: "changes.maxCharacters" };
       }
       return null;
     }
     case "category":
-      return values.category ? null : { field, message: "Choose a change category." };
+      return values.category ? null : { field, message: "changes.categoryRequired" };
     case "changeType":
-      return CHANGE_TYPES.includes(values.changeType) ? null : { field, message: "Choose a change type." };
+      return CHANGE_TYPES.includes(values.changeType) ? null : { field, message: "changes.typeRequired" };
     case "plannedDate": {
-      if (dateRejected) return { field, message: "Enter a valid planned date (UTC)." };
+      if (dateRejected) return { field, message: "changes.invalidPlannedDate" };
       if (values.plannedDate && !isValidIsoCalendarDate(values.plannedDate)) {
-        return { field, message: "Enter a valid planned date (UTC)." };
+        return { field, message: "changes.invalidPlannedDate" };
       }
       if (!values.plannedDate && values.plannedTime.trim()) {
-        return { field, message: "Choose a planned date for the planned time." };
+        return { field, message: "changes.missingPlannedDate" };
       }
       return null;
     }
     case "plannedTime": {
       const trimmed = values.plannedTime.trim();
       if (trimmed && !UTC_TIME_PATTERN.test(trimmed)) {
-        return { field, message: "Enter a 24-hour UTC time as HH:MM, such as 14:30." };
+        return { field, message: "changes.invalidTime" };
       }
       return null;
     }
     case "riskImpactNote":
       return [...values.riskImpactNote.trim()].length > CHANGE_TEXT_MAX
-        ? { field, message: `Use ${CHANGE_TEXT_MAX.toLocaleString("en")} characters or fewer.` }
+        ? { field, message: "changes.maxCharacters" }
         : null;
     case "testingNote":
       return [...values.testingNote.trim()].length > CHANGE_TEXT_MAX
-        ? { field, message: `Use ${CHANGE_TEXT_MAX.toLocaleString("en")} characters or fewer.` }
+        ? { field, message: "changes.maxCharacters" }
         : null;
     case "rollbackPlan":
       return [...values.rollbackPlan.trim()].length > CHANGE_TEXT_MAX
-        ? { field, message: `Use ${CHANGE_TEXT_MAX.toLocaleString("en")} characters or fewer.` }
+        ? { field, message: "changes.maxCharacters" }
         : null;
     case "linkedTicketRef":
       return [...values.linkedTicketRef.trim()].length > CHANGE_TICKET_MAX
-        ? { field, message: `Use ${CHANGE_TICKET_MAX} characters or fewer.` }
+        ? { field, message: "changes.maxCharacters" }
         : null;
   }
 }
@@ -217,13 +215,13 @@ const VALIDATION_ORDER: readonly FormField[] = [
 ];
 
 const SAVE_ERROR_OVERRIDES: Readonly<Record<string, string>> = {
-  invalid_state_transition: "This change record can no longer be edited in its current state.",
-  request_id_reused: "This request was already used for a different change. Try saving again.",
+  invalid_state_transition: "changes.editBlocked",
+  request_id_reused: "changes.saveReused",
 };
 
 const CREATE_ERROR_OVERRIDES: Readonly<Record<string, string>> = {
   ...SAVE_ERROR_OVERRIDES,
-  not_found: CHANGE_ACTION_NOT_FOUND_MESSAGES.create,
+  not_found: CHANGE_ACTION_NOT_FOUND_KEYS.create,
 };
 
 /**
@@ -239,13 +237,14 @@ export function ChangeRecordFormDrawer({
   onSaved,
   onAccessChange,
 }: ChangeRecordFormDrawerProps) {
+  const { t } = useTranslation("security-operations");
   const isEditing = Boolean(record);
   const isEmergencyLocked = Boolean(record && record.changeType === "emergency");
   const [opened, setOpened] = useState<FormValues>(() => initialValues(record));
   const [values, setValues] = useState<FormValues>(() => initialValues(record));
   const [dateRejected, setDateRejected] = useState(false);
-  const [problem, setProblem] = useState<FieldProblem<FormField> | null>(null);
-  const [errorText, setErrorText] = useState("");
+  const [problemKey, setProblem] = useState<FieldProblem<FormField> | null>(null);
+  const [errorKey, setErrorKey] = useState("");
   const [busyMode, setBusyMode] = useState<"idle" | "save" | "submit">("idle");
   const [focusTick, setFocusTick] = useState(0);
   const formRef = useRef<HTMLFormElement>(null);
@@ -266,7 +265,7 @@ export function ChangeRecordFormDrawer({
     setDateRejected(false);
     committedDateRef.current = { value: next.plannedDate, rejected: false };
     setProblem(null);
-    setErrorText("");
+    setErrorKey("");
     setBusyMode("idle");
     requestIdRef.current = createRequestId();
   }, [isOpen, record]);
@@ -278,14 +277,22 @@ export function ChangeRecordFormDrawer({
   }, [focusTick]);
 
   const busy = busyMode !== "idle";
-  const serverError = useServerError(errorText, problem);
+  const problem = problemKey && {
+    field: problemKey.field,
+    message: t(problemKey.message, {
+      limit: problemKey.field === "title" ? formatInlineCount(CHANGE_TITLE_MAX)
+        : problemKey.field === "linkedTicketRef" ? formatInlineCount(CHANGE_TICKET_MAX)
+        : formatCount(CHANGE_TEXT_MAX),
+    }),
+  };
+  const serverError = useServerError(errorKey ? t(errorKey) : "", problem);
   const isDirty = !valuesEqual(values, opened) || dateRejected;
 
   const systemOptions = useMemo(() => {
     const items = (systemsQuery.data ?? []).map((entry) => ({
       value: entry.id,
       label: entry.name,
-      description: CHANGE_SYSTEM_KIND_LABELS[entry.kind],
+      description: t(CHANGE_SYSTEM_KIND_LABEL_KEYS[entry.kind]),
     }));
     if (
       record?.systemScopeEntryId
@@ -293,12 +300,12 @@ export function ChangeRecordFormDrawer({
     ) {
       items.unshift({
         value: record.systemScopeEntryId,
-        label: record.systemName ?? "Recorded system",
-        description: record.systemKind ? CHANGE_SYSTEM_KIND_LABELS[record.systemKind] : "Program scope",
+        label: record.systemName ?? t("changes.recordedSystem"),
+        description: record.systemKind ? t(CHANGE_SYSTEM_KIND_LABEL_KEYS[record.systemKind]) : t("changes.programScope"),
       });
     }
     return items;
-  }, [systemsQuery.data, record?.systemScopeEntryId, record?.systemName, record?.systemKind]);
+  }, [t, systemsQuery.data, record?.systemScopeEntryId, record?.systemName, record?.systemKind]);
 
   function clearProblem(field: FormField) {
     setProblem((current) => (current?.field === field ? null : current));
@@ -333,7 +340,7 @@ export function ChangeRecordFormDrawer({
     if (!values.category) return;
 
     setProblem(null);
-    setErrorText("");
+    setErrorKey("");
     serverError.submitted();
     setBusyMode(submitForApproval ? "submit" : "save");
     controllerRef.current?.abort();
@@ -369,12 +376,12 @@ export function ChangeRecordFormDrawer({
       if (controller.signal.aborted) return;
       requestIdRef.current = createRequestId();
       const message = record
-        ? `${saved.title} updated.`
+        ? t("changes.recordUpdated", { title: saved.title })
         : submitForApproval
           ? saved.changeType === "standard"
-            ? `${saved.title} recorded as pre-approved.`
-            : `${saved.title} submitted for approval.`
-          : `${saved.title} saved as draft.`;
+            ? t("changes.recordPreApproved", { title: saved.title })
+            : t("changes.submittedForApproval", { title: saved.title })
+          : t("changes.draftSaved", { title: saved.title });
       onSaved(saved, message);
     } catch (failure) {
       if (controller.signal.aborted) return;
@@ -389,10 +396,10 @@ export function ChangeRecordFormDrawer({
       if (failure instanceof ChangeApiError && failure.code === "request_id_reused") {
         requestIdRef.current = createRequestId();
       }
-      setErrorText(
-        changeErrorMessage(
+      setErrorKey(
+        changeErrorKey(
           failure,
-          "The change record could not be saved. Try again.",
+          "changes.saveFailed",
           record ? SAVE_ERROR_OVERRIDES : CREATE_ERROR_OVERRIDES,
         ),
       );
@@ -405,24 +412,24 @@ export function ChangeRecordFormDrawer({
   }
 
   const systemDescription = systemsQuery.isPending
-    ? "Loading systems from Program scope."
+    ? t("changes.loadingSystems")
     : systemsQuery.isError
-      ? "Program scope systems could not be loaded."
+      ? t("changes.systemsLoadFailed")
       : systemOptions.length === 0
-        ? "No systems are recorded in Program scope yet."
+        ? t("changes.noSystemsYet")
         : undefined;
 
   return (
     <FormDrawer
       isOpen={isOpen}
-      title={isEditing ? "Edit change record" : "New change record"}
+      title={isEditing ? t("changes.editRecord") : t("changes.newRecord")}
       subtitle={isEditing
-        ? "Update this draft change before submitting it for approval."
-        : "Record the change details, impact, testing and rollback plan."}
+        ? t("changes.editHelp")
+        : t("changes.newHelp")}
       size="wide"
       onClose={onClose}
       onSubmit={() => void runSave(false)}
-      submitLabel="Save change"
+      submitLabel={t("changes.save")}
       isSubmitting={busyMode === "save"}
       isSecondarySubmitting={busyMode === "submit"}
       isSubmitDisabled={busy}
@@ -433,7 +440,7 @@ export function ChangeRecordFormDrawer({
       secondaryActions={!isEditing ? (
         <Button
           type="button"
-          label="Save & submit"
+          label={t("changes.saveAndSubmit")}
           variant="secondary"
           isLoading={busyMode === "submit"}
           isDisabled={busy}
@@ -442,7 +449,7 @@ export function ChangeRecordFormDrawer({
       ) : undefined}
     >
       <TextInput
-        label="Title"
+        label={t("changes.title")}
         value={values.title}
         hasAutoFocus
         isDisabled={busy}
@@ -455,7 +462,7 @@ export function ChangeRecordFormDrawer({
       />
 
       <TextArea
-        label="Description"
+        label={t("changes.description")}
         value={values.description}
         rows={3}
         isDisabled={busy}
@@ -468,9 +475,9 @@ export function ChangeRecordFormDrawer({
       />
 
       <Selector
-        label="System"
+        label={t("changes.system")}
         description={systemDescription}
-        placeholder={systemOptions.length === 0 ? "No Program scope systems available" : "Choose a system"}
+        placeholder={systemOptions.length === 0 ? t("changes.noSystems") : t("changes.chooseSystem")}
         value={values.systemScopeEntryId || null}
         options={systemOptions}
         hasClear
@@ -480,10 +487,10 @@ export function ChangeRecordFormDrawer({
       />
 
       <Selector
-        label="Category"
-        placeholder="Choose a category"
+        label={t("changes.category")}
+        placeholder={t("changes.chooseCategory")}
         value={values.category}
-        options={CATEGORY_OPTIONS}
+        options={CHANGE_CATEGORIES.map((value) => ({ value, label: t(CHANGE_CATEGORY_LABEL_KEYS[value]) }))}
         isDisabled={busy}
         onChange={(next) => {
           updateField("category", (next ?? "") as ChangeCategory | "");
@@ -493,9 +500,9 @@ export function ChangeRecordFormDrawer({
       />
 
       <RadioList
-        label="Change type"
+        label={t("changes.changeType")}
         description={isEmergencyLocked
-          ? "Emergency changes remain marked emergency permanently."
+          ? t("changes.emergencyPermanent")
           : undefined}
         value={values.changeType}
         isDisabled={busy || isEmergencyLocked}
@@ -512,8 +519,8 @@ export function ChangeRecordFormDrawer({
           <RadioListItem
             key={type}
             value={type}
-            label={CHANGE_TYPE_LABELS[type]}
-            description={CHANGE_TYPE_DESCRIPTIONS[type]}
+            label={t(CHANGE_TYPE_LABEL_KEYS[type])}
+            description={t(CHANGE_TYPE_DESCRIPTION_KEYS[type])}
             align="first-line"
           />
         ))}
@@ -521,7 +528,7 @@ export function ChangeRecordFormDrawer({
 
       <FormRow>
         <DateField
-          label="Planned date (UTC)"
+          label={t("changes.plannedDate")}
           isOptional
           value={toDateFieldValue(values.plannedDate)}
           isDisabled={busy}
@@ -542,11 +549,11 @@ export function ChangeRecordFormDrawer({
             validateOnBlur("plannedDate", { plannedDate: value }, rejected);
           }}
           status={fieldStatus(problem, "plannedDate")
-            ?? (dateRejected ? { type: "error", message: "Enter a valid planned date (UTC)." } : undefined)}
+            ?? (dateRejected ? { type: "error", message: t("changes.invalidPlannedDate") } : undefined)}
         />
         <TextInput
-          label="Planned time (UTC)"
-          placeholder="09:00"
+          label={t("changes.plannedTimeUTC")}
+          placeholder={t("changes.examplePlanned")}
           isOptional
           value={values.plannedTime}
           isDisabled={busy}
@@ -566,8 +573,8 @@ export function ChangeRecordFormDrawer({
       </FormRow>
 
       <TextArea
-        label="Risk and impact note"
-        description="Impact on authentication, encryption, logging, availability, or personal data."
+        label={t("changes.impactNote")}
+        description={t("changes.impactHelp")}
         isOptional
         value={values.riskImpactNote}
         rows={3}
@@ -581,8 +588,8 @@ export function ChangeRecordFormDrawer({
       />
 
       <TextArea
-        label="Testing note"
-        description="Pre-change validation or staging test results, or why staging was infeasible."
+        label={t("changes.testingNote")}
+        description={t("changes.testingHelp")}
         isOptional
         value={values.testingNote}
         rows={3}
@@ -596,8 +603,8 @@ export function ChangeRecordFormDrawer({
       />
 
       <TextArea
-        label="Rollback plan"
-        description="Step-by-step instructions to revert the change if post-change verification fails."
+        label={t("changes.rollbackPlan")}
+        description={t("changes.rollbackHelp")}
         isOptional
         value={values.rollbackPlan}
         rows={3}
@@ -611,8 +618,8 @@ export function ChangeRecordFormDrawer({
       />
 
       <TextInput
-        label="Linked ticket reference"
-        description="External ticket ID or URL, such as OPS-412."
+        label={t("changes.ticketReference")}
+        description={t("changes.ticketHelp")}
         isOptional
         value={values.linkedTicketRef}
         isDisabled={busy}
