@@ -1,6 +1,7 @@
 import { Button } from "@astryxdesign/core/Button";
 import { EmptyState } from "@astryxdesign/core/EmptyState";
 import { MetadataListItem } from "@astryxdesign/core/MetadataList";
+import { Text } from "@astryxdesign/core/Text";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useEffect, useMemo, useState, type ReactNode } from "react";
 import type { WorkspaceAccess } from "../api";
@@ -572,7 +573,13 @@ export default function InternalAuditsView({
             <CadenceDueText schedule={cadence.data.managementReview} asOf={cadence.data.asOf} />
           </MetadataListItem>
         </Facts>
-      ) : undefined
+      ) : (
+        <Facts placement="page" aria-label="Governance review cadences">
+          <MetadataListItem label="Management review cadence">
+            <Text color="secondary">No review cadence</Text>
+          </MetadataListItem>
+        </Facts>
+      )
     ) : hasAuditCadence ? (
       <Facts placement="page" aria-label="Governance review cadences">
         <MetadataListItem label="Internal audit cadence">
@@ -582,7 +589,13 @@ export default function InternalAuditsView({
           <CadenceDueText schedule={cadence.data.internalAudit} asOf={cadence.data.asOf} />
         </MetadataListItem>
       </Facts>
-    ) : undefined;
+    ) : (
+      <Facts placement="page" aria-label="Governance review cadences">
+        <MetadataListItem label="Internal audit cadence">
+          <Text color="secondary">No review cadence</Text>
+        </MetadataListItem>
+      </Facts>
+    );
 
   const secondaryActions = canManageProgram && effectiveSection !== "corrective-actions" ? (
     <PageHeaderMenu

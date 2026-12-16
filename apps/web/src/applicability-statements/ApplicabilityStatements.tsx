@@ -368,7 +368,7 @@ export default function ApplicabilityStatements({
   const previousId = peekIndex > 0 ? visibleItems[peekIndex - 1]?.id : undefined;
   const nextId = peekIndex >= 0 && peekIndex < visibleItems.length - 1 ? visibleItems[peekIndex + 1]?.id : undefined;
 
-  /** Title over how many controls and who recorded it; when, at the end of the meta line. */
+  /** Title over how many controls and who recorded it; when it was recorded, at the end of the meta line. */
   const summary = (statement: Statement, opensPage: boolean) => (
     <RowSummary
       title={(
@@ -393,7 +393,7 @@ export default function ApplicabilityStatements({
           ]}
         />
       )}
-      date={<DateText value={statement.createdAt} withTime />}
+      date={<>Recorded <DateText value={statement.createdAt} withTime /></>}
     />
   );
 

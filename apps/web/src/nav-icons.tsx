@@ -1,4 +1,5 @@
 export {
+  AccessReviewsIcon,
   AuditsIcon,
   ChangesIcon,
   ConnectorsIcon,

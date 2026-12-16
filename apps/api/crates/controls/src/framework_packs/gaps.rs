@@ -149,6 +149,9 @@ pub(crate) struct UnmappedCitation {
 #[derive(Serialize, ToSchema)]
 #[serde(rename_all = "camelCase")]
 pub struct GapView {
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    #[schema(required = false)]
+    pub(super) superseded: bool,
     access: Member,
     pack: packs::PackSummary,
     /// Counts over the whole pack, independent of the filters.
@@ -428,6 +431,7 @@ pub async fn requirements(
         requirements.retain(|requirement| keep.contains(&requirement.identifier));
     }
     Ok(Json(GapView {
+        superseded: summary.superseded,
         access: member,
         pack: summary,
         counts,
@@ -489,6 +493,7 @@ fn preview_response(
         requirements.retain(|requirement| keep.contains(&requirement.identifier));
     }
     Ok(Json(GapView {
+        superseded: summary.superseded,
         access,
         pack: summary,
         counts,
@@ -644,6 +649,9 @@ pub async fn map(
     input.binding.authorize(&member)?;
     let control_id = positive_id(&input.control_id)?;
     let pack = active_pack(&mut tx, &member, &path, true).await?;
+    if pack.superseded {
+        return Err(conflict(ErrorCode::PackSuperseded));
+    }
 
     let replay = sqlx::query_as::<_, ReplayMapping>(sqlx::AssertSqlSafe(format!(
         "SELECT r.pack_id, {MAPPING_FIELDS}, m.unmapped_at IS NOT NULL AS ended
@@ -795,6 +803,9 @@ pub async fn unmap(
         edition: path.edition,
     };
     let pack = active_pack(&mut tx, &member, &pack_path, true).await?;
+    if pack.superseded {
+        return Err(conflict(ErrorCode::PackSuperseded));
+    }
     let requirement = sqlx::query_as::<_, (i64, bool)>(sqlx::AssertSqlSafe(format!(
         "SELECT r.id, {REQUIREMENT_IS_SECTION} FROM framework_pack_requirements r
          WHERE r.workspace_id = $1 AND r.pack_id = $2 AND r.identifier = $3"
@@ -855,6 +866,9 @@ pub(crate) struct ControlRequirement {
     framework: String,
     edition: String,
     pack_name: String,
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    #[schema(required = false)]
+    pub(super) superseded: bool,
     pack_active: bool,
     /// The framework the pack's requirements are also recorded under as free-text citations, if any.
     #[schema(required = true)]
@@ -902,7 +916,7 @@ pub async fn for_control(
     let before = query.before.as_deref().map(positive_id).transpose()?;
     require_control(&mut tx, &member, id, false).await?;
     let mut requirements = sqlx::query_as::<_, ControlRequirement>(
-        "SELECT m.id AS mapping_id, p.origin, p.framework, p.edition, p.name AS pack_name,
+        "SELECT m.id AS mapping_id, p.origin, p.framework, p.edition, p.name AS pack_name, p.superseded,
                 COALESCE((SELECT a.active FROM framework_pack_activations a
                           WHERE (a.workspace_id, a.pack_id) = (p.workspace_id, p.id)
                           ORDER BY a.id DESC LIMIT 1), false) AS pack_active,
