@@ -27,7 +27,7 @@ function categoryLabel(category: string): string {
 const RUN_EVENT = "check_failed";
 
 /** One row of the list: a single event, or the failed checks of one collection run. */
-type InboxEntry = { key: string; items: InboxItem[] };
+type InboxEntry = { key: string; newest: InboxItem; items: InboxItem[] };
 
 /**
  * Folds the failed checks of one collection run into one entry, at the place of the newest of them. The inbox item
@@ -44,7 +44,7 @@ function groupRuns(items: InboxItem[]): InboxEntry[] {
       known.items.push(item);
       continue;
     }
-    const entry = { key: run ?? `item:${item.id}`, items: [item] };
+    const entry = { key: run ?? `item:${item.id}`, newest: item, items: [item] };
     if (run !== undefined) runs.set(run, entry);
     entries.push(entry);
   }
@@ -122,7 +122,7 @@ export default function InboxView({ access }: { access: WorkspaceAccess }) {
   }
 
   function runRows(entry: InboxEntry) {
-    const [newest] = entry.items;
+    const { newest } = entry;
     const title = `${entry.items.reduce((sum, item) => sum + failedChecks(item), 0)} checks failed`;
     const isUnread = entry.items.some((item) => item.readAt === null);
     const isShown = shownRuns.has(entry.key);
@@ -192,7 +192,7 @@ export default function InboxView({ access }: { access: WorkspaceAccess }) {
         </EmptyState>
       ) : (
         <Rows aria-label="Inbox">
-          {groupRuns(items).flatMap((entry) => (entry.items.length > 1 ? runRows(entry) : [itemRow(entry.items[0])]))}
+          {groupRuns(items).flatMap((entry) => (entry.items.length > 1 ? runRows(entry) : [itemRow(entry.newest)]))}
         </Rows>
       )}
       {inbox.hasNextPage && (
