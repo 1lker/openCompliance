@@ -1,6 +1,7 @@
-import { formatDate as localizedDate, formatNumber, i18n } from "../i18n";
+import { formatDate as localizedDate, i18n } from "../i18n";
 
 const t = i18n.getFixedT(null, "shell-home");
+
 /**
  * The English date format. Dates read "3 Dec 2026", times read
  * "3 Dec 2026, 09:00 UTC". Always UTC, never seconds, never ISO. The month
@@ -21,8 +22,15 @@ export function isCalendarDate(value: string): boolean {
   return CALENDAR_DATE.test(value);
 }
 
+const counts = new Map<string, Intl.NumberFormat>();
+
 export function formatCount(value: number): string {
-  return formatNumber(value);
+  let formatter = counts.get(i18n.language);
+  if (!formatter) {
+    formatter = new Intl.NumberFormat(i18n.language);
+    counts.set(i18n.language, formatter);
+  }
+  return formatter.format(value);
 }
 
 /** A figure passed as a node: a number is printed as a count, anything else as it is. */
@@ -46,6 +54,10 @@ export function parseInstant(value: string): Date | null {
 function dayText(date: Date): string {
   if (i18n.language === "tr") return localizedDate(date, { day: "numeric", month: "short", year: "numeric", timeZone: "UTC" });
   return `${date.getUTCDate()} ${MONTHS[date.getUTCMonth()] ?? ""} ${date.getUTCFullYear()}`;
+}
+
+export function formatHourUtc(hour: number) {
+  return formatTime(new Date(Date.UTC(2000, 0, 1, hour)).toISOString());
 }
 
 function twoDigits(value: number): string {

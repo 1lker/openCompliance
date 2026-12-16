@@ -185,8 +185,8 @@ function WorkspaceApp({
           description={(
             <>
               {checkView
-                ? t("states.youDoNotHavePermissionTo")
-                : t("states.youDoNotHavePermissionToLabel")} {t(state.publicDemo ? "states.demo" : "states.access")}
+                ? t("states.checksDenied")
+                : t("states.areaDenied")} {t(state.publicDemo ? "states.demo" : "states.access")}
               {(notFound || view !== "overview") && <> <TextLink href={views.overview.href}>{t("states.backToOverview")}</TextLink></>}
             </>
           )}

@@ -53,7 +53,7 @@ export function pagerRange({ page, pageSize, totalItems, itemCount }: Pick<Pager
   if (rows <= 0) return null;
   const from = (page - 1) * pageSize + 1;
   const to = from + rows - 1;
-  const span = from === to ? `${from}` : `${from}–${to}`;
+  const span = from === to ? formatCount(from) : t("states.interval", { from: formatCount(from), to: formatCount(to) });
   return totalItems === undefined ? span : t("states.range", { span, total: formatCount(totalItems) });
 }
 

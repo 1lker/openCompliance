@@ -1,3 +1,4 @@
+import { formatHourUtc } from "../ui/format";
 import { i18n } from "../i18n";
 import { Button } from "@astryxdesign/core/Button";
 import { Selector } from "@astryxdesign/core/Selector";
@@ -32,11 +33,11 @@ const t = i18n.getFixedT(null, "shell-home");
 export const categoryText: Record<NotificationCategory, { label: string; description: string }> = {
   assignments: {
     get label() { return t("notifications.assignedToMe"); },
-    get description() { return t("notifications.evidenceRequestsTasksAndPoliciesGiven"); },
+    get description() { return t("notifications.assignedHelp"); },
   },
   approvals: {
     get label() { return t("notifications.approvals"); },
-    get description() { return t("notifications.whenYourApprovalIsAskedFor"); },
+    get description() { return t("notifications.approvalsHelp"); },
   },
   due_reminders: {
     get label() { return t("notifications.reminders"); },
@@ -44,7 +45,7 @@ export const categoryText: Record<NotificationCategory, { label: string; descrip
   },
   auditor_follow_ups: {
     get label() { return t("home.auditorFollowUps"); },
-    get description() { return t("notifications.questionsAnAuditorAsksTheReplies"); },
+    get description() { return t("notifications.followUpsHelp"); },
   },
   failed_checks: {
     get label() { return t("home.failedChecks"); },
@@ -52,7 +53,7 @@ export const categoryText: Record<NotificationCategory, { label: string; descrip
   },
   connector_health: {
     get label() { return t("notifications.connectorHealth"); },
-    get description() { return t("notifications.aConnectorThatNeedsAttentionOr"); },
+    get description() { return t("notifications.connectorHelp"); },
   },
   engagement_access: {
     get label() { return t("notifications.auditAccess"); },
@@ -81,10 +82,6 @@ const cadenceLabels: Record<DigestCadence, string> = { get daily() { return t("n
 
 const weekdays = () => [t("notifications.monday"), t("notifications.tuesday"), t("notifications.wednesday"), t("notifications.thursday"), t("notifications.friday"), t("notifications.saturday"), t("notifications.sunday")];
 
-function hour(value: number) {
-  return `${String(value).padStart(2, "0")}:00 UTC`;
-}
-
 function emailOptions(defaultChoice: NotificationChoice) {
   return (["immediate", "digest", "off"] as const).map((value) => ({
     value,
@@ -93,22 +90,22 @@ function emailOptions(defaultChoice: NotificationChoice) {
 }
 
 function digestDescription(preferences: MyNotificationPreferences, cadence: DigestCadence) {
-  const at = hour(preferences.digestHourUtc);
+  const at = formatHourUtc(preferences.digestHourUtc);
   if (cadence === "daily") return t("notifications.dailyAt", { at });
   if (cadence === "weekly") {
     return t("notifications.weeklyAt", { at, day: weekdays()[preferences.weeklyDigestDay - 1] });
   }
-  return t("notifications.noDigestUpdatesSetToEmail");
+  return t("notifications.digestOff");
 }
 
 function emailNote(preferences: MyNotificationPreferences) {
   if (!preferences.emailConfigured) {
-    return t("notifications.yourInboxWorksNowEmailIs");
+    return t("notifications.emailNotConfigured");
   }
   if (!preferences.hasContactEmail) {
-    return t("notifications.youHaveNoContactEmailOn");
+    return t("notifications.noContact");
   }
-  return t("notifications.eventsShowInYourInboxAnd");
+  return t("notifications.preferencesHelp");
 }
 
 function sameChoices(a: ChoiceInput[], b: ChoiceInput[]) {
@@ -285,7 +282,7 @@ export function MyNotificationChoices({ access }: { access: WorkspaceAccess }) {
                 choice={edited.choice}
                 defaultChoice={entry.defaultChoice}
                 defaultInApp={entry.defaultInApp}
-                emailPurpose="email"
+                emailPurpose={t("notifications.emailPurpose")}
                 inAppPurpose={t("notifications.inTheAppLabel")}
                 onChange={(next) => edit({
                   categories: current.categories.map((item) => (
@@ -366,7 +363,7 @@ export function WorkspaceNotificationDefaults({ access }: { access: WorkspaceAcc
   }, [draft, isDirty]);
 
   const title = t("notifications.defaultsForMembers");
-  const description = t("notifications.whatEachMemberGetsUntilThey");
+  const description = t("notifications.defaultsHelp");
   if (query.isPending) {
     return (
       <Region title={title} description={description}>

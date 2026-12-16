@@ -1,5 +1,5 @@
 import { i18n } from "../i18n";
-import { formatCount } from "../ui/format";
+import { formatCount, formatHourUtc } from "../ui/format";
 import { Banner } from "@astryxdesign/core/Banner";
 import { Button } from "@astryxdesign/core/Button";
 import { EmptyState } from "@astryxdesign/core/EmptyState";
@@ -236,10 +236,6 @@ function ChannelRow({ channel, channels, settings }: {
   );
 }
 
-function hour(value: number) {
-  return `${String(value).padStart(2, "0")}:00 UTC`;
-}
-
 function retryWait(seconds: number) {
   if (seconds < 60) return t("notifications.second", { count: seconds, value: formatCount(seconds) });
   const hours = Math.floor(seconds / 3600);
@@ -260,7 +256,7 @@ function Reminders({ settings }: { settings: NotificationSettings }) {
       description={t("notifications.managed")}
     >
       <SettingRows aria-label={t("notifications.reminders")}>
-        <SettingRow label={t("notifications.dailyDigest")} value={<Text>{t("notifications.each", { hour: hour(settings.digestHourUtc) })}</Text>} />
+        <SettingRow label={t("notifications.dailyDigest")} value={<Text>{t("notifications.each", { hour: formatHourUtc(settings.digestHourUtc) })}</Text>} />
         <SettingRow
           label={t("home.dueSoon")}
           value={(
@@ -410,7 +406,7 @@ function DeliveryLog({
           isCompact
           title={t("notifications.noMessagesYetLabel")}
           description={loaded.settings
-            ? t("notifications.start", { hour: hour(loaded.settings.digestHourUtc) })
+            ? t("notifications.start", { hour: formatHourUtc(loaded.settings.digestHourUtc) })
             : t("notifications.everyMessageTheServerSendsOr")}
           headingLevel={3}
         />
@@ -471,7 +467,7 @@ function ChannelsSection({ shown, access }: { shown: Loaded; access: WorkspaceAc
       >
         <ServerCapabilityNotSetUp
           capability="notifications"
-          consequence={t("notifications.dailyDigestsCollectionAlertsAndTest")}
+          consequence={t("notifications.setupRequired")}
           access={access}
           showSteps
         />
@@ -496,7 +492,7 @@ function ChannelsSection({ shown, access }: { shown: Loaded; access: WorkspaceAc
           consequence={channelNotSetUpConsequence[channel]}
           access={access}
           setupGuideHref={serverCapabilityGuideHref.notifications}
-          guideAdvice={t("notifications.yourServerAdministratorTurnsItOn")}
+          guideAdvice={t("notifications.serverGuide")}
         />
       ))}
     </SettingsGroup>
@@ -542,7 +538,7 @@ export default function NotificationsView({ controller }: { controller: Notifica
             kind="load"
             headingLevel={2}
             title={t("notifications.couldNotLoadNotifications")}
-            description={t("notifications.theNotificationSettingsAndDeliveryLog")}
+            description={t("notifications.loadFailure")}
             onRetry={refresh}
           />
         </Page>

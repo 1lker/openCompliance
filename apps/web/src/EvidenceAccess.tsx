@@ -299,6 +299,7 @@ export function EvidenceExportAction({
 }
 
 export function useWorkspaceSignOut(onEnd: () => void, resetKey?: string) {
+  const { t } = useTranslation("shell-home");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const pending = useRef<AbortController | undefined>(undefined);
@@ -326,7 +327,7 @@ export function useWorkspaceSignOut(onEnd: () => void, resetKey?: string) {
       if (failure instanceof ApiError && failure.status === 401) {
         onEnd();
       } else {
-        setError("Could not sign out. Try again.");
+        setError(t("shell.signOutError"));
       }
     } finally {
       pending.current = undefined;

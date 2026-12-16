@@ -400,47 +400,47 @@ export function WorkspaceShellFrame({
 
   return (
     <InternationalizationProvider locale={i18n.language === "tr" ? "tr-TR" : "en"} messages={{ "tr-TR": turkish }}>
-    <AppShell
-      className="signed-workspace"
-      height="fill"
-      variant="elevated"
-      contentPadding={0}
-      data-oc-tab-bar={isNarrow ? "true" : undefined}
-      mobileNav={isNarrow ? {
-        breakpoint: "lg",
-        hasToggle: false,
-        isOpen: moreOpen,
-        onOpenChange: setMoreOpen,
-        content: (
-          <>
-            <WorkspaceTabBar
-              items={tabBarItems}
-              isMoreSelected={isMoreSelected}
-              isMoreOpen={moreOpen}
-              moreButtonRef={moreButtonRef}
-              onOpenMore={() => setMoreOpen(true)}
-              onNavigate={onNavigate}
-            />
-            <WorkspaceMoreSheet isOpen={moreOpen} onOpenChange={setMoreOpen} finalFocusRef={moreButtonRef}>
-              {sideNav}
-            </WorkspaceMoreSheet>
-          </>
-        ),
-      } : { breakpoint: "lg", hasToggle: false, onOpenChange: handleMobileNavOpenChange }}
-      sideNav={sideNav}
-      topNav={compactTopNav}
-    >
-      {children}
-      {overlays}
-      {hasCommandMenu && (
-        <CommandMenu
-          commands={allCommands}
-          isOpen={commandMenuOpen}
-          onOpenChange={handleCommandMenuOpenChange}
-          searchRecords={searchRecords}
-        />
-      )}
-    </AppShell>
+      <AppShell
+        className="signed-workspace"
+        height="fill"
+        variant="elevated"
+        contentPadding={0}
+        data-oc-tab-bar={isNarrow ? "true" : undefined}
+        mobileNav={isNarrow ? {
+          breakpoint: "lg",
+          hasToggle: false,
+          isOpen: moreOpen,
+          onOpenChange: setMoreOpen,
+          content: (
+            <>
+              <WorkspaceTabBar
+                items={tabBarItems}
+                isMoreSelected={isMoreSelected}
+                isMoreOpen={moreOpen}
+                moreButtonRef={moreButtonRef}
+                onOpenMore={() => setMoreOpen(true)}
+                onNavigate={onNavigate}
+              />
+              <WorkspaceMoreSheet isOpen={moreOpen} onOpenChange={setMoreOpen} finalFocusRef={moreButtonRef}>
+                {sideNav}
+              </WorkspaceMoreSheet>
+            </>
+          ),
+        } : { breakpoint: "lg", hasToggle: false, onOpenChange: handleMobileNavOpenChange }}
+        sideNav={sideNav}
+        topNav={compactTopNav}
+      >
+        {children}
+        {overlays}
+        {hasCommandMenu && (
+          <CommandMenu
+            commands={allCommands}
+            isOpen={commandMenuOpen}
+            onOpenChange={handleCommandMenuOpenChange}
+            searchRecords={searchRecords}
+          />
+        )}
+      </AppShell>
     </InternationalizationProvider>
   );
 }

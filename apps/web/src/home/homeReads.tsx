@@ -14,13 +14,13 @@ export const HOME_PREVIEW_LIMIT = 5;
  * time of what it still shows.
  */
 const homeReads = createPageReads({
-  queue: t("home.theQueue"),
-  checklist: t("home.theSetupChecklist"),
-  counts: t("home.theFrameworkCounts"),
-  activity: t("home.recentActivityLabel"),
-  overduePolicies: t("home.theOverduePolicyAcknowledgements"),
-  githubCoverage: t("home.theRecordedGitHubCoverage"),
-  githubSchedule: t("home.theGitHubSchedule"),
+  get queue() { return t("home.theQueue"); },
+  get checklist() { return t("home.theSetupChecklist"); },
+  get counts() { return t("home.theFrameworkCounts"); },
+  get activity() { return t("home.recentActivityLabel"); },
+  get overduePolicies() { return t("home.theOverduePolicyAcknowledgements"); },
+  get githubCoverage() { return t("home.theRecordedGitHubCoverage"); },
+  get githubSchedule() { return t("home.theGitHubSchedule"); },
 });
 
 /** Collects how each part of Home stands, so the page can say it once. */

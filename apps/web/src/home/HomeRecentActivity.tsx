@@ -1,12 +1,10 @@
 import { i18n } from "../i18n";
-import { formatCount } from "../ui/format";
 import { Trans } from "react-i18next";
 import { Link } from "@astryxdesign/core/Link";
 import { Text } from "@astryxdesign/core/Text";
 import { useQuery } from "@tanstack/react-query";
 import { useCallback, useEffect, useState, type ReactNode } from "react";
 import {
-  actionLabel,
   eventActor,
   eventPerson,
   systemActorLabel,
@@ -30,7 +28,7 @@ import { isAuthError, isNotFoundError } from "../shared/apiError";
 import { withRequestTimeout } from "../shared/timeouts";
 import { DateText } from "../ui/DateText";
 import { EmptyState, HomeCard, ListRow, MachineText, RowGroup, RowGroups, Rows } from "../ui/layout";
-import { formatDate } from "../ui/format";
+import { formatCount, formatDate } from "../ui/format";
 import { Person, personName, UNKNOWN_MEMBER_LABEL, type PersonRecord } from "../ui/Person";
 import { DividerRowsSkeleton, RegionSkeleton } from "../ui/states/PageSkeleton";
 import { views } from "../workspace-nav";
@@ -125,21 +123,6 @@ function renderTarget(target: NamedTarget, access: WorkspaceAccess): ReactNode {
   return <bdi>{target.value}</bdi>;
 }
 
-/** Proper nouns and acronyms that keep their initial capital when moved after an active verb. */
-const KEEP_CAPITAL_PREFIXES = [
-  "API ", "AWS", "Azure", "BambooHR", "Bitbucket", "Cloudflare", "CrowdStrike", "Datadog", "Deel",
-  "DigitalOcean", "DPIA", "GitHub", "GitLab", "Google", "Heroku", "ISMS", "ISO ", "Jamf", "Jira",
-  "JumpCloud", "Kandji", "KnowBe4", "Linear", "Microsoft", "MongoDB", "Netlify", "Okta", "PagerDuty",
-  "Prowler", t("nav.render"), t("nav.rippling"), t("nav.slack"), "SOC ", t("nav.supabase"), t("nav.trustCenter"), t("nav.vercel"), "1Password",
-];
-
-function lowerLeadWord(phrase: string): string {
-  if (KEEP_CAPITAL_PREFIXES.some((prefix) => phrase.startsWith(prefix))) return phrase;
-  return phrase.charAt(0).toLowerCase() + phrase.slice(1);
-}
-
-const PASSIVE_LABEL = /^(.+) (created|updated|revised|approved|rejected|published|recorded|uploaded|downloaded|exported|imported|removed|added|revoked|completed|reopened|closed|verified|assigned|reassigned|submitted|dismissed|edited|generated|proposed|confirmed|disconnected|reconnected|connected|linked|unlinked|pinned|unpinned|viewed|refused|captured|changed|rotated|fixed|paused|resumed|extended|anonymised|withdrawn|screened|selected|defined|decided|sent)$/;
-
 type ActivityGroup = {
   event: ActivityEvent;
   target: NamedTarget | undefined;
@@ -196,7 +179,7 @@ function ActivitySentence({
   const person = typeof actor === "string"
     ? { id, displayName: roster.get(id) ?? UNKNOWN_MEMBER_LABEL }
     : actor;
-  const label = system ?? personInSentence(person);
+  const label = system ? t(id === "system" ? "activity.system" : "activity.scheduler") : personInSentence(person);
   const sentence = activityText(group, access, roster, <bdi>{label}</bdi>);
   if (system || label === UNKNOWN_MEMBER_LABEL) return <Text>{sentence}</Text>;
   // The sentence already names departed members. Give the avatar just the name so Person
@@ -267,28 +250,9 @@ function activityText(
     return <>{actorNode} {t(`event.${event.kind}`)}</>;
   }
 
-  const label = actionLabel(event);
-  if (label.endsWith(" check run")) {
-    return <>{actorNode} {t("activity.checks", { name: label.slice(0, -" check run".length) })}</>;
-  }
-  if (label.endsWith(" tests ran")) {
-    return <>{actorNode} {t("activity.tests", { name: label.slice(0, -" tests ran".length) })}</>;
-  }
-  const passive = PASSIVE_LABEL.exec(label);
-  if (passive) {
-    const [, noun = "", verb = ""] = passive;
-    const objectNoun = lowerLeadWord(noun);
-    if (primaryTarget) {
-      return <>{actorNode} {verb} {objectNoun} {renderTarget(primaryTarget, access)}</>;
-    }
-    return <>{actorNode} {verb} {objectNoun}</>;
-  }
-  const fallback = lowerLeadWord(label);
-  if (primaryTarget) {
-    const recorded = fallback.startsWith("recorded ") ? fallback : t("activity.recorded", { label: fallback });
-    return <>{actorNode} <Trans ns="shell-home" t={t} i18nKey="activity.for" values={{ recorded }} components={{ target: <>{renderTarget(primaryTarget, access)}</> }} /></>;
-  }
-  return <>{actorNode} {fallback}</>;
+  return primaryTarget
+    ? <>{actorNode} <Trans ns="shell-home" t={t} i18nKey="activity.unknownTarget" components={{ target: <>{renderTarget(primaryTarget, access)}</> }} /></>
+    : <>{actorNode} {t("activity.unknown")}</>;
 }
 
 /** The UTC day of a recorded moment ("2026-12-12"), the key of its day group. */

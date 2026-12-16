@@ -1,5 +1,4 @@
 import { i18n } from "../i18n";
-import { formatCount } from "../ui/format";
 import { useTranslation, Trans } from "react-i18next";
 import { Button } from "@astryxdesign/core/Button";
 import { Link } from "@astryxdesign/core/Link";
@@ -7,13 +6,14 @@ import { useInfiniteQuery, useMutation, useQueryClient } from "@tanstack/react-q
 import { useRouter } from "@tanstack/react-router";
 import { useState } from "react";
 import type { WorkspaceAccess } from "../api";
+import { inboxTitle } from "./inboxTitle";
 import { categoryText } from "../notifications/NotificationChoices";
 import { notificationCategories, type NotificationCategory } from "../notifications/choicesTransport";
 import { viewPaths } from "../routes/paths";
 import { isAuthError } from "../shared/apiError";
 import { RelativeTime } from "../ui/DateText";
 import { useActionToast } from "../ui/feedback";
-import { parseInstant } from "../ui/format";
+import { formatCount, parseInstant } from "../ui/format";
 import { Actions, ContentStack, EmptyState, ListRow, Page, PageFailure, RowSection, Rows } from "../ui/layout";
 import { DividerRowsSkeleton } from "../ui/states/PageSkeleton";
 import { StatusMark } from "../ui/status/StatusMark";
@@ -144,12 +144,13 @@ export default function InboxView({ access }: { access: WorkspaceAccess }) {
   }
 
   function itemRow(item: InboxItem) {
+    const title = inboxTitle(item);
     return (
       <ListRow
         key={item.id}
         href={item.linkPath}
         onActivate={() => open([item], item.linkPath)}
-        title={item.readAt === null ? <strong>{item.title}</strong> : item.title}
+        title={item.readAt === null ? <strong>{title}</strong> : title}
         status={item.readAt === null ? <StatusMark form="badge" tone="info" label={t("inbox.new")} /> : undefined}
         meta={categoryLabel(item.category)}
         date={<RelativeTime value={item.createdAt} now={now} />}

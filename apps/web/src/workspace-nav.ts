@@ -105,12 +105,12 @@ export const views = {
   "assigned-policies": { get label() { return t("nav.assignedPolicies"); }, href: workspaceHref("assigned-policies") },
   settings: { get label() { return t("nav.settings"); }, href: workspaceHref("settings") },
   members: { get label() { return t("nav.members"); }, href: workspaceHref("members") },
-  "api-tokens": { get label() { return t("nav.aPITokens"); }, href: workspaceHref("api-tokens") },
-  "ai-assistants": { get label() { return t("nav.aIAssistants"); }, href: workspaceHref("ai-assistants") },
+  "api-tokens": { get label() { return t("nav.apiTokens"); }, href: workspaceHref("api-tokens") },
+  "ai-assistants": { get label() { return t("nav.aiAssistants"); }, href: workspaceHref("ai-assistants") },
   activity: { get label() { return t("nav.activityLog"); }, href: workspaceHref("activity") },
   frameworks: { get label() { return t("nav.frameworks"); }, href: workspaceHref("frameworks") },
-  "iso27001-isms": { get label() { return t("nav.iSO27001ISMS"); }, href: workspaceHref("iso27001-isms") },
-  "hipaa-risk-assessment": { get label() { return t("nav.hIPAARiskAssessment"); }, href: workspaceHref("hipaa-risk-assessment") },
+  "iso27001-isms": { get label() { return t("nav.iso27001Isms"); }, href: workspaceHref("iso27001-isms") },
+  "hipaa-risk-assessment": { get label() { return t("nav.hipaaRiskAssessment"); }, href: workspaceHref("hipaa-risk-assessment") },
   "setup-check": { get label() { return t("nav.workspace"); }, href: workspaceHref("setup-check") },
   migrations: { get label() { return t("nav.import"); }, href: workspaceHref("migrations") },
   connectors: { get label() { return t("nav.connectors"); }, href: workspaceHref("connectors") },
@@ -614,7 +614,7 @@ export function areaBreadcrumbsForView(
     return [
       { label: t("nav.program") },
       { label: t("nav.frameworks"), href: workspaceHref("frameworks") },
-      { label: t("nav.iSOIEC27001") },
+      { label: t("nav.isoIec27001") },
     ];
   }
   if (view === "hipaa-risk-assessment") {

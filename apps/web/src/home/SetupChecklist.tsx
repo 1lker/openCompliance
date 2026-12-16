@@ -49,28 +49,6 @@ const stageTitles: Record<StageKey, string> = {
   get audit() { return t("setup.audit"); },
 };
 
-/**
- * What each step counts: the noun after "n of m" for one and for several, and what it reads while there is nothing to
- * count. A step with nothing to count is still to do, so it never reads as if nothing were required. A step the
- * product cannot do yet has no words: the server lists it as not available, and the checklist neither counts nor shows it.
- */
-const stepWords: Partial<Record<StepKey, { key: StepKey; none: string; noneMapped?: string }>> = {
-  frameworks_active: { key: "frameworks_active", get none() { return t("none.frameworks_active"); } },
-  scope_recorded: { key: "scope_recorded", get none() { return t("none.scope_recorded"); } },
-  applicability_recorded: { key: "applicability_recorded", get none() { return t("none.applicability_recorded"); } },
-  requirements_mapped: { key: "requirements_mapped", get none() { return t("none.requirements_mapped"); } },
-  responsibilities_assigned: { key: "responsibilities_assigned", get none() { return t("none.responsibilities_assigned"); } },
-  owners_assigned: { key: "owners_assigned", get none() { return t("none.owners_assigned"); } },
-  reviews_scheduled: { key: "reviews_scheduled", get none() { return t("none.reviews_scheduled"); } },
-  policies_in_force: { key: "policies_in_force", get none() { return t("none.policies_in_force"); }, get noneMapped() { return t("noneMapped.policies_in_force"); } },
-  evidence_collected: { key: "evidence_collected", get none() { return t("none.evidence_collected"); }, get noneMapped() { return t("noneMapped.evidence_collected"); } },
-  policies_acknowledged: { key: "policies_acknowledged", get none() { return t("none.policies_acknowledged"); } },
-  connectors_working: { key: "connectors_working", get none() { return t("none.connectors_working"); } },
-  vendors_tiered: { key: "vendors_tiered", get none() { return t("none.vendors_tiered"); } },
-  risks_assessed: { key: "risks_assessed", get none() { return t("none.risks_assessed"); } },
-  auditor_invited: { key: "auditor_invited", get none() { return t("none.auditor_invited"); } },
-};
-
 /** The steps a framework judges: with none active they wait for one. */
 const frameworkSteps: ReadonlySet<StepKey> = new Set<StepKey>(["requirements_mapped", "policies_in_force", "evidence_collected"]);
 
@@ -204,11 +182,21 @@ function actionOf(step: SetupStep, checklist: Checklist): Action {
   }
 }
 
-type StepWords = NonNullable<(typeof stepWords)[StepKey]>;
+/** A step the product cannot do yet is neither counted nor shown. */
+function wordsOf(step: SetupStep) {
+  if (step.state === "not_available" || !i18n.exists(`shell-home:none.${step.key}`)) return;
+  return {
+    key: step.key,
+    none: t(`none.${step.key}`),
+    noneMapped: step.key === "policies_in_force" || step.key === "evidence_collected"
+      ? t(`noneMapped.${step.key}`) : undefined,
+  };
+}
 
-/** The step's words, or nothing for a step the product cannot do yet: it is neither counted nor shown. */
-function wordsOf(step: SetupStep): StepWords | undefined {
-  return step.state === "not_available" ? undefined : stepWords[step.key];
+type StepWords = NonNullable<ReturnType<typeof wordsOf>>;
+
+function progress(key: StepKey, done: number, total: number) {
+  return t(`progress.${key}`, { count: total, done: formatCount(done), total: formatCount(total) });
 }
 
 function countText(words: StepWords, count: SetupCount, checklist: Checklist) {
@@ -216,7 +204,7 @@ function countText(words: StepWords, count: SetupCount, checklist: Checklist) {
     if (words.noneMapped && hasMappedControls(checklist, count.framework)) return words.noneMapped;
     return words.none;
   }
-  return t(`progress.${words.key}`, { count: count.total, done: formatCount(count.done), total: formatCount(count.total) });
+  return progress(words.key, count.done, count.total);
 }
 
 /**
@@ -249,7 +237,7 @@ function stepFacts(step: SetupStep, checklist: Checklist): string[] {
   const summaryNoun = multiFrameworkWords[step.key];
   const summary = (done: number) => summaryNoun
     ? t("setup.multi", { done: formatCount(done), total: formatCount(step.counts.length), summaryNoun })
-    : countText(words, { ...step.counts[0]!, done, total: step.counts.length }, checklist);
+    : progress(words.key, done, step.counts.length);
   if (step.counts.every((count) => count.total === 0)) {
     if (words.noneMapped && step.counts.every((count) => hasMappedControls(checklist, count.framework))) {
       return [words.noneMapped];
