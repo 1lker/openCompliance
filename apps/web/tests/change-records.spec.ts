@@ -441,7 +441,7 @@ test("pages forward and backward through cursor pagination and keeps loaded rows
     },
   });
 
-  await page.goto("/changes");
+  await page.goto("/changes?sort=newest");
   await expect(page.getByRole("link", { name: unapprovedNormalChange.title })).toBeVisible();
   const pagination = page.getByRole("navigation", { name: "Change register pages" });
   const nextControl = pagination.getByRole("link", { name: /next/i }).or(pagination.getByRole("button", { name: /next/i })).first();
@@ -453,7 +453,7 @@ test("pages forward and backward through cursor pagination and keeps loaded rows
 
   const prevControl = pagination.getByRole("link", { name: /previous/i }).or(pagination.getByRole("button", { name: /previous/i })).first();
   await prevControl.click();
-  await expect(page).toHaveURL("/changes");
+  await expect(page).toHaveURL("/changes?sort=newest");
   await expect(page.getByRole("link", { name: unapprovedNormalChange.title })).toBeVisible();
 
   // Refresh failure keeps loaded rows visible under a warning banner and recovers on Retry.
