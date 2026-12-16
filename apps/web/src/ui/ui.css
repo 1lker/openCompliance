@@ -2661,7 +2661,7 @@ a:has(.oc-break-at-separators) {
  * Requirements met (`ReadinessRows`) is progress, not a verdict: the met part is the success solid on the neutral
  * track, where a red remainder made a framework at 9 % read as a failure.
  */
-.oc-readiness-row-bar [data-tone="muted"] .oc-segment[data-variant="success"] {
+:is(.oc-readiness-row-bar, .oc-home-meter) [data-tone="muted"] .oc-segment[data-variant="success"] {
   background-color: var(--color-success);
 }
 

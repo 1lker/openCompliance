@@ -2,7 +2,6 @@ import { i18n } from "../i18n";
 import { formatCount } from "../ui/format";
 import { Link } from "@astryxdesign/core/Link";
 import { Text } from "@astryxdesign/core/Text";
-import { ProgressBar } from "@astryxdesign/core/ProgressBar";
 import { useQuery } from "@tanstack/react-query";
 import { useCallback, useEffect } from "react";
 import { ApiError, type CheckStatus, type NextAuditMilestone, type Overview, type WorkspaceAccess } from "../api";
@@ -19,8 +18,9 @@ import { workspaceHref } from "../routes/paths";
 import { sameMemberScope, sessionScopeKey } from "../shared/access";
 import { withRequestTimeout } from "../shared/timeouts";
 import { RelativeTime } from "../ui/DateText";
+import { SegmentedBar } from "../ui/SegmentedBar";
 import {
-  EmptyState, HomeCard, HomeFigure, HomeNote, MeterLine, MeterList, StackedBar, StatLines, TightStack, UrgencyText,
+  EmptyState, HomeCard, HomeNote, MeterLine, MeterList, StackedBar, StatLines,
   type HomeSwatch,
 } from "../ui/layout";
 import { ActionLink } from "../ui/layout/ActionLink";
@@ -31,7 +31,6 @@ import { views } from "../workspace-nav";
 import { meets, reachesSection } from "../workspace-session/capabilities";
 import { isRoleRestricted } from "../workspace-session/selectors";
 import { milestoneDate } from "./homeDescription";
-import { AuditPhases } from "./AuditPhases";
 import { HOME_PREVIEW_LIMIT, LoadedAt, useHomeRead } from "./homeReads";
 import { PeopleShares, usePeopleShares } from "./PeopleShares";
 
@@ -147,7 +146,17 @@ function FrameworkLine({ access, entry, pack }: { access: WorkspaceAccess; entry
       )}
       figure={figure && hasPercent ? t("home.percent", { value: formatCount(figure.percent!) }) : undefined}
       bar={figure && values
-        ? <ProgressBar label={t("home.readiness")} isLabelHidden value={figure.met} max={Math.max(figure.applicable, 1)} formatValueLabel={() => t("home.short", values)} />
+        ? (
+          <SegmentedBar
+            total={Math.max(figure.applicable, 1)}
+            tone="muted"
+            hasLegend={false}
+            segments={[
+              { label: "met", count: figure.met - figure.dueSoon, variant: "success" },
+              { label: "due", count: figure.dueSoon, variant: "warning" },
+            ]}
+          />
+        )
         : undefined}
       detail={gap ? t("home.gap", { countText: count, gap }) : count}
     />
@@ -155,7 +164,7 @@ function FrameworkLine({ access, entry, pack }: { access: WorkspaceAccess; entry
 }
 
 /** Compare UTC calendar days, including the last day of an audit period in its displayed range. */
-function milestoneCountdown(milestone: NextAuditMilestone, asOf: string) {
+export function milestoneCountdown(milestone: NextAuditMilestone, asOf: string) {
   const day = milestone.kind === "period_ends" ? dayBefore(milestone.date) : milestone.date;
   const today = new Date(asOf).toISOString().slice(0, 10);
   const days = (Date.parse(day) - Date.parse(today)) / 86_400_000;
@@ -166,11 +175,11 @@ function milestoneCountdown(milestone: NextAuditMilestone, asOf: string) {
 }
 
 /**
- * The next audit, with no frame: the time left as its large figure (from the queue's UTC day, never the device clock),
- * the engagement (a link for a member who can open it), its milestone and, when the register summary has them, the
- * review counts with the flagged items marked.
+ * What Home says about the next audit: the time left (from the queue's UTC day, never the device clock), the
+ * engagement (opened only by a member who can), its milestone and, when the register summary has them, the review
+ * counts with the flagged items.
  */
-function NextAudit({ access, milestone }: { access: WorkspaceAccess; milestone: NextAuditMilestone }) {
+export function useNextAudit(access: WorkspaceAccess, milestone: NextAuditMilestone) {
   const title = milestone.engagementTitle.trim();
   const canOpen = !isRoleRestricted(access, "engagements");
   // Observe the queue already fetched by HomeQueue, in its scope. Never start a second read or use the device clock.
@@ -193,44 +202,24 @@ function NextAudit({ access, milestone }: { access: WorkspaceAccess; milestone: 
       return null;
     },
   });
-  const audit = canOpen && !summary.isError ? summary.data : null;
+  const audit = canOpen && !summary.isError ? summary.data ?? null : null;
   const countdown = queue.isSuccess ? milestoneCountdown(milestone, queue.data) : null;
-  const date = milestoneDate(milestone);
   const reviewed = audit && (audit.reviewedItems ?? Math.max(0, audit.reviewItems - audit.itemsToReview));
   const progress = audit && reviewed != null
     ? audit.reviewItems === 0 ? t("home.noReviewItems") : t("home.reviewed", { done: formatCount(reviewed), total: formatCount(reviewed + audit.itemsToReview) })
     : null;
-  const flagged = audit?.flaggedItems ?? 0;
-  const figure = countdown;
-  return (
-    <HomeCard
-      title={t("home.nextAudit")}
-      footer={progress && (
-        <>
-          <Text type="supporting" color="secondary" hasTabularNumbers>{progress}</Text>
-          {flagged > 0 && <UrgencyText tone="danger">{t("home.flagged", { value: formatCount(flagged) })}</UrgencyText>}
-        </>
-      )}
-    >
-      <TightStack>
-        {figure ? <HomeFigure value={figure.value} unit={figure.unit} /> : <Text type="large" weight="medium">{date}</Text>}
-        {canOpen
-          ? <Link color="inherit" href={workspaceHref("engagements", { engagement: milestone.engagementId })}><Text weight="medium">{title}</Text></Link>
-          : <Text weight="medium">{title}</Text>}
-        {countdown && <HomeNote>{date}</HomeNote>}
-      </TightStack>
-      {audit && <AuditPhases audit={audit} />}
-    </HomeCard>
-  );
+  return {
+    title,
+    href: canOpen ? workspaceHref("engagements", { engagement: milestone.engagementId }) : undefined,
+    audit,
+    countdown,
+    date: milestoneDate(milestone),
+    progress,
+    flagged: audit?.flaggedItems ?? 0,
+  };
 }
 
-/** Home's lead (DESIGN.md pattern 4): the next open audit, when one has an upcoming date. */
-export function HomeNextAudit({ access, overview }: { access: WorkspaceAccess; overview: Overview | undefined }) {
-  const milestone = access.workspaceId !== "demo" ? overview?.nextAuditMilestone ?? undefined : undefined;
-  return milestone ? <NextAudit access={access} milestone={milestone} /> : null;
-}
-
-function checkResults(overview: Overview): [CheckStatus, number][] {
+export function checkResults(overview: Overview): [CheckStatus, number][] {
   const { total, passed, failed, insufficientEvidence } = overview;
   const notApplicable = Math.max(0, total - failed - insufficientEvidence - passed);
   const results: [CheckStatus, number][] = [
@@ -243,7 +232,7 @@ function checkResults(overview: Overview): [CheckStatus, number][] {
 }
 
 /** Each result's part of the chart and its swatch, in the result palette of the check badges. */
-const RESULT_SWATCHES: Record<CheckStatus, HomeSwatch> = {
+export const RESULT_SWATCHES: Record<CheckStatus, HomeSwatch> = {
   failed: "failed",
   insufficient_evidence: "insufficient",
   passed: "passed",

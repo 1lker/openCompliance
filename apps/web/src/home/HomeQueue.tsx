@@ -1,7 +1,6 @@
 import { i18n } from "../i18n";
 import { formatCount } from "../ui/format";
 import { Text } from "@astryxdesign/core/Text";
-import { useQuery } from "@tanstack/react-query";
 import { useCallback, useEffect, useState } from "react";
 import { ApiError, type WorkspaceAccess } from "../api";
 import { isAuthError } from "../shared/apiError";
@@ -10,12 +9,10 @@ import { useMyWork } from "../my-work/useMyWork";
 import { queueRows, WorkRows, type QueueRow } from "../my-work/WorkTable";
 import WorkItemPeek, { opensTaskInPlace, workItemPeekKey, workPeekSearch, type OpenMode } from "../my-work/WorkItemPeek";
 import { useWorkspaceRoute } from "../routes/workspaceRouteContext";
-import { withRequestTimeout } from "../shared/timeouts";
-import { waitingAudit } from "./waitingAudit";
 import { sessionScopeKey } from "../shared/access";
 import { useActionToast } from "../ui/feedback";
 import { refuseUnlessDeferred } from "../ui/overlay/formAuthGuard";
-import { EmptyState, HomeGroup, HomePanel, HomeStack, ListRow, Rows, UrgencyText } from "../ui/layout";
+import { EmptyState, HomeGroup, HomePanel, HomeStack } from "../ui/layout";
 import { DividerRowsSkeleton, RegionSkeleton } from "../ui/states/PageSkeleton";
 import { workspaceHref } from "../routes/paths";
 import { meets, reachesSection } from "../workspace-session/capabilities";
@@ -145,9 +142,9 @@ const GROUP_LIMIT = 3;
 
 /**
  * The most rows Needs attention can list: each open section (overdue, due work and the issue sections) its group
- * limit, and the audit requests row is its own.
+ * limit.
  */
-const MOST_QUEUE_ROWS = GROUP_LIMIT * (2 + ISSUE_SECTIONS.length) + 1;
+const MOST_QUEUE_ROWS = GROUP_LIMIT * (2 + ISSUE_SECTIONS.length);
 
 /**
  * The queue as My work groups it (DESIGN.md pattern 4). Overdue and due work are open; a connection that needs a look,
@@ -263,12 +260,6 @@ export default function HomeQueue({
   const program = meets(access, "program_management:workspace");
   const scope = program ? "everyone" : "mine";
   const { data, loadedAt, status, retry } = useMyWork({ access, onAccessChange, scope });
-  const audit = useQuery({
-    queryKey: ["home-waiting-audit", ...sessionScopeKey(access)],
-    enabled: program && status !== "unavailable",
-    queryFn: ({ signal }) => waitingAudit(access, withRequestTimeout(signal)),
-  });
-  const waiting = program && !audit.isError ? audit.data : null;
   const [actionItem, setActionItem] = useState<WorkItem>();
   const toast = useActionToast();
   const peekKey = new URLSearchParams(search).get("peek") || null;
@@ -298,7 +289,6 @@ export default function HomeQueue({
 
   // A failed read is the page's one banner; this section keeps its earlier rows with the time they were loaded, or says it has none.
   const failed = status === "error";
-  // The audit preview is optional. Its failure only hides that row.
   useHomeRead("queue", {
     failed,
     hasResult: Boolean(data),
@@ -310,9 +300,9 @@ export default function HomeQueue({
   const listed = sectionRows(sections);
   const rows = listed.flat();
   const openRows = sections.reduce((sum, section, index) => sum + (section.open ? listed[index]!.length : 0), 0);
-  const previewSize = openRows + (waiting ? 1 : 0);
-  // Reveal the queue and its supporting rows together. Cached rows stay visible during refresh.
-  const loading = (!data && !failed) || (program && audit.isLoading);
+  const previewSize = openRows;
+  // Cached rows stay visible during refresh.
+  const loading = !data && !failed;
   useEffect(() => {
     if (data && !loading) rememberQueueRows(access, previewSize);
   }, [access, data, loading, previewSize]);
@@ -338,7 +328,7 @@ export default function HomeQueue({
   );
   // An action drawer that holds a refused save stays with what was entered when the queue withdraws.
   if (status === "unavailable") return actionItem ? peek : null;
-  const empty = sections.length === 0 && !waiting;
+  const empty = sections.length === 0;
   const section = (index: number) => {
     const { key, label, count, open: isOpen } = sections[index]!;
     const sectionListed = listed[index]!;
@@ -351,7 +341,6 @@ export default function HomeQueue({
         count={count ?? undefined}
         tone={key === "overdue" ? "danger" : key === "due" ? "attention" : "neutral"}
         defaultIsOpen={isOpen || holdsPeek}
-        framed={isOpen}
         footer={<MoreLink section={sections[index]!} listed={sectionListed} />}
       >
         <WorkRows
@@ -393,23 +382,11 @@ export default function HomeQueue({
       ) : empty ? (
         <HomePanel><EmptyState variant="first-use" placement="region">{t("home.nothingIsWaitingForYou")}</EmptyState></HomePanel>
       ) : (
-        <>
+        <HomePanel isFlush>
           {dated.map(section)}
-          {waiting && (
-            <HomeGroup label={t("home.auditRequests")} count={waiting.waiting} framed>
-              <Rows aria-label={t("home.auditRequests")}>
-                <ListRow
-                  title={waiting.title}
-                  href={workspaceHref("engagements", { engagement: waiting.id, section: "requests" })}
-                  meta={<Text type="supporting" color="secondary">{t("home.waitingRequests", { count: waiting.waiting, value: formatCount(waiting.waiting) })}</Text>}
-                  status={waiting.overdue > 0 ? <UrgencyText tone="danger">{t("home.late", { total: formatCount(waiting.overdue) })}</UrgencyText> : undefined}
-                />
-              </Rows>
-            </HomeGroup>
-          )}
           {undated.map(section)}
-          {folded.length > 0 && <HomePanel isFlush>{folded.map(section)}</HomePanel>}
-        </>
+          {folded.map(section)}
+        </HomePanel>
       )}
       {peek}
     </HomeStack>

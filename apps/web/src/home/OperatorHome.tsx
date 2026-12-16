@@ -7,19 +7,21 @@ import { HomeFocus, Page } from "../ui/layout";
 import { RecentChecks } from "../WorkspaceOverview";
 import { lacksViewCapability, reachesSection } from "../workspace-session/capabilities";
 import FirstRunGuide, { guidesFirstRun } from "./FirstRunGuide";
-import { HomeChecks, HomeFrameworks, HomeNextAudit, HomePeople } from "./HomeCounts";
+import { HomeChecks, HomeFrameworks, HomePeople } from "./HomeCounts";
 import { HomeReads, HomeReadsBanner } from "./homeReads";
 import HomeQueue from "./HomeQueue";
 import HomeRecentActivity from "./HomeRecentActivity";
+import HomeSummaryBand from "./HomeSummary";
 import SetupChecklist from "./HomeSetupChecklist";
 
 /**
- * The operator's Home (DESIGN pattern 4, in focus): from 1024 px the work that needs attention, each group of it a
- * card with the late work first, beside a rail of the program's cards (the next audit, the checks, each active
- * framework's readiness, the people figures, the setup checklist). The
- * recent record follows the work. On a phone the next audit comes first, then the work, then the rest. Then, at full
- * width, the administrator's guided first run while a new workspace's setup is still open. The parts that read on
- * their own share one banner under the page header, which names the ones that could not be read.
+ * The operator's Home (DESIGN pattern 4): the summary band (the next audit, the late work, the failed checks, the open
+ * audit requests), then from 1024 px the work that needs attention as one card, the late work first, beside a rail of
+ * the program's cards (each active framework's readiness, the people figures, the setup checklist, the recent
+ * record). On a phone the band comes first, then the work, then the rest. Then, at full width, the administrator's
+ * guided first run while a new workspace's setup is still open. The parts that read on their own share one banner
+ * under the page header, which names the ones that could not be read. The public demo keeps its checks card and
+ * recent checks, with no band.
  */
 export default function OperatorHome({
   access,
@@ -51,23 +53,27 @@ export default function OperatorHome({
         )}
       >
         <HomeFocus
-          lead={!isDemoWorkspace && overview?.nextAuditMilestone ? <HomeNextAudit access={access} overview={overview} /> : undefined}
+          summary={!isDemoWorkspace && <HomeSummaryBand access={access} overview={overview} />}
           main={isDemoWorkspace
             ? overview && overview.total > 0 && <RecentChecks overview={overview} />
             : <HomeQueue key={`queue:${sessionKey}`} access={access} onAccessChange={onAccessChange} />}
           coverageLabel={t("home.coverage")}
           coverage={(
             <>
-              <HomeChecks access={access} overview={overview} />
+              {isDemoWorkspace && <HomeChecks access={access} overview={overview} />}
               <HomeFrameworks access={access} onAccessChange={onAccessChange} />
               <HomePeople access={access} />
             </>
           )}
-          setup={!isDemoWorkspace && reachesSection(access, "setupChecklist") && (
-            <SetupChecklist key={`setup:${sessionKey}`} access={access} onAccessChange={onAccessChange} />
-          )}
-          activity={!isDemoWorkspace && !lacksViewCapability(access, "activity") && (
-            <HomeRecentActivity key={`activity:${sessionKey}`} access={access} onAccessChange={onAccessChange} />
+          setup={!isDemoWorkspace && (
+            <>
+              {reachesSection(access, "setupChecklist") && (
+                <SetupChecklist key={`setup:${sessionKey}`} access={access} onAccessChange={onAccessChange} />
+              )}
+              {!lacksViewCapability(access, "activity") && (
+                <HomeRecentActivity key={`activity:${sessionKey}`} access={access} onAccessChange={onAccessChange} />
+              )}
+            </>
           )}
         />
         {guidesFirstRun(access) && <FirstRunGuide key={`first-run:${sessionKey}`} access={access} />}
