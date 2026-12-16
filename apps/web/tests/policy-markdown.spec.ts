@@ -1,3 +1,4 @@
+import { Transform } from "@tiptap/pm/transform";
 import { expect, test } from "@playwright/test";
 import { getSchema } from "@tiptap/core";
 import { extensions, openMarkdown, writeMarkdown } from "../src/ui/forms/policyMarkdown";
@@ -15,7 +16,7 @@ test("editing one paragraph preserves the rest of a Markdown policy and its temp
     expect(original, source).not.toBeNull();
     const doc = schema.nodeFromJSON(original!);
     expect(writeMarkdown(doc, original!, source)).toBe(source);
-    const edited = doc.replaceWith(1, 7, schema.text("Revised"));
+    const edited = new Transform(doc).replaceWith(1, 7, schema.text("Revised")).doc;
     const saved = writeMarkdown(edited, original!, source);
     expect(saved, source).not.toBeNull();
     if (body.includes("[Identity Provider Name]")) expect(saved).toContain("[Identity Provider Name]");
