@@ -5,7 +5,10 @@
 //!
 //! The file is untrusted. Only the parts the text needs are opened, none may unpack to more than
 //! an import request may carry, and a document type declaration is refused, so no entity a file
-//! declares is ever expanded.
+//! declares is ever expanded. The Markdown is refused as soon as it holds more characters than a
+//! policy may (`CONTENT_MAX`), which the import would refuse anyway, so a small file cannot make
+//! the reader build more text than that: a list number, a link address and a table row are
+//! counted before they are written.
 
 use std::{
     collections::HashMap,
@@ -17,14 +20,49 @@ use quick_xml::{
     events::{BytesRef, BytesStart, Event},
 };
 
+use super::{CONTENT_MAX, allowed_content_char};
 use crate::limits;
 
 #[derive(Debug, PartialEq, Eq)]
 pub(super) enum DocxError {
     /// Not a Word document this reader can read.
     Invalid,
-    /// A part unpacks to more than an import request may carry.
+    /// A part unpacks to more than an import request may carry, or the text is longer than a
+    /// policy may be.
     TooLarge,
+}
+
+/// The characters of `text` that a policy keeps: what the import counts against `CONTENT_MAX`.
+fn policy_chars(text: &str) -> usize {
+    text.chars()
+        .filter(|character| allowed_content_char(*character))
+        .count()
+}
+
+/// Text being built that may hold at most `room` policy characters.
+struct Bounded {
+    text: String,
+    count: usize,
+    room: usize,
+}
+
+impl Bounded {
+    fn new(room: usize) -> Self {
+        Self {
+            text: String::new(),
+            count: 0,
+            room,
+        }
+    }
+
+    fn push(&mut self, text: &str) -> Result<(), DocxError> {
+        self.count += policy_chars(text);
+        if self.count > self.room {
+            return Err(DocxError::TooLarge);
+        }
+        self.text.push_str(text);
+        Ok(())
+    }
 }
 
 /// Most bytes one part of the document may unpack to: what the import request itself may carry.
@@ -162,17 +200,65 @@ fn resolve(directory: &str, target: &str) -> String {
     }
 }
 
+/// A list's number in the file. It is a decimal number, read as one, so a paragraph finds its
+/// list without comparing long names.
+type ListId = u32;
+
 #[derive(Default)]
 struct Style {
     name: String,
     based_on: Option<String>,
     outline: Option<u8>,
-    num_id: Option<String>,
+    num_id: Option<ListId>,
     level: Option<u8>,
 }
 
+/// What a paragraph style gives its paragraphs: a heading level and a list, each the style's own
+/// or else that of the nearest style it is based on.
+#[derive(Clone, Copy, Default)]
+struct Inherited {
+    heading: Option<u8>,
+    numbering: Option<(ListId, u8)>,
+}
+
+impl Inherited {
+    fn or(self, parent: Self) -> Self {
+        Self {
+            heading: self.heading.or(parent.heading),
+            numbering: self.numbering.or(parent.numbering),
+        }
+    }
+}
+
+impl Style {
+    fn own(&self) -> Inherited {
+        let heading = if self.name == "title" {
+            Some(1)
+        } else if let Some(level) = self
+            .name
+            .strip_prefix("heading ")
+            .and_then(|level| level.trim().parse::<u8>().ok())
+        {
+            Some(level)
+        } else {
+            self.outline
+                .filter(|outline| *outline < 9)
+                .map(|outline| outline + 1)
+        };
+        Inherited {
+            heading,
+            numbering: self
+                .num_id
+                .map(|num_id| (num_id, self.level.unwrap_or(0))),
+        }
+    }
+}
+
 #[derive(Default)]
-struct Styles(HashMap<String, Style>);
+struct Styles {
+    names: HashMap<String, String>,
+    inherited: HashMap<String, Inherited>,
+}
 
 impl Styles {
     fn read(xml: &str) -> Result<Self, DocxError> {
@@ -191,7 +277,7 @@ impl Styles {
                             "name" => style.name = value().unwrap_or_default().to_lowercase(),
                             "basedOn" => style.based_on = value(),
                             "outlineLvl" => style.outline = value().and_then(|v| v.parse().ok()),
-                            "numId" => style.num_id = value(),
+                            "numId" => style.num_id = value().and_then(|v| v.parse().ok()),
                             "ilvl" => style.level = value().and_then(|v| v.parse().ok()),
                             _ => {}
                         }
@@ -206,54 +292,75 @@ impl Styles {
             }
             Ok(())
         })?;
-        Ok(Self(styles))
-    }
-
-    /// The style and the styles it is based on, nearest first, each once.
-    fn chain<'s>(&'s self, id: &str) -> Vec<&'s Style> {
-        let mut chain: Vec<&Style> = Vec::new();
-        let mut next = self.0.get(id);
-        while let Some(style) = next {
-            if chain.iter().any(|seen| std::ptr::eq(*seen, style)) {
-                break;
-            }
-            chain.push(style);
-            next = style.based_on.as_deref().and_then(|id| self.0.get(id));
-        }
-        chain
+        let inherited = inherit(&styles);
+        Ok(Self {
+            names: styles
+                .into_iter()
+                .map(|(id, style)| (id, style.name))
+                .collect(),
+            inherited,
+        })
     }
 
     fn heading(&self, id: &str) -> Option<u8> {
-        self.chain(id).into_iter().find_map(|style| {
-            if style.name == "title" {
-                return Some(1);
-            }
-            if let Some(level) = style
-                .name
-                .strip_prefix("heading ")
-                .and_then(|level| level.trim().parse::<u8>().ok())
-            {
-                return Some(level);
-            }
-            style
-                .outline
-                .filter(|outline| *outline < 9)
-                .map(|outline| outline + 1)
-        })
+        self.inherited.get(id)?.heading
     }
 
-    fn numbering(&self, id: &str) -> Option<(String, u8)> {
-        self.chain(id).into_iter().find_map(|style| {
-            style
-                .num_id
-                .clone()
-                .map(|num_id| (num_id, style.level.unwrap_or(0)))
-        })
+    fn numbering(&self, id: &str) -> Option<(ListId, u8)> {
+        self.inherited.get(id)?.numbering
     }
 
     fn name(&self, id: &str) -> Option<&str> {
-        self.0.get(id).map(|style| style.name.as_str())
+        self.names.get(id).map(String::as_str)
     }
+}
+
+/// What every style inherits through `basedOn`, worked out once per style, so a paragraph costs
+/// one lookup however long its style's chain is. A chain that comes back to a style it passed
+/// gives each style of the loop the nearest value going round the loop from that style.
+fn inherit(styles: &HashMap<String, Style>) -> HashMap<String, Inherited> {
+    let mut done: HashMap<String, Inherited> = HashMap::with_capacity(styles.len());
+    for start in styles.keys() {
+        let mut path: Vec<&str> = Vec::new();
+        let mut on_path: HashMap<&str, usize> = HashMap::new();
+        let mut inherited = Inherited::default();
+        let mut next = Some(start.as_str());
+        while let Some(id) = next {
+            if let Some(value) = done.get(id) {
+                inherited = *value;
+                break;
+            }
+            if let Some(&first) = on_path.get(id) {
+                let looped = path.split_off(first);
+                let mut values = vec![Inherited::default(); looped.len()];
+                let mut value = Inherited::default();
+                // Twice round the loop backwards: each style then has seen every other one.
+                for step in (0..2 * looped.len()).rev() {
+                    let index = step % looped.len();
+                    value = styles[looped[index]].own().or(value);
+                    if step < looped.len() {
+                        values[index] = value;
+                    }
+                }
+                inherited = values[0];
+                for (id, value) in looped.into_iter().zip(values) {
+                    done.insert(id.to_owned(), value);
+                }
+                break;
+            }
+            let Some(style) = styles.get(id) else {
+                break;
+            };
+            on_path.insert(id, path.len());
+            path.push(id);
+            next = style.based_on.as_deref();
+        }
+        for id in path.into_iter().rev() {
+            inherited = styles[id].own().or(inherited);
+            done.insert(id.to_owned(), inherited);
+        }
+    }
+    done
 }
 
 struct Level {
@@ -265,17 +372,17 @@ struct Level {
 #[derive(Default)]
 struct Numbering {
     /// Levels of each abstract numbering definition.
-    abstracts: HashMap<String, HashMap<u8, Level>>,
+    abstracts: HashMap<ListId, HashMap<u8, Level>>,
     /// The abstract definition each numbering instance uses.
-    instances: HashMap<String, String>,
+    instances: HashMap<ListId, ListId>,
 }
 
 impl Numbering {
     fn read(xml: &str) -> Result<Self, DocxError> {
         let mut numbering = Self::default();
-        let mut abstract_id: Option<String> = None;
+        let mut abstract_id: Option<ListId> = None;
         let mut level: Option<(u8, Level)> = None;
-        let mut instance: Option<String> = None;
+        let mut instance: Option<ListId> = None;
         read_xml(xml, |event| {
             match &event {
                 Event::Start(element) | Event::Empty(element) => {
@@ -283,7 +390,8 @@ impl Numbering {
                     let value = || attribute(element, "val");
                     match element.local_name().as_ref() {
                         "abstractNum" if started => {
-                            abstract_id = attribute(element, "abstractNumId");
+                            abstract_id =
+                                attribute(element, "abstractNumId").and_then(|v| v.parse().ok());
                         }
                         "lvl" if started && abstract_id.is_some() && instance.is_none() => {
                             level = attribute(element, "ilvl")
@@ -316,12 +424,14 @@ impl Numbering {
                                 level.start = start;
                             }
                         }
-                        "num" if started => instance = attribute(element, "numId"),
+                        "num" if started => {
+                            instance = attribute(element, "numId").and_then(|v| v.parse().ok());
+                        }
                         "abstractNumId" => {
                             if let (Some(instance), Some(abstract_id)) =
-                                (instance.as_ref(), value())
+                                (instance, value().and_then(|v| v.parse().ok()))
                             {
-                                numbering.instances.insert(instance.clone(), abstract_id);
+                                numbering.instances.insert(instance, abstract_id);
                             }
                         }
                         _ => {}
@@ -329,13 +439,8 @@ impl Numbering {
                 }
                 Event::End(element) => match element.local_name().as_ref() {
                     "lvl" => {
-                        if let (Some(id), Some((ilvl, done))) = (abstract_id.as_ref(), level.take())
-                        {
-                            numbering
-                                .abstracts
-                                .entry(id.clone())
-                                .or_default()
-                                .insert(ilvl, done);
+                        if let (Some(id), Some((ilvl, done))) = (abstract_id, level.take()) {
+                            numbering.abstracts.entry(id).or_default().insert(ilvl, done);
                         }
                     }
                     "abstractNum" => abstract_id = None,
@@ -349,8 +454,8 @@ impl Numbering {
         Ok(numbering)
     }
 
-    fn levels(&self, num_id: &str) -> Option<&HashMap<u8, Level>> {
-        self.abstracts.get(self.instances.get(num_id)?)
+    fn levels(&self, num_id: ListId) -> Option<&HashMap<u8, Level>> {
+        self.abstracts.get(self.instances.get(&num_id)?)
     }
 }
 
@@ -390,31 +495,35 @@ fn roman(mut number: u32) -> String {
     text
 }
 
-fn number(value: u32, format: &str) -> String {
-    match format {
+/// `value` as `format` writes it. A Roman numeral takes one letter per thousand, so one longer
+/// than `room` is refused before it is written.
+fn number(value: u32, format: &str, room: usize) -> Result<String, DocxError> {
+    let thousands = usize::try_from(value / 1000).unwrap_or(usize::MAX);
+    Ok(match format {
+        "lowerRoman" | "upperRoman" if thousands > room => return Err(DocxError::TooLarge),
         "lowerLetter" => letters(value).to_lowercase(),
         "upperLetter" => letters(value),
         "lowerRoman" => roman(value).to_lowercase(),
         "upperRoman" => roman(value),
         _ => value.to_string(),
-    }
+    })
 }
 
 #[derive(Clone, Default, PartialEq)]
-struct Segment {
+struct Segment<'a> {
     text: String,
     bold: bool,
     italic: bool,
-    link: Option<String>,
+    link: Option<&'a str>,
 }
 
 #[derive(Default)]
-struct Paragraph {
+struct Paragraph<'a> {
     style: Option<String>,
     outline: Option<u8>,
-    num_id: Option<String>,
+    num_id: Option<ListId>,
     level: Option<u8>,
-    segments: Vec<Segment>,
+    segments: Vec<Segment<'a>>,
 }
 
 #[derive(Default)]
@@ -422,14 +531,16 @@ struct Table {
     rows: Vec<Vec<String>>,
     row: Vec<String>,
     cell: Vec<String>,
+    /// Policy characters of this table's text counted against the output so far.
+    charged: usize,
 }
 
 /// What a numbered paragraph becomes: a Markdown list item, or a paragraph that starts with its
-/// number as Word shows it.
+/// number as Word shows it from its list's level text.
 enum Marker {
     Bullet,
     Ordered(u32),
-    Label(String),
+    Label(ListId),
 }
 
 /// Puts Markdown escapes before the characters that would otherwise start emphasis, code or
@@ -457,9 +568,9 @@ fn destination(url: &str) -> String {
 }
 
 /// The paragraph's runs as Markdown inline text: emphasis markers hug the words they mark and
-/// links keep their address.
-fn inline(segments: &[Segment], pipes: bool) -> String {
-    let mut merged: Vec<Segment> = Vec::new();
+/// links keep their address. Refused once longer than `room`.
+fn inline(segments: &[Segment<'_>], pipes: bool, room: usize) -> Result<String, DocxError> {
+    let mut merged: Vec<Segment<'_>> = Vec::new();
     for segment in segments {
         match merged.last_mut() {
             Some(last)
@@ -472,12 +583,12 @@ fn inline(segments: &[Segment], pipes: bool) -> String {
             _ => merged.push(segment.clone()),
         }
     }
-    let mut text = String::new();
+    let mut text = Bounded::new(room);
     for segment in merged {
         let escaped = escape(&segment.text, pipes, segment.link.is_some());
         let core = escaped.trim();
         if core.is_empty() {
-            text.push_str(&escaped);
+            text.push(&escaped)?;
             continue;
         }
         let lead = &escaped[..escaped.len() - escaped.trim_start().len()];
@@ -488,18 +599,25 @@ fn inline(segments: &[Segment], pipes: bool) -> String {
             (false, true) => "*",
             (false, false) => "",
         };
-        let mut marked = format!("{marker}{core}{marker}");
-        if let Some(url) = &segment.link {
-            marked = format!("[{marked}]({})", destination(url));
+        text.push(lead)?;
+        if segment.link.is_some() {
+            text.push("[")?;
         }
-        text.push_str(lead);
-        text.push_str(&marked);
-        text.push_str(trail);
+        for piece in [marker, core, marker] {
+            text.push(piece)?;
+        }
+        if let Some(url) = segment.link {
+            let address = destination(url);
+            for piece in ["](", address.as_str(), ")"] {
+                text.push(piece)?;
+            }
+        }
+        text.push(trail)?;
     }
-    text
+    Ok(text.text)
 }
 
-fn plain(segments: &[Segment]) -> String {
+fn plain(segments: &[Segment<'_>]) -> String {
     let text: String = segments
         .iter()
         .map(|segment| segment.text.as_str())
@@ -522,10 +640,12 @@ struct Converter<'a> {
     numbering: &'a Numbering,
     hyperlinks: &'a HashMap<String, String>,
     out: String,
+    /// Policy characters in `out` and in the tables still open.
+    used: usize,
     /// The depth of the list item written last, while the text written last is a list item.
     list_depth: Option<usize>,
-    counters: HashMap<String, [u32; 9]>,
-    paragraph: Option<Paragraph>,
+    counters: HashMap<ListId, [u32; 9]>,
+    paragraph: Option<Paragraph<'a>>,
     tables: Vec<Table>,
     skip: usize,
     paragraph_properties: usize,
@@ -534,7 +654,7 @@ struct Converter<'a> {
     in_text: bool,
     bold: bool,
     italic: bool,
-    links: Vec<Option<String>>,
+    links: Vec<Option<&'a str>>,
 }
 
 fn on(element: &BytesStart) -> bool {
@@ -542,7 +662,7 @@ fn on(element: &BytesStart) -> bool {
         .is_none_or(|value| !matches!(value.as_str(), "0" | "false" | "off" | "none"))
 }
 
-impl Converter<'_> {
+impl<'a> Converter<'a> {
     fn event(&mut self, event: Event<'_>) -> Result<(), DocxError> {
         if self.skip > 0 {
             match event {
@@ -571,13 +691,10 @@ impl Converter<'_> {
                     "rPr" if self.paragraph_properties == 0 => self.run_properties = true,
                     "t" if self.in_run && self.paragraph_properties == 0 => self.in_text = true,
                     "hyperlink" => {
+                        let hyperlinks = self.hyperlinks;
                         let url = attribute(element, "id")
-                            .and_then(|id| self.hyperlinks.get(&id).cloned())
-                            .filter(|url| {
-                                LINK_SCHEMES
-                                    .iter()
-                                    .any(|scheme| url.to_ascii_lowercase().starts_with(scheme))
-                            });
+                            .and_then(|id| hyperlinks.get(&id))
+                            .map(String::as_str);
                         self.links.push(url);
                     }
                     "tbl" => self.tables.push(Table::default()),
@@ -609,7 +726,7 @@ impl Converter<'_> {
                 "hyperlink" => {
                     self.links.pop();
                 }
-                "p" => self.finish_paragraph(),
+                "p" => self.finish_paragraph()?,
                 "tc" => {
                     if let Some(table) = self.tables.last_mut() {
                         let cell = std::mem::take(&mut table.cell).join(" ");
@@ -624,7 +741,7 @@ impl Converter<'_> {
                 }
                 "tbl" => {
                     if let Some(table) = self.tables.pop() {
-                        self.finish_table(table);
+                        self.finish_table(table)?;
                     }
                 }
                 _ => {}
@@ -643,7 +760,9 @@ impl Converter<'_> {
             };
             match name {
                 "pStyle" => paragraph.style = attribute(element, "val"),
-                "numId" => paragraph.num_id = attribute(element, "val"),
+                "numId" => {
+                    paragraph.num_id = attribute(element, "val").and_then(|v| v.parse().ok());
+                }
                 "ilvl" => paragraph.level = attribute(element, "val").and_then(|v| v.parse().ok()),
                 "outlineLvl" => {
                     paragraph.outline = attribute(element, "val").and_then(|v| v.parse().ok());
@@ -688,7 +807,7 @@ impl Converter<'_> {
             text: text.to_owned(),
             bold: self.bold,
             italic: self.italic,
-            link: self.links.last().cloned().flatten(),
+            link: self.links.last().copied().flatten(),
         };
         match paragraph.segments.last_mut() {
             Some(last)
@@ -702,21 +821,37 @@ impl Converter<'_> {
         }
     }
 
-    /// The paragraph's numbering marker, counting it in its list.
-    fn marker(&mut self, paragraph: &Paragraph) -> Option<(u8, Marker)> {
-        let style = paragraph.style.as_deref();
-        let (num_id, level) = match paragraph.num_id.clone() {
+    /// How many more policy characters the output may take.
+    fn room(&self) -> usize {
+        CONTENT_MAX.saturating_sub(self.used)
+    }
+
+    /// Counts `count` more policy characters as written, refusing past what a policy may hold.
+    fn charge(&mut self, count: usize) -> Result<(), DocxError> {
+        self.used += count;
+        if self.used > CONTENT_MAX {
+            return Err(DocxError::TooLarge);
+        }
+        Ok(())
+    }
+
+    /// Counts the paragraph in its list, if it has one, and says what it shows for it.
+    fn marker(&mut self, paragraph: &Paragraph<'_>) -> Option<(u8, Marker)> {
+        let (num_id, level) = match paragraph.num_id {
             Some(num_id) => (num_id, paragraph.level.unwrap_or(0)),
             None => {
-                let (num_id, level) = style.and_then(|style| self.styles.numbering(style))?;
+                let (num_id, level) = paragraph
+                    .style
+                    .as_deref()
+                    .and_then(|style| self.styles.numbering(style))?;
                 (num_id, paragraph.level.unwrap_or(level))
             }
         };
-        if num_id == "0" {
+        if num_id == 0 {
             return None;
         }
         let numbering = self.numbering;
-        let levels = numbering.levels(&num_id)?;
+        let levels = numbering.levels(num_id)?;
         let level = level.min(8);
         let current = levels.get(&level)?;
         let counters = self.counters.entry(num_id).or_insert([0; 9]);
@@ -724,7 +859,7 @@ impl Converter<'_> {
         counters[index] = if counters[index] == 0 {
             current.start
         } else {
-            counters[index] + 1
+            counters[index].saturating_add(1)
         };
         for deeper in counters.iter_mut().skip(index + 1) {
             *deeper = 0;
@@ -735,30 +870,52 @@ impl Converter<'_> {
             format if format == "decimal" && current.text == format!("%{}.", level + 1) => {
                 Marker::Ordered(counters[index])
             }
-            _ => {
-                let mut label = current.text.clone();
-                for (position, counter) in counters.iter().enumerate() {
-                    let placeholder = format!("%{}", position + 1);
-                    if label.contains(&placeholder) {
-                        let held = levels.get(&u8::try_from(position).unwrap_or(0));
-                        let value = if *counter == 0 {
-                            held.map_or(1, |held| held.start)
-                        } else {
-                            *counter
-                        };
-                        let format = held.map_or("decimal", |held| held.format.as_str());
-                        label = label.replace(&placeholder, &number(value, format));
-                    }
-                }
-                Marker::Label(label)
-            }
+            _ => Marker::Label(num_id),
         };
         Some((level, marker))
     }
 
-    fn finish_paragraph(&mut self) {
+    /// The number a paragraph at `level` of list `num_id` shows, written from the level's text
+    /// with `%1` to `%9` standing for the counts of the levels; refused once longer than `room`.
+    fn label(&self, num_id: ListId, level: u8, room: usize) -> Result<String, DocxError> {
+        let (Some(levels), Some(counters)) =
+            (self.numbering.levels(num_id), self.counters.get(&num_id))
+        else {
+            return Ok(String::new());
+        };
+        let Some(current) = levels.get(&level) else {
+            return Ok(String::new());
+        };
+        let mut label = Bounded::new(room);
+        let mut characters = current.text.chars().peekable();
+        while let Some(character) = characters.next() {
+            let position = characters
+                .peek()
+                .and_then(|next| next.to_digit(10))
+                .and_then(|digit| u8::try_from(digit).ok())
+                .filter(|digit| character == '%' && (1..=9).contains(digit));
+            let Some(position) = position.map(|digit| digit - 1) else {
+                label.push(character.encode_utf8(&mut [0; 4]))?;
+                continue;
+            };
+            characters.next();
+            let held = levels.get(&position);
+            let counter = counters[usize::from(position)];
+            let value = if counter == 0 {
+                held.map_or(1, |held| held.start)
+            } else {
+                counter
+            };
+            let format = held.map_or("decimal", |held| held.format.as_str());
+            let room = label.room - label.count;
+            label.push(&number(value, format, room)?)?;
+        }
+        Ok(label.text)
+    }
+
+    fn finish_paragraph(&mut self) -> Result<(), DocxError> {
         let Some(paragraph) = self.paragraph.take() else {
-            return;
+            return Ok(());
         };
         let heading = paragraph
             .outline
@@ -771,37 +928,53 @@ impl Converter<'_> {
                     .and_then(|style| self.styles.heading(style))
             });
         let marker = self.marker(&paragraph);
-        let label = match &marker {
-            Some((_, Marker::Label(label))) => format!("{} ", escape(label, false, false)),
-            Some((_, Marker::Ordered(number))) if heading.is_some() || !self.tables.is_empty() => {
-                format!("{number}. ")
-            }
-            _ => String::new(),
+        let in_table = !self.tables.is_empty();
+        let label = |converter: &Self, room: usize| -> Result<String, DocxError> {
+            Ok(match &marker {
+                Some((level, Marker::Label(num_id))) => {
+                    format!(
+                        "{} ",
+                        escape(&converter.label(*num_id, *level, room)?, false, false)
+                    )
+                }
+                Some((_, Marker::Ordered(number))) if heading.is_some() || in_table => {
+                    format!("{number}. ")
+                }
+                _ => String::new(),
+            })
         };
-        if let Some(table) = self.tables.last_mut() {
-            let text = inline(&paragraph.segments, true).replace('\n', " ");
+        if in_table {
+            let text = inline(&paragraph.segments, true, self.room())?.replace('\n', " ");
             let text = text.trim();
-            if !text.is_empty() {
-                table.cell.push(format!("{label}{text}"));
+            if text.is_empty() {
+                return Ok(());
             }
-            return;
+            let cell = format!("{}{text}", label(self, self.room())?);
+            let count = policy_chars(&cell);
+            self.charge(count)?;
+            if let Some(table) = self.tables.last_mut() {
+                table.charged += count;
+                table.cell.push(cell);
+            }
+            return Ok(());
         }
         if let Some(level) = heading {
             let text = escape(&plain(&paragraph.segments), false, false);
             if !text.is_empty() {
                 let hashes = "#".repeat(usize::from(level.clamp(1, 6)));
-                self.block(&format!("{hashes} {label}{text}"));
+                let label = label(self, self.room())?;
+                self.block(&format!("{hashes} {label}{text}"))?;
             }
-            return;
+            return Ok(());
         }
-        let text = inline(&paragraph.segments, false);
+        let text = inline(&paragraph.segments, false, self.room())?;
         if text.trim().is_empty() {
-            return;
+            return Ok(());
         }
-        match marker {
-            Some((level, Marker::Bullet)) => self.list_item(level, "-", &text),
+        match &marker {
+            Some((level, Marker::Bullet)) => self.list_item(*level, "-", &text),
             Some((level, Marker::Ordered(number))) => {
-                self.list_item(level, &format!("{number}."), &text);
+                self.list_item(*level, &format!("{number}."), &text)
             }
             _ => {
                 let lines: Vec<String> = text
@@ -811,13 +984,15 @@ impl Converter<'_> {
                     .map(line_start)
                     .collect();
                 let mut joined = lines.join("\n");
-                joined.insert_str(0, &label);
-                self.block(&joined);
+                joined.insert_str(0, &label(self, self.room())?);
+                self.block(&joined)
             }
         }
     }
 
-    fn finish_table(&mut self, table: Table) {
+    fn finish_table(&mut self, table: Table) -> Result<(), DocxError> {
+        // The table's text is counted again as what it becomes.
+        self.used = self.used.saturating_sub(table.charged);
         if let Some(outer) = self.tables.last_mut() {
             // A table inside a cell reads as the text of its cells.
             let text = table
@@ -827,58 +1002,74 @@ impl Converter<'_> {
                 .collect::<Vec<_>>()
                 .join(" ");
             if !text.trim().is_empty() {
+                let count = policy_chars(&text);
+                outer.charged += count;
                 outer.cell.push(text);
+                self.charge(count)?;
             }
-            return;
+            return Ok(());
         }
         let columns = table.rows.iter().map(Vec::len).max().unwrap_or(0);
         if columns == 0 {
-            return;
+            return Ok(());
         }
-        let mut lines = Vec::with_capacity(table.rows.len() + 1);
+        let mut lines = Bounded::new(self.room());
         for (index, row) in table.rows.iter().enumerate() {
-            let cells: Vec<&str> = (0..columns)
-                .map(|column| row.get(column).map_or("", String::as_str))
-                .collect();
-            lines.push(format!("| {} |", cells.join(" | ")));
+            if index > 0 {
+                lines.push("\n")?;
+            }
+            lines.push("|")?;
+            for column in 0..columns {
+                lines.push(" ")?;
+                lines.push(row.get(column).map_or("", String::as_str))?;
+                lines.push(" |")?;
+            }
             if index == 0 {
-                lines.push(format!("|{}|", vec![" --- "; columns].join("|")));
+                lines.push("\n|")?;
+                for _ in 0..columns {
+                    lines.push(" --- |")?;
+                }
             }
         }
-        self.block(&lines.join("\n"));
+        self.block(&lines.text)
     }
 
-    fn block(&mut self, text: &str) {
+    fn block(&mut self, text: &str) -> Result<(), DocxError> {
         if !self.out.is_empty() {
+            self.charge(2)?;
             self.out.push_str("\n\n");
         }
+        self.charge(policy_chars(text))?;
         self.out.push_str(text);
         self.list_depth = None;
+        Ok(())
     }
 
-    fn list_item(&mut self, level: u8, marker: &str, text: &str) {
+    fn list_item(&mut self, level: u8, marker: &str, text: &str) -> Result<(), DocxError> {
         // A list never goes more than one level deeper than its item before, so an item never
         // reads as indented code.
         let depth = match self.list_depth {
             Some(last) => usize::from(level).min(last + 1),
             None => 0,
         };
-        if self.list_depth.is_some() {
-            self.out.push('\n');
-        } else if !self.out.is_empty() {
-            self.out.push_str("\n\n");
-        }
         let text = text
             .split('\n')
             .map(str::trim)
             .filter(|line| !line.is_empty())
             .collect::<Vec<_>>()
             .join(" ");
-        self.out.push_str(&"    ".repeat(depth));
-        self.out.push_str(marker);
-        self.out.push(' ');
-        self.out.push_str(&text);
+        let separator = match self.list_depth {
+            Some(_) => "\n",
+            None if self.out.is_empty() => "",
+            None => "\n\n",
+        };
+        let indent = "    ".repeat(depth);
+        for piece in [separator, indent.as_str(), marker, " ", text.as_str()] {
+            self.charge(policy_chars(piece))?;
+            self.out.push_str(piece);
+        }
         self.list_depth = Some(depth);
+        Ok(())
     }
 }
 
@@ -919,16 +1110,31 @@ pub(super) fn markdown(bytes: &[u8]) -> Result<String, DocxError> {
         },
         None => Numbering::default(),
     };
+    // Web and mail links only. An address longer than a whole policy can never be written, so
+    // it is kept only as far as shows that.
     let hyperlinks: HashMap<String, String> = links
         .iter()
-        .filter(|(_, relation)| relation.external && relation.kind.ends_with("/hyperlink"))
-        .map(|(id, relation)| (id.clone(), relation.target.clone()))
+        .filter(|(_, relation)| {
+            relation.external
+                && relation.kind.ends_with("/hyperlink")
+                && LINK_SCHEMES.iter().any(|scheme| {
+                    relation
+                        .target
+                        .get(..scheme.len())
+                        .is_some_and(|start| start.eq_ignore_ascii_case(scheme))
+                })
+        })
+        .map(|(id, relation)| {
+            let url = relation.target.chars().take(CONTENT_MAX + 1).collect();
+            (id.clone(), url)
+        })
         .collect();
     let mut converter = Converter {
         styles: &styles,
         numbering: &numbering,
         hyperlinks: &hyperlinks,
         out: String::new(),
+        used: 0,
         list_depth: None,
         counters: HashMap::new(),
         paragraph: None,
@@ -1103,6 +1309,146 @@ mod tests {
         )]);
         assert!(bomb.len() < 64 * 1024, "the archive itself is small");
         assert_eq!(markdown(&bomb), Err(DocxError::TooLarge));
+    }
+
+    /// A Word package with its own style and list definitions and one web link `rId3` to `url`.
+    fn word_with(styles: &str, levels: &str, url: &str, body: &str) -> Vec<u8> {
+        let relationships = format!(
+            "<Relationships xmlns=\"http://schemas.openxmlformats.org/package/2006/relationships\"><Relationship Id=\"rId1\" Type=\"http://schemas.openxmlformats.org/officeDocument/2006/relationships/styles\" Target=\"styles.xml\"/><Relationship Id=\"rId2\" Type=\"http://schemas.openxmlformats.org/officeDocument/2006/relationships/numbering\" Target=\"numbering.xml\"/><Relationship Id=\"rId3\" Type=\"http://schemas.openxmlformats.org/officeDocument/2006/relationships/hyperlink\" Target=\"{url}\" TargetMode=\"External\"/></Relationships>"
+        );
+        package(&[
+            ("word/_rels/document.xml.rels", &relationships),
+            ("word/styles.xml", &format!("<w:styles {W}>{styles}</w:styles>")),
+            (
+                "word/numbering.xml",
+                &format!(
+                    "<w:numbering {W}><w:abstractNum w:abstractNumId=\"7\">{levels}</w:abstractNum><w:num w:numId=\"1\"><w:abstractNumId w:val=\"7\"/></w:num></w:numbering>"
+                ),
+            ),
+            (
+                "word/document.xml",
+                &format!("<w:document {W}><w:body>{body}</w:body></w:document>"),
+            ),
+        ])
+    }
+
+    /// The first level of a list: its first number, how it is written and its text.
+    fn level(start: &str, format: &str, text: &str) -> String {
+        format!(
+            "<w:lvl w:ilvl=\"0\"><w:start w:val=\"{start}\"/><w:numFmt w:val=\"{format}\"/><w:lvlText w:val=\"{text}\"/></w:lvl>"
+        )
+    }
+
+    fn listed(text: &str) -> String {
+        paragraph(
+            "<w:numPr><w:ilvl w:val=\"0\"/><w:numId w:val=\"1\"/></w:numPr>",
+            &run("", text),
+        )
+    }
+
+    #[test]
+    fn a_list_number_longer_than_a_policy_is_refused_before_it_is_written() {
+        // Four million letters M per paragraph, ten thousand times, from a few kilobytes.
+        let roman = word_with(
+            "",
+            &level("4000000000", "upperRoman", "%1."),
+            "https://example.test",
+            &listed("Step").repeat(10_000),
+        );
+        assert!(roman.len() < 8 * 1024, "{} bytes", roman.len());
+        assert_eq!(markdown(&roman), Err(DocxError::TooLarge));
+        // A level text repeating its number reads the same way.
+        let repeated = word_with(
+            "",
+            &level("1", "decimal", &"%1".repeat(20_000)),
+            "https://example.test",
+            &listed("Step"),
+        );
+        assert_eq!(markdown(&repeated), Err(DocxError::TooLarge));
+    }
+
+    #[test]
+    fn list_numbers_that_fit_are_written_as_they_are_and_stop_at_the_largest() {
+        let large = word_with(
+            "",
+            &level("4294967295", "decimal", "%1)"),
+            "https://example.test",
+            &[listed("First"), listed("Second")].concat(),
+        );
+        assert_eq!(
+            markdown(&large).expect("markdown"),
+            "4294967295) First\n\n4294967295) Second"
+        );
+        let small = word_with(
+            "",
+            &level("4", "upperRoman", "%1."),
+            "https://example.test",
+            &[listed("First"), listed("Second")].concat(),
+        );
+        assert_eq!(
+            markdown(&small).expect("markdown"),
+            "IV. First\n\nV. Second"
+        );
+    }
+
+    #[test]
+    fn a_long_link_address_written_again_and_again_is_refused() {
+        let url = format!("https://example.test/{}", "a".repeat(1_000_000));
+        let linked = paragraph(
+            "",
+            &format!("<w:hyperlink r:id=\"rId3\">{}</w:hyperlink>", run("", "here")),
+        );
+        let document = word_with("", "", &url, &linked.repeat(100));
+        assert_eq!(markdown(&document), Err(DocxError::TooLarge));
+        let short = word_with("", "", "https://example.test/a", &linked.repeat(2));
+        assert_eq!(
+            markdown(&short).expect("markdown"),
+            "[here](https://example.test/a)\n\n[here](https://example.test/a)"
+        );
+    }
+
+    #[test]
+    fn a_table_padded_past_what_a_policy_holds_is_refused() {
+        let wide = format!("<w:tr>{}</w:tr>", "<w:tc></w:tc>".repeat(5_000));
+        let rows = "<w:tr></w:tr>".repeat(5_000);
+        let document = word_with(
+            "",
+            "",
+            "https://example.test",
+            &format!("<w:tbl>{wide}{rows}</w:tbl>"),
+        );
+        assert_eq!(markdown(&document), Err(DocxError::TooLarge));
+    }
+
+    #[test]
+    fn a_long_chain_of_based_on_styles_is_read_once() {
+        let chain = 15_000;
+        let mut styles: String = (0..chain)
+            .map(|index| {
+                format!(
+                    "<w:style w:type=\"paragraph\" w:styleId=\"S{index}\"><w:name w:val=\"s{index}\"/><w:basedOn w:val=\"S{}\"/></w:style>",
+                    index + 1
+                )
+            })
+            .collect();
+        styles.push_str(&format!(
+            "<w:style w:type=\"paragraph\" w:styleId=\"S{chain}\"><w:name w:val=\"Base\"/><w:pPr><w:outlineLvl w:val=\"1\"/></w:pPr></w:style>"
+        ));
+        // Two styles based on each other: each takes the other's heading level.
+        styles.push_str(
+            "<w:style w:type=\"paragraph\" w:styleId=\"A\"><w:name w:val=\"a\"/><w:basedOn w:val=\"B\"/></w:style><w:style w:type=\"paragraph\" w:styleId=\"B\"><w:name w:val=\"b\"/><w:basedOn w:val=\"A\"/><w:pPr><w:outlineLvl w:val=\"2\"/></w:pPr></w:style>",
+        );
+        let body = [
+            paragraph("<w:pStyle w:val=\"S0\"/>", &run("", "Scope")).repeat(1_000),
+            paragraph("<w:pStyle w:val=\"A\"/>", &run("", "Loop")),
+        ]
+        .concat();
+        let document = word_with(&styles, "", "https://example.test", &body);
+        let markdown = markdown(&document).expect("markdown");
+        let lines: Vec<&str> = markdown.split("\n\n").collect();
+        assert_eq!(lines.len(), 1_001);
+        assert!(lines[..1_000].iter().all(|line| *line == "## Scope"));
+        assert_eq!(lines[1_000], "### Loop");
     }
 
     #[test]
