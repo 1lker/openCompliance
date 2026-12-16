@@ -782,7 +782,7 @@ test("says nothing is waiting when the operator's queue is empty", async ({ page
   await page.goto("/");
   const needs = queue(page);
   await expect(needs.getByText("Nothing is waiting for you.", { exact: true })).toBeVisible();
-  await expect(needs.getByRole("listitem")).toHaveCount(0);
+  await expect(queueRows(page)).toHaveCount(0);
   await expect(needs.getByRole("alert")).toHaveCount(0);
   await expect(needs.getByRole("link", { name: "View all", exact: true })).toBeVisible();
 });
