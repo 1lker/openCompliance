@@ -290,7 +290,7 @@ export default function FocusedControl({
       if (failure instanceof ApiError && (failure.status === 401 || failure.status === 403)) {
         handleAccessError(failure);
       }
-      // Other transient failures stay quiet so an evidence change never clears the open control.
+      // Other transient failures stay quiet so a section change never clears the open control.
     }
   }, [access, controlId, handleAccessError, queryClient, readCurrent]);
 
@@ -713,7 +713,7 @@ export default function FocusedControl({
           stalePins={stalePins}
           onAccessError={handleAccessError}
           onReloadControl={reloadSelectedControl}
-          onRefreshEvidence={() => void refreshControlQuietly()}
+          onRefreshControl={refreshControlQuietly}
           onControlChange={(change) => {
             // Reviews call this only after their own save, which has already refreshed the control's reads.
             setControl((current) => current && { ...current, ...change });

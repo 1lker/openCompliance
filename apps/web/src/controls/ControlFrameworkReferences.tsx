@@ -184,13 +184,14 @@ function ReferencesPending() {
 }
 
 export default function ControlFrameworkReferences({
-  access, control, needsReload, onAccessError, onStaleControl, onReloadControl,
+  access, control, needsReload, onAccessError, onStaleControl, onReloadControl, onMappingChange,
 }: {
   access: WorkspaceAccess;
   control: Control;
   needsReload: boolean;
   onAccessError: (failure: unknown) => boolean;
   onStaleControl: () => void;
+  onMappingChange?: () => void;
   onReloadControl: (signal: AbortSignal) => Promise<unknown>;
 }) {
   const queryClient = useQueryClient();
@@ -250,6 +251,7 @@ export default function ControlFrameworkReferences({
     try {
       await mapControl(access, pack, identifier, control.id, createRequestId(), withRequestTimeout(signal));
       if (signal.aborted) return;
+      onMappingChange?.();
       await Promise.all([mapped.reload(), invalidatePackReads(queryClient, access, pack)]);
       toast.done(`Mapped ${identifier}.`);
     } catch (failure) {
@@ -286,6 +288,7 @@ export default function ControlFrameworkReferences({
     try {
       await unmapControl(access, pack, identifier, control.id, withRequestTimeout(signal));
       if (signal.aborted) return;
+      onMappingChange?.();
       await Promise.all([mapped.reload(), invalidatePackReads(queryClient, access, pack)]);
       toast.done(`Unmapped ${identifier}.`, { undo: () => void remap(pack, identifier) });
     } catch (failure) {
@@ -353,6 +356,7 @@ export default function ControlFrameworkReferences({
           onSyncMappings={mapped.reload}
           onMapped={(pack, added) => {
             setMapOpen(false);
+            onMappingChange?.();
             void mapped.reload();
             if (added.length === 1) {
               const first = added[0]!;
