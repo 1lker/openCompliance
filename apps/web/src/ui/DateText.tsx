@@ -30,13 +30,13 @@ export function DateText({
 }
 
 /**
- * How long ago a recent event was, in words ("4 h ago"), with the full date and time in its tooltip and `dateTime`.
- * For a list that is read by recency, such as when each test last ran; a governing date stays a `DateText`.
+ * A recent event's date and time followed by how long ago it was: `15 Dec 2026, 21:03 UTC (4 h ago)`. The relative
+ * phrase never stands alone (DESIGN.md, dates). For a list that is read by recency; a governing date stays a `DueText`.
  */
 export function RelativeTime({ value, now = Date.now() }: { value: string; now?: number }) {
   const at = parseInstant(value);
   if (!at) return <>{UNAVAILABLE_DATE_TEXT}</>;
-  const minutes = Math.max(0, Math.round((now - new Date(value).getTime()) / 60000));
-  const text = minutes < 1 ? "just now" : minutes < 60 ? `${minutes} min ago` : minutes < 60 * 24 ? `${Math.round(minutes / 60)} h ago` : `${Math.round(minutes / 1440)} d ago`;
-  return <time dateTime={value} title={formatDateTime(value)} className="oc-date-part">{text}</time>;
+  const minutes = Math.max(0, Math.round((now - at.getTime()) / 60000));
+  const ago = minutes < 1 ? "just now" : minutes < 60 ? `${minutes} min ago` : minutes < 60 * 24 ? `${Math.round(minutes / 60)} h ago` : `${Math.round(minutes / 1440)} d ago`;
+  return <time dateTime={value} className="oc-date-part">{`${formatDateTime(value)} (${ago})`}</time>;
 }

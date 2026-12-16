@@ -652,7 +652,7 @@ dialog.oc-command-menu {
   }
 }
 
-/* Phone tab bar: the icon over a short word, as a phone's own tab bar; the current item in ink, the others secondary. */
+/* Phone tab bar: the icon over a short word, as a phone's own tab bar; the current item keeps its pressed fill and ink, the others are secondary. */
 .workspace-tab-bar-item {
   flex-direction: column;
   gap: 0;
@@ -663,7 +663,6 @@ dialog.oc-command-menu {
 }
 .workspace-tab-bar-item[aria-current="page"],
 .workspace-tab-bar-item[data-selected="true"] {
-  background-color: transparent;
   color: var(--color-text-primary);
 }
 .workspace-tab-bar-item > :not(.oc-inbox-trigger) {
