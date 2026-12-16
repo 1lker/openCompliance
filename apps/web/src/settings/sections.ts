@@ -1,3 +1,4 @@
+import en from "../i18n/en.json";
 import type { IconName } from "@astryxdesign/core/Icon";
 import type { WorkspaceAccess } from "../api";
 import type { OcIconName } from "../ui/icons";
@@ -7,6 +8,7 @@ import { isRoleRestricted } from "../workspace-session/selectors";
 import type { WorkspaceView } from "../workspace-session/types";
 
 export type SettingsSectionId =
+  | "account"
   | "workspace"
   | "server-health"
   | "audits"
@@ -23,6 +25,7 @@ export type SettingsSectionId =
 
 export type SettingsSectionView = Extract<
   WorkspaceView,
+  | "settings"
   | "setup-check"
   | "members"
   | "api-tokens"
@@ -43,12 +46,7 @@ export type SettingsSectionView = Extract<
  */
 export type SettingsSectionGroup = "workspace" | "program" | "data";
 
-/** The groups in list order, with the name a screen reader announces for each (the list shows no group titles). */
-export const SETTINGS_GROUPS: readonly { readonly id: SettingsSectionGroup; readonly label: string }[] = [
-  { id: "workspace", label: "Workspace and members" },
-  { id: "program", label: "Program" },
-  { id: "data", label: "Records and access" },
-];
+export const SETTINGS_GROUPS = ["workspace", "program", "data"] as const satisfies readonly SettingsSectionGroup[];
 
 export type SettingsSection = {
   readonly id: SettingsSectionId;
@@ -66,42 +64,46 @@ export type SettingsSection = {
   readonly href: string;
 };
 
-const SECTION_DEFINITIONS: readonly Omit<SettingsSection, "href">[] = [
-  { id: "workspace", label: "Workspace", view: "setup-check", group: "workspace", icon: "oc:workspace" },
-  { id: "members", label: "Members", view: "members", group: "workspace", icon: "oc:members" },
-  { id: "server-health", label: "Server health", view: "setup-check", group: "workspace", icon: "oc:statusOn" },
-  { id: "program-scope", label: "Program scope", view: "program-scope", group: "program", icon: "oc:programScope" },
-  { id: "responsibilities", label: "Responsibilities", view: "responsibilities", group: "program", icon: "oc:members" },
-  { id: "audits", label: "Audits", view: "setup-check", group: "program", icon: "oc:audits" },
-  { id: "notifications", label: "Notifications", view: "notifications", group: "program", icon: "oc:notifications" },
+const SECTION_DEFINITIONS: readonly Omit<SettingsSection, "href" | "label">[] = [
+  { id: "workspace", view: "setup-check", group: "workspace", icon: "oc:workspace" },
+  { id: "members", view: "members", group: "workspace", icon: "oc:members" },
+  { id: "server-health", view: "setup-check", group: "workspace", icon: "oc:statusOn" },
+  { id: "program-scope", view: "program-scope", group: "program", icon: "oc:programScope" },
+  { id: "responsibilities", view: "responsibilities", group: "program", icon: "oc:members" },
+  { id: "audits", view: "setup-check", group: "program", icon: "oc:audits" },
+  { id: "notifications", view: "notifications", group: "program", icon: "oc:notifications" },
   {
     id: "evidence-retention",
-    label: "Evidence retention",
     view: "evidence-retention",
     group: "data",
     icon: "oc:evidenceRetention",
   },
-  { id: "api-tokens", label: "API tokens", view: "api-tokens", group: "data", icon: "oc:apiTokens" },
-  { id: "ai-assistants", label: "AI assistants", view: "ai-assistants", group: "data", icon: "oc:aiAssistants" },
+  { id: "api-tokens", view: "api-tokens", group: "data", icon: "oc:apiTokens" },
+  { id: "ai-assistants", view: "ai-assistants", group: "data", icon: "oc:aiAssistants" },
   {
     id: "company-profile",
-    label: "Company profile",
     view: "program-profile",
     group: "program",
     icon: "oc:workspace",
     opensAsPage: true,
   },
-  { id: "import", label: "Import", view: "migrations", group: "data", icon: "upload", opensAsPage: true },
-  { id: "activity", label: "Activity log", view: "activity", group: "data", icon: "oc:activityLog", opensAsPage: true },
+  { id: "account", view: "settings", group: "workspace", icon: "oc:settings" },
+  { id: "import", view: "migrations", group: "data", icon: "upload", opensAsPage: true },
+  { id: "activity", view: "activity", group: "data", icon: "oc:activityLog", opensAsPage: true },
 ];
 
 /** Canonical Settings sections in the dialog's list order, resolving paths through `workspaceHref`. */
 export const SETTINGS_SECTIONS: readonly SettingsSection[] = SECTION_DEFINITIONS.map((section) => ({
   ...section,
-  href: section.view === "setup-check" && section.id !== "workspace"
+  label: en.settings.sections[section.id],
+  href: section.id === "account" || (section.view === "setup-check" && section.id !== "workspace")
     ? workspaceHref(section.view, { section: section.id })
     : workspaceHref(section.view),
 }));
+
+export function isAccountSection(search: string) {
+  return new URLSearchParams(search).get("section") === "account";
+}
 
 const SETTINGS_PATH = workspaceHref("settings");
 
