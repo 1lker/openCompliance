@@ -1,8 +1,7 @@
 import { Button } from "@astryxdesign/core/Button";
 import { Link } from "@astryxdesign/core/Link";
-import { ToggleButton } from "@astryxdesign/core/ToggleButton";
-import { useState, type ReactNode } from "react";
-import { CatalogueCard, ContentStack, EmptyState, InlineRow, Region, TileGrid } from "../ui/layout";
+import type { ReactNode } from "react";
+import { CatalogueCard, ContentStack, EmptyState, Region, TileGrid } from "../ui/layout";
 import { Mark } from "../ui/marks/Mark";
 import { entryPack, entryRequirementCount, type FrameworkEntry } from "./frameworkFamilies";
 import { formatPackEdition } from "./pack-display";
@@ -85,8 +84,6 @@ function meta(entry: FrameworkEntry) {
   return [formatPackEdition(entry.pack), requirements, origin].filter(Boolean).join(" · ");
 }
 
-export type CatalogueDesign = "a" | "b";
-
 type Props = {
   entries: FrameworkEntry[];
   search: ReactNode;
@@ -95,7 +92,6 @@ type Props = {
   isSearching: boolean;
   onPreview: (pack: PackSummary) => void;
   onAdd: (entry: FrameworkEntry) => void;
-  design: CatalogueDesign;
 };
 
 function EntryCard({ entry, onPreview, onAdd }: { entry: FrameworkEntry; onPreview: Props["onPreview"]; onAdd: Props["onAdd"] }) {
@@ -115,44 +111,32 @@ function EntryCard({ entry, onPreview, onAdd }: { entry: FrameworkEntry; onPrevi
   );
 }
 
-export function FrameworkCatalogue({ entries, search, onClear, isSearching, onPreview, onAdd, design }: Props) {
-  const [category, setCategory] = useState<Category | typeof OTHER>();
-  const shown = design === "a" && category ? entries.filter((entry) => primaryCategory(entry) === category) : entries;
-  const present = ([...categories, OTHER] as (Category | typeof OTHER)[]).filter((name) => entries.some((entry) => primaryCategory(entry) === name));
-  const grid = (list: FrameworkEntry[], label: string) => (
-    <TileGrid maxColumns={2} aria-label={label}>
-      {list.map((entry) => <EntryCard key={entry.key} entry={entry} onPreview={onPreview} onAdd={onAdd} />)}
-    </TileGrid>
-  );
-  const empty = isSearching || category ? (
-    <EmptyState variant="no-results" placement="region"
-      action={<Button label="Clear filters" variant="secondary" onClick={() => { setCategory(undefined); onClear(); }} />}>
-      No frameworks match
-    </EmptyState>
-  ) : (
-    <EmptyState variant="first-use" placement="region">No available frameworks</EmptyState>
-  );
+/** The frameworks to add: a grid of cards under each category, each framework once, under its first category. */
+export function FrameworkCatalogue({ entries, search, onClear, isSearching, onPreview, onAdd }: Props) {
+  const present = ([...categories, OTHER] as (Category | typeof OTHER)[])
+    .filter((name) => entries.some((entry) => primaryCategory(entry) === name));
   return (
     <Region title="Available" actions={search}>
-      {design === "a" && (
-        <InlineRow role="group" aria-label="Framework categories">
-          {present.map((name) => (
-            <ToggleButton key={name} label={name} isPressed={category === name}
-              onPressedChange={(pressed) => setCategory(pressed ? name : undefined)} />
-          ))}
-        </InlineRow>
-      )}
-      {!shown.length ? empty : design === "a" ? grid(shown, "Available frameworks") : (
+      {entries.length ? (
         <ContentStack role="group" aria-label="Available frameworks">
           {present.map((name) => {
-            const list = shown.filter((entry) => primaryCategory(entry) === name);
-            return list.length ? (
+            const list = entries.filter((entry) => primaryCategory(entry) === name);
+            return (
               <Region key={name} level={3} title={`${name} · ${list.length}`}>
-                {grid(list, `${name} frameworks`)}
+                <TileGrid maxColumns={2} aria-label={`${name} frameworks`}>
+                  {list.map((entry) => <EntryCard key={entry.key} entry={entry} onPreview={onPreview} onAdd={onAdd} />)}
+                </TileGrid>
               </Region>
-            ) : null;
+            );
           })}
         </ContentStack>
+      ) : isSearching ? (
+        <EmptyState variant="no-results" placement="region"
+          action={<Button label="Clear filters" variant="secondary" onClick={onClear} />}>
+          No frameworks match
+        </EmptyState>
+      ) : (
+        <EmptyState variant="first-use" placement="region">No available frameworks</EmptyState>
       )}
     </Region>
   );

@@ -1,8 +1,34 @@
+import { Button } from "@astryxdesign/core/Button";
+import { Icon } from "@astryxdesign/core/Icon";
 import { Text } from "@astryxdesign/core/Text";
 import type { ReactNode } from "react";
 import { SegmentedBar, type BarSegment } from "../SegmentedBar";
-import { PartAction, type ReadinessPart } from "./ReadinessCard";
-import "./readiness-card.css";
+import "../icons";
+import "./readiness-rows.css";
+
+/**
+ * A part of the framework, shown under the figure: a pill that links to the part when it is on (with its own figure
+ * and the figure's words for a screen reader), or a quiet add button when it is not.
+ */
+export type ReadinessPart =
+  | { key: string; label: string; href: string; figure?: string; accessibleLabel?: string }
+  | { key: string; label: string; onAdd: () => void; addLabel: string; isDisabled?: boolean };
+
+export function PartAction({ part }: { part: ReadinessPart }) {
+  if ("onAdd" in part) {
+    return (
+      <Button variant="ghost" size="sm" label={part.label} icon={<Icon icon="oc:add" />} aria-label={part.addLabel}
+        isDisabled={part.isDisabled} onClick={part.onAdd} />
+    );
+  }
+  return (
+    <a className="oc-readiness-pill" href={part.href} aria-label={part.accessibleLabel}>
+      <Text>{part.label}</Text>
+      {part.figure && <Text type="supporting" color="secondary" hasTabularNumbers>{part.figure}</Text>}
+    </a>
+  );
+}
+
 
 export type ReadinessRow = {
   key: string;
@@ -28,8 +54,8 @@ function Row({ row, nested }: { row: ReadinessRow; nested?: boolean }) {
   return (
     <div className="oc-readiness-row" data-nested={nested || undefined}>
       <div className="oc-readiness-row-name">
-        {row.mark && <span className="oc-readiness-card-mark">{row.mark}</span>}
-        <div className="oc-readiness-card-title">
+        {row.mark && <span className="oc-readiness-row-mark">{row.mark}</span>}
+        <div className="oc-readiness-row-title">
           <Text weight={nested ? undefined : "medium"} maxLines={1}>{row.name}</Text>
           {row.meta && <Text type="supporting" color="secondary" maxLines={1}>{row.meta}</Text>}
         </div>

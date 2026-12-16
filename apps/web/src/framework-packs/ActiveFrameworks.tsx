@@ -3,10 +3,7 @@ import { MoreMenu } from "@astryxdesign/core/MoreMenu";
 import { Text } from "@astryxdesign/core/Text";
 import type { ReactNode } from "react";
 import { workspaceHref } from "../routes/paths";
-import {
-  ActionLink, EmptyState, ReadinessCard, ReadinessRows, TileGrid,
-  type ReadinessCount, type ReadinessPart, type ReadinessRow,
-} from "../ui/layout";
+import { ActionLink, EmptyState, ReadinessRows, type ReadinessPart, type ReadinessRow } from "../ui/layout";
 import { Mark } from "../ui/marks/Mark";
 import {
   entryMappedCount, entryName, entryPack, entryReadiness, entryRequirementCount,
@@ -15,15 +12,12 @@ import {
 import { formatPackEdition, OriginLabel, packHref } from "./pack-display";
 import type { components } from "../generated/schema";
 import { readinessWords } from "./Readiness";
-
-type ReadinessFigure = components["schemas"]["ReadinessFigure"];
 import { packKey, type PackSummary } from "./transport";
 
-export type ActiveDesign = "a" | "b";
+type ReadinessFigure = components["schemas"]["ReadinessFigure"];
 
 type Props = {
   entries: FrameworkEntry[];
-  design: ActiveDesign;
   /** A write is running: menus and add buttons wait. */
   isBusy: boolean;
   /** Opens a pack's peek from its name, as a plain click does on the list. */
@@ -60,15 +54,6 @@ function entryMeta(entry: FrameworkEntry): ReactNode {
   return `${entry.active.length} of ${entry.members.filter((member) => member.pack).length} categories`;
 }
 
-function counts(figure: ReadinessFigure | undefined): ReadinessCount[] {
-  if (!figure) return [];
-  return [
-    { label: "not met", count: figure.notMet, tone: "error" as const },
-    { label: "met", count: figure.met - figure.dueSoon, tone: "success" as const },
-    ...(figure.dueSoon > 0 ? [{ label: "due soon", count: figure.dueSoon, tone: "warning" as const }] : []),
-  ];
-}
-
 function menu(entry: FrameworkEntry, props: Props) {
   const items = entry.kind === "family"
     ? [
@@ -84,14 +69,6 @@ function menu(entry: FrameworkEntry, props: Props) {
 function percentText(figure?: ReadinessFigure | null) {
   if (!figure || figure.percent === null || figure.percent === undefined) return undefined;
   return `${figure.percent}%`;
-}
-
-/** A family's parts as pills: the ones in scope link to their requirements with their figure, the others add. */
-function familyParts(entry: FamilyEntry, props: Props): { label: string; items: ReadinessPart[] } {
-  return {
-    label: entry.family.partsLabel,
-    items: entry.members.filter((member) => member.pack).map((member) => partOf(entry, member, props)),
-  };
 }
 
 function partOf(entry: FamilyEntry, member: FamilyMember, props: Props): ReadinessPart {
@@ -113,30 +90,6 @@ function partOf(entry: FamilyEntry, member: FamilyMember, props: Props): Readine
 function controlNote(entry: FrameworkEntry) {
   const total = entryRequirementCount(entry);
   return total > 0 ? `${entryMappedCount(entry)} of ${total} have a control` : "No requirements";
-}
-
-function Card({ entry, props }: { entry: FrameworkEntry; props: Props }) {
-  const pack = entryPack(entry);
-  const figure = entryReadiness(entry);
-  const percent = percentText(figure);
-  return (
-    <ReadinessCard
-      label={entryName(entry)}
-      mark={pack ? <Mark kind="framework" id={pack.framework} size="lg">{null}</Mark> : null}
-      name={nameLink(entry, props.onOpen)}
-      meta={entryMeta(entry)}
-      menu={menu(entry, props)}
-      ring={figure && percent ? {
-        value: figure.met, max: Math.max(figure.applicable, 1), centre: percent, caption: `${figure.met} of ${figure.applicable}`,
-        label: `Readiness: ${percent}, ${figure.met} of ${figure.applicable} requirements met`,
-      } : undefined}
-      empty={figure ? <Text color="secondary">{readinessWords(figure, "short")}</Text> : undefined}
-      counts={counts(figure)}
-      note={controlNote(entry)}
-      parts={entry.kind === "family" ? familyParts(entry, props) : undefined}
-      action={nextStep(entry, figure)}
-    />
-  );
 }
 
 function segments(figure?: ReadinessFigure | null) {
@@ -193,9 +146,9 @@ function row(entry: FrameworkEntry, props: Props): ReadinessRow {
   };
 }
 
-/** The active frameworks: a readiness card each (design A) or one list with a bar per framework (design B). */
+/** The active frameworks as one list, with a bar per framework and a row per category of a framework with parts. */
 export function ActiveFrameworks(props: Props) {
-  const { entries, design } = props;
+  const { entries } = props;
   if (!entries.length) {
     return (
       <EmptyState variant="first-use" placement="region" hint="Choose a framework below to preview and activate it.">
@@ -203,10 +156,5 @@ export function ActiveFrameworks(props: Props) {
       </EmptyState>
     );
   }
-  if (design === "b") return <ReadinessRows label="Active frameworks" rows={entries.map((entry) => row(entry, props))} />;
-  return (
-    <TileGrid maxColumns={2} aria-label="Active frameworks">
-      {entries.map((entry) => <Card key={entry.key} entry={entry} props={props} />)}
-    </TileGrid>
-  );
+  return <ReadinessRows label="Active frameworks" rows={entries.map((entry) => row(entry, props))} />;
 }

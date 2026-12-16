@@ -84,5 +84,4 @@ export {
   type PageHeaderProps,
 } from "../PageHeader";
 export { ProgressRing, RingStatCard } from "./RingStatCard";
-export { ReadinessCard, type ReadinessCardProps, type ReadinessCount, type ReadinessPart } from "./ReadinessCard";
-export { ReadinessRows, type ReadinessRow } from "./ReadinessRows";
+export { ReadinessRows, type ReadinessPart, type ReadinessRow } from "./ReadinessRows";

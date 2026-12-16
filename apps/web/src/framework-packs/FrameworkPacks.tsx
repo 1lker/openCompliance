@@ -58,11 +58,6 @@ type Props = {
   additions: number;
 };
 
-/** Which of the two proposed designs to draw (design review only). */
-function designChoice(): "a" | "b" {
-  try { return window.localStorage.getItem("oc-fw-design") === "a" ? "a" : "b"; } catch { return "b"; }
-}
-
 const PEEK_PACK_PREFIX = "pack:";
 
 function catalogueSearch(q: string, peekPack?: string): string {
@@ -332,7 +327,6 @@ function PackCatalogue({ access, search, onNavigateSearch, onAccessChange, onAdd
   const entries = frameworkEntries(all);
   const activeEntries = entries.filter(isEntryActive);
   const available = entries.filter((entry) => !isEntryActive(entry) && matchesCatalogue(entry, needle));
-  const design = designChoice();
   const filtered = needle !== "";
   const peekedPack = peekedPackKey
     ? all.find((pack) => packKey(pack) === peekedPackKey)
@@ -498,7 +492,6 @@ function PackCatalogue({ access, search, onNavigateSearch, onAccessChange, onAdd
           }>
             <ActiveFrameworks
               entries={activeEntries}
-              design={design}
               isBusy={busyKey !== undefined || setFamily.isPending}
               onOpen={openFromName}
               onDeactivate={(entry) => {
@@ -518,7 +511,6 @@ function PackCatalogue({ access, search, onNavigateSearch, onAccessChange, onAdd
             isSearching={filtered}
             onPreview={openPreview}
             onAdd={addEntry}
-            design={design}
           />
         </ContentStack>
       </Page>
