@@ -1617,7 +1617,8 @@ export function EngagementDetailSheet({
     || pinnedStatement
     || Boolean(detail.githubWindowSample),
   );
-  const hasProcessingExports = canReadPinned && (processingExports.exports.length > 0 || processingExports.isError);
+  // A failed read is shown inside the tab, but does not create the tab on its own.
+  const hasProcessingExports = canReadPinned && processingExports.exports.length > 0;
   const hasGovernanceSection = Boolean(
     hasPinnedPoliciesOrScope
     || hasProcessingExports
@@ -2390,7 +2391,7 @@ export function EngagementDetailSheet({
               <AssuranceChanges items={engagement.assuranceChanges} />
             )}
 
-            {hasProcessingExports && (
+            {(hasProcessingExports || (canReadPinned && processingExports.isError)) && (
               <EngagementProcessingExports
                 access={access}
                 engagementId={engagement.id}
