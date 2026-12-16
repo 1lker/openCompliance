@@ -247,9 +247,7 @@ impl Style {
         };
         Inherited {
             heading,
-            numbering: self
-                .num_id
-                .map(|num_id| (num_id, self.level.unwrap_or(0))),
+            numbering: self.num_id.map(|num_id| (num_id, self.level.unwrap_or(0))),
         }
     }
 }
@@ -440,7 +438,11 @@ impl Numbering {
                 Event::End(element) => match element.local_name().as_ref() {
                     "lvl" => {
                         if let (Some(id), Some((ilvl, done))) = (abstract_id, level.take()) {
-                            numbering.abstracts.entry(id).or_default().insert(ilvl, done);
+                            numbering
+                                .abstracts
+                                .entry(id)
+                                .or_default()
+                                .insert(ilvl, done);
                         }
                     }
                     "abstractNum" => abstract_id = None,
@@ -1318,7 +1320,10 @@ mod tests {
         );
         package(&[
             ("word/_rels/document.xml.rels", &relationships),
-            ("word/styles.xml", &format!("<w:styles {W}>{styles}</w:styles>")),
+            (
+                "word/styles.xml",
+                &format!("<w:styles {W}>{styles}</w:styles>"),
+            ),
             (
                 "word/numbering.xml",
                 &format!(
@@ -1396,7 +1401,10 @@ mod tests {
         let url = format!("https://example.test/{}", "a".repeat(1_000_000));
         let linked = paragraph(
             "",
-            &format!("<w:hyperlink r:id=\"rId3\">{}</w:hyperlink>", run("", "here")),
+            &format!(
+                "<w:hyperlink r:id=\"rId3\">{}</w:hyperlink>",
+                run("", "here")
+            ),
         );
         let document = word_with("", "", &url, &linked.repeat(100));
         assert_eq!(markdown(&document), Err(DocxError::TooLarge));

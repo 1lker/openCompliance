@@ -834,7 +834,9 @@ fn write(fonts: &Fonts<'_>, title: &str, pages: &[Vec<Op>]) -> Result<Vec<u8>, R
                     let font = fonts.get(*style);
                     let mut codes = Vec::with_capacity(text.len() * 2);
                     let printable = font.printable(text);
-                    for character in printable.chars().filter(|character| !character.is_control())
+                    for character in printable
+                        .chars()
+                        .filter(|character| !character.is_control())
                     {
                         let glyph = font.glyph(character);
                         let code = remappers[face].remap(glyph);
