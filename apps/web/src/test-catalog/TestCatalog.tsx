@@ -7,7 +7,7 @@ import { proportional, type TableColumn } from "@astryxdesign/core/Table";
 import { Text } from "@astryxdesign/core/Text";
 import { TextInput } from "@astryxdesign/core/TextInput";
 import { VisuallyHidden } from "@astryxdesign/core/VisuallyHidden";
-import { useCallback, useMemo, type MouseEvent, type ReactNode } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState, type MouseEvent, type ReactNode } from "react";
 import type { ApiError, WorkspaceAccess } from "../api";
 import { useOpenThreadCounts } from "../comments/queries";
 import { openThreadsFact } from "../comments/transport";
@@ -369,15 +369,40 @@ function CatalogList({
       .map((section) => ({ section, rows: filtered.filter((entry) => resultSection(entry, reviewer) === section) }))
       .filter(({ rows }) => rows.length > 0);
     const needsAction = groups.some(({ section }) => OPEN_SECTIONS.includes(section));
-    return groups.map((group, index) => ({
-      ...group,
-      isOpen: needsAction ? OPEN_SECTIONS.includes(group.section) : index === 0,
-    }));
+    return groups.map((group, index) => {
+      const startsOpen = needsAction ? OPEN_SECTIONS.includes(group.section) : index === 0;
+      // A fold choice holds while whether the group starts open stays the same, so a filter that leaves a group the
+      // only one opens it again.
+      return { ...group, startsOpen, foldKey: `${group.section}:${startsOpen}` };
+    });
   }, [filtered, filters.status.length, reviewer]);
-  // The rows the peek steps through: the page shown, or each group's shown rows in order.
+  const [foldChoices, setFoldChoices] = useState<Readonly<Record<string, boolean>>>({});
+  const setGroupOpen = useCallback((foldKey: string, isOpen: boolean) => {
+    setFoldChoices((choices) => ({ ...choices, [foldKey]: isOpen }));
+  }, []);
+  const openGroups = useMemo(
+    () => (sections ?? []).filter(({ foldKey, startsOpen }) => foldChoices[foldKey] ?? startsOpen),
+    [foldChoices, sections],
+  );
+  // A peek opened on a row of a folded group (a link, Back) opens that group, so the row it shows is in view.
+  const peekFoldKey = sections && peekRuleId
+    ? sections.find(({ rows }) => rows.slice(0, CATALOG_PAGE_SIZE).some((entry) => entry.ruleId === peekRuleId))?.foldKey
+    : undefined;
+  const peekGroupFolded = peekFoldKey !== undefined && !openGroups.some(({ foldKey }) => foldKey === peekFoldKey);
+  // Once for each test the peek opens on, so folding the group while the peek stays open holds.
+  const openedForPeek = useRef<string | null>(null);
+  useEffect(() => {
+    if (peekFoldKey === undefined || openedForPeek.current === peekRuleId) {
+      if (!peekRuleId) openedForPeek.current = null;
+      return;
+    }
+    openedForPeek.current = peekRuleId;
+    if (peekGroupFolded) setGroupOpen(peekFoldKey, true);
+  }, [peekFoldKey, peekGroupFolded, peekRuleId, setGroupOpen]);
+  // The rows the peek steps through: the page shown, or the shown rows of the open groups in order.
   const shownRows = useMemo(
-    () => (sections ? sections.flatMap(({ rows }) => rows.slice(0, CATALOG_PAGE_SIZE)) : pageRows),
-    [pageRows, sections],
+    () => (sections ? openGroups.flatMap(({ rows }) => rows.slice(0, CATALOG_PAGE_SIZE)) : pageRows),
+    [openGroups, pageRows, sections],
   );
 
   const updateFilters = useCallback(
@@ -600,9 +625,14 @@ function CatalogList({
     if (sections) {
       return (
         <RowSections>
-          {sections.map(({ section, rows, isOpen }) => (
-            // A group remounts when whether it starts open changes, so a filter that leaves it the only group opens it.
-            <RowSection key={`${section}:${isOpen}`} label={sectionLabel(section)} count={rows.length} defaultIsOpen={isOpen}>
+          {sections.map(({ section, rows, foldKey }) => (
+            <RowSection
+              key={section}
+              label={sectionLabel(section)}
+              count={rows.length}
+              isOpen={openGroups.some((group) => group.foldKey === foldKey)}
+              onOpenChange={(isOpen) => setGroupOpen(foldKey, isOpen)}
+            >
               <RegisterTable
                 kind="records"
                 aria-label={section === "disabled" ? "Disabled" : CHECK_RESULT_FORMS[section].label}
@@ -675,7 +705,9 @@ function CatalogList({
     resultCounts,
     reviewer,
     searchable,
+    openGroups,
     sections,
+    setGroupOpen,
     showPagination,
     updateFilters,
   ]);

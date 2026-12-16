@@ -727,6 +727,30 @@ test("without a result filter the tests are grouped by result, worst first, and 
   await expect(resultGroup(page, "Passed").getByRole("link", { name: "Root user MFA" })).toBeVisible();
 });
 
+test("the peek steps only through open groups, and a peek on a row of a folded group opens that group", async ({ page }) => {
+  await mockCatalog(page, operator, [disconnectedFailedGithub, insufficientAzure, awsRootMfa]);
+  const peekParam = () => new URL(page.url()).searchParams.get("peek");
+  await page.goto("/tests");
+  const azureLink = resultGroup(page, "Insufficient evidence").getByRole("link", { name: "Administrators use MFA" });
+  await azureLink.click();
+  await expect(page.getByRole("dialog", { name: "Administrators use MFA" })).toBeVisible();
+
+  // Passed is folded, so stepping on from the last open row goes nowhere.
+  await page.keyboard.press("j");
+  await expect(page.getByRole("dialog", { name: "Administrators use MFA" })).toBeVisible();
+  expect(peekParam()).toBe("test:azure.mfa-for-admins");
+  await page.keyboard.press("k");
+  await expect(page.getByRole("dialog", { name: "Change approval" })).toBeVisible();
+  await page.keyboard.press("Escape");
+  await expect(page.getByRole("dialog")).toHaveCount(0);
+  await expect(resultGroup(page, "Failed").getByRole("link", { name: "Change approval" })).toBeFocused();
+
+  await page.goto("/tests?peek=test%3Aaws.root-mfa");
+  await expect(page.getByRole("dialog", { name: "Root user MFA" })).toBeVisible();
+  await expect(groupToggle(page, "Passed", 1)).toHaveAttribute("aria-expanded", "true");
+  await expect(resultGroup(page, "Passed").getByRole("link", { name: "Root user MFA" })).toBeVisible();
+});
+
 test("the result groups and counts follow the other filters, and a count opens the list filtered to its result and comes back with the URL", async ({ page }) => {
   await mockCatalog(page, operator, [disconnectedFailedGithub, awsRootMfa, insufficientAzure, neverRunAws]);
   await page.goto("/tests?provider=aws");
@@ -1099,6 +1123,7 @@ test("shows Test not found without stale summary facts when opening a peek retur
     route.fulfill({ status: 404, json: { error: "not_found" } }));
 
   await page.goto("/tests?show=all");
+  await openGroup(page, "Disabled", 1);
   await resultGroup(page, "Failed").getByRole("link", { name: "Change approval" }).click();
 
   const peek = page.getByRole("dialog", { name: "Change approval" });

@@ -174,10 +174,20 @@ export function RowSections({ children }: { children?: ReactNode }) {
  * with the chevron at the start. A list puts the group that needs action first and opens it; groups that need
  * nothing start folded, so the first screen shows what to do (Linear's grouped lists).
  */
-export function RowSection({ label, count, defaultIsOpen = true, children }: { label: ReactNode; count: number; defaultIsOpen?: boolean; children?: ReactNode }) {
+export function RowSection({ label, count, defaultIsOpen = true, isOpen, onOpenChange, children }: {
+  label: ReactNode;
+  count: number;
+  defaultIsOpen?: boolean;
+  /** Whether the section is open, for a list that opens a section itself (the one holding the row a peek shows). */
+  isOpen?: boolean;
+  onOpenChange?: (isOpen: boolean) => void;
+  children?: ReactNode;
+}) {
   return (
     <Collapsible
       defaultIsOpen={defaultIsOpen}
+      isOpen={isOpen}
+      onOpenChange={onOpenChange}
       chevronPosition="start"
       trigger={(
         // One row, so a label drawn as a status badge keeps its count beside it.
