@@ -1,3 +1,5 @@
+import { formatNumber } from "../i18n";
+import { useTranslation } from "react-i18next";
 import { Button } from "@astryxdesign/core/Button";
 import type { DateInputProps } from "@astryxdesign/core/DateInput";
 import { MetadataListItem } from "@astryxdesign/core/MetadataList";
@@ -29,10 +31,10 @@ import {
   type ManualRuleId,
 } from "./transport";
 
-const RULE_TITLES = new Map<string, string>(MANUAL_RULES.map((rule) => [rule.id, rule.title]));
+const RULE_TITLES = () => new Map<string, string>(MANUAL_RULES.map((rule) => [rule.id, rule.title]));
 
 function ruleTitle(ruleId: string): string {
-  return RULE_TITLES.get(ruleId) ?? ruleId;
+  return RULE_TITLES().get(ruleId) ?? ruleId;
 }
 
 function toOutcome(outcome: string): CheckResult {
@@ -59,13 +61,14 @@ export function BitbucketManualEvidenceSection({
   connected: boolean;
   onOpenRecord: () => void;
 }) {
+  const { t } = useTranslation("evidence-connectors");
   const targetCell = (record: BitbucketManualEvidenceRecord) => (
     <TightStack>
       <Text weight="semibold">{ruleTitle(record.ruleId)}</Text>
       <InlineFacts
         items={[
           <MachineText key="target" type="supporting" color="secondary">{record.targetName}</MachineText>,
-          record.productionBranch ? `Branch: ${record.productionBranch}` : null,
+          record.productionBranch ? t("providers.bitbucket.branch2", { v0: record.productionBranch }) : null,
         ]}
       />
     </TightStack>
@@ -76,12 +79,12 @@ export function BitbucketManualEvidenceSection({
       <Text>{record.title}</Text>
       <InlineFacts
         items={[
-          `Custodian: ${record.custodianRef}`,
-          <Fragment key="date-wrap">Evidence date <DateText value={record.evidenceDate} /></Fragment>,
+          t("providers.bitbucket.custodian", { v0: record.custodianRef }),
+          <Fragment key="date-wrap">{t("providers.bitbucket.evidenceDate")} <DateText value={record.evidenceDate} /></Fragment>,
           record.evidenceDocumentId !== null
             ? record.evidenceDocumentVersion !== null
-              ? `Document #${record.evidenceDocumentId} v${record.evidenceDocumentVersion}`
-              : `Document #${record.evidenceDocumentId}`
+              ? t("providers.bitbucket.documentV", { v0: record.evidenceDocumentId, v1: record.evidenceDocumentVersion })
+              : t("providers.bitbucket.document", { v0: record.evidenceDocumentId })
             : null,
         ]}
       />
@@ -93,7 +96,7 @@ export function BitbucketManualEvidenceSection({
   const narrowColumns: TableColumn<BitbucketManualEvidenceRecord>[] = [
     {
       key: "evidence",
-      header: "Manual evidence",
+      header: t("providers.bitbucket.manualEvidence"),
       width: proportional(1),
       renderCell: (record) => (
         <TightStack>
@@ -102,7 +105,7 @@ export function BitbucketManualEvidenceSection({
           <InlineRow>
             <CheckResultBadge result={toOutcome(record.outcome)} />
             <Text type="supporting" color="secondary">
-              Recorded <DateText value={record.recordedAt} withTime />
+              {t("providers.common.recorded")} <DateText value={record.recordedAt} withTime />
             </Text>
           </InlineRow>
         </TightStack>
@@ -111,17 +114,17 @@ export function BitbucketManualEvidenceSection({
   ];
 
   const columns: TableColumn<BitbucketManualEvidenceRecord>[] = [
-    { key: "target", header: "Check and target", width: proportional(1.4, { minWidth: 0 }), renderCell: targetCell },
-    { key: "evidence", header: "Evidence", width: proportional(1.8, { minWidth: 0 }), renderCell: evidenceCell },
+    { key: "target", header: t("providers.bitbucket.checkAndTarget"), width: proportional(1.4, { minWidth: 0 }), renderCell: targetCell },
+    { key: "evidence", header: t("providers.bitbucket.evidence"), width: proportional(1.8, { minWidth: 0 }), renderCell: evidenceCell },
     {
       key: "outcome",
-      header: "Outcome",
+      header: t("providers.common.outcome"),
       width: pixel(CHECK_RESULT_COLUMN_WIDTH),
       renderCell: (record) => <CheckResultBadge result={toOutcome(record.outcome)} />,
     },
     {
       key: "recordedAt",
-      header: "Recorded",
+      header: t("providers.common.recorded"),
       width: proportional(0.9, { minWidth: 0 }),
       renderCell: (record) => <DateText value={record.recordedAt} withTime />,
     },
@@ -129,10 +132,10 @@ export function BitbucketManualEvidenceSection({
 
   return (
     <Region
-      title="Manual evidence"
-      description="Settings screenshots and custodian records for the three Bitbucket Cloud checks that require admin-only scopes or have no read-only API."
+      title={t("providers.bitbucket.manualEvidence")}
+      description={t("providers.bitbucket.settingsScreenshotsAndCustodianRecordsForTheThree")}
       actions={canRecord && connected ? (
-        <Button label="Record manual evidence" variant="secondary" onClick={onOpenRecord} />
+        <Button label={t("providers.bitbucket.recordManualEvidence")} variant="secondary" onClick={onOpenRecord} />
       ) : undefined}
     >
       {records.length === 0 ? (
@@ -141,16 +144,16 @@ export function BitbucketManualEvidenceSection({
           placement="region"
           hint={
             connected
-              ? "Record manual evidence for production branch restrictions, required merge approvals, or workspace two-step verification."
-              : "Connect a Bitbucket Cloud workspace to record manual evidence."
+              ? t("providers.bitbucket.recordManualEvidenceForProductionBranchRestrictionsRequired")
+              : t("providers.bitbucket.connectABitbucketCloudWorkspaceToRecordManual")
           }
         >
-          No manual evidence recorded
+          {t("providers.bitbucket.noManualEvidenceRecorded")}
         </EmptyState>
       ) : (
         <RegisterTable
           kind="records"
-          aria-label="Manual evidence"
+          aria-label={t("providers.bitbucket.manualEvidence")}
           data={records}
           idKey="id"
           verticalAlign="top"
@@ -186,6 +189,7 @@ export function ManualEvidenceDrawer({
   onSave: (input: BitbucketManualEvidenceRequest) => void;
   onClose: () => void;
 }) {
+  const { t } = useTranslation("evidence-connectors");
   const defaultRule: ManualRuleId = repositories.length > 0
     ? "bitbucket-production-branch-restricted"
     : "bitbucket-workspace-2fa-required";
@@ -224,45 +228,45 @@ export function ManualEvidenceDrawer({
     ? null
     : (/^[1-9][0-9]*$/.test(trimmedDocVersion) ? Number(trimmedDocVersion) : Number.NaN);
 
-  const repoError = !isWorkspaceRule && !repositoryUuid ? "Choose a repository." : undefined;
+  const repoError = !isWorkspaceRule && !repositoryUuid ? t("providers.common.chooseARepository") : undefined;
   const branchError = !isWorkspaceRule
     ? trimmedBranch.length === 0
-      ? "Enter the production branch covered by this evidence."
+      ? t("providers.bitbucket.enterTheProductionBranchCoveredByThisEvidence")
       : !isValidBranchName(trimmedBranch)
-        ? "Enter a valid Git branch name without spaces or '..'."
+        ? t("providers.bitbucket.enterAValidGitBranchNameWithoutSpaces")
         : undefined
     : undefined;
   const titleError = trimmedTitle.length === 0
-    ? "Enter an evidence title."
+    ? t("providers.bitbucket.enterAnEvidenceTitle")
     : codePointLength(trimmedTitle) > TITLE_MAX
-      ? `Use up to ${TITLE_MAX} characters.`
+      ? t("providers.common.useUpToCharacters", { v0: TITLE_MAX })
       : undefined;
-  const dateError = !dateString ? "Choose the date the evidence was captured." : undefined;
+  const dateError = !dateString ? t("providers.bitbucket.chooseTheDateTheEvidenceWasCaptured") : undefined;
   const custodianError = trimmedCustodian.length === 0
-    ? "Enter a custodian reference."
+    ? t("providers.bitbucket.enterACustodianReference")
     : codePointLength(trimmedCustodian) > TITLE_MAX
-      ? `Use up to ${TITLE_MAX} characters.`
+      ? t("providers.common.useUpToCharacters", { v0: TITLE_MAX })
       : undefined;
 
-  const outcomeError = outcome === null ? "Choose the outcome this evidence shows." : undefined;
+  const outcomeError = outcome === null ? t("providers.bitbucket.chooseTheOutcomeThisEvidenceShows") : undefined;
 
   const docIdError = sourceMode === "document" && (parsedDocId === null || !Number.isSafeInteger(parsedDocId))
-    ? "Enter a positive Evidence document ID."
+    ? t("providers.bitbucket.enterAPositiveEvidenceDocumentID")
     : undefined;
   const docVersionError = sourceMode === "document" && parsedDocVersion !== null && (Number.isNaN(parsedDocVersion) || !Number.isSafeInteger(parsedDocVersion))
-    ? "Enter a positive document version number, or leave blank for the latest version."
+    ? t("providers.bitbucket.enterAPositiveDocumentVersionNumberOrLeave")
     : undefined;
   const digestError = sourceMode === "digest"
     ? trimmedDigest.length === 0
-      ? "Enter the SHA-256 digest (sha256:<64 lowercase hex characters>)."
+      ? t("providers.bitbucket.enterTheSHA256DigestSha25664Lowercase")
       : !isValidSha256Digest(trimmedDigest)
-        ? "Use sha256: followed by 64 lowercase hexadecimal characters."
+        ? t("providers.bitbucket.useSha256FollowedBy64LowercaseHexadecimalCharacters")
         : undefined
     : trimmedDigest.length > 0 && !isValidSha256Digest(trimmedDigest)
-      ? "Use sha256: followed by 64 lowercase hexadecimal characters."
+      ? t("providers.bitbucket.useSha256FollowedBy64LowercaseHexadecimalCharacters")
       : undefined;
   const notesError = codePointLength(trimmedNotes) > SHORT_REASON_MAX
-    ? `Use up to ${SHORT_REASON_MAX.toLocaleString("en-US")} characters.`
+    ? t("providers.common.useUpToCharacters", { v0: formatNumber(SHORT_REASON_MAX) })
     : undefined;
 
   const disabledReason = repoError
@@ -322,9 +326,9 @@ export function ManualEvidenceDrawer({
     <FormDrawer
       isOpen
       size="wide"
-      title="Record manual evidence"
-      subtitle="Records settings-page evidence for an admin-only Bitbucket Cloud check."
-      submitLabel="Record manual evidence"
+      title={t("providers.bitbucket.recordManualEvidence")}
+      subtitle={t("providers.bitbucket.recordsSettingsPageEvidenceForAnAdminOnly")}
+      submitLabel={t("providers.bitbucket.recordManualEvidence")}
       isSubmitting={busy}
       isDirty={dirty}
       disabledReason={disabledReason}
@@ -333,40 +337,40 @@ export function ManualEvidenceDrawer({
       onClose={onClose}
     >
       <Selector
-        label="Check"
+        label={t("providers.bitbucket.check")}
         value={ruleId}
         isDisabled={busy}
         options={MANUAL_RULES.map((rule) => ({
           value: rule.id,
           label: rule.title,
-          description: rule.scope === "workspace" ? "Workspace setting" : "Repository production branch setting",
+          description: rule.scope === "workspace" ? t("providers.bitbucket.workspaceSetting") : t("providers.bitbucket.repositoryProductionBranchSetting"),
         }))}
         onChange={(value) => setRuleId(value as ManualRuleId)}
       />
       {isWorkspaceRule ? (
         <Facts placement="stack">
-          <MetadataListItem label="Workspace">
+          <MetadataListItem label={t("providers.bitbucket.workspace")}>
             <MachineText>{bbWorkspace}</MachineText>
           </MetadataListItem>
         </Facts>
       ) : (
         <>
           <Selector
-            label="Repository"
+            label={t("providers.common.repository")}
             value={repositoryUuid || undefined}
             isDisabled={busy}
             options={repositories.map((repo) => ({
               value: repo.repositoryUuid,
               label: repo.fullName,
-              description: repo.productionBranch ? `Production branch: ${repo.productionBranch}` : undefined,
+              description: repo.productionBranch ? t("providers.bitbucket.productionBranch2", { v0: repo.productionBranch }) : undefined,
             }))}
             onChange={handleRepositoryChange}
             status={submitted && repoError ? { type: "error", message: repoError } : undefined}
           />
           <TextInput
-            label="Production branch"
+            label={t("providers.common.productionBranch")}
             type="text"
-            description="Production branch shown in the Bitbucket Cloud branch restrictions settings."
+            description={t("providers.bitbucket.productionBranchShownInTheBitbucketCloudBranch")}
             value={productionBranch}
             onChange={setProductionBranch}
             isDisabled={busy}
@@ -375,16 +379,16 @@ export function ManualEvidenceDrawer({
         </>
       )}
       <TextInput
-        label="Title"
+        label={t("providers.bitbucket.title")}
         type="text"
-        description={`Short description of the screenshot or export (up to ${TITLE_MAX} characters).`}
+        description={t("providers.bitbucket.shortDescriptionOfTheScreenshotOrExportUp", { v0: TITLE_MAX })}
         value={title}
         onChange={setTitle}
         isDisabled={busy}
         status={submitted && titleError ? { type: "error", message: titleError } : undefined}
       />
       <DateField
-        label="Evidence date"
+        label={t("providers.bitbucket.evidenceDate")}
         utcSuffix={false}
         value={evidenceDate}
         onChange={setEvidenceDate}
@@ -392,70 +396,70 @@ export function ManualEvidenceDrawer({
         status={submitted && dateError ? { type: "error", message: dateError } : undefined}
       />
       <TextInput
-        label="Custodian reference"
+        label={t("providers.bitbucket.custodianReference")}
         type="text"
-        description={`Who captured or exported this evidence, or its ticket reference (up to ${TITLE_MAX} characters).`}
+        description={t("providers.bitbucket.whoCapturedOrExportedThisEvidenceOrIts", { v0: TITLE_MAX })}
         value={custodianRef}
         onChange={setCustodianRef}
         isDisabled={busy}
         status={submitted && custodianError ? { type: "error", message: custodianError } : undefined}
       />
       <Selector
-        label="Outcome"
+        label={t("providers.common.outcome")}
         value={outcome ?? undefined}
         isDisabled={busy}
         options={[
-          { value: "passed", label: "Passed" },
-          { value: "failed", label: "Failed" },
-          { value: "insufficient_evidence", label: "Insufficient evidence" },
+          { value: "passed", label: t("providers.bitbucket.passed") },
+          { value: "failed", label: t("providers.bitbucket.failed") },
+          { value: "insufficient_evidence", label: t("providers.bitbucket.insufficientEvidence") },
         ]}
         onChange={(value) => setOutcome(value as BitbucketManualEvidenceOutcome)}
       />
       <RadioList
-        label="Evidence source"
+        label={t("providers.bitbucket.evidenceSource")}
         value={sourceMode}
         isDisabled={busy}
         onChange={(value) => setSourceMode(value as EvidenceSourceMode)}
       >
         <RadioListItem
           value="document"
-          label="Uploaded Evidence document"
-          description="Pin an uploaded screenshot or export in Evidence documents; the server verifies its content digest."
+          label={t("providers.bitbucket.uploadedEvidenceDocument")}
+          description={t("providers.bitbucket.pinAnUploadedScreenshotOrExportInEvidence")}
         />
         <RadioListItem
           value="digest"
-          label="External reference with SHA-256 digest"
-          description="Supply the sha256:<64 hex> digest of an externally stored artifact."
+          label={t("providers.bitbucket.externalReferenceWithSHA256Digest")}
+          description={t("providers.bitbucket.supplyTheSha25664HexDigestOfAn")}
         />
       </RadioList>
       {sourceMode === "document" ? (
         <>
           <TextInput
-            label="Evidence document ID"
+            label={t("providers.bitbucket.evidenceDocumentID")}
             type="text"
             inputMode="numeric"
-            description="Numeric ID of the uploaded Evidence document in this workspace."
+            description={t("providers.bitbucket.numericIDOfTheUploadedEvidenceDocumentIn")}
             value={documentIdText}
             onChange={setDocumentIdText}
             isDisabled={busy}
             status={submitted && docIdError ? { type: "error", message: docIdError } : undefined}
           />
           <TextInput
-            label="Document version"
+            label={t("providers.bitbucket.documentVersion")}
             type="text"
             inputMode="numeric"
             isOptional
-            description="Optional version number to pin; defaults to the latest uploaded version."
+            description={t("providers.bitbucket.optionalVersionNumberToPinDefaultsToThe")}
             value={documentVersionText}
             onChange={setDocumentVersionText}
             isDisabled={busy}
             status={submitted && docVersionError ? { type: "error", message: docVersionError } : undefined}
           />
           <TextInput
-            label="Expected SHA-256 digest"
+            label={t("providers.bitbucket.expectedSHA256Digest")}
             type="text"
             isOptional
-            description="Optional sha256:<64 lowercase hex> digest verified against the pinned document version's content digest."
+            description={t("providers.bitbucket.optionalSha25664LowercaseHexDigestVerifiedAgainst")}
             value={digestText}
             onChange={setDigestText}
             isDisabled={busy}
@@ -464,9 +468,9 @@ export function ManualEvidenceDrawer({
         </>
       ) : (
         <TextInput
-          label="SHA-256 digest"
+          label={t("providers.bitbucket.sha256Digest")}
           type="text"
-          description="Format: sha256:<64 lowercase hexadecimal characters>."
+          description={t("providers.bitbucket.formatSha25664LowercaseHexadecimalCharacters")}
           value={digestText}
           onChange={setDigestText}
           isDisabled={busy}
@@ -474,9 +478,9 @@ export function ManualEvidenceDrawer({
         />
       )}
       <TextArea
-        label="Notes"
+        label={t("providers.bitbucket.notes")}
         isOptional
-        description={`Optional context for reviewers (up to ${SHORT_REASON_MAX.toLocaleString("en-US")} characters).`}
+        description={t("providers.bitbucket.optionalContextForReviewersUpToCharacters", { v0: formatNumber(SHORT_REASON_MAX) })}
         value={notes}
         onChange={setNotes}
         rows={3}

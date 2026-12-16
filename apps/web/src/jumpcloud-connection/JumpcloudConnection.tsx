@@ -1,3 +1,5 @@
+import { connectorCount, connectorText } from "../connectors/connectorText";
+import { useTranslation } from "react-i18next";
 import { Banner } from "@astryxdesign/core/Banner";
 import { Button } from "@astryxdesign/core/Button";
 import { ListItem } from "@astryxdesign/core/List";
@@ -65,23 +67,23 @@ type Load = { kind: "loading" } | { kind: "error" } | { kind: "ready"; connectio
 type ScheduleChange = { intervalHours: number; enabled: boolean };
 
 const REGION_LABELS: Record<JumpcloudRegion, string> = {
-  us: "US",
-  eu: "EU",
-  in: "India",
+  get us() { return connectorText("providers.common.us"); },
+  get eu() { return connectorText("providers.common.eu"); },
+  get in() { return connectorText("providers.jumpcloud.india"); },
 };
 
 const FAILURES: Record<JumpcloudRunFailure, { title: string; description: string }> = {
   key_unreadable: {
-    title: "The sealed API key could not be opened",
-    description: "Nothing was read. Have the server administrator replace the API key file, update the connection, and run again.",
+    get title() { return connectorText("providers.jumpcloud.theSealedAPIKeyCouldNotBeOpened"); },
+    get description() { return connectorText("providers.jumpcloud.nothingWasReadHaveTheServerAdministratorReplace"); },
   },
   key_refused: {
-    title: "JumpCloud refused the API key",
-    description: "Nothing was read. The key may have been reset or revoked: place a new administrator API key in the server file and update the connection.",
+    get title() { return connectorText("providers.jumpcloud.jumpcloudRefusedTheAPIKey"); },
+    get description() { return connectorText("providers.jumpcloud.nothingWasReadTheKeyMayHaveBeen"); },
   },
   unavailable: {
-    title: "JumpCloud could not be reached",
-    description: "Nothing was read. Run again; connection health shows when JumpCloud answers.",
+    get title() { return connectorText("providers.jumpcloud.jumpcloudCouldNotBeReached"); },
+    get description() { return connectorText("providers.jumpcloud.nothingWasReadRunAgainConnectionHealthShows"); },
   },
 };
 
@@ -92,53 +94,53 @@ function isSessionFailure(error: unknown): boolean {
 function connectErrorMessage(error: unknown): string {
   if (error instanceof ApiError) {
     if (error.code === "collection_paused") {
-      return "Collection is paused for this workspace.";
+      return connectorText("providers.jumpcloud.collectionIsPausedForThisWorkspace");
     }
-    if (error.status === 502) return "JumpCloud could not be reached. Try again.";
-    if (error.status === 400) return "Check the organization ID and provider ID and try again.";
+    if (error.status === 502) return connectorText("providers.jumpcloud.jumpcloudCouldNotBeReachedTryAgain");
+    if (error.status === 400) return connectorText("providers.jumpcloud.checkTheOrganizationIDAndProviderIDAnd");
     switch (error.code) {
       case "connector_disconnected":
-        return "JumpCloud is disconnected. Reconnect it before connecting again.";
+        return connectorText("providers.jumpcloud.jumpcloudIsDisconnectedReconnectItBeforeConnectingAgain");
       case "jumpcloud_api_key_unreadable":
-        return "The server could not read the JumpCloud API key file. Ask the server administrator to check it.";
+        return connectorText("providers.jumpcloud.theServerCouldNotReadTheJumpCloudAPI");
       case "jumpcloud_api_key_refused":
-        return "JumpCloud refused the API key. Check the key file on the server.";
+        return connectorText("providers.jumpcloud.jumpcloudRefusedTheAPIKeyCheckTheKey");
       case "jumpcloud_missing_scope":
-        return "JumpCloud denied organization reads (OpenAPI scope organizations.readonly). Use an administrator with the built-in Read Only role or a Custom Admin Role with organization read access, or enter an Organization ID.";
+        return connectorText("providers.jumpcloud.jumpcloudDeniedOrganizationReadsOpenAPIScopeOrganizationsReadonly");
       case "jumpcloud_organization_not_found":
-        return "No matching JumpCloud organization was found. Check the Organization ID.";
+        return connectorText("providers.jumpcloud.noMatchingJumpCloudOrganizationWasFoundCheckThe");
       case "jumpcloud_org_id_required":
-        return "This API key accesses multiple organizations. Enter an Organization ID.";
+        return connectorText("providers.jumpcloud.thisAPIKeyAccessesMultipleOrganizationsEnterAn");
       default:
         break;
     }
   }
-  return "JumpCloud could not be connected. Try again.";
+  return connectorText("providers.jumpcloud.jumpcloudCouldNotBeConnectedTryAgain");
 }
 
 function verifyErrorMessage(error: unknown): string {
   if (error instanceof ApiError) {
-    if (error.status === 404) return "JumpCloud is not connected.";
+    if (error.status === 404) return connectorText("providers.jumpcloud.jumpcloudIsNotConnected");
     if (error.code === "collection_paused") {
-      return "Collection is paused for this workspace.";
+      return connectorText("providers.jumpcloud.collectionIsPausedForThisWorkspace");
     }
-    if (error.status === 502) return "JumpCloud could not be reached. Try again.";
+    if (error.status === 502) return connectorText("providers.jumpcloud.jumpcloudCouldNotBeReachedTryAgain");
     switch (error.code) {
       case "connector_disconnected":
-        return "JumpCloud is disconnected.";
+        return connectorText("providers.jumpcloud.jumpcloudIsDisconnected");
       case "jumpcloud_api_key_unreadable":
-        return "The sealed API key could not be opened. Update the connection from the server key file.";
+        return connectorText("providers.jumpcloud.theSealedAPIKeyCouldNotBeOpened2");
       case "jumpcloud_api_key_refused":
-        return "JumpCloud refused the API key.";
+        return connectorText("providers.jumpcloud.jumpcloudRefusedTheAPIKey2");
       case "jumpcloud_missing_scope":
-        return "JumpCloud denied organization reads (OpenAPI scope organizations.readonly). Use an administrator with the built-in Read Only role or a Custom Admin Role with organization read access.";
+        return connectorText("providers.jumpcloud.jumpcloudDeniedOrganizationReadsOpenAPIScopeOrganizationsReadonly2");
       case "jumpcloud_organization_not_found":
-        return "The connected JumpCloud organization was not found.";
+        return connectorText("providers.jumpcloud.theConnectedJumpCloudOrganizationWasNotFound");
       default:
         break;
     }
   }
-  return "JumpCloud could not be verified. Try again.";
+  return connectorText("providers.jumpcloud.jumpcloudCouldNotBeVerifiedTryAgain");
 }
 
 /**
@@ -157,11 +159,12 @@ function PageNotice({
   reconnecting: boolean;
   onReconnect: () => void;
 }) {
+  const { t } = useTranslation("evidence-connectors");
   if (refreshFailure) {
     return (
       <PageFailure
         kind="refresh"
-        title="JumpCloud data could not be refreshed"
+        title={t("providers.jumpcloud.jumpcloudDataCouldNotBeRefreshed")}
         loadedAt={refreshFailure.loadedAt}
         onRetry={refreshFailure.retry}
       />
@@ -172,16 +175,16 @@ function PageNotice({
       <Banner
         status="warning"
         role="status"
-        title="JumpCloud is disconnected"
+        title={t("providers.jumpcloud.jumpcloudIsDisconnected2")}
         description={(
           <Text>
-            The sealed API key was removed and scheduled runs are stopped; earlier results stay. Reconnect here or on{" "}
-            <TextLink href={views.connectors.href}>{views.connectors.label}</TextLink>, then connect JumpCloud again.
+            {t("providers.jumpcloud.theSealedAPIKeyWasRemovedAndScheduled")}{" "}
+            <TextLink href={views.connectors.href}>{views.connectors.label}</TextLink>{t("providers.jumpcloud.thenConnectJumpCloudAgain")}
           </Text>
         )}
         endContent={(
           <Button
-            label="Reconnect"
+            label={t("providers.common.reconnect")}
             variant="secondary"
             isLoading={reconnecting}
             isDisabled={reconnecting}
@@ -202,8 +205,8 @@ function PageNotice({
         <Banner
           status="warning"
           role="status"
-          title="JumpCloud was updated after the latest failed run"
-          description="The connection was verified when saved. Run again to record fresh results."
+          title={t("providers.jumpcloud.jumpcloudWasUpdatedAfterTheLatestFailedRun")}
+          description={t("providers.jumpcloud.theConnectionWasVerifiedWhenSavedRunAgain")}
         />
       );
     }
@@ -215,8 +218,8 @@ function PageNotice({
       <Banner
         status="error"
         role="alert"
-        title="JumpCloud refused the API key"
-        description="Replace the administrator API key in the server file and update the connection before running again."
+        title={t("providers.jumpcloud.jumpcloudRefusedTheAPIKey")}
+        description={t("providers.jumpcloud.replaceTheAdministratorAPIKeyInTheServer")}
       />
     );
   }
@@ -226,8 +229,8 @@ function PageNotice({
       <Banner
         status="warning"
         role="status"
-        title={`JumpCloud denied ${missing.join(", ")}`}
-        description="These are JumpCloud OpenAPI scopes checked by the API. Tests that need them record insufficient evidence until the administrator behind the API key holds the built-in Read Only role or a Custom Admin Role with the required read permissions."
+        title={t("providers.jumpcloud.jumpcloudDenied", { v0: missing.join(", ") })}
+        description={t("providers.jumpcloud.theseAreJumpCloudOpenAPIScopesCheckedByThe")}
       />
     );
   }
@@ -242,8 +245,8 @@ function PageNotice({
       <Banner
         status="warning"
         role="status"
-        title="Directory Insights and System Insights are not enabled on this JumpCloud plan"
-        description="The Directory Insights test stays undecided until Directory Insights is enabled on a qualifying JumpCloud plan. macOS and Windows computers are still judged from JumpCloud's systems inventory, while Linux computers and any computer without reported encryption status stay undecided until the System Insights add-on is enabled. This is a plan licence requirement, not a revoked API key or missing permission."
+        title={t("providers.jumpcloud.directoryInsightsAndSystemInsightsAreNotEnabled")}
+        description={t("providers.jumpcloud.theDirectoryInsightsTestStaysUndecidedUntilDirectory")}
       />
     );
   }
@@ -252,8 +255,8 @@ function PageNotice({
       <Banner
         status="warning"
         role="status"
-        title="Directory Insights is not enabled on this JumpCloud plan"
-        description="The Directory Insights test records insufficient evidence until Directory Insights is enabled on a qualifying JumpCloud plan for the organization. This is a plan licence requirement, not a revoked API key or missing permission."
+        title={t("providers.jumpcloud.directoryInsightsIsNotEnabledOnThisJumpCloud")}
+        description={t("providers.jumpcloud.theDirectoryInsightsTestRecordsInsufficientEvidenceUntil")}
       />
     );
   }
@@ -262,8 +265,8 @@ function PageNotice({
       <Banner
         status="warning"
         role="status"
-        title="System Insights is not enabled on this JumpCloud plan"
-        description="macOS and Windows computers are judged from JumpCloud's systems inventory, while Linux computers and any computer without reported encryption status stay undecided until the System Insights add-on is enabled. This is a licence requirement, not a revoked API key or missing permission."
+        title={t("providers.jumpcloud.systemInsightsIsNotEnabledOnThisJumpCloud")}
+        description={t("providers.jumpcloud.macosAndWindowsComputersAreJudgedFromJumpCloud")}
       />
     );
   }
@@ -274,12 +277,11 @@ function PageNotice({
       <Banner
         status="warning"
         role="status"
-        title={`${names.join(", ")} not set`}
+        title={t("providers.common.notSet2", { v0: names.join(", ") })}
         description={(
           <>
-            Managed computers stay undecided and the disk encryption test records insufficient evidence until an
-            operator sets the required parameter on{" "}
-            <TextLink href={testRecordHref(DISK_ENCRYPTION_RULE_ID, "settings")}>Disk encryption Settings</TextLink>.
+            {t("providers.jumpcloud.managedComputersStayUndecidedAndTheDiskEncryption")}{" "}
+            <TextLink href={testRecordHref(DISK_ENCRYPTION_RULE_ID, "settings")}>{t("providers.jumpcloud.diskEncryptionSettings2")}</TextLink>.
           </>
         )}
       />
@@ -290,8 +292,8 @@ function PageNotice({
       <Banner
         status="info"
         role="status"
-        title="System Insights is not enabled on this JumpCloud plan"
-        description="macOS and Windows computers were judged from JumpCloud's systems inventory. Enable the System Insights add-on to add per-volume detail or check Linux computers."
+        title={t("providers.jumpcloud.systemInsightsIsNotEnabledOnThisJumpCloud")}
+        description={t("providers.jumpcloud.macosAndWindowsComputersWereJudgedFromJumpCloud")}
       />
     );
   }
@@ -300,6 +302,7 @@ function PageNotice({
 
 /** The JumpCloud connection: its state, organization, tests, provider administrators and access. */
 export default function JumpcloudConnection({ access }: { access: WorkspaceAccess }) {
+  const { t } = useTranslation("evidence-connectors");
   const headingId = useId();
   const narrow = useIsNarrow();
   const toast = useActionToast();
@@ -366,7 +369,7 @@ export default function JumpcloudConnection({ access }: { access: WorkspaceAcces
     submitConnect(request, {
       onSuccess: () => {
         setConnectDrawer(null);
-        toast.done(updating ? "JumpCloud connection updated" : "JumpCloud connected");
+        toast.done(updating ? t("providers.jumpcloud.jumpcloudConnectionUpdated") : t("providers.jumpcloud.jumpcloudConnected"));
       },
       onError: (error) => {
         if (isSessionFailure(error)) return;
@@ -378,7 +381,7 @@ export default function JumpcloudConnection({ access }: { access: WorkspaceAcces
 
   const verifyNow = useCallback(() => {
     triggerVerify(undefined, {
-      onSuccess: () => toast.done("JumpCloud connection verified"),
+      onSuccess: () => toast.done(t("providers.jumpcloud.jumpcloudConnectionVerified")),
       onError: (error) => {
         if (isSessionFailure(error)) return;
         toast.failed(verifyErrorMessage(error));
@@ -389,26 +392,26 @@ export default function JumpcloudConnection({ access }: { access: WorkspaceAcces
 
   const runNow = useCallback(() => {
     startRun(undefined, {
-      onSuccess: () => toast.done("JumpCloud tests ran"),
+      onSuccess: () => toast.done(t("providers.jumpcloud.jumpcloudTestsRan")),
       onError: (error) => {
         if (isSessionFailure(error)) return;
         if (error instanceof ApiError) {
           if (error.status === 404) {
-            toast.failed("JumpCloud is not connected.");
+            toast.failed(t("providers.jumpcloud.jumpcloudIsNotConnected"));
             refresh();
             return;
           }
           if (error.code === "collection_paused") {
-            toast.failed("Collection is paused for this workspace.");
+            toast.failed(t("providers.jumpcloud.collectionIsPausedForThisWorkspace"));
             return;
           }
           if (error.code === "jumpcloud_run_in_progress" || error.code === "connector_disconnected") {
-            toast.failed(error.code === "jumpcloud_run_in_progress" ? "A run is already in progress." : "JumpCloud is disconnected.");
+            toast.failed(error.code === "jumpcloud_run_in_progress" ? t("providers.common.aRunIsAlreadyInProgress") : t("providers.jumpcloud.jumpcloudIsDisconnected"));
             refresh();
             return;
           }
         }
-        toast.failed("JumpCloud tests could not run.", { retry: runNow });
+        toast.failed(t("providers.jumpcloud.jumpcloudTestsCouldNotRun"), { retry: runNow });
       },
     });
   }, [startRun, toast, refresh]);
@@ -424,15 +427,15 @@ export default function JumpcloudConnection({ access }: { access: WorkspaceAcces
     saveSchedule(change, {
       onSuccess: () => {
         setEditingSchedule(false);
-        toast.done(change.enabled ? "Schedule saved" : "Schedule turned off");
+        toast.done(change.enabled ? t("providers.common.scheduleSaved") : t("providers.common.scheduleTurnedOff"));
       },
       onError: (error) => {
         if (isSessionFailure(error)) return;
         const message = error instanceof ApiError && error.status === 404
-          ? "JumpCloud is not connected."
+          ? t("providers.jumpcloud.jumpcloudIsNotConnected")
           : error instanceof ApiError && error.code === "connector_disconnected"
-            ? "JumpCloud is disconnected."
-            : "The schedule could not be saved. Try again.";
+            ? t("providers.jumpcloud.jumpcloudIsDisconnected")
+            : t("providers.common.theScheduleCouldNotBeSavedTryAgain");
         if (fromDialog) setScheduleError(message);
         else toast.failed(message);
         refresh();
@@ -445,31 +448,31 @@ export default function JumpcloudConnection({ access }: { access: WorkspaceAcces
     performDisconnect(undefined, {
       onSuccess: () => {
         setConfirmingDisconnect(false);
-        toast.done("JumpCloud disconnected.");
+        toast.done(t("providers.jumpcloud.jumpcloudDisconnected"));
       },
       onError: (error) => {
         if (isSessionFailure(error)) return;
         if (error instanceof ApiError && error.status === 404) {
           setConfirmingDisconnect(false);
-          toast.failed("JumpCloud is not connected.");
+          toast.failed(t("providers.jumpcloud.jumpcloudIsNotConnected"));
           refresh();
           return;
         }
         if (error instanceof ApiError && error.code === "collection_paused") {
-          setDisconnectError("Collection is paused for this workspace.");
+          setDisconnectError(t("providers.jumpcloud.collectionIsPausedForThisWorkspace"));
           return;
         }
-        setDisconnectError("JumpCloud could not be disconnected. Try again.");
+        setDisconnectError(t("providers.jumpcloud.jumpcloudCouldNotBeDisconnectedTryAgain"));
       },
     });
   }, [performDisconnect, toast, refresh]);
 
   const reconnect = useCallback(() => {
     performReconnect(undefined, {
-      onSuccess: () => toast.done("JumpCloud reconnected. Connect again to seal the API key."),
+      onSuccess: () => toast.done(t("providers.jumpcloud.jumpcloudReconnectedConnectAgainToSealTheAPI")),
       onError: (error) => {
         if (isSessionFailure(error)) return;
-        toast.failed("JumpCloud could not be reconnected. Try again.");
+        toast.failed(t("providers.jumpcloud.jumpcloudCouldNotBeReconnectedTryAgain"));
       },
     });
   }, [performReconnect, toast]);
@@ -481,8 +484,8 @@ export default function JumpcloudConnection({ access }: { access: WorkspaceAcces
         <PageFailure
           kind="load"
           headingLevel={2}
-          title="Could not load the JumpCloud connection"
-          description="The connection and the latest result could not be read. Try again."
+          title={t("providers.jumpcloud.couldNotLoadTheJumpCloudConnection")}
+          description={t("providers.common.theConnectionAndTheLatestResultCouldNot")}
           onRetry={() => refresh()}
         />
       </Page>
@@ -497,14 +500,14 @@ export default function JumpcloudConnection({ access }: { access: WorkspaceAcces
           provider="jumpcloud"
           labelledBy={headingId}
           access={access}
-          consequence="JumpCloud tests cannot run until an administrator configures a JumpCloud API key file for this workspace."
+          consequence={t("providers.jumpcloud.jumpcloudTestsCannotRunUntilAnAdministratorConfigures")}
           permissions={connection.scopes.length > 0 && (
             <Region
-              title="Access"
-              meta={`${connection.scopes.length} scopes`}
-              description="JumpCloud OpenAPI read-only scopes checked by the API (including systems.readonly and systeminsights.readonly for managed computers and disk encryption). Assign the administrator behind the API key the built-in Read Only role or a Custom Admin Role with read permissions only. Never grant full-disk encryption recovery-key access."
+              title={t("providers.common.access")}
+              meta={t("providers.common.scopes", { count: connection.scopes.length, amount: connectorCount(connection.scopes.length) })}
+              description={t("providers.jumpcloud.jumpcloudOpenAPIReadOnlyScopesCheckedByThe")}
             >
-              <Rows aria-label="JumpCloud access">
+              <Rows aria-label={t("providers.jumpcloud.jumpcloudAccess")}>
                 {connection.scopes.map((scope) => {
                   const status = (
                     <LifecycleText
@@ -543,24 +546,24 @@ export default function JumpcloudConnection({ access }: { access: WorkspaceAcces
   const scheduleOn = schedule?.enabled ?? false;
   const intervalHours = schedule?.intervalHours ?? DEFAULT_INTERVAL_HOURS;
   const busy = connecting || verifying || startingRun || savingSchedule || disconnecting || reconnecting;
-  const runLabel = run ? "Run again" : "Run now";
-  const regionText = connection.region ? REGION_LABELS[connection.region] : "Not available";
+  const runLabel = run ? t("providers.common.runAgain2") : t("providers.common.runNow");
+  const regionText = connection.region ? REGION_LABELS[connection.region] : t("providers.common.notAvailable");
 
   const headerActions = !details ? (
     <>
       <Button
-        label="Connect JumpCloud"
+        label={t("providers.jumpcloud.connectJumpCloud")}
         variant="primary"
         isDisabled={busy || disconnected}
         onClick={() => openConnect("connect")}
       />
       <PageHeaderMenu
-        label="JumpCloud connection actions"
+        label={t("providers.jumpcloud.jumpcloudConnectionActions")}
         items={[
           ...connectionHeaderLinks,
           ...(disconnected ? [
             { type: "divider" as const },
-            { label: "Reconnect", isDisabled: busy, onClick: reconnect },
+            { label: t("providers.common.reconnect"), isDisabled: busy, onClick: reconnect },
           ] : []),
         ]}
       />
@@ -569,7 +572,7 @@ export default function JumpcloudConnection({ access }: { access: WorkspaceAcces
     <>
       {!scheduleOn && (
         <Button
-          label="Enable schedule"
+          label={t("providers.common.enableSchedule")}
           variant="secondary"
           isDisabled={busy || disconnected}
           onClick={openSchedule}
@@ -583,15 +586,15 @@ export default function JumpcloudConnection({ access }: { access: WorkspaceAcces
         onClick={runNow}
       />
       <PageHeaderMenu
-        label="JumpCloud connection actions"
+        label={t("providers.jumpcloud.jumpcloudConnectionActions")}
         items={[
-          { label: "Verify connection", isDisabled: busy || disconnected, onClick: verifyNow },
-          { label: "Edit connection", isDisabled: busy || disconnected, onClick: () => openConnect("update") },
+          { label: t("providers.common.verifyConnection"), isDisabled: busy || disconnected, onClick: verifyNow },
+          { label: t("providers.common.editConnection"), isDisabled: busy || disconnected, onClick: () => openConnect("update") },
           ...(scheduleOn ? [
             { type: "divider" as const },
-            { label: "Edit schedule", isDisabled: busy || disconnected, onClick: openSchedule },
+            { label: t("providers.common.editSchedule"), isDisabled: busy || disconnected, onClick: openSchedule },
             {
-              label: "Disable schedule",
+              label: t("providers.common.disableSchedule"),
               isDisabled: busy,
               onClick: () => changeSchedule({ intervalHours, enabled: false }, false),
             },
@@ -600,9 +603,9 @@ export default function JumpcloudConnection({ access }: { access: WorkspaceAcces
           ...connectionHeaderLinks,
           { type: "divider" as const },
           ...(disconnected
-            ? [{ label: "Reconnect", isDisabled: busy, onClick: reconnect }]
+            ? [{ label: t("providers.common.reconnect"), isDisabled: busy, onClick: reconnect }]
             : [{
-              label: "Disconnect",
+              label: t("providers.common.disconnect"),
               variant: "destructive" as const,
               isDisabled: busy,
               onClick: () => {
@@ -625,27 +628,27 @@ export default function JumpcloudConnection({ access }: { access: WorkspaceAcces
   );
 
   const facts = details ? (
-    <ContentStack as="section" aria-label="Connection">
+    <ContentStack as="section" aria-label={t("providers.common.connection")}>
       <Facts placement="page">
-        <MetadataListItem label="Organization">{details.orgName}</MetadataListItem>
-        <MetadataListItem label="Schedule">
-          {schedule?.enabled ? intervalText(schedule.intervalHours) : "Off"}
+        <MetadataListItem label={t("providers.common.organization")}>{details.orgName}</MetadataListItem>
+        <MetadataListItem label={t("providers.common.schedule")}>
+          {schedule?.enabled ? intervalText(schedule.intervalHours) : t("providers.common.off")}
         </MetadataListItem>
-        <MetadataListItem label="Latest run">
+        <MetadataListItem label={t("providers.common.latestRun")}>
           {running
             ? <LifecycleText kind="connector_run" state="running" />
             : run
               ? <DateText value={run.finishedAt} withTime />
-              : "No run yet"}
+              : t("providers.common.noRunYet")}
         </MetadataListItem>
-        <MetadataListItem label="Next run">
+        <MetadataListItem label={t("providers.common.nextRun")}>
           {details.nextRunAt
             ? <DateText value={details.nextRunAt} withTime />
             : disconnected
-              ? "Stopped"
-              : "Not scheduled"}
+              ? t("providers.common.stopped")
+              : t("providers.common.notScheduled")}
         </MetadataListItem>
-        <MetadataListItem label="Region">{regionText}</MetadataListItem>
+        <MetadataListItem label={t("providers.common.region")}>{regionText}</MetadataListItem>
       </Facts>
     </ContentStack>
   ) : undefined;
@@ -672,7 +675,7 @@ export default function JumpcloudConnection({ access }: { access: WorkspaceAcces
           intervalHours={intervalHours}
           busy={savingSchedule}
           error={scheduleError}
-          subtitle="Scheduled runs read JumpCloud at this interval, in UTC, until you turn the schedule off."
+          subtitle={t("providers.jumpcloud.scheduledRunsReadJumpCloudAtThisIntervalIn")}
           onSave={(hours) => changeSchedule({ intervalHours: hours, enabled: true }, true)}
           onClose={() => setEditingSchedule(false)}
         />
@@ -681,9 +684,9 @@ export default function JumpcloudConnection({ access }: { access: WorkspaceAcces
       <OverlayPresence value={confirmingDisconnect && details !== null}>
         <ConfirmDialog
           onClose={() => setConfirmingDisconnect(false)}
-          title="Disconnect JumpCloud?"
-          description="The sealed API key is deleted and scheduled runs stop. Every earlier run, check and receipt stays readable and exportable. You can reconnect later."
-          actionLabel="Disconnect"
+          title={t("providers.jumpcloud.disconnectJumpCloud")}
+          description={t("providers.jumpcloud.theSealedAPIKeyIsDeletedAndScheduled")}
+          actionLabel={t("providers.common.disconnect")}
           isBusy={disconnecting}
           error={disconnectError || undefined}
           onConfirm={confirmDisconnect}
@@ -705,17 +708,17 @@ export default function JumpcloudConnection({ access }: { access: WorkspaceAcces
     : 0;
   const testsDescription = !details
     ? disconnected
-      ? "Earlier results from this workspace stay readable after JumpCloud is disconnected."
-      : "Earlier results from this workspace stay readable. Connect JumpCloud to record new results."
+      ? t("providers.jumpcloud.earlierResultsFromThisWorkspaceStayReadableAfter")
+      : t("providers.jumpcloud.earlierResultsFromThisWorkspaceStayReadableConnect")
     : run === null
       ? running
-        ? "The first run is in progress. Results appear here when it finishes."
+        ? t("providers.common.theFirstRunIsInProgressResultsAppear")
         : scheduleOn
-          ? "No result yet. The first scheduled run records results for all five JumpCloud tests."
-          : "No result yet. Run now, or enable the schedule, to record results for all five JumpCloud tests."
+          ? t("providers.jumpcloud.noResultYetTheFirstScheduledRunRecords")
+          : t("providers.jumpcloud.noResultYetRunNowOrEnableThe2")
       : details.providerId
-        ? "The latest results for this provider tenant. Open any test to inspect its history, settings and rule versions."
-        : "The latest results for this single-organization tenant. Because JumpCloud exposes no per-administrator API outside provider tenants, upload a screenshot of the Admin Portal Administrators list as manual evidence.";
+        ? t("providers.jumpcloud.theLatestResultsForThisProviderTenantOpen")
+        : t("providers.jumpcloud.theLatestResultsForThisSingleOrganizationTenant");
 
   return (
     <Page
@@ -732,16 +735,16 @@ export default function JumpcloudConnection({ access }: { access: WorkspaceAcces
           headingLevel={2}
           variant="first-use"
           hint={disconnected
-            ? "Reconnect JumpCloud first, then connect again to read the API key from the server file and resume tests."
-            : "Connect reads the administrator API key from the server's configured file, verifies your JumpCloud organization and seals the key at rest."}
+            ? t("providers.jumpcloud.reconnectJumpCloudFirstThenConnectAgainToRead")
+            : t("providers.jumpcloud.connectReadsTheAdministratorAPIKeyFromThe")}
         >
-          {disconnected ? "No active JumpCloud connection" : "Connect JumpCloud"}
+          {disconnected ? t("providers.jumpcloud.noActiveJumpCloudConnection") : t("providers.jumpcloud.connectJumpCloud")}
         </EmptyState>
       )}
 
       {(details || run) && (
         <Region
-          title="Tests"
+          title={t("providers.common.tests")}
           meta={running ? <LifecycleText kind="connector_run" state="running" /> : undefined}
           description={testsDescription}
         >
@@ -751,41 +754,41 @@ export default function JumpcloudConnection({ access }: { access: WorkspaceAcces
 
       {administrators !== null && (
         <Region
-          title="Administrators"
-          description="Provider administrators read from JumpCloud for the administrator multi-factor authentication test."
+          title={t("providers.common.administrators")}
+          description={t("providers.jumpcloud.providerAdministratorsReadFromJumpCloudForTheAdministrator")}
         >
           {administrators.length > 0 ? (
             <JumpcloudAdministratorsTable administrators={administrators} />
           ) : (
-            <Text color="secondary">No provider administrators were returned in the latest run.</Text>
+            <Text color="secondary">{t("providers.jumpcloud.noProviderAdministratorsWereReturnedInTheLatest")}</Text>
           )}
         </Region>
       )}
 
       {diskEncryptionDetail !== null && (
         <Region
-          title="Managed computers"
-          description="Managed macOS, Windows and Linux computers evaluated for full-disk encryption (sleeping laptops stay in scope). Check-in age window and excluded systems come from Disk encryption Settings."
-          actions={<ActionLink href={testRecordHref(DISK_ENCRYPTION_RULE_ID, "settings")} label="Disk encryption Settings" />}
+          title={t("providers.common.managedComputers")}
+          description={t("providers.jumpcloud.managedMacOSWindowsAndLinuxComputersEvaluatedFor")}
+          actions={<ActionLink href={testRecordHref(DISK_ENCRYPTION_RULE_ID, "settings")} label={t("providers.jumpcloud.diskEncryptionSettings2")} />}
         >
           {systemsUnreadable && diskEncryptionInScope.length === 0 ? (
             <Text color="secondary">
-              {diskEncryptionDetail.reason.trim() || "Managed computers could not be read in the latest run."}
+              {diskEncryptionDetail.reason.trim() || t("providers.jumpcloud.managedComputersCouldNotBeReadInThe")}
             </Text>
           ) : (
             <>
-              <Facts placement="page" aria-label="Disk encryption summary">
-                <MetadataListItem label="In scope">{String(diskEncryptionDetail.inScope)}</MetadataListItem>
-                <MetadataListItem label="Encrypted">
-                  {`${diskEncryptionDetail.encrypted} of ${diskEncryptionDetail.inScope}`}
+              <Facts placement="page" aria-label={t("providers.jumpcloud.diskEncryptionSummary")}>
+                <MetadataListItem label={t("providers.jumpcloud.inScope")}>{String(diskEncryptionDetail.inScope)}</MetadataListItem>
+                <MetadataListItem label={t("providers.common.encrypted")}>
+                  {t("providers.common.of2", { v0: connectorCount(diskEncryptionDetail.encrypted), v1: connectorCount(diskEncryptionDetail.inScope) })}
                 </MetadataListItem>
-                <MetadataListItem label="Failing">{String(diskEncryptionFailing)}</MetadataListItem>
-                <MetadataListItem label="Undecided">{String(diskEncryptionDetail.undecided)}</MetadataListItem>
+                <MetadataListItem label={t("providers.jumpcloud.failing")}>{String(diskEncryptionFailing)}</MetadataListItem>
+                <MetadataListItem label={t("providers.jumpcloud.undecided2")}>{String(diskEncryptionDetail.undecided)}</MetadataListItem>
               </Facts>
               {diskEncryptionInScope.length > 0 ? (
                 <JumpcloudDiskEncryptionTable devices={diskEncryptionInScope} />
               ) : (
-                <Text color="secondary">No managed computers in scope in the latest run.</Text>
+                <Text color="secondary">{t("providers.jumpcloud.noManagedComputersInScopeInTheLatest")}</Text>
               )}
             </>
           )}
@@ -793,32 +796,32 @@ export default function JumpcloudConnection({ access }: { access: WorkspaceAcces
       )}
 
       <Region
-        title="Access"
-        description="JumpCloud OpenAPI read-only scopes checked by the API (including systems.readonly and systeminsights.readonly for managed computers and disk encryption), and whether the latest run succeeded under each one. Assign the administrator behind the API key the built-in Read Only role or a Custom Admin Role with read permissions only. Never grant full-disk encryption recovery-key access."
+        title={t("providers.common.access")}
+        description={t("providers.jumpcloud.jumpcloudOpenAPIReadOnlyScopesCheckedByThe2")}
       >
         <Facts placement="page">
           {details ? (
             <>
-              <MetadataListItem label="Organization ID">
+              <MetadataListItem label={t("providers.common.organizationID")}>
                 <MachineText>{details.orgId}</MachineText>
               </MetadataListItem>
               {details.providerId && (
-                <MetadataListItem label="Provider ID">
+                <MetadataListItem label={t("providers.jumpcloud.providerID")}>
                   <MachineText>{details.providerId}</MachineText>
                 </MetadataListItem>
               )}
-              <MetadataListItem label="Connected by">
+              <MetadataListItem label={t("providers.common.connectedBy")}>
                 <Person person={details.connectedBy} />
               </MetadataListItem>
-              <MetadataListItem label="Connected">
+              <MetadataListItem label={t("providers.common.connected")}>
                 <DateText value={details.connectedAt} withTime />
               </MetadataListItem>
             </>
           ) : (
-            <MetadataListItem label="Region">{regionText}</MetadataListItem>
+            <MetadataListItem label={t("providers.common.region")}>{regionText}</MetadataListItem>
           )}
         </Facts>
-        <Rows aria-label="JumpCloud access">
+        <Rows aria-label={t("providers.jumpcloud.jumpcloudAccess")}>
           {connection.scopes.map((scope) => {
             const status = (
               <LifecycleText

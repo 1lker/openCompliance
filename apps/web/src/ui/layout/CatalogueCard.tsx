@@ -4,14 +4,18 @@ import { StackItem } from "@astryxdesign/core/Stack";
 import { Text } from "@astryxdesign/core/Text";
 import { VStack } from "@astryxdesign/core/VStack";
 import type { ReactNode } from "react";
+import "./page.css";
 
 export type CatalogueCardProps = {
   /** The item's mark: a `Mark` for a connector or a framework, in the same slot and size on every card. */
   mark: ReactNode;
   /** The item's name, one line. */
   name: string;
-  /** The name as a link that opens the item's preview, in place of the plain name. */
-  nameLink?: ReactNode;
+  /**
+   * Opens the item's preview. The whole card is then the target: pressing anywhere on it opens the preview, the card
+   * shows the hover fill, and its name is the button a keyboard or a screen reader reaches.
+   */
+  onOpen?: () => void;
   /** One line that says what the item does. It wraps to two lines at most. */
   description: ReactNode;
   /** One short muted fact, such as `93 requirements` or `Identity`. */
@@ -26,24 +30,27 @@ export type CatalogueCardProps = {
  *
  * Anatomy, top to bottom: the mark and, beside it, the name over the muted meta fact, with the action at the end of
  * that row; then the description. Nothing else goes in a card: no second action, no badge beside the name, no link
- * inside the description. The card is not itself a link; its action is the one thing to press. Cards in one grid
- * share their height.
+ * inside the description. With `onOpen` the whole card opens the preview (the name is a button whose hit area covers
+ * the card, the action stays above it); the name is never underlined, at rest or on hover. Cards in one grid share
+ * their height.
  */
-export function CatalogueCard({ mark, name, nameLink, description, meta, action }: CatalogueCardProps) {
+export function CatalogueCard({ mark, name, onOpen, description, meta, action }: CatalogueCardProps) {
   return (
-    <Card padding={4} height="100%">
+    <Card padding={4} height="100%" className={onOpen ? "oc-catalogue-card oc-catalogue-card-opens" : "oc-catalogue-card"}>
       <VStack gap={3}>
         <HStack gap={3} vAlign="center">
           <StackItem size="static">{mark}</StackItem>
           <StackItem size="fill">
             <VStack gap={0}>
-              <Text weight="medium" maxLines={1}>{nameLink ?? name}</Text>
+              {onOpen
+                ? <Text as="div" weight="medium"><button type="button" className="oc-catalogue-card-open" onClick={onOpen}>{name}</button></Text>
+                : <Text weight="medium" maxLines={1}>{name}</Text>}
               {meta !== undefined && meta !== null && meta !== false && (
                 <Text type="supporting" color="secondary" maxLines={1}>{meta}</Text>
               )}
             </VStack>
           </StackItem>
-          {action && <StackItem size="static">{action}</StackItem>}
+          {action && <StackItem size="static"><div className="oc-catalogue-card-action">{action}</div></StackItem>}
         </HStack>
         <Text color="secondary" maxLines={2}>{description}</Text>
       </VStack>

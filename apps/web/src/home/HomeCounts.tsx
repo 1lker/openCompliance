@@ -23,6 +23,7 @@ import {
   type HomeSwatch,
 } from "../ui/layout";
 import { ActionLink } from "../ui/layout/ActionLink";
+import { TextLink } from "../ui/layout/TextLink";
 import { Mark } from "../ui/marks/Mark";
 import { RegionSkeleton } from "../ui/states/PageSkeleton";
 import { CHECK_RESULT_FORMS } from "../ui/status/CheckResultBadge";
@@ -74,7 +75,7 @@ function FrameworkRowsSkeleton({ access }: { access: WorkspaceAccess }) {
 function NoChecks({ access }: { access: WorkspaceAccess }) {
   return (
     <EmptyState variant="first-use" placement="region">
-      No checks recorded yet.{!isRoleRestricted(access, "connectors") && <> <Link href={workspaceHref("connectors")} hasUnderline>Set up a connector</Link></>}
+      No checks recorded yet.{!isRoleRestricted(access, "connectors") && <> <TextLink href={workspaceHref("connectors")}>Set up a connector</TextLink></>}
     </EmptyState>
   );
 }
@@ -351,7 +352,7 @@ export function HomeFrameworks({ access, onAccessChange }: {
       )}
       {loaded && active.length === 0 && (
         <EmptyState variant="first-use" placement="region">
-          No active framework. <Link href={views.frameworks.href} hasUnderline>Activate a framework</Link>
+          No active framework. <TextLink href={views.frameworks.href}>Activate a framework</TextLink>
         </EmptyState>
       )}
       {loaded && active.length > 0 && (

@@ -48,6 +48,7 @@ export type WorkItem = Schemas["WorkItem"];
 export type MyWork = Omit<Schemas["MyWork"], "groups"> & { groups: WorkGroups };
 export type MyWorkPage = Omit<Schemas["MyWorkPage"], "group"> & { group: WorkGroup };
 export type MyWorkFilter = {
+  q?: string;
   scope?: WorkScope;
   kinds?: readonly WorkKind[];
 };
@@ -343,6 +344,7 @@ function decodeMyWorkPage(
 
 function queueSearchParams(filter?: MyWorkFilter, cursor?: string | null): URLSearchParams {
   const params = new URLSearchParams();
+  if (filter?.q) params.set("q", filter.q);
   if (cursor) params.set("cursor", cursor);
   if (filter?.scope && filter.scope !== "mine") params.set("scope", filter.scope);
   if (filter?.kinds && filter.kinds.length > 0) params.set("kind", filter.kinds.join(","));

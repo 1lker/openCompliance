@@ -1,3 +1,5 @@
+import { useTranslation } from "react-i18next";
+import { connectorText, searchText } from "../connectors/connectorText";
 import { Button } from "@astryxdesign/core/Button";
 import { Text } from "@astryxdesign/core/Text";
 import { TextInput } from "@astryxdesign/core/TextInput";
@@ -15,43 +17,43 @@ import { Mark } from "../ui/marks/Mark";
 
 // The inventory names the selected scope (often just "Account"). Describe the evidence within it.
 const collections: Partial<Record<ConnectorProvider, string>> = {
-  github: "Repository settings and pull request reviews",
-  google_workspace: "Administrator verification and directory settings",
-  google_cloud: "Project configuration and access policies",
-  slack: "Workspace members and their account status",
-  email_domain: "Public DNS records for email authentication",
-  azure: "Security settings across subscriptions",
-  aws: "Account security settings and storage permissions",
-  entra: "Administrator authentication and role assignments",
-  okta: "Multi-factor authentication for administrators",
-  rippling: "Employee roster and managed devices",
-  jumpcloud: "User authentication and disk encryption",
-  supabase: "Organization access and project settings",
-  vercel: "Team members, owners and project settings",
-  cloudflare: "Account access, two-factor authentication and zones",
-  netlify: "Team access, audit logs and site security",
-  heroku: "Account access and application settings",
-  render: "Workspace members and service settings",
-  digitalocean: "Team access and cloud infrastructure settings",
-  mongodb_atlas: "Organization access and database security settings",
-  intune: "Managed devices and compliance policies",
-  jamf_pro: "Managed Mac inventory and disk encryption",
-  kandji: "Device inventory and FileVault status",
-  azure_devops: "Repository permissions and branch policies",
-  bitbucket: "Repository settings and merge checks",
-  gitlab: "Project settings and merge request approvals",
-  crowdstrike_falcon: "Endpoint inventory and sensor health",
-  microsoft_defender_endpoint: "Endpoint inventory and protection status",
-  datadog: "Log retention, archives and detection rules",
-  knowbe4: "Security training enrolments and completion",
-  onepassword: "User accounts and sign-in events",
-  pagerduty: "Services and incident response settings",
-  bamboohr: "Employee directory, hire dates and departures",
-  deel: "People directory, start dates and departures",
-  jira: "Project issues and service requests",
-  snyk: "Repository scans and open security issues",
-  sophos_central: "Endpoint protection status",
-  snowflake: "Account access, user roles and sign-in history",
+  get github() { return connectorText("connectors.repositorySettingsAndPullRequestReviews"); },
+  get google_workspace() { return connectorText("connectors.administratorVerificationAndDirectorySettings"); },
+  get google_cloud() { return connectorText("connectors.projectConfigurationAndAccessPolicies"); },
+  get slack() { return connectorText("connectors.workspaceMembersAndTheirAccountStatus"); },
+  get email_domain() { return connectorText("connectors.publicDNSRecordsForEmailAuthentication"); },
+  get azure() { return connectorText("connectors.securitySettingsAcrossSubscriptions"); },
+  get aws() { return connectorText("connectors.accountSecuritySettingsAndStoragePermissions"); },
+  get entra() { return connectorText("connectors.administratorAuthenticationAndRoleAssignments"); },
+  get okta() { return connectorText("connectors.multiFactorAuthenticationForAdministrators"); },
+  get rippling() { return connectorText("connectors.employeeRosterAndManagedDevices"); },
+  get jumpcloud() { return connectorText("connectors.userAuthenticationAndDiskEncryption"); },
+  get supabase() { return connectorText("connectors.organizationAccessAndProjectSettings"); },
+  get vercel() { return connectorText("connectors.teamMembersOwnersAndProjectSettings"); },
+  get cloudflare() { return connectorText("connectors.accountAccessTwoFactorAuthenticationAndZones"); },
+  get netlify() { return connectorText("connectors.teamAccessAuditLogsAndSiteSecurity"); },
+  get heroku() { return connectorText("connectors.accountAccessAndApplicationSettings"); },
+  get render() { return connectorText("connectors.workspaceMembersAndServiceSettings"); },
+  get digitalocean() { return connectorText("connectors.teamAccessAndCloudInfrastructureSettings"); },
+  get mongodb_atlas() { return connectorText("connectors.organizationAccessAndDatabaseSecuritySettings"); },
+  get intune() { return connectorText("connectors.managedDevicesAndCompliancePolicies"); },
+  get jamf_pro() { return connectorText("connectors.managedMacInventoryAndDiskEncryption"); },
+  get kandji() { return connectorText("connectors.deviceInventoryAndFileVaultStatus"); },
+  get azure_devops() { return connectorText("connectors.repositoryPermissionsAndBranchPolicies"); },
+  get bitbucket() { return connectorText("connectors.repositorySettingsAndMergeChecks"); },
+  get gitlab() { return connectorText("connectors.projectSettingsAndMergeRequestApprovals"); },
+  get crowdstrike_falcon() { return connectorText("connectors.endpointInventoryAndSensorHealth"); },
+  get microsoft_defender_endpoint() { return connectorText("connectors.endpointInventoryAndProtectionStatus"); },
+  get datadog() { return connectorText("connectors.logRetentionArchivesAndDetectionRules"); },
+  get knowbe4() { return connectorText("connectors.securityTrainingEnrolmentsAndCompletion"); },
+  get onepassword() { return connectorText("connectors.userAccountsAndSignInEvents"); },
+  get pagerduty() { return connectorText("connectors.servicesAndIncidentResponseSettings"); },
+  get bamboohr() { return connectorText("connectors.employeeDirectoryHireDatesAndDepartures"); },
+  get deel() { return connectorText("connectors.peopleDirectoryStartDatesAndDepartures"); },
+  get jira() { return connectorText("connectors.projectIssuesAndServiceRequests"); },
+  get snyk() { return connectorText("connectors.repositoryScansAndOpenSecurityIssues"); },
+  get sophos_central() { return connectorText("connectors.endpointProtectionStatus"); },
+  get snowflake() { return connectorText("connectors.accountAccessUserRolesAndSignIn"); },
 };
 
 type Props = {
@@ -68,18 +70,20 @@ function connectAction(row: ConnectorRow, { onConnect, onReconnect }: Props) {
   const { provider } = row;
   const { label, setup } = providerDisplay[provider];
   if (row.kind === "inventory" && row.connector.collection === "disconnected" && !reconnectsOnOwnScreen(provider)) {
-    return <Button variant="secondary" label="Reconnect" aria-label={`Reconnect ${label}`} onClick={() => onReconnect(row.connector)} />;
+    return <Button variant="secondary" label={connectorText("connectors.reconnect")} aria-label={connectorText("connectors.reconnectDetail", { name: label })} onClick={() => onReconnect(row.connector)} />;
   }
   if (isScreenless(provider)) {
-    return <Button variant="secondary" label="Connect" aria-label={`Connect ${label}`} onClick={() => onConnect(provider)} />;
+    return <Button variant="secondary" label={connectorText("connectors.connectDetail")} aria-label={connectorText("connectors.connect", { name: label })} onClick={() => onConnect(provider)} />;
   }
   if (!setup.href) return null;
-  return <Button variant="secondary" label="Connect" aria-label={`Connect ${label}`} href={setup.href} />;
+  return <Button variant="secondary" label={connectorText("connectors.connectDetail")} aria-label={connectorText("connectors.connect", { name: label })} href={setup.href} />;
 }
 
 export function ConnectorCatalogue(props: Props) {
+  const { t, i18n } = useTranslation("evidence-connectors");
   const { query, category, onFilter } = props;
-  const needle = query.trim().toLowerCase();
+  const language = i18n.language;
+  const needle = searchText(query.trim(), language);
   const matches = props.rows.filter((row) => {
     if (connectorRowHealth(row) !== "not_configured") return false;
     const { provider } = row;
@@ -89,22 +93,22 @@ export function ConnectorCatalogue(props: Props) {
     return !needle || [
       display.label, display.resources, CONNECTOR_CATEGORY_LABELS[display.category], collections[provider],
       provider.replaceAll("_", " "),
-    ].some((value) => value?.toLowerCase().includes(needle));
-  }).sort((a, b) => providerDisplay[a.provider].label.localeCompare(providerDisplay[b.provider].label, "en"));
+    ].some((value) => value && searchText(value, language).includes(needle));
+  }).sort((a, b) => providerDisplay[a.provider].label.localeCompare(providerDisplay[b.provider].label, i18n.language));
 
   return (
-    <Region title="Available connectors" actions={(
-      <TextInput label="Search connectors" isLabelHidden placeholder="Search connectors" startIcon="search"
+    <Region title={t("connectors.availableConnectors")} actions={(
+      <TextInput label={t("connectors.searchConnectors")} isLabelHidden placeholder={t("connectors.searchConnectors")} startIcon="search"
         hasClear value={query} onChange={(value) => onFilter(value, category)} />
     )}>
-      <InlineRow role="group" aria-label="Connector categories">
+      <InlineRow role="group" aria-label={t("connectors.connectorCategories")}>
         {CONNECTOR_CATEGORY_ORDER.map((key) => (
           <ToggleButton key={key} label={CONNECTOR_CATEGORY_LABELS[key]} isPressed={category === key}
             onPressedChange={(pressed) => onFilter(query, pressed ? key : undefined)} />
         ))}
       </InlineRow>
       {matches.length ? (
-        <TileGrid maxColumns={2} aria-label="Available connectors">
+        <TileGrid maxColumns={2} aria-label={t("connectors.availableConnectors")}>
           {matches.map((row) => {
             const { provider } = row;
             const display = providerDisplay[provider];
@@ -122,11 +126,11 @@ export function ConnectorCatalogue(props: Props) {
         </TileGrid>
       ) : needle || category ? (
         <EmptyState variant="no-results" placement="region"
-          action={<Button label="Clear filters" variant="secondary" onClick={() => onFilter("")} />}>
-          No connectors match
+          action={<Button label={t("connectors.clearFilters")} variant="secondary" onClick={() => onFilter("")} />}>
+          {t("connectors.noConnectorsMatch")}
         </EmptyState>
       ) : (
-        <Text color="secondary">No connectors are available to add.</Text>
+        <Text color="secondary">{t("connectors.noConnectorsAreAvailableToAdd")}</Text>
       )}
     </Region>
   );

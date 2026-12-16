@@ -675,11 +675,6 @@ impl Inputs {
         self.hosts_error.is_none()
     }
 
-    /// Whether the host VM detections listing completed with zero errors.
-    pub fn detections_complete(&self) -> bool {
-        self.detections_error.is_none()
-    }
-
     /// Whether both host inventory and VM detections listings completed with zero errors.
     pub fn all_listings_complete(&self) -> bool {
         self.hosts_error.is_none() && self.detections_error.is_none()

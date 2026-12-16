@@ -80,6 +80,7 @@ import {
   type WorkRowSelection,
 } from "./WorkTable";
 import { PageUnavailable } from "../routes/ViewUnavailable";
+import { useDebouncedSearch } from "../ui/forms/useDebouncedSearch";
 import { ActionLink } from "../ui/layout/ActionLink";
 
 export { kindLabels, queueRows, Why, WorkRows, type OpenItem, type OpenMode, type QueueRow };
@@ -208,15 +209,18 @@ function buildMyWorkViewSearch({
   kinds,
   urgencies,
   pages,
+  q,
   peek,
 }: {
   scope: WorkScope;
   kinds: readonly WorkKind[];
   urgencies: readonly WorkGroupKey[];
   pages?: GroupPages;
+  q: string;
   peek?: string | null;
 }): string {
   const params = new URLSearchParams({ view: "my-work" });
+  if (q) params.set("q", q);
   if (scope !== "mine") {
     params.set("scope", scope);
   }
@@ -494,7 +498,8 @@ export default function MyWork({
     pages: groupPages,
     needsScopeNormalization,
   } = parsed;
-  const queryFilterKey = `${activeScope}|${selectedKinds.join(",")}`;
+  const q = (new URLSearchParams(activeSearch).get("q") ?? "").trim();
+  const queryFilterKey = `${activeScope}|${selectedKinds.join(",")}|${q}`;
   const urgencyFilterKey = selectedUrgencies.join(",");
   const showsProgress = access.role === "participant" && activeScope === "mine";
   const progress = useParticipantProgress(access, showsProgress);
@@ -547,11 +552,12 @@ export default function MyWork({
       scope: "mine",
       kinds: selectedKinds,
       urgencies: selectedUrgencies,
+      q,
       pages: groupPages,
       peek: peekKey,
     });
     navigateSearch(normalized, { replace: true, settled: true });
-  }, [needsScopeNormalization, selectedKinds, selectedUrgencies, groupPages, peekKey, navigateSearch]);
+  }, [needsScopeNormalization, q, selectedKinds, selectedUrgencies, groupPages, peekKey, navigateSearch]);
 
   const prevFilterKeysRef = useRef<{ query: string; urgency: string } | null>(null);
   useEffect(() => {
@@ -568,10 +574,10 @@ export default function MyWork({
   /** The pages of long groups live in the address, so Back, reload and a refresh keep the one that was open. */
   const changePages = useCallback((next: GroupPages) => {
     navigateSearch(
-      buildMyWorkViewSearch({ scope: activeScope, kinds: selectedKinds, urgencies: selectedUrgencies, pages: next }),
+      buildMyWorkViewSearch({ q, scope: activeScope, kinds: selectedKinds, urgencies: selectedUrgencies, pages: next }),
       { replace: true, settled: true },
     );
-  }, [activeScope, navigateSearch, selectedKinds, selectedUrgencies]);
+  }, [activeScope, navigateSearch, q, selectedKinds, selectedUrgencies]);
 
   const {
     data,
@@ -588,6 +594,7 @@ export default function MyWork({
     scope: activeScope,
     kinds: selectedKinds,
     pages: groupPages,
+    q,
     onPagesChange: changePages,
   });
 
@@ -766,12 +773,18 @@ export default function MyWork({
     },
   });
 
+  const searchBox = useDebouncedSearch(q, (value) => {
+    commitSearch({ scope: activeScope, kinds: selectedKinds, urgencies: selectedUrgencies, q: value });
+  }, { discardOn: activeSearch });
+
   function commitSearch(next: {
     scope: WorkScope;
     kinds: readonly WorkKind[];
     urgencies: readonly WorkGroupKey[];
+    q?: string;
   }, history: "replace" | "push" = "replace") {
     const nextSearch = buildMyWorkViewSearch({
+      q: next.q ?? searchBox.takeCommittedDraft(),
       scope: canManageTeam ? next.scope : "mine",
       kinds: next.kinds,
       urgencies: next.urgencies,
@@ -788,7 +801,7 @@ export default function MyWork({
 
   /** The queue in another scope as a link, with the kind and urgency filters kept. */
   function scopeHref(next: WorkScope): string {
-    const params = new URLSearchParams(buildMyWorkViewSearch({ scope: next, kinds: selectedKinds, urgencies: selectedUrgencies }));
+    const params = new URLSearchParams(buildMyWorkViewSearch({ q, scope: next, kinds: selectedKinds, urgencies: selectedUrgencies }));
     params.delete("view");
     return workspaceHref("my-work", params);
   }
@@ -805,7 +818,8 @@ export default function MyWork({
 
   function clearFilters() {
     clearInteractionState();
-    commitSearch({ scope: activeScope, kinds: [], urgencies: [] });
+    searchBox.reset();
+    commitSearch({ scope: activeScope, kinds: [], urgencies: [], q: "" });
   }
 
   function handleGroupPageChange(key: WorkGroupKey, page: number) {
@@ -849,7 +863,7 @@ export default function MyWork({
     });
   }
 
-  const hasFilters = selectedKinds.length > 0 || selectedUrgencies.length > 0;
+  const hasFilters = Boolean(q) || selectedKinds.length > 0 || selectedUrgencies.length > 0;
 
   if (!data && !hasLoaded && status === "loading") {
     return <WorkspacePending view="my-work" />;
@@ -954,6 +968,7 @@ export default function MyWork({
     <SelectionToolbarSlot
       filterBar={(
         <MyWorkFilterBar
+          search={searchBox}
           canManageTeam={canManageTeam}
           scope={activeScope}
           scopeHref={scopeHref}
