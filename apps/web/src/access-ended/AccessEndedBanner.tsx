@@ -1,26 +1,21 @@
+import { Trans, useTranslation } from "react-i18next";
 import { Banner } from "@astryxdesign/core/Banner";
 import { DateText } from "../ui/DateText";
-import { accessReturnAsk, type AccessEnded } from "./accessEnded";
-
-const REASON_TEXT: Record<AccessEnded["reason"], string> = {
-  ended: "Your access to this audit ended",
-  completed: "This audit was completed and your access ended",
-  revoked: "This audit was closed and your access ended",
-  removed: "You were removed from this audit's team and your access ended",
-};
+import { ACCESS_RETURN, type AccessEnded } from "./accessEnded";
 
 /**
  * Why a reviewer cannot sign in any more, and who can give them access again. The engagement is named only
  * when the reviewer could open it; otherwise the sentence stays neutral.
  */
 export function AccessEndedBanner({ accessEnded }: { accessEnded: AccessEnded | null }) {
+  const { t } = useTranslation();
   if (!accessEnded) {
     return (
       <Banner
         status="warning"
         role="alert"
-        title="Your audit access has ended"
-        description="The operator who invited you can extend it or invite you to another audit."
+        title={t("access.title")}
+        description={t("access.help")}
       />
     );
   }
@@ -29,9 +24,12 @@ export function AccessEndedBanner({ accessEnded }: { accessEnded: AccessEnded | 
       status="warning"
       role="alert"
       title={accessEnded.engagementTitle
-        ? `Your access to ${accessEnded.engagementTitle} has ended`
-        : "Your audit access has ended"}
-      description={<>{REASON_TEXT[accessEnded.reason]} on <DateText value={accessEnded.endedOn} />. {accessReturnAsk(accessEnded)}</>}
+        ? t("access.named", { name: accessEnded.engagementTitle })
+        : t("access.title")}
+      description={<>
+        <Trans i18nKey={`access.${accessEnded.reason}`} components={{ date: <DateText value={accessEnded.endedOn} /> }} />{" "}
+        {t(`access.${ACCESS_RETURN[accessEnded.reason]}`, { who: accessEnded.invitedByDisplayName ?? t("access.operator") })}
+      </>}
     />
   );
 }
