@@ -118,29 +118,17 @@ async function fixture(page: Page, policies: Policy[] = [draftPolicy, inReviewPo
   await page.goto("/?view=policies");
 }
 
-test("downloading the policies in force saves one PDF, and with none in force says so", { tag: "@webkit" }, async ({ page }) => {
-  let inForce = false;
-  await page.route("**/api/program/policies/in-force/pdf", (route) => (inForce
-    ? route.fulfill({
-      status: 200,
-      headers: { "content-type": "application/pdf", "content-disposition": 'attachment; filename="policies-in-force-2026-12-16.pdf"' },
-      body: Buffer.from("%PDF-1.7\n%synthetic\n"),
-    })
-    : route.fulfill({ status: 409, json: { error: "policy_revision_not_in_force" } })));
+test("downloading the policies in force saves one PDF", { tag: "@webkit" }, async ({ page }) => {
+  await page.route("**/api/program/policies/in-force/pdf", (route) => route.fulfill({
+    status: 200,
+    headers: { "content-type": "application/pdf", "content-disposition": 'attachment; filename="policies-in-force-2026-12-16.pdf"' },
+    body: Buffer.from("%PDF-1.7\n%synthetic\n"),
+  }));
   await fixture(page);
   await expect(policyList(page).getByRole("link", { name: inForcePolicy.title, exact: true })).toBeVisible();
-  const download = async () => {
-    await page.getByRole("button", { name: "More policy actions", exact: true }).click();
-    await page.getByRole("menuitem", { name: "Download in-force PDF", exact: true }).click();
-  };
-
-  await download();
-  await expect(notifications(page).getByText("No policy is in force yet, so there is nothing to download.", { exact: true }))
-    .toBeVisible();
-
-  inForce = true;
+  await page.getByRole("button", { name: "More policy actions", exact: true }).click();
   const saved = page.waitForEvent("download");
-  await download();
+  await page.getByRole("menuitem", { name: "Download in-force PDF", exact: true }).click();
   const file = await saved;
   expect(file.suggestedFilename()).toBe("policies-in-force-2026-12-16.pdf");
   expect(readFileSync(await file.path()).subarray(0, 5).toString()).toBe("%PDF-");
@@ -769,4 +757,43 @@ test("a bulk decision the server did not answer is reported as not confirmed, no
   await expect(notice).toContainText(offline.title);
   await expect(notice).toContainText(/not confirmed/i);
   expect(decided.sort()).toEqual([offline.id, gateway.id]);
+});
+
+test("the in-force PDF is not offered while no policy is in force on any page, and a retired policy does not count", async ({ page }) => {
+  await fixture(page, [draftPolicy]);
+  await page.route(/\/api\/program\/policies(?:\?|$)/, (route) => {
+    const before = new URL(route.request().url()).searchParams.get("before");
+    return route.fulfill({ json: before === null
+      ? { access: actor, policies: [draftPolicy], nextBefore: draftPolicy.id }
+      : { access: actor, policies: [retiredPolicy], nextBefore: null } });
+  });
+  await page.goto("/policies");
+
+  await expect(group(page, "Retired")).toBeVisible();
+  await page.getByRole("button", { name: "More policy actions", exact: true }).click();
+  await expect(page.getByRole("menuitem", { name: "Download in-force PDF", exact: true })).toBeDisabled();
+});
+
+test("a policy retired since the library was read turns the in-force PDF off, with no message", async ({ page }) => {
+  let policies = [inForcePolicy];
+  await page.route("**/api/program/policies/in-force/pdf", (route) => {
+    policies = [retiredPolicy];
+    return route.fulfill({ status: 409, json: { error: "policy_revision_not_in_force" } });
+  });
+  await fixture(page, policies);
+  await page.route(/\/api\/program\/policies(?:\?|$)/, (route) =>
+    route.fulfill({ json: { access: actor, policies, nextBefore: null } }));
+  await page.goto("/policies");
+
+  const menu = page.getByRole("button", { name: "More policy actions", exact: true });
+  const item = page.getByRole("menuitem", { name: "Download in-force PDF", exact: true });
+  await expect(policyList(page).getByRole("link", { name: inForcePolicy.title, exact: true })).toBeVisible();
+  await menu.click();
+  await expect(item).toBeEnabled();
+  await item.click();
+
+  await expect(policyList(page).getByRole("link", { name: retiredPolicy.title, exact: true })).toBeVisible();
+  await menu.click();
+  await expect(item).toBeDisabled();
+  await expect(notifications(page).getByRole("button", { name: "Dismiss notification" })).toHaveCount(0);
 });
