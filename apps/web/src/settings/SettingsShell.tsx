@@ -27,7 +27,7 @@ const NO_BREADCRUMBS = [] as const;
 /** The sidebar's Settings item, or the header row's sidebar trigger while the sidebar is a closed sheet. */
 function settingsItem(): HTMLElement | null {
   const rail = document.querySelector<HTMLElement>(
-    `nav[aria-label="Workspace navigation"] a[href="${workspaceHref("settings")}"]`,
+    `nav[aria-label="Workspace navigation"] a.oc-sb-btn[href="${workspaceHref("settings")}"]`,
   );
   if (rail && rail.getClientRects().length > 0) return rail;
   return document.querySelector<HTMLElement>(".oc-inset-header button[aria-label=\"Toggle sidebar\"]");
