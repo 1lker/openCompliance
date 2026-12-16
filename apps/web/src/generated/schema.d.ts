@@ -20,6 +20,22 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/access-reviews/sources": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["accessReviewSystems"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/access-reviews/{id}": {
         parameters: {
             query?: never;
@@ -12336,7 +12352,7 @@ export interface components {
             signedOffAt: string | null;
             signedOffBy: components["schemas"]["PersonRef"] | null;
             source: components["schemas"]["AccessReviewSource"];
-            /** @description Which export a pasted list came from; null for workspace members. */
+            /** @description Export provenance or the selected providers. Null for workspace members. */
             sourceNote: string | null;
             startedBy: components["schemas"]["PersonRef"];
             status: components["schemas"]["AccessReviewStatus"];
@@ -12379,11 +12395,14 @@ export interface components {
             state: components["schemas"]["AccessReviewAccountState"];
         };
         /**
-         * @description Where one account stands: not decided yet, kept, revoked with its removal still to record, or
-         *     revoked and removed.
+         * @description The decision and, for revoked access, whether removal has been recorded.
          * @enum {string}
          */
         AccessReviewAccountState: "to_decide" | "kept" | "changed" | "removal_open" | "removed";
+        AccessReviewCollectionFailure: {
+            error: string;
+            failedSources: string[];
+        };
         /** @description One access review with its frozen list and what the viewer may do with it. */
         AccessReviewDetail: {
             access: components["schemas"]["Member"];
@@ -12422,6 +12441,11 @@ export interface components {
          * @enum {string}
          */
         AccessReviewStatus: "in_review" | "completed";
+        /** @description Only the systems available to this workspace, without connector settings or credentials. */
+        AccessReviewSystems: {
+            access: components["schemas"]["Member"];
+            providers: string[];
+        };
         /** @description One outstanding assignment and the digest of the revision text its reader was shown. */
         AcknowledgeAllItem: {
             id: string;
@@ -33122,7 +33146,7 @@ export interface components {
             evidence: unknown;
             evidenceRevisionDigest: string;
         };
-        /** @description Keeps or revokes one account. A revoke needs a reason. */
+        /** @description Changes and revocations require a reason. */
         RecordAccessDecision: {
             accountId: string;
             decision: components["schemas"]["AccessDecision"];
@@ -41016,7 +41040,7 @@ export interface operations {
                     "application/json": components["schemas"]["ApiError"];
                 };
             };
-            /** @description requestId was already used for a different review */
+            /** @description requestId was already used for a different review or live collection is paused (collection_paused) */
             409: {
                 headers: {
                     [name: string]: unknown;
@@ -41030,9 +41054,58 @@ export interface operations {
                 headers: {
                     [name: string]: unknown;
                 };
-                content?: never;
+                content: {
+                    "application/json": components["schemas"]["AccessReviewCollectionFailure"];
+                };
             };
             /** @description Access review could not be stored */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
+    accessReviewSystems: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Available account sources */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AccessReviewSystems"];
+                };
+            };
+            /** @description Sign-in required; or a current session is required */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Program management required; or the route does not admit the member's role */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Sources could not be read */
             500: {
                 headers: {
                     [name: string]: unknown;

@@ -89,6 +89,12 @@ function decodeDetail(payload: Record<string, unknown>): AccessReviewDetail {
   return { review, accounts, canDecide, canSignOff };
 }
 
+export async function availableSystems(access: WorkspaceAccess, signal: AbortSignal): Promise<string[]> {
+  const { providers } = await requestControlPayload(`${reviewsPath}/sources`, access, { signal });
+  if (!Array.isArray(providers) || !providers.every(isNonBlankString)) throw new Error("Invalid account sources");
+  return providers;
+}
+
 export async function listAccessReviews(access: WorkspaceAccess, status: AccessReviewStatus, before: string | null,
   signal: AbortSignal): Promise<AccessReviewPage> {
   const query = new URLSearchParams({ status });

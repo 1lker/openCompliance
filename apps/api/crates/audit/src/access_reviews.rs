@@ -702,21 +702,52 @@ pub async fn sources(
     okta: Option<Extension<Arc<open_compliance_okta::okta_connector::Config>>>,
     entra: Option<Extension<Arc<open_compliance_entra::entra::Config>>>,
 ) -> Result<Json<AccessReviewSystems>, AppError> {
-    use open_compliance_connectors::{connector_contract::Provider, connector_inventory::{connected_fence, ConnectedFence}};
+    use open_compliance_connectors::{
+        connector_contract::Provider,
+        connector_inventory::{ConnectedFence, connected_fence},
+    };
     let (mut tx, access) = access::guard(&state, &headers).await?;
     let workspace = &access.workspace_id;
     let mut providers = Vec::new();
     let configured = [
-        (Provider::Github, open_compliance_github::github_routes::connection(&state).is_some_and(|c| c.workspace() == workspace)),
-        (Provider::GoogleWorkspace, google.is_some_and(|c| c.workspace() == workspace)
-            && sqlx::query_scalar::<_,bool>("SELECT EXISTS (SELECT 1 FROM google_workspace_grants WHERE workspace_id = $1)")
-                .bind(workspace).fetch_one(&mut *tx).await.map_err(errors::database_unavailable)?),
-        (Provider::Aws, aws.is_some_and(|c| c.workspace() == workspace)),
-        (Provider::Entra, entra.is_some_and(|c| &c.workspace == workspace)),
-        (Provider::Okta, okta.is_some_and(|c| c.workspace() == workspace)),
+        (
+            Provider::Github,
+            open_compliance_github::github_routes::connection(&state)
+                .is_some_and(|c| c.workspace() == workspace),
+        ),
+        (
+            Provider::GoogleWorkspace,
+            google.is_some_and(|c| c.workspace() == workspace)
+                && sqlx::query_scalar::<_, bool>(
+                    "SELECT EXISTS (SELECT 1 FROM google_workspace_grants WHERE workspace_id = $1)",
+                )
+                .bind(workspace)
+                .fetch_one(&mut *tx)
+                .await
+                .map_err(errors::database_unavailable)?,
+        ),
+        (
+            Provider::Aws,
+            aws.is_some_and(|c| c.workspace() == workspace),
+        ),
+        (
+            Provider::Entra,
+            entra.is_some_and(|c| &c.workspace == workspace),
+        ),
+        (
+            Provider::Okta,
+            okta.is_some_and(|c| c.workspace() == workspace),
+        ),
     ];
     for (provider, enabled) in configured {
-        if enabled && matches!(connected_fence(&mut tx, workspace, provider).await.map_err(errors::database_unavailable)?, ConnectedFence::Connected(_)) {
+        if enabled
+            && matches!(
+                connected_fence(&mut tx, workspace, provider)
+                    .await
+                    .map_err(errors::database_unavailable)?,
+                ConnectedFence::Connected(_)
+            )
+        {
             providers.push(provider.as_str().to_owned());
         }
     }
@@ -733,7 +764,10 @@ pub struct AccessReviewCollectionFailure {
 
 async fn require_collection(db: &mut PgConnection) -> Result<(), AppError> {
     use open_compliance_core::installation_identity;
-    if installation_identity::is_paused_held(db).await.map_err(errors::database_unavailable)? {
+    if installation_identity::is_paused_held(db)
+        .await
+        .map_err(errors::database_unavailable)?
+    {
         return Err(installation_identity::collection_paused_failure());
     }
     Ok(())
@@ -852,7 +886,14 @@ pub async fn start(
                 .await?;
         }
         if !failed.is_empty() {
-            return Ok((StatusCode::FAILED_DEPENDENCY,Json(AccessReviewCollectionFailure { error:"access_review_collection_failed".into(), failed_sources:failed })).into_response());
+            return Ok((
+                StatusCode::FAILED_DEPENDENCY,
+                Json(AccessReviewCollectionFailure {
+                    error: "access_review_collection_failed".into(),
+                    failed_sources: failed,
+                }),
+            )
+                .into_response());
         }
         snapshots = reads;
     }

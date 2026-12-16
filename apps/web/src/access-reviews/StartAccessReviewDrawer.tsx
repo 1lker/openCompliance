@@ -4,6 +4,9 @@ import { CheckboxList, CheckboxListItem } from "@astryxdesign/core/CheckboxList"
 import { FileInput } from "@astryxdesign/core/FileInput";
 import { SegmentedControl, SegmentedControlItem } from "@astryxdesign/core/SegmentedControl";
 import { Mark } from "../ui/marks/Mark";
+import { useQuery } from "@tanstack/react-query";
+import { Text } from "@astryxdesign/core/Text";
+import { accessReviewKeys } from "./queries";
 import { systems, systemLabel } from "./systems";
 import { TextArea } from "@astryxdesign/core/TextArea";
 import { TextInput } from "@astryxdesign/core/TextInput";
@@ -20,7 +23,7 @@ import { DateField } from "../ui/DateField";
 import { useActionToast, useServerError } from "../ui/feedback";
 import { FormDrawer } from "../ui/overlay/FormDrawer";
 import { PersonPicker } from "../ui/pickers/PersonPicker";
-import { parsePastedAccounts, startAccessReview, type AccessReviewDetail, type AccessReviewSource } from "./transport";
+import { availableSystems, parsePastedAccounts, startAccessReview, type AccessReviewDetail, type AccessReviewSource } from "./transport";
 
 type Field = "system" | "accounts" | "sourceNote" | "reviewer" | "dueOn";
 
@@ -63,6 +66,12 @@ export default function StartAccessReviewDrawer({
   const [failed, setFailed] = useState<string[]>([]);
   const [file, setFile] = useState<File | null>(null);
   const remaining = providers.filter((id) => !failed.includes(id));
+  const inventory = useQuery({
+    queryKey: [...accessReviewKeys.all(access), "sources"],
+    queryFn: ({ signal }) => availableSystems(access, withRequestTimeout(signal)),
+    enabled: source === "connected",
+  });
+  const empty = source === "connected" && inventory.data?.length === 0;
   const [pasted, setPasted] = useState("");
   const [sourceNote, setSourceNote] = useState("");
   const [reviewer, setReviewer] = useState("");
@@ -81,6 +90,15 @@ export default function StartAccessReviewDrawer({
   function refuse(failure?: ApiError) {
     onAuthFailure(failure);
     onClose();
+  }
+
+  function selectSource(value: string) {
+    if (value === "connected" || value === "workspace_members" || value === "csv" || value === "pasted_list") {
+      setSource(value);
+      setFailed([]);
+      setProblems({});
+      setError("");
+    }
   }
 
   function submit(selected = providers) {
@@ -107,6 +125,7 @@ export default function StartAccessReviewDrawer({
     setProblems(next);
     if (Object.keys(next).length || !dueOn) return;
 
+    const due = dueOn;
     const controller = new AbortController();
     mutation.current = controller;
     setBusy(true);
@@ -115,7 +134,7 @@ export default function StartAccessReviewDrawer({
 
     async function start() {
       const input = {
-        systemName: system, source, reviewerMemberId: reviewer, dueOn: dueOn!,
+        systemName: system, source, reviewerMemberId: reviewer, dueOn: due,
         ...(source === "pasted_list" && { sourceNote: note, accounts: parsed.accounts }),
         ...(source === "connected" && { providers: selected }),
         ...(source === "csv" && file && { sourceNote: file.name, csv: await file.text() }),
@@ -144,6 +163,8 @@ export default function StartAccessReviewDrawer({
           setProviders(selected);
           setFailed(unavailable);
           setError(`Could not read ${unavailable.map(systemLabel).join(", ")}. Check the connection and permissions, then retry. No review was started.`);
+        } else if (code === "collection_paused") {
+          setError("Collection is paused. Ask an administrator to confirm the installation or import a CSV.");
         } else if (code === "access_review_reviewer_not_eligible") {
           setProblems({ reviewer: "Choose an active member of your team." });
         } else if (code === "request_id_reused") {
@@ -169,8 +190,9 @@ export default function StartAccessReviewDrawer({
       title="Start access review"
       size="wide"
       onClose={() => { if (!mutation.current) onClose(); }}
-      onSubmit={() => submit()}
-      submitLabel={failed.length ? "Retry" : "Start review"}
+      onSubmit={() => empty ? selectSource("csv") : submit()}
+      isSubmitDisabled={source === "connected" && inventory.isPending}
+      submitLabel={empty ? "Import accounts" : failed.length ? "Retry" : "Start review"}
       secondaryActions={failed.length > 0 && remaining.length > 0 ? (
         <Button label={`Start with ${remaining.length} ${remaining.length === 1 ? "system" : "systems"}`}
           variant="secondary" isDisabled={busy} onClick={() => submit(remaining)} />
@@ -189,34 +211,43 @@ export default function StartAccessReviewDrawer({
         isDisabled={busy}
       />
       <SegmentedControl
-        label="Account source" layout="fill" value={source} isDisabled={busy}
-        onChange={(value) => {
-          if (value === "connected" || value === "workspace_members" || value === "csv" || value === "pasted_list") {
-            setSource(value);
-            setFailed([]);
-            setProblems({});
-            setError("");
-          }
-        }}
+        label="Account source" layout="fill" isDisabled={busy}
+        value={source === "pasted_list" ? "csv" : source} onChange={selectSource}
       >
         <SegmentedControlItem value="connected" label="Systems" />
         <SegmentedControlItem value="workspace_members" label="Members" />
-        <SegmentedControlItem value="csv" label="CSV" />
-        <SegmentedControlItem value="pasted_list" label="Paste" />
+        <SegmentedControlItem value="csv" label="Import" />
       </SegmentedControl>
+      {source === "workspace_members" && (
+        <Text color="secondary">Include everyone who can sign in to this workspace.</Text>
+      )}
+      {source === "connected" && inventory.isError && (
+        <Button label="Retry loading systems" variant="secondary" onClick={() => void inventory.refetch()} />
+      )}
       {source === "connected" && (
         <CheckboxList
-          label="Connected systems" hasDividers value={providers} isDisabled={busy}
-          description="Select one or more systems. Accounts and their access are frozen when the review starts."
+          label={empty ? "No systems connected" : "Connected systems"} hasDividers value={providers} isDisabled={busy}
+          description={empty
+            ? "Connect a system in Connectors, or import a CSV to start a review."
+            : "Choose one or more systems. Access is captured when the review starts."}
           status={status("accounts")}
           onChange={(ids) => { setProviders(ids); setFailed([]); setError(""); setProblems({}); }}
         >
           {systems.map(([id, name]) => (
-            <CheckboxListItem key={id} value={id}
+            <CheckboxListItem key={id} value={id} aria-label={name}
+              isDisabled={!inventory.data?.includes(id)} isLoading={inventory.isPending}
               label={<Mark kind="connector" id={id} inline>{name}</Mark>}
+              endContent={<Text type="supporting" color="secondary">{inventory.data?.includes(id)
+                ? "Connected" : inventory.isPending ? "" : inventory.isError ? "Unavailable" : "Not connected"}</Text>}
               description={failed.includes(id) ? "Could not read accounts" : undefined} />
           ))}
         </CheckboxList>
+      )}
+      {(source === "csv" || source === "pasted_list") && (
+        <SegmentedControl label="Import method" size="sm" value={source} onChange={selectSource} isDisabled={busy}>
+          <SegmentedControlItem value="csv" label="Upload CSV" />
+          <SegmentedControlItem value="pasted_list" label="Paste list" />
+        </SegmentedControl>
       )}
       {source === "csv" && (
         <FileInput
@@ -250,7 +281,7 @@ export default function StartAccessReviewDrawer({
         access={access}
         role="operator"
         label="Reviewer"
-        description="Another reviewer must decide on the reviewer’s own account."
+        description="Nobody can decide on their own account."
         value={reviewer}
         onChange={setReviewer}
         onReturnedIdsChange={setReturned}

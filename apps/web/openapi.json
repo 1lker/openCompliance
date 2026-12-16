@@ -167,7 +167,7 @@
             }
           },
           "409": {
-            "description": "requestId was already used for a different review",
+            "description": "requestId was already used for a different review or live collection is paused (collection_paused)",
             "content": {
               "application/json": {
                 "schema": {
@@ -177,10 +177,68 @@
             }
           },
           "424": {
-            "description": "No review started. failedSources lists the systems to retry or omit."
+            "description": "No review started. failedSources lists the systems to retry or omit.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AccessReviewCollectionFailure"
+                }
+              }
+            }
           },
           "500": {
             "description": "Access review could not be stored",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        },
+        "x-required-capability": "program_management:workspace"
+      }
+    },
+    "/api/access-reviews/sources": {
+      "get": {
+        "tags": [
+          "access_reviews"
+        ],
+        "operationId": "accessReviewSystems",
+        "responses": {
+          "200": {
+            "description": "Available account sources",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AccessReviewSystems"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sign-in required; or a current session is required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Program management required; or the route does not admit the member's role",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Sources could not be read",
             "content": {
               "application/json": {
                 "schema": {
@@ -82239,7 +82297,7 @@
               "string",
               "null"
             ],
-            "description": "Which export a pasted list came from; null for workspace members."
+            "description": "Export provenance or the selected providers. Null for workspace members."
           },
           "startedBy": {
             "$ref": "#/components/schemas/PersonRef"
@@ -82413,7 +82471,7 @@
       },
       "AccessReviewAccountState": {
         "type": "string",
-        "description": "Where one account stands: not decided yet, kept, revoked with its removal still to record, or\nrevoked and removed.",
+        "description": "The decision and, for revoked access, whether removal has been recorded.",
         "enum": [
           "to_decide",
           "kept",
@@ -82421,6 +82479,24 @@
           "removal_open",
           "removed"
         ]
+      },
+      "AccessReviewCollectionFailure": {
+        "type": "object",
+        "required": [
+          "error",
+          "failedSources"
+        ],
+        "properties": {
+          "error": {
+            "type": "string"
+          },
+          "failedSources": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          }
+        }
       },
       "AccessReviewDetail": {
         "type": "object",
@@ -82534,6 +82610,25 @@
           "in_review",
           "completed"
         ]
+      },
+      "AccessReviewSystems": {
+        "type": "object",
+        "description": "Only the systems available to this workspace, without connector settings or credentials.",
+        "required": [
+          "access",
+          "providers"
+        ],
+        "properties": {
+          "access": {
+            "$ref": "#/components/schemas/Member"
+          },
+          "providers": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          }
+        }
       },
       "AcknowledgeAllItem": {
         "type": "object",
@@ -155308,7 +155403,7 @@
       },
       "RecordAccessDecision": {
         "type": "object",
-        "description": "Keeps or revokes one account. A revoke needs a reason.",
+        "description": "Changes and revocations require a reason.",
         "required": [
           "workspaceId",
           "memberId",
