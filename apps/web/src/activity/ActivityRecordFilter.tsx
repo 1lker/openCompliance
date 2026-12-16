@@ -11,11 +11,10 @@ import type { WorkspaceAccess } from "../api";
 import { sessionScopeKey } from "../shared/access";
 import { isAuthError, type ApiError } from "../shared/apiError";
 import { TITLE_MAX } from "../shared/limits";
-import { formatDateTime } from "../ui/format";
-import { UNKNOWN_MEMBER_LABEL } from "../ui/Person";
-import { UNNAMED_PERSON_LABEL } from "../ui/personName";
+import { formatDateTime, translate } from "../i18n/incidents-actions-registers";
+import { useTranslation } from "react-i18next";
 import { MoreMatches } from "../ui/pickers/MoreMatches";
-import { activityRecordTypePlural, activityRecordTypeSingular, type ActivityRecordType } from "./filters";
+import type { ActivityRecordType } from "./filters";
 import {
   listActivityRecords,
   type ActivityEvent,
@@ -30,15 +29,15 @@ type RecordItem = SearchableItem<{ record: ActivityRecord | null; description?: 
 const EVERY_RESULT = Number.POSITIVE_INFINITY;
 
 const recordStateLabels: Record<ActivityRecordState, string> = {
-  retired: "Retired",
-  exercise: "Exercise",
-  revoked: "Revoked",
-  removed: "Removed",
-  deleted: "Deleted under retention",
+  get retired() { return translate("retiredStatus"); },
+  get exercise() { return translate("exercise"); },
+  get revoked() { return translate("activityRecordRevoked"); },
+  get removed() { return translate("removed"); },
+  get deleted() { return translate("activityRecordDeleted"); },
 };
 
 /** The member the server acts as. It has no record of its own, but events name it. */
-const systemItem: RecordItem = { id: "system", label: "System", auxiliaryData: { record: null } };
+const systemItem: RecordItem = { id: "system", get label() { return translate("system"); }, auxiliaryData: { record: null } };
 
 /** Where an event names the record of each type it is about. */
 const eventRecordFields: Partial<Record<ActivityRecordType, readonly [id: keyof ActivityEvent, title: keyof ActivityEvent]>> = {
@@ -74,7 +73,7 @@ function eventRecordTitle(recordType: ActivityRecordType, recordId: string, even
 }
 
 function recordLabel(recordType: ActivityRecordType, record: ActivityRecord): string {
-  return record.title.trim() || (recordType === "member" ? UNNAMED_PERSON_LABEL : record.id);
+  return record.title.trim() || (recordType === "member" ? translate("activityRecordUnnamed") : record.id);
 }
 
 /**
@@ -92,7 +91,7 @@ function toItems(recordType: ActivityRecordType, records: readonly ActivityRecor
       ? null
       : recordType === "check"
         ? formatDateTime(record.recordedAt)
-        : repeated.has(label) ? `Created ${formatDateTime(record.recordedAt)}` : null;
+        : repeated.has(label) ? translate("activityRecordCreated", { date: formatDateTime(record.recordedAt) }) : null;
     // The detail is last: a long one is cut off on a narrow screen, and the time must still tell two runs apart.
     const description = [record.state && recordStateLabels[record.state], time, record.detail].filter(Boolean).join(" · ");
     return { id: record.id, label, auxiliaryData: { record, description: description || undefined } };
@@ -198,7 +197,7 @@ export function useActivityRecordFilter({ access, recordType, recordId, events, 
   if (recordType !== null && recordId !== null) {
     if (isSystem) selected = systemItem;
     else if (record) selected = { id: recordId, label: recordLabel(recordType, record) };
-    selectedLabel = selected?.label ?? eventTitle ?? (recordType === "member" ? UNKNOWN_MEMBER_LABEL : recordId);
+    selectedLabel = selected?.label ?? eventTitle ?? (recordType === "member" ? translate("unknownMember") : recordId);
     // Until the name is known the field says it is loading; a record that cannot be named keeps its place.
     if (!naming.isLoading) selected ??= { id: recordId, label: selectedLabel };
   }
@@ -251,17 +250,18 @@ export function ActivityRecordFilter({ recordType, filter, isLabelHidden = false
   filter: ActivityRecordFilterState;
   onChange: (recordId: string | null) => void;
 }) {
-  const plural = activityRecordTypePlural(recordType);
-  const listFailure = filter.failure === "list" ? `Could not load ${plural}.` : null;
+  const { t } = useTranslation("incidents-actions-registers");
+  const records = t(`activityRecords.${recordType}.plural`);
+  const listFailure = filter.failure === "list" ? t("activityRecordListError", { records }) : null;
   return (
     <Typeahead<RecordItem>
       // A new record type starts with an empty search and an empty list.
       key={recordType}
       ref={filter.inputRef}
       handleRef={filter.menuRef}
-      label="Record"
+      label={t("record")}
       isLabelHidden={isLabelHidden}
-      placeholder={filter.isNaming ? "Loading record" : `All ${plural}`}
+      placeholder={filter.isNaming ? t("activityRecordLoading") : t("activityRecordAll", { records })}
       searchSource={filter.source}
       value={filter.selected}
       onChange={(item) => {
@@ -272,7 +272,7 @@ export function ActivityRecordFilter({ recordType, filter, isLabelHidden = false
       hasClear
       maxMenuItems={EVERY_RESULT}
       startIcon="search"
-      emptySearchText={listFailure ?? `No ${activityRecordTypeSingular(recordType)} matches this search`}
+      emptySearchText={listFailure ?? t("activityRecordNone", { record: t(`activityRecords.${recordType}.singular`) })}
       // The page's banner states the failure and offers Retry; the field is only marked invalid, so the row keeps its height.
       status={listFailure === null ? undefined : { type: "error" }}
       menu={{
@@ -281,7 +281,7 @@ export function ActivityRecordFilter({ recordType, filter, isLabelHidden = false
           <>
             {listbox}
             {filter.hasMore && !isEmptySearch && (
-              <MoreMatches>{`There are more ${plural}. Type more to narrow the list.`}</MoreMatches>
+              <MoreMatches>{t("activityRecordMore", { records })}</MoreMatches>
             )}
           </>
         ),

@@ -1,5 +1,3 @@
-import { useTranslation } from "react-i18next";
-import { i18n } from "../i18n";
 import { Banner } from "@astryxdesign/core/Banner";
 import { CheckboxInput } from "@astryxdesign/core/CheckboxInput";
 import { EmptyState } from "@astryxdesign/core/EmptyState";
@@ -7,6 +5,9 @@ import { RadioList, RadioListItem } from "@astryxdesign/core/RadioList";
 import { Text } from "@astryxdesign/core/Text";
 import { TextArea } from "@astryxdesign/core/TextArea";
 import { useEffect, useMemo, useRef, useState } from "react";
+import { Trans, useTranslation } from "react-i18next";
+import { formatInlineCount } from "../i18n/privacy";
+import { RetryButton } from "../privacy/PrivacyFeedback";
 import type { WorkspaceAccess } from "../api";
 import { workspaceHref } from "../routes/paths";
 import { ApiError } from "../shared/apiError";
@@ -28,10 +29,11 @@ import {
   DpiaApproverRefusal,
   MAX_ENGAGEMENT_SELECTIONS,
   POLICY_CONTENT_MAX,
-  dpiaDecisionLabels,
+  dpiaDecisionKeys,
   matchingCurrentDpia,
-  processingActivityErrorMessage,
-  processingActivityErrorMessages,
+  errorStatus,
+  processingActivityErrorKey,
+  processingActivityErrorKeys,
   type CreateDpiaRecordInput,
   type DpiaDecision,
   type DpiaRecord,
@@ -63,11 +65,11 @@ interface DpiaRecordDraft {
   singleOperator: boolean;
 }
 
-const DECISION_DESCRIPTIONS: Record<DpiaDecision, string> = {
-  approved: "Processing may proceed as described.",
-  approved_with_measures: "Processing may proceed once the identified measures are in place.",
-  consult_authority: "High risk remains; consult the supervisory authority (GDPR Art. 36).",
-  rejected: "Do not proceed with this processing activity in its current form.",
+const DECISION_DESCRIPTION_KEYS: Record<DpiaDecision, string> = {
+  approved: "processing.decisionHint.approved",
+  approved_with_measures: "processing.decisionHint.approved_with_measures",
+  consult_authority: "processing.decisionHint.consult_authority",
+  rejected: "processing.decisionHint.rejected",
 };
 
 function charLen(value: string): number {
@@ -111,10 +113,6 @@ function isDraftDirty(draft: DpiaRecordDraft, opened: DpiaRecordDraft): boolean 
   );
 }
 
-function errorStatus(message: string | undefined) {
-  return message ? { type: "error" as const, message } : undefined;
-}
-
 function validateRecord(
   draft: DpiaRecordDraft,
   selfMemberId: string,
@@ -123,40 +121,40 @@ function validateRecord(
   const errors: DpiaRecordErrors = {};
   const description = draft.description.trim();
   if (!description || description.includes("\0") || charLen(description) > POLICY_CONTENT_MAX) {
-    errors.description = `Enter a processing description of up to ${POLICY_CONTENT_MAX.toLocaleString("en")} characters.`;
+    errors.description = "processing.limits.description";
   }
   const necessity = draft.necessityAndProportionality.trim();
   if (!necessity || necessity.includes("\0") || charLen(necessity) > POLICY_CONTENT_MAX) {
-    errors.necessityAndProportionality = `Assess necessity and proportionality in up to ${POLICY_CONTENT_MAX.toLocaleString("en")} characters.`;
+    errors.necessityAndProportionality = "processing.limits.necessity";
   }
   if (draft.riskIds.length > MAX_ENGAGEMENT_SELECTIONS) {
-    errors.riskIds = `Choose up to ${MAX_ENGAGEMENT_SELECTIONS} linked risks.`;
+    errors.riskIds = "processing.limits.risks";
   }
   const measures = draft.measures.trim();
   if (!measures || measures.includes("\0") || charLen(measures) > POLICY_CONTENT_MAX) {
-    errors.measures = `Describe risk-mitigation measures in up to ${POLICY_CONTENT_MAX.toLocaleString("en")} characters.`;
+    errors.measures = "processing.limits.measures";
   }
   const remaining = draft.residualRisk.trim();
   if (!remaining || remaining.includes("\0") || charLen(remaining) > POLICY_CONTENT_MAX) {
-    errors.residualRisk = i18n.t("impact.invalidRisk");
+    errors.residualRisk = "processing.limits.risk";
   }
   const dpoAdvice = draft.dpoAdvice.trim();
   if (dpoAdvice && (dpoAdvice.includes("\0") || charLen(dpoAdvice) > POLICY_CONTENT_MAX)) {
-    errors.dpoAdvice = `Keep DPO advice to ${POLICY_CONTENT_MAX.toLocaleString("en")} characters or fewer.`;
+    errors.dpoAdvice = "processing.limits.advice";
   }
   if (!draft.decision) {
-    errors.decision = "Choose a DPIA decision.";
+    errors.decision = "processing.chooseDecision";
   }
   if (soloOperator) {
     if (!draft.singleOperator) {
-      errors.approverMemberId = "Ask another active operator to approve it, or confirm approval without an independent approver.";
+      errors.approverMemberId = "processing.seekApproval";
     }
   } else {
     const approverId = draft.approverMemberId.trim();
     if (!approverId) {
-      errors.approverMemberId = "Choose an active operator as the DPIA approver.";
+      errors.approverMemberId = "processing.chooseApprover";
     } else if (approverId === selfMemberId) {
-      errors.approverMemberId = processingActivityErrorMessages.independent_approver_required;
+      errors.approverMemberId = processingActivityErrorKeys.independent_approver_required;
     }
   }
   return errors;
@@ -183,7 +181,7 @@ export function DpiaRecordDrawer({
   onSaved?: (saved: ProcessingActivity) => void;
   onAccessChange: (error?: ApiError) => void;
 }) {
-  const { t } = useTranslation();
+  const { t } = useTranslation("privacy");
   const toast = useActionToast();
   const recordMutation = useCreateDpiaRecordMutation(access);
   const needsDetail = latestDpia === undefined;
@@ -367,7 +365,7 @@ export function DpiaRecordDrawer({
       });
       if (controller.signal.aborted) return;
       requestTracker.current = null;
-      toast.done("DPIA record saved.");
+      toast.done(t("processing.dpiaSaved"));
       onSaved?.(result.activity);
       onClose();
     } catch (failure) {
@@ -383,12 +381,12 @@ export function DpiaRecordDrawer({
           approvers.refetch();
           setDraft((prev) => ({ ...prev, singleOperator: false }));
         }
-        setErrors({ approverMemberId: processingActivityErrorMessages.independent_approver_required });
+        setErrors({ approverMemberId: processingActivityErrorKeys.independent_approver_required });
         setFocusInvalidCount((count) => count + 1);
         return;
       }
       setServerError(
-        processingActivityErrorMessage(failure, "Could not save the DPIA record. Try again."),
+        processingActivityErrorKey(failure, "processing.dpiaFailed"),
       );
     }
   }
@@ -396,20 +394,21 @@ export function DpiaRecordDrawer({
   return (
     <FormDrawer
       isOpen={isOpen}
-      title={isUpdatingExisting ? "Update DPIA record" : "Record DPIA"}
+      title={isUpdatingExisting ? t("processing.updateDpiaRecord") : t("processing.recordDpia")}
       subtitle={
         resolvedDpia
-          ? `${resolvedActivity.name} · Saves DPIA version ${resolvedDpia.version + 1}`
+          ? t("processing.saveDpiaHint", { name: resolvedActivity.name, number: formatInlineCount(resolvedDpia.version + 1) })
           : resolvedActivity.name
       }
       size="wide"
       onClose={onClose}
       onSubmit={() => void submit()}
-      submitLabel="Save DPIA record"
+      cancelLabel={t("actions.cancel")}
+      submitLabel={t("processing.saveDpiaRecord")}
       isSubmitting={busy}
       isSubmitDisabled={!detailReady}
       isDirty={dirty}
-      error={detailReady ? (serverError || undefined) : undefined}
+      error={detailReady && serverError ? t(serverError) : undefined}
       onFormChange={() => {
         if (serverError) setServerError("");
       }}
@@ -420,19 +419,18 @@ export function DpiaRecordDrawer({
           <EmptyState
             isCompact
             headingLevel={3}
-            title="Processing activity not found"
-            description="It may not exist in this workspace or may have been removed from view."
+            title={t("processing.notFound")}
+            description={t("processing.notFoundHint")}
           />
         ) : detailQuery.isError ? (
           <PageFailure
             kind="load"
-            title="Could not load the current DPIA record."
-            description="Try again before recording or updating the DPIA."
-            isRetrying={detailQuery.isFetching}
-            onRetry={detailQuery.refetch}
+            title={t("processing.loadDpiaFailed")}
+            description={t("processing.loadDpiaFailedHint")}
+            action={<RetryButton isLoading={detailQuery.isFetching} onClick={detailQuery.refetch} />}
           />
         ) : (
-          <RegionSkeleton label="Loading DPIA record" rows={4} />
+          <RegionSkeleton label={t("processing.loadingDpia")} rows={4} />
         )
       ) : (
         <>
@@ -440,10 +438,9 @@ export function DpiaRecordDrawer({
             <PageFailure
               kind="refresh"
               announcement="alert"
-              title="Could not refresh the current DPIA record."
-              description="Showing the last loaded DPIA."
-              isRetrying={detailQuery.isFetching}
-              onRetry={detailQuery.refetch}
+              title={t("processing.refreshDpiaFailed")}
+              description={t("processing.lastDpia")}
+              action={<RetryButton isLoading={detailQuery.isFetching} onClick={detailQuery.refetch} />}
             />
           )}
 
@@ -451,25 +448,27 @@ export function DpiaRecordDrawer({
             <Banner
               status="warning"
               collapsible={false}
-              title="No other active operator in this workspace"
+              title={t("processing.noOtherOperator")}
               description={canOpenMembers ? (
                 <Text as="span" type="supporting" color="inherit">
-                  Add one in{" "}
-                  <TextLink href={workspaceHref("members")} type="supporting" color="inherit">Members</TextLink>{" "}
-                  for independent approval, or confirm approval without an independent approver below.
+                  <Trans
+                    ns="privacy"
+                    i18nKey="processing.addApprover"
+                    components={{ members: <TextLink href={workspaceHref("members")} type="supporting" color="inherit">{null}</TextLink> }}
+                  />
                 </Text>
               ) : (
-                "Ask an administrator to add another active operator for independent approval, or confirm approval without an independent approver below."
+                t("processing.askAdmin")
               )}
             />
           )}
 
           <TextArea
-            label="Description of processing"
+            label={t("processing.processingDescription")}
             value={draft.description}
             rows={4}
             isDisabled={busy}
-            description="Describe the planned processing, data flows, and purposes."
+            description={t("processing.processingDescriptionHint")}
             onChange={(value) => {
               setDraft((prev) => ({ ...prev, description: value }));
               clearError("description");
@@ -479,11 +478,11 @@ export function DpiaRecordDrawer({
           />
 
           <TextArea
-            label="Necessity and proportionality"
+            label={t("processing.necessity")}
             value={draft.necessityAndProportionality}
             rows={4}
             isDisabled={busy}
-            description="Why this processing is necessary and proportionate, including data minimization."
+            description={t("processing.necessityHint")}
             onChange={(value) => {
               setDraft((prev) => ({ ...prev, necessityAndProportionality: value }));
               clearError("necessityAndProportionality");
@@ -508,11 +507,11 @@ export function DpiaRecordDrawer({
           />
 
           <TextArea
-            label="Measures to address risks"
+            label={t("processing.mitigation")}
             value={draft.measures}
             rows={4}
             isDisabled={busy}
-            description="Safeguards and security measures that protect personal data."
+            description={t("processing.mitigationHint")}
             onChange={(value) => {
               setDraft((prev) => ({ ...prev, measures: value }));
               clearError("measures");
@@ -522,8 +521,8 @@ export function DpiaRecordDrawer({
           />
 
           <TextArea
-            label={t("impact.residualRisk")}
-            description={t("impact.residualRiskHint")}
+            label={t("processing.residualRisk")}
+            description={t("processing.residualRiskHint")}
             value={draft.residualRisk}
             rows={3}
             isDisabled={busy}
@@ -536,12 +535,12 @@ export function DpiaRecordDrawer({
           />
 
           <TextArea
-            label="DPO advice"
+            label={t("processing.dpoAdvice")}
             isOptional
             value={draft.dpoAdvice}
             rows={3}
             isDisabled={busy}
-            description="Advice from the Data Protection Officer, if appointed (GDPR Art. 35(2))."
+            description={t("processing.dpoAdviceHint")}
             onChange={(value) => {
               setDraft((prev) => ({ ...prev, dpoAdvice: value }));
               clearError("dpoAdvice");
@@ -551,7 +550,7 @@ export function DpiaRecordDrawer({
           />
 
           <RadioList
-            label="Decision"
+            label={t("processing.decision")}
             value={draft.decision}
             isDisabled={busy}
             status={errorStatus(errors.decision)}
@@ -564,8 +563,8 @@ export function DpiaRecordDrawer({
               <RadioListItem
                 key={decision}
                 value={decision}
-                label={dpiaDecisionLabels[decision]}
-                description={DECISION_DESCRIPTIONS[decision]}
+                label={t(dpiaDecisionKeys[decision])}
+                description={t(DECISION_DESCRIPTION_KEYS[decision])}
                 align="first-line"
               />
             ))}
@@ -573,8 +572,8 @@ export function DpiaRecordDrawer({
 
           {soloOperator ? (
             <CheckboxInput
-              label="Approve without an independent approver"
-              description="Marked as no independent approver on the DPIA record."
+              label={t("processing.approveAlone")}
+              description={t("processing.approveAloneHint")}
               value={draft.singleOperator}
               isDisabled={busy}
               status={errorStatus(errors.approverMemberId)}
@@ -586,8 +585,8 @@ export function DpiaRecordDrawer({
           ) : (
             <DpiaApproverPicker
               approvers={approvers}
-              label="Approver"
-              description="Another active operator signing off on this DPIA decision."
+              label={t("processing.approver")}
+              description={t("processing.approverHint")}
               value={draft.approverMemberId}
               onChange={(memberId) => {
                 setDraft((prev) => ({ ...prev, approverMemberId: memberId }));

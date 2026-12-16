@@ -1,20 +1,21 @@
 import { TextArea } from "@astryxdesign/core/TextArea";
 import { useEffect, useRef, useState } from "react";
+import { useTranslation } from "react-i18next";
+import { formatInlineCount, translate } from "../i18n/privacy";
 import type { WorkspaceAccess } from "../api";
 import { closeTask } from "../connector-remediation/transport";
 import { ApiError, isAuthError } from "../shared/apiError";
 import { createRequestId } from "../shared/requestId";
-import { formatDate } from "../ui/format";
 import { FormDialog } from "../ui/overlay/Dialogs";
 import { FormDrawer } from "../ui/overlay/FormDrawer";
 import { OverlayPresence } from "../ui/overlay/OverlayPresence";
 import { PersonPicker } from "../ui/pickers/PersonPicker";
 import {
   acceptDataSubjectRequest,
-  dsrErrorMessage,
+  dsrErrorKey,
   reassignDsrSystemTaskOwner,
 } from "./api";
-import { DSR_TEXT_MAX } from "./format";
+import { formatDate, DSR_TEXT_MAX } from "./format";
 import type { DataSubjectRequestDetail, DsrAffectedSystem } from "./types";
 
 function focusFirstInvalid(form: HTMLFormElement | null) {
@@ -66,11 +67,12 @@ function AcceptRequestDialogBody({
   onSaved,
   onAccessChange,
 }: AcceptRequestDialogProps) {
+  const { t } = useTranslation("privacy");
   const [opened] = useState<Record<string, string>>(() => initialAssignees(access, request));
   const [assignees, setAssignees] = useState<Record<string, string>>(opened);
   const [submitted, setSubmitted] = useState(false);
   const [busy, setBusy] = useState(false);
-  const [error, setError] = useState("");
+  const [errorKey, setErrorKey] = useState("");
   const formRef = useRef<HTMLFormElement>(null);
   const controller = useRef<AbortController | null>(null);
   const requestKey = useRef<{ signature: string; id: string } | null>(null);
@@ -102,7 +104,7 @@ function AcceptRequestDialogBody({
       requestKey.current = { signature, id: createRequestId("dsr-accept") };
     }
     setBusy(true);
-    setError("");
+    setErrorKey("");
     const next = new AbortController();
     controller.current = next;
     try {
@@ -114,9 +116,7 @@ function AcceptRequestDialogBody({
         next.signal,
       );
       if (next.signal.aborted) return;
-      const message = taskCount === 1
-        ? "Request accepted and 1 system remediation task opened."
-        : `Request accepted and ${taskCount} system remediation tasks opened.`;
+      const message = translate("dsr.acceptedTasks", { count: taskCount, value: formatInlineCount(taskCount) });
       onSaved(response.request, message);
     } catch (failure) {
       if (next.signal.aborted) return;
@@ -124,10 +124,10 @@ function AcceptRequestDialogBody({
         onAccessChange(failure);
         return;
       }
-      setError(
+      setErrorKey(
         failure instanceof ApiError && failure.reason === "clock_paused"
-          ? "Resume the identity-verification pause before accepting this request."
-          : dsrErrorMessage(failure, "The request could not be accepted. Try again."),
+          ? "dsr.resumeBeforeAccept"
+          : dsrErrorKey(failure, "dsr.acceptFailed"),
       );
     } finally {
       if (controller.current === next) controller.current = null;
@@ -135,22 +135,23 @@ function AcceptRequestDialogBody({
     }
   }
 
-  const title = "Accept request and open system tasks";
-  const subtitle = `${request.requesterRef} · Due ${formatDate(request.effectiveDueOn)}`;
-  const submitLabel = taskCount === 1 ? "Accept and open task" : `Accept and open ${taskCount} tasks`;
+  const title = t("dsr.acceptAndOpen");
+  const subtitle = t("dsr.dueDate", { ref: request.requesterRef, date: formatDate(request.effectiveDueOn) });
+  const submitLabel = t("dsr.acceptTasks", { count: taskCount, value: formatInlineCount(taskCount) });
   const fields = request.affectedSystems.map((system) => {
     const ownerId = assignees[system.scopeEntryId] ?? "";
-    const ownerError = !ownerId ? "Choose an assignee." : "";
+    const ownerError = !ownerId ? t("dsr.chooseAssignee") : "";
     return (
       <PersonPicker
+        placeholder={t("actions.searchByName")}
         key={system.scopeEntryId}
         access={access}
         role="operator"
-        label={`${system.name} assignee`}
+        label={t("dsr.systemAssignee", { name: system.name })}
         value={ownerId}
         onChange={(value) => {
           setAssignees((current) => ({ ...current, [system.scopeEntryId]: value }));
-          setError("");
+          setErrorKey("");
         }}
         onAuthFailure={onAccessChange}
         isRequired
@@ -164,6 +165,7 @@ function AcceptRequestDialogBody({
   if (taskCount === 1) {
     return (
       <FormDialog
+        cancelLabel={t("actions.cancel")}
         title={title}
         subtitle={subtitle}
         isOpen
@@ -171,7 +173,7 @@ function AcceptRequestDialogBody({
         onSubmit={() => void submit()}
         submitLabel={submitLabel}
         isSubmitting={busy}
-        error={error || undefined}
+        error={errorKey ? t(errorKey) : undefined}
         formRef={formRef}
       >
         {fields}
@@ -181,6 +183,7 @@ function AcceptRequestDialogBody({
 
   return (
     <FormDrawer
+      cancelLabel={t("actions.cancel")}
       title={title}
       subtitle={subtitle}
       isOpen
@@ -189,7 +192,7 @@ function AcceptRequestDialogBody({
       submitLabel={submitLabel}
       isSubmitting={busy}
       isDirty={isDirty}
-      error={error || undefined}
+      error={errorKey ? t(errorKey) : undefined}
       formRef={formRef}
     >
       {fields}
@@ -223,18 +226,19 @@ function ReassignSystemTaskOwnerDialogBody({
   onSaved,
   onAccessChange,
 }: Omit<ReassignSystemTaskOwnerDialogProps, "system"> & { system: DsrAffectedSystem }) {
+  const { t } = useTranslation("privacy");
   const currentOwner = system.remediationTask?.owner ?? null;
   const initialOwnerId = currentOwner && !system.remediationTask?.unowned ? currentOwner.id : "";
   const [ownerMemberId, setOwnerMemberId] = useState(initialOwnerId);
   const [submitted, setSubmitted] = useState(false);
   const [busy, setBusy] = useState(false);
-  const [error, setError] = useState("");
+  const [errorKey, setErrorKey] = useState("");
   const formRef = useRef<HTMLFormElement>(null);
   const controller = useRef<AbortController | null>(null);
 
   useEffect(() => () => controller.current?.abort(), []);
 
-  const ownerError = !ownerMemberId ? "Choose an assignee." : "";
+  const ownerError = !ownerMemberId ? t("dsr.chooseAssignee") : "";
   const unchanged = initialOwnerId !== "" && ownerMemberId === initialOwnerId;
 
   async function submit() {
@@ -245,7 +249,7 @@ function ReassignSystemTaskOwnerDialogBody({
       return;
     }
     setBusy(true);
-    setError("");
+    setErrorKey("");
     const next = new AbortController();
     controller.current = next;
     try {
@@ -257,14 +261,14 @@ function ReassignSystemTaskOwnerDialogBody({
         next.signal,
       );
       if (next.signal.aborted) return;
-      onSaved(response.request, `Assignee updated for ${system.name}.`);
+      onSaved(response.request, translate("dsr.assigneeUpdated", { name: system.name }));
     } catch (failure) {
       if (next.signal.aborted) return;
       if (isAuthError(failure)) {
         onAccessChange(failure);
         return;
       }
-      setError(dsrErrorMessage(failure, "The task assignee could not be updated. Try again."));
+      setErrorKey(dsrErrorKey(failure, "dsr.assigneeFailed"));
     } finally {
       if (controller.current === next) controller.current = null;
       setBusy(false);
@@ -273,26 +277,28 @@ function ReassignSystemTaskOwnerDialogBody({
 
   return (
     <FormDialog
-      title="Change system task assignee"
-      subtitle={`${request.requesterRef} · ${system.name}`}
+      cancelLabel={t("actions.cancel")}
+      title={t("dsr.changeSystemAssignee")}
+      subtitle={t("dsr.taskSubtitle", { ref: request.requesterRef, name: system.name })}
       onClose={onClose}
       onSubmit={() => void submit()}
-      submitLabel="Save assignee"
+      submitLabel={t("dsr.saveAssignee")}
       isSubmitting={busy}
       isSubmitDisabled={unchanged}
-      disabledReason={unchanged ? "Choose a different operator to reassign this task." : undefined}
-      error={error || undefined}
+      disabledReason={unchanged ? t("dsr.reassignHint") : undefined}
+      error={errorKey ? t(errorKey) : undefined}
       formRef={formRef}
     >
       <PersonPicker
+        placeholder={t("actions.searchByName")}
         access={access}
         role="operator"
-        label="Assignee"
-        description="Choose an operator who can own remediation tasks."
+        label={t("dsr.assignee")}
+        description={t("dsr.chooseOperator")}
         value={ownerMemberId}
         onChange={(value) => {
           setOwnerMemberId(value);
-          setError("");
+          setErrorKey("");
         }}
         onAuthFailure={onAccessChange}
         isRequired
@@ -330,18 +336,19 @@ function CloseSystemTaskDialogBody({
   onClosed,
   onAccessChange,
 }: Omit<CloseSystemTaskDialogProps, "system"> & { system: DsrAffectedSystem }) {
+  const { t } = useTranslation("privacy");
   const taskId = system.remediationTask!.id;
   const [note, setNote] = useState("");
   const [submitted, setSubmitted] = useState(false);
   const [busy, setBusy] = useState(false);
-  const [error, setError] = useState("");
+  const [errorKey, setErrorKey] = useState("");
   const formRef = useRef<HTMLFormElement>(null);
   const controller = useRef<AbortController | null>(null);
 
   useEffect(() => () => controller.current?.abort(), []);
 
   const trimmedNote = note.trim();
-  const noteError = !trimmedNote ? "Record how the system action was completed or why this task can close." : "";
+  const noteError = !trimmedNote ? t("dsr.closureRequired") : "";
 
   async function submit() {
     setSubmitted(true);
@@ -351,23 +358,23 @@ function CloseSystemTaskDialogBody({
       return;
     }
     setBusy(true);
-    setError("");
+    setErrorKey("");
     const next = new AbortController();
     controller.current = next;
     try {
       await closeTask(access, taskId, trimmedNote, next.signal);
       if (next.signal.aborted) return;
-      onClosed(`${system.name} task closed and system marked completed.`);
+      onClosed(translate("dsr.systemCompleted", { name: system.name }));
     } catch (failure) {
       if (next.signal.aborted) return;
       if (isAuthError(failure)) {
         onAccessChange(failure);
         return;
       }
-      setError(
+      setErrorKey(
         failure instanceof ApiError && failure.reason === "remediation_fix_recorded"
-          ? "A fix document is already waiting for verification on this task. Verify or send it back instead of closing with a note."
-          : dsrErrorMessage(failure, "The system task could not be closed. Try again."),
+          ? "dsr.fixWaiting"
+          : dsrErrorKey(failure, "dsr.closeTaskFailed"),
       );
     } finally {
       if (controller.current === next) controller.current = null;
@@ -377,23 +384,24 @@ function CloseSystemTaskDialogBody({
 
   return (
     <FormDialog
-      title={`Close task for ${system.name}`}
-      subtitle={`${request.requesterRef} · Closing this task marks ${system.name} as completed on the request.`}
+      cancelLabel={t("actions.cancel")}
+      title={t("dsr.closeNamedTask", { name: system.name })}
+      subtitle={t("dsr.closeTaskHint", { ref: request.requesterRef, name: system.name })}
       isOpen
       onClose={onClose}
       onSubmit={() => void submit()}
-      submitLabel="Close task"
+      submitLabel={t("dsr.closeTask")}
       isSubmitting={busy}
-      error={error || undefined}
+      error={errorKey ? t(errorKey) : undefined}
       formRef={formRef}
     >
       <TextArea
-        label="Closure note"
-        description="Record confirmation of erasure, rectification, restriction, or why no data existed in this system. Do not include requester personal details."
+        label={t("dsr.closureNote")}
+        description={t("dsr.closureHint")}
         value={note}
         onChange={(value) => {
           setNote(value);
-          setError("");
+          setErrorKey("");
         }}
         rows={4}
         maxLength={DSR_TEXT_MAX}

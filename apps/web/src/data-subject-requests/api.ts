@@ -1,3 +1,4 @@
+import { formatInlineCount, translate } from "../i18n/privacy";
 import type { QueryClient } from "@tanstack/react-query";
 import { decodeWorkspaceAccess, type WorkspaceAccess } from "../api";
 import { sessionScopeKey } from "../shared/access";
@@ -7,10 +8,10 @@ import { withRequestTimeout } from "../shared/timeouts";
 import { personOf } from "../people/personRecord";
 import { isProgramRecordId } from "../program-scope/transport";
 import { TRUST_CENTER_ACTOR, trustCenterActor } from "../trust-center/privacyActor";
-import { formatDate } from "../ui/format";
 import type { PersonRecord } from "../ui/Person";
 import { meets } from "../workspace-session/capabilities";
 import {
+  formatDate,
   addUtcDays,
   art19StatusLabel,
   DSR_ART19_STATUSES,
@@ -109,50 +110,50 @@ export function dsrBlockedItemsFromError(failure: unknown): DsrErasureBlockedIte
     .filter((item): item is DsrErasureBlockedItem => item !== null);
 }
 
-export const dsrReasonMessages: Record<string, string> = {
-  role_not_allowed: "Your role does not have permission to change data subject requests or view identifying details.",
-  extension_reason_required: "Enter the reason for extending the statutory deadline.",
-  extension_notification_date_required: "Enter the date the requester was notified of the extension.",
-  extension_notice_outside_initial_month:
-    "The requester must be notified of the extension on or before the pause-adjusted initial one-month deadline.",
-  invalid_extension_months: "An extension can add 1 or 2 calendar months.",
-  extension_already_applied: "An extension has already been recorded for this request.",
-  refusal_reason_required: "Enter the reason for refusing this request.",
-  invalid_response_date: "The response date cannot be earlier than the received date.",
-  clock_paused: "Resume the identity-verification pause before continuing.",
-  request_already_closed: "This request is already closed.",
-  request_not_closed: "Only closed requests can be anonymized.",
-  already_anonymised: "This request's identifying details have already been anonymized.",
-  clock_already_paused: "The statutory clock is already paused for identity verification.",
-  clock_not_paused: "The statutory clock is not currently paused.",
-  identity_already_verified:
-    "The clock cannot be paused for identity verification once identity is verified or not needed.",
-  pause_interval_overlaps: "A pause cannot overlap or start before a previously completed pause.",
-  invalid_pause_date: "Enter a valid UTC pause date on or after the received date.",
-  invalid_resume_date: "The resume date cannot be earlier than the pause date.",
-  requester_ref_already_exists: "A request with this pseudonymous reference already exists.",
-  dsr_export_too_large: "This period export exceeds the 8 MiB limit. Choose a shorter period and try again.",
-  dsr_not_erasure: "Evidence erasure can only be executed for requests that include the right to erasure.",
-  dsr_not_actionable: "Only erasure, rectification, or restriction requests open per-system remediation tasks.",
-  dsr_affected_systems_required: "Link at least one affected system before accepting this request.",
-  dsr_open_remediation_tasks: "Close every open system remediation task before recording the final response.",
-  dsr_system_has_task: "An affected system with a linked remediation task cannot be removed from an accepted request.",
-  dsr_task_controls_system_status: "A system backed by a remediation task updates automatically when its task closes.",
-  identity_verification_required: "Verify the requester's identity or mark verification not needed before accepting this request.",
-  already_accepted: "This request has already been accepted and its system remediation tasks are open.",
-  invalid_remediation_owner: "Choose an operator who can own remediation tasks.",
-  remediation_conflict: "This remediation task is already closed.",
-  remediation_fix_recorded: "A fix document is already waiting for verification on this task. Verify or send it back first.",
-  retention_legal_basis_required: "One or more targeted records are held. Record a legal basis for retaining each held record before submitting.",
-  evidence_tombstoned: "This record has already been removed and a deletion receipt is on file.",
-  request_id_reused: "This request conflicts with an earlier submission. Try saving again.",
+const reasonKeys: Record<string, string> = {
+  role_not_allowed: "dsr.roleDenied",
+  extension_reason_required: "dsr.extensionReasonRequired",
+  extension_notification_date_required: "dsr.extensionNoticeRequired",
+  extension_notice_outside_initial_month: "dsr.noticeOutsideMonth",
+  invalid_extension_months: "dsr.invalidMonths",
+  extension_already_applied: "dsr.alreadyExtended",
+  refusal_reason_required: "dsr.refusalReasonRequired",
+  invalid_response_date: "dsr.responseBeforeReceipt",
+  clock_paused: "dsr.resumeFirst",
+  request_already_closed: "dsr.alreadyClosed",
+  request_not_closed: "dsr.onlyClosed",
+  already_anonymised: "dsr.alreadyAnonymized",
+  clock_already_paused: "dsr.alreadyPaused",
+  clock_not_paused: "dsr.notPaused",
+  identity_already_verified: "dsr.alreadyVerified",
+  pause_interval_overlaps: "dsr.pauseOverlap",
+  invalid_pause_date: "dsr.pauseAfterReceipt",
+  invalid_resume_date: "dsr.resumeAfterPause",
+  requester_ref_already_exists: "dsr.referenceExists",
+  dsr_export_too_large: "dsr.exportTooLarge",
+  dsr_not_erasure: "dsr.notErasure",
+  dsr_not_actionable: "dsr.notActionable",
+  dsr_affected_systems_required: "dsr.systemsRequired",
+  dsr_open_remediation_tasks: "dsr.closeTasksRequired",
+  dsr_system_has_task: "dsr.linkedTask",
+  dsr_task_controls_system_status: "dsr.taskControlsStatus",
+  identity_verification_required: "dsr.verificationRequired",
+  already_accepted: "dsr.alreadyAccepted",
+  invalid_remediation_owner: "dsr.chooseOperator",
+  remediation_conflict: "dsr.taskAlreadyClosed",
+  remediation_fix_recorded: "dsr.verifyFix",
+  retention_legal_basis_required: "dsr.retentionBasisRequired",
+  evidence_tombstoned: "dsr.alreadyErased",
+  request_id_reused: "dsr.conflict",
 };
 
-export function dsrErrorMessage(failure: unknown, fallback: string): string {
-  if (failure instanceof ApiError && failure.reason && Object.hasOwn(dsrReasonMessages, failure.reason)) {
-    return dsrReasonMessages[failure.reason]!;
-  }
-  return fallback;
+/** Keep only catalogue keys in dialog state so errors follow a language change. */
+export function dsrReasonKey(reason: string | null | undefined, fallbackKey: string): string {
+  return reason && Object.hasOwn(reasonKeys, reason) ? reasonKeys[reason]! : fallbackKey;
+}
+
+export function dsrErrorKey(failure: unknown, fallbackKey: string): string {
+  return dsrReasonKey(failure instanceof ApiError ? failure.reason : undefined, fallbackKey);
 }
 
 function requireRecord(value: unknown, label: string): Record<string, unknown> {
@@ -324,7 +325,7 @@ function formatRightArray(value: unknown): string | null {
  * Turns structured `dsr_events.detail` JSON objects into plain human-readable prose:
  * never prints raw member IDs, engagement IDs, ISO dates, camelCase keys, or JSON brackets.
  */
-function decodeAuditDetail(kind: DsrEventKind, value: unknown): string | null {
+export function auditDetail(kind: DsrEventKind, value: unknown): string | null {
   if (value === undefined || value === null) return null;
   if (typeof value === "string") return value.trim() || null;
   if (!isRecord(value)) return null;
@@ -335,15 +336,15 @@ function decodeAuditDetail(kind: DsrEventKind, value: unknown): string | null {
       const due = formatDateField(value.initialDueOn);
       const rights = formatRightArray(value.requestTypes);
       const parts = [
-        received ? `Received ${received}` : null,
-        due ? `initial deadline ${due}` : null,
-        rights ? `rights: ${rights}` : null,
+        received ? translate("dsr.eventReceived", { received }) : null,
+        due ? translate("dsr.eventDue", { due }) : null,
+        rights ? translate("dsr.eventRights", { rights }) : null,
       ].filter(Boolean);
-      return parts.length > 0 ? `${parts.join("; ")}.` : null;
+      return parts.length > 0 ? translate("dsr.eventSentence", { text: parts.join("; ") }) : null;
     }
     case "edited": {
       const rights = formatRightArray(value.requestTypes);
-      return rights ? `Rights: ${rights}.` : null;
+      return rights ? translate("dsr.eventRightsEdited", { rights }) : null;
     }
     case "owner_changed":
     case "engagement_selected":
@@ -355,40 +356,38 @@ function decodeAuditDetail(kind: DsrEventKind, value: unknown): string | null {
           ? verificationStatusLabel(value.status as (typeof DSR_VERIFICATION_STATUSES)[number])
           : null;
       const verifiedOn = formatDateField(value.verifiedOn);
-      if (status && verifiedOn) return `Status set to ${status} (verified ${verifiedOn}).`;
-      if (status) return `Status set to ${status}.`;
+      if (status && verifiedOn) return translate("dsr.eventVerified", { status, verifiedOn });
+      if (status) return translate("dsr.eventStatus", { status });
       return null;
     }
     case "clock_paused": {
       const pausedOn = formatDateField(value.pausedOn);
       return pausedOn
-        ? `Paused on ${pausedOn} while awaiting identity verification.`
-        : "Paused while awaiting identity verification.";
+        ? translate("dsr.eventPaused", { pausedOn })
+        : translate("dsr.waitForVerification");
     }
     case "clock_resumed": {
       const resumedOn = formatDateField(value.resumedOn);
       const days = isNonNegativeSafeInteger(value.pausedDays)
-        ? value.pausedDays === 1
-          ? "1 day paused"
-          : `${value.pausedDays} days paused`
+        ? translate("dsr.daysPaused", { count: value.pausedDays, value: formatInlineCount(value.pausedDays) })
         : null;
-      if (resumedOn && days) return `Resumed on ${resumedOn} (${days}).`;
-      if (resumedOn) return `Resumed on ${resumedOn}.`;
-      return days ? `${days}.` : null;
+      if (resumedOn && days) return translate("dsr.eventResumedDays", { resumedOn, days });
+      if (resumedOn) return translate("dsr.eventResumed", { resumedOn });
+      return days ? translate("dsr.eventSentence", { text: days }) : null;
     }
     case "deadline_extended": {
-      const months = isNonNegativeSafeInteger(value.additionalMonths)
-        ? value.additionalMonths === 1
-          ? "1 month"
-          : `${value.additionalMonths} months`
-        : null;
+      const extension = isNonNegativeSafeInteger(value.additionalMonths)
+        ? translate("dsr.eventExtension", { count: value.additionalMonths, value: formatInlineCount(value.additionalMonths) })
+        : translate("dsr.extended");
       const fromDue = formatDateField(value.fromDueOn);
       const toDue = formatDateField(value.toDueOn);
       const notified = formatDateField(value.notifiedOn);
-      const lead = months ? `Extended by ${months}` : "Deadline extended";
-      const range = fromDue && toDue ? ` from ${fromDue} to ${toDue}` : toDue ? ` to ${toDue}` : "";
-      const notice = notified ? ` (requester notified ${notified})` : "";
-      return `${lead}${range}${notice}.`;
+      const change = fromDue && toDue
+        ? translate("dsr.eventRange", { extension, fromDue, toDue })
+        : toDue ? translate("dsr.eventTo", { extension, toDue }) : extension;
+      return notified
+        ? translate("dsr.eventNotified", { change, notified })
+        : translate("dsr.eventSentence", { text: change });
     }
     case "workflow_updated": {
       const status =
@@ -396,48 +395,49 @@ function decodeAuditDetail(kind: DsrEventKind, value: unknown): string | null {
         && (DSR_ART19_STATUSES as readonly string[]).includes(value.art19NoticeStatus)
           ? art19StatusLabel(value.art19NoticeStatus as (typeof DSR_ART19_STATUSES)[number])
           : null;
-      return status ? `Article 19 recipient notice set to ${status}.` : null;
+      return status ? translate("dsr.eventArticle19", { status }) : null;
     }
     case "accepted": {
       const count = isNonNegativeSafeInteger(value.taskCount) ? value.taskCount : null;
       const due = formatDateField(value.dueOn);
       const opened = count === null
-        ? "Opened system remediation tasks"
-        : count === 1
-          ? "Opened 1 system remediation task"
-          : `Opened ${count} system remediation tasks`;
-      return due ? `${opened} due ${due}.` : `${opened}.`;
+        ? translate("dsr.tasksOpened")
+        : translate("dsr.eventOpened", { count, value: formatInlineCount(count) });
+      return due ? translate("dsr.eventOpenedDue", { opened, due }) : translate("dsr.eventSentence", { text: opened });
     }
     case "system_task_closed": {
       if (value.closedBy === "evidence") {
-        return "System remediation task verified with fix evidence.";
+        return translate("dsr.verifiedWithFix");
       }
       if (value.closedBy === "decision") {
-        return "System remediation task closed with a recorded note.";
+        return translate("dsr.closedWithNote");
       }
-      return "System remediation task closed.";
+      return translate("dsr.taskClosed");
     }
     case "closed": {
       const outcome =
         typeof value.outcome === "string" && (DSR_OUTCOMES as readonly string[]).includes(value.outcome)
           ? outcomeLabel(value.outcome as (typeof DSR_OUTCOMES)[number])
-          : "Response recorded";
+          : translate("dsr.responseRecorded");
       const respondedOn = formatDateField(value.respondedOn);
       const due = formatDateField(value.effectiveDueOn);
-      const late = value.answeredLate === true ? "answered late" : "on time";
-      const when = respondedOn ? ` on ${respondedOn}` : "";
-      const clock = due ? ` (deadline ${due}, ${late})` : ` (${late})`;
-      return `${outcome}${when}${clock}.`;
+      const late = value.answeredLate === true ? translate("dsr.late") : translate("dsr.onTime");
+      const result = respondedOn ? translate("dsr.eventResponse", { outcome, respondedOn }) : outcome;
+      return due
+        ? translate("dsr.eventClosedDue", { result, due, late })
+        : translate("dsr.eventClosed", { result, late });
     }
     case "anonymised": {
       if (value.reason === "retention_policy") {
-        const days = isNonNegativeSafeInteger(value.retentionDays) ? `${value.retentionDays}-day ` : "";
+        const policy = isNonNegativeSafeInteger(value.retentionDays)
+          ? translate("dsr.eventPolicyDays", { days: formatInlineCount(value.retentionDays) })
+          : translate("dsr.eventPolicy");
         const cutoff = formatDateField(value.cutoffDate);
         return cutoff
-          ? `Anonymized under ${days}retention policy (cutoff ${cutoff}).`
-          : `Anonymized under ${days}retention policy.`;
+          ? translate("dsr.eventAnonymizedCutoff", { policy, cutoff })
+          : translate("dsr.eventAnonymized", { policy });
       }
-      return "Anonymized manually; deadline audit trail retained.";
+      return translate("dsr.anonymizedManually");
     }
   }
 }
@@ -450,7 +450,7 @@ function decodeAuditEvent(value: unknown): DsrAuditEvent {
     kind,
     actor: decodePerson(row.actor),
     occurredAt: requireString(row.occurredAt, "event.occurredAt"),
-    detail: decodeAuditDetail(kind, row.detail),
+    detail: row.detail,
   };
 }
 

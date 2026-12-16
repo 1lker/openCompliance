@@ -33,7 +33,7 @@ export async function loadExampleRoster(signal: AbortSignal): Promise<ExampleRos
     cache: "no-store",
     signal: withRequestTimeout(signal, SESSION_TIMEOUT_MS),
   });
-  if (response.status === 404) return null;
+  if (response.status === 204) return null;
   if (!response.ok) throw new ApiError(response.status);
   return decodeRoster(await response.json());
 }

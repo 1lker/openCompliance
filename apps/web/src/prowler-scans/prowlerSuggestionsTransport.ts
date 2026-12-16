@@ -1,3 +1,4 @@
+import { translate } from "../i18n/securityOperations";
 import type { WorkspaceAccess } from "../api";
 import { isValidMemberId } from "../assignment-members/transport";
 import type { components, operations } from "../generated/schema";
@@ -49,26 +50,22 @@ const VALID_FRAMEWORKS: ReadonlySet<string> = new Set<FrameworkTagKind>(["soc2",
 const VALID_STATUSES: ReadonlySet<string> = new Set<ProwlerSuggestionStatus>(["pending", "confirmed", "dismissed"]);
 const POSITIVE_ID_PATTERN = /^[1-9][0-9]*$/;
 
-export const SUGGESTION_FRAMEWORK_OPTIONS: readonly { value: FrameworkTagKind; label: string }[] = [
-  { value: "soc2", label: "SOC 2" },
-  { value: "iso27001", label: "ISO 27001" },
-  { value: "gdpr", label: "GDPR" },
-];
-
-export const SUGGESTION_STATUS_OPTIONS: readonly { value: ProwlerSuggestionStatus; label: string }[] = [
-  { value: "pending", label: "Pending review" },
-  { value: "confirmed", label: "Confirmed" },
-  { value: "dismissed", label: "Dismissed" },
-];
-
-const FRAMEWORK_LABELS: Record<FrameworkTagKind, string> = {
-  soc2: "SOC 2",
-  iso27001: "ISO 27001",
-  gdpr: "GDPR",
-};
-
 export function frameworkDisplayName(framework: FrameworkTagKind): string {
-  return FRAMEWORK_LABELS[framework];
+  return translate(`prowler.suggestions.${framework}`);
+}
+
+export function suggestionFrameworkOptions() {
+  return (["soc2", "iso27001", "gdpr"] as const).map((value) => ({
+    value,
+    label: frameworkDisplayName(value),
+  }));
+}
+
+export function suggestionStatusOptions() {
+  return (["pending", "confirmed", "dismissed"] as const).map((value) => ({
+    value,
+    label: translate(`prowler.suggestions.${value}`),
+  }));
 }
 
 export function isSuggestionFramework(value: string | null | undefined): value is FrameworkTagKind {
@@ -267,36 +264,36 @@ export function describeSuggestionDecisionError(
     if (error.status === 409) {
       switch (error.code) {
         case "suggestion_already_decided":
-          return "This suggestion was already decided. The list has been refreshed to show the latest state.";
+          return translate("prowler.decision.decided");
         case "framework_pack_not_active":
-          return "The target framework pack is not active in this workspace. Activate the framework before confirming this suggestion.";
+          return translate("prowler.decision.inactive");
         case "revision_changed":
-          return "The selected control was revised since this list loaded. Reload controls and try confirming again.";
+          return translate("prowler.decision.revised");
         default:
-          return "This suggestion could not be updated because its state changed. Reload and try again.";
+          return translate("prowler.decision.conflict");
       }
     }
     if (error.status === 422) {
-      return "This suggested requirement cannot be mapped in the active framework pack.";
+      return translate("prowler.decision.invalidMapping");
     }
     if (error.status === 404) {
       return action === "confirm"
-        ? "This suggestion or the selected control could not be found in the current workspace."
-        : "This suggestion could not be found in the current workspace.";
+        ? translate("prowler.decision.controlMissing")
+        : translate("prowler.decision.missing");
     }
     if (error.status === 400) {
       return action === "confirm"
-        ? "The confirmation details were not accepted. Check the selected control and try again."
-        : "The dismissal request was not accepted. Reload and try again.";
+        ? translate("prowler.decision.invalidConfirm")
+        : translate("prowler.decision.invalidDismiss");
     }
     if (error.status === 403) {
-      return "Your current role does not allow deciding framework suggestions.";
+      return translate("prowler.decision.denied");
     }
     if (error.status === 401) {
-      return "Your session has expired. Sign in again to continue.";
+      return translate("prowler.decision.expired");
     }
   }
   return action === "confirm"
-    ? "Could not confirm this suggestion. Try again."
-    : "Could not dismiss this suggestion. Try again.";
+    ? translate("prowler.decision.confirmFailed")
+    : translate("prowler.decision.dismissFailed");
 }

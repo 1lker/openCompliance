@@ -1,3 +1,6 @@
+import { Trans, useTranslation } from "react-i18next";
+import { formatNumber } from "../i18n";
+import { formatInlineCount, translate } from "../i18n/securityOperations";
 import { Banner } from "@astryxdesign/core/Banner";
 import { BreadcrumbItem, Breadcrumbs } from "@astryxdesign/core/Breadcrumbs";
 import { MetadataListItem } from "@astryxdesign/core/MetadataList";
@@ -43,14 +46,14 @@ export type ProwlerScanRecordPageProps = {
 
 function findingsCountBreakdown(scan: ProwlerScanImportSummary): string {
   const parts: string[] = [
-    `${scan.passedCount.toLocaleString("en")} passed`,
-    `${scan.failedCount.toLocaleString("en")} failed`,
+    translate("prowler.passedCount", { value: formatNumber(scan.passedCount) }),
+    translate("prowler.failedCount", { value: formatNumber(scan.failedCount) }),
   ];
   if (scan.mutedCount > 0) {
-    parts.push(`${scan.mutedCount.toLocaleString("en")} suppressed`);
+    parts.push(translate("prowler.mutedCount", { value: formatNumber(scan.mutedCount) }));
   }
   if (scan.insufficientEvidenceCount > 0) {
-    parts.push(`${scan.insufficientEvidenceCount.toLocaleString("en")} insufficient`);
+    parts.push(translate("prowler.insufficientEvidenceCount", { value: formatNumber(scan.insufficientEvidenceCount) }));
   }
   return parts.join(" · ");
 }
@@ -62,53 +65,57 @@ function ScanRecordFacts({
   scan: ProwlerScanImportSummary;
   scopeAssessments: readonly ProwlerScopeAssessmentView[];
 }) {
+  const { t } = useTranslation("security-operations");
   const assessedCount = scopeAssessments.filter((item) => item.assessmentState === "assessed").length;
   const notAssessedCount = scopeAssessments.length - assessedCount;
 
   return (
-    <Facts placement="page" aria-label="Prowler scan key facts">
-      <MetadataListItem label="AWS account">
+    <Facts placement="page" aria-label={t("prowler.record.facts")}>
+      <MetadataListItem label={t("prowler.awsAccount")}>
         <TightStack>
           <MachineText>{scan.accountId}</MachineText>
           <Text type="supporting" color="secondary">{accountSourceLabel(scan.accountSource)}</Text>
         </TightStack>
       </MetadataListItem>
-      <MetadataListItem label="Prowler version">
+      <MetadataListItem label={t("prowler.record.version")}>
         <TightStack>
-          <Text>Prowler {scan.scannerVersion}</Text>
-          <Text type="supporting" color="secondary">OCSF {scan.ocsfSchemaVersion}</Text>
+          <Text>{t("prowler.version", { version: scan.scannerVersion })}</Text>
+          <Text type="supporting" color="secondary">{t("prowler.schema", { version: scan.ocsfSchemaVersion })}</Text>
         </TightStack>
       </MetadataListItem>
-      <MetadataListItem label="Observed window">
+      <MetadataListItem label={t("prowler.record.window")}>
         {scan.observedFrom === scan.observedAt ? (
           <DateText value={scan.observedAt} withTime />
         ) : (
           <TightStack>
             <Text><DateText value={scan.observedFrom} withTime /></Text>
             <Text type="supporting" color="secondary">
-              to <DateText value={scan.observedAt} withTime />
+              <Trans ns="security-operations" i18nKey="prowler.record.end" components={{ date: <DateText value={scan.observedAt} withTime /> }} />
             </Text>
           </TightStack>
         )}
       </MetadataListItem>
-      <MetadataListItem label="Findings">
+      <MetadataListItem label={t("prowler.findings")}>
         <TightStack>
           <Text hasTabularNumbers>
-            {scan.findingCount.toLocaleString("en")} {scan.findingCount === 1 ? "finding" : "findings"}
+            {t("prowler.findingCount", { count: scan.findingCount, value: formatNumber(scan.findingCount) })}
           </Text>
           <Text type="supporting" color="secondary">{findingsCountBreakdown(scan)}</Text>
         </TightStack>
       </MetadataListItem>
       {scopeAssessments.length > 0 && (
-        <MetadataListItem label="Expected scope">
+        <MetadataListItem label={t("prowler.expectedScope")}>
           <TightStack>
             <Text hasTabularNumbers>
-              {assessedCount} of {scopeAssessments.length} assessed
+              {t("prowler.assessedCount", {
+                assessed: formatInlineCount(assessedCount),
+                total: formatInlineCount(scopeAssessments.length),
+              })}
             </Text>
             <Text type="supporting" color="secondary">
               {notAssessedCount > 0
-                ? `${notAssessedCount} not assessed`
-                : "All expected items assessed"}
+                ? t("prowler.record.notAssessedCount", { value: formatInlineCount(notAssessedCount) })
+                : t("prowler.record.allAssessed")}
             </Text>
           </TightStack>
         </MetadataListItem>
@@ -124,6 +131,7 @@ export function ProwlerScanRecordPage({
   onNavigateSearch,
   onAccessChange,
 }: ProwlerScanRecordPageProps) {
+  const { t } = useTranslation("security-operations");
   const host = usePageHostContext();
   const headingRef = useRef<HTMLHeadingElement>(null);
   const route = useMemo(() => parseScanRecordSearch(search), [search]);
@@ -161,11 +169,11 @@ export function ProwlerScanRecordPage({
   }, [loadedScanId]);
 
   const registerHref = prowlerScansRegisterHref(route.from);
-  const breadcrumbCurrent = loadedDetail ? loadedDetail.import.fileName : "Scan record";
+  const breadcrumbCurrent = loadedDetail ? loadedDetail.import.fileName : t("prowler.record.record");
 
   const breadcrumbs = (
-    <Breadcrumbs label="Prowler scan navigation">
-      <BreadcrumbItem href={registerHref}>Prowler scans</BreadcrumbItem>
+    <Breadcrumbs label={t("prowler.record.navigation")}>
+      <BreadcrumbItem href={registerHref}>{t("prowler.scans")}</BreadcrumbItem>
       <BreadcrumbItem isCurrent>{breadcrumbCurrent}</BreadcrumbItem>
     </Breadcrumbs>
   );
@@ -264,20 +272,20 @@ export function ProwlerScanRecordPage({
 
   if (record.state.kind === "unauthorized") {
     return (
-      <Page type="record" id="prowler-scan-record" title="Prowler scan" breadcrumbs={breadcrumbs}>
-        <PageUnavailable back={{ href: registerHref, label: "Back to Prowler scans" }} />
+      <Page type="record" id="prowler-scan-record" title={t("prowler.scan")} breadcrumbs={breadcrumbs}>
+        <PageUnavailable back={{ href: registerHref, label: t("prowler.record.back") }} />
       </Page>
     );
   }
 
   if (record.state.kind === "denied") {
     return (
-      <Page type="record" id="prowler-scan-record" title="Prowler scan" breadcrumbs={breadcrumbs}>
+      <Page type="record" id="prowler-scan-record" title={t("prowler.scan")} breadcrumbs={breadcrumbs}>
         <PageFailure
           kind="denied"
           headingLevel={2}
-          title="Prowler scan unavailable"
-          description="Your workspace role is not permitted to view imported Prowler scans."
+          title={t("prowler.record.unavailable")}
+          description={t("prowler.record.denied")}
         />
       </Page>
     );
@@ -285,8 +293,8 @@ export function ProwlerScanRecordPage({
 
   if (record.state.kind === "not_found") {
     return (
-      <Page type="record" id="prowler-scan-record" title="Prowler scan" breadcrumbs={breadcrumbs}>
-        <RecordNotFound title="Prowler scan not found" back={{ href: registerHref, label: "Back to Prowler scans" }} />
+      <Page type="record" id="prowler-scan-record" title={t("prowler.scan")} breadcrumbs={breadcrumbs}>
+        <RecordNotFound title={t("prowler.record.notFound")} back={{ href: registerHref, label: t("prowler.record.back") }} />
       </Page>
     );
   }
@@ -299,7 +307,7 @@ export function ProwlerScanRecordPage({
             areaBreadcrumbs={host?.areaBreadcrumbs}
             screenBreadcrumbs={breadcrumbs}
           />
-          <PageSkeleton kind="record" label="Loading Prowler scan record" />
+          <PageSkeleton kind="record" label={t("prowler.record.loading")} />
         </ContentStack>
       </Page>
     );
@@ -307,12 +315,12 @@ export function ProwlerScanRecordPage({
 
   if (record.state.kind === "conflict" || record.state.kind === "error") {
     return (
-      <Page type="record" id="prowler-scan-record" title="Prowler scan" breadcrumbs={breadcrumbs}>
+      <Page type="record" id="prowler-scan-record" title={t("prowler.scan")} breadcrumbs={breadcrumbs}>
         <PageFailure
           kind={record.state.kind === "conflict" ? "refresh" : "load"}
           headingLevel={2}
           announcement="alert"
-          title="Could not load Prowler scan"
+          title={t("prowler.record.loadFailed")}
           description={record.state.message}
           onRetry={record.retry}
         />
@@ -339,21 +347,21 @@ export function ProwlerScanRecordPage({
     <PageFailure
       kind="refresh"
       announcement="alert"
-      title="Could not refresh this Prowler scan"
+      title={t("prowler.record.refreshFailed")}
       description={
         record.refreshError.kind === "conflict" || record.refreshError.kind === "error"
           ? record.refreshError.message
-          : "The previously loaded scan record remains visible."
+          : t("prowler.record.stale")
       }
       onRetry={record.retry}
     />
   ) : !scan.isLatestByObservationTime && scan.supersededByScanId ? (
     <Banner
       status="info"
-      title="Superseded by a newer scan"
-      description="A scan with a later observation window is active for this workspace. Historical findings and scope assessments from this scan remain readable."
+      title={t("prowler.record.superseded")}
+      description={t("prowler.record.history")}
       endContent={(
-        <ActionLink href={prowlerScanRecordHref(scan.supersededByScanId)} label="Open newer scan" />
+        <ActionLink href={prowlerScanRecordHref(scan.supersededByScanId)} label={t("prowler.record.newer")} />
       )}
     />
   ) : undefined;
