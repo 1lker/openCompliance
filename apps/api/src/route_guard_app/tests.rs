@@ -1426,6 +1426,10 @@ const PUBLIC_ROUTES: [(&str, &str); 30] = [
     ("GET", "/authentication"),
     // Single sign-on starts before a session exists.
     ("POST", "/oidc/start"),
+    // The SP publishes metadata, starts sign-in and consumes signed assertions without a session.
+    ("GET", "/saml/{workspace}/metadata"),
+    ("POST", "/saml/start"),
+    ("POST", "/saml/{workspace}/acs"),
     // The identity provider returns the browser here to finish sign-in.
     ("GET", "/oidc/callback"),
     // Says whether the deployment still needs its first administrator.

@@ -309,6 +309,8 @@ const labels = new Map<string, string>([
   ["audit_record_withdrawn", "Shared audit record withdrawn"],
   ["audit_record_access_denied", "Audit record access refused"],
   ["dsr_erasure_executed", "DSR erasure executed"],
+  ["break_glass_sign_in", "Signed in with break-glass access"],
+  ["saml_settings_changed", "Changed SAML settings"],
   ["signed_in", "Signed in"],
   ["signed_out", "Signed out"],
   [exampleRoleSwitched, "Example role switched"],

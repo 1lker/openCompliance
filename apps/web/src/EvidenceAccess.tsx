@@ -5,6 +5,7 @@ import { Text } from "@astryxdesign/core/Text";
 import { TextInput } from "@astryxdesign/core/TextInput";
 import { useEffect, useId, useRef, useState, type FormEvent } from "react";
 import { ApiError, changeSession, downloadVerificationBundle, exportCheck, loadSignInOptions, type WorkspaceAccess } from "./api";
+import { startSaml } from "./settings/saml";
 import { BODY_LIMIT_1K } from "./shared/limits";
 import { SESSION_TIMEOUT_MS, withRequestTimeout } from "./shared/timeouts";
 import { useActionToast } from "./ui/feedback";
@@ -27,6 +28,7 @@ export function EvidenceSignIn({
   invitationCode?: string;
 }) {
   const [method, setMethod] = useState<"loading" | "unavailable" | "oidc" | "code">("loading");
+  const [saml, setSaml] = useState(false);
   const [knownWorkspace, setKnownWorkspace] = useState<string | null>(null);
   const [attempt, setAttempt] = useState(0);
 
@@ -37,6 +39,7 @@ export function EvidenceSignIn({
     void loadSignInOptions(signal).then(
       (options) => {
         if (controller.signal.aborted) return;
+        setSaml(options.saml);
         setKnownWorkspace(options.workspaceId);
         setMethod(options.oidc ? "oidc" : "code");
       },
@@ -62,6 +65,7 @@ export function EvidenceSignIn({
           }}
         />
       )}
+      {saml && <SamlSignIn key={knownWorkspace} workspace={knownWorkspace} returnTo={returnTo} level={sectionLevel} />}
       {method === "oidc" && (
         <OidcSignIn headingLevel={sectionLevel} returnTo={returnTo} knownWorkspace={knownWorkspace}
           invitationCode={invitationCode} />
@@ -79,6 +83,31 @@ export function EvidenceSignIn({
  */
 function SignInBlocked({ id, children }: { id: string; children: string }) {
   return <Text id={id} type="supporting" color="secondary" role="status">{children}</Text>;
+}
+
+function SamlSignIn({ workspace, returnTo, level }: { workspace: string | null; returnTo?: string; level: 2 | 3 }) {
+  const [workspaceId, setWorkspaceId] = useState(workspace ?? "");
+  const [status, setStatus] = useState<"idle" | "busy" | "failed">("idle");
+  function submit(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    if (status === "busy" || !workspaceId.trim()) return;
+    setStatus("busy");
+    void startSaml({ workspaceId: workspaceId.trim(), returnTo }).catch(() => setStatus("failed"));
+  }
+  return (
+    <Region title="Work account" level={level}>
+      <form onSubmit={submit}>
+        <ContentStack>
+          {!workspace && <TextInput label="Workspace ID" isRequired value={workspaceId} onChange={setWorkspaceId} />}
+          {status === "failed" && <Notice status="error" title="Could not start SAML sign-in."
+            description="Check your workspace with an administrator and try again." />}
+          <Actions>
+            <Button type="submit" label="Continue with SAML" variant="primary" isLoading={status === "busy"} isDisabled={!workspaceId.trim()} />
+          </Actions>
+        </ContentStack>
+      </form>
+    </Region>
+  );
 }
 
 function OidcSignIn({ headingLevel, returnTo, knownWorkspace, invitationCode }: {

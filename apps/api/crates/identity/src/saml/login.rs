@@ -1,0 +1,426 @@
+use super::*;
+use crate::{oidc_provider, oidc_routes, oidc_store, valid_id};
+use axum::{
+    Form,
+    extract::Path,
+    http::{HeaderValue, header},
+    response::{Html, IntoResponse, Redirect, Response},
+};
+use base64::{Engine, engine::general_purpose::STANDARD};
+use sha2::{Digest, Sha256};
+
+fn refused() -> AppError {
+    errors::unauthorized(ErrorCode::IdentitySignInFailed)
+}
+fn flow_name(state: &AppState) -> &'static str {
+    if state.access.secure() {
+        "__Host-oc_saml"
+    } else {
+        "oc_loopback_saml"
+    }
+}
+
+#[derive(Deserialize, ToSchema)]
+#[serde(rename_all = "camelCase")]
+pub struct SamlStart {
+    workspace_id: String,
+    return_to: Option<String>,
+}
+
+#[utoipa::path(get,path="/api/saml/{workspace}/metadata",params(("workspace"=String, Path)),operation_id="samlMetadata",responses((status=200,body=String,content_type="application/samlmetadata+xml")))]
+pub async fn metadata(
+    State(state): State<AppState>,
+    Path(w): Path<String>,
+) -> Result<impl IntoResponse, AppError> {
+    state.access.require_private_mode()?;
+    if !valid_id(&w) {
+        return Err(errors::invalid());
+    }
+    let (entity, acs) = endpoints(&state, &w);
+    Ok((
+        [(header::CONTENT_TYPE, "application/samlmetadata+xml")],
+        sp::sp_metadata_xml(&entity, &acs),
+    ))
+}
+
+#[utoipa::path(post,path="/api/saml/start",operation_id="startSaml",request_body=SamlStart,responses((status=200,body=String)))]
+pub async fn start(
+    State(state): State<AppState>,
+    headers: HeaderMap,
+    Json(input): Json<SamlStart>,
+) -> Result<Response, AppError> {
+    state.access.require_private_mode()?;
+    state.access.require_origin(&headers)?;
+    if !valid_id(&input.workspace_id) {
+        return Err(errors::invalid());
+    }
+    let mut db = state.pool.acquire().await.map_err(db_error)?;
+    begin(
+        &mut db,
+        &state,
+        &input.workspace_id,
+        None,
+        input
+            .return_to
+            .as_deref()
+            .and_then(oidc_provider::safe_return_to),
+    )
+    .await
+}
+
+#[utoipa::path(post,path="/api/workspace/saml/test",operation_id="testSaml",responses((status=200,body=String)))]
+pub async fn test_connection(
+    State(state): State<AppState>,
+    headers: HeaderMap,
+) -> Result<Response, AppError> {
+    let (mut tx, actor) = access::guard(&state, &headers).await?;
+    let response = begin(
+        &mut tx,
+        &state,
+        &actor.workspace_id,
+        Some(&actor.member_id),
+        None,
+    )
+    .await?;
+    tx.commit().await.map_err(db_error)?;
+    Ok(response)
+}
+
+async fn begin(
+    db: &mut PgConnection,
+    state: &AppState,
+    w: &str,
+    test: Option<&str>,
+    target: Option<String>,
+) -> Result<Response, AppError> {
+    let c = connection(db, w).await?.ok_or_else(refused)?;
+    if test.is_none() && c.tested_at.is_none() {
+        return Err(refused());
+    }
+    let idp = parse(&c.metadata_xml)?;
+    let (entity, acs) = endpoints(state, w);
+    let id = format!("_{}", token()?);
+    let secret = token()?;
+    let xml = sp::authn_request_xml(
+        &id,
+        &sp::format_instant(Utc::now().timestamp()),
+        &entity,
+        &acs,
+        &idp.sso_redirect_url,
+    );
+    let location = sp::redirect_url(&idp.sso_redirect_url, &xml, &id).map_err(|_| refused())?;
+    sqlx::query("DELETE FROM saml_requests WHERE expires_at<=now()")
+        .execute(&mut *db)
+        .await
+        .map_err(db_error)?;
+    sqlx::query("INSERT INTO saml_requests (request_id,workspace_id,revision,browser_digest,test_member,return_to) VALUES ($1,$2,$3,$4,$5,$6)")
+    .bind(id).bind(w).bind(c.revision).bind(Sha256::digest(secret.as_bytes()).as_slice()).bind(test).bind(target)
+    .execute(db).await.map_err(db_error)?;
+    let flags = if state.access.secure() {
+        "None; Secure"
+    } else {
+        "Lax"
+    };
+    let mut cookie = HeaderValue::from_str(&format!(
+        "{}={secret}; Path=/; HttpOnly; Max-Age=300; SameSite={flags}",
+        flow_name(state)
+    ))
+    .map_err(|_| refused())?;
+    cookie.set_sensitive(true);
+    Ok(([(header::SET_COOKIE, cookie)], Json(location)).into_response())
+}
+
+#[derive(Deserialize, ToSchema)]
+pub struct SamlPost {
+    #[serde(rename = "SAMLResponse")]
+    response: String,
+    #[serde(rename = "RelayState")]
+    relay: Option<String>,
+    confirm: Option<String>,
+}
+
+// The verifier also supports response-only signatures. Require an assertion signature
+// and never treat a solicited assertion as an unsolicited IdP launch.
+fn verify(xml: &str, expect: &sp::Expect<'_>) -> Result<sp::Assertion, AppError> {
+    let doc = roxmltree::Document::parse_with_options(
+        xml,
+        roxmltree::ParsingOptions {
+            allow_dtd: false,
+            nodes_limit: 50000,
+        },
+    )
+    .map_err(|_| refused())?;
+    let root = doc.root_element();
+    let assertion = root
+        .children()
+        .find(|n| n.has_tag_name(("urn:oasis:names:tc:SAML:2.0:assertion", "Assertion")))
+        .ok_or_else(refused)?;
+    if !assertion
+        .children()
+        .any(|n| n.has_tag_name(("http://www.w3.org/2000/09/xmldsig#", "Signature")))
+        || root.attribute("Destination") != Some(expect.acs_url)
+        || root.attribute("InResponseTo") != expect.request_id
+        || assertion
+            .descendants()
+            .filter_map(|n| n.attribute("InResponseTo"))
+            .any(|id| Some(id) != expect.request_id)
+        || doc.descendants().any(|n| n.ancestors().nth(64).is_some())
+    {
+        return Err(refused());
+    }
+    let result = sp::verify_response_xml(xml, expect).map_err(|_| refused())?;
+    if result.not_on_or_after_unix > expect.now_unix + 3600 {
+        return Err(refused());
+    }
+    Ok(result)
+}
+
+fn attribute<'a>(assertion: &'a sp::Assertion, key: &str) -> Result<&'a str, AppError> {
+    match assertion.attributes.get(key).map(Vec::as_slice) {
+        Some([value]) if !value.trim().is_empty() && !value.chars().any(char::is_control) => {
+            Ok(value.trim())
+        }
+        _ => Err(refused()),
+    }
+}
+
+#[utoipa::path(post,path="/api/saml/{workspace}/acs",params(("workspace"=String,Path)),operation_id="consumeSaml",
+    request_body(content=SamlPost,content_type="application/x-www-form-urlencoded"),
+    responses((status=303,description="Verified assertion"),(status=200,description="Confirm an IdP launch"),(status=401,description="Invalid sign-in")))]
+pub async fn consume(
+    State(state): State<AppState>,
+    Path(w): Path<String>,
+    headers: HeaderMap,
+    Form(post): Form<SamlPost>,
+) -> Result<Response, AppError> {
+    state.access.require_private_mode()?;
+    if !valid_id(&w) {
+        return Err(refused());
+    }
+    let c = connection(&mut *state.pool.acquire().await.map_err(db_error)?, &w)
+        .await?
+        .ok_or_else(refused)?;
+    let (entity, acs) = endpoints(&state, &w);
+    let encoded: String = post.response.split_ascii_whitespace().collect();
+    let xml = String::from_utf8(STANDARD.decode(&encoded).map_err(|_| refused())?)
+        .map_err(|_| refused())?;
+    // Bound work on untrusted XML independently from the runtime blocking pool.
+    static VERIFIERS: tokio::sync::Semaphore = tokio::sync::Semaphore::const_new(4);
+    let permit = VERIFIERS.try_acquire().map_err(|_| refused())?;
+    let (a, request) = tokio::task::spawn_blocking(move || {
+        let _permit = permit;
+        let idp = parse(&c.metadata_xml)?;
+        let doc = roxmltree::Document::parse_with_options(
+            &xml,
+            roxmltree::ParsingOptions {
+                allow_dtd: false,
+                nodes_limit: 50000,
+            },
+        )
+        .map_err(|_| refused())?;
+        let request = doc
+            .root_element()
+            .attribute("InResponseTo")
+            .map(str::to_owned);
+        let assertion = verify(
+            &xml,
+            &sp::Expect {
+                idp_entity_id: &idp.entity_id,
+                sp_entity_id: &entity,
+                acs_url: &acs,
+                request_id: request.as_deref(),
+                now_unix: Utc::now().timestamp(),
+                skew_secs: 0,
+                certificates_der: &idp.certificates_der,
+            },
+        )?;
+        Ok::<_, AppError>((assertion, request))
+    })
+    .await
+    .map_err(|_| refused())??;
+    let email = attribute(&a, &c.email_attribute)?.to_ascii_lowercase();
+    let name = attribute(&a, &c.name_attribute)?;
+    if email.len() > 254
+        || !email.is_ascii()
+        || email.matches('@').count() != 1
+        || email.starts_with('@')
+        || !c.domains.iter().any(|d| email.ends_with(&format!("@{d}")))
+        || name.chars().count() > 160
+    {
+        return Err(refused());
+    }
+    if request.is_none() {
+        if post.confirm.as_deref() != Some("yes") {
+            // Base64 is safe in a quoted attribute. No untrusted HTML or redirect target.
+            let label = email
+                .replace('&', "&amp;")
+                .replace('<', "&lt;")
+                .replace('>', "&gt;");
+            let page = format!(
+                r#"<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Confirm sign-in</title>
+</head>
+<body>
+  <main>
+    <h1>Confirm sign-in</h1>
+    <form method="post">
+      <input type="hidden" name="SAMLResponse" value="{encoded}">
+      <button name="confirm" value="yes">Continue as {label}</button>
+      <a href="/">Cancel</a>
+    </form>
+  </main>
+</body>
+</html>"#
+            );
+            return Ok(([(header::CACHE_CONTROL, "no-store")], Html(page)).into_response());
+        }
+        state.access.require_origin(&headers)?;
+    }
+    let mut tx = state.pool.begin().await.map_err(db_error)?;
+    access::require_current_sign_in(&mut tx, &state.access).await?;
+    access::lock_workspace(&mut tx, &w)
+        .await
+        .map_err(db_error)?;
+    if connection(&mut tx, &w)
+        .await?
+        .is_none_or(|live| live.revision != c.revision)
+    {
+        return Err(refused());
+    }
+    let (test_member, target) = if let Some(id) = request {
+        if post.relay.as_deref() != Some(&id) {
+            return Err(refused());
+        }
+        let secret = access::unique_cookie(&headers, flow_name(&state))
+            .and_then(access::digest_token)
+            .ok_or_else(refused)?;
+        sqlx::query_as::<_,(Option<String>,Option<String>)>("DELETE FROM saml_requests WHERE workspace_id=$1
+            AND request_id=$2 AND browser_digest=$3 AND revision=$4 AND expires_at>statement_timestamp() RETURNING test_member,return_to")
+            .bind(&w).bind(id).bind(secret.as_slice()).bind(&c.revision).fetch_optional(&mut *tx).await.map_err(db_error)?.ok_or_else(refused)?
+    } else {
+        (None, None)
+    };
+    let members=sqlx::query_as::<_,access::Member>("SELECT m.* FROM effective_workspace_members m
+        JOIN workspace_member_profiles p USING(workspace_id,member_id)
+        WHERE m.workspace_id=$1 AND lower(btrim(p.contact_email))=$2 AND p.deactivated_at IS NULL LIMIT 2")
+        .bind(&w).bind(&email).fetch_all(&mut *tx).await.map_err(db_error)?;
+    let [member] = members.as_slice() else {
+        return Err(refused());
+    };
+    let id = &member.member_id;
+    if access::ended::has_ended(&mut tx, &w, id)
+        .await
+        .map_err(db_error)?
+    {
+        return Err(refused());
+    }
+    sqlx::query("DELETE FROM saml_assertions WHERE expires_at<=now()")
+        .execute(&mut *tx)
+        .await
+        .map_err(db_error)?;
+    let claimed=sqlx::query("INSERT INTO saml_assertions(workspace_id,assertion_digest,expires_at)
+        SELECT $1,$2,to_timestamp($3) WHERE to_timestamp($3)>statement_timestamp() ON CONFLICT DO NOTHING")
+        .bind(&w).bind(Sha256::digest(a.assertion_id.as_bytes()).as_slice()).bind(a.not_on_or_after_unix as f64)
+        .execute(&mut *tx).await.map_err(db_error)?;
+    if claimed.rows_affected() != 1 {
+        return Err(refused());
+    }
+    if let Some(expected) = test_member {
+        if expected != *id || !member.has_workspace_administration() {
+            return Err(refused());
+        }
+        sqlx::query("UPDATE workspace_saml SET tested_at=now() WHERE workspace_id=$1")
+            .bind(&w)
+            .execute(&mut *tx)
+            .await
+            .map_err(db_error)?;
+        tx.commit().await.map_err(db_error)?;
+        return Ok(Redirect::to("/settings/workspace").into_response());
+    }
+    if c.tested_at.is_none() {
+        return Err(refused());
+    }
+    let secret = token()?;
+    if let Some(previous) = state.access.session_digest(&headers) {
+        access::end_session(&mut tx, &previous)
+            .await
+            .map_err(db_error)?;
+    }
+    sqlx::query("INSERT INTO sessions (digest,workspace_id,member_id,authentication_method,saml_revision) VALUES ($1,$2,$3,'saml',$4)")
+        .bind(Sha256::digest(secret.as_bytes()).as_slice()).bind(&w).bind(id).bind(c.revision)
+        .execute(&mut *tx).await.map_err(db_error)?;
+    sqlx::query("DELETE FROM identity_invitations WHERE workspace_id=$1 AND member_id=$2")
+        .bind(&w)
+        .bind(id)
+        .execute(&mut *tx)
+        .await
+        .map_err(db_error)?;
+    sqlx::query("DELETE FROM access_codes WHERE workspace_id=$1 AND member_id=$2")
+        .bind(&w)
+        .bind(id)
+        .execute(&mut *tx)
+        .await
+        .map_err(db_error)?;
+    oidc_store::sync_sign_in_profile(&mut tx, &w, id, Some(name), None)
+        .await
+        .map_err(db_error)?;
+    sqlx::query("DELETE FROM member_sign_in_factors WHERE workspace_id=$1 AND member_id=$2")
+        .bind(&w)
+        .bind(id)
+        .execute(&mut *tx)
+        .await
+        .map_err(db_error)?;
+    access::event(&mut tx, &w, id, "signed_in", None)
+        .await
+        .map_err(db_error)?;
+    tx.commit().await.map_err(db_error)?;
+    Ok((
+        state
+            .access
+            .cookie(&secret, access::SESSION_MAX_AGE_SECONDS),
+        Redirect::to(&oidc_routes::landing(member, target.as_deref())),
+    )
+        .into_response())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use nornir_auth_saml::test_support::{
+        ResponseParams, Sign, idp_cert_der, response_xml, sign_response,
+    };
+
+    #[test]
+    fn requires_a_signed_assertion_and_preserves_request_and_workspace_binding() {
+        let now = 1_800_000_000;
+        let certs = [idp_cert_der()];
+        let mut expect = sp::Expect {
+            idp_entity_id: "issuer",
+            sp_entity_id: "workspace",
+            acs_url: "https://example.org/acs",
+            request_id: None,
+            now_unix: now,
+            skew_secs: 0,
+            certificates_der: &certs,
+        };
+        let mut p = ResponseParams::new("issuer", "user", "workspace", expect.acs_url, now);
+        let xml = response_xml(&p);
+        assert!(verify(&xml, &expect).is_err());
+        assert!(verify(&sign_response(&xml, Sign::Response), &expect).is_err());
+        let signed = sign_response(&xml, Sign::Assertion);
+        assert!(verify(&signed, &expect).is_ok());
+        assert!(verify(&signed.replace(">user<", ">other<"), &expect).is_err());
+        expect.sp_entity_id = "other";
+        assert!(verify(&signed, &expect).is_err());
+        expect.sp_entity_id = "workspace";
+        p.in_response_to = Some("_request".into());
+        let solicited = sign_response(&response_xml(&p), Sign::Assertion);
+        assert!(verify(&solicited, &expect).is_err());
+        expect.request_id = Some("_request");
+        assert!(verify(&solicited, &expect).is_ok());
+    }
+}

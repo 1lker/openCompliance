@@ -37,6 +37,8 @@ pub const VIEWED_EVENT_KINDS: &[&str] = &[
 pub const EVENT_LABELS: &[(&str, &str)] = &[
     ("access_issued", "Access granted"),
     ("access_revoked", "Access revoked"),
+    ("break_glass_sign_in", "Signed in with break-glass access"),
+    ("saml_settings_changed", "Changed SAML settings"),
     ("signed_in", "Signed in"),
     ("signed_out", "Signed out"),
     ("oidc_identity_linked", "Identity linked"),

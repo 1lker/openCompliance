@@ -6,7 +6,7 @@ use crate::{
     incidents, installation_identity, limits, members, my_work, oidc_routes, ops_health,
     ops_metrics, setup_check, vendors, workspace_activity, workspace_brand, workspace_name,
 };
-use open_compliance_identity::roles;
+use open_compliance_identity::{roles, saml};
 
 define_openapi! {
     pub(super) struct SystemApi("system");
@@ -54,6 +54,12 @@ define_openapi! {
         access::sign_in,
         access::sign_out,
         oidc_routes::options,
+        saml::read,
+        saml::save,
+        saml::test_connection,
+        saml::start,
+        saml::metadata,
+        saml::consume,
         oidc_routes::start,
         oidc_routes::callback,
         first_setup::read,

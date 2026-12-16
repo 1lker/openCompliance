@@ -43,7 +43,7 @@ const REVIEWER_START: &str = "/my-work";
 
 /// Where a member lands once an identity sign-in has started their session: the validated
 /// same-origin workspace path they opened, or the role's default start screen otherwise.
-fn landing(member: &access::Member, return_to: Option<&str>) -> String {
+pub(crate) fn landing(member: &access::Member, return_to: Option<&str>) -> String {
     if let Some(target) = return_to.and_then(oidc_provider::safe_return_to) {
         return target;
     }
@@ -58,6 +58,8 @@ fn landing(member: &access::Member, return_to: Option<&str>) -> String {
 #[serde(rename_all = "camelCase")]
 pub struct AuthOptions {
     oidc: bool,
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    saml: bool,
     /// With identity sign-in, the workspace's ID when the deployment holds exactly one, so the
     /// sign-in screen need not ask for it.
     #[schema(required = true)]
@@ -300,13 +302,21 @@ fn flow_cookie(
     responses((status = 200, description = "Available sign-in method", body = AuthOptions))
 )]
 pub async fn options(State(state): State<AppState>) -> Json<AuthOptions> {
-    let workspace_id = if state.oidc.is_some() {
+    let saml = !state.access.public_demo
+        && sqlx::query_scalar::<_, bool>(
+            "SELECT EXISTS(SELECT 1 FROM workspace_saml WHERE tested_at IS NOT NULL)",
+        )
+        .fetch_one(&state.pool)
+        .await
+        .unwrap_or(false);
+    let workspace_id = if state.oidc.is_some() || saml {
         only_workspace(&state.pool).await
     } else {
         None
     };
     Json(AuthOptions {
         oidc: state.oidc.is_some(),
+        saml,
         workspace_id,
     })
 }
@@ -560,6 +570,13 @@ pub async fn callback(
             .await
             .map_err(errors::database_unavailable)?;
     }
+    access::saml::check_fallback(
+        &mut tx,
+        &member.workspace_id,
+        &member.member_id,
+        identity.email.as_deref(),
+    )
+    .await?;
     oidc_store::sync_sign_in_profile(
         &mut tx,
         &member.workspace_id,

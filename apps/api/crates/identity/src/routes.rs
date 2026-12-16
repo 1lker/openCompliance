@@ -7,12 +7,43 @@ use open_compliance_core::route_guard::Requirement::{Members, Public, Token};
 use open_compliance_core::route_guard::{self, ADMINISTER, ANY_MEMBER, ApiRoutes, OWN_CONTROLS};
 
 use crate::{
-    ai_assistant, api_tokens, assignment_members, first_setup, members, oidc_routes,
+    ai_assistant, api_tokens, assignment_members, first_setup, members, oidc_routes, saml,
     workspace_brand, workspace_name,
 };
 
 pub fn routes() -> ApiRoutes {
     ApiRoutes::new()
+        .route(
+            "/workspace/saml",
+            route_guard::get(Members(ADMINISTER), saml::read)
+                .put(Members(ADMINISTER), saml::save)
+                .layer(DefaultBodyLimit::max(limits::BODY_LIMIT_256K)),
+        )
+        .route(
+            "/workspace/saml/test",
+            route_guard::post(Members(ADMINISTER), saml::test_connection),
+        )
+        .route(
+            "/saml/start",
+            route_guard::post(Public("starts SAML before a session exists"), saml::start)
+                .layer(DefaultBodyLimit::max(limits::BODY_LIMIT_2K)),
+        )
+        .route(
+            "/saml/{workspace}/metadata",
+            route_guard::get(
+                Public("published service provider metadata for identity providers"),
+                saml::metadata,
+            ),
+        )
+        .route(
+            "/saml/{workspace}/acs",
+            route_guard::post(
+                Public("receives the signed identity assertion before sign-in"),
+                saml::consume,
+            )
+            .layer(DefaultBodyLimit::max(1024 * 1024))
+            .layer(axum::middleware::from_fn(oidc_routes::no_referrer)),
+        )
         .route(
             "/workspace/roles",
             route_guard::get(Members(ADMINISTER), crate::roles::list)

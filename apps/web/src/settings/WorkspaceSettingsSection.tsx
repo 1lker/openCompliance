@@ -16,6 +16,7 @@ import { UNNAMED_WORKSPACE_LABEL, useSessionNames } from "../workspace-session/s
 import AiDraftingSettings from "./AiDraftingSettings";
 import { firstRunHidden, guidesFirstRun, showFirstRunAgain } from "../home/FirstRunGuide";
 import { useActionToast } from "../ui/feedback";
+import { SamlRow } from "./SamlSettings";
 import RolesSection from "./RolesSection";
 import WorkspaceLogoDialog from "./WorkspaceLogoDialog";
 import WorkspaceNameDialog from "./WorkspaceNameDialog";
@@ -171,6 +172,7 @@ export function WorkspaceSettingsSection({ access }: { access: WorkspaceAccess }
           {showsBrand && (canRename || brand?.logo) && logoRow}
           {guideRow}
           <SettingRow label="Sign-in method" description={SET_BY_SERVER_NOTE} value={signInValue} />
+          {showsBrand && meets(access, "workspace_administration:workspace") && <SamlRow access={access} />}
         </SettingRows>
       </ContentStack>
       <AiDraftingSettings access={access} />

@@ -498,7 +498,7 @@ export async function loadAuthentication(signal?: AbortSignal): Promise<boolean>
 }
 
 /** How this deployment signs people in, and its one workspace's ID when identity sign-in can name it. */
-export type SignInOptions = { oidc: boolean; workspaceId: string | null };
+export type SignInOptions = { oidc: boolean; saml: boolean; workspaceId: string | null };
 
 export async function loadSignInOptions(signal?: AbortSignal): Promise<SignInOptions> {
   const response = await fetch("/api/authentication", { signal, cache: "no-store" });
@@ -511,7 +511,7 @@ export async function loadSignInOptions(signal?: AbortSignal): Promise<SignInOpt
   const workspaceId = typeof configuration.workspaceId === "string" && configuration.workspaceId.trim()
     ? configuration.workspaceId
     : null;
-  return { oidc: configuration.oidc, workspaceId };
+  return { oidc: configuration.oidc, saml: configuration.saml === true, workspaceId };
 }
 
 export async function changeSession(code?: string): Promise<void> {
