@@ -139,7 +139,9 @@
   "actions": {
     "cancel": "İptal",
     "retry": "Tekrar dene",
-    "loadedAt": "<date/> tarihinde yüklenen veriler gösteriliyor."
+    "loadedAt": "<date/> tarihinde yüklenen veriler gösteriliyor.",
+    "searchByName": "Ada göre ara",
+    "recordNotFoundHint": "Bu çalışma alanında bulunmuyor veya sizinle paylaşılmamış olabilir."
   },
   "visitor": {
     "essential": "Zorunlu",
@@ -618,7 +620,12 @@
     "scope": {
       "system": "Sistem",
       "entity": "Kurumsal birim",
-      "environment": "Ortam"
+      "environment": "Ortam",
+      "pending": "Kapsama giriş",
+      "retiring": "Kapsamdan çıkış",
+      "never": "Hiç kapsama alınmadı (<date/> tarihinde kullanımdan kaldırıldı)",
+      "openEnded": "<from/> – bitiş tarihi yok",
+      "period": "<from/> – <until/>"
     },
     "level": {
       "low": "Düşük",
@@ -668,9 +675,7 @@
     "dueLabel": "son tarih",
     "reviewedAt": "Son inceleme <date/>",
     "asOfDateSummary": "Geçerlilik tarihi <date/>",
-    "missingRetentionFirst": "Saklama süresi ve hukuki dayanak eksik",
-    "recordNotFoundHint": "Bu çalışma alanında bulunmuyor veya sizinle paylaşılmamış olabilir.",
-    "searchByName": "Ada göre ara"
+    "missingRetentionFirst": "Saklama süresi ve hukuki dayanak eksik"
   },
   "dsr": {
     "navigation": "İlgili kişi başvurusu gezinme menüsü",
@@ -1354,13 +1359,15 @@
     "eventPolicy": "saklama politikası",
     "eventAnonymized": "Uygulanan {{policy}} uyarınca anonimleştirildi.",
     "eventAnonymizedCutoff": "Uygulanan {{policy}} uyarınca anonimleştirildi (kesim tarihi {{cutoff}}).",
-    "notFoundHint": "Kayıt bu çalışma alanında mevcut olmayabilir veya sizinle paylaşılmamış olabilir.",
     "acceptanceDate": "Kabul tarihi <date/>",
     "completionDate": "Tamamlanma tarihi <date/>",
     "pauseDate": "Duraklatma tarihi <date/>",
     "resumeDate": "Yeniden başlatma tarihi <date/>",
     "dueOn": "Son tarih <date/>",
-    "accessEnd": "Denetim ekibinin son erişim tarihi <date/>"
+    "accessEnd": "Denetim ekibinin son erişim tarihi <date/>",
+    "retentionScheduler": "Saklama zamanlayıcısı",
+    "awaitingVerification": "Doğrulama bekliyor",
+    "taskClosedStatus": "Kapalı"
   },
   "hipaa": {
     "assessment": "Değerlendirme",
@@ -1561,7 +1568,7 @@
         "164_308(a)(3)(ii)(B)": {
           "standard": "Personel güvenliği",
           "specification": "Personelin erişim uygunluğunu doğrulama prosedürü",
-          "summary": "Kişinin ePHI’ye erişiminin göreviyle uyumlu olduğunu nasıl doğrulayacağınızı belirleyin."
+          "summary": "Kişinin ePHI’ye erişiminin görevine uygun olup olmadığını nasıl doğrulayacağınızı belirleyin."
         },
         "164_308(a)(3)(ii)(C)": {
           "standard": "Personel güvenliği",
@@ -1951,8 +1958,7 @@
           "description": "İndirilen bir dosyadan veya ekten yüklenen kötü amaçlı yazılım, verileri izler veya çalar."
         }
       }
-    },
-    "notFoundHint": "Bu çalışma alanında bulunmuyor veya sizinle paylaşılmamış olabilir."
+    }
   },
   "questionnaires": {
     "state": {

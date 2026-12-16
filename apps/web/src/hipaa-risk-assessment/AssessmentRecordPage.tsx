@@ -112,7 +112,7 @@ export function AssessmentRecordPage({ access, assessmentId, search, onNavigateS
       <Page type="record" title={t("hipaa.assessment")} breadcrumbs={crumbs}>
         <RecordNotFound
           title={t("hipaa.notFound")}
-          description={t("hipaa.notFoundHint")}
+          description={t("actions.recordNotFoundHint")}
           back={{ href: registerHref(), label: t("hipaa.back") }}
         />
       </Page>

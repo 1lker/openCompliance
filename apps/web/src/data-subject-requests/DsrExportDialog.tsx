@@ -6,7 +6,7 @@ import { MetadataListItem } from "@astryxdesign/core/MetadataList";
 import { Text } from "@astryxdesign/core/Text";
 import { useEffect, useRef, useState, type ComponentProps } from "react";
 import { useTranslation } from "react-i18next";
-import { formatInlineCount } from "../i18n/privacy";
+import { formatInlineCount, translate } from "../i18n/privacy";
 import { ApiError, type WorkspaceAccess } from "../api";
 import { isControlDate } from "../controls/transport";
 import { DateField } from "../ui/DateField";
@@ -17,7 +17,7 @@ import { Facts, MachineText } from "../ui/layout";
 import { FormDialog } from "../ui/overlay/Dialogs";
 import { OverlayPresence } from "../ui/overlay/OverlayPresence";
 import { PeekBlock } from "../ui/overlay/PeekBlock";
-import { dsrErrorMessage, exportDataSubjectRequests } from "./api";
+import { dsrErrorKey, exportDataSubjectRequests } from "./api";
 import { currentQuarterUtc, requestCountLabel } from "./format";
 import type { DsrPeriodExport } from "./types";
 import { Notice } from "../ui/states";
@@ -92,7 +92,7 @@ function DsrExportDialogBody({
   const [periodUntil, setPeriodUntil] = useState<DateValue>(defaults.periodUntil as DateValue);
   const [submitted, setSubmitted] = useState(false);
   const [busy, setBusy] = useState(false);
-  const [error, setError] = useState("");
+  const [errorKey, setErrorKey] = useState("");
   const [result, setResult] = useState<DsrPeriodExport | null>(null);
   const [digest, setDigest] = useState<string | null>(null);
   const inflight = useRef<AbortController | null>(null);
@@ -112,7 +112,7 @@ function DsrExportDialogBody({
     const controller = new AbortController();
     inflight.current = controller;
     setBusy(true);
-    setError("");
+    setErrorKey("");
     try {
       const exported = await exportDataSubjectRequests(access, { periodFrom, periodUntil }, controller.signal);
       if (controller.signal.aborted) return;
@@ -121,7 +121,7 @@ function DsrExportDialogBody({
       setResult(exported);
       setDigest(hash);
       triggerJsonDownload(exported.rawJson, exported.fileName);
-      toast.done(t("dsr.exported"));
+      toast.done(translate("dsr.exported"));
     } catch (failure: unknown) {
       if (controller.signal.aborted) return;
       if (failure instanceof ApiError && (failure.status === 401 || failure.status === 403)) {
@@ -129,7 +129,7 @@ function DsrExportDialogBody({
         onAccessChange(failure);
         return;
       }
-      setError(dsrErrorMessage(failure, t("dsr.exportFailed")));
+      setErrorKey(dsrErrorKey(failure, "dsr.exportFailed"));
     } finally {
       if (inflight.current === controller) {
         inflight.current = null;
@@ -166,11 +166,11 @@ function DsrExportDialogBody({
         />
       ) : undefined}
     >
-      {error && (
+      {errorKey && (
         <Notice
           status="error"
           title={<Heading level={2}>{t("dsr.exportError")}</Heading>}
-          description={error}
+          description={t(errorKey)}
           action={<Button label={t("actions.retry")} variant="secondary" isDisabled={busy} onClick={() => void runExport()} />}
         />
       )}
@@ -184,7 +184,7 @@ function DsrExportDialogBody({
           value={periodFrom}
           onChange={(value) => {
             setPeriodFrom(value);
-            setError("");
+            setErrorKey("");
           }}
           isDisabled={busy}
           status={submitted && fromError ? { type: "error", message: fromError } : undefined}
@@ -195,7 +195,7 @@ function DsrExportDialogBody({
           value={periodUntil}
           onChange={(value) => {
             setPeriodUntil(value);
-            setError("");
+            setErrorKey("");
           }}
           isDisabled={busy}
           status={submitted && untilError ? { type: "error", message: untilError } : undefined}

@@ -10,7 +10,7 @@ import { TextInput } from "@astryxdesign/core/TextInput";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { formatNumber } from "../i18n";
-import { formatInlineCount } from "../i18n/privacy";
+import { formatInlineCount, translate } from "../i18n/privacy";
 import { RetryButton } from "../privacy/PrivacyFeedback";
 import type { WorkspaceAccess } from "../api";
 import { type ApiError, isAuthError } from "../shared/apiError";
@@ -24,7 +24,7 @@ import { PeekBlock } from "../ui/overlay/PeekBlock";
 import { PersonPicker } from "../ui/pickers/PersonPicker";
 import {
   createDataSubjectRequest,
-  dsrErrorMessage,
+  dsrErrorKey,
   updateDataSubjectRequest,
 } from "./api";
 import {
@@ -128,10 +128,9 @@ function useScopeChoices(
   isOpen: boolean,
   onAccessChange: (error?: ApiError) => void,
 ) {
-  const { t } = useTranslation("privacy");
   const [entries, setEntries] = useState<ScopeEntry[]>([]);
   const [loading, setLoading] = useState(false);
-  const [error, setError] = useState("");
+  const [failed, setFailed] = useState(false);
   const [attempt, setAttempt] = useState(0);
 
   const retry = useCallback(() => {
@@ -142,7 +141,7 @@ function useScopeChoices(
     if (!isOpen) return;
     const controller = new AbortController();
     setLoading(true);
-    setError("");
+    setFailed(false);
 
     void (async () => {
       const collected: ScopeEntry[] = [];
@@ -174,16 +173,16 @@ function useScopeChoices(
           return;
         }
         if (collected.length > 0) setEntries(collected);
-        setError(t("dsr.scopeFailed"));
+        setFailed(true);
       } finally {
         if (!controller.signal.aborted) setLoading(false);
       }
     })();
 
     return () => controller.abort();
-  }, [access, attempt, isOpen, onAccessChange, t]);
+  }, [access, attempt, isOpen, onAccessChange]);
 
-  return { entries, loading, error, retry };
+  return { entries, loading, failed, retry };
 }
 
 export type DsrFormDrawerProps = {
@@ -233,7 +232,7 @@ function DsrFormDrawerBody({
   const [submitted, setSubmitted] = useState(false);
   const [touchedSummary, setTouchedSummary] = useState(false);
   const [busy, setBusy] = useState(false);
-  const [error, setError] = useState("");
+  const [errorKey, setErrorKey] = useState("");
   const formRef = useRef<HTMLFormElement>(null);
   const idempotencyKey = useRef(createRequestId());
   const writeController = useRef<AbortController | null>(null);
@@ -243,7 +242,7 @@ function DsrFormDrawerBody({
 
   const set = <K extends keyof FormState>(key: K) => (value: FormState[K]) => {
     setFields((current) => ({ ...current, [key]: value }));
-    setError("");
+    setErrorKey("");
   };
 
   const scopeOptions = useMemo(() => {
@@ -338,7 +337,7 @@ function DsrFormDrawerBody({
     }
 
     setBusy(true);
-    setError("");
+    setErrorKey("");
     const controller = new AbortController();
     writeController.current = controller;
 
@@ -385,8 +384,8 @@ function DsrFormDrawerBody({
       onSaved(
         response.request,
         isEdit
-          ? t("dsr.requestUpdated", { ref: response.request.requesterRef })
-          : t("dsr.requestLogged", { ref: response.request.requesterRef }),
+          ? translate("dsr.requestUpdated", { ref: response.request.requesterRef })
+          : translate("dsr.requestLogged", { ref: response.request.requesterRef }),
       );
     } catch (failure) {
       if (controller.signal.aborted) return;
@@ -394,14 +393,7 @@ function DsrFormDrawerBody({
         onAccessChange(failure);
         return;
       }
-      setError(
-        dsrErrorMessage(
-          failure,
-          isEdit
-            ? t("dsr.changesFailed")
-            : t("dsr.loggingFailed"),
-        ),
-      );
+      setErrorKey(dsrErrorKey(failure, isEdit ? "dsr.changesFailed" : "dsr.loggingFailed"));
     } finally {
       if (writeController.current === controller) writeController.current = null;
       setBusy(false);
@@ -422,7 +414,7 @@ function DsrFormDrawerBody({
       submitLabel={isEdit ? t("dsr.saveChanges") : t("dsr.log")}
       isSubmitting={busy}
       isDirty={isDirty}
-      error={error || undefined}
+      error={errorKey ? t(errorKey) : undefined}
       formRef={formRef}
     >
       {!isEdit && (
@@ -506,6 +498,7 @@ function DsrFormDrawerBody({
       />
 
       <PersonPicker
+        placeholder={t("actions.searchByName")}
         access={access}
         role="operator"
         label={t("dsr.owner")}
@@ -544,12 +537,12 @@ function DsrFormDrawerBody({
         </>
       )}
 
-      {scope.error && (
+      {scope.failed && (
         <PageFailure
           kind="load"
           announcement="status"
           title={t("dsr.scopeError")}
-          description={scope.error}
+          description={t("dsr.scopeFailed")}
           action={<RetryButton onClick={scope.retry} />}
         />
       )}

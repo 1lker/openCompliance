@@ -1000,7 +1000,7 @@ export default function ProcessingActivityRecordPage({
       <Page type="record" title={t("processing.processingActivity")} breadcrumbs={breadcrumbs(t("processing.missingRecord"))}>
         <RecordNotFound
           title={t("processing.notFound")}
-          description={t("processing.recordNotFoundHint")}
+          description={t("actions.recordNotFoundHint")}
           back={{ href: backHref, label: t("processing.backToActivities") }}
         />
       </Page>

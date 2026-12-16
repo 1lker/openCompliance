@@ -5,7 +5,7 @@ import { Text } from "@astryxdesign/core/Text";
 import { useQuery } from "@tanstack/react-query";
 import { useState } from "react";
 import { Trans, useTranslation } from "react-i18next";
-import { formatInlineCount } from "../i18n/privacy";
+import { formatInlineCount, translate } from "../i18n/privacy";
 import { RetryButton } from "../privacy/PrivacyFeedback";
 import type { WorkspaceAccess } from "../api";
 import { engagementHref } from "../audit-engagements/helpers";
@@ -22,7 +22,7 @@ import { EmptyState } from "../ui/states/EmptyState";
 import { lacksViewCapability } from "../workspace-session/capabilities";
 import { RegionSkeleton } from "../ui/states/PageSkeleton";
 import {
-  dsrErrorMessage,
+  dsrErrorKey,
   removeDataSubjectRequestFromEngagement,
   selectDataSubjectRequestForEngagement,
 } from "./api";
@@ -72,9 +72,9 @@ export function DsrDetailEngagementsSection({
   const selectedIds = request.selectedEngagementIds;
   const [adding, setAdding] = useState(false);
   const [choice, setChoice] = useState<string | null>(null);
-  const [removing, setRemoving] = useState<{ id: string; title: string }>();
+  const [removing, setRemoving] = useState<{ id: string; title: string | undefined }>();
   const [busy, setBusy] = useState(false);
-  const [error, setError] = useState("");
+  const [errorKey, setErrorKey] = useState("");
   // The engagements list is for members who manage the program; asking for it without that is refused, and a
   // refused read would send the member off a page they may read.
   const canList = !lacksViewCapability(access, "engagements");
@@ -103,26 +103,30 @@ export function DsrDetailEngagementsSection({
   const byId = new Map(engagements.map((engagement) => [engagement.id, engagement]));
   const available = engagements.filter((engagement) => isOpenEngagement(engagement) && !selectedIds.includes(engagement.id));
 
-  async function run(change: (signal: AbortSignal) => ReturnType<typeof selectDataSubjectRequestForEngagement>, message: string, fallback: string) {
+  async function run(
+    change: (signal: AbortSignal) => ReturnType<typeof selectDataSubjectRequestForEngagement>,
+    messageKey: string,
+    fallbackKey: string,
+  ) {
     if (busy) return;
     setBusy(true);
-    setError("");
+    setErrorKey("");
     try {
       const response = await change(new AbortController().signal);
       setAdding(false);
       setRemoving(undefined);
       setChoice(null);
-      onSaved(response.request, message);
+      onSaved(response.request, translate(messageKey));
     } catch (failure) {
       if (isAuthFailure(failure)) onAccessChange(failure);
-      else setError(dsrErrorMessage(failure, fallback));
+      else setErrorKey(dsrErrorKey(failure, fallbackKey));
     } finally {
       setBusy(false);
     }
   }
 
   const actions = canManage && available.length > 0 ? (
-    <Button label={t("dsr.addToEngagement")} variant="secondary" onClick={() => { setError(""); setChoice(null); setAdding(true); }} />
+    <Button label={t("dsr.addToEngagement")} variant="secondary" onClick={() => { setErrorKey(""); setChoice(null); setAdding(true); }} />
   ) : undefined;
 
   return (
@@ -172,7 +176,7 @@ export function DsrDetailEngagementsSection({
                     items={[{
                       label: t("dsr.removeFromEngagement"),
                       variant: "destructive",
-                      onClick: () => { setError(""); setRemoving({ id, title }); },
+                      onClick: () => { setErrorKey(""); setRemoving({ id, title: engagement?.title }); },
                     }]}
                   />
                 ) : undefined}
@@ -190,15 +194,15 @@ export function DsrDetailEngagementsSection({
         submitLabel={t("dsr.addToEngagement")}
         isSubmitting={busy}
         disabledReason={choice ? undefined : t("dsr.engagementRequired")}
-        error={error || undefined}
+        error={errorKey ? t(errorKey) : undefined}
         onClose={() => setAdding(false)}
         onSubmit={() => {
           if (!choice) return;
           const engagementId = choice;
           void run(
             (signal) => selectDataSubjectRequestForEngagement(access, request.id, engagementId, signal),
-            t("dsr.engagementAdded"),
-            t("dsr.engagementAddFailed"),
+            "dsr.engagementAdded",
+            "dsr.engagementAddFailed",
           );
         }}
       >
@@ -207,7 +211,7 @@ export function DsrDetailEngagementsSection({
           placeholder={t("dsr.chooseEngagement")}
           value={choice ?? undefined}
           options={available.map((engagement) => ({ value: engagement.id, label: engagement.title }))}
-          onChange={(value) => { setChoice(value); setError(""); }}
+          onChange={(value) => { setChoice(value); setErrorKey(""); }}
           isDisabled={busy}
         />
       </FormDialog>
@@ -216,19 +220,19 @@ export function DsrDetailEngagementsSection({
         cancelLabel={t("actions.cancel")}
         isOpen={removing !== undefined}
         title={t("dsr.confirmRemove")}
-        description={t("dsr.removeHint", { engagement: removing?.title ?? t("dsr.theEngagement") })}
+        description={t("dsr.removeHint", { engagement: removing ? removing.title ?? t("dsr.engagement") : t("dsr.theEngagement") })}
         actionLabel={t("dsr.removeFromEngagement")}
         actionVariant="destructive"
         isBusy={busy}
-        error={removing ? error || undefined : undefined}
+        error={removing && errorKey ? t(errorKey) : undefined}
         onClose={() => setRemoving(undefined)}
         onConfirm={() => {
           if (!removing) return;
           const engagementId = removing.id;
           void run(
             (signal) => removeDataSubjectRequestFromEngagement(access, request.id, engagementId, signal),
-            t("dsr.engagementRemoved"),
-            t("dsr.engagementRemoveFailed"),
+            "dsr.engagementRemoved",
+            "dsr.engagementRemoveFailed",
           );
         }}
       />

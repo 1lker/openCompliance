@@ -158,7 +158,7 @@ export function DataSubjectRequestDetailPage({
       <Page type="record" title={t("dsr.requestTitle")} breadcrumbs={crumbs(t("dsr.notFound"))}>
         <RecordNotFound
           title={t("dsr.requestNotFound")}
-          description={t("dsr.notFoundHint")}
+          description={t("actions.recordNotFoundHint")}
           back={{ href: backHref, label: t("dsr.backToRequests") }}
         />
       </Page>

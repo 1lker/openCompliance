@@ -26,7 +26,6 @@ export type PagedBrowseResult<Item, Cursor> = {
 };
 
 type PagedBrowseError<Cursor> = {
-  message: string;
   term: string;
   cursor: Cursor | null;
 };
@@ -184,8 +183,6 @@ export function DsrSinglePagedTargetPicker<Item, Cursor>({
   onSelectItemRef.current = onSelectItem;
   const onResetRef = useRef(onReset);
   onResetRef.current = onReset;
-  const loadErrorMessageRef = useRef(loadErrorMessage);
-  loadErrorMessageRef.current = loadErrorMessage;
 
   function clearState() {
     listAbort.current?.abort();
@@ -251,17 +248,8 @@ export function DsrSinglePagedTargetPicker<Item, Cursor>({
           onAccessChangeRef.current(failure);
           return;
         }
-        const nextError: PagedBrowseError<Cursor> = {
-          message: loadErrorMessageRef.current,
-          term,
-          cursor,
-        };
-        if (cursor === null && itemsRef.current === undefined) {
-          setInitialError(true);
-          setLoadError(nextError);
-        } else {
-          setLoadError(nextError);
-        }
+        if (cursor === null && itemsRef.current === undefined) setInitialError(true);
+        setLoadError({ term, cursor });
       },
     ).finally(() => {
       if (!controller.signal.aborted) {
@@ -398,7 +386,7 @@ export function DsrSinglePagedTargetPicker<Item, Cursor>({
         searchLabel={searchLabel}
         searchDescription={searchDescription}
         loading={loading}
-        error={loadError?.message}
+        error={loadError ? loadErrorMessage : undefined}
         onRetry={() => {
           if (loadError) fetchRows(loadError.term, loadError.cursor);
           else fetchRows(search, null);

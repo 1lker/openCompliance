@@ -4,7 +4,7 @@ import { MetadataListItem } from "@astryxdesign/core/MetadataList";
 import { Text } from "@astryxdesign/core/Text";
 import { useQuery } from "@tanstack/react-query";
 import { useLayoutEffect, useMemo, useRef } from "react";
-import { useTranslation } from "react-i18next";
+import { Trans, useTranslation } from "react-i18next";
 import { formatInlineCount } from "../i18n/privacy";
 import { RetryButton } from "../privacy/PrivacyFeedback";
 import { ApiError, type WorkspaceAccess } from "../api";
@@ -13,10 +13,8 @@ import { ControlScopeError } from "../controls/transport";
 import { scopeHref } from "../program-scope/route";
 import {
   heldPeriods,
-  NeverInScope,
+  lastInScopeDay,
   neverInScopeRetiredOn,
-  ScopeDates,
-  ScopeLifecycle,
 } from "../program-scope/ScopeStatus";
 import {
   isProgramRecordId,
@@ -35,6 +33,7 @@ import { OriginScope } from "../ui/layout/OriginScope";
 import { PeekPanel } from "../ui/overlay/PeekPanel";
 import { Person } from "../ui/Person";
 import { PeekSkeleton } from "../ui/states/PageSkeleton";
+import { LifecycleText } from "../ui/status/LifecycleText";
 import { WrittenText } from "../ui/WrittenText";
 import type { VendorRoute } from "../vendors/route";
 import { loadVendor, type VendorDetail } from "../vendors/transport";
@@ -220,12 +219,17 @@ function LinkedVendorPeek({
 }
 
 function ScopeInScopeFact({ detail }: { detail: ScopeDetail }) {
+  const { t } = useTranslation("privacy");
   const [held] = heldPeriods(detail.periods);
-  if (held) return <ScopeDates from={held.inScopeFrom} retiredOn={held.retiredOn} />;
-  const never = neverInScopeRetiredOn(detail.entry.inScopeFrom, detail.entry.retiredOn);
-  return never
-    ? <NeverInScope retiredOn={never} />
-    : <ScopeDates from={detail.entry.inScopeFrom} retiredOn={detail.entry.retiredOn} />;
+  const { inScopeFrom, retiredOn } = held ?? detail.entry;
+  const never = neverInScopeRetiredOn(inScopeFrom, retiredOn);
+  if (never) {
+    return <Trans t={t} i18nKey="processing.scope.never" components={{ date: <DateText value={never} /> }} />;
+  }
+  const from = <DateText value={inScopeFrom} />;
+  return retiredOn
+    ? <Trans t={t} i18nKey="processing.scope.period" components={{ from, until: <DateText value={lastInScopeDay(retiredOn)} /> }} />
+    : <Trans t={t} i18nKey="processing.scope.openEnded" components={{ from }} />;
 }
 
 function LinkedScopeEntryPeek({
@@ -298,7 +302,11 @@ function LinkedScopeEntryPeek({
         <PeekSkeleton label={t("processing.scopeLoading")} />
       ) : (
         <ContentStack>
-          <ScopeLifecycle entry={entry} />
+          <LifecycleText
+            kind="processing_scope"
+            state={entry.status}
+            date={entry.status === "pending" ? entry.inScopeFrom : entry.status === "retiring" ? entry.retiredOn ?? undefined : undefined}
+          />
           <WrittenText as="p">{entry.description}</WrittenText>
           <Facts placement="peek">
             <MetadataListItem label={t("processing.inScope")}>

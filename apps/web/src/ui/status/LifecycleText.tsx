@@ -190,6 +190,18 @@ export const LIFECYCLES = {
     get active() { return on(privacyText("processing.status.active")); },
     get retired() { return plain(privacyText("processing.status.retired")); },
   },
+  processing_scope: {
+    get pending() { return plain(privacyText("processing.scope.pending"), "clock"); },
+    get active() { return on(privacyText("processing.status.active")); },
+    get retiring() { return plain(privacyText("processing.scope.retiring"), "clock"); },
+    get retired() { return plain(privacyText("processing.status.retired")); },
+  },
+  dsr_task: {
+    get open() { return progress(privacyText("dsr.open")); },
+    get fixed() { return progress(privacyText("dsr.awaitingVerification")); },
+    get verified() { return done(privacyText("dsr.verified")); },
+    get closed() { return done(privacyText("dsr.taskClosedStatus")); },
+  },
   dsr_retention: {
     get active_hold() { return attention(privacyText("retention.activeHold")); },
     get tombstoned() { return plain(privacyText("retention.tombstoned")); },

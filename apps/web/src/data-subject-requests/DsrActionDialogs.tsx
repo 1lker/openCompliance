@@ -10,7 +10,7 @@ import { TextInput } from "@astryxdesign/core/TextInput";
 import { useEffect, useRef, useState } from "react";
 import { Trans, useTranslation } from "react-i18next";
 import { formatNumber } from "../i18n";
-import { formatInlineCount } from "../i18n/privacy";
+import { formatInlineCount, translate } from "../i18n/privacy";
 import type { WorkspaceAccess } from "../api";
 import { ApiError, isAuthError } from "../shared/apiError";
 import { DateField } from "../ui/DateField";
@@ -20,7 +20,7 @@ import { FormDrawer } from "../ui/overlay/FormDrawer";
 import { OverlayPresence } from "../ui/overlay/OverlayPresence";
 import {
   anonymiseDataSubjectRequest,
-  dsrErrorMessage,
+  dsrReasonKey,
   extendDataSubjectRequestDeadline,
   pauseDataSubjectRequestClock,
   recordDataSubjectRequestResponse,
@@ -72,8 +72,9 @@ function focusFirstInvalid(form: HTMLFormElement | null) {
 }
 
 function useDialogMutation(onAccessChange: (error?: ApiError) => void) {
+  const { t } = useTranslation("privacy");
   const [busy, setBusy] = useState(false);
-  const [error, setError] = useState("");
+  const [errorKey, setErrorKey] = useState("");
   const [reasonCode, setReasonCode] = useState<string | null>(null);
   const controller = useRef<AbortController | null>(null);
 
@@ -81,12 +82,12 @@ function useDialogMutation(onAccessChange: (error?: ApiError) => void) {
 
   async function run<T>(
     execute: (signal: AbortSignal) => Promise<T>,
-    fallbackMessage: string,
+    fallbackKey: string,
     onSuccess: (result: T) => void,
     fieldReasonCodes: readonly string[] = [],
   ) {
     setBusy(true);
-    setError("");
+    setErrorKey("");
     setReasonCode(null);
     const next = new AbortController();
     controller.current = next;
@@ -104,7 +105,7 @@ function useDialogMutation(onAccessChange: (error?: ApiError) => void) {
       if (code && fieldReasonCodes.includes(code)) {
         setReasonCode(code);
       } else {
-        setError(dsrErrorMessage(failure, fallbackMessage));
+        setErrorKey(dsrReasonKey(code, fallbackKey));
       }
     } finally {
       if (controller.current === next) controller.current = null;
@@ -114,10 +115,10 @@ function useDialogMutation(onAccessChange: (error?: ApiError) => void) {
 
   return {
     busy,
-    error,
+    error: errorKey ? t(errorKey) : undefined,
     reasonCode,
     clearErrors: () => {
-      setError("");
+      setErrorKey("");
       setReasonCode(null);
     },
     run,
@@ -180,8 +181,8 @@ function VerifyIdentityDialogBody({ access, request, onClose, onSaved, onAccessC
         },
         signal,
       ),
-      t("dsr.identitySaveFailed"),
-      (response) => onSaved(response.request, t("dsr.identitySaved")),
+      "dsr.identitySaveFailed",
+      (response) => onSaved(response.request, translate("dsr.identitySaved")),
     );
   }
 
@@ -196,7 +197,7 @@ function VerifyIdentityDialogBody({ access, request, onClose, onSaved, onAccessC
       submitLabel={t("dsr.saveVerification")}
       isSubmitting={mutation.busy}
       isDirty={isDirty}
-      error={mutation.error || undefined}
+      error={mutation.error}
       formRef={formRef}
     >
       <Selector
@@ -267,7 +268,7 @@ function PauseClockDialogBody({ access, request, onClose, onSaved, onAccessChang
     : pausedOn < request.receivedOn
       ? t("dsr.pauseBefore", { date: formatDate(request.receivedOn) })
       : mutation.reasonCode === "invalid_pause_date" || mutation.reasonCode === "pause_interval_overlaps"
-        ? dsrErrorMessage(new ApiError(400, mutation.reasonCode), t("dsr.invalidPauseDate"))
+        ? t(dsrReasonKey(mutation.reasonCode, "dsr.invalidPauseDate"))
         : "";
 
   function submit() {
@@ -283,8 +284,8 @@ function PauseClockDialogBody({ access, request, onClose, onSaved, onAccessChang
         { reason: "identity_verification_wait", pausedOn, note: note.trim() || null },
         signal,
       ),
-      t("dsr.pauseFailed"),
-      (response) => onSaved(response.request, t("dsr.pausedForVerification")),
+      "dsr.pauseFailed",
+      (response) => onSaved(response.request, translate("dsr.pausedForVerification")),
       ["invalid_pause_date", "pause_interval_overlaps"],
     );
   }
@@ -298,7 +299,7 @@ function PauseClockDialogBody({ access, request, onClose, onSaved, onAccessChang
       onSubmit={submit}
       submitLabel={t("dsr.pause")}
       isSubmitting={mutation.busy}
-      error={mutation.error || undefined}
+      error={mutation.error}
       formRef={formRef}
       useFormLayout={false}
     >
@@ -360,7 +361,7 @@ function ResumeClockDialogBody({ access, request, onClose, onSaved, onAccessChan
     : resumedOn < pausedOn
       ? t("dsr.resumeBefore", { date: formatDate(pausedOn) })
       : mutation.reasonCode === "invalid_resume_date"
-        ? dsrErrorMessage(new ApiError(400, "invalid_resume_date"), t("dsr.invalidResumeDate"))
+        ? t(dsrReasonKey(mutation.reasonCode, "dsr.invalidResumeDate"))
         : "";
 
   function submit() {
@@ -371,8 +372,8 @@ function ResumeClockDialogBody({ access, request, onClose, onSaved, onAccessChan
     }
     void mutation.run(
       (signal) => resumeDataSubjectRequestClock(access, request.id, { resumedOn }, signal),
-      t("dsr.resumeFailed"),
-      (response) => onSaved(response.request, t("dsr.resumedStatutory")),
+      "dsr.resumeFailed",
+      (response) => onSaved(response.request, translate("dsr.resumedStatutory")),
       ["invalid_resume_date"],
     );
   }
@@ -386,7 +387,7 @@ function ResumeClockDialogBody({ access, request, onClose, onSaved, onAccessChan
       onSubmit={submit}
       submitLabel={t("dsr.resume")}
       isSubmitting={mutation.busy}
-      error={mutation.error || undefined}
+      error={mutation.error}
       formRef={formRef}
       useFormLayout={false}
     >
@@ -455,7 +456,7 @@ function ExtendDeadlineDialogBody({ access, request, onClose, onSaved, onAccessC
   const reasonError = !trimmedReason
     ? t("dsr.extensionReasonRequired")
     : mutation.reasonCode === "extension_reason_required"
-      ? dsrErrorMessage(new ApiError(400, "extension_reason_required"), t("dsr.extensionReasonRequired"))
+      ? t(dsrReasonKey(mutation.reasonCode, "dsr.extensionReasonRequired"))
       : "";
 
   const dateError = !isIsoDate(notifiedOn)
@@ -468,7 +469,7 @@ function ExtendDeadlineDialogBody({ access, request, onClose, onSaved, onAccessC
           : t("dsr.notifyInitial", { date: formatDate(noticeDeadline) })
         : mutation.reasonCode === "extension_notification_date_required"
           || mutation.reasonCode === "extension_notice_outside_initial_month"
-          ? dsrErrorMessage(new ApiError(400, mutation.reasonCode), t("dsr.invalidNoticeDate"))
+          ? t(dsrReasonKey(mutation.reasonCode, "dsr.invalidNoticeDate"))
           : "";
 
   function submit() {
@@ -488,8 +489,8 @@ function ExtendDeadlineDialogBody({ access, request, onClose, onSaved, onAccessC
         },
         signal,
       ),
-      t("dsr.extensionFailed"),
-      (response) => onSaved(response.request, t("dsr.extendedStatutory")),
+      "dsr.extensionFailed",
+      (response) => onSaved(response.request, translate("dsr.extendedStatutory")),
       EXTENSION_FIELD_REASONS,
     );
   }
@@ -505,7 +506,7 @@ function ExtendDeadlineDialogBody({ access, request, onClose, onSaved, onAccessC
       submitLabel={t("dsr.extend")}
       isSubmitting={mutation.busy}
       isDirty={isDirty}
-      error={mutation.error || undefined}
+      error={mutation.error}
       formRef={formRef}
     >
       <RadioList
@@ -623,7 +624,7 @@ function RecordOutcomeDialogBody({ access, request, onClose, onSaved, onAccessCh
     : respondedOn < request.receivedOn
       ? t("dsr.responseBefore", { date: formatDate(request.receivedOn) })
       : mutation.reasonCode === "invalid_response_date"
-        ? dsrErrorMessage(new ApiError(400, "invalid_response_date"), t("dsr.invalidResponseDate"))
+        ? t(dsrReasonKey(mutation.reasonCode, "dsr.invalidResponseDate"))
         : "";
 
   const outcomeError = outcome === null ? t("dsr.outcomeRequired") : "";
@@ -631,7 +632,7 @@ function RecordOutcomeDialogBody({ access, request, onClose, onSaved, onAccessCh
   const refusalError = outcome === "refused" && !refusalReason.trim()
     ? t("dsr.refusalReasonRequired")
     : mutation.reasonCode === "refusal_reason_required"
-      ? dsrErrorMessage(new ApiError(400, "refusal_reason_required"), t("dsr.refusalReasonRequired"))
+      ? t(dsrReasonKey(mutation.reasonCode, "dsr.refusalReasonRequired"))
       : "";
 
   const art19DateError = request.art19Applicable && art19Status === "sent" && art19NotifiedOn !== ""
@@ -676,8 +677,8 @@ function RecordOutcomeDialogBody({ access, request, onClose, onSaved, onAccessCh
         },
         signal,
       ),
-      t("dsr.responseFailed"),
-      (response) => onSaved(response.request, t("dsr.responseSaved")),
+      "dsr.responseFailed",
+      (response) => onSaved(response.request, translate("dsr.responseSaved")),
       RESPONSE_FIELD_REASONS,
     );
   }
@@ -700,7 +701,7 @@ function RecordOutcomeDialogBody({ access, request, onClose, onSaved, onAccessCh
           ? openTasksReason
           : undefined}
       isDirty={isDirty}
-      error={mutation.error || undefined}
+      error={mutation.error}
       formRef={formRef}
     >
       {request.clockPaused && (
@@ -870,15 +871,15 @@ function AnonymiseRequestDialogBody({ access, request, onClose, onSaved, onAcces
       onClose={onClose}
       title={t("dsr.anonymizeQuestion", { ref: request.requesterRef })}
       description={t("dsr.anonymizationHint")}
-      error={mutation.error || undefined}
+      error={mutation.error}
       actionLabel={mutation.error ? t("dsr.retryAnonymization") : t("dsr.anonymize")}
       cancelLabel={t("actions.cancel")}
       isBusy={mutation.busy}
       onConfirm={() => {
         void mutation.run(
           (signal) => anonymiseDataSubjectRequest(access, request.id, signal),
-          t("dsr.anonymizationFailed"),
-          (response) => onSaved(response.request, t("dsr.anonymizedRequest", { ref: request.requesterRef })),
+          "dsr.anonymizationFailed",
+          (response) => onSaved(response.request, translate("dsr.anonymizedRequest", { ref: request.requesterRef })),
         );
       }}
     />
@@ -934,12 +935,12 @@ function DsrSettingsDialogBody({ access, settings, onClose, onSaved, onAccessCha
     }
     void mutation.run(
       (signal) => updateDataSubjectRequestSettings(access, { retentionDays: parsedRetention }, signal),
-      t("dsr.retentionFailed"),
+      "dsr.retentionFailed",
       (response) => onSaved(
         response.settings,
         response.settings.retentionDays === null
-          ? t("dsr.retentionCleared")
-          : t("dsr.retentionSaved"),
+          ? translate("dsr.retentionCleared")
+          : translate("dsr.retentionSaved"),
       ),
     );
   }
@@ -953,7 +954,7 @@ function DsrSettingsDialogBody({ access, settings, onClose, onSaved, onAccessCha
       onSubmit={submit}
       submitLabel={t("dsr.saveSettings")}
       isSubmitting={mutation.busy}
-      error={mutation.error || undefined}
+      error={mutation.error}
       formRef={formRef}
     >
       <TextInput
@@ -1011,16 +1012,16 @@ function RunRetentionDialogBody({
       onClose={onClose}
       title={t("dsr.confirmRetention")}
       description={t("dsr.retentionWarning", { summary: countText })}
-      error={mutation.error || undefined}
+      error={mutation.error}
       actionLabel={mutation.error ? t("dsr.retryRetention") : t("dsr.anonymizeEligible")}
       cancelLabel={t("actions.cancel")}
       isBusy={mutation.busy}
       onConfirm={() => {
         void mutation.run(
           (signal) => runDataSubjectRequestRetention(access, signal),
-          t("dsr.retentionRunFailed"),
+          "dsr.retentionRunFailed",
           (result) => {
-            const message = t("dsr.anonymizedCount", { count: result.anonymisedCount, value: formatInlineCount(result.anonymisedCount) });
+            const message = translate("dsr.anonymizedCount", { count: result.anonymisedCount, value: formatInlineCount(result.anonymisedCount) });
             onCompleted(result, message);
           },
         );

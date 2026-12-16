@@ -488,7 +488,7 @@ export function ActivityPersonPicker({
       role={role}
       label={label}
       description={description}
-      placeholder={placeholder ?? t("processing.searchByName")}
+      placeholder={placeholder ?? t("actions.searchByName")}
       value={value}
       onChange={onChange}
       onAuthFailure={onAuthFailure}
@@ -628,7 +628,7 @@ export function DpiaApproverPicker({
         people={approvers.options}
         label={label ?? t("processing.approver")}
         description={description}
-        placeholder={approvers.loading ? t("processing.loadingOperators") : placeholder ?? t("processing.searchByName")}
+        placeholder={approvers.loading ? t("processing.loadingOperators") : placeholder ?? t("actions.searchByName")}
         value={value}
         onChange={onChange}
         knownPeople={knownPeople}

@@ -12,7 +12,7 @@ import { TextArea } from "@astryxdesign/core/TextArea";
 import { TextInput } from "@astryxdesign/core/TextInput";
 import { useEffect, useRef, useState } from "react";
 import { Trans, useTranslation } from "react-i18next";
-import { formatInlineCount } from "../i18n/privacy";
+import { formatInlineCount, translate } from "../i18n/privacy";
 import type { WorkspaceAccess } from "../api";
 import { type ApiError, isAuthError } from "../shared/apiError";
 import { DateField } from "../ui/DateField";
@@ -35,11 +35,11 @@ import { OverlayPresence } from "../ui/overlay/OverlayPresence";
 import { PeekBlock } from "../ui/overlay/PeekBlock";
 import { Person } from "../ui/Person";
 import { DueText } from "../ui/status/DueText";
-import { RemediationStatusText } from "../ui/status/RemediationStatusText";
+import { LifecycleText } from "../ui/status/LifecycleText";
 import { StatusMark } from "../ui/status/StatusMark";
 import { WrittenText } from "../ui/WrittenText";
 import { meets } from "../workspace-session/capabilities";
-import { dsrErrorMessage, updateDataSubjectRequestWorkflow } from "./api";
+import { dsrErrorKey, updateDataSubjectRequestWorkflow } from "./api";
 import { DsrArt19Text, DsrSystemExecutionText } from "./DsrStatus";
 import {
   scopeKindLabel,
@@ -167,7 +167,7 @@ function UpdateWorkflowDrawer({
   const [systems, setSystems] = useState<SystemDraft[]>(opened.systems);
   const [submitted, setSubmitted] = useState(false);
   const [busy, setBusy] = useState(false);
-  const [error, setError] = useState("");
+  const [errorKey, setErrorKey] = useState("");
   const formRef = useRef<HTMLFormElement>(null);
   const controller = useRef<AbortController | null>(null);
 
@@ -203,14 +203,14 @@ function UpdateWorkflowDrawer({
     setSystems((current) =>
       current.map((item) => (item.scopeEntryId === scopeEntryId ? { ...item, ...patch } : item)),
     );
-    setError("");
+    setErrorKey("");
   }
 
   async function submit() {
     setSubmitted(true);
     if (busy || art19DateError) return;
     setBusy(true);
-    setError("");
+    setErrorKey("");
     const next = new AbortController();
     controller.current = next;
     try {
@@ -246,14 +246,14 @@ function UpdateWorkflowDrawer({
         next.signal,
       );
       if (next.signal.aborted) return;
-      onSaved(response.request, t("dsr.workflowSaved"));
+      onSaved(response.request, translate("dsr.workflowSaved"));
     } catch (failure) {
       if (next.signal.aborted) return;
       if (isAuthError(failure)) {
         onAccessChange(failure);
         return;
       }
-      setError(dsrErrorMessage(failure, t("dsr.workflowFailed")));
+      setErrorKey(dsrErrorKey(failure, "dsr.workflowFailed"));
     } finally {
       if (controller.current === next) controller.current = null;
       setBusy(false);
@@ -272,7 +272,7 @@ function UpdateWorkflowDrawer({
       submitLabel={t("dsr.saveWorkflow")}
       isSubmitting={busy}
       isDirty={isDirty}
-      error={error || undefined}
+      error={errorKey ? t(errorKey) : undefined}
       formRef={formRef}
     >
       <PeekBlock title={t("dsr.workflowTitle")}>
@@ -284,7 +284,7 @@ function UpdateWorkflowDrawer({
             value={steps[step.key]}
             onChange={(checked) => {
               setSteps((current) => ({ ...current, [step.key]: checked }));
-              setError("");
+              setErrorKey("");
             }}
             isDisabled={busy}
           />
@@ -297,7 +297,7 @@ function UpdateWorkflowDrawer({
         label={t("dsr.thirdPartyRedacted")}
         description={t("dsr.redactHint")}
         value={thirdPartyRedacted}
-        onChange={(checked) => { setThirdPartyRedacted(checked); setError(""); }}
+        onChange={(checked) => { setThirdPartyRedacted(checked); setErrorKey(""); }}
         isDisabled={busy}
       />
 
@@ -313,7 +313,7 @@ function UpdateWorkflowDrawer({
             onChange={(value) => {
               if (value) {
                 setArt19Status(value as DsrArt19Status);
-                setError("");
+                setErrorKey("");
               }
             }}
             isDisabled={busy}
@@ -324,7 +324,7 @@ function UpdateWorkflowDrawer({
               isOptional
               presentation="native"
               value={asIsoDate(art19NotifiedOn)}
-              onChange={(value) => { setArt19NotifiedOn(value ?? ""); setError(""); }}
+              onChange={(value) => { setArt19NotifiedOn(value ?? ""); setErrorKey(""); }}
               status={submitted && art19DateError ? { type: "error", message: art19DateError } : undefined}
               isDisabled={busy}
             />
@@ -334,7 +334,7 @@ function UpdateWorkflowDrawer({
             isOptional
             description={t("dsr.recipientHint")}
             value={art19RecipientsNote}
-            onChange={(value) => { setArt19RecipientsNote(value); setError(""); }}
+            onChange={(value) => { setArt19RecipientsNote(value); setErrorKey(""); }}
             rows={2}
             maxLength={DSR_TEXT_MAX}
             isDisabled={busy}
@@ -563,9 +563,10 @@ export function DsrDetailWorkflowSection({
                     key={system.scopeEntryId}
                     title={system.name}
                     status={(
-                      <RemediationStatusText
-                        status={task.status}
-                        closedByDecision={task.status === "verified" && Boolean(task.closureNote)}
+                      <LifecycleText
+                        kind="dsr_task"
+                        state={task.status === "closed_without_proof" || (task.status === "verified" && task.closureNote)
+                          ? "closed" : task.status}
                       />
                     )}
                     onActivate={canOpenTask ? () => onOpenTask(task.id) : undefined}

@@ -9,7 +9,7 @@ import {
   type CheckSummary,
   type WorkspaceAccess,
 } from "../api";
-import { actionLabel, eventActor, namedTargets, systemActorLabel } from "../activity/eventLabels";
+import { actionLabel, eventActor, namedTargets, SYSTEM_RETENTION_ACTOR } from "../activity/eventLabels";
 import { DEFAULT_ACTIVITY_FILTERS } from "../activity/filters";
 import { listActivity, type ActivityEvent } from "../activity/transport";
 import { DocumentVersionField } from "../controls/DocumentVersionPicker";
@@ -50,10 +50,10 @@ type VersionsLoadError = {
 
 function activityActorText(event: ActivityEvent): string {
   const actor = eventActor(event);
-  if (typeof actor === "string") {
-    return systemActorLabel(actor) ?? translate("dsr.member");
-  }
-  return actor.displayName.trim() || systemActorLabel(actor.id) || translate("dsr.member");
+  const id = typeof actor === "string" ? actor : actor.id;
+  if (id === SYSTEM_RETENTION_ACTOR) return translate("dsr.retentionScheduler");
+  if (typeof actor !== "string" && actor.displayName.trim()) return actor.displayName.trim();
+  return id === "system" ? translate("dsr.scopeSystem") : translate("dsr.member");
 }
 
 function activityReferenceText(event: ActivityEvent): string | undefined {

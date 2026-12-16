@@ -139,7 +139,9 @@
   "actions": {
     "cancel": "Cancel",
     "retry": "Retry",
-    "loadedAt": "Showing data from <date/>."
+    "loadedAt": "Showing data from <date/>.",
+    "searchByName": "Search by name",
+    "recordNotFoundHint": "It may not exist in this workspace, or it may not be shared with you."
   },
   "visitor": {
     "essential": "Essential",
@@ -618,7 +620,12 @@
     "scope": {
       "system": "System",
       "entity": "Organizational entity",
-      "environment": "Environment"
+      "environment": "Environment",
+      "pending": "Enters scope",
+      "retiring": "Retires on",
+      "never": "Never in scope (retired <date/>)",
+      "openEnded": "<from/> – no end date",
+      "period": "<from/> – <until/>"
     },
     "level": {
       "low": "Low",
@@ -668,9 +675,7 @@
     "dueLabel": "due",
     "reviewedAt": "Last reviewed <date/>",
     "asOfDateSummary": "As of <date/>",
-    "missingRetentionFirst": "Missing retention, legal basis",
-    "recordNotFoundHint": "It may not exist in this workspace, or it may not be shared with you.",
-    "searchByName": "Search by name"
+    "missingRetentionFirst": "Missing retention, legal basis"
   },
   "dsr": {
     "navigation": "Data subject request navigation",
@@ -1354,13 +1359,15 @@
     "eventPolicy": "retention policy",
     "eventAnonymized": "Anonymized under {{policy}}.",
     "eventAnonymizedCutoff": "Anonymized under {{policy}} (cutoff {{cutoff}}).",
-    "notFoundHint": "It may not exist in this workspace, or it may not be shared with you.",
     "acceptanceDate": "Accepted <date/>",
     "completionDate": "Completed <date/>",
     "pauseDate": "Paused <date/>",
     "resumeDate": "Resumed <date/>",
     "dueOn": "Due <date/>",
-    "accessEnd": "Audit team access until <date/>"
+    "accessEnd": "Audit team access until <date/>",
+    "retentionScheduler": "Retention scheduler",
+    "awaitingVerification": "Awaiting verification",
+    "taskClosedStatus": "Closed"
   },
   "hipaa": {
     "assessment": "Assessment",
@@ -1951,8 +1958,7 @@
           "description": "Malicious software installed from a download or attachment spies on or steals data."
         }
       }
-    },
-    "notFoundHint": "It may not exist in this workspace, or it may not be shared with you."
+    }
   },
   "questionnaires": {
     "state": {

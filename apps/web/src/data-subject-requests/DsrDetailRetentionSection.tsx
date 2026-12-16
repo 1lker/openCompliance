@@ -45,7 +45,7 @@ import { WrittenText } from "../ui/WrittenText";
 import {
   auditDetail,
   dsrBlockedItemsFromError,
-  dsrErrorMessage,
+  dsrErrorKey,
   dsrKeys,
   executeDsrErasure,
   hasPrivacyAccess,
@@ -153,7 +153,7 @@ function DsrErasureDrawer({
   const [busy, setBusy] = useState(false);
   const [waitingForTarget, setWaitingForTarget] = useState(false);
   const [sessionKey, setSessionKey] = useState(0);
-  const [error, setError] = useState("");
+  const [errorKey, setErrorKey] = useState("");
   const controllerRef = useRef<AbortController | null>(null);
 
   useEffect(() => {
@@ -165,7 +165,7 @@ function DsrErasureDrawer({
     setBlockedItems([]);
     setSubmitted(false);
     setWaitingForTarget(false);
-    setError("");
+    setErrorKey("");
   }, [defaultEvidenceClass, isOpen, request.id]);
 
   useEffect(() => () => controllerRef.current?.abort(), []);
@@ -215,7 +215,7 @@ function DsrErasureDrawer({
       setLegalBasis("");
       setSubmitted(false);
     }
-    setError("");
+    setErrorKey("");
   }
 
   async function submit() {
@@ -225,7 +225,7 @@ function DsrErasureDrawer({
     const controller = new AbortController();
     controllerRef.current = controller;
     setBusy(true);
-    setError("");
+    setErrorKey("");
     const requestId = getRequestId("dsr-erase");
     try {
       const result = await executeDsrErasure(
@@ -247,10 +247,10 @@ function DsrErasureDrawer({
       if (controller.signal.aborted) return;
       rotateRequestId();
       const message = result.tombstones.length > 0 && result.retainedItems.length === 0
-        ? t("dsr.evidenceRemoved")
+        ? translate("dsr.evidenceRemoved")
         : result.retainedItems.length > 0 && result.tombstones.length === 0
-          ? t("dsr.basisRecorded")
-          : t("dsr.erasureCompleted");
+          ? translate("dsr.basisRecorded")
+          : translate("dsr.erasureCompleted");
       onExecuted(message);
     } catch (failure: unknown) {
       if (controller.signal.aborted) return;
@@ -266,7 +266,7 @@ function DsrErasureDrawer({
         rotateRequestId();
         const items = dsrBlockedItemsFromError(failure);
         if (items.length === 0) {
-          setError(t("dsr.noRetainedItems"));
+          setErrorKey("dsr.noRetainedItems");
           return;
         }
         setBlockedItems(items);
@@ -276,7 +276,7 @@ function DsrErasureDrawer({
       if (code === "request_id_reused") {
         rotateRequestId();
       }
-      setError(dsrErrorMessage(failure, t("dsr.erasureFailed")));
+      setErrorKey(dsrErrorKey(failure, "dsr.erasureFailed"));
     } finally {
       if (!controller.signal.aborted) setBusy(false);
     }
@@ -296,7 +296,7 @@ function DsrErasureDrawer({
       isSubmitDisabled={waitingForTarget}
       isDirty={isDirty}
       disabledReason={waitingForTarget ? t("dsr.loadingVersions") : submitted && missing ? missing : undefined}
-      error={error || undefined}
+      error={errorKey ? t(errorKey) : undefined}
     >
       {blockedItems.length > 0 && (
         <Banner

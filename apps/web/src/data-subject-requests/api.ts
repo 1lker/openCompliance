@@ -146,11 +146,13 @@ const reasonKeys: Record<string, string> = {
   request_id_reused: "dsr.conflict",
 };
 
-export function dsrErrorMessage(failure: unknown, fallback: string): string {
-  if (failure instanceof ApiError && failure.reason && Object.hasOwn(reasonKeys, failure.reason)) {
-    return translate(reasonKeys[failure.reason]!);
-  }
-  return fallback;
+/** Keep only catalogue keys in dialog state so errors follow a language change. */
+export function dsrReasonKey(reason: string | null | undefined, fallbackKey: string): string {
+  return reason && Object.hasOwn(reasonKeys, reason) ? reasonKeys[reason]! : fallbackKey;
+}
+
+export function dsrErrorKey(failure: unknown, fallbackKey: string): string {
+  return dsrReasonKey(failure instanceof ApiError ? failure.reason : undefined, fallbackKey);
 }
 
 function requireRecord(value: unknown, label: string): Record<string, unknown> {
