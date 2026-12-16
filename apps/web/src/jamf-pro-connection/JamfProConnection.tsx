@@ -1,5 +1,4 @@
 import { Button } from "@astryxdesign/core/Button";
-import { Link } from "@astryxdesign/core/Link";
 import { ListItem } from "@astryxdesign/core/List";
 import { MetadataListItem } from "@astryxdesign/core/MetadataList";
 import { pixel, proportional, type TableColumn } from "@astryxdesign/core/Table";
@@ -55,6 +54,8 @@ import {
 } from "./transport";
 import { ConnectorNotSetUp } from "../connectors/ConnectorNotSetUp";
 import { PageUnavailable } from "../routes/ViewUnavailable";
+import { TextLink } from "../ui/layout/TextLink";
+import { ActionLink } from "../ui/layout/ActionLink";
 
 const JAMF_PRO_MARK = { kind: "connector", id: "jamf_pro" } as const;
 
@@ -257,7 +258,7 @@ function JamfProTestsTable({ rows, running }: { rows: readonly JamfProTestRow[];
     return row.checkedAt ? (
       <TightStack>
         <DateText value={row.checkedAt} withTime />
-        {row.checkId && <Link href={evidenceHref(row.checkId)} hasUnderline>Open check</Link>}
+        {row.checkId && <ActionLink isFlush href={evidenceHref(row.checkId)} label="Open check" />}
       </TightStack>
     ) : checkedTime(row) ?? <Text color="secondary">Not run yet</Text>;
   };
@@ -270,11 +271,11 @@ function JamfProTestsTable({ rows, running }: { rows: readonly JamfProTestRow[];
       const time = checkedTime(row);
       return (
         <TightStack>
-          <Link href={testHref(row.ruleId)} hasUnderline>{row.title}</Link>
+          <TextLink href={testHref(row.ruleId)}>{row.title}</TextLink>
           {(row.summary || time) && <InlineFacts items={[row.summary, time]} />}
           <InlineRow>
             {resultCell(row)}
-            {row.checkId && <Link href={evidenceHref(row.checkId)} hasUnderline>Open check</Link>}
+            {row.checkId && <ActionLink href={evidenceHref(row.checkId)} label="Open check" />}
           </InlineRow>
         </TightStack>
       );
@@ -288,7 +289,7 @@ function JamfProTestsTable({ rows, running }: { rows: readonly JamfProTestRow[];
       width: proportional(2, { minWidth: 0 }),
       renderCell: (row) => (
         <TightStack>
-          <Link href={testHref(row.ruleId)} hasUnderline>{row.title}</Link>
+          <TextLink href={testHref(row.ruleId)}>{row.title}</TextLink>
           {row.summary && <Text type="supporting" color="secondary">{row.summary}</Text>}
         </TightStack>
       ),

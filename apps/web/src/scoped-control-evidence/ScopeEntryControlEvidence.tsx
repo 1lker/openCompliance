@@ -1,5 +1,4 @@
 import { Button } from "@astryxdesign/core/Button";
-import { Link } from "@astryxdesign/core/Link";
 import { MetadataListItem } from "@astryxdesign/core/MetadataList";
 import { Text } from "@astryxdesign/core/Text";
 import type { ReactNode } from "react";
@@ -25,6 +24,7 @@ import {
   type ScopeCheckOutcomes,
   type ScopeEvidenceControl,
 } from "./transport";
+import { TextLink } from "../ui/layout/TextLink";
 
 /**
  * Scope-level pinned check outcomes through the shared result components: only Failed and
@@ -149,7 +149,7 @@ export default function ScopeEntryControlEvidence({ access, scopeEntryId }: {
 
   const controlsLink = lacksViewCapability(access, "controls")
     ? undefined
-    : <Link href={workspaceHref("controls")} type="inherit" hasUnderline>Controls</Link>;
+    : <TextLink href={workspaceHref("controls")} type="inherit">Controls</TextLink>;
   const busy = evidence.isLoading || evidence.isRefreshing || evidence.isReadingPage;
 
   const freshness = data?.counts.freshness;

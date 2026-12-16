@@ -42,6 +42,7 @@ import { deviceKey } from "./devicesTransport";
 import { devicesPageQuery, peoplePageQuery } from "./queries";
 import { isPeopleStatus, peopleHref, type PeopleRoute } from "./route";
 import { PEOPLE_SECTIONS, type PeopleSection, type PersonTaskCounts, type RegisterPerson } from "./transport";
+import { ActionLink } from "../ui/layout/ActionLink";
 
 const FIRST_PAGE = { page: 1, peek: null } as const;
 
@@ -400,7 +401,7 @@ function PersonPeek({
           )}
           {person.trainings.overdue > 0 && (
             <PeekBlock>
-              <Link href={trainingsHref} hasUnderline>See trainings and record completions</Link>
+              <ActionLink isFlush href={trainingsHref} label="See trainings and record completions" />
             </PeekBlock>
           )}
         </>

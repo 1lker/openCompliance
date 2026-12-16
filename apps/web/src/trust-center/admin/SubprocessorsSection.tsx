@@ -1,6 +1,5 @@
 import { Button } from "@astryxdesign/core/Button";
 import { EmptyState } from "@astryxdesign/core/EmptyState";
-import { Link } from "@astryxdesign/core/Link";
 import { MoreMenu } from "@astryxdesign/core/MoreMenu";
 import { proportional, type TableColumn } from "@astryxdesign/core/Table";
 import { Text } from "@astryxdesign/core/Text";
@@ -11,6 +10,7 @@ import { LifecycleText } from "../../ui/status/LifecycleText";
 import { WrittenText } from "../../ui/WrittenText";
 import { processingRoleLabels } from "../../vendors/transport";
 import type { PublicSubprocessor } from "../types";
+import { TextLink } from "../../ui/layout/TextLink";
 
 type SubprocessorRow = PublicSubprocessor & { rowKey: string };
 
@@ -78,7 +78,7 @@ export default function SubprocessorsSection({
       meta={!enabled ? "Hidden" : undefined}
       description={(
         <>
-          In-use subprocessors from <Link href={workspaceHref("vendors")} hasUnderline>Vendors</Link>.
+          In-use subprocessors from <TextLink href={workspaceHref("vendors")}>Vendors</TextLink>.
         </>
       )}
       actions={!enabled ? (

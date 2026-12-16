@@ -1,5 +1,4 @@
 import { Banner } from "@astryxdesign/core/Banner";
-import { Link } from "@astryxdesign/core/Link";
 import { Fragment, type ReactNode } from "react";
 import { testRecordHref } from "../test-catalog/route";
 import { BreakAtSeparators } from "../ui/BreakAtSeparators";
@@ -15,6 +14,7 @@ import {
   type DataFailure,
 } from "./intuneMeta";
 import type { IntuneConnection, IntuneCredentialSource, IntuneRunFailure } from "./transport";
+import { TextLink } from "../ui/layout/TextLink";
 
 const listFormat = new Intl.ListFormat("en", { type: "conjunction" });
 
@@ -157,7 +157,7 @@ export default function IntuneNotice({ connection, dataFailure }: {
         description={(
           <>
             Scheduled runs are stopped and earlier results stay. Reconnect Microsoft Intune on{" "}
-            <Link href={views.connectors.href} hasUnderline>{views.connectors.label}</Link> to run checks again.
+            <TextLink href={views.connectors.href}>{views.connectors.label}</TextLink> to run checks again.
           </>
         )}
       />
@@ -211,7 +211,7 @@ export default function IntuneNotice({ connection, dataFailure }: {
     if (missingByRule.length > 0) {
       const uniqueNames = [...new Set(missingByRule.flatMap((item) => item.params.map(parameterLabel)))];
       const links = missingByRule.map((item) => (
-        <Link key={item.ruleId} href={testRecordHref(item.ruleId, "settings")} hasUnderline>{item.label}</Link>
+        <TextLink key={item.ruleId} href={testRecordHref(item.ruleId, "settings")}>{item.label}</TextLink>
       ));
       return (
         <Banner
@@ -243,7 +243,7 @@ export default function IntuneNotice({ connection, dataFailure }: {
           description={(
             <>
               Microsoft Graph did not return {joinNodes(policyCodes)}. Update the selection in{" "}
-              <Link href={testRecordHref(ANTIMALWARE_POLICY_RULE_ID, "settings")} hasUnderline>Anti-malware policy settings</Link>.
+              <TextLink href={testRecordHref(ANTIMALWARE_POLICY_RULE_ID, "settings")}>Anti-malware policy settings</TextLink>.
             </>
           )}
         />

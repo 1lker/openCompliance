@@ -8,7 +8,7 @@ import { useEffect, useState } from "react";
 import type { WorkspaceAccess } from "../api";
 import { withRequestTimeout } from "../requestTimeout";
 import { useActionToast } from "../ui/feedback";
-import { Actions, InlineRow, PageFailure, Region, SettingRow, SettingRows } from "../ui/layout";
+import { Actions, InlineRow, PageFailure, Region, SettingControlPair, SettingRow, SettingRows } from "../ui/layout";
 import { DiscardChangesDialog } from "../ui/overlay/Dialogs";
 import { InlineTextSkeleton } from "../ui/states/PageSkeleton";
 import {
@@ -153,29 +153,33 @@ function ChoiceRow({ category, inApp, choice, defaultChoice, defaultInApp, email
       label={text.label}
       description={text.description}
       value={(
-        <InlineRow>
-          <InlineRow as="span" wrap="nowrap">
-            <Switch
-              label={`${text.label}: ${inAppPurpose}`}
+        <SettingControlPair
+          first={(
+            <InlineRow as="span" wrap="nowrap">
+              <Switch
+                label={`${text.label}: ${inAppPurpose}`}
+                isLabelHidden
+                size="sm"
+                value={inApp}
+                onChange={(checked) => onChange({ inApp: checked, choice })}
+              />
+              <Text type="supporting" color="secondary" aria-hidden>
+                {defaultInApp === inApp ? "In the app (default)" : "In the app"}
+              </Text>
+            </InlineRow>
+          )}
+          second={(
+            <Selector
+              label={`${text.label}: ${emailPurpose}`}
               isLabelHidden
-              size="sm"
-              value={inApp}
-              onChange={(checked) => onChange({ inApp: checked, choice })}
+              value={choice}
+              options={emailOptions(defaultChoice)}
+              onChange={(value) => {
+                if (value && value !== choice) onChange({ inApp, choice: value as NotificationChoice });
+              }}
             />
-            <Text type="supporting" color="secondary" aria-hidden>
-              {defaultInApp === inApp ? "In the app (default)" : "In the app"}
-            </Text>
-          </InlineRow>
-          <Selector
-            label={`${text.label}: ${emailPurpose}`}
-            isLabelHidden
-            value={choice}
-            options={emailOptions(defaultChoice)}
-            onChange={(value) => {
-              if (value && value !== choice) onChange({ inApp, choice: value as NotificationChoice });
-            }}
-          />
-        </InlineRow>
+          )}
+        />
       )}
     />
   );
@@ -267,7 +271,7 @@ export function MyNotificationChoices({ access }: { access: WorkspaceAccess }) {
   return (
     <>
       <Region title="Your notifications" description={emailNote(saved)}>
-        <SettingRows aria-label="Your notifications">
+        <SettingRows aria-label="Your notifications" controls="paired">
           {saved.categories.map((entry) => {
             const edited = current.categories.find((item) => item.category === entry.category) ?? entry;
             return (
@@ -382,7 +386,7 @@ export function WorkspaceNotificationDefaults({ access }: { access: WorkspaceAcc
   }
   return (
     <Region title={title} description={description}>
-      <SettingRows aria-label={title}>
+      <SettingRows aria-label={title} controls="paired">
         {saved.map((entry) => {
           const edited = current.find((item) => item.category === entry.category) ?? entry;
           return (

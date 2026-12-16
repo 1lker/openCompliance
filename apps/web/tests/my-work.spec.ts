@@ -2931,12 +2931,14 @@ test("lists due, overdue, and undated items from all five registers and incident
   await page.route("**/api/my-work?scope=everyone", (route) => route.fulfill({ json: { ...registerQueue, scope: "everyone" } }));
   await page.goto("/");
   const needsAttention = page.getByRole("region", { name: "Needs attention", exact: true });
-  const homePreview = expectedRows.slice(0, 5);
-  await expect(needsAttention.getByText(`Everyone · ${expectedRows.length} open`, { exact: true })).toBeVisible();
+  // Each open section lists up to three rows: three of the four overdue items, both due-soon ones; Later is folded.
+  const homePreview = [...expectedRows.slice(0, 3), ...expectedRows.slice(4, 6)];
+  await expect(needsAttention.getByRole("link", { name: `All ${expectedRows.length} open`, exact: true })).toHaveAttribute("href", /scope=everyone/);
   await expect(needsAttention.getByRole("list", { name: "Needs attention", exact: true }).getByRole("listitem")).toHaveCount(homePreview.length);
   for (const entry of homePreview) {
     await expect(needsAttention.locator(`a[href="${entry.href}"]`).first()).toBeVisible();
   }
+  await expect(needsAttention.getByRole("link", { name: "1 more in My work", exact: true })).toBeVisible();
   await expect(needsAttention.getByText(/\b0 days late\b/)).toHaveCount(0);
 });
 

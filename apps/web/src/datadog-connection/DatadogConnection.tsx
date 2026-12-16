@@ -1,5 +1,4 @@
 import { Button } from "@astryxdesign/core/Button";
-import { Link } from "@astryxdesign/core/Link";
 import { MetadataListItem } from "@astryxdesign/core/MetadataList";
 import { pixel, proportional, type TableColumn } from "@astryxdesign/core/Table";
 import { Text } from "@astryxdesign/core/Text";
@@ -58,6 +57,8 @@ import {
 } from "./transport";
 import { ConnectorNotSetUp } from "../connectors/ConnectorNotSetUp";
 import { PageUnavailable } from "../routes/ViewUnavailable";
+import { TextLink } from "../ui/layout/TextLink";
+import { ActionLink } from "../ui/layout/ActionLink";
 
 const DATADOG_MARK = { kind: "connector", id: "datadog" } as const;
 
@@ -254,7 +255,7 @@ function DatadogTestsTable({ rows, running }: { rows: readonly DatadogTestRow[];
     return row.checkedAt ? (
       <TightStack>
         <DateText value={row.checkedAt} withTime />
-        {row.checkId && <Link href={evidenceHref(row.checkId)} hasUnderline>Open check</Link>}
+        {row.checkId && <ActionLink isFlush href={evidenceHref(row.checkId)} label="Open check" />}
       </TightStack>
     ) : checkedTime(row) ?? <Text color="secondary">Not run yet</Text>;
   };
@@ -267,11 +268,11 @@ function DatadogTestsTable({ rows, running }: { rows: readonly DatadogTestRow[];
       const time = checkedTime(row);
       return (
         <TightStack>
-          <Link href={testHref(row.ruleId)} hasUnderline>{row.title}</Link>
+          <TextLink href={testHref(row.ruleId)}>{row.title}</TextLink>
           {(row.summary || time) && <InlineFacts items={[row.summary, time]} />}
           <InlineRow>
             {resultCell(row)}
-            {row.checkId && <Link href={evidenceHref(row.checkId)} hasUnderline>Open check</Link>}
+            {row.checkId && <ActionLink href={evidenceHref(row.checkId)} label="Open check" />}
           </InlineRow>
         </TightStack>
       );
@@ -285,7 +286,7 @@ function DatadogTestsTable({ rows, running }: { rows: readonly DatadogTestRow[];
       width: proportional(2, { minWidth: 0 }),
       renderCell: (row) => (
         <TightStack>
-          <Link href={testHref(row.ruleId)} hasUnderline>{row.title}</Link>
+          <TextLink href={testHref(row.ruleId)}>{row.title}</TextLink>
           {row.summary && <Text type="supporting" color="secondary">{row.summary}</Text>}
         </TightStack>
       ),
@@ -602,7 +603,7 @@ export default function DatadogConnection({ access }: {
         <MetadataListItem label="Required retention">
           {connection.parameters.minLogRetentionDays !== null
             ? retentionDaysText(connection.parameters.minLogRetentionDays)
-            : <Link href={testHref(DATADOG_RULE_ID)} hasUnderline>Not set</Link>}
+            : <TextLink href={testHref(DATADOG_RULE_ID)}>Not set</TextLink>}
         </MetadataListItem>
       </Facts>
     </ContentStack>

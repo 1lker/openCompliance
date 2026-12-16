@@ -1,4 +1,3 @@
-import { Link } from "@astryxdesign/core/Link";
 import type { WorkspaceAccess } from "../api";
 import { ConnectorRefusedBanner } from "../connector-return/ConnectorRefusedBanner";
 import type { ConnectorReturn } from "../connector-return/connectorReturn";
@@ -10,6 +9,7 @@ import { meets } from "../workspace-session/capabilities";
 import { roleStartView } from "../workspace-session/selectors";
 import type { WorkspaceView } from "../workspace-session/types";
 import { useWorkspaceRoute } from "./workspaceRouteContext";
+import { ActionLink } from "../ui/layout/ActionLink";
 
 const ROLE_LINE = "Your role in this workspace does not include this view.";
 const SCOPE_LINE = "Your access to this workspace changed while this page was open.";
@@ -31,7 +31,7 @@ export function ViewUnavailable({ access, view, refused, onRecheck, back }: {
 }) {
   const insidePage = useIsInsidePage();
   const start = roleStartView(access);
-  const startLink = view === start ? null : <Link href={views[start].href} hasUnderline>Go to {viewLabel(start, access)}</Link>;
+  const startLink = view === start ? null : <ActionLink href={views[start].href} label={`Go to ${viewLabel(start, access)}`} />;
   const isAdmin = meets(access, "workspace_administration:workspace");
   const firstLine = onRecheck ? SCOPE_LINE : ROLE_LINE;
   const content = refused ? (

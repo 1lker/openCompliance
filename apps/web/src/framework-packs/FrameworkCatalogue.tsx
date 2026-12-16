@@ -1,9 +1,11 @@
 import { Button } from "@astryxdesign/core/Button";
+import { Link } from "@astryxdesign/core/Link";
 import type { ReactNode } from "react";
-import { ContentStack, EmptyState, InlineFacts, ListRow, Region, RowSection, Rows } from "../ui/layout";
+import { CatalogueCard, ContentStack, EmptyState, Region, TileGrid } from "../ui/layout";
 import { Mark } from "../ui/marks/Mark";
-import { formatPackEdition, OriginLabel } from "./pack-display";
-import { packKey, type PackSummary } from "./transport";
+import { entryPack, entryRequirementCount, type FrameworkEntry } from "./frameworkFamilies";
+import { formatPackEdition } from "./pack-display";
+import type { PackSummary } from "./transport";
 
 const categories = ["Security", "Privacy", "AI", "Sector", "Regional"] as const;
 type Category = typeof categories[number];
@@ -46,94 +48,94 @@ function listing(pack: PackSummary) {
   return pack.origin === "shipped" ? listings.get(pack.framework) : undefined;
 }
 
-export function matchesCatalogue(pack: PackSummary, needle: string) {
-  return !needle || [pack.name, pack.edition, formatPackEdition(pack), listing(pack)?.description]
-    .some((value) => value?.toLowerCase().includes(needle));
+function entryListing(entry: FrameworkEntry): Listing | undefined {
+  if (entry.kind === "family") return { description: entry.family.description, categories: ["Security"] };
+  return listing(entry.pack);
 }
 
-/**
- * The available frameworks in one section per category, in the categories' order, then the ones no category lists. A
- * framework in several categories is listed under each; a category with no framework has no section.
- */
-function catalogueSections(packs: PackSummary[]) {
-  return [...categories, OTHER]
-    .map((name) => ({
-      name,
-      packs: packs.filter((pack) => {
-        const entry = listing(pack);
-        return entry ? entry.categories.some((category) => category === name) : name === OTHER;
-      }),
-    }))
-    .filter((section) => section.packs.length > 0);
+function entryText(entry: FrameworkEntry) {
+  if (entry.kind === "family") {
+    return [
+      entry.family.name, entry.family.description, entry.family.partsLabel,
+      ...entry.members.flatMap((member) => [member.label, member.description, member.pack?.name, member.pack?.edition]),
+    ];
+  }
+  const { pack } = entry;
+  return [pack.name, pack.edition, formatPackEdition(pack), listing(pack)?.description];
 }
 
-function CatalogueRow({ pack, isCurrent, onPreview }: { pack: PackSummary; isCurrent: boolean; onPreview: (pack: PackSummary) => void }) {
+export function matchesCatalogue(entry: FrameworkEntry, needle: string) {
+  return !needle || entryText(entry).some((value) => value?.toLowerCase().includes(needle));
+}
+
+/** The category a framework is listed under: the first its listing names, or Other. */
+function primaryCategory(entry: FrameworkEntry): Category | typeof OTHER {
+  return entryListing(entry)?.categories[0] ?? OTHER;
+}
+
+function description(entry: FrameworkEntry) {
+  return entryListing(entry)?.description
+    ?? (entry.kind === "pack" && entry.pack.origin === "custom" ? "Workspace-defined requirements" : "Framework requirements");
+}
+
+function meta(entry: FrameworkEntry) {
+  const count = entryRequirementCount(entry);
+  const mapped = entry.kind === "pack" ? entry.pack.mappedRequirementCount : 0;
+  const requirements = mapped > 0 ? `${mapped} of ${count} have a control` : `${count} ${count === 1 ? "requirement" : "requirements"}`;
+  if (entry.kind === "family") return `${entry.members.length} categories · ${requirements}`;
+  const origin = entry.pack.origin === "custom" ? "Custom pack" : entry.pack.assignedIdentifiers ? "Open Compliance identifiers" : undefined;
+  return [formatPackEdition(entry.pack), requirements, origin].filter(Boolean).join(" · ");
+}
+
+type Props = {
+  entries: FrameworkEntry[];
+  search: ReactNode;
+  onClear: () => void;
+  /** A search term is set. */
+  isSearching: boolean;
+  onPreview: (pack: PackSummary) => void;
+  onAdd: (entry: FrameworkEntry) => void;
+};
+
+function EntryCard({ entry, onPreview, onAdd }: { entry: FrameworkEntry; onPreview: Props["onPreview"]; onAdd: Props["onAdd"] }) {
+  const pack = entryPack(entry);
+  const name = entry.kind === "family" ? entry.family.name : entry.pack.name;
   return (
-    <ListRow
-      title={<Mark kind="framework" id={pack.framework} inline>{pack.name}</Mark>}
-      meta={(
-        <InlineFacts items={[
-          formatPackEdition(pack),
-          listing(pack)?.description ?? (pack.origin === "custom" ? "Workspace-defined requirements" : "Framework requirements"),
-          pack.mappedRequirementCount > 0
-            ? `${pack.mappedRequirementCount} of ${pack.requirementCount} have a control`
-            : `${pack.requirementCount} ${pack.requirementCount === 1 ? "requirement" : "requirements"}`,
-          (pack.origin === "custom" || pack.assignedIdentifiers) && <OriginLabel key="origin" pack={pack} />,
-        ]} />
-      )}
-      activateLabel={`View ${pack.name}`}
-      isCurrent={isCurrent}
-      onActivate={() => onPreview(pack)}
+    <CatalogueCard
+      mark={pack ? <Mark kind="framework" id={pack.framework} size="lg">{null}</Mark> : null}
+      name={name}
+      nameLink={pack ? (
+        <Link href="#" color="inherit" onClick={(event) => { event.preventDefault(); onPreview(pack); }}>{name}</Link>
+      ) : undefined}
+      meta={meta(entry)}
+      description={description(entry)}
+      action={<Button variant="secondary" label="Add" aria-label={`Add ${name}`} onClick={() => onAdd(entry)} />}
     />
   );
 }
 
-type Props = {
-  packs: PackSummary[];
-  search: ReactNode;
-  onClear: () => void;
-  /** A search term is set: only the sections with a match are drawn, and each of them opens. */
-  isSearching: boolean;
-  /** No framework is active yet: the first section opens, so the list starts with frameworks to choose from. */
-  opensFirst: boolean;
-  /** The framework whose preview is open. */
-  previewed?: PackSummary;
-  onPreview: (pack: PackSummary) => void;
-};
-
-export function FrameworkCatalogue({ packs, search, onClear, isSearching, opensFirst, previewed, onPreview }: Props) {
-  const sections = catalogueSections(packs);
+/** The frameworks to add: a grid of cards under each category, each framework once, under its first category. */
+export function FrameworkCatalogue({ entries, search, onClear, isSearching, onPreview, onAdd }: Props) {
+  const present = ([...categories, OTHER] as (Category | typeof OTHER)[])
+    .filter((name) => entries.some((entry) => primaryCategory(entry) === name));
   return (
     <Region title="Available" actions={search}>
-      {sections.length ? (
+      {entries.length ? (
         <ContentStack role="group" aria-label="Available frameworks">
-          {sections.map((section, index) => (
-            <RowSection
-              // A search opens every section it draws, and clearing it folds them again.
-              key={`${section.name}:${isSearching ? "search" : "browse"}`}
-              label={section.name}
-              count={section.packs.length}
-              defaultIsOpen={isSearching || (opensFirst && index === 0)}
-            >
-              <Rows aria-label={`${section.name} frameworks`}>
-                {section.packs.map((pack) => (
-                  <CatalogueRow
-                    key={packKey(pack)}
-                    pack={pack}
-                    isCurrent={previewed !== undefined && packKey(previewed) === packKey(pack)}
-                    onPreview={onPreview}
-                  />
-                ))}
-              </Rows>
-            </RowSection>
-          ))}
+          {present.map((name) => {
+            const list = entries.filter((entry) => primaryCategory(entry) === name);
+            return (
+              <Region key={name} level={3} title={`${name} · ${list.length}`}>
+                <TileGrid maxColumns={2} aria-label={`${name} frameworks`}>
+                  {list.map((entry) => <EntryCard key={entry.key} entry={entry} onPreview={onPreview} onAdd={onAdd} />)}
+                </TileGrid>
+              </Region>
+            );
+          })}
         </ContentStack>
       ) : isSearching ? (
-        <EmptyState
-          variant="no-results"
-          placement="region"
-          action={<Button label="Clear filters" variant="secondary" onClick={onClear} />}
-        >
+        <EmptyState variant="no-results" placement="region"
+          action={<Button label="Clear filters" variant="secondary" onClick={onClear} />}>
           No frameworks match
         </EmptyState>
       ) : (

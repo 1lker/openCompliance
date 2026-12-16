@@ -1,6 +1,5 @@
 import { Banner } from "@astryxdesign/core/Banner";
 import { Code } from "@astryxdesign/core/Code";
-import { Link } from "@astryxdesign/core/Link";
 import { Fragment, type ReactNode } from "react";
 import { hasCompleteCollection } from "../connectors/runCoverage";
 import { testHref } from "../test-catalog/display";
@@ -28,6 +27,7 @@ import type {
   MicrosoftDefenderEndpointCredentialSource,
   MicrosoftDefenderEndpointRunFailure,
 } from "./transport";
+import { TextLink } from "../ui/layout/TextLink";
 
 const listFormat = new Intl.ListFormat("en", { type: "conjunction" });
 
@@ -345,7 +345,7 @@ export default function MicrosoftDefenderEndpointNotice({ connection, dataFailur
         description={(
           <>
             Scheduled runs are stopped and earlier results stay. Reconnect Microsoft Defender for Endpoint on{" "}
-            <Link href={views.connectors.href} hasUnderline>{views.connectors.label}</Link> to run checks again.
+            <TextLink href={views.connectors.href}>{views.connectors.label}</TextLink> to run checks again.
           </>
         )}
       />
@@ -398,7 +398,7 @@ export default function MicrosoftDefenderEndpointNotice({ connection, dataFailur
           description={(
             <>
               Failing computers can be exempted only after an operator confirms excluded devices or selects none in{" "}
-              <Link href={testHref(SENSOR_COVERAGE_RULE_ID)} hasUnderline>Sensor coverage settings</Link>.
+              <TextLink href={testHref(SENSOR_COVERAGE_RULE_ID)}>Sensor coverage settings</TextLink>.
             </>
           )}
         />
@@ -465,7 +465,7 @@ export default function MicrosoftDefenderEndpointNotice({ connection, dataFailur
               description={(
                 <>
                   Run a device connector such as Microsoft Intune, Jamf Pro, or Rippling from{" "}
-                  <Link href={views.connectors.href} hasUnderline>{views.connectors.label}</Link> to record a complete
+                  <TextLink href={views.connectors.href}>{views.connectors.label}</TextLink> to record a complete
                   roster, then run again.
                 </>
               )}

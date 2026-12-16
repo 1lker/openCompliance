@@ -10,6 +10,8 @@ export type CatalogueCardProps = {
   mark: ReactNode;
   /** The item's name, one line. */
   name: string;
+  /** The name as a link that opens the item's preview, in place of the plain name. */
+  nameLink?: ReactNode;
   /** One line that says what the item does. It wraps to two lines at most. */
   description: ReactNode;
   /** One short muted fact, such as `93 requirements` or `Identity`. */
@@ -27,7 +29,7 @@ export type CatalogueCardProps = {
  * inside the description. The card is not itself a link; its action is the one thing to press. Cards in one grid
  * share their height.
  */
-export function CatalogueCard({ mark, name, description, meta, action }: CatalogueCardProps) {
+export function CatalogueCard({ mark, name, nameLink, description, meta, action }: CatalogueCardProps) {
   return (
     <Card padding={4} height="100%">
       <VStack gap={3}>
@@ -35,7 +37,7 @@ export function CatalogueCard({ mark, name, description, meta, action }: Catalog
           <StackItem size="static">{mark}</StackItem>
           <StackItem size="fill">
             <VStack gap={0}>
-              <Text weight="medium" maxLines={1}>{name}</Text>
+              <Text weight="medium" maxLines={1}>{nameLink ?? name}</Text>
               {meta !== undefined && meta !== null && meta !== false && (
                 <Text type="supporting" color="secondary" maxLines={1}>{meta}</Text>
               )}

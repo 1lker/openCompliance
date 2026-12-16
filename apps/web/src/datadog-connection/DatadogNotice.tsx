@@ -1,5 +1,4 @@
 import { Banner } from "@astryxdesign/core/Banner";
-import { Link } from "@astryxdesign/core/Link";
 import type { ReactNode } from "react";
 import { testHref } from "../test-catalog/display";
 import { DateText } from "../ui/DateText";
@@ -9,6 +8,7 @@ import {
   type DatadogConnection,
   type DatadogRunFailure,
 } from "./transport";
+import { TextLink } from "../ui/layout/TextLink";
 
 export type DataFailure = {
   connectionRefetchFailed: boolean;
@@ -253,7 +253,7 @@ export default function DatadogNotice({ connection, dataFailure }: {
         description={(
           <>
             Open Compliance sets no default log retention period. Configure this setting on{" "}
-            <Link href={testHref(DATADOG_RULE_ID)} hasUnderline>the test&apos;s Settings page</Link>, then run again.
+            <TextLink href={testHref(DATADOG_RULE_ID)}>the test&apos;s Settings page</TextLink>, then run again.
           </>
         )}
       />

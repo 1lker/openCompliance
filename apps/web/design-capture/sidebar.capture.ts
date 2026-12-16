@@ -1,7 +1,7 @@
 /*
  * Sidebar before|after shots on mocked APIs (not part of the test suite).
  * Start the dev server (`pnpm exec vite --host 127.0.0.1 --port 4173`), then
- * `LABEL=before OUT=/tmp/sidebar pnpm exec playwright test -c design-capture/pw.config.ts --trace off`.
+ * `LABEL=before OUT=/tmp/sidebar pnpm exec playwright test -c design-capture/sidebar.config.ts --trace off`.
  */
 import { test } from "@playwright/test";
 import type { Page } from "@playwright/test";

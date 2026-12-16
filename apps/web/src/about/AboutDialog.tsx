@@ -1,11 +1,11 @@
 import { Heading } from "@astryxdesign/core/Heading";
-import { Link } from "@astryxdesign/core/Link";
 import { Text } from "@astryxdesign/core/Text";
 import { useQuery } from "@tanstack/react-query";
 import { ContentStack, Facts, InlineRow, MachineText, TightStack } from "../ui/layout";
 import { InfoDialog } from "../ui/overlay/Dialogs";
 import { ASTRYX_CREDIT, OPEN_COMPLIANCE_LICENSE } from "./credits";
 import { releaseLabel, releaseQuery } from "./release";
+import { TextLink } from "../ui/layout/TextLink";
 
 /**
  * What Open Compliance is and what its interface is built on, with the design system's license and link.
@@ -35,9 +35,9 @@ export default function AboutDialog({ isOpen = true, onClose }: { isOpen?: boole
             {
               label: "License text",
               value: (
-                <Link href={OPEN_COMPLIANCE_LICENSE.licenseText} isExternalLink hasUnderline>
+                <TextLink href={OPEN_COMPLIANCE_LICENSE.licenseText} isExternalLink>
                   Open Compliance license
-                </Link>
+                </TextLink>
               ),
             },
           ]}
@@ -46,10 +46,11 @@ export default function AboutDialog({ isOpen = true, onClose }: { isOpen?: boole
       <ContentStack as="section" aria-labelledby="about-design-system">
         <TightStack>
           <Heading level={3} id="about-design-system">
-            Interface built with <Link href={ASTRYX_CREDIT.homepage} isExternalLink hasUnderline>{ASTRYX_CREDIT.name}</Link>
+            Interface built with {ASTRYX_CREDIT.name}
           </Heading>
           <Text as="p" color="secondary">
-            {ASTRYX_CREDIT.name} is an open-source design system by {ASTRYX_CREDIT.author}. Open Compliance
+            <TextLink href={ASTRYX_CREDIT.homepage} isExternalLink>{ASTRYX_CREDIT.name}</TextLink> is an open-source design
+            system by {ASTRYX_CREDIT.author}. Open Compliance
             has one design language of its own, built on it.
           </Text>
         </TightStack>
@@ -68,9 +69,9 @@ export default function AboutDialog({ isOpen = true, onClose }: { isOpen?: boole
             {
               label: "License text",
               value: (
-                <Link href={ASTRYX_CREDIT.licenseText} isExternalLink hasUnderline>
+                <TextLink href={ASTRYX_CREDIT.licenseText} isExternalLink>
                   {ASTRYX_CREDIT.name} license
-                </Link>
+                </TextLink>
               ),
             },
           ]}

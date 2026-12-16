@@ -20,6 +20,7 @@ import { withRequestTimeout } from "../shared/timeouts";
 import { useIsNarrow } from "../ui/breakpoints";
 import { useActionToast } from "../ui/feedback";
 import { ContentStack, EmptyState, InlineFacts, InlineRow, PageFailure, RowWithAction, TightStack } from "../ui/layout";
+import { packListName } from "../framework-packs/frameworkFamilies";
 import { Mark } from "../ui/marks/Mark";
 import { FormDrawer } from "../ui/overlay/FormDrawer";
 import { OverlayPresence, useOverlayPresence } from "../ui/overlay/OverlayPresence";
@@ -531,7 +532,7 @@ export default function StarterControlsDrawer({ access, search, openOn, entryId,
           description="Controls are mapped to the requirements of the frameworks you choose. Any inactive framework is activated when you continue."
           onChange={(value) => { setPacks(value); setEntryIds(undefined); changed(); }}>
           {library.packs.map((pack) => (
-            <CheckboxListItem key={libraryPackKey(pack)} value={libraryPackKey(pack)} label={<Mark kind="framework" id={pack.framework} inline>{pack.name}</Mark>}
+            <CheckboxListItem key={libraryPackKey(pack)} value={libraryPackKey(pack)} label={<Mark kind="framework" id={pack.framework} inline>{packListName({ ...pack, origin: "shipped" })}</Mark>}
               description={pack.active ? "Active" : "Not active yet"} />
           ))}
         </CheckboxList>
@@ -642,7 +643,7 @@ export default function StarterControlsDrawer({ access, search, openOn, entryId,
   const action: { label: string; run: () => void } | undefined = mode === "import"
     ? { label: "Import controls", run: () => runImport.mutate() }
     : reviewingMappings ? { label: "Add mappings", run: () => addMappings.mutate() }
-      : step === "frameworks" ? { label: "Continue", run: () => (toActivate.length > 0 ? setConfirming(toActivate.map((pack) => pack.name)) : goTo("controls")) }
+      : step === "frameworks" ? { label: "Continue", run: () => (toActivate.length > 0 ? setConfirming(toActivate.map((pack) => packListName({ ...pack, origin: "shipped" }))) : goTo("controls")) }
         : step === "controls"
           ? (emptyCanChooseMore ? { label: "Choose frameworks", run: () => goTo("frameworks") }
             : emptyCloseOnly ? undefined

@@ -1,5 +1,4 @@
 import { Button } from "@astryxdesign/core/Button";
-import { Link } from "@astryxdesign/core/Link";
 import { MoreMenu } from "@astryxdesign/core/MoreMenu";
 import { Text } from "@astryxdesign/core/Text";
 import { TextArea } from "@astryxdesign/core/TextArea";
@@ -22,6 +21,7 @@ import { RemediationStatusText } from "../ui/status/RemediationStatusText";
 import { reachesSection } from "../workspace-session/capabilities";
 import { isRoleRestricted } from "../workspace-session/selectors";
 import type { VendorFinding } from "./transport";
+import { TextLink } from "../ui/layout/TextLink";
 
 /** What the drawers of an item that closes by decision say about the record it was opened from. */
 export type DecisionCopy = AssignCopy & { closeSubtitle: string };
@@ -83,9 +83,9 @@ export function FindingRemediation({ finding, access, linked, onSaved, onAccessC
           <Text type="supporting" color="secondary">
             {" · Risk: "}
             {riskHref ? (
-              <Link href={riskHref} type="inherit" hasUnderline>
+              <TextLink href={riskHref} type="inherit">
                 {finding.riskTitle}
-              </Link>
+              </TextLink>
             ) : (
               finding.riskTitle
             )}

@@ -12,7 +12,7 @@ import {
 } from "../src/workspace-nav";
 import { mockOperatorWorkspace, operator } from "./support/headerViews";
 import { person } from "./support/people";
-import { activeFramework, availableFrameworks, openCatalogueSection, previewFramework } from "./support/frameworkCatalogue";
+import { activeFramework, availableFrameworks, previewFramework } from "./support/frameworkCatalogue";
 import { rail, railFrames, railItem, recordRailFrames, routeRailWorkspace } from "./support/railLoad";
 import { mockReadiness } from "./support/readiness";
 
@@ -366,8 +366,7 @@ test("live operator rail renders 18 items with Settings pinned above the account
   await expect(deactivateDialog).toBeVisible();
   await deactivateDialog.getByRole("button", { name: /^Deactivate/ }).click();
 
-  await openCatalogueSection(page, "Privacy");
-  await expect(availableFrameworks(page).getByRole("list", { name: "Privacy frameworks" }).getByRole("button", { name: "View GDPR", exact: true })).toBeVisible();
+  await expect(availableFrameworks(page).getByRole("link", { name: "GDPR", exact: true })).toBeVisible();
   await expect(nav.getByRole("button", { name: "Program", exact: true })).toHaveAttribute("aria-pressed", "true");
   await expect(nav.getByRole("link", { name: "Privacy", exact: true })).toHaveCount(0);
   expect(await readRailLinkLabels(page)).toEqual([...asRailPages(EXPECTED_OPERATOR_SCROLLABLE_LABELS_NO_PRIVACY), "Settings"]);

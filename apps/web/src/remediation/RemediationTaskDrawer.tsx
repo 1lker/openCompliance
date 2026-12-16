@@ -59,6 +59,7 @@ import {
   type VendorSource,
 } from "./remediationTransport";
 import { SendBackFixDialog } from "./SendBackFixDialog";
+import { TextLink } from "../ui/layout/TextLink";
 
 type Loaded = { kind: "loading" | "error" | "unavailable" } | { kind: "ready"; task: RemediationTaskRecord };
 
@@ -758,7 +759,7 @@ export default function RemediationTaskDrawer({
           {verified && task.closedBy === "run" && task.proofCheckId && (
             <MetadataListItem label="Verified by">
               <TightStack>
-                <Link href={evidenceHref(task.proofCheckId)} color="inherit" hasUnderline>Later complete run passed</Link>
+                <TextLink href={evidenceHref(task.proofCheckId)} color="inherit">Later complete run passed</TextLink>
                 {task.proofCheckedAt && (
                   <Text type="supporting" color="secondary"><DateText value={task.proofCheckedAt} withTime /></Text>
                 )}

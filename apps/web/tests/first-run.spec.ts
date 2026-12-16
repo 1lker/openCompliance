@@ -141,11 +141,11 @@ test("an empty Controls page leads to owned starter controls without visiting Fr
   await expect(drawer.getByText("Choose at least one framework.")).toBeVisible();
   await expect(drawer.getByRole("button", { name: "Continue" })).toBeDisabled();
 
-  await click(frameworks.getByRole("checkbox", { name: "SOC 2 Security (Common Criteria)" }));
+  await click(frameworks.getByRole("checkbox", { name: "SOC 2 · Security" }));
   await click(drawer.getByRole("button", { name: "Continue" }));
-  const confirm = page.getByRole("alertdialog", { name: "Activate SOC 2 Security (Common Criteria)?" });
+  const confirm = page.getByRole("alertdialog", { name: "Activate SOC 2 · Security?" });
   expect(state.writes).toEqual([]);
-  await click(confirm.getByRole("button", { name: "Activate SOC 2 Security (Common Criteria)" }));
+  await click(confirm.getByRole("button", { name: "Activate SOC 2 · Security" }));
 
   await expect(drawer.getByText("3 of 3 selected")).toBeVisible();
   expect(state.writes.map((write) => write.path)).toEqual(["activation:aicpa-soc2-security"]);
@@ -177,7 +177,7 @@ test("with a framework already active the path from empty Controls to the list i
   await page.goto("/controls");
   await click(page.getByRole("main").getByRole("button", { name: "Add starter controls" }));
   const drawer = drawerOf(page);
-  await expect(drawer.getByRole("checkbox", { name: "SOC 2 Security (Common Criteria)" })).toBeChecked();
+  await expect(drawer.getByRole("checkbox", { name: "SOC 2 · Security" })).toBeChecked();
   await click(drawer.getByRole("button", { name: "Continue" }));
   await click(drawer.getByRole("button", { name: "Continue" }));
   await click(drawer.getByRole("button", { name: "Create 3 controls" }));
@@ -269,13 +269,13 @@ test("Add starter controls on Frameworks and on a framework's requirements opens
   await page.locator("header").filter({ has: page.getByRole("heading", { level: 1 }) }).getByRole("button", { name: "Add starter controls" }).click();
   const drawer = drawerOf(page);
   await expect(page).toHaveURL(/\/frameworks$/);
-  await expect(drawer.getByRole("checkbox", { name: "SOC 2 Security (Common Criteria)" })).toBeChecked();
+  await expect(drawer.getByRole("checkbox", { name: "SOC 2 · Security" })).toBeChecked();
   await expect(drawer.getByRole("checkbox", { name: "ISO/IEC 27001" })).not.toBeChecked();
   await drawer.getByRole("button", { name: "Cancel" }).click();
 
   await page.goto("/frameworks?pack=shipped%2Faicpa-soc2-security%2F2017");
   await page.getByRole("button", { name: "Add starter controls" }).click();
-  await expect(drawer.getByRole("checkbox", { name: "SOC 2 Security (Common Criteria)" })).toBeChecked();
+  await expect(drawer.getByRole("checkbox", { name: "SOC 2 · Security" })).toBeChecked();
   await expect(drawer.getByRole("checkbox", { name: "ISO/IEC 27001" })).not.toBeChecked();
 });
 
@@ -387,9 +387,9 @@ test("each step is a heading that takes focus when the flow moves to it", async 
   const drawer = drawerOf(page);
   const heading = drawer.getByRole("heading", { level: 3 });
   await expect(heading).toHaveCount(1);
-  await drawer.getByRole("checkbox", { name: "SOC 2 Security (Common Criteria)" }).check();
+  await drawer.getByRole("checkbox", { name: "SOC 2 · Security" }).check();
   await drawer.getByRole("button", { name: "Continue" }).click();
-  await page.getByRole("alertdialog").getByRole("button", { name: "Activate SOC 2 Security (Common Criteria)" }).click();
+  await page.getByRole("alertdialog").getByRole("button", { name: "Activate SOC 2 · Security" }).click();
   await expect(drawer.getByText("3 of 3 selected")).toBeVisible();
   await expect(heading).toBeFocused();
   await drawer.getByRole("button", { name: "Continue" }).click();
@@ -426,7 +426,7 @@ test("closing with choices made asks before discarding them", async ({ page }) =
   const state = await mockWorkspace(page, ["aicpa-soc2-security"]);
   await page.goto("/controls?starter=frameworks");
   const drawer = drawerOf(page);
-  await expect(drawer.getByRole("checkbox", { name: "SOC 2 Security (Common Criteria)" })).toBeChecked();
+  await expect(drawer.getByRole("checkbox", { name: "SOC 2 · Security" })).toBeChecked();
   const discard = page.getByRole("alertdialog", { name: "Discard changes?" });
 
   // Nothing chosen yet: the flow closes at once.
