@@ -439,6 +439,7 @@ pub(crate) const TOOLS: &[Tool] = &[
                     "severity_asc",
                     "due_asc",
                     "due_desc",
+                    "urgency",
                 ],
                 "Order of the page.",
             ),

@@ -75052,7 +75052,7 @@
           {
             "name": "sort",
             "in": "query",
-            "description": "Order of the page: newest (default), severity_desc, severity_asc, due_asc or due_desc.",
+            "description": "Order of the page: newest (default), severity_desc, severity_asc, due_asc, due_desc or urgency.",
             "required": false,
             "schema": {
               "type": "string",
@@ -75062,7 +75062,8 @@
                 "severity_desc",
                 "severity_asc",
                 "due_asc",
-                "due_desc"
+                "due_desc",
+                "urgency"
               ]
             }
           },
