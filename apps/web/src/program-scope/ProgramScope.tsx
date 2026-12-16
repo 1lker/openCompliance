@@ -1,4 +1,6 @@
+import { formatInlineCount } from "../i18n/workspaceAdmin";
 import { Button } from "@astryxdesign/core/Button";
+import { Icon } from "@astryxdesign/core/Icon";
 import { EmptyState } from "@astryxdesign/core/EmptyState";
 import { TextInput } from "@astryxdesign/core/TextInput";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
@@ -29,11 +31,6 @@ import {
 import { usePagedScopeRecords } from "./useScopeRecords";
 import { PageUnavailable } from "../routes/ViewUnavailable";
 
-const filterOptions = [
-  { value: "active", label: "Active and upcoming" },
-  { value: "retired", label: "Retired" },
-];
-
 function sameRoute(left: ScopeRoute | null, right: ScopeRoute) {
   return left?.filter === right.filter && left.entryId === right.entryId;
 }
@@ -59,7 +56,11 @@ export default function ProgramScope({ access, search, verifyingNavigation, onNa
   onNavigateSearch: (nextSearch: string, options?: NavigateSearchOptions) => void;
   onAccessChange: (error?: ApiError) => void;
 }) {
-  const { t } = useTranslation();
+  const { t } = useTranslation("workspace-admin");
+  const filterOptions = [
+    { value: "active", label: t("scope.activeUpcoming") },
+    { value: "retired", label: t("scope.retired") },
+  ];
   const requested = useMemo(() => parseScopeRoute(search), [search]);
   // The filter and selected entry follow the URL once its navigation is verified.
   const [route, setRoute] = useState<ScopeRoute | null>(verifyingNavigation ? null : requested);
@@ -123,14 +124,15 @@ export default function ProgramScope({ access, search, verifyingNavigation, onNa
   const [retiring, setRetiring] = useState(false);
   const [openWork, setOpenWork] = useState<ScopeOpenWork | "loading" | "error">("loading");
   const [busy, setBusy] = useState(false);
-  const [error, setError] = useState("");
+  const [errorKey, setErrorKey] = useState("");
+  const error = errorKey ? t(errorKey) : "";
   const { recentlySavedRowId, markSaved, clearSaved } = useRecentlySavedRow(filter);
   const [lastSelectedId, setLastSelectedId] = useState<string | null>(selectedId);
   if (selectedId !== lastSelectedId) {
     setLastSelectedId(selectedId);
     setDayAction(null);
     setRetiring(false);
-    setError("");
+    setErrorKey("");
     if (form === "edit") setForm(null);
   }
   const toast = useActionToast();
@@ -187,7 +189,7 @@ export default function ProgramScope({ access, search, verifyingNavigation, onNa
     staleConflictRef.current = false;
     setDayAction(null);
     setRetiring(false);
-    setError("");
+    setErrorKey("");
     openWorkRequest.current?.abort();
     navigate({ filter, entryId }, { replace: true, settled: true });
   }
@@ -197,7 +199,7 @@ export default function ProgramScope({ access, search, verifyingNavigation, onNa
     staleConflictRef.current = false;
     setDayAction(null);
     setRetiring(false);
-    setError("");
+    setErrorKey("");
     openWorkRequest.current?.abort();
     navigate({ filter, entryId: null }, { unwindPeek: true, settled: true });
   }
@@ -208,7 +210,7 @@ export default function ProgramScope({ access, search, verifyingNavigation, onNa
     busyRef.current = true;
     staleConflictRef.current = false;
     setBusy(true);
-    setError("");
+    setErrorKey("");
     let requestId = requests.current.get(key);
     if (!requestId) {
       requestId = createRequestId();
@@ -228,18 +230,18 @@ export default function ProgramScope({ access, search, verifyingNavigation, onNa
         staleConflictRef.current = true;
       }
       const apiCode = failure instanceof ApiError ? failure.code : undefined;
-      setError(stale
-        ? "The record changed since you opened it. Close this and try again."
-        : conflictCode === "request_id_reused" ? "This request conflicts with an earlier one. Try again."
+      setErrorKey(stale
+        ? "scope.stale"
+        : conflictCode === "request_id_reused" ? "scope.conflict"
           : apiCode === "retirement_before_in_scope_from"
-            ? "Choose a day on or after the day the entry entered scope."
+            ? "scope.afterEntry"
             : apiCode === "in_scope_from_after_retirement"
-              ? "Choose a day on or before the first period's retirement day."
+              ? "scope.beforeRetirement"
               : apiCode === "in_scope_from_unchanged"
-                ? "Choose a different day from the current first day in scope."
+                ? "scope.differentDay"
                 : apiCode === "reason_required"
-                  ? "Enter a reason."
-                  : "Could not save the change. Try again.");
+                  ? "scope.reasonRequired"
+                  : "scope.saveFailed");
     } finally {
       if (!signal.aborted) {
         busyRef.current = false;
@@ -256,7 +258,7 @@ export default function ProgramScope({ access, search, verifyingNavigation, onNa
       const target = selected;
       void write(`edit:${target.id}:${target.revision}:${JSON.stringify(input)}`,
         (requestId, signal) => reviseScopeEntry(access, target, input, requestId, signal),
-        (entry) => { records.remember(entry); markSaved(entry.id); setForm(null); toast.done("Revision saved."); void loadDetail(entry.id); });
+        (entry) => { records.remember(entry); markSaved(entry.id); setForm(null); toast.done(t("scope.revisionSaved")); void loadDetail(entry.id); });
     } else {
       void write(`create:${JSON.stringify({ ...input, inScopeFrom })}`,
         (requestId, signal) => createScopeEntry(access, input, requestId, signal, inScopeFrom),
@@ -278,7 +280,7 @@ export default function ProgramScope({ access, search, verifyingNavigation, onNa
           markSaved(entry.id, "active");
           setForm(null);
           openEntry(entry, "active");
-          toast.done("Scope entry saved.");
+          toast.done(t("scope.entrySaved"));
         });
     }
   }
@@ -286,7 +288,7 @@ export default function ProgramScope({ access, search, verifyingNavigation, onNa
   function openDayDialog(action: "correct" | "reenter") {
     if (!selected || !firstPeriod) return;
     staleConflictRef.current = false;
-    setError("");
+    setErrorKey("");
     setDayAction(action);
   }
 
@@ -305,7 +307,7 @@ export default function ProgramScope({ access, search, verifyingNavigation, onNa
       (requestId, signal) => reenterScopeEntry(access, target, input, requestId, signal),
       (entry) => {
         setDayAction(null);
-        toast.done(t("scopeReturn.saved", { name: entry.name }));
+        toast.done(t("translation:scopeReturn.saved", { name: entry.name }));
         void records.load(null);
         void loadDetail(entry.id);
       });
@@ -319,7 +321,7 @@ export default function ProgramScope({ access, search, verifyingNavigation, onNa
       (requestId, signal) => correctScopeFirstDay(access, target, targetPeriod, input, requestId, signal),
       (entry) => {
         setDayAction(null);
-        toast.done(`First day in scope updated to ${formatDate(input.inScopeFrom)}.`);
+        toast.done(t("scope.dayUpdated", { date: formatDate(input.inScopeFrom) }));
         if ((entry.status === "retired") === (filter === "retired")) {
           records.remember(entry);
           markSaved(entry.id);
@@ -345,7 +347,7 @@ export default function ProgramScope({ access, search, verifyingNavigation, onNa
   function openRetire() {
     if (!selected) return;
     staleConflictRef.current = false;
-    setError("");
+    setErrorKey("");
     setRetiring(true);
     loadOpenWork(selected.id);
   }
@@ -367,7 +369,9 @@ export default function ProgramScope({ access, search, verifyingNavigation, onNa
       (entry) => {
         setRetiring(false);
         if (entry.status !== "retired" || filter === "retired") markSaved(entry.id);
-        toast.done(entry.status === "retired" ? `${entry.name} is retired.` : `${entry.name} retires on ${formatDate(input.retiredOn)}.`);
+        toast.done(entry.status === "retired"
+          ? t("scope.retiredNow", { name: entry.name })
+          : t("scope.retiresOn", { name: entry.name, date: formatDate(input.retiredOn) }));
         records.remember(entry);
         void loadDetail(entry.id);
       });
@@ -398,19 +402,19 @@ export default function ProgramScope({ access, search, verifyingNavigation, onNa
   const hasSearch = committedSearch.length > 0;
   const isPaged = records.pageNumber > 1 || records.hasMore;
   const countText = items.length > 0
-    ? `${items.length} ${hasSearch ? "matching " : ""}${items.length === 1 ? "entry" : "entries"}`
+    ? t(hasSearch ? "scope.matching" : "scope.count", { count: items.length, value: formatInlineCount(items.length) })
     : undefined;
 
   const toolbar = (
     <FilterBar
-      label="Filter scope entries"
+      label={t("scope.filter")}
       count={countText}
     >
       <TextInput
         ref={searchInputRef}
-        label="Search scope entries"
+        label={t("scope.search")}
         isLabelHidden
-        placeholder="Search scope entries"
+        placeholder={t("scope.search")}
         type="search"
         enterKeyHint="search"
         startIcon="search"
@@ -426,7 +430,7 @@ export default function ProgramScope({ access, search, verifyingNavigation, onNa
         }}
       />
       <FilterSelector
-        label="Show"
+        label={t("scope.show")}
         isLabelHidden
         options={filterOptions}
         value={filter}
@@ -440,14 +444,14 @@ export default function ProgramScope({ access, search, verifyingNavigation, onNa
     <PageFailure
       kind="load"
       headingLevel={2}
-      title={records.failedOnOlderPage ? "Could not load older scope entries." : "Could not load scope entries."}
+      title={records.failedOnOlderPage ? t("scope.olderFailed") : t("scope.loadFailed")}
       onRetry={records.retry}
     />
   ) : undefined;
 
   const pageActions = isPaged ? (
     <Pager
-      label="Scope entry pages"
+      label={t("scope.pages")}
       page={records.pageNumber}
       pageSize={REGISTER_PAGE_SIZE}
       itemCount={items.length}
@@ -471,7 +475,7 @@ export default function ProgramScope({ access, search, verifyingNavigation, onNa
         onNext={nextId ? () => stepEntry(nextId) : undefined}
         hasNavigation={peekIndex >= 0 && items.length > 1}
         onRetry={() => { if (selectedId) void loadDetail(selectedId); }}
-        onEdit={() => { setError(""); setForm("edit"); }}
+        onEdit={() => { setErrorKey(""); setForm("edit"); }}
         onCorrectFirstDay={() => openDayDialog("correct")}
         onReenter={() => openDayDialog("reenter")}
         onRetire={openRetire}
@@ -519,8 +523,8 @@ export default function ProgramScope({ access, search, verifyingNavigation, onNa
     <Page
       type="register"
       primaryAction={(
-        <Button label="Add scope entry" variant="primary" isDisabled={records.status === "loading" && !records.page}
-          onClick={() => { setError(""); setForm("create"); }} />
+        <Button label={t("scope.add")} variant="primary" icon={<Icon icon="oc:add" />} isDisabled={records.status === "loading" && !records.page}
+          onClick={() => { setErrorKey(""); setForm("create"); }} />
       )}
       toolbar={toolbar}
       notice={notice}
@@ -541,23 +545,23 @@ export default function ProgramScope({ access, search, verifyingNavigation, onNa
             <EmptyState
               isCompact
               headingLevel={2}
-              title="No scope entries on this page"
-              description="Return to the previous page to see scope entries."
+              title={t("scope.emptyPage")}
+              description={t("scope.emptyPageHint")}
             />
           ) : hasSearch ? (
             <EmptyState
               isCompact
               headingLevel={2}
-              title="No scope entries match"
-              description="Change or clear the search to see more scope entries."
-              actions={<Button label="Clear search" variant="secondary" onClick={clearSearch} />}
+              title={t("scope.noMatches")}
+              description={t("scope.noMatchesHint")}
+              actions={<Button label={t("scope.clearSearch")} variant="secondary" onClick={clearSearch} />}
             />
           ) : (
             <EmptyState headingLevel={2}
-              title={filter === "active" ? "No scope entries yet" : "No retired scope entries"}
+              title={filter === "active" ? t("scope.empty") : t("scope.emptyRetired")}
               description={filter === "active"
-                ? "Add the systems, organizational entities and environments the program covers."
-                : "Entries you retire appear here with their in-scope dates."} />
+                ? t("scope.emptyHint")
+                : t("scope.emptyRetiredHint")} />
           ))}
           {pageActions}
         </ContentStack>

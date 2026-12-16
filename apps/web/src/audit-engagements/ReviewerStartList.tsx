@@ -1,3 +1,5 @@
+import { translate, inlineCount } from "../i18n/auditEngagements";
+import { useTranslation } from "react-i18next";
 import { EmptyState } from "@astryxdesign/core/EmptyState";
 import { Link } from "@astryxdesign/core/Link";
 import { ListItem } from "@astryxdesign/core/List";
@@ -20,28 +22,28 @@ export function itemsToReviewText(engagement: AuditEngagement): string {
     || engagement.state === "access_ended",
   );
   if (closed) {
-    if (reviewItems === 0) return "No review items";
+    if (reviewItems === 0) return translate("noReviewItems");
     if (itemsToReview === 0) {
-      return reviewItems === 1 ? "1 item dispositioned" : `All ${reviewItems} items dispositioned`;
+      return translate("counts.itemDispositioned", { count: reviewItems, value: inlineCount(reviewItems) });
     }
-    return `${Math.max(0, reviewItems - itemsToReview)} of ${reviewItems} dispositioned`;
+    return translate("valueOfReviewItemsDispositioned", { value: Math.max(0, reviewItems - itemsToReview), reviewItems: inlineCount(reviewItems) });
   }
   const openCount = openFollowUps ?? 0;
   const answeredCount = Math.min(openCount, answeredFollowUps ?? 0);
   const awaitingOperatorCount = Math.max(0, openCount - answeredCount);
   const remaining: string[] = [];
   if (itemsToReview > 0) {
-    remaining.push(`${itemsToReview} ${itemsToReview === 1 ? "item" : "items"} to review`);
+    remaining.push(translate("quantityToReview", { quantity: translate("counts.item", { count: itemsToReview, value: inlineCount(itemsToReview) }) }));
   }
   if (answeredCount > 0) {
-    remaining.push(`${answeredCount} answered ${answeredCount === 1 ? "follow-up" : "follow-ups"}`);
+    remaining.push(translate("counts.answeredFollowUp", { count: answeredCount, value: inlineCount(answeredCount) }));
   }
   if (awaitingOperatorCount > 0) {
-    remaining.push(`${awaitingOperatorCount} open ${awaitingOperatorCount === 1 ? "follow-up" : "follow-ups"} awaiting operator`);
+    remaining.push(translate("counts.openFollowUpAwaitingOperator", { count: awaitingOperatorCount, value: inlineCount(awaitingOperatorCount) }));
   }
   if (remaining.length > 0) return remaining.join(" · ");
-  if (reviewItems === 0) return "Nothing to review yet";
-  return reviewItems === 1 ? "1 item dispositioned" : `All ${reviewItems} items dispositioned`;
+  if (reviewItems === 0) return translate("nothingToReviewYet");
+  return translate("counts.itemDispositioned", { count: reviewItems, value: inlineCount(reviewItems) });
 }
 
 /** A reviewer's start list under Audits: real links showing period and what needs them. */
@@ -58,28 +60,29 @@ export function ReviewerStartList({
   loadingPage: boolean;
   onPageChange: (target: number) => void;
 }) {
+  const { t: auditT } = useTranslation("audit-engagements");
   const narrow = useIsNarrow();
 
   return (
-    <ContentStack as="section" aria-label="Your engagements">
+    <ContentStack as="section" aria-label={auditT("yourEngagements")}>
       {engagements.length === 0 ? (
         <EmptyState
           isCompact
           headingLevel={2}
-          title="No engagements on this page"
-          description="The engagements changed since this page was read. Go back to the previous page."
+          title={auditT("noEngagementsOnThisPage")}
+          description={auditT("theEngagementsChangedSinceThisPageWasReadGo")}
         />
       ) : (
-        <Rows aria-label="Your engagements">
+        <Rows aria-label={auditT("yourEngagements")}>
           {engagements.map((engagement) => {
             const summaryLine = (
               <InlineFacts
                 items={[
                   engagement.asOfOn
-                    ? <>As of <CalendarDate value={engagement.asOfOn} /></>
+                    ? <>{auditT("asOf")} <CalendarDate value={engagement.asOfOn} /></>
                     : <><CalendarDate value={engagement.periodFrom} /> – <CalendarDate value={dayBefore(engagement.periodUntil)} /></>,
                   ...accessEndFacts(engagement),
-                  engagement.invitedByDisplayName && `Invited by ${engagement.invitedByDisplayName}`,
+                  engagement.invitedByDisplayName && auditT("invitedByInvitedByDisplayName", { invitedByDisplayName: engagement.invitedByDisplayName }),
                 ]}
               />
             );
@@ -108,7 +111,7 @@ export function ReviewerStartList({
       )}
       {(page > 1 || hasMore) && (
         <Pager
-          label="Your engagement pages"
+          label={auditT("yourEngagementPages")}
           page={page}
           pageSize={AUDIT_ENGAGEMENT_PAGE_SIZE}
           itemCount={engagements.length}

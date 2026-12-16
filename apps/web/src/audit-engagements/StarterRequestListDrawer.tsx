@@ -1,3 +1,6 @@
+import { translate, inlineCount } from "../i18n/auditEngagements";
+import { formatCount } from "../ui/format";
+import { useTranslation } from "react-i18next";
 import { Button } from "@astryxdesign/core/Button";
 import { CheckboxList, CheckboxListItem } from "@astryxdesign/core/CheckboxList";
 import { EmptyState } from "@astryxdesign/core/EmptyState";
@@ -11,7 +14,7 @@ import { withRequestTimeout } from "../shared/timeouts";
 import { ContentStack, InlineFacts, InlineRow, PageFailure, TightStack } from "../ui/layout";
 import { FormDrawer } from "../ui/overlay/FormDrawer";
 import { RegionSkeleton } from "../ui/states/PageSkeleton";
-import { AuditRequestReadinessText } from "../ui/status/AuditRequestReadinessText";
+import { AuditRequestReadinessText } from "./AuditStatus";
 import { auditEngagementKeys } from "./queries";
 import {
   importRequests,
@@ -21,14 +24,12 @@ import {
 } from "./requestsTransport";
 import type { AuditEngagement } from "./types";
 
-const KIND_LABELS: Record<ReadyRequest["kind"], string> = {
-  point_in_time: "One document or setting",
-  population: "Complete list to sample from",
-  sample: "Records for sampled rows",
-};
-
-function plural(count: number, one: string, many = `${one}s`) {
-  return `${count.toLocaleString("en")} ${count === 1 ? one : many}`;
+function kindLabels(): Record<ReadyRequest["kind"], string> {
+  return {
+    point_in_time: translate("oneDocumentOrSetting"),
+    population: translate("completeListToSampleFrom"),
+    sample: translate("recordsForSampledRows"),
+  };
 }
 
 /** How many of a request's evidence items are current, among those a control lists. */
@@ -36,23 +37,25 @@ function itemsFact(request: ReadyRequest) {
   const adopted = request.items.filter((item) => item.state !== null && item.state !== "not_applicable");
   if (adopted.length === 0) return undefined;
   const current = adopted.filter((item) => item.state === "current" || item.state === "due_soon").length;
-  return `${current} of ${plural(adopted.length, "evidence item")} current`;
+  return translate("currentOfQuantityCurrent", { current: inlineCount(current), quantity: translate("counts.evidenceItem", { count: adopted.length, value: formatCount(adopted.length) }) });
 }
 
-const COUNT_LABELS: [ReadyRequest["readiness"], string][] = [
-  ["ready", "ready"],
-  ["due_soon", "due soon"],
-  ["stale", "stale"],
-  ["missing", "missing evidence"],
-  ["not_set_up", "no control covers"],
-  ["not_applicable", "not applicable"],
-];
+function countLabels(): [ReadyRequest["readiness"], string][] {
+  return [
+    ["ready", translate("ready")],
+    ["due_soon", translate("dueSoon")],
+    ["stale", translate("stale")],
+    ["missing", translate("missingEvidence")],
+    ["not_set_up", translate("noControlCovers")],
+    ["not_applicable", translate("notApplicable2")],
+  ];
+}
 
 /** How the requests still on offer stand, so the counts never describe ones already added. */
 function countsFacts(requests: readonly ReadyRequest[]) {
-  return COUNT_LABELS.map(([readiness, label]) => {
+  return countLabels().map(([readiness, label]) => {
     const count = requests.filter((request) => request.readiness === readiness).length;
-    return count > 0 && `${count} ${label}`;
+    return count > 0 && translate("countedState", { value: formatCount(count), label });
   });
 }
 
@@ -70,6 +73,7 @@ export function StarterRequestListDrawer({ access, engagement, existingKeys, isO
   onAdded: (result: { created: number; skipped: number }) => void;
   onAuthFailure: (error?: ApiError) => void;
 }) {
+  const { t: auditT } = useTranslation("audit-engagements");
   const lists = useQuery({
     queryKey: auditEngagementKeys.starterLists(access),
     queryFn: ({ signal }) => listStarterLists(withRequestTimeout(signal)),
@@ -109,7 +113,7 @@ export function StarterRequestListDrawer({ access, engagement, existingKeys, isO
       onAdded(await importRequests(access, engagement.id, rows, withRequestTimeout()));
     } catch (failure_: unknown) {
       if (isAuthError(failure_)) onAuthFailure(failure_);
-      else setError("The requests could not be added. Nothing was added. Try again.");
+      else setError(auditT("theRequestsCouldNotBeAddedNothingWasAdded"));
     } finally {
       setBusy(false);
     }
@@ -117,43 +121,39 @@ export function StarterRequestListDrawer({ access, engagement, existingKeys, isO
 
   const alreadyAdded = (list.data?.requests.length ?? 0) - offered.length;
   const content = failure ? (
-    <PageFailure kind="load" title="The starter list could not be loaded"
+    <PageFailure kind="load" title={auditT("theStarterListCouldNotBeLoaded")}
       onRetry={() => void (lists.isError ? lists.refetch() : list.refetch())} />
   ) : !list.data || !lists.data ? (
-    <RegionSkeleton label="Loading the starter list" rows={4} />
+    <RegionSkeleton label={auditT("loadingTheStarterList")} rows={4} />
   ) : (
     <ContentStack>
       {lists.data.length > 1 && (
-        <Selector label="List" value={chosenId ?? undefined} isDisabled={busy}
+        <Selector label={auditT("list")} value={chosenId ?? undefined} isDisabled={busy}
           options={lists.data.map((option) => ({ value: option.id, label: option.name }))}
           onChange={(value) => { if (value) setListId(value); }} />
       )}
       <TightStack>
-        <Text as="p" color="secondary">
-          Requests an auditor commonly makes, written by this project. Each shows how ready your evidence is, from the
-          evidence items your controls list. They are added as open requests, and the audit team can add their own.
-        </Text>
+        <Text as="p" color="secondary">{auditT("requestsAnAuditorCommonlyMakesWrittenByThisProject")}</Text>
         {offered.length > 0 && <InlineFacts items={countsFacts(offered)} />}
       </TightStack>
       {alreadyAdded > 0 && (
         <Text color="secondary">
-          {alreadyAdded === 1 ? "1 request from this list is already on the engagement and is not offered again."
-            : `${alreadyAdded} requests from this list are already on the engagement and are not offered again.`}
+          {translate("counts.requestFromThisListIsAlreadyOnTheEngagementAndIsNotOfferedAgain", { count: alreadyAdded, value: inlineCount(alreadyAdded) })}
         </Text>
       )}
       {offered.length === 0 ? (
-        <EmptyState headingLevel={3} title="Nothing left to add"
-          description="Every request from this list is already on the engagement." />
+        <EmptyState headingLevel={3} title={auditT("nothingLeftToAdd")}
+          description={auditT("everyRequestFromThisListIsAlreadyOnThe")} />
       ) : (
         <>
           <InlineRow>
-            <Text role="status" hasTabularNumbers>{chosen.length} of {offered.length} selected</Text>
-            <Button label="Select all" variant="ghost" isDisabled={busy || chosen.length === offered.length}
+            <Text role="status" hasTabularNumbers>{auditT("selectionCount", { chosen: formatCount(chosen.length), total: formatCount(offered.length) })}</Text>
+            <Button label={auditT("selectAll")} variant="ghost" isDisabled={busy || chosen.length === offered.length}
               onClick={() => setSelected(offered.map((request) => request.key))} />
-            <Button label="Clear" variant="ghost" isDisabled={busy || chosen.length === 0}
+            <Button label={auditT("clear")} variant="ghost" isDisabled={busy || chosen.length === 0}
               onClick={() => setSelected([])} />
           </InlineRow>
-          <CheckboxList label={`${list.data.name} requests`} isLabelHidden hasDividers isDisabled={busy}
+          <CheckboxList label={auditT("nameRequests", { name: list.data.name })} isLabelHidden hasDividers isDisabled={busy}
             value={chosen} onChange={(value) => { setSelected(value); setError(""); }}>
             {offered.map((request) => (
               <CheckboxListItem key={request.key} value={request.key} align="first-line"
@@ -164,7 +164,7 @@ export function StarterRequestListDrawer({ access, engagement, existingKeys, isO
                     <InlineFacts items={[
                       <AuditRequestReadinessText key="readiness" readiness={request.readiness} size="supporting" />,
                       itemsFact(request),
-                      KIND_LABELS[request.kind],
+                      kindLabels()[request.kind],
                     ]} />
                   </TightStack>
                 )} />
@@ -178,17 +178,17 @@ export function StarterRequestListDrawer({ access, engagement, existingKeys, isO
   return (
     <FormDrawer
       isOpen={isOpen}
-      title="Add from a starter list"
+      title={auditT("addFromAStarterList")}
       subtitle={list.data?.name ?? engagement.title}
       size="wide"
       onClose={onClose}
       onSubmit={offered.length > 0 ? () => void submit() : undefined}
-      submitLabel={chosen.length > 0 ? `Add ${plural(chosen.length, "request")}` : "Add requests"}
-      cancelLabel={list.data && offered.length === 0 ? "Close" : "Cancel"}
+      submitLabel={chosen.length > 0 ? auditT("addQuantity", { quantity: translate("counts.request", { count: chosen.length, value: formatCount(chosen.length) }) }) : auditT("addRequests")}
+      cancelLabel={list.data && offered.length === 0 ? auditT("close") : auditT("cancel")}
       isSubmitting={busy}
       isSubmitDisabled={!list.data}
       isDirty={selected !== null}
-      disabledReason={list.data && offered.length > 0 && chosen.length === 0 ? "Select at least one request." : undefined}
+      disabledReason={list.data && offered.length > 0 && chosen.length === 0 ? auditT("selectAtLeastOneRequest") : undefined}
       error={error || undefined}
     >
       {content}

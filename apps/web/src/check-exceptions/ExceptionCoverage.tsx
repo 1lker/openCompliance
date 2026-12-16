@@ -1,3 +1,4 @@
+import { Trans, useTranslation } from "react-i18next";
 import { Button } from "@astryxdesign/core/Button";
 import { MetadataListItem } from "@astryxdesign/core/MetadataList";
 import { Text } from "@astryxdesign/core/Text";
@@ -9,7 +10,6 @@ import { Actions, ContentStack, Facts, InlineRow, ListRow, MachineText, PageFail
 import { Person } from "../ui/Person";
 import { ExceptionStateText } from "../ui/status/ExceptionStateText";
 import { WrittenText } from "../ui/WrittenText";
-import { NO_INDEPENDENT_APPROVER } from "./approvalMark";
 import { exceptionReasons, loadCoveredRuns, type CoveredRun, type CoveringException } from "./transport";
 import { ActionLink } from "../ui/layout/ActionLink";
 
@@ -18,40 +18,42 @@ import { ActionLink } from "../ui/layout/ActionLink";
  * the check the exception was decided on, which an engagement's auditor cannot open.
  */
 export function CoveredBy({ covering, linked = true }: { covering: CoveringException; linked?: boolean }) {
+  const { t } = useTranslation("policies-risks-checks");
   const headingId = useId();
   return (
     <ContentStack as="section" aria-labelledby={headingId}>
-      <Text type="label" id={headingId}>Covered by an exception</Text>
+      <Text type="label" id={headingId}>{t("exceptions.covered")}</Text>
       <Text as="p">
         {covering.state === "approved"
-          ? <>Failed, covered by an exception until <DateText value={covering.expiresAt} withTime />.</>
-          : <>Failed, covered by an exception when it ran. That exception is no longer in force.</>}
+          ? <Trans ns="policies-risks-checks" i18nKey="exceptions.coveredUntil" components={{ date: <DateText value={covering.expiresAt} withTime /> }} />
+          : t("exceptions.previouslyCovered")}
       </Text>
       <Facts placement="page">
-        <MetadataListItem label="Exception">
+        <MetadataListItem label={t("exceptions.exception")}>
           <ExceptionStateText state={covering.state} expiresAt={covering.expiresAt} />
         </MetadataListItem>
-        <MetadataListItem label="Owner"><Person person={covering.owner} /></MetadataListItem>
-        <MetadataListItem label="Expires"><DateText value={covering.expiresAt} withTime /></MetadataListItem>
+        <MetadataListItem label={t("exceptions.owner")}><Person person={covering.owner} /></MetadataListItem>
+        <MetadataListItem label={t("exceptions.expires")}><DateText value={covering.expiresAt} withTime /></MetadataListItem>
       </Facts>
-      {covering.singleOperator && <Text as="p" color="secondary">{NO_INDEPENDENT_APPROVER}</Text>}
+      {covering.singleOperator && <Text as="p" color="secondary">{t("exceptions.noIndependentApprover")}</Text>}
       {covering.reasonCode && (
         <TightStack>
-          <Text type="label">Reason</Text>
+          <Text type="label">{t("exceptions.reason")}</Text>
           <Text as="p">{exceptionReasons[covering.reasonCode].label}</Text>
         </TightStack>
       )}
       <TightStack>
-        <Text type="label">Proposal rationale</Text>
+        <Text type="label">{t("exceptions.proposalRationale")}</Text>
         <WrittenText><bdi>{covering.reason}</bdi></WrittenText>
       </TightStack>
-      {linked && <ActionLink isFlush href={evidenceHref(covering.checkId)} label="Open the exception" />}
+      {linked && <ActionLink isFlush href={evidenceHref(covering.checkId)} label={t("exceptions.openException")} />}
     </ContentStack>
   );
 }
 
 /** Later failed runs of the same rule and target that this exception covered, newest first. */
 export function CoveredRuns({ checkId, exceptionId }: { checkId: string; exceptionId: string }) {
+  const { t } = useTranslation("policies-risks-checks");
   const headingId = useId();
   const [runs, setRuns] = useState<CoveredRun[]>([]);
   const [next, setNext] = useState<string | null>(null);
@@ -86,7 +88,7 @@ export function CoveredRuns({ checkId, exceptionId }: { checkId: string; excepti
     return (
       <PageFailure
         kind="load"
-        title="Could not load the runs this exception covered."
+        title={t("exceptions.loadRunsFailed")}
         onRetry={() => void load(null)}
       />
     );
@@ -95,9 +97,9 @@ export function CoveredRuns({ checkId, exceptionId }: { checkId: string; excepti
   return (
     <ContentStack as="section" aria-labelledby={headingId}>
       <TightStack>
-        <Text type="label" id={headingId}>Later runs it covered</Text>
+        <Text type="label" id={headingId}>{t("exceptions.laterRuns")}</Text>
         <Text as="p" color="secondary">
-          Each later failed run of the same rule and target, recorded when it arrived.
+          {t("exceptions.laterRunsHint")}
         </Text>
       </TightStack>
       <Rows aria-labelledby={headingId}>
@@ -108,7 +110,7 @@ export function CoveredRuns({ checkId, exceptionId }: { checkId: string; excepti
             title={<Text weight="semibold" hasTabularNumbers><DateText value={run.checkedAt} withTime /></Text>}
             body={(
               <InlineRow>
-                <Text type="supporting" color="secondary">Rule version {run.ruleVersion}</Text>
+                <Text type="supporting" color="secondary">{t("exceptions.version", { version: run.ruleVersion })}</Text>
                 <MachineText type="supporting" color="secondary" title={run.evidenceRevisionDigest}>
                   {truncateMiddle(run.evidenceRevisionDigest)}
                 </MachineText>
@@ -119,7 +121,7 @@ export function CoveredRuns({ checkId, exceptionId }: { checkId: string; excepti
       </Rows>
       {next && (
         <Actions stretchBelow="narrow">
-          <Button label="Show older runs" variant="secondary" isLoading={loading} onClick={() => void load(next)} />
+          <Button label={t("exceptions.olderRuns")} variant="secondary" isLoading={loading} onClick={() => void load(next)} />
         </Actions>
       )}
     </ContentStack>

@@ -82,7 +82,9 @@ const CREATE_LABELS: ReadonlySet<string> = new Set(["Record incident", "Record e
 function withCreateIcon(button: ActionButton): ActionButton {
   const { label, children, icon, isIconOnly } = button.props;
   const text = typeof children === "string" ? children : label;
-  if (icon !== undefined || isIconOnly || !(CREATE_LABEL.test(text) || CREATE_LABELS.has(text))) return button;
+  // A translated create action can name its intent without depending on the language's word order.
+  const creates = button.props["data-create-action"] === "true";
+  if (icon !== undefined || isIconOnly || !(creates || CREATE_LABEL.test(text) || CREATE_LABELS.has(text))) return button;
   return cloneElement(button, { icon: <Icon icon="oc:add" /> });
 }
 

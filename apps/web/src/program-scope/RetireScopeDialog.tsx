@@ -1,3 +1,5 @@
+import { Trans, useTranslation } from "react-i18next";
+import { formatInlineCount } from "../i18n/workspaceAdmin";
 import { Button } from "@astryxdesign/core/Button";
 import type { DateInputProps } from "@astryxdesign/core/DateInput";
 import { FormLayout } from "@astryxdesign/core/FormLayout";
@@ -9,6 +11,7 @@ import { useState } from "react";
 import { codePointLength, trimProgramText } from "../shared/decoders";
 import { TEXT_MAX } from "../shared/limits";
 import { DateField } from "../ui/DateField";
+import { formatNumber } from "../i18n";
 import { formatDate } from "../ui/format";
 import { ContentStack, PageFailure, Rows } from "../ui/layout";
 import { FormDialog } from "../ui/overlay/Dialogs";
@@ -31,6 +34,7 @@ export default function RetireScopeDialog({ isOpen, entry, openWork, busy, error
   confirm: (input: { retiredOn: string; reason: string }) => void;
   close: () => void;
 }) {
+  const { t } = useTranslation("workspace-admin");
   const [retiredOn, setRetiredOn] = useState("");
   const [reason, setReason] = useState("");
   const [submitted, setSubmitted] = useState(false);
@@ -44,9 +48,10 @@ export default function RetireScopeDialog({ isOpen, entry, openWork, busy, error
     }
   }
   const trimmed = trimProgramText(reason);
-  const dayError = !isScopeDay(retiredOn) ? "Choose the first day out of scope."
-    : retiredOn < entry.inScopeFrom ? "Choose a day on or after the day the entry entered scope." : "";
-  const reasonError = trimmed === "" ? "Enter the reason for retiring this entry." : codePointLength(trimmed) > TEXT_MAX ? `Use up to ${TEXT_MAX.toLocaleString("en")} characters.` : "";
+  const dayError = !isScopeDay(retiredOn) ? t("scope.chooseExit")
+    : retiredOn < entry.inScopeFrom ? t("scope.afterEntry") : "";
+  const reasonError = trimmed === "" ? t("scope.enterRetireReason")
+    : codePointLength(trimmed) > TEXT_MAX ? t("translation:scopeReturn.length", { limit: formatNumber(TEXT_MAX) }) : "";
 
   function submit() {
     setSubmitted(true);
@@ -55,11 +60,12 @@ export default function RetireScopeDialog({ isOpen, entry, openWork, busy, error
 
   return (
     <FormDialog
+      cancelLabel={t("cancel")}
       isOpen={isOpen}
       onClose={close}
-      title={`Retire ${entry.name}?`}
+      title={t("scope.confirmRetire", { name: entry.name })}
       onSubmit={submit}
-      submitLabel="Retire entry"
+      submitLabel={t("scope.retire")}
       submitVariant="destructive"
       autoFocusCancel
       isSubmitting={busy}
@@ -67,28 +73,27 @@ export default function RetireScopeDialog({ isOpen, entry, openWork, busy, error
       useFormLayout={false}
     >
       <Text as="p">
-        From this date, {entry.name} leaves the active scope register and cannot be assigned to controls or risks.
-        Earlier in-scope periods, assignments, and collected evidence stay recorded.
+        {t("scope.retireHint", { name: entry.name })}
       </Text>
       <FormLayout defaultOptionality="required">
-        <DateField label="First day out of scope (UTC)" presentation="native" isRequired isDisabled={busy}
+        <DateField label={t("scope.firstExcluded")} presentation="native" isRequired isDisabled={busy}
           value={(retiredOn || undefined) as DateInputProps["value"]} onChange={(value) => setRetiredOn(value ?? "")}
-          description={`First excluded day. A future date takes effect on that day. In scope since ${formatDate(entry.inScopeFrom)}.`}
+          description={t("scope.dateHint", { date: formatDate(entry.inScopeFrom) })}
           status={submitted && dayError ? { type: "error", message: dayError } : undefined} />
-        <TextArea label="Reason" value={reason} onChange={setReason} isRequired isDisabled={busy}
+        <TextArea label={t("scope.reason")} value={reason} onChange={setReason} isRequired isDisabled={busy}
           status={submitted && reasonError ? { type: "error", message: reasonError } : undefined} />
       </FormLayout>
       <ContentStack as="section" aria-labelledby="retire-scope-open-work-heading">
-        <Heading level={3} id="retire-scope-open-work-heading">Open evidence requests on assigned controls</Heading>
-        {openWork === "loading" && <RegionSkeleton label="Loading open evidence requests" rows={2} />}
+        <Heading level={3} id="retire-scope-open-work-heading">{t("scope.openAssigned")}</Heading>
+        {openWork === "loading" && <RegionSkeleton label={t("scope.loadingRequests")} rows={2} />}
         {openWork === "error" && (
           <PageFailure
             kind="load"
-            title="Could not load open evidence requests."
+            title={t("scope.loadRequestsFailed")}
             action={(
               <Button
                 type="button"
-                label="Retry"
+                label={t("scope.retry")}
                 variant="secondary"
                 isDisabled={busy}
                 onClick={onRetryOpenWork}
@@ -97,17 +102,16 @@ export default function RetireScopeDialog({ isOpen, entry, openWork, busy, error
           />
         )}
         {typeof openWork === "object" && (openWork.total === 0
-          ? <Text color="secondary">None. Nothing else needs closing.</Text>
+          ? <Text color="secondary">{t("scope.nothingOpen")}</Text>
           : (
             <>
               <Text color="secondary">
-                {openWork.total} open {openWork.total === 1 ? "request stays" : "requests stay"} open. Close or keep
-                {openWork.total === 1 ? " it" : " them"} from the control.
+                {t("scope.staysOpen", { count: openWork.total, value: formatInlineCount(openWork.total) })}
               </Text>
-              <Rows aria-label="Open evidence requests">
+              <Rows aria-label={t("scope.openRequests")}>
                 {openWork.requests.map((request) => (
                   <ListItem key={request.id} label={request.controlTitle}
-                    description={<>Due <ScopeDay value={request.dueOn} /> · {request.prompt}</>} />
+                    description={<Trans ns="workspace-admin" i18nKey="scope.due" components={{ date: <ScopeDay value={request.dueOn} />, prompt: <>{request.prompt}</> }} />} />
                 ))}
               </Rows>
             </>

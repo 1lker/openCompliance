@@ -1,3 +1,4 @@
+import { translate } from "./labels";
 import { isValidMemberId } from "../assignment-members/transport";
 import { isProgramRecordId } from "../program-scope/transport";
 import { hrefForViewSearch } from "../routes/paths";
@@ -13,11 +14,11 @@ export const VENDOR_STATUSES: readonly VendorStatus[] = ["proposed", "approved",
 export const VENDOR_TIER_FILTERS: readonly VendorTierFilter[] = ["high", "medium", "low", NO_TIER];
 
 export const VENDOR_SORT_OPTIONS: { value: VendorSort; label: string }[] = [
-  { value: "newest", label: "Newest first" },
-  { value: "name_asc", label: "Name (A–Z)" },
-  { value: "name_desc", label: "Name (Z–A)" },
-  { value: "next_review_asc", label: "Review due first" },
-  { value: "next_review_desc", label: "Review due last" },
+  { value: "newest", get label() { return translate("newestFirst"); } },
+  { value: "name_asc", get label() { return translate("nameAscending"); } },
+  { value: "name_desc", get label() { return translate("nameDescending"); } },
+  { value: "next_review_asc", get label() { return translate("reviewDueFirst"); } },
+  { value: "next_review_desc", get label() { return translate("reviewDueLast"); } },
 ];
 
 export interface VendorRoute {

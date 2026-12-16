@@ -1,3 +1,5 @@
+import { formatCount } from "../ui/format";
+import { useTranslation } from "react-i18next";
 import { Banner } from "@astryxdesign/core/Banner";
 import { Button } from "@astryxdesign/core/Button";
 import { EmptyState } from "@astryxdesign/core/EmptyState";
@@ -47,7 +49,7 @@ import { Pager } from "../ui/states";
 
 const STATUS_OPTIONS = (Object.keys(AUDIT_STATUS_LABELS) as InternalAuditStatus[]).map((value) => ({
   value,
-  label: AUDIT_STATUS_LABELS[value],
+  get label() { return AUDIT_STATUS_LABELS[value]; },
 }));
 
 function matchesAudit(audit: InternalAudit, term: string): boolean {
@@ -78,6 +80,7 @@ function AuditPeek({
   onOpenFull: (id: string) => void;
   onRevise: (id: string) => void;
 }) {
+  const { t } = useTranslation("audit-review");
   const detailQuery = useQuery(internalAuditDetailQuery(access, auditId));
 
   const detail = detailQuery.data;
@@ -86,8 +89,8 @@ function AuditPeek({
 
   return (
     <PeekPanel
-      title={audit?.title ?? "Internal audit"}
-      subtitle={audit ? `IA-${audit.id} · Revision ${audit.revision}` : undefined}
+      title={audit?.title ?? t("internalAudit")}
+      subtitle={audit ? t("auditRevision", { id: audit.id, revision: formatCount(audit.revision) }) : undefined}
       isOpen
       focusKey={auditId}
       hasNavigation={hasNavigation}
@@ -97,7 +100,7 @@ function AuditPeek({
       footer={audit ? (
         <>
           <Button
-            label="Open full record"
+            label={t("openFullRecord")}
             variant="secondary"
             href={fullHref}
             onClick={(event) => {
@@ -107,18 +110,18 @@ function AuditPeek({
             }}
           />
           {operator && audit.status !== "completed" && (
-            <Button label="Revise audit" variant="primary" onClick={() => onRevise(audit.id)} />
+            <Button label={t("reviseAudit")} variant="primary" onClick={() => onRevise(audit.id)} />
           )}
         </>
       ) : undefined}
     >
       {detailQuery.isLoading && !detail ? (
-        <PeekSkeleton label="Loading internal audit" />
+        <PeekSkeleton label={t("loadingInternalAudit")} />
       ) : detailQuery.isError && !detail ? (
         <PageFailure
           kind="load"
-          title="Could not load internal audit"
-          description="It may not exist or may not be shared with you."
+          title={t("couldNotLoadInternalAudit")}
+          description={t("itMayNotExistOrMayNotBe")}
           onRetry={() => void detailQuery.refetch()}
         />
       ) : detail && audit ? (
@@ -128,15 +131,15 @@ function AuditPeek({
             {audit.independenceConflictControlIds.length > 0 && (
               <Banner
                 status="warning"
-                title="Independence warning acknowledged"
+                title={t("independenceWarningAcknowledged")}
                 description={audit.independenceConflictReason ?? undefined}
               />
             )}
             <Facts placement="peek">
-              <MetadataListItem label="Auditor">
+              <MetadataListItem label={t("auditor")}>
                 {audit.auditor ? <Person person={audit.auditor} inline /> : <Text>{audit.auditorName}</Text>}
               </MetadataListItem>
-              <MetadataListItem label="Planned date">
+              <MetadataListItem label={t("plannedDate")}>
                 {audit.status === "completed" ? (
                   <DateText value={audit.plannedDate} />
                 ) : (
@@ -147,24 +150,24 @@ function AuditPeek({
                 )}
               </MetadataListItem>
               {(audit.status !== "planned" || Boolean(audit.auditDate)) && (
-                <MetadataListItem label="Audit date">
-                  {audit.auditDate ? <DateText value={audit.auditDate} /> : <Text color="secondary">Not recorded</Text>}
+                <MetadataListItem label={t("auditDate")}>
+                  {audit.auditDate ? <DateText value={audit.auditDate} /> : <Text color="secondary">{t("notRecorded")}</Text>}
                 </MetadataListItem>
               )}
               {(audit.status !== "planned" || detail.findings.length > 0) && (
-                <MetadataListItem label="Findings">
-                  <Text hasTabularNumbers>{detail.findings.length}</Text>
+                <MetadataListItem label={t("findings")}>
+                  <Text hasTabularNumbers>{formatCount(detail.findings.length)}</Text>
                 </MetadataListItem>
               )}
-              <MetadataListItem label="Audited controls">
-                <Text hasTabularNumbers>{detail.auditedControls.length}</Text>
+              <MetadataListItem label={t("auditedControls")}>
+                <Text hasTabularNumbers>{formatCount(detail.auditedControls.length)}</Text>
               </MetadataListItem>
             </Facts>
           </ContentStack>
-          <PeekBlock title="Scope">
+          <PeekBlock title={t("scope")}>
             <WrittenText as="p">{audit.scope}</WrittenText>
           </PeekBlock>
-          <PeekBlock title="Criteria">
+          <PeekBlock title={t("criteria")}>
             <WrittenText as="p">{audit.criteria}</WrittenText>
           </PeekBlock>
         </>
@@ -197,6 +200,7 @@ export default function InternalAuditsSection({
   onPlanAudit: () => void;
   onReviseAudit: (id: string) => void;
 }) {
+  const { t } = useTranslation("audit-review");
   const narrow = useIsNarrow();
   const serverStatus = route.status.length === 1 ? (route.status[0] ?? "") : "";
   const statusFilterSet = useMemo(() => new Set(route.status), [route.status]);
@@ -277,7 +281,7 @@ export default function InternalAuditsSection({
   // line, over reference, auditor and findings, with the audit's one date at the end of that line, under the status.
   const columns: TableColumn<InternalAudit>[] = [{
     key: "audit",
-    header: "Internal audit",
+    header: t("internalAudit"),
     width: proportional(1, { minWidth: 0 }),
     renderCell: (audit) => (
       <RowSummary
@@ -286,10 +290,10 @@ export default function InternalAuditsSection({
         meta={(
           <InlineFacts
             items={[
-              `IA-${audit.id}`,
+              t("auditId", { id: audit.id }),
               audit.auditor ? personFact(audit.auditor) : audit.auditorName,
               (audit.status !== "planned" || audit.findingCount > 0)
-                ? `${audit.findingCount} ${audit.findingCount === 1 ? "finding" : "findings"}`
+                ? t("findingCount", { count: audit.findingCount, total: formatCount(audit.findingCount) })
                 : null,
             ]}
           />
@@ -301,27 +305,27 @@ export default function InternalAuditsSection({
 
   const hasFilters = route.status.length > 0 || Boolean(route.q.trim());
   const statusSummary = !list.loaded
-    ? "Loading internal audits"
+    ? t("loadingInternalAudits")
     : list.isDraining
-      ? (list.isSearching ? "Searching internal audits" : "Loading internal audit page")
+      ? (list.isSearching ? t("searchingInternalAudits") : t("loadingInternalAuditPage"))
       : list.totalCount > list.items.length && list.rangeStart > 0
-        ? `${list.rangeStart}–${list.rangeEnd} of ${list.totalCount} audits`
-        : `${list.totalCount} ${list.totalCount === 1 ? "audit" : "audits"}`;
+        ? t("auditRange", { start: formatCount(list.rangeStart), end: formatCount(list.rangeEnd), total: formatCount(list.totalCount) })
+        : t("auditCount", { count: list.totalCount, total: formatCount(list.totalCount) });
 
   const filterBar = (
     <FilterBar count={narrow ? <VisuallyHidden role="status">{statusSummary}</VisuallyHidden> : statusSummary}>
       <TextInput
-        label="Search internal audits"
+        label={t("searchInternalAudits")}
         isLabelHidden
-        placeholder="Search audits"
+        placeholder={t("searchAudits")}
         type="search"
         value={route.q}
         onChange={(q) => onNavigate({ q, page: 1, before: null }, true)}
       />
       <MultiSelector
-        label="Status"
+        label={t("status")}
         isLabelHidden
-        placeholder="Status"
+        placeholder={t("status")}
         hasClear
         options={STATUS_OPTIONS}
         value={route.status}
@@ -345,7 +349,7 @@ export default function InternalAuditsSection({
         {list.status === "unavailable" ? (
           <PageFailure
             kind="denied"
-            title="Internal audits are not available in this workspace"
+            title={t("internalAuditsAreNotAvailableInThisWorkspace")}
           />
         ) : (
           <>
@@ -353,18 +357,18 @@ export default function InternalAuditsSection({
               <PageFailure
                 kind={list.loaded ? "refresh" : "load"}
                 announcement="alert"
-                title="Internal audits could not be loaded"
-                description={list.loaded ? "Showing the last loaded list." : undefined}
+                title={t("internalAuditsCouldNotBeLoaded")}
+                description={list.loaded ? t("showingTheLastLoadedList") : undefined}
                 onRetry={list.retry}
               />
             )}
 
             {(!list.loaded && list.busy) || (list.isDraining && list.items.length === 0) ? (
-              <RegionSkeleton label="Loading internal audits" rows={3} />
+              <RegionSkeleton label={t("loadingInternalAudits")} rows={3} />
             ) : list.items.length > 0 ? (
               <RegisterTable
                 kind="records"
-                aria-label="Internal audits"
+                aria-label={t("internalAudits")}
                 aria-busy={list.busy}
                 data={list.items}
                 idKey="id"
@@ -374,7 +378,7 @@ export default function InternalAuditsSection({
                 onRecentlySavedEnd={onRecentlySavedEnd}
                 pagination={(route.page > 1 || list.hasMore) ? (
                   <Pager
-                    label="Internal audit pages"
+                    label={t("internalAuditPages")}
                     page={route.page}
                     pageSize={list.pageSize}
                     itemCount={list.items.length}
@@ -389,18 +393,18 @@ export default function InternalAuditsSection({
               <EmptyState
                 isCompact
                 headingLevel={2}
-                title="No internal audits on this page"
-                description="The register changed since this page was read."
-                actions={<Button label="Go to first page" variant="secondary" onClick={() => onNavigate({ page: 1 })} />}
+                title={t("noInternalAuditsOnThisPage")}
+                description={t("theRegisterChangedSinceThisPageWasRead")}
+                actions={<Button label={t("goToFirstPage")} variant="secondary" onClick={() => onNavigate({ page: 1 })} />}
               />
             ) : list.loaded && hasFilters ? (
               <EmptyState
                 headingLevel={2}
-                title="No internal audits match"
-                description="Change or clear the filters to see more audits."
+                title={t("noInternalAuditsMatch")}
+                description={t("filterAuditsHint")}
                 actions={
                   <Button
-                    label="Clear filters"
+                    label={t("clearFilters")}
                     variant="secondary"
                     onClick={() => onNavigate({ status: [], q: "", page: 1, before: null }, true)}
                   />
@@ -409,11 +413,11 @@ export default function InternalAuditsSection({
             ) : list.loaded ? (
               <EmptyState
                 headingLevel={2}
-                title="No internal audits recorded"
+                title={t("noInternalAuditsRecorded")}
                 description={operator
-                  ? "Plan your first internal audit to record scope, criteria, auditor independence, and findings."
-                  : "Internal audits selected in your audit engagements appear here."}
-                actions={operator ? <Button label="Plan internal audit" variant="secondary" onClick={onPlanAudit} /> : undefined}
+                  ? t("planYourFirstInternalAuditToRecordScope")
+                  : t("internalAuditsSelectedInYourAuditEngagementsAppear")}
+                actions={operator ? <Button label={t("planInternalAudit")} variant="secondary" onClick={onPlanAudit} /> : undefined}
               />
             ) : null}
           </>

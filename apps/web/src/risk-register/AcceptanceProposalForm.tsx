@@ -1,3 +1,6 @@
+import { useTranslation } from "react-i18next";
+import { formatNumber } from "../i18n";
+import { translate, formatInlineCount } from "../i18n/policiesRisksChecks";
 import { Banner } from "@astryxdesign/core/Banner";
 import { Button } from "@astryxdesign/core/Button";
 import { CheckboxInput } from "@astryxdesign/core/CheckboxInput";
@@ -19,9 +22,6 @@ import type { AcceptanceField } from "./useRiskAcceptance";
 type DateValue = ComponentProps<typeof DateField>["value"];
 type ProposalField = AcceptanceField | "reasonCode";
 
-const RATIONALE_ERROR = `Enter a rationale of up to ${TEXT_MAX.toLocaleString("en")} characters.`;
-const REVIEW_ON_ERROR = "Choose a review date after today (UTC).";
-
 /** A rationale as the server keeps it: trimmed, 1 to `TEXT_MAX` characters. */
 export function normalizeAcceptanceReason(value: string): string | null {
   const text = trimProgramText(value);
@@ -41,7 +41,7 @@ export function focusFirstInvalid(form: HTMLFormElement | null) {
 
 function reviewOnProblem(value: DateValue, rejected: boolean): string | undefined {
   const today = new Date().toISOString().slice(0, 10);
-  return rejected || !isControlDate(value) || value <= today ? REVIEW_ON_ERROR : undefined;
+  return rejected || !isControlDate(value) || value <= today ? translate("risks.invalidReviewDate") : undefined;
 }
 
 /**
@@ -65,6 +65,7 @@ export default function AcceptanceProposalForm({
   save: (proposal: AcceptanceProposal, includeOwnerSignOff: boolean) => void;
   cancel: () => void;
 }) {
+  const { t } = useTranslation("policies-risks-checks");
   const [includeOwnerSignOff, setIncludeOwnerSignOff] = useState(canAcceptResidual);
   const [reasonCode, setReasonCode] = useState<RiskAcceptanceReason>();
   const [reason, setReason] = useState("");
@@ -100,8 +101,8 @@ export default function AcceptanceProposalForm({
     if (busy || conflict) return;
     const rationale = normalizeAcceptanceReason(reason);
     const next: FieldProblems<ProposalField> = {};
-    if (!reasonCode) next.reasonCode = "Choose why the risk is accepted.";
-    if (!rationale) next.rationale = RATIONALE_ERROR;
+    if (!reasonCode) next.reasonCode = t("risks.chooseReason");
+    if (!rationale) next.rationale = t("risks.invalidRationale", { limit: formatNumber(TEXT_MAX) });
     const reviewOnMessage = reviewOnProblem(reviewOn, dateRejected);
     if (reviewOnMessage) next.reviewOn = reviewOnMessage;
     setProblems(next);
@@ -116,14 +117,14 @@ export default function AcceptanceProposalForm({
 
   return (
     <FormDrawer
-      title="Propose acceptance"
+      title={t("risks.proposeAcceptance")}
       subtitle={recordingOwnerSignOff
-        ? `Records your sign-off and proposes accepting revision ${risk.revision}`
-        : `Proposes accepting risk revision ${risk.revision} for an approver to decide`}
+        ? t("risks.signAndProposeHint", { revision: formatInlineCount(risk.revision) })
+        : t("risks.proposeHint", { revision: formatInlineCount(risk.revision) })}
       size="wide"
-      submitLabel={recordingOwnerSignOff ? "Sign off and propose" : "Propose acceptance"}
+      submitLabel={recordingOwnerSignOff ? t("risks.signAndPropose") : t("risks.proposeAcceptance")}
       isSubmitting={busy}
-      disabledReason={conflict ? "Reload the risk to propose acceptance." : undefined}
+      disabledReason={conflict ? t("risks.reloadBeforeProposal") : undefined}
       error={conflict ? "" : serverError.shown}
       onFormChange={serverError.edited}
       formRef={form}
@@ -133,17 +134,17 @@ export default function AcceptanceProposalForm({
     >
       {conflict && (
         <Banner status="warning" role="alert" title={conflict} description={error || undefined}
-          endContent={<Button type="button" label="Reload risk" variant="secondary" isLoading={busy} onClick={onReload} />} />
+          endContent={<Button type="button" label={t("risks.reload")} variant="secondary" isLoading={busy} onClick={onReload} />} />
       )}
       {canAcceptResidual && (
         <CheckboxInput
-          label="Record my owner sign-off on this residual risk"
+          label={t("risks.recordSignOff")}
           value={includeOwnerSignOff}
           isDisabled={busy}
           onChange={setIncludeOwnerSignOff}
         />
       )}
-      <RadioList label="Reason" value={reasonCode ?? ""} isDisabled={busy} status={fieldStatus(shownProblem, "reasonCode")}
+      <RadioList label={t("risks.reason")} value={reasonCode ?? ""} isDisabled={busy} status={fieldStatus(shownProblem, "reasonCode")}
         onChange={(value) => {
           if (Object.hasOwn(riskAcceptanceReasons, value)) {
             setReasonCode(value as RiskAcceptanceReason);
@@ -155,7 +156,7 @@ export default function AcceptanceProposalForm({
             description={riskAcceptanceReasons[code].summary} align="first-line" />
         ))}
       </RadioList>
-      <FoldedRows label="Full reason definitions">
+      <FoldedRows label={t("risks.reasonDefinitions")}>
         <ContentStack>
           {riskAcceptanceReasonCodes.map((code) => (
             <TightStack key={code}>
@@ -165,16 +166,16 @@ export default function AcceptanceProposalForm({
           ))}
         </ContentStack>
       </FoldedRows>
-      <TextArea label="Proposal rationale" value={reason} rows={4} isDisabled={busy}
+      <TextArea label={t("risks.proposalRationale")} value={reason} rows={4} isDisabled={busy}
         onChange={(value) => { setReason(value); clear("rationale"); }}
         onBlur={() => {
           if (reason !== "" && !normalizeAcceptanceReason(reason)) {
-            setProblems((current) => (current.rationale ? current : { ...current, rationale: RATIONALE_ERROR }));
+            setProblems((current) => (current.rationale ? current : { ...current, rationale: t("risks.invalidRationale", { limit: formatNumber(TEXT_MAX) }) }));
           }
         }}
         status={fieldStatus(shownProblem, "rationale")} />
-      <DateField label="Review on (UTC)"
-        description="After today (UTC). Returns to the queue the day after."
+      <DateField label={t("risks.reviewDateUtc")}
+        description={t("risks.reviewDateHint")}
         value={reviewOn} isDisabled={busy}
         onChange={(value) => {
           committedDate.current.value = value;
@@ -193,7 +194,7 @@ export default function AcceptanceProposalForm({
             if (next) setProblems((current) => (current.reviewOn ? current : { ...current, reviewOn: next }));
           }
         }}
-        status={fieldStatus(shownProblem, "reviewOn") ?? (dateRejected ? { type: "error", message: REVIEW_ON_ERROR } : undefined)} />
+        status={fieldStatus(shownProblem, "reviewOn") ?? (dateRejected ? { type: "error", message: t("risks.invalidReviewDate") } : undefined)} />
     </FormDrawer>
   );
 }

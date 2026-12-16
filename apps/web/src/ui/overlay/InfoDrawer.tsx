@@ -6,6 +6,8 @@ import { createPortal } from "react-dom";
 import { Mark } from "../marks/Mark";
 import type { MarkRef } from "../marks/manifest";
 import "../ui.css";
+import "./panel.css";
+import { PanelSurfaceContext } from "./panelSurface";
 import { useFocusableScrollRegion } from "../useFocusableScrollRegion";
 import {
   ACTIVE_MODAL_SELECTOR,
@@ -183,6 +185,7 @@ export function InfoDrawer({ title, mark, subtitle, size = "wide", isOpen, onClo
       label={retained.title}
       side="end"
       width={retained.size === "wide" ? WIDE_DRAWER_WIDTH : undefined}
+      className="oc-panel oc-panel-read"
       hasScrim={false}
       purpose="info"
       experimental={{ isFullWidthOnMobile: true }}
@@ -204,7 +207,7 @@ export function InfoDrawer({ title, mark, subtitle, size = "wide", isOpen, onClo
                 gap={4}
                 className={retained.wholeTimes ? "oc-drawer-content oc-peek-blocks oc-whole-times" : "oc-drawer-content oc-peek-blocks"}
               >
-                {retained.children}
+                <PanelSurfaceContext.Provider value="root">{retained.children}</PanelSurfaceContext.Provider>
               </VStack>
             </LayoutContent>
           )}

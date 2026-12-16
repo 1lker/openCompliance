@@ -1,3 +1,5 @@
+import { useTranslation } from "react-i18next";
+import { formatInlineCount } from "../i18n/policiesRisksChecks";
 import { Button } from "@astryxdesign/core/Button";
 import { Field } from "@astryxdesign/core/Field";
 import { Text } from "@astryxdesign/core/Text";
@@ -13,6 +15,7 @@ export default function CompensatingControlPicker({ access, pinned, disabled, on
   access: WorkspaceAccess; pinned?: Control; disabled: boolean;
   onPin: (control: Control) => void; onRemove: () => void; onAccessError: (error?: ApiError) => void;
 }) {
+  const { t } = useTranslation("policies-risks-checks");
   const [open, setOpen] = useState(false);
   const chooseButton = useRef<HTMLButtonElement>(null);
   const removeButton = useRef<HTMLButtonElement>(null);
@@ -28,23 +31,23 @@ export default function CompensatingControlPicker({ access, pinned, disabled, on
   }, [pinned]);
 
   return (
-    <ContentStack as="section" aria-label="Compensating control">
-      <Field label="Compensating control" inputID={fieldId} labelID={labelId} isGroupLabel isOptional
-        description="An existing control revision that mitigates this failed check." isDisabled={disabled}>
+    <ContentStack as="section" aria-label={t("exceptions.compensatingControl")}>
+      <Field label={t("exceptions.compensatingControl")} inputID={fieldId} labelID={labelId} isGroupLabel isOptional
+        description={t("exceptions.controlHint")} isDisabled={disabled}>
         {pinned ? (
           <TightStack>
             <Text type="label">{pinned.title}</Text>
-            <Text type="supporting" color="secondary">Control revision {pinned.revision}</Text>
+            <Text type="supporting" color="secondary">{t("exceptions.controlRevision", { revision: formatInlineCount(pinned.revision) })}</Text>
             <WrittenText as="p">{pinned.scope}</WrittenText>
             <Actions stretchBelow="narrow">
-              <Button ref={removeButton} id={fieldId} type="button" label="Remove compensating control" variant="ghost"
+              <Button ref={removeButton} id={fieldId} type="button" label={t("exceptions.removeControl")} variant="ghost"
                 isDisabled={disabled} onClick={onRemove} />
             </Actions>
           </TightStack>
         ) : (
           <Actions stretchBelow="narrow">
             <Button ref={chooseButton} id={fieldId} type="button"
-              label={open ? "Hide control choices" : "Choose compensating control"}
+              label={open ? t("exceptions.hideControls") : t("exceptions.chooseControl")}
               variant="secondary" isDisabled={disabled}
               aria-expanded={open} aria-controls={open ? pickerId : undefined} onClick={() => setOpen((current) => !current)} />
           </Actions>
@@ -54,7 +57,7 @@ export default function CompensatingControlPicker({ access, pinned, disabled, on
         <ContentStack id={pickerId}>
           <ExactControlPicker access={access} disabled={disabled} onAccessError={handleAccessError} actions={(selected, locked, describedBy) => (
             <Actions stretchBelow="narrow">
-              <Button type="button" label="Pin compensating control" variant="secondary"
+              <Button type="button" label={t("exceptions.pinControl")} variant="secondary"
                 aria-describedby={describedBy} isDisabled={locked || !selected} onClick={() => {
                   if (!selected || locked) return;
                   setOpen(false);

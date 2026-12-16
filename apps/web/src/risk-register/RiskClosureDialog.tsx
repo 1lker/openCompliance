@@ -1,3 +1,5 @@
+import { useTranslation } from "react-i18next";
+import { formatNumber } from "../i18n";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { useEffect, useRef, useState, type RefObject } from "react";
 import type { WorkspaceAccess } from "../api";
@@ -37,6 +39,7 @@ export default function RiskClosureDialog({
   onScopeFailure: (failure: unknown) => boolean;
   onClose: () => void;
 }) {
+  const { t } = useTranslation("policies-risks-checks");
   const queryClient = useQueryClient();
   const toast = useActionToast();
   const [reason, setReason] = useState("");
@@ -73,7 +76,7 @@ export default function RiskClosureDialog({
     if (pending.current) return;
     const trimmedReason = trimProgramText(reason);
     if (!trimmedReason || trimmedReason.includes("\0") || codePointLength(trimmedReason) > TEXT_MAX) {
-      setReasonError(`Enter a reason of up to ${TEXT_MAX.toLocaleString("en-US")} characters.`);
+      setReasonError(t("risks.invalidReason", { limit: formatNumber(TEXT_MAX) }));
       return;
     }
     setReasonError("");
@@ -94,7 +97,7 @@ export default function RiskClosureDialog({
       });
       if (controller.signal.aborted) return;
       requests.current.delete(key);
-      toast.done(mode === "close" ? "Risk closed." : "Risk reopened.");
+      toast.done(mode === "close" ? t("risks.closureSaved") : t("risks.reopeningSaved"));
       onClose();
     } catch (failure: unknown) {
       if (controller.signal.aborted) return;
@@ -103,17 +106,17 @@ export default function RiskClosureDialog({
       const status = failure instanceof ApiError ? failure.status : undefined;
       if (code === "request_id_reused") {
         requests.current.delete(key);
-        setError("This request conflicted with an earlier change. Try again.");
+        setError(t("risks.closureConflict"));
       } else if (status === 409 && code === "revision_changed") {
-        setError("This risk was reassessed since you opened it. Close this dialog and reload the risk before trying again.");
+        setError(t("risks.closureReassessed"));
       } else if (status === 409 && code === "risk_already_closed") {
-        setError("This risk is already closed.");
+        setError(t("risks.alreadyClosed"));
       } else if (status === 409 && code === "risk_not_closed") {
-        setError("This risk is already open.");
+        setError(t("risks.alreadyOpen"));
       } else if (status === 400 && (code === "reason_required" || code === "invalid_request")) {
-        setReasonError(`Enter a reason of up to ${TEXT_MAX.toLocaleString("en-US")} characters.`);
+        setReasonError(t("risks.invalidReason", { limit: formatNumber(TEXT_MAX) }));
       } else {
-        setError(mode === "close" ? "Could not close this risk. Try again." : "Could not reopen this risk. Try again.");
+        setError(mode === "close" ? t("risks.closeFailed") : t("risks.reopenFailed"));
       }
     } finally {
       pending.current = false;
@@ -125,15 +128,15 @@ export default function RiskClosureDialog({
     <ReasonDialog
       isOpen={isOpen}
       onClose={() => { if (!busy) onClose(); }}
-      title={mode === "close" ? "Close risk" : "Reopen risk"}
+      title={mode === "close" ? t("risks.closeRisk") : t("risks.reopenRisk")}
       subtitle={risk.title}
       consequence={mode === "close"
-        ? "Closing this risk removes it from active work queues and locks reassessments, treatment updates and acceptances until it is reopened. All revisions stay recorded."
-        : "Reopening this risk returns it to active tracking so it can be reassessed and treated again. The prior closure stays recorded in history."}
-      reasonLabel={mode === "close" ? "Closure reason" : "Reason for reopening"}
+        ? t("risks.closeEffect")
+        : t("risks.reopenEffect")}
+      reasonLabel={mode === "close" ? t("risks.closureReason") : t("risks.reopenReason")}
       reasonPlaceholder={mode === "close"
-        ? "Explain why this risk is being closed"
-        : "Explain why this risk is being reopened"}
+        ? t("risks.explainClosure")
+        : t("risks.explainReopening")}
       reasonValue={reason}
       onReasonChange={(value) => {
         setReason(value);
@@ -141,7 +144,7 @@ export default function RiskClosureDialog({
         if (error) setError("");
       }}
       reasonError={reasonError || undefined}
-      actionLabel={mode === "close" ? "Close risk" : "Reopen risk"}
+      actionLabel={mode === "close" ? t("risks.closeRisk") : t("risks.reopenRisk")}
       actionVariant={mode === "close" ? "destructive" : "primary"}
       isSubmitting={busy}
       error={error || undefined}

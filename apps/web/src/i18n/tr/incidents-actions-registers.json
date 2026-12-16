@@ -370,6 +370,22 @@
   "rootCause": "Kök neden",
   "lessonsLearned": "Çıkarılan dersler",
   "followUpItems": "Takip maddeleri",
+  "followUps": "Takip maddeleri",
+  "followUpItem_plain": "Takip maddesi",
+  "ofFollowUpItem_one": "{{total}} takip maddesinden {{length}} tanesi",
+  "ofFollowUpItem_other": "{{total}} takip maddesinden {{length}} tanesi",
+  "followUpItemCount_one": "{{total}} takip maddesi",
+  "followUpItemCount_other": "{{total}} takip maddesi",
+  "completedStatus": "Tamamlandı",
+  "selectedOwner": "Seçili sorumlu",
+  "filterFollowUps": "Takip maddelerini filtrele",
+  "followUpsCouldNotBeRefreshed": "Takip maddeleri yenilenemedi.",
+  "followUpsCouldNotBeLoaded": "Takip maddeleri yüklenemedi.",
+  "followUpPages": "Takip maddesi sayfaları",
+  "noFollowUpsOnThisPage": "Bu sayfada takip maddesi yok",
+  "noFollowUpsMatch": "Eşleşen takip maddesi yok",
+  "noOpenFollowUps": "Açık takip maddesi yok",
+  "followUpsComeFromClosingReviews": "Takip maddeleri bir olayın kapanış değerlendirmesinde eklenir.",
   "item_one": "{{length}} madde",
   "item_other": "{{length}} madde",
   "due": "Son tarih",
@@ -1924,5 +1940,7 @@
       "singular": "geri yükleme tatbikatı",
       "plural": "geri yükleme tatbikatları"
     }
-  }
+  },
+  "basics": "Temel bilgiler",
+  "peopleAndTiming": "Kişiler ve zamanlama"
 }
