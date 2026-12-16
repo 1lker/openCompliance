@@ -11,7 +11,7 @@ const operator = { workspaceId: "tokens-fixture", memberId: "owner", role: "oper
 const olivia = { id: "owner", displayName: "Olivia Operator", active: true };
 const expiry = { defaultExpiresOn: "2027-01-05", earliestExpiresOn: "2026-12-07", latestExpiresOn: "2027-12-07" };
 const nightly: Row = {
-  id: "7", name: "Nightly export", scopes: ["read_status"], customRules: [], controls: [], evidenceRequests: [], hint: "oct_1a2b3c4d5e6f7081", state: "active",
+  id: "7", name: "Nightly export", scopes: ["read_status"], allowsChanges: false, customRules: [], controls: [], evidenceRequests: [], hint: "oct_1a2b3c4d5e6f7081", state: "active",
   createdBy: olivia, createdAt: "2026-12-01T09:00:00Z", expiresAt: "2027-01-01T00:00:00Z",
   lastUsedAt: "2026-12-05T08:30:00Z", revokedAt: null, revokedBy: null,
 };

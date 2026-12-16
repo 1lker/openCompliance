@@ -63,6 +63,8 @@ pub const EVENT_LABELS: &[(&str, &str)] = &[
     ("api_token_refused", "API token refused"),
     ("api_token_status_read", "Status read with an API token"),
     ("ai_assistant_read", "Read by an AI assistant"),
+    ("ai_assistant_write", "Changed by an AI assistant"),
+    ("ai_assistant_write_refused", "AI assistant change refused"),
     ("ai_drafting_settings_read", "AI drafting settings viewed"),
     ("ai_drafting_settings_saved", "AI drafting settings saved"),
     (
@@ -952,6 +954,7 @@ mod tests {
         include_str!("../../../../migrations/0327_ad_hoc_tasks_and_not_relevant.sql"),
         include_str!("../../../../migrations/0328_comment_edits_and_sign_in_factors.sql"),
         include_str!("../../../../migrations/0331_hipaa_security_risk_assessment.sql"),
+        include_str!("../../../../migrations/0332_ai_assistant_changes.sql"),
         include_str!("../../../../migrations/0335_workspace_brand.sql"),
     ];
     const CUSTOM_ROLES_CHECK: &str = include_str!("../../../../migrations/0310_custom_roles.sql");
@@ -991,7 +994,7 @@ mod tests {
             db_kinds.insert(&rest[..end]);
             rest = &rest[end + 1..];
         }
-        assert_eq!(db_kinds.len(), 398);
+        assert_eq!(db_kinds.len(), 400);
         let known: BTreeSet<&str> = EVENT_LABELS.iter().map(|(kind, _)| *kind).collect();
         let missing: Vec<&str> = db_kinds.difference(&known).copied().collect();
         assert!(

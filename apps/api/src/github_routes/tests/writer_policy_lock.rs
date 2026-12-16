@@ -46,8 +46,34 @@ fn register_body(workspace: &str, member: &str) -> Value {
     })
 }
 
-fn writers() -> [Writer; 206] {
+fn writers() -> [Writer; 209] {
     [
+        Writer {
+            name: "add a comment",
+            method: Method::POST,
+            path: "/api/comments",
+            body: |workspace, member| {
+                json!({
+                    "workspaceId": workspace, "memberId": member, "requestId": "comment-lock",
+                    "recordKind": "test", "recordId": "github.change-approval", "body": "Sample"
+                })
+            },
+            event: Some("record_comment_added"),
+        },
+        Writer {
+            name: "resolve a comment thread",
+            method: Method::POST,
+            path: "/api/comments/1/resolve",
+            body: |workspace, member| json!({"workspaceId": workspace, "memberId": member}),
+            event: Some("record_comment_thread_resolved"),
+        },
+        Writer {
+            name: "reopen a comment thread",
+            method: Method::POST,
+            path: "/api/comments/1/reopen",
+            body: |workspace, member| json!({"workspaceId": workspace, "memberId": member}),
+            event: Some("record_comment_thread_reopened"),
+        },
         Writer {
             name: "edit a comment",
             method: Method::POST,

@@ -101,6 +101,7 @@ async function openApiTokenValueDialog(page: Page): Promise<Locator> {
         id: "8",
         name: body.name,
         scopes: body.scopes,
+        allowsChanges: false,
         customRules: [],
         controls: [],
         evidenceRequests: [],
