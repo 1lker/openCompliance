@@ -49,7 +49,7 @@ export const stateLabels: Record<AssetState, string> = {
 
 export const attentionLabels: Record<AssetAttention, string> = {
   unowned: "No owner",
-  unscoped: "No scope entry",
+  unscoped: "Not in scope or not decided",
   review_due: "Review due",
 };
 
@@ -85,8 +85,16 @@ export function sourceLabel(asset: Pick<Asset, "provider">): string | null {
  */
 export function scopeText(asset: Asset): string {
   if (asset.scopeEntry) return asset.scopeEntry.name;
-  if (asset.kind === "repository") return asset.connectorScope?.decision === "out_of_scope" ? "Out of scope" : asset.connectorScope ? "Not in scope" : "Not decided";
+  if (scopedOnGitHub(asset)) {
+    if (!asset.connectorScope) return "Not decided";
+    return asset.connectorScope.decision === "out_of_scope" ? "Out of scope" : "No scope entry";
+  }
   return "Not in scope";
+}
+
+/** A GitHub repository, whose scope is its decision on the GitHub repositories screen, not one made here. */
+export function scopedOnGitHub(asset: Pick<Asset, "kind" | "provider">): boolean {
+  return asset.kind === "repository" && asset.provider === "github";
 }
 
 export function isManual(asset: Pick<Asset, "provider">): boolean {

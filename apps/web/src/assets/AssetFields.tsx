@@ -87,7 +87,7 @@ export function assetWriteMessage(error: unknown, kind: AssetWriteKind = "update
     if (error.status === 404) return "The owner or the scope entry is no longer available. Choose again.";
     if (error.status === 409 && error.code === "request_id_reused") return "This request conflicts with an earlier one. Try again.";
     if (error.status === 409 && error.code === "connector_scope_set_by_repository_selection") {
-      return "Its scope changed on the GitHub screen. The page now shows it; save again.";
+      return "Its scope changed on the GitHub screen. Try again in a moment.";
     }
     if (error.status === 409) return "This asset is retired, so it can no longer change.";
     if (error.status === 400) return "Check the fields and try again.";

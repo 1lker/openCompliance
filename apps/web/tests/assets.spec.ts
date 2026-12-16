@@ -224,7 +224,14 @@ test("a repository's scope follows its GitHub decision: no scope change here, th
     connectorScope: { decision: "out_of_scope", reason: "Archived marketing site" },
   };
   const undecided: Asset = { ...repository, id: "22", name: "northwind/sandbox", scopeEntry: null, connectorScope: null };
-  await page.route(/\/api\/assets\/21$/, (route) => route.fulfill({ json: detailOf(operator, excluded) }));
+  let excludedReads = 0;
+  await page.route(/\/api\/assets\/21$/, (route) => {
+    if (route.request().method() === "PUT") {
+      return route.fulfill({ status: 409, json: { error: "connector_scope_set_by_repository_selection" } });
+    }
+    excludedReads += 1;
+    return route.fulfill({ json: detailOf(operator, excluded) });
+  });
   await page.route(/\/api\/assets\/22$/, (route) => route.fulfill({ json: detailOf(operator, undecided) }));
 
   await page.goto("/connectors/assets/21");
@@ -233,6 +240,17 @@ test("a repository's scope follows its GitHub decision: no scope change here, th
   await page.getByRole("button", { name: "More actions for northwind/old-site" }).click();
   await expect(page.getByRole("menuitem", { name: "Change classification" })).toBeVisible();
   await expect(page.getByRole("menuitem", { name: "Change scope entry" })).toHaveCount(0);
+
+  // A save refused because the GitHub decision moved reads the record again.
+  await page.getByRole("menuitem", { name: "Change classification" }).click();
+  const dialog = page.getByRole("dialog", { name: "Change classification" });
+  await dialog.getByRole("button", { name: /^Classification/ }).first().click();
+  await page.getByRole("option", { name: "customer data" }).click();
+  await page.keyboard.press("Escape");
+  const readsBefore = excludedReads;
+  await dialog.getByRole("button", { name: "Save" }).click();
+  await expect.poll(() => excludedReads).toBeGreaterThan(readsBefore);
+  await expect(dialog).toBeVisible();
   await page.keyboard.press("Escape");
 
   await page.goto("/connectors/assets/22");

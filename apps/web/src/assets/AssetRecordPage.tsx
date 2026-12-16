@@ -61,6 +61,7 @@ import {
   type AssetEvent,
   type AssetState,
   scopeText,
+  scopedOnGitHub,
 } from "./transport";
 
 type Task = "scope" | "classification" | "description" | "review" | "retire";
@@ -150,7 +151,7 @@ function eventChanges(event: AssetEvent): TimelineChange[] {
 function ScopeFact({ asset }: { asset: Asset }) {
   if (asset.scopeEntry) return <Text>{asset.scopeEntry.name}</Text>;
   const reason = asset.connectorScope?.decision === "out_of_scope" ? asset.connectorScope.reason : null;
-  const undecided = asset.kind === "repository" && !asset.connectorScope;
+  const undecided = scopedOnGitHub(asset) && !asset.connectorScope;
   if (!reason && !undecided) return <Text color="secondary">{scopeText(asset)}</Text>;
   return (
     <ItemLines
@@ -393,7 +394,7 @@ export function AssetRecordPage({ access, assetId, search, onNavigateSearch, onA
 
   const menu: MoreMenuProps["items"] = retired ? [] : [
     // A repository's scope is the decision on the GitHub screen, so it is not changed here.
-    ...(asset.kind === "repository" ? [] : [{ label: "Change scope entry", onClick: () => setTask("scope") }]),
+    ...(scopedOnGitHub(asset) ? [] : [{ label: "Change scope entry", onClick: () => setTask("scope") }]),
     { label: "Change classification", onClick: () => setTask("classification") },
     ...(manual
       ? [
