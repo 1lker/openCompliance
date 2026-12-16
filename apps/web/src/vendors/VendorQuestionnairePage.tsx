@@ -1,3 +1,5 @@
+import { WebsiteSuggestions } from "./WebsiteSuggestions";
+import { reachesSection } from "../workspace-session/capabilities";
 import { useTranslation } from "react-i18next";
 import { i18n } from "../i18n";
 import { formatCount } from "../ui/format";
@@ -894,6 +896,18 @@ function LoadedQuestionnairePage({
         />
       ) : (
         <>
+          {!readOnly && vm.data && reachesSection(access, "manageVendors") && (
+            <WebsiteSuggestions
+              key={vendor.id}
+              access={access}
+              vendor={vendor}
+              questions={vm.data.questions}
+              answers={vm.answers}
+              onConfirm={vm.setAnswer}
+              disabled={actionsBlocked || vm.isClearingDraft || continuing}
+              onAccessChange={onAccessChange}
+            />
+          )}
           {!readOnly && (
             <Region
               title={tVendor("completedQuestionnaire")}

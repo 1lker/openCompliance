@@ -15,6 +15,7 @@ base64.workspace = true
 chrono.workspace = true
 futures-util.workspace = true
 hickory-resolver.workspace = true
+html5gum.workspace = true
 reqwest.workspace = true
 rustls.workspace = true
 serde.workspace = true

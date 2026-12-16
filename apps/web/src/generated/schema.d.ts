@@ -20549,6 +20549,8 @@ export interface components {
             readAt: string;
             securityTxt: components["schemas"]["SecurityTxtSignal"];
             tls: components["schemas"]["TlsSignal"];
+            /** @description Links and certification mentions found at readAt. Absent for legacy or failed reads. */
+            website?: components["schemas"]["WebsiteFinding"][] | null;
         };
         /**
          * @description Optional download/read variant for engagement documents and checks.
@@ -41251,6 +41253,15 @@ export interface components {
          * @enum {string}
          */
         VulnerabilityTimeliness: "within_deadline" | "due_soon" | "open_past_due" | "on_time" | "late" | "accepted" | "false_positive";
+        WebsiteFinding: {
+            kind: components["schemas"]["WebsiteKind"];
+            /** @description The page containing the link or mention. */
+            sourceUrl: string;
+            /** @description The linked document, or the page itself for a certification mention. */
+            url: string;
+        };
+        /** @enum {string} */
+        WebsiteKind: "security" | "subprocessors" | "dpa" | "iso27001" | "iso27701" | "iso42001" | "soc2_type1" | "soc2_type2" | "pci_dss";
         WindowReplyBody: components["schemas"]["WindowResult"] | components["schemas"]["ApiError"];
         WindowRequest: {
             /** @description Decimal history run ID. Requires a non-null memberId. */
