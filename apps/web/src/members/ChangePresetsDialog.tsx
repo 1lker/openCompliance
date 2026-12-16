@@ -40,6 +40,7 @@ export default function ChangePresetsDialog({ member, busy, error, onSubmit, onC
       isSubmitting={busy}
       error={error || undefined}
     >
+      {member.customRoleName && <Text>Changing permissions removes the custom role “{member.customRoleName}”.</Text>}
       <PresetChoices
         value={presets}
         error={validation || undefined}

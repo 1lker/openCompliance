@@ -22,11 +22,12 @@ import type { NavigateSearchOptions } from "../workspace-session/useWorkspaceNav
 import { ActivateFrameworksDialog, DeactivateFrameworkDialog } from "./ActivateFrameworksDialog";
 import { frameworkApplicabilityHref, WorkspaceApplicabilitySection } from "./FrameworkApplicabilitySection";
 import { FrameworkCatalogue, matchesCatalogue, parseCategory } from "./FrameworkCatalogue";
+import { FrameworkEditor } from "./FrameworkEditor";
 import { FrameworkNotFound } from "./FrameworkNotFound";
 import FrameworkPageShell, { isIso27001Pack } from "./FrameworkPageShell";
 import { ActiveFrameworkPeek, FrameworkPreviewPeek } from "./FrameworkPreviewPeek";
 import { formatPackEdition, OriginLabel, PackStatus, packHref } from "./pack-display";
-import { ReadinessFigure, readinessWords } from "./Readiness";
+import { readinessFigureFacts, readinessWords } from "./Readiness";
 import { packKeys, packsQuery } from "./queries";
 import { packKey, parsePackKey, setActivation, type PackSummary } from "./transport";
 import { isScopeFailure } from "./useFrameworkPacks";
@@ -42,6 +43,7 @@ import {
   InlineFacts,
   Page,
   PageFailure,
+  ProgressFigure,
   Region,
   RegisterTable,
   RowSummary,
@@ -82,11 +84,20 @@ const COLUMN_WIDTHS = {
   readiness: proportional(1.2, { minWidth: 0 }),
 } as const;
 
+/** What an active framework's bar counts: the label over the bar on wide screens. */
+const REQUIREMENTS_MET = "Requirements met";
+
+/** The same figure as text on a stacked row, where a bar does not fit: "9% · 3 of 33 met". */
+function stackedFigure(figure: NonNullable<PackSummary["readiness"]>) {
+  const words = readinessWords(figure, "short");
+  return figure.percent === null || figure.percent === undefined ? words : `${words} met`;
+}
+
 function nextStep(pack: PackSummary) {
   if (pack.readiness?.notMet) {
     return <Link href={packHref(pack, undefined, "requirements")}>Review gaps</Link>;
   }
-  if (pack.mappedRequirementCount < pack.requirementCount) {
+  if (!pack.superseded && pack.mappedRequirementCount < pack.requirementCount) {
     return <Link href={workspaceHref("frameworks", { pack: packKey(pack), state: "no_control" })}>Map controls</Link>;
   }
   return <Link href={workspaceHref("frameworks", { pack: packKey(pack), tab: "requirements" })}>Review requirements</Link>;
@@ -188,6 +199,7 @@ function PackCatalogue({ access, search, onNavigateSearch, onAccessChange, onAdd
   const category = parseCategory(urlParams.get("state"));
   const rawPeek = urlParams.get("peek") ?? "";
   const peekedPackKey = rawPeek.startsWith(PEEK_PACK_PREFIX) ? rawPeek.slice(PEEK_PACK_PREFIX.length) : "";
+  const [editing, setEditing] = useState(false);
   const [activating, setActivating] = useState<PackSummary>();
   const [deactivating, setDeactivating] = useState<PackSummary>();
   const toast = useActionToast();
@@ -370,20 +382,30 @@ function PackCatalogue({ access, search, onNavigateSearch, onAccessChange, onAdd
       }]}
     />
   );
-  /** An active framework's readiness: the bar and its figure as on Home's tile, or the words when no requirement applies. */
+  /**
+   * An active framework's bar with its label shown, or the words when no requirement applies. The row's meta counts
+   * requirements that have a control, so this figure names what it counts too: requirements met.
+   */
   const readinessFigure = (pack: PackSummary) => {
     if (!pack.active || !pack.readiness) return null;
     if (pack.readiness.percent === null || pack.readiness.percent === undefined) {
       return <Text type="supporting" color="secondary">{readinessWords(pack.readiness, "short")}</Text>;
     }
-    return <ReadinessFigure figure={pack.readiness} isLabelHidden />;
+    return (
+      <ProgressFigure
+        label={REQUIREMENTS_MET}
+        value={pack.readiness.met}
+        max={Math.max(pack.readiness.applicable, 1)}
+        facts={readinessFigureFacts(pack.readiness)}
+      />
+    );
   };
   const summary = (pack: PackSummary, stacked: boolean) => (
     <RowSummary
       title={name(pack)}
       status={<PackStatus pack={pack} />}
       meta={meta(pack)}
-      date={stacked && pack.active && pack.readiness ? readinessWords(pack.readiness, "short") : undefined}
+      date={stacked && pack.active && pack.readiness ? stackedFigure(pack.readiness) : undefined}
       action={nextStep(pack)}
       menu={rowAction(pack)}
     />
@@ -452,6 +474,7 @@ function PackCatalogue({ access, search, onNavigateSearch, onAccessChange, onAdd
 
   const overlays = (
     <>
+      {editing && <FrameworkEditor access={access} onAccessChange={onAccessChange} onClose={() => setEditing(false)} />}
       <OverlayPresence value={peekedPack ?? null}>
         {(previewPack) => previewPack.active ? (
           <ActiveFrameworkPeek pack={previewPack} isIso={isIso27001Pack(previewPack)} isOpen onClose={closePreview} />
@@ -498,7 +521,9 @@ function PackCatalogue({ access, search, onNavigateSearch, onAccessChange, onAdd
         overlays={overlays}
       >
         <ContentStack as="section" aria-label="All frameworks">
-          <Region title="Active">
+          <Region title="Active" actions={
+            <Button variant="secondary" label="Custom frameworks" onClick={() => setEditing(true)} />
+          }>
             <RegisterTable
               aria-label="Frameworks"
               data={rows}

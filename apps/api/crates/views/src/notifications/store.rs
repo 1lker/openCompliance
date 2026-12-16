@@ -11,7 +11,7 @@ use super::{
     transport::{AttemptOutcome, Failure},
 };
 use crate::{
-    access::{self, DEMO_WORKSPACE, Role},
+    access::{self, DEMO_WORKSPACE, Member},
     control_register::TODAY_UTC,
     people::profile_display_name_sql,
     route_guard::ADMINISTER,
@@ -28,10 +28,8 @@ pub(crate) const STATUSES: [&str; 4] = ["pending", "sent", "failed", "suppressed
 
 #[derive(FromRow)]
 pub(crate) struct Candidate {
-    pub(crate) workspace_id: String,
-    pub(crate) member_id: String,
-    pub(crate) role: Role,
-    pub(crate) presets: Vec<crate::capabilities::Preset>,
+    #[sqlx(flatten)]
+    pub(crate) member: Member,
     pub(crate) has_workspace_settings: bool,
     pub(crate) workspace_due_soon_days: Option<i16>,
 }
@@ -47,10 +45,10 @@ pub(crate) async fn digest_candidates(
     limit: i64,
 ) -> Result<Vec<Candidate>, sqlx::Error> {
     sqlx::query_as(sqlx::AssertSqlSafe(format!(
-        "SELECT m.workspace_id, m.member_id, m.role, m.presets,
+        "SELECT m.*,
                 (ws.workspace_id IS NOT NULL) AS has_workspace_settings,
                 ws.due_soon_days AS workspace_due_soon_days
-         FROM workspace_members m
+         FROM effective_workspace_members m
          LEFT JOIN workspace_member_profiles p USING (workspace_id, member_id)
          LEFT JOIN workspace_notification_settings ws ON ws.workspace_id = m.workspace_id
          LEFT JOIN member_notification_settings s

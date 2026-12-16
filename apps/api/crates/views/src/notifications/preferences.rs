@@ -87,7 +87,7 @@ pub struct UpdateMyNotificationPreferencesRequest {
 fn categories_of(member: &Member) -> Vec<NotificationCategory> {
     choices::CHOOSABLE
         .into_iter()
-        .filter(|category| choices::eligible(*category, member.role, &member.presets))
+        .filter(|category| choices::eligible(*category, member))
         .collect()
 }
 

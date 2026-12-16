@@ -221,10 +221,10 @@ export function CheckTable({
       <ListRow
         key={check.id}
         title={check.title}
+        status={<CheckResultBadge result={check.status} />}
         meta={(
           <InlineFacts
             items={[
-              <CheckResultBadge key="result" result={check.status} />,
               <bdi key="subject"><BreakAtSeparators value={check.repository} /></bdi>,
               // At most three facts: a self-reported check says so in place of its date, which the open check shows.
               check.selfReported ? SELF_REPORTED : <DateText key="checked" value={check.checkedAt} />,

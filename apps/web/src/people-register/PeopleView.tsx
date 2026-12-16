@@ -10,18 +10,20 @@ import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { triggerBlobDownload } from "../policies/transport";
 import { withRequestTimeout } from "../shared/timeouts";
 import { useActionToast } from "../ui/feedback";
+import DeviceList from "./DeviceList";
 import LeaverList from "./LeaverList";
 import { exportOffboarding } from "./offboardingTransport";
 import OffboardingSetupDrawer from "./OffboardingSetupDrawer";
 import OrgChart from "./OrgChart";
 import PeopleList from "./PeopleList";
 import { leaversPageQuery, peopleKeys, rememberTraining } from "./queries";
-import { parsePeopleRoute, peopleHref, peopleSearch, type PeopleRoute, type PeopleTab } from "./route";
+import { isPeopleTab, parsePeopleRoute, peopleHref, peopleSearch, type PeopleRoute, type PeopleTab } from "./route";
 import TrainingDrawer from "./TrainingDrawer";
 import TrainingList from "./TrainingList";
 
 const TABS: readonly { id: PeopleTab; label: string }[] = [
   { id: "people", label: "People" },
+  { id: "devices", label: "Devices" },
   { id: "org-chart", label: "Organisation chart" },
   { id: "trainings", label: "Trainings" },
   { id: "leavers", label: "Leavers" },
@@ -32,7 +34,8 @@ const TABS: readonly { id: PeopleTab; label: string }[] = [
  * covers, from the identity
  * provider, the HR roster and manual entries, with their policies, trainings and screening; and the trainings
  * assigned to them, each with who has completed it; and everyone who left, with the proof that their access was removed
- * from each system on time. The directory's groups and exclusions open in a side drawer, and so do the systems and the
+ * from each system on time; and every managed device by person, with the security settings its device manager
+ * reports. The directory's groups and exclusions open in a side drawer, and so do the systems and the
  * deadline leavers are checked against.
  */
 export default function PeopleView({
@@ -95,7 +98,7 @@ export default function PeopleView({
           label="People views"
           tabs={TABS.map((tab) => ({ ...tab, href: peopleHref({ tab: tab.id }) }))}
           currentId={route.tab}
-          onSelect={(id) => onNavigateSearch(peopleSearch({ tab: id === "org-chart" || id === "trainings" || id === "leavers" ? id : "people" }),
+          onSelect={(id) => onNavigateSearch(peopleSearch({ tab: isPeopleTab(id) ? id : "people" }),
             { replace: false, settled: true })}
         />
       )}
@@ -139,6 +142,8 @@ export default function PeopleView({
       ) : route.tab === "trainings" ? (
         <TrainingList access={access} route={route} onNavigate={navigate} onCreate={() => setCreating(true)}
           onScopeError={onScopeError} />
+      ) : route.tab === "devices" ? (
+        <DeviceList access={access} route={route} onNavigate={navigate} />
       ) : route.tab === "org-chart" ? (
         <OrgChart access={access} route={route} onNavigate={navigate} onScopeError={onScopeError} />
       ) : (
