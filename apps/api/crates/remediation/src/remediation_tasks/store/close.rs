@@ -31,9 +31,9 @@ struct CloseTask {
 /// still connected, or a task of any other source is refused.
 ///
 /// `not_relevant` closes the task as not relevant, with the note as its justification: only a
-/// source that closes by decision and is not a check (a vendor finding, a control review, or a
-/// data subject request's system), and never by its own assignee while another member manages the
-/// program.
+/// source that closes by decision and is not a check (a vendor finding or a data subject
+/// request's system), and never by its own assignee while another member manages the program. A
+/// control review is not one: its needs-work outcome clears by the work or a new review.
 pub(crate) async fn close(
     tx: &mut Transaction<'_, Postgres>,
     member: &Member,

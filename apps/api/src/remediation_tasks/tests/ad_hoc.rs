@@ -373,6 +373,53 @@ async fn only_tasks_that_close_by_decision_and_are_not_checks_may_be_not_relevan
     assert_eq!(status, StatusCode::CONFLICT, "{refused}");
     assert_eq!(refused["error"], "remediation_not_eligible");
 
+    // A needs-work control review clears by the work or a new review, never as not relevant.
+    let (status, control) = f
+        .call(
+            "/api/controls",
+            &operator,
+            Some(json!({
+                "workspaceId": w, "memberId": "operator", "requestId": "ctrl-nr-1",
+                "title": "Quarterly access review",
+                "objective": "Review all privileged access every quarter.",
+                "scope": "Production systems", "ownerMemberId": "owner",
+                "applicability": "applicable", "nextReviewOn": "2027-03-01",
+            })),
+        )
+        .await;
+    assert_eq!(status, StatusCode::CREATED, "{control}");
+    let control_id = control["control"]["id"].as_str().unwrap().to_owned();
+    let (status, review) = f
+        .call(
+            &format!("/api/controls/{control_id}/reviews"),
+            &operator,
+            Some(json!({
+                "workspaceId": w, "memberId": "operator", "requestId": "rev-nr-1",
+                "expectedRevision": 1, "outcome": "needs_work",
+                "note": "Two dormant admin accounts still active.",
+                "remediation": {"ownerMemberId": "owner", "severity": "high"}
+            })),
+        )
+        .await;
+    assert_eq!(status, StatusCode::CREATED, "{review}");
+    let review_task: String = sqlx::query_scalar(
+        "SELECT id::text FROM remediation_tasks
+         WHERE workspace_id = $1 AND source_kind::text = 'control_review'",
+    )
+    .bind(&w)
+    .fetch_one(&f.pool)
+    .await
+    .unwrap();
+    let (status, refused) = f
+        .call(
+            &format!("/api/remediations/{review_task}/close"),
+            &operator,
+            Some(not_relevant.clone()),
+        )
+        .await;
+    assert_eq!(status, StatusCode::CONFLICT, "{refused}");
+    assert_eq!(refused["error"], "remediation_not_eligible");
+
     let (status, closed) = f
         .call(
             &format!("/api/remediations/{finding_task}/close"),

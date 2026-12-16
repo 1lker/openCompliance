@@ -91523,7 +91523,7 @@
           },
           "notRelevant": {
             "type": "boolean",
-            "description": "Close the task as not relevant, with the note as its justification. Allowed on vendor\nfinding, control review and data subject request tasks only, and not by the task's own\nassignee while another member manages the program."
+            "description": "Close the task as not relevant, with the note as its justification. Allowed on vendor\nfinding and data subject request tasks only, and not by the task's own\nassignee while another member manages the program."
           },
           "note": {
             "type": "string",
