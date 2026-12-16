@@ -70,8 +70,7 @@ const shellHome = new Set([
   "ui/status/SetupStageText.tsx",
 ]);
 function migrated(file) {
-  if (["vendors/VendorPeek.tsx", "vendors/VendorDrawers.tsx",
-    "evidence/CheckSourceFacts.tsx", "evidence-items/ControlEvidenceItems.tsx",
+  if (["evidence/CheckSourceFacts.tsx", "evidence-items/ControlEvidenceItems.tsx",
     "connector-coverage/RequirementConnectors.tsx"].includes(file)) return false;
   const [area] = file.split("/");
   if (translatedAreas.some((prefix) => file.startsWith(prefix))) return true;
