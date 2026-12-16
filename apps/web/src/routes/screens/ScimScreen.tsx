@@ -14,13 +14,13 @@ import { memberPresets, presetLabels, type MemberPreset } from "../../members/tr
 import { scimQuery } from "../../scim/queries";
 import { mapGroup, type Group, type SyncEvent } from "../../scim/transport";
 import { FormDrawer } from "../../ui/overlay/FormDrawer";
-import { Person } from "../../ui/Person";
+import { PersonFact } from "../../ui/Person";
 import { EmptyState } from "../../ui/states/EmptyState";
 import { createRequestId } from "../../shared/requestId";
 import { withRequestTimeout } from "../../shared/timeouts";
 import { DateField, toDateValue } from "../../ui/DateField";
 import { DateText } from "../../ui/DateText";
-import { ContentStack, Page, PageFailure, SettingRow, SettingRows, SettingsGroup } from "../../ui/layout";
+import { ContentStack, InlineFacts, Page, PageFailure, SettingRow, SettingRows, SettingsGroup } from "../../ui/layout";
 import { OneTimeValueField } from "../../ui/OneTimeValueField";
 import { ConfirmDialog, FormDialog } from "../../ui/overlay/Dialogs";
 import { WorkspacePending } from "../../WorkspaceFeedback";
@@ -56,16 +56,19 @@ function Mapping({ access, group, close }: { access: WorkspaceAccess; group: Gro
   );
 }
 
-function Change({ event }: { event: SyncEvent }) {
-  const fallback = event.person ? "Participant" : "No access";
-  return <>
-    {event.person && <><Person person={event.person} inline /> · </>}
-    {event.groupName && <><bdi>{event.groupName}</bdi> · </>}
-    {event.previousPresets && event.presets && <>
-      {presetLabels(event.previousPresets) || fallback} → {presetLabels(event.presets) || fallback} · </>
-    }
-    {event.token ? <bdi>{event.token}</bdi> : <Person person={event.actor} inline />}
-  </>;
+function Change({ event, memberId }: { event: SyncEvent; memberId: string }) {
+  const fallback = event.person ? "Participant" : "No additional access";
+  return (
+    <InlineFacts>
+      {event.person && <PersonFact person={event.person} />}
+      {event.groupName && <bdi>{event.groupName}</bdi>}
+      {event.previousPresets && event.presets && <>
+        {presetLabels(event.previousPresets) || fallback} → {presetLabels(event.presets) || fallback}
+      </>}
+      {event.token ? <>Token <bdi>{event.token}</bdi></> : event.actor.id === memberId
+        ? "Changed by you" : <>Changed by <PersonFact person={event.actor} /></>}
+    </InlineFacts>
+  );
 }
 
 type Dialog = { kind: "mapping"; group: Group } | { kind: "create" } | { kind: "revoke"; token: ApiTokenRow }
@@ -128,7 +131,7 @@ function Provisioning({ access }: { access: WorkspaceAccess }) {
       <DateField label="Expires on" value={expiry} min={toDateValue(range.earliestExpiresOn)}
         max={toDateValue(range.latestExpiresOn)} onChange={setExpiry} isDisabled={save.isPending}
         onEntryErrorChange={entry => setInvalidDate(entry !== null)} />
-      <Text color="secondary">This token can create and deactivate provisioned users and change their group access.</Text>
+      <Text color="secondary">This token can provision users, deactivate them and sync group memberships. Only workspace administrators can map groups to permissions.</Text>
     </FormDrawer>}
     {dialog?.kind === "secret" && <ApiTokenValueDialog token={dialog.token} value={dialog.value} onClose={close} />}
     {dialog?.kind === "revoke" && <ConfirmDialog title={`Revoke ${dialog.token.name}?`}
@@ -163,7 +166,7 @@ function Provisioning({ access }: { access: WorkspaceAccess }) {
       <SettingsGroup title="Recent changes" actions={<Button label="Refresh" variant="secondary"
         isDisabled={settings.isFetching} onClick={() => void settings.refetch()} />}>
         {events.length ? <SettingRows aria-label="Provisioning activity">
-          {events.map((event, i) => <SettingRow key={i} label={event.action} description={<Change event={event} />}
+          {events.map((event, i) => <SettingRow key={i} label={event.action} description={<Change event={event} memberId={access.memberId} />}
             value={<DateText value={event.at} withTime />} />)}
         </SettingRows> : <EmptyState variant="first-use" placement="region">No provisioning changes yet.</EmptyState>}
       </SettingsGroup>
