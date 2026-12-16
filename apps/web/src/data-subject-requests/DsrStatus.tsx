@@ -15,14 +15,21 @@ import type {
 type MarkEntry = {
   label: string;
   form: Exclude<StatusForm, "badge">;
+  /** A plain time state keeps its clock. */
+  icon?: "clock";
 };
 
+/**
+ * The marks rise with the statutory clock: a request on track is a quiet time state with its clock, one due soon
+ * asks for attention, and one past its deadline is the strongest mark. A request closed late is a past fact nobody
+ * can act on, so it is a plain closed state that keeps the word "late".
+ */
 const QUEUE_STATE_MARKS: Record<DsrQueueState, MarkEntry> = {
-  on_track: { form: "progress", label: "On track" },
-  due_soon: { form: "plain", label: "Due soon" },
-  overdue: { form: "attention", label: "Overdue" },
+  on_track: { form: "plain", label: "On track", icon: "clock" },
+  due_soon: { form: "attention", label: "Due soon" },
+  overdue: { form: "failure", label: "Overdue" },
   closed_on_time: { form: "done", label: "Closed on time" },
-  closed_late: { form: "attention", label: "Closed late" },
+  closed_late: { form: "plain", label: "Closed late" },
 };
 
 const VERIFICATION_MARKS: Record<DsrVerificationStatus, MarkEntry> = {
@@ -55,7 +62,7 @@ const SYSTEM_EXECUTION_MARKS: Record<DsrSystemExecutionStatus, MarkEntry> = {
 
 function renderMark(entry: MarkEntry, detail?: ReactNode) {
   return entry.form === "plain"
-    ? <StatusMark form="plain" label={entry.label} detail={detail} />
+    ? <StatusMark form="plain" icon={entry.icon} label={entry.label} detail={detail} />
     : <StatusMark form={entry.form} label={entry.label} detail={detail} />;
 }
 

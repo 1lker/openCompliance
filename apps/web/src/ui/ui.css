@@ -2024,3 +2024,16 @@ a:has(.oc-break-at-separators) {
 .oc-register-table[data-oc-gutter-selection="true"]:has(.oc-selection-cell):not(:has(tbody input:checked)) tbody tr:is(:hover, :focus-within) .oc-selection-cell > div {
   opacity: 1;
 }
+
+/* A segmented bar's legend key: a short piece of the same fill as its part of the bar, so key and part always match. */
+.oc-segment-key {
+  display: inline-block;
+  flex: none;
+  inline-size: var(--spacing-4);
+  overflow: hidden;
+}
+
+/* A segmented bar's fill shrinks to its part, however small, instead of keeping the progress bar's own minimum width. */
+.oc-segment-fill {
+  min-inline-size: 0;
+}

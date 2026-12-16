@@ -66,6 +66,7 @@ export const kindLabels: Record<WorkKind, string> = {
   policy_acknowledgement_renewal: "Acknowledgement renewal",
   training: "Training",
   mention: "Mention",
+  ad_hoc_task: "Task",
 };
 
 /**
@@ -141,7 +142,7 @@ export function opensFindingAssignment(item: WorkItem, access: WorkspaceAccess):
 export function hasWorkItemPeek(item: WorkItem): boolean {
   if (item.kind === "control_review" || item.kind === "control_owner") return true;
   if (item.kind === "setup_evidence" || item.kind === "evidence_request") return Boolean(item.parentId);
-  if (item.kind === "training") return true;
+  if (item.kind === "training" || item.kind === "ad_hoc_task") return true;
   return (
     (item.kind === "failed_check"
       || item.kind === "insufficient_evidence"
@@ -386,7 +387,8 @@ export function WorkRows({
           : null;
         const { status, date } = rowEnd(item, asOf, showOwner);
         const selectable = isBulkSelectable(item);
-        const notesNotSelectable = groupHasSelectableRows && !selectable;
+        // A task is completed in its own panel, so it needs no pointer to its record.
+        const notesNotSelectable = groupHasSelectableRows && !selectable && item.kind !== "ad_hoc_task";
         const metaFacts: ReactNode[] = [kindLabel];
         const metaText: string[] = [kindLabel];
         if (showOwner) {

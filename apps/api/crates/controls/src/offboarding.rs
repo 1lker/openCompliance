@@ -45,6 +45,7 @@ use crate::{
     errors,
     limits::TITLE_MAX,
     people::{PersonRef, person_sql},
+    route_guard::MANAGE_PROGRAM,
     test_catalog, validation,
 };
 
@@ -486,36 +487,18 @@ struct SystemRow {
     kind: OffboardingSystemKind,
     #[sqlx(json(nullable))]
     owner: Option<PersonRef>,
-    workspace_id: String,
-    owner_role: Option<access::Role>,
-    owner_presets: Option<Vec<open_compliance_core::capabilities::Preset>>,
+    owner_eligible: Option<bool>,
     due_offset_days: Option<i32>,
     evidence_required: bool,
     created_at: DateTime<Utc>,
     archived_at: Option<DateTime<Utc>>,
 }
 
-impl SystemRow {
-    // Recheck membership and presets on every read and mutation response.
-    // A former owner must not prevent another manager completing or archiving a task.
-    fn owner_eligible(&self) -> Option<bool> {
-        let owner = self.owner.as_ref()?;
-        Some(self.owner_role.is_some_and(|role| {
-            open_compliance_core::route_guard::MANAGE_PROGRAM.admits(&Member::new(
-                &self.workspace_id,
-                &owner.id,
-                role,
-                self.owner_presets.as_deref().unwrap_or_default(),
-            ))
-        }))
-    }
-}
-
 impl From<SystemRow> for OffboardingSystem {
     fn from(row: SystemRow) -> Self {
         Self {
             id: row.id.to_string(),
-            owner_eligible: row.owner_eligible(),
+            owner_eligible: row.owner_eligible,
             name: row.name,
             kind: row.kind,
             owner: row.owner,
@@ -527,30 +510,34 @@ impl From<SystemRow> for OffboardingSystem {
     }
 }
 
-const SYSTEM_COLUMNS: &str = concat!(
-    "id, name, kind, created_at, archived_at, due_offset_days, evidence_required, ",
-    person_sql!(
+fn system_columns() -> String {
+    let eligible = MANAGE_PROGRAM.member_sql("m");
+    let owner = person_sql!(
         "offboarding_systems.workspace_id",
         "offboarding_systems.owner_member_id"
-    ),
-    " AS owner, workspace_id,
-     (SELECT m.role FROM workspace_members m
-      WHERE (m.workspace_id, m.member_id) =
-            (offboarding_systems.workspace_id, offboarding_systems.owner_member_id)) AS owner_role,
-     (SELECT m.presets FROM workspace_members m
-      WHERE (m.workspace_id, m.member_id) =
-            (offboarding_systems.workspace_id, offboarding_systems.owner_member_id)) AS owner_presets"
-);
+    );
+    format!(
+        "id, name, kind, created_at, archived_at, due_offset_days, evidence_required,
+         {owner} AS owner,
+         CASE WHEN owner_member_id IS NOT NULL THEN EXISTS (
+             SELECT 1 FROM workspace_members m
+             WHERE (m.workspace_id, m.member_id) =
+                   (offboarding_systems.workspace_id, offboarding_systems.owner_member_id)
+               AND {eligible}
+         ) END AS owner_eligible"
+    )
+}
 
 async fn systems(
     connection: &mut PgConnection,
     workspace: &str,
 ) -> Result<Vec<SystemRow>, AppError> {
     sqlx::query_as::<_, SystemRow>(sqlx::AssertSqlSafe(format!(
-        "SELECT {SYSTEM_COLUMNS}
+        "SELECT {}
          FROM offboarding_systems
          WHERE workspace_id = $1
-         ORDER BY archived_at IS NOT NULL, lower(name), id"
+         ORDER BY archived_at IS NOT NULL, lower(name), id",
+        system_columns()
     )))
     .bind(workspace)
     .fetch_all(connection)
@@ -971,7 +958,7 @@ fn build(evidence: &Evidence, departure: &DepartureRow) -> OffboardingRecord {
             provider: None,
             system_id: Some(system.id.to_string()),
             owner: system.owner.clone(),
-            owner_eligible: system.owner_eligible(),
+            owner_eligible: system.owner_eligible,
             due_offset_days: system.due_offset_days,
             evidence_required: system.evidence_required,
             deadline_on: deadline,
@@ -1257,13 +1244,8 @@ pub async fn create_system(
         input.evidence_required,
     ) {
         (OffboardingSystemKind::Checklist, Some(owner), Some(0..=365), Some(_)) => {
-            access::require_admitted_member(
-                &mut tx,
-                &member.workspace_id,
-                owner,
-                &open_compliance_core::route_guard::MANAGE_PROGRAM,
-            )
-            .await?;
+            access::require_admitted_member(&mut tx, &member.workspace_id, owner, &MANAGE_PROGRAM)
+                .await?;
         }
         (
             OffboardingSystemKind::System | OffboardingSystemKind::SharedAccount,
@@ -1299,7 +1281,8 @@ pub async fn create_system(
         "INSERT INTO offboarding_systems (workspace_id, name, kind, created_by_member_id,
              owner_member_id, due_offset_days, evidence_required)
          VALUES ($1, $2, $3, $4, $5, $6, $7)
-         RETURNING {SYSTEM_COLUMNS}"
+         RETURNING {}",
+        system_columns()
     )))
     .bind(&member.workspace_id)
     .bind(&name)
@@ -1350,7 +1333,8 @@ pub async fn archive_system(
         "UPDATE offboarding_systems
          SET archived_at = statement_timestamp(), archived_by_member_id = $3
          WHERE workspace_id = $1 AND id = $2 AND archived_at IS NULL
-         RETURNING {SYSTEM_COLUMNS}"
+         RETURNING {}",
+        system_columns()
     )))
     .bind(&member.workspace_id)
     .bind(id)
@@ -1796,9 +1780,7 @@ mod tests {
                 name: "Laptop return".into(),
                 kind: OffboardingSystemKind::Checklist,
                 owner: Some(owner.clone()),
-                workspace_id: "example".into(),
-                owner_role: None,
-                owner_presets: None,
+                owner_eligible: Some(false),
                 due_offset_days: Some(2),
                 evidence_required: true,
                 created_at: day_start(left_on),

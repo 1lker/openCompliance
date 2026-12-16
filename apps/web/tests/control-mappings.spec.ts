@@ -629,3 +629,29 @@ test("links and unlinks a policy in place through a drawer without leaving the c
   expect(unlinkCalls).toEqual(["88"]);
   await expect(section.getByRole("link", { name: activePolicy.title, exact: true })).toHaveCount(0);
 });
+
+test("historical mappings remain visible but only the current edition can be changed", async ({ page }) => {
+  await mockControlShell(page);
+  const packs = ["v1", "v2"].map((edition) => makePack({
+    origin: "custom", framework: "sample", name: "Sample " + edition, edition, active: true, superseded: edition === "v1",
+  }));
+  await page.route(/\/api\/framework-packs(?:\?|$)/, (route) =>
+    route.fulfill({ json: { access: operator, packs, nextBefore: null } }));
+  const requirements = packs.map((pack) => ({
+    origin: pack.origin, framework: pack.framework, edition: pack.edition, packName: pack.name, packActive: true,
+    superseded: pack.superseded, legacyFramework: null, requirementIdentifier: "A." + pack.edition,
+    requirementTitle: "Review " + pack.edition, controlRevision: control.revision,
+    mappedByMemberId: operator.memberId, mappedAt: "2026-12-03T10:00:00Z",
+  }));
+  await page.route("**/api/framework-packs/controls/12/requirements*", (route) =>
+    route.fulfill({ json: { access: operator, requirements, nextBefore: null } }));
+  await page.goto("/controls/12?tab=mappings");
+  await expect(page.getByText("Review v1", { exact: true })).toBeVisible();
+  await expect(page.getByRole("button", { name: "Unmap A.v1" })).toHaveCount(0);
+  await expect(page.getByRole("button", { name: "Unmap A.v2" })).toBeVisible();
+  await page.getByRole("button", { name: "Add mapping", exact: true }).click();
+  await page.getByRole("menuitem", { name: "Map requirement", exact: true }).click();
+  await page.getByRole("dialog").getByRole("combobox", { name: /^Framework/ }).click();
+  await expect(page.getByRole("option", { name: /Sample v2/ })).toBeVisible();
+  await expect(page.getByRole("option", { name: /Sample v1/ })).toHaveCount(0);
+});

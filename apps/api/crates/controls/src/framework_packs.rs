@@ -14,6 +14,7 @@ use crate::{
 pub mod catalogue;
 pub mod control_tests;
 pub mod crosswalks;
+pub mod editor;
 pub mod format;
 pub mod gaps;
 pub mod packs;
@@ -39,7 +40,7 @@ pub enum Origin {
 }
 
 /// Request binding shared by every pack write.
-#[derive(Deserialize, ToSchema)]
+#[derive(Deserialize, Serialize, ToSchema)]
 #[serde(rename_all = "camelCase")]
 pub(crate) struct WriteBinding {
     workspace_id: String,
@@ -72,6 +73,7 @@ pub struct PackPath {
 
 #[derive(Clone, sqlx::FromRow)]
 struct PackRow {
+    superseded: bool,
     id: i64,
     active: bool,
 }
@@ -85,7 +87,7 @@ async fn recorded_pack(
 ) -> Result<Option<PackRow>, AppError> {
     let lock = if lock { "FOR UPDATE OF p" } else { "" };
     sqlx::query_as(sqlx::AssertSqlSafe(format!(
-        "SELECT p.id, COALESCE(latest.active, false) AS active
+        "SELECT p.id, p.superseded, COALESCE(latest.active, false) AS active
          FROM framework_packs p
          LEFT JOIN LATERAL (
              SELECT a.active FROM framework_pack_activations a

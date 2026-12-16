@@ -455,7 +455,7 @@ async fn found(
         }
     };
     let member_sql = format!(
-        "SELECT workspace_id, member_id, role, presets FROM workspace_members
+        "SELECT * FROM effective_workspace_members
          WHERE workspace_id = $1 AND member_id = $2{}",
         if lock { " FOR SHARE" } else { "" }
     );
