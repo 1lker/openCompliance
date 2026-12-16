@@ -951,13 +951,13 @@ test("SOC 2 is one framework: Security is always in scope, other categories are 
   expect(await rows.evaluate((el) => el.scrollWidth - el.clientWidth)).toBeLessThanOrEqual(0);
   await expect(available.getByRole("button", { name: "Add SOC 2" })).toHaveCount(0);
   await card.getByRole("button", { name: "Add Privacy to SOC 2" }).click();
-  await page.getByRole("alertdialog", { name: "Activate SOC 2 Privacy?" }).getByRole("button", { name: "Activate SOC 2 Privacy" }).click();
+  await page.getByRole("alertdialog", { name: "Activate SOC 2 · Privacy?" }).getByRole("button", { name: "Activate SOC 2 · Privacy" }).click();
   await expect.poll(() => writes.at(-1)).toBe("aicpa-soc2-privacy:true");
 
   // Removing a category leaves SOC 2 active; deactivating SOC 2 deactivates every category.
   await card.getByRole("button", { name: "Actions for SOC 2" }).click();
   await page.getByRole("menuitem", { name: "Remove Availability" }).click();
-  await page.getByRole("alertdialog", { name: "Deactivate SOC 2 Availability?" }).getByRole("button", { name: "Deactivate framework" }).click();
+  await page.getByRole("alertdialog", { name: "Deactivate SOC 2 · Availability?" }).getByRole("button", { name: "Deactivate framework" }).click();
   await expect.poll(() => writes.at(-1)).toBe("aicpa-soc2-availability:false");
   await card.getByRole("button", { name: "Actions for SOC 2" }).click();
   await page.getByRole("menuitem", { name: "Deactivate SOC 2" }).click();

@@ -270,7 +270,7 @@ function Filters({
             .sort((left, right) => left.label.localeCompare(right.label))]}
         onChange={(values) => onFilter("owner", values)} />
       <MultiSelector label="Framework" isLabelHidden placeholder="All frameworks" hasClear
-        value={frameworkOptions.filter((option) => option.ids.every((id) => filters.framework.includes(id))).map((option) => option.value)}
+        value={frameworkOptions.filter((option) => option.ids.some((id) => filters.framework.includes(id))).map((option) => option.value)}
         options={frameworkOptions.map(({ value, label }) => ({ value, label }))}
         onChange={(values) => onFilter("framework", frameworkOptions
           .filter((option) => values.includes(option.value)).flatMap((option) => option.ids))} />

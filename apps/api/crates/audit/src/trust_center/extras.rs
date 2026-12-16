@@ -13,7 +13,7 @@ use super::{TrustCenterDocumentAccess, public_download_path};
 use crate::{
     AppError,
     errors::{self, invalid},
-    framework_packs::Origin,
+    framework_packs::{Origin, families::family_of},
     limits::TITLE_MAX,
     validation::{parse_positive_id, single_line_text, valid_email},
     vendors::catalog::is_https_link,
@@ -244,12 +244,9 @@ pub(crate) async fn load_public_frameworks(
         .fetch_all(connection)
         .await
         .map_err(errors::database_unavailable)?;
-    let mut frameworks: Vec<(Option<&'static str>, PublicFramework)> = Vec::new();
-    for row in rows {
-        let family = (row.origin == Origin::Shipped)
-            .then(|| shipped_family(&row.framework))
-            .flatten();
-        let framework = {
+    let frameworks = rows
+        .into_iter()
+        .map(|row| {
             let certificate = match (
                 row.certificate_id,
                 row.certificate_title,
@@ -264,44 +261,41 @@ pub(crate) async fn load_public_frameworks(
                 }),
                 _ => None,
             };
-            PublicFramework {
-                name: family.map_or(row.name, str::to_owned),
-                status: row.status,
-                certificate,
-            }
-        };
+            (
+                family_of(row.origin, &row.framework).map(|family| family.name),
+                PublicFramework {
+                    name: row.name,
+                    status: row.status,
+                    certificate,
+                },
+            )
+        })
+        .collect();
+    Ok(fold_families(frameworks))
+}
+
+/// The active frameworks as visitors see them: the parts of a framework shipped in parts (SOC 2)
+/// as one entry under its name, at the place of its first part.
+fn fold_families(packs: Vec<(Option<&'static str>, PublicFramework)>) -> Vec<PublicFramework> {
+    let mut frameworks: Vec<(Option<&'static str>, PublicFramework)> = Vec::new();
+    for (family, mut framework) in packs {
         match frameworks
             .iter_mut()
             .find(|(listed, _)| listed.is_some() && *listed == family)
         {
             Some((_, listed)) => merge_part(listed, framework),
-            None => frameworks.push((family, framework)),
+            None => {
+                if let Some(name) = family {
+                    name.clone_into(&mut framework.name);
+                }
+                frameworks.push((family, framework));
+            }
         }
     }
-    Ok(frameworks
+    frameworks
         .into_iter()
         .map(|(_, framework)| framework)
-        .collect())
-}
-
-/// The frameworks shipped in parts, each part its own pack: SOC 2's Trust Services Categories.
-/// Visitors see such a framework once, under the name here, as the app shows it.
-const SHIPPED_FAMILIES: &[(&str, &[&str])] = &[(
-    "SOC 2",
-    &[
-        "aicpa-soc2-security",
-        "aicpa-soc2-availability",
-        "aicpa-soc2-confidentiality",
-        "aicpa-soc2-processing-integrity",
-        "aicpa-soc2-privacy",
-    ],
-)];
-
-fn shipped_family(framework: &str) -> Option<&'static str> {
-    SHIPPED_FAMILIES
-        .iter()
-        .find(|(_, parts)| parts.contains(&framework))
-        .map(|(name, _)| *name)
+        .collect()
 }
 
 /// Folds one more active part into its framework's entry. The operator page states one status
@@ -440,5 +434,87 @@ mod tests {
         );
         assert_eq!(contact_email(Some("")).unwrap(), None);
         assert!(contact_email(Some("not an email")).is_err());
+    }
+
+    fn listed(
+        family: Option<&'static str>,
+        name: &str,
+        status: Option<FrameworkStatus>,
+        certificate: Option<&str>,
+    ) -> (Option<&'static str>, PublicFramework) {
+        (
+            family,
+            PublicFramework {
+                name: name.to_owned(),
+                status,
+                certificate: certificate.map(|id| PublicCertificate {
+                    id: id.to_owned(),
+                    title: format!("Report {id}"),
+                    access: TrustCenterDocumentAccess::OnRequest,
+                    download_path: None,
+                }),
+            },
+        )
+    }
+
+    #[test]
+    fn a_framework_shipped_in_parts_is_listed_once_under_its_name() {
+        let soc2 = Some("SOC 2");
+        let shown = fold_families(vec![
+            listed(None, "ISO/IEC 27001", None, None),
+            listed(
+                soc2,
+                "SOC 2 Availability",
+                Some(FrameworkStatus::Compliant),
+                None,
+            ),
+            listed(
+                soc2,
+                "SOC 2 Security (Common Criteria)",
+                Some(FrameworkStatus::Compliant),
+                Some("7"),
+            ),
+        ]);
+        assert_eq!(shown.len(), 2);
+        assert_eq!(shown[0].name, "ISO/IEC 27001");
+        assert_eq!(shown[1].name, "SOC 2");
+        assert_eq!(shown[1].status, Some(FrameworkStatus::Compliant));
+        assert_eq!(
+            shown[1].certificate.as_ref().map(|proof| proof.id.as_str()),
+            Some("7")
+        );
+    }
+
+    #[test]
+    fn a_part_in_progress_keeps_the_framework_in_progress() {
+        let soc2 = Some("SOC 2");
+        for parts in [
+            [
+                Some(FrameworkStatus::Compliant),
+                Some(FrameworkStatus::InProgress),
+            ],
+            [
+                Some(FrameworkStatus::InProgress),
+                Some(FrameworkStatus::Compliant),
+            ],
+            [None, Some(FrameworkStatus::InProgress)],
+        ] {
+            let shown = fold_families(
+                parts
+                    .iter()
+                    .map(|status| listed(soc2, "SOC 2 part", *status, None))
+                    .collect(),
+            );
+            assert_eq!(
+                shown[0].status,
+                Some(FrameworkStatus::InProgress),
+                "{parts:?}"
+            );
+        }
+        let unstated = fold_families(vec![
+            listed(soc2, "a", None, None),
+            listed(soc2, "b", None, None),
+        ]);
+        assert_eq!(unstated[0].status, None);
     }
 }

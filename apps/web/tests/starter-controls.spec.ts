@@ -148,7 +148,7 @@ test("adopts the previewed starter set for the active frameworks with one owner"
   await expect(drawer.getByText("4 of 5 selected")).toBeVisible();
   await drawer.getByRole("button", { name: "Continue" }).click();
 
-  await expect(drawer.getByText(/Creates 4 controls mapped to SOC 2 Security and ISO\/IEC 27001\./)).toBeVisible();
+  await expect(drawer.getByText(/Creates 4 controls mapped to SOC 2 and ISO\/IEC 27001\./)).toBeVisible();
   await drawer.getByRole("button", { name: "Create 4 controls" }).click();
 
   await expect(drawer.getByText("4 controls created")).toBeVisible();

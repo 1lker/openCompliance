@@ -16877,6 +16877,12 @@ export interface components {
         ControlFramework: {
             id: string;
             name: string;
+            origin: components["schemas"]["Origin"];
+            /**
+             * @description The pack's framework identifier and origin: the parts of a framework shipped in parts
+             *     (SOC 2) are shown as one framework.
+             */
+            slug: string;
         };
         /** @description An applicable control without current evidence. */
         ControlGap: {
@@ -64130,7 +64136,7 @@ export interface operations {
                 evidenceCadence?: components["schemas"]["EvidenceCadence"] | "not_set";
                 /** @description Only controls whose evidence on the current revision is in this state, the one each control reports as freshness */
                 freshness?: "current" | "due_soon" | "stale" | "never_provided";
-                /** @description Only controls mapped to a requirement in this active framework pack ID */
+                /** @description Only controls mapped to a requirement in this active framework pack ID, or in any active part of the framework it is a part of (SOC 2) */
                 framework?: string;
                 /** @description Only controls whose current definition names this owner */
                 owner?: string;

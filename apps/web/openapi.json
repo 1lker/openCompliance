@@ -28209,7 +28209,7 @@
           {
             "name": "framework",
             "in": "query",
-            "description": "Only controls mapped to a requirement in this active framework pack ID",
+            "description": "Only controls mapped to a requirement in this active framework pack ID, or in any active part of the framework it is a part of (SOC 2)",
             "required": false,
             "schema": {
               "type": "string"
@@ -97596,7 +97596,9 @@
         "description": "An active framework pack mapped to a control or offered by the controls register filter.",
         "required": [
           "id",
-          "name"
+          "name",
+          "slug",
+          "origin"
         ],
         "properties": {
           "id": {
@@ -97604,6 +97606,13 @@
           },
           "name": {
             "type": "string"
+          },
+          "origin": {
+            "$ref": "#/components/schemas/Origin"
+          },
+          "slug": {
+            "type": "string",
+            "description": "The pack's framework identifier and origin: the parts of a framework shipped in parts\n(SOC 2) are shown as one framework."
           }
         }
       },

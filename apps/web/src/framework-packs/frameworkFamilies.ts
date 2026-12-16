@@ -218,3 +218,17 @@ export function frameworkPickerPacks<T extends Pick<PackSummary, "origin" | "fra
   }
   return picked;
 }
+
+/**
+ * The names of mapped framework packs as frameworks, each once: the parts of a framework shipped in parts (SOC 2)
+ * read as that framework. A pack without its framework identifier keeps its own name.
+ */
+export function frameworkNames(packs: readonly { name: string; slug?: string; origin?: PackSummary["origin"] }[]): string[] {
+  const names: string[] = [];
+  for (const pack of packs) {
+    const found = pack.slug && pack.origin ? familyPart({ origin: pack.origin, framework: pack.slug }) : undefined;
+    const name = found?.family.name ?? pack.name;
+    if (!names.includes(name)) names.push(name);
+  }
+  return names;
+}
