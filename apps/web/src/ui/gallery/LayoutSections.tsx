@@ -4,6 +4,7 @@ import { Selector } from "@astryxdesign/core/Selector";
 import { proportional, type TableColumn } from "@astryxdesign/core/Table";
 import { Text } from "@astryxdesign/core/Text";
 import { TextInput } from "@astryxdesign/core/TextInput";
+import { ToggleButton } from "@astryxdesign/core/ToggleButton";
 import { useState } from "react";
 import { DateText } from "../DateText";
 import { Identifier } from "../Identifier";
@@ -18,7 +19,10 @@ import { InlineFacts } from "../layout/InlineFacts";
 import { ItemLines } from "../layout/ItemLines";
 import { RegisterTable } from "../layout/RegisterTable";
 import { RingStatCard } from "../layout/RingStatCard";
-import { FoldedRows, ListRow, RowSection, RowSections, RowSummary, Rows } from "../layout/Rows";
+import { SeverityGrid, SeverityLegend } from "../layout/SeverityGrid";
+import type { Severity } from "../layout/SeverityCell";
+import { SegmentedBar } from "../SegmentedBar";
+import { DividerRows, FoldedRows, ListRow, RowSection, RowSections, RowSummary, Rows } from "../layout/Rows";
 import { SettingRow, SettingRows } from "../layout/SettingRow";
 import { SettingsGroup } from "../layout/SettingsGroup";
 import { TimelineEntry } from "../layout/TimelineEntry";
@@ -197,25 +201,66 @@ export function PageLayoutGroups() {
       </Group>
 
       <Group id="gallery-tiles" title="Tiles">
-        <WideSpecimen id="tiles-grid" label="Stat tiles and a ring card">
-          <TileGrid aria-label="Readiness">
-            <StatTile label={<Text color="secondary">Controls passing</Text>} value={<Text type="large" hasTabularNumbers>18 of 24</Text>} facts={["3 failing", "3 not run"]} />
+        <WideSpecimen id="tiles-grid" label="Stat tiles: a figure with what it counts, a bar of a whole, problem facts only">
+          <TileGrid maxColumns={3} aria-label="Readiness">
             <StatTile
-              label={<Text color="secondary">SOC 2 readiness</Text>}
-              progress={{ label: "SOC 2 readiness", value: 62, max: 100, isLabelHidden: true }}
-              facts={["62%", "31 of 50 criteria"]}
+              label="SOC 2 readiness"
+              value="62%"
+              unit="31 of 50 met"
+              progress={{ label: "SOC 2 requirements met", value: 31, max: 50 }}
+              href="#tiles-grid"
+              linkLabel="SOC 2 readiness, 31 of 50 met"
             />
+            <StatTile
+              label="Data subject requests"
+              value={2}
+              unit="open"
+              facts={["1 past deadline", "1 due soon"]}
+              href="#tiles-grid"
+              linkLabel="Data subject requests, 2 open, 1 past deadline"
+            />
+            <StatTile label="Personal data breaches" value={<Text color="secondary">Nothing recorded</Text>} />
+          </TileGrid>
+        </WideSpecimen>
+        <WideSpecimen id="tiles-ring" label="Ring card (kept for existing screens; prefer a stat tile with a bar)">
+          <TileGrid maxColumns={3} aria-label="Checks">
             <RingStatCard
-              label={<Text color="secondary">Checks passing</Text>}
+              label="Checks passing"
               ring={{ value: 41, max: 48, centre: 41, caption: "of 48", label: "Checks passing: 41 of 48" }}
-              context={["5 failed", "2 insufficient evidence"].map((fact) => <Text key={fact} color="secondary">{fact}</Text>)}
+              context={["5 failed", "2 insufficient evidence"].map((fact) => <Text key={fact} type="supporting" color="secondary">{fact}</Text>)}
             />
           </TileGrid>
         </WideSpecimen>
         <WideSpecimen id="tiles-wide" label="Wide tile: one fact across the row">
           <TileGrid aria-label="Next audit">
-            <WideTile label={<Text color="secondary">Next audit</Text>} value={<DateText value="2027-03-01" />} facts={["SOC 2 Type II"]} />
+            <WideTile label="Next audit" value={<DateText value="2027-03-01" />} facts={["SOC 2 Type II"]} />
           </TileGrid>
+        </WideSpecimen>
+        <WideSpecimen id="tiles-segmented" label="Segmented bar: one whole in parts, the rest of the total as track">
+          <SegmentedBar
+            total={33}
+            tone="solid"
+            segments={[
+              { label: "With a complete test run", count: 12, variant: "accent" },
+              { label: "Automated, run incomplete", count: 4, variant: "warning" },
+              { label: "Manual evidence only", count: 9, variant: "neutral" },
+            ]}
+          />
+          <SegmentedBar
+            total={48}
+            tone="muted"
+            segments={[
+              { label: "Failed", count: 5, variant: "error" },
+              { label: "Insufficient evidence", count: 2, variant: "warning" },
+              { label: "Passed", count: 41, variant: "success" },
+            ]}
+          />
+        </WideSpecimen>
+      </Group>
+
+      <Group id="gallery-severity" title="Severity grid">
+        <WideSpecimen id="severity-matrix" label="Risk matrix: likelihood by impact, only cells that hold risks coloured">
+          <SeverityMatrixSpecimen />
         </WideSpecimen>
       </Group>
 
@@ -384,23 +429,67 @@ export function ListGroups() {
       </Group>
 
       <Group id="gallery-timeline" title="Timeline">
-        <WideSpecimen id="timeline-entry" label="Revision with changes">
-          <TimelineEntry
-            title="Revision 3"
-            status={<LifecycleText kind="record" state="active" />}
-            meta={[personFact(priya), <DateText key="d" value="2026-12-03T09:00:00Z" withTime />]}
-            changes={[
-              { key: "owner", label: "Owner", before: <Person person={daniel} />, after: <Person person={priya} /> },
-              { key: "due", label: "Due", before: <DateText value="2026-12-01" />, after: <DateText value="2026-12-22" /> },
-            ]}
-          >
-            <Text>Owner changed after the team reorganisation.</Text>
-          </TimelineEntry>
-        </WideSpecimen>
-        <WideSpecimen id="timeline-no-changes" label="Nothing changed">
-          <TimelineEntry title="Revision 2" meta={[personFact(daniel), <DateText key="d" value="2026-11-20" />]} changes={[]} noChanges="Nothing shown here changed." />
+        <WideSpecimen id="timeline-entry" label="A history: entries on one rail, newest first">
+          <DividerRows aria-label="Revisions">
+            <TimelineEntry
+              title="Revision 3"
+              status={<LifecycleText kind="record" state="active" />}
+              meta={[personFact(priya), <DateText key="d" value="2026-12-03T09:00:00Z" withTime />]}
+              changes={[
+                { key: "owner", label: "Owner", before: <Person person={daniel} />, after: <Person person={priya} /> },
+                { key: "due", label: "Due", before: <DateText value="2026-12-01" />, after: <DateText value="2026-12-22" /> },
+              ]}
+              full={<Text>Every field of revision 3.</Text>}
+            >
+              <Text>Owner changed after the team reorganisation.</Text>
+            </TimelineEntry>
+            <TimelineEntry title="Revision 2" meta={[personFact(daniel), <DateText key="d" value="2026-11-20" />]} changes={[]} noChanges="Nothing shown here changed." />
+            <TimelineEntry title="Revision 1" meta={["Created", personFact(daniel), <DateText key="d" value="2026-11-02" />]} />
+          </DividerRows>
         </WideSpecimen>
       </Group>
+    </>
+  );
+}
+
+const LIKELIHOOD_WORDS = ["Rare", "Unlikely", "Possible", "Likely", "Almost certain"];
+const SPECIMEN_COUNTS: Record<string, number> = { "5-4": 1, "4-4": 2, "4-2": 1, "3-3": 3, "2-5": 1, "1-1": 2, "2-2": 1 };
+
+function bandOf(score: number): Severity {
+  return score <= 2 ? "low" : score === 3 ? "medium" : "high";
+}
+
+/** The risk register's matrix as `RiskMatrix` builds it: a cell with risks is a toggle that filters the list. */
+function SeverityMatrixSpecimen() {
+  const [selected, setSelected] = useState<string | null>(null);
+  const scores = [1, 2, 3, 4, 5];
+  return (
+    <>
+      <SeverityGrid
+        label="Inherent risk matrix, likelihood by impact"
+        corner="Likelihood"
+        columnAxis="Impact"
+        columns={scores.map((impact) => ({ key: String(impact), header: <Text hasTabularNumbers>{impact}</Text> }))}
+        rows={[...scores].reverse().map((likelihood) => ({
+          key: String(likelihood),
+          header: <InlineFacts separator="space" items={[<Text key="n" hasTabularNumbers>{likelihood}</Text>, <Text key="w" color="secondary">{LIKELIHOOD_WORDS[likelihood - 1]}</Text>]} />,
+          cells: scores.map((impact) => {
+            const cell = `${likelihood}-${impact}`;
+            const count = SPECIMEN_COUNTS[cell] ?? 0;
+            const band = [bandOf(likelihood), bandOf(impact)].includes("high") ? "high" : [bandOf(likelihood), bandOf(impact)].includes("medium") ? "medium" : "low";
+            return {
+              key: String(impact),
+              severity: count > 0 ? band : undefined,
+              content: count > 0 && (
+                <ToggleButton label={`${count} risks`} isPressed={selected === cell} onPressedChange={(pressed) => setSelected(pressed ? cell : null)}>
+                  <Text as="span" hasTabularNumbers weight="medium">{count}</Text>
+                </ToggleButton>
+              ),
+            };
+          }),
+        }))}
+      />
+      <SeverityLegend label="Risk matrix colours" steps={[{ severity: "low", label: "Low risk" }, { severity: "medium", label: "Medium risk" }, { severity: "high", label: "High risk" }]} />
     </>
   );
 }

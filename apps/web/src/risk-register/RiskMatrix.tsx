@@ -89,10 +89,12 @@ function Matrix({ assessment, counts, selected, onChange, isNarrow }: {
   return (
     <TightStack>
       {!isNarrow && <Text weight="medium">{name}</Text>}
+      {/* The rows' axis names itself in the corner and the columns' in a header over them; the words of each score are
+          in each cell's name. */}
       <SeverityGrid label={`${name} risk matrix, likelihood by impact`} isCompact={isNarrow} rows={rows}
-        corner={isNarrow ? <VisuallyHidden>Likelihood / Impact</VisuallyHidden> : <Text weight="medium">Likelihood / Impact</Text>}
-        // The column says its impact score; the words are in each cell's name.
-        columns={RISK_SCORES.map((impact) => ({ key: String(impact), header: <Text weight="medium" hasTabularNumbers>{impact}</Text> }))} />
+        corner={isNarrow ? <VisuallyHidden>Likelihood</VisuallyHidden> : "Likelihood"}
+        columnAxis="Impact"
+        columns={RISK_SCORES.map((impact) => ({ key: String(impact), header: <Text hasTabularNumbers>{impact}</Text> }))} />
       {isNarrow && <Text type="supporting" color="secondary">Rows are likelihood, columns impact, from 1 to 5.</Text>}
     </TightStack>
   );

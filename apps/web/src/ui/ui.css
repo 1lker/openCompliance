@@ -1279,11 +1279,6 @@ time:not(:has(.oc-date-part)) {
   overflow-wrap: normal;
 }
 
-/* A date with its time and its age (`RelativeTime`) breaks between its parts even where the box around it does not wrap, such as a list row's date slot. */
-.oc-relative-time {
-  white-space: normal;
-}
-
 /* Short units that must never split across lines while a stackable register shows columns: a label with its number ("Revision 1"), a "·" with the text before it, and a person's name. */
 .oc-register-table[data-oc-whole-words="true"] .oc-whole-unit,
 .oc-register-table[data-oc-whole-words="true"] .oc-person-whole {
@@ -2179,6 +2174,107 @@ a:has(.oc-break-at-separators) {
   gap: calc(var(--spacing-1-5) + var(--spacing-3));
 }
 
+/*
+ * StatTile (ui/layout/Grids.tsx), shadcn's dashboard section card: label, one large figure with what it counts after
+ * it on its baseline, an optional bar, at most one muted line of facts. 20 px padding (16 px on a phone), the parts
+ * 8 px apart. A tile that links shows a chevron at the label's end, which darkens with the card's hover border.
+ */
+.oc-stat-tile {
+  block-size: 100%;
+}
+
+@media (width < 40rem) {
+  .oc-stat-tile {
+    --container-padding-inline-start: var(--spacing-4);
+    --container-padding-inline-end: var(--spacing-4);
+    --container-padding-block-start: var(--spacing-4);
+    --container-padding-block-end: var(--spacing-4);
+  }
+}
+
+.oc-stat-tile-body {
+  display: flex;
+  flex-direction: column;
+  gap: var(--spacing-2);
+  min-inline-size: 0;
+}
+
+.oc-stat-tile-head {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: var(--spacing-2);
+  min-inline-size: 0;
+}
+
+/* The label is one quiet step: body size, medium, secondary ink, whatever Text a caller wrapped it in. */
+.oc-stat-tile-label,
+.oc-stat-tile-label .astryx-text {
+  font-size: var(--text-body-size);
+  line-height: var(--text-body-leading);
+  font-weight: var(--font-weight-medium);
+  color: var(--color-text-secondary);
+}
+
+.oc-stat-tile-label {
+  min-inline-size: 0;
+}
+
+.oc-stat-tile-go {
+  display: inline-flex;
+  flex: none;
+  color: var(--color-text-disabled);
+  transition: color var(--duration-fast) var(--ease-standard);
+}
+
+.oc-stat-tile:hover .oc-stat-tile-go,
+.oc-stat-tile:focus-visible .oc-stat-tile-go {
+  color: var(--color-text-primary);
+}
+
+.oc-stat-tile-figure {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  align-content: center;
+  column-gap: var(--spacing-1-5);
+  row-gap: 0;
+  min-block-size: var(--spacing-8);
+  min-inline-size: 0;
+}
+
+/* The figure: one size for every tile, set here so a caller's Text cannot shrink it back to body text. */
+.oc-stat-tile-value,
+.oc-stat-tile-value .astryx-text {
+  font-size: var(--font-size-2xl);
+  line-height: var(--spacing-8);
+  font-weight: var(--font-weight-semibold);
+  letter-spacing: -0.015em;
+  color: var(--color-text-primary);
+  font-variant-numeric: normal;
+}
+
+/* A state with nothing to count ("Nothing recorded", "Setup needed") is said, not shouted. */
+.oc-stat-tile-value:has(> .astryx-text[data-color="secondary"]),
+.oc-stat-tile-value > .astryx-text[data-color="secondary"] {
+  font-size: var(--text-large-size);
+  line-height: var(--spacing-8);
+  font-weight: var(--font-weight-medium);
+  letter-spacing: normal;
+  color: var(--color-text-secondary);
+}
+
+.oc-stat-tile-unit,
+.oc-stat-tile-unit .astryx-text {
+  font-size: var(--text-body-size);
+  font-weight: var(--font-weight-normal);
+  color: var(--color-text-secondary);
+}
+
+.oc-stat-tile-bar {
+  padding-block: var(--spacing-0-5);
+}
+
 /* WideTile: one tile across every column of its TileGrid, its label, value and facts on one wrapping line. */
 .oc-wide-tile {
   grid-column: 1 / -1;
@@ -2192,6 +2288,18 @@ a:has(.oc-break-at-separators) {
   column-gap: var(--spacing-3);
   row-gap: var(--spacing-1);
   min-inline-size: 0;
+}
+
+.oc-wide-tile-value,
+.oc-wide-tile-value .astryx-text {
+  font-size: var(--text-large-size);
+  font-weight: var(--font-weight-semibold);
+  color: var(--color-text-primary);
+}
+
+.oc-wide-tile-line > .oc-stat-tile-go {
+  align-self: center;
+  margin-inline-start: auto;
 }
 
 /*
@@ -2334,24 +2442,20 @@ a:has(.oc-break-at-separators) {
   column-gap: var(--spacing-2);
 }
 
-/* A segmented bar's legend key: a short piece of the same fill as its part of the bar, so key and part always match. */
-.oc-segment-key {
-  display: inline-block;
-  flex: none;
-  inline-size: var(--spacing-4);
-  overflow: hidden;
-}
-
-/* A solid bar's fill shrinks to its part, however small, instead of keeping the progress bar's own minimum width. */
-.oc-segment-fill {
+/*
+ * SegmentedBar (ui/SegmentedBar.tsx), the dataviz "thin segmented bar": 8 px, round at the bar's two ends only, each
+ * part a square block 2 px from the next (a transparent gap, so the bar reads on a card and on the page alike), the
+ * uncounted rest of the total as the bare track. The legend under it: a swatch, the part's name in secondary ink and
+ * its count in primary ink, one line that wraps between parts.
+ */
+.oc-segmented-bar {
+  display: flex;
+  flex-direction: column;
+  gap: var(--spacing-2);
   min-inline-size: 0;
 }
 
-/*
- * A muted segmented bar: the parts side by side, rounded at the two ends of the bar, each a plain fill. A state's part
- * takes the muted fill of that state's badge, so the bar and the badges beside it match.
- */
-.oc-segment-bar {
+.oc-segment-track {
   overflow: hidden;
   border-radius: var(--radius-full);
 }
@@ -2359,39 +2463,118 @@ a:has(.oc-break-at-separators) {
 .oc-segment {
   display: block;
   block-size: var(--spacing-2);
+  min-inline-size: 0;
 }
 
-.oc-segment-key > .oc-segment {
-  border-radius: var(--radius-full);
+.oc-segment-track > :not(:last-child) > .oc-segment {
+  margin-inline-end: var(--spacing-0-5);
 }
 
-.oc-segment[data-variant="accent"] {
+.oc-segment-legend {
+  display: flex;
+  flex-wrap: wrap;
+  column-gap: var(--spacing-4);
+  row-gap: var(--spacing-1);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.oc-segment-legend > li {
+  display: inline-flex;
+  align-items: baseline;
+  gap: var(--spacing-1-5);
+  font-size: var(--text-supporting-size);
+  line-height: var(--text-supporting-leading);
+}
+
+.oc-segment-swatch {
+  flex: none;
+  align-self: center;
+  inline-size: var(--spacing-2);
+  block-size: var(--spacing-2);
+  border-radius: var(--spacing-0-5);
+}
+
+.oc-segment-legend-label {
+  color: var(--color-text-secondary);
+}
+
+.oc-segment-legend-count {
+  color: var(--color-text-primary);
+  font-weight: var(--font-weight-medium);
+  font-variant-numeric: tabular-nums;
+}
+
+/*
+ * Solid: the part's full ink, except neutral, the part nobody acts on here (manual evidence only), which is the quiet
+ * gray of an emphasis chart, never the near-black of the monochrome accent beside it.
+ */
+.oc-segment[data-variant="rest"] {
+  background-color: var(--color-background-muted);
+}
+
+.oc-segment[data-variant="accent"],
+.oc-segment-swatch[data-variant="accent"] {
   background-color: var(--color-accent);
 }
 
-.oc-segment[data-variant="error"] {
+[data-tone="solid"] .oc-segment[data-variant="success"],
+[data-tone="solid"] .oc-segment-swatch[data-variant="success"] {
+  background-color: var(--color-text-success);
+}
+
+[data-tone="solid"] .oc-segment[data-variant="warning"],
+[data-tone="solid"] .oc-segment-swatch[data-variant="warning"] {
+  background-color: var(--color-text-warning);
+}
+
+[data-tone="solid"] .oc-segment[data-variant="error"],
+[data-tone="solid"] .oc-segment-swatch[data-variant="error"] {
+  background-color: var(--color-text-error);
+}
+
+[data-tone="solid"] .oc-segment[data-variant="neutral"],
+[data-tone="solid"] .oc-segment-swatch[data-variant="neutral"] {
+  background-color: color-mix(in srgb, var(--color-text-disabled) 60%, transparent);
+}
+
+/* Muted: the muted fill of the status badge of the same state, so the bar and the badges beside it match. */
+[data-tone="muted"] .oc-segment[data-variant="error"],
+[data-tone="muted"] .oc-segment-swatch[data-variant="error"] {
   background-color: var(--color-error-muted);
 }
 
-.oc-segment[data-variant="warning"] {
+[data-tone="muted"] .oc-segment[data-variant="warning"],
+[data-tone="muted"] .oc-segment-swatch[data-variant="warning"] {
   background-color: var(--color-warning-muted);
 }
 
-.oc-segment[data-variant="success"] {
+[data-tone="muted"] .oc-segment[data-variant="success"],
+[data-tone="muted"] .oc-segment-swatch[data-variant="success"] {
   background-color: var(--color-success-muted);
 }
 
-.oc-segment[data-variant="neutral"] {
+[data-tone="muted"] .oc-segment[data-variant="neutral"],
+[data-tone="muted"] .oc-segment-swatch[data-variant="neutral"] {
   background-color: var(--color-background-gray);
 }
 
-/* Severity ramp (SeverityCell): Astryx's muted fills, translucent so body ink reads on each step in both themes. */
+/*
+ * Severity ramp (SeverityCell): Astryx's muted fills, translucent so body ink reads on each step in both themes. An
+ * empty cell is the faintest neutral, so the grid's shape shows without competing with the cells that hold risks; low
+ * is one gray step stronger than empty, so a low cell and its legend swatch never read as nothing.
+ */
 .oc-severity-cell {
   display: grid;
   place-items: center;
   min-block-size: var(--size-element-lg);
-  border-radius: var(--radius-element);
-  background-color: var(--color-background-muted);
+  border-radius: var(--radius-inner);
+  background-color: color-mix(in srgb, var(--color-background-muted) 55%, transparent);
+}
+
+.oc-severity-cell[data-severity="low"] {
+  background-color: var(--color-background-gray);
 }
 
 .oc-severity-cell[data-severity="medium"] {
@@ -2419,6 +2602,19 @@ a:has(.oc-break-at-separators) {
 .oc-severity-grid th[scope="row"],
 .oc-severity-grid thead th:first-child {
   text-align: start;
+}
+
+/* The axis names and the column scores are labels: supporting size, secondary ink; the row scores keep body ink. */
+.oc-severity-grid thead th,
+.oc-severity-grid thead th .astryx-text {
+  font-size: var(--text-supporting-size);
+  font-weight: var(--font-weight-medium);
+  color: var(--color-text-secondary);
+}
+
+.oc-severity-grid-axis-row th {
+  padding-block-end: var(--spacing-0-5);
+  letter-spacing: 0.01em;
 }
 
 .oc-severity-grid-axis {
@@ -2450,10 +2646,14 @@ a:has(.oc-break-at-separators) {
 }
 
 .oc-severity-swatch {
-  inline-size: var(--spacing-3);
-  block-size: var(--spacing-3);
-  border-radius: var(--radius-inner);
+  inline-size: var(--spacing-2);
+  block-size: var(--spacing-2);
+  border-radius: var(--spacing-0-5);
   background-color: var(--color-background-muted);
+}
+
+.oc-severity-swatch[data-severity="low"] {
+  background-color: var(--color-background-gray);
 }
 
 .oc-severity-swatch[data-severity="medium"] {
@@ -2462,4 +2662,58 @@ a:has(.oc-break-at-separators) {
 
 .oc-severity-swatch[data-severity="high"] {
   background-color: var(--color-error-muted);
+}
+
+/*
+ * Timeline (TimelineEntry, ui/layout/TimelineEntry.tsx; Primer's Timeline): each entry hangs on a rail by an 8 px node
+ * centred on its title line. In a DividerRows the rows lose their rules and one 1 px rail joins the nodes, from the
+ * first node to the last; the rows are 16 px apart from the rail on both sides of a node.
+ */
+.oc-timeline-entry {
+  position: relative;
+  padding-inline-start: var(--spacing-6);
+  min-inline-size: 0;
+}
+
+.oc-timeline-entry::before {
+  content: "";
+  position: absolute;
+  inset-inline-start: 0;
+  inset-block-start: calc(var(--text-body-size) * var(--text-body-leading) / 2 - var(--spacing-1));
+  inline-size: var(--spacing-2);
+  block-size: var(--spacing-2);
+  border-radius: var(--radius-full);
+  background-color: var(--color-text-disabled);
+}
+
+/* An entry's parts sit 12 px apart: its title and line, the changed fields, its body, `Show full revision`. */
+.oc-timeline-entry > * {
+  gap: var(--spacing-3);
+}
+
+.oc-divider-rows > .oc-divider-row:has(> .oc-timeline-entry) {
+  position: relative;
+  padding-block: var(--spacing-4);
+  border-block-start: 0;
+}
+
+.oc-divider-rows > .oc-divider-row:has(> .oc-timeline-entry)::before {
+  content: "";
+  position: absolute;
+  inset-inline-start: calc(var(--spacing-1) - 0.5px);
+  inset-block: 0;
+  inline-size: 1px;
+  background-color: var(--color-border-emphasized);
+}
+
+.oc-divider-rows > .oc-divider-row:has(> .oc-timeline-entry):first-child::before {
+  inset-block-start: calc(var(--spacing-4) + var(--text-body-size) * var(--text-body-leading) / 2);
+}
+
+.oc-divider-rows > .oc-divider-row:has(> .oc-timeline-entry):last-child::before {
+  inset-block-end: calc(100% - var(--spacing-4) - var(--text-body-size) * var(--text-body-leading) / 2);
+}
+
+.oc-divider-rows > .oc-divider-row:has(> .oc-timeline-entry):only-child::before {
+  content: none;
 }
