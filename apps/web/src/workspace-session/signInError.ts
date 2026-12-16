@@ -1,4 +1,4 @@
-import { i18n } from "../i18n";
+import { formatNumber, i18n } from "../i18n";
 import { ApiError } from "../shared/apiError";
 import { isRecord } from "../shared/decoders";
 
@@ -58,9 +58,7 @@ export function parseRetryAfterSeconds(
 }
 
 function unit(count: number, unit: string): string {
-  return new Intl.NumberFormat(i18n.language, {
-    style: "unit", unit, unitDisplay: "long", useGrouping: false,
-  }).format(count);
+  return i18n.t(`signIn.${unit}`, { count, value: formatNumber(count) });
 }
 
 /**

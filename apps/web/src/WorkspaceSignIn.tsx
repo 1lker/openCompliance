@@ -13,7 +13,7 @@ import FirstSetup from "./first-setup/FirstSetup";
 import { loadSetupNeeded, type FirstAdministrator } from "./first-setup/transport";
 import { useWorkspaceRoute } from "./routes/workspaceRouteContext";
 import { useDocumentTitle } from "./ui/documentTitle";
-import { SignInFrame } from "./SignInFrame";
+import { SignInFrame } from "./ui/layout";
 import { RegionSkeleton } from "./ui/states/PageSkeleton";
 import type { ProtectedView } from "./workspace-session/types";
 import { signInReturnReason, takeCodeFromLocation, takeSetupCodeFromLocation } from "./workspace-session/signInLink";

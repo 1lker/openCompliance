@@ -1,4 +1,4 @@
-import { decodeWorkspaceAccess, type WorkspaceAccess } from "../api";
+import { decodeWorkspaceAccess } from "../api";
 import type { components } from "../generated/schema";
 import { ApiError } from "../shared/apiError";
 import { isRecord } from "../shared/decoders";

@@ -111,7 +111,15 @@
     "failed": "Giriş yapılamadı. Tekrar deneyin.",
     "later": "Daha sonra tekrar deneyin.",
     "wait": "{{wait}} sonra tekrar deneyin.",
-    "pair": "{{first}} {{second}}"
+    "pair": "{{first}} {{second}}",
+    "second_one": "{{value}} saniye",
+    "second_other": "{{value}} saniye",
+    "minute_one": "{{value}} dakika",
+    "minute_other": "{{value}} dakika",
+    "hour_one": "{{value}} saat",
+    "hour_other": "{{value}} saat",
+    "day_one": "{{value}} gün",
+    "day_other": "{{value}} gün"
   },
   "example": {
     "title": "Örnek çalışma alanı",
@@ -147,10 +155,17 @@
     "title": "{{name}} bağlantısı kurulamadı",
     "description": "Bağlantı kurulmadan oturumunuz sona erdi. Giriş yapıp {{name}} bağlantısını tekrar kurun."
   },
-  "brand": {
-    "about": "Open Compliance hakkında",
-    "tag": "Uyum süreçlerinizi kendi sunucularınızda otomatikleştirin.",
-    "detail": "Kullandığınız sistemlerden kanıt toplayın. SOC 2, ISO 27001, GDPR ve diğer gereklilikleri ne ölçüde karşıladığınızı görün.",
-    "foot": "Açık kaynak · Kendi sunucunuzda · Apache 2.0"
+  "access": {
+    "title": "Denetime erişiminiz sona erdi",
+    "named": "“{{name}}” denetimine erişiminiz sona erdi",
+    "help": "Sizi davet eden yönetici erişim sürenizi uzatabilir veya sizi başka bir denetime davet edebilir.",
+    "ended": "Bu denetime erişiminiz <date/> tarihinde sona erdi.",
+    "completed": "Denetim tamamlandığı için erişiminiz <date/> tarihinde sona erdi.",
+    "revoked": "Denetim kapatıldığı için erişiminiz <date/> tarihinde sona erdi.",
+    "removed": "Denetim ekibinden çıkarıldığınız için erişiminiz <date/> tarihinde sona erdi.",
+    "extend": "Sürenizi uzatmak için {{who}} ile iletişime geçin.",
+    "reopen": "Denetimi yeniden açtırmak için {{who}} ile iletişime geçin.",
+    "ask_again": "Tekrar erişmeniz gerekirse {{who}} ile iletişime geçin.",
+    "operator": "sizi davet eden yönetici"
   }
 }

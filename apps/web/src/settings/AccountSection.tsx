@@ -1,4 +1,5 @@
 import { Selector } from "@astryxdesign/core/Selector";
+import { Text } from "@astryxdesign/core/Text";
 import { Languages } from "lucide-react";
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
@@ -34,9 +35,9 @@ export default function AccountSection() {
           }
         />
         <SettingRow label={t("account.preview")} value={
-          <span aria-live="polite">
+          <Text aria-live="polite">
             {formatDate(new Date(), { dateStyle: "long" })} · {formatNumber(12345.67)}
-          </span>
+          </Text>
         } />
       </SettingRows>
     </Page>

@@ -1,12 +1,17 @@
 import { createInstance } from "i18next";
 import en from "./en.json";
 import tr from "./tr.json";
+import type { ProtectedView } from "../workspace-session/types";
+
+// Keep the English fallback exhaustive as new protected routes are added.
+const english = en satisfies { headings: Record<ProtectedView, string> };
 
 const key = "open-compliance.language";
 type Language = "en" | "tr";
 export type Preference = Language | "auto";
 
 export function browserLanguage(): Language {
+  if (typeof navigator === "undefined") return "en";
   for (const locale of navigator.languages?.length ? navigator.languages : [navigator.language]) {
     const language = locale.toLowerCase().split("-")[0];
     if (language === "tr" || language === "en") return language;
@@ -27,9 +32,9 @@ function readPreference(): Preference {
 export const i18n = createInstance();
 let preference = readPreference();
 const language = () => preference === "auto" ? browserLanguage() : preference;
-i18n.on("languageChanged", (locale) => { document.documentElement.lang = locale; });
+i18n.on("languageChanged", (locale) => { if (typeof document !== "undefined") document.documentElement.lang = locale; });
 void i18n.init({
-  resources: { en: { translation: en }, tr: { translation: tr } },
+  resources: { en: { translation: english }, tr: { translation: tr } },
   lng: language(),
   fallbackLng: "en",
   interpolation: { escapeValue: false },
@@ -51,7 +56,7 @@ export function selectLanguage(value: Preference) {
   }
 }
 
-window.addEventListener("languagechange", () => {
+if (typeof window !== "undefined") window.addEventListener("languagechange", () => {
   if (preference === "auto") void i18n.changeLanguage(browserLanguage());
 });
 
