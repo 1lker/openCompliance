@@ -46,7 +46,7 @@ async function signedInAsTester(page: Page) {
  */
 const operatorViews: ViewCase[] = [
   { name: "Home", path: viewPaths.overview, title: "Home" },
-  { name: "My work", path: viewPaths["my-work"], actions: [] },
+  { name: "My work", path: viewPaths["my-work"], actions: ["New task"] },
   { name: "Controls", path: viewPaths.controls, primary: "New control" },
   { name: "Risk register", path: viewPaths["risk-register"], title: "Risks", primary: "Add risk" },
   { name: "Incidents", path: viewPaths.incidents, primary: "Record incident", actions: ["More incident actions", "Record incident"] },

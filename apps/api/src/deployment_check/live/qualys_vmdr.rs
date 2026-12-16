@@ -119,7 +119,7 @@ pub(crate) async fn credentials_check(config: &Config) -> CredentialCheck {
     let Ok(username) = secret_file::read(Path::new(&config.username_file())).await else {
         return CredentialCheck::UsernameUnreadable;
     };
-    if BasicCredentials::new(username.as_str(), "probe").is_none() {
+    if !BasicCredentials::accepts_username(username.as_str()) {
         return CredentialCheck::UsernameUnreadable;
     }
     let Ok(password) = secret_file::read(Path::new(&config.password_file())).await else {

@@ -51,6 +51,7 @@ export const kindFilterLabels: Record<WorkKind, string> = {
   policy_acknowledgement_renewal: "Acknowledgement renewal",
   training: "Training",
   mention: "Mention",
+  ad_hoc_task: "Task",
 };
 
 /** Kinds with an owner/assignee slot that can appear in the "no owner" scope. */
@@ -73,6 +74,7 @@ const NO_OWNER_KINDS: readonly WorkKind[] = [
   "change_record",
   "security_incident",
   "incident_follow_up",
+  "ad_hoc_task",
 ];
 
 /** Heading for each urgency group, adjusting "Waiting for you" in team scopes. */

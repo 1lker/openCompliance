@@ -40,6 +40,7 @@ const BOUNDED_BY_DEFINITION: Record<string, string> = {
   "/api/program/trainings": "the workspace's active trainings, newest first, at most 200",
   "/api/program/responsibilities": "the fixed set of five program responsibilities and their 500 newest changes",
   "/api/trainings/mine": "the trainings assigned to the signed-in member, at most 200",
+  "/api/devices/mine": "the devices the connected device managers assign to the signed-in member's work email",
   "/api/ai-assistant": "the signed-in member's own AI assistant tokens, of which the list holds the 50 newest",
   "/api/connectors/{provider}/settings": "the fields are the fixed set of connection settings the release defines for the connector, and the unreadable keys are a subset of them",
   "/api/me/notifications/preferences": "one choice per kind of event the release defines that the member's role is asked about",
@@ -113,6 +114,7 @@ const BOUNDED_BY_DEFINITION: Record<string, string> = {
 /** Lists that use fixed-size numbered pages and report a total or whether more rows remain. */
 const PAGED_BY_NUMBER: Record<string, string> = {
   "/api/iso-27001/registers": "30 current records or revisions per zero-based page, with hasMore for the next page",
+  "/api/program/devices": "50 devices a page, by person, then device name",
   "/api/program/people": "50 people a page, by name",
   "/api/program/people/org-chart": "50 active people a page, by manager and department",
   "/api/program/offboarding": "50 leavers a page, newest end date first; the systems are the workspace's own, which an operator lists by hand (at most 100 active), and the connectors are one per connected account whose leaver rule has run",

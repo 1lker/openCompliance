@@ -1,6 +1,6 @@
 // Writes Brotli (.br) and gzip (.gz) copies of the built text assets, which the server sends as
 // they are to browsers that accept them, so it never compresses the large bundle per request.
-import { readdir, readFile, stat, writeFile } from "node:fs/promises";
+import { readdir, readFile, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { brotliCompress, constants, gzip } from "node:zlib";
@@ -17,8 +17,9 @@ let written = 0;
 for (const name of await readdir(assets)) {
   if (!compressible.test(name)) continue;
   const path = join(assets, name);
-  if ((await stat(path)).size < minimumBytes) continue;
+  // Read once and measure what was read: a size taken by a separate stat could describe another file.
   const source = await readFile(path);
+  if (source.length < minimumBytes) continue;
   const [br, gz] = await Promise.all([
     brotli(source, {
       params: {

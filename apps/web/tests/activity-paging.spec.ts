@@ -99,7 +99,7 @@ test("activity pages forward and back with Pagination and keeps inline Person se
   const firstRow = rows.nth(0);
   await expect(firstRow).toContainText("Production change approval, revision 3");
   // Signed-in actor shows name and "You" inline without copying a decorative separator.
-  const selfActor = firstRow.getByRole("cell").nth(0);
+  const selfActor = firstRow.getByRole("cell").last();
   await expect(selfActor).toContainText(/Priya Shah\s+You/);
   const selected = await selectElementText(selfActor);
   expect(selected).toContain("Priya Shah");
