@@ -1,4 +1,14 @@
 {
+  "awsInventory": {
+    "service": "AWS {{service}}",
+    "cluster": "RDS kümesi",
+    "owner": "Sahip etiketi · {{owner}}",
+    "unreadable": "Sahip etiketi okunamadı",
+    "untagged": "Sahip etiketi yok",
+    "partial": "Bazı AWS listeleri eksik.",
+    "retry": "Bağlayıcının okuma izinlerini kontrol edip tekrar çalıştırın. Etkilenen kaynaklar için son tam liste gösteriliyor.",
+    "empty": "Varlıkları keşfetmek için bir kaynak bağlayın veya elle bir sistem ekleyin."
+  },
   "account": {
     "language": "Arayüz dili",
     "local": "Bu seçim yalnızca bu tarayıcıda geçerlidir.",

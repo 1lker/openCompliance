@@ -1,4 +1,14 @@
 {
+  "awsInventory": {
+    "service": "AWS {{service}}",
+    "cluster": "RDS cluster",
+    "owner": "Owner tag · {{owner}}",
+    "unreadable": "Owner tag unavailable",
+    "untagged": "No owner tag",
+    "partial": "Some AWS listings are incomplete.",
+    "retry": "Check the connector’s read permissions and run it again. Affected resources still show their last complete listing.",
+    "empty": "Connect a source to discover assets, or add a system by hand."
+  },
   "account": {
     "language": "Interface language",
     "local": "Applies only to this browser.",
