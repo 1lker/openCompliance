@@ -15,7 +15,7 @@ export type BarSegment = {
  * ("2 of 33"), also a part of zero, which the bar cannot draw. The bar is a picture of the legend and is hidden from
  * assistive technology; the legend is the content. The parts are plain fills on a grid of `total` equal tracks, so a
  * part's width is its share. A part of a state takes the muted fill of that state's badge (`error`, `warning`,
- * `success`), so the bar and the badges beside it read as one set; `accent` and `neutral` take the accent and neutral
+ * `success`), so the bar and the badges beside it read as one set; `accent` and `neutral` take the accent and gray
  * fills. Where the parts are already listed beside the bar with their counts (Home's check results, each a link),
  * `hasLegend={false}` draws the bar alone.
  */

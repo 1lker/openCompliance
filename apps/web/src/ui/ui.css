@@ -2162,7 +2162,7 @@ a:has(.oc-break-at-separators) {
 }
 
 .oc-segment[data-variant="neutral"] {
-  background-color: var(--color-neutral);
+  background-color: var(--color-background-gray);
 }
 
 /* A segmented bar's legend key: a short piece of the same fill as its part of the bar, so key and part always match. */
