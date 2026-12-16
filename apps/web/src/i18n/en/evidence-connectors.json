@@ -3251,6 +3251,7 @@
       "closeWithoutKey": "Close without key",
       "closeWithoutTheKey": "Close without the key?",
       "codeScanningAlerts": "Code scanning alerts",
+      "codeScanningOff": "Code scanning is off",
       "collectItAsPartOfAProgramScope": "Collect it as part of a Program scope entry.",
       "collectionCadence": "Collection cadence",
       "complete": "Complete",

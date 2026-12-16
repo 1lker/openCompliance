@@ -698,11 +698,9 @@ pub fn code_scanning(facts: &RepositoryFacts) -> Evaluation {
     }
     let on = facts.code_scanning.on();
     let mut gaps = Vec::new();
-    if on.is_err() {
-        gaps.extend(default_setup.err());
-        gaps.extend(analyses.and_then(Result::err));
-        gaps.dedup();
-    }
+    gaps.extend(default_setup.err());
+    gaps.extend(analyses.and_then(Result::err));
+    gaps.dedup();
     Evaluation {
         outcome: if on == Ok(true) {
             Outcome::Passed

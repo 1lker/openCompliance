@@ -1,6 +1,7 @@
 import { Text } from "@astryxdesign/core/Text";
 import { frameworkGroup } from "../framework-packs/frameworkFamilies";
 import { RUN_REASONS } from "../collection-coverage/coverageText";
+import { connectorText } from "../connectors/connectorText";
 import { providerDisplay } from "../connectors/providerDisplay";
 import { workspaceHref } from "../routes/paths";
 import { InlineRow, MachineText, TightStack } from "../ui/layout";
@@ -91,11 +92,12 @@ const FEATURE_OFF_REASONS: Record<string, string> = {
   "github.dependabot-critical-within-sla": "Dependabot alerts are off",
   "github.dependabot-high-within-sla": "Dependabot alerts are off",
   "github.dependabot-medium-low-within-sla": "Dependabot alerts are off",
-  "github.code-scanning-critical-high-within-sla": "Code scanning is off",
+  get "github.code-scanning-enabled"() { return connectorText("providers.github.codeScanningOff"); },
+  get "github.code-scanning-critical-high-within-sla"() { return connectorText("providers.github.codeScanningOff"); },
   "github.secret-alerts-resolved": "Secret scanning is off",
 };
 
-/** Why an alert-SLA rule with complete coverage still recorded insufficient evidence: its feature is off. */
+/** Why a GitHub rule with complete coverage still recorded insufficient evidence: its feature is off. */
 export function featureOffReason(ruleId: string): string | undefined {
   return FEATURE_OFF_REASONS[ruleId];
 }
