@@ -1,3 +1,4 @@
+import { translate } from "../../i18n/controlsFrameworks";
 import type { SearchableItem, TypeaheadStatus } from "@astryxdesign/core/Typeahead";
 import type { WorkspaceAccess } from "../../api";
 import { searchControls } from "../../controls/controlSearch";
@@ -28,11 +29,11 @@ export type ControlPickerProps = SharedProps & (
 const toItem = ({ id, title }: NamedControl): SearchableItem => ({ id, label: title });
 
 const words: SearchPickerWords = {
-  placeholder: "Search controls",
-  emptyList: "No controls yet. Create a control in Controls first.",
-  noMatch: "No controls match this search.",
-  moreMatch: "More controls match. Type more of the title to narrow the list.",
-  loadFailed: "Could not load controls.",
+  get placeholder() { return translate("searchControls"); },
+  get emptyList() { return translate("noControlsYetCreateAControlInControls"); },
+  get noMatch() { return translate("noControlsMatchThisSearch"); },
+  get moreMatch() { return translate("moreControlsMatchTypeMoreOfTheTitle"); },
+  get loadFailed() { return translate("couldNotLoadControlsText"); },
 };
 
 async function search(access: WorkspaceAccess, text: string, signal: AbortSignal): Promise<SearchAnswer<Control>> {

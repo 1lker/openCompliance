@@ -287,7 +287,7 @@ macro_rules! shipped_pack {
     };
 }
 
-const SHIPPED: [(&str, &str); 28] = [
+const SHIPPED: [(&str, &str); 33] = [
     shipped_pack!("aicpa-soc2-security-2017.json"),
     shipped_pack!("aicpa-soc2-availability-2017.json"),
     shipped_pack!("aicpa-soc2-confidentiality-2017.json"),
@@ -316,6 +316,11 @@ const SHIPPED: [(&str, &str); 28] = [
     shipped_pack!("ftc-safeguards-16cfr314-2024.json"),
     shipped_pack!("pci-dss-4.0.1.json"),
     shipped_pack!("ca-pipeda-2025-03-04.json"),
+    shipped_pack!("iso-iec-42001-2023.json"),
+    shipped_pack!("iso-iec-27701-2025.json"),
+    shipped_pack!("21-cfr-part-11-2026.json"),
+    shipped_pack!("ferpa-2026.json"),
+    shipped_pack!("fr-hds-2.0.json"),
 ];
 
 /// Every shipped pack, validated once. A shipped pack that fails validation is a build defect:
@@ -367,7 +372,15 @@ mod tests {
     /// Packs whose policies no shipped template fits yet: a template written for another law would
     /// contradict theirs, so they list no required policies until templates of their own ship.
     /// KVKK lists only the three templates written for it.
-    const PACKS_AWAITING_THEIR_OWN_TEMPLATES: [&str; 2] = ["ccpa-cpra", "ca-pipeda"];
+    const PACKS_AWAITING_THEIR_OWN_TEMPLATES: [&str; 7] = [
+        "ccpa-cpra",
+        "ca-pipeda",
+        "iso-iec-42001",
+        "iso-iec-27701",
+        "21-cfr-part-11",
+        "ferpa",
+        "fr-hds",
+    ];
 
     fn gdpr() -> &'static str {
         let Some((_, text)) = SHIPPED
@@ -641,6 +654,36 @@ mod tests {
                     "2025-03-04",
                     "6634a73075e08aa4011691f5d7b2b0380e4bbd505458ae8f8e33c56151bffd0e",
                     29
+                ),
+                (
+                    "iso-iec-42001",
+                    "2023",
+                    "84d4191839d69d99789c658529c398a6ce946c7a4f4438dc6404eb21f68d821d",
+                    45
+                ),
+                (
+                    "iso-iec-27701",
+                    "2025",
+                    "1f898bd943a229ca21c4a7fcfea57c6a651eb75ac369dea58cd3ab6a88ff41c6",
+                    85
+                ),
+                (
+                    "21-cfr-part-11",
+                    "2026",
+                    "45b9ae97b6673b58f8100950dfb2caa9df61f1ef9e0c178f42eed5dbb5399450",
+                    26
+                ),
+                (
+                    "ferpa",
+                    "2026",
+                    "5fb00801391a19d03b54bf1a456a4042fbd31b8f18064219d807d3974cd4e7a1",
+                    21
+                ),
+                (
+                    "fr-hds",
+                    "2.0",
+                    "021b3d3281e1a76ff710b05770542bdf2cc857dfecae5bd9e634309b21acd012",
+                    31
                 ),
             ]
         );

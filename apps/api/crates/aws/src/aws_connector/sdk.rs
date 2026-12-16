@@ -71,6 +71,7 @@ mod critical;
 mod elb;
 mod essential_eight;
 mod identity_center;
+pub(super) mod inventory;
 mod log_protection;
 mod resources;
 mod sigv4;

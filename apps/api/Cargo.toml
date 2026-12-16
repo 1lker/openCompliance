@@ -31,7 +31,6 @@ tar.workspace = true
 tempfile.workspace = true
 tokio.workspace = true
 tower.workspace = true
-tower-http.workspace = true
 tracing.workspace = true
 tracing-subscriber.workspace = true
 utoipa.workspace = true
@@ -92,6 +91,7 @@ open-compliance-qualys-vmdr.workspace = true
 
 [dev-dependencies]
 flate2.workspace = true
+lopdf.workspace = true
 tokio = { workspace = true, features = ["io-util"] }
 rcgen.workspace = true
 open-compliance-core = { workspace = true, features = ["test-support"] }

@@ -1,3 +1,5 @@
+import { formatCount } from "../ui/format";
+import { useTranslation } from "react-i18next";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { useEffect, useMemo, useRef, useState } from "react";
 import type { WorkspaceAccess } from "../api";
@@ -37,6 +39,7 @@ export default function LinkPolicyDrawer({
   onLinked: (links: PolicyControlLink[]) => void;
   onScopeFailure: (failure: unknown) => void;
 }) {
+  const { t } = useTranslation("controls-frameworks");
   const queryClient = useQueryClient();
   const [search, setSearch] = useState("");
   const { selectedIds, selectedSet, setSelectedIds, toggleOne, toggleMany, removeKey, clear } = usePickerSelection();
@@ -133,30 +136,30 @@ export default function LinkPolicyDrawer({
       if (signal.aborted || policies.rejectScope(failure)) return;
       if (createdAll.length > 0) setSelectedIds(remaining);
       const code = apiErrorCode(failure);
-      if (code === "control_already_linked") setError("This policy is already linked to the control. Reload and choose again.");
-      else if (code === "policy_retired") setError("This policy is retired. Choose another policy.");
-      else setError("Could not link the policy. Try again.");
+      if (code === "control_already_linked") setError(t("thisPolicyIsAlreadyLinkedToTheControl"));
+      else if (code === "policy_retired") setError(t("thisPolicyIsRetiredChooseAnotherPolicy"));
+      else setError(t("couldNotLinkThePolicyTryAgain"));
     } finally {
       if (!signal.aborted) setBusy(false);
     }
   }
 
   const loading = policies.status === "loading" && !policies.data;
-  const loadError = policies.status === "error" ? "Could not load policies." : undefined;
+  const loadError = policies.status === "error" ? t("couldNotLoadPolicies") : undefined;
   const hasAnyActivePolicy = (policies.data ?? []).some((policy) => policy.retiredAt === null);
-  const submitLabel = selectedIds.length > 1 ? `Link ${selectedIds.length} policies` : "Link policy";
+  const submitLabel = selectedIds.length > 1 ? t("link1Policies", { value: formatCount(selectedIds.length) }) : t("linkPolicy");
   const missing = selectedIds.length === 0
     ? !loading && !loadError && policies.data && availablePolicies.length === 0
       ? hasAnyActivePolicy
-        ? "All active policies are already linked to this control."
-        : "No policies yet."
-      : "Choose at least one policy."
+        ? t("allActivePoliciesAreAlreadyLinkedToThis")
+        : t("noPoliciesYet")
+      : t("chooseAtLeastOnePolicy")
     : "";
 
   return (
     <FormDrawer
       isOpen={isOpen}
-      title="Link policy"
+      title={t("linkPolicy")}
       subtitle={controlTitle}
       size="wide"
       onClose={onClose}
@@ -169,8 +172,8 @@ export default function LinkPolicyDrawer({
       error={error || undefined}
     >
       <RecordPicker
-        label="Policies"
-        columns={{ record: "Policy", result: "Status", date: "Next review" }}
+        label={t("policies")}
+        columns={{ record: t("policy"), result: t("status"), date: t("nextReview") }}
         records={pickerRecords}
         selectedKeys={selectedSet}
         count={selectedIds.length}
@@ -178,8 +181,8 @@ export default function LinkPolicyDrawer({
         onToggleAll={toggleMany}
         search={search}
         onSearch={setSearch}
-        searchLabel="Search policies"
-        searchDescription="Matches policy title or owner. Press Enter to search."
+        searchLabel={t("searchPolicies")}
+        searchDescription={t("matchesPolicyTitleOrOwnerPressEnterTo")}
         loading={loading}
         error={loadError}
         onRetry={policies.refetch}
@@ -188,9 +191,9 @@ export default function LinkPolicyDrawer({
         onLoadMore={() => undefined}
         isDisabled={busy}
         emptyText={hasAnyActivePolicy
-          ? "All active policies are already linked to this control."
-          : "No policies yet. Create a policy in Policies first."}
-        noMatchText="No policies match this search."
+          ? t("allActivePoliciesAreAlreadyLinkedToThis")
+          : t("noPoliciesYetCreateAPolicyInPolicies")}
+        noMatchText={t("noPoliciesMatchThisSearch")}
       />
       <FormDrawerFooterContent>
         <SelectionTray items={trayItems} count={selectedIds.length} isDisabled={busy} />

@@ -215,6 +215,7 @@ export default function AudiencePicker({
       {showGroups && (
         <TightStack>
           <MultiSelector
+            triggerDisplay="labels"
             label={groupsLabel}
             description={groupsDescription}
             placeholder={isLoading ? "Loading groups" : "Select groups"}
@@ -279,6 +280,7 @@ export default function AudiencePicker({
           />
         )}
         <MultiSelector
+          triggerDisplay="labels"
           label={peopleLabel}
           description={peopleDescription}
           placeholder={peopleBusy ? "Loading people" : "Select people"}

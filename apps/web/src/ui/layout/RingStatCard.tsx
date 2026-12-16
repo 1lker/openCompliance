@@ -1,7 +1,9 @@
 import { Card } from "@astryxdesign/core/Card";
 import { ClickableCard } from "@astryxdesign/core/ClickableCard";
+import { Icon } from "@astryxdesign/core/Icon";
 import { Text } from "@astryxdesign/core/Text";
 import type { ReactNode } from "react";
+import "../ui.css";
 import "./ring-stat-card.css";
 
 const R = 42;
@@ -30,7 +32,7 @@ export function ProgressRing({ value, max, centre, caption, label }: {
         )}
       </svg>
       <span className="oc-progress-ring-centre">
-        <Text type="large" weight="semibold" hasTabularNumbers>{centre}</Text>
+        <span className="oc-progress-ring-value">{centre}</span>
         {caption && <Text type="supporting" color="secondary">{caption}</Text>}
       </span>
     </span>
@@ -41,7 +43,9 @@ type CardLink = { href: string; linkLabel: string } | { href?: undefined; linkLa
 
 /**
  * A count tile that shows one fraction as a ring, with a few lines of context beside it (`1 failed`,
- * `1 insufficient evidence`). It sits in `TileGrid` like `StatTile`; with `href` the whole card is the link.
+ * `1 insufficient evidence`). It sits in `TileGrid` like `StatTile` and shares its anatomy (label, padding, the
+ * chevron of a link); with `href` the whole card is the link. Kept for the screens that have one: a new tile is a
+ * `StatTile` with a bar, which reads the same fraction in less room and lines up with the tiles beside it.
  */
 export function RingStatCard({ label, ring, context, href, linkLabel }: CardLink & {
   label: ReactNode;
@@ -49,8 +53,13 @@ export function RingStatCard({ label, ring, context, href, linkLabel }: CardLink
   context?: ReactNode;
 }) {
   const body = (
-    <div className="oc-ring-stat-card">
-      <div className="oc-ring-stat-card-head">{label}</div>
+    <div className="oc-stat-tile-body">
+      <div className="oc-stat-tile-head">
+        <span className="oc-stat-tile-label">{label}</span>
+        {href !== undefined && (
+          <span className="oc-stat-tile-go" aria-hidden="true"><Icon icon="chevronRight" size="sm" color="inherit" /></span>
+        )}
+      </div>
       <div className="oc-ring-stat-card-body">
         <ProgressRing {...ring} />
         {context && <div className="oc-ring-stat-card-context">{context}</div>}
@@ -58,7 +67,7 @@ export function RingStatCard({ label, ring, context, href, linkLabel }: CardLink
     </div>
   );
   if (href !== undefined) {
-    return <ClickableCard href={href} label={linkLabel} padding={4}>{body}</ClickableCard>;
+    return <ClickableCard href={href} label={linkLabel} padding={5} className="oc-stat-tile">{body}</ClickableCard>;
   }
-  return <Card padding={4}>{body}</Card>;
+  return <Card padding={5} className="oc-stat-tile">{body}</Card>;
 }

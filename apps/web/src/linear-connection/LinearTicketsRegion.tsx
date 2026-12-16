@@ -1,3 +1,5 @@
+import { connectorCount, connectorText } from "../connectors/connectorText";
+import { useTranslation } from "react-i18next";
 import { MetadataListItem } from "@astryxdesign/core/MetadataList";
 import { proportional, type TableColumn } from "@astryxdesign/core/Table";
 import { Text } from "@astryxdesign/core/Text";
@@ -27,8 +29,8 @@ export function approvalSummary(
 ): string {
   const retrospective = assessment.retrospectivelyApproved ?? 0;
   const totalApproved = assessment.approved + retrospective;
-  const base = `${totalApproved} of ${assessment.sampledTickets} approved`;
-  return retrospective > 0 ? `${base} (${retrospective} retrospective)` : base;
+  const base = connectorText("providers.common.ofApproved", { v0: connectorCount(totalApproved), v1: connectorCount(assessment.sampledTickets) });
+  return retrospective > 0 ? connectorText("providers.common.retrospective", { v0: base, v1: retrospective }) : base;
 }
 
 function emergencyPolicyText(
@@ -37,31 +39,31 @@ function emergencyPolicyText(
 ): string | null {
   if (emergencyLabel === null && retrospectiveApprovalDays === null) return null;
   if (emergencyLabel !== null && retrospectiveApprovalDays !== null) {
-    return `Emergency changes labeled ${emergencyLabel} may be approved within ${daysText(retrospectiveApprovalDays)} after implementation.`;
+    return connectorText("providers.common.emergencyChangesLabeledMayBeApprovedWithinAfter", { v0: emergencyLabel, v1: daysText(retrospectiveApprovalDays) });
   }
   if (emergencyLabel !== null) {
-    return `Emergency change label ${emergencyLabel} is set; set a retrospective approval window to allow post-implementation emergency approvals.`;
+    return connectorText("providers.common.emergencyChangeLabelIsSetSetARetrospective", { v0: emergencyLabel });
   }
-  return `Retrospective approval window is ${daysText(retrospectiveApprovalDays)}; set an emergency change label to identify emergency changes.`;
+  return connectorText("providers.common.retrospectiveApprovalWindowIsSetAnEmergencyChange", { v0: daysText(retrospectiveApprovalDays) });
 }
 
 function daysText(days: number | null): string {
-  if (days === null) return "Not set";
-  return days === 1 ? "1 day" : `${days} days`;
+  if (days === null) return connectorText("providers.common.notSet");
+  return connectorText("providers.common.days2", { count: days, amount: connectorCount(days) });
 }
 
 function listText(values: readonly string[] | null, pluralLabel: string): string {
-  if (values === null) return "Not set";
-  if (values.length === 0) return "None";
+  if (values === null) return connectorText("providers.common.notSet");
+  if (values.length === 0) return connectorText("providers.common.none");
   if (values.length <= 3) return values.join(", ");
   return `${values.length} ${pluralLabel}`;
 }
 
 function labelsText(values: readonly string[] | null): string {
-  if (values === null) return "Not set";
-  if (values.length === 0) return "All issues";
+  if (values === null) return connectorText("providers.common.notSet");
+  if (values.length === 0) return connectorText("providers.linear.allIssues");
   if (values.length <= 2) return values.join(", ");
-  return `${values.length} labels`;
+  return connectorText("providers.linear.labels", { v0: connectorCount(values.length) });
 }
 
 function actorText(actor: LinearActor | null): string | null {
@@ -82,7 +84,7 @@ function pullRequestLabel(pr: LinearLinkedPullRequest, index: number): string {
   } catch {
     // Fall back to generic label below.
   }
-  return `Pull request ${index + 1}`;
+  return connectorText("providers.common.pullRequest", { v0: index + 1 });
 }
 
 function LinkedPullRequests({ links }: { links: readonly LinearLinkedPullRequest[] }) {
@@ -103,11 +105,11 @@ function changeEmptyReason(connection: LinearConnection): string {
   const run = connection.latestRun;
   if (!run) {
     return connection.disconnected
-      ? "No run yet. Reconnect Linear to sample change issues."
-      : "No run yet. Configure settings on Tests, then choose Run now to read sampled change issues from Linear.";
+      ? connectorText("providers.linear.noRunYetReconnectLinearToSampleChange")
+      : connectorText("providers.linear.noRunYetConfigureSettingsOnTestsThen3");
   }
   if (run.failure !== null) {
-    return "The latest run could not read change issues from Linear, so no issues were evaluated. Fix the connection issue above and run again.";
+    return connectorText("providers.linear.theLatestRunCouldNotReadChangeIssues");
   }
   const overlapping = overlappingLinearStates(connection.parameters);
   const hasUnset = run.assessment.missingParameters.length > 0
@@ -119,59 +121,59 @@ function changeEmptyReason(connection: LinearConnection): string {
     && overlapping.length > 0;
   if ((hasOverlap && !hasUnset) || legacyOverlapOnly) {
     return overlapping.length > 0
-      ? `Approved and implemented workflow states overlap (${overlapping.join(", ")}). Make them disjoint on the test's Settings page, then run again.`
-      : "Approved and implemented workflow states overlapped during the latest run. Confirm they are disjoint on the test's Settings page, then run again.";
+      ? connectorText("providers.linear.approvedAndImplementedWorkflowStatesOverlapMakeThem", { v0: overlapping.join(", ") })
+      : connectorText("providers.linear.approvedAndImplementedWorkflowStatesOverlappedDuringThe2");
   }
   if (hasUnset && hasOverlap) {
     return overlapping.length > 0
-      ? `Set the missing Linear test settings and make approved and implemented workflow states disjoint (${overlapping.join(", ")}) on the test's Settings page, then run again.`
-      : "Set the missing Linear test settings and confirm approved and implemented workflow states are disjoint on the test's Settings page, then run again.";
+      ? connectorText("providers.linear.setTheMissingLinearTestSettingsAndMake", { v0: overlapping.join(", ") })
+      : connectorText("providers.linear.setTheMissingLinearTestSettingsAndConfirm");
   }
   if (hasUnset) {
     const missing = run.assessment.missingParameters;
     const emergencyOnly = missing.length > 0
       && missing.every((param) => param === "emergency_label" || param === "retrospective_approval_days");
     if (emergencyOnly) {
-      return "Set both the emergency change label and retrospective approval window (or clear both) on the test's Settings page, then run again.";
+      return connectorText("providers.common.setBothTheEmergencyChangeLabelAndRetrospective2");
     }
-    return "Set Linear team keys, issue labels, approved workflow states, implemented workflow states, and the audit period on the test's Settings page, then run again.";
+    return connectorText("providers.linear.setLinearTeamKeysIssueLabelsApprovedWorkflow");
   }
   if (connection.scopes.some((scope) => scope.granted === false) || run.assessment.coverageReasons.includes("missing_permission")) {
     return connection.authMode === "oauth_app"
-      ? "Linear refused read access or hid a configured private team, so no issues were evaluated. Check the OAuth app's read scope and private-team access on its Linear app settings page, then run again."
-      : "Linear refused read access or hid a configured private team, so no issues were evaluated. Check token scope and team membership, then run again.";
+      ? connectorText("providers.linear.linearRefusedReadAccessOrHidAConfigured")
+      : connectorText("providers.linear.linearRefusedReadAccessOrHidAConfigured2");
   }
   if (run.assessment.coverageReasons.includes("rate_limit")) {
-    return "Linear rate-limited the issue listing before issues could be evaluated. Run again later.";
+    return connectorText("providers.linear.linearRateLimitedTheIssueListingBeforeIssues");
   }
   if (run.assessment.coverageReasons.includes("pagination_gap")) {
-    return "The Linear issue listing ended early due to a pagination gap. Run again to verify the full sample.";
+    return connectorText("providers.linear.theLinearIssueListingEndedEarlyDueTo");
   }
   if (connection.health === "revoked") {
     return connection.authMode === "oauth_app"
-      ? "Linear refused the OAuth app credentials. Ask the server administrator to update them, then run again."
-      : "Linear refused the OAuth credentials. Ask the server administrator to update them, then run again.";
+      ? connectorText("providers.linear.linearRefusedTheOAuthAppCredentialsAskThe")
+      : connectorText("providers.linear.linearRefusedTheOAuthCredentialsAskTheServer");
   }
   if (run.assessment.coverage !== "complete") {
-    return "The latest run did not read Linear issues in full. Run again or inspect the latest check for details.";
+    return connectorText("providers.linear.theLatestRunDidNotReadLinearIssues");
   }
   return connection.authMode === "oauth_app"
-    ? "No implemented change issues matched the configured teams, labels, workflow states, and audit period in the latest run. Confirm the OAuth app has private-team access and check test settings, then run again."
-    : "No implemented change issues matched the configured teams, labels, workflow states, and audit period in the latest run. Confirm private-team membership and test settings, then run again.";
+    ? connectorText("providers.linear.noImplementedChangeIssuesMatchedTheConfiguredTeams")
+    : connectorText("providers.linear.noImplementedChangeIssuesMatchedTheConfiguredTeams2");
 }
 
 function accessEmptyReason(connection: LinearConnection): string {
   const run = connection.latestRun;
   if (!run) {
     return connection.disconnected
-      ? "No run yet. Reconnect Linear to sample access-request issues."
-      : "No run yet. Configure settings on Tests, then choose Run now to read sampled access-request issues from Linear.";
+      ? connectorText("providers.linear.noRunYetReconnectLinearToSampleAccess")
+      : connectorText("providers.linear.noRunYetConfigureSettingsOnTestsThen4");
   }
   if (!run.accessRequests) {
-    return "The latest run predates separate access-request checks. Configure access-request test settings and choose Run again to evaluate access requests.";
+    return connectorText("providers.common.theLatestRunPredatesSeparateAccessRequestChecks");
   }
   if (run.failure !== null) {
-    return "The latest run could not read access-request issues from Linear, so no issues were evaluated. Fix the connection issue above and run again.";
+    return connectorText("providers.linear.theLatestRunCouldNotReadAccessRequest2");
   }
   const { assessment } = run.accessRequests;
   const overlapping = overlappingLinearAccessStates(connection.accessRequestParameters);
@@ -184,46 +186,47 @@ function accessEmptyReason(connection: LinearConnection): string {
     && overlapping.length > 0;
   if ((hasOverlap && !hasUnset) || legacyOverlapOnly) {
     return overlapping.length > 0
-      ? `Approved and access granted workflow states overlap (${overlapping.join(", ")}). Make them disjoint on the access-request test's Settings page, then run again.`
-      : "Approved and access granted workflow states overlapped during the latest run. Confirm they are disjoint on the access-request test's Settings page, then run again.";
+      ? connectorText("providers.linear.approvedAndAccessGrantedWorkflowStatesOverlapMake", { v0: overlapping.join(", ") })
+      : connectorText("providers.linear.approvedAndAccessGrantedWorkflowStatesOverlappedDuring2");
   }
   if (hasUnset && hasOverlap) {
     return overlapping.length > 0
-      ? `Set the missing Linear access-request test settings and make approved and access granted workflow states disjoint (${overlapping.join(", ")}) on the access-request test's Settings page, then run again.`
-      : "Set the missing Linear access-request test settings and confirm approved and access granted workflow states are disjoint on the access-request test's Settings page, then run again.";
+      ? connectorText("providers.linear.setTheMissingLinearAccessRequestTestSettings", { v0: overlapping.join(", ") })
+      : connectorText("providers.linear.setTheMissingLinearAccessRequestTestSettings2");
   }
   if (hasUnset) {
-    return "Set Linear access request team keys, issue labels, approved workflow states, access granted workflow states, and the audit period on the access-request test's Settings page, then run again.";
+    return connectorText("providers.linear.setLinearAccessRequestTeamKeysIssueLabels");
   }
   if (connection.scopes.some((scope) => scope.granted === false) || assessment.coverageReasons.includes("missing_permission")) {
     return connection.authMode === "oauth_app"
-      ? "Linear refused read access or hid a configured private team, so no access-request issues were evaluated. Check the OAuth app's read scope and private-team access on its Linear app settings page, then run again."
-      : "Linear refused read access or hid a configured private team, so no access-request issues were evaluated. Check token scope and team membership, then run again.";
+      ? connectorText("providers.linear.linearRefusedReadAccessOrHidAConfigured3")
+      : connectorText("providers.linear.linearRefusedReadAccessOrHidAConfigured4");
   }
   if (assessment.coverageReasons.includes("rate_limit")) {
-    return "Linear rate-limited the issue listing before access-request issues could be evaluated. Run again later.";
+    return connectorText("providers.linear.linearRateLimitedTheIssueListingBeforeAccess");
   }
   if (assessment.coverageReasons.includes("pagination_gap")) {
-    return "The Linear issue listing ended early due to a pagination gap. Run again to verify the full sample.";
+    return connectorText("providers.linear.theLinearIssueListingEndedEarlyDueTo");
   }
   if (connection.health === "revoked") {
     return connection.authMode === "oauth_app"
-      ? "Linear refused the OAuth app credentials. Ask the server administrator to update them, then run again."
-      : "Linear refused the OAuth credentials. Ask the server administrator to update them, then run again.";
+      ? connectorText("providers.linear.linearRefusedTheOAuthAppCredentialsAskThe")
+      : connectorText("providers.linear.linearRefusedTheOAuthCredentialsAskTheServer");
   }
   if (assessment.coverage !== "complete") {
-    return "The latest run did not read Linear access-request issues in full. Run again or inspect the latest check for details.";
+    return connectorText("providers.linear.theLatestRunDidNotReadLinearAccess");
   }
   return connection.authMode === "oauth_app"
-    ? "No granted access-request issues matched the configured teams, labels, workflow states, and audit period in the latest run. Confirm the OAuth app has private-team access and check test settings, then run again."
-    : "No granted access-request issues matched the configured teams, labels, workflow states, and audit period in the latest run. Confirm private-team membership and test settings, then run again.";
+    ? connectorText("providers.linear.noGrantedAccessRequestIssuesMatchedTheConfigured")
+    : connectorText("providers.linear.noGrantedAccessRequestIssuesMatchedTheConfigured2");
 }
 
 type TicketTableKind = "change" | "access";
 
 function TicketsTable({ tickets, kind }: { tickets: readonly LinearTicketResult[]; kind: TicketTableKind }) {
+  const { t } = useTranslation("evidence-connectors");
   const isAccess = kind === "access";
-  const completionLabel = isAccess ? "Granted" : "Implemented";
+  const completionLabel = isAccess ? t("providers.common.granted") : t("providers.common.implemented");
 
   const ticketCell = (item: LinearTicketResult) => (
     <TightStack>
@@ -238,7 +241,7 @@ function TicketsTable({ tickets, kind }: { tickets: readonly LinearTicketResult[
 
   const requesterCell = (item: LinearTicketResult) => {
     const name = actorText(item.requester);
-    return name ? <Text>{name}</Text> : <Text color="secondary">Missing</Text>;
+    return name ? <Text>{name}</Text> : <Text color="secondary">{t("providers.common.missing")}</Text>;
   };
 
   const approvalCell = (item: LinearTicketResult) => {
@@ -246,19 +249,19 @@ function TicketsTable({ tickets, kind }: { tickets: readonly LinearTicketResult[
     const showDeadline = !isAccess
       && item.retrospectiveDeadline !== null
       && item.standing !== "retrospectively_approved";
-    const deadlineLabel = item.standing === "emergency_approval_pending" ? "Due" : "Deadline";
+    const deadlineLabel = item.standing === "emergency_approval_pending" ? t("providers.common.due") : t("providers.common.deadline");
     if (!approver && !item.approvalAt) {
       if (showDeadline && item.retrospectiveDeadline) {
         return (
           <TightStack>
-            <Text color="secondary">None recorded</Text>
+            <Text color="secondary">{t("providers.common.noneRecorded")}</Text>
             <Text type="supporting" color="secondary">
               {deadlineLabel} <DateText value={item.retrospectiveDeadline} withTime />
             </Text>
           </TightStack>
         );
       }
-      return <Text color="secondary">None recorded</Text>;
+      return <Text color="secondary">{t("providers.common.noneRecorded")}</Text>;
     }
     return (
       <TightStack>
@@ -276,7 +279,7 @@ function TicketsTable({ tickets, kind }: { tickets: readonly LinearTicketResult[
   const completionCell = (item: LinearTicketResult) => (
     item.implementedAt
       ? <DateText value={item.implementedAt} withTime />
-      : <Text color="secondary">Not recorded</Text>
+      : <Text color="secondary">{t("providers.common.notRecorded")}</Text>
   );
 
   const standingCell = (item: LinearTicketResult) => (
@@ -284,14 +287,14 @@ function TicketsTable({ tickets, kind }: { tickets: readonly LinearTicketResult[
       kind="ticketing_approval"
       state={item.standing}
       detail={!isAccess && item.emergencyLabelMatched && item.standing !== "approved"
-        ? `Emergency: ${item.emergencyLabelMatched}`
+        ? t("providers.common.emergency", { v0: item.emergencyLabelMatched })
         : undefined}
     />
   );
 
   const narrowColumns: TableColumn<LinearTicketResult>[] = [{
     key: "ticket",
-    header: "Issue",
+    header: t("providers.linear.issue"),
     width: proportional(1),
     renderCell: (item) => {
       const requester = actorText(item.requester);
@@ -300,13 +303,13 @@ function TicketsTable({ tickets, kind }: { tickets: readonly LinearTicketResult[
       const showDeadline = !isAccess
         && item.retrospectiveDeadline !== null
         && item.standing !== "retrospectively_approved";
-      const deadlineLabel = item.standing === "emergency_approval_pending" ? "Due" : "Deadline";
+      const deadlineLabel = item.standing === "emergency_approval_pending" ? t("providers.common.due") : t("providers.common.deadline");
       const approvalFact = approver && item.approvalAt
-        ? <>Approved by {approver}, <DateText value={item.approvalAt} withTime /></>
+        ? <>{t("providers.common.approvedBy")} {approver}, <DateText value={item.approvalAt} withTime /></>
         : approver
-          ? `Approved by ${approver}`
+          ? t("providers.common.approvedBy2", { v0: approver })
           : item.approvalAt
-            ? <>Approved <DateText value={item.approvalAt} withTime /></>
+            ? <>{t("providers.common.approved")} <DateText value={item.approvalAt} withTime /></>
             : null;
       const deadlineFact = showDeadline && item.retrospectiveDeadline
         ? <>{deadlineLabel} <DateText value={item.retrospectiveDeadline} withTime /></>
@@ -319,7 +322,7 @@ function TicketsTable({ tickets, kind }: { tickets: readonly LinearTicketResult[
           </InlineRow>
           <InlineFacts
             items={[
-              requester ? `Creator ${requester}` : "Creator missing",
+              requester ? t("providers.linear.creator", { v0: requester }) : t("providers.linear.creatorMissing"),
               approvalFact,
               deadlineFact,
               item.implementedAt ? <>{completionLabel} <DateText value={item.implementedAt} withTime /></> : null,
@@ -339,17 +342,17 @@ function TicketsTable({ tickets, kind }: { tickets: readonly LinearTicketResult[
   }];
 
   const columns: TableColumn<LinearTicketResult>[] = [
-    { key: "ticket", header: "Issue", width: proportional(1.5, { minWidth: 0 }), renderCell: ticketCell },
-    { key: "requester", header: "Creator", width: proportional(0.85, { minWidth: 0 }), renderCell: requesterCell },
-    { key: "approval", header: "Approval", width: proportional(1.15, { minWidth: 0 }), renderCell: approvalCell },
+    { key: "ticket", header: t("providers.linear.issue"), width: proportional(1.5, { minWidth: 0 }), renderCell: ticketCell },
+    { key: "requester", header: t("providers.linear.creator2"), width: proportional(0.85, { minWidth: 0 }), renderCell: requesterCell },
+    { key: "approval", header: t("providers.common.approval"), width: proportional(1.15, { minWidth: 0 }), renderCell: approvalCell },
     { key: "implemented", header: completionLabel, width: proportional(0.9, { minWidth: 0 }), renderCell: completionCell },
-    { key: "standing", header: "Status", width: proportional(1.5, { minWidth: 0 }), renderCell: standingCell },
+    { key: "standing", header: t("providers.common.status"), width: proportional(1.5, { minWidth: 0 }), renderCell: standingCell },
   ];
 
   return (
     <RegisterTable
       kind="log"
-      aria-label={isAccess ? "Linear sampled access requests" : "Linear sampled change issues"}
+      aria-label={isAccess ? t("providers.linear.linearSampledAccessRequests") : t("providers.linear.linearSampledChangeIssues")}
       data={tickets}
       idKey="issueId"
       columns={columns}
@@ -366,6 +369,7 @@ export default function LinearTicketsRegion({
 }: {
   connection: LinearConnection;
 }) {
+  const { t } = useTranslation("evidence-connectors");
   const { parameters, latestRun: run } = connection;
   const assessment = run && (run.failure === null || run.assessment.tickets.length > 0)
     ? run.assessment
@@ -381,25 +385,25 @@ export default function LinearTicketsRegion({
 
   return (
     <Region
-      title="Change tickets"
+      title={t("providers.common.changeTickets")}
       meta={meta}
-      description="Implemented change issues from configured Linear teams."
-      actions={<ActionLink href={testRecordHref(LINEAR_RULE_ID, "settings")} label="Test settings" />}
+      description={t("providers.linear.implementedChangeIssuesFromConfiguredLinearTeams")}
+      actions={<ActionLink href={testRecordHref(LINEAR_RULE_ID, "settings")} label={t("providers.common.testSettings2")} />}
     >
-      <Facts placement="page" aria-label="Change approval check parameters">
-        <MetadataListItem label="Teams">
+      <Facts placement="page" aria-label={t("providers.common.changeApprovalCheckParameters")}>
+        <MetadataListItem label={t("providers.common.teams")}>
           <BreakAtSeparators value={listText(parameters.teamKeys, "teams")} />
         </MetadataListItem>
-        <MetadataListItem label="Issue labels">
+        <MetadataListItem label={t("providers.linear.issueLabels")}>
           <BreakAtSeparators value={labelsText(parameters.ticketLabels)} />
         </MetadataListItem>
-        <MetadataListItem label="Approved states">
+        <MetadataListItem label={t("providers.linear.approvedStates")}>
           <BreakAtSeparators value={listText(parameters.approvedStates, "states")} />
         </MetadataListItem>
-        <MetadataListItem label="Implemented states">
+        <MetadataListItem label={t("providers.linear.implementedStates")}>
           <BreakAtSeparators value={listText(parameters.implementedStates, "states")} />
         </MetadataListItem>
-        <MetadataListItem label="Audit period">{daysText(parameters.lookbackDays)}</MetadataListItem>
+        <MetadataListItem label={t("providers.common.auditPeriod")}>{daysText(parameters.lookbackDays)}</MetadataListItem>
       </Facts>
 
       {emergencyPolicy && (
@@ -423,6 +427,7 @@ export function LinearAccessRequestsRegion({
 }: {
   connection: LinearConnection;
 }) {
+  const { t } = useTranslation("evidence-connectors");
   const { accessRequestParameters: parameters, latestRun: run } = connection;
   const accessRun = run?.accessRequests ?? null;
   const assessment = accessRun && (run?.failure === null || accessRun.assessment.tickets.length > 0)
@@ -438,25 +443,25 @@ export function LinearAccessRequestsRegion({
 
   return (
     <Region
-      title="Access requests"
+      title={t("providers.common.accessRequests")}
       meta={meta}
-      description="Granted access requests from configured Linear teams."
-      actions={<ActionLink href={testRecordHref(LINEAR_ACCESS_RULE_ID, "settings")} label="Test settings" />}
+      description={t("providers.linear.grantedAccessRequestsFromConfiguredLinearTeams")}
+      actions={<ActionLink href={testRecordHref(LINEAR_ACCESS_RULE_ID, "settings")} label={t("providers.common.testSettings2")} />}
     >
-      <Facts placement="page" aria-label="Access request approval check parameters">
-        <MetadataListItem label="Teams">
+      <Facts placement="page" aria-label={t("providers.common.accessRequestApprovalCheckParameters")}>
+        <MetadataListItem label={t("providers.common.teams")}>
           <BreakAtSeparators value={listText(parameters.teamKeys, "teams")} />
         </MetadataListItem>
-        <MetadataListItem label="Issue labels">
+        <MetadataListItem label={t("providers.linear.issueLabels")}>
           <BreakAtSeparators value={labelsText(parameters.ticketLabels)} />
         </MetadataListItem>
-        <MetadataListItem label="Approved states">
+        <MetadataListItem label={t("providers.linear.approvedStates")}>
           <BreakAtSeparators value={listText(parameters.approvedStates, "states")} />
         </MetadataListItem>
-        <MetadataListItem label="Granted states">
+        <MetadataListItem label={t("providers.linear.grantedStates")}>
           <BreakAtSeparators value={listText(parameters.grantedStates, "states")} />
         </MetadataListItem>
-        <MetadataListItem label="Audit period">{daysText(parameters.lookbackDays)}</MetadataListItem>
+        <MetadataListItem label={t("providers.common.auditPeriod")}>{daysText(parameters.lookbackDays)}</MetadataListItem>
       </Facts>
 
       {tickets.length > 0 ? (

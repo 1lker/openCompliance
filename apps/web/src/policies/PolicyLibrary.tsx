@@ -835,6 +835,7 @@ export default function PolicyLibrary({
           </OverlayPresence>
           <OverlayPresence value={canManagePolicies && vm.creating}>
             <PolicyDraftForm
+              access={access}
               busy={vm.writing}
               error={vm.error}
               onCancel={vm.cancel}
@@ -881,7 +882,6 @@ export default function PolicyLibrary({
     return (
       <Page
         type="register"
-        description="Policy versions with their approvals, effective dates and review dates."
         actions={headerActions}
         overlays={overlays}
       >
@@ -902,7 +902,6 @@ export default function PolicyLibrary({
   return (
     <Page
       type="register"
-      description="Policy versions with their approvals, effective dates and review dates."
       actions={headerActions}
       toolbar={toolbar}
       overlays={overlays}

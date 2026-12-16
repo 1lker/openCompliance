@@ -461,9 +461,9 @@ export function DataSubjectRequestsPage({
         onChange={(value) => updateFilter("queueState", (value ?? "") as DsrQueueState | "")}
       />
       <Selector
-        label="Right type"
+        label="Request type"
         isLabelHidden
-        placeholder="Right"
+        placeholder="Request type"
         hasClear
         value={filters.requestType || null}
         options={RIGHT_FILTER_OPTIONS}

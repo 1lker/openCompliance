@@ -1,5 +1,7 @@
+import { useTranslation } from "react-i18next";
 import { type DateInputProps } from "@astryxdesign/core/DateInput";
 import { Button } from "@astryxdesign/core/Button";
+import { Icon } from "@astryxdesign/core/Icon";
 import { EmptyState } from "@astryxdesign/core/EmptyState";
 import { Link } from "@astryxdesign/core/Link";
 import { MultiSelector } from "@astryxdesign/core/MultiSelector";
@@ -350,13 +352,11 @@ export default function WorkspaceActivity({
       : actorChoices.filter((choice) => parsed.actors.includes(choice.value))),
     [actorChoices, actorMenuOpen, parsed.actors],
   );
+  const { i18n } = useTranslation("controls-frameworks");
+  const eventTypes = useMemo(() => activityEventTypeOptions(i18n.language), [i18n.language]);
   const visibleEventTypeOptions = useMemo(
-    () => (eventTypeMenuOpen
-      ? activityEventTypeOptions.map((option) => ({ value: option.value, label: option.label }))
-      : activityEventTypeOptions
-          .filter((option) => parsed.kinds.includes(option.value))
-          .map((option) => ({ value: option.value, label: option.label }))),
-    [eventTypeMenuOpen, parsed.kinds],
+    () => eventTypeMenuOpen ? eventTypes : eventTypes.filter((option) => parsed.kinds.includes(option.value)),
+    [eventTypeMenuOpen, eventTypes, parsed.kinds],
   );
   const selectedRecordLabel = useMemo(() => {
     if (!parsed.recordId) return null;
@@ -478,7 +478,7 @@ export default function WorkspaceActivity({
       <MultiSelector
         label="Actor"
         isLabelHidden
-        placeholder="All actors"
+        placeholder="Actor"
         hasClear
         hasSearch
         searchPlaceholder="Search actors"
@@ -490,7 +490,7 @@ export default function WorkspaceActivity({
       <Selector
         label="Record type"
         isLabelHidden
-        placeholder="All records"
+        placeholder="Record"
         hasClear
         isOptional
         value={parsed.recordType}
@@ -592,7 +592,7 @@ export default function WorkspaceActivity({
         </>
       )}
       {filtered && !showFilteredEmpty && (
-        <Button label="Clear filters" variant="ghost" onClick={clearFilters} />
+        <Button label="Clear filters" variant="ghost" icon={<Icon icon="close" />} onClick={clearFilters} />
       )}
     </FilterBar>
   );

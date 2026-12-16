@@ -50,9 +50,6 @@ import StatementPeek from "./StatementPeek";
 import { createStatement, type Statement, type StatementEntry, type StatementInput } from "./transport";
 import { PageUnavailable } from "../routes/ViewUnavailable";
 
-export const WORKSPACE_APPLICABILITY_DESCRIPTION =
-  "Workspace-wide applicability statements shared across your active frameworks.";
-
 export type ApplicabilityStatementsRoutes = {
   listHref: () => string;
   listSearch: () => string;
@@ -66,7 +63,6 @@ export type ApplicabilityStatementsHost = {
   title: string;
   /** The framework the list sits under; the Frameworks tab names none. */
   mark?: MarkRef;
-  description: string;
   emptyDescription: string;
   /** The screen's own trail; without one the host's area breadcrumbs stand alone. */
   breadcrumbs?: ReactNode;
@@ -246,7 +242,6 @@ export default function ApplicabilityStatements({
   const needle = committedQuery.toLowerCase();
   const syncQueryToUrl = Boolean(host);
   const resolvedTitle = host?.title ?? "Applicability statements";
-  const resolvedDescription = host?.description ?? WORKSPACE_APPLICABILITY_DESCRIPTION;
 
   function listSearchWithQuery(query: string): string {
     return syncQueryToUrl ? withSearchParam(routes.listSearch(), query) : routes.listSearch();
@@ -323,7 +318,6 @@ export default function ApplicabilityStatements({
         type="register"
         title={resolvedTitle}
         mark={host?.mark}
-        description={resolvedDescription}
         breadcrumbs={host?.breadcrumbs}
       >
         <PageUnavailable />
@@ -338,7 +332,6 @@ export default function ApplicabilityStatements({
           type="register"
           title={resolvedTitle}
           mark={host.mark}
-          description={resolvedDescription}
           breadcrumbs={host.breadcrumbs}
           primaryAction={<Button label="New statement" variant="primary" isDisabled />}
         >
@@ -502,7 +495,6 @@ export default function ApplicabilityStatements({
       type="register"
       title={resolvedTitle}
       mark={host?.mark}
-      description={resolvedDescription}
       breadcrumbs={host?.breadcrumbs}
       // A failed first read keeps the action in its place, disabled beside the error, so the header does not jump.
       primaryAction={(

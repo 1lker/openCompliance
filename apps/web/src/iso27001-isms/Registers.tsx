@@ -223,7 +223,7 @@ function Register({ access, kind, route, onNavigate, onAccessChange }: Props) {
           <RegisterTable kind="records" aria-label={labels.label} data={query.data.records} idKey="id"
             columns={columns} narrowColumns={narrow} emptyState={filtered ? (
               <EmptyState variant="no-results" placement="region"
-                action={<Button label="Clear filters" variant="ghost" onClick={() => filter({ q: null, state: null })} />}>
+                action={<Button label="Clear filters" variant="secondary" onClick={() => filter({ q: null, state: null })} />}>
                 No matching records
               </EmptyState>
             ) : (

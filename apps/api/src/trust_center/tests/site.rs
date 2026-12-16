@@ -450,6 +450,22 @@ async fn the_app_indexes_and_lists_a_trust_center_exactly_when_it_has_public_con
     check(false, "the only document withdrawn").await;
     save_settings(&fx.app, &other, &operator, true).await;
     check(true, "the list switched on after the withdrawal").await;
+
+    let (status, saved) = call_json(
+        &fx.app,
+        Method::PUT,
+        "/api/trust-center/settings",
+        Some(&operator),
+        Some(json!({
+            "workspaceId": other, "memberId": "priya", "subprocessorsEnabled": true,
+            "indexingEnabled": false
+        })),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{saved}");
+    assert_eq!(saved["settings"]["indexingEnabled"], false);
+    save_settings(&fx.app, &other, &operator, true).await;
+    check(false, "an unrelated edit preserves the indexing opt-out").await;
 }
 
 #[tokio::test]
@@ -613,7 +629,7 @@ async fn the_site_approves_a_request_from_an_approved_domain_and_emails_its_link
         "upload-report",
         "SOC 2",
         "soc2.pdf",
-        b"%PDF-1.7 synthetic",
+        &one_page_pdf("SOC 2"),
     )
     .await;
     let (status, published) = call_json(

@@ -1,13 +1,11 @@
-import { Icon } from "@astryxdesign/core/Icon";
-import { Text } from "@astryxdesign/core/Text";
-import { InlineRow } from "../ui/layout";
+import { useExampleRoster } from "./useExampleRoster";
 
-/** Marks the synthetic example workspace as plain text with an icon, never as a status. */
-export default function ExampleWorkspaceTag({ readOnly = false }: { readOnly?: boolean }) {
-  return (
-    <InlineRow>
-      <Icon icon="info" size="sm" />
-      <Text type="supporting">{readOnly ? "Example workspace, read-only" : "Example workspace"}</Text>
-    </InlineRow>
-  );
+/**
+ * The line under the workspace's name in the navigation that marks the synthetic example workspace, as plain text and
+ * never as a status; it says so when the example only reads.
+ */
+export default function ExampleWorkspaceTag() {
+  const roles = useExampleRoster(false);
+  const readOnly = roles.state.kind === "ready" && roles.state.roster.readOnly;
+  return <>{readOnly ? "Example workspace, read-only" : "Example workspace"}</>;
 }

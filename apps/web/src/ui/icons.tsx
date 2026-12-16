@@ -1,6 +1,5 @@
 import { registerIcons } from "@astryxdesign/core/Icon";
 import {
-  Plus,
   Archive,
   ArchiveX,
   ArrowLeft,
@@ -22,6 +21,7 @@ import {
   CircleDashed,
   CircleDot,
   CirclePlay,
+  CirclePlus,
   CircleSlash,
   CircleStop,
   ClipboardList,
@@ -49,6 +49,7 @@ import {
   PanelLeft,
   PencilLine,
   Plug,
+  Plus,
   Replace,
   Settings,
   Shapes,
@@ -73,6 +74,8 @@ const ocIcons = {
   "oc:home": <House {...iconProps} />,
   "oc:goTo": <ArrowRight {...iconProps} />,
   "oc:goBack": <ArrowLeft {...iconProps} />,
+  /** A facet filter chip with nothing chosen yet (shadcn's faceted filter, Stripe's suggested chip). */
+  "oc:filterAdd": <CirclePlus {...iconProps} />,
   "oc:evidence": <FileCheck {...iconProps} />,
   "oc:controls": <ShieldCheck {...iconProps} />,
   "oc:frameworks": <BookOpen {...iconProps} />,
@@ -133,6 +136,7 @@ const ocIcons = {
   "oc:sidebar": <PanelLeft {...iconProps} />,
   "oc:locked": <Lock {...iconProps} />,
   "oc:download": <Download {...iconProps} />,
+  /** Before the label of an action that creates or adds something (`New control`, `Add risk`), as shadcn's and Linear's create buttons draw it. */
   "oc:add": <Plus {...iconProps} />,
 } as const;
 

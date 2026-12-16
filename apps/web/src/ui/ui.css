@@ -178,11 +178,53 @@ html, body {
 }
 
 .oc-header-heading,
-.oc-header-description {
+.oc-record-summary {
   min-inline-size: 0;
   max-inline-size: 100%;
   --_astryx-text-overflow-wrap: anywhere;
   overflow-wrap: anywhere;
+}
+
+/*
+ * One page title step on every page type (design-system page-frame, 16 Dec 2026; the record title of PR #1048):
+ * 28 / 34 semibold with a slightly tightened tracking, 24 / 30 below 640 px. Astryx has no 28 px step, so the two
+ * custom properties hold it in one place; `PageHeader` centres the header actions on `--oc-page-title-leading`. A
+ * title drawn at the section-heading step (the Settings dialog's pane) keeps that step.
+ */
+.oc-page-header {
+  --oc-page-title-size: 1.75rem;
+  --oc-page-title-leading: 2.125rem;
+}
+
+@media (width < 40rem) {
+  .oc-page-header {
+    --oc-page-title-size: 1.5rem;
+    --oc-page-title-leading: 1.875rem;
+  }
+}
+
+.oc-page-header h1.oc-header-heading:not(.oc-header-heading-section) {
+  font-size: var(--oc-page-title-size);
+  line-height: var(--oc-page-title-leading);
+  font-weight: var(--font-weight-semibold);
+  letter-spacing: -0.015em;
+  text-wrap: balance;
+}
+
+/*
+ * A page hosted in a pane under a frame that already carries the large title (a Settings section): the pane title is
+ * Astryx's heading-2 step, 20 / 28 semibold, one clear step above the 15 px region titles under it and below the 28 px
+ * page title. `PageHeader` centres the pane's actions on `--oc-pane-title-leading`.
+ */
+.oc-page-header {
+  --oc-pane-title-leading: calc(var(--text-heading-2-size) * var(--text-heading-2-leading));
+}
+
+.oc-page-header h1.oc-header-heading-section {
+  font-size: var(--text-heading-2-size);
+  line-height: var(--oc-pane-title-leading);
+  font-weight: var(--font-weight-semibold);
+  letter-spacing: -0.01em;
 }
 
 /*
@@ -523,6 +565,22 @@ nav > ol > li > span:not([aria-hidden="true"]) {
   padding-block-start: var(--spacing-2);
 }
 
+/*
+ * DESIGN.md 1.3: a titled `PeekBlock` that follows other content in a peek opens with a hairline, so the panel reads as
+ * the record's facts, then one section after another. The first block of a peek, and a block inside another block,
+ * draw none.
+ */
+.oc-peek-blocks .oc-peek-block:not(.oc-peek-block .oc-peek-block) {
+  border-block-start: 1px solid var(--color-border);
+  padding-block-start: var(--spacing-5);
+}
+
+.oc-peek-blocks > .oc-peek-block:first-child,
+.oc-peek-blocks > :first-child > .oc-peek-block:first-child {
+  border-block-start: 0;
+  padding-block-start: 0;
+}
+
 .oc-divider-rows {
   list-style: none;
   margin: 0;
@@ -576,16 +634,16 @@ nav > ol > li > span:not([aria-hidden="true"]) {
 }
 
 @media (width >= 40rem) {
-  .oc-filter-bar-controls > :has(input[type="search"]) {
+  .oc-filter-bar-controls > :has(input:is([type="search"], [enterkeyhint="search"])) {
     min-inline-size: calc(var(--spacing-12) * 5 + var(--spacing-6));
     max-inline-size: 100%;
   }
 
-  .oc-drawer-content .oc-filter-bar-controls > :has(input[type="search"]) {
+  .oc-drawer-content .oc-filter-bar-controls > :has(input:is([type="search"], [enterkeyhint="search"])) {
     flex: 1 1 auto;
   }
 
-  .oc-split-list-pane .oc-filter-bar-controls > :has(input[type="search"]) {
+  .oc-split-list-pane .oc-filter-bar-controls > :has(input:is([type="search"], [enterkeyhint="search"])) {
     min-inline-size: calc(var(--spacing-12) * 3);
     flex: 1 1 auto;
   }
@@ -652,17 +710,22 @@ nav > ol > li > span:not([aria-hidden="true"]) {
 }
 
 /*
- * Register row fill (list-row spec, R5). Hover and keyboard focus inside the row take
+ * Register rows (tables spec, DESIGN.md 4.3). Hover and keyboard focus inside the row take
  * `--color-overlay-hover`; the row whose record is open in a peek (IAN-469, DESIGN.md §1.5) and a
  * checked row take `--color-overlay-pressed`, also on hover, with no bar. Split-view `.oc-row-trigger`
  * buttons (CheckTable, PolicyRegister) render their own selected button surface.
- * Log rows keep their dividers and fill the whole row. Records rows have no dividers (the header row
- * keeps its rule) and paint the fill on their cells, so it has rounded ends and reaches `--spacing-3`
- * past the first and last cell's content; every cell keeps its width, so text stays on the content
- * line. The edge cell turns the part of Astryx's container edge padding beyond `--spacing-3` into a
- * transparent border the fill does not paint. As with Astryx's own row hover, the empty-state row
- * (one cell spanning the whole row, so a `td[colspan]`) takes no hover fill.
+ * Rows of both kinds are separated by one hairline (`--oc-row-divider`) between rows, none above the first or below
+ * the last, as shadcn's, Stripe's and Vercel's lists are; the fill is square and sits between the hairlines. Both are
+ * painted on the cells, so they reach `--spacing-3` past the first and last cell's content, the same reach as a
+ * RowSection band and the header rule, and every cell keeps its width, so text stays on the content line. The edge cell
+ * turns the part of Astryx's container edge padding beyond `--spacing-3` into a transparent border neither paints. As
+ * with Astryx's own row hover, the empty-state row (one cell spanning the whole row, so a `td[colspan]`) takes no hover
+ * fill.
  */
+.oc-register-table {
+  --oc-row-divider: var(--color-border);
+}
+
 @media (hover: hover) {
   .oc-register-table[data-oc-row-hover="true"] tbody tr:where(:not(:has(> td[colspan]))):hover {
     --oc-row-fill: var(--color-overlay-hover);
@@ -678,41 +741,94 @@ nav > ol > li > span:not([aria-hidden="true"]) {
   --oc-row-fill: var(--color-overlay-pressed);
 }
 
-.oc-register-table[data-oc-kind="log"] tbody tr {
-  background-color: var(--oc-row-fill, transparent);
-  transition: background-color var(--duration-fast) var(--ease-standard);
-}
-
-.oc-register-table[data-oc-kind="records"] table {
+.oc-register-table[data-oc-kind] table {
   border-collapse: separate;
   border-spacing: 0;
 }
 
-.oc-register-table[data-oc-kind="records"] tbody tr {
+.oc-register-table[data-oc-kind] tbody tr {
   background-color: transparent;
 }
 
-.oc-register-table[data-oc-kind="records"] tbody tr > td {
+.oc-register-table[data-oc-kind] tbody tr > td {
   border-block-end-width: 0;
   background-color: var(--oc-row-fill, transparent);
   background-clip: padding-box;
   transition: background-color var(--duration-fast) var(--ease-standard);
 }
 
-.oc-register-table[data-oc-kind="records"] tbody tr > td:first-child {
-  --oc-row-edge-start: max(var(--container-padding-inline-start, var(--spacing-3)), var(--spacing-2));
-  border-inline-start: max(var(--spacing-0), var(--oc-row-edge-start) - var(--spacing-3)) solid transparent;
-  padding-inline-start: min(var(--oc-row-edge-start), var(--spacing-3));
-  border-start-start-radius: var(--radius-container);
-  border-end-start-radius: var(--radius-container);
+/*
+ * Two lines of a records row (title over its meta line) get --spacing-3 above and below, as a `ListRow` does. A log's
+ * rows (activity, runs, imported accounts) take the same --spacing-3: its controls are `sm`, but a row of a
+ * timestamp, an actor and a sentence needs the same air as a register row to scan.
+ */
+.oc-register-table:is([data-oc-kind="records"], [data-oc-kind="log"]) tbody tr > td {
+  padding-block: var(--spacing-3);
 }
 
-.oc-register-table[data-oc-kind="records"] tbody tr > td:last-child {
+/*
+ * The row hairlines and the header's rule run from the first cell's text to the last cell's text: the content edge.
+ * The edge cells set how far their padding reaches past it (`--oc-rule-start`, `--oc-rule-end`), and the rule leaves
+ * that out; only the row's fill (hover, focus, selection) reaches past the content edge.
+ */
+.oc-register-table[data-oc-kind] tbody tr + tr > td {
+  background-image: linear-gradient(var(--oc-row-divider), var(--oc-row-divider));
+  background-size: calc(100% - var(--oc-rule-start, 0px) - var(--oc-rule-end, 0px)) 1px;
+  background-position: var(--oc-rule-start, 0px) top;
+  background-repeat: no-repeat;
+}
+
+/* The header's one rule, under the column names, painted like the row hairlines and with their reach. */
+.oc-register-table[data-oc-kind] thead th {
+  border-block-end-color: transparent;
+  background-image: linear-gradient(var(--oc-row-divider), var(--oc-row-divider));
+  background-size: calc(100% - var(--oc-rule-start, 0px) - var(--oc-rule-end, 0px)) 1px;
+  background-position: var(--oc-rule-start, 0px) bottom;
+  background-repeat: no-repeat;
+  background-clip: padding-box;
+}
+
+.oc-register-table[data-oc-kind] :is(tbody tr > td, thead tr > th):first-child {
+  --oc-row-edge-start: max(var(--container-padding-inline-start, var(--spacing-3)), var(--spacing-2));
+  --oc-rule-start: min(var(--oc-row-edge-start), var(--spacing-3));
+  border-inline-start: max(var(--spacing-0), var(--oc-row-edge-start) - var(--spacing-3)) solid transparent;
+  padding-inline-start: min(var(--oc-row-edge-start), var(--spacing-3));
+}
+
+.oc-register-table[data-oc-kind] :is(tbody tr > td, thead tr > th):last-child {
   --oc-row-edge-end: max(var(--container-padding-inline-end, var(--spacing-3)), var(--spacing-2));
+  --oc-rule-end: min(var(--oc-row-edge-end), var(--spacing-3));
   border-inline-end: max(var(--spacing-0), var(--oc-row-edge-end) - var(--spacing-3)) solid transparent;
   padding-inline-end: min(var(--oc-row-edge-end), var(--spacing-3));
-  border-start-end-radius: var(--radius-container);
-  border-end-end-radius: var(--radius-container);
+}
+
+/*
+ * Column headers (tables spec): the meta step (13 px), medium weight, secondary ink, over the header's one rule; the
+ * header row is a label for the columns, never louder than a row's title.
+ */
+.oc-register-table thead th {
+  font-size: var(--oc-text-meta-size);
+  line-height: var(--oc-text-meta-leading);
+  font-weight: var(--font-weight-medium);
+  color: var(--color-text-secondary);
+}
+
+/*
+ * A row's title (the primary link or trigger in its first column) is medium weight in primary ink, so it reads apart
+ * from the meta line under it and from the other columns at one glance.
+ */
+.oc-register-table tbody tr > td:first-child:not(.oc-selection-cell) :is(a[href], .oc-row-trigger):not([data-variant]):not(.oc-facts-line *),
+.oc-register-table tbody tr > td.oc-selection-cell + td :is(a[href], .oc-row-trigger):not([data-variant]):not(.oc-facts-line *) {
+  font-weight: var(--font-weight-medium);
+}
+
+/*
+ * Pager steps (tables spec): outlined icon buttons, shadcn's `outline` pager. A hairline edge on the ghost button gives
+ * the pair a shape at rest; hover keeps the ghost button's own fill. A disabled step keeps its edge, at Astryx's
+ * disabled opacity.
+ */
+.oc-pager-steps [data-variant="ghost"] {
+  box-shadow: inset 0 0 0 1px var(--color-border);
 }
 
 /* An empty register shows its one empty line where the first row would be, with no column names above it. */
@@ -749,8 +865,10 @@ nav > ol > li > span:not([aria-hidden="true"]) {
   outline: none;
 }
 
+/* A nested item hangs off a guide line one step in (tables spec), as a sub-issue or a thread reply does. */
 .oc-indented-row {
   padding-inline-start: var(--spacing-4);
+  border-inline-start: 1px solid var(--color-border);
 }
 
 /* NestedWorkItemRow: state, person and due on one wrapping line; stacked in reading order on a phone. */
@@ -958,6 +1076,11 @@ textarea::placeholder {
   min-block-size: max(var(--spacing-5), 1lh);
 }
 
+/* A status chip always leads with its shape icon; the pill's start is one step tighter, so the icon sits centred in the curve. */
+.oc-status-badge {
+  padding-inline-start: var(--spacing-1-5);
+}
+
 .oc-register-table[data-oc-whole-words="true"] .oc-status-badge {
   white-space: nowrap;
 }
@@ -1135,6 +1258,15 @@ textarea::placeholder {
   font-family: var(--font-family-code);
 }
 
+/*
+ * Monospace takes Figtree's x-height (0.5 of the size), so a repository name or a fingerprint is no taller than the
+ * words beside it: SF Mono, Consolas and Liberation Mono run about 6 % larger at the same size.
+ */
+:where(code, kbd, samp, pre),
+.oc-machine-text {
+  font-size-adjust: 0.5;
+}
+
 /* A hyphen of a requirement code with the character after it: the line never breaks between them (RequirementCode). */
 .oc-code-hyphen {
   white-space: nowrap;
@@ -1158,7 +1290,6 @@ time:not(:has(.oc-date-part)) {
   overflow-wrap: normal;
 }
 
-/* A date with its time and its age (`RelativeTime`) breaks between its parts even where the box around it does not wrap, such as a list row's date slot. */
 .oc-relative-time {
   white-space: normal;
 }
@@ -1174,8 +1305,11 @@ time:not(:has(.oc-date-part)) {
   white-space: pre;
 }
 
+/* An identifier chip: the muted fill with a hairline ring, so it reads as a value to copy and not as a button. */
 .oc-identifier code {
   white-space: nowrap;
+  padding-inline: var(--spacing-1-5);
+  box-shadow: inset 0 0 0 1px var(--color-border);
 }
 
 /* An identifier a written sentence names stays in the sentence's line. */
@@ -1643,6 +1777,21 @@ a:has(.oc-break-at-separators) {
   border-radius: var(--radius-none);
 }
 
+/*
+ * While the sticky toolbar is held at the bottom edge over rows that scroll under it, it floats, so it takes the low
+ * elevation of a popover (DESIGN.md "Foundations", elevation); resting after its table it is part of the page and
+ * casts none. Browsers without scroll-state queries keep the hairline alone.
+ */
+.oc-selection-toolbar-sticky {
+  container-type: scroll-state;
+}
+
+@container scroll-state(stuck: bottom) {
+  .oc-selection-toolbar-sticky .oc-selection-toolbar-inner {
+    box-shadow: var(--shadow-low);
+  }
+}
+
 @media (width < 40rem) {
   .oc-sign-in-content .oc-actions,
   .oc-sign-in-content .oc-actions > button[type="submit"] {
@@ -1811,12 +1960,105 @@ a:has(.oc-break-at-separators) {
 }
 
 /*
+ * Overlay chrome (DESIGN.md 1.6, "Overlay chrome"): every dialog, form drawer, info drawer and peek is one surface.
+ * The header and the footer draw no rule of their own; a hairline shows under the header only once the body has
+ * scrolled, and above the footer only while more of the body is below (`useScrollEdges`). A short dialog therefore
+ * draws no lines at all, as shadcn/ui's Dialog and Sheet and Linear's modals do. The border is always there and only
+ * changes colour, so the body never moves by a pixel when a line appears.
+ */
+.oc-overlay-body {
+  border-block: 1px solid transparent;
+  transition: border-color var(--duration-fast) var(--ease-standard);
+}
+
+.oc-overlay-body[data-oc-scrolled="true"] {
+  border-block-start-color: var(--color-border);
+}
+
+.oc-overlay-body[data-oc-more="true"] {
+  border-block-end-color: var(--color-border);
+}
+
+/*
+ * A form overlay's footer row (`FormDrawer`, `FormDialog`): the reason the primary is disabled at the start, in its
+ * own column that wraps, and the buttons at the end, as Linear's create dialog keeps its hint beside its button. Below
+ * 640 px, where the buttons stack full width, the reason sits above them.
+ */
+.oc-overlay-footer-row {
+  display: flex;
+  flex-direction: column;
+  gap: var(--spacing-2);
+  min-inline-size: 0;
+}
+
+@media (width >= 40rem) {
+  .oc-overlay-footer-row {
+    flex-flow: row wrap;
+    align-items: center;
+    column-gap: var(--spacing-4);
+  }
+
+  .oc-overlay-footer-row > .oc-overlay-footer-reason {
+    flex: 1 1 12rem;
+    min-inline-size: 0;
+  }
+
+  .oc-overlay-footer-row > :not(.oc-overlay-footer-reason) {
+    flex: 0 0 auto;
+    margin-inline-start: auto;
+  }
+}
+
+/*
+ * One inset for every side panel and dialog: 24 px (`--spacing-6`), the dialog padding the theme already sets
+ * (`appearance.tsx`), from 640 px up; Astryx's 16 px below, where every panel fills the screen. A peek opened inside
+ * the Settings dialog's pane passes its own padding.
+ */
+@media (width >= 40rem) {
+  :root {
+    --astryx-drawer-padding: var(--spacing-6);
+  }
+}
+
+/*
+ * Astryx centres an overlay title on its close button as drawn at the medium control size. Where the touch-target rule
+ * below makes that button 44 px, the title is centred on the 44 px button instead, so the two stay on one line.
+ */
+@media (width < 40rem), (pointer: coarse) {
+  .astryx-drawer-header.astryx-drawer-header {
+    --_drawer-header-title-offset: calc(var(--spacing-11) / 2 - var(--spacing-2) - var(--text-heading-2-size) * var(--text-heading-2-leading) / 2);
+  }
+
+  .astryx-dialog-header.astryx-dialog-header {
+    --_dialog-header-title-offset: calc(var(--spacing-11) / 2 - var(--spacing-2) - var(--text-heading-2-size) * var(--text-heading-2-leading) / 2);
+  }
+
+  /*
+   * Astryx hangs the close button 8 px past the content edge, which lines its 16 px glyph up with the fields at the
+   * 32 px size. At 44 px the glyph sits 14 px inside the button, so the button hangs 14 px out and the cross still ends
+   * where the fields, the footer buttons and the title block end.
+   */
+  .astryx-drawer-header-end-content:has(.astryx-drawer-header-close-icon),
+  .astryx-dialog-header-end-content:has(.astryx-dialog-header-close-icon) {
+    margin-inline-end: calc((var(--spacing-4) - var(--spacing-11)) / 2);
+  }
+}
+
+/*
  * DESIGN.md 1.6: a wide form drawer keeps its width for tables, pickers and long text, but a field stops at the
  * 40rem field width, so a name or email box never stretches across a 760 px drawer. The theme's `field` style in
  * `appearance.tsx` reads the variable.
  */
 .oc-form-drawer-content {
   --oc-field-max: 40rem;
+}
+
+/*
+ * With no rule under the header, the first field needs its own distance from the title: 16 px above the form, so the
+ * title reads as the drawer's heading and not as the first field's label.
+ */
+.oc-form-drawer-content.oc-overlay-body {
+  padding-block-start: var(--spacing-4);
 }
 
 .oc-peek-header-stacked {
@@ -1939,46 +2181,6 @@ a:has(.oc-break-at-separators) {
   flex-shrink: 0;
 }
 
-/*
- * A whole-page state (FullPageState) sits in the middle of the content area, a third of
- * the way down, so it reads as the page and not as a line above an empty list.
- */
-.oc-full-page-state {
-  display: flex;
-  justify-content: center;
-  padding-block: clamp(var(--spacing-8), 14vh, calc(var(--spacing-12) * 3)) var(--spacing-8);
-  text-align: center;
-}
-
-.oc-full-page-state-code {
-  display: block;
-  color: var(--color-text-secondary);
-  opacity: 0.45;
-  font-size: calc(var(--text-heading-1-size) * 2.25);
-  line-height: 1;
-  font-weight: var(--font-weight-medium);
-  font-variant-numeric: tabular-nums;
-  letter-spacing: -0.03em;
-  user-select: none;
-}
-
-.oc-full-page-state-glyph {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  inline-size: var(--size-element-lg);
-  block-size: var(--size-element-lg);
-  border-radius: var(--radius-element);
-  background: var(--color-background-gray);
-  color: var(--color-icon-secondary);
-}
-
-.oc-full-page-state-reference {
-  display: inline-flex;
-  align-items: center;
-  gap: var(--spacing-1);
-}
-
 /* ActionLink (DESIGN.md §4.4): keeps its own width in an action row at every width. */
 .oc-action-link {
   display: inline-flex;
@@ -2022,8 +2224,165 @@ a:has(.oc-break-at-separators) {
 }
 
 .oc-select-all-row[data-oc-gutter-selection="true"] {
-  margin-inline-start: calc(-1 * var(--spacing-6));
-  gap: 0;
+  margin-inline-start: calc(-1 * (var(--spacing-6) + var(--spacing-1-5) + var(--spacing-3)));
+  gap: calc(var(--spacing-1-5) + var(--spacing-3));
+}
+
+/*
+ * On a wide screen with a fine pointer (gutter selection), a list's select-all, like its rows' checkboxes, stays out of
+ * sight until a row is selected: the `SelectAllRow` above grouped registers, and the header row of a one-column
+ * register that holds only the select-all. It stays in the tab order and shows while it has focus. Touch and narrow
+ * screens always show it.
+ */
+@media (width >= 64rem) and (hover: hover) and (pointer: fine) {
+  .oc-select-all-row:not([data-oc-has-selection="true"]):not(:focus-within) {
+    position: absolute;
+    inline-size: 1px;
+    block-size: 1px;
+    margin: 0;
+    padding: 0;
+    overflow: hidden;
+    clip-path: inset(50%);
+    white-space: nowrap;
+  }
+
+  .oc-register-table[data-oc-select-all-only="true"]:not(:has(tbody input:checked)) thead:not(:focus-within) th {
+    padding-block: 0;
+    border-block-width: 0;
+    background-image: none;
+  }
+
+  .oc-register-table[data-oc-select-all-only="true"]:not(:has(tbody input:checked)) thead:not(:focus-within) th > * {
+    position: absolute;
+    inline-size: 1px;
+    block-size: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+    white-space: nowrap;
+  }
+}
+
+/*
+ * StatTile (ui/layout/Grids.tsx), shadcn's dashboard section card: label, one large figure with what it counts after
+ * it on its baseline, an optional bar, at most one muted line of facts. 20 px padding (16 px on a phone), the parts
+ * 8 px apart. A tile that links shows a chevron at the label's end, which darkens with the card's hover border.
+ */
+.oc-stat-tile {
+  block-size: 100%;
+}
+
+/*
+ * Below 640 px a TileGrid of stat tiles puts them two to a row (a wide tile still takes the row), so a page of six
+ * counts is three rows and not six screen-wide cards; a grid of other cards (connectors, frameworks) keeps one column. A tile there is 12 px inside and its figure is one step smaller (20 px), so
+ * a figure and its unit still share a line in a 150 px tile.
+ */
+@media (width < 40rem) {
+  .oc-tile-grid:not(:has(> :not(.oc-stat-tile, .oc-wide-tile))) {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: var(--spacing-3);
+  }
+
+  .oc-stat-tile {
+    --container-padding-inline-start: var(--spacing-3);
+    --container-padding-inline-end: var(--spacing-3);
+    --container-padding-block-start: var(--spacing-3);
+    --container-padding-block-end: var(--spacing-3);
+  }
+}
+
+.oc-stat-tile-body {
+  display: flex;
+  flex-direction: column;
+  gap: var(--spacing-2);
+  min-inline-size: 0;
+}
+
+.oc-stat-tile-head {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: var(--spacing-2);
+  min-inline-size: 0;
+}
+
+/* The label is one quiet step: body size, medium, secondary ink, whatever Text a caller wrapped it in. */
+.oc-stat-tile-label,
+.oc-stat-tile-label .astryx-text {
+  font-size: var(--text-body-size);
+  line-height: var(--text-body-leading);
+  font-weight: var(--font-weight-medium);
+  color: var(--color-text-secondary);
+}
+
+.oc-stat-tile-label {
+  min-inline-size: 0;
+}
+
+.oc-stat-tile-go {
+  display: inline-flex;
+  flex: none;
+  color: var(--color-text-disabled);
+  transition: color var(--duration-fast) var(--ease-standard);
+}
+
+.oc-stat-tile:hover .oc-stat-tile-go,
+.oc-stat-tile:focus-visible .oc-stat-tile-go {
+  color: var(--color-text-primary);
+}
+
+.oc-stat-tile-figure {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  align-content: center;
+  column-gap: var(--spacing-1-5);
+  row-gap: 0;
+  min-block-size: var(--spacing-8);
+  min-inline-size: 0;
+}
+
+/* The figure: one size for every tile, set here so a caller's Text cannot shrink it back to body text. */
+.oc-stat-tile-value,
+.oc-stat-tile-value .astryx-text {
+  font-size: var(--font-size-2xl);
+  line-height: var(--spacing-8);
+  font-weight: var(--font-weight-semibold);
+  letter-spacing: -0.015em;
+  color: var(--color-text-primary);
+  font-variant-numeric: normal;
+}
+
+@media (width < 40rem) {
+  .oc-stat-tile-figure {
+    min-block-size: var(--spacing-7);
+  }
+
+  .oc-stat-tile-value,
+  .oc-stat-tile-value .astryx-text {
+    font-size: var(--font-size-xl);
+    line-height: var(--spacing-7);
+  }
+}
+
+/* A state with nothing to count ("Nothing recorded", "Setup needed") is said, not shouted. */
+.oc-stat-tile-value:has(> .astryx-text[data-color="secondary"]),
+.oc-stat-tile-value > .astryx-text[data-color="secondary"] {
+  font-size: var(--text-large-size);
+  line-height: var(--spacing-8);
+  font-weight: var(--font-weight-medium);
+  letter-spacing: normal;
+  color: var(--color-text-secondary);
+}
+
+.oc-stat-tile-unit,
+.oc-stat-tile-unit .astryx-text {
+  font-size: var(--text-body-size);
+  font-weight: var(--font-weight-normal);
+  color: var(--color-text-secondary);
+}
+
+.oc-stat-tile-bar {
+  padding-block: var(--spacing-0-5);
 }
 
 /* WideTile: one tile across every column of its TileGrid, its label, value and facts on one wrapping line. */
@@ -2041,22 +2400,58 @@ a:has(.oc-break-at-separators) {
   min-inline-size: 0;
 }
 
+.oc-wide-tile-value,
+.oc-wide-tile-value .astryx-text {
+  font-size: var(--text-large-size);
+  font-weight: var(--font-weight-semibold);
+  color: var(--color-text-primary);
+}
+
+.oc-wide-tile-line > .oc-stat-tile-go {
+  align-self: center;
+  margin-inline-start: auto;
+}
+
 /*
- * RegisterTable with gutter selection (wide screen, fine pointer): the selection column is only as wide as the row's
- * start padding plus the checkbox, the title cell after it drops its own start padding, and the register moves out by
- * the checkbox's width, so the titles line up with the page title and the checkbox sits in the gutter. A row's checkbox
- * shows on the row's hover and focus, and on every row once one is selected; the select-all checkbox always shows.
+ * RegisterTable with gutter selection (wide screen, fine pointer): the selection column holds the checkbox
+ * (--spacing-6) and --spacing-1-5 either side only, the title cell after it keeps the row's --spacing-3 lead, and the
+ * register moves out by the checkbox's width, so the titles line up with the page title and the checkbox sits in the
+ * gutter, outside the row's fill, hairlines and focus ring (tables spec: one reach for rows, bands and the header rule).
+ * A row's checkbox shows on the row's hover and focus, and on every row once one is selected; the select-all checkbox
+ * always shows.
  */
 .oc-register-table[data-oc-gutter-selection="true"]:has(.oc-selection-cell) {
   margin-inline-start: calc(-1 * var(--spacing-6));
 }
 
 .oc-register-table[data-oc-gutter-selection="true"]:has(.oc-selection-cell) .oc-selection-cell {
-  padding-inline-end: 0;
+  border-inline-start-width: 0;
+  padding-inline: var(--spacing-1-5);
+  background: none;
 }
 
 .oc-register-table[data-oc-gutter-selection="true"]:has(.oc-selection-cell) .oc-selection-cell + :is(td, th) {
-  padding-inline-start: 0;
+  --oc-rule-start: var(--spacing-3);
+  padding-inline-start: var(--spacing-3);
+}
+
+.oc-register-table[data-oc-gutter-selection="true"][data-oc-kind="records"] tbody tr:has(> td.oc-selection-cell + td a[href]:focus-visible) > td.oc-selection-cell {
+  box-shadow: none;
+}
+
+.oc-register-table[data-oc-gutter-selection="true"][data-oc-kind="records"] tbody tr:has(> td.oc-selection-cell + td a[href]:focus-visible) > td.oc-selection-cell + td {
+  box-shadow:
+    inset var(--focus-outline-width) 0 0 0 var(--focus-outline-color),
+    inset 0 var(--focus-outline-width) 0 0 var(--focus-outline-color),
+    inset 0 calc(var(--focus-outline-width) * -1) 0 0 var(--focus-outline-color);
+}
+
+.oc-register-table[data-oc-gutter-selection="true"][data-oc-kind="records"] tbody tr:has(> td.oc-selection-cell + td a[href]:focus-visible) > td.oc-selection-cell + td:last-child {
+  box-shadow:
+    inset var(--focus-outline-width) 0 0 0 var(--focus-outline-color),
+    inset calc(var(--focus-outline-width) * -1) 0 0 0 var(--focus-outline-color),
+    inset 0 var(--focus-outline-width) 0 0 var(--focus-outline-color),
+    inset 0 calc(var(--focus-outline-width) * -1) 0 0 var(--focus-outline-color);
 }
 
 .oc-register-table[data-oc-gutter-selection="true"]:has(.oc-selection-cell):not(:has(tbody input:checked)) tbody .oc-selection-cell > div {
@@ -2066,6 +2461,19 @@ a:has(.oc-break-at-separators) {
 
 .oc-register-table[data-oc-gutter-selection="true"]:has(.oc-selection-cell):not(:has(tbody input:checked)) tbody tr:is(:hover, :focus-within) .oc-selection-cell > div {
   opacity: 1;
+}
+
+/*
+ * SegmentedBar (ui/SegmentedBar.tsx), the dataviz "thin segmented bar": 8 px, round at the bar's two ends only, each
+ * part a square block 2 px from the next (a transparent gap, so the bar reads on a card and on the page alike), the
+ * uncounted rest of the total as the bare track. The legend under it: a swatch, the part's name in secondary ink and
+ * its count in primary ink, one line that wraps between parts.
+ */
+.oc-segmented-bar {
+  display: flex;
+  flex-direction: column;
+  gap: var(--spacing-2);
+  min-inline-size: 0;
 }
 
 /* A segmented bar's legend key: a short piece of the same fill as its part of the bar, so key and part always match. */
@@ -2081,11 +2489,7 @@ a:has(.oc-break-at-separators) {
   min-inline-size: 0;
 }
 
-/*
- * A muted segmented bar: the parts side by side, rounded at the two ends of the bar, each a plain fill. A state's part
- * takes the muted fill of that state's badge, so the bar and the badges beside it match.
- */
-.oc-segment-bar {
+.oc-segment-track {
   overflow: hidden;
   border-radius: var(--radius-full);
 }
@@ -2093,47 +2497,143 @@ a:has(.oc-break-at-separators) {
 .oc-segment {
   display: block;
   block-size: var(--spacing-2);
+  min-inline-size: 0;
 }
 
-.oc-segment-key > .oc-segment {
-  border-radius: var(--radius-full);
+.oc-segment-track > :not(:last-child) > .oc-segment {
+  margin-inline-end: var(--spacing-0-5);
 }
 
-.oc-segment[data-variant="accent"] {
+.oc-segment-legend {
+  display: flex;
+  flex-wrap: wrap;
+  column-gap: var(--spacing-4);
+  row-gap: var(--spacing-1);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.oc-segment-legend > li {
+  display: inline-flex;
+  align-items: baseline;
+  gap: var(--spacing-1-5);
+  font-size: var(--text-supporting-size);
+  line-height: var(--text-supporting-leading);
+}
+
+.oc-segment-swatch {
+  flex: none;
+  align-self: center;
+  inline-size: var(--spacing-2);
+  block-size: var(--spacing-2);
+  border-radius: var(--spacing-0-5);
+}
+
+.oc-segment-legend-label {
+  color: var(--color-text-secondary);
+}
+
+.oc-segment-legend-count {
+  color: var(--color-text-primary);
+  font-weight: var(--font-weight-medium);
+  font-variant-numeric: tabular-nums;
+}
+
+/*
+ * Solid: the part's full ink, except neutral, the part nobody acts on here (manual evidence only), which is the quiet
+ * gray of an emphasis chart, never the near-black of the monochrome accent beside it.
+ */
+.oc-segment[data-variant="rest"] {
+  background-color: var(--color-background-muted);
+}
+
+.oc-segment[data-variant="accent"],
+.oc-segment-swatch[data-variant="accent"] {
   background-color: var(--color-accent);
 }
 
-.oc-segment[data-variant="error"] {
-  background-color: var(--color-error-muted);
+[data-tone="solid"] .oc-segment[data-variant="success"],
+[data-tone="solid"] .oc-segment-swatch[data-variant="success"] {
+  background-color: var(--color-text-success);
 }
 
-.oc-segment[data-variant="warning"] {
-  background-color: var(--color-warning-muted);
+[data-tone="solid"] .oc-segment[data-variant="warning"],
+[data-tone="solid"] .oc-segment-swatch[data-variant="warning"] {
+  background-color: var(--color-text-warning);
 }
 
-.oc-segment[data-variant="success"] {
+[data-tone="solid"] .oc-segment[data-variant="error"],
+[data-tone="solid"] .oc-segment-swatch[data-variant="error"] {
+  background-color: var(--color-text-error);
+}
+
+[data-tone="solid"] .oc-segment[data-variant="neutral"],
+[data-tone="solid"] .oc-segment-swatch[data-variant="neutral"] {
+  background-color: color-mix(in srgb, var(--color-text-disabled) 60%, transparent);
+}
+
+/*
+ * Muted: the muted fill of the status badge of the same state, so the bar and the badges beside it match. In the dark
+ * theme those fills are near-black and a failed or insufficient part disappeared into the track, so the two parts that
+ * need action take their solid status colour there.
+ */
+[data-tone="muted"] .oc-segment[data-variant="error"],
+[data-tone="muted"] .oc-segment-swatch[data-variant="error"] {
+  background-color: light-dark(var(--color-error-muted), var(--color-error));
+}
+
+[data-tone="muted"] .oc-segment[data-variant="warning"],
+[data-tone="muted"] .oc-segment-swatch[data-variant="warning"] {
+  background-color: light-dark(var(--color-warning-muted), var(--color-warning));
+}
+
+[data-tone="muted"] .oc-segment[data-variant="success"],
+[data-tone="muted"] .oc-segment-swatch[data-variant="success"] {
   background-color: var(--color-success-muted);
 }
 
-.oc-segment[data-variant="neutral"] {
+[data-tone="muted"] .oc-segment[data-variant="neutral"],
+[data-tone="muted"] .oc-segment-swatch[data-variant="neutral"] {
   background-color: var(--color-background-gray);
 }
 
-/* Severity ramp (SeverityCell): Astryx's muted fills, translucent so body ink reads on each step in both themes. */
+/*
+ * Severity ramp (SeverityCell): Astryx's muted fills, translucent so body ink reads on each step in both themes. An
+ * empty cell is the faintest neutral, so the grid's shape shows without competing with the cells that hold risks; low
+ * is one gray step stronger than empty, so a low cell and its legend swatch never read as nothing.
+ * Dark theme: the muted fills are near-black there and the grid read as one dark slab, so an empty cell is only its
+ * 1 px outline on the surface, and medium and high take their status colour at 40 % over the surface.
+ */
+.oc-severity-cell,
+.oc-severity-swatch {
+  --oc-severity-medium: light-dark(var(--color-warning-muted), color-mix(in srgb, var(--color-warning) 40%, transparent));
+  --oc-severity-high: light-dark(var(--color-error-muted), color-mix(in srgb, var(--color-error) 40%, transparent));
+}
+
 .oc-severity-cell {
   display: grid;
   place-items: center;
   min-block-size: var(--size-element-lg);
-  border-radius: var(--radius-element);
-  background-color: var(--color-background-muted);
+  border-radius: var(--radius-inner);
+  background-color: light-dark(color-mix(in srgb, var(--color-background-muted) 55%, transparent), transparent);
+  box-shadow: inset 0 0 0 var(--border-width) light-dark(transparent, var(--color-border));
+}
+
+.oc-severity-cell[data-severity] {
+  box-shadow: none;
+}
+
+.oc-severity-cell[data-severity="low"] {
+  background-color: var(--color-background-gray);
 }
 
 .oc-severity-cell[data-severity="medium"] {
-  background-color: var(--color-warning-muted);
+  background-color: var(--oc-severity-medium);
 }
 
 .oc-severity-cell[data-severity="high"] {
-  background-color: var(--color-error-muted);
+  background-color: var(--oc-severity-high);
 }
 
 .oc-severity-grid {
@@ -2153,6 +2653,19 @@ a:has(.oc-break-at-separators) {
 .oc-severity-grid th[scope="row"],
 .oc-severity-grid thead th:first-child {
   text-align: start;
+}
+
+/* The axis names and the column scores are labels: supporting size, secondary ink; the row scores keep body ink. */
+.oc-severity-grid thead th,
+.oc-severity-grid thead th .astryx-text {
+  font-size: var(--text-supporting-size);
+  font-weight: var(--font-weight-medium);
+  color: var(--color-text-secondary);
+}
+
+.oc-severity-grid-axis-row th {
+  padding-block-end: var(--spacing-0-5);
+  letter-spacing: 0.01em;
 }
 
 .oc-severity-grid-axis {
@@ -2183,19 +2696,79 @@ a:has(.oc-break-at-separators) {
   gap: var(--spacing-1);
 }
 
+/* A 12 px swatch with a 3 px corner: large enough to read its colour against the label beside it in both themes. */
 .oc-severity-swatch {
+  flex: none;
   inline-size: var(--spacing-3);
   block-size: var(--spacing-3);
-  border-radius: var(--radius-inner);
+  border-radius: 3px;
   background-color: var(--color-background-muted);
 }
 
+.oc-severity-swatch[data-severity="low"] {
+  background-color: var(--color-background-gray);
+}
+
 .oc-severity-swatch[data-severity="medium"] {
-  background-color: var(--color-warning-muted);
+  background-color: var(--oc-severity-medium);
 }
 
 .oc-severity-swatch[data-severity="high"] {
-  background-color: var(--color-error-muted);
+  background-color: var(--oc-severity-high);
+}
+
+/*
+ * Timeline (TimelineEntry, ui/layout/TimelineEntry.tsx; Primer's Timeline): each entry hangs on a rail by an 8 px node
+ * centred on its title line. In a DividerRows the rows lose their rules and one 1 px rail joins the nodes, from the
+ * first node to the last; the rows are 16 px apart from the rail on both sides of a node.
+ */
+.oc-timeline-entry {
+  position: relative;
+  padding-inline-start: var(--spacing-6);
+  min-inline-size: 0;
+}
+
+.oc-timeline-entry::before {
+  content: "";
+  position: absolute;
+  inset-inline-start: 0;
+  inset-block-start: calc(var(--text-body-size) * var(--text-body-leading) / 2 - var(--spacing-1));
+  inline-size: var(--spacing-2);
+  block-size: var(--spacing-2);
+  border-radius: var(--radius-full);
+  background-color: var(--color-text-disabled);
+}
+
+/* An entry's parts sit 12 px apart: its title and line, the changed fields, its body, `Show full revision`. */
+.oc-timeline-entry > * {
+  gap: var(--spacing-3);
+}
+
+.oc-divider-rows > .oc-divider-row:has(> .oc-timeline-entry) {
+  position: relative;
+  padding-block: var(--spacing-4);
+  border-block-start: 0;
+}
+
+.oc-divider-rows > .oc-divider-row:has(> .oc-timeline-entry)::before {
+  content: "";
+  position: absolute;
+  inset-inline-start: calc(var(--spacing-1) - 0.5px);
+  inset-block: 0;
+  inline-size: 1px;
+  background-color: var(--color-border-emphasized);
+}
+
+.oc-divider-rows > .oc-divider-row:has(> .oc-timeline-entry):first-child::before {
+  inset-block-start: calc(var(--spacing-4) + var(--text-body-size) * var(--text-body-leading) / 2);
+}
+
+.oc-divider-rows > .oc-divider-row:has(> .oc-timeline-entry):last-child::before {
+  inset-block-end: calc(100% - var(--spacing-4) - var(--text-body-size) * var(--text-body-leading) / 2);
+}
+
+.oc-divider-rows > .oc-divider-row:has(> .oc-timeline-entry):only-child::before {
+  content: none;
 }
 
 /*

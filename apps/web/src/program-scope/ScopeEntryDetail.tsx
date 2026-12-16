@@ -5,7 +5,9 @@ import { MetadataListItem } from "@astryxdesign/core/MetadataList";
 import { MoreMenu } from "@astryxdesign/core/MoreMenu";
 import { Text } from "@astryxdesign/core/Text";
 import { useState } from "react";
+import { useTranslation } from "react-i18next";
 import type { WorkspaceAccess } from "../api";
+import { meets } from "../workspace-session/capabilities";
 import ScopeEntryControlEvidence from "../scoped-control-evidence/ScopeEntryControlEvidence";
 import { useRecordTitle } from "../ui/documentTitle";
 import { ContentStack, Facts, InlineFact, InlineFacts, PageFailure, Rows, TightStack } from "../ui/layout";
@@ -151,7 +153,7 @@ function Loaded({ access, state: { detail: { entry, periods, firstDayCorrections
 
 /** Light-record peek holding the entire scope entry: lifecycle, facts, in-scope periods, history, control evidence and actions. */
 export default function ScopeEntryDetail({
-  access, isOpen, focusKey, state, preview, busy, onClose, onPrevious, onNext, hasNavigation, onEdit, onCorrectFirstDay, onRetire, onRetry,
+  access, isOpen, focusKey, state, preview, busy, onClose, onPrevious, onNext, hasNavigation, onEdit, onCorrectFirstDay, onReenter, onRetire, onRetry,
 }: {
   access: WorkspaceAccess;
   isOpen: boolean;
@@ -165,6 +167,7 @@ export default function ScopeEntryDetail({
   hasNavigation?: boolean;
   onEdit: () => void;
   onCorrectFirstDay: () => void;
+  onReenter: () => void;
   onRetire: () => void;
   onRetry: () => void;
 }) {
@@ -179,6 +182,7 @@ export default function ScopeEntryDetail({
     setLastHeader(currentHeader);
   }
   const header = isOpen ? currentHeader : lastHeader;
+  const { t } = useTranslation();
   const canRetire = ready?.detail.entry.status === "active";
 
   return (
@@ -205,6 +209,9 @@ export default function ScopeEntryDetail({
               onClick: onCorrectFirstDay,
               isDisabled: !ready.detail.firstPeriod,
             },
+            ...(ready.detail.entry.status === "retired" && meets(access, "program_management:workspace")
+              ? [{ id: "reenter", label: t("scopeReturn.action"), onClick: onReenter }]
+              : []),
             {
               id: "retire",
               label: "Retire entry",

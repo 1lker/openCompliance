@@ -1,3 +1,6 @@
+import { reopenStateOptions, stateOptions } from "./forms/SingleFactDialogs";
+import { RecordStatusSelect } from "../ui/status/RecordStatusSelect";
+import { TabCount } from "../ui/layout/TabCount";
 import { BreadcrumbItem, Breadcrumbs } from "@astryxdesign/core/Breadcrumbs";
 import { Button } from "@astryxdesign/core/Button";
 import { EmptyState } from "@astryxdesign/core/EmptyState";
@@ -60,6 +63,7 @@ import {
   DEFAULT_ART33_CHECKLIST,
   DEFAULT_ART34_CHECKLIST,
   INCIDENT_KIND_LABELS,
+  INCIDENT_STATE_LABELS,
   IncidentSeverityText,
   IncidentStateText,
   NotificationDecisionText,
@@ -996,9 +1000,11 @@ export default function IncidentDetailPage({
   const detail = useIncidentDetail(access, incidentId, onAccessChange);
   const incident = detail.data?.incident ?? null;
   const settings = detail.data?.settings;
+  const activity = useIncidentActivityPage(access, incidentId, null, Boolean(incident), onAccessChange).data;
 
   const [drawer, setDrawer] = useState<DetailDrawer>(null);
   const [linkedPeek, setLinkedPeek] = useState<LinkedRecordTarget | null>(null);
+  const [nextState, setNextState] = useState<(typeof stateOptions)[number]["value"]>();
   const [singleFact, setSingleFact] = useState<SingleFactAction | null>(null);
   const [completingFollowUp, setCompletingFollowUp] = useState<IncidentFollowUp | null>(null);
   const [unpinningId, setUnpinningId] = useState<string | null>(null);
@@ -1008,7 +1014,8 @@ export default function IncidentDetailPage({
     setDrawer(next);
   }
 
-  function openSingleFact(next: SingleFactAction) {
+  function openSingleFact(next: SingleFactAction, target?: typeof nextState) {
+    setNextState(target);
     setLinkedPeek(null);
     setSingleFact(next);
   }
@@ -1117,16 +1124,12 @@ export default function IncidentDetailPage({
 
   const menuItems: MoreMenuProps["items"] = canManage
     ? [
-      ...(incident.state === "closed"
-        ? [{ id: "reopen", label: "Reopen incident", onClick: () => openSingleFact("state") }]
-        : []),
       ...(incident.state === "resolved"
         ? [{ id: "timeline", label: "Add timeline entry", onClick: () => openDrawer("timeline") }]
         : []),
       ...(incident.state !== "closed"
         ? [
           { id: "edit", label: incident.isExercise ? "Edit exercise" : "Edit incident", onClick: () => openDrawer("edit") },
-          { id: "state", label: "Change status", onClick: () => openSingleFact("state") },
           { id: "owner", label: "Change owner", onClick: () => openSingleFact("owner") },
           { id: "severity", label: "Change severity", onClick: () => openSingleFact("severity") },
           {
@@ -1140,12 +1143,6 @@ export default function IncidentDetailPage({
         ]
         : []),
       { id: "engagement", label: "Pin to engagement", onClick: () => openSingleFact("engagement") },
-      ...(incident.state !== "closed" && incident.state !== "resolved"
-        ? [
-          { type: "divider" as const },
-          { id: "close", label: "Close incident", onClick: () => openDrawer("close") },
-        ]
-        : []),
     ]
     : [];
 
@@ -1193,11 +1190,16 @@ export default function IncidentDetailPage({
         value="timeline"
         label="Timeline"
         panelId="incident-panel-timeline"
-        endContent={<Text type="supporting">{incident.timelineCount}</Text>}
+        endContent={<TabCount value={incident.timelineCount} />}
       />
       {hasBreach && <Tab value="breach" label="Breach assessment" panelId="incident-panel-breach" />}
       <Tab value="details" label="Details" panelId="incident-panel-details" />
-      <Tab value="activity" label="Activity" panelId="incident-panel-activity" />
+      <Tab
+        value="activity"
+        label="Activity"
+        panelId="incident-panel-activity"
+        endContent={<TabCount value={activity?.events.length} hasMore={Boolean(activity?.nextBefore)} />}
+      />
     </TabList>
   );
 
@@ -1205,7 +1207,6 @@ export default function IncidentDetailPage({
     <Facts
       placement="page"
       items={[
-        { label: "Status", value: <IncidentStateText state={incident.state} /> },
         {
           label: "Owner",
           value: <Person person={incident.owner} operator={incident.ownerActive ? undefined : false} />,
@@ -1303,6 +1304,7 @@ export default function IncidentDetailPage({
 
       {canManage && (
         <SingleFactDialogs
+          nextState={nextState}
           access={access}
           action={singleFact}
           incident={incident}
@@ -1337,9 +1339,26 @@ export default function IncidentDetailPage({
       type="record"
       breadcrumbs={crumbs(incident.reference)}
       title={incident.title}
-      description={summaryLine}
+      summary={summaryLine}
       headingRef={headingRef}
-      primaryAction={primaryAction}
+      status={!canManage && <IncidentStateText state={incident.state} />}
+      primaryAction={(
+        <>
+          {canManage && (
+            <RecordStatusSelect
+              label="Incident status"
+              value={INCIDENT_STATE_LABELS[incident.state]}
+              transitions={[
+                ...(incident.state === "closed" ? reopenStateOptions : stateOptions)
+                  .filter(({ value }) => value !== incident.state)
+                  .map(({ label, value }) => ({ label, onClick: () => openSingleFact("state", value) })),
+                ...(incident.state === "closed" ? [] : [{ label: "Close incident", onClick: () => openDrawer("close") }]),
+              ]}
+            />
+          )}
+          {primaryAction}
+        </>
+      )}
       secondaryActions={secondaryActions}
       notice={notice}
       tabs={tabs}

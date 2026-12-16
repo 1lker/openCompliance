@@ -7,6 +7,7 @@ import { TableSelectionToolbar, useTableSelectionState } from "@astryxdesign/cor
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { Fragment, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { ApiError, type WorkspaceAccess } from "../api";
+import type { Assignment } from "../policy-acknowledgements/transport";
 import { invalidateControlData } from "../controls/useControlRegister";
 import { isAuthError } from "../shared/apiError";
 import { refuseUnlessDeferred } from "../ui/overlay/formAuthGuard";
@@ -19,6 +20,10 @@ import { useActionToast } from "../ui/feedback";
 import {
   ContentStack,
   EmptyState,
+  HomeCard,
+  HomeFocus,
+  HomePanel,
+  HomeStack,
   InlineFacts,
   Page,
   PageFailure,
@@ -38,6 +43,7 @@ import { AdHocTaskForm } from "./AdHocTaskForm";
 import BulkAssignOwnerDialog from "./BulkAssignOwnerDialog";
 import BulkDueDateDialog from "./BulkDueDateDialog";
 import { availableKindOptions, groupTitle, MyWorkFilterBar } from "./MyWorkFilters";
+import { ParticipantPolicy } from "./ParticipantPolicy";
 import { ParticipantProgress, useParticipantProgress } from "./ParticipantProgress";
 import { myWorkKeys } from "./queries";
 import {
@@ -74,18 +80,10 @@ import {
   type WorkRowSelection,
 } from "./WorkTable";
 import { PageUnavailable } from "../routes/ViewUnavailable";
+import { useDebouncedSearch } from "../ui/forms/useDebouncedSearch";
 import { ActionLink } from "../ui/layout/ActionLink";
 
 export { kindLabels, queueRows, Why, WorkRows, type OpenItem, type OpenMode, type QueueRow };
-
-/** The one line under the page title, shared by every shell that hosts this view. */
-export const MY_WORK_DESCRIPTION = "Everything assigned to you, most urgent first.";
-
-const SCOPE_DESCRIPTIONS: Record<WorkScope, string> = {
-  mine: MY_WORK_DESCRIPTION,
-  everyone: "Open work across the workspace, most urgent first.",
-  no_owner: "Open work without an owner, most urgent first.",
-};
 
 const WORK_KIND_SET: ReadonlySet<string> = new Set(allWorkKinds);
 
@@ -211,15 +209,18 @@ function buildMyWorkViewSearch({
   kinds,
   urgencies,
   pages,
+  q,
   peek,
 }: {
   scope: WorkScope;
   kinds: readonly WorkKind[];
   urgencies: readonly WorkGroupKey[];
   pages?: GroupPages;
+  q: string;
   peek?: string | null;
 }): string {
   const params = new URLSearchParams({ view: "my-work" });
+  if (q) params.set("q", q);
   if (scope !== "mine") {
     params.set("scope", scope);
   }
@@ -322,6 +323,7 @@ function groupSelectionValue(rows: readonly QueueRow[], selectedKeys: ReadonlySe
 }
 
 function WorkGroupSection({
+  leadingPolicies,
   groupKey,
   scope,
   view,
@@ -338,6 +340,7 @@ function WorkGroupSection({
   activePeekKey,
   isBusy,
 }: {
+  leadingPolicies?: Assignment[];
   groupKey: WorkGroupKey;
   scope: WorkScope;
   view: GroupPageView;
@@ -405,26 +408,33 @@ function WorkGroupSection({
     ? `Within ${dueSoonDays} ${dueSoonDays === 1 ? "day" : "days"}`
     : undefined;
 
-  return (
-    <Region
-      title={title}
-      headingId={headingId}
-      selection={selectAll}
-      meta={withinDays && countLabel ? <InlineFacts items={[withinDays, countLabel]} /> : (countLabel ?? withinDays)}
-    >
+  // Keep paginated groups intact so their range, keyboard focus and cursor still describe the same rows.
+  const first = rows[0];
+  const assignment = first?.kind === "policy_acknowledgement" && !showPagination && !view.isRestoring
+    ? leadingPolicies?.find((entry) => entry.id === first.id && entry.policyId === first.parentId
+      && entry.revision === first.revision && entry.title === first.title)
+    : undefined;
+  const policyCard = first && assignment
+    ? <ParticipantPolicy access={access} item={first} assignment={assignment} asOf={asOf} />
+    : null;
+  if (policyCard && rows.length === 1) return policyCard;
+
+  const meta = withinDays && countLabel ? <InlineFacts items={[withinDays, countLabel]} /> : (countLabel ?? withinDays);
+  const body = (
+    <>
       {view.isRestoring ? (
         <RegionSkeleton label={`Loading ${title}`} rows={5} />
       ) : rows.length === 0 && view.page > 1 ? (
         <EmptyState
           variant="no-results"
           placement="region"
-          action={<Button label="Go to the first page" variant="ghost" onClick={() => onPageChange(groupKey, 1)} />}
+          action={<Button label="Go to the first page" variant="secondary" onClick={() => onPageChange(groupKey, 1)} />}
         >
           No items on this page.
         </EmptyState>
       ) : (
         <WorkRows
-          rows={rows}
+          rows={policyCard ? rows.slice(1) : rows}
           headingId={headingId}
           asOf={asOf}
           access={access}
@@ -443,6 +453,21 @@ function WorkGroupSection({
           onRetry={() => onRetryPage(groupKey)}
         />
       )}
+    </>
+  );
+  if (access.role === "participant" && scope === "mine") {
+    return (
+      <>
+        {policyCard}
+        <HomeCard title={title} headingId={headingId} level={3} meta={showPagination ? countLabel : withinDays}>
+          {body}
+        </HomeCard>
+      </>
+    );
+  }
+  return (
+    <Region title={title} headingId={headingId} selection={selectAll} meta={meta}>
+      {body}
     </Region>
   );
 }
@@ -473,12 +498,12 @@ export default function MyWork({
     pages: groupPages,
     needsScopeNormalization,
   } = parsed;
-  const queryFilterKey = `${activeScope}|${selectedKinds.join(",")}`;
+  const q = (new URLSearchParams(activeSearch).get("q") ?? "").trim();
+  const queryFilterKey = `${activeScope}|${selectedKinds.join(",")}|${q}`;
   const urgencyFilterKey = selectedUrgencies.join(",");
-  const scopeDescription = SCOPE_DESCRIPTIONS[activeScope];
   const showsProgress = access.role === "participant" && activeScope === "mine";
   const progress = useParticipantProgress(access, showsProgress);
-  const hasProgressTiles = progress.policy !== null || progress.training !== null || progress.devices !== null;
+  const hasProgress = progress.policy !== null || progress.training !== null || progress.devices.length > 0;
   const peekKey = new URLSearchParams(activeSearch).get("peek") || null;
 
   const [selectedKeys, setSelectedKeys] = useState<Set<string>>(() => new Set());
@@ -527,11 +552,12 @@ export default function MyWork({
       scope: "mine",
       kinds: selectedKinds,
       urgencies: selectedUrgencies,
+      q,
       pages: groupPages,
       peek: peekKey,
     });
     navigateSearch(normalized, { replace: true, settled: true });
-  }, [needsScopeNormalization, selectedKinds, selectedUrgencies, groupPages, peekKey, navigateSearch]);
+  }, [needsScopeNormalization, q, selectedKinds, selectedUrgencies, groupPages, peekKey, navigateSearch]);
 
   const prevFilterKeysRef = useRef<{ query: string; urgency: string } | null>(null);
   useEffect(() => {
@@ -548,10 +574,10 @@ export default function MyWork({
   /** The pages of long groups live in the address, so Back, reload and a refresh keep the one that was open. */
   const changePages = useCallback((next: GroupPages) => {
     navigateSearch(
-      buildMyWorkViewSearch({ scope: activeScope, kinds: selectedKinds, urgencies: selectedUrgencies, pages: next }),
+      buildMyWorkViewSearch({ q, scope: activeScope, kinds: selectedKinds, urgencies: selectedUrgencies, pages: next }),
       { replace: true, settled: true },
     );
-  }, [activeScope, navigateSearch, selectedKinds, selectedUrgencies]);
+  }, [activeScope, navigateSearch, q, selectedKinds, selectedUrgencies]);
 
   const {
     data,
@@ -568,6 +594,7 @@ export default function MyWork({
     scope: activeScope,
     kinds: selectedKinds,
     pages: groupPages,
+    q,
     onPagesChange: changePages,
   });
 
@@ -746,12 +773,18 @@ export default function MyWork({
     },
   });
 
+  const searchBox = useDebouncedSearch(q, (value) => {
+    commitSearch({ scope: activeScope, kinds: selectedKinds, urgencies: selectedUrgencies, q: value });
+  }, { discardOn: activeSearch });
+
   function commitSearch(next: {
     scope: WorkScope;
     kinds: readonly WorkKind[];
     urgencies: readonly WorkGroupKey[];
+    q?: string;
   }, history: "replace" | "push" = "replace") {
     const nextSearch = buildMyWorkViewSearch({
+      q: next.q ?? searchBox.takeCommittedDraft(),
       scope: canManageTeam ? next.scope : "mine",
       kinds: next.kinds,
       urgencies: next.urgencies,
@@ -768,7 +801,7 @@ export default function MyWork({
 
   /** The queue in another scope as a link, with the kind and urgency filters kept. */
   function scopeHref(next: WorkScope): string {
-    const params = new URLSearchParams(buildMyWorkViewSearch({ scope: next, kinds: selectedKinds, urgencies: selectedUrgencies }));
+    const params = new URLSearchParams(buildMyWorkViewSearch({ q, scope: next, kinds: selectedKinds, urgencies: selectedUrgencies }));
     params.delete("view");
     return workspaceHref("my-work", params);
   }
@@ -785,7 +818,8 @@ export default function MyWork({
 
   function clearFilters() {
     clearInteractionState();
-    commitSearch({ scope: activeScope, kinds: [], urgencies: [] });
+    searchBox.reset();
+    commitSearch({ scope: activeScope, kinds: [], urgencies: [], q: "" });
   }
 
   function handleGroupPageChange(key: WorkGroupKey, page: number) {
@@ -829,14 +863,14 @@ export default function MyWork({
     });
   }
 
-  const hasFilters = selectedKinds.length > 0 || selectedUrgencies.length > 0;
+  const hasFilters = Boolean(q) || selectedKinds.length > 0 || selectedUrgencies.length > 0;
 
   if (!data && !hasLoaded && status === "loading") {
     return <WorkspacePending view="my-work" />;
   }
   if (!data && !hasLoaded && status === "error" && !canManageTeam && !hasFilters) {
     return (
-      <Page type="overview" description={scopeDescription} headingRef={headingRef}>
+      <Page type="overview" headingRef={headingRef}>
         <PageFailure
           kind="load"
           title="Could not load your work"
@@ -851,7 +885,9 @@ export default function MyWork({
   const presentKinds = allVisibleRows.map((row) => row.kind);
   const asked = data?.asked ?? (activeScope === "mine" ? (lastSessionAsked.current?.asked ?? []) : []);
   const kindOptions = availableKindOptions(activeScope, asked, presentKinds, selectedKinds);
-  const showFilterBar = canManageTeam || total > 0 || hasFilters || (!data && kindOptions.length > 1);
+  const showFilterBar = showsProgress
+    ? total > 1 || hasFilters
+    : canManageTeam || total > 0 || hasFilters || (!data && kindOptions.length > 1);
   const nextStep = activeScope === "mine" ? emptyNextSteps[access.role] : undefined;
   // One group with something to select gives every group the selection column, so the item columns of all groups line up.
   const hasSelectionColumn = allVisibleRows.some(isBulkSelectable);
@@ -932,6 +968,7 @@ export default function MyWork({
     <SelectionToolbarSlot
       filterBar={(
         <MyWorkFilterBar
+          search={searchBox}
           canManageTeam={canManageTeam}
           scope={activeScope}
           scopeHref={scopeHref}
@@ -945,7 +982,7 @@ export default function MyWork({
           onClearFilters={clearFilters}
           total={total}
           dueSoonDays={data?.dueSoonDays}
-          asOf={data?.asOf}
+          asOf={showsProgress ? undefined : data?.asOf}
           isLoaded={Boolean(data)}
           hasFilters={hasFilters}
         />
@@ -957,7 +994,7 @@ export default function MyWork({
   const emptyState = hasFilters ? (
     <EmptyState
       variant="no-results"
-      action={<Button label="Clear filters" variant="ghost" onClick={clearFilters} />}
+      action={<Button label="Clear filters" variant="secondary" onClick={clearFilters} />}
     >
       No items match the filters.
     </EmptyState>
@@ -967,8 +1004,8 @@ export default function MyWork({
     <EmptyState variant="first-use">No open work in this workspace.</EmptyState>
   ) : (
     <EmptyState variant="first-use">
-      {hasProgressTiles ? "Nothing is waiting for you." : "Nothing is assigned to you."}
-      {nextStep && <ActionLink href={views[nextStep.view].href} label={nextStep.label} />}
+      {hasProgress ? "Nothing is waiting for you." : "Nothing is assigned to you."}
+      {nextStep && !progress.policy && <ActionLink href={views[nextStep.view].href} label={nextStep.label} />}
     </EmptyState>
   );
 
@@ -1042,7 +1079,7 @@ export default function MyWork({
   if (status === "unavailable") {
     // The overlays stay: an action drawer that holds a refused save keeps what was entered.
     return (
-      <Page type="overview" description={scopeDescription} headingRef={headingRef} overlays={overlays}>
+      <Page type="overview" headingRef={headingRef} overlays={overlays}>
         <PageUnavailable />
       </Page>
     );
@@ -1055,6 +1092,7 @@ export default function MyWork({
     <WorkGroupSection
       key={key}
       groupKey={key}
+      leadingPolicies={showsProgress && !hasFilters && key === visibleGroupKeys[0] ? progress.policy?.pending : undefined}
       scope={activeScope}
       view={view}
       dueSoonDays={loaded.dueSoonDays}
@@ -1072,12 +1110,27 @@ export default function MyWork({
     />
   );
 
+  if (showsProgress && data && progress.isSettled) {
+    const work = (
+      <HomeStack title="To do" meta={!hasFilters && total > 0 ? itemCount(total) : undefined}>
+        {visibleViews.length === 0 && <HomePanel>{emptyState}</HomePanel>}
+        {visibleViews.map((entry) => renderSection(entry, data))}
+      </HomeStack>
+    );
+    return (
+      <Page type="overview" headingRef={headingRef} toolbar={filterBarNode} notice={notice} overlays={overlays} isBusy={isFetching}>
+        {hasProgress ? (
+          <HomeFocus main={work} coverageLabel="Progress" coverage={<ParticipantProgress progress={progress} />} />
+        ) : work}
+      </Page>
+    );
+  }
+
   return (
     <Page
       type="overview"
-      description={scopeDescription}
       headingRef={headingRef}
-      toolbar={showsProgress ? undefined : filterBarNode}
+      toolbar={filterBarNode}
       notice={notice}
       primaryAction={canManageTeam ? (
         <Button label="New task" variant="primary" isDisabled={creatingTask} onClick={() => setCreatingTask(true)} />
@@ -1085,8 +1138,6 @@ export default function MyWork({
       overlays={overlays}
       isBusy={isFetching}
     >
-      {showsProgress && progress.isSettled && <ParticipantProgress progress={progress} />}
-      {showsProgress && progress.isSettled && filterBarNode}
       {!data || !progress.isSettled ? (
         status === "error" ? (
           <PageFailure

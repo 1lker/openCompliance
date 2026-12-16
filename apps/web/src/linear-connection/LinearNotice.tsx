@@ -1,3 +1,6 @@
+import { connectorText } from "../connectors/connectorText";
+import { useTranslation } from "react-i18next";
+import { i18n } from "../i18n";
 import { Banner } from "@astryxdesign/core/Banner";
 import { testRecordHref } from "../test-catalog/route";
 import { DateText } from "../ui/DateText";
@@ -23,36 +26,36 @@ export type DataFailure = {
   retry: () => void;
 };
 
-const listFormat = new Intl.ListFormat("en", { type: "conjunction" });
+const listFormat = () => new Intl.ListFormat(i18n.language, { type: "conjunction" });
 
 export const PARAMETER_LABELS: Record<string, string> = {
-  team_keys: "Linear team keys",
-  ticket_labels: "Change issue labels",
-  approved_states: "Approved workflow states",
-  implemented_states: "Implemented workflow states",
-  lookback_days: "Audit period in days",
-  emergency_label: "Emergency change label",
-  retrospective_approval_days: "Retrospective approval window",
-  teamKeys: "Linear team keys",
-  ticketLabels: "Change issue labels",
-  approvedStates: "Approved workflow states",
-  implementedStates: "Implemented workflow states",
-  lookbackDays: "Audit period in days",
-  emergencyLabel: "Emergency change label",
-  retrospectiveApprovalDays: "Retrospective approval window",
+  get team_keys() { return connectorText("providers.linear.linearTeamKeys"); },
+  get ticket_labels() { return connectorText("providers.linear.changeIssueLabels"); },
+  get approved_states() { return connectorText("providers.linear.approvedWorkflowStates"); },
+  get implemented_states() { return connectorText("providers.linear.implementedWorkflowStates"); },
+  get lookback_days() { return connectorText("providers.common.auditPeriodInDays"); },
+  get emergency_label() { return connectorText("providers.common.emergencyChangeLabel"); },
+  get retrospective_approval_days() { return connectorText("providers.common.retrospectiveApprovalWindow"); },
+  get teamKeys() { return connectorText("providers.linear.linearTeamKeys"); },
+  get ticketLabels() { return connectorText("providers.linear.changeIssueLabels"); },
+  get approvedStates() { return connectorText("providers.linear.approvedWorkflowStates"); },
+  get implementedStates() { return connectorText("providers.linear.implementedWorkflowStates"); },
+  get lookbackDays() { return connectorText("providers.common.auditPeriodInDays"); },
+  get emergencyLabel() { return connectorText("providers.common.emergencyChangeLabel"); },
+  get retrospectiveApprovalDays() { return connectorText("providers.common.retrospectiveApprovalWindow"); },
 };
 
 export const ACCESS_PARAMETER_LABELS: Record<string, string> = {
-  team_keys: "Linear access request team keys",
-  ticket_labels: "Access request issue labels",
-  approved_states: "Approved workflow states",
-  granted_states: "Access granted workflow states",
-  lookback_days: "Audit period in days",
-  teamKeys: "Linear access request team keys",
-  ticketLabels: "Access request issue labels",
-  approvedStates: "Approved workflow states",
-  grantedStates: "Access granted workflow states",
-  lookbackDays: "Audit period in days",
+  get team_keys() { return connectorText("providers.linear.linearAccessRequestTeamKeys"); },
+  get ticket_labels() { return connectorText("providers.linear.accessRequestIssueLabels"); },
+  get approved_states() { return connectorText("providers.linear.approvedWorkflowStates"); },
+  get granted_states() { return connectorText("providers.linear.accessGrantedWorkflowStates"); },
+  get lookback_days() { return connectorText("providers.common.auditPeriodInDays"); },
+  get teamKeys() { return connectorText("providers.linear.linearAccessRequestTeamKeys"); },
+  get ticketLabels() { return connectorText("providers.linear.accessRequestIssueLabels"); },
+  get approvedStates() { return connectorText("providers.linear.approvedWorkflowStates"); },
+  get grantedStates() { return connectorText("providers.linear.accessGrantedWorkflowStates"); },
+  get lookbackDays() { return connectorText("providers.common.auditPeriodInDays"); },
 };
 
 function overlappingValues(first: readonly string[] | null, second: readonly string[] | null): string[] {
@@ -89,49 +92,49 @@ function failureNotice(
       if (authMode === "oauth_app") {
         return {
           status: "error",
-          title: "Linear OAuth app credentials could not be read",
-          description: "Nothing was read from Linear. Ask the server administrator to verify the Linear OAuth app credentials in Workspace settings, then run again.",
+          title: connectorText("providers.linear.linearOAuthAppCredentialsCouldNotBeRead"),
+          description: connectorText("providers.linear.nothingWasReadFromLinearAskTheServer"),
         };
       }
       return {
         status: "error",
-        title: "Linear credentials could not be read",
-        description: "Nothing was read from Linear. Ask the server administrator to verify the Linear OAuth credentials in Workspace settings, then run again.",
+        title: connectorText("providers.linear.linearCredentialsCouldNotBeRead"),
+        description: connectorText("providers.linear.nothingWasReadFromLinearAskTheServer2"),
       };
     case "token_refused":
       if (authMode === "oauth_app") {
         return {
           status: "error",
-          title: "Linear refused the OAuth app credentials",
-          description: "Nothing was read from Linear. Confirm client credentials are enabled on the Linear OAuth app and ask the server administrator to verify the app credentials for this organization, then run again.",
+          title: connectorText("providers.linear.linearRefusedTheOAuthAppCredentials"),
+          description: connectorText("providers.linear.nothingWasReadFromLinearConfirmClientCredentials"),
         };
       }
       return {
         status: "error",
-        title: "Linear refused the OAuth token",
-        description: "Nothing was read from Linear. The token may have expired, been revoked, or belong to another Linear workspace; ask the server administrator to update it, then run again.",
+        title: connectorText("providers.linear.linearRefusedTheOAuthToken"),
+        description: connectorText("providers.linear.nothingWasReadFromLinearTheTokenMay"),
       };
     case "rate_limited":
       return {
         status: "warning",
-        title: "Linear rate-limited requests",
+        title: connectorText("providers.linear.linearRateLimitedRequests"),
         description: authMode === "oauth_app"
-          ? "The run stopped because Linear throttled OAuth token or GraphQL requests beyond the retry budget. Run again later."
-          : "The run stopped because Linear throttled GraphQL requests beyond the retry budget. Run again later.",
+          ? connectorText("providers.linear.theRunStoppedBecauseLinearThrottledOAuthToken")
+          : connectorText("providers.linear.theRunStoppedBecauseLinearThrottledGraphQLRequests"),
       };
     case "unavailable":
       return {
         status: "warning",
-        title: "Linear could not be reached",
+        title: connectorText("providers.linear.linearCouldNotBeReached"),
         description: authMode === "oauth_app"
-          ? "Nothing was read from Linear's OAuth token or GraphQL endpoint. Check network reachability and run again."
-          : "Nothing was read from the Linear GraphQL endpoint. Check network reachability and run again.",
+          ? connectorText("providers.linear.nothingWasReadFromLinearSOAuthToken")
+          : connectorText("providers.linear.nothingWasReadFromTheLinearGraphQLEndpoint"),
       };
   }
 }
 
 function missingParameterNames(names: readonly string[], labels: Record<string, string>): string {
-  return listFormat.format(names.map((name) => labels[name] ?? name));
+  return listFormat().format(names.map((name) => labels[name] ?? name));
 }
 
 type CheckSettingsState = {
@@ -170,15 +173,16 @@ export default function LinearNotice({ connection, dataFailure }: {
   connection: LinearConnection;
   dataFailure: DataFailure | null;
 }) {
+  const { t } = useTranslation("evidence-connectors");
   if (dataFailure) {
     if (dataFailure.connectionRefetchFailed && dataFailure.testsLoadFailed) {
       return (
         <PageFailure
           kind="load"
-          title="Linear data could not be refreshed and the tests catalog could not be loaded"
+          title={t("providers.linear.linearDataCouldNotBeRefreshedAndThe")}
           description={dataFailure.connectionLoadedAt
-            ? <>Showing connection results loaded at <DateText value={dataFailure.connectionLoadedAt} withTime />.</>
-            : "Try again."}
+            ? <>{t("providers.common.showingConnectionResultsLoadedAt2")} <DateText value={dataFailure.connectionLoadedAt} withTime />.</>
+            : t("providers.common.tryAgain")}
           onRetry={dataFailure.retry}
         />
       );
@@ -188,9 +192,9 @@ export default function LinearNotice({ connection, dataFailure }: {
       return (
         <PageFailure
           kind="refresh"
-          title="Linear data and the tests catalog could not be refreshed"
+          title={t("providers.linear.linearDataAndTheTestsCatalogCouldNot")}
           loadedAt={loadedAt ?? undefined}
-          description={loadedAt ? undefined : "Try again."}
+          description={loadedAt ? undefined : t("providers.common.tryAgain")}
           onRetry={dataFailure.retry}
         />
       );
@@ -199,9 +203,9 @@ export default function LinearNotice({ connection, dataFailure }: {
       return (
         <PageFailure
           kind="refresh"
-          title="Linear data could not be refreshed"
+          title={t("providers.linear.linearDataCouldNotBeRefreshed")}
           loadedAt={dataFailure.connectionLoadedAt ?? undefined}
-          description={dataFailure.connectionLoadedAt ? undefined : "Try again."}
+          description={dataFailure.connectionLoadedAt ? undefined : t("providers.common.tryAgain")}
           onRetry={dataFailure.retry}
         />
       );
@@ -210,9 +214,9 @@ export default function LinearNotice({ connection, dataFailure }: {
       return (
         <PageFailure
           kind="refresh"
-          title="The tests catalog could not be refreshed"
+          title={t("providers.common.theTestsCatalogCouldNotBeRefreshed")}
           loadedAt={dataFailure.testsLoadedAt ?? undefined}
-          description={dataFailure.testsLoadedAt ? undefined : "Try again."}
+          description={dataFailure.testsLoadedAt ? undefined : t("providers.common.tryAgain")}
           onRetry={dataFailure.retry}
         />
       );
@@ -221,8 +225,8 @@ export default function LinearNotice({ connection, dataFailure }: {
       return (
         <PageFailure
           kind="load"
-          title="The tests catalog could not be loaded"
-          description="Linear connection details are shown below, but test catalog links could not be read. Try again."
+          title={t("providers.common.theTestsCatalogCouldNotBeLoaded")}
+          description={t("providers.linear.linearConnectionDetailsAreShownBelowButTest")}
           onRetry={dataFailure.retry}
         />
       );
@@ -233,8 +237,8 @@ export default function LinearNotice({ connection, dataFailure }: {
     return (
       <Banner
         status="warning"
-        title="Linear is disconnected"
-        description="Scheduled and manual runs are stopped. Every earlier run, check and receipt stays readable and exportable. Reconnect from this page's action menu or Connectors when ready."
+        title={t("providers.linear.linearIsDisconnected2")}
+        description={t("providers.common.scheduledAndManualRunsAreStoppedEveryEarlier2")}
       />
     );
   }
@@ -258,10 +262,10 @@ export default function LinearNotice({ connection, dataFailure }: {
       <Banner
         status="warning"
         role="alert"
-        title="Linear refused required read access"
+        title={t("providers.linear.linearRefusedRequiredReadAccess")}
         description={connection.authMode === "oauth_app"
-          ? `Confirm the Linear OAuth app carries ${listFormat.format(missingScopes)} (no write scope is needed) and has been granted access to every configured private team on its Linear app settings page, then run again.`
-          : `Confirm the OAuth token carries ${listFormat.format(missingScopes)} (no write scope is needed) and that its user belongs to every configured private team, then run again.`}
+          ? t("providers.linear.confirmTheLinearOAuthAppCarriesNoWrite", { v0: listFormat().format(missingScopes) })
+          : t("providers.linear.confirmTheOAuthTokenCarriesNoWriteScope", { v0: listFormat().format(missingScopes) })}
       />
     );
   }
@@ -270,10 +274,10 @@ export default function LinearNotice({ connection, dataFailure }: {
     <Banner
       status="error"
       role="alert"
-      title="Linear credentials were refused"
+      title={t("providers.linear.linearCredentialsWereRefused")}
       description={connection.authMode === "oauth_app"
-        ? "Ask the server administrator to update the Linear OAuth app credentials, then run again."
-        : "Ask the server administrator to update the Linear OAuth credentials, then run again."}
+        ? t("providers.linear.askTheServerAdministratorToUpdateTheLinear")
+        : t("providers.linear.askTheServerAdministratorToUpdateTheLinear2")}
     />
   );
 
@@ -288,8 +292,8 @@ export default function LinearNotice({ connection, dataFailure }: {
         <Banner
           status="warning"
           role="status"
-          title="Linear rate-limited issue collection"
-          description="The run stopped before every team, issue, and state history page could be read and recorded insufficient evidence. Run again later."
+          title={t("providers.linear.linearRateLimitedIssueCollection")}
+          description={t("providers.linear.theRunStoppedBeforeEveryTeamIssueAnd")}
         />
       );
     }
@@ -298,8 +302,8 @@ export default function LinearNotice({ connection, dataFailure }: {
         <Banner
           status="warning"
           role="status"
-          title="The Linear issue listing ended early"
-          description="A pagination gap prevented reading every team, issue, or history page, so the check recorded insufficient evidence. Run again to verify the full sample."
+          title={t("providers.linear.theLinearIssueListingEndedEarly")}
+          description={t("providers.linear.aPaginationGapPreventedReadingEveryTeamIssue")}
         />
       );
     }
@@ -311,10 +315,10 @@ export default function LinearNotice({ connection, dataFailure }: {
         <Banner
           status="warning"
           role="alert"
-          title="Linear could not read one or more configured teams"
+          title={t("providers.linear.linearCouldNotReadOneOrMoreConfigured")}
           description={connection.authMode === "oauth_app"
-            ? "Confirm the Linear OAuth app has the read scope and has been granted access to every configured private team on its Linear app settings page, then run again."
-            : "Confirm the OAuth token has the read scope and that its user is a member of every configured private team, then run again."}
+            ? t("providers.linear.confirmTheLinearOAuthAppHasTheRead")
+            : t("providers.linear.confirmTheOAuthTokenHasTheReadScope")}
         />
       );
     }
@@ -323,8 +327,8 @@ export default function LinearNotice({ connection, dataFailure }: {
         <Banner
           status="warning"
           role="status"
-          title="Linear issues could not be read completely"
-          description="Linear did not return a complete issue or state-history reading in the latest run, so the check recorded insufficient evidence. Run again."
+          title={t("providers.linear.linearIssuesCouldNotBeReadCompletely")}
+          description={t("providers.linear.linearDidNotReturnACompleteIssueOr")}
         />
       );
     }
@@ -342,14 +346,13 @@ export default function LinearNotice({ connection, dataFailure }: {
         <Banner
           status="warning"
           role="status"
-          title="Approved workflow states overlap on both Linear checks"
+          title={t("providers.linear.approvedWorkflowStatesOverlapOnBothLinearChecks")}
           description={(
             <>
-              Make approved workflow states disjoint from implemented workflow states on{" "}
-              <TextLink href={testRecordHref(LINEAR_RULE_ID, "settings")}>Change approval Settings</TextLink>{" "}
-              and from access granted workflow states on{" "}
-              <TextLink href={testRecordHref(LINEAR_ACCESS_RULE_ID, "settings")}>Access request Settings</TextLink>,
-              then run again.
+              {t("providers.linear.makeApprovedWorkflowStatesDisjointFromImplementedWorkflow")}{" "}
+              <TextLink href={testRecordHref(LINEAR_RULE_ID, "settings")}>{t("providers.common.changeApprovalSettings")}</TextLink>{" "}
+              {t("providers.linear.andFromAccessGrantedWorkflowStatesOn")}{" "}
+              <TextLink href={testRecordHref(LINEAR_ACCESS_RULE_ID, "settings")}>{t("providers.common.accessRequestSettings")}</TextLink>{t("providers.common.thenRunAgain")}
             </>
           )}
         />
@@ -362,18 +365,17 @@ export default function LinearNotice({ connection, dataFailure }: {
         status="warning"
         role="status"
         title={anyOverlap
-          ? "Update Linear change and access-request test settings"
-          : "Set Linear change and access-request test settings"}
+          ? t("providers.linear.updateLinearChangeAndAccessRequestTestSettings")
+          : t("providers.linear.setLinearChangeAndAccessRequestTestSettings")}
         description={(
           <>
-            Both checks record insufficient evidence until an operator{" "}
+            {t("providers.common.bothChecksRecordInsufficientEvidenceUntilAnOperator")}{" "}
             {anyOverlap
-              ? "configures missing settings and makes approved workflow states disjoint"
-              : "sets the required parameters"}{" "}
-            on <TextLink href={testRecordHref(LINEAR_RULE_ID, "settings")}>Change approval Settings</TextLink>{" "}
-            and{" "}
-            <TextLink href={testRecordHref(LINEAR_ACCESS_RULE_ID, "settings")}>Access request Settings</TextLink>,
-            then runs again.
+              ? t("providers.linear.configuresMissingSettingsAndMakesApprovedWorkflowStates")
+              : t("providers.common.setsTheRequiredParameters")}{" "}
+            {t("providers.common.on")} <TextLink href={testRecordHref(LINEAR_RULE_ID, "settings")}>{t("providers.common.changeApprovalSettings")}</TextLink>{" "}
+            {t("providers.common.and3")}{" "}
+            <TextLink href={testRecordHref(LINEAR_ACCESS_RULE_ID, "settings")}>{t("providers.common.accessRequestSettings")}</TextLink>{t("providers.common.thenRunsAgain")}
           </>
         )}
       />
@@ -387,21 +389,18 @@ export default function LinearNotice({ connection, dataFailure }: {
           status="warning"
           role="status"
           title={changeSettings.overlapping.length > 0
-            ? "Approved and implemented workflow states overlap"
-            : "Approved and implemented workflow states overlapped in the latest run"}
+            ? t("providers.linear.approvedAndImplementedWorkflowStatesOverlap")
+            : t("providers.linear.approvedAndImplementedWorkflowStatesOverlappedInThe")}
           description={changeSettings.overlapping.length > 0 ? (
             <>
-              {listFormat.format(changeSettings.overlapping)}{" "}
-              {changeSettings.overlapping.length === 1 ? "appears" : "appear"} in both approved and implemented
-              workflow states. Make them disjoint on{" "}
-              <TextLink href={testRecordHref(LINEAR_RULE_ID, "settings")}>the test&apos;s Settings page</TextLink>,
-              then run again.
+              {listFormat().format(changeSettings.overlapping)}{" "}
+              {t("providers.linear.inBothApprovedAndImplementedWorkflowStatesMake", { count: changeSettings.overlapping.length })}{" "}
+              <TextLink href={testRecordHref(LINEAR_RULE_ID, "settings")}>{t("providers.common.theTestAposSSettingsPage")}</TextLink>{t("providers.common.thenRunAgain")}
             </>
           ) : (
             <>
-              Approved and implemented workflow states overlapped during the latest run. Confirm they are disjoint on{" "}
-              <TextLink href={testRecordHref(LINEAR_RULE_ID, "settings")}>the test&apos;s Settings page</TextLink>,
-              then run again.
+              {t("providers.linear.approvedAndImplementedWorkflowStatesOverlappedDuringThe")}{" "}
+              <TextLink href={testRecordHref(LINEAR_RULE_ID, "settings")}>{t("providers.common.theTestAposSSettingsPage")}</TextLink>{t("providers.common.thenRunAgain")}
             </>
           )}
         />
@@ -409,7 +408,7 @@ export default function LinearNotice({ connection, dataFailure }: {
     }
     const labelText = changeSettings.missingParameters.length > 0
       ? missingParameterNames(changeSettings.missingParameters, PARAMETER_LABELS)
-      : "test settings";
+      : t("providers.common.testSettings3");
     const emergencyOnly = changeSettings.missingParameters.length > 0
       && changeSettings.missingParameters.every(
         (param) => param === "emergency_label" || param === "retrospective_approval_days",
@@ -418,19 +417,16 @@ export default function LinearNotice({ connection, dataFailure }: {
       <Banner
         status="warning"
         role="status"
-        title={`Set ${labelText} before deciding issue approvals`}
+        title={t("providers.linear.setBeforeDecidingIssueApprovals", { v0: labelText })}
         description={emergencyOnly && !changeSettings.hasOverlap ? (
           <>
-            Set both the emergency change label and retrospective approval window (or clear both) on{" "}
-            <TextLink href={testRecordHref(LINEAR_RULE_ID, "settings")}>the test&apos;s Settings page</TextLink>,
-            then run again.
+            {t("providers.common.setBothTheEmergencyChangeLabelAndRetrospective")}{" "}
+            <TextLink href={testRecordHref(LINEAR_RULE_ID, "settings")}>{t("providers.common.theTestAposSSettingsPage")}</TextLink>{t("providers.common.thenRunAgain")}
           </>
         ) : (
           <>
-            Configure the Linear teams, issue labels, approved workflow states, implemented workflow states, and audit
-            period{changeSettings.hasOverlap ? ", and make approved and implemented workflow states disjoint," : ""} on{" "}
-            <TextLink href={testRecordHref(LINEAR_RULE_ID, "settings")}>the test&apos;s Settings page</TextLink>,
-            then run again.
+            {t("providers.linear.configureTheLinearTeamsIssueLabelsApprovedWorkflow")}{changeSettings.hasOverlap ? t("providers.linear.andMakeApprovedAndImplementedWorkflowStatesDisjoint") : ""} {t("providers.common.on")}{" "}
+            <TextLink href={testRecordHref(LINEAR_RULE_ID, "settings")}>{t("providers.common.theTestAposSSettingsPage")}</TextLink>{t("providers.common.thenRunAgain")}
           </>
         )}
       />
@@ -444,23 +440,22 @@ export default function LinearNotice({ connection, dataFailure }: {
           status="warning"
           role="status"
           title={accessSettings.overlapping.length > 0
-            ? "Approved and access granted workflow states overlap"
-            : "Approved and access granted workflow states overlapped in the latest run"}
+            ? t("providers.linear.approvedAndAccessGrantedWorkflowStatesOverlap")
+            : t("providers.linear.approvedAndAccessGrantedWorkflowStatesOverlappedIn")}
           description={accessSettings.overlapping.length > 0 ? (
             <>
-              {listFormat.format(accessSettings.overlapping)}{" "}
-              {accessSettings.overlapping.length === 1 ? "appears" : "appear"} in both approved and access granted
-              workflow states. Make them disjoint on{" "}
+              {listFormat().format(accessSettings.overlapping)}{" "}
+              {t("providers.linear.inBothApprovedAndAccessGrantedWorkflowStates", { count: accessSettings.overlapping.length })}{" "}
               <TextLink href={testRecordHref(LINEAR_ACCESS_RULE_ID, "settings")}>
-                the access-request test&apos;s Settings page
-              </TextLink>, then run again.
+                {t("providers.common.theAccessRequestTestAposSSettingsPage")}
+              </TextLink>{t("providers.common.thenRunAgain")}
             </>
           ) : (
             <>
-              Approved and access granted workflow states overlapped during the latest run. Confirm they are disjoint on{" "}
+              {t("providers.linear.approvedAndAccessGrantedWorkflowStatesOverlappedDuring")}{" "}
               <TextLink href={testRecordHref(LINEAR_ACCESS_RULE_ID, "settings")}>
-                the access-request test&apos;s Settings page
-              </TextLink>, then run again.
+                {t("providers.common.theAccessRequestTestAposSSettingsPage")}
+              </TextLink>{t("providers.common.thenRunAgain")}
             </>
           )}
         />
@@ -468,20 +463,19 @@ export default function LinearNotice({ connection, dataFailure }: {
     }
     const labelText = accessSettings.missingParameters.length > 0
       ? missingParameterNames(accessSettings.missingParameters, ACCESS_PARAMETER_LABELS)
-      : "access-request test settings";
+      : t("providers.common.accessRequestTestSettings");
     return (
       <Banner
         status="warning"
         role="status"
-        title={`Set ${labelText} before deciding access-request approvals`}
+        title={t("providers.common.setBeforeDecidingAccessRequestApprovals", { v0: labelText })}
         description={(
           <>
-            Configure the Linear access request teams, issue labels, approved workflow states, access granted workflow
-            states, and audit period
-            {accessSettings.hasOverlap ? ", and make approved and access granted workflow states disjoint," : ""} on{" "}
+            {t("providers.linear.configureTheLinearAccessRequestTeamsIssueLabels")}
+            {accessSettings.hasOverlap ? t("providers.linear.andMakeApprovedAndAccessGrantedWorkflowStates") : ""} {t("providers.common.on")}{" "}
             <TextLink href={testRecordHref(LINEAR_ACCESS_RULE_ID, "settings")}>
-              the access-request test&apos;s Settings page
-            </TextLink>, then run again.
+              {t("providers.common.theAccessRequestTestAposSSettingsPage")}
+            </TextLink>{t("providers.common.thenRunAgain")}
           </>
         )}
       />
@@ -497,8 +491,8 @@ export default function LinearNotice({ connection, dataFailure }: {
       <Banner
         status="warning"
         role="status"
-        title="Linear needs attention"
-        description="The latest attempt did not complete cleanly. Run again or inspect the latest check for details."
+        title={t("providers.linear.linearNeedsAttention")}
+        description={t("providers.common.theLatestAttemptDidNotCompleteCleanlyRun2")}
       />
     );
   }

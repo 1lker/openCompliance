@@ -1650,10 +1650,7 @@ function buildWorkspaceReplies(documentStorage: boolean): Map<string, MockReply>
   });
   ok("/api/connector-coverage", coverage());
   ok("/api/workspace/setup-checklist", freshChecklist);
-  // Home reads the operator's queue and the GitHub connection beside the overview.
-  ok("/api/workspace/readiness/evidence-requests", {
-    access: operator, scope: "mine", asOf: "2026-12-03", totalOverdue: 0, requests: [], nextAfter: null,
-  });
+  // Home reads the GitHub connection beside the overview.
   ok("/api/connectors/github/coverage", {
     workspaceId: operator.workspaceId, memberId: operator.memberId, configured: false, repository: null,
     scopeStatus: "not_configured", lastVerifiedAt: null, asOf: "2026-12-03T09:00:00Z", coverage: null, cadence: null,

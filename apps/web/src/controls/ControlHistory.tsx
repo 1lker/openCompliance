@@ -1,3 +1,6 @@
+import { useTranslation } from "react-i18next";
+import { translate } from "../i18n/controlsFrameworks";
+import { formatCount } from "../ui/format";
 import { Button } from "@astryxdesign/core/Button";
 import { MetadataListItem } from "@astryxdesign/core/MetadataList";
 import { Text } from "@astryxdesign/core/Text";
@@ -53,37 +56,38 @@ interface FieldRow {
   compareOnlyWhenBothPresent?: boolean;
 }
 
-function Absent({ label = "Cleared" }: { label?: string }) {
-  return <Text color="secondary">{label}</Text>;
+function Absent({ label }: { label?: string }) {
+  const { t } = useTranslation("controls-frameworks");
+  return <Text color="secondary">{label ?? t("cleared")}</Text>;
 }
 
 const ABSENT_BEFORE_LABEL: Record<string, string> = {
-  applicabilityRationale: "No rationale",
-  applicability_rationale: "No rationale",
-  evidenceCadence: "No evidence type",
-  evidence_cadence: "No evidence type",
-  evidenceInterval: "No interval",
-  evidence_interval: "No interval",
-  evidenceGraceDays: "No grace window",
-  evidence_grace_days: "No grace window",
-  evidenceAssignee: "No assignee",
-  evidence_assignee: "No assignee",
-  automatedRule: "No test",
-  automated_rule: "No test",
-  reviewIntervalMonths: "No interval",
-  review_interval_months: "No interval",
+  get applicabilityRationale() { return translate("noRationale"); },
+  get applicability_rationale() { return translate("noRationale"); },
+  get evidenceCadence() { return translate("noEvidenceType"); },
+  get evidence_cadence() { return translate("noEvidenceType"); },
+  get evidenceInterval() { return translate("noInterval"); },
+  get evidence_interval() { return translate("noInterval"); },
+  get evidenceGraceDays() { return translate("noGraceWindow"); },
+  get evidence_grace_days() { return translate("noGraceWindow"); },
+  get evidenceAssignee() { return translate("noAssignee"); },
+  get evidence_assignee() { return translate("noAssignee"); },
+  get automatedRule() { return translate("noTest"); },
+  get automated_rule() { return translate("noTest"); },
+  get reviewIntervalMonths() { return translate("noInterval"); },
+  get review_interval_months() { return translate("noInterval"); },
 };
 
 function absentBeforeLabel(field: string): string {
-  return ABSENT_BEFORE_LABEL[field] ?? "Cleared";
+  return ABSENT_BEFORE_LABEL[field] ?? translate("cleared");
 }
 
 function absentAfterLabel(field: string): string {
   if (field === "evidenceInterval" || field === "evidence_interval"
     || field === "reviewIntervalMonths" || field === "review_interval_months") {
-    return "No interval";
+    return translate("noInterval");
   }
-  return "Cleared";
+  return translate("cleared");
 }
 
 function entryTitle(entries: readonly TestCatalogEntry[] | undefined, rule: string): string | undefined {
@@ -132,77 +136,77 @@ function RuleCatalogLoader({
 }
 
 function formatGraceDays(days: number): string {
-  return days === 1 ? "1 day" : `${days} days`;
+  return translate("intervalDays", { count: days, value: formatCount(days) });
 }
 
 function formatReviewInterval(months: number): string {
-  return months === 1 ? "Every month" : `Every ${months} months`;
+  return translate("monthlyInterval", { count: months, value: formatCount(months) });
 }
 
 const CONTROL_HISTORY_FIELDS: readonly FieldRow[] = [
   {
     key: "title",
-    label: "Title",
+    get label() { return translate("title"); },
     read: (control) => control.title,
     show: (control) => <Text>{control.title}</Text>,
   },
   {
     key: "objective",
-    label: "Objective",
+    get label() { return translate("objective"); },
     read: (control) => control.objective,
     show: (control) => <WrittenText>{control.objective}</WrittenText>,
   },
   {
     key: "scope",
-    label: "Scope",
+    get label() { return translate("scope"); },
     read: (control) => control.scope,
     show: (control) => <WrittenText>{control.scope}</WrittenText>,
   },
   {
     key: "owner",
-    label: "Owner",
+    get label() { return translate("owner"); },
     read: (control) => control.ownerMemberId,
     show: (control) => <MemberPerson person={control.owner} operator={control.ownerActive} inline />,
   },
   {
     key: "applicability",
-    label: "Applicability",
+    get label() { return translate("applicability"); },
     read: (control) => control.applicability,
-    show: (control) => <Text>{control.applicability === "applicable" ? "Applicable" : "Excluded"}</Text>,
+    show: (control) => <Text>{control.applicability === "applicable" ? translate("applicable") : translate("excluded")}</Text>,
   },
   {
     key: "applicabilityRationale",
-    label: "Applicability rationale",
+    get label() { return translate("applicabilityRationale"); },
     read: (control) => control.applicabilityRationale ?? null,
     show: (control) => (control.applicabilityRationale ? <WrittenText>{control.applicabilityRationale}</WrittenText> : <Absent />),
   },
   {
     key: "nextReviewOn",
-    label: "Next review",
+    get label() { return translate("nextReview"); },
     read: (control) => control.nextReviewOn,
     show: (control) => <DateText value={control.nextReviewOn} />,
   },
   {
     key: "evidenceCadence",
-    label: "Evidence type",
+    get label() { return translate("evidenceType"); },
     read: (control) => control.evidenceCadence ?? null,
     show: (control) => <Text>{evidenceTypeLabel(control.evidenceCadence)}</Text>,
   },
   {
     key: "evidenceInterval",
-    label: "Collection interval",
+    get label() { return translate("collectionInterval"); },
     read: (control) => control.evidenceInterval ?? null,
     show: (control) => (control.evidenceInterval ? <Text>{INTERVAL_LABELS[control.evidenceInterval]}</Text> : <Absent />),
   },
   {
     key: "evidenceGraceDays",
-    label: "Grace window",
+    get label() { return translate("graceWindow"); },
     read: (control) => (control.evidenceGraceDays != null ? String(control.evidenceGraceDays) : null),
     show: (control) => (control.evidenceGraceDays != null ? <Text>{formatGraceDays(control.evidenceGraceDays)}</Text> : <Absent />),
   },
   {
     key: "evidenceAssignee",
-    label: "Evidence assignee",
+    get label() { return translate("evidenceAssignee"); },
     read: (control) => control.evidenceAssigneeMemberId ?? null,
     show: (control) => (control.evidenceAssigneeMemberId
       ? <MemberPerson person={control.evidenceAssignee} inline />
@@ -210,7 +214,7 @@ const CONTROL_HISTORY_FIELDS: readonly FieldRow[] = [
   },
   {
     key: "automatedRule",
-    label: "Automated test",
+    get label() { return translate("automatedTest"); },
     read: (control) => control.automatedRule ?? null,
     show: (control, entries) => (control.automatedRule
       ? <AutomatedRuleValue rule={control.automatedRule} entries={entries} />
@@ -218,7 +222,7 @@ const CONTROL_HISTORY_FIELDS: readonly FieldRow[] = [
   },
   {
     key: "reviewIntervalMonths",
-    label: "Review interval",
+    get label() { return translate("reviewInterval"); },
     read: (control) => (control.reviewIntervalMonths != null ? String(control.reviewIntervalMonths) : null),
     show: (control) => (control.reviewIntervalMonths != null
       ? <Text>{formatReviewInterval(control.reviewIntervalMonths)}</Text>
@@ -240,38 +244,38 @@ function renderServerChange(
 ): RenderedChange {
   switch (change.field) {
     case "title":
-      return { key: change.field, label: "Title", before: <Text>{change.before}</Text>, after: <Text>{change.after}</Text> };
+      return { key: change.field, label: translate("title"), before: <Text>{change.before}</Text>, after: <Text>{change.after}</Text> };
     case "objective":
-      return { key: change.field, label: "Objective", before: <WrittenText>{change.before}</WrittenText>, after: <WrittenText>{change.after}</WrittenText> };
+      return { key: change.field, label: translate("objective"), before: <WrittenText>{change.before}</WrittenText>, after: <WrittenText>{change.after}</WrittenText> };
     case "scope":
-      return { key: change.field, label: "Scope", before: <WrittenText>{change.before}</WrittenText>, after: <WrittenText>{change.after}</WrittenText> };
+      return { key: change.field, label: translate("scope"), before: <WrittenText>{change.before}</WrittenText>, after: <WrittenText>{change.after}</WrittenText> };
     case "owner":
-      return { key: change.field, label: "Owner", before: <Person person={change.before} inline />, after: <Person person={change.after} inline /> };
+      return { key: change.field, label: translate("owner"), before: <Person person={change.before} inline />, after: <Person person={change.after} inline /> };
     case "applicability":
       return {
         key: change.field,
-        label: "Applicability",
-        before: <Text>{change.before === "applicable" ? "Applicable" : "Excluded"}</Text>,
-        after: <Text>{change.after === "applicable" ? "Applicable" : "Excluded"}</Text>,
+        label: translate("applicability"),
+        before: <Text>{change.before === "applicable" ? translate("applicable") : translate("excluded")}</Text>,
+        after: <Text>{change.after === "applicable" ? translate("applicable") : translate("excluded")}</Text>,
       };
     case "applicability_rationale":
       return {
         key: change.field,
-        label: "Applicability rationale",
+        label: translate("applicabilityRationale"),
         before: change.before ? <WrittenText>{change.before}</WrittenText> : <Absent label={absentBeforeLabel(change.field)} />,
         after: change.after ? <WrittenText>{change.after}</WrittenText> : <Absent label={absentAfterLabel(change.field)} />,
       };
     case "next_review_on":
       return {
         key: change.field,
-        label: "Next review",
+        label: translate("nextReview"),
         before: <DateText value={change.before} />,
         after: <DateText value={change.after} />,
       };
     case "evidence_cadence":
       return {
         key: change.field,
-        label: "Evidence type",
+        label: translate("evidenceType"),
         before: change.before ? <Text>{evidenceTypeLabel(change.before)}</Text> : <Absent label={absentBeforeLabel(change.field)} />,
         after: change.after ? <Text>{evidenceTypeLabel(change.after)}</Text> : <Absent label={absentAfterLabel(change.field)} />,
       };
@@ -283,7 +287,7 @@ function renderServerChange(
       );
       return {
         key: change.field,
-        label: "Automated test",
+        label: translate("automatedTest"),
         before: change.before
           ? <AutomatedRuleValue rule={change.before} entries={entries} includeVersion={sameEntry} />
           : <Absent label={absentBeforeLabel(change.field)} />,
@@ -295,28 +299,28 @@ function renderServerChange(
     case "evidence_interval":
       return {
         key: change.field,
-        label: "Collection interval",
+        label: translate("collectionInterval"),
         before: change.before ? <Text>{INTERVAL_LABELS[change.before]}</Text> : <Absent label={absentBeforeLabel(change.field)} />,
         after: change.after ? <Text>{INTERVAL_LABELS[change.after]}</Text> : <Absent label={absentAfterLabel(change.field)} />,
       };
     case "evidence_grace_days":
       return {
         key: change.field,
-        label: "Grace window",
+        label: translate("graceWindow"),
         before: change.before != null ? <Text>{formatGraceDays(change.before)}</Text> : <Absent label={absentBeforeLabel(change.field)} />,
         after: change.after != null ? <Text>{formatGraceDays(change.after)}</Text> : <Absent label={absentAfterLabel(change.field)} />,
       };
     case "evidence_assignee":
       return {
         key: change.field,
-        label: "Evidence assignee",
+        label: translate("evidenceAssignee"),
         before: change.before ? <Person person={change.before} inline /> : <Absent label={absentBeforeLabel(change.field)} />,
         after: change.after ? <Person person={change.after} inline /> : <Absent label={absentAfterLabel(change.field)} />,
       };
     case "review_interval_months":
       return {
         key: change.field,
-        label: "Review interval",
+        label: translate("reviewInterval"),
         before: change.before != null ? <Text>{formatReviewInterval(change.before)}</Text> : <Absent label={absentBeforeLabel(change.field)} />,
         after: change.after != null ? <Text>{formatReviewInterval(change.after)}</Text> : <Absent label={absentAfterLabel(change.field)} />,
       };
@@ -379,13 +383,14 @@ function FullRevisionFacts({
   control: Control;
   entries: readonly TestCatalogEntry[] | undefined;
 }) {
+  const { t } = useTranslation("controls-frameworks");
   const populated = CONTROL_HISTORY_FIELDS.filter((field) => field.read(control) !== null);
   const metaFields = populated.filter((field) => !PROSE_FIELD_KEYS.has(field.key));
   const proseFields = populated.filter((field) => PROSE_FIELD_KEYS.has(field.key));
   return (
-    <ContentStack role="group" aria-label="Full revision">
+    <ContentStack role="group" aria-label={t("fullRevision")}>
       {metaFields.length > 0 && (
-        <Facts aria-label="Revision metadata">
+        <Facts aria-label={t("revisionMetadata")}>
           {metaFields.map((field) => (
             <MetadataListItem key={field.key} label={field.label}>
               {field.show(control, entries)}
@@ -394,7 +399,7 @@ function FullRevisionFacts({
         </Facts>
       )}
       {proseFields.length > 0 && (
-        <Facts placement="stack" aria-label="Revision details">
+        <Facts placement="stack" aria-label={t("revisionDetails")}>
           {proseFields.map((field) => (
             <MetadataListItem key={field.key} label={field.label}>
               {field.show(control, entries)}
@@ -407,21 +412,17 @@ function FullRevisionFacts({
 }
 
 function RetirementEntry({ retirement }: { retirement: ControlRetirement }) {
+  const { t } = useTranslation("controls-frameworks");
   return (
-    <ContentStack>
-      <TightStack>
-        <Text weight="semibold">Retired</Text>
-        <InlineFacts
-          items={[
-            <MemberPerson key="by" person={retirement.retiredBy} inline />,
-            <DateText key="at" value={retirement.retiredAt} withTime />,
-          ]}
-        />
-      </TightStack>
-      {retirement.reason && (
-        <WrittenText as="p">{retirement.reason}</WrittenText>
-      )}
-    </ContentStack>
+    <TimelineEntry
+      title={t("retired")}
+      meta={[
+        <MemberPerson key="by" person={retirement.retiredBy} inline />,
+        <DateText key="at" value={retirement.retiredAt} withTime />,
+      ]}
+    >
+      {retirement.reason && <WrittenText as="p">{retirement.reason}</WrittenText>}
+    </TimelineEntry>
   );
 }
 
@@ -434,19 +435,20 @@ function RevisionEntry({
   previous: Control | undefined;
   entries: readonly TestCatalogEntry[] | undefined;
 }) {
+  const { t } = useTranslation("controls-frameworks");
   const changes = renderedChanges(revision, previous, entries);
   const compared = revision.changes !== undefined || previous !== undefined;
   return (
     <TimelineEntry
-      title={`Revision ${revision.revision}`}
+      title={t("revisionNumber", { value: revision.revision })}
       meta={[
-        revision.revision === 1 && "Created",
-        revision.handover && "Handed over",
+        revision.revision === 1 && t("created"),
+        revision.handover && t("handedOver"),
         <MemberPerson key="by" person={revision.revisedBy} inline />,
         <DateText key="at" value={revision.revisedAt} withTime />,
       ]}
       changes={changes.map((change) => ({ ...change, isProse: PROSE_FIELD_KEYS.has(change.key) }))}
-      noChanges={revision.revision > 1 && compared ? "No definition fields changed." : undefined}
+      noChanges={revision.revision > 1 && compared ? t("noDefinitionFieldsChanged") : undefined}
       full={<FullRevisionFacts control={revision} entries={entries} />}
     >
       {revision.handover && <WrittenText as="p">{revision.handover.reason}</WrittenText>}
@@ -463,6 +465,7 @@ export default function ControlHistory({
   controlId: string;
   onAccessError: (failure: unknown) => boolean;
 }) {
+  const { t } = useTranslation("controls-frameworks");
   const sectionLevel = useControlSectionLevel();
   const subsectionLevel = useControlSubsectionLevel();
   const { state, paging, retry, loadOlder } = useControlHistory(access, controlId, onAccessError);
@@ -482,7 +485,7 @@ export default function ControlHistory({
 
   return (
     <>
-      <Region title="Revision history" level={sectionLevel} headingId="control-history-heading">
+      <Region title={t("revisionHistory")} level={sectionLevel} headingId="control-history-heading">
         {needsCatalog && (
           <RuleCatalogLoader
             key={`${access.workspaceId}:${access.memberId}:${access.role}`}
@@ -492,12 +495,12 @@ export default function ControlHistory({
           />
         )}
         {state.kind === "loading" && (
-          <RegionSkeleton label="Loading revision history" rows={2} />
+          <RegionSkeleton label={t("loadingRevisionHistory")} rows={2} />
         )}
         {state.kind === "error" && (
           <PageFailure
             kind="load"
-            title="Could not load revision history."
+            title={t("couldNotLoadRevisionHistory")}
             onRetry={retry}
           />
         )}
@@ -508,12 +511,12 @@ export default function ControlHistory({
                 headingLevel={subsectionLevel}
                 variant="first-use"
                 placement="region"
-                hint="Saved revisions appear here after this control is created or updated."
+                hint={t("savedRevisionsAppearHereAfterThisControlIs")}
               >
-                No revisions recorded
+                {t("noRevisionsRecorded")}
               </EmptyState>
             ) : (
-              <DividerRows aria-label="Control revisions">
+              <DividerRows aria-label={t("controlRevisions")}>
                 {retirement && <RetirementEntry key="retired" retirement={retirement} />}
                 {state.revisions.map((revision) => (
                   <RevisionEntry
@@ -528,14 +531,14 @@ export default function ControlHistory({
             {paging === "error" && (
               <PageFailure
                 kind="load"
-                title="Could not load older revisions."
+                title={t("couldNotLoadOlderRevisions")}
                 onRetry={() => void loadOlder()}
               />
             )}
             {state.nextBefore && paging !== "error" && (
               <Actions>
                 <Button
-                  label="Load older revisions"
+                  label={t("loadOlderRevisions")}
                   variant="secondary"
                   isLoading={paging === "loading"}
                   onClick={() => void loadOlder()}
@@ -546,8 +549,8 @@ export default function ControlHistory({
         )}
       </Region>
       {recordedReviews.length > 0 && (
-        <Region title="Review history" level={sectionLevel} headingId="control-history-reviews-heading">
-          <Rows aria-label="Recorded review history">
+        <Region title={t("reviewHistory")} level={sectionLevel} headingId="control-history-reviews-heading">
+          <Rows aria-label={t("recordedReviewHistory")}>
             {recordedReviews.map((review) => (
               <ListItem
                 key={review.id}
@@ -558,7 +561,7 @@ export default function ControlHistory({
                       items={[
                         <bdi key="by">{personInSentence(review.reviewedBy)}</bdi>,
                         <DateText key="at" value={review.reviewedAt} withTime />,
-                        `Revision ${review.revision}${review.resultRevision ? ` → ${review.resultRevision}` : ""}`,
+                        t("revision12", { value: review.revision, second: review.resultRevision ? ` → ${review.resultRevision}` : "" }),
                       ]}
                     />
                     <WrittenText as="p">{review.note}</WrittenText>
