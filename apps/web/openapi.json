@@ -111308,6 +111308,16 @@
           },
           "tls": {
             "$ref": "#/components/schemas/TlsSignal"
+          },
+          "website": {
+            "type": [
+              "array",
+              "null"
+            ],
+            "items": {
+              "$ref": "#/components/schemas/WebsiteFinding"
+            },
+            "description": "Links and certification mentions found at readAt. Absent for legacy or failed reads."
           }
         }
       },
@@ -184385,6 +184395,41 @@
           "late",
           "accepted",
           "false_positive"
+        ]
+      },
+      "WebsiteFinding": {
+        "type": "object",
+        "required": [
+          "kind",
+          "sourceUrl",
+          "url"
+        ],
+        "properties": {
+          "kind": {
+            "$ref": "#/components/schemas/WebsiteKind"
+          },
+          "sourceUrl": {
+            "type": "string",
+            "description": "The page containing the link or mention."
+          },
+          "url": {
+            "type": "string",
+            "description": "The linked document, or the page itself for a certification mention."
+          }
+        }
+      },
+      "WebsiteKind": {
+        "type": "string",
+        "enum": [
+          "security",
+          "subprocessors",
+          "dpa",
+          "iso27001",
+          "iso27701",
+          "iso42001",
+          "soc2_type1",
+          "soc2_type2",
+          "pci_dss"
         ]
       },
       "WindowReplyBody": {
