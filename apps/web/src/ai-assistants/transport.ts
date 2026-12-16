@@ -82,7 +82,7 @@ export async function setAiAssistantAccess(access: WorkspaceAccess, enabled: boo
 }
 
 /** What a new token is created with; `allowChanges` lets the assistant make changes as the member, and is off unless chosen. */
-export type NewAiAssistantToken = { name: string; expiresOn: string; allowChanges: boolean };
+export type NewAiAssistantToken = { name: string; expiresOn: string; allowChanges: boolean; allowRecordChanges: boolean };
 
 export async function createAiAssistantToken(access: WorkspaceAccess, input: NewAiAssistantToken,
   requestId: string, signal: AbortSignal): Promise<CreatedAiAssistantToken> {
@@ -162,15 +162,15 @@ export async function readAuthorization(access: WorkspaceAccess, authorization: 
 }
 
 /** The member's answer: whether to allow the assistant, and whether it may make changes, not only read. */
-export type AuthorizationDecision = { allow: boolean; allowChanges: boolean };
+export type AuthorizationDecision = { allow: boolean; allowChanges: boolean; allowRecordChanges: boolean };
 
 /** Allows or refuses the assistant; answers where the browser goes next. */
 export async function decideAuthorization(access: WorkspaceAccess, authorization: AuthorizationRequest,
-  { allow, allowChanges }: AuthorizationDecision, signal: AbortSignal): Promise<string> {
+  { allow, allowChanges, allowRecordChanges }: AuthorizationDecision, signal: AbortSignal): Promise<string> {
   const { redirectTo } = await request("/api/oauth/authorize", access, {
     method: "POST",
     headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ request: authorization, allow, allowChanges }),
+    body: JSON.stringify({ request: authorization, allow, allowChanges, allowRecordChanges }),
     signal,
   });
   if (typeof redirectTo !== "string") throw new Error("Invalid AI assistant sign-in answer");

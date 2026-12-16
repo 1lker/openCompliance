@@ -12,6 +12,7 @@ import { TextInput } from "@astryxdesign/core/TextInput";
 import { VisuallyHidden } from "@astryxdesign/core/VisuallyHidden";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useEffect, useRef, useState } from "react";
+import { AssistantPermissions, grants, type Permission } from "./AssistantPermissions";
 import type { WorkspaceAccess } from "../api";
 import { apiErrorCode } from "../shared/apiError";
 import { TITLE_MAX } from "../shared/limits";
@@ -240,7 +241,7 @@ function CreateTokenDrawer({ settings, busy, error, onClose, onSubmit }: {
 }) {
   const { expiry } = settings;
   const [name, setName] = useState("");
-  const [allowChanges, setAllowChanges] = useState(false);
+  const [permission, setPermission] = useState<Permission>("read");
   const [expiresOn, setExpiresOn] = useState<string | undefined>(expiry.defaultExpiresOn);
   const [problem, setProblem] = useState<{ name?: string; expiresOn?: string }>({});
   const range = `Choose a date from ${formatDate(expiry.earliestExpiresOn)} to ${formatDate(expiry.latestExpiresOn)}.`;
@@ -254,18 +255,17 @@ function CreateTokenDrawer({ settings, busy, error, onClose, onSubmit }: {
       setProblem({ name: nameMessage, expiresOn: dateMessage });
       return;
     }
-    onSubmit({ name: name.trim(), expiresOn, allowChanges });
+    onSubmit({ name: name.trim(), expiresOn, ...grants(settings.mayAllowChanges ? permission : "read") });
   }
 
   return (
     <FormDrawer
       title="Create AI assistant token"
-      subtitle="Its value is shown once, when it is created"
       onClose={onClose}
       onSubmit={submit}
       submitLabel="Create token"
       isSubmitting={busy}
-      isDirty={Boolean(name.trim()) || expiresOn !== expiry.defaultExpiresOn || allowChanges}
+      isDirty={Boolean(name.trim()) || expiresOn !== expiry.defaultExpiresOn || permission !== "read"}
       error={error}
     >
       <TextInput
@@ -274,7 +274,7 @@ function CreateTokenDrawer({ settings, busy, error, onClose, onSubmit }: {
         isDisabled={busy}
         hasAutoFocus
         placeholder="Claude Desktop"
-        description="The assistant that uses it. Activity records what it reads and changes under this name."
+        description="Use a name you’ll recognize in Activity."
         onChange={(value) => { setName(value); setProblem((current) => ({ ...current, name: undefined })); }}
         status={problem.name ? { type: "error", message: problem.name } : undefined}
       />
@@ -284,17 +284,16 @@ function CreateTokenDrawer({ settings, busy, error, onClose, onSubmit }: {
         isDisabled={busy}
         min={expiry.earliestExpiresOn as ISODateString}
         max={expiry.latestExpiresOn as ISODateString}
-        description={`The token stops working at the start of this day. ${formatDate(expiry.latestExpiresOn)} at the latest.`}
+        description={`Access ends at the start of this day.`}
         onChange={(value) => { setExpiresOn(value); setProblem((current) => ({ ...current, expiresOn: undefined })); }}
         status={problem.expiresOn ? { type: "error", message: problem.expiresOn } : undefined}
       />
-      {settings.mayAllowChanges && <CheckboxInput
-        label="Allow changes"
-        description="It can add comments, and create tasks if your role manages the program, as you. Activity records each change."
-        value={allowChanges}
-        isDisabled={busy}
-        onChange={setAllowChanges}
-      />}
+      {settings.mayAllowChanges && (
+        <AssistantPermissions value={permission} onChange={setPermission} disabled={busy} />
+      )}
+      <Text as="p" color="secondary">
+        Your role limits what the assistant can do. Activity logs every read and change. Copy the token when it appears.
+      </Text>
     </FormDrawer>
   );
 }

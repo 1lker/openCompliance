@@ -39,7 +39,19 @@ The file goes through the document library's own checks: the same allow-listed t
 
 `POST /api/v1/mcp` is an MCP server (streamable HTTP, one JSON answer per request). An administrator turns it on in Settings, AI assistants; until then it refuses every call. Every member, auditors, testers and participants included, connects their own assistant, which reads only what that member's role reads. Activity records every tool call.
 
-An assistant changes nothing unless its member allowed it when they connected it: `allowChanges` when they create a token, or allowing changes when a client that asks for the `write` scope signs them in. Only a member whose role takes part in comment discussions (an internal member or a participant, not an auditor or a tester) can allow it. Only then does `tools/list` offer the tools that change the workspace (`add_comment`, `resolve_comment_thread` and `reopen_comment_thread`, and `create_task`, which only a member who manages the program may use), each while the member's role may use it, and a connection without the grant that calls one gets a JSON-RPC error. Each change goes through the same route, role check and record as in the browser, as the member; the member's token list shows the grant as `allowsChanges`, and revoking the token stops changes at once.
+Connections start read-only. Only internal members and participants can allow changes. OAuth clients must request the `write` scope. Token creation and OAuth authorization accept two optional flags.
+
+| Permission | `allowChanges` | `allowRecordChanges` | What the assistant can do |
+| --- | --- | --- | --- |
+| Read only | false | false | Read records visible to the member |
+| Read, comment and create tasks | true | false | Also comment, resolve or reopen threads, and create ad hoc tasks where permitted |
+| Read and manage records | true | true | Also create, revise and change the status of records, including decisions and sign-offs where permitted |
+
+Existing connections retain their original permissions through refresh. To grant record changes, create a replacement token or reconnect through OAuth and select **Read and manage records**. Revoke the old connection under **Your tokens**. An old request ID cannot upgrade a token.
+
+Use `tools/list` for the arguments and available transitions. Controls, policies, risks, vendors, tasks, corrective actions, incidents, evidence requests, audits and access reviews each have list, get, create and update tools. Tasks are ad hoc work items, corrective actions belong to nonconformities, evidence requests are scoped to a control, and audits are engagements. For example, read a task with `get_task`, pass its version as `expected_version` to `update_task`, then use `complete_task` when the work is done.
+
+Confirm the intended change with the member before calling a write tool. Each call uses the browser route’s role and record checks. The server supplies the workspace, acting member and any request ID. Activity records the tool and token in the same transaction as the change.
 
 An assistant connects in one of two ways:
 

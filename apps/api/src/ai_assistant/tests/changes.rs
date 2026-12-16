@@ -35,11 +35,11 @@ fn each_change_tool_admits_whom_its_route_admits() {
     let tools: Vec<_> =
         open_compliance_identity::ai_assistant::test_support::write_tool_routes().collect();
     assert!(!tools.is_empty());
-    for (name, path, admits) in tools {
+    for (name, path, method, admits) in tools {
         let registered: Vec<Requirement> = routes
             .declared()
             .iter()
-            .filter(|route| route.method == Method::POST && unnamed(&route.path) == unnamed(path))
+            .filter(|route| route.method == method && unnamed(&route.path) == unnamed(path))
             .map(|route| route.requirement)
             .collect();
         assert_eq!(registered, [Requirement::Members(admits)], "{name}");
@@ -83,6 +83,73 @@ async fn events(
     .fetch_all(pool)
     .await
     .unwrap()
+}
+
+#[tokio::test]
+#[ignore = "requires OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL for disposable PostgreSQL"]
+async fn record_changes_require_fresh_consent_even_for_a_program_manager() {
+    let pool = database().await;
+    let app = app(&pool, None);
+    let workspace = access::random_token().unwrap();
+    let manager = sign_in(
+        &pool,
+        &app,
+        &workspace,
+        "manager",
+        Role::Operator,
+        &[Preset::Administrator, Preset::ComplianceManager],
+    )
+    .await;
+    assert_eq!(turn(&app, &manager, true).await.status, StatusCode::OK);
+    let (_, legacy) = changing_token(&app, &manager, "legacy").await;
+    let policy = json!({"title": "Access", "content": "Review access quarterly."});
+    let names = tool_names(&app, &legacy).await;
+    assert!(names.iter().any(|name| name == "create_task"));
+    assert!(!names.iter().any(|name| name == "create_policy"));
+    let denied = rpc(
+        &app,
+        &legacy,
+        1,
+        "tools/call",
+        json!({"name": "create_policy", "arguments": policy}),
+    )
+    .await;
+    assert_eq!(denied.body["error"]["code"], -32602);
+
+    let settings = send(&app, Method::GET, ACCESS, Credentials::Session(&manager), None).await;
+    let grant = |request_id: &str| {
+        send(
+            &app,
+            Method::POST,
+            TOKENS,
+            Credentials::Session(&manager),
+            Some(json!({
+                "requestId": request_id,
+                "name": "Claude Desktop",
+                "expiresOn": settings.body["expiry"]["defaultExpiresOn"],
+                "allowChanges": true,
+                "allowRecordChanges": true,
+            })),
+        )
+    };
+    assert_eq!(grant("legacy").await.status, StatusCode::CONFLICT);
+    let fresh = grant("fresh").await;
+    assert_eq!(fresh.status, StatusCode::OK);
+    let key = fresh.body["value"].as_str().unwrap();
+    assert!(tool_names(&app, key).await.iter().any(|n| n == "create_policy"));
+    let (failed, text) = call(&app, key, "create_policy", policy).await;
+    assert!(!failed, "{text}");
+    let marked: i64 = sqlx::query_scalar(
+        "SELECT count(*) FROM access_events
+         WHERE workspace_id = $1 AND api_token_id = $2 AND ai_assistant_tool = 'create_policy'
+           AND kind <> 'ai_assistant_read'",
+    )
+    .bind(&workspace)
+    .bind(fresh.body["token"]["id"].as_str().unwrap().parse::<i64>().unwrap())
+    .fetch_one(&pool)
+    .await
+    .unwrap();
+    assert!(marked > 0);
 }
 
 #[tokio::test]
@@ -362,6 +429,7 @@ async fn a_change_is_refused_without_the_grant_and_once_the_token_is_revoked() {
     let (reader_id, _) = token(&app, &manager, "reader").await;
     let assistant = |id: &str, scopes: Vec<Scope>| {
         Assistant::for_token(&ApiToken {
+            allows_record_changes: false,
             workspace_id: workspace.clone(),
             id: id.parse().unwrap(),
             name: "test".to_owned(),
@@ -740,6 +808,7 @@ async fn another_workspaces_record_answers_a_change_exactly_like_a_missing_one()
 
     // The routes the tools send to answer 404 with the same body for both.
     let assistant = Assistant::for_token(&ApiToken {
+        allows_record_changes: false,
         workspace_id: other.clone(),
         id: others_id.parse().unwrap(),
         name: "writer".to_owned(),
@@ -847,6 +916,7 @@ async fn an_assistants_change_and_its_mark_commit_together_or_not_at_all() {
     let (writer_id, _) = changing_token(&app, &manager, "writer").await;
     let writer_id: i64 = writer_id.parse().unwrap();
     let writer = Assistant::for_token(&ApiToken {
+        allows_record_changes: false,
         workspace_id: workspace.clone(),
         id: writer_id,
         name: "writer".to_owned(),
