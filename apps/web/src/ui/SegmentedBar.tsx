@@ -25,7 +25,7 @@ export function SegmentedBar({ total, segments }: { total: number; segments: rea
         <Grid columns={total} gap={0} aria-hidden>
           {drawn.map((segment) => (
             <GridSpan key={segment.label} columns={segment.count}>
-              <ProgressBar label={segment.label} isLabelHidden value={1} max={1} variant={segment.variant} />
+              <ProgressBar label={segment.label} isLabelHidden value={1} max={1} variant={segment.variant} className="oc-segment-fill" />
             </GridSpan>
           ))}
         </Grid>
@@ -34,7 +34,7 @@ export function SegmentedBar({ total, segments }: { total: number; segments: rea
         {segments.map((segment) => (
           <HStack key={segment.label} gap={1} align="center">
             <span className="oc-segment-key" aria-hidden>
-              <ProgressBar label={segment.label} isLabelHidden value={1} max={1} variant={segment.variant} />
+              <ProgressBar label={segment.label} isLabelHidden value={1} max={1} variant={segment.variant} className="oc-segment-fill" />
             </span>
             <Text as="span" type="supporting" color="secondary" hasTabularNumbers>
               {segment.label}: {segment.count} of {total}

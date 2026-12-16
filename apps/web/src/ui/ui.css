@@ -2001,5 +2001,12 @@ a:has(.oc-break-at-separators) {
 /* A segmented bar's legend key: a short piece of the same fill as its part of the bar, so key and part always match. */
 .oc-segment-key {
   display: inline-block;
+  flex: none;
   inline-size: var(--spacing-4);
+  overflow: hidden;
+}
+
+/* A segmented bar's fill shrinks to its part, however small, instead of keeping the progress bar's own minimum width. */
+.oc-segment-fill {
+  min-inline-size: 0;
 }
