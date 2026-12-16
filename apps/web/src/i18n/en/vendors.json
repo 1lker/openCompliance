@@ -441,5 +441,7 @@
   "payment-card-data": "Payment card data",
   "source-code": "Source code",
   "telemetry-and-logs": "Telemetry and logs",
-  "domainPlaceholder": "vendor.example"
+  "domainPlaceholder": "vendor.example",
+  "approvalNote": ": {{conditions}}",
+  "disposition": "{{status}}: {{confirmation}}"
 }

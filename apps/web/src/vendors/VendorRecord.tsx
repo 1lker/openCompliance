@@ -1,6 +1,4 @@
-import { formatCount } from "../ui/format";
-import { signalCount, tierAnswer, tierQuestion, translate } from "./labels";
-import { statusLabels } from "./transport";
+import { formatInlineCount, signalCount, tierAnswer, tierQuestion, translate } from "./labels";
 import { vendorPublicSignalsQuery } from "./publicSignals";
 import { CommentCount } from "../comments/CommentCount";
 import { RecordStatusSelect } from "../ui/status/RecordStatusSelect";
@@ -61,6 +59,7 @@ import {
   decisionLabels,
   dispositionLabels,
   processingRoleLabels,
+  statusLabels,
   tierLabels,
   type Tiering,
   type Vendor,
@@ -463,10 +462,10 @@ function ReviewItem({ review, access, item, onSaved, onAccessChange }: {
     <Text dir="auto">
       {opensDocuments ? (
         <TextLink href={hrefForViewSearch(documentSearch(document.documentId))} type="inherit">
-          {tVendor("version", { title: document.title, number: formatCount(document.version) })}
+          {tVendor("version", { title: document.title, number: formatInlineCount(document.version) })}
         </TextLink>
       ) : (
-        tVendor("version", { title: document.title, number: formatCount(document.version) })
+        tVendor("version", { title: document.title, number: formatInlineCount(document.version) })
       )}
       {document.uploadedThrough && <> {tVendor("uploaded")}<ThroughApiToken name={document.uploadedThrough} /></>}
     </Text>
@@ -482,7 +481,7 @@ function ReviewItem({ review, access, item, onSaved, onAccessChange }: {
           <TightStack>
             {review.questionnaire && examinedDocument(review.questionnaire)}
             {inAppAnswers > 0 && (
-              <Text>{tVendor("appAnswers", { count: inAppAnswers, number: formatCount(inAppAnswers) })}</Text>
+              <Text>{tVendor("appAnswers", { count: inAppAnswers, number: formatInlineCount(inAppAnswers) })}</Text>
             )}
           </TightStack>
         ),
@@ -529,7 +528,7 @@ function ReviewItem({ review, access, item, onSaved, onAccessChange }: {
             : review.documentsNotShared === 0 && <Text color="secondary">{tVendor("nothingExaminedWasRecorded")}</Text>}
           {review.documentsNotShared > 0 && (
             <Text color="secondary">
-              {tVendor("unshared", { count: review.documentsNotShared, number: formatCount(review.documentsNotShared) })}
+              {tVendor("unshared", { count: review.documentsNotShared, number: formatInlineCount(review.documentsNotShared) })}
             </Text>
           )}
           {review.findings.length > 0 && (
@@ -622,7 +621,7 @@ function Details({ onAccessChange, access, vendor, tiering, onAssessRisk }: {
       value: vendor.approvedOn && vendor.approvedBy ? (
         <TightStack>
           <Person person={vendor.approvedBy} secondary={tVendor("approver")} inline />
-          <Text>{tVendor("approved")} <DateText value={vendor.approvedOn} />{vendor.approvalConditions ? `: ${vendor.approvalConditions}` : ""}</Text>
+          <Text>{tVendor("approved")} <DateText value={vendor.approvedOn} />{vendor.approvalConditions ? tVendor("approvalNote", { conditions: vendor.approvalConditions }) : ""}</Text>
         </TightStack>
       ) : tVendor("notApprovedYet"),
     },
@@ -639,7 +638,7 @@ function Details({ onAccessChange, access, vendor, tiering, onAssessRisk }: {
         value: (
           <TightStack>
             <Text>{tVendor("ended")} <DateText value={vendor.endedOn} /></Text>
-            <Text>{dispositionLabels[vendor.dataDisposition]}: {vendor.dispositionConfirmation}</Text>
+            <Text>{tVendor("disposition", { status: dispositionLabels[vendor.dataDisposition], confirmation: vendor.dispositionConfirmation })}</Text>
           </TightStack>
         ),
       }]

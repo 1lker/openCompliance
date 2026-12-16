@@ -1,6 +1,5 @@
 import { useTranslation } from "react-i18next";
-import { formatCount } from "../ui/format";
-import { translate } from "./labels";
+import { formatInlineCount, translate } from "./labels";
 import { Button } from "@astryxdesign/core/Button";
 import { useQueryClient } from "@tanstack/react-query";
 import { useMemo, useRef, useState, type MouseEvent } from "react";
@@ -40,7 +39,7 @@ import { VendorRecord } from "./VendorRecord";
 const vendorOwnerBatch: OwnerBatchRegister<OwnerBatchOutcome<"unchanged" | "ended">> = {
   noun: { get one() { return translate("vendorNoun"); }, get many() { return translate("vendorsNoun"); } },
   requestPrefix: "vendor-owner",
-  describe: (count) => translate("reassign", { count, number: formatCount(count) }),
+  describe: (count) => translate("reassign", { count, number: formatInlineCount(count) }),
   reassign: reassignVendorOwners,
 };
 

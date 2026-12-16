@@ -1,6 +1,5 @@
 import { useTranslation } from "react-i18next";
-import { formatCount } from "../ui/format";
-import { signalCount, translate } from "./labels";
+import { formatInlineCount, signalCount, translate } from "./labels";
 import { Button } from "@astryxdesign/core/Button";
 import { EmptyState } from "@astryxdesign/core/EmptyState";
 import { ListItem } from "@astryxdesign/core/List";
@@ -50,7 +49,7 @@ function websiteDomain(vendor: Vendor): string {
 }
 
 const failureMessages: Record<string, string> = {
-  get vendor_domain_limit() { return translate("domainLimit", { number: formatCount(MAX_SIGNAL_DOMAINS) }); },
+  get vendor_domain_limit() { return translate("domainLimit", { number: formatInlineCount(MAX_SIGNAL_DOMAINS) }); },
   get vendor_ended() { return translate("endedSignals"); },
   get invalid_request() { return translate("domainExample"); },
 };

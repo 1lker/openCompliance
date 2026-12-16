@@ -1,5 +1,5 @@
+import { formatInlineCount } from "./labels";
 import { useTranslation } from "react-i18next";
-import { formatCount } from "../ui/format";
 import { Collapsible } from "@astryxdesign/core/Collapsible";
 import { Divider } from "@astryxdesign/core/Divider";
 import { Heading } from "@astryxdesign/core/Heading";
@@ -117,9 +117,9 @@ export function CatalogFacts({
       : []),
   ];
   const summaryParts = [
-    vendor.legalEntities.length > 1 ? tVendor("entityCount", { number: formatCount(vendor.legalEntities.length) }) : null,
+    vendor.legalEntities.length > 1 ? tVendor("entityCount", { number: formatInlineCount(vendor.legalEntities.length) }) : null,
     vendor.certifications.length > 0
-      ? tVendor("certificationCount", { count: vendor.certifications.length, number: formatCount(vendor.certifications.length) })
+      ? tVendor("certificationCount", { count: vendor.certifications.length, number: formatInlineCount(vendor.certifications.length) })
       : null,
   ].filter(Boolean).join(" · ");
   return (

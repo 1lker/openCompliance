@@ -1,7 +1,7 @@
 import { useTranslation } from "react-i18next";
 import { i18n } from "../i18n";
 import { formatCount } from "../ui/format";
-import { translate } from "./labels";
+import { formatInlineCount, translate } from "./labels";
 import { Banner } from "@astryxdesign/core/Banner";
 import { BreadcrumbItem, Breadcrumbs } from "@astryxdesign/core/Breadcrumbs";
 import { Button } from "@astryxdesign/core/Button";
@@ -47,7 +47,9 @@ import { StatusMark } from "../ui/status/StatusMark";
 import { characterCount } from "./catalog";
 import {
   DocumentVersionText,
+  reviewDocumentPickerSubtitle,
   reviewDocumentPickerTitles,
+  reviewDocumentUploadSubtitle,
   reviewDocumentUploadTitles,
 } from "./DocumentField";
 import {
@@ -521,14 +523,14 @@ function LoadedQuestionnairePage({
     }
     if (addedQuestions > 0 && removedQuestions === 0) {
       messages.push(
-        tVendor("shown", { count: addedQuestions, number: formatCount(addedQuestions), total: formatCount(currentQuestions.size) }),
+        tVendor("shown", { count: addedQuestions, number: formatInlineCount(addedQuestions), total: formatInlineCount(currentQuestions.size) }),
       );
     } else if (removedQuestions > 0 && addedQuestions === 0) {
       messages.push(
-        tVendor("hidden", { count: removedQuestions, number: formatCount(removedQuestions), total: formatCount(currentQuestions.size) }),
+        tVendor("hidden", { count: removedQuestions, number: formatInlineCount(removedQuestions), total: formatInlineCount(currentQuestions.size) }),
       );
     } else if (addedQuestions > 0 || removedQuestions > 0) {
-      messages.push(tVendor("updated", { total: formatCount(currentQuestions.size) }));
+      messages.push(tVendor("updated", { total: formatInlineCount(currentQuestions.size) }));
     }
 
     const addedRules = [...currentTriggered].filter((id) => !prevTriggered.has(id));
@@ -537,15 +539,15 @@ function LoadedQuestionnairePage({
       const addedRule = vm.triggeredById.get(addedRules[0]!);
       messages.push(
         addedRule
-          ? tVendor("ruleTitle", { title: addedRule.suggestedTitle, count: currentTriggered.size, number: formatCount(currentTriggered.size) })
-          : tVendor("newRules", { count: 1, number: formatCount(1), total: formatCount(currentTriggered.size) }),
+          ? tVendor("ruleTitle", { title: addedRule.suggestedTitle, count: currentTriggered.size, number: formatInlineCount(currentTriggered.size) })
+          : tVendor("newRules", { count: 1, number: formatInlineCount(1), total: formatInlineCount(currentTriggered.size) }),
       );
     } else if (addedRules.length > 0) {
       messages.push(
-        tVendor("newRules", { count: addedRules.length, number: formatCount(addedRules.length), total: formatCount(currentTriggered.size) }),
+        tVendor("newRules", { count: addedRules.length, number: formatInlineCount(addedRules.length), total: formatInlineCount(currentTriggered.size) }),
       );
     } else if (removedRules.length > 0) {
-      messages.push(tVendor("activeRules", { total: formatCount(currentTriggered.size) }));
+      messages.push(tVendor("activeRules", { total: formatInlineCount(currentTriggered.size) }));
     }
 
     if (messages.length > 0) {
@@ -658,11 +660,11 @@ function LoadedQuestionnairePage({
       { label: tVendor("dataShared"), value: <Text>{dataSharedLabels[dataShared]}</Text> },
       {
         label: tVendor("answered"),
-        value: <Text hasTabularNumbers>{tVendor("answeredCount", { done: formatCount(vm.answeredCount), total: formatCount(vm.data.questions.length) })}</Text>,
+        value: <Text hasTabularNumbers>{tVendor("answeredCount", { done: formatInlineCount(vm.answeredCount), total: formatInlineCount(vm.data.questions.length) })}</Text>,
       },
       {
         label: tVendor("triggeredFindings"),
-        value: <Text hasTabularNumbers>{formatCount(vm.triggeredRules.length)}</Text>,
+        value: <Text hasTabularNumbers>{formatInlineCount(vm.triggeredRules.length)}</Text>,
       },
       ...(!readOnly ? [{
         label: tVendor("draft"),
@@ -774,8 +776,8 @@ function LoadedQuestionnairePage({
               ? reviewDocumentUploadTitles.questionnaire
               : reviewDocumentPickerTitles.questionnaire}
             subtitle={documentPicker.mode === "upload"
-              ? tVendor("uploadSubtitle")
-              : tVendor("pickerSubtitle")}
+              ? reviewDocumentUploadSubtitle
+              : reviewDocumentPickerSubtitle}
             size="wide"
             returnFocusFallbackRef={documentTriggerRef}
             onClose={() => setOverlay(null)}
@@ -942,7 +944,7 @@ function LoadedQuestionnairePage({
             <Region
               title={tVendor("triggeredFindingRules")}
               headingId={rulesHeadingId}
-              meta={!readOnly ? tVendor("selectedCount", { selected: formatCount(vm.selectedFindings.length), total: formatCount(vm.triggeredRules.length) }) : undefined}
+              meta={!readOnly ? tVendor("selectedCount", { selected: formatInlineCount(vm.selectedFindings.length), total: formatInlineCount(vm.triggeredRules.length) }) : undefined}
             >
               <DividerRows aria-label={tVendor("triggeredFindingRules")}>
                 {vm.triggeredRules.map((rule) => (
@@ -1000,7 +1002,7 @@ function LoadedQuestionnairePage({
                     <InlineRow justify="between">
                       <Heading level={3}>{domain.title}</Heading>
                       <Text type="supporting" color="secondary" hasTabularNumbers>
-                        {tVendor("domainAnswered", { done: formatCount(doneInDomain), total: formatCount(questions.length) })}
+                        {tVendor("domainAnswered", { done: formatInlineCount(doneInDomain), total: formatInlineCount(questions.length) })}
                       </Text>
                     </InlineRow>
                     {questions.map((question) => (
@@ -1022,7 +1024,7 @@ function LoadedQuestionnairePage({
               {vm.activeDomain !== "all" && vm.data.domains.length > 1 && (
                 <InlineRow justify="between">
                   <Text type="supporting" color="secondary" hasTabularNumbers>
-                    {tVendor("domainIndex", { index: formatCount(vm.activeDomainIndex + 1), total: formatCount(vm.data.domains.length) })}
+                    {tVendor("domainIndex", { index: formatInlineCount(vm.activeDomainIndex + 1), total: formatInlineCount(vm.data.domains.length) })}
                   </Text>
                   <Actions>
                     {vm.previousDomainId && (

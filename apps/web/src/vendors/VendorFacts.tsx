@@ -1,6 +1,5 @@
 import { useTranslation } from "react-i18next";
-import { formatCount } from "../ui/format";
-import { translate } from "./labels";
+import { formatInlineCount, translate } from "./labels";
 import { Text } from "@astryxdesign/core/Text";
 import { DateText } from "../ui/DateText";
 import { InlineFacts } from "../ui/layout";
@@ -8,7 +7,7 @@ import { DueText } from "../ui/status/DueText";
 import { StatusMark } from "../ui/status/StatusMark";
 import { lifecycleEntry } from "../ui/status/LifecycleText";
 import { scoreLevel, type RiskLevel, type RiskScore } from "../risk-register/transport";
-import { tierLabels, statusLabels } from "./transport";
+import { statusLabels, tierLabels } from "./transport";
 import type { Vendor, VendorRiskScores, VendorStatus } from "./transport";
 
 /** The `Person` input for a record that carries a member ID and, when known, a name. */
@@ -22,7 +21,7 @@ export function riskScoresText(scores: VendorRiskScores | null | undefined): str
   const order: RiskLevel[] = ["low", "medium", "high"];
   const bands = [scoreLevel(scores.likelihood as RiskScore), scoreLevel(scores.impact as RiskScore)];
   const band = order[Math.max(...bands.map((level) => order.indexOf(level)))] ?? "high";
-  return translate("riskScore", { level: tierLabels[band], likelihood: formatCount(scores.likelihood), impact: formatCount(scores.impact) });
+  return translate("riskScore", { level: tierLabels[band], likelihood: formatInlineCount(scores.likelihood), impact: formatInlineCount(scores.impact) });
 }
 
 /** The vendor's inherent or residual risk, or a muted "Not assessed". */
@@ -40,6 +39,7 @@ export function VendorTreatmentText({ vendor }: { vendor: Vendor }) {
 }
 
 export function VendorStatusText({ status }: { status: VendorStatus }) {
+  useTranslation("vendors");
   return <StatusMark form={lifecycleEntry("vendor", status).form} label={statusLabels[status]} />;
 }
 

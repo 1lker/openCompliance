@@ -1,6 +1,5 @@
 import { useTranslation } from "react-i18next";
-import { formatCount } from "../ui/format";
-import { tierAnswer, tierQuestion, translate } from "./labels";
+import { formatInlineCount, tierAnswer, tierQuestion, translate } from "./labels";
 import { Button } from "@astryxdesign/core/Button";
 import { Text } from "@astryxdesign/core/Text";
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
@@ -105,7 +104,7 @@ function fieldRows(tiering: Tiering): FieldRow[] {
       key: "offboarding", label: translate("offboarding"),
       read: (vendor) => vendor.endedOn && `${vendor.endedOn}|${vendor.dataDisposition}|${vendor.dispositionConfirmation}`,
       show: (vendor) => vendor.endedOn && vendor.dataDisposition
-        ? <WrittenText><DateText value={vendor.endedOn} /> · {dispositionLabels[vendor.dataDisposition]}: {vendor.dispositionConfirmation}</WrittenText>
+        ? <WrittenText><DateText value={vendor.endedOn} /> · {translate("disposition", { status: dispositionLabels[vendor.dataDisposition], confirmation: vendor.dispositionConfirmation })}</WrittenText>
         : null,
     },
   ];
@@ -178,7 +177,7 @@ function Revision({ revision, previous, rows }: { revision: Vendor; previous: Ve
   return (
     <TimelineEntry
       headingLevel={2}
-      title={tVendor("revision", { number: formatCount(revision.revision), change: changeLabels[revision.change] })}
+      title={tVendor("revision", { number: formatInlineCount(revision.revision), change: changeLabels[revision.change] })}
       meta={[<Person key="by" person={revision.revisedBy} inline />, <DateText key="at" value={revision.revisedAt} withTime />]}
       changes={changes}
       full={unchanged.length > 0 ? <RevisionFacts vendor={revision} rows={unchanged} /> : undefined}

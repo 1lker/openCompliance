@@ -57,7 +57,7 @@
   "expired": "Süresi doldu",
   "validUntil": "Geçerlilik sonu",
   "reviewOverdue": "İnceleme gecikti,",
-  "reviewDue": "Son inceleme tarihi",
+  "reviewDue": "İnceleme için son tarih",
   "review": "İnceleme",
   "certificateExpired": "Sertifikanın süresi doldu",
   "certificateExpires": "Sertifikanın bitiş tarihi",
@@ -207,7 +207,7 @@
   "vendorStatus": "Tedarikçi durumu",
   "endedWithoutReviews": "Bu tedarikçiyle ilişki sona ermeden önce hiç inceleme kaydedilmedi.",
   "reviewHint": "Önce inceleme anketini doldurun. Elinizde rapor veya sertifika varsa doğrudan inceleme kaydedebilirsiniz.",
-  "reviewDescription": "İncelemede incelenenler, bulgular ve karar kaydedilir.",
+  "reviewDescription": "İnceleme sırasında ele alınan konular, bulgular ve karar kaydedilir.",
   "tierRequiredHint": "Önce seviye sorularını yanıtlayın. İncelemenin kapsamını seviye belirler.",
   "noTierAnswers": "Seviye soruları henüz yanıtlanmadı.",
   "noReviewsRecorded": "İnceleme kaydedilmedi",
@@ -225,7 +225,7 @@
   "catalogReference": "Katalog kaydı",
   "notAnswered": "Yanıtlanmadı",
   "linkedBelow": "Bağlantı aşağıda",
-  "previousReason": ". Önceki eksiklik gerekçesi:",
+  "previousReason": ". Daha önce sözleşme olmamasının nedeni:",
   "noAgreementRecorded": "Kayıtlı veri işleme sözleşmesi yok",
   "notRecorded": "Kaydedilmedi",
   "approval": "Onay",
@@ -441,5 +441,7 @@
   "payment-card-data": "Ödeme kartı verileri",
   "source-code": "Kaynak kodu",
   "telemetry-and-logs": "Telemetri ve günlükler",
-  "domainPlaceholder": "vendor.example"
+  "domainPlaceholder": "vendor.example",
+  "approvalNote": ": {{conditions}}",
+  "disposition": "{{status}}: {{confirmation}}"
 }

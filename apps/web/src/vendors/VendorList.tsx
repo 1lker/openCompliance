@@ -1,6 +1,5 @@
 import { useTranslation } from "react-i18next";
-import { formatCount } from "../ui/format";
-import { signalCount } from "./labels";
+import { formatInlineCount, signalCount } from "./labels";
 import { Button } from "@astryxdesign/core/Button";
 import { EmptyState } from "@astryxdesign/core/EmptyState";
 import { Link } from "@astryxdesign/core/Link";
@@ -184,8 +183,8 @@ export function VendorList({
   // The count is a plain number; "of" appears only when this page holds part of what matches.
   const countText = page
     ? page.total > vendors.length
-      ? tVendor(subprocessors ? "subprocessorsPage" : "vendorsPage", { shown: formatCount(vendors.length), total: formatCount(page.total) })
-      : tVendor(subprocessors ? "subprocessorCount" : "vendorCount", { count: page.total, number: formatCount(page.total) })
+      ? tVendor(subprocessors ? "subprocessorsPage" : "vendorsPage", { shown: formatInlineCount(vendors.length), total: formatInlineCount(page.total) })
+      : tVendor(subprocessors ? "subprocessorCount" : "vendorCount", { count: page.total, number: formatInlineCount(page.total) })
     : undefined;
 
   const sortControl = (

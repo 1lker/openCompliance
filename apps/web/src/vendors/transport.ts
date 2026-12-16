@@ -95,7 +95,11 @@ export const statusLabels: Record<VendorStatus, string> = {
   get ended() { return translate("ended"); },
 };
 
-export const tierLabels: Record<VendorTier, string> = { get low() { return translate("low"); }, get medium() { return translate("medium"); }, get high() { return translate("high"); } };
+export const tierLabels: Record<VendorTier, string> = {
+  get low() { return translate("low"); },
+  get medium() { return translate("medium"); },
+  get high() { return translate("high"); },
+};
 
 /** How often a tier's vendors are reviewed, as the tier drawer and its confirmation say it. */
 export const reviewIntervalLabels: Record<components["schemas"]["ReviewInterval"], string> = {

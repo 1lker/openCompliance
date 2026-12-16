@@ -1,8 +1,6 @@
 import { useTranslation } from "react-i18next";
 import { i18n } from "../i18n";
-import english from "../i18n/en/vendors.json";
-import { formatCount } from "../ui/format";
-import { translate } from "./labels";
+import { formatInlineCount, translate } from "./labels";
 import { Button } from "@astryxdesign/core/Button";
 import { DropdownMenu } from "@astryxdesign/core/DropdownMenu";
 import { Field, type FieldStatusInput } from "@astryxdesign/core/Field";
@@ -26,9 +24,13 @@ export const reviewDocumentUploadTitles: Record<ReviewDocumentKind, string> = {
   get certificate() { return translate("uploadCertificateDocument"); },
 };
 
-// The separate review drawer still consumes plain English strings.
-export const reviewDocumentPickerSubtitle = english.pickerSubtitle;
-export const reviewDocumentUploadSubtitle = english.uploadSubtitle;
+function ReviewDocumentSubtitle({ upload }: { upload: boolean }) {
+  const { t } = useTranslation("vendors");
+  return <>{t(upload ? "uploadSubtitle" : "pickerSubtitle")}</>;
+}
+
+export const reviewDocumentPickerSubtitle = <ReviewDocumentSubtitle upload={false} />;
+export const reviewDocumentUploadSubtitle = <ReviewDocumentSubtitle upload />;
 
 /** Displays a chosen document version title and token provenance, or the empty-selection placeholder. */
 export function DocumentVersionText({ value }: { value: DocumentVersionChoice | null }) {
@@ -37,7 +39,7 @@ export function DocumentVersionText({ value }: { value: DocumentVersionChoice | 
     <Text color={value ? undefined : "secondary"} dir="auto">
       {value ? (
         <>
-          {tVendor("version", { title: value.title, number: formatCount(value.version) })}
+          {tVendor("version", { title: value.title, number: formatInlineCount(value.version) })}
           {value.uploadedThrough && <> {tVendor("uploaded")}<ThroughApiToken name={value.uploadedThrough} /></>}
         </>
       ) : tVendor("noDocumentChosen")}

@@ -1,6 +1,6 @@
 import { i18n } from "../i18n";
-import { formatCount, formatDate } from "../ui/format";
-import { translate } from "./labels";
+import { formatDate } from "../ui/format";
+import { formatInlineCount, translate } from "./labels";
 import { formatAnswerLabel, type QuestionnaireAnswers } from "./questionnaireRules";
 import {
   dataSharedLabels,
@@ -188,7 +188,7 @@ export function populatePrintableQuestionnaireDocument(
   facts.append(
     createFactSpan(doc, translate("printTier"), tierLabels[questionSet.tier]),
     createFactSpan(doc, translate("printData"), dataSharedLabels[questionSet.dataShared]),
-    createFactSpan(doc, translate("printQuestions"), formatCount(questionSet.questions.length)),
+    createFactSpan(doc, translate("printQuestions"), formatInlineCount(questionSet.questions.length)),
     createFactSpan(doc, translate("printDate"), i18n.language === "en" ? exportedOn : formatDate(exportedOn)),
   );
   header.append(facts);
