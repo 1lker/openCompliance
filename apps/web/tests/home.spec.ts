@@ -184,7 +184,8 @@ function frameworkTile(page: Page, name: string) {
   return readinessTiles(page).locator(":scope > *").filter({ has: page.getByRole("link", { name, exact: true }) });
 }
 
-const SOC2_TILE = "SOC 2 Security readiness: 20% ready · 12 of 60 requirements met";
+// Home names SOC 2 once, as the Frameworks page does, whichever of its categories are active.
+const SOC2_TILE = "SOC 2 readiness: 20% ready · 12 of 60 requirements met";
 
 function queue(page: Page) {
   return page.getByRole("region", { name: "Needs attention", exact: true });
@@ -429,7 +430,7 @@ test("shows every count with its total, each link named for what it counts", asy
   await expect(results.getByRole("link", { name: "Passed: 2 of 3 checks", exact: true }))
     .toHaveAttribute("href", "/evidence?result=passed");
   const tile = frameworkTile(page, SOC2_TILE);
-  await expect(tile.locator(".oc-mark-name")).toHaveText("SOC 2 Security");
+  await expect(tile.locator(".oc-mark-name")).toHaveText("SOC 2");
   await expect(tile).toContainText("20%");
   await expect(tile).toContainText("12 of 60");
   await expect(readinessTiles(page).getByRole("link", { name: SOC2_TILE, exact: true }))
@@ -455,7 +456,7 @@ test("zero readiness counts distinct unmet requirements and opens their gaps", {
   const tiles = readinessTiles(page);
   await expect(tiles).toContainText("0 of 2");
   await expect(tiles).toContainText("2 requirements need a policy in force");
-  await expect(tiles.getByRole("link", { name: /SOC 2 Security readiness/ }))
+  await expect(tiles.getByRole("link", { name: /SOC 2 readiness/ }))
     .toHaveAttribute("href", "/frameworks?pack=shipped%2Faicpa-soc2-security%2F2017&missing=requirements");
 });
 
