@@ -434,6 +434,14 @@ export function assignedPolicyPdfPath(assignmentId: string) {
   return `/api/policy-acknowledgements/${encodeURIComponent(assignmentId)}/pdf`;
 }
 
+/** The assigned revision's PDF, read first so a failure is reported on the page instead of replacing it. */
+export async function downloadAssignedPolicyPdf(assignmentId: string, signal: AbortSignal): Promise<DownloadedExport> {
+  const response = await fetch(assignedPolicyPdfPath(assignmentId), { method: "GET", cache: "no-store", signal });
+  if (!response.ok) throw await readApiError(response, { includePayload: true });
+  const blob = await response.blob();
+  return { blob, filename: parseContentDispositionFilename(response.headers.get("content-disposition"), "policy.pdf") };
+}
+
 /**
  * Every assignment of the member that is still to acknowledge, read page by page up to what one acknowledge-all
  * request takes.

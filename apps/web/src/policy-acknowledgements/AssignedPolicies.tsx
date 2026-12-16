@@ -1,12 +1,15 @@
 import { Banner } from "@astryxdesign/core/Banner";
 import { Button } from "@astryxdesign/core/Button";
 import { Heading } from "@astryxdesign/core/Heading";
+import { Icon } from "@astryxdesign/core/Icon";
+import { IconButton } from "@astryxdesign/core/IconButton";
 import { ListItem } from "@astryxdesign/core/List";
 import { Text } from "@astryxdesign/core/Text";
 import { useCallback, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { ApiError, type WorkspaceAccess } from "../api";
 import { ControlScopeError } from "../controls/transport";
 import SkippedItemsDialog, { batchMessage, policyCount, type SkippedItems } from "../policies/SkippedItemsDialog";
+import { triggerBlobDownload } from "../policies/transport";
 import { REGISTER_PAGE_SIZE } from "../shared/limits";
 import { parsePageParam } from "../shared/pageParam";
 import { withRequestTimeout } from "../shared/timeouts";
@@ -22,7 +25,6 @@ import {
   InlineFacts,
   Page,
   PageFailure,
-  PageHeaderMenu,
   RecordPages,
   Rows,
   TableRowButton,
@@ -37,7 +39,7 @@ import { CheckTimestamp } from "../WorkspaceOverview";
 import type { NavigateSearchOptions } from "../workspace-session/useWorkspaceNavigation";
 import AcknowledgeAllDialog from "./AcknowledgeAllDialog";
 import {
-  assignedPolicyPdfPath,
+  downloadAssignedPolicyPdf,
   listOutstandingAssignments,
   type AcknowledgeAllOutcome,
   type AcknowledgementSkipReason,
@@ -215,6 +217,7 @@ export default function AssignedPolicies({
   /** The assignments still to acknowledge while the acknowledge-all dialog is open. */
   const [outstanding, setOutstanding] = useState<Assignment[] | null>(null);
   const [readingOutstanding, setReadingOutstanding] = useState(false);
+  const [downloading, setDownloading] = useState(false);
   /** What acknowledging all skipped, while its toast's "Show skipped" list is open. */
   const [skippedShown, setSkippedShown] = useState<SkippedItems | null>(null);
 
@@ -230,6 +233,20 @@ export default function AssignedPolicies({
       else toast.failed("Could not read your assigned policies. Try again.");
     } finally {
       setReadingOutstanding(false);
+    }
+  }
+
+  async function downloadPdf(assignmentId: string) {
+    if (downloading) return;
+    setDownloading(true);
+    try {
+      const file = await downloadAssignedPolicyPdf(assignmentId, withRequestTimeout());
+      triggerBlobDownload(file.blob, file.filename);
+    } catch (failure: unknown) {
+      if (failure instanceof ApiError && (failure.status === 401 || failure.status === 403)) onAccessChange(failure);
+      else toast.failed("Could not download the policy. Try again.", { retry: () => void downloadPdf(assignmentId) });
+    } finally {
+      setDownloading(false);
     }
   }
 
@@ -394,9 +411,13 @@ export default function AssignedPolicies({
     <Page
       type="register"
       actions={screen.kind === "detail" ? (
-        <PageHeaderMenu
-          label="More actions"
-          items={[{ label: "Download PDF", href: assignedPolicyPdfPath(screen.detail.assignment.id) }]}
+        <IconButton
+          label="Download PDF"
+          tooltip="Download PDF"
+          variant="ghost"
+          icon={<Icon icon="oc:download" />}
+          isLoading={downloading}
+          onClick={() => void downloadPdf(screen.detail.assignment.id)}
         />
       ) : undefined}
     >

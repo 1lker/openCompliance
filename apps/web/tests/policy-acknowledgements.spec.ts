@@ -131,6 +131,24 @@ test("identifies staff before any legacy route reads and acknowledges only verif
   expect(forbidden).toEqual([]);
 });
 
+test("an assigned policy downloads as the PDF of the assigned revision", { tag: "@webkit" }, async ({ page }) => {
+  await mockSession(page);
+  await page.route(listPath, (route) => route.fulfill({ json: { access: participant, assignments: [assignment], nextBefore: null } }));
+  await page.route(detailPath, (route) => route.fulfill({ json: { access: participant, assignment, policy: text } }));
+  await page.route(`${detailPath}/pdf`, (route) => route.fulfill({
+    status: 200,
+    headers: { "content-type": "application/pdf", "content-disposition": 'attachment; filename="production-custody-policy-revision-1.pdf"' },
+    body: Buffer.from("%PDF-1.7\n%synthetic\n"),
+  }));
+
+  await page.goto(assignedView);
+  const detail = await openAssigned(page);
+  await expect(detail).toBeVisible();
+  const saved = page.waitForEvent("download");
+  await page.getByRole("button", { name: "Download PDF", exact: true }).click();
+  expect((await saved).suggestedFilename()).toBe("production-custody-policy-revision-1.pdf");
+});
+
 test("acknowledge all records every outstanding assignment with its listed digest and clears the list", async ({ page }) => {
   const second: Assignment = { ...assignment, id: "38", policyId: "48", title: "Clean desk policy", revisionDigest: `sha256:${"a".repeat(64)}` };
   // Lists come newest first.
