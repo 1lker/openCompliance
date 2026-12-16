@@ -470,11 +470,12 @@ async fn write_run(
     .bind(Json(receipt))
     .fetch_one(&mut *connection)
     .await?;
-    device_roster::record(
+    device_roster::record_with_postures(
         connection,
         &config.workspace,
         Provider::JamfPro,
         &rules::device_roster(&receipt.inputs),
+        &rules::device_postures(&receipt.inputs),
     )
     .await?;
     if let Some(member) = member {

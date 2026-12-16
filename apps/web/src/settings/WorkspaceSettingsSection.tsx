@@ -14,6 +14,7 @@ import { MessageTemplateRegister } from "./MessageTemplateRegister";
 import { meets, reachesSection } from "../workspace-session/capabilities";
 import { UNNAMED_WORKSPACE_LABEL, useSessionNames } from "../workspace-session/sessionNames";
 import AiDraftingSettings from "./AiDraftingSettings";
+import RolesSection from "./RolesSection";
 import WorkspaceLogoDialog from "./WorkspaceLogoDialog";
 import WorkspaceNameDialog from "./WorkspaceNameDialog";
 import WorkspaceWebsiteDialog from "./WorkspaceWebsiteDialog";
@@ -159,6 +160,7 @@ export function WorkspaceSettingsSection({ access }: { access: WorkspaceAccess }
           <WorkspaceLogoDialog access={access} hasLogo={brand.logo !== null} isOpen={editing === "logo"} onClose={() => setEditing(null)} />
         </>
       )}
+      {access.capabilities && meets(access, "workspace_administration:workspace") && <RolesSection access={access} />}
     </>
   );
 }

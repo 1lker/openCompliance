@@ -22,6 +22,11 @@ export const myWorkKeys = {
   },
 };
 
+/** The cache key of one free-form task, scoped to the session like every My work key. */
+export function adHocTaskKey(access: WorkspaceAccess, id: string) {
+  return [...myWorkKeys.all(access), "ad-hoc-task", id] as const;
+}
+
 /**
  * The session's My work queues that can list work of one of `kinds`: every scope, unfiltered or with a kind filter that
  * names one of them. Invalidate these when a change moves or renames such work, and no other queue.

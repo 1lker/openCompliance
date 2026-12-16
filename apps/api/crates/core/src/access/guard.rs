@@ -2,7 +2,7 @@ use axum::http::HeaderMap;
 use sqlx::{PgConnection, Postgres, Transaction};
 
 use super::{Member, Role, admitted, lock_workspace, transaction_member, unauthorized, undeclared};
-use crate::{AppError, AppState, ErrorCode, capabilities::Preset, errors, route_guard};
+use crate::{AppError, AppState, ErrorCode, errors, route_guard};
 
 /// The one guard of a route's transaction. It reads the session again inside the transaction,
 /// holding the membership row, applies the route's declared requirement, and for a write holds
@@ -138,8 +138,8 @@ pub async fn require_admitted_member(
     member_id: &str,
     admits: &route_guard::Admits,
 ) -> Result<(), AppError> {
-    let (role, presets) = sqlx::query_as::<_, (Role, Vec<Preset>)>(
-        "SELECT role, presets FROM workspace_members
+    let member = sqlx::query_as::<_, Member>(
+        "SELECT * FROM effective_workspace_members
          WHERE workspace_id = $1 AND member_id = $2 FOR SHARE",
     )
     .bind(workspace)
@@ -148,7 +148,7 @@ pub async fn require_admitted_member(
     .await
     .map_err(errors::database_unavailable)?
     .ok_or_else(errors::not_found)?;
-    if admits.admits(&Member::new(workspace, member_id, role, &presets)) {
+    if admits.admits(&member) {
         Ok(())
     } else {
         Err(errors::not_found())

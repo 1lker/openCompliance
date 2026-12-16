@@ -9,7 +9,7 @@ pub use crate::connector_contract::exception_coverage::revision_digest;
 use crate::{
     ErrorCode,
     access::{self, Member, Role},
-    capabilities::{Capability, Preset},
+    capabilities::Capability,
     checks::{self, reviewer_guard::ReviewerCheckAccess},
     notification_events::{
         self, NewNotificationEvent, NotificationEventKind, NotificationTarget, RecipientScope,
@@ -759,18 +759,17 @@ async fn check_reply_recipient_scope(
     digest: &str,
     requested_by_member_id: &str,
 ) -> Result<Option<RecipientScope>, sqlx::Error> {
-    let member_row: Option<(Role, Vec<Preset>)> = sqlx::query_as(
-        "SELECT role, presets FROM workspace_members
+    let member_row: Option<Member> = sqlx::query_as(
+        "SELECT * FROM effective_workspace_members
          WHERE workspace_id = $1 AND member_id = $2",
     )
     .bind(workspace)
     .bind(requested_by_member_id)
     .fetch_optional(&mut **tx)
     .await?;
-    let Some((role, presets)) = member_row else {
+    let Some(reviewer) = member_row else {
         return Ok(None);
     };
-    let reviewer = Member::new(workspace, requested_by_member_id, role, &presets);
     if !reviewer.is_reviewer() {
         return Ok(None);
     }

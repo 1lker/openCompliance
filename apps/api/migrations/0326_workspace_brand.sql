@@ -15,12 +15,14 @@ ALTER TABLE workspaces
 -- Extend the installed constraint without dropping event kinds added by intervening migrations.
 DO $$
 DECLARE
-    existing text;
+    previous_check text;
 BEGIN
-    SELECT pg_get_expr(conbin, conrelid) INTO STRICT existing
+    SELECT pg_get_expr(conbin, conrelid) INTO STRICT previous_check
     FROM pg_constraint
     WHERE conrelid = 'access_events'::regclass AND conname = 'access_events_kind_check';
     ALTER TABLE access_events DROP CONSTRAINT access_events_kind_check;
-    EXECUTE format('ALTER TABLE access_events ADD CONSTRAINT access_events_kind_check
-        CHECK ((%s) OR kind IN (''workspace_website_changed'', ''workspace_logo_changed''))', existing);
+    EXECUTE format(
+        'ALTER TABLE access_events ADD CONSTRAINT access_events_kind_check CHECK ((%s) OR kind IN (%L, %L))',
+        previous_check, 'workspace_website_changed', 'workspace_logo_changed'
+    );
 END $$;
