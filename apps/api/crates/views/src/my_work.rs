@@ -418,7 +418,8 @@ fn kind_assigns_owner(kind: WorkKind, action: WorkAction) -> bool {
         | WorkKind::CorrectiveAction
         | WorkKind::RiskOwner
         | WorkKind::VendorReview
-        | WorkKind::VendorCertificate => true,
+        | WorkKind::VendorCertificate
+        | WorkKind::VendorAgreementRenewal => true,
         WorkKind::RemediationTask => !matches!(action, WorkAction::VerifyFix),
         _ => false,
     }

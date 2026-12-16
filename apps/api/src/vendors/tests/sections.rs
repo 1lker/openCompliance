@@ -111,3 +111,68 @@ async fn retrying_a_replaced_agreement_never_restores_the_old_renewal() {
     assert_eq!(replayed["revision"], 1);
     assert_eq!(renewals(work().await.1), 0);
 }
+
+#[tokio::test]
+#[ignore = "requires OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL for disposable PostgreSQL"]
+async fn renewal_assignment_requires_the_current_agreement_and_its_own_vendor() {
+    let fx = fixture(None).await;
+    let vendor = fx.create("one", "Hosting", "none", "none").await;
+    let other = fx.create("two", "Analytics", "none", "none").await;
+    let path = format!("{VENDORS}/{}/agreements", vendor["id"].as_str().unwrap());
+    let save = |revision: i32, items: Value| {
+        call_method(
+            &fx.app,
+            Method::PUT,
+            &path,
+            Some(&fx.operator),
+            Some(json!({
+                "workspaceId":fx.workspace,"memberId":"priya","requestId":format!("save-{revision}"),
+                "expectedRevision":revision,"items":items
+            })),
+        )
+    };
+    let agreements = json!([
+        {"kind":"msa","title":"Hosting","renewalOn":fx.today},
+        {"kind":"nda","title":"Confidentiality","renewalOn":fx.today}
+    ]);
+    assert_eq!(save(0, agreements).await.0, StatusCode::OK);
+    let cookie = sign_in(&fx.pool, &fx.app, &fx.workspace, "alex", Role::Operator).await;
+    let (_, work) = call(&fx.app, "/api/my-work?scope=everyone", Some(&cookie), None).await;
+    let keys: Vec<_> = work["groups"]
+        .as_object()
+        .unwrap()
+        .values()
+        .flat_map(|group| group["items"].as_array().unwrap())
+        .filter(|item| item["kind"] == "vendor_agreement_renewal")
+        .map(|item| {
+            assert_eq!(item["canAssignOwner"], true);
+            assert_eq!(item["parentId"], vendor["id"]);
+            json!({"kind":item["kind"],"id":item["id"],"parentId":item["parentId"]})
+        })
+        .collect();
+    assert_eq!(keys.len(), 2);
+    let assign = |request: &str, owner: &str, items: Value| {
+        call(
+            &fx.app,
+            "/api/my-work/bulk/assign-owner",
+            Some(&cookie),
+            Some(json!({
+                "workspaceId":fx.workspace,"memberId":"alex","requestId":request,
+                "ownerMemberId":owner,"items":items
+            })),
+        )
+    };
+    let mut forged = keys[0].clone();
+    forged["parentId"] = other["id"].clone();
+    let (status, _) = assign("wrong", "alex", json!([forged])).await;
+    assert_eq!(status, StatusCode::NOT_FOUND);
+    let (status, outcome) = assign("both", "alex", json!(keys)).await;
+    assert_eq!(status, StatusCode::CREATED, "{outcome}");
+    assert_eq!(outcome["updated"], json!(keys));
+    assert_eq!(fx.read(&vendor).await["vendor"]["revision"], 2);
+    assert_eq!(fx.read(&other).await["vendor"]["revision"], 1);
+    assert_eq!(save(1, json!([])).await.0, StatusCode::OK);
+    let (_, stale) = assign("stale", "priya", json!([keys[0]])).await;
+    assert_eq!(stale["skipped"][0]["reason"], "not_open");
+    assert_eq!(fx.read(&vendor).await["vendor"]["ownerMemberId"], "alex");
+}

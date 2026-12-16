@@ -72,6 +72,7 @@ const workActions: readonly WorkAction[] = [
   "assign_remediation",
   "review_audit",
   "record_vendor_review",
+  "renew_vendor_agreement",
   "review_policy",
   "assign_owner",
   "open_connection",
@@ -125,6 +126,7 @@ export const allWorkKinds: readonly WorkKind[] = [
   "engagement",
   "vendor_review",
   "vendor_certificate",
+  "vendor_agreement_renewal",
   "failed_check",
   "insufficient_evidence",
   "policy_approval",
@@ -385,7 +387,7 @@ export function workItemKey(item: Pick<WorkItem, "kind" | "id">): string {
 
 /** Builds the bulk API key for a selected work item. */
 export function bulkWorkItemKey(item: Pick<WorkItem, "kind" | "id" | "parentId">): WorkItemKey {
-  return item.kind === "evidence_request" && item.parentId
+  return (item.kind === "evidence_request" || item.kind === "vendor_agreement_renewal") && item.parentId
     ? { kind: item.kind, id: item.id, parentId: item.parentId }
     : { kind: item.kind, id: item.id };
 }
@@ -616,6 +618,8 @@ export function workItemHref(item: WorkItem, access?: WorkspaceAccess): string {
       ));
     case "engagement":
       return hrefForViewSearch(buildEngagementsSearch({ engagementId: item.id }));
+    case "vendor_agreement_renewal":
+      return item.parentId ? vendorHref(item.parentId) : workspaceHref("vendors");
     case "vendor_review":
     case "vendor_certificate":
       return vendorHref(item.id);

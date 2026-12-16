@@ -40,6 +40,7 @@ export const kindLabels: Record<WorkKind, string> = {
   engagement: "Audit engagement",
   vendor_review: "Vendor review",
   vendor_certificate: "Vendor certificate",
+  vendor_agreement_renewal: "Vendor agreement renewal",
   failed_check: "Check",
   insufficient_evidence: "Check",
   policy_approval: "Policy approval",
