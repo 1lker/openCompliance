@@ -15,7 +15,6 @@ import { MoreMenu, type MoreMenuProps } from "@astryxdesign/core/MoreMenu";
 import { Tab, TabList } from "@astryxdesign/core/TabList";
 import { proportional, type TableColumn } from "@astryxdesign/core/Table";
 import { Text } from "@astryxdesign/core/Text";
-import { TextArea } from "@astryxdesign/core/TextArea";
 import { useMutation } from "@tanstack/react-query";
 import { useEffect, useMemo, useRef, useState, type MouseEvent, type ReactNode } from "react";
 import { ApiError, type WorkspaceAccess } from "../api";
@@ -24,7 +23,7 @@ import { workspaceHref } from "../routes/paths";
 import { REGISTER_PAGE_SIZE } from "../shared/limits";
 import { DateText } from "../ui/DateText";
 import { useRecordTitle } from "../ui/documentTitle";
-import { fieldStatus, useActionToast, type FieldProblem } from "../ui/feedback";
+import { useActionToast } from "../ui/feedback";
 import {
   ContentStack,
   DetailRegion,
@@ -45,7 +44,6 @@ import {
   TabPanel,
   TightStack,
 } from "../ui/layout";
-import { FormDialog } from "../ui/overlay/Dialogs";
 import { OverlayPresence } from "../ui/overlay/OverlayPresence";
 import { Person } from "../ui/Person";
 import { Pager } from "../ui/states";
@@ -77,18 +75,12 @@ import {
   CloseIncidentDrawer,
   IncidentFormDrawer,
   IncidentLinksDrawer,
+  CompleteFollowUpDialog,
   SingleFactDialogs,
   TimelineEntryDrawer,
   type SingleFactAction,
 } from "./forms";
 import { IncidentLinkedPeek, type LinkedRecordTarget } from "./IncidentLinkedPeek";
-import {
-  focusFirstInvalid,
-  isValidOptionalText,
-  MAX_TEXT_CHARS,
-  trimText,
-  useIncidentWrite,
-} from "./forms/formHelpers";
 import {
   useIncidentActivityPage,
   useIncidentCacheSync,
@@ -101,7 +93,7 @@ import {
   parseIncidentDetailRoute,
   type IncidentTab,
 } from "./route";
-import { completeIncidentFollowUp, unpinIncidentFromEngagement } from "./transport";
+import { unpinIncidentFromEngagement } from "./transport";
 import {
   isBreachKind,
   type BreachAssessment,
@@ -118,88 +110,6 @@ type DetailDrawer = "edit" | "links" | "timeline" | "breach" | "close" | null;
 
 function cleanChecklistLabel(label: string): string {
   return label.trim().replace(/\.+$/, "");
-}
-
-function CompleteFollowUpDialog({
-  access,
-  incidentId,
-  followUp,
-  onClose,
-  onCompleted,
-  onAccessChange,
-}: {
-  access: WorkspaceAccess;
-  incidentId: string;
-  followUp: IncidentFollowUp;
-  onClose: () => void;
-  onCompleted: () => void;
-  onAccessChange: (error?: ApiError) => void;
-}) {
-  const { t } = useTranslation("incidents-actions-registers");
-  const [note, setNote] = useState("");
-  const [problem, setProblem] = useState<FieldProblem<"note"> | null>(null);
-  const [focusCount, setFocusCount] = useState(0);
-  const formRef = useRef<HTMLFormElement>(null);
-  const write = useIncidentWrite(onAccessChange);
-
-  useEffect(() => {
-    if (focusCount > 0) focusFirstInvalid(formRef);
-  }, [focusCount]);
-
-  function validateNote(): FieldProblem<"note"> | null {
-    return isValidOptionalText(note, MAX_TEXT_CHARS)
-      ? null
-      : { field: "note", message: t("useUpToCharacters", { limit: formatCount(MAX_TEXT_CHARS) }) };
-  }
-
-  function submit() {
-    if (write.busy) return;
-    const next = validateNote();
-    setProblem(next);
-    if (next) {
-      setFocusCount((count) => count + 1);
-      return;
-    }
-    void write.run(
-      (requestId, signal) => completeIncidentFollowUp(
-        access,
-        incidentId,
-        followUp.id,
-        requestId,
-        trimText(note) || null,
-        signal,
-      ),
-      () => onCompleted(),
-      t("theFollowUpItemCouldNotBe"),
-    );
-  }
-
-  return withRegisterLocale(
-    <FormDialog
-      cancelLabel={t("cancel")}
-      title={t("completeFollowUpItem")}
-      subtitle={followUp.title}
-      onClose={onClose}
-      onSubmit={submit}
-      submitLabel={t("markCompleted")}
-      isSubmitting={write.busy}
-      error={write.error || undefined}
-      formRef={formRef}
-    >
-      <TextArea
-        label={t("completionNote")}
-        description={t("summarizeWhatWasDoneToCloseThis")}
-        value={note}
-        onChange={(value) => { setNote(value); setProblem(null); write.clearError(); }}
-        onBlur={() => { if (note.trim()) setProblem(validateNote()); }}
-        rows={3}
-        maxLength={MAX_TEXT_CHARS}
-        isOptional
-        isDisabled={write.busy}
-        status={fieldStatus(problem, "note")}
-      />
-    </FormDialog>
-  );
 }
 
 function TimelineEntryRow({ entry }: { entry: IncidentTimelineEntry }) {

@@ -1,3 +1,4 @@
+import { useTranslation } from "react-i18next";
 import { Avatar } from "@astryxdesign/core/Avatar";
 import { Button } from "@astryxdesign/core/Button";
 import { Link } from "@astryxdesign/core/Link";
@@ -8,11 +9,10 @@ import type { WorkspaceAccess } from "../api";
 import { authenticationQueryOptions } from "../data/authenticationQuery";
 import { useExampleIdentity } from "../example-roles/useExampleRoster";
 import { ContentStack, InlineRow, SettingRow, SettingRows } from "../ui/layout";
-import { SET_BY_SERVER_NOTE } from "../ui/NotSetUp";
 import { InlineTextSkeleton } from "../ui/states/PageSkeleton";
 import { MessageTemplateRegister } from "./MessageTemplateRegister";
 import { meets, reachesSection } from "../workspace-session/capabilities";
-import { UNNAMED_WORKSPACE_LABEL, useSessionNames } from "../workspace-session/sessionNames";
+import { useSessionNames } from "../workspace-session/sessionNames";
 import AiDraftingSettings from "./AiDraftingSettings";
 import { ToggleCard } from "../ui/layout/SettingRow";
 import { firstRunHidden, guidesFirstRun, hideFirstRun, showFirstRunAgain } from "../home/FirstRunGuide";
@@ -30,6 +30,7 @@ import { useWorkspaceRead } from "./workspaceReads";
  * The loading skeleton matches the row height while authentication resolves.
  */
 export function WorkspaceSettingsSection({ access }: { access: WorkspaceAccess }) {
+  const { t } = useTranslation("workspace-admin");
   const { isExampleWorkspace } = useExampleIdentity(access);
   const { workspaceName } = useSessionNames(access);
   const [renaming, setRenaming] = useState(false);
@@ -61,17 +62,17 @@ export function WorkspaceSettingsSection({ access }: { access: WorkspaceAccess }
   });
 
   const workspaceLabel = workspaceName
-    ?? (isExampleWorkspace ? "Example workspace" : access.workspaceId === "demo" ? "Public demo" : UNNAMED_WORKSPACE_LABEL);
+    ?? (isExampleWorkspace ? t("settings.example") : access.workspaceId === "demo" ? t("settings.public") : t("settings.unnamed"));
   const canRename = reachesSection(access, "renameWorkspace");
   const nameRow = (
     <SettingRow
-      label="Name"
+      label={t("settings.name")}
       value={
         <InlineRow justify="end">
           <Text>{workspaceLabel}</Text>
           {canRename && (
             <Button
-              label={workspaceName ? "Change name" : "Name workspace"}
+              label={workspaceName ? t("settings.rename") : t("settings.giveName")}
               variant="secondary"
               onClick={() => setRenaming(true)}
             />
@@ -88,41 +89,41 @@ export function WorkspaceSettingsSection({ access }: { access: WorkspaceAccess }
   const brandValue = (shown: ReactNode, loading: string) => brandQuery.isPending
     ? <InlineTextSkeleton label={loading} />
     : brandQuery.isError && !brand
-      ? <Text color="secondary">Not available</Text>
+      ? <Text color="secondary">{t("settings.unavailable")}</Text>
       : shown;
   const websiteRow = (
     <SettingRow
-      label="Website"
+      label={t("settings.website")}
       value={brandValue(
         <InlineRow justify="end">
           {brand?.website && <Link href={brand.website} target="_blank" rel="noreferrer">{brand.website}</Link>}
           {canRename && brand && (
             <Button
-              label={brand.website ? "Change website" : "Add website"}
+              label={brand.website ? t("settings.changeSite") : t("settings.addSite")}
               variant="secondary"
               onClick={() => setEditing("website")}
             />
           )}
         </InlineRow>,
-        "Loading website",
+        t("settings.loadingSite"),
       )}
     />
   );
   const logoRow = (
     <SettingRow
-      label="Logo"
+      label={t("settings.logo")}
       value={brandValue(
         <InlineRow justify="end">
           {brand?.logo && <Avatar src={logoSource(brand)} name={workspaceLabel} shape="rounded" size="md" tooltip={false} />}
           {canRename && brand && (
             <Button
-              label={brand.logo ? "Change logo" : "Add logo"}
+              label={brand.logo ? t("settings.changeLogo") : t("settings.addLogo")}
               variant="secondary"
               onClick={() => setEditing("logo")}
             />
           )}
         </InlineRow>,
-        "Loading logo",
+        t("settings.loadingLogo"),
       )}
     />
   );
@@ -131,42 +132,42 @@ export function WorkspaceSettingsSection({ access }: { access: WorkspaceAccess }
   const toast = useActionToast();
   const guideRow = guidesFirstRun(access) && (
     <ToggleCard
-      title="Get started on Home"
-      description="Show unfinished setup steps on this device."
+      title={t("settings.guide")}
+      description={t("settings.guideHint")}
       checked={!guideHidden}
       onChange={(shown) => {
         if (shown) showFirstRunAgain(access);
         else hideFirstRun(access);
         setGuideHidden(!shown);
-        toast.done(shown ? "Setup guide enabled" : "Setup guide hidden");
+        toast.done(shown ? t("settings.guideEnabled") : t("settings.guideHidden"));
       }}
     />
   );
 
   const signInValue = authQuery.isPending ? (
-    <InlineTextSkeleton label="Loading sign-in method" />
+    <InlineTextSkeleton label={t("settings.loadingMethod")} />
   ) : authQuery.isError ? (
-    <Text color="secondary">Not available</Text>
+    <Text color="secondary">{t("settings.unavailable")}</Text>
   ) : (
     <Text>
       {authQuery.data
-        ? "Single sign-on (OpenID Connect)"
+        ? t("settings.sso")
         : isExampleWorkspace
-          ? "Example roster (preview)"
-          : "Access codes"}
+          ? t("settings.roster")
+          : t("settings.codes")}
     </Text>
   );
 
   return (
     <>
       {/* The page title already says Workspace, so these rows sit under it without a second heading. */}
-      <ContentStack as="section" aria-label="Workspace identity">
-        <SettingRows aria-label="Workspace identity">
+      <ContentStack as="section" aria-label={t("settings.identity")}>
+        <SettingRows aria-label={t("settings.identity")}>
           {nameRow}
           {/* A member who cannot change them sees the rows only once there is something to show. */}
           {showsBrand && (canRename || brand?.website) && websiteRow}
           {showsBrand && (canRename || brand?.logo) && logoRow}
-          <SettingRow label="Sign-in method" description={SET_BY_SERVER_NOTE} value={signInValue} />
+          <SettingRow label={t("settings.signIn")} description={t("settings.serverNote")} value={signInValue} />
           {showsBrand && meets(access, "workspace_administration:workspace") && <SamlRow access={access} />}
         </SettingRows>
         {guideRow}

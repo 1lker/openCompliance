@@ -1,3 +1,5 @@
+import { useTranslation } from "react-i18next";
+import { formatInlineCount } from "../i18n/policiesRisksChecks";
 import { Text } from "@astryxdesign/core/Text";
 import { SegmentedControl, SegmentedControlItem } from "@astryxdesign/core/SegmentedControl";
 import { ToggleButton } from "@astryxdesign/core/ToggleButton";
@@ -38,10 +40,15 @@ export function withMatrix(href: string, cell: MatrixCell | null) {
 }
 
 // Only a complete assessment has a rating: the higher of its likelihood and impact bands.
-export function riskRatingLabel({ likelihood, impact }: Risk) {
+function riskRating({ likelihood, impact }: Risk) {
   if (!likelihood || !impact) return null;
   const levels: RiskLevel[] = ["low", "medium", "high"];
-  return riskLevels[levels.indexOf(likelihood) > levels.indexOf(impact) ? likelihood : impact];
+  return levels.indexOf(likelihood) > levels.indexOf(impact) ? likelihood : impact;
+}
+
+export function riskRatingLabel(risk: Risk) {
+  const level = riskRating(risk);
+  return level ? riskLevels[level] : null;
 }
 
 /** A cell's band, as a risk's rating reads: the higher of its likelihood and impact bands. */
@@ -58,12 +65,13 @@ function Matrix({ assessment, counts, selected, onChange, isNarrow }: {
   onChange: (cell: MatrixCell | null) => void;
   isNarrow: boolean;
 }) {
-  const name = assessment === "inherent" ? "Inherent" : "Residual";
+  const { t } = useTranslation("policies-risks-checks");
+  const name = assessment === "inherent" ? t("risks.inherent") : t("risks.residual");
   const rows: SeverityGridRow[] = [...RISK_SCORES].reverse().map((likelihood) => ({
     key: String(likelihood),
     // A phone keeps the five cells wide enough to press: its rows say their score, and each cell's name the words.
-    header: isNarrow ? <Text hasTabularNumbers>{likelihood}</Text> : (
-      <InlineRow><Text hasTabularNumbers>{likelihood}</Text><Text color="secondary">{likelihoodScores[likelihood]}</Text></InlineRow>
+    header: isNarrow ? <Text hasTabularNumbers>{formatInlineCount(likelihood)}</Text> : (
+      <InlineRow><Text hasTabularNumbers>{formatInlineCount(likelihood)}</Text><Text color="secondary">{likelihoodScores[likelihood]}</Text></InlineRow>
     ),
     // Only a cell that holds risks takes its band's colour and is a button that filters the list.
     cells: RISK_SCORES.map((impact) => {
@@ -75,11 +83,14 @@ function Matrix({ assessment, counts, selected, onChange, isNarrow }: {
         severity: count > 0 ? band : undefined,
         content: (count > 0 || selected === cell) && (
           <ToggleButton
-            label={`${name}: ${likelihoodScores[likelihood]} likelihood, ${impactScores[impact]} impact, ${riskLevels[band]} risk, ${count} ${count === 1 ? "risk" : "risks"}`}
+            label={t("risks.matrixCell", {
+              name, likelihood: likelihoodScores[likelihood], impact: impactScores[impact],
+              band: riskLevels[band], count, value: formatInlineCount(count),
+            })}
             isPressed={selected === cell}
             onPressedChange={(pressed) => onChange(pressed ? cell : null)}
           >
-            <Text as="span" hasTabularNumbers weight="medium">{count}</Text>
+            <Text as="span" hasTabularNumbers weight="medium">{formatInlineCount(count)}</Text>
           </ToggleButton>
         ),
       };
@@ -90,11 +101,11 @@ function Matrix({ assessment, counts, selected, onChange, isNarrow }: {
       {!isNarrow && <Text weight="medium">{name}</Text>}
       {/* The rows' axis names itself in the corner and the columns' in a header over them; the words of each score are
           in each cell's name. */}
-      <SeverityGrid label={`${name} risk matrix, likelihood by impact`} isCompact={isNarrow} rows={rows}
-        corner={isNarrow ? <VisuallyHidden>Likelihood</VisuallyHidden> : "Likelihood"}
-        columnAxis="Impact"
-        columns={RISK_SCORES.map((impact) => ({ key: String(impact), header: <Text hasTabularNumbers>{impact}</Text> }))} />
-      {isNarrow && <Text type="supporting" color="secondary">Rows are likelihood, columns impact, from 1 to 5.</Text>}
+      <SeverityGrid label={t("risks.matrixLabel", { name })} isCompact={isNarrow} rows={rows}
+        corner={isNarrow ? <VisuallyHidden>{t("risks.likelihood")}</VisuallyHidden> : t("risks.likelihood")}
+        columnAxis={t("risks.impact")}
+        columns={RISK_SCORES.map((impact) => ({ key: String(impact), header: <Text hasTabularNumbers>{formatInlineCount(impact)}</Text> }))} />
+      {isNarrow && <Text type="supporting" color="secondary">{t("risks.matrixHint")}</Text>}
     </TightStack>
   );
 }
@@ -104,12 +115,13 @@ export default function RiskMatrix({ risks, selected, onChange }: {
   selected: MatrixCell | null;
   onChange: (cell: MatrixCell | null) => void;
 }) {
+  const { t } = useTranslation("policies-risks-checks");
   const counts = new Map<MatrixCell, number>();
   let high = 0;
   let withoutResidual = 0;
   for (const risk of risks) {
     for (const cell of riskCells(risk)) counts.set(cell, (counts.get(cell) ?? 0) + 1);
-    if (riskRatingLabel(risk) === riskLevels.high) high += 1;
+    if (riskRating(risk) === "high") high += 1;
     const scores = riskScoresOf(risk);
     if (scores.likelihood && scores.impact && !(scores.residualLikelihood && scores.residualImpact)) withoutResidual += 1;
   }
@@ -119,28 +131,28 @@ export default function RiskMatrix({ risks, selected, onChange }: {
   const [shown, setShown] = useState<Assessment>(selected?.startsWith("residual") ? "residual" : "inherent");
   const unassessed = counts.get("unassessed") ?? 0;
   const unassessedToggle = (
-    <ToggleButton label={`Unassessed ${unassessed}`}
+    <ToggleButton label={t("risks.unassessedButton", { value: formatInlineCount(unassessed) })}
       isPressed={selected === "unassessed"}
       onPressedChange={(pressed) => onChange(pressed ? "unassessed" : null)} />
   );
   const facts = (
     <InlineFacts items={[
-      `${high} high`,
-      withoutResidual ? `${withoutResidual} without residual` : null,
-      unassessed ? `${unassessed} unassessed` : null,
+      t("risks.highCount", { value: formatInlineCount(high) }),
+      withoutResidual ? t("risks.withoutResidualCount", { value: formatInlineCount(withoutResidual) }) : null,
+      unassessed ? t("risks.unassessedCount", { value: formatInlineCount(unassessed) }) : null,
     ]} />
   );
   return (
     // Drawn as a list's group header (`RowSection`): chevron first, a hairline under it, a subtle fill on hover.
-    <RowSection label="Risk matrix" meta={facts} isOpen={isOpen || selected !== null}
+    <RowSection label={t("risks.matrix")} meta={facts} isOpen={isOpen || selected !== null}
       onOpenChange={(open) => { setIsOpen(open); if (!open && selected) onChange(null); }}>
       <ContentStack>
         {isNarrow && (
           <InlineRow justify="between">
-            <SegmentedControl label="Assessment shown in the risk matrix" value={shown}
+            <SegmentedControl label={t("risks.matrixAssessment")} value={shown}
               onChange={(value) => setShown(value as Assessment)}>
-              <SegmentedControlItem value="inherent" label="Inherent" />
-              <SegmentedControlItem value="residual" label="Residual" />
+              <SegmentedControlItem value="inherent" label={t("risks.inherent")} />
+              <SegmentedControlItem value="residual" label={t("risks.residual")} />
             </SegmentedControl>
             {unassessedToggle}
           </InlineRow>
@@ -148,15 +160,15 @@ export default function RiskMatrix({ risks, selected, onChange }: {
         {isNarrow
           ? <Matrix assessment={shown} counts={counts} selected={selected} onChange={onChange} isNarrow />
           : (
-            <TileGrid maxColumns={2} aria-label="Risk matrices">
+            <TileGrid maxColumns={2} aria-label={t("risks.matrices")}>
               <Matrix assessment="inherent" counts={counts} selected={selected} onChange={onChange} isNarrow={false} />
               <Matrix assessment="residual" counts={counts} selected={selected} onChange={onChange} isNarrow={false} />
             </TileGrid>
           )}
         {/* The key to the colours; a risk without an inherent assessment is in neither grid, so its count follows them. */}
         <InlineRow justify="between">
-          <SeverityLegend label="Risk matrix colours"
-            steps={(["low", "medium", "high"] as const).map((level) => ({ severity: level, label: `${riskLevels[level]} risk` }))} />
+          <SeverityLegend label={t("risks.matrixColours")}
+            steps={(["low", "medium", "high"] as const).map((level) => ({ severity: level, label: t("risks.levelRisk", { level: riskLevels[level] }) }))} />
           {!isNarrow && unassessedToggle}
         </InlineRow>
       </ContentStack>

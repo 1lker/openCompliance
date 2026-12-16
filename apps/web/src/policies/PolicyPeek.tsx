@@ -1,3 +1,5 @@
+import { Trans, useTranslation } from "react-i18next";
+import { formatInlineCount } from "../i18n/policiesRisksChecks";
 import { Button } from "@astryxdesign/core/Button";
 import { MetadataListItem } from "@astryxdesign/core/MetadataList";
 import { Text } from "@astryxdesign/core/Text";
@@ -46,6 +48,7 @@ export default function PolicyPeek({
   onOwnerChanged: () => void;
   onAuthFailure: (failure: unknown) => void;
 }) {
+  const { t } = useTranslation("policies-risks-checks");
   const saveOwner = usePolicyOwnerSave(access);
   const retired = policy.retiredAt !== null;
   const sameAsInForce = policy.inForceRevision !== null && policy.inForceRevision === policy.currentRevision;
@@ -54,7 +57,7 @@ export default function PolicyPeek({
   return (
     <PeekPanel
       title={policy.title}
-      subtitle={`Policy · Revision ${policy.currentRevision}`}
+      subtitle={t("policies.policySubtitle", { value: formatInlineCount(policy.currentRevision) })}
       isOpen={isOpen}
       onClose={onClose}
       onPrevious={onPrevious}
@@ -63,7 +66,7 @@ export default function PolicyPeek({
       focusKey={focusKey}
       footer={(
         <Button
-          label="Open full record"
+          label={t("policies.openFullRecord")}
           variant="primary"
           href={recordHref}
           onClick={(event) => {
@@ -77,7 +80,7 @@ export default function PolicyPeek({
       <ContentStack>
         <PolicyStatus state={policy.currentState} />
         <Facts placement="peek">
-          <MetadataListItem label="Owner">
+          <MetadataListItem label={t("policies.owner")}>
             {policy.owner ? (
               <OwnerField
                 access={access}
@@ -95,35 +98,39 @@ export default function PolicyPeek({
             )}
           </MetadataListItem>
           {policy.acknowledgements && (
-            <MetadataListItem label="Acknowledgements">
+            <MetadataListItem label={t("policies.acknowledgements")}>
               <Text hasTabularNumbers>{acknowledgementText(policy.acknowledgements)}</Text>
             </MetadataListItem>
           )}
-          <MetadataListItem label={sameAsInForce ? "Effective from" : "In force"}>
+          <MetadataListItem label={sameAsInForce ? t("policies.effectiveFrom") : t("policies.inForce")}>
             {policy.inForceRevision === null ? (
-              <Text color="secondary">Nothing in force yet</Text>
+              <Text color="secondary">{t("policies.nothingInForceYet")}</Text>
             ) : sameAsInForce ? (
               <PolicyDate value={policy.effectiveFrom} missing="" />
             ) : (
               <Text>
-                Revision {policy.inForceRevision} since <PolicyDate value={policy.effectiveFrom} missing="" />
+                <Trans ns="policies-risks-checks" i18nKey="policies.effectiveSince"
+                  values={{ revision: formatInlineCount(policy.inForceRevision) }}
+                  components={{ date: <PolicyDate value={policy.effectiveFrom} missing="" /> }} />
               </Text>
             )}
           </MetadataListItem>
-          <MetadataListItem label="Next review">
+          <MetadataListItem label={t("policies.nextReview")}>
             <InlineFacts
               tone="body"
               items={[
                 <PolicyNextReview key="date" policy={policy} />,
                 policy.reviewIntervalMonths !== null
-                  && `every ${policy.reviewIntervalMonths} ${policy.reviewIntervalMonths === 1 ? "month" : "months"}`,
+                  && t("policies.intervalInline", { count: policy.reviewIntervalMonths, value: formatInlineCount(policy.reviewIntervalMonths) }),
               ]}
             />
           </MetadataListItem>
-          <MetadataListItem label="Created">
+          <MetadataListItem label={t("policies.created")}>
             <Text as="span" hasTabularNumbers>
-              <DateText value={policy.createdAt} /> by{" "}
-              <bdi>{personInSentence(policy.createdBy ?? policy.createdByMemberId)}</bdi>
+              <Trans ns="policies-risks-checks" i18nKey="policies.createdBy" components={{
+                date: <DateText value={policy.createdAt} />,
+                person: <bdi>{personInSentence(policy.createdBy ?? policy.createdByMemberId)}</bdi>,
+              }} />
             </Text>
           </MetadataListItem>
         </Facts>

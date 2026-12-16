@@ -1,3 +1,5 @@
+import { Trans, useTranslation } from "react-i18next";
+import { formatInlineCount } from "../i18n/policiesRisksChecks";
 import { Banner } from "@astryxdesign/core/Banner";
 import { Button } from "@astryxdesign/core/Button";
 import { Heading } from "@astryxdesign/core/Heading";
@@ -8,7 +10,7 @@ import { Text } from "@astryxdesign/core/Text";
 import { useCallback, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { ApiError, type WorkspaceAccess } from "../api";
 import { ControlScopeError } from "../controls/transport";
-import { policyCount, skippedNotice, type BatchNotice } from "../policies/batchNotice";
+import { policyCount, skippedNotice, type SkippedItem } from "../policies/batchNotice";
 import { triggerBlobDownload } from "../policies/transport";
 import { REGISTER_PAGE_SIZE } from "../shared/limits";
 import { parsePageParam } from "../shared/pageParam";
@@ -41,6 +43,7 @@ import type { NavigateSearchOptions } from "../workspace-session/useWorkspaceNav
 import { SignatureInbox } from "../policies/DocumentSigning";
 import AcknowledgeAllDialog from "./AcknowledgeAllDialog";
 import {
+  DEFAULT_AGREEMENT_STATEMENT,
   downloadAssignedPolicyPdf,
   listOutstandingAssignments,
   type AcknowledgeAllOutcome,
@@ -88,6 +91,7 @@ function AssignmentDetail({
   downloading: boolean;
   onDownload: () => void;
 }) {
+  const { t } = useTranslation("policies-risks-checks");
   const heading = useRef<HTMLHeadingElement>(null);
   const { assignment, policy } = detail;
   useRecordTitle(policy.title);
@@ -115,14 +119,14 @@ function AssignmentDetail({
     <ContentStack as="section" aria-labelledby="assigned-revision-heading">
       <TightStack>
         <Heading id="assigned-revision-heading" level={2} ref={heading} tabIndex={-1}>
-          Assigned policy revision
+          {t("ack.assignedRevision")}
         </Heading>
         <InlineRow wrap="nowrap" fill="start" justify="between">
           <Heading level={3}>{policy.title}</Heading>
           <Actions align="end">
             <IconButton
-              label="Download PDF"
-              tooltip="Download PDF"
+              label={t("ack.downloadPdf")}
+              tooltip={t("ack.downloadPdf")}
               variant="ghost"
               icon={<Icon icon="oc:download" />}
               isLoading={downloading}
@@ -131,34 +135,44 @@ function AssignmentDetail({
           </Actions>
         </InlineRow>
         <Text type="supporting" color="secondary">
-          Revision {policy.revision}
-          {assignment.roundNumber !== null ? ` · Round ${assignment.roundNumber}` : ""} · Published{" "}
-          <CheckTimestamp value={policy.publishedAt} />
+          <Trans
+            ns="policies-risks-checks"
+            i18nKey={assignment.roundNumber === null ? "ack.assignedPublished" : "ack.assignedRoundPublished"}
+            values={{
+              revision: formatInlineCount(policy.revision),
+              round: assignment.roundNumber === null ? undefined : formatInlineCount(assignment.roundNumber),
+            }}
+            components={{ date: <CheckTimestamp value={policy.publishedAt} /> }}
+          />
         </Text>
         {assignment.acknowledgedAt && (
           <Text type="supporting" color="secondary">
-            Acknowledged on <CheckTimestamp value={assignment.acknowledgedAt} />
+            <Trans
+              ns="policies-risks-checks"
+              i18nKey="ack.acknowledgedOn"
+              components={{ date: <CheckTimestamp value={assignment.acknowledgedAt} /> }}
+            />
           </Text>
         )}
       </TightStack>
 
       <Facts
         placement="page"
-        aria-label="Assigned policy metadata"
+        aria-label={t("ack.assignedMetadata")}
         items={[
-          { label: "Status", value: dueOrStatus },
-          { label: "Effective from", value: <DateText value={policy.effectiveFrom} /> },
+          { label: t("ack.status"), value: dueOrStatus },
+          { label: t("ack.effectiveFrom"), value: <DateText value={policy.effectiveFrom} /> },
           ...(!statusIncludesDueDate
             ? [
                 {
-                  label: "Due date",
-                  value: policy.dueOn ? <DateText value={policy.dueOn} /> : "No due date",
+                  label: t("ack.dueDate"),
+                  value: policy.dueOn ? <DateText value={policy.dueOn} /> : t("ack.noDueDate"),
                 },
               ]
             : []),
           {
-            label: "Revision fingerprint",
-            value: <Identifier value={policy.revisionDigest} label="revision fingerprint" />,
+            label: t("ack.fingerprint"),
+            value: <Identifier value={policy.revisionDigest} label={t("ack.fingerprintLabel")} />,
           },
         ]}
       />
@@ -172,11 +186,15 @@ function AssignmentDetail({
       {assignment.acknowledgedAt === null && (
         <TightStack>
           <Text color="secondary">
-            {policy.agreementStatement} Submitting records your acknowledgement of revision {policy.revision}.
+            {t("ack.confirmAgreement", {
+              statement: policy.agreementStatement === DEFAULT_AGREEMENT_STATEMENT
+                ? t("ack.agreementStatement") : policy.agreementStatement,
+              revision: formatInlineCount(policy.revision),
+            })}
           </Text>
           <Actions stretchBelow="narrow">
             <Button
-              label="Acknowledge revision"
+              label={t("ack.acknowledgeRevision")}
               variant="primary"
               isLoading={model.saving}
               onClick={model.acknowledge}
@@ -188,10 +206,10 @@ function AssignmentDetail({
   );
 }
 
-const SKIP_LABELS: Record<AcknowledgementSkipReason, string> = {
-  changed: "Changed since the list was read",
-  already_acknowledged: "Already acknowledged",
-  unavailable: "No longer assigned to you",
+const SKIP_KEYS: Record<AcknowledgementSkipReason, string> = {
+  changed: "ack.changed",
+  already_acknowledged: "ack.alreadyAcknowledged",
+  unavailable: "ack.noLongerAssigned",
 };
 
 type RowListener = { el: HTMLButtonElement; onFocus: () => void; onBlur: (event: FocusEvent) => void };
@@ -207,6 +225,7 @@ export default function AssignedPolicies({
   onNavigateSearch?: (nextSearch: string, options?: NavigateSearchOptions) => void;
   onAccessChange: (error?: ApiError) => void;
 }) {
+  const { t } = useTranslation("policies-risks-checks");
   const initialAssignmentId = useMemo(() => parseAssignmentParam(search), [search]);
   const page = useMemo(() => parsePageParam(new URLSearchParams(search).get("page")), [search]);
   const searchRef = useRef(search);
@@ -238,7 +257,11 @@ export default function AssignedPolicies({
   const [readingOutstanding, setReadingOutstanding] = useState(false);
   const [downloading, setDownloading] = useState(false);
   /** What the last acknowledge-all skipped and why, until it is dismissed or acknowledge-all runs again. */
-  const [ackNotice, setAckNotice] = useState<BatchNotice | null>(null);
+  const [skipped, setSkipped] = useState<SkippedItem[]>([]);
+  const ackNotice = skippedNotice(
+    t("ack.notAcknowledged", { count: skipped.length, value: formatInlineCount(skipped.length) }),
+    skipped.map(({ title, reason }) => ({ title: title || t("ack.policyFallback"), reason: t(reason) })),
+  );
 
   async function openAcknowledgeAll() {
     if (readingOutstanding) return;
@@ -249,7 +272,7 @@ export default function AssignedPolicies({
     } catch (failure: unknown) {
       if (failure instanceof ApiError && (failure.status === 401 || failure.status === 403)) onAccessChange(failure);
       else if (failure instanceof ControlScopeError) onAccessChange();
-      else toast.failed("Could not read your assigned policies. Try again.");
+      else toast.failed(t("ack.readAssignedFailed"));
     } finally {
       setReadingOutstanding(false);
     }
@@ -263,7 +286,7 @@ export default function AssignedPolicies({
       triggerBlobDownload(file.blob, file.filename);
     } catch (failure: unknown) {
       if (failure instanceof ApiError && (failure.status === 401 || failure.status === 403)) onAccessChange(failure);
-      else toast.failed("Could not download the policy. Try again.", { retry: () => void downloadPdf(assignmentId) });
+      else toast.failed(t("ack.downloadFailed"), { retry: () => void downloadPdf(assignmentId) });
     } finally {
       setDownloading(false);
     }
@@ -273,13 +296,14 @@ export default function AssignedPolicies({
     const titles = new Map((outstanding?.items ?? []).map((item) => [item.id, item.title]));
     const left = outstanding ? outstanding.total - outstanding.items.length : 0;
     setOutstanding(null);
-    const count = outcome.skipped.length;
-    setAckNotice(skippedNotice(
-      `${count} ${count === 1 ? "policy was" : "policies were"} not acknowledged`,
-      outcome.skipped.map(({ id, reason }) => ({ title: titles.get(id) ?? "A policy", reason: SKIP_LABELS[reason] })),
-    ));
+    setSkipped(outcome.skipped.map(({ id, reason }) => ({
+      title: titles.get(id) ?? "",
+      reason: SKIP_KEYS[reason],
+    })));
     if (outcome.acknowledged.length > 0) {
-      toast.done(`Acknowledged ${policyCount(outcome.acknowledged.length)}${left > 0 ? `. ${policyCount(left)} still to acknowledge` : ""}`);
+      toast.done(left > 0
+        ? t("ack.someConfirmed", { policies: policyCount(outcome.acknowledged.length), remaining: policyCount(left) })
+        : t("ack.allConfirmed", { policies: policyCount(outcome.acknowledged.length) }));
     }
     model.retry();
   }
@@ -321,14 +345,14 @@ export default function AssignedPolicies({
     (rowButtons.current.get(row) ?? listHeading.current)?.focus();
   }, [screen]);
 
-  if (screen.kind === "loading") return <PageSkeleton kind="register" label="Loading assigned policies" />;
+  if (screen.kind === "loading") return <PageSkeleton kind="register" label={t("ack.loadingAssigned")} />;
   if (screen.kind === "error" || screen.kind === "unavailable") {
     return (
       <Page type="register">
         <PageFailure
           kind="load"
           title={
-            screen.kind === "error" ? "Could not load assigned policies." : "Assigned policies are unavailable."
+            screen.kind === "error" ? t("ack.loadAssignedFailed") : t("ack.assignedUnavailable")
           }
           onRetry={model.retry}
         />
@@ -342,7 +366,7 @@ export default function AssignedPolicies({
         type="register"
         actions={screen.page.items.length > 0 ? (
           <Button
-            label="Acknowledge all"
+            label={t("ack.acknowledgeAll")}
             variant="secondary"
             isLoading={readingOutstanding}
             onClick={() => void openAcknowledgeAll()}
@@ -367,7 +391,7 @@ export default function AssignedPolicies({
         <ContentStack>
           <SignatureInbox access={access} empty={!screen.page.items.length}>
             <Heading id="assigned-policies-list" level={2} ref={listHeading} tabIndex={-1}>
-              Assigned policy revisions
+              {t("ack.assignedRevisions")}
             </Heading>
             {ackNotice && (
               <Banner
@@ -376,7 +400,7 @@ export default function AssignedPolicies({
                 title={ackNotice.title}
                 description={ackNotice.description}
                 isDismissable
-                onDismiss={() => setAckNotice(null)}
+                onDismiss={() => setSkipped([])}
               />
             )}
             {screen.page.items.length ? (
@@ -401,8 +425,8 @@ export default function AssignedPolicies({
                     description={
                       <InlineFacts
                         items={[
-                          `Revision ${item.revision}`,
-                          item.roundNumber !== null ? `Round ${item.roundNumber}` : false,
+                          t("ack.revision", { number: formatInlineCount(item.revision) }),
+                          item.roundNumber !== null ? t("ack.round", { number: formatInlineCount(item.roundNumber) }) : false,
                           <AssignmentStatusMark key="status" assignment={item} size="supporting" />,
                           item.acknowledgedAt ? (
                             <DateText key="acked" value={item.acknowledgedAt} />
@@ -417,16 +441,16 @@ export default function AssignedPolicies({
               <EmptyState
                 headingLevel={2}
                 variant="first-use"
-                hint="Nothing to acknowledge. When your compliance team needs you to read a policy, it appears here."
+                hint={t("ack.noAssignedHint")}
               >
-                No assigned policies
+                {t("ack.noAssigned")}
               </EmptyState>
             )}
-            <RecordPages label="Assigned policy pages" page={screen.page.number} hasMore={screen.page.nextBefore !== null}
+            <RecordPages label={t("ack.assignedPages")} page={screen.page.number} hasMore={screen.page.nextBefore !== null}
               pageSize={REGISTER_PAGE_SIZE} itemCount={screen.page.items.length}
               isDisabled={model.pageRead === "loading"} onChange={(target) => handlePageChange(target)}
               failure={model.pageRead === "error"
-                ? { title: "Could not load this page of assignments.", onRetry: model.retryPage }
+                ? { title: t("ack.loadAssignmentsPageFailed"), onRetry: model.retryPage }
                 : undefined} />
           </SignatureInbox>
         </ContentStack>
@@ -438,13 +462,13 @@ export default function AssignedPolicies({
     <Page type="register">
       <ContentStack>
         <Actions>
-          <Button label="Back to assigned policies" variant="ghost" onClick={model.back} />
+          <Button label={t("ack.backToAssigned")} variant="ghost" onClick={model.back} />
         </Actions>
-        {screen.kind === "opening" && <RegionSkeleton label="Loading assigned policy revision" />}
+        {screen.kind === "opening" && <RegionSkeleton label={t("ack.loadingAssignedRevision")} />}
         {screen.kind === "reading-error" && (
           <PageFailure
             kind="load"
-            title="Could not load the assigned revision."
+            title={t("ack.loadAssignedRevisionFailed")}
             onRetry={model.retryDetail}
           />
         )}

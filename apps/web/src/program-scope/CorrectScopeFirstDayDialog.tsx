@@ -5,6 +5,7 @@ import { useTranslation } from "react-i18next";
 import { codePointLength, trimProgramText } from "../shared/decoders";
 import { TEXT_MAX } from "../shared/limits";
 import { DateField } from "../ui/DateField";
+import { formatNumber } from "../i18n";
 import { formatDate } from "../ui/format";
 import { FormDialog } from "../ui/overlay/Dialogs";
 import { isScopeDay, type ScopePeriod, type ScopeRegisterEntry } from "./transport";
@@ -35,7 +36,7 @@ export default function CorrectScopeFirstDayDialog({
   confirm: (input: { inScopeFrom: string; reason: string }) => void;
   close: () => void;
 }) {
-  const { t } = useTranslation();
+  const { t } = useTranslation("workspace-admin");
   const initialDay = reenter ? "" : firstPeriod.inScopeFrom;
   const retirement = entry.retiredOn ? formatDate(entry.retiredOn) : "";
   const [inScopeFrom, setInScopeFrom] = useState(initialDay);
@@ -60,26 +61,26 @@ export default function CorrectScopeFirstDayDialog({
 
   const trimmed = trimProgramText(reason);
   const correctionError = !isScopeDay(inScopeFrom)
-    ? "Choose the first day in scope."
+    ? t("scope.chooseFirstDay")
     : inScopeFrom === firstPeriod.inScopeFrom
-      ? "Choose a different day from the current first day in scope."
+      ? t("scope.differentDay")
       : firstPeriod.retiredOn !== null && inScopeFrom > firstPeriod.retiredOn
-        ? "Choose a day on or before the first period's retirement day."
+        ? t("scope.beforeRetirement")
         : "";
   const dayError = reenter
     ? isScopeDay(inScopeFrom) && entry.retiredOn && inScopeFrom >= entry.retiredOn
       ? ""
-      : t("scopeReturn.dateError", { date: retirement })
+      : t("translation:scopeReturn.dateError", { date: retirement })
     : correctionError;
   const reasonError = trimmed === ""
-    ? reenter ? t("scopeReturn.reasonError") : "Enter the reason for correcting the first day in scope."
+    ? reenter ? t("translation:scopeReturn.reasonError") : t("scope.correctionReason")
     : codePointLength(trimmed) > TEXT_MAX
-      ? t("scopeReturn.length", { limit: TEXT_MAX.toLocaleString() })
+      ? t("translation:scopeReturn.length", { limit: formatNumber(TEXT_MAX) })
       : "";
 
   const dateDescription = firstPeriod.retiredOn
-    ? `Currently ${formatDate(firstPeriod.inScopeFrom)} · On or before ${formatDate(firstPeriod.retiredOn)}.`
-    : `Currently ${formatDate(firstPeriod.inScopeFrom)}.`;
+    ? t("scope.currentDayBounded", { date: formatDate(firstPeriod.inScopeFrom), limit: formatDate(firstPeriod.retiredOn) })
+    : t("scope.currentDay", { date: formatDate(firstPeriod.inScopeFrom) });
 
   function submit() {
     setSubmitted(true);
@@ -93,29 +94,30 @@ export default function CorrectScopeFirstDayDialog({
 
   return (
     <FormDialog
+      cancelLabel={t("cancel")}
       isOpen={isOpen}
       onClose={close}
-      title={reenter ? t("scopeReturn.action") : "Correct first day in scope"}
+      title={reenter ? t("translation:scopeReturn.action") : t("scope.correct")}
       subtitle={entry.name}
       onSubmit={submit}
-      submitLabel={reenter ? t("scopeReturn.action") : "Save correction"}
+      submitLabel={reenter ? t("translation:scopeReturn.action") : t("scope.saveCorrection")}
       submitVariant="primary"
       isSubmitting={busy}
       error={error || undefined}
       formRef={formRef}
     >
       <DateField
-        label={reenter ? t("scopeReturn.day") : "First day in scope (UTC)"}
+        label={reenter ? t("translation:scopeReturn.day") : t("scope.firstDay")}
         isRequired
         isDisabled={busy}
         value={(inScopeFrom || undefined) as DateInputProps["value"]}
         onChange={(value) => setInScopeFrom(value ?? "")}
-        description={reenter ? t("scopeReturn.dateHint", { date: retirement }) : dateDescription}
+        description={reenter ? t("translation:scopeReturn.dateHint", { date: retirement }) : dateDescription}
         status={submitted && dayError ? { type: "error", message: dayError } : undefined}
       />
       <TextArea
-        label={t("scopeReturn.reason")}
-        description={reenter ? t("scopeReturn.reasonHint") : "Recorded on this entry and in Activity log."}
+        label={t("translation:scopeReturn.reason")}
+        description={reenter ? t("translation:scopeReturn.reasonHint") : t("scope.reasonHint")}
         value={reason}
         onChange={setReason}
         isRequired

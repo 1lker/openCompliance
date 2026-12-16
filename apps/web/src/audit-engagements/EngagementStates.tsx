@@ -1,18 +1,26 @@
+import { translate } from "../i18n/auditEngagements";
+import { useTranslation } from "react-i18next";
 import { formatDate } from "../ui/format";
 import { DateText } from "../ui/DateText";
 import { PageFailure } from "../ui/layout";
 import { DueText, TimeNoteText } from "../ui/status/DueText";
-import { lifecycleEntry, LifecycleText } from "../ui/status/LifecycleText";
+import { StatusMark } from "../ui/status/StatusMark";
+import { lifecycleEntry } from "../ui/status/LifecycleText";
 import { dayBefore } from "./helpers";
 import type { AuditEngagement, GoverningDateKind, PeriodState, RecordPeriod } from "./types";
 
 type StatedEngagement = Pick<AuditEngagement, "state" | "accessStartsOn" | "revokedAt">;
 
+const stateKeys = {
+  draft: "draft", released: "released", access_scheduled: "released", in_review: "inReview",
+  completed: "completed", access_ended: "accessEnded", reviewer_removed: "reviewerRemoved",
+} as const;
+
 /** The engagement's state as words, for labels that cannot hold a `<time>`. */
 export function engagementStateText({ state, accessStartsOn, revokedAt }: StatedEngagement) {
-  if (revokedAt && state === "completed") return lifecycleEntry("record", "revoked").label;
-  const { label } = lifecycleEntry("engagement", state);
-  return state === "access_scheduled" && accessStartsOn ? `${label} · access from ${formatDate(accessStartsOn)}` : label;
+  if (revokedAt && state === "completed") return translate("revoked");
+  const label = translate(stateKeys[state]);
+  return state === "access_scheduled" && accessStartsOn ? translate("labelAccessFromAccessStartsOn", { label, accessStartsOn: formatDate(accessStartsOn) }) : label;
 }
 
 /**
@@ -20,17 +28,15 @@ export function engagementStateText({ state, accessStartsOn, revokedAt }: Stated
  * whose access has not started yet says when it starts. A revoked engagement never reads Completed.
  */
 export function EngagementLifecycleState({ engagement }: { engagement: StatedEngagement }) {
-  if (engagement.revokedAt && engagement.state === "completed") {
-    return <LifecycleText kind="record" state="revoked" />;
-  }
+  const { t: auditT } = useTranslation("audit-engagements");
+  const revoked = engagement.revokedAt && engagement.state === "completed";
+  const entry = revoked ? lifecycleEntry("record", "revoked") : lifecycleEntry("engagement", engagement.state);
+  const label = auditT(revoked ? "revoked" : stateKeys[engagement.state]);
   const scheduled = engagement.state === "access_scheduled" && engagement.accessStartsOn;
-  return (
-    <LifecycleText
-      kind="engagement"
-      state={engagement.state}
-      detail={scheduled ? <>access from <DateText value={scheduled} /></> : undefined}
-    />
-  );
+  const detail = scheduled ? <>{auditT("accessFrom")} <DateText value={scheduled} /></> : undefined;
+  return entry.form === "plain"
+    ? <StatusMark form="plain" label={label} icon={entry.icon} detail={detail} />
+    : <StatusMark form={entry.form} label={label} detail={detail} />;
 }
 
 /**
@@ -43,20 +49,23 @@ export function EngagementPeriodState({ state, periodUntil, asOfOn }: {
   periodUntil: string;
   asOfOn?: string;
 }) {
-  if (asOfOn) return <DueText date={asOfOn} state="none" prefix="As of" />;
+  const { t: auditT } = useTranslation("audit-engagements");
+  if (asOfOn) return <DueText date={asOfOn} state="none" prefix={auditT("asOf")} />;
   if (state === "ended") return <DueText date={dayBefore(periodUntil)} state="period_ended" />;
   if (state === "not_started") return <TimeNoteText note="period_not_started" />;
   return null;
 }
 
-const GOVERNING_DATE_LABELS: Record<GoverningDateKind, string> = {
-  pull_request_merged: "Merged",
-  checked: "Checked",
-  assessed: "Assessed",
-  evidence_dated: "Evidence dated",
-  observed: "Observed",
-  in_force: "In force from",
-};
+function governingDateLabels(): Record<GoverningDateKind, string> {
+  return {
+    pull_request_merged: translate("merged"),
+    checked: translate("checked"),
+    assessed: translate("assessed"),
+    evidence_dated: translate("evidenceDated"),
+    observed: translate("observed"),
+    in_force: translate("inForceFrom"),
+  };
+}
 
 /**
  * The server's period answer for one record: what date governs it and whether that date is inside.
@@ -75,7 +84,7 @@ export function PeriodAnswerText({ answer, failed = false }: { answer?: RecordPe
     <DueText
       date={answer.governingDate}
       state={answer.status === "in_period" ? "in_period" : "outside_period"}
-      prefix={GOVERNING_DATE_LABELS[answer.governingDateKind]}
+      prefix={governingDateLabels()[answer.governingDateKind]}
     />
   );
 }
@@ -87,11 +96,12 @@ export function RefusedMarker() {
 
 /** Shared failure state of the period check. The answers already received stay on screen. */
 export function PeriodCheckFailure({ onRetry }: { onRetry: () => void }) {
+  const { t: auditT } = useTranslation("audit-engagements");
   return (
     <PageFailure
       kind="load"
-      title="The period check could not be completed"
-      description="Answers already received are kept. Records without an answer cannot be reviewed until the check succeeds."
+      title={auditT("thePeriodCheckCouldNotBeCompleted")}
+      description={auditT("answersAlreadyReceivedAreKeptRecordsWithoutAnAnswer")}
       onRetry={onRetry}
     />
   );

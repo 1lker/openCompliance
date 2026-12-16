@@ -1,3 +1,6 @@
+import { useTranslation } from "react-i18next";
+import { formatNumber } from "../i18n";
+import { formatInlineCount } from "../i18n/policiesRisksChecks";
 import { RadioList, RadioListItem } from "@astryxdesign/core/RadioList";
 import { TextArea } from "@astryxdesign/core/TextArea";
 import { TextInput } from "@astryxdesign/core/TextInput";
@@ -37,6 +40,7 @@ export default function PolicyDraftForm({
   /** Every placeholder the shipped templates declare; the ones still in the text are marked and counted. */
   placeholders?: readonly string[];
 }) {
+  const { t } = useTranslation("policies-risks-checks");
   const initialChangeClass = mode === "edit" ? initial?.change?.class : undefined;
   const initialChangeReason = mode === "edit" ? (initial?.change?.reason ?? "") : "";
   const [title, setTitle] = useState(initial?.title ?? "");
@@ -50,23 +54,23 @@ export default function PolicyDraftForm({
   const contentValid = Boolean(normalizePolicyDraft("x", content));
   const changeReason = normalizePolicyReason(reason);
   const needsChangeClass = Boolean(initial) && requiresChangeClass;
-  const disabledReason = unsafe ? "Resolve the formatting issue before saving." : !titleValid
-    ? (title.trim() ? `Enter a title of up to ${TITLE_MAX} characters.` : "Enter a policy title.")
+  const disabledReason = unsafe ? t("policies.resolveFormatting") : !titleValid
+    ? (title.trim() ? t("policies.titleLimit", { limit: formatInlineCount(TITLE_MAX) }) : t("policies.enterAPolicyTitle"))
     : !contentValid
-      ? (content.trim() ? `Enter policy text of up to ${LONG_CONTENT_MAX.toLocaleString("en")} characters.` : "Enter policy text.")
+      ? (content.trim() ? t("policies.contentLimit", { limit: formatNumber(LONG_CONTENT_MAX) }) : t("policies.enterPolicyText"))
       : needsChangeClass && !changeClass
-        ? "Choose whether this is a material or minor change."
+        ? t("policies.chooseChangeClass")
         : needsChangeClass && changeClass === "minor" && !changeReason
-          ? (reason.trim() ? `Enter a reason of up to ${TEXT_MAX.toLocaleString("en")} characters.` : "Enter why this minor change needs no new acknowledgement.")
+          ? (reason.trim() ? t("policies.reasonLimit", { limit: formatNumber(TEXT_MAX) }) : t("policies.minorChangeRequired"))
           : undefined;
 
   function submit() {
     if (unsafe) return;
     const found: Errors = {};
-    if (!titleValid) found.title = `Enter a title of up to ${TITLE_MAX} characters.`;
-    if (!contentValid) found.content = `Enter policy text of up to ${LONG_CONTENT_MAX.toLocaleString("en")} characters.`;
-    if (needsChangeClass && !changeClass) found.changeClass = "Choose whether this is a material or minor change.";
-    else if (needsChangeClass && changeClass === "minor" && !changeReason) found.reason = "Enter why this minor change needs no new acknowledgement.";
+    if (!titleValid) found.title = t("policies.titleLimit", { limit: formatInlineCount(TITLE_MAX) });
+    if (!contentValid) found.content = t("policies.contentLimit", { limit: formatNumber(LONG_CONTENT_MAX) });
+    if (needsChangeClass && !changeClass) found.changeClass = t("policies.chooseChangeClass");
+    else if (needsChangeClass && changeClass === "minor" && !changeReason) found.reason = t("policies.minorChangeRequired");
     setErrors(found);
     const draft = normalizePolicyDraft(title, content);
     if (draft && Object.keys(found).length === 0) {
@@ -80,14 +84,14 @@ export default function PolicyDraftForm({
   }
 
   const drawerTitle = mode === "edit"
-    ? "Edit draft"
+    ? t("policies.editDraft")
     : mode === "revise"
-      ? "New draft revision"
-      : "New policy";
+      ? t("policies.newDraftRevision")
+      : t("policies.newPolicy");
 
   return (
     <FormDrawer title={drawerTitle} size="wide"
-      submitLabel="Save draft" isSubmitting={busy} error={error} disabledReason={disabledReason} onSubmit={submit} onClose={onCancel}
+      submitLabel={t("policies.saveDraft")} isSubmitting={busy} error={error} disabledReason={disabledReason} onSubmit={submit} onClose={onCancel}
       returnFocusFallbackRef={returnFocusFallbackRef}
       isDirty={
         unsafe || title !== (initial?.title ?? "")
@@ -95,31 +99,31 @@ export default function PolicyDraftForm({
         || changeClass !== initialChangeClass
         || reason !== initialChangeReason
       }>
-      <TextInput label="Policy title" value={title} isDisabled={busy}
+      <TextInput label={t("policies.policyTitle")} value={title} isDisabled={busy}
         onChange={(value) => { setTitle(value); setErrors((current) => ({ ...current, title: undefined })); }}
-        onBlur={() => { if (!titleValid) setErrors((current) => ({ ...current, title: `Enter a title of up to ${TITLE_MAX} characters.` })); }}
+        onBlur={() => { if (!titleValid) setErrors((current) => ({ ...current, title: t("policies.titleLimit", { limit: formatInlineCount(TITLE_MAX) }) })); }}
         status={errors.title ? { type: "error", message: errors.title } : undefined} />
-      <Suspense fallback={<InlineTextSkeleton label="Loading policy editor" />}>
+      <Suspense fallback={<InlineTextSkeleton label={t("policies.loadingPolicyEditor")} />}>
         <PolicyEditor access={access} onUnsafe={setUnsafe} value={content} isDisabled={busy} placeholders={placeholders}
           onChange={(value) => { setContent(value); setErrors((current) => ({ ...current, content: undefined })); }}
-          onBlur={() => { if (!contentValid) setErrors((current) => ({ ...current, content: `Enter policy text of up to ${LONG_CONTENT_MAX.toLocaleString("en")} characters.` })); }}
+          onBlur={() => { if (!contentValid) setErrors((current) => ({ ...current, content: t("policies.contentLimit", { limit: formatNumber(LONG_CONTENT_MAX) }) })); }}
           status={errors.content ? { type: "error", message: errors.content } : undefined} />
       </Suspense>
       {needsChangeClass && (
-        <RadioList label="Change class" value={changeClass ?? ""} isDisabled={busy}
+        <RadioList label={t("policies.changeClass")} value={changeClass ?? ""} isDisabled={busy}
           status={errors.changeClass ? { type: "error", message: errors.changeClass } : undefined}
           onChange={(value) => {
             setChangeClass(value as PolicyChange["changeClass"]);
             setErrors((current) => ({ ...current, changeClass: undefined, reason: undefined }));
           }}>
-          <RadioListItem value="material" label="Material" description="People must acknowledge the new revision." align="first-line" />
-          <RadioListItem value="minor" label="Minor" description="Wording or formatting only; a reason is required." align="first-line" />
+          <RadioListItem value="material" label={t("policies.material")} description={t("policies.materialChangeHint")} align="first-line" />
+          <RadioListItem value="minor" label={t("policies.minor")} description={t("policies.minorChangeHint")} align="first-line" />
         </RadioList>
       )}
       {needsChangeClass && changeClass === "minor" && (
-        <TextArea label="Reason for a minor change" value={reason} isDisabled={busy}
+        <TextArea label={t("policies.reasonForAMinorChange")} value={reason} isDisabled={busy}
           onChange={(value) => { setReason(value); setErrors((current) => ({ ...current, reason: undefined })); }}
-          onBlur={() => { if (!changeReason) setErrors((current) => ({ ...current, reason: "Enter why this minor change needs no new acknowledgement." })); }}
+          onBlur={() => { if (!changeReason) setErrors((current) => ({ ...current, reason: t("policies.minorChangeRequired") })); }}
           status={errors.reason ? { type: "error", message: errors.reason } : undefined} />
       )}
     </FormDrawer>

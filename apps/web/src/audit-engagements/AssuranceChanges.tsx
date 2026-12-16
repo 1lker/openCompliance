@@ -1,3 +1,5 @@
+import { translate, inlineCount } from "../i18n/auditEngagements";
+import { useTranslation } from "react-i18next";
 import { ListItem } from "@astryxdesign/core/List";
 import { frameworkName } from "../framework-packs/frameworkFamilies";
 import { Text } from "@astryxdesign/core/Text";
@@ -7,25 +9,23 @@ import { personName } from "../ui/Person";
 import { Region } from "../ui/Region";
 import { assuranceLabel, type AssuranceChange, type AssuranceValues } from "./assurance";
 
-const NONE = "none";
-
 function packText(values: AssuranceValues) {
-  return values.frameworkPack ? `${frameworkName(values.frameworkPack)}, edition ${values.frameworkPack.edition}` : NONE;
+  return values.frameworkPack ? translate("valueEditionEdition", { value: frameworkName(values.frameworkPack), edition: values.frameworkPack.edition }) : translate("notSpecified");
 }
 
 function scopeText(values: AssuranceValues) {
-  return values.scopeEntries.length > 0 ? values.scopeEntries.map((entry) => entry.name).join(", ") : NONE;
+  return values.scopeEntries.length > 0 ? values.scopeEntries.map((entry) => entry.name).join(", ") : translate("notSpecified");
 }
 
 /** What one change altered, one line per attribute, in the order the engagement lists them. */
 function changedLines({ previous, current }: AssuranceChange): string[] {
   return [
-    ["Audit type", assuranceLabel(previous.assuranceType), assuranceLabel(current.assuranceType)],
-    ["Framework", packText(previous), packText(current)],
-    ["Program scope", scopeText(previous), scopeText(current)],
-    ["Auditor firm", previous.auditorFirm ?? NONE, current.auditorFirm ?? NONE],
+    [translate("auditType"), assuranceLabel(previous.assuranceType), assuranceLabel(current.assuranceType)],
+    [translate("framework"), packText(previous), packText(current)],
+    [translate("programScope"), scopeText(previous), scopeText(current)],
+    [translate("auditorFirm"), previous.auditorFirm ?? translate("notSpecified"), current.auditorFirm ?? translate("notSpecified")],
   ].filter(([, before, after]) => before !== after)
-    .map(([label, before, after]) => `${label}: ${before} to ${after}`);
+    .map(([label, before, after]) => translate("labelBeforeToAfter", { label, before, after }));
 }
 
 /**
@@ -33,20 +33,21 @@ function changedLines({ previous, current }: AssuranceChange): string[] {
  * who, what changed from what to what, and why.
  */
 export default function AssuranceChanges({ items }: { items: readonly AssuranceChange[] }) {
+  const { t: auditT } = useTranslation("audit-engagements");
   return (
     <Region
-      title={`Changes during fieldwork (${items.length})`}
+      title={auditT("changesDuringFieldworkValue", { value: inlineCount(items.length) })}
       headingId="assurance-changes-heading"
       level={2}
-      description="Each change to the audit type, framework, program scope or auditor firm after the audit team was given the engagement."
+      description={auditT("eachChangeToTheAuditTypeFrameworkProgramScope")}
     >
-      <Rows aria-label="Changes during fieldwork">
+      <Rows aria-label={auditT("changesDuringFieldwork")}>
         {items.map((change) => {
           const lines = changedLines(change);
           return (
             <ListItem
               key={change.id}
-              label={<Text weight="semibold">{lines.length > 0 ? lines.join(" · ") : "Restated without a change"}</Text>}
+              label={<Text weight="semibold">{lines.length > 0 ? lines.join(" · ") : auditT("restatedWithoutAChange")}</Text>}
               description={(
                 <TightStack as="span">
                   <InlineFacts
@@ -55,7 +56,7 @@ export default function AssuranceChanges({ items }: { items: readonly AssuranceC
                       <DateText value={change.changedAt} withTime />,
                     ]}
                   />
-                  <Text>Reason: {change.reason}</Text>
+                  <Text>{auditT("reasonWithdrawnReason", { withdrawnReason: change.reason })}</Text>
                 </TightStack>
               )}
             />

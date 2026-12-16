@@ -1,3 +1,4 @@
+import { useTranslation } from "react-i18next";
 import { RadioList, RadioListItem } from "@astryxdesign/core/RadioList";
 
 export type Permission = "read" | "limited" | "records";
@@ -11,21 +12,22 @@ export function AssistantPermissions({ value, onChange, disabled }: {
   onChange: (permission: Permission) => void;
   disabled: boolean;
 }) {
+  const { t } = useTranslation("workspace-admin");
   return (
     <RadioList
-      label="Assistant access"
+      label={t("assistants.permission.access")}
       value={value}
       isDisabled={disabled}
       onChange={(next) => {
         if (next === "read" || next === "limited" || next === "records") onChange(next);
       }}
     >
-      <RadioListItem align="first-line" value="read" label="Read only"
-        description="View records you can access." />
-      <RadioListItem align="first-line" value="limited" label="Read, comment and create tasks"
-        description="Discuss records and assign new tasks." />
-      <RadioListItem align="first-line" value="records" label="Read and manage records"
-        description="Also manage controls, policies, risks, vendors, tasks, corrective actions, incidents, evidence requests, audits and access reviews. Approvals and sign-offs stay in the app." />
+      <RadioListItem align="first-line" value="read" label={t("assistants.permission.read")}
+        description={t("assistants.permission.readHint")} />
+      <RadioListItem align="first-line" value="limited" label={t("assistants.permission.limited")}
+        description={t("assistants.permission.limitedHint")} />
+      <RadioListItem align="first-line" value="records" label={t("assistants.permission.records")}
+        description={t("assistants.permission.recordsHint")} />
     </RadioList>
   );
 }
