@@ -178,6 +178,18 @@ jobs:
           pipx run "semgrep==${SEMGREP_VERSION}" scan --metrics=off --disable-version-check \
             --exclude apps/web/tests \
             --jobs 4 "${args[@]}" --sarif --output semgrep.sarif .
+          # Semgrep keeps findings silenced with a reviewed `nosemgrep` comment in the SARIF, marked as
+          # suppressed; code scanning would still open them as alerts, so leave them out of the upload.
+          python3 - semgrep.sarif <<'PY'
+          import json, sys
+          path = sys.argv[1]
+          with open(path, encoding="utf-8") as handle:
+              sarif = json.load(handle)
+          for run in sarif.get("runs", []):
+              run["results"] = [r for r in run.get("results", []) if not r.get("suppressions")]
+          with open(path, "w", encoding="utf-8") as handle:
+              json.dump(sarif, handle)
+          PY
       - name: Upload Semgrep results
         if: ${{ !github.event.repository.private }}
         uses: github/codeql-action/upload-sarif@819595899d1cfe1cc8699600736abce75d59edb3 # v4.39.6
