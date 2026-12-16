@@ -322,7 +322,7 @@ export const viewIcons: Record<RailNavKey, NavIcon> = {
   policies: PoliciesIcon,
   "assigned-policies": "checkDouble",
   "risk-register": "warning",
-  "governance": "book",
+  "governance": "oc:inForce",
   vendors: VendorsIcon,
   incidents: IncidentsIcon,
   changes: ChangesIcon,

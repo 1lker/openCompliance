@@ -1,3 +1,4 @@
+import { Icon } from "@astryxdesign/core/Icon";
 import { Button } from "@astryxdesign/core/Button";
 import { MetadataListItem } from "@astryxdesign/core/MetadataList";
 import { proportional, type TableColumn } from "@astryxdesign/core/Table";
@@ -93,7 +94,7 @@ function Register({ access, kind, params }: { access: WorkspaceAccess; kind: Kin
   }
   return (
     <Page type="register" title={t("title")}
-      primaryAction={<Button label={t("add_" + kind)} variant="primary" startIcon="oc:add" onClick={() => setForm(null)} />}
+      primaryAction={<Button label={t("add_" + kind)} variant="primary" icon={<Icon icon="oc:add" />} onClick={() => setForm(null)} />}
       tabs={<AreaNav label={t("title")} currentId={kind} items={[
         { id: "obligation", label: t("obligation"), href: workspaceHref("governance") },
         { id: "ai_system", label: t("ai_system"), href: workspaceHref("governance", { tab: "ai-systems" }) },
