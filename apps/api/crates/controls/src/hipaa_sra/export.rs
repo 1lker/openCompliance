@@ -8,10 +8,12 @@ use super::{
     catalogue::{HipaaSraCatalogue, Safeguard, Threat},
 };
 use crate::{
-    AppError, ErrorCode, control_register::policies::roster::csv_safe_cell, people::PersonRef,
+    AppError, ErrorCode,
+    control_register::{policies::roster::csv_safe_cell, program_risks::RiskLevel},
+    people::PersonRef,
 };
 
-const HEADER: [&str; 13] = [
+const HEADER: [&str; 14] = [
     "Section",
     "Reference",
     "Title",
@@ -21,6 +23,7 @@ const HEADER: [&str; 13] = [
     "Likelihood",
     "Impact",
     "Score",
+    "Band",
     "Linked risk ID",
     "Note",
     "Answered by",
@@ -36,6 +39,16 @@ fn status_label(status: SafeguardStatus) -> &'static str {
     }
 }
 
+/// The register's band for a rated threat: the higher band of its likelihood and impact, as the
+/// risk register rates a risk.
+fn band_label(level: RiskLevel) -> &'static str {
+    match level {
+        RiskLevel::Low => "Low",
+        RiskLevel::Medium => "Medium",
+        RiskLevel::High => "High",
+    }
+}
+
 fn who(person: &PersonRef) -> &str {
     if person.display_name.is_empty() {
         &person.id
@@ -48,7 +61,7 @@ fn when(at: DateTime<Utc>) -> String {
     at.format("%Y-%m-%dT%H:%M:%SZ").to_string()
 }
 
-fn safeguard_row(safeguard: &Safeguard, assessment: &Assessment) -> [String; 13] {
+fn safeguard_row(safeguard: &Safeguard, assessment: &Assessment) -> [String; 14] {
     let answer = assessment
         .safeguards
         .iter()
@@ -75,6 +88,7 @@ fn safeguard_row(safeguard: &Safeguard, assessment: &Assessment) -> [String; 13]
         String::new(),
         String::new(),
         String::new(),
+        String::new(),
         answer.map(|a| a.note.clone()).unwrap_or_default(),
         answer
             .map(|a| who(&a.answered_by).to_owned())
@@ -83,7 +97,7 @@ fn safeguard_row(safeguard: &Safeguard, assessment: &Assessment) -> [String; 13]
     ]
 }
 
-fn threat_row(threat: &Threat, assessment: &Assessment) -> [String; 13] {
+fn threat_row(threat: &Threat, assessment: &Assessment) -> [String; 14] {
     let rating = assessment
         .threats
         .iter()
@@ -100,6 +114,10 @@ fn threat_row(threat: &Threat, assessment: &Assessment) -> [String; 13] {
         .filter(|r| r.applicable)
         .and_then(|r| r.likelihood.zip(r.impact))
         .map(|(likelihood, impact)| likelihood * impact);
+    let band = rating
+        .filter(|r| r.applicable)
+        .and_then(|r| r.likelihood.zip(r.impact))
+        .map(|(likelihood, impact)| band_label(RiskLevel::of_score(likelihood.max(impact))));
     [
         "Threat".to_owned(),
         threat.key.clone(),
@@ -110,6 +128,7 @@ fn threat_row(threat: &Threat, assessment: &Assessment) -> [String; 13] {
         score(rating.and_then(|r| r.likelihood)),
         score(rating.and_then(|r| r.impact)),
         score(product),
+        band.unwrap_or_default().to_owned(),
         rating.and_then(|r| r.risk_id.clone()).unwrap_or_default(),
         rating.map(|r| r.note.clone()).unwrap_or_default(),
         rating

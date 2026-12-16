@@ -604,13 +604,16 @@ async fn the_export_lists_every_safeguard_and_threat_and_neutralises_formulas() 
 
     let encryption = rows.iter().find(|row| &row[1] == ENCRYPTION).unwrap();
     assert_eq!(&encryption[5], "Implemented");
-    assert_eq!(&encryption[10], "'=HYPERLINK(\"https://example.test\")");
-    assert_eq!(&encryption[11], "priya");
+    assert_eq!(&encryption[11], "'=HYPERLINK(\"https://example.test\")");
+    assert_eq!(&encryption[12], "priya");
     let laptop = rows.iter().find(|row| &row[1] == LAPTOP).unwrap();
     assert_eq!(&laptop[5], "Applicable");
-    assert_eq!((&laptop[6], &laptop[7], &laptop[8]), ("5", "4", "20"));
-    assert_eq!(&laptop[9], own.as_str());
-    assert_eq!(&laptop[10], "'@SUM(A1)");
+    assert_eq!(
+        (&laptop[6], &laptop[7], &laptop[8], &laptop[9]),
+        ("5", "4", "20", "High")
+    );
+    assert_eq!(&laptop[10], own.as_str());
+    assert_eq!(&laptop[11], "'@SUM(A1)");
     let unanswered = rows.iter().find(|row| &row[1] == RISK_ANALYSIS).unwrap();
     assert_eq!(&unanswered[5], "Not answered");
     assert_eq!(
