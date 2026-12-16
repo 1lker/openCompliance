@@ -1123,3 +1123,38 @@ async fn token_routes_are_unavailable_in_public_demo_mode() {
         assert_eq!(answer.status, StatusCode::NOT_FOUND, "{method} {path}");
     }
 }
+
+#[tokio::test]
+#[ignore = "requires OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL for disposable PostgreSQL"]
+async fn a_token_tracks_administration_from_a_custom_role() {
+    let pool = database().await;
+    let app = app(&pool, None);
+    let workspace = access::random_token().unwrap();
+    let cookie = sign_in(&pool, &app, &workspace, "admin").await;
+    sqlx::query(
+        "WITH added AS (
+            INSERT INTO workspace_custom_roles (workspace_id, name, grants)
+            VALUES ($1, 'Operations', $2) RETURNING id
+         )
+         UPDATE workspace_members SET custom_role_id = (SELECT id FROM added),
+            presets = ARRAY['contributor']::member_preset[]
+         WHERE workspace_id=$1 AND member_id='admin'",
+    )
+    .bind(&workspace)
+    .bind(json!([{"capability":"workspace_administration","reach":"workspace"}]))
+    .execute(&pool)
+    .await
+    .unwrap();
+    let (_, value) = create(&app, &cookie, "Operations").await;
+    let token = Credentials::Token(&value);
+    let response = send(&app, Method::GET, STATUS, token, None).await;
+    assert_eq!(response.status, StatusCode::OK, "{}", response.text);
+    sqlx::query("UPDATE workspace_members SET custom_role_id=NULL WHERE workspace_id=$1")
+        .bind(&workspace)
+        .execute(&pool)
+        .await
+        .unwrap();
+    let response = send(&app, Method::GET, STATUS, token, None).await;
+    assert_eq!(response.status, StatusCode::UNAUTHORIZED);
+    assert_eq!(response.error(), "api_token_invalid");
+}

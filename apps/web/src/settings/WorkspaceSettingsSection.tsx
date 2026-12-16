@@ -12,6 +12,7 @@ import { MessageTemplateRegister } from "./MessageTemplateRegister";
 import { meets, reachesSection } from "../workspace-session/capabilities";
 import { UNNAMED_WORKSPACE_LABEL, useSessionNames } from "../workspace-session/sessionNames";
 import AiDraftingSettings from "./AiDraftingSettings";
+import RolesSection from "./RolesSection";
 import WorkspaceNameDialog from "./WorkspaceNameDialog";
 import { useWorkspaceRead } from "./workspaceReads";
 
@@ -88,6 +89,7 @@ export function WorkspaceSettingsSection({ access }: { access: WorkspaceAccess }
         <MessageTemplateRegister access={access} />
       )}
       {nameDialog}
+      {access.capabilities && meets(access, "workspace_administration:workspace") && <RolesSection access={access} />}
     </>
   );
 }

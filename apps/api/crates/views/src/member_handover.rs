@@ -478,26 +478,29 @@ async fn membership(
     connection: &mut PgConnection,
     workspace: &str,
     member: &str,
-) -> Result<Option<(Role, Vec<Preset>)>, AppError> {
-    let (role, presets, known) =
-        sqlx::query_as::<_, (Option<Role>, Option<Vec<Preset>>, bool)>(
-            "SELECT member.role, member.presets,
-                    (member.member_id IS NOT NULL OR profile.deactivated_at IS NOT NULL)
-             FROM (SELECT $1::text AS workspace_id, $2::text AS member_id) wanted
-             LEFT JOIN workspace_members member
-               ON (member.workspace_id, member.member_id) = (wanted.workspace_id, wanted.member_id)
-             LEFT JOIN workspace_member_profiles profile
-               ON (profile.workspace_id, profile.member_id) = (wanted.workspace_id, wanted.member_id)",
+) -> Result<Option<Member>, AppError> {
+    let active = sqlx::query_as::<_, Member>(
+        "SELECT * FROM effective_workspace_members WHERE workspace_id=$1 AND member_id=$2",
+    )
+    .bind(workspace)
+    .bind(member)
+    .fetch_optional(&mut *connection)
+    .await
+    .map_err(errors::database_unavailable)?;
+    if active.is_none()
+        && !sqlx::query_scalar::<_, bool>(
+            "SELECT EXISTS (SELECT 1 FROM workspace_member_profiles
+             WHERE workspace_id=$1 AND member_id=$2 AND deactivated_at IS NOT NULL)",
         )
         .bind(workspace)
         .bind(member)
         .fetch_one(connection)
         .await
-        .map_err(errors::database_unavailable)?;
-    if !known {
+        .map_err(errors::database_unavailable)?
+    {
         return Err(not_found());
     }
-    Ok(role.map(|role| (role, presets.unwrap_or_default())))
+    Ok(active)
 }
 
 /// The member as they would be with `role` and `presets`, the way a role change keeps presets: a
@@ -506,16 +509,22 @@ async fn membership(
 fn prospective(
     workspace: &str,
     member: &str,
-    current: Option<&(Role, Vec<Preset>)>,
+    current: Option<&Member>,
     role: Role,
     presets: &[Preset],
 ) -> Member {
-    let presets = match (role, presets.is_empty(), current) {
-        (Role::Operator, true, Some((Role::Operator, held))) => held.clone(),
-        (Role::Operator, true, _) => UNCHANGED_INTERNAL_MEMBER.to_vec(),
-        _ => presets.to_vec(),
+    if let Some(held) = current
+        && held.require_role(role).is_ok()
+        && (presets.is_empty() || presets == held.presets)
+    {
+        return held.clone();
+    }
+    let presets = if role == Role::Operator && presets.is_empty() {
+        &UNCHANGED_INTERNAL_MEMBER[..]
+    } else {
+        presets
     };
-    Member::new(workspace, member, role, &presets)
+    Member::new(workspace, member, role, presets)
 }
 
 fn parse_presets(role: Option<Role>, raw: Option<&str>) -> Result<Vec<Preset>, AppError> {
@@ -704,9 +713,7 @@ pub async fn owned_work(
             role,
             &presets,
         )),
-        None => current
-            .as_ref()
-            .map(|(role, presets)| Member::new(&workspace, &member_id, *role, presets)),
+        None => current,
     };
     let github = GithubInputs::new(github_inventory::current_installation(&state, &workspace));
     let kinds = match query.kind {
@@ -870,8 +877,8 @@ async fn new_owners(
 ) -> Result<BTreeMap<String, Option<Member>>, AppError> {
     let mut found = BTreeMap::new();
     for owner in owners {
-        let active = sqlx::query_as::<_, (Role, Vec<Preset>)>(
-            "SELECT role, presets FROM workspace_members
+        let active = sqlx::query_as::<_, Member>(
+            "SELECT * FROM effective_workspace_members
              WHERE workspace_id = $1 AND member_id = $2
              FOR SHARE",
         )
@@ -881,7 +888,7 @@ async fn new_owners(
         .await
         .map_err(errors::database_unavailable)?;
         let holder = match active {
-            Some((role, presets)) => Some(Member::new(workspace, owner, role, &presets)),
+            Some(member) => Some(member),
             None => {
                 let deactivated = sqlx::query_scalar::<_, bool>(
                     "SELECT EXISTS (SELECT 1 FROM workspace_member_profiles
@@ -1501,7 +1508,7 @@ mod tests {
 
     #[test]
     fn a_role_change_without_presets_keeps_an_operators_presets() {
-        let held = (Role::Operator, vec![Preset::ControlOwner]);
+        let held = Member::new("w", "m", Role::Operator, &[Preset::ControlOwner]);
         let kept = prospective("w", "m", Some(&held), Role::Operator, &[]);
         assert!(CONTROL_OWNERS.admits(&kept));
         assert!(!crate::route_guard::ADMINISTER.admits(&kept));
