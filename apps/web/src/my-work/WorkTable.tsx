@@ -387,7 +387,8 @@ export function WorkRows({
           : null;
         const { status, date } = rowEnd(item, asOf, showOwner);
         const selectable = isBulkSelectable(item);
-        const notesNotSelectable = groupHasSelectableRows && !selectable;
+        // A task is completed in its own panel, so it needs no pointer to its record.
+        const notesNotSelectable = groupHasSelectableRows && !selectable && item.kind !== "ad_hoc_task";
         const metaFacts: ReactNode[] = [kindLabel];
         const metaText: string[] = [kindLabel];
         if (showOwner) {

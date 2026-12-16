@@ -675,11 +675,11 @@ export default function RemediationTaskDrawer({
   ) : canReplace ? (
     <Button label="Replace fix" variant="secondary" isDisabled={busy} onClick={startReplace} />
   ) : takesFix && canMarkNotRelevant ? (
-    <Button
-      label="Not relevant"
-      variant="secondary"
+    <MoreMenu
+      label="More actions for this task"
+      alignment="end"
       isDisabled={busy || closingByDecision}
-      onClick={openNotRelevant}
+      items={[{ id: "not-relevant", label: "Mark not relevant", onClick: openNotRelevant }]}
     />
   ) : undefined;
 
@@ -749,7 +749,7 @@ export default function RemediationTaskDrawer({
                 <TaskActor person={task.verifiedBy} at={task.verifiedAt} />
               </MetadataListItem>
               {task.closureNote && (
-                <MetadataListItem label={task.closedBy === "not_relevant" ? "Justification" : "Closure note"}>
+                <MetadataListItem label={task.closedBy === "not_relevant" ? "Reason" : "Closure note"}>
                   <WrittenText>{task.closureNote}</WrittenText>
                 </MetadataListItem>
               )}
@@ -843,14 +843,6 @@ export default function RemediationTaskDrawer({
             onClick={openCloseDecision}
           />
         )}
-        {canMarkNotRelevant && (
-          <Button
-            label="Not relevant"
-            variant="secondary"
-            isDisabled={busy || closingByDecision}
-            onClick={openNotRelevant}
-          />
-        )}
         {connectorLink && connectorLinkLabel && (
           <Button label={connectorLinkLabel} variant="secondary" href={connectorLink} />
         )}
@@ -860,6 +852,14 @@ export default function RemediationTaskDrawer({
         {!checkLink && dsrLink && <Button label="Open request" variant="secondary" href={dsrLink} />}
         {!checkLink && nonconformityLink && <Button label="Open nonconformity" variant="secondary" href={nonconformityLink} />}
         {!checkLink && controlReviewLink && <Button label="Open control" variant="secondary" href={controlReviewLink} />}
+        {canMarkNotRelevant && (
+          <MoreMenu
+            label="More actions for this task"
+            alignment="end"
+            isDisabled={busy || closingByDecision}
+            items={[{ id: "not-relevant", label: "Mark not relevant", onClick: openNotRelevant }]}
+          />
+        )}
       </>
     </OriginScope>
   ) : undefined;

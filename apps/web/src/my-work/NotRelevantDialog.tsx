@@ -6,14 +6,14 @@ import { FormDialog } from "../ui/overlay/Dialogs";
 
 function validateJustification(value: string): string {
   const trimmed = value.trim();
-  if (!trimmed || trimmed.includes("\0")) return "Enter why this does not apply.";
+  if (!trimmed || trimmed.includes("\0")) return "Enter why this task does not apply.";
   if (codePointLength(trimmed) > TEXT_MAX) return `Use ${TEXT_MAX.toLocaleString("en")} characters or fewer.`;
   return "";
 }
 
 /**
  * Asks program management for the written justification that closes a task as not relevant: default-width
- * form Dialog, required Justification field, ghost Cancel, primary Mark not relevant.
+ * form Dialog, required Reason field, ghost Cancel, primary Mark not relevant.
  */
 export function NotRelevantDialog({ taskTitle, busy, error, onSubmit, onClose }: {
   taskTitle?: string;
@@ -40,7 +40,7 @@ export function NotRelevantDialog({ taskTitle, busy, error, onSubmit, onClose }:
   return (
     <FormDialog
       isOpen
-      title="Mark as not relevant"
+      title="Mark not relevant"
       subtitle={taskTitle}
       onClose={onClose}
       onSubmit={submit}
@@ -51,8 +51,8 @@ export function NotRelevantDialog({ taskTitle, busy, error, onSubmit, onClose }:
       formRef={formRef}
     >
       <TextArea
-        label="Justification"
-        description="Why this task does not apply. It stays in the task's record."
+        label="Reason"
+        description="It stays in the task's record."
         value={justification}
         onChange={setJustification}
         maxLength={TEXT_MAX}

@@ -149,7 +149,7 @@ export function AdHocTaskDrawer({ access, taskId, originLabel, onClose, onEdit, 
 
   const managerActions = open && manages ? [
     { id: "edit", label: "Edit", onClick: () => onEdit(task) },
-    { id: "not-relevant", label: "Not relevant", onClick: openNotRelevant },
+    { id: "not-relevant", label: "Mark not relevant", onClick: openNotRelevant },
   ] : [];
 
   const body = (
@@ -166,9 +166,6 @@ export function AdHocTaskDrawer({ access, taskId, originLabel, onClose, onEdit, 
             </MetadataListItem>
           )}
           <MetadataListItem label="Repeat">{repeatLabels[task.repeat]}</MetadataListItem>
-          {task.details && (
-            <MetadataListItem label="Details"><WrittenText>{task.details}</WrittenText></MetadataListItem>
-          )}
           {task.createdBy.id !== task.owner.id && (
             <MetadataListItem label="Created by"><TaskActor person={task.createdBy} at={task.createdAt} /></MetadataListItem>
           )}
@@ -178,14 +175,15 @@ export function AdHocTaskDrawer({ access, taskId, originLabel, onClose, onEdit, 
             </MetadataListItem>
           )}
           {task.closureNote && (
-            <MetadataListItem label={task.outcome === "not_relevant" ? "Justification" : "Note"}>
+            <MetadataListItem label={task.outcome === "not_relevant" ? "Reason" : "Completion note"}>
               <WrittenText>{task.closureNote}</WrittenText>
             </MetadataListItem>
           )}
         </Facts>
+        {task.details && <WrittenText>{task.details}</WrittenText>}
         {completes && (
           <TextArea
-            label="Note"
+            label="Completion note"
             description="What was done. It stays with the task."
             value={note}
             onChange={setNote}
@@ -224,7 +222,6 @@ export function AdHocTaskDrawer({ access, taskId, originLabel, onClose, onEdit, 
           onClose={onClose}
           onSubmit={submitComplete}
           submitLabel="Complete"
-          cancelLabel="Close"
           isSubmitting={busy}
           isDirty={note.trim() !== ""}
           error={error || undefined}
@@ -250,8 +247,13 @@ export function AdHocTaskDrawer({ access, taskId, originLabel, onClose, onEdit, 
         footer={managerActions.length > 0 ? (
           <OriginScope origin={originLabel}>
             <>
-              <Button label="Not relevant" variant="secondary" isDisabled={busy} onClick={openNotRelevant} />
               <Button label="Edit" variant="secondary" isDisabled={busy} onClick={() => onEdit(task)} />
+              <MoreMenu
+                label="More actions for this task"
+                alignment="end"
+                isDisabled={busy}
+                items={managerActions.filter((action) => action.id !== "edit")}
+              />
             </>
           </OriginScope>
         ) : undefined}
