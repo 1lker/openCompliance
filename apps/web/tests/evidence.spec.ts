@@ -171,7 +171,7 @@ test("shows the selected check and exposes its evidence at this width", async ({
   await routeChecks(page, (route) => route.fulfill({ json: { checks: sampleChecks } }));
   await page.goto(evidencePath);
 
-  await expect(page.getByRole("heading", { name: "Evidence", exact: true })).toBeVisible();
+  await expect(page.getByRole("main").getByRole("heading", { name: "Evidence", exact: true })).toBeVisible();
   await expect(page.getByRole("heading", { name: approvedCheck.title, exact: true })).toBeVisible();
   await expect(page.getByText(approvedCheck.observations[0].source, { exact: true })).toBeVisible();
 

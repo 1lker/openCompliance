@@ -199,7 +199,7 @@ test("an empty later page keeps Pagination so the previous page stays reachable,
   await pager.getByRole("button", { name: "Go to next page" }).click();
 
   await expect(activityTable(page)).toHaveCount(0);
-  await expect(page.getByRole("heading", { level: 2 })).toBeVisible();
+  await expect(page.getByRole("main").getByRole("heading", { level: 2 })).toBeVisible();
   await expect(pager.getByRole("button", { name: "Go to previous page" })).toBeEnabled();
   await expect(pager.getByRole("button", { name: "Go to next page" })).toBeDisabled();
 
