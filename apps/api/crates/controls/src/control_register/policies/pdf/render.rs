@@ -1,9 +1,10 @@
 //! Lays policy documents out on A4 pages and writes them as one PDF. Each face of the bundled
 //! Roboto (OFL, see `fonts/NOTICE.txt`) that a file uses is embedded as a subset with a ToUnicode
-//! map, so every character the faces carry prints offline and can be searched and copied; a
-//! character they do not carry prints as U+FFFD.
+//! map, so every character the faces carry prints offline and can be searched and copied. The
+//! common arrows and check marks the faces lack print as plain text; any other character they do
+//! not carry prints as U+FFFD.
 
-use std::{collections::BTreeMap, io::Write};
+use std::{borrow::Cow, collections::BTreeMap, io::Write};
 
 use flate2::{Compression, write::ZlibEncoder};
 use pdf_writer::{
@@ -73,6 +74,19 @@ pub(in crate::control_register::policies) struct Document {
 #[derive(Debug)]
 pub(in crate::control_register::policies) struct RenderError;
 
+/// The plain text that prints for a character the faces lack: the arrows and check marks a
+/// policy uses in its lists and tables.
+fn stand_in(character: char) -> Option<&'static str> {
+    Some(match character {
+        '\u{2192}' => "->",
+        '\u{2190}' => "<-",
+        '\u{2713}' | '\u{2714}' | '\u{2611}' | '\u{2612}' => "[x]",
+        '\u{2610}' => "[ ]",
+        '\u{2717}' | '\u{2718}' => "x",
+        _ => return None,
+    })
+}
+
 struct Font<'a> {
     face: Face<'a>,
     scale: f32,
@@ -91,6 +105,25 @@ impl<'a> Font<'a> {
         })
     }
 
+    /// `text` as the face prints it: a character the face lacks is written as its stand-in when
+    /// it has one.
+    fn printable<'t>(&self, text: &'t str) -> Cow<'t, str> {
+        let replaced = |character: char| {
+            stand_in(character).filter(|_| self.face.glyph_index(character).is_none())
+        };
+        if !text.chars().any(|character| replaced(character).is_some()) {
+            return Cow::Borrowed(text);
+        }
+        let mut printable = String::with_capacity(text.len());
+        for character in text.chars() {
+            match replaced(character) {
+                Some(stand_in) => printable.push_str(stand_in),
+                None => printable.push(character),
+            }
+        }
+        Cow::Owned(printable)
+    }
+
     fn glyph(&self, character: char) -> u16 {
         self.face
             .glyph_index(character)
@@ -102,7 +135,8 @@ impl<'a> Font<'a> {
     }
 
     fn width(&self, text: &str, size: f32) -> f32 {
-        text.chars()
+        self.printable(text)
+            .chars()
             .filter(|character| !character.is_control())
             .map(|character| self.advance(self.glyph(character)))
             .sum::<f32>()
@@ -799,7 +833,9 @@ fn write(fonts: &Fonts<'_>, title: &str, pages: &[Vec<Op>]) -> Result<Vec<u8>, R
                     used[face] = true;
                     let font = fonts.get(*style);
                     let mut codes = Vec::with_capacity(text.len() * 2);
-                    for character in text.chars().filter(|character| !character.is_control()) {
+                    let printable = font.printable(text);
+                    for character in printable.chars().filter(|character| !character.is_control())
+                    {
                         let glyph = font.glyph(character);
                         let code = remappers[face].remap(glyph);
                         codes.extend_from_slice(&code.to_be_bytes());
@@ -1224,9 +1260,11 @@ mod tests {
     }
 
     #[test]
-    fn text_in_turkish_german_and_french_reads_back_from_the_pdf() {
+    fn text_in_turkish_german_french_russian_and_vietnamese_reads_back_from_the_pdf() {
         let content = "## Kapsam\n\nÇalışanlar **şifrelerini** paylaşmaz; İstanbul ofisi ığdır.\n\n\
-            - Größe und Maße prüfen\n- Élève à côté, garçon «déjà» vu\n";
+            - Größe und Maße prüfen\n- Élève à côté, garçon «déjà» vu\n\n\
+            Политика доступа: сотрудники меняют пароли.\n\n\
+            Chính sách bảo mật: nhân viên đổi mật khẩu.\n";
         let pdf = render(
             "Bilgi Güvenliği Politikası",
             &[document("Bilgi Güvenliği Politikası", content)],
@@ -1255,6 +1293,18 @@ mod tests {
             "côté,",
             "garçon",
             "«déjà»",
+            "Политика",
+            "доступа:",
+            "сотрудники",
+            "пароли.",
+            "Chính",
+            "sách",
+            "bảo",
+            "mật:",
+            "nhân",
+            "viên",
+            "đổi",
+            "khẩu.",
             "Page 1 of 1",
         ] {
             assert!(
@@ -1266,10 +1316,15 @@ mod tests {
     }
 
     #[test]
-    fn characters_the_fonts_lack_print_as_the_replacement_mark() {
-        let pdf = render("Policy", &[document("Policy", "Owner 漢字 here.")]).expect("pdf");
+    fn characters_the_fonts_lack_print_as_plain_text_or_the_replacement_mark() {
+        let content = "Owner 漢字 here.\n\nDone \u{2713} \u{2192} next \u{2610} open \u{2611} closed \u{2717} no.";
+        let pdf = render("Policy", &[document("Policy", content)]).expect("pdf");
         let text = &extract(&pdf)[0];
         assert!(text.contains("Owner \u{FFFD}\u{FFFD} here."), "{text:?}");
+        assert!(
+            text.contains("Done [x] -> next [ ] open [x] closed x no."),
+            "{text:?}"
+        );
     }
 
     #[test]
