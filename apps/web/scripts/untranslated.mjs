@@ -74,8 +74,12 @@ function migrated(file) {
   if (translatedAreas.some((prefix) => file.startsWith(prefix))) return true;
   return shellHome.has(file) || evidenceConnectors.has(file) || registerScreens.has(file) || directories.has(area) || area.endsWith("-connection");
 }
-const translatedAreas = ["controls/", "framework-packs/", "control-reviews/", "starter-controls/",
-  "home/", "inbox/", "notifications/", "about/", "ui/states/"];
+const translatedAreas = [
+  "controls/", "framework-packs/", "control-reviews/", "starter-controls/",
+  "home/", "inbox/", "notifications/", "about/", "ui/states/",
+  "processing-activities/", "data-subject-requests/", "gdpr/", "privacy/", "hipaa-risk-assessment/",
+  "cookie-banner/", "routes/screens/CookieBannerScreen.tsx", "security-questionnaires/",
+];
 
 // A review list, since names and product terms can intentionally stay in English.
 const attributes = new Set(["label", "title", "placeholder", "description", "aria-label", "alt", "emptyText"]);

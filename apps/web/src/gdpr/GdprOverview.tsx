@@ -2,6 +2,9 @@ import { Button } from "@astryxdesign/core/Button";
 import { Text } from "@astryxdesign/core/Text";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useState, type ReactNode } from "react";
+import { useTranslation } from "react-i18next";
+import { formatInlineCount } from "../i18n/privacy";
+import { LastLoaded, RetryButton } from "../privacy/PrivacyFeedback";
 import type { WorkspaceAccess } from "../api";
 import { readinessFigureFacts } from "../framework-packs/Readiness";
 import { workspaceHref } from "../routes/paths";
@@ -14,13 +17,9 @@ import { meets } from "../workspace-session/capabilities";
 import GdprRoleDrawer from "./GdprRoleDrawer";
 import { gdprKeys, gdprReadinessQuery } from "./queries";
 import {
-  GDPR_ROLE_LABELS, updateGdprProfile, type GdprFramework, type GdprProfile, type GdprProfileInput, type GdprReadinessResponse,
+  updateGdprProfile, type GdprFramework, type GdprProfile, type GdprProfileInput, type GdprReadinessResponse,
 } from "./transport";
 import { TextLink } from "../ui/layout/TextLink";
-
-/** The page's one line: what the overview is, and what it is not. */
-export const GDPR_OVERVIEW_DESCRIPTION =
-  "Counts from your own records. It organises evidence and does not decide whether you comply with the law.";
 
 function TileLabel({ children }: { children: string }) {
   return <Text type="supporting" color="secondary">{children}</Text>;
@@ -30,153 +29,162 @@ function Fact({ children }: { children: string }) {
   return <Text type="supporting" color="secondary" hasTabularNumbers>{children}</Text>;
 }
 
-/** A register with no record reads as "Nothing recorded", never as a healthy zero. */
+/** Distinguish an empty register from one with no outstanding items. */
 function NothingRecorded() {
-  return <Text color="secondary">Nothing recorded</Text>;
+  const { t } = useTranslation("privacy");
+  return <Text color="secondary">{t("gdpr.empty")}</Text>;
 }
 
 function Count({ children }: { children: string }) {
   return <Text hasTabularNumbers>{children}</Text>;
 }
 
-function plural(count: number, one: string, many: string): string {
-  return `${count} ${count === 1 ? one : many}`;
+function quantity(count: number) {
+  return { count, total: formatInlineCount(count) };
 }
 
 function OverviewTiles({ data, requirementsHref }: { data: GdprReadinessResponse; requirementsHref: string }) {
+  const { t } = useTranslation("privacy");
   const { readiness, processing, requests, breaches, processors } = data;
   const figure = readiness?.figure;
 
   const requirementsTile: ReactNode = figure && figure.percent !== null ? (
     <StatTile
-      label={<TileLabel>Requirements</TileLabel>}
-      progress={{ label: "Requirements met", value: figure.met, max: Math.max(figure.applicable, 1), isLabelHidden: true }}
+      label={<TileLabel>{t("gdpr.requirements")}</TileLabel>}
+      progress={{ label: t("gdpr.requirementsMet"), value: figure.met, max: Math.max(figure.applicable, 1), isLabelHidden: true }}
       facts={readinessFigureFacts(figure)}
       href={requirementsHref}
-      linkLabel={`Requirements, ${figure.met} of ${figure.applicable} met`}
+      linkLabel={t("gdpr.requirementsLink", {
+        met: formatInlineCount(figure.met), total: formatInlineCount(figure.applicable),
+      })}
     />
   ) : (
     <StatTile
-      label={<TileLabel>Requirements</TileLabel>}
-      value={<Text color="secondary">No requirement applies</Text>}
+      label={<TileLabel>{t("gdpr.requirements")}</TileLabel>}
+      value={<Text color="secondary">{t("gdpr.noRequirement")}</Text>}
       href={requirementsHref}
-      linkLabel="Requirements"
+      linkLabel={t("gdpr.requirements")}
     />
   );
 
   const activitiesHref = workspaceHref("processing-activities");
   const reviewLate = processing.overdueReview + processing.neverReviewed;
+  const review = data.recordsOfProcessingKept ? t("gdpr.allReviewed") : t("gdpr.reviewLate", quantity(reviewLate));
   const recordsTile = processing.totalActive === 0 ? (
     <StatTile
-      label={<TileLabel>Records of processing</TileLabel>}
+      label={<TileLabel>{t("gdpr.records")}</TileLabel>}
       value={<NothingRecorded />}
-      facts={[<Fact key="kept">Article 30 not addressed</Fact>]}
+      facts={[<Fact key="kept">{t("gdpr.article30")}</Fact>]}
       href={activitiesHref}
-      linkLabel="Records of processing, nothing recorded"
+      linkLabel={t("gdpr.noRecords")}
     />
   ) : (
     <StatTile
-      label={<TileLabel>Records of processing</TileLabel>}
-      value={<Count>{plural(processing.totalActive, "activity", "activities")}</Count>}
+      label={<TileLabel>{t("gdpr.records")}</TileLabel>}
+      value={<Count>{t("gdpr.activities", quantity(processing.totalActive))}</Count>}
       facts={data.controllerObligationsApply ? [
-        <Fact key="review">{data.recordsOfProcessingKept ? "All reviewed on time" : `${reviewLate} not reviewed on time`}</Fact>,
-        <Fact key="basis">{`${processing.withoutLegalBasis} without legal basis`}</Fact>,
+        <Fact key="review">{review}</Fact>,
+        <Fact key="basis">{t("gdpr.withoutBasis", quantity(processing.withoutLegalBasis))}</Fact>,
       ] : [
-        <Fact key="review">{data.recordsOfProcessingKept ? "All reviewed on time" : `${reviewLate} not reviewed on time`}</Fact>,
+        <Fact key="review">{review}</Fact>,
       ]}
       href={activitiesHref}
-      linkLabel={`Records of processing, ${plural(processing.totalActive, "activity", "activities")}`}
+      linkLabel={t("gdpr.recordsLink", quantity(processing.totalActive))}
     />
   );
 
   const retentionTile = processing.totalActive === 0 && data.requestRetentionDays === null ? (
     <StatTile
-      label={<TileLabel>Retention</TileLabel>}
+      label={<TileLabel>{t("gdpr.retention")}</TileLabel>}
       value={<NothingRecorded />}
       href={activitiesHref}
-      linkLabel="Retention, nothing recorded"
+      linkLabel={t("gdpr.noRetention")}
     />
   ) : (
     <StatTile
-      label={<TileLabel>Retention</TileLabel>}
-      value={<Count>{`${processing.withoutRetention} without a period`}</Count>}
+      label={<TileLabel>{t("gdpr.retention")}</TileLabel>}
+      value={<Count>{t("gdpr.withoutPeriod", quantity(processing.withoutRetention))}</Count>}
       facts={[
         <Fact key="requests">
           {data.requestRetentionDays === null
-            ? "Closed requests: no period set"
-            : `Closed requests kept ${plural(data.requestRetentionDays, "day", "days")}`}
+            ? t("gdpr.noRequestPeriod")
+            : t("gdpr.requestPeriod", quantity(data.requestRetentionDays))}
         </Fact>,
       ]}
       href={activitiesHref}
-      linkLabel={`Retention, ${processing.withoutRetention} activities without a retention period`}
+      linkLabel={t("gdpr.retentionLink", quantity(processing.withoutRetention))}
     />
   );
 
   const requestsHref = workspaceHref("data-subject-requests", requests.overdue > 0 ? { queueState: "overdue" } : undefined);
   const requestsTile = requests.total === 0 ? (
     <StatTile
-      label={<TileLabel>Data subject requests</TileLabel>}
+      label={<TileLabel>{t("navigation.data-subject-requests")}</TileLabel>}
       value={<NothingRecorded />}
       href={requestsHref}
-      linkLabel="Data subject requests, nothing recorded"
+      linkLabel={t("gdpr.noRequests")}
     />
   ) : (
     <StatTile
-      label={<TileLabel>Data subject requests</TileLabel>}
-      value={<Count>{`${requests.open} open`}</Count>}
+      label={<TileLabel>{t("navigation.data-subject-requests")}</TileLabel>}
+      value={<Count>{t("gdpr.open", quantity(requests.open))}</Count>}
       facts={[
-        <Fact key="overdue">{`${requests.overdue} past deadline`}</Fact>,
-        <Fact key="soon">{`${requests.dueSoon} due soon`}</Fact>,
+        <Fact key="overdue">{t("gdpr.overdue", quantity(requests.overdue))}</Fact>,
+        <Fact key="soon">{t("gdpr.dueSoon", quantity(requests.dueSoon))}</Fact>,
       ]}
       href={requestsHref}
-      linkLabel={`Data subject requests, ${requests.open} open, ${requests.overdue} past deadline`}
+      linkLabel={t("gdpr.requestsLink", {
+        open: formatInlineCount(requests.open), late: formatInlineCount(requests.overdue),
+      })}
     />
   );
 
   const breachesHref = workspaceHref("incidents", { kind: "personal_data_breach" });
   const breachesTile = breaches.totalIncidents === 0 ? (
     <StatTile
-      label={<TileLabel>Personal data breaches</TileLabel>}
+      label={<TileLabel>{t("gdpr.breaches")}</TileLabel>}
       value={<NothingRecorded />}
       href={breachesHref}
-      linkLabel="Personal data breaches, nothing recorded"
+      linkLabel={t("gdpr.noBreaches")}
     />
   ) : (
     <StatTile
-      label={<TileLabel>Personal data breaches</TileLabel>}
-      value={<Count>{`${breaches.openBreaches} open`}</Count>}
+      label={<TileLabel>{t("gdpr.breaches")}</TileLabel>}
+      value={<Count>{t("gdpr.open", quantity(breaches.openBreaches))}</Count>}
       facts={[
-        <Fact key="late">{`${breaches.pastDeadline} past 72 hours`}</Fact>,
-        <Fact key="decision">{`${breaches.decisionPending} without a decision`}</Fact>,
+        <Fact key="late">{t("gdpr.past72Hours", quantity(breaches.pastDeadline))}</Fact>,
+        <Fact key="decision">{t("gdpr.noDecision", quantity(breaches.decisionPending))}</Fact>,
       ]}
       href={breachesHref}
-      linkLabel={`Personal data breaches, ${breaches.openBreaches} open, ${breaches.pastDeadline} past 72 hours`}
+      linkLabel={t("gdpr.breachesLink", {
+        open: formatInlineCount(breaches.openBreaches), late: formatInlineCount(breaches.pastDeadline),
+      })}
     />
   );
 
   const vendorsHref = workspaceHref("vendors");
   const processorsTile = processors.personalDataVendors === 0 && processors.activitiesWithTransfers === 0 ? (
     <StatTile
-      label={<TileLabel>Processors and transfers</TileLabel>}
+      label={<TileLabel>{t("gdpr.processors")}</TileLabel>}
       value={<NothingRecorded />}
       href={vendorsHref}
-      linkLabel="Processors and transfers, nothing recorded"
+      linkLabel={t("gdpr.noProcessors")}
     />
   ) : (
     <StatTile
-      label={<TileLabel>Processors and transfers</TileLabel>}
-      value={<Count>{plural(processors.personalDataVendors, "vendor with personal data", "vendors with personal data")}</Count>}
+      label={<TileLabel>{t("gdpr.processors")}</TileLabel>}
+      value={<Count>{t("gdpr.vendors", quantity(processors.personalDataVendors))}</Count>}
       facts={[
-        <Fact key="agreement">{`${processors.withoutAgreement} without agreement`}</Fact>,
-        <Fact key="safeguard">{`${processors.transfersWithoutSafeguard} transfers without safeguard`}</Fact>,
+        <Fact key="agreement">{t("gdpr.withoutAgreement", quantity(processors.withoutAgreement))}</Fact>,
+        <Fact key="safeguard">{t("gdpr.withoutSafeguard", quantity(processors.transfersWithoutSafeguard))}</Fact>,
       ]}
       href={vendorsHref}
-      linkLabel={`Processors and transfers, ${processors.withoutAgreement} without agreement`}
+      linkLabel={t("gdpr.processorsLink", quantity(processors.withoutAgreement))}
     />
   );
 
   return (
-    <TileGrid maxColumns={3} aria-label="GDPR summary">
+    <TileGrid maxColumns={3} aria-label={t("gdpr.summary")}>
       {requirementsTile}
       {recordsTile}
       {retentionTile}
@@ -187,9 +195,8 @@ function OverviewTiles({ data, requirementsHref }: { data: GdprReadinessResponse
   );
 }
 
-const NOT_RECORDED = <Text color="secondary">Not recorded</Text>;
-
-function reviewsFact(reviews: GdprReadinessResponse["reviews"]): ReactNode {
+function ReviewsFact({ reviews }: { reviews: GdprReadinessResponse["reviews"] }): ReactNode {
+  const { t } = useTranslation("privacy");
   if (reviews.open === 1 && reviews.latestOpen) {
     return (
       <TextLink href={workspaceHref("engagements", { engagement: reviews.latestOpen.id })}>
@@ -198,24 +205,26 @@ function reviewsFact(reviews: GdprReadinessResponse["reviews"]): ReactNode {
     );
   }
   if (reviews.open > 0 || reviews.closed > 0) {
-    const label = reviews.open > 0 ? `${reviews.open} open` : `${reviews.closed} closed`;
+    const label = reviews.open > 0 ? t("gdpr.open", quantity(reviews.open)) : t("gdpr.closed", quantity(reviews.closed));
     return <TextLink href={workspaceHref("engagements")}>{label}</TextLink>;
   }
-  return <Text color="secondary">None yet</Text>;
+  return <Text color="secondary">{t("gdpr.noneYet")}</Text>;
 }
 
 function RoleFacts({ profile, reviews }: { profile: GdprProfile | null; reviews: GdprReadinessResponse["reviews"] }) {
-  const text = (value: string | null | undefined) => (value ? <Text>{value}</Text> : NOT_RECORDED);
+  const { t } = useTranslation("privacy");
+  const notRecorded = <Text color="secondary">{t("gdpr.notRecorded")}</Text>;
+  const text = (value: string | null | undefined) => (value ? <Text>{value}</Text> : notRecorded);
   return (
     <Facts
       placement="page"
-      aria-label="GDPR role"
+      aria-label={t("gdpr.role")}
       items={[
-        { label: "Role", value: profile ? <Text>{GDPR_ROLE_LABELS[profile.role]}</Text> : NOT_RECORDED },
-        { label: "Data protection officer", value: text(profile?.dpoContact) },
-        { label: "Representative in the Union", value: text(profile?.representativeContact) },
-        { label: "Lead supervisory authority", value: text(profile?.leadSupervisoryAuthority) },
-        { label: "GDPR review", value: reviewsFact(reviews) },
+        { label: t("gdpr.roleLabel"), value: profile ? <Text>{t(`gdpr.roles.${profile.role}`)}</Text> : notRecorded },
+        { label: t("gdpr.officer"), value: text(profile?.dpoContact) },
+        { label: t("gdpr.representative"), value: text(profile?.representativeContact) },
+        { label: t("gdpr.authority"), value: text(profile?.leadSupervisoryAuthority) },
+        { label: t("gdpr.review"), value: <ReviewsFact reviews={reviews} /> },
       ]}
     />
   );
@@ -234,6 +243,7 @@ export default function GdprOverview({
   framework: GdprFramework;
   requirementsHref: string;
 }) {
+  const { t } = useTranslation("privacy");
   const query = useQuery(gdprReadinessQuery(access, framework));
   const data = query.data;
   const queryClient = useQueryClient();
@@ -251,18 +261,18 @@ export default function GdprOverview({
       // The other GDPR pack's overview shows the same role.
       void queryClient.invalidateQueries({ queryKey: gdprKeys.all(access) });
       setEditing(false);
-      toast.done("GDPR role saved.");
+      toast.done(t("gdpr.saved"));
     },
   });
   const saveError = save.isError && !(save.error instanceof ApiError && (save.error.status === 401 || save.error.status === 403))
-    ? "Could not save the GDPR role. Nothing was changed."
+    ? t("gdpr.saveError")
     : undefined;
   return (
     <Page
       type="register"
       secondaryActions={canEdit && data ? (
         <Button
-          label={data.profile ? "Edit GDPR role" : "Record GDPR role"}
+          label={data.profile ? t("gdpr.edit") : t("gdpr.record")}
           variant="secondary"
           onClick={() => {
             save.reset();
@@ -287,16 +297,15 @@ export default function GdprOverview({
       notice={data && query.isError ? (
         <PageFailure
           kind="refresh"
-          title="The GDPR overview could not be refreshed"
-          loadedAt={query.dataUpdatedAt > 0 ? query.dataUpdatedAt : undefined}
-          isRetrying={query.isRefetching}
-          onRetry={() => void query.refetch()}
+          title={t("gdpr.refreshError")}
+          description={query.dataUpdatedAt > 0 ? <LastLoaded value={new Date(query.dataUpdatedAt).toISOString()} /> : undefined}
+          action={<RetryButton isLoading={query.isRefetching} onClick={() => void query.refetch()} />}
         />
       ) : data && !data.controllerObligationsApply ? (
         <Notice
           status="info"
-          title="You act only as a processor, so the obligations only a controller has are hidden."
-          description="Data subject requests and the lawful basis of processing are your customers' to answer. Change your GDPR role if you also decide why personal data is processed."
+          title={t("gdpr.processorOnly")}
+          description={t("gdpr.processorHelp")}
         />
       ) : undefined}
     >
@@ -304,16 +313,16 @@ export default function GdprOverview({
         <>
           <OverviewTiles data={data} requirementsHref={requirementsHref} />
           {/* A register page drops its header description, and this line is the one the overview must keep. */}
-          <Text type="supporting" color="secondary">{GDPR_OVERVIEW_DESCRIPTION}</Text>
+          <Text type="supporting" color="secondary">{t("gdpr.overview")}</Text>
         </>
       ) : query.isError ? (
         <PageFailure
           kind="load"
-          title="Could not load the GDPR overview"
-          onRetry={() => void query.refetch()}
+          title={t("gdpr.loadError")}
+          action={<RetryButton onClick={() => void query.refetch()} />}
         />
       ) : (
-        <PageSkeleton kind="overview" label="Loading GDPR overview" />
+        <PageSkeleton kind="overview" label={t("gdpr.loading")} />
       )}
     </Page>
   );

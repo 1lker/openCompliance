@@ -1,7 +1,7 @@
 import { useTranslation } from "react-i18next";
-import { i18n } from "../i18n";
 import { useMemo, type ReactNode } from "react";
 import type { WorkspaceAccess } from "../api";
+import { translate } from "../i18n/privacy";
 import { isProcessingActivityRecordPath, workspaceHref } from "../routes/paths";
 import { useWorkspaceRoute } from "../routes/workspaceRouteContext";
 import { AreaNav, ViewTabs } from "../ui/layout";
@@ -11,22 +11,15 @@ import type { WorkspaceView } from "../workspace-session/types";
 
 export type PrivacyView = "data-subject-requests" | "processing-activities" | "cookie-banner";
 
-const PRIVACY_TABS: readonly { view: PrivacyView; label: string }[] = [
-  { view: "data-subject-requests", label: "Data subject requests" },
-  { view: "processing-activities", label: "Processing activities" },
-  { view: "cookie-banner", get label() { return i18n.t("cookies.name"); } },
-];
-
+const PRIVACY_VIEWS: readonly PrivacyView[] = ["data-subject-requests", "processing-activities", "cookie-banner"];
 const EMPTY_BREADCRUMBS: readonly BreadcrumbSegment[] = [];
-const DETAIL_BREADCRUMBS: readonly BreadcrumbSegment[] = [{ label: "Program" }, { label: "Privacy" }];
 
 export function isPrivacyView(view: WorkspaceView | undefined): view is PrivacyView {
   return view === "data-subject-requests" || view === "cookie-banner" || view === "processing-activities";
 }
 
 export function firstAllowedPrivacyView(access: WorkspaceAccess | undefined): PrivacyView | undefined {
-  if (!access) return undefined;
-  return PRIVACY_TABS.find((tab) => !isRoleRestricted(access, tab.view))?.view;
+  return allowedViews(access)[0];
 }
 
 export function firstAllowedPrivacyHref(access: WorkspaceAccess | undefined): string | undefined {
@@ -34,27 +27,17 @@ export function firstAllowedPrivacyHref(access: WorkspaceAccess | undefined): st
   return first ? workspaceHref(first) : undefined;
 }
 
-function PrivacyTabs({
-  current,
-  tabs,
-  hasDivider = false,
-}: {
-  current: PrivacyView;
-  tabs: readonly { view: PrivacyView; label: string }[];
-  hasDivider?: boolean;
-}) {
-  return (
-    <AreaNav
-      label="Privacy sections"
-      currentId={current}
-      hasDivider={hasDivider}
-      items={tabs.map((tab) => ({
-        id: tab.view,
-        label: tab.label,
-        href: workspaceHref(tab.view),
-      }))}
-    />
-  );
+function allowedViews(access: WorkspaceAccess | undefined) {
+  return access ? PRIVACY_VIEWS.filter((view) => !isRoleRestricted(access, view)) : [];
+}
+
+function usePrivacyTabs(access: WorkspaceAccess | undefined) {
+  const { t } = useTranslation("privacy");
+  return useMemo(() => allowedViews(access).map((view) => ({
+    id: view,
+    label: view === "cookie-banner" ? t("cookies.name") : t(`navigation.${view}`),
+    href: workspaceHref(view),
+  })), [access, t]);
 }
 
 /**
@@ -64,16 +47,9 @@ function PrivacyTabs({
  */
 export function PrivacyListTabs({ view, end }: { view: PrivacyView; end?: ReactNode }) {
   const { access } = useWorkspaceRoute();
-  const { t } = useTranslation();
-  const tabs = useMemo(
-    () => (access ? PRIVACY_TABS.filter((tab) => !isRoleRestricted(access, tab.view)) : []).map((tab) => ({
-      id: tab.view,
-      label: tab.view === "cookie-banner" ? t("cookies.name") : tab.label,
-      href: workspaceHref(tab.view),
-    })),
-    [access, t],
-  );
-  return <ViewTabs label="Privacy sections" tabs={tabs} currentId={view} end={end} />;
+  const { t } = useTranslation("privacy");
+  const tabs = usePrivacyTabs(access);
+  return <ViewTabs label={t("navigation.sections")} tabs={tabs} currentId={view} end={end} />;
 }
 
 function isPrivacyDetail(view: PrivacyView, search: string, locationHref: string): boolean {
@@ -91,8 +67,9 @@ export function privacyAreaTitle(
   search: string,
   locationHref: string,
 ): string | undefined {
-  const sections = access ? PRIVACY_TABS.filter((tab) => !isRoleRestricted(access, tab.view)) : [];
-  return !isPrivacyDetail(view, search, locationHref) && sections.length > 1 ? "Privacy" : undefined;
+  return !isPrivacyDetail(view, search, locationHref) && allowedViews(access).length > 1
+    ? translate("navigation.privacy")
+    : undefined;
 }
 
 /**
@@ -109,25 +86,22 @@ export default function PrivacyShell({
   children: ReactNode;
 }): ReactNode {
   const { access, search, locationHref } = useWorkspaceRoute();
-
-  const isDetail = useMemo(() => isPrivacyDetail(view, search, locationHref), [locationHref, search, view]);
-
-  const allowedTabs = useMemo(
-    () => (access ? PRIVACY_TABS.filter((tab) => !isRoleRestricted(access, tab.view)) : []),
-    [access],
-  );
-
-  const isMultiTabList = !isDetail && allowedTabs.length > 1;
-
+  const { t } = useTranslation("privacy");
+  const tabs = usePrivacyTabs(access);
+  const isDetail = isPrivacyDetail(view, search, locationHref);
+  const detailBreadcrumbs = useMemo(() => [
+    { label: t("navigation.program") }, { label: t("navigation.privacy") },
+  ], [t]);
+  const isMultiTabList = !isDetail && tabs.length > 1;
   const areaTabs = isMultiTabList
-    ? <PrivacyTabs current={view} tabs={allowedTabs} />
+    ? <AreaNav label={t("navigation.sections")} currentId={view} items={tabs} />
     : undefined;
 
   return (
     <PageHostProvider
-      title={privacyAreaTitle(view, access, search, locationHref)}
+      title={isMultiTabList ? t("navigation.privacy") : undefined}
       areaTabs={areaTabs}
-      areaBreadcrumbs={isDetail ? DETAIL_BREADCRUMBS : isMultiTabList ? EMPTY_BREADCRUMBS : undefined}
+      areaBreadcrumbs={isDetail ? detailBreadcrumbs : isMultiTabList ? EMPTY_BREADCRUMBS : undefined}
     >
       {children}
     </PageHostProvider>

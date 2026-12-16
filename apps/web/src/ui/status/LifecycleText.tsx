@@ -1,4 +1,5 @@
 import { translate } from "../../i18n/controlsFrameworks";
+import { translate as privacyText } from "../../i18n/privacy";
 import type { IconName } from "@astryxdesign/core/Icon";
 import type { ReactNode } from "react";
 import { DateText } from "../DateText";
@@ -185,12 +186,36 @@ export const LIFECYCLES = {
     removed: attention("Removed"),
     retired: plain("Retired"),
   },
-  questionnaire: { open: progress("Open"), overdue: attention("Overdue"), completed: done("Completed") },
+  processing_activity: {
+    get active() { return on(privacyText("processing.status.active")); },
+    get retired() { return plain(privacyText("processing.status.retired")); },
+  },
+  processing_scope: {
+    get pending() { return plain(privacyText("processing.scope.pending"), "clock"); },
+    get active() { return on(privacyText("processing.status.active")); },
+    get retiring() { return plain(privacyText("processing.scope.retiring"), "clock"); },
+    get retired() { return plain(privacyText("processing.status.retired")); },
+  },
+  dsr_task: {
+    get open() { return progress(privacyText("dsr.open")); },
+    get fixed() { return progress(privacyText("dsr.awaitingVerification")); },
+    get verified() { return done(privacyText("dsr.verified")); },
+    get closed() { return done(privacyText("dsr.taskClosedStatus")); },
+  },
+  dsr_retention: {
+    get active_hold() { return attention(privacyText("retention.activeHold")); },
+    get tombstoned() { return plain(privacyText("retention.tombstoned")); },
+  },
+  questionnaire: {
+    get open() { return progress(privacyText("questionnaires.state.open")); },
+    get overdue() { return attention(privacyText("questionnaires.state.overdue")); },
+    get completed() { return done(privacyText("questionnaires.state.completed")); },
+  },
   questionnaire_question: {
-    open: plain("Unanswered"),
-    suggested: progress("Suggested"),
-    drafted: progress("Draft"),
-    approved: done("Approved"),
+    get open() { return plain(privacyText("questionnaires.questionState.open")); },
+    get suggested() { return progress(privacyText("questionnaires.questionState.suggested")); },
+    get drafted() { return progress(privacyText("questionnaires.questionState.drafted")); },
+    get approved() { return done(privacyText("questionnaires.questionState.approved")); },
   },
   repository: {
     selected: on("Selected"),
