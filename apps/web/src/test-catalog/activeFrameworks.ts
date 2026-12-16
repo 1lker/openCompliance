@@ -3,6 +3,7 @@ import { useEffect, useMemo } from "react";
 import { ApiError, type WorkspaceAccess } from "../api";
 import { packsQuery } from "../framework-packs/queries";
 import { reachesSection } from "../workspace-session/capabilities";
+import { frameworkGroup } from "../framework-packs/frameworkFamilies";
 import { requirementsByFramework } from "./display";
 import type { TestRequirement } from "./transport";
 
@@ -37,7 +38,10 @@ export function useActiveFrameworks(
     if (!canRead || !packs.data) return null;
     const active = new Set<string>();
     for (const pack of packs.data) {
-      if (pack.active) active.add(frameworkEditionKey(pack.framework, pack.edition));
+      if (!pack.active) continue;
+      active.add(frameworkEditionKey(pack.framework, pack.edition));
+      // Requirement groups key a framework shipped in parts by its family, so any active part makes it active.
+      active.add(frameworkEditionKey(frameworkGroup(pack.framework, pack.name).key, pack.edition));
     }
     return active;
   }, [canRead, packs.data]);
@@ -72,7 +76,7 @@ export function partitionRequirementGroups(
   for (const group of groups) {
     if (activeKeys.has(group.key)) {
       active.push(group);
-    } else if (explicitFrameworks.includes(group.framework)) {
+    } else if (explicitFrameworks.includes(group.groupKey)) {
       forced.push(group);
     } else {
       rest.push(group);

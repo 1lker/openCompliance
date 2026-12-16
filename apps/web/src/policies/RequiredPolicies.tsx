@@ -1,4 +1,5 @@
 import { Button } from "@astryxdesign/core/Button";
+import { frameworkGroup } from "../framework-packs/frameworkFamilies";
 import { Link } from "@astryxdesign/core/Link";
 import { MoreMenu } from "@astryxdesign/core/MoreMenu";
 import { proportional, type TableColumn } from "@astryxdesign/core/Table";
@@ -171,7 +172,7 @@ export default function RequiredPolicies({ state, actionLabel, canAct, createdFr
   ] : [];
   const frameworks = new Set(listed.flatMap((item) => {
     const listedFor = item.kind === "adopted" ? item.row : item.policy;
-    return [...listedFor.needs, ...listedFor.requirements].map((entry) => `${entry.framework}/${entry.edition}`);
+    return [...listedFor.needs, ...listedFor.requirements].map((entry) => `${frameworkGroup(entry.framework, "").key}/${entry.edition}`);
   }));
   const namesFramework = frameworks.size > 1;
 
