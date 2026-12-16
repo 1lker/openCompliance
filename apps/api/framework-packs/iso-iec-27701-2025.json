@@ -1,0 +1,526 @@
+{
+  "formatVersion": 2,
+  "framework": "iso-iec-27701",
+  "name": "ISO/IEC 27701",
+  "edition": "2025",
+  "sourceEdition": "ISO/IEC 27701:2025",
+  "sourceNote": "Clauses 4–10 of the standalone privacy management standard and Annex A. Assess applicability by processing activity. Table A.1 covers controllers, A.2 processors and A.3 both roles. See https://www.iso.org/standard/27701",
+  "licenceNote": "ISO and IEC retain copyright in the standard. Titles and summaries are original to this project. Consult the licensed edition for authoritative wording.",
+  "requirements": [
+    {
+      "identifier": "4",
+      "title": "Privacy programme scope",
+      "description": "Identify affected people, contracts and legal obligations. Record which processing operations fall within scope and where the organization acts as controller, processor or both."
+    },
+    {
+      "identifier": "5",
+      "title": "Privacy leadership",
+      "description": "Have leadership set a privacy policy, assign decision makers and integrate privacy into business operations."
+    },
+    {
+      "identifier": "6",
+      "title": "Privacy risk decisions",
+      "description": "Assess risks to individuals and the organization, choose treatments and document which controls apply and why. Set objectives and plan changes."
+    },
+    {
+      "identifier": "7",
+      "title": "Skills and documentation",
+      "description": "Resource the programme, train staff, agree how to communicate and maintain controlled privacy records."
+    },
+    {
+      "identifier": "8",
+      "title": "Operating controls",
+      "description": "Run the agreed processes, repeat assessments after major changes and at planned intervals, and record how teams treat privacy risks."
+    },
+    {
+      "identifier": "9",
+      "title": "Reviewing outcomes",
+      "description": "Track performance, commission impartial internal audits and record management decisions about the programme."
+    },
+    {
+      "identifier": "10",
+      "title": "Resolving deficiencies",
+      "description": "Respond to failures, address their causes and check whether changes improve privacy outcomes."
+    },
+    {
+      "identifier": "A.1",
+      "title": "Controller responsibilities"
+    },
+    {
+      "identifier": "A.1.2.2",
+      "title": "Reasons for processing",
+      "parent": "A.1",
+      "description": "Record a specific purpose for each use of personal information."
+    },
+    {
+      "identifier": "A.1.2.3",
+      "title": "Authority to process",
+      "parent": "A.1",
+      "description": "Document the legal ground for each purpose before using the data."
+    },
+    {
+      "identifier": "A.1.2.4",
+      "title": "Consent criteria",
+      "parent": "A.1",
+      "description": "Decide when consent is necessary and what makes it valid in the circumstances."
+    },
+    {
+      "identifier": "A.1.2.5",
+      "title": "Consent evidence",
+      "parent": "A.1",
+      "description": "When relying on consent, capture the choice and retain a record of what the person agreed to."
+    },
+    {
+      "identifier": "A.1.2.6",
+      "title": "Effects on people",
+      "parent": "A.1",
+      "description": "Decide whether an impact review is needed and perform it when indicated."
+    },
+    {
+      "identifier": "A.1.2.7",
+      "title": "Processor terms",
+      "parent": "A.1",
+      "description": "Agree in writing how processors will handle and protect personal data."
+    },
+    {
+      "identifier": "A.1.2.8",
+      "title": "Joint responsibility",
+      "parent": "A.1",
+      "description": "Agree how joint controllers divide privacy duties and record those arrangements."
+    },
+    {
+      "identifier": "A.1.2.9",
+      "title": "Processing inventory",
+      "parent": "A.1",
+      "description": "Maintain the records needed to explain the organization’s processing activities."
+    },
+    {
+      "identifier": "A.1.3.2",
+      "title": "Rights inventory",
+      "parent": "A.1",
+      "description": "Identify and meet the obligations owed to individuals for each activity."
+    },
+    {
+      "identifier": "A.1.3.3",
+      "title": "Notice content",
+      "parent": "A.1",
+      "description": "Determine which facts people need about collection, use, recipients and their rights."
+    },
+    {
+      "identifier": "A.1.3.4",
+      "title": "Delivering notices",
+      "parent": "A.1",
+      "description": "Make privacy information easy to find and understand at the relevant time."
+    },
+    {
+      "identifier": "A.1.3.5",
+      "title": "Changing consent",
+      "parent": "A.1",
+      "description": "Let people revise or withdraw a previous choice and act on the change."
+    },
+    {
+      "identifier": "A.1.3.6",
+      "title": "Objections",
+      "parent": "A.1",
+      "description": "Offer a way to object and evaluate what processing may continue."
+    },
+    {
+      "identifier": "A.1.3.7",
+      "title": "Access and changes",
+      "parent": "A.1",
+      "description": "Handle requests to inspect, correct or remove personal information."
+    },
+    {
+      "identifier": "A.1.3.8",
+      "title": "Updates to recipients",
+      "parent": "A.1",
+      "description": "Tell relevant recipients about changes or withdrawals that affect information shared with them."
+    },
+    {
+      "identifier": "A.1.3.9",
+      "title": "Providing a copy",
+      "parent": "A.1",
+      "description": "Return the person’s information in a usable format where required."
+    },
+    {
+      "identifier": "A.1.3.10",
+      "title": "Request workflow",
+      "parent": "A.1",
+      "description": "Document intake, identity checks, decisions and response deadlines for rights requests."
+    },
+    {
+      "identifier": "A.1.3.11",
+      "title": "Automated outcomes",
+      "parent": "A.1",
+      "description": "Identify duties arising from automated decisions and provide applicable review safeguards."
+    },
+    {
+      "identifier": "A.1.4.2",
+      "title": "Collection limits",
+      "parent": "A.1",
+      "description": "Collect only the fields needed for the stated purposes."
+    },
+    {
+      "identifier": "A.1.4.3",
+      "title": "Limits on use",
+      "parent": "A.1",
+      "description": "Restrict subsequent processing to what those purposes require."
+    },
+    {
+      "identifier": "A.1.4.4",
+      "title": "Reliable information",
+      "parent": "A.1",
+      "description": "Keep data sufficiently accurate and current for decisions made with it."
+    },
+    {
+      "identifier": "A.1.4.5",
+      "title": "Reducing identifiability",
+      "parent": "A.1",
+      "description": "Design processing to minimize identifiable data and exposure by default."
+    },
+    {
+      "identifier": "A.1.4.6",
+      "title": "End of purpose",
+      "parent": "A.1",
+      "description": "Remove identifiers or delete data once identification is no longer needed."
+    },
+    {
+      "identifier": "A.1.4.7",
+      "title": "Working copies",
+      "parent": "A.1",
+      "description": "Set and enforce a lifetime for temporary files containing personal data."
+    },
+    {
+      "identifier": "A.1.4.8",
+      "title": "Retention schedule",
+      "parent": "A.1",
+      "description": "Determine and document how long each data category may be kept."
+    },
+    {
+      "identifier": "A.1.4.9",
+      "title": "Safe destruction",
+      "parent": "A.1",
+      "description": "Use disposal methods that prevent recovery of discarded information."
+    },
+    {
+      "identifier": "A.1.4.10",
+      "title": "Sending data",
+      "parent": "A.1",
+      "description": "Control transmission so information reaches only the intended recipients."
+    },
+    {
+      "identifier": "A.1.5.2",
+      "title": "Transfer grounds",
+      "parent": "A.1",
+      "description": "Document what permits each international transfer."
+    },
+    {
+      "identifier": "A.1.5.3",
+      "title": "Destination inventory",
+      "parent": "A.1",
+      "description": "Record countries and international organizations that may receive data."
+    },
+    {
+      "identifier": "A.1.5.4",
+      "title": "Transfer history",
+      "parent": "A.1",
+      "description": "Keep a record of transfers between jurisdictions."
+    },
+    {
+      "identifier": "A.1.5.5",
+      "title": "Disclosure history",
+      "parent": "A.1",
+      "description": "Record which information went to which third party and when."
+    },
+    {
+      "identifier": "A.2",
+      "title": "Processor responsibilities"
+    },
+    {
+      "identifier": "A.2.2.2",
+      "title": "Customer terms",
+      "parent": "A.2",
+      "description": "Agree how the service helps customers meet privacy obligations."
+    },
+    {
+      "identifier": "A.2.2.3",
+      "title": "Customer instructions",
+      "parent": "A.2",
+      "description": "Limit processing to purposes documented by the customer."
+    },
+    {
+      "identifier": "A.2.2.4",
+      "title": "Promotional use",
+      "parent": "A.2",
+      "description": "Do not use customer data for advertising without appropriate consent or make that consent a service condition."
+    },
+    {
+      "identifier": "A.2.2.5",
+      "title": "Conflicting instructions",
+      "parent": "A.2",
+      "description": "Alert the customer if an instruction appears to conflict with applicable law."
+    },
+    {
+      "identifier": "A.2.2.6",
+      "title": "Helping customers demonstrate safeguards",
+      "parent": "A.2",
+      "description": "Provide the information customers need to demonstrate that agreed obligations are being met."
+    },
+    {
+      "identifier": "A.2.2.7",
+      "title": "Records for customers",
+      "parent": "A.2",
+      "description": "Maintain records of processing performed on customers’ behalf."
+    },
+    {
+      "identifier": "A.2.3.2",
+      "title": "Help with individual requests",
+      "parent": "A.2",
+      "description": "Give customers the means to respond to requests from people whose data they control."
+    },
+    {
+      "identifier": "A.2.4.2",
+      "title": "Temporary processing files",
+      "parent": "A.2",
+      "description": "Remove temporary copies according to documented procedures."
+    },
+    {
+      "identifier": "A.2.4.3",
+      "title": "Returning customer data",
+      "parent": "A.2",
+      "description": "Define how to return, transfer or erase information when processing ends."
+    },
+    {
+      "identifier": "A.2.4.4",
+      "title": "Transmission controls",
+      "parent": "A.2",
+      "description": "Protect personal information in transit and restrict delivery to authorized destinations."
+    },
+    {
+      "identifier": "A.2.5.2",
+      "title": "Transfer arrangements",
+      "parent": "A.2",
+      "description": "Inform customers of transfer grounds and planned changes in time for them to respond."
+    },
+    {
+      "identifier": "A.2.5.3",
+      "title": "Processing destinations",
+      "parent": "A.2",
+      "description": "Identify and share the countries and international organizations to which data may go."
+    },
+    {
+      "identifier": "A.2.5.4",
+      "title": "Recipient records",
+      "parent": "A.2",
+      "description": "Keep a history of disclosures to third parties."
+    },
+    {
+      "identifier": "A.2.5.5",
+      "title": "Disclosure alerts",
+      "parent": "A.2",
+      "description": "Notify the customer of binding disclosure requests when legally permitted."
+    },
+    {
+      "identifier": "A.2.5.6",
+      "title": "Responding to demands",
+      "parent": "A.2",
+      "description": "Evaluate the authority behind a demand and restrict any disclosure to authorized information."
+    },
+    {
+      "identifier": "A.2.5.7",
+      "title": "Subprocessor transparency",
+      "parent": "A.2",
+      "description": "Tell customers which subcontractors process their data."
+    },
+    {
+      "identifier": "A.2.5.8",
+      "title": "Subprocessor terms",
+      "parent": "A.2",
+      "description": "Obtain necessary authorization and bind subprocessors to appropriate privacy commitments."
+    },
+    {
+      "identifier": "A.2.5.9",
+      "title": "Supplier changes",
+      "parent": "A.2",
+      "description": "Notify customers of proposed subprocessor changes in time for the agreed objection process."
+    },
+    {
+      "identifier": "A.3",
+      "title": "Safeguards for both roles"
+    },
+    {
+      "identifier": "A.3.3",
+      "title": "Security direction",
+      "parent": "A.3",
+      "description": "Set and review security rules for personal information."
+    },
+    {
+      "identifier": "A.3.4",
+      "title": "Security ownership",
+      "parent": "A.3",
+      "description": "Assign responsibility for protecting personal information."
+    },
+    {
+      "identifier": "A.3.5",
+      "title": "Sensitivity levels",
+      "parent": "A.3",
+      "description": "Classify information according to the harm its exposure could cause."
+    },
+    {
+      "identifier": "A.3.6",
+      "title": "Handling labels",
+      "parent": "A.3",
+      "description": "Mark data so staff can recognize the applicable handling rules."
+    },
+    {
+      "identifier": "A.3.7",
+      "title": "Exchange rules",
+      "parent": "A.3",
+      "description": "Agree how personal information may move inside and outside the organization."
+    },
+    {
+      "identifier": "A.3.8",
+      "title": "Identity lifecycle",
+      "parent": "A.3",
+      "description": "Control creation, changes and retirement of identities used to process data."
+    },
+    {
+      "identifier": "A.3.9",
+      "title": "Permissions",
+      "parent": "A.3",
+      "description": "Grant, review and revoke access according to current duties."
+    },
+    {
+      "identifier": "A.3.10",
+      "title": "Supplier commitments",
+      "parent": "A.3",
+      "description": "Put security obligations into agreements with suppliers handling data."
+    },
+    {
+      "identifier": "A.3.11",
+      "title": "Breach preparation",
+      "parent": "A.3",
+      "description": "Assign responders and plan how to assess and report incidents involving personal data."
+    },
+    {
+      "identifier": "A.3.12",
+      "title": "Incident handling",
+      "parent": "A.3",
+      "description": "Contain exposure, preserve evidence and notify relevant parties as required."
+    },
+    {
+      "identifier": "A.3.13",
+      "title": "External obligations",
+      "parent": "A.3",
+      "description": "Track the laws and contracts governing data security."
+    },
+    {
+      "identifier": "A.3.14",
+      "title": "Record integrity",
+      "parent": "A.3",
+      "description": "Protect records from loss, tampering and inappropriate release."
+    },
+    {
+      "identifier": "A.3.15",
+      "title": "Independent assessment",
+      "parent": "A.3",
+      "description": "Arrange impartial reviews of security arrangements for personal data."
+    },
+    {
+      "identifier": "A.3.16",
+      "title": "Checking practice",
+      "parent": "A.3",
+      "description": "Review whether teams follow the organization’s security rules."
+    },
+    {
+      "identifier": "A.3.17",
+      "title": "Staff preparation",
+      "parent": "A.3",
+      "description": "Teach personnel how to protect data in their particular roles."
+    },
+    {
+      "identifier": "A.3.18",
+      "title": "Confidentiality commitments",
+      "parent": "A.3",
+      "description": "Identify and maintain enforceable commitments for people with access."
+    },
+    {
+      "identifier": "A.3.19",
+      "title": "Unattended workspaces",
+      "parent": "A.3",
+      "description": "Secure visible papers and screens when leaving a workspace."
+    },
+    {
+      "identifier": "A.3.20",
+      "title": "Media custody",
+      "parent": "A.3",
+      "description": "Control removable and other media throughout storage, movement and disposal."
+    },
+    {
+      "identifier": "A.3.21",
+      "title": "Retiring equipment",
+      "parent": "A.3",
+      "description": "Verify removal of personal data before reuse or disposal."
+    },
+    {
+      "identifier": "A.3.22",
+      "title": "Device safeguards",
+      "parent": "A.3",
+      "description": "Protect devices that store or display personal information."
+    },
+    {
+      "identifier": "A.3.23",
+      "title": "Verifying users",
+      "parent": "A.3",
+      "description": "Choose authentication strength according to access risk."
+    },
+    {
+      "identifier": "A.3.24",
+      "title": "Restorable copies",
+      "parent": "A.3",
+      "description": "Protect backups and test recovery of personal information."
+    },
+    {
+      "identifier": "A.3.25",
+      "title": "Activity records",
+      "parent": "A.3",
+      "description": "Record relevant activity and protect logs against alteration and exposure."
+    },
+    {
+      "identifier": "A.3.26",
+      "title": "Encryption decisions",
+      "parent": "A.3",
+      "description": "Define how to protect data with cryptography and manage the keys."
+    },
+    {
+      "identifier": "A.3.27",
+      "title": "Development process",
+      "parent": "A.3",
+      "description": "Build security controls into each stage of software delivery."
+    },
+    {
+      "identifier": "A.3.28",
+      "title": "Application safeguards",
+      "parent": "A.3",
+      "description": "Define security needs before building or buying applications that process personal information."
+    },
+    {
+      "identifier": "A.3.29",
+      "title": "Design principles",
+      "parent": "A.3",
+      "description": "Apply secure engineering principles to systems that handle personal data."
+    },
+    {
+      "identifier": "A.3.30",
+      "title": "External developers",
+      "parent": "A.3",
+      "description": "Oversee contractors’ work against agreed security requirements."
+    },
+    {
+      "identifier": "A.3.31",
+      "title": "Test datasets",
+      "parent": "A.3",
+      "description": "Select and protect test data to avoid unnecessary exposure of real people."
+    }
+  ]
+}

@@ -1,0 +1,157 @@
+{
+  "formatVersion": 2,
+  "framework": "ferpa",
+  "name": "FERPA",
+  "edition": "2026",
+  "sourceEdition": "Family Educational Rights and Privacy Act, 34 CFR Part 99, 2026 edition",
+  "sourceNote": "Selected obligations for schools and recipients of education records under 20 USC 1232g. Check coverage and definitions in §§ 99.1–99.3 and the conditions for each disclosure. See https://studentprivacy.ed.gov/ferpa",
+  "licenceNote": "Original summaries of U.S. federal regulations. The underlying federal text is in the public domain in the United States.",
+  "requirements": [
+    {
+      "identifier": "Subpart A",
+      "title": "Who exercises rights"
+    },
+    {
+      "identifier": "99.4",
+      "title": "Parents’ authority",
+      "parent": "Subpart A",
+      "description": "Honor either parent’s rights unless a binding instrument or applicable law specifically removes them."
+    },
+    {
+      "identifier": "99.5",
+      "title": "Transfer to the student",
+      "parent": "Subpart A",
+      "description": "Direct rights to the student at age 18 or attendance at a postsecondary institution, subject to the rules for applicants and permitted parental disclosures."
+    },
+    {
+      "identifier": "99.7",
+      "title": "Annual notice",
+      "parent": "Subpart A",
+      "description": "Each year explain inspection, amendment, consent and complaint rights, procedures and applicable school official criteria. Reach families with disabilities and parents whose primary language is not English."
+    },
+    {
+      "identifier": "99.8",
+      "title": "Law enforcement units",
+      "parent": "Subpart A",
+      "description": "Separate records created and kept by the unit for law enforcement from education records, which retain their protections when shared with the unit."
+    },
+    {
+      "identifier": "Subpart B",
+      "title": "Reviewing education records"
+    },
+    {
+      "identifier": "99.10",
+      "title": "Inspection requests",
+      "parent": "Subpart B",
+      "description": "Provide access within a reasonable time and no later than 45 days. Explain records, arrange copies or alternatives when needed for access and preserve records while requests are pending."
+    },
+    {
+      "identifier": "99.11",
+      "title": "Copy charges",
+      "parent": "Subpart B",
+      "description": "Do not charge for search or retrieval. Only charge for copies if doing so will not effectively prevent inspection."
+    },
+    {
+      "identifier": "99.12",
+      "title": "Limits on inspection",
+      "parent": "Subpart B",
+      "description": "Isolate the requesting student’s information in shared records and apply the narrow postsecondary rules for parental finances and confidential recommendations."
+    },
+    {
+      "identifier": "Subpart C",
+      "title": "Disputing an entry"
+    },
+    {
+      "identifier": "99.20",
+      "title": "Amendment decisions",
+      "parent": "Subpart C",
+      "description": "Decide challenges to inaccurate, misleading or privacy-infringing entries in a reasonable time. Explain the hearing right when refusing a change."
+    },
+    {
+      "identifier": "99.21",
+      "title": "After a hearing",
+      "parent": "Subpart C",
+      "description": "Correct the record and notify the requester in writing when warranted. Otherwise allow a statement of disagreement, keep it with the disputed material and include it in later disclosures."
+    },
+    {
+      "identifier": "99.22",
+      "title": "Hearing safeguards",
+      "parent": "Subpart C",
+      "description": "Arrange timely notice and an impartial hearing. Allow evidence and assistance and issue a reasoned written decision based only on the hearing record."
+    },
+    {
+      "identifier": "Subpart D",
+      "title": "Sharing education records"
+    },
+    {
+      "identifier": "99.30",
+      "title": "Consent before release",
+      "parent": "Subpart D",
+      "description": "Unless an exception applies, obtain signed, dated consent naming the records, purpose and recipients. Authenticate electronic consent and supply requested copies as required."
+    },
+    {
+      "identifier": "99.31",
+      "title": "Exceptions to consent",
+      "parent": "Subpart D",
+      "description": "Document the applicable exception and check its conditions. Limit school official access to legitimate educational interests, control outsourced functions and authenticate recipients. Assess reidentification risk before releasing deidentified records."
+    },
+    {
+      "identifier": "99.32",
+      "title": "Disclosure register",
+      "parent": "Subpart D",
+      "description": "Subject to listed exceptions, record requests, recipients and their interests with the education records for as long as those records remain. Include required onward and emergency details and restrict inspection of the log."
+    },
+    {
+      "identifier": "99.33",
+      "title": "Onward use",
+      "parent": "Subpart D",
+      "description": "Notify recipients of applicable restrictions on use and further disclosure. Permit onward release only where the conditions for it are satisfied."
+    },
+    {
+      "identifier": "99.34",
+      "title": "Transfers between schools",
+      "parent": "Subpart D",
+      "description": "For enrollment or transfer disclosures, make the required notification attempt unless exempt and offer a copy and hearing on request."
+    },
+    {
+      "identifier": "99.35",
+      "title": "Programme audits",
+      "parent": "Subpart D",
+      "description": "Restrict access to authorized representatives for permitted audit, evaluation or enforcement work. Use required written agreements, prevent other uses and ensure destruction when data is no longer needed."
+    },
+    {
+      "identifier": "99.36",
+      "title": "Emergency decisions",
+      "parent": "Subpart D",
+      "description": "Evaluate the circumstances for an articulable, significant threat and share only with parties who need the information to protect health or safety."
+    },
+    {
+      "identifier": "99.37",
+      "title": "Directory disclosures",
+      "parent": "Subpart D",
+      "description": "Publish the categories, objection right and deadline before disclosure. Honor applicable restrictions and outstanding opt-outs, including those from former students."
+    },
+    {
+      "identifier": "99.38",
+      "title": "Juvenile justice disclosures",
+      "parent": "Subpart D",
+      "description": "For the post-1974 state law exception, verify the pre-adjudication purpose and obtain written assurances against unauthorized onward release."
+    },
+    {
+      "identifier": "Subpart E",
+      "title": "Conflicts with other law"
+    },
+    {
+      "identifier": "99.61",
+      "title": "Reporting a legal conflict",
+      "parent": "Subpart E",
+      "description": "Notify the Department of Education within 45 days after determining that state or local law prevents compliance. Include the conflicting provision and its text."
+    },
+    {
+      "identifier": "99.62",
+      "title": "Requested reports",
+      "parent": "Subpart E",
+      "description": "Provide reports and information the Department requires to carry out its enforcement responsibilities."
+    }
+  ]
+}
