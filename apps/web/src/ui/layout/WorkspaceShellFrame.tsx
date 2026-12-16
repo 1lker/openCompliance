@@ -97,6 +97,7 @@ export function WorkspaceShellFrame({
   inbox,
   footer,
   workspaceName = "Open Compliance",
+  workspaceMark,
   workspaceNote,
   railPending = false,
   onNavigate,
@@ -113,6 +114,8 @@ export function WorkspaceShellFrame({
   footer: ReactNode;
   /** The name at the top of the section panel: the workspace's, or the product's while the workspace has none. */
   workspaceName?: ReactNode;
+  /** The mark before that name: the workspace's logo (`WorkspaceLogoMark`). Without it, the product mark. */
+  workspaceMark?: ReactNode;
   /** A short line under that name, such as "Example workspace". */
   workspaceNote?: ReactNode;
   /** True on a fresh device while the rail's privacy and account gates resolve for the first time. */
@@ -232,6 +235,7 @@ export function WorkspaceShellFrame({
       settings={pinnedFooterNav}
       dock={footer}
       workspaceName={workspaceName}
+      workspaceMark={workspaceMark}
       workspaceNote={workspaceNote}
       isCollapsed={!isCompact && isRailCollapsed}
       onCollapsedChange={handleRailCollapsedChange}

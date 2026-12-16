@@ -123,7 +123,7 @@ export default function FirstRunGuide({ access }: { access: WorkspaceAccess }) {
     },
     {
       label: "Website and logo",
-      body: "Members see them in Settings. The logo is optional.",
+      body: "The logo shows in the sidebar and on the public Trust Center. It is optional.",
       action: (
         <Actions>
           <Button label={brand.data.website ? "Change website" : "Add website"} variant="secondary"
