@@ -1,4 +1,5 @@
 import { expect, test, type Page } from "@playwright/test";
+import { connectorTables, openConnectorGroups } from "./support/connectorList";
 import type { WorkspaceAccess } from "../src/api";
 import type {
   DigitaloceanConnection,
@@ -259,7 +260,8 @@ test("navigates from Connectors to /digitalocean", async ({ page }) => {
   await page.route(path, (route) => route.fulfill({ json: makeConnection() }));
 
   await page.goto("/connectors");
-  const link = page.getByRole("table", { name: "Connectors" }).getByRole("link", { name: "DigitalOcean", exact: true });
+  await openConnectorGroups(page);
+  const link = connectorTables(page).getByRole("link", { name: "DigitalOcean", exact: true });
   await expect(link).toHaveAttribute("href", "/digitalocean");
   await link.click();
   await expect(page).toHaveURL(/\/digitalocean$/);

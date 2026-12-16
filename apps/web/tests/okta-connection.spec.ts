@@ -1,4 +1,5 @@
 import { expect, test, type Page } from "@playwright/test";
+import { connectorTables, openConnectorGroups } from "./support/connectorList";
 import { navigationToggle } from "./support/workspaceNavigation";
 import type { WorkspaceAccess } from "../src/api";
 import type { components } from "../src/generated/schema";
@@ -761,7 +762,8 @@ test("the Connectors screen lists Okta, links to its page and shows its key file
   };
   await page.route(/\/api\/connectors\/inventory$/, (route) => route.fulfill({ json: { access: operator, connectors: [okta] } }));
   await page.goto("/connectors");
-  const okRow = page.getByRole("table", { name: "Connectors" }).getByRole("row").filter({ hasText: "Okta" });
+  await openConnectorGroups(page);
+  const okRow = connectorTables(page).getByRole("row").filter({ hasText: "Okta" });
   await expect(okRow.getByRole("link", { name: "Okta", exact: true })).toHaveAttribute("href", "/okta");
   await expect(await connectorPeekSecret(page, "Okta")).toContainText("okta_service_app_key");
   await expectNoHorizontalOverflow(page);
