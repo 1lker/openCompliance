@@ -1,13 +1,18 @@
 import { Button } from "@astryxdesign/core/Button";
+import { MoreMenu } from "@astryxdesign/core/MoreMenu";
+import { Collapsible } from "@astryxdesign/core/Collapsible";
 import { Link } from "@astryxdesign/core/Link";
 import { MetadataListItem } from "@astryxdesign/core/MetadataList";
 import { Text } from "@astryxdesign/core/Text";
 import { useEffect, useRef, useState } from "react";
+import { publicAccentSwatch } from "../../appearance";
 import type { ApiError, WorkspaceAccess } from "../../api";
 import { useActionToast } from "../../ui/feedback";
 import { BreakAtSeparators } from "../../ui/BreakAtSeparators";
-import { CopyInline } from "../../ui/Identifier";
-import { DividerRows, Facts, ItemLines, Page, PageFailure, ProseMeasure } from "../../ui/layout";
+import { CopyInline, Identifier } from "../../ui/Identifier";
+import { DateText } from "../../ui/DateText";
+import { LifecycleText } from "../../ui/status/LifecycleText";
+import { AccentSwatch, Actions, DividerRows, Facts, FaviconPreview, InlineRow, ItemLines, Page, PageFailure, ProseMeasure, ListRow, Rows } from "../../ui/layout";
 import { useRecentlySavedRow } from "../../ui/motion/useRecentlySavedRow";
 import { ConfirmDialog, ReasonDialog } from "../../ui/overlay/Dialogs";
 import { OverlayPresence } from "../../ui/overlay/OverlayPresence";
@@ -15,18 +20,23 @@ import { Region } from "../../ui/Region";
 import { PageSkeleton } from "../../ui/states/PageSkeleton";
 import { WrittenText } from "../../ui/WrittenText";
 import type { NavigateSearchOptions } from "../../workspace-session/useWorkspaceNavigation";
-import type {
-  FrameworkSetting,
-  PublishDocumentInput,
-  TrustCenterAccessRequest,
-  TrustCenterDocument,
-  TrustCenterDocumentFilter,
+import {
+  brandAccentLabels,
+  TRUST_CENTER_FAQ_MAX,
+  type FrameworkSetting,
+  type PublishDocumentInput,
+  type TrustCenterFaq,
+  type TrustCenterAccessRequest,
+  type TrustCenterDocument,
+  type TrustCenterDocumentFilter,
 } from "../types";
 import AccessLinkDialog from "./AccessLinkDialog";
 import AccessRequestsSection from "./AccessRequestsSection";
 import ApproveAccessDialog from "./ApproveAccessDialog";
 import EditAccessSettingsDialog, { type EditAccessSettingsInput } from "./EditAccessSettingsDialog";
 import EditContactDialog, { type EditContactInput } from "./EditContactDialog";
+import EditCustomDomainDialog from "./EditCustomDomainDialog";
+import EditFaqDialog from "./EditFaqDialog";
 import EditFrameworksDialog from "./EditFrameworksDialog";
 import FrameworksSection from "./FrameworksSection";
 import ReadyToPublishSection, { type ReadyStep } from "./ReadyToPublishSection";
@@ -50,6 +60,8 @@ export const PUBLISH_DOCUMENT_BUTTON_ID = "publish-trust-center-document";
 export const EDIT_TRUST_CENTER_SETTINGS_BUTTON_ID = "edit-trust-center-settings";
 export const EDIT_ACCESS_SETTINGS_BUTTON_ID = "edit-trust-center-access";
 export const EDIT_CONTACT_BUTTON_ID = "edit-trust-center-contact";
+export const EDIT_FAQS_BUTTON_ID = "edit-trust-center-faqs";
+export const EDIT_CUSTOM_DOMAIN_BUTTON_ID = "edit-trust-center-custom-domain";
 
 type AccessTask =
   | { kind: "approve"; request: TrustCenterAccessRequest; error?: string }
@@ -57,6 +69,13 @@ type AccessTask =
   | { kind: "revoke"; request: TrustCenterAccessRequest; error?: string };
 
 type ActionSource = "table" | "peek";
+
+/** A host name is pointed at with a CNAME record; an IPv4 or IPv6 address needs an A or AAAA record. */
+function aliasRecordKind(target: string): "A" | "AAAA" | "CNAME" {
+  if (/^\d{1,3}(\.\d{1,3}){3}$/.test(target)) return "A";
+  if (target.includes(":") || target.startsWith("[")) return "AAAA";
+  return "CNAME";
+}
 
 type ConfirmTask =
   | { kind: "withdraw"; document: TrustCenterDocument; source: ActionSource; error?: string }
@@ -167,6 +186,12 @@ export default function TrustCenterView({
   const [contactError, setContactError] = useState("");
   const [editingFrameworks, setEditingFrameworks] = useState(false);
   const [frameworksError, setFrameworksError] = useState("");
+  /** The question being edited by its place in the list, or "new" for one being added. */
+  const [editingFaq, setEditingFaq] = useState<number | "new">();
+  const [removingFaq, setRemovingFaq] = useState<number>();
+  const [faqsError, setFaqsError] = useState("");
+  const [editingDomain, setEditingDomain] = useState(false);
+  const [domainError, setDomainError] = useState("");
   const editSettingsRef = useRef<HTMLElement | null>(null);
 
   useEffect(() => {
@@ -304,6 +329,8 @@ export default function TrustCenterView({
       subprocessorsEnabled: vm.overview.settings.subprocessorsEnabled,
       title: input.title,
       summary: input.summary,
+      brandAccent: input.brandAccent,
+      ...(input.favicon !== undefined ? { favicon: input.favicon } : {}),
     });
     if (isTrustCenterFailure(result)) {
       if (result.message) setSettingsError(result.message);
@@ -313,7 +340,7 @@ export default function TrustCenterView({
     setEditingSettings(false);
     setSettingsError("");
     toast.clearFailures();
-    toast.done("Heading and summary saved");
+    toast.done("Public page saved");
     setFocusTarget({ kind: "edit-settings" });
   }
 
@@ -350,6 +377,7 @@ export default function TrustCenterView({
       ndaText: input.ndaText,
       accessDays: input.accessDays,
       autoApproveDomains: input.autoApproveDomains,
+      ndaExempt: input.ndaExempt,
     });
     if (isTrustCenterFailure(result)) {
       if (result.message) setAccessSettingsError(result.message);
@@ -378,6 +406,76 @@ export default function TrustCenterView({
     setEditingContact(false);
     toast.clearFailures();
     toast.done("Contact and links saved");
+  }
+
+  /** Saves the whole list; returns the failure to show, "" when the session changed, or null. */
+  async function saveFaqs(faqs: TrustCenterFaq[], done: string): Promise<string | null> {
+    if (!vm.overview) return "";
+    setFaqsError("");
+    const result = await vm.updateSettings({
+      subprocessorsEnabled: vm.overview.settings.subprocessorsEnabled,
+      faqs,
+    });
+    if (isTrustCenterFailure(result)) return result.message;
+    toast.clearFailures();
+    toast.done(done);
+    return null;
+  }
+
+  async function handleSaveFaq(faq: TrustCenterFaq) {
+    if (!vm.overview || editingFaq === undefined) return;
+    const current = vm.overview.settings.faqs;
+    const next = editingFaq === "new"
+      ? [...current, faq]
+      : current.map((item, index) => (index === editingFaq ? faq : item));
+    const failure = await saveFaqs(next, editingFaq === "new" ? "Question added" : "Question saved");
+    if (failure) setFaqsError(failure);
+    else setEditingFaq(undefined);
+  }
+
+  async function handleMoveFaq(index: number, by: -1 | 1) {
+    if (!vm.overview) return;
+    const next = [...vm.overview.settings.faqs];
+    const [moved] = next.splice(index, 1);
+    if (!moved) return;
+    next.splice(index + by, 0, moved);
+    const failure = await saveFaqs(next, "Order saved");
+    if (failure) toast.failed(failure);
+  }
+
+  async function handleRemoveFaq() {
+    if (!vm.overview || removingFaq === undefined) return;
+    const next = vm.overview.settings.faqs.filter((_, index) => index !== removingFaq);
+    const failure = await saveFaqs(next, "Question removed");
+    if (failure) setFaqsError(failure);
+    else setRemovingFaq(undefined);
+  }
+
+  async function handleSaveCustomDomain(customDomain: string | null) {
+    if (!vm.overview) return;
+    setDomainError("");
+    const result = await vm.updateSettings({
+      subprocessorsEnabled: vm.overview.settings.subprocessorsEnabled,
+      customDomain,
+    });
+    if (isTrustCenterFailure(result)) {
+      if (result.message) setDomainError(result.message);
+      else setEditingDomain(false);
+      return;
+    }
+    setEditingDomain(false);
+    toast.clearFailures();
+    toast.done(customDomain ? "Custom domain saved" : "Custom domain removed");
+  }
+
+  async function handleCheckCustomDomain() {
+    const result = await vm.checkCustomDomain();
+    if (isTrustCenterFailure(result)) {
+      if (result.message) toast.failed(result.message);
+      return;
+    }
+    toast.clearFailures();
+    toast.done(result.customDomain?.verifiedAt ? "Domain verified" : "The verification record was not found yet");
   }
 
   async function handleSaveFrameworks(frameworks: FrameworkSetting[]) {
@@ -471,6 +569,7 @@ export default function TrustCenterView({
   }
 
   const { overview } = vm;
+  const customDomain = overview.settings.customDomain ?? null;
   const fullPublicUrl = overview.settings.publicUrl;
   const publicSummary = overview.settings.summary?.trim() || null;
   const filteredDocuments = route.status === "all"
@@ -487,6 +586,21 @@ export default function TrustCenterView({
   const nextDocument = peekIndex >= 0 && peekIndex < filteredDocuments.length - 1
     ? filteredDocuments[peekIndex + 1]
     : undefined;
+
+  const requestsWaiting = (requestsVm.requests ?? []).some((request) => request.status === "pending");
+  const accessRequests = (
+    <AccessRequestsSection
+      requests={requestsVm.requests}
+      status={requestsVm.status}
+      hasOnRequestDocuments={overview.documents.some((doc) => doc.status === "published" && doc.access === "on_request")}
+      busy={requestsVm.isDeciding}
+      onRetry={requestsVm.retry}
+      onApprove={(request) => { toast.clearFailures(); setAccessTask({ kind: "approve", request }); }}
+      onDecline={(request) => { toast.clearFailures(); setDeclineReason(""); setAccessTask({ kind: "decline", request }); }}
+      onNewLink={(request) => void handleAccessDecision(request, "link")}
+      onRevoke={(request) => { toast.clearFailures(); setAccessTask({ kind: "revoke", request }); }}
+    />
+  );
 
   return (
     <Page
@@ -713,6 +827,56 @@ export default function TrustCenterView({
             )}
           </OverlayPresence>
 
+          <OverlayPresence value={editingFaq === undefined ? null : { at: editingFaq }}>
+            {({ at }) => (
+              <EditFaqDialog
+                faq={at === "new" ? null : overview.settings.faqs[at] ?? null}
+                busy={vm.isUpdatingSettings}
+                error={faqsError}
+                onClose={() => {
+                  if (!vm.isUpdatingSettings) {
+                    setEditingFaq(undefined);
+                    setFaqsError("");
+                  }
+                }}
+                onSubmit={(faq) => void handleSaveFaq(faq)}
+              />
+            )}
+          </OverlayPresence>
+
+          <OverlayPresence value={removingFaq === undefined ? null : overview.settings.faqs[removingFaq] ?? null}>
+            {(faq) => (
+              <ConfirmDialog
+                isOpen
+                onClose={() => { if (!vm.isUpdatingSettings) { setRemovingFaq(undefined); setFaqsError(""); } }}
+                title="Remove this question?"
+                description={`"${faq.question}" leaves the public page.`}
+                error={faqsError || undefined}
+                actionLabel={faqsError ? "Retry" : "Remove question"}
+                actionVariant="destructive"
+                isBusy={vm.isUpdatingSettings}
+                onConfirm={() => void handleRemoveFaq()}
+              />
+            )}
+          </OverlayPresence>
+
+          <OverlayPresence value={editingDomain ? overview.settings : null}>
+            {(activeSettings) => (
+              <EditCustomDomainDialog
+                customDomain={activeSettings.customDomain}
+                busy={vm.isUpdatingSettings}
+                error={domainError}
+                onClose={() => {
+                  if (!vm.isUpdatingSettings) {
+                    setEditingDomain(false);
+                    setDomainError("");
+                  }
+                }}
+                onSubmit={(domain) => void handleSaveCustomDomain(domain)}
+              />
+            )}
+          </OverlayPresence>
+
           <OverlayPresence value={editingContact ? overview.settings : null}>
             {(activeSettings) => (
               <EditContactDialog
@@ -794,6 +958,8 @@ export default function TrustCenterView({
         </>
       )}
     >
+      {requestsWaiting && accessRequests}
+
       <ReadyToPublishSection
         overview={overview}
         busy={vm.isUpdatingSettings}
@@ -826,17 +992,7 @@ export default function TrustCenterView({
         }}
       />
 
-      <AccessRequestsSection
-        requests={requestsVm.requests}
-        status={requestsVm.status}
-        hasOnRequestDocuments={overview.documents.some((doc) => doc.status === "published" && doc.access === "on_request")}
-        busy={requestsVm.isDeciding}
-        onRetry={requestsVm.retry}
-        onApprove={(request) => { toast.clearFailures(); setAccessTask({ kind: "approve", request }); }}
-        onDecline={(request) => { toast.clearFailures(); setDeclineReason(""); setAccessTask({ kind: "decline", request }); }}
-        onNewLink={(request) => void handleAccessDecision(request, "link")}
-        onRevoke={(request) => { toast.clearFailures(); setAccessTask({ kind: "revoke", request }); }}
-      />
+      {!requestsWaiting && accessRequests}
 
       <Region
         title="Access to private documents"
@@ -875,6 +1031,17 @@ export default function TrustCenterView({
               <Text color="secondary">Every request waits for you</Text>
             )}
           </MetadataListItem>
+          <MetadataListItem label="Skip the agreement">
+            {overview.settings.ndaExempt.length > 0 ? (
+              <Text>
+                {overview.settings.ndaExempt.length === 1
+                  ? <bdi>{overview.settings.ndaExempt[0]}</bdi>
+                  : `${overview.settings.ndaExempt.length} addresses and domains`}
+              </Text>
+            ) : (
+              <Text color="secondary">Everyone accepts it</Text>
+            )}
+          </MetadataListItem>
         </Facts>
       </Region>
 
@@ -904,7 +1071,7 @@ export default function TrustCenterView({
       />
 
       <Region
-        title="Public heading and summary"
+        title="Public page"
         actions={(
           <Button
             id={EDIT_TRUST_CENTER_SETTINGS_BUTTON_ID}
@@ -927,6 +1094,19 @@ export default function TrustCenterView({
             ) : (
               <Text color="secondary">No summary set</Text>
             )}
+          </MetadataListItem>
+          <MetadataListItem label="Look">
+            <InlineRow>
+              {overview.settings.brandAccent ? (
+                <>
+                  <AccentSwatch color={publicAccentSwatch(overview.settings.brandAccent) ?? "currentColor"} />
+                  <Text>{brandAccentLabels[overview.settings.brandAccent]}</Text>
+                </>
+              ) : <Text>Neutral</Text>}
+              {overview.settings.faviconUrl
+                ? <FaviconPreview src={overview.settings.faviconUrl} alt="Favicon" />
+                : <Text color="secondary">default favicon</Text>}
+            </InlineRow>
           </MetadataListItem>
         </Facts>
       </Region>
@@ -972,6 +1152,106 @@ export default function TrustCenterView({
             ) : <Text color="secondary">No links</Text>}
           </MetadataListItem>
         </Facts>
+      </Region>
+
+      <Region
+        title="Custom domain"
+        actions={(
+          <Button
+            id={EDIT_CUSTOM_DOMAIN_BUTTON_ID}
+            label={customDomain ? "Edit" : "Add domain"}
+            variant="secondary"
+            isDisabled={vm.isUpdatingSettings || vm.isCheckingDomain}
+            onClick={() => {
+              toast.clearFailures();
+              setDomainError("");
+              setEditingDomain(true);
+            }}
+          />
+        )}
+      >
+        {customDomain ? (
+          <DividerRows as="ul" aria-label="Custom domain">
+            <InlineRow>
+              <Text weight="semibold"><BreakAtSeparators value={customDomain.domain} /></Text>
+              {customDomain.verifiedAt
+                ? <LifecycleText kind="trust_center_domain" state="verified" detail={customDomain.serving ? "served here" : "point the site at it to serve"} />
+                : <LifecycleText kind="trust_center_domain" state="unverified" detail={customDomain.checkedAt ? <>checked <DateText value={customDomain.checkedAt} withTime /></> : undefined} />}
+            </InlineRow>
+            <Collapsible
+              key={customDomain.verifiedAt ? "verified" : "unverified"}
+              defaultIsOpen={!customDomain.verifiedAt}
+              trigger={<Text>DNS records</Text>}
+            >
+              <Facts placement="page">
+                <MetadataListItem label="TXT record">
+                  <ItemLines
+                    lead={<Identifier value={customDomain.verificationName} label="TXT record name" />}
+                    body={<Identifier value={customDomain.verificationValue} label="TXT record value" />}
+                  />
+                </MetadataListItem>
+                <MetadataListItem label={`${aliasRecordKind(customDomain.aliasTarget)} record`}>
+                  <ItemLines
+                    lead={<Identifier value={customDomain.domain} label={`${aliasRecordKind(customDomain.aliasTarget)} record name`} />}
+                    body={<Identifier value={customDomain.aliasTarget} label={`${aliasRecordKind(customDomain.aliasTarget)} record value`} isWhole />}
+                  />
+                </MetadataListItem>
+              </Facts>
+              <Actions>
+                <Button
+                  label="Check DNS"
+                  variant="secondary"
+                  isLoading={vm.isCheckingDomain}
+                  isDisabled={vm.isUpdatingSettings || vm.isCheckingDomain}
+                  onClick={() => void handleCheckCustomDomain()}
+                />
+              </Actions>
+            </Collapsible>
+          </DividerRows>
+        ) : <Text color="secondary">No custom domain. Visitors use the public link above.</Text>}
+      </Region>
+
+      <Region
+        title="Questions and answers"
+        actions={(
+          <Button
+            id={EDIT_FAQS_BUTTON_ID}
+            label="Add question"
+            variant="secondary"
+            isDisabled={vm.isUpdatingSettings || overview.settings.faqs.length >= TRUST_CENTER_FAQ_MAX}
+            onClick={() => {
+              toast.clearFailures();
+              setFaqsError("");
+              setEditingFaq("new");
+            }}
+          />
+        )}
+      >
+        {overview.settings.faqs.length > 0 ? (
+          <Rows aria-label="Questions on the public page">
+            {overview.settings.faqs.map((faq, index, all) => (
+              <ListRow
+                key={`${index}:${faq.question}`}
+                title={<bdi>{faq.question}</bdi>}
+                body={<Text color="secondary" maxLines={1}><bdi>{faq.answer}</bdi></Text>}
+                onActivate={() => { setFaqsError(""); setEditingFaq(index); }}
+                activateLabel={`Edit ${faq.question}`}
+                menu={(
+                  <MoreMenu
+                    alignment="end"
+                    label={`Actions for ${faq.question}`}
+                    items={[
+                      { label: "Edit", onClick: () => { setFaqsError(""); setEditingFaq(index); } },
+                      ...(index > 0 ? [{ label: "Move up", onClick: () => void handleMoveFaq(index, -1) }] : []),
+                      ...(index < all.length - 1 ? [{ label: "Move down", onClick: () => void handleMoveFaq(index, 1) }] : []),
+                      { label: "Remove", variant: "destructive" as const, onClick: () => { setFaqsError(""); setRemovingFaq(index); } },
+                    ]}
+                  />
+                )}
+              />
+            ))}
+          </Rows>
+        ) : <Text color="secondary">No questions yet. Answer the ones buyers ask most, so they find them before they write.</Text>}
       </Region>
     </Page>
   );

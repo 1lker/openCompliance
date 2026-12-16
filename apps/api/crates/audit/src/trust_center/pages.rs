@@ -234,6 +234,20 @@ fn structured_data(payload: &PublicTrustCenter, canonical: &str, description: &s
     if let Some(updated_at) = payload.updated_at {
         page["dateModified"] = Value::String(updated_at.to_rfc3339_opts(SecondsFormat::Secs, true));
     }
+    if !payload.faqs.is_empty() {
+        let questions: Vec<Value> = payload
+            .faqs
+            .iter()
+            .map(|faq| {
+                json!({
+                    "@type": "Question",
+                    "name": faq.question,
+                    "acceptedAnswer": { "@type": "Answer", "text": faq.answer },
+                })
+            })
+            .collect();
+        page["hasPart"] = json!({ "@type": "FAQPage", "mainEntity": questions });
+    }
     page
 }
 
@@ -324,6 +338,21 @@ fn content(payload: &PublicTrustCenter) -> String {
             out.push_str("</li>");
         }
         out.push_str("</ul></section>");
+    }
+    if !payload.faqs.is_empty() {
+        out.push_str("<section><h2>Questions and answers</h2>");
+        for faq in &payload.faqs {
+            let _ = write!(out, "<h3>{}</h3>", escape(&faq.question));
+            for paragraph in faq
+                .answer
+                .split('\n')
+                .map(str::trim)
+                .filter(|line| !line.is_empty())
+            {
+                let _ = write!(out, "<p>{}</p>", escape(paragraph));
+            }
+        }
+        out.push_str("</section>");
     }
     if payload.subprocessors_enabled && !payload.subprocessors.is_empty() {
         out.push_str("<section><h2>Subprocessors</h2><ul>");
@@ -435,6 +464,9 @@ fn published_page(template: &str, found: &PublicPage, canonical: &str, on_site: 
         canonical = escape(canonical),
         title = escape(title),
     );
+    if let Some(favicon) = payload.favicon_url.as_deref() {
+        let _ = write!(head, "<link rel=\"icon\" href=\"{}\" />", escape(favicon));
+    }
     if on_site {
         let _ = write!(
             head,
@@ -647,6 +679,9 @@ mod tests {
             contact_email: None,
             privacy_url: None,
             links: Vec::new(),
+            brand_accent: None,
+            favicon_url: None,
+            faqs: Vec::new(),
         }
     }
 
@@ -817,6 +852,34 @@ mod tests {
             assert!(page.contains(&format!("<meta name=\"{SITE_META}\" content=\"acme\" />")));
             assert!(page.contains(&format!("<meta name=\"robots\" content=\"{NOINDEX}\" />")));
         }
+    }
+
+    #[test]
+    fn the_favicon_and_the_questions_reach_crawlers() {
+        let mut shown = payload();
+        shown.favicon_url = Some("/api/public/trust-center/acme/favicon?v=0123456789ab".to_owned());
+        shown.faqs = vec![super::super::branding::TrustCenterFaq {
+            question: "Do you <encrypt> data?".to_owned(),
+            answer: "Yes.\nAt rest & in transit.".to_owned(),
+        }];
+        let html = published_page(
+            FALLBACK_TEMPLATE,
+            &PublicPage {
+                payload: shown,
+                has_content: true,
+            },
+            "https://trust.acme.test/",
+            false,
+        );
+        assert!(html.contains(
+            "<link rel=\"icon\" href=\"/api/public/trust-center/acme/favicon?v=0123456789ab\" />"
+        ));
+        assert!(html.contains(
+            "<h2>Questions and answers</h2><h3>Do you &lt;encrypt&gt; data?</h3><p>Yes.</p><p>At rest &amp; in transit.</p>"
+        ));
+        assert!(html.contains("\"@type\":\"FAQPage\""));
+        assert!(!page(true, false).contains("rel=\"icon\""));
+        assert!(!page(true, false).contains("Questions and answers"));
     }
 
     #[test]

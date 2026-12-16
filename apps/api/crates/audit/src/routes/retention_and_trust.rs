@@ -141,6 +141,14 @@ pub(super) fn routes() -> ApiRoutes {
                 .layer(DefaultBodyLimit::max(trust_center::SETTINGS_BODY_LIMIT)),
         )
         .route(
+            "/trust-center/custom-domain/check",
+            route_guard::post(
+                Members(MANAGE_PROGRAM),
+                trust_center::custom_domain::check_domain,
+            )
+            .layer(DefaultBodyLimit::max(trust_center::SETTINGS_BODY_LIMIT)),
+        )
+        .route(
             "/trust-center/access-requests",
             route_guard::get(Members(MANAGE_PROGRAM), access_requests::list),
         )
@@ -158,6 +166,10 @@ pub(super) fn routes() -> ApiRoutes {
             "/trust-center/access-requests/{id}/revoke",
             route_guard::post(Members(MANAGE_PROGRAM), access_requests::revoke)
                 .layer(DefaultBodyLimit::max(access_requests::DECISION_BODY_LIMIT)),
+        )
+        .route(
+            "/trust-center/access-requests/{id}/nda-record",
+            route_guard::get(Members(MANAGE_PROGRAM), access_requests::nda_record),
         )
         .route(
             "/trust-center/access-requests/{id}/link",
@@ -193,6 +205,13 @@ pub(crate) fn public_trust_center() -> ApiRoutes {
                     "serves published Trust Center documents and, when enabled, the read-only subprocessor list to anonymous visitors",
                 ),
                 trust_center::public_view,
+            ),
+        )
+        .route(
+            "/public/trust-center/{slug}/favicon",
+            route_guard::get(
+                Public("serves the favicon an operator set for the public Trust Center page"),
+                trust_center::public_favicon,
             ),
         )
         .route(
@@ -240,6 +259,15 @@ pub(crate) fn public_trust_center() -> ApiRoutes {
                     "serves the document version pinned to an approved access link to its holder, after the terms are accepted",
                 ),
                 access_requests::download,
+            ),
+        )
+        .route(
+            "/public/trust-center/{slug}/access/{token}/nda-record",
+            route_guard::get(
+                Public(
+                    "serves the holder of an approved access link their own PDF record of accepting the confidentiality terms",
+                ),
+                access_requests::public_nda_record,
             ),
         )
 }

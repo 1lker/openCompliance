@@ -63,6 +63,9 @@ function publicPage(): PublicTrustCenter {
     subprocessors: [],
     frameworks: [{ name: "SOC 2", status: null, certificate: null }, { name: "ISO/IEC 27001:2022", status: null, certificate: null }],
     ndaRequired: true,
+    brandAccent: null,
+    faviconUrl: null,
+    faqs: [],
     contactEmail: null,
     privacyUrl: null,
     links: [],
@@ -80,6 +83,7 @@ function grant(accepted: boolean): PublicAccessGrant {
     ndaText: NDA_TEXT,
     ndaVersion: 1,
     ndaAcceptedAt: accepted ? "2026-12-14T12:30:00Z" : null,
+    ndaRecordPath: accepted ? `/api/public/trust-center/${SLUG}/access/${TOKEN}/nda-record` : null,
     documents: [
       {
         id: PRIVATE_DOC_ID,
@@ -132,6 +136,8 @@ function pendingRequest(): TrustCenterAccessRequest {
     ndaVersion: null,
     ndaAcceptedAt: null,
     ndaAcceptedName: null,
+    ndaExemptMatch: null,
+    ndaRecordAvailable: false,
     revokedAt: null,
     revokedBy: null,
     documents: [
@@ -162,6 +168,11 @@ function overview(): TrustCenterOverview {
       privacyUrl: null,
       links: [],
       autoApproveDomains: [],
+      ndaExempt: [],
+      brandAccent: null,
+      faviconUrl: null,
+      faqs: [],
+      customDomain: null,
     },
     documents: [onRequestDoc],
     publishedCount: 1,

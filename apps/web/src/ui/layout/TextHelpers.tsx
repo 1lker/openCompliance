@@ -359,6 +359,11 @@ export function AccentSwatch({ color }: { color: string }) {
   return <span className="accent-swatch" style={{ backgroundColor: color }} aria-hidden="true" />;
 }
 
+/** A favicon at the size a browser tab shows it. */
+export function FaviconPreview({ src, alt }: { src: string; alt: string }) {
+  return <img src={src} alt={alt} width={16} height={16} />;
+}
+
 /** Click-interception root around the signed-in workspace shell (`App.tsx`). */
 export function NavigationRoot({
   onClick,

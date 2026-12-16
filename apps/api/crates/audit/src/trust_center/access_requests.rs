@@ -18,7 +18,7 @@ use serde::{Deserialize, Serialize};
 use sqlx::{FromRow, PgConnection};
 use utoipa::ToSchema;
 
-use super::{MAX_ACCESS_DAYS, bind_actor, extras, record_download};
+use super::{MAX_ACCESS_DAYS, bind_actor, branding, extras, nda_pdf, record_download};
 use crate::{
     AppError, AppState, ErrorCode,
     access::{self, Member},
@@ -114,6 +114,11 @@ pub struct TrustCenterAccessRequest {
     /// Name the requester typed when accepting the terms.
     #[schema(required = true)]
     nda_accepted_name: Option<String>,
+    /// The address or work domain that let the grant open without the terms; null otherwise.
+    #[schema(required = true)]
+    nda_exempt_match: Option<String>,
+    /// Whether the PDF record of the acceptance can be downloaded.
+    nda_record_available: bool,
     #[schema(required = true)]
     revoked_at: Option<DateTime<Utc>>,
     #[schema(required = true)]
@@ -233,6 +238,9 @@ pub struct PublicAccessGrant {
     nda_version: Option<i32>,
     #[schema(required = true)]
     nda_accepted_at: Option<DateTime<Utc>>,
+    /// Where the requester downloads their PDF record of the acceptance; null until accepted.
+    #[schema(required = true)]
+    nda_record_path: Option<String>,
     documents: Vec<GrantedDocument>,
 }
 
@@ -266,6 +274,7 @@ struct StoredRequest {
     nda_version: Option<i32>,
     nda_accepted_at: Option<DateTime<Utc>>,
     nda_accepted_name: Option<String>,
+    nda_exempt_match: Option<String>,
     revoked_at: Option<DateTime<Utc>>,
     #[sqlx(json(nullable))]
     revoked_by: Option<PersonRef>,
@@ -304,7 +313,9 @@ impl From<StoredRequest> for TrustCenterAccessRequest {
             link_issued_at: row.link_issued_at,
             nda_version: row.nda_version,
             nda_accepted_at: row.nda_accepted_at,
+            nda_record_available: row.nda_accepted_at.is_some(),
             nda_accepted_name: row.nda_accepted_name,
+            nda_exempt_match: row.nda_exempt_match,
             revoked_at: row.revoked_at,
             revoked_by: row.revoked_by,
             documents: row.documents,
@@ -321,7 +332,8 @@ fn request_select_sql() -> String {
                 r.requested_at, r.decided_at, {decided_by} AS decided_by,
                 r.auto_approved_domain, r.decline_reason,
                 r.expires_at, r.link_issued_at, r.nda_version, r.nda_accepted_at,
-                r.nda_accepted_name, r.revoked_at, {revoked_by} AS revoked_by,
+                r.nda_accepted_name, r.nda_exempt_match, r.revoked_at,
+                {revoked_by} AS revoked_by,
                 coalesce((
                     SELECT jsonb_agg(jsonb_build_object(
                                'id', rd.trust_center_document_id,
@@ -503,8 +515,8 @@ pub async fn approve(
     if !valid_request_id(&id) {
         return Err(not_found());
     }
-    let (default_days, nda_version): (i32, Option<i32>) = sqlx::query_as(
-        "SELECT coalesce(s.access_days, $2), s.nda_version
+    let (default_days, nda_version, nda_exempt): (i32, Option<i32>, Vec<String>) = sqlx::query_as(
+        "SELECT coalesce(s.access_days, $2), s.nda_version, coalesce(s.nda_exempt, '{}')
          FROM (SELECT 1) one
          LEFT JOIN trust_center_settings s ON s.workspace_id = $1",
     )
@@ -523,6 +535,16 @@ pub async fn approve(
     if status != "pending" {
         return Err(conflict(ErrorCode::AccessRequestDecided));
     }
+    let requester_email: String = sqlx::query_scalar(
+        "SELECT requester_email FROM trust_center_access_requests
+         WHERE workspace_id = $1 AND id = $2",
+    )
+    .bind(&member.workspace_id)
+    .bind(&id)
+    .fetch_one(&mut *tx)
+    .await
+    .map_err(errors::database_unavailable)?;
+    let (nda_version, nda_exempt_match) = terms_for(nda_version, &requester_email, &nda_exempt);
 
     // Pin the exact version each still-published document shows now.
     let pinned = sqlx::query(
@@ -553,7 +575,8 @@ pub async fn approve(
              expires_at = statement_timestamp() + make_interval(days => $4),
              token_digest = $5,
              link_issued_at = statement_timestamp(),
-             nda_version = $6
+             nda_version = $6,
+             nda_exempt_match = $7
          WHERE workspace_id = $1 AND id = $2",
     )
     .bind(&member.workspace_id)
@@ -562,6 +585,7 @@ pub async fn approve(
     .bind(days)
     .bind(digest.as_slice())
     .bind(nda_version)
+    .bind(nda_exempt_match)
     .execute(&mut *tx)
     .await
     .map_err(errors::database_input)?;
@@ -922,6 +946,19 @@ pub async fn create(
 }
 
 /// A request approved on arrival, with the link's token, which is never stored.
+/// The terms a new grant must accept, and the exemption that waives them: none apply when the
+/// workspace set none, and none when the requester's address or work domain is exempt.
+fn terms_for<'a>(
+    nda_version: Option<i32>,
+    email: &str,
+    exempt: &'a [String],
+) -> (Option<i32>, Option<&'a str>) {
+    match (nda_version, branding::exempt_match(email, exempt)) {
+        (Some(_), Some(entry)) => (None, Some(entry)),
+        (version, _) => (version, None),
+    }
+}
+
 struct DomainApproval {
     token: String,
     digest: [u8; 32],
@@ -939,17 +976,33 @@ async fn approve_by_domain(
     id: &str,
     email: &str,
 ) -> Result<Option<DomainApproval>, AppError> {
-    let settings: Option<(String, Vec<String>, i32, Option<i32>)> = sqlx::query_as(
-        "SELECT title, auto_approve_domains, access_days, nda_version
+    #[derive(FromRow)]
+    struct DomainSettings {
+        title: String,
+        auto_approve_domains: Vec<String>,
+        access_days: i32,
+        nda_version: Option<i32>,
+        nda_exempt: Vec<String>,
+    }
+    let settings: Option<DomainSettings> = sqlx::query_as(
+        "SELECT title, auto_approve_domains, access_days, nda_version, nda_exempt
          FROM trust_center_settings WHERE workspace_id = $1",
     )
     .bind(slug)
     .fetch_optional(&mut *connection)
     .await
     .map_err(errors::database_unavailable)?;
-    let Some((title, domains, days, nda_version)) = settings else {
+    let Some(DomainSettings {
+        title,
+        auto_approve_domains: domains,
+        access_days: days,
+        nda_version,
+        nda_exempt,
+    }) = settings
+    else {
         return Ok(None);
     };
+    let (nda_version, nda_exempt_match) = terms_for(nda_version, email, &nda_exempt);
     let Some(domain) = extras::approved_domain(email, &domains) else {
         return Ok(None);
     };
@@ -977,7 +1030,8 @@ async fn approve_by_domain(
              expires_at = statement_timestamp() + make_interval(days => $4),
              token_digest = $5,
              link_issued_at = statement_timestamp(),
-             nda_version = $6
+             nda_version = $6,
+             nda_exempt_match = $7
          WHERE workspace_id = $1 AND id = $2 AND status = 'pending'
          RETURNING expires_at",
     )
@@ -987,6 +1041,7 @@ async fn approve_by_domain(
     .bind(days)
     .bind(digest.as_slice())
     .bind(nda_version)
+    .bind(nda_exempt_match)
     .fetch_one(&mut *connection)
     .await
     .map_err(errors::database_input)?;
@@ -1015,7 +1070,8 @@ async fn return_to_pending(
     let reset = sqlx::query(
         "UPDATE trust_center_access_requests
          SET status = 'pending', auto_approved_domain = NULL, decided_at = NULL,
-             expires_at = NULL, token_digest = NULL, link_issued_at = NULL, nda_version = NULL
+             expires_at = NULL, token_digest = NULL, link_issued_at = NULL, nda_version = NULL,
+             nda_exempt_match = NULL
          WHERE workspace_id = $1 AND id = $2 AND status = 'approved' AND token_digest = $3
            AND auto_approved_domain IS NOT NULL AND nda_accepted_at IS NULL",
     )
@@ -1062,6 +1118,7 @@ struct StoredGrant {
     id: String,
     title: String,
     requester_name: String,
+    requester_email: String,
     organisation: String,
     status: String,
     expires_at: DateTime<Utc>,
@@ -1080,7 +1137,8 @@ async fn open_grant(
 ) -> Result<StoredGrant, AppError> {
     let digest = access::digest_token(token).ok_or_else(not_found)?;
     let statement = format!(
-        "SELECT r.id, coalesce(s.title, $3) AS title, r.requester_name, r.organisation, r.status,
+        "SELECT r.id, coalesce(s.title, $3) AS title, r.requester_name, r.requester_email,
+                r.organisation, r.status,
                 r.expires_at, r.expires_at <= statement_timestamp() AS expired,
                 n.body AS nda_text, r.nda_version, r.nda_accepted_at
          FROM trust_center_access_requests r
@@ -1173,6 +1231,9 @@ async fn grant_view(
         expires_at: grant.expires_at,
         nda_text: grant.nda_text,
         nda_version: grant.nda_version,
+        nda_record_path: grant
+            .nda_accepted_at
+            .map(|_| format!("/api/public/trust-center/{slug}/access/{token}/nda-record")),
         nda_accepted_at: grant.nda_accepted_at,
         documents,
     })
@@ -1241,16 +1302,32 @@ pub async fn accept_terms(
         return Err(conflict(ErrorCode::Conflict));
     }
     if grant.nda_accepted_at.is_none() {
-        let accepted_at: DateTime<Utc> = sqlx::query_scalar(
+        let accepted_at: DateTime<Utc> = sqlx::query_scalar("SELECT statement_timestamp()")
+            .fetch_one(&mut *tx)
+            .await
+            .map_err(errors::database_unavailable)?;
+        let record = nda_pdf::render(&nda_pdf::NdaRecord {
+            trust_center_title: &grant.title,
+            request_id: &grant.id,
+            requester_name: &grant.requester_name,
+            requester_email: &grant.requester_email,
+            organisation: &grant.organisation,
+            accepted_name: &name,
+            accepted_at,
+            nda_version: input.nda_version,
+            nda_text: grant.nda_text.as_deref().unwrap_or_default(),
+        });
+        sqlx::query(
             "UPDATE trust_center_access_requests
-             SET nda_accepted_at = statement_timestamp(), nda_accepted_name = $3
-             WHERE workspace_id = $1 AND id = $2
-             RETURNING nda_accepted_at",
+             SET nda_accepted_at = $3, nda_accepted_name = $4, nda_pdf = $5
+             WHERE workspace_id = $1 AND id = $2",
         )
         .bind(&slug)
         .bind(&grant.id)
+        .bind(accepted_at)
         .bind(&name)
-        .fetch_one(&mut *tx)
+        .bind(&record)
+        .execute(&mut *tx)
         .await
         .map_err(errors::database_input)?;
         grant.nda_accepted_at = Some(accepted_at);
@@ -1324,6 +1401,122 @@ pub async fn download(
     Ok(evidence_documents::attachment(
         &content_type,
         &file_name,
+        bytes,
+    ))
+}
+
+/// The stored PDF record of a grant's acceptance. A grant accepted before records were kept
+/// gets one rendered from what it stored, with the same content.
+async fn nda_record_bytes(
+    connection: &mut PgConnection,
+    workspace_id: &str,
+    id: &str,
+) -> Result<Option<Vec<u8>>, AppError> {
+    #[derive(FromRow)]
+    struct Row {
+        nda_pdf: Option<Vec<u8>>,
+        title: String,
+        requester_name: String,
+        requester_email: String,
+        organisation: String,
+        nda_accepted_name: String,
+        nda_accepted_at: DateTime<Utc>,
+        nda_version: i32,
+        nda_text: String,
+    }
+    let row: Option<Row> = sqlx::query_as(
+        "SELECT r.nda_pdf, coalesce(s.title, $3) AS title, r.requester_name, r.requester_email,
+                r.organisation, r.nda_accepted_name, r.nda_accepted_at, r.nda_version,
+                n.body AS nda_text
+         FROM trust_center_access_requests r
+         JOIN trust_center_nda_versions n
+           ON (n.workspace_id, n.version) = (r.workspace_id, r.nda_version)
+         LEFT JOIN trust_center_settings s ON s.workspace_id = r.workspace_id
+         WHERE r.workspace_id = $1 AND r.id = $2 AND r.nda_accepted_at IS NOT NULL",
+    )
+    .bind(workspace_id)
+    .bind(id)
+    .bind(super::DEFAULT_TITLE)
+    .fetch_optional(connection)
+    .await
+    .map_err(errors::database_unavailable)?;
+    Ok(row.map(|row| {
+        row.nda_pdf.unwrap_or_else(|| {
+            nda_pdf::render(&nda_pdf::NdaRecord {
+                trust_center_title: &row.title,
+                request_id: id,
+                requester_name: &row.requester_name,
+                requester_email: &row.requester_email,
+                organisation: &row.organisation,
+                accepted_name: &row.nda_accepted_name,
+                accepted_at: row.nda_accepted_at,
+                nda_version: row.nda_version,
+                nda_text: &row.nda_text,
+            })
+        })
+    }))
+}
+
+#[utoipa::path(
+    get, path = "/api/trust-center/access-requests/{id}/nda-record",
+    operation_id = "downloadTrustCenterNdaRecord",
+    params(("id" = String, Path, description = "Access request ID")),
+    responses(
+        (status = 200, description = "The PDF record of the requester's acceptance of the confidentiality terms", content_type = "application/pdf", body = Vec<u8>),
+        (status = 404, description = "Access request not found in this workspace, or its terms were not accepted", body = crate::ApiError)
+    )
+)]
+pub async fn nda_record(
+    State(state): State<AppState>,
+    Path(id): Path<String>,
+    headers: HeaderMap,
+) -> Result<Response, AppError> {
+    let (mut tx, member) = access::guard(&state, &headers).await?;
+    if !valid_request_id(&id) {
+        return Err(not_found());
+    }
+    let bytes = nda_record_bytes(&mut tx, &member.workspace_id, &id)
+        .await?
+        .ok_or_else(not_found)?;
+    tx.commit().await.map_err(errors::database_unavailable)?;
+    Ok(evidence_documents::attachment(
+        "application/pdf",
+        &nda_pdf::file_name(&id),
+        bytes,
+    ))
+}
+
+#[utoipa::path(
+    get, path = "/api/public/trust-center/{slug}/access/{token}/nda-record",
+    operation_id = "downloadTrustCenterGrantNdaRecord",
+    params(
+        ("slug" = String, Path, description = "Trust Center workspace slug"),
+        ("token" = String, Path, description = "Access link token")
+    ),
+    responses(
+        (status = 200, description = "The requester's own PDF record of accepting the confidentiality terms", content_type = "application/pdf", body = Vec<u8>),
+        (status = 404, description = "Unknown link, or the terms were not accepted", body = crate::ApiError),
+        (status = 410, description = "The link was revoked or its access has ended", body = crate::ApiError)
+    )
+)]
+pub async fn public_nda_record(
+    State(state): State<AppState>,
+    Path((slug, token)): Path<(String, String)>,
+) -> Result<Response, AppError> {
+    public_slug(&state, &slug)?;
+    let mut tx = state
+        .pool
+        .begin()
+        .await
+        .map_err(errors::database_unavailable)?;
+    let grant = open_grant(&mut tx, &slug, &token, false).await?;
+    let bytes = nda_record_bytes(&mut tx, &slug, &grant.id)
+        .await?
+        .ok_or_else(not_found)?;
+    tx.commit().await.map_err(errors::database_unavailable)?;
+    Ok(evidence_documents::attachment(
+        "application/pdf",
+        &nda_pdf::file_name(&grant.id),
         bytes,
     ))
 }
