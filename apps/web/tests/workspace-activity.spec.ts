@@ -87,7 +87,7 @@ function activityRows(page: Page) {
 
 function nextActivityPage(page: Page) {
   return page.getByRole("navigation", { name: "Activity pages", exact: true })
-    .getByRole("button", { name: "Go to next page" });
+    .getByRole("button", { name: "Next page" });
 }
 
 function activityAlert(page: Page) {

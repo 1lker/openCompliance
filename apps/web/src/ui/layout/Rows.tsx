@@ -188,17 +188,18 @@ export function RowGoEnd({ count }: { count?: number }) {
 }
 
 /**
- * The groups of one list, each a `RowSection`, apart at the page's region rhythm (`gap={6}`), so a group's header reads
- * as the start of a new group and not as one more row.
+ * The groups of one list, each a `RowSection`. Each group's header is a tinted band (Linear's grouped lists), so the
+ * groups need only `gap={4}` between them to read apart: a folded group is one band, and bands sit close.
  */
 export function RowSections({ children }: { children?: ReactNode }) {
-  return <VStack gap={6}>{children}</VStack>;
+  return <VStack gap={4}>{children}</VStack>;
 }
 
 /**
  * One group of a list as a section that folds, its label and count as the trigger ("Failed 49"): Astryx `Collapsible`
- * with the chevron at the start. A list puts the group that needs action first and opens it; groups that need
- * nothing start folded, so the first screen shows what to do (Linear's grouped lists).
+ * with the chevron at the start, drawn as a tinted band the width of the rows' fill (`.oc-row-section`, tables spec). A
+ * list puts the group that needs action first and opens it; groups that need nothing start folded, so the first screen
+ * shows what to do (Linear's grouped lists).
  */
 export function RowSection({ label, count, defaultIsOpen = true, isOpen, onOpenChange, children }: {
   label: ReactNode;
@@ -212,18 +213,19 @@ export function RowSection({ label, count, defaultIsOpen = true, isOpen, onOpenC
 }) {
   return (
     <Collapsible
+      className="oc-row-section"
       defaultIsOpen={defaultIsOpen}
       isOpen={isOpen}
       onOpenChange={onOpenChange}
       chevronPosition="start"
       trigger={(
         // One row, so a label drawn as a status badge keeps its count beside it.
-        <HStack as="span" gap={1.5} vAlign="center">
+        <HStack as="span" gap={2} vAlign="center">
           <Text weight="medium">{label}</Text>
           {count === undefined ? null : (
             <>
               {" "}
-              <Text color="secondary">{count}</Text>
+              <Text type="supporting" color="secondary" hasTabularNumbers>{count}</Text>
             </>
           )}
         </HStack>

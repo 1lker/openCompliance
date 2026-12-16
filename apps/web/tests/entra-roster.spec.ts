@@ -1285,7 +1285,7 @@ const activityTable = (page: Page) => page.getByRole("table", { name: "Activity 
 const activityRows = (page: Page) => activityTable(page).getByRole("row").filter({ has: page.getByRole("cell") });
 const activityAlert = (page: Page) => page.getByRole("alert").filter({ has: page.getByRole("heading", { level: 2 }) });
 const nextActivityPage = (page: Page) =>
-  page.getByRole("navigation", { name: "Activity pages", exact: true }).getByRole("button", { name: "Go to next page" });
+  page.getByRole("navigation", { name: "Activity pages", exact: true }).getByRole("button", { name: "Next page" });
 
 async function expectRosterDecision(scope: Locator, decision: TimedRosterDecisionRecord) {
   await expect(scope).toContainText(timedRosterDecisionLabels[decision]);

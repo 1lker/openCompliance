@@ -138,7 +138,7 @@ function retryButtonInMain(page: Page) {
 function nextActivityPageButton(page: Page) {
   return page
     .getByRole("navigation", { name: "Activity pages", exact: true })
-    .getByRole("button", { name: "Go to next page" });
+    .getByRole("button", { name: "Next page" });
 }
 
 const unrelatedControlEvent = activityEvent("800", "control_revised", "2026-12-07T10:15:00Z", priya, {
