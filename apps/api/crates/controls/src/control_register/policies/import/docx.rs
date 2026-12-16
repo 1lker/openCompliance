@@ -8,7 +8,9 @@
 //! declares is ever expanded. The Markdown is refused as soon as it holds more characters than a
 //! policy may (`CONTENT_MAX`), which the import would refuse anyway, so a small file cannot make
 //! the reader build more text than that: a list number, a link address and a table row are
-//! counted before they are written.
+//! counted before they are written. Text enters the Markdown only as the import keeps it, with
+//! its line endings made `\n` and the characters a policy may not hold left out, so every
+//! character written is counted.
 
 use std::{
     collections::HashMap,
@@ -32,14 +34,17 @@ pub(super) enum DocxError {
     TooLarge,
 }
 
-/// The characters of `text` that a policy keeps: what the import counts against `CONTENT_MAX`.
-fn policy_chars(text: &str) -> usize {
-    text.chars()
+/// `text` as the import keeps it: line endings made `\n` and the characters a policy may not hold
+/// left out.
+fn kept(text: &str) -> String {
+    text.replace("\r\n", "\n")
+        .replace('\r', "\n")
+        .chars()
         .filter(|character| allowed_content_char(*character))
-        .count()
+        .collect()
 }
 
-/// Text being built that may hold at most `room` policy characters.
+/// Text being built that may hold at most `room` characters.
 struct Bounded {
     text: String,
     count: usize,
@@ -56,7 +61,7 @@ impl Bounded {
     }
 
     fn push(&mut self, text: &str) -> Result<(), DocxError> {
-        self.count += policy_chars(text);
+        self.count += text.chars().count();
         if self.count > self.room {
             return Err(DocxError::TooLarge);
         }
@@ -412,7 +417,7 @@ impl Numbering {
                         }
                         "lvlText" => {
                             if let (Some((_, level)), Some(text)) = (level.as_mut(), value()) {
-                                level.text = text;
+                                level.text = kept(&text);
                             }
                         }
                         "start" => {
@@ -533,7 +538,7 @@ struct Table {
     rows: Vec<Vec<String>>,
     row: Vec<String>,
     cell: Vec<String>,
-    /// Policy characters of this table's text counted against the output so far.
+    /// Characters of this table's text counted against the output so far.
     charged: usize,
 }
 
@@ -642,7 +647,7 @@ struct Converter<'a> {
     numbering: &'a Numbering,
     hyperlinks: &'a HashMap<String, String>,
     out: String,
-    /// Policy characters in `out` and in the tables still open.
+    /// Characters in `out` and in the tables still open.
     used: usize,
     /// The depth of the list item written last, while the text written last is a list item.
     list_depth: Option<usize>,
@@ -806,29 +811,32 @@ impl<'a> Converter<'a> {
             return;
         };
         let segment = Segment {
-            text: text.to_owned(),
+            text: kept(text),
             bold: self.bold,
             italic: self.italic,
             link: self.links.last().copied().flatten(),
         };
+        if segment.text.is_empty() {
+            return;
+        }
         match paragraph.segments.last_mut() {
             Some(last)
                 if last.bold == segment.bold
                     && last.italic == segment.italic
                     && last.link == segment.link =>
             {
-                last.text.push_str(text);
+                last.text.push_str(&segment.text);
             }
             _ => paragraph.segments.push(segment),
         }
     }
 
-    /// How many more policy characters the output may take.
+    /// How many more characters the output may take.
     fn room(&self) -> usize {
         CONTENT_MAX.saturating_sub(self.used)
     }
 
-    /// Counts `count` more policy characters as written, refusing past what a policy may hold.
+    /// Counts `count` more characters as written, refusing past what a policy may hold.
     fn charge(&mut self, count: usize) -> Result<(), DocxError> {
         self.used += count;
         if self.used > CONTENT_MAX {
@@ -952,7 +960,7 @@ impl<'a> Converter<'a> {
                 return Ok(());
             }
             let cell = format!("{}{text}", label(self, self.room())?);
-            let count = policy_chars(&cell);
+            let count = cell.chars().count();
             self.charge(count)?;
             if let Some(table) = self.tables.last_mut() {
                 table.charged += count;
@@ -1004,7 +1012,7 @@ impl<'a> Converter<'a> {
                 .collect::<Vec<_>>()
                 .join(" ");
             if !text.trim().is_empty() {
-                let count = policy_chars(&text);
+                let count = text.chars().count();
                 outer.charged += count;
                 outer.cell.push(text);
                 self.charge(count)?;
@@ -1041,7 +1049,7 @@ impl<'a> Converter<'a> {
             self.charge(2)?;
             self.out.push_str("\n\n");
         }
-        self.charge(policy_chars(text))?;
+        self.charge(text.chars().count())?;
         self.out.push_str(text);
         self.list_depth = None;
         Ok(())
@@ -1067,7 +1075,7 @@ impl<'a> Converter<'a> {
         };
         let indent = "    ".repeat(depth);
         for piece in [separator, indent.as_str(), marker, " ", text.as_str()] {
-            self.charge(policy_chars(piece))?;
+            self.charge(piece.chars().count())?;
             self.out.push_str(piece);
         }
         self.list_depth = Some(depth);
@@ -1127,7 +1135,10 @@ pub(super) fn markdown(bytes: &[u8]) -> Result<String, DocxError> {
                 })
         })
         .map(|(id, relation)| {
-            let url = relation.target.chars().take(CONTENT_MAX + 1).collect();
+            let url = kept(&relation.target)
+                .chars()
+                .take(CONTENT_MAX + 1)
+                .collect();
             (id.clone(), url)
         })
         .collect();
@@ -1370,6 +1381,51 @@ mod tests {
             &listed("Step"),
         );
         assert_eq!(markdown(&repeated), Err(DocxError::TooLarge));
+    }
+
+    #[test]
+    fn characters_a_policy_leaves_out_are_left_out_before_they_are_counted() {
+        // A list's level text and a link address are written again for every paragraph that
+        // uses them: a few kilobytes of characters a policy leaves out would be megabytes.
+        for padding in ["\u{85}", "\u{1}", "&#x1F;"] {
+            let numbered = word_with(
+                "",
+                &level(
+                    "1",
+                    "upperLetter",
+                    &format!("{}%1.", padding.repeat(CONTENT_MAX)),
+                ),
+                "https://example.test",
+                &listed(&format!("St{padding}ep")).repeat(200),
+            );
+            let markdown = markdown(&numbered).expect("markdown");
+            assert!(markdown.len() < 4 * 1024, "{} bytes", markdown.len());
+            assert!(markdown.starts_with("A. Step\n\nB. Step\n\n"));
+        }
+        let url = format!("https://example.test/{}", "\u{85}".repeat(CONTENT_MAX));
+        let linked = paragraph(
+            "",
+            &format!(
+                "<w:hyperlink r:id=\"rId3\">{}</w:hyperlink>",
+                run("", "here")
+            ),
+        );
+        assert_eq!(
+            markdown(&word_with("", "", &url, &linked.repeat(200))).expect("markdown"),
+            ["[here](https://example.test/)"; 200].join("\n\n")
+        );
+        // A carriage return is a line break, as the import reads it, and counts as one.
+        let returns = word_with(
+            "",
+            &level(
+                "1",
+                "upperLetter",
+                &format!("{}%1.", "&#13;".repeat(CONTENT_MAX)),
+            ),
+            "https://example.test",
+            &listed("Step"),
+        );
+        assert_eq!(markdown(&returns), Err(DocxError::TooLarge));
     }
 
     #[test]
