@@ -1065,6 +1065,7 @@ Use wherever a date governs work.
 - Components: `DueText`, `DateText`, `Icon`, `Text`.
 - States: Due soon · neutral, clock icon; Waiting since (work that waits on a person and has no deadline, such as an exception decision) · neutral, clock icon; Overdue · warning; Expired · warning; Stale (evidence older than its collection schedule) · warning; Period ended · neutral. The server computes the state against its clock and a documented setting; the web renders the result and never recomputes it.
 - Text pairs the state with the date: `Overdue · due 28 Nov 2026`, `Waiting since 3 Dec 2026`, `Expires 14 Jan 2027`. Do not use relative phrases alone.
+- A statutory clock (a data subject request's queue state, `DsrQueueStateText`) is a status of the record, not a date cell, and its marks rise with the clock: On track · neutral, clock icon; Due soon · warning; Overdue · error, a missed legal deadline; Closed on time · done; Closed late · neutral, a past fact nobody can act on that keeps the word "late".
 - Timestamps: one concise UTC form in body text and tables, `3 Dec 2026, 02:48 UTC` (`DateText` with a time), dates alone as `3 Dec 2026`. The element carries the full recorded ISO value in `dateTime`; never print seconds or microseconds, in body text, tables, detail views or evidence observations.
 - 1440 px: state and date share the governing-date column. 360 px: state and date wrap to their own line under the title.
 - States: a missing date reads `No due date` (or `No review date`), never blank; loading, denied and failure follow the host pattern.
