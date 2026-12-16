@@ -41,7 +41,8 @@ pub use upload::{
 #[cfg(any(test, feature = "test-support"))]
 pub use storage::discard_unreferenced_for_test;
 
-pub(crate) use ingest::{existing_upload, offered};
+pub(crate) use ingest::existing_upload;
+pub use ingest::offered;
 pub(crate) use storage::{discard_unreferenced, record};
 
 use settings::DocumentLimits;

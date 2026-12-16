@@ -44,7 +44,7 @@ pub fn configured(limits: Option<Extension<DocumentLimits>>) -> DocumentLimits {
 
 /// The limits a reader is shown: none when private document storage is not configured, because
 /// then no file can be stored or read.
-pub(crate) fn offered(
+pub fn offered(
     state: &AppState,
     limits: Option<Extension<DocumentLimits>>,
 ) -> Option<DocumentLimits> {

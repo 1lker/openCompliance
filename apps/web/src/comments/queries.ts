@@ -3,14 +3,17 @@ import type { WorkspaceAccess } from "../api";
 import { myWorkKeys } from "../my-work/queries";
 import { sessionScopeKey } from "../shared/access";
 import { withRequestTimeout } from "../shared/timeouts";
+import { createRequestId } from "../shared/requestId";
 import {
   addComment,
+  attachCommentFile,
   changeThreadResolution,
   deleteComment,
   editComment,
   loadComments,
   loadOpenThreadCounts,
   markMentionDone,
+  type CommentFile,
   type CommentThread,
   type RecordComment,
   type RecordComments,
@@ -199,6 +202,50 @@ export function useDeleteComment(access: WorkspaceAccess, kind: RecordKind, reco
       void queryClient.invalidateQueries({ queryKey: commentKeys.thread(access, kind, recordId), exact: true });
       void queryClient.invalidateQueries({ queryKey: commentKeys.openThreads(access, kind), exact: true });
       void queryClient.invalidateQueries({ queryKey: myWorkKeys.all(access) });
+    },
+  });
+}
+
+/**
+ * Attaches files to a comment the signed-in member just added, one after another. The attached files are added to
+ * the comment as the cache holds it when the upload ends, so an edit made meanwhile stays and a deleted comment stays
+ * deleted; the names of the files that were not attached are returned, with the first refusal's error code.
+ * No client timeout: the transfer time grows with the file and the uplink.
+ */
+export function useAttachCommentFiles(access: WorkspaceAccess, kind: RecordKind, recordId: string) {
+  const queryClient = useQueryClient();
+  const key = commentKeys.thread(access, kind, recordId);
+  return useMutation({
+    mutationFn: async (input: { comment: RecordComment; files: readonly File[]; signal: AbortSignal }) => {
+      const attached: CommentFile[] = [];
+      const failed: string[] = [];
+      let failure: unknown = null;
+      for (const file of input.files) {
+        try {
+          attached.push(await attachCommentFile(access, input.comment.id, file, createRequestId("file"), input.signal));
+        } catch (error: unknown) {
+          if (input.signal.aborted) throw error;
+          failed.push(file.name);
+          failure ??= error;
+        }
+      }
+      return { commentId: input.comment.id, attached, failed, failure };
+    },
+    onSuccess: ({ commentId, attached }) => {
+      if (attached.length === 0) return;
+      const add = (comment: RecordComment) => (comment.id === commentId && !comment.deleted
+        ? { ...comment, files: [...comment.files, ...attached.filter((file) => !comment.files.some((known) => known.id === file.id))] }
+        : comment);
+      const data = queryClient.getQueryData<ThreadData>(key);
+      if (!data) {
+        void queryClient.invalidateQueries({ queryKey: key, exact: true });
+        return;
+      }
+      queryClient.setQueryData<ThreadData>(key, mapThreads(data, (thread) => ({
+        ...thread,
+        comment: add(thread.comment),
+        replies: thread.replies.map(add),
+      })));
     },
   });
 }

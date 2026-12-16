@@ -41,7 +41,7 @@ const control: Control = {
 };
 
 function comment(id: string, author: typeof priya, body: string, overrides: Partial<Comment> = {}): Comment {
-  return { id, replyToId: null, author, body, createdAt: "2026-12-10T09:30:00Z", editedAt: null, deleted: false, mentions: [], mentionOpen: false, ...overrides };
+  return { id, replyToId: null, author, body, createdAt: "2026-12-10T09:30:00Z", editedAt: null, deleted: false, mentions: [], mentionOpen: false, files: [], ...overrides };
 }
 
 function thread(opening: Comment, replies: Comment[] = []): CommentThread {
@@ -60,8 +60,13 @@ async function mockControl(page: Page) {
     route.fulfill({ json: { access: operator, events: [], nextBefore: null } }));
 }
 
-/** Serves the threads of control 12 from `threads` (oldest first) and records what is posted. */
-async function mockComments(page: Page, threads: CommentThread[]) {
+const fileLimits = { maxBytes: 8 * 1024 * 1024, contentTypes: ["application/pdf", "image/png", "image/jpeg", "text/plain", "text/csv"] };
+
+/**
+ * Serves the threads of control 12 from `threads` (oldest first) and records what is posted. A server without file
+ * storage answers `fileLimits: null`.
+ */
+async function mockComments(page: Page, threads: CommentThread[], limits: RecordComments["fileLimits"] = fileLimits) {
   const posted: Record<string, unknown>[] = [];
   const done: string[] = [];
   const changes: string[] = [];
@@ -79,6 +84,7 @@ async function mockComments(page: Page, threads: CommentThread[]) {
       nextBefore: null,
       mentionable: [marcus, lena],
       canComment: true,
+      fileLimits: limits,
     };
     return route.fulfill({ json: answer });
   });
@@ -133,7 +139,18 @@ async function mockComments(page: Page, threads: CommentThread[]) {
     replace(changed);
     return route.fulfill({ json: changed });
   });
-  return { posted, done, changes, edits, deletions };
+  const uploads: { id: string; fileName: string; contentType: string }[] = [];
+  await page.route(/\/api\/comments\/[^/]+\/files\?/, (route) => {
+    const url = new URL(route.request().url());
+    const id = /\/api\/comments\/([^/]+)\/files/.exec(url.pathname)?.[1] ?? "";
+    const fileName = url.searchParams.get("fileName") ?? "";
+    uploads.push({ id, fileName, contentType: route.request().headers()["content-type"] ?? "" });
+    if (fileName.startsWith("refused")) return route.fulfill({ status: 415, json: { error: "document_type_not_allowed" } });
+    const file = { id: String(500 + uploads.length), fileName, contentType: "application/pdf", sizeBytes: 2048 };
+    replace({ ...findComment(id)!, files: [...findComment(id)!.files, file] });
+    return route.fulfill({ status: 201, json: file });
+  });
+  return { posted, done, changes, edits, deletions, uploads };
 }
 
 test("a comment that mentions a member is saved with the mention and shows in the conversation", async ({ page }) => {
@@ -355,6 +372,7 @@ test("earlier comments that fail to load offer Retry where the button was, and R
       nextBefore: before === null ? "9" : null,
       mentionable: [marcus, lena],
       canComment: true,
+      fileLimits,
     };
     return route.fulfill({ json: answer });
   });
@@ -404,4 +422,75 @@ test("the author edits and deletes their own comment, and a deleted comment keep
   await expect.poll(() => deletions).toEqual(["7"]);
   await expect(region.getByText("This comment was deleted.")).toBeVisible();
   await expect(region.getByText("Yes, hotfixes too.")).toBeVisible();
+});
+
+test(
+  "files attached to a new comment are sent after it and listed under it to download",
+  { tag: "@webkit" },
+  async ({ page }) => {
+    await mockControl(page);
+    const { posted, uploads } = await mockComments(page, []);
+    await page.goto("/controls/12?tab=comments");
+    const region = page.getByRole("region", { name: "Comments" });
+    await region.locator('input[type="file"]').setInputFiles([
+      { name: "release-log.pdf", mimeType: "application/pdf", buffer: Buffer.from("%PDF-1.7 release log") },
+      { name: "refused-scan.pdf", mimeType: "application/pdf", buffer: Buffer.from("%PDF-1.7 scan") },
+      { name: "tool.exe", mimeType: "application/octet-stream", buffer: Buffer.from("MZ") },
+    ]);
+    const input = region.getByRole("combobox", { name: "Comment on this control" });
+    await input.click();
+    await input.pressSequentially("The release log is attached.");
+    await input.press("Enter");
+
+    await expect.poll(() => uploads.length).toBe(2);
+    expect(posted).toHaveLength(1);
+    expect(uploads.map((upload) => upload.fileName)).toEqual(["release-log.pdf", "refused-scan.pdf"]);
+    expect(uploads[0]).toEqual({ id: "101", fileName: "release-log.pdf", contentType: "application/pdf" });
+    const entry = region.getByRole("listitem").filter({ hasText: "The release log is attached." });
+    await expect(entry.getByRole("link", { name: "release-log.pdf" })).toHaveAttribute("href", "/api/comments/101/files/501");
+    await expect(page.getByLabel("Notifications").getByText("refused-scan.pdf could not be attached", { exact: false })).toBeVisible();
+    await expect(input).toBeFocused();
+  },
+);
+
+test("an edit that arrives while the comment's files upload stays when the upload ends", async ({ page }) => {
+  await mockControl(page);
+  const { edits, uploads } = await mockComments(page, []);
+  let release = () => {};
+  const held = new Promise<void>((resolve) => { release = resolve; });
+  await page.route(/\/api\/comments\/[^/]+\/files\?/, async (route) => {
+    await held;
+    await route.fallback();
+  });
+  await page.goto("/controls/12?tab=comments");
+  const region = page.getByRole("region", { name: "Comments" });
+  await region.locator('input[type="file"]').setInputFiles([
+    { name: "a.pdf", mimeType: "application/pdf", buffer: Buffer.from("%PDF-1.7 a") },
+  ]);
+  const input = region.getByRole("combobox", { name: "Comment on this control" });
+  await input.click();
+  await input.pressSequentially("First text.");
+  await input.press("Enter");
+  await expect(region.getByText("First text.")).toBeVisible();
+
+  // The author edits the comment in another tab during the upload, and this tab reads the thread again.
+  await page.evaluate(() => fetch("/api/comments/101/edit", { method: "POST", body: JSON.stringify({ body: "Second text." }) }));
+  expect(edits).toEqual([{ id: "101", body: "Second text." }]);
+  await page.evaluate(() => window.dispatchEvent(new Event("visibilitychange")));
+  await expect(region.getByText("Second text.")).toBeVisible();
+
+  release();
+  await expect.poll(() => uploads.length).toBe(1);
+  const entry = region.getByRole("listitem").filter({ hasText: "Second text." });
+  await expect(entry.getByRole("link", { name: "a.pdf" })).toBeVisible();
+  await expect(region.getByText("First text.")).toHaveCount(0);
+});
+
+test("a server without file storage offers no file to attach", async ({ page }) => {
+  await mockControl(page);
+  await mockComments(page, [], null);
+  await page.goto("/controls/12?tab=comments");
+  const region = page.getByRole("region", { name: "Comments" });
+  await expect(region.getByRole("combobox", { name: "Comment on this control" })).toBeVisible();
+  await expect(region.locator('input[type="file"]')).toHaveCount(0);
 });

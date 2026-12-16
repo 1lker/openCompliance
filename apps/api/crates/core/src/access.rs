@@ -482,6 +482,7 @@ async fn transaction_member(
     if admission.write {
         require_current_sign_in(tx, &state.access).await?;
     }
+    assistant::mark_change(tx).await?;
     Ok(member)
 }
 

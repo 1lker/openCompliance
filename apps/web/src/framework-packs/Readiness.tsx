@@ -68,11 +68,13 @@ export function readinessWords(figure: ReadinessFigure, length: "long" | "short"
 /**
  * An active framework's readiness as one labelled bar with its percentage and count ("0% · 0 of 33"): Home's framework
  * tile, the framework list's cards and the framework peek all draw it through this, so the figure reads alike everywhere.
+ * `isLabelHidden` keeps the label for screen readers only, for a figure under the framework's own name (Home's lines).
  */
-export function ReadinessFigure({ figure }: { figure: ReadinessFigure }) {
+export function ReadinessFigure({ figure, isLabelHidden }: { figure: ReadinessFigure; isLabelHidden?: boolean }) {
   return (
     <ProgressFigure
       label="Readiness"
+      isLabelHidden={isLabelHidden}
       value={figure.met}
       max={Math.max(figure.applicable, 1)}
       facts={readinessFigureFacts(figure)}

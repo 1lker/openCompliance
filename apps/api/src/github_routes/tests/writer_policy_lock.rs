@@ -89,6 +89,13 @@ fn writers() -> [Writer; 210] {
             event: Some("record_comment_deleted"),
         },
         Writer {
+            name: "attach a file to a comment",
+            method: Method::POST,
+            path: "/api/comments/1/files",
+            body: |_, _| json!({}),
+            event: None,
+        },
+        Writer {
             name: "save a custom framework draft",
             method: Method::POST,
             path: "/api/framework-packs/editor",
