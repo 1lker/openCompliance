@@ -14,7 +14,7 @@ import {
 export type IncidentsListMode = "incidents" | "exercises" | "follow-ups";
 /** Which follow-up items the Follow-ups list shows; it rests on the open ones. */
 export type FollowUpStatusFilter = "open" | "completed" | "all";
-export type IncidentTab = "timeline" | "breach" | "details" | "activity";
+export type IncidentTab = "timeline" | "exercise" | "breach" | "details" | "activity";
 
 export interface IncidentsRegisterRoute {
   search: string;
@@ -56,7 +56,7 @@ function parsePage(raw: string | null): number {
   if (!raw || !/^[1-9][0-9]{0,6}$/.test(raw)) return 1;
   return Number(raw);
 }
-const INCIDENT_TABS: readonly IncidentTab[] = ["timeline", "breach", "details", "activity"];
+const INCIDENT_TABS: readonly IncidentTab[] = ["timeline", "exercise", "breach", "details", "activity"];
 
 function parseMultiEnum<const T extends readonly string[]>(params: URLSearchParams, key: string, allowed: T): T[number][] {
   const seen = new Set<string>();

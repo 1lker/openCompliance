@@ -2,6 +2,7 @@
 
 use chrono::{DateTime, NaiveDate, Utc};
 use sqlx::{FromRow, PgConnection, Postgres, QueryBuilder, Transaction, types::Json as DbJson};
+use std::collections::BTreeMap;
 
 use crate::{
     AppError, ErrorCode,
@@ -16,6 +17,7 @@ use crate::{
 use super::{
     clock::compute_clock_state,
     constants::{PAGE_SIZE, art33_checklist_steps, art34_checklist_steps, default_severity_tiers},
+    exercise::{ExerciseType, load_exercise, load_intervals, schedule_settings},
     types::{
         Art34ExemptionBasis, BreachAssessment, BreachCiaType, BreachProcessingRole,
         BreachRiskLevel, BreachStatusFilter, CsfFunction, ExerciseFilter, IncidentActivityEvent,
@@ -157,7 +159,7 @@ pub async fn load_settings(
          WHERE workspace_id = $1",
     )
     .bind(workspace_id)
-    .fetch_optional(conn)
+    .fetch_optional(&mut *conn)
     .await
     .map_err(errors::database_unavailable)?;
 
@@ -165,12 +167,14 @@ pub async fn load_settings(
         Some((hours, DbJson(tiers))) if tiers.len() == 4 => (hours, tiers),
         _ => (None, default_severity_tiers()),
     };
+    let intervals = load_intervals(&mut *conn, workspace_id).await?;
 
     Ok(IncidentWorkspaceSettings {
         breach_due_soon_hours,
         severity_tiers,
         art33_checklist: art33_checklist_steps(),
         art34_checklist: art34_checklist_steps(),
+        exercise_schedule: schedule_settings(&intervals),
     })
 }
 
@@ -179,16 +183,23 @@ pub async fn save_settings(
     member: &Member,
     breach_due_soon_hours: Option<i32>,
     tiers: &[SeverityTierSetting],
+    exercise_intervals: Option<&BTreeMap<String, i32>>,
 ) -> Result<IncidentWorkspaceSettings, AppError> {
+    let intervals_json = exercise_intervals
+        .map(serde_json::to_value)
+        .transpose()
+        .map_err(|_| AppError::internal(ErrorCode::IncidentsUnavailable))?;
     let tiers_json = serde_json::to_value(tiers)
         .map_err(|_| AppError::internal(ErrorCode::IncidentsUnavailable))?;
     sqlx::query(
         "INSERT INTO incident_workspace_settings
-            (workspace_id, breach_due_soon_hours, severity_tiers, updated_by_member_id, updated_at)
-         VALUES ($1, $2, $3, $4, statement_timestamp())
+            (workspace_id, breach_due_soon_hours, severity_tiers, updated_by_member_id, updated_at,
+             exercise_intervals)
+         VALUES ($1, $2, $3, $4, statement_timestamp(), COALESCE($5, '{}'::jsonb))
          ON CONFLICT (workspace_id) DO UPDATE SET
             breach_due_soon_hours = EXCLUDED.breach_due_soon_hours,
             severity_tiers = EXCLUDED.severity_tiers,
+            exercise_intervals = COALESCE($5, incident_workspace_settings.exercise_intervals),
             updated_by_member_id = EXCLUDED.updated_by_member_id,
             updated_at = statement_timestamp()",
     )
@@ -196,6 +207,7 @@ pub async fn save_settings(
     .bind(breach_due_soon_hours)
     .bind(tiers_json)
     .bind(&member.member_id)
+    .bind(intervals_json)
     .execute(&mut *conn)
     .await
     .map_err(errors::database_input)?;
@@ -525,6 +537,8 @@ struct IncidentListRow {
     timeline_count: i64,
     open_follow_up_count: i64,
     engagement_count: i64,
+    exercise_type: Option<String>,
+    exercise_approved: bool,
     created_at: DateTime<Utc>,
     updated_at: DateTime<Utc>,
     has_breach: bool,
@@ -597,6 +611,8 @@ impl IncidentListRow {
             open_follow_up_count: self.open_follow_up_count,
             engagement_count: self.engagement_count,
             breach,
+            exercise_type: self.exercise_type.as_deref().and_then(ExerciseType::parse),
+            exercise_approved: self.exercise_approved,
             created_at: self.created_at,
             updated_at: self.updated_at,
         }
@@ -932,7 +948,9 @@ pub async fn list_incidents(
         list_qb.push("(SELECT count(*) FROM audit_engagement_incidents e WHERE (e.workspace_id, e.incident_id) = (i.workspace_id, i.id)) AS engagement_count, ");
     }
     list_qb.push(
-        "i.created_at, i.updated_at,
+        "(SELECT x.exercise_type FROM incident_exercises x WHERE (x.workspace_id, x.incident_id) = (i.workspace_id, i.id)) AS exercise_type,
+         EXISTS (SELECT 1 FROM incident_exercises x WHERE (x.workspace_id, x.incident_id) = (i.workspace_id, i.id) AND x.approved_at IS NOT NULL) AS exercise_approved,
+         i.created_at, i.updated_at,
                 (b.incident_id IS NOT NULL) AS has_breach,
                 b.processing_role AS breach_processing_role,
                 b.aware_at AS breach_aware_at,
@@ -1722,6 +1740,12 @@ pub async fn load_incident_detail(
         (None, None)
     };
 
+    let exercise = if core.is_exercise {
+        load_exercise(&mut *conn, &member.workspace_id, incident_id).await?
+    } else {
+        None
+    };
+
     let (timeline, timeline_next_before) =
         load_timeline_page(&mut *conn, &member.workspace_id, incident_id, None, redact).await?;
 
@@ -1763,6 +1787,7 @@ pub async fn load_incident_detail(
         follow_up_items,
         engagements,
         breach_assessment,
+        exercise,
         timeline,
         timeline_next_before,
         created_at: core.created_at,

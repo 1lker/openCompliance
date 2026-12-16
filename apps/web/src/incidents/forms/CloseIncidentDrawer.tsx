@@ -20,6 +20,7 @@ import { BreachClockText, NotificationDecisionText } from "../display";
 import { useIncidentCacheSync } from "../queries";
 import { incidentDetailHref } from "../route";
 import { closeIncident } from "../transport";
+import { exerciseCloseBlocker, missedTarget } from "../exercise";
 import { isBreachKind, type IncidentDetail } from "../types";
 import {
   focusFirstInvalid,
@@ -49,6 +50,8 @@ export interface CloseIncidentDrawerProps {
   onSaved: (incident: IncidentDetail, message: string) => void;
   onAccessChange: (error?: ApiError) => void;
   onOpenBreachAssessment?: () => void;
+  /** Opens the exercise record form, for an exercise that cannot close until its results are recorded. */
+  onOpenExerciseRecord?: () => void;
 }
 
 type CloseField =
@@ -104,6 +107,7 @@ export function CloseIncidentDrawer({
   onSaved,
   onAccessChange,
   onOpenBreachAssessment,
+  onOpenExerciseRecord,
 }: CloseIncidentDrawerProps) {
   const { t } = useTranslation("incidents-actions-registers");
   const [rootCause, setRootCause] = useState(incident.rootCause ?? "");
@@ -144,8 +148,15 @@ export function CloseIncidentDrawer({
   const isBreach = isBreachKind(incident.kind);
   const missingBreach = useMemo(() => missingBreachPrerequisites(incident), [incident]);
   const blockedByBreach = missingBreach.length > 0;
+  // An exercise closes only with its record and an answer for each target: a measured result or why there is none.
+  const exerciseBlocker = incident.isExercise && !blockedByBreach ? exerciseCloseBlocker(incident.exercise ?? null) : null;
+  const blocked = blockedByBreach || exerciseBlocker !== null;
+  const needsCorrectiveAction = incident.isExercise
+    && missedTarget(incident.exercise ?? null)
+    && incident.followUpItems.length === 0;
+  const closeLabel = incident.isExercise ? t("closeExercise") : t("closeIncident");
 
-  const isDirty = !blockedByBreach && (
+  const isDirty = !blocked && (
     rootCause !== (incident.rootCause ?? "")
     || correctiveActions !== (incident.correctiveActions ?? "")
     || lessonsLearned !== (incident.lessonsLearned ?? "")
@@ -229,6 +240,10 @@ export function CloseIncidentDrawer({
       );
       return;
     }
+    if (needsCorrectiveAction && followUps.length === 0) {
+      write.setError(t("aMissedTargetNeedsAtLeastOneFollowUpItem"));
+      return;
+    }
     if (followUps.length > MAX_LINKED_SELECTIONS) {
       write.setError(t("addAtMostFollowUpItemsWhen", { limit: formatCount(MAX_LINKED_SELECTIONS) }));
       return;
@@ -283,27 +298,47 @@ export function CloseIncidentDrawer({
   return (
     <FormDrawer
       isOpen={isOpen}
-      title={t("closeIncident")}
+      title={closeLabel}
       subtitle={
-        blockedByBreach
+        blocked
           ? `${incident.reference} · ${incident.title}`
           : t("recordRootCauseCorrectiveActionsAndFollow", { reference: incident.reference })
       }
       size="wide"
       onClose={onClose}
-      onSubmit={blockedByBreach ? onOpenBreachAssessment : submit}
+      onSubmit={blockedByBreach ? onOpenBreachAssessment : exerciseBlocker ? onOpenExerciseRecord : submit}
       submitLabel={
         blockedByBreach
           ? (onOpenBreachAssessment ? t("openBreachAssessment") : undefined)
-          : t("closeIncident")
+          : exerciseBlocker
+            ? (onOpenExerciseRecord ? (exerciseBlocker === "record" ? t("addExerciseRecord") : t("enterResults")) : undefined)
+            : closeLabel
       }
-      cancelLabel={blockedByBreach ? t("close") : t("cancel")}
+      cancelLabel={blocked ? t("close") : t("cancel")}
       isSubmitting={write.busy}
       isDirty={isDirty}
-      error={blockedByBreach ? undefined : (write.error || undefined)}
+      error={blocked ? undefined : (write.error || undefined)}
       onFormChange={write.clearError}
       formRef={formRef}
     >
+      {exerciseBlocker && (
+        <Banner
+          status="warning"
+          title={exerciseBlocker === "record" ? t("addTheExerciseRecordBeforeClosing") : t("aTargetHasNoMeasuredResult")}
+          description={exerciseBlocker === "record"
+            ? t("theExerciseCannotCloseWithoutItsRecord")
+            : t("enterTheResultOrWhyItWasNotMeasuredBeforeClosing")}
+        />
+      )}
+
+      {!blocked && needsCorrectiveAction && (
+        <Banner
+          status="info"
+          title={t("aTargetWasMissed")}
+          description={t("aMissedTargetNeedsAtLeastOneFollowUpItem")}
+        />
+      )}
+
       {isBreach && (
         blockedByBreach ? (
           <Banner
@@ -347,7 +382,7 @@ export function CloseIncidentDrawer({
         )
       )}
 
-      {!blockedByBreach && (
+      {!blocked && (
         <>
           <TextArea
             label={t("rootCause")}

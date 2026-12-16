@@ -31,6 +31,7 @@ import {
   type IncidentTimelinePage,
   type PinIncidentEngagementInput,
   type UpdateBreachAssessmentInput,
+  type UpsertExerciseInput,
   type UpdateIncidentInput,
   type UpdateIncidentSettingsInput,
 } from "./types";
@@ -281,6 +282,36 @@ export async function updateBreachAssessment(
   const body: Schemas["UpsertBreachAssessment"] = { ...writeEnvelope(access, requestId), ...input };
   const decoded = decodeIncidentDetailResponse(
     await requestJson(`${INCIDENTS_PATH}/${encodeURIComponent(id)}/breach`, jsonPut(body, signal)),
+  );
+  assertSameScope(access, decoded.access);
+  return decoded;
+}
+
+export async function saveIncidentExercise(
+  access: WorkspaceAccess,
+  id: string,
+  requestId: string,
+  input: UpsertExerciseInput,
+  signal?: AbortSignal,
+): Promise<IncidentDetailResponse> {
+  const body: Schemas["UpsertExercise"] = { ...writeEnvelope(access, requestId), ...input };
+  const decoded = decodeIncidentDetailResponse(
+    await requestJson(`${INCIDENTS_PATH}/${encodeURIComponent(id)}/exercise`, jsonPut(body, signal)),
+  );
+  assertSameScope(access, decoded.access);
+  return decoded;
+}
+
+export async function approveIncidentExercise(
+  access: WorkspaceAccess,
+  id: string,
+  requestId: string,
+  note: string | null,
+  signal?: AbortSignal,
+): Promise<IncidentDetailResponse> {
+  const body: Schemas["ApproveExercise"] = { ...writeEnvelope(access, requestId), note };
+  const decoded = decodeIncidentDetailResponse(
+    await requestJson(`${INCIDENTS_PATH}/${encodeURIComponent(id)}/exercise/approval`, jsonPost(body, signal)),
   );
   assertSameScope(access, decoded.access);
   return decoded;

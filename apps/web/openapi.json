@@ -43834,6 +43834,210 @@
         "x-required-capability": "program_management:workspace"
       }
     },
+    "/api/incidents/{id}/exercise": {
+      "put": {
+        "tags": [
+          "incidents::exercise"
+        ],
+        "operationId": "upsertIncidentExercise",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "Incident ID",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/UpsertExercise"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Exercise record saved: type, scenario, participants, dates, recovery targets and measured results, and restore proof",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/IncidentDetailResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid exercise record, or a result with both a measurement and a reason",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sign-in required; or a current session is required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Origin, session binding, or capability refused; or the route does not admit the member's role",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Incident not found in this workspace",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "The record is not an exercise, is closed, or the request ID conflicts",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Exercise record could not be saved",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        },
+        "x-required-capability": "program_management:workspace"
+      }
+    },
+    "/api/incidents/{id}/exercise/approval": {
+      "post": {
+        "tags": [
+          "incidents::exercise"
+        ],
+        "operationId": "approveIncidentExercise",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "Incident ID",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ApproveExercise"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Closed exercise approved by a member other than its owner",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/IncidentDetailResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid ID or note",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sign-in required; or a current session is required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Origin, session binding, or capability refused; or the route does not admit the member's role",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Incident not found in this workspace",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "The record is not a closed exercise, is already approved, the approver owns it, or the request ID conflicts",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Approval could not be recorded",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        },
+        "x-required-capability": "program_management:workspace"
+      }
+    },
     "/api/incidents/{id}/follow-ups/{follow_up_id}/complete": {
       "post": {
         "tags": [
@@ -87626,6 +87830,35 @@
         },
         "additionalProperties": false
       },
+      "ApproveExercise": {
+        "type": "object",
+        "required": [
+          "workspaceId",
+          "memberId",
+          "requestId"
+        ],
+        "properties": {
+          "memberId": {
+            "type": "string"
+          },
+          "note": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "requestId": {
+            "type": "string",
+            "maxLength": 64,
+            "minLength": 1,
+            "pattern": "^[a-z0-9_-]+$"
+          },
+          "workspaceId": {
+            "type": "string"
+          }
+        },
+        "additionalProperties": false
+      },
       "ApproveIsmsRegister": {
         "type": "object",
         "required": [
@@ -115106,7 +115339,11 @@
           "exception_pending",
           "exception_withdrawn",
           "exclusion_rationale_required",
+          "exercise_already_approved",
+          "exercise_approver_is_owner",
           "exercise_flag_immutable",
+          "exercise_not_closed",
+          "exercise_results_required",
           "expiry_beyond_maximum",
           "expiry_too_late",
           "export_too_large",
@@ -115350,6 +115587,7 @@
           "no_library_update",
           "nonconformity_already_closed",
           "nonconformity_already_exists",
+          "not_an_exercise",
           "not_acceptance_proposer",
           "not_exception_proposer",
           "not_found",
@@ -118289,12 +118527,185 @@
         },
         "additionalProperties": false
       },
+      "ExerciseApproval": {
+        "type": "object",
+        "required": [
+          "approvedBy",
+          "approvedAt",
+          "note"
+        ],
+        "properties": {
+          "approvedAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "approvedBy": {
+            "$ref": "#/components/schemas/PersonRef"
+          },
+          "note": {
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        }
+      },
       "ExerciseFilter": {
         "type": "string",
         "enum": [
           "exclude",
           "only",
           "include"
+        ]
+      },
+      "ExerciseRecord": {
+        "type": "object",
+        "required": [
+          "exerciseType",
+          "scenario",
+          "participants",
+          "startedAt",
+          "endedAt",
+          "recoveryTime",
+          "recoveryPoint",
+          "restoredSummary",
+          "restoreVerificationOutput",
+          "approval"
+        ],
+        "properties": {
+          "approval": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/ExerciseApproval"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "endedAt": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time"
+          },
+          "exerciseType": {
+            "$ref": "#/components/schemas/ExerciseType"
+          },
+          "participants": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "The people who took part, by name or role; they need not be workspace members."
+          },
+          "recoveryPoint": {
+            "$ref": "#/components/schemas/RecoveryResult"
+          },
+          "recoveryTime": {
+            "$ref": "#/components/schemas/RecoveryResult"
+          },
+          "restoreVerificationOutput": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Output of a restore verification, such as `open-compliance-api verify-recovery`."
+          },
+          "restoredSummary": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "scenario": {
+            "type": "string"
+          },
+          "startedAt": {
+            "type": "string",
+            "format": "date-time"
+          }
+        }
+      },
+      "ExerciseScheduleSetting": {
+        "type": "object",
+        "description": "How often one exercise type is due; `intervalMonths` null means it has no schedule.",
+        "required": [
+          "exerciseType",
+          "intervalMonths"
+        ],
+        "properties": {
+          "exerciseType": {
+            "$ref": "#/components/schemas/ExerciseType"
+          },
+          "intervalMonths": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int32"
+          }
+        },
+        "additionalProperties": false
+      },
+      "ExerciseScheduleState": {
+        "type": "string",
+        "enum": [
+          "not_scheduled",
+          "never_held",
+          "on_track",
+          "due_soon",
+          "overdue"
+        ]
+      },
+      "ExerciseScheduleStatus": {
+        "type": "object",
+        "description": "Where one exercise type stands against its schedule.",
+        "required": [
+          "exerciseType",
+          "intervalMonths",
+          "lastHeldAt",
+          "dueOn",
+          "state"
+        ],
+        "properties": {
+          "dueOn": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date"
+          },
+          "exerciseType": {
+            "$ref": "#/components/schemas/ExerciseType"
+          },
+          "intervalMonths": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int32"
+          },
+          "lastHeldAt": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time",
+            "description": "When the latest closed exercise of this type ended (or was closed, when it has no end time)."
+          },
+          "state": {
+            "$ref": "#/components/schemas/ExerciseScheduleState"
+          }
+        }
+      },
+      "ExerciseType": {
+        "type": "string",
+        "enum": [
+          "tabletop",
+          "technical_restore",
+          "failover"
         ]
       },
       "ExportDsrRequest": {
@@ -126597,6 +127008,7 @@
           "followUpItems",
           "engagements",
           "breachAssessment",
+          "exercise",
           "timeline",
           "timelineNextBefore",
           "createdAt",
@@ -126688,6 +127100,17 @@
             "items": {
               "$ref": "#/components/schemas/IncidentEngagementPin"
             }
+          },
+          "exercise": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/ExerciseRecord",
+                "description": "The exercise record of an incident marked as an exercise, once it is added."
+              },
+              {
+                "type": "null"
+              }
+            ]
           },
           "followUpItems": {
             "type": "array",
@@ -127040,6 +127463,7 @@
           "hasMore",
           "summary",
           "settings",
+          "exerciseSchedule",
           "incidents"
         ],
         "properties": {
@@ -127049,6 +127473,13 @@
           "asOf": {
             "type": "string",
             "format": "date-time"
+          },
+          "exerciseSchedule": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ExerciseScheduleStatus"
+            },
+            "description": "Each exercise type against its schedule: last held, next due, and due or overdue state."
           },
           "hasMore": {
             "type": "boolean",
@@ -127221,6 +127652,8 @@
           "openFollowUpCount",
           "engagementCount",
           "breach",
+          "exerciseType",
+          "exerciseApproved",
           "createdAt",
           "updatedAt"
         ],
@@ -127277,6 +127710,21 @@
           "engagementCount": {
             "type": "integer",
             "format": "int64"
+          },
+          "exerciseApproved": {
+            "type": "boolean",
+            "description": "Whether a closed exercise has been approved."
+          },
+          "exerciseType": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/ExerciseType",
+                "description": "The type of an exercise that has its exercise record; null otherwise."
+              },
+              {
+                "type": "null"
+              }
+            ]
           },
           "id": {
             "type": "string"
@@ -127456,7 +127904,8 @@
           "breachDueSoonHours",
           "severityTiers",
           "art33Checklist",
-          "art34Checklist"
+          "art34Checklist",
+          "exerciseSchedule"
         ],
         "properties": {
           "art33Checklist": {
@@ -127480,6 +127929,13 @@
             ],
             "format": "int32",
             "description": "Hours before the 72-hour GDPR Art. 33(1) deadline that count as due soon; null disables\ndue-soon warnings."
+          },
+          "exerciseSchedule": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ExerciseScheduleSetting"
+            },
+            "description": "How often each exercise type is due (every type, in a fixed order)."
           },
           "severityTiers": {
             "type": "array",
@@ -159495,6 +159951,46 @@
           "not_checked"
         ]
       },
+      "RecoveryResult": {
+        "type": "object",
+        "description": "One recovery objective of an exercise: the target from the continuity plan and what the exercise measured.",
+        "required": [
+          "targetMinutes",
+          "measuredMinutes",
+          "notMeasuredReason",
+          "met"
+        ],
+        "properties": {
+          "measuredMinutes": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int32"
+          },
+          "met": {
+            "type": [
+              "boolean",
+              "null"
+            ],
+            "description": "Whether the measured result is within the target; null without both figures."
+          },
+          "notMeasuredReason": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Why the exercise did not measure this objective."
+          },
+          "targetMinutes": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int32"
+          }
+        }
+      },
       "RecoveryTransientSignIn": {
         "type": "string",
         "description": "Transient sign-in state reported by `verify-recovery`.",
@@ -180126,6 +180622,16 @@
             ],
             "format": "int32"
           },
+          "exerciseSchedule": {
+            "type": [
+              "array",
+              "null"
+            ],
+            "items": {
+              "$ref": "#/components/schemas/ExerciseScheduleSetting"
+            },
+            "description": "The exercise schedule to save; left out, the schedule stays as it is."
+          },
           "memberId": {
             "type": "string"
           },
@@ -181343,6 +181849,107 @@
                 "type": "null"
               }
             ]
+          },
+          "workspaceId": {
+            "type": "string"
+          }
+        },
+        "additionalProperties": false
+      },
+      "UpsertExercise": {
+        "type": "object",
+        "required": [
+          "workspaceId",
+          "memberId",
+          "requestId",
+          "exerciseType",
+          "scenario",
+          "startedAt"
+        ],
+        "properties": {
+          "endedAt": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time"
+          },
+          "exerciseType": {
+            "$ref": "#/components/schemas/ExerciseType"
+          },
+          "memberId": {
+            "type": "string"
+          },
+          "participants": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "requestId": {
+            "type": "string",
+            "maxLength": 64,
+            "minLength": 1,
+            "pattern": "^[a-z0-9_-]+$"
+          },
+          "restoreVerificationOutput": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "restoredSummary": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "rpoMeasuredMinutes": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int32"
+          },
+          "rpoNotMeasuredReason": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "rpoTargetMinutes": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int32"
+          },
+          "rtoMeasuredMinutes": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int32"
+          },
+          "rtoNotMeasuredReason": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "rtoTargetMinutes": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int32"
+          },
+          "scenario": {
+            "type": "string"
+          },
+          "startedAt": {
+            "type": "string",
+            "format": "date-time"
           },
           "workspaceId": {
             "type": "string"

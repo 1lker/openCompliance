@@ -14,10 +14,13 @@ import { ContentStack, FormRow, PageFailure } from "../../ui/layout";
 import { FormDrawer } from "../../ui/overlay/FormDrawer";
 import { RegionSkeleton } from "../../ui/states/PageSkeleton";
 import { DEFAULT_SEVERITY_TIERS } from "../display";
+import { EXERCISE_TYPE_LABELS } from "../exercise";
 import { useIncidentCacheSync, useIncidentSettings } from "../queries";
 import { updateIncidentSettings } from "../transport";
 import {
+  EXERCISE_TYPES,
   INCIDENT_SEVERITIES,
+  type ExerciseType,
   type IncidentSettings,
   type IncidentSeverity,
   type SeverityTierSetting,
@@ -56,12 +59,15 @@ type TierDraft = {
 };
 
 type SettingsDraft = {
+  /** Months between exercises of each type; a type with no number has no schedule. */
+  exerciseMonths: Record<ExerciseType, number | undefined>;
   breachDueSoonHours: number | undefined;
   tiers: TierDraft[];
 };
 
 const MIN_DUE_SOON_HOURS = 1;
 const MAX_DUE_SOON_HOURS = 71;
+const MAX_EXERCISE_MONTHS = 60;
 
 function canonicalTier(severity: IncidentSeverity, configured: readonly SeverityTierSetting[]): TierDraft {
   const fallback = DEFAULT_SEVERITY_TIERS.find((tier) => tier.severity === severity)!;
@@ -77,7 +83,10 @@ function canonicalTier(severity: IncidentSeverity, configured: readonly Severity
 
 function buildSettingsDraft(settings: IncidentSettings | undefined): SettingsDraft {
   const configured = settings?.severityTiers ?? [];
+  const months = (exerciseType: ExerciseType) =>
+    settings?.exerciseSchedule.find((item) => item.exerciseType === exerciseType)?.intervalMonths ?? undefined;
   return {
+    exerciseMonths: { tabletop: months("tabletop"), technical_restore: months("technical_restore"), failover: months("failover") },
     breachDueSoonHours: settings?.breachDueSoonHours ?? undefined,
     tiers: INCIDENT_SEVERITIES.map((severity) => canonicalTier(severity, configured)),
   };
@@ -85,6 +94,7 @@ function buildSettingsDraft(settings: IncidentSettings | undefined): SettingsDra
 
 function sameDraft(left: SettingsDraft, right: SettingsDraft): boolean {
   if (left.breachDueSoonHours !== right.breachDueSoonHours) return false;
+  if (EXERCISE_TYPES.some((exerciseType) => left.exerciseMonths[exerciseType] !== right.exerciseMonths[exerciseType])) return false;
   if (left.tiers.length !== right.tiers.length) return false;
   return left.tiers.every((tier, index) => {
     const other = right.tiers[index];
@@ -232,6 +242,15 @@ export function IncidentSettingsDrawer({
       return;
     }
 
+    const badInterval = EXERCISE_TYPES.some((exerciseType) => {
+      const value = draft.exerciseMonths[exerciseType];
+      return value !== undefined && (!Number.isSafeInteger(value) || value < 1 || value > MAX_EXERCISE_MONTHS);
+    });
+    if (badInterval) {
+      write.setError(t("enterMonthsBetweenExercisesFrom1To60"));
+      return;
+    }
+
     const breachDueSoonHours = draft.breachDueSoonHours ?? null;
     void write.run(
       (requestId, signal) => updateIncidentSettings(
@@ -239,6 +258,10 @@ export function IncidentSettingsDrawer({
         requestId,
         {
           breachDueSoonHours,
+          exerciseSchedule: EXERCISE_TYPES.map((exerciseType) => ({
+            exerciseType,
+            intervalMonths: draft.exerciseMonths[exerciseType] ?? null,
+          })),
           severityTiers: draft.tiers.map((tier) => ({
             severity: tier.severity,
             label: trimText(tier.label),
@@ -326,6 +349,29 @@ export function IncidentSettingsDrawer({
             }}
             status={fieldStatus(problem, "breachDueSoonHours")}
           />
+
+          <Divider />
+          <Heading level={3} accessibilityLevel={2}>{t("exerciseSchedule")}</Heading>
+          <Text color="secondary">{t("howOftenEachExerciseTypeIsHeld")}</Text>
+          {EXERCISE_TYPES.map((exerciseType) => (
+            <NumberInput
+              key={exerciseType}
+              label={EXERCISE_TYPE_LABELS[exerciseType]}
+              units={t("months")}
+              value={draft.exerciseMonths[exerciseType]}
+              hasClear
+              isIntegerOnly
+              isOptional
+              isDisabled={write.busy}
+              onChange={(value) => {
+                setDraft((current) => ({
+                  ...current,
+                  exerciseMonths: { ...current.exerciseMonths, [exerciseType]: value ?? undefined },
+                }));
+                write.clearError();
+              }}
+            />
+          ))}
 
           <Divider />
           <Heading id={tiersHeadingId} level={3} accessibilityLevel={2}>
