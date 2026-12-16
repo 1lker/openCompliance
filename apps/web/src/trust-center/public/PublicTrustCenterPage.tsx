@@ -77,6 +77,7 @@ export function PublicTrustCenterPage({
 
   return (
     <PublicTrustCenterShell
+      logo={data.logoUrl ? { src: data.logoUrl, name: data.title } : undefined}
       appearanceMenu={appearanceMenu}
       pageHeader={(
         <PageHeader

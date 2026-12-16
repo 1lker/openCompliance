@@ -193,6 +193,9 @@ export function decodePublicTrustCenter(value: unknown): PublicTrustCenter {
     || (value.faviconUrl !== undefined && value.faviconUrl !== null
       && !(typeof value.faviconUrl === "string"
         && value.faviconUrl.startsWith(`${publicTrustCenterPath(value.slug)}/favicon?v=`)))
+    || (value.logoUrl !== undefined && value.logoUrl !== null
+      && !(typeof value.logoUrl === "string"
+        && value.logoUrl.startsWith(`${publicTrustCenterPath(value.slug)}/logo?v=`)))
     || (value.faqs !== undefined && !Array.isArray(value.faqs))
   ) {
     throw new Error("Invalid public Trust Center payload");
@@ -216,6 +219,7 @@ export function decodePublicTrustCenter(value: unknown): PublicTrustCenter {
     links: Array.isArray(value.links) ? value.links.map(decodeLink) : [],
     brandAccent: isBrandAccent(value.brandAccent) ? value.brandAccent : null,
     faviconUrl: typeof value.faviconUrl === "string" ? value.faviconUrl : null,
+    logoUrl: typeof value.logoUrl === "string" ? value.logoUrl : null,
     faqs: Array.isArray(value.faqs) ? value.faqs.map(decodeFaq) : [],
   };
 }

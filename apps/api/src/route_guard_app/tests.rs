@@ -1403,7 +1403,7 @@ fn test_code_is_found_by_its_module_declaration_not_its_file_name() {
 /// Every route that serves callers without a session, with the reason it needs none. A new public
 /// route fails `public_routes_are_the_reviewed_list` until it is added here, where its reason is
 /// reviewed.
-const PUBLIC_ROUTES: [(&str, &str); 36] = [
+const PUBLIC_ROUTES: [(&str, &str); 37] = [
     // Embedded visitors read the notice and submit choices or observed names only.
     ("GET", "/cookie-banner/{site}"),
     ("POST", "/cookie-banner/{site}"),
@@ -1466,6 +1466,9 @@ const PUBLIC_ROUTES: [(&str, &str); 36] = [
     ),
     // Visitors can file a privacy request but cannot read the register.
     ("POST", "/public/trust-center/{slug}/privacy-requests"),
+    // Serves the workspace's logo for the header of its public Trust Center page, only while that
+    // page is public; a workspace that switched its Trust Center off serves no logo.
+    ("GET", "/public/trust-center/{slug}/logo"),
     // A visitor asks for documents published on request; the request opens nothing until an
     // operator approves it, and the per-workspace hourly and waiting limits bound it.
     ("POST", "/public/trust-center/{slug}/access-requests"),

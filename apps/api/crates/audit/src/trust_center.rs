@@ -433,6 +433,9 @@ pub struct PublicTrustCenter {
     /// Where the organisation's favicon is served; null when none is set.
     #[schema(required = true)]
     favicon_url: Option<String>,
+    /// Where the workspace's logo is served; null when none is uploaded.
+    #[schema(required = true)]
+    logo_url: Option<String>,
     faqs: Vec<TrustCenterFaq>,
 }
 
@@ -1964,16 +1967,17 @@ async fn load_public(
         .begin()
         .await
         .map_err(errors::database_unavailable)?;
-    let workspace_exists: Option<String> =
-        sqlx::query_scalar("SELECT id FROM workspaces WHERE id = $1 AND id <> $2")
+    let workspace: Option<(Option<DateTime<Utc>>,)> =
+        sqlx::query_as("SELECT logo_updated_at FROM workspaces WHERE id = $1 AND id <> $2")
             .bind(&slug)
             .bind(access::DEMO_WORKSPACE)
             .fetch_optional(&mut *tx)
             .await
             .map_err(errors::database_unavailable)?;
-    if workspace_exists.is_none() {
+    let Some((logo_updated_at,)) = workspace else {
         return Ok(None);
-    }
+    };
+    let logo_url = logo_updated_at.map(|at| branding::logo_path(&slug, at));
 
     #[derive(FromRow)]
     struct PublicSettings {
@@ -2123,6 +2127,7 @@ async fn load_public(
             links,
             brand_accent,
             favicon_url,
+            logo_url,
             faqs,
         },
         indexable: indexing_enabled && has_content,
@@ -2253,6 +2258,58 @@ pub async fn public_favicon(
     headers.insert(
         axum::http::header::CACHE_CONTROL,
         axum::http::HeaderValue::from_static("public, max-age=86400"),
+    );
+    headers.insert(
+        route_guard::X_ROBOTS_TAG,
+        axum::http::HeaderValue::from_static(route_guard::NOINDEX),
+    );
+    Ok(response)
+}
+
+#[utoipa::path(
+    get, path = "/api/public/trust-center/{slug}/logo",
+    operation_id = "getTrustCenterLogo",
+    params(("slug" = String, Path, description = "Trust Center workspace slug")),
+    responses(
+        (status = 200, description = "The workspace's logo, a PNG, JPEG or WebP image, while its Trust Center page is public", content_type = "image/*", body = Vec<u8>),
+        (status = 404, description = "No logo is uploaded, or the Trust Center is not public", body = ApiError)
+    )
+)]
+pub async fn public_logo(
+    State(state): State<AppState>,
+    Path(slug): Path<String>,
+) -> Result<Response, AppError> {
+    state.access.require_private_mode()?;
+    if !valid_id(&slug) || slug == access::DEMO_WORKSPACE {
+        return Err(not_found());
+    }
+    // The same rule as the page itself (`load_public`): a workspace whose Trust Center is switched
+    // off serves nothing, and so its logo is not served either.
+    let (bytes, content_type): (Vec<u8>, String) = sqlx::query_as(
+        "SELECT w.logo, w.logo_media_type FROM workspaces w
+         WHERE w.id = $1 AND w.id <> $2 AND w.logo IS NOT NULL
+           AND NOT EXISTS (SELECT 1 FROM trust_center_settings s
+                           WHERE s.workspace_id = w.id AND NOT s.public_visible)",
+    )
+    .bind(&slug)
+    .bind(access::DEMO_WORKSPACE)
+    .fetch_optional(&state.pool)
+    .await
+    .map_err(errors::database_unavailable)?
+    .ok_or_else(not_found)?;
+    let mut response = Response::new(axum::body::Body::from(bytes));
+    let headers = response.headers_mut();
+    let content_type = axum::http::HeaderValue::from_str(&content_type).map_err(|_| not_found())?;
+    headers.insert(axum::http::header::CONTENT_TYPE, content_type);
+    // The address names the upload time, so a browser may keep it.
+    headers.insert(
+        axum::http::header::CACHE_CONTROL,
+        axum::http::HeaderValue::from_static("public, max-age=86400"),
+    );
+    // An uploaded file opened on its own address runs nothing.
+    headers.insert(
+        axum::http::header::CONTENT_SECURITY_POLICY,
+        axum::http::HeaderValue::from_static("default-src 'none'; sandbox"),
     );
     headers.insert(
         route_guard::X_ROBOTS_TAG,
