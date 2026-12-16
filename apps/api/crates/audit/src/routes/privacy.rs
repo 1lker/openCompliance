@@ -3,15 +3,30 @@
 use axum::extract::DefaultBodyLimit;
 use open_compliance_core::access::Role;
 use open_compliance_core::limits;
-use open_compliance_core::route_guard::Requirement::Members;
+use open_compliance_core::route_guard::Requirement::{Members, Public};
 use open_compliance_core::route_guard::{
     self, ApiRoutes, MANAGE_PROGRAM, PRIVACY, READ_DATA_SUBJECT_REQUESTS,
 };
 
-use crate::{control_register, data_subject_requests, gdpr_profile, processing_activities};
+use crate::{control_register, cookies, data_subject_requests, gdpr_profile, processing_activities};
 
 pub(super) fn routes() -> ApiRoutes {
     ApiRoutes::new()
+        .route(
+            "/cookie-banner",
+            route_guard::get(Members(MANAGE_PROGRAM), cookies::dashboard)
+                .put(Members(MANAGE_PROGRAM), cookies::publish)
+                .layer(DefaultBodyLimit::max(16384)),
+        )
+        .route(
+            "/cookie-banner/{site}",
+            route_guard::get(Public("Visitors need the published notice"), cookies::notice)
+                .post(
+                    Public("Visitors submit choices and cookie names without a workspace session"),
+                    cookies::report,
+                )
+                .layer(DefaultBodyLimit::max(16384)),
+        )
         .route(
             "/gdpr/profile",
             route_guard::put(Members(MANAGE_PROGRAM), gdpr_profile::update)
