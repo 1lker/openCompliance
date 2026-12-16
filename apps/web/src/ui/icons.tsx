@@ -21,7 +21,6 @@ import {
   CircleDashed,
   CircleDot,
   CirclePlay,
-  CirclePlus,
   CircleSlash,
   CircleStop,
   ClipboardList,
@@ -75,7 +74,6 @@ const ocIcons = {
   "oc:goTo": <ArrowRight {...iconProps} />,
   "oc:goBack": <ArrowLeft {...iconProps} />,
   /** A facet filter chip with nothing chosen yet (shadcn's faceted filter, Stripe's suggested chip). */
-  "oc:filterAdd": <CirclePlus {...iconProps} />,
   "oc:evidence": <FileCheck {...iconProps} />,
   "oc:controls": <ShieldCheck {...iconProps} />,
   "oc:frameworks": <BookOpen {...iconProps} />,

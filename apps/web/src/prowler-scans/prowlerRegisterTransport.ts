@@ -1,3 +1,5 @@
+import { formatNumber } from "../i18n";
+import { translate } from "../i18n/securityOperations";
 import { decodeWorkspaceAccess, type WorkspaceAccess } from "../api";
 import { ControlScopeError } from "../controls/transport";
 import type { components, paths } from "../generated/schema";
@@ -425,15 +427,16 @@ export async function importProwlerScan(
 
 /** Formats a byte size cleanly for human-readable file and limit display. */
 export function formatByteSize(bytes: number): string {
-  if (bytes >= 1024 * 1024) {
-    const mib = bytes / (1024 * 1024);
-    return `${Number.isInteger(mib) ? mib : mib.toFixed(1)} MiB`;
-  }
-  if (bytes >= 1024) {
-    const kib = bytes / 1024;
-    return `${Number.isInteger(kib) ? kib : kib.toFixed(1)} KiB`;
-  }
-  return `${bytes} B`;
+  const unit = bytes >= 1024 * 1024 ? 1024 * 1024 : bytes >= 1024 ? 1024 : 1;
+  const size = bytes / unit;
+  const digits = Number.isInteger(size) ? 0 : 1;
+  const value = formatNumber(size, {
+    useGrouping: false,
+    minimumFractionDigits: digits,
+    maximumFractionDigits: digits,
+  });
+  if (unit === 1) return translate("prowler.bytes", { value });
+  return unit === 1024 ? translate("prowler.kib", { value }) : translate("prowler.mib", { value });
 }
 
 /** Formats the API's supported Prowler version range for display (e.g. `5.51.0 to 5.54.0`). */
@@ -444,20 +447,21 @@ export function formatVersionRange(
   if (releases && releases.length > 0) {
     const first = releases[0]?.version;
     const last = releases[releases.length - 1]?.version;
-    if (first && last && first !== last) return `${first} to ${last}`;
+    if (first && last && first !== last) return translate("prowler.range", { first, last });
     if (first) return first;
   }
-  return supportedRange.replace("..=", " to ");
+  const [first, last] = supportedRange.split("..=");
+  return first && last ? translate("prowler.range", { first, last }) : supportedRange;
 }
 
 /** Plain, distinct refusal message for every API error returned by Prowler import and settings routes. */
 export function prowlerRegisterErrorMessage(failure: unknown, fallback: string): string {
   if (!(failure instanceof ProwlerRegisterApiError)) {
     if (failure instanceof ApiError) {
-      if (failure.status === 401) return "Your session expired. Sign in again and retry.";
-      if (failure.status === 403) return "You do not have permission to perform this action.";
-      if (failure.status === 404) return "The requested Prowler import resource could not be found.";
-      if (failure.status === 409) return "Workspace Prowler settings changed. Refresh and try again.";
+      if (failure.status === 401) return translate("prowler.errors.expired");
+      if (failure.status === 403) return translate("prowler.errors.denied");
+      if (failure.status === 404) return translate("prowler.errors.missing");
+      if (failure.status === 409) return translate("prowler.errors.conflict");
     }
     return fallback;
   }
@@ -466,65 +470,69 @@ export function prowlerRegisterErrorMessage(failure: unknown, fallback: string):
   switch (failure.code) {
     case "prowler_report_too_large": {
       const limit = formatByteSize(typeof body?.maxBytes === "number" ? body.maxBytes : EVIDENCE_OBJECT_MAX_BYTES);
-      return `This report exceeds the maximum size of ${limit}. Upload a smaller Prowler JSON-OCSF report.`;
+      return translate("prowler.errors.tooLarge", { limit });
     }
     case "prowler_report_truncated":
-      return "This report appears truncated or incomplete. Re-export the Prowler JSON-OCSF file and upload it again.";
+      return translate("prowler.errors.truncated");
     case "prowler_report_malformed":
-      return "This file is not valid JSON or contains malformed or duplicate keys. Upload an unmodified Prowler JSON-OCSF report.";
+      return translate("prowler.errors.malformed");
     case "prowler_report_empty":
-      return "This report contains no findings. Upload a Prowler AWS JSON-OCSF report with at least one finding.";
+      return translate("prowler.errors.empty");
     case "prowler_schema_mismatch":
       return body?.detail
-        ? `This report does not match the expected OCSF schema: ${body.detail}.`
-        : "This report does not match the expected Prowler OCSF 1.5.0 schema.";
+        ? translate("prowler.errors.schemaDetail", { detail: body.detail })
+        : translate("prowler.errors.schema");
     case "unsupported_media_type":
-      return "Reports must be uploaded as JSON (application/json). Choose a Prowler JSON-OCSF file.";
+      return translate("prowler.errors.chooseJson");
     case "unsupported_prowler_version": {
-      const found = body?.reportVersion ? `Prowler ${body.reportVersion}` : "This Prowler version";
+      const found = body?.reportVersion ? translate("prowler.version", { version: body.reportVersion }) : translate("prowler.errors.version");
       const supported = body?.supportedVersions?.length
         ? body.supportedVersions.join(", ")
         : body?.supportedRange
           ? formatVersionRange(body.supportedRange)
-          : "5.51.0 to 5.54.0";
-      return `${found} is not supported. Supported versions: ${supported}.`;
+          : formatVersionRange("5.51.0..=5.54.0");
+      return translate("prowler.errors.unsupported", { found, supported });
     }
     case "unsupported_prowler_provider": {
-      const provider = body?.reportProvider ? ` (${body.reportProvider})` : "";
-      return `Only AWS Prowler reports are supported; this report is for another provider${provider}.`;
+      return body?.reportProvider
+        ? translate("prowler.errors.providerDetail", { provider: body.reportProvider })
+        : translate("prowler.errors.provider");
     }
     case "prowler_account_mismatch": {
       if (body?.reportAccountId && body?.expectedAccountId) {
-        return `This report is for AWS account ${body.reportAccountId}, which does not match this workspace's configured account ${body.expectedAccountId}.`;
+        return translate("prowler.errors.accountDetail", {
+          actual: body.reportAccountId,
+          expected: body.expectedAccountId,
+        });
       }
-      return "This report belongs to a different AWS account than the one configured for this workspace.";
+      return translate("prowler.errors.account");
     }
     case "prowler_observation_in_future":
-      return "This report has an observation timestamp in the future. Check the scanner clock and try again.";
+      return translate("prowler.errors.future");
     case "prowler_account_not_configured":
-      return "Configure an expected 12-digit AWS account in Import settings before uploading a Prowler scan.";
+      return translate("prowler.errors.setAccount");
     case "prowler_account_locked":
-      return "The AWS account is locked after the first imported scan and cannot be changed or cleared.";
+      return translate("prowler.errors.locked");
     case "prowler_account_managed_by_aws_connector":
-      return "The AWS account is managed by the workspace's AWS connector and cannot be overridden here.";
+      return translate("prowler.errors.managed");
     case "prowler_storage_unavailable":
-      return "Private evidence storage is not configured on this server, so scan reports cannot be stored yet.";
+      return translate("prowler.errors.storage");
     case "prowler_check_record_failed":
-      return "Scan check results could not be recorded. Try importing the report again.";
+      return translate("prowler.errors.record");
     case "prowler_count_overflow":
-      return "The report contains more findings than can be recorded in one scan.";
+      return translate("prowler.errors.overflow");
     case "invalid_request":
-      return "The submitted values or report file name are not valid. Check your input and try again.";
+      return translate("prowler.errors.invalid");
     default:
       break;
   }
 
-  if (failure.status === 401) return "Your session expired. Sign in again and retry.";
-  if (failure.status === 403) return "You do not have permission to perform this action.";
-  if (failure.status === 404) return "The requested Prowler import resource could not be found.";
-  if (failure.status === 409) return "Workspace Prowler settings changed. Refresh and try again.";
-  if (failure.status === 413) return "This report exceeds the maximum supported file size.";
-  if (failure.status === 415) return "Reports must be uploaded as JSON (application/json).";
-  if (failure.status === 503) return "Private evidence storage is not configured on this server.";
+  if (failure.status === 401) return translate("prowler.errors.expired");
+  if (failure.status === 403) return translate("prowler.errors.denied");
+  if (failure.status === 404) return translate("prowler.errors.missing");
+  if (failure.status === 409) return translate("prowler.errors.conflict");
+  if (failure.status === 413) return translate("prowler.errors.fileSize");
+  if (failure.status === 415) return translate("prowler.errors.fileType");
+  if (failure.status === 503) return translate("prowler.errors.noStorage");
   return fallback;
 }

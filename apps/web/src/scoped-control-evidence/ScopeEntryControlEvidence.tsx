@@ -1,3 +1,5 @@
+import { formatInlineCount, translate } from "../i18n/securityOperations";
+import { Trans, useTranslation } from "react-i18next";
 import { Button } from "@astryxdesign/core/Button";
 import { MetadataListItem } from "@astryxdesign/core/MetadataList";
 import { Text } from "@astryxdesign/core/Text";
@@ -31,13 +33,14 @@ import { TextLink } from "../ui/layout/TextLink";
  * Insufficient evidence draw a badge, and only while their count is above zero.
  */
 function ScopeCheckOutcomesSummary({ outcomes }: { outcomes: ScopeCheckOutcomes }) {
+  const { t } = useTranslation("security-operations");
   const { passed, failed, insufficientEvidence, notApplicable = 0, notReported = 0 } = outcomes;
   const items: ReactNode[] = [];
   if (failed > 0) {
     items.push(
       <InlineRow key="failed" as="span" wrap="nowrap">
         <CheckResultBadge result="failed" />
-        <Text as="span" hasTabularNumbers>{failed}</Text>
+        <Text as="span" hasTabularNumbers>{formatInlineCount(failed)}</Text>
       </InlineRow>,
     );
   }
@@ -45,7 +48,7 @@ function ScopeCheckOutcomesSummary({ outcomes }: { outcomes: ScopeCheckOutcomes 
     items.push(
       <InlineRow key="insufficient_evidence" as="span" wrap="nowrap">
         <CheckResultBadge result="insufficient_evidence" />
-        <Text as="span" hasTabularNumbers>{insufficientEvidence}</Text>
+        <Text as="span" hasTabularNumbers>{formatInlineCount(insufficientEvidence)}</Text>
       </InlineRow>,
     );
   }
@@ -53,7 +56,7 @@ function ScopeCheckOutcomesSummary({ outcomes }: { outcomes: ScopeCheckOutcomes 
     items.push(
       <InlineRow key="not_reported" as="span" wrap="nowrap">
         <LifecycleText kind="custom_rule" state="not_reported" />
-        <Text as="span" hasTabularNumbers>{notReported}</Text>
+        <Text as="span" hasTabularNumbers>{formatInlineCount(notReported)}</Text>
       </InlineRow>,
     );
   }
@@ -61,7 +64,7 @@ function ScopeCheckOutcomesSummary({ outcomes }: { outcomes: ScopeCheckOutcomes 
     items.push(
       <InlineRow key="passed" as="span" wrap="nowrap">
         <CheckResultBadge result="passed" />
-        <Text as="span" hasTabularNumbers>{passed}</Text>
+        <Text as="span" hasTabularNumbers>{formatInlineCount(passed)}</Text>
       </InlineRow>,
     );
   }
@@ -69,12 +72,12 @@ function ScopeCheckOutcomesSummary({ outcomes }: { outcomes: ScopeCheckOutcomes 
     items.push(
       <InlineRow key="not_applicable" as="span" wrap="nowrap">
         <CheckResultBadge result="not_applicable" />
-        <Text as="span" hasTabularNumbers>{notApplicable}</Text>
+        <Text as="span" hasTabularNumbers>{formatInlineCount(notApplicable)}</Text>
       </InlineRow>,
     );
   }
   if (items.length === 0) {
-    return <Text as="span" color="secondary">No pinned checks</Text>;
+    return <Text as="span" color="secondary">{t("scope.noChecks")}</Text>;
   }
   return <InlineFacts separator="space" items={items} />;
 }
@@ -104,7 +107,7 @@ function ControlCheckOutcomes({ outcomes }: { outcomes: ScopeCheckOutcomes }) {
       <InlineRow as="span" wrap="nowrap">
         <CheckResultBadge result="not_applicable" />
         <Text as="span" type="supporting" color="secondary" hasTabularNumbers>
-          {notApplicable}
+          {formatInlineCount(notApplicable)}
         </Text>
       </InlineRow>
     );
@@ -118,21 +121,21 @@ function evidenceNote(control: ScopeEvidenceControl): string | null {
     control.evidenced === false
     && (control.freshness?.state === "current" || control.freshness?.state === "due_soon")
   ) {
-    return "Not counted as evidenced";
+    return translate("scope.notEvidenced");
   }
   if (control.hasCurrentManualEvidence && control.hasCurrentCheckEvidence) {
-    return "Manual and check evidence";
+    return translate("scope.bothEvidence");
   }
   if (control.hasCurrentManualEvidence) {
-    return "Manual evidence";
+    return translate("scope.manualEvidence");
   }
   if (control.hasCurrentCheckEvidence) {
-    return "Check evidence";
+    return translate("scope.checkEvidence");
   }
   if (control.evidenceStatus === "earlier_only") {
-    return "Evidence on earlier revision only";
+    return translate("scope.onlyEarlier");
   }
-  return control.freshness ? null : "No recorded evidence";
+  return control.freshness ? null : translate("scope.noEvidence");
 }
 
 function Count({ children }: { children: ReactNode }) {
@@ -144,12 +147,13 @@ export default function ScopeEntryControlEvidence({ access, scopeEntryId }: {
   access: WorkspaceAccess;
   scopeEntryId: string;
 }) {
+  const { t } = useTranslation("security-operations");
   const evidence = useScopedControlEvidence(access, scopeEntryId);
   const { data } = evidence;
 
   const controlsLink = lacksViewCapability(access, "controls")
     ? undefined
-    : <TextLink href={workspaceHref("controls")} type="inherit">Controls</TextLink>;
+    : <TextLink href={workspaceHref("controls")} type="inherit">{t("common.controls")}</TextLink>;
   const busy = evidence.isLoading || evidence.isRefreshing || evidence.isReadingPage;
 
   const freshness = data?.counts.freshness;
@@ -159,10 +163,10 @@ export default function ScopeEntryControlEvidence({ access, scopeEntryId }: {
 
   return (
     <PeekBlock
-      title="Control evidence"
+      title={t("scope.controlEvidence")}
       actions={(
         <Button
-          label="Refresh"
+          label={t("common.refresh")}
           variant="secondary"
           isLoading={evidence.isRefreshing}
           isDisabled={busy}
@@ -172,7 +176,7 @@ export default function ScopeEntryControlEvidence({ access, scopeEntryId }: {
     >
       <ContentStack>
         {evidence.isLoading && (
-          <PendingBox label="Loading control evidence">
+          <PendingBox label={t("scope.loading")}>
             <ConnectionSkeletonBody />
           </PendingBox>
         )}
@@ -180,7 +184,7 @@ export default function ScopeEntryControlEvidence({ access, scopeEntryId }: {
           <PageFailure
             kind="load"
             headingLevel={3}
-            title="Could not load control evidence"
+            title={t("scope.loadError")}
             onRetry={evidence.refresh}
           />
         )}
@@ -188,51 +192,51 @@ export default function ScopeEntryControlEvidence({ access, scopeEntryId }: {
           <PageFailure
             kind="refresh"
             headingLevel={3}
-            title="Control evidence could not be refreshed"
+            title={t("scope.refreshError")}
             loadedAt={evidence.loadedAt}
             onRetry={evidence.refresh}
           />
         )}
         {data && (
           <>
-            <Facts placement="peek" aria-label="Evidence freshness">
+            <Facts placement="peek" aria-label={t("scope.freshness")}>
               {freshness && freshnessTotal !== undefined ? (
                 <>
-                  <MetadataListItem label="Evidenced">
-                    <Count>{freshness.evidenced} of {freshnessTotal}</Count>
+                  <MetadataListItem label={t("scope.evidenced")}>
+                    <Count>{t("scope.amount", { number: formatInlineCount(freshness.evidenced), total: formatInlineCount(freshnessTotal) })}</Count>
                   </MetadataListItem>
-                  <MetadataListItem label="Due soon"><Count>{freshness.dueSoon}</Count></MetadataListItem>
-                  <MetadataListItem label="Stale"><Count>{freshness.stale}</Count></MetadataListItem>
-                  <MetadataListItem label="Never provided"><Count>{freshness.neverProvided}</Count></MetadataListItem>
+                  <MetadataListItem label={t("scope.dueSoon")}><Count>{formatInlineCount(freshness.dueSoon)}</Count></MetadataListItem>
+                  <MetadataListItem label={t("scope.stale")}><Count>{formatInlineCount(freshness.stale)}</Count></MetadataListItem>
+                  <MetadataListItem label={t("scope.neverProvided")}><Count>{formatInlineCount(freshness.neverProvided)}</Count></MetadataListItem>
                   {freshness.checkNotPassing > 0 && (
-                    <MetadataListItem label="Held back by checks"><Count>{freshness.checkNotPassing}</Count></MetadataListItem>
+                    <MetadataListItem label={t("scope.heldBack")}><Count>{formatInlineCount(freshness.checkNotPassing)}</Count></MetadataListItem>
                   )}
                 </>
               ) : (
-                <MetadataListItem label="Current evidence">
-                  <Count>{data.counts.currentEvidence} of {scopedTotal(data.counts)}</Count>
+                <MetadataListItem label={t("scope.currentEvidence")}>
+                  <Count>{t("scope.amount", { number: formatInlineCount(data.counts.currentEvidence), total: formatInlineCount(scopedTotal(data.counts)) })}</Count>
                 </MetadataListItem>
               )}
             </Facts>
-            <Facts placement="peek" aria-label="Evidence by revision">
+            <Facts placement="peek" aria-label={t("scope.byRevision")}>
               {data.counts.currentCheckOutcomes && (
-                <MetadataListItem label="Pinned check outcomes">
+                <MetadataListItem label={t("scope.pinnedOutcomes")}>
                   <ScopeCheckOutcomesSummary outcomes={data.counts.currentCheckOutcomes} />
                 </MetadataListItem>
               )}
-              <MetadataListItem label="Earlier-revision evidence only">
-                <Count>{data.counts.earlierEvidenceOnly}</Count>
+              <MetadataListItem label={t("scope.earlierOnly")}>
+                <Count>{formatInlineCount(data.counts.earlierEvidenceOnly)}</Count>
               </MetadataListItem>
-              <MetadataListItem label="Missing evidence"><Count>{data.counts.noEvidence}</Count></MetadataListItem>
-              <MetadataListItem label="Scope links on older revisions only">
-                <Count>{data.counts.earlierScopeOnly}</Count>
+              <MetadataListItem label={t("scope.missingEvidence")}><Count>{formatInlineCount(data.counts.noEvidence)}</Count></MetadataListItem>
+              <MetadataListItem label={t("scope.oldLinks")}>
+                <Count>{formatInlineCount(data.counts.earlierScopeOnly)}</Count>
               </MetadataListItem>
-              <MetadataListItem label="As of"><CheckTimestamp value={data.asOf} /></MetadataListItem>
+              <MetadataListItem label={t("scope.asOf")}><CheckTimestamp value={data.asOf} /></MetadataListItem>
             </Facts>
 
             {data.controls.length > 0 ? (
               <OriginScope origin={data.scopeEntry.name}>
-                <Rows aria-label="Scoped controls">
+                <Rows aria-label={t("scope.scopedControls")}>
                   {data.controls.map((control) => {
                     const note = evidenceNote(control);
                     const outcomes = hasCheckOutcomes(control.currentCheckOutcomes) ? (
@@ -247,12 +251,12 @@ export default function ScopeEntryControlEvidence({ access, scopeEntryId }: {
                           <MemberPerson
                             person={control.owner}
                             operator={control.ownerActive}
-                            secondary={["Owner", `Revision ${control.revision}`]}
+                            secondary={[t("common.owner"), t("scope.revision", { revision: formatInlineCount(control.revision) })]}
                             size="supporting"
                             inline
                           />
                         )}
-                        metaTitle={control.owner && `${personName(control.owner)} · Owner · Revision ${control.revision}`}
+                        metaTitle={control.owner && t("scope.ownerRevision", { name: personName(control.owner), revision: formatInlineCount(control.revision) })}
                         body={(control.freshness || outcomes || note) ? (
                           <InlineFacts
                             items={[
@@ -271,19 +275,22 @@ export default function ScopeEntryControlEvidence({ access, scopeEntryId }: {
               </OriginScope>
             ) : data.counts.earlierScopeOnly > 0 ? (
               <EmptyState variant="first-use" placement="region">
-                No current applicable controls are linked to this scope entry. {data.counts.earlierScopeOnly} applicable{" "}
-                {data.counts.earlierScopeOnly === 1 ? "control has" : "controls have"} scope links on earlier revisions only.
-                {controlsLink && <> Update their current revisions on {controlsLink}.</>}
+                {t("scope.earlier", {
+                  count: data.counts.earlierScopeOnly,
+                  number: formatInlineCount(data.counts.earlierScopeOnly),
+                })}
+                {controlsLink && <>{" "}<Trans ns="security-operations" i18nKey="scope.update" components={{ controls: controlsLink }} /></>}
               </EmptyState>
             ) : (
               <EmptyState variant="first-use" placement="region">
-                No controls are linked to this scope entry yet.{controlsLink && <> Link them on {controlsLink}.</>}
+                {t("scope.empty")}
+                {controlsLink && <>{" "}<Trans ns="security-operations" i18nKey="scope.link" components={{ controls: controlsLink }} /></>}
               </EmptyState>
             )}
 
             {!evidence.failed && (
               <RecordPages
-                label="Scoped control pages"
+                label={t("scope.pages")}
                 page={evidence.pageNumber}
                 hasMore={data.nextBefore !== null}
                 pageSize={REGISTER_PAGE_SIZE}
@@ -291,7 +298,7 @@ export default function ScopeEntryControlEvidence({ access, scopeEntryId }: {
                 isDisabled={busy}
                 onChange={evidence.goTo}
                 failure={evidence.pageFailed
-                  ? { title: "More scoped controls could not be loaded", onRetry: evidence.retryPage, isRetrying: evidence.isReadingPage }
+                  ? { title: t("scope.pageError"), onRetry: evidence.retryPage, isRetrying: evidence.isReadingPage }
                   : undefined}
               />
             )}

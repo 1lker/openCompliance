@@ -1,12 +1,12 @@
+import { translate } from "../../i18n/incidents-actions-registers";
 import { useEffect, useRef, useState, type RefObject } from "react";
 import { ApiError } from "../../shared/apiError";
 import { codePointLength, isValidText, trimProgramText } from "../../shared/decoders";
 import { SELECTION_LIST_MAX, TEXT_MAX, TITLE_MAX } from "../../shared/limits";
 import { createRequestId } from "../../shared/requestId";
-import { DEFAULT_SEVERITY_TIERS } from "../display";
+import { DEFAULT_SEVERITY_TIERS, severityLabel } from "../display";
 import type { CsfFunction, IncidentSettings, IncidentState, SeverityTierSetting, TimelineEntryKind } from "../types";
 
-export const RESPONSE_PHASE_HELPER = "Lifecycle stage for reporting and audit timelines.";
 
 /** Maps an active incident status to its default response phase so the two pickers stay aligned. */
 export function defaultCsfFunctionForState(state: Exclude<IncidentState, "closed">): CsfFunction {
@@ -84,8 +84,8 @@ export function severityOptions(settings?: IncidentSettings): Array<{ value: str
   const tiers: readonly SeverityTierSetting[] = settings?.severityTiers.length ? settings.severityTiers : DEFAULT_SEVERITY_TIERS;
   return tiers.map((tier) => ({
     value: tier.severity,
-    label: `${tier.label} (${tier.code.toUpperCase()})`,
-    description: tier.criteria,
+    label: translate("severityOption", { label: severityLabel(tier.severity, settings), code: tier.code.toUpperCase() }),
+    description: tier.criteria === translate(`criteria_${tier.severity}`, { lng: "en" }) ? translate(`criteria_${tier.severity}`) : tier.criteria,
   }));
 }
 
@@ -94,50 +94,33 @@ export function focusFirstInvalid(formRef: RefObject<HTMLFormElement | null>): v
 }
 
 const ERROR_MESSAGES: Record<string, string> = {
-  breach_decision_required:
-    "Record both supervisory authority and data subject notification decisions with reasoning before closing this personal data breach.",
-  delay_reason_required:
-    "Enter a written reason for delay because authority notification occurred after the 72-hour statutory deadline.",
-  decision_reasoning_required:
-    "Enter written reasoning for the selected notification decision.",
-  breach_not_applicable:
-    "This record is a security-only incident. Flag it as a personal data breach to record breach details.",
-  breach_assessment_exists:
-    "A breach assessment is already recorded on this incident, so it cannot be downgraded to a security-only incident.",
-  incident_closed:
-    "This incident is closed and cannot be edited. Reopen it first if changes are needed.",
-  incident_already_closed:
-    "This incident is already closed.",
-  invalid_state_transition:
-    "That status transition is not allowed from the incident's current state.",
-  use_close_endpoint:
-    "Use Close incident to record root cause, corrective actions, and follow-up items.",
-  reason_required:
-    "Enter a written reason for this change.",
-  aware_at_required:
-    "Enter awareness time before recording when the supervisory authority was notified.",
-  invalid_timestamp_order:
-    "Notification time cannot be earlier than awareness time.",
-  exercise_flag_immutable:
-    "Whether a record is an exercise cannot be changed after creation.",
-  follow_up_already_completed:
-    "This follow-up item is already completed.",
-  request_id_conflict:
-    "The request conflicted with an earlier save. Review your changes and try again.",
-  session_binding_mismatch:
-    "Your active session changed. Reload and try again.",
-  role_not_allowed:
-    "You do not have permission to modify incidents in this workspace.",
+  get breach_decision_required() { return translate("recordBothSupervisoryAuthorityAndDataSubject"); },
+  get delay_reason_required() { return translate("enterAWrittenReasonForDelayBecause"); },
+  get decision_reasoning_required() { return translate("enterWrittenReasoningForTheSelectedNotification"); },
+  get breach_not_applicable() { return translate("thisRecordIsASecurityOnlyIncident"); },
+  get breach_assessment_exists() { return translate("aBreachAssessmentIsAlreadyRecordedOn"); },
+  get incident_closed() { return translate("thisIncidentIsClosedAndCannotBe"); },
+  get incident_already_closed() { return translate("thisIncidentIsAlreadyClosed"); },
+  get invalid_state_transition() { return translate("thatStatusTransitionIsNotAllowedFrom"); },
+  get use_close_endpoint() { return translate("closeIncidentInstructions"); },
+  get reason_required() { return translate("enterAWrittenReasonForThisChange"); },
+  get aware_at_required() { return translate("awarenessRequired"); },
+  get invalid_timestamp_order() { return translate("notificationTimeCannotBeEarlierThanAwareness"); },
+  get exercise_flag_immutable() { return translate("whetherARecordIsAnExerciseCannot"); },
+  get follow_up_already_completed() { return translate("thisFollowUpItemIsAlreadyCompleted"); },
+  get request_id_conflict() { return translate("theRequestConflictedWithAnEarlierSave"); },
+  get session_binding_mismatch() { return translate("yourActiveSessionChangedReloadAndTry"); },
+  get role_not_allowed() { return translate("youDoNotHavePermissionToModify"); },
 };
 
-export function incidentErrorMessage(failure: unknown, fallback = "The change could not be saved. Try again."): string {
+export function incidentErrorMessage(failure: unknown, fallback = translate("theChangeCouldNotBeSavedTry")): string {
   if (failure instanceof ApiError) {
     if (failure.code && Object.hasOwn(ERROR_MESSAGES, failure.code)) {
       return ERROR_MESSAGES[failure.code] as string;
     }
     if (failure.status === 403) return ERROR_MESSAGES.role_not_allowed as string;
-    if (failure.status === 404) return "This incident could not be found in the current workspace.";
-    if (failure.status === 409) return "This incident changed since you opened it. Close and open it again.";
+    if (failure.status === 404) return translate("thisIncidentCouldNotBeFoundIn");
+    if (failure.status === 409) return translate("thisIncidentChangedSinceYouOpenedIt");
   }
   return fallback;
 }

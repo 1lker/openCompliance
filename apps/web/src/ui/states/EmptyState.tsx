@@ -1,7 +1,9 @@
+import { i18n } from "../../i18n";
 import type { ReactNode } from "react";
 
+const t = i18n.getFixedT(null, "shell-home");
+
 /** The words a search or filter that matched nothing shows when the caller names no record. */
-const NO_RESULTS_LINE = "No results";
 
 type EmptyStateBase = {
   /**
@@ -62,9 +64,9 @@ export type EmptyStateProps = EmptyStateBase & (
 export function EmptyState(props: EmptyStateProps) {
   const { variant, placement = "page", action, headingLevel = 3 } = props;
   const line = props.variant === "no-results"
-    ? props.children ?? NO_RESULTS_LINE
+    ? props.children ?? t("states.noResults")
     : props.variant === "no-permission"
-      ? props.children ?? `Ask ${props.grantedBy ?? "an administrator of this workspace"} for access.`
+      ? props.children ?? t("states.ask", { admin: props.grantedBy ?? t("states.anAdministratorOfThisWorkspace") })
       : props.children;
   const hint = props.variant === "first-use" ? props.hint : undefined;
   const hasAction = action !== undefined && action !== null && action !== false;

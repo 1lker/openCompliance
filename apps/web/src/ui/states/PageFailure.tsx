@@ -1,3 +1,4 @@
+import { i18n } from "../../i18n";
 import { Button } from "@astryxdesign/core/Button";
 import { Text } from "@astryxdesign/core/Text";
 import type { ReactNode } from "react";
@@ -5,6 +6,8 @@ import { DateText } from "../DateText";
 import { parseInstant } from "../format";
 import { Actions } from "../layout/Actions";
 import { Notice } from "./Notice";
+
+const t = i18n.getFixedT(null, "shell-home");
 
 export type PageFailureKind = "denied" | "refresh" | "load";
 
@@ -118,7 +121,7 @@ export function PageFailure({
 
   const loadedAtIso = kind === "refresh" ? normalizeLoadedAt(loadedAt) : null;
   const loadedAtLine = loadedAtIso !== null ? (
-    <>Showing data from <DateText value={loadedAtIso} withTime />.</>
+    <>{t("states.showingDataFrom")} <DateText value={loadedAtIso} withTime />.</>
   ) : undefined;
 
   const hasDescription =
@@ -131,7 +134,7 @@ export function PageFailure({
   if (kind === "denied") {
     bannerDescription = hasDescription
       ? description
-      : `Ask ${grantedBy ?? "an administrator of this workspace"} for access.`;
+      : t("states.ask", { admin: grantedBy ?? t("states.anAdministratorOfThisWorkspace") });
   } else if (kind === "refresh") {
     if (hasDescription && loadedAtLine) {
       bannerDescription = <>{description} {loadedAtLine}</>;
@@ -143,7 +146,7 @@ export function PageFailure({
   }
 
   const retryButton = onRetry ? (
-    <Button label="Retry" variant="secondary" isLoading={isRetrying} onClick={onRetry} />
+    <Button label={t("shell.retry")} variant="secondary" isLoading={isRetrying} onClick={onRetry} />
   ) : null;
 
   const endContent = retryButton && action ? (

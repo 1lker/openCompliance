@@ -1,3 +1,6 @@
+import { formatNumber } from "../i18n";
+import { translate } from "../i18n/securityOperations";
+import { useTranslation } from "react-i18next";
 import { TextArea } from "@astryxdesign/core/TextArea";
 import { useRef, useState } from "react";
 import { codePointLength } from "../shared/decoders";
@@ -6,8 +9,8 @@ import { FormDialog } from "../ui/overlay/Dialogs";
 
 function validateReason(value: string): string {
   const trimmed = value.trim();
-  if (!trimmed || trimmed.includes("\0")) return "Enter a reason for sending the fix back.";
-  if (codePointLength(trimmed) > TEXT_MAX) return `Use ${TEXT_MAX.toLocaleString("en")} characters or fewer.`;
+  if (!trimmed || trimmed.includes("\0")) return translate("remediation.enterReason");
+  if (codePointLength(trimmed) > TEXT_MAX) return translate("remediation.maxCharacters", { limit: formatNumber(TEXT_MAX) });
   return "";
 }
 
@@ -33,6 +36,7 @@ export function SendBackFixDialog({
   onSubmit,
   onClose,
 }: SendBackFixDialogProps) {
+  const { t } = useTranslation("security-operations");
   const [reason, setReason] = useState("");
   const [touched, setTouched] = useState(false);
   const [wasOpen, setWasOpen] = useState(isOpen);
@@ -61,19 +65,19 @@ export function SendBackFixDialog({
   return (
     <FormDialog
       isOpen={isOpen}
-      title="Send fix back"
+      title={t("remediation.sendFixBack")}
       subtitle={taskTitle}
       onClose={onClose}
       onSubmit={submit}
-      submitLabel="Send back"
+      submitLabel={t("remediation.sendBack")}
       isSubmitting={busy}
       isSubmitDisabled={busy}
       error={error || undefined}
       formRef={formRef}
     >
       <TextArea
-        label="Reason"
-        description="Explain what needs to change. The returned fix and reason stay in the task history."
+        label={t("common.reason")}
+        description={t("remediation.explainChanges")}
         value={reason}
         onChange={setReason}
         onBlur={() => setTouched(true)}

@@ -3,6 +3,9 @@ import { EmptyState } from "@astryxdesign/core/EmptyState";
 import { MetadataListItem } from "@astryxdesign/core/MetadataList";
 import { Text } from "@astryxdesign/core/Text";
 import { useQuery } from "@tanstack/react-query";
+import { useTranslation } from "react-i18next";
+import { formatInlineCount } from "../i18n/privacy";
+import { RetryButton } from "../privacy/PrivacyFeedback";
 import type { WorkspaceAccess } from "../api";
 import { ApiError } from "../shared/apiError";
 import { DateText } from "../ui/DateText";
@@ -71,6 +74,7 @@ export function DsrPeekDrawer({
   onPrimaryAction?: (action: DsrPrimaryActionKind, detail: DataSubjectRequestDetail) => void;
   onAccessChange?: (error?: ApiError) => void;
 }) {
+  const { t } = useTranslation("privacy");
   const ownerSave = useDsrOwnerSave(access);
   const detailQuery = useQuery({
     queryKey: dsrKeys.detail(access, requestId),
@@ -81,13 +85,13 @@ export function DsrPeekDrawer({
   const detail = detailQuery.data?.request ?? null;
   const record = detail ?? summary;
   const notFound = failure instanceof ApiError && (failure.status === 404 || failure.status === 400);
-  const title = record ? dsrFullTitle(record) : "Data subject request";
-  const subtitle = "Data subject request";
+  const title = record ? dsrFullTitle(record) : t("dsr.requestTitle");
+  const subtitle = t("dsr.requestTitle");
   const primaryAction = detail && detailQuery.data?.canManage ? dsrPrimaryAction(detail, true) : null;
 
   const footer = !notFound ? (
     <>
-      <Button label="Open full record" variant="secondary" href={detailHref} />
+      <Button label={t("dsr.openFull")} variant="secondary" href={detailHref} />
       {primaryAction && detail && onPrimaryAction && (
         <Button
           label={DSR_PRIMARY_ACTION_LABELS[primaryAction]}
@@ -114,22 +118,22 @@ export function DsrPeekDrawer({
         <EmptyState
           headingLevel={3}
           isCompact
-          title="Request not found"
+          title={t("dsr.requestNotFound")}
           description={
             access.role === "reviewer"
-              ? "It may not exist, or it may not be shared with your engagement."
-              : "It may not exist in this workspace."
+              ? t("dsr.missingReviewer")
+              : t("dsr.missingWorkspace")
           }
         />
       ) : !record && detailQuery.isPending ? (
-        <PeekSkeleton label="Loading request preview" />
+        <PeekSkeleton label={t("dsr.loadingPreview")} />
       ) : !record ? (
         <PageFailure
           kind="load"
           headingLevel={2}
-          title="Could not load request"
-          description="Try loading this data subject request again."
-          onRetry={() => void detailQuery.refetch()}
+          title={t("dsr.previewFailed")}
+          description={t("dsr.retryRequest")}
+          action={<RetryButton onClick={() => void detailQuery.refetch()} />}
         />
       ) : (
         <>
@@ -140,17 +144,17 @@ export function DsrPeekDrawer({
               <PageFailure
                 kind="refresh"
                 headingLevel={2}
-                title="Could not load full details"
-                description="Showing the summary from the register."
-                onRetry={() => void detailQuery.refetch()}
+                title={t("dsr.detailsFailed")}
+                description={t("dsr.showingSummary")}
+                action={<RetryButton onClick={() => void detailQuery.refetch()} />}
               />
             )}
 
             <Facts placement="peek">
-              <MetadataListItem label="Rights requested">
+              <MetadataListItem label={t("dsr.rights")}>
                 <Text>{formatRightTypes(record.requestTypes, true)}</Text>
               </MetadataListItem>
-              <MetadataListItem label="Statutory deadline">
+              <MetadataListItem label={t("dsr.statutoryDeadline")}>
                 <ItemLines>
                   <DsrDeadlineText request={record} />
                   {deadlineModifierNote(record) && (
@@ -158,15 +162,15 @@ export function DsrPeekDrawer({
                   )}
                 </ItemLines>
               </MetadataListItem>
-              <MetadataListItem label="Received">
+              <MetadataListItem label={t("dsr.received")}>
                 <Text>
                   <DateText value={record.receivedOn} /> · {intakeChannelLabel(record.intakeChannel)}
                 </Text>
               </MetadataListItem>
-              <MetadataListItem label="Identity verification">
+              <MetadataListItem label={t("dsr.identityVerification")}>
                 <DsrVerificationText status={record.identityVerificationStatus} closed={isDsrClosed(record)} />
               </MetadataListItem>
-              <MetadataListItem label="Owner">
+              <MetadataListItem label={t("dsr.owner")}>
                 <OwnerField
                   access={access}
                   owner={record.owner}
@@ -177,25 +181,28 @@ export function DsrPeekDrawer({
                 />
               </MetadataListItem>
               {isDsrClosed(record) && record.outcome ? (
-                <MetadataListItem label="Outcome">
+                <MetadataListItem label={t("dsr.outcome")}>
                   <DsrOutcomeText outcome={record.outcome} answeredLate={record.answeredLate} />
                 </MetadataListItem>
               ) : record.art19Applicable ? (
-                <MetadataListItem label="Art. 19 recipient notice">
+                <MetadataListItem label={t("dsr.shortNotice")}>
                   <DsrArt19Text status={record.art19NoticeStatus} />
                 </MetadataListItem>
               ) : null}
             </Facts>
           </ContentStack>
 
-          <PeekBlock title="Summary">
+          <PeekBlock title={t("dsr.summary")}>
             <WrittenText>{record.summary}</WrittenText>
           </PeekBlock>
 
           {detail && (
-            <PeekBlock title="Progress">
+            <PeekBlock title={t("dsr.progress")}>
               <Text hasTabularNumbers>
-                {`${countCompletedSteps(detail.steps)} of 5 steps · ${detail.affectedSystems.length === 1 ? "1 affected system" : `${detail.affectedSystems.length} affected systems`}${detail.anonymisedAt ? " · Requester details anonymized" : ""}`}
+                {t(detail.anonymisedAt ? "dsr.peekAnonymized" : "dsr.peekProgress", {
+                  steps: formatInlineCount(countCompletedSteps(detail.steps)),
+                  systems: t("dsr.affected", { count: detail.affectedSystems.length, value: formatInlineCount(detail.affectedSystems.length) }),
+                })}
               </Text>
             </PeekBlock>
           )}

@@ -681,6 +681,7 @@ mod tests {
             links: Vec::new(),
             brand_accent: None,
             favicon_url: None,
+            logo_url: None,
             faqs: Vec::new(),
         }
     }
