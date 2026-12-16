@@ -117,6 +117,8 @@ function withFrameworkDefaults(value: unknown, index: number): TrustCenterFramew
   const framework = isRecord(value) ? value : {};
   return {
     packId: typeof framework.packId === "string" ? framework.packId : `unknown-${index}`,
+    origin: framework.origin === "shipped" ? "shipped" : "custom",
+    framework: typeof framework.framework === "string" ? framework.framework : "",
     name: typeof framework.name === "string" ? framework.name : "",
     status: framework.status === "in_progress" || framework.status === "compliant" ? framework.status : null,
     certificateId: typeof framework.certificateId === "string" ? framework.certificateId : null,
