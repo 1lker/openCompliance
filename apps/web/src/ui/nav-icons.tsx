@@ -113,34 +113,40 @@ export function ChangesIcon(props: SVGProps<SVGSVGElement>) {
   );
 }
 
-/** A shield with an alert mark: vulnerabilities tracked to closure within policy deadlines. */
+/** A bug: vulnerabilities tracked to closure within policy deadlines. */
 export function VulnerabilitiesIcon(props: SVGProps<SVGSVGElement>) {
   return (
     <NavIcon {...props}>
-      <path d="M12 3 5 6v6c0 4.5 3 7.8 7 9 4-1.2 7-4.5 7-9V6l-7-3Z" />
-      <path d="M12 8v4" />
-      <path d="M12 16h.01" />
+      <rect x="7" y="7" width="10" height="14" rx="5" />
+      <path d="M12 12v9" />
+      <path d="m9 3 1.5 2.5M15 3l-1.5 2.5" />
+      <path d="M3 14h4M17 14h4" />
+      <path d="m4 8 3.5 2M20 8l-3.5 2" />
+      <path d="m4 21 3.5-2.5M20 21l-3.5-2.5" />
     </NavIcon>
   );
 }
 
-/** A shield with a check: security documents and subprocessors published on the Trust Center. */
+/** A globe: security documents and subprocessors published on the public Trust Center. */
 export function TrustCenterIcon(props: SVGProps<SVGSVGElement>) {
   return (
     <NavIcon {...props}>
-      <path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10Z" />
-      <path d="m9 12 2 2 4-4" />
+      <circle cx="12" cy="12" r="9" />
+      <path d="M3 12h18" />
+      <ellipse cx="12" cy="12" rx="4" ry="9" />
     </NavIcon>
   );
 }
 
-/** A shield with an exclamation mark: security incidents and personal data breaches. */
+/** A warning light: security incidents and personal data breaches. */
 export function IncidentsIcon(props: SVGProps<SVGSVGElement>) {
   return (
     <NavIcon {...props}>
-      <path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10Z" />
-      <path d="M12 8v4" />
-      <path d="M12 16h.01" />
+      <path d="M7 18v-5a5 5 0 0 1 10 0v5" />
+      <rect x="5" y="18" width="14" height="3" rx="1" />
+      <path d="M12 2v2" />
+      <path d="m4.5 5.5 1.5 1.5M19.5 5.5 18 7" />
+      <path d="M2 13h2M20 13h2" />
     </NavIcon>
   );
 }
@@ -166,14 +172,26 @@ export function PrivacyIcon(props: SVGProps<SVGSVGElement>) {
   );
 }
 
-/** A clipboard with a check mark: audit engagements, internal audits and external findings. */
+/** A page under a magnifier: audit engagements, internal audits and external findings. */
 export function AuditsIcon(props: SVGProps<SVGSVGElement>) {
   return (
     <NavIcon {...props}>
-      <rect x="8" y="2" width="8" height="4" rx="1" />
-      <path d="M16 4h2a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2h2" />
-      <path d="m9 12 2 2 4-4" />
-      <path d="M9 17h6" />
+      <path d="M10 21H6V3h8l4 4v3" />
+      <path d="M14 3v4h4" />
+      <circle cx="15.5" cy="16.5" r="3.5" />
+      <path d="m18 19 2.5 2.5" />
+    </NavIcon>
+  );
+}
+
+/** A key: dated reviews of who can sign in to a system. */
+export function AccessReviewsIcon(props: SVGProps<SVGSVGElement>) {
+  return (
+    <NavIcon {...props}>
+      <circle cx="8" cy="15" r="4" />
+      <path d="M10.8 12.2 20 3" />
+      <path d="m17 6 3 3" />
+      <path d="m14 9 2 2" />
     </NavIcon>
   );
 }
