@@ -76,6 +76,8 @@ define_openapi! {
         vendors::change_owner,
         vendors::bulk::reassign_owner,
         vendors::reopen,
+        vendors::transfers::list,
+        vendors::transfers::record,
         vendors::reviews::record,
         vendors::reviews::for_risk,
         vendors::questions::for_vendor,
