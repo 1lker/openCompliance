@@ -315,10 +315,16 @@ export function createWorkspaceRouter(layout: RouteComponent) {
     validateSearch: searchParams("tab", "q", "status", "overdue", "group", "page", "peek", "period", "state", "standing"),
     ...screenOptions("people", () => import("./screens/PeopleScreen")),
   });
+  const governanceRegistersRoute = createRoute({
+    getParentRoute: () => rootRoute,
+    path: viewPaths.governance,
+    validateSearch: searchParams("tab", "q", "page", "peek"),
+    ...screenOptions("governance", () => import("./screens/GovernanceScreen")),
+  });
   const riskRegisterRoute = createRoute({
     getParentRoute: () => rootRoute,
     path: viewPaths["risk-register"],
-    validateSearch: searchParams("q", "peek", "risk", "tab", "list", "owner", "treatment", "status", "rating", "matrix", "sort", "page"),
+    validateSearch: searchParams("q", "peek", "risk", "tab", "list", "owner", "treatment", "status", "rating", "matrix", "sort", "page", "asOf"),
     ...screenOptions("risk-register", () => import("./screens/RiskRegisterScreen")),
   });
   const incidentsRoute = createRoute({
@@ -398,7 +404,7 @@ export function createWorkspaceRouter(layout: RouteComponent) {
   const myWorkRoute = createRoute({
     getParentRoute: () => rootRoute,
     path: viewPaths["my-work"],
-    validateSearch: searchParams("scope", "kind", "urgency", "pages", "peek"),
+    validateSearch: searchParams("scope", "q", "kind", "urgency", "pages", "peek"),
     ...screenOptions("my-work", START_SCREEN_LOADERS["my-work"]),
   });
   const vendorsRoute = createRoute({
@@ -953,6 +959,7 @@ export function createWorkspaceRouter(layout: RouteComponent) {
       programScopeRoute,
       responsibilitiesRoute,
       programProfileRoute,
+      governanceRegistersRoute,
       riskRegisterRoute,
       peopleRoute,
       incidentsRoute,

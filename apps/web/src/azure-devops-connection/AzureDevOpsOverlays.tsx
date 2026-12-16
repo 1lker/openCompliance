@@ -1,3 +1,6 @@
+import { connectorText } from "../connectors/connectorText";
+import { useTranslation } from "react-i18next";
+import { formatNumber } from "../i18n";
 import { CheckboxInput } from "@astryxdesign/core/CheckboxInput";
 import { MetadataListItem } from "@astryxdesign/core/MetadataList";
 import { RadioList, RadioListItem } from "@astryxdesign/core/RadioList";
@@ -37,8 +40,8 @@ import type {
   AzureDevopsRetrospectiveApprovalRequest,
 } from "./transport";
 
-const INTERVAL_RULE = `Enter a whole number from 1 to ${MAX_INTERVAL_HOURS}.`;
-const DAYS_RULE = `A whole number of days from 0 to ${MAX_WHOLE_NUMBER}.`;
+const intervalRuleText = () => connectorText("providers.common.enterAWholeNumberFrom1To", { v0: MAX_INTERVAL_HOURS });
+const daysRuleText = () => connectorText("providers.common.aWholeNumberOfDaysFrom0To", { v0: MAX_WHOLE_NUMBER });
 
 function parseWholeNumber(text: string, max: number): number | null {
   const trimmed = text.trim();
@@ -65,6 +68,7 @@ export function ConnectDrawer({
   onSubmit: (request: AzureDevopsConnectRequest) => void;
   onClose: () => void;
 }) {
+  const { t } = useTranslation("evidence-connectors");
   const effectiveAuthKind = authKind ?? current?.authKind ?? null;
   const needsEntraIds = requiresTenantAndClient(effectiveAuthKind);
   const managedIdentity = isManagedIdentity(effectiveAuthKind);
@@ -107,19 +111,19 @@ export function ConnectDrawer({
 
   const isReconnect = current !== null;
   const title = current?.disconnected
-    ? "Reconnect Azure DevOps"
+    ? t("providers.azureDevops.reconnectAzureDevOps")
     : isReconnect
-      ? "Verify or change connection"
-      : "Connect Azure DevOps";
+      ? t("providers.azureDevops.verifyOrChangeConnection")
+      : t("providers.azureDevops.connectAzureDevOps");
   const submitLabel = current?.disconnected
-    ? "Reconnect"
+    ? t("providers.common.reconnect")
     : isReconnect
-      ? "Verify and save"
-      : "Connect and verify";
+      ? t("providers.azureDevops.verifyAndSave")
+      : t("providers.azureDevops.connectAndVerify");
 
   const authSummary = effectiveAuthKind
-    ? `Credentials are read on the server via ${AUTH_KIND_LABELS[effectiveAuthKind]}; no secrets are entered in the browser.`
-    : "Credentials are read from the server configuration; no secrets are entered in the browser.";
+    ? t("providers.azureDevops.credentialsAreReadOnTheServerViaNo", { v0: AUTH_KIND_LABELS[effectiveAuthKind] })
+    : t("providers.azureDevops.credentialsAreReadFromTheServerConfigurationNo");
 
   function handleSubmit() {
     setSubmitted(true);
@@ -148,8 +152,8 @@ export function ConnectDrawer({
       onClose={onClose}
     >
       <TextInput
-        label="Organisation"
-        description="The Azure DevOps Services organisation name from dev.azure.com/{organisation}."
+        label={t("providers.azureDevops.organisation")}
+        description={t("providers.azureDevops.theAzureDevOpsServicesOrganisationNameFromDev")}
         value={organization}
         onChange={setOrganization}
         onBlur={() => leave("organization")}
@@ -158,8 +162,8 @@ export function ConnectDrawer({
           ? {
             type: "error",
             message: trimmedOrg
-              ? "Use 1 to 49 ASCII letters, numbers or hyphens, starting and ending with a letter or number."
-              : "Enter the Azure DevOps organisation name.",
+              ? t("providers.azureDevops.use1To49ASCIILettersNumbersOr")
+              : t("providers.azureDevops.enterTheAzureDevOpsOrganisationName"),
           }
           : undefined}
       />
@@ -167,25 +171,25 @@ export function ConnectDrawer({
       {needsEntraIds && (
         <>
           <TextInput
-            label="Microsoft Entra tenant ID"
-            description="Tenant GUID or verified domain name (for example contoso.onmicrosoft.com)."
+            label={t("providers.azureDevops.microsoftEntraTenantID")}
+            description={t("providers.azureDevops.tenantGUIDOrVerifiedDomainNameForExample")}
             value={tenantId}
             onChange={setTenantId}
             onBlur={() => leave("tenant")}
             isDisabled={busy}
             status={shows("tenant") && !tenantValid
-              ? { type: "error", message: trimmedTenant ? "Enter a valid tenant GUID or verified domain." : "Enter the tenant GUID or verified domain." }
+              ? { type: "error", message: trimmedTenant ? t("providers.azureDevops.enterAValidTenantGUIDOrVerifiedDomain") : t("providers.azureDevops.enterTheTenantGUIDOrVerifiedDomain") }
               : undefined}
           />
           <TextInput
-            label="Microsoft Entra application (client) ID"
-            description="Application (client) ID GUID of the service principal registered in Microsoft Entra ID."
+            label={t("providers.azureDevops.microsoftEntraApplicationClientID")}
+            description={t("providers.azureDevops.applicationClientIDGUIDOfTheServicePrincipal")}
             value={clientId}
             onChange={setClientId}
             onBlur={() => leave("client")}
             isDisabled={busy}
             status={shows("client") && !clientValid
-              ? { type: "error", message: trimmedClient ? "Enter a valid application (client) ID GUID." : "Enter the application (client) ID." }
+              ? { type: "error", message: trimmedClient ? t("providers.azureDevops.enterAValidApplicationClientIDGUID") : t("providers.azureDevops.enterTheApplicationClientID") }
               : undefined}
           />
         </>
@@ -193,13 +197,13 @@ export function ConnectDrawer({
 
       {managedIdentity && (
         <Text color="secondary">
-          Managed identity authentication is configured on the server; no tenant or client ID is submitted from the browser.
+          {t("providers.azureDevops.managedIdentityAuthenticationIsConfiguredOnTheServer")}
         </Text>
       )}
 
       <CheckboxInput
-        label="Enable scheduled collection"
-        description="Run checks automatically at a fixed UTC interval after connecting."
+        label={t("providers.common.enableScheduledCollection")}
+        description={t("providers.azureDevops.runChecksAutomaticallyAtAFixedUTCInterval")}
         value={scheduleEnabled}
         isDisabled={busy}
         onChange={setScheduleEnabled}
@@ -207,21 +211,21 @@ export function ConnectDrawer({
 
       {scheduleEnabled && (
         <TextInput
-          label="Interval (hours)"
+          label={t("providers.common.intervalHours")}
           type="text"
           inputMode="numeric"
-          description={INTERVAL_RULE}
+          description={intervalRuleText()}
           value={intervalText}
           onChange={setIntervalText}
           onBlur={() => leave("interval")}
           isDisabled={busy}
-          status={shows("interval") && !intervalValid ? { type: "error", message: INTERVAL_RULE } : undefined}
+          status={shows("interval") && !intervalValid ? { type: "error", message: intervalRuleText() } : undefined}
         />
       )}
 
       <CheckboxInput
-        label="Confirm organisation auditing is turned off"
-        description="Check only when Azure DevOps organisation auditing is intentionally disabled; leave unchecked otherwise."
+        label={t("providers.azureDevops.confirmOrganisationAuditingIsTurnedOff")}
+        description={t("providers.azureDevops.checkOnlyWhenAzureDevOpsOrganisationAuditingIs")}
         value={auditingOff}
         isDisabled={busy}
         onChange={setAuditingOff}
@@ -250,6 +254,7 @@ export function RepositoryDecisionDrawer({
   onSubmit: (request: AzureDevopsRepositoryDecisionRequest) => void;
   onClose: () => void;
 }) {
+  const { t } = useTranslation("evidence-connectors");
   const initialDecision = initialRepositoryDecision(repository);
   const initialBranch = shortBranch(repository.productionBranch ?? repository.defaultBranch);
   const initialReason = repository.outOfScopeReason ?? "";
@@ -264,12 +269,12 @@ export function RepositoryDecisionDrawer({
   const trimmedReason = reason.trim();
   const reasonLength = codePointLength(trimmedReason);
 
-  const decisionProblem = decision === "" ? "Choose a decision." : "";
+  const decisionProblem = decision === "" ? t("providers.common.chooseADecision") : "";
   const reasonProblem = decision === "out_of_scope"
     ? reasonLength === 0
-      ? "Enter a reason for marking this repository out of scope."
+      ? t("providers.common.enterAReasonForMarkingThisRepositoryOut")
       : reasonLength > TEXT_MAX
-        ? `Use up to ${TEXT_MAX.toLocaleString("en-US")} characters.`
+        ? t("providers.common.useUpToCharacters", { v0: formatNumber(TEXT_MAX) })
         : ""
     : "";
 
@@ -280,10 +285,10 @@ export function RepositoryDecisionDrawer({
 
   const submitLabel =
     decision === "selected"
-      ? "Select repository"
+      ? t("providers.common.selectRepository")
       : decision === "out_of_scope"
-        ? "Mark out of scope"
-        : "Save decision";
+        ? t("providers.common.markOutOfScope")
+        : t("providers.common.saveDecision");
 
   function handleSubmit() {
     setSubmitted(true);
@@ -304,8 +309,8 @@ export function RepositoryDecisionDrawer({
   return (
     <FormDrawer
       isOpen
-      title="Decide repository"
-      subtitle={`Saves your scope decision for ${repoFullName(repository)}. It is recorded in Activity log.`}
+      title={t("providers.common.decideRepository")}
+      subtitle={t("providers.azureDevops.savesYourScopeDecisionForItIsRecorded", { v0: repoFullName(repository) })}
       size="wide"
       submitLabel={submitLabel}
       isSubmitting={busy}
@@ -315,20 +320,20 @@ export function RepositoryDecisionDrawer({
       onClose={onClose}
     >
       <Facts placement="stack">
-        <MetadataListItem label="Project">{repository.projectName}</MetadataListItem>
-        <MetadataListItem label="Repository">
+        <MetadataListItem label={t("providers.common.project")}>{repository.projectName}</MetadataListItem>
+        <MetadataListItem label={t("providers.common.repository")}>
           <MachineText>{repository.name}</MachineText>
         </MetadataListItem>
-        <MetadataListItem label="Default branch">
-          {repository.defaultBranch ? <MachineText>{shortBranch(repository.defaultBranch)}</MachineText> : "Not reported"}
+        <MetadataListItem label={t("providers.common.defaultBranch")}>
+          {repository.defaultBranch ? <MachineText>{shortBranch(repository.defaultBranch)}</MachineText> : t("providers.common.notReported")}
         </MetadataListItem>
-        <MetadataListItem label="Last seen">
+        <MetadataListItem label={t("providers.common.lastSeen")}>
           <DateText value={repository.lastSeenAt} withTime />
         </MetadataListItem>
       </Facts>
 
       <RadioList
-        label="Decision"
+        label={t("providers.common.decision")}
         value={decision}
         isDisabled={busy}
         onChange={(value) => setDecision(value as AzureDevopsRepositoryDecision)}
@@ -336,26 +341,26 @@ export function RepositoryDecisionDrawer({
       >
         <RadioListItem
           value="selected"
-          label="Select this repository"
+          label={t("providers.common.selectThisRepository")}
           isDisabled={!repository.accessible}
           description={
             repository.accessible
-              ? "Include this repository in pull request, branch policy and Advanced Security checks."
-              : "Azure DevOps no longer lists this repository, so it can only be marked out of scope."
+              ? t("providers.azureDevops.includeThisRepositoryInPullRequestBranchPolicy")
+              : t("providers.azureDevops.azureDevOpsNoLongerListsThisRepositorySo")
           }
         />
         <RadioListItem
           value="out_of_scope"
-          label="Mark out of scope"
-          description="Exclude this repository from collection and record why."
+          label={t("providers.common.markOutOfScope")}
+          description={t("providers.azureDevops.excludeThisRepositoryFromCollectionAndRecordWhy")}
         />
       </RadioList>
 
       {decision === "selected" && (
         <TextInput
-          label="Production branch"
+          label={t("providers.common.productionBranch")}
           isOptional
-          description="Branch name or full ref (for example main or refs/heads/main). Required before pull request and branch policy checks can pass."
+          description={t("providers.azureDevops.branchNameOrFullRefForExampleMain")}
           value={branch}
           onChange={setBranch}
           isDisabled={busy}
@@ -364,8 +369,8 @@ export function RepositoryDecisionDrawer({
 
       {decision === "out_of_scope" && (
         <TextArea
-          label="Reason"
-          description={`Up to ${TEXT_MAX.toLocaleString("en-US")} characters.`}
+          label={t("providers.common.reason")}
+          description={t("providers.common.upToCharacters", { v0: formatNumber(TEXT_MAX) })}
           value={reason}
           onChange={setReason}
           onBlur={() => leave("reason")}
@@ -402,6 +407,7 @@ export function RetrospectiveApprovalDrawer({
   onSubmit: (request: AzureDevopsRetrospectiveApprovalRequest) => void;
   onClose: () => void;
 }) {
+  const { t } = useTranslation("evidence-connectors");
   const defaultRepoId = initial?.repositoryId ?? repositories[0]?.repositoryId ?? "";
   const defaultPrId = initial?.pullRequestId ? String(initial.pullRequestId) : "";
 
@@ -437,21 +443,21 @@ export function RetrospectiveApprovalDrawer({
       ? {
         type: "error" as const,
         message: trimmedApprover
-          ? "Enter a valid Azure DevOps identity GUID or email address."
-          : "Enter the approver's Azure DevOps ID or email.",
+          ? t("providers.azureDevops.enterAValidAzureDevOpsIdentityGUIDOr")
+          : t("providers.azureDevops.enterTheApproverSAzureDevOpsIDOr"),
       }
       : undefined;
   const prStatus = error?.field === "pullRequestId"
     ? { type: "error" as const, message: error.message }
     : shows("pullRequest") && !prValid
-      ? { type: "error" as const, message: "Enter a positive pull request number." }
+      ? { type: "error" as const, message: t("providers.common.enterAPositivePullRequestNumber") }
       : undefined;
   const reasonStatus = error?.field === "reason"
     ? { type: "error" as const, message: error.message }
     : shows("reason") && !reasonValid
-      ? { type: "error" as const, message: `Enter a reason up to ${TEXT_MAX.toLocaleString("en-US")} characters.` }
+      ? { type: "error" as const, message: t("providers.azureDevops.enterAReasonUpToCharacters", { v0: formatNumber(TEXT_MAX) }) }
       : undefined;
-  const repositoryStatus = submitted && !repositoryId ? { type: "error" as const, message: "Choose a repository." } : undefined;
+  const repositoryStatus = submitted && !repositoryId ? { type: "error" as const, message: t("providers.common.chooseARepository") } : undefined;
 
   function handleSubmit() {
     setSubmitted(true);
@@ -467,10 +473,10 @@ export function RetrospectiveApprovalDrawer({
   return (
     <FormDrawer
       isOpen={isOpen}
-      title="Record retrospective approval"
-      subtitle="Stamps an independent retrospective approval server-side in UTC and records it in Activity log."
+      title={t("providers.common.recordRetrospectiveApproval")}
+      subtitle={t("providers.azureDevops.stampsAnIndependentRetrospectiveApprovalServerSideIn")}
       size="wide"
-      submitLabel="Record approval"
+      submitLabel={t("providers.common.recordApproval")}
       isSubmitting={busy}
       isDirty={isDirty}
       error={bannerError}
@@ -478,8 +484,8 @@ export function RetrospectiveApprovalDrawer({
       onClose={onClose}
     >
       <Selector
-        label="Repository"
-        description="Discovered repository containing the emergency pull request."
+        label={t("providers.common.repository")}
+        description={t("providers.azureDevops.discoveredRepositoryContainingTheEmergencyPullRequest")}
         value={repositoryId || undefined}
         isRequired
         isDisabled={busy}
@@ -493,10 +499,10 @@ export function RetrospectiveApprovalDrawer({
       />
 
       <TextInput
-        label="Pull request number"
+        label={t("providers.common.pullRequestNumber")}
         type="text"
         inputMode="numeric"
-        description="The Azure DevOps pull request ID (positive integer)."
+        description={t("providers.azureDevops.theAzureDevOpsPullRequestIDPositiveInteger")}
         value={pullRequestIdText}
         onChange={setPullRequestIdText}
         onBlur={() => leave("pullRequest")}
@@ -505,8 +511,8 @@ export function RetrospectiveApprovalDrawer({
       />
 
       <TextInput
-        label="Azure DevOps identity (GUID or email)"
-        description="GUID or email/UPN of an identity read from this organisation, distinct from the pull request author."
+        label={t("providers.azureDevops.azureDevOpsIdentityGUIDOrEmail")}
+        description={t("providers.azureDevops.guidOrEmailUPNOfAnIdentityRead")}
         value={approverAdoId}
         onChange={setApproverAdoId}
         onBlur={() => leave("approver")}
@@ -515,8 +521,8 @@ export function RetrospectiveApprovalDrawer({
       />
 
       <TextArea
-        label="Reason"
-        description={`Why this emergency change was approved retrospectively (up to ${TEXT_MAX.toLocaleString("en-US")} characters).`}
+        label={t("providers.common.reason")}
+        description={t("providers.common.whyThisEmergencyChangeWasApprovedRetrospectivelyUp", { v0: formatNumber(TEXT_MAX) })}
         value={reason}
         onChange={setReason}
         onBlur={() => leave("reason")}
@@ -543,6 +549,7 @@ export function EmergencySettingDialog({
   onSave: (value: ParameterValue) => void;
   onClose: () => void;
 }) {
+  const { t } = useTranslation("evidence-connectors");
   const currentValue = setting.current.state === "operator" || setting.current.state === "default"
     ? setting.current.value
     : null;
@@ -567,15 +574,15 @@ export function EmergencySettingDialog({
   }, [focusInvalid]);
 
   const problem = (submitted || left.has("value")) && parsedValue === null
-    ? { type: "error" as const, message: setting.kind === "label" ? "Enter a pull request label." : DAYS_RULE }
+    ? { type: "error" as const, message: setting.kind === "label" ? t("providers.azureDevops.enterAPullRequestLabel") : daysRuleText() }
     : undefined;
 
   return (
     <FormDialog
       isOpen
-      title={`Change ${setting.label.toLowerCase()}`}
+      title={t("providers.common.change", { v0: setting.label.toLowerCase() })}
       subtitle={setting.description}
-      submitLabel="Save setting"
+      submitLabel={t("providers.common.saveSetting")}
       isSubmitting={busy}
       error={error || undefined}
       formRef={form}
@@ -592,8 +599,8 @@ export function EmergencySettingDialog({
     >
       {setting.kind === "label" && (
         <TextInput
-          label="Label"
-          description={setting.nameHint || "Pull request label name in Azure DevOps."}
+          label={t("providers.common.label")}
+          description={setting.nameHint || t("providers.azureDevops.pullRequestLabelNameInAzureDevOps")}
           value={label}
           onChange={setLabel}
           onBlur={() => leave("value")}
@@ -603,10 +610,10 @@ export function EmergencySettingDialog({
       )}
       {setting.kind === "days" && (
         <TextInput
-          label="Days"
+          label={t("providers.common.days")}
           type="text"
           inputMode="numeric"
-          description={DAYS_RULE}
+          description={daysRuleText()}
           value={daysText}
           onChange={setDaysText}
           onBlur={() => leave("value")}
@@ -615,7 +622,7 @@ export function EmergencySettingDialog({
         />
       )}
       <Text color="secondary">
-        The next run judges with the new value; earlier results keep theirs.
+        {t("providers.azureDevops.theNextRunJudgesWithTheNewValue")}
       </Text>
     </FormDialog>
   );
@@ -635,14 +642,15 @@ export function AuditingPolicyDialog({
   onSave: (confirmedOff: boolean) => void;
   onClose: () => void;
 }) {
+  const { t } = useTranslation("evidence-connectors");
   const [off, setOff] = useState(confirmedOff);
 
   return (
     <FormDialog
       isOpen
-      title="Organisation auditing confirmation"
-      subtitle="Azure DevOps cannot distinguish disabled auditing from an empty audit log. Confirm only when organisation auditing is turned off."
-      submitLabel="Save confirmation"
+      title={t("providers.azureDevops.organisationAuditingConfirmation")}
+      subtitle={t("providers.azureDevops.azureDevOpsCannotDistinguishDisabledAuditingFromAn")}
+      submitLabel={t("providers.azureDevops.saveConfirmation")}
       isSubmitting={busy}
       error={error || undefined}
       onSubmit={() => {
@@ -651,8 +659,8 @@ export function AuditingPolicyDialog({
       onClose={onClose}
     >
       <CheckboxInput
-        label="Confirm organisation auditing is turned off"
-        description="When checked, the organisation auditing check fails explicitly instead of reporting insufficient evidence on an empty audit log."
+        label={t("providers.azureDevops.confirmOrganisationAuditingIsTurnedOff")}
+        description={t("providers.azureDevops.whenCheckedTheOrganisationAuditingCheckFailsExplicitly")}
         value={off}
         isDisabled={busy}
         onChange={setOff}

@@ -1,3 +1,5 @@
+import { evidenceText } from "../evidence/messages";
+import { useTranslation } from "react-i18next";
 import type { ISODateString } from "@astryxdesign/core/Calendar";
 import { useEffect, useState } from "react";
 import type { WorkspaceAccess } from "../api";
@@ -40,6 +42,7 @@ export function PinToControlDrawer({
   onPinned: () => void;
   onAccessChange?: (error?: ApiError) => void;
 }) {
+  const { t } = useTranslation("evidence-connectors");
   const defaultVersionNumber = defaultVersion?.version ?? null;
   const [selectedVersion, setSelectedVersion] = useState<number | null>(defaultVersionNumber);
   const [selectedControlIds, setSelectedControlIds] = useState<string[]>([]);
@@ -62,9 +65,9 @@ export function PinToControlDrawer({
   }, [isOpen, documentId, defaultVersionNumber, clearPin]);
 
   const activeVersion = versions.find((item) => item.version === selectedVersion) ?? defaultVersion;
-  const versionProblem = activeVersion === null ? "Choose a version." : null;
-  const controlsProblem = selectedControlIds.length === 0 ? "Choose at least one control." : null;
-  const dateProblem = !evidenceOn || !isControlDate(evidenceOn) ? "Enter the evidence date." : null;
+  const versionProblem = activeVersion === null ? t("evidence.chooseAVersion") : null;
+  const controlsProblem = selectedControlIds.length === 0 ? t("evidence.chooseAtLeastOneControl") : null;
+  const dateProblem = !evidenceOn || !isControlDate(evidenceOn) ? t("evidence.enterTheEvidenceDate") : null;
   const missing = versionProblem ?? controlsProblem ?? dateProblem;
 
   function submit() {
@@ -74,7 +77,7 @@ export function PinToControlDrawer({
       .map((id) => controlChoices.controls.find((control) => control.id === id))
       .filter((control): control is NonNullable<typeof control> => control !== undefined);
     if (targets.length === 0) {
-      setError("Reload the controls list and choose again.");
+      setError(evidenceText("evidence.reloadTheControlsListAndChooseAgain"));
       return;
     }
     setError(null);
@@ -84,11 +87,11 @@ export function PinToControlDrawer({
   return (
     <FormDrawer
       isOpen={isOpen && activeVersion !== null}
-      title="Pin to control"
+      title={t("evidence.pinToControl")}
       subtitle={documentTitle}
       onClose={onClose}
       onSubmit={submit}
-      submitLabel="Pin to control"
+      submitLabel={t("evidence.pinToControl")}
       isSubmitting={pinAction.busy}
       isDirty={selectedControlIds.length > 0 || selectedVersion !== defaultVersionNumber}
       disabledReason={submitted && missing ? missing : undefined}
@@ -103,7 +106,7 @@ export function PinToControlDrawer({
         onLoadOlder={hasMoreVersions ? onLoadMoreVersions : undefined}
       />
       <ControlPinFields
-        label="Controls"
+        label={t("evidence.controls")}
         controls={controlChoices.controls}
         isLoading={controlChoices.isLoading}
         isDenied={controlChoices.isDenied}

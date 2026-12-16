@@ -7,6 +7,7 @@ use crate::{
     training, vulnerabilities,
 };
 use open_compliance_controls::evidence_forms;
+use open_compliance_controls::governance_registers;
 use open_compliance_controls::isms_registers;
 
 define_openapi! {
@@ -108,6 +109,7 @@ define_openapi! {
         control_register::program_scope::periods::coverage,
         control_register::program_scope::periods::open_work,
         control_register::program_risks::list,
+        control_register::program_risks::ratings::list,
         control_register::program_risks::read,
         control_register::program_risks::create,
         control_register::program_risks::closure::close,
@@ -284,6 +286,9 @@ define_openapi! {
         control_register::iso27001_soa::routes::update,
         control_register::iso27001_soa::routes::approve,
         control_register::iso27001_soa::export::download,
+        governance_registers::list,
+        governance_registers::create,
+        governance_registers::revise,
         isms_registers::list,
         isms_registers::create,
         isms_registers::revise,

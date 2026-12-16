@@ -1,3 +1,5 @@
+import { connectorText } from "../connectors/connectorText";
+import { useTranslation } from "react-i18next";
 import { pixel, proportional, type TableColumn } from "@astryxdesign/core/Table";
 import { Text } from "@astryxdesign/core/Text";
 import { evidenceHref } from "../overview-workflow/workflowState";
@@ -19,34 +21,34 @@ import { TextLink } from "../ui/layout/TextLink";
 import { ActionLink } from "../ui/layout/ActionLink";
 
 export const DISK_ENCRYPTION_PARAMETER_NAMES: Record<string, string> = {
-  maxDaysSinceLastCheckin: "Check-in age window",
-  excludedSystemIds: "Excluded systems",
+  get maxDaysSinceLastCheckin() { return connectorText("providers.common.checkInAgeWindow"); },
+  get excludedSystemIds() { return connectorText("providers.jumpcloud.excludedSystems"); },
 };
 
 const SHIPPED_TESTS = [
   {
     ruleId: "jumpcloud.admin-mfa",
-    title: "Administrator multi-factor authentication",
+    get title() { return connectorText("providers.common.administratorMultiFactorAuthentication"); },
     summaryOf: (run: JumpcloudRun) => run.receipt.assessment.adminMfa,
   },
   {
     ruleId: "jumpcloud.users-mfa-configured",
-    title: "Active users have MFA configured",
+    get title() { return connectorText("providers.jumpcloud.activeUsersHaveMFAConfigured"); },
     summaryOf: (run: JumpcloudRun) => run.receipt.assessment.usersMfa,
   },
   {
     ruleId: "jumpcloud.leavers-suspended",
-    title: "People who left are suspended or removed",
+    get title() { return connectorText("providers.jumpcloud.peopleWhoLeftAreSuspendedOrRemoved"); },
     summaryOf: (run: JumpcloudRun) => run.receipt.assessment.leavers,
   },
   {
     ruleId: "jumpcloud.directory-insights-enabled",
-    title: "Directory Insights is enabled",
+    get title() { return connectorText("providers.jumpcloud.directoryInsightsIsEnabled"); },
     summaryOf: (run: JumpcloudRun) => run.receipt.assessment.directoryInsights,
   },
   {
     ruleId: DISK_ENCRYPTION_RULE_ID,
-    title: "Full-disk encryption is enabled on every managed JumpCloud computer",
+    get title() { return connectorText("providers.jumpcloud.fullDiskEncryptionIsEnabledOnEveryManaged"); },
     summaryOf: (run: JumpcloudRun) => run.receipt.assessment.diskEncryption ?? null,
   },
 ] as const;
@@ -88,6 +90,7 @@ function buildTestRows(run: JumpcloudRun | null): JumpcloudTestRow[] {
 }
 
 export function JumpcloudTestsTable({ run, running }: { run: JumpcloudRun | null; running: boolean }) {
+  const { t } = useTranslation("evidence-connectors");
   const rows = buildTestRows(run);
 
   const resultCell = (row: JumpcloudTestRow) => {
@@ -118,14 +121,14 @@ export function JumpcloudTestsTable({ run, running }: { run: JumpcloudRun | null
     row.check && row.finishedAt ? (
       <TightStack>
         <DateText value={row.finishedAt} withTime />
-        <ActionLink isFlush href={evidenceHref(row.check.checkId)} label="Open check" />
+        <ActionLink isFlush href={evidenceHref(row.check.checkId)} label={t("providers.common.openCheck")} />
       </TightStack>
-    ) : checkedTime(row) ?? <Text color="secondary">Not run yet</Text>
+    ) : checkedTime(row) ?? <Text color="secondary">{t("providers.common.notRunYet")}</Text>
   );
 
   const narrowColumns: TableColumn<JumpcloudTestRow>[] = [{
     key: "test",
-    header: "Test",
+    header: t("providers.common.test"),
     width: proportional(1),
     renderCell: (row) => {
       const time = checkedTime(row);
@@ -137,7 +140,7 @@ export function JumpcloudTestsTable({ run, running }: { run: JumpcloudRun | null
           {time && <Text type="supporting" color="secondary">{time}</Text>}
           <InlineRow>
             {resultCell(row)}
-            {row.check && <ActionLink href={evidenceHref(row.check.checkId)} label="Open check" />}
+            {row.check && <ActionLink href={evidenceHref(row.check.checkId)} label={t("providers.common.openCheck")} />}
           </InlineRow>
         </TightStack>
       );
@@ -147,7 +150,7 @@ export function JumpcloudTestsTable({ run, running }: { run: JumpcloudRun | null
   const columns: TableColumn<JumpcloudTestRow>[] = [
     {
       key: "test",
-      header: "Test",
+      header: t("providers.common.test"),
       width: proportional(2.2, { minWidth: 0 }),
       renderCell: (row) => {
         const description = row.check?.description ?? row.summary?.description;
@@ -159,14 +162,14 @@ export function JumpcloudTestsTable({ run, running }: { run: JumpcloudRun | null
         );
       },
     },
-    { key: "result", header: "Result", width: pixel(CHECK_RESULT_COLUMN_WIDTH), renderCell: resultCell },
-    { key: "checked", header: "Checked", width: proportional(1.1, { minWidth: 0 }), renderCell: checkedCell },
+    { key: "result", header: t("providers.common.result"), width: pixel(CHECK_RESULT_COLUMN_WIDTH), renderCell: resultCell },
+    { key: "checked", header: t("providers.common.checked"), width: proportional(1.1, { minWidth: 0 }), renderCell: checkedCell },
   ];
 
   return (
     <RegisterTable
       kind="log"
-      aria-label="JumpCloud tests"
+      aria-label={t("providers.jumpcloud.jumpcloudTests")}
       data={rows}
       idKey="ruleId"
       columns={columns}
@@ -180,10 +183,11 @@ function adminName(admin: JumpcloudAdministrator): string {
 }
 
 function AdminMfaCell({ admin }: { admin: JumpcloudAdministrator }) {
-  if (admin.suspended) return <Text type="supporting" color="secondary">Not counted</Text>;
+  const { t } = useTranslation("evidence-connectors");
+  if (admin.suspended) return <Text type="supporting" color="secondary">{t("providers.jumpcloud.notCounted")}</Text>;
   if (admin.enableMultiFactor === true) return <LifecycleText kind="two_step_enrollment" state="enrolled" />;
   if (admin.enableMultiFactor === false) return <LifecycleText kind="two_step_enrollment" state="not_enrolled" />;
-  return <Text type="supporting" color="secondary">Not reported</Text>;
+  return <Text type="supporting" color="secondary">{t("providers.common.notReported")}</Text>;
 }
 
 function AdminStatusCell({ admin }: { admin: JumpcloudAdministrator }) {
@@ -193,6 +197,7 @@ function AdminStatusCell({ admin }: { admin: JumpcloudAdministrator }) {
 }
 
 export function JumpcloudAdministratorsTable({ administrators }: { administrators: readonly JumpcloudAdministrator[] }) {
+  const { t } = useTranslation("evidence-connectors");
   const identity = (admin: JumpcloudAdministrator) => (
     <TightStack>
       <Text weight="semibold">{adminName(admin)}</Text>
@@ -202,7 +207,7 @@ export function JumpcloudAdministratorsTable({ administrators }: { administrator
 
   const narrowColumns: TableColumn<JumpcloudAdministrator>[] = [{
     key: "id",
-    header: "Administrator",
+    header: t("providers.common.administrator"),
     width: proportional(1),
     renderCell: (admin) => (
       <TightStack>
@@ -216,15 +221,15 @@ export function JumpcloudAdministratorsTable({ administrators }: { administrator
   }];
 
   const columns: TableColumn<JumpcloudAdministrator>[] = [
-    { key: "id", header: "Administrator", width: proportional(1.8, { minWidth: 0 }), renderCell: identity },
-    { key: "status", header: "Status", width: proportional(1, { minWidth: 0 }), renderCell: (admin) => <AdminStatusCell admin={admin} /> },
-    { key: "mfa", header: "MFA", width: proportional(1.1, { minWidth: 0 }), renderCell: (admin) => <AdminMfaCell admin={admin} /> },
+    { key: "id", header: t("providers.common.administrator"), width: proportional(1.8, { minWidth: 0 }), renderCell: identity },
+    { key: "status", header: t("providers.common.status"), width: proportional(1, { minWidth: 0 }), renderCell: (admin) => <AdminStatusCell admin={admin} /> },
+    { key: "mfa", header: t("providers.jumpcloud.mfa"), width: proportional(1.1, { minWidth: 0 }), renderCell: (admin) => <AdminMfaCell admin={admin} /> },
   ];
 
   return (
     <RegisterTable
       kind="log"
-      aria-label="JumpCloud administrators"
+      aria-label={t("providers.jumpcloud.jumpcloudAdministrators")}
       data={administrators}
       idKey="id"
       columns={columns}
@@ -235,13 +240,13 @@ export function JumpcloudAdministratorsTable({ administrators }: { administrator
 
 const PLATFORM_LABELS: Record<JumpcloudDiskEncryptionDevice["platform"], string> = {
   macos: "macOS",
-  windows: "Windows",
-  linux: "Linux",
+  get windows() { return connectorText("providers.common.windows"); },
+  get linux() { return connectorText("providers.common.linux"); },
   ios: "iOS",
   ipados: "iPadOS",
-  android: "Android",
-  chromeos: "ChromeOS",
-  other: "Unknown",
+  get android() { return connectorText("providers.common.android"); },
+  get chromeos() { return connectorText("providers.common.chromeos"); },
+  get other() { return connectorText("providers.common.unknown"); },
 };
 
 function deviceTitle(device: JumpcloudDiskEncryptionDevice): string {
@@ -270,13 +275,14 @@ function devicePlatformText(device: JumpcloudDiskEncryptionDevice): string {
 }
 
 function deviceKeyText(device: JumpcloudDiskEncryptionDevice): string {
-  if (device.platform === "linux") return "Not supported";
-  if (device.keyPresent === true) return "Escrowed";
-  if (device.keyPresent === false) return "Not escrowed";
-  return "Not reported";
+  if (device.platform === "linux") return connectorText("providers.jumpcloud.notSupported");
+  if (device.keyPresent === true) return connectorText("providers.common.escrowed");
+  if (device.keyPresent === false) return connectorText("providers.common.notEscrowed");
+  return connectorText("providers.common.notReported");
 }
 
 export function JumpcloudDiskEncryptionTable({ devices }: { devices: readonly JumpcloudDiskEncryptionDevice[] }) {
+  const { t } = useTranslation("evidence-connectors");
   const computerCell = (device: JumpcloudDiskEncryptionDevice) => {
     const subtitle = deviceSubtitle(device);
     return (
@@ -286,7 +292,7 @@ export function JumpcloudDiskEncryptionTable({ devices }: { devices: readonly Ju
           <MachineText type="supporting" color="secondary">{subtitle.value}</MachineText>
         )}
         {subtitle?.kind === "missing_serial" && (
-          <Text type="supporting" color="secondary">Missing serial</Text>
+          <Text type="supporting" color="secondary">{t("providers.common.missingSerial")}</Text>
         )}
       </TightStack>
     );
@@ -304,8 +310,8 @@ export function JumpcloudDiskEncryptionTable({ devices }: { devices: readonly Ju
 
   const contactCell = (device: JumpcloudDiskEncryptionDevice) => (
     <TightStack>
-      {device.lastContact ? <DateText value={device.lastContact} withTime /> : <Text color="secondary">Never</Text>}
-      {device.active === false && <Text type="supporting" color="secondary">Offline</Text>}
+      {device.lastContact ? <DateText value={device.lastContact} withTime /> : <Text color="secondary">{t("providers.common.never")}</Text>}
+      {device.active === false && <Text type="supporting" color="secondary">{t("providers.jumpcloud.offline")}</Text>}
     </TightStack>
   );
 
@@ -315,7 +321,7 @@ export function JumpcloudDiskEncryptionTable({ devices }: { devices: readonly Ju
 
   const narrowColumns: TableColumn<JumpcloudDiskEncryptionDevice>[] = [{
     key: "systemId",
-    header: "Computer",
+    header: t("providers.common.computer"),
     width: proportional(1),
     renderCell: (device) => {
       const subtitle = deviceSubtitle(device);
@@ -327,12 +333,12 @@ export function JumpcloudDiskEncryptionTable({ devices }: { devices: readonly Ju
               subtitle?.kind === "machine"
                 ? <MachineText type="supporting" color="secondary">{subtitle.value}</MachineText>
                 : subtitle?.kind === "missing_serial"
-                  ? "Missing serial"
+                  ? t("providers.common.missingSerial")
                   : null,
               devicePlatformText(device),
               device.platform === "linux" || device.keyPresent !== null ? deviceKeyText(device) : null,
-              device.lastContact ? <>Last contact <DateText value={device.lastContact} withTime /></> : "Never contacted",
-              device.active === false ? "Offline" : null,
+              device.lastContact ? <>{t("providers.jumpcloud.lastContact")} <DateText value={device.lastContact} withTime /></> : t("providers.jumpcloud.neverContacted"),
+              device.active === false ? t("providers.jumpcloud.offline") : null,
             ]}
           />
           {standingCell(device)}
@@ -342,17 +348,17 @@ export function JumpcloudDiskEncryptionTable({ devices }: { devices: readonly Ju
   }];
 
   const columns: TableColumn<JumpcloudDiskEncryptionDevice>[] = [
-    { key: "systemId", header: "Computer", width: proportional(1.5, { minWidth: 0 }), renderCell: computerCell },
-    { key: "platform", header: "Platform", width: proportional(1.1, { minWidth: 0 }), renderCell: platformCell },
-    { key: "keyPresent", header: "Recovery key", width: proportional(0.9, { minWidth: 0 }), renderCell: keyCell },
-    { key: "lastContact", header: "Last contact", width: proportional(1.1, { minWidth: 0 }), renderCell: contactCell },
-    { key: "standing", header: "Disk encryption", width: proportional(1.2, { minWidth: 0 }), renderCell: standingCell },
+    { key: "systemId", header: t("providers.common.computer"), width: proportional(1.5, { minWidth: 0 }), renderCell: computerCell },
+    { key: "platform", header: t("providers.jumpcloud.platform"), width: proportional(1.1, { minWidth: 0 }), renderCell: platformCell },
+    { key: "keyPresent", header: t("providers.common.recoveryKey"), width: proportional(0.9, { minWidth: 0 }), renderCell: keyCell },
+    { key: "lastContact", header: t("providers.jumpcloud.lastContact"), width: proportional(1.1, { minWidth: 0 }), renderCell: contactCell },
+    { key: "standing", header: t("providers.common.diskEncryption"), width: proportional(1.2, { minWidth: 0 }), renderCell: standingCell },
   ];
 
   return (
     <RegisterTable
       kind="log"
-      aria-label="JumpCloud managed computers"
+      aria-label={t("providers.jumpcloud.jumpcloudManagedComputers")}
       data={devices}
       idKey="systemId"
       columns={columns}

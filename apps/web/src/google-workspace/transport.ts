@@ -1,3 +1,4 @@
+import { connectorText } from "../connectors/connectorText";
 import { isConnectorHealth, type WorkspaceAccess } from "../api";
 import { isPersonOf } from "../people/personRecord";
 import { ApiError } from "../shared/apiError";
@@ -54,15 +55,15 @@ export const GOOGLE_SCOPES = [
 ] as const;
 /** What each read-only scope lets collection read, in words. */
 export const GOOGLE_SCOPE_NAMES: Readonly<Record<string, string>> = {
-  [GOOGLE_DIRECTORY_READ_SCOPE]: "Read users",
-  [GOOGLE_ROLE_READ_SCOPE]: "Read administrator roles",
-  [GOOGLE_GROUP_MEMBER_READ_SCOPE]: "Read group members",
-  [GOOGLE_POLICY_READ_SCOPE]: "Read 2-Step Verification policies",
-  [GOOGLE_ORGUNIT_READ_SCOPE]: "Read organizational units",
-  [GOOGLE_CHROME_POLICY_READ_SCOPE]: "Read Chrome browser policies",
-  [GOOGLE_CHROMEOS_DEVICES_READ_SCOPE]: "Read ChromeOS devices",
-  [GOOGLE_MOBILE_DEVICES_READ_SCOPE]: "Read mobile devices",
-  [GOOGLE_CHROME_REPORTS_READ_SCOPE]: "Read Chrome browser and extension reports",
+  get [GOOGLE_DIRECTORY_READ_SCOPE]() { return connectorText("providers.googleWorkspace.readUsers"); },
+  get [GOOGLE_ROLE_READ_SCOPE]() { return connectorText("providers.googleWorkspace.readAdministratorRoles"); },
+  get [GOOGLE_GROUP_MEMBER_READ_SCOPE]() { return connectorText("providers.googleWorkspace.readGroupMembers"); },
+  get [GOOGLE_POLICY_READ_SCOPE]() { return connectorText("providers.googleWorkspace.read2StepVerificationPolicies"); },
+  get [GOOGLE_ORGUNIT_READ_SCOPE]() { return connectorText("providers.googleWorkspace.readOrganizationalUnits"); },
+  get [GOOGLE_CHROME_POLICY_READ_SCOPE]() { return connectorText("providers.googleWorkspace.readChromeBrowserPolicies"); },
+  get [GOOGLE_CHROMEOS_DEVICES_READ_SCOPE]() { return connectorText("providers.googleWorkspace.readChromeOSDevices"); },
+  get [GOOGLE_MOBILE_DEVICES_READ_SCOPE]() { return connectorText("providers.googleWorkspace.readMobileDevices"); },
+  get [GOOGLE_CHROME_REPORTS_READ_SCOPE]() { return connectorText("providers.googleWorkspace.readChromeBrowserAndExtensionReports"); },
 };
 export const GOOGLE_DIRECTORY_CALLBACK_PATH = "/api/connectors/google-workspace/callback";
 export const GOOGLE_DIRECTORY_EXPORT_FORMAT = "open-compliance.google-directory-run.v1";
@@ -108,13 +109,13 @@ const VALID_HEALTH = new Set<string>(["not_configured", "configured", "verified"
 const SCOPE_SET = new Set<string>(GOOGLE_SCOPES);
 
 export const SOURCE_ERROR_DESCRIPTIONS: Record<GoogleDirectorySourceError, string> = {
-  configuration: "The collection settings on the server do not match this Google Workspace.",
-  authentication: "Google did not accept the operator's sign-in.",
-  scope_denied: "Google did not allow reading one of the selected accounts.",
-  rate_limited: "Google asked Open Compliance to slow down, so the collection stopped.",
-  unavailable: "Google Directory could not be reached.",
-  invalid_response: "Google returned account data that does not match the selected accounts.",
-  response_too_large: "The response was larger than the deployment allows.",
+  get configuration() { return connectorText("providers.googleWorkspace.theCollectionSettingsOnTheServerDoNot"); },
+  get authentication() { return connectorText("providers.googleWorkspace.googleDidNotAcceptTheOperatorSSign"); },
+  get scope_denied() { return connectorText("providers.googleWorkspace.googleDidNotAllowReadingOneOfThe"); },
+  get rate_limited() { return connectorText("providers.googleWorkspace.googleAskedOpenComplianceToSlowDownSo"); },
+  get unavailable() { return connectorText("providers.googleWorkspace.googleDirectoryCouldNotBeReached"); },
+  get invalid_response() { return connectorText("providers.googleWorkspace.googleReturnedAccountDataThatDoesNotMatch"); },
+  get response_too_large() { return connectorText("providers.common.theResponseWasLargerThanTheDeploymentAllows"); },
 };
 
 export class GooglePayloadError extends Error {
