@@ -6,6 +6,10 @@
     "auto": "Browser ({{language}})",
     "preview": "Date and number format"
   },
+  "setupCheck": {
+    "result": "Server and connector checks",
+    "coverage": "This list groups server checks by connector. Slack, Email domains and People joins have no server setup check. Prowler appears here because imports need a workspace."
+  },
   "headings": {
     "overview": "Sign in to Open Compliance",
     "evidence": "Sign in to view evidence",
