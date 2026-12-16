@@ -1,9 +1,9 @@
 import { expect, test, type Page } from "@playwright/test";
 import type { WorkspaceAccess } from "../src/api";
-import type { components } from "../src/generated/schema";
+import { memberDirectory, memberList, type MemberFixture } from "./support/memberList";
 import { selectElementText } from "./support/selection";
 
-type Row = components["schemas"]["MemberRow"];
+type Row = MemberFixture;
 
 const operator = { workspaceId: "members-fixture", memberId: "owner", role: "operator" } satisfies WorkspaceAccess;
 const owner: Row = {
@@ -39,10 +39,10 @@ async function routeMembers(page: Page, members: Row[]) {
   await page.route("**/api/session", (route) => route.fulfill({ json: operator }));
   await page.route("**/api/authentication", (route) => route.fulfill({ json: { oidc: false } }));
   await page.route(/\/api\/members(?:\?|$)/, (route) => route.fulfill({
-    json: { access: operator, signInMethod: "accessCode", members, nextAfter: null },
+    json: memberDirectory(operator, members),
   }));
   await page.goto("/?view=members");
-  await expect(page.getByRole("table", { name: "Workspace members" })).toBeVisible();
+  await expect(memberList(page).first()).toBeVisible();
   await expect(page.getByRole("button", { name: "Actions for Olivia Operator" })).toBeVisible();
 }
 
@@ -54,7 +54,7 @@ async function openMembers(page: Page, width: number) {
 for (const width of [1024, 1440]) {
   test(`at ${width} px the member table shows every column, Actions included, with no scrolling area`, async ({ page }) => {
     await openMembers(page, width);
-    const table = page.getByRole("table", { name: "Workspace members" });
+    const table = page.getByRole("table", { name: "Active", exact: true });
     await expect(table.getByRole("columnheader")).toHaveCount(4);
     for (const header of await table.getByRole("columnheader").all()) {
       const box = (await header.boundingBox())!;
@@ -76,7 +76,7 @@ for (const width of [1024, 1440]) {
 
 test("in the Settings pane a member's last sign-in stays on one line under the status", async ({ page }) => {
   await openMembers(page, 1440);
-  const row = page.getByRole("table", { name: "Workspace members" }).getByRole("row").filter({ hasText: "Olivia Operator" });
+  const row = memberList(page).getByRole("row").filter({ hasText: "Olivia Operator" });
   const lastSignIn = row.getByText(/^Last sign-in /);
   await expect(lastSignIn).toBeVisible();
   const lines = await lastSignIn.evaluate((element) =>
@@ -89,7 +89,7 @@ test("at 768 px beside the Settings list, the member table switches to its narro
   const settingsNav = page.getByRole("navigation", { name: "Settings sections", exact: true });
   await expect(settingsNav).toBeVisible();
 
-  const table = page.getByRole("table", { name: "Workspace members" });
+  const table = page.getByRole("table", { name: "Active", exact: true });
   const headers = table.getByRole("columnheader");
   await expect(headers).toHaveCount(4);
 
@@ -160,11 +160,11 @@ test(
   { tag: ["@narrow", "@tablet", "@webkit"] },
   async ({ page }) => {
     await routeMembers(page, [owner, reviewer, duplicateOne, duplicateTwo]);
-    const table = page.getByRole("table", { name: "Workspace members" });
+    const table = memberList(page);
     const width = page.viewportSize()!.width;
     // Stacked (a box under 640 px, such as the Settings pane at tablet width), the register has no Status column and
     // its first cell also holds the status sentence.
-    const showsColumns = await table.getByRole("columnheader", { name: "Status", exact: true }).isVisible();
+    const showsColumns = await table.getByRole("columnheader", { name: "Status", exact: true }).first().isVisible();
 
     // Single-fact supporting line: Olivia Operator (olivia@example.test).
     const oliviaRow = table.getByRole("row").filter({ hasText: "Olivia Operator" });

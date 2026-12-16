@@ -1471,7 +1471,7 @@ function buildWorkspaceReplies(documentStorage: boolean): Map<string, MockReply>
     ["/api/starter-controls", { version: 1, name: "Starter controls", note: "", packs: [], entries: [], mappingUpdates: [] }],
     ["/api/external-findings", { findings: [], nextAfter: null }],
     ["/api/audit-engagements", { engagements: [], nextAfter: null }],
-    ["/api/members", { signInMethod: "accessCode", members: [], nextAfter: null }],
+    ["/api/members", { signInMethod: "accessCode", members: [], totals: null, nextAfter: null }],
     ["/api/api-tokens", {
       tokens: [], nextAfter: null, requestsPerMinute: 60,
       expiry: { defaultExpiresOn: "2027-01-02", earliestExpiresOn: "2026-12-04", latestExpiresOn: "2027-12-04" },

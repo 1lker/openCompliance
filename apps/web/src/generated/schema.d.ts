@@ -26664,8 +26664,10 @@ export interface components {
         MemberDirectory: {
             access: components["schemas"]["Member"];
             members: components["schemas"]["MemberRow"][];
+            /** @description The cursor of the next page: the last member's standing rank and member ID, as `<rank>:<id>`. */
             nextAfter: string | null;
             signInMethod: components["schemas"]["SignInMethod"];
+            totals: components["schemas"]["MemberStandingTotals"] | null;
         };
         /** @description Hands a member's owned work to new owners in one transaction. */
         MemberHandover: {
@@ -26723,10 +26725,30 @@ export interface components {
              */
             secondFactor?: boolean | null;
             /**
+             * @description Where the member stands, which the list is grouped and ordered by: invited and not signed in
+             *     yet, active, or deactivated.
+             */
+            standing: components["schemas"]["MemberStanding"];
+            /**
              * Format: date-time
              * @description When personal profile fields were scrubbed to a retention tombstone.
              */
             tombstonedAt?: string | null;
+        };
+        /**
+         * @description Where a member stands. The list shows the members who need an action first, then the active
+         *     ones, then the deactivated ones.
+         * @enum {string}
+         */
+        MemberStanding: "needsAction" | "active" | "deactivated";
+        /** @description How many members of the listed search stand in each group, on every page alike. */
+        MemberStandingTotals: {
+            /** Format: int64 */
+            active: number;
+            /** Format: int64 */
+            deactivated: number;
+            /** Format: int64 */
+            needsAction: number;
         };
         MentionDone: {
             memberId: string;
@@ -77150,7 +77172,7 @@ export interface operations {
         };
         requestBody?: never;
         responses: {
-            /** @description Up to 30 active and deactivated members of the operator workspace in member ID order */
+            /** @description Up to 30 active and deactivated members of the operator workspace: those who were invited and have not signed in yet, then the active ones, then the deactivated ones, each in member ID order, with the totals of each group */
             200: {
                 headers: {
                     [name: string]: unknown;

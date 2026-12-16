@@ -316,6 +316,7 @@ test("operator adds policy, document, evidence upload, and control; reviewer ins
     json: {
       access: currentAccess,
       signInMethod: "accessCode",
+      totals: { needsAction: 0, active: 2, deactivated: 0 },
       members: [
         memberRow(operator.memberId, "Priya Shah", "priya@northwind.example", "operator"),
         memberRow(reviewer.memberId, "Daniel Okafor", "daniel@halden.example", "reviewer"),

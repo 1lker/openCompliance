@@ -45911,7 +45911,7 @@
         ],
         "responses": {
           "200": {
-            "description": "Up to 30 active and deactivated members of the operator workspace in member ID order",
+            "description": "Up to 30 active and deactivated members of the operator workspace: those who were invited and have not signed in yet, then the active ones, then the deactivated ones, each in member ID order, with the totals of each group",
             "content": {
               "application/json": {
                 "schema": {
@@ -131437,6 +131437,7 @@
           "access",
           "signInMethod",
           "members",
+          "totals",
           "nextAfter"
         ],
         "properties": {
@@ -131453,10 +131454,22 @@
             "type": [
               "string",
               "null"
-            ]
+            ],
+            "description": "The cursor of the next page: the last member's standing rank and member ID, as `<rank>:<id>`."
           },
           "signInMethod": {
             "$ref": "#/components/schemas/SignInMethod"
+          },
+          "totals": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/MemberStandingTotals",
+                "description": "The members of each group across every page; null when the page holds no member."
+              },
+              {
+                "type": "null"
+              }
+            ]
           }
         }
       },
@@ -131586,7 +131599,8 @@
           "identityLinked",
           "codeExpiresAt",
           "lastSignedInAt",
-          "exampleRoster"
+          "exampleRoster",
+          "standing"
         ],
         "properties": {
           "codeExpiresAt": {
@@ -131669,6 +131683,10 @@
             ],
             "description": "Whether the member's latest identity sign-in used a second factor, as the identity\nprovider reported it. Null when they have not signed in with the provider since this is\nrecorded, or the provider did not say."
           },
+          "standing": {
+            "$ref": "#/components/schemas/MemberStanding",
+            "description": "Where the member stands, which the list is grouped and ordered by: invited and not signed in\nyet, active, or deactivated."
+          },
           "tombstonedAt": {
             "type": [
               "string",
@@ -131676,6 +131694,38 @@
             ],
             "format": "date-time",
             "description": "When personal profile fields were scrubbed to a retention tombstone."
+          }
+        }
+      },
+      "MemberStanding": {
+        "type": "string",
+        "description": "Where a member stands. The list shows the members who need an action first, then the active\nones, then the deactivated ones.",
+        "enum": [
+          "needsAction",
+          "active",
+          "deactivated"
+        ]
+      },
+      "MemberStandingTotals": {
+        "type": "object",
+        "description": "How many members of the listed search stand in each group, on every page alike.",
+        "required": [
+          "needsAction",
+          "active",
+          "deactivated"
+        ],
+        "properties": {
+          "active": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "deactivated": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "needsAction": {
+            "type": "integer",
+            "format": "int64"
           }
         }
       },

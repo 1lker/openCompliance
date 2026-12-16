@@ -93,7 +93,7 @@ async function setupEngagementRoutes(
     return route.fulfill({ json: getAccess() });
   });
   await page.route("**/api/members*", (route) => route.fulfill({
-    json: { access: getAccess(), signInMethod: "accessCode", nextAfter: null, members: [] },
+    json: { access: getAccess(), signInMethod: "accessCode", nextAfter: null, totals: null, members: [] },
   }));
   await page.route("**/api/audit-engagements/*/continuity", (route) => route.fulfill({
     json: {
