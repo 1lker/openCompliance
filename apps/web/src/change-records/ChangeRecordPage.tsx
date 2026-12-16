@@ -1,3 +1,5 @@
+import { Trans, useTranslation } from "react-i18next";
+import { formatInlineCount, translate } from "../i18n/securityOperations";
 import { BreadcrumbItem, Breadcrumbs } from "@astryxdesign/core/Breadcrumbs";
 import { Button } from "@astryxdesign/core/Button";
 import { EmptyState } from "@astryxdesign/core/EmptyState";
@@ -38,7 +40,7 @@ import {
 } from "../ui/layout";
 import { usePageHostContext } from "../ui/layout/PageHostContext";
 import { WayfindingBreadcrumbs } from "../ui/layout/WayfindingBreadcrumbs";
-import { Person, personName, UNKNOWN_MEMBER_LABEL } from "../ui/Person";
+import { Person, personName } from "../ui/Person";
 import { PageSkeleton } from "../ui/states/PageSkeleton";
 import { DueText } from "../ui/status/DueText";
 import { StatusMark } from "../ui/status/StatusMark";
@@ -71,13 +73,13 @@ import { ChangeImplementationDrawer } from "./ChangeImplementationDrawer";
 import { ChangeRecordFormDrawer } from "./ChangeRecordFormDrawer";
 import { ChangeOutcomeText, ChangeStateText, EmergencyApprovalStatusText } from "./ChangeStatusText";
 import {
-  CHANGE_CATEGORY_LABELS,
-  CHANGE_CATEGORY_SHORT_LABELS,
-  CHANGE_CHECKLIST_STEPS,
-  CHANGE_HISTORY_ACTION_LABELS,
-  CHANGE_SOURCE_LABELS,
-  CHANGE_STATE_LABELS,
-  CHANGE_TYPE_LABELS,
+  CHANGE_CATEGORY_LABEL_KEYS,
+  CHANGE_CATEGORY_SHORT_LABEL_KEYS,
+  CHANGE_CHECKLIST_KEYS,
+  CHANGE_HISTORY_ACTION_LABEL_KEYS,
+  CHANGE_SOURCE_LABEL_KEYS,
+  CHANGE_STATE_LABEL_KEYS,
+  CHANGE_TYPE_LABEL_KEYS,
   effectiveChecklist,
 } from "./constants";
 import { useChangeMutationsSync, useChangeRecordQuery, useChangeSystemsQuery, useHasOtherChangeApprover } from "./queries";
@@ -103,7 +105,7 @@ function renderTimeFact(record: ChangeRecord) {
     return (
       <ItemLines>
         {record.actualAt && (
-          <Text>Actual: <DateText value={record.actualAt} withTime /></Text>
+          <Text><Trans ns="security-operations" i18nKey="changes.actualAt" components={{ date: <DateText value={record.actualAt} withTime /> }} /></Text>
         )}
         {record.emergencyApprovalDueAt && (
           <DueText
@@ -115,10 +117,10 @@ function renderTimeFact(record: ChangeRecord) {
     );
   }
   if (record.actualAt) {
-    return <Text>Actual: <DateText value={record.actualAt} withTime /></Text>;
+    return <Text><Trans ns="security-operations" i18nKey="changes.actualAt" components={{ date: <DateText value={record.actualAt} withTime /> }} /></Text>;
   }
   if (record.plannedAt) {
-    return <Text color="secondary">Planned: <DateText value={record.plannedAt} withTime /></Text>;
+    return <Text color="secondary"><Trans ns="security-operations" i18nKey="changes.plannedAt" components={{ date: <DateText value={record.plannedAt} withTime /> }} /></Text>;
   }
   return null;
 }
@@ -130,18 +132,18 @@ function renderApprovalDetail(
 ) {
   if (record.approvedAt) {
     const sourceApprovalLabel = record.changeType === "standard"
-      ? "Pre-approved standard change"
+      ? translate("changes.standardPreApproved")
       : record.source === "csv_import"
-        ? "Imported approval"
-        : "External approval recorded";
+        ? translate("changes.importedApproval")
+        : translate("changes.externalApproval");
     return (
       <ItemLines>
         {record.approvedBy ? (
-          <Person person={record.approvedBy} secondary="Approver" inline />
+          <Person person={record.approvedBy} secondary={translate("changes.approver")} inline />
         ) : (
           <Text color="secondary">{sourceApprovalLabel}</Text>
         )}
-        <Text>Approved <DateText value={record.approvedAt} withTime /></Text>
+        <Text><Trans ns="security-operations" i18nKey="changes.approvalDate" components={{ date: <DateText value={record.approvedAt} withTime /> }} /></Text>
         {record.approvalNote && <WrittenText>{record.approvalNote}</WrittenText>}
       </ItemLines>
     );
@@ -150,21 +152,24 @@ function renderApprovalDetail(
     record.changeType === "standard"
     && (record.state === "approved" || record.state === "implemented" || record.state === "closed")
   ) {
-    return <Text color="secondary">Pre-approved standard change</Text>;
+    return <Text color="secondary">{translate("changes.standardPreApproved")}</Text>;
   }
   if (record.rejectedAt) {
     return (
       <ItemLines>
-        {record.rejectedBy && <Person person={record.rejectedBy} secondary="Rejected by" inline />}
+        {record.rejectedBy && <Person person={record.rejectedBy} secondary={translate("changes.rejectedBy")} inline />}
         <Text>
-          Rejected <DateText value={record.rejectedAt} withTime />
-          {record.rejectionReason ? ` · ${record.rejectionReason}` : ""}
+          <Trans
+            ns="security-operations"
+            i18nKey={record.rejectionReason ? "changes.rejectionWithReason" : "changes.rejectionDate"}
+            components={{ date: <DateText value={record.rejectedAt} withTime />, reason: <>{record.rejectionReason}</> }}
+          />
         </Text>
       </ItemLines>
     );
   }
   if (record.implementedWithoutApproval) {
-    return <StatusMark form="attention" label={CHANGE_STATE_LABELS.implemented_without_approval} />;
+    return <StatusMark form="attention" label={translate(CHANGE_STATE_LABEL_KEYS.implemented_without_approval)} />;
   }
   if (
     record.changeType === "emergency"
@@ -178,26 +183,26 @@ function renderApprovalDetail(
           dueAt={record.emergencyApprovalDueAt}
         />
         {noOtherApprover ? (
-          <Text color="secondary">No other approver in this workspace</Text>
+          <Text color="secondary">{translate("changes.noOtherApprover")}</Text>
         ) : blockedSelfApproval ? (
-          <Text color="secondary">Waiting for another approver</Text>
+          <Text color="secondary">{translate("changes.waitingForApprover")}</Text>
         ) : null}
       </ItemLines>
     );
   }
   if (noOtherApprover && record.state === "awaiting_approval") {
-    return <Text color="secondary">No other approver in this workspace</Text>;
+    return <Text color="secondary">{translate("changes.noOtherApprover")}</Text>;
   }
   if (blockedSelfApproval) {
-    return <Text color="secondary">Waiting for another approver</Text>;
+    return <Text color="secondary">{translate("changes.waitingForApprover")}</Text>;
   }
-  return <Text color="secondary">Not approved yet</Text>;
+  return <Text color="secondary">{translate("changes.notApproved")}</Text>;
 }
 
 function renderImplementationApproval(record: ChangeRecord) {
   if (record.changeType === "emergency") {
     if (record.implementedWithoutApproval && record.approvedAt === null && record.rejectedAt === null) {
-      return <StatusMark form="attention" label={CHANGE_STATE_LABELS.implemented_without_approval} />;
+      return <StatusMark form="attention" label={translate(CHANGE_STATE_LABEL_KEYS.implemented_without_approval)} />;
     }
     return (
       <ItemLines>
@@ -207,18 +212,30 @@ function renderImplementationApproval(record: ChangeRecord) {
         />
         {record.approvedAt ? (
           <Text type="supporting" color="secondary">
-            Approved <DateText value={record.approvedAt} withTime />
-            {record.approvedBy ? ` by ${personName(record.approvedBy)}` : ""}
+            <Trans
+              ns="security-operations"
+              i18nKey={record.approvedBy ? "changes.approvalBy" : "changes.approvalDate"}
+              components={{
+                date: <DateText value={record.approvedAt} withTime />,
+                person: <>{record.approvedBy && personName(record.approvedBy)}</>,
+              }}
+            />
           </Text>
         ) : record.rejectedAt ? (
           <Text type="supporting" color="secondary">
-            Rejected <DateText value={record.rejectedAt} withTime />
-            {record.rejectedBy ? ` by ${personName(record.rejectedBy)}` : ""}
+            <Trans
+              ns="security-operations"
+              i18nKey={record.rejectedBy ? "changes.rejectionBy" : "changes.rejectionDate"}
+              components={{
+                date: <DateText value={record.rejectedAt} withTime />,
+                person: <>{record.rejectedBy && personName(record.rejectedBy)}</>,
+              }}
+            />
           </Text>
         ) : record.emergencyApprovalDueAt
           && (record.emergencyApprovalStatus === "pending" || record.emergencyApprovalStatus === "overdue") ? (
             <Text type="supporting" color="secondary">
-              Due <DateText value={record.emergencyApprovalDueAt} withTime />
+              <Trans ns="security-operations" i18nKey="changes.dueDate" components={{ date: <DateText value={record.emergencyApprovalDueAt} withTime /> }} />
             </Text>
           ) : null}
       </ItemLines>
@@ -227,10 +244,18 @@ function renderImplementationApproval(record: ChangeRecord) {
   if (record.approvedAt) {
     return (
       <ItemLines>
-        <StatusMark form="done" label={record.changeType === "standard" ? "Pre-approved" : "Approved"} />
+        <StatusMark form="done" label={record.changeType === "standard" ? translate("changes.preApproved") : translate("changes.approved")} />
         <Text type="supporting" color="secondary">
-          <DateText value={record.approvedAt} withTime />
-          {record.approvedBy ? ` · ${personName(record.approvedBy)}` : ""}
+          {record.approvedBy ? (
+            <Trans
+              ns="security-operations"
+              i18nKey="changes.dateAndPerson"
+              components={{
+                date: <DateText value={record.approvedAt} withTime />,
+                person: <>{personName(record.approvedBy)}</>,
+              }}
+            />
+          ) : <DateText value={record.approvedAt} withTime />}
         </Text>
       </ItemLines>
     );
@@ -239,33 +264,42 @@ function renderImplementationApproval(record: ChangeRecord) {
     record.changeType === "standard"
     && (record.state === "approved" || record.state === "implemented" || record.state === "closed")
   ) {
-    return <Text color="secondary">Pre-approved standard change</Text>;
+    return <Text color="secondary">{translate("changes.standardPreApproved")}</Text>;
   }
   if (record.rejectedAt) {
     return (
       <ItemLines>
-        <StatusMark form="plain" label="Rejected" />
+        <StatusMark form="plain" label={translate("changes.rejected")} />
         <Text type="supporting" color="secondary">
-          <DateText value={record.rejectedAt} withTime />
-          {record.rejectedBy ? ` · ${personName(record.rejectedBy)}` : ""}
+          {record.rejectedBy ? (
+            <Trans
+              ns="security-operations"
+              i18nKey="changes.dateAndPerson"
+              components={{
+                date: <DateText value={record.rejectedAt} withTime />,
+                person: <>{personName(record.rejectedBy)}</>,
+              }}
+            />
+          ) : <DateText value={record.rejectedAt} withTime />}
         </Text>
       </ItemLines>
     );
   }
   if (record.implementedWithoutApproval) {
-    return <StatusMark form="attention" label={CHANGE_STATE_LABELS.implemented_without_approval} />;
+    return <StatusMark form="attention" label={translate(CHANGE_STATE_LABEL_KEYS.implemented_without_approval)} />;
   }
-  return <Text color="secondary">Not approved yet</Text>;
+  return <Text color="secondary">{translate("changes.notApproved")}</Text>;
 }
 
 function HistoryEntry({ event }: { event: ChangeHistoryEvent }) {
-  const actor = event.actor ? personName(event.actor) : UNKNOWN_MEMBER_LABEL;
+  const { t } = useTranslation("security-operations");
+  const actor = event.actor ? personName(event.actor) : t("changes.unknownMember");
   const transition = event.fromState && event.toState && event.fromState !== event.toState
-    ? `${CHANGE_STATE_LABELS[event.fromState]} → ${CHANGE_STATE_LABELS[event.toState]}`
+    ? t("changes.transition", { from: t(CHANGE_STATE_LABEL_KEYS[event.fromState]), to: t(CHANGE_STATE_LABEL_KEYS[event.toState]) })
     : null;
   return (
     <ListItem
-      label={<Text weight="semibold">{CHANGE_HISTORY_ACTION_LABELS[event.action]}</Text>}
+      label={<Text weight="semibold">{t(CHANGE_HISTORY_ACTION_LABEL_KEYS[event.action])}</Text>}
       description={(
         <ItemLines>
           <InlineFacts>
@@ -295,6 +329,7 @@ function EvidenceDocumentsTable({
   opensDocuments: boolean;
   onOpenDocument: (documentId: string) => void;
 }) {
+  const { t } = useTranslation("security-operations");
   const renderDocumentTitle = (doc: ChangeEvidenceDocument, emphasize: boolean) => {
     if (!opensDocuments) {
       return emphasize ? <Text weight="semibold">{doc.title}</Text> : <Text>{doc.title}</Text>;
@@ -317,13 +352,13 @@ function EvidenceDocumentsTable({
   const narrowColumns: TableColumn<ChangeEvidenceDocument>[] = [
     {
       key: "document",
-      header: "Document",
+      header: t("changes.document"),
       width: proportional(1),
       renderCell: (doc) => (
         <ItemLines>
           {renderDocumentTitle(doc, true)}
           <InlineFacts>
-            <InlineFact>Version {doc.version}</InlineFact>
+            <InlineFact>{t("changes.versionNumber", { value: formatInlineCount(doc.version) })}</InlineFact>
             <InlineFact>{classificationLabel(doc.classification)}</InlineFact>
             <InlineFact><DateText value={doc.linkedAt} withTime /></InlineFact>
           </InlineFacts>
@@ -335,7 +370,7 @@ function EvidenceDocumentsTable({
   const desktopColumns: TableColumn<ChangeEvidenceDocument>[] = [
     {
       key: "title",
-      header: "Document",
+      header: t("changes.document"),
       width: proportional(2),
       renderCell: (doc) => (
         <ItemLines>
@@ -346,23 +381,23 @@ function EvidenceDocumentsTable({
     },
     {
       key: "classification",
-      header: "Classification",
+      header: t("changes.classification"),
       renderCell: (doc) => <Text color="secondary">{classificationLabel(doc.classification)}</Text>,
     },
     {
       key: "version",
-      header: "Version",
-      renderCell: (doc) => <Text hasTabularNumbers>Version {doc.version}</Text>,
+      header: t("changes.version"),
+      renderCell: (doc) => <Text hasTabularNumbers>{t("changes.versionNumber", { value: formatInlineCount(doc.version) })}</Text>,
     },
     {
       key: "linkedBy",
-      header: "Linked by",
+      header: t("changes.linkedBy"),
       width: proportional(1.5),
-      renderCell: (doc) => <Person person={doc.linkedBy} emptyLabel="Unknown member" />,
+      renderCell: (doc) => <Person person={doc.linkedBy} emptyLabel={t("changes.unknownMember")} />,
     },
     {
       key: "linkedAt",
-      header: "Linked",
+      header: t("changes.linked"),
       width: proportional(1.5),
       renderCell: (doc) => <Text><DateText value={doc.linkedAt} withTime /></Text>,
     },
@@ -371,7 +406,7 @@ function EvidenceDocumentsTable({
   return (
     <RegisterTable
       kind="records"
-      aria-label="Linked evidence documents"
+      aria-label={t("changes.linkedDocuments")}
       data={documents}
       idKey="documentId"
       verticalAlign="middle"
@@ -399,6 +434,7 @@ export default function ChangeRecordPage({
   onNavigateSearch: (nextSearch: string, options?: { replace?: boolean; settled?: boolean }) => void;
   onAccessChange: (error?: ApiError) => void;
 }) {
+  const { t } = useTranslation("security-operations");
   const host = usePageHostContext();
   const toast = useActionToast();
   const headingRef = useRef<HTMLHeadingElement>(null);
@@ -474,16 +510,16 @@ export default function ChangeRecordPage({
   }
 
   const breadcrumbs = (current: string) => (
-    <Breadcrumbs label="Change navigation">
-      <BreadcrumbItem href={registerHref}>Changes</BreadcrumbItem>
+    <Breadcrumbs label={t("changes.navigation")}>
+      <BreadcrumbItem href={registerHref}>{t("changes.changes")}</BreadcrumbItem>
       <BreadcrumbItem isCurrent>{current}</BreadcrumbItem>
     </Breadcrumbs>
   );
 
   if (!validId || notFound) {
     return (
-      <Page type="record" title="Change record" breadcrumbs={breadcrumbs("Not found")}>
-        <RecordNotFound title="Change record not found" back={{ href: registerHref, label: "Back to changes" }} />
+      <Page type="record" title={t("changes.record")} breadcrumbs={breadcrumbs(t("changes.notFound"))}>
+        <RecordNotFound title={t("changes.recordNotFound")} back={{ href: registerHref, label: t("changes.backToChanges") }} />
       </Page>
     );
   }
@@ -494,9 +530,9 @@ export default function ChangeRecordPage({
         <ContentStack>
           <WayfindingBreadcrumbs
             areaBreadcrumbs={host?.areaBreadcrumbs}
-            screenBreadcrumbs={breadcrumbs("Loading")}
+            screenBreadcrumbs={breadcrumbs(t("changes.loading"))}
           />
-          <PageSkeleton kind="record" label="Loading change record" />
+          <PageSkeleton kind="record" label={t("changes.loadingRecord")} />
         </ContentStack>
       </Page>
     );
@@ -504,11 +540,11 @@ export default function ChangeRecordPage({
 
   if (!detail) {
     return (
-      <Page type="record" breadcrumbs={breadcrumbs("Load error")} title="Change record">
+      <Page type="record" breadcrumbs={breadcrumbs(t("changes.loadError"))} title={t("changes.record")}>
         <PageFailure
           kind="load"
-          title="Could not load this change record."
-          description="Try reading the change record again."
+          title={t("changes.recordLoadFailed")}
+          description={t("changes.retryRecord")}
           onRetry={retry}
         />
       </Page>
@@ -528,37 +564,37 @@ export default function ChangeRecordPage({
 
   const menuItems: MoreMenuProps["items"] = [];
   if (canEdit) {
-    menuItems.push({ label: "Edit details", onClick: () => setActiveAction("edit") });
+    menuItems.push({ label: t("changes.editDetails"), onClick: () => setActiveAction("edit") });
   }
   if (canSubmitChange(access, record) && primary?.kind !== "submit") {
-    menuItems.push({ label: "Submit for approval", onClick: () => setActiveAction("submit") });
+    menuItems.push({ label: t("changes.submit"), onClick: () => setActiveAction("submit") });
   }
   if (canReturn) {
-    menuItems.push({ label: "Return to draft", onClick: () => setActiveAction("return_to_draft") });
+    menuItems.push({ label: t("changes.returnToDraft"), onClick: () => setActiveAction("return_to_draft") });
   }
   if (canApproveChangeIndependently(access, record) && primary?.kind !== "approve") {
     menuItems.push({
       label: record.changeType === "emergency" && record.state === "implemented"
-        ? "Approve emergency change"
-        : "Approve change",
+        ? t("changes.approveEmergency")
+        : t("changes.approve"),
       onClick: () => setActiveAction("approve"),
     });
   }
   if (canImplement && primary?.kind !== "implement") {
-    menuItems.push({ label: "Record implementation", onClick: () => setActiveAction("implement") });
+    menuItems.push({ label: t("changes.recordImplementation"), onClick: () => setActiveAction("implement") });
   }
   if (canCloseChange(access, record, soloEmergencyClose) && primary?.kind !== "close") {
     menuItems.push({
       label: record.changeType === "emergency" && record.approvedAt === null
-        ? "Close without approval"
-        : "Close change",
+        ? t("changes.closeWithoutApproval")
+        : t("changes.close"),
       onClick: () => setActiveAction("close"),
     });
   }
   if (canRejectChange(access, record)) {
     if (menuItems.length > 0) menuItems.push({ type: "divider" });
     menuItems.push({
-      label: "Reject change",
+      label: t("changes.reject"),
       variant: "destructive",
       onClick: () => setActiveAction("reject"),
     });
@@ -571,8 +607,8 @@ export default function ChangeRecordPage({
   const historyCount = detail.history.length;
   const historyPaginated = historyPage > 1 || detail.nextHistoryBefore !== null;
   const historyMeta = historyPaginated
-    ? `Page ${historyPage} · ${historyCount} ${historyCount === 1 ? "event" : "events"} on this page · newest first`
-    : `${historyCount} ${historyCount === 1 ? "event" : "events"} · newest first`;
+    ? t("changes.pageHistory", { count: historyCount, page: formatInlineCount(historyPage), value: formatInlineCount(historyCount) })
+    : t("changes.historyCount", { count: historyCount, value: formatInlineCount(historyCount) });
 
   const overlays = (
     <>
@@ -646,8 +682,8 @@ export default function ChangeRecordPage({
   const refreshNotice = error ? (
     <PageFailure
       kind="refresh"
-      title="Could not refresh this change record."
-      description={loadedAt ? undefined : "Showing the last loaded record."}
+      title={t("changes.recordRefreshFailed")}
+      description={loadedAt ? undefined : t("changes.lastRecord")}
       loadedAt={loadedAt || undefined}
       onRetry={retry}
     />
@@ -658,59 +694,64 @@ export default function ChangeRecordPage({
       type="record"
       breadcrumbs={breadcrumbs(record.title)}
       title={record.title}
-      summary={`Change #${record.id} · ${CHANGE_TYPE_LABELS[record.changeType]} change · ${CHANGE_CATEGORY_SHORT_LABELS[record.category]}`}
+      summary={t("changes.recordSummary", {
+        id: record.id,
+        type: t(CHANGE_TYPE_LABEL_KEYS[record.changeType]),
+        category: t(CHANGE_CATEGORY_SHORT_LABEL_KEYS[record.category]),
+      })}
       headingRef={headingRef}
       primaryAction={primary ? (
-        <Button label={primary.label} variant="primary" onClick={() => setActiveAction(primary.kind)} />
+        <Button label={t(primary.labelKey)} variant="primary" onClick={() => setActiveAction(primary.kind)} />
       ) : undefined}
       secondaryActions={menuItems.length > 0 ? (
         <MoreMenu
-          label={`More actions for ${record.title}`}
+          label={t("changes.moreActions", { title: record.title })}
           alignment="end"
           items={menuItems}
         />
       ) : undefined}
       notice={refreshNotice}
       tabs={(
-        <TabList role="tablist" value={tab} onChange={handleTabChange} aria-label="Change record sections">
-          <Tab value="overview" label="Overview" panelId="change-tab-overview" />
+        <TabList role="tablist" value={tab} onChange={handleTabChange} aria-label={t("changes.sections")}>
+          <Tab value="overview" label={t("changes.overview")} panelId="change-tab-overview" />
           <Tab
             value="implementation"
-            label="Implementation"
+            label={t("changes.implementation")}
             panelId="change-tab-implementation"
           />
           <Tab
             value="history"
-            label="History"
+            label={t("changes.history")}
             panelId="change-tab-history"
           />
         </TabList>
       )}
       facts={(
         <Facts placement="page">
-          <MetadataListItem label="State">
+          <MetadataListItem label={t("changes.state")}>
             <ChangeStateText
               state={record.state}
               implementedWithoutApproval={record.implementedWithoutApproval}
             />
           </MetadataListItem>
           {record.changeType === "emergency" && (
-            <MetadataListItem label="Type">
-              <Text>Emergency · permanent</Text>
+            <MetadataListItem label={t("changes.type")}>
+              <Text>{t("changes.permanentEmergency")}</Text>
             </MetadataListItem>
           )}
-          <MetadataListItem label="Requester">
-            <Person person={record.requester} emptyLabel="Unknown member" />
+          <MetadataListItem label={t("changes.requester")}>
+            <Person person={record.requester} emptyLabel={t("changes.unknownMember")} />
           </MetadataListItem>
           {timeFact && (
-            <MetadataListItem label="Time">
+            <MetadataListItem label={t("changes.time")}>
               {timeFact}
             </MetadataListItem>
           )}
-          <MetadataListItem label="Source">
+          <MetadataListItem label={t("changes.source")}>
             <Text>
-              {CHANGE_SOURCE_LABELS[record.source]}
-              {record.sourceName ? ` · ${record.sourceName}` : ""}
+              {record.sourceName
+                ? t("changes.sourceWithName", { source: t(CHANGE_SOURCE_LABEL_KEYS[record.source]), name: record.sourceName })
+                : t(CHANGE_SOURCE_LABEL_KEYS[record.source])}
             </Text>
           </MetadataListItem>
         </Facts>
@@ -718,13 +759,13 @@ export default function ChangeRecordPage({
       overlays={overlays}
     >
       {tab === "overview" && (
-        <TabPanel id="change-tab-overview" aria-label="Overview">
+        <TabPanel id="change-tab-overview" aria-label={t("changes.overview")}>
           {/* Read the way an approver reads a change: what changes, its risk, how it was tested, how to undo it, then
               who approved it. The source is in the facts strip. */}
           <Region
-            title="Change details"
+            title={t("changes.changeDetails")}
             actions={canEdit ? (
-              <Button label="Edit details" variant="secondary" onClick={() => setActiveAction("edit")} />
+              <Button label={t("changes.editDetails")} variant="secondary" onClick={() => setActiveAction("edit")} />
             ) : undefined}
           >
             <ContentStack>
@@ -732,75 +773,75 @@ export default function ChangeRecordPage({
                 {record.description.trim() ? (
                   <WrittenText>{record.description}</WrittenText>
                 ) : (
-                  <Text color="secondary">Not recorded</Text>
+                  <Text color="secondary">{t("changes.notRecorded")}</Text>
                 )}
               </ProseMeasure>
               <Facts placement="page">
-                <MetadataListItem label="Category">
-                  <Text>{CHANGE_CATEGORY_LABELS[record.category]}</Text>
+                <MetadataListItem label={t("changes.category")}>
+                  <Text>{t(CHANGE_CATEGORY_LABEL_KEYS[record.category])}</Text>
                 </MetadataListItem>
                 {record.systemName && (
-                  <MetadataListItem label="Target system">
+                  <MetadataListItem label={t("changes.targetSystem")}>
                     <Text>{record.systemName}</Text>
                   </MetadataListItem>
                 )}
                 {record.plannedAt && record.actualAt && (
-                  <MetadataListItem label="Planned time">
+                  <MetadataListItem label={t("changes.plannedTime")}>
                     <Text><DateText value={record.plannedAt} withTime /></Text>
                   </MetadataListItem>
                 )}
                 {record.linkedTicketRef && (
-                  <MetadataListItem label="Linked ticket">
+                  <MetadataListItem label={t("changes.linkedTicket")}>
                     <MachineText>{record.linkedTicketRef}</MachineText>
                   </MetadataListItem>
                 )}
                 {record.importedAt && (
-                  <MetadataListItem label="Imported">
+                  <MetadataListItem label={t("changes.imported")}>
                     <Text><DateText value={record.importedAt} withTime /></Text>
                   </MetadataListItem>
                 )}
               </Facts>
               <TechnicalDetails
-                facts={[{ label: "External reference", value: record.externalRef ? <MachineText>{record.externalRef}</MachineText> : null }]}
+                facts={[{ label: t("changes.externalReference"), value: record.externalRef ? <MachineText>{record.externalRef}</MachineText> : null }]}
               />
             </ContentStack>
           </Region>
 
-          <DetailRegion title="Risk and impact">
+          <DetailRegion title={t("changes.riskAndImpact")}>
             {record.riskImpactNote?.trim()
               ? <WrittenText>{record.riskImpactNote}</WrittenText>
-              : <Text color="secondary">Not recorded</Text>}
+              : <Text color="secondary">{t("changes.notRecorded")}</Text>}
           </DetailRegion>
 
-          <DetailRegion title="Testing">
+          <DetailRegion title={t("changes.testing")}>
             {record.testingNote?.trim()
               ? <WrittenText>{record.testingNote}</WrittenText>
-              : <Text color="secondary">Not recorded</Text>}
+              : <Text color="secondary">{t("changes.notRecorded")}</Text>}
           </DetailRegion>
 
-          <DetailRegion title="Rollback plan">
+          <DetailRegion title={t("changes.rollbackPlan")}>
             {record.rollbackPlan?.trim()
               ? <WrittenText>{record.rollbackPlan}</WrittenText>
-              : <Text color="secondary">Not recorded</Text>}
+              : <Text color="secondary">{t("changes.notRecorded")}</Text>}
           </DetailRegion>
 
-          <DetailRegion title={record.closedAt ? "Approval and closure" : "Approval"}>
+          <DetailRegion title={record.closedAt ? t("changes.approvalAndClosure") : t("changes.approval")}>
             {renderApprovalDetail(record, blockedSelfApproval, soloEmergencyClose)}
             {record.closedAt && (
               <ItemLines>
-                {record.closedBy && <Person person={record.closedBy} secondary="Closed by" inline />}
-                <Text>Closed <DateText value={record.closedAt} withTime /></Text>
+                {record.closedBy && <Person person={record.closedBy} secondary={t("changes.closedBy")} inline />}
+                <Text><Trans ns="security-operations" i18nKey="changes.closedDate" components={{ date: <DateText value={record.closedAt} withTime /> }} /></Text>
                 {record.closureNote && <WrittenText>{record.closureNote}</WrittenText>}
               </ItemLines>
             )}
           </DetailRegion>
 
           <Region
-            title="Approval and rollback checklist"
-            meta={`${completedChecklist} of ${CHANGE_CHECKLIST_STEPS.length} completed`}
+            title={t("changes.approvalChecklist")}
+            meta={t("changes.checklistCompleted", { done: formatInlineCount(completedChecklist), total: formatInlineCount(CHANGE_CHECKLIST_KEYS.length) })}
           >
-            <Rows aria-label="Approval and rollback checklist">
-              {CHANGE_CHECKLIST_STEPS.map((stepText, index) => {
+            <Rows aria-label={t("changes.approvalChecklist")}>
+              {CHANGE_CHECKLIST_KEYS.map((stepKey, index) => {
                 const checked = Boolean(checklist[index]);
                 return (
                   <ListItem
@@ -810,8 +851,8 @@ export default function ChangeRecordPage({
                       : <Icon icon="oc:notRun" size="sm" color="secondary" />}
                     label={(
                       <>
-                        <Text>{stepText}</Text>
-                        <VisuallyHidden>{checked ? "Completed" : "Not completed"}</VisuallyHidden>
+                        <Text>{t(stepKey)}</Text>
+                        <VisuallyHidden>{checked ? t("changes.completed") : t("changes.notCompleted")}</VisuallyHidden>
                       </>
                     )}
                   />
@@ -823,30 +864,30 @@ export default function ChangeRecordPage({
       )}
 
       {tab === "implementation" && (
-        <TabPanel id="change-tab-implementation" aria-label="Implementation">
-          <Region title="Implementation record">
+        <TabPanel id="change-tab-implementation" aria-label={t("changes.implementation")}>
+          <Region title={t("changes.implementationRecord")}>
             {record.implementedAt ? (
               <Facts placement="page">
-                <MetadataListItem label="Outcome">
+                <MetadataListItem label={t("changes.outcome")}>
                   {record.outcome
                     ? <ChangeOutcomeText outcome={record.outcome} />
-                    : <Text color="secondary">Not recorded</Text>}
+                    : <Text color="secondary">{t("changes.notRecorded")}</Text>}
                 </MetadataListItem>
-                <MetadataListItem label="Approval">
+                <MetadataListItem label={t("changes.approval")}>
                   {renderImplementationApproval(record)}
                 </MetadataListItem>
                 {record.implementedBy?.id !== record.requester?.id && (
-                  <MetadataListItem label="Implemented by">
-                    <Person person={record.implementedBy} emptyLabel="Unknown member" />
+                  <MetadataListItem label={t("changes.implementedBy")}>
+                    <Person person={record.implementedBy} emptyLabel={t("changes.unknownMember")} />
                   </MetadataListItem>
                 )}
                 {record.actualAt && (
-                  <MetadataListItem label="Actual time">
+                  <MetadataListItem label={t("changes.actualTime")}>
                     <Text><DateText value={record.actualAt} withTime /></Text>
                   </MetadataListItem>
                 )}
                 {record.implementedAt !== record.actualAt && (
-                  <MetadataListItem label="Recorded at">
+                  <MetadataListItem label={t("changes.recordedAt")}>
                     <Text><DateText value={record.implementedAt} withTime /></Text>
                   </MetadataListItem>
                 )}
@@ -854,24 +895,24 @@ export default function ChangeRecordPage({
             ) : (
               <Text color="secondary">
                 {canImplement
-                  ? "Not implemented yet. Record who carried out the change, when it ran, its outcome and any supporting evidence."
-                  : "Not implemented yet."}
+                  ? t("changes.implementationHelp")
+                  : t("changes.notImplemented")}
               </Text>
             )}
           </Region>
 
           {record.implementedAt && (
-            <DetailRegion title="Implementation notes">
+            <DetailRegion title={t("changes.implementationNotes")}>
               {record.implementationNotes?.trim()
                 ? <WrittenText>{record.implementationNotes}</WrittenText>
-                : <Text color="secondary">Not recorded</Text>}
+                : <Text color="secondary">{t("changes.notRecorded")}</Text>}
             </DetailRegion>
           )}
 
           {evidenceCount > 0 && (
             <Region
-              title="Linked evidence"
-              meta={`${evidenceCount} ${evidenceCount === 1 ? "document" : "documents"}`}
+              title={t("changes.linkedEvidence")}
+              meta={t("changes.documents", { count: evidenceCount, value: formatInlineCount(evidenceCount) })}
             >
               <EvidenceDocumentsTable
                 documents={detail.evidenceDocuments}
@@ -884,18 +925,18 @@ export default function ChangeRecordPage({
       )}
 
       {tab === "history" && (
-        <TabPanel id="change-tab-history" aria-label="History">
-          <Region title="Audit timeline" meta={historyMeta}>
+        <TabPanel id="change-tab-history" aria-label={t("changes.history")}>
+          <Region title={t("changes.auditTimeline")} meta={historyMeta}>
             {historyCount > 0 ? (
               <ContentStack>
-                <Rows aria-label="Change history">
+                <Rows aria-label={t("changes.changeHistory")}>
                   {detail.history.map((event) => (
                     <HistoryEntry key={event.id} event={event} />
                   ))}
                 </Rows>
                 {historyPaginated && (
                   <Pager
-                    label="Change history pages"
+                    label={t("changes.historyPages")}
                     page={historyPage}
                     pageSize={REGISTER_PAGE_SIZE}
                     itemCount={historyCount}
@@ -909,8 +950,8 @@ export default function ChangeRecordPage({
               <EmptyState
                 isCompact
                 headingLevel={3}
-                title="No history recorded yet"
-                description="Lifecycle events for this change appear here in reverse chronological order."
+                title={t("changes.noHistory")}
+                description={t("changes.noHistoryHelp")}
               />
             )}
           </Region>

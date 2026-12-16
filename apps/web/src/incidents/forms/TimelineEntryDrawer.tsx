@@ -1,3 +1,5 @@
+import { formatCount, formatDateTime } from "../../i18n/incidents-actions-registers";
+import { useTranslation } from "react-i18next";
 import { Button } from "@astryxdesign/core/Button";
 import { Selector } from "@astryxdesign/core/Selector";
 import { TextArea } from "@astryxdesign/core/TextArea";
@@ -6,7 +8,6 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import type { ApiError, WorkspaceAccess } from "../../api";
 import { fieldStatus, type FieldProblem } from "../../ui/feedback";
 import { REGISTER_PAGE_SIZE } from "../../shared/limits";
-import { formatDateTime } from "../../ui/format";
 import { PageFailure, TightStack } from "../../ui/layout";
 import { FormSection } from "../../ui/forms/FormSection";
 import { FormDrawer } from "../../ui/overlay/FormDrawer";
@@ -28,7 +29,6 @@ import {
   isValidIncidentText,
   MAX_TEXT_CHARS,
   MAX_TITLE_CHARS,
-  RESPONSE_PHASE_HELPER,
   trimText,
   useIncidentWrite,
 } from "./formHelpers";
@@ -72,12 +72,12 @@ const MANUAL_TIMELINE_KINDS: readonly TimelineEntryKind[] = [
 
 const kindOptions = MANUAL_TIMELINE_KINDS.map((value) => ({
   value,
-  label: TIMELINE_KIND_LABELS[value],
+  get label() { return TIMELINE_KIND_LABELS[value]; },
 }));
 
 const csfOptions = CSF_FUNCTIONS.map((value) => ({
   value,
-  label: CSF_FUNCTION_LABELS[value],
+  get label() { return CSF_FUNCTION_LABELS[value]; },
 }));
 
 function isManualKind(value: string | null | undefined): value is TimelineEntryKind {
@@ -101,6 +101,7 @@ export function TimelineEntryDrawer({
   onSaved,
   onAccessChange,
 }: TimelineEntryDrawerProps) {
+  const { t } = useTranslation("incidents-actions-registers");
   const initialPhase = defaultCsfFunctionForTimelineKind("investigation");
   const [entryKind, setEntryKind] = useState<TimelineEntryKind>("investigation");
   const [csfFunction, setCsfFunction] = useState<CsfFunction | null>(initialPhase);
@@ -194,18 +195,18 @@ export function TimelineEntryDrawer({
   function validateSummary(): FieldProblem<TimelineField> | null {
     return isValidIncidentText(summary, MAX_TITLE_CHARS)
       ? null
-      : { field: "summary", message: `Enter a summary of up to ${MAX_TITLE_CHARS} characters.` };
+      : { field: "summary", message: t("enterASummaryOfUpToCharacters", { limit: formatCount(MAX_TITLE_CHARS) }) };
   }
 
   function validateBody(): FieldProblem<TimelineField> | null {
     return isValidIncidentText(body, MAX_TEXT_CHARS)
       ? null
-      : { field: "body", message: `Enter details of up to ${MAX_TEXT_CHARS.toLocaleString("en")} characters.` };
+      : { field: "body", message: t("enterDetailsOfUpToCharacters", { limit: formatCount(MAX_TEXT_CHARS) }) };
   }
 
   function blurOccurredAt() {
     if (!occurredAt.date.trim() && !occurredAt.time.trim()) return;
-    const parsed = parseUtcDateTime(occurredAt, "Occurred time", false);
+    const parsed = parseUtcDateTime(occurredAt, t("occurredTime"), false);
     setDateProblem(parsed.kind === "invalid" ? { part: parsed.part, message: parsed.message } : null);
   }
 
@@ -213,7 +214,7 @@ export function TimelineEntryDrawer({
     if (write.busy) return;
     const summaryError = validateSummary();
     const bodyError = validateBody();
-    const parsedTime = parseUtcDateTime(occurredAt, "Occurred time", false);
+    const parsedTime = parseUtcDateTime(occurredAt, t("occurredTime"), false);
     const nextDateProblem = parsedTime.kind === "invalid"
       ? { part: parsedTime.part, message: parsedTime.message }
       : null;
@@ -244,29 +245,30 @@ export function TimelineEntryDrawer({
       ),
       (response) => {
         syncAfterTimelineAppend(incident.id);
-        onSaved(response.entry, "Timeline entry added.");
+        onSaved(response.entry, t("timelineEntryAdded"));
       },
     );
   }
 
   return (
     <FormDrawer
+      cancelLabel={t("cancel")}
       isOpen={isOpen}
-      title="Add timeline entry"
+      title={t("addTimelineEntry")}
       subtitle={`${incident.reference} · ${incident.title}`}
       size="wide"
       onClose={onClose}
       onSubmit={submit}
-      submitLabel="Add timeline entry"
+      submitLabel={t("addTimelineEntry")}
       isSubmitting={write.busy}
       isDirty={isDirty}
       error={write.error || undefined}
       onFormChange={write.clearError}
       formRef={formRef}
     >
-      <FormSection title="Entry" description="Permanent log entry. Choose Correction to update an earlier entry.">
+      <FormSection title={t("sectionEntry")} description={t("permanentLogEntryHelp")}>
       <Selector
-        label="Entry kind"
+        label={t("entryKind")}
         options={kindOptions}
         value={entryKind}
         onChange={(value) => {
@@ -288,11 +290,11 @@ export function TimelineEntryDrawer({
           {correctionCursors.length > 0 && pagedTimeline.isError && (
             <PageFailure
               kind="load"
-              title="Could not load older timeline entries."
+              title={t("couldNotLoadOlderTimelineEntries")}
               action={(
                 <Button
                   type="button"
-                  label="Retry"
+                  label={t("retry")}
                   variant="secondary"
                   isDisabled={write.busy}
                   onClick={pagedTimeline.retry}
@@ -301,11 +303,11 @@ export function TimelineEntryDrawer({
             />
           )}
           {correctionCursors.length > 0 && pagedTimeline.isLoading ? (
-            <RegionSkeleton label="Loading timeline entries" rows={1} />
+            <RegionSkeleton label={t("loadingTimelineEntries")} rows={1} />
           ) : (
             <Selector
-              label="Corrects entry"
-              description="Select the earlier timeline entry this correction supersedes."
+              label={t("correctsEntry")}
+              description={t("selectTheEarlierTimelineEntryThisCorrection")}
               options={correctionOptions}
               value={correctionOfEntryId}
               onChange={(value) => {
@@ -320,7 +322,7 @@ export function TimelineEntryDrawer({
           )}
           {(correctionPageNumber > 1 || correctionNextBefore !== null) && (
             <Pager
-              label="Timeline entry pages"
+              label={t("timelineEntryPages")}
               page={correctionPageNumber}
               pageSize={REGISTER_PAGE_SIZE}
               itemCount={pageEntries.length}
@@ -333,8 +335,8 @@ export function TimelineEntryDrawer({
       )}
 
       <TextInput
-        label="Summary"
-        description="Short headline shown in the timeline list."
+        label={t("summary")}
+        description={t("shortHeadlineShownInTheTimelineList")}
         value={summary}
         onChange={(value) => { setSummary(value); clearField("summary"); }}
         onBlur={() => { if (summary.trim()) setProblem((current) => current ?? validateSummary()); }}
@@ -344,11 +346,11 @@ export function TimelineEntryDrawer({
       />
 
       <TextArea
-        label={entryKind === "correction" ? "Correction note" : "Details"}
+        label={entryKind === "correction" ? t("correctionNote") : t("details")}
         description={
           entryKind === "correction"
-            ? "Explain what changed and record the corrected fact."
-            : "Actions taken, evidence preserved, or decisions made."
+            ? t("explainWhatChangedAndRecordTheCorrected")
+            : t("actionsTakenEvidencePreservedOrDecisionsMade")
         }
         value={body}
         onChange={(value) => { setBody(value); clearField("body"); }}
@@ -360,10 +362,10 @@ export function TimelineEntryDrawer({
       />
       </FormSection>
 
-      <FormSection title="Phase and time">
+      <FormSection title={t("phaseAndTime")}>
       <Selector
-        label="Response phase"
-        description={RESPONSE_PHASE_HELPER}
+        label={t("responsePhase")}
+        description={t("lifecycleStageForReportingAndAuditTimelines")}
         options={csfOptions}
         value={csfFunction}
         onChange={(value) => {
@@ -376,8 +378,8 @@ export function TimelineEntryDrawer({
       />
 
       <DateTimeField
-        label="Occurred"
-        description="Leave blank to use the current UTC time."
+        label={t("occurred")}
+        description={t("leaveBlankToUseTheCurrentUTC")}
         value={occurredAt}
         onChange={(value) => { setOccurredAt(value); setDateProblem(null); }}
         onBlur={blurOccurredAt}

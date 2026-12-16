@@ -1,3 +1,5 @@
+import { formatCount } from "../i18n/incidents-actions-registers";
+import { useTranslation } from "react-i18next";
 import { Selector } from "@astryxdesign/core/Selector";
 import { TextArea } from "@astryxdesign/core/TextArea";
 import { TextInput } from "@astryxdesign/core/TextInput";
@@ -26,6 +28,7 @@ export default function RegisterDrawer({ access, kind, existing, review, suggest
   onSaved: (id: string) => void;
   onAccessChange: (error?: ApiError) => void;
 }) {
+  const { t } = useTranslation("incidents-actions-registers");
   const labels = registers[kind];
   const start = existing ?? suggestion;
   const [initial] = useState<Draft>(() => ({
@@ -72,7 +75,7 @@ export default function RegisterDrawer({ access, kind, existing, review, suggest
       onChange: (value: string) => change({ [key]: value }),
       onBlur: () => setTouched(prev => ({ ...prev, [key]: true })),
       status: (submitted || touched[key]) && !isValidText(trimProgramText(draft[key]), max)
-        ? { type: "error" as const, message: draft[key].trim() ? "Keep within " + max + " characters." : "Complete this field." } : undefined,
+        ? { type: "error" as const, message: draft[key].trim() ? t("maxCharacters", { max: formatCount(max) }) : t("completeThisField") } : undefined,
     };
   }
   function submit() {
@@ -86,38 +89,39 @@ export default function RegisterDrawer({ access, kind, existing, review, suggest
 
   return (
     <FormDrawer
-      isOpen size="wide" title={(review ? "Review " : existing ? "Edit " : "Add ") + labels.noun}
-      subtitle={existing ? "Revision " + existing.revision
-        : suggestion ? (suggestion.vendor ? "Prefilled from the vendor register" : "Prefilled from the company profile")
+      cancelLabel={t("cancel")}
+      isOpen size="wide" title={review ? t("reviewRecord", { noun: labels.noun }) : existing ? t("edit", { noun: labels.noun }) : t("add", { noun: labels.noun })}
+      subtitle={existing ? t("revisionNumberLabel", { revision: formatCount(existing.revision) })
+        : suggestion ? (suggestion.vendor ? t("prefilledFromTheVendorRegister") : t("prefilledFromTheCompanyProfile"))
         : labels.label}
       onClose={onClose} onSubmit={submit} isSubmitting={busy}
       isDirty={JSON.stringify(draft) !== JSON.stringify(initial)}
-      submitLabel={review ? "Record review" : existing ? "Save changes" : "Add " + labels.noun}
-      disabledReason={conflict ? "This record changed. Reopen it to review the latest revision."
-        : accepted ? "This suggestion is already a record in this register." : undefined}
+      submitLabel={review ? t("recordReview") : existing ? t("saveChanges") : t("add", { noun: labels.noun })}
+      disabledReason={conflict ? t("thisRecordChangedReopenItToReview")
+        : accepted ? t("thisSuggestionIsAlreadyARecordIn") : undefined}
       error={mutation.error instanceof ApiError && mutation.error.status === 404
         ? suggestion?.vendor
-          ? "The owner, a linked control or the vendor is unavailable. Choose a current operator and check the links."
-          : "The owner, a linked control or the record is unavailable. Choose a current operator and check the links."
-        : mutation.isError && !conflict && !accepted ? "Could not save. Check the owner and linked controls, then try again." : undefined}
+          ? t("theOwnerALinkedControlOrThe")
+          : t("recordUnavailable")
+        : mutation.isError && !conflict && !accepted ? t("couldNotSaveCheckTheOwnerAnd") : undefined}
     >
       <TextInput {...field("title", labels.title)} />
       <TextArea rows={3} {...field("details", labels.details)} />
       <TextArea rows={3} {...field("response", labels.response)} />
-      <PersonPicker access={access} role="operator" label="Owner" isRequired isDisabled={busy}
+      <PersonPicker access={access} role="operator" label={t("owner")} isRequired isDisabled={busy}
         knownPeople={existing ? [existing.owner] : suggestion?.owner ? [suggestion.owner] : []} value={draft.ownerMemberId}
         onChange={ownerMemberId => change({ ownerMemberId })} onAuthFailure={onAccessChange}
-        status={submitted && !draft.ownerMemberId ? { type: "error", message: "Choose an owner." } : undefined} />
-      <DateField label="Next review" utcSuffix={false} value={toDateValue(draft.reviewOn)}
+        status={submitted && !draft.ownerMemberId ? { type: "error", message: t("chooseAnOwner") } : undefined} />
+      <DateField label={t("nextReview")} utcSuffix={false} value={toDateValue(draft.reviewOn)}
         isDisabled={busy} onChange={value => change({ reviewOn: value ?? "" })}
-        status={submitted && !isControlDate(draft.reviewOn) ? { type: "error", message: "Choose a review date." } : undefined} />
-      <Selector label="Status" value={draft.status} options={statusOptions} isDisabled={busy}
+        status={submitted && !isControlDate(draft.reviewOn) ? { type: "error", message: t("chooseAReviewDate") } : undefined} />
+      <Selector label={t("status")} value={draft.status} options={statusOptions} isDisabled={busy}
         onChange={value => { if (isOneOf(statuses, value)) change({ status: value }); }} />
-      <ControlPicker access={access} label="Linked controls" isMultiple isOptional isDisabled={busy}
+      <ControlPicker access={access} label={t("linkedControls")} isMultiple isOptional isDisabled={busy}
         value={draft.controls} onChange={controls => change({ controls })}
-        status={draft.controls.length > LINKED_ITEMS_MAX ? { type: "error", message: "Link up to 30 controls." } : undefined}
+        status={draft.controls.length > LINKED_ITEMS_MAX ? { type: "error", message: t("linkUpTo30Controls") } : undefined}
         onAccessError={error => { if (isAuthError(error)) onAccessChange(error); }} />
-      {review && <TextArea rows={3} {...field("note", "Review findings and decision")} />}
+      {review && <TextArea rows={3} {...field("note", t("reviewFindingsAndDecision"))} />}
     </FormDrawer>
   );
 }

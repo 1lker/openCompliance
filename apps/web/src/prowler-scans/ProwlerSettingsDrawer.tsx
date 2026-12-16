@@ -1,3 +1,4 @@
+import { useTranslation } from "react-i18next";
 import { MultiSelector } from "@astryxdesign/core/MultiSelector";
 import { Text } from "@astryxdesign/core/Text";
 import { TextInput } from "@astryxdesign/core/TextInput";
@@ -72,6 +73,7 @@ export function ProwlerSettingsDrawer({
   onSave,
   onSaved,
 }: ProwlerSettingsDrawerProps) {
+  const { t } = useTranslation("security-operations");
   const toast = useActionToast();
   const settings = settingsReply?.settings;
   const [awsAccountId, setAwsAccountId] = useState("");
@@ -79,16 +81,23 @@ export function ProwlerSettingsDrawer({
   const [expectedRegions, setExpectedRegions] = useState<string[]>([]);
   const [expectedServices, setExpectedServices] = useState<string[]>([]);
   const [initializedKey, setInitializedKey] = useState("");
-  const [problem, setProblem] = useState<FieldProblem<SettingsField> | null>(null);
-  const [submitError, setSubmitError] = useState("");
+  const [invalid, setInvalid] = useState<{ field: SettingsField; value?: string } | null>(null);
+  const problem: FieldProblem<SettingsField> | null = invalid ? {
+    field: invalid.field,
+    message: invalid.field === "awsAccountId" ? t("prowler.editSettings.invalidAccount")
+      : invalid.field === "expectedChecks" ? t("prowler.editSettings.invalidCheck", { id: invalid.value })
+        : invalid.field === "expectedRegions" ? t("prowler.editSettings.invalidRegion", { region: invalid.value })
+          : t("prowler.editSettings.invalidService", { service: invalid.value }),
+  } : null;
+  const [submitFailure, setSubmitFailure] = useState<{ error: unknown } | null>(null);
   const [focusInvalid, setFocusInvalid] = useState(0);
   const formRef = useRef<HTMLFormElement>(null);
 
   useEffect(() => {
     if (!isOpen) {
       setInitializedKey("");
-      setProblem(null);
-      setSubmitError("");
+      setInvalid(null);
+      setSubmitFailure(null);
       return;
     }
     if (!settings) return;
@@ -109,8 +118,8 @@ export function ProwlerSettingsDrawer({
       setExpectedChecks([...settings.expectedChecks]);
       setExpectedRegions([...settings.expectedRegions]);
       setExpectedServices([...settings.expectedServices]);
-      setProblem(null);
-      setSubmitError("");
+      setInvalid(null);
+      setSubmitFailure(null);
     } else if (settings.accountLocked || settings.configuredAwsConnectorAccountId) {
       setAwsAccountId(settings.expectedAccountId ?? settings.configuredAwsConnectorAccountId ?? "");
     }
@@ -121,7 +130,10 @@ export function ProwlerSettingsDrawer({
     if (focusInvalid) focusFirstInvalid(formRef.current);
   }, [focusInvalid]);
 
-  const serverError = useServerError(submitError, problem);
+  const serverError = useServerError(
+    submitFailure ? prowlerRegisterErrorMessage(submitFailure.error, t("prowler.editSettings.saveFailed")) : "",
+    problem,
+  );
 
   const accountManagedByConnector = Boolean(settings?.configuredAwsConnectorAccountId);
   const accountLocked = Boolean(settings?.accountLocked);
@@ -139,7 +151,7 @@ export function ProwlerSettingsDrawer({
 
   const { options: checkOptions, displayById: checkDisplayById } = useMemo(
     () => buildProwlerCheckOptionGroups(catalog?.checks ?? [], expectedChecks),
-    [catalog?.checks, expectedChecks],
+    [catalog?.checks, expectedChecks, t],
   );
 
   const regionOptions = useMemo(() => {
@@ -157,14 +169,14 @@ export function ProwlerSettingsDrawer({
   }, [catalog?.services, expectedServices]);
 
   function clearField(field: SettingsField) {
-    setProblem((current) => (current?.field === field ? null : current));
+    setInvalid((current) => (current?.field === field ? null : current));
   }
 
   async function handleSubmit() {
     if (isSubmitting || !settings) return;
     const trimmedAccount = awsAccountId.trim();
     if (accountEditable && (trimmedAccount === "" || !validAwsAccountId(trimmedAccount))) {
-      setProblem({ field: "awsAccountId", message: "Enter a 12-digit AWS account ID." });
+      setInvalid({ field: "awsAccountId" });
       setFocusInvalid((count) => count + 1);
       return;
     }
@@ -172,9 +184,9 @@ export function ProwlerSettingsDrawer({
     const normalizedChecks = uniqueSorted(expectedChecks);
     const badCheck = normalizedChecks.find((entry) => !validProwlerCheckId(entry));
     if (badCheck) {
-      setProblem({
+      setInvalid({
         field: "expectedChecks",
-        message: `"${badCheck}" is not a valid Prowler check ID (lowercase letters, digits and underscores).`,
+        value: badCheck,
       });
       setFocusInvalid((count) => count + 1);
       return;
@@ -184,9 +196,9 @@ export function ProwlerSettingsDrawer({
     const documentedRegionSet = new Set<string>(DOCUMENTED_AWS_REGIONS);
     const badRegion = normalizedRegions.find((entry) => !documentedRegionSet.has(entry));
     if (badRegion) {
-      setProblem({
+      setInvalid({
         field: "expectedRegions",
-        message: `"${badRegion}" is not a documented AWS region.`,
+        value: badRegion,
       });
       setFocusInvalid((count) => count + 1);
       return;
@@ -195,9 +207,9 @@ export function ProwlerSettingsDrawer({
     const normalizedServices = uniqueSorted(expectedServices);
     const badService = normalizedServices.find((entry) => !validProwlerServiceName(entry));
     if (badService) {
-      setProblem({
+      setInvalid({
         field: "expectedServices",
-        message: `"${badService}" is not a valid AWS service name.`,
+        value: badService,
       });
       setFocusInvalid((count) => count + 1);
       return;
@@ -210,39 +222,39 @@ export function ProwlerSettingsDrawer({
       expectedServices: normalizedServices,
     };
 
-    setProblem(null);
-    setSubmitError("");
+    setInvalid(null);
+    setSubmitFailure(null);
     serverError.submitted();
 
     try {
       const updated = await onSave(payload);
-      toast.done("Import settings saved");
+      toast.done(t("prowler.editSettings.saved"));
       onSaved(updated);
     } catch (failure) {
-      setSubmitError(prowlerRegisterErrorMessage(failure, "Could not save Prowler import settings. Try again."));
+      setSubmitFailure({ error: failure });
     }
   }
 
   const disabledReason = settingsLoading
-    ? "Loading Prowler import settings."
+    ? t("prowler.editSettings.loading")
     : !settings
-      ? "Load the current settings before saving changes."
+      ? t("prowler.editSettings.loadBeforeSaving")
       : undefined;
 
   const accountDescription = accountLocked
-    ? "Locked to the AWS account of imported scans."
+    ? t("prowler.editSettings.accountLocked")
     : accountManagedByConnector
-      ? "Managed by the workspace's AWS connector."
-      : "12-digit AWS account ID. Locks after the first scan is imported.";
+      ? t("prowler.editSettings.managed")
+      : t("prowler.editSettings.accountHint");
 
   return (
     <FormDrawer
-      title="Import settings"
+      title={t("prowler.importSettings")}
       size="wide"
       isOpen={isOpen}
       onClose={onClose}
       onSubmit={() => void handleSubmit()}
-      submitLabel="Save settings"
+      submitLabel={t("prowler.editSettings.save")}
       isSubmitting={isSubmitting}
       isDirty={isDirty}
       isSubmitDisabled={!settingsLoading && Boolean(settings) && !isDirty}
@@ -252,14 +264,14 @@ export function ProwlerSettingsDrawer({
       formRef={formRef}
     >
       {settingsLoading && !settings ? (
-        <RegionSkeleton label="Loading import settings" rows={4} />
+        <RegionSkeleton label={t("prowler.editSettings.loadingSettings")} rows={4} />
       ) : !settings ? (
         <PageFailure
           kind="load"
           headingLevel={3}
           accessibilityLevel={2}
-          title="Could not load import settings"
-          description={prowlerRegisterErrorMessage(settingsError, "Retry loading workspace Prowler import settings.")}
+          title={t("prowler.editSettings.loadFailed")}
+          description={prowlerRegisterErrorMessage(settingsError, t("prowler.editSettings.retry"))}
           onRetry={onRetrySettings}
         />
       ) : (
@@ -270,16 +282,16 @@ export function ProwlerSettingsDrawer({
               headingLevel={3}
               accessibilityLevel={2}
               announcement="status"
-              title="Check catalog unavailable"
-              description="You can still edit your account, regions and existing scope entries, or retry loading catalog suggestions."
+              title={t("prowler.editSettings.catalogUnavailable")}
+              description={t("prowler.editSettings.catalogRetry")}
               onRetry={onRetryCatalog}
             />
           )}
 
           <TextInput
-            label="AWS account ID"
+            label={t("prowler.editSettings.accountId")}
             description={accountDescription}
-            placeholder="e.g. 123456789012"
+            placeholder={t("prowler.editSettings.exampleId")}
             inputMode="numeric"
             value={accountEditable ? awsAccountId : (settings.expectedAccountId ?? settings.configuredAwsConnectorAccountId ?? "")}
             isRequired={accountEditable}
@@ -293,19 +305,18 @@ export function ProwlerSettingsDrawer({
             onBlur={() => {
               const trimmed = awsAccountId.trim();
               if (accountEditable && (trimmed === "" || !validAwsAccountId(trimmed))) {
-                setProblem((current) => current ?? {
+                setInvalid((current) => current ?? {
                   field: "awsAccountId",
-                  message: "Enter a 12-digit AWS account ID.",
                 });
               }
             }}
           />
 
           <MultiSelector
-            label="Expected checks"
-            description="Checks required in every scan; missing checks are marked not assessed. Leave blank to assess whatever checks the scan includes."
-            placeholder="Select expected checks"
-            searchPlaceholder="Search by title or check ID"
+            label={t("prowler.expectedChecks")}
+            description={t("prowler.editSettings.checksHint")}
+            placeholder={t("prowler.editSettings.selectChecks")}
+            searchPlaceholder={t("prowler.editSettings.searchChecks")}
             options={checkOptions}
             renderOption={(option) => {
               const info = checkDisplayById.get(option.value);
@@ -334,10 +345,10 @@ export function ProwlerSettingsDrawer({
           />
 
           <MultiSelector
-            label="Expected regions"
-            description="Regions required for regional checks. Leave blank to accept the regions in the scan."
-            placeholder="Select expected AWS regions"
-            searchPlaceholder="Search AWS regions"
+            label={t("prowler.expectedRegions")}
+            description={t("prowler.editSettings.regionsHint")}
+            placeholder={t("prowler.editSettings.selectRegions")}
+            searchPlaceholder={t("prowler.editSettings.searchRegions")}
             options={regionOptions}
             value={expectedRegions}
             triggerDisplay="count"
@@ -354,10 +365,10 @@ export function ProwlerSettingsDrawer({
           />
 
           <MultiSelector
-            label="Expected services"
-            description="Services required in every scan. Leave blank to accept the services in the scan."
-            placeholder="Select expected AWS services"
-            searchPlaceholder="Search or enter a service name"
+            label={t("prowler.expectedServices")}
+            description={t("prowler.editSettings.servicesHint")}
+            placeholder={t("prowler.editSettings.selectServices")}
+            searchPlaceholder={t("prowler.editSettings.searchServices")}
             options={serviceOptions}
             value={expectedServices}
             triggerDisplay="count"

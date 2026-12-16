@@ -1,3 +1,4 @@
+import { i18n } from "../i18n";
 import type { WorkspaceAccess } from "../api";
 import { ConnectorRefusedBanner } from "../connector-return/ConnectorRefusedBanner";
 import type { ConnectorReturn } from "../connector-return/connectorReturn";
@@ -11,9 +12,8 @@ import type { WorkspaceView } from "../workspace-session/types";
 import { useWorkspaceRoute } from "./workspaceRouteContext";
 import { ActionLink } from "../ui/layout/ActionLink";
 
-const ROLE_LINE = "Your role in this workspace does not include this view.";
-const SCOPE_LINE = "Your access to this workspace changed while this page was open.";
-const ADMIN_LINE = "An administrator of this workspace can change your role.";
+const t = i18n.getFixedT(null, "shell-home");
+
 
 /**
  * The one refusal screen (DESIGN.md 4.5, "Denied"): a view the reader's role does not include, or a page whose
@@ -31,9 +31,9 @@ export function ViewUnavailable({ access, view, refused, onRecheck, back }: {
 }) {
   const insidePage = useIsInsidePage();
   const start = roleStartView(access);
-  const startLink = view === start ? null : <ActionLink href={views[start].href} label={`Go to ${viewLabel(start, access)}`} />;
+  const startLink = view === start ? null : <ActionLink href={views[start].href} label={t("states.go", { page: viewLabel(start, access) })} />;
   const isAdmin = meets(access, "workspace_administration:workspace");
-  const firstLine = onRecheck ? SCOPE_LINE : ROLE_LINE;
+  const firstLine = onRecheck ? t("states.yourAccessToThisWorkspaceChanged") : t("states.yourRoleInThisWorkspaceDoes");
   const content = refused ? (
     <ConnectorRefusedBanner returned={refused} back={startLink} />
   ) : (
@@ -41,10 +41,10 @@ export function ViewUnavailable({ access, view, refused, onRecheck, back }: {
       kind="no-access"
       isAlert
       headingLevel={2}
-      title="View unavailable"
-      description={isAdmin ? firstLine : `${firstLine} ${ADMIN_LINE}`}
+      title={t("states.viewUnavailable")}
+      description={isAdmin ? firstLine : t("states.guidance", { firstLine, admin: t("states.anAdministratorOfThisWorkspaceCan") })}
       onRecheck={onRecheck}
-      home={back ?? (view === start ? undefined : { href: views[start].href, label: `Go to ${viewLabel(start, access)}` })}
+      home={back ?? (view === start ? undefined : { href: views[start].href, label: t("states.go", { page: viewLabel(start, access) }) })}
     />
   );
   return insidePage ? content : <Page type={pageTypeForView(view)}>{content}</Page>;

@@ -1,3 +1,5 @@
+import { translate } from "../i18n/securityOperations";
+import { Trans, useTranslation } from "react-i18next";
 import { Button } from "@astryxdesign/core/Button";
 import { FileInput } from "@astryxdesign/core/FileInput";
 import { Heading } from "@astryxdesign/core/Heading";
@@ -11,7 +13,7 @@ import { TextInput } from "@astryxdesign/core/TextInput";
 import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
 import { isConnectorProvider, type SelfReportedSource, type WorkspaceAccess } from "../api";
 import { providerDisplay } from "../connectors/providerDisplay";
-import { RIGHT_TYPE_LABELS } from "../data-subject-requests/format";
+import { DSR_RIGHT_TYPES } from "../data-subject-requests/format";
 import { dsrDetailHref } from "../data-subject-requests/route";
 import type { DsrRightType } from "../data-subject-requests/types";
 import { classificationLabels, type Classification } from "../evidence-documents/transport";
@@ -131,16 +133,17 @@ function TaskSourceFacts({ provider, selfReported, access }: {
   selfReported: SelfReportedSource | undefined;
   access: WorkspaceAccess;
 }) {
+  const { t } = useTranslation("security-operations");
   if (selfReported) {
     const ruleLink = !isRoleRestricted(access, "tests")
       ? workspaceHref("tests", { custom: selfReported.ruleId })
       : undefined;
     return (
       <>
-        <MetadataListItem label="Source">
-          <Text>Self-reported through the API token <bdi>{selfReported.tokenName}</bdi></Text>
+        <MetadataListItem label={t("common.source")}>
+          <Text><Trans ns="security-operations" i18nKey="remediation.selfReported" components={{ token: <bdi>{selfReported.tokenName}</bdi> }} /></Text>
         </MetadataListItem>
-        <MetadataListItem label="Rule">
+        <MetadataListItem label={t("common.rule")}>
           <TightStack>
             {ruleLink ? (
               <Link href={ruleLink} color="inherit">{selfReported.ruleTitle}</Link>
@@ -152,7 +155,7 @@ function TaskSourceFacts({ provider, selfReported, access }: {
             </MachineText>
           </TightStack>
         </MetadataListItem>
-        <MetadataListItem label="Coverage">
+        <MetadataListItem label={t("common.coverage")}>
           <CoverageText
             coverage={SELF_REPORTED_COVERAGE[selfReported.coverage]}
             detail={selfReported.coverageReason || undefined}
@@ -163,7 +166,7 @@ function TaskSourceFacts({ provider, selfReported, access }: {
   }
   if (provider) {
     return (
-      <MetadataListItem label="Source">
+      <MetadataListItem label={t("common.source")}>
         <Mark kind="connector" id={provider}>
           <Text>{providerLabel(provider)}</Text>
         </Mark>
@@ -176,39 +179,39 @@ function TaskSourceFacts({ provider, selfReported, access }: {
 function drawerSubtitle(task: Pick<RemediationTaskRecord, "sourceKind">): string {
   switch (task.sourceKind) {
     case "external_finding":
-      return "External finding remediation";
+      return translate("remediation.externalFindingTask");
     case "vendor_finding":
-      return "Vendor finding remediation";
+      return translate("remediation.vendorFindingTask");
     case "data_subject_request":
-      return "Data subject request remediation";
+      return translate("remediation.requestTask");
     case "nonconformity":
-      return "Nonconformity remediation";
+      return translate("remediation.nonconformityTask");
     case "control_review":
-      return "Control review remediation";
+      return translate("remediation.reviewTask");
     default:
-      return "Remediation task";
+      return translate("remediation.task");
   }
 }
 
 /** How a task closes, for a member who is not taking its next step here. */
 function closureHint(task: RemediationTaskRecord): string | undefined {
-  if (task.status === "fixed") return "Program management verifies the fix.";
+  if (task.status === "fixed") return translate("remediation.verifiesFix");
   if (task.status !== "open") return undefined;
   if (task.sourceKind === "vendor_finding") {
-    return "Closes when its assignee records a fix document and program management verifies it, or by decision on the vendor record.";
+    return translate("remediation.vendorClosure");
   }
   if (task.sourceKind === "data_subject_request") {
-    return "Closes when its assignee records a fix document and program management verifies it, or by decision on the data subject request.";
+    return translate("remediation.requestClosure");
   }
   if (isRetrospectiveConnectorTask(task)) {
-    return "Closes with a verified fix document, a recorded decision with a note, or a later passing capture of this pull request.";
+    return translate("remediation.pullRequestClosure");
   }
-  if (closesByFixDocument(task)) return "Closes with a fix document its assignee records.";
+  if (closesByFixDocument(task)) return translate("remediation.documentClosure");
   if (task.sourceKind === "nonconformity") {
-    return "Closes when an independent effectiveness review confirms the corrective action.";
+    return translate("remediation.effectivenessClosure");
   }
-  if (task.sourceKind === "control_review") return "Closes with a decision and a note.";
-  return "Closes when a later run of the check passes.";
+  if (task.sourceKind === "control_review") return translate("remediation.decisionClosure");
+  return translate("remediation.passingClosure");
 }
 
 /**
@@ -250,12 +253,13 @@ function TaskCheck({
   href?: string;
   inForm: boolean;
 }) {
+  const { t } = useTranslation("security-operations");
   return (
-    <TaskBlock inForm={inForm} title="Check" headingId="remediation-task-check-heading"
-      action={href && <Button label="Open check" variant="secondary" href={href} />}>
+    <TaskBlock inForm={inForm} title={t("common.check")} headingId="remediation-task-check-heading"
+      action={href && <Button label={t("remediation.openCheck")} variant="secondary" href={href} />}>
       <WrittenText as="p">{check.description}</WrittenText>
       {check.observations.length > 0 && (
-        <Rows aria-label="Observations">
+        <Rows aria-label={t("remediation.observations")}>
           {check.observations.map((observation) => (
             <ListItem
               key={`${observation.recordedAt}-${observation.label}`}
@@ -276,29 +280,31 @@ function TaskCheck({
 
 /** Link to the external finding record for members who may open External findings. */
 function TaskFinding({ href }: { href: string }) {
+  const { t } = useTranslation("security-operations");
   return (
-    <TaskBlock inForm title="External finding" headingId="remediation-task-finding-heading"
-      action={<Button label="Open finding" variant="secondary" href={href} />} />
+    <TaskBlock inForm title={t("remediation.externalFinding")} headingId="remediation-task-finding-heading"
+      action={<Button label={t("remediation.openFinding")} variant="secondary" href={href} />} />
   );
 }
 
 /** Vendor and finding details for a vendor finding remediation task, with a link to the vendor record when permitted. */
 function TaskVendor({ vendor, href, inForm }: { vendor: VendorSource; href?: string; inForm: boolean }) {
+  const { t } = useTranslation("security-operations");
   return (
-    <TaskBlock inForm={inForm} title="Vendor finding" headingId="remediation-task-vendor-heading"
-      action={href && <Button label="Open vendor" variant="secondary" href={href} />}>
+    <TaskBlock inForm={inForm} title={t("remediation.vendorFinding")} headingId="remediation-task-vendor-heading"
+      action={href && <Button label={t("remediation.openVendor")} variant="secondary" href={href} />}>
       <Facts placement="peek">
-        <MetadataListItem label="Vendor">{vendor.vendorName}</MetadataListItem>
-        <MetadataListItem label="Finding">{vendor.findingTitle}</MetadataListItem>
+        <MetadataListItem label={t("remediation.vendor")}>{vendor.vendorName}</MetadataListItem>
+        <MetadataListItem label={t("remediation.finding")}>{vendor.findingTitle}</MetadataListItem>
       </Facts>
     </TaskBlock>
   );
 }
 
 function formatDsrRights(rights: readonly string[]): string {
-  if (rights.length === 0) return "No right recorded";
+  if (rights.length === 0) return translate("remediation.noRight");
   return rights
-    .map((right) => (Object.hasOwn(RIGHT_TYPE_LABELS, right) ? RIGHT_TYPE_LABELS[right as DsrRightType] : right))
+    .map((right) => (DSR_RIGHT_TYPES.includes(right as DsrRightType) ? translate(`remediation.right.${right}`) : right))
     .join(", ");
 }
 
@@ -308,11 +314,12 @@ function TaskDataSubjectRequest({ dsr, href, inForm }: {
   href?: string;
   inForm: boolean;
 }) {
+  const { t } = useTranslation("security-operations");
   return (
-    <TaskBlock inForm={inForm} title="Data subject request" headingId="remediation-task-dsr-heading"
-      action={href && <Button label="Open request" variant="secondary" href={href} />}>
+    <TaskBlock inForm={inForm} title={t("remediation.request")} headingId="remediation-task-dsr-heading"
+      action={href && <Button label={t("remediation.openRequest")} variant="secondary" href={href} />}>
       <Facts placement="peek">
-        <MetadataListItem label="Rights">{formatDsrRights(dsr.requestTypes)}</MetadataListItem>
+        <MetadataListItem label={t("remediation.rights")}>{formatDsrRights(dsr.requestTypes)}</MetadataListItem>
       </Facts>
     </TaskBlock>
   );
@@ -346,6 +353,7 @@ export default function RemediationTaskDrawer({
   onFixed: (message: string) => void;
   onAccessError: (failure: unknown) => void;
 }) {
+  const { t } = useTranslation("security-operations");
   const [loaded, setLoaded] = useState<Loaded>({ kind: "loading" });
   const [file, setFile] = useState<File | null>(null);
   const [title, setTitle] = useState("");
@@ -407,17 +415,17 @@ export default function RemediationTaskDrawer({
 
   if (loaded.kind !== "ready") {
     return (
-      <PeekPanel title="Remediation task" isOpen onClose={onClose}>
+      <PeekPanel title={t("remediation.task")} isOpen onClose={onClose}>
         {loaded.kind === "loading" && (
-          <RegionSkeleton label="Loading remediation task" rows={3} />
+          <RegionSkeleton label={t("remediation.loadingTask")} rows={3} />
         )}
         {loaded.kind === "unavailable" && (
-          <PageFailure kind="denied" title="This task is not available to you." />
+          <PageFailure kind="denied" title={t("remediation.taskDenied")} />
         )}
         {loaded.kind === "error" && (
           <PageFailure
             kind="load"
-            title="Could not load the remediation task."
+            title={t("remediation.taskLoadError")}
             onRetry={load}
           />
         )}
@@ -449,7 +457,7 @@ export default function RemediationTaskDrawer({
     ? evidenceHref(task.checkId)
     : undefined;
   const connectorLink = providerHref(task.provider, access);
-  const connectorLinkLabel = task.provider ? `Open ${providerLabel(task.provider)}` : undefined;
+  const connectorLinkLabel = task.provider ? t("remediation.openProvider", { provider: providerLabel(task.provider) }) : undefined;
   const findingLink = task.sourceKind === "external_finding" && task.sourceId && !lacksViewCapability(access, "findings")
     ? workspaceHref("findings", { finding: task.sourceId, tab: "remediation" })
     : undefined;
@@ -481,7 +489,7 @@ export default function RemediationTaskDrawer({
     setBusy(true);
     setError("");
     recordRemediationFix(access, task.id, { file, title: name, classification, requestId: requestId.current }, current.signal).then(() => {
-      onFixed(replacing ? "Fix replaced. It waits for verification." : "Fix recorded. It waits for verification.");
+      onFixed(replacing ? translate("remediation.replacedPending") : translate("remediation.recordedPending"));
     }, (failure: unknown) => {
       if (current.signal.aborted) return;
       if (failure instanceof ApiError && (failure.status === 401 || failure.status === 403)) onAccessErrorRef.current(failure);
@@ -491,7 +499,7 @@ export default function RemediationTaskDrawer({
         setBusy(false);
         load();
       } else {
-        setError(replacing ? "Could not replace the fix. Try again." : "Could not record the fix. Try again.");
+        setError(replacing ? "remediation.replaceError" : "remediation.recordError");
       }
     }).finally(() => {
       if (!current.signal.aborted) setBusy(false);
@@ -505,7 +513,7 @@ export default function RemediationTaskDrawer({
     setBusy(true);
     setError("");
     verifyRemediationFix(access, task.id, withRequestTimeout(current.signal)).then(() => {
-      onFixed("Fix verified. The task is closed.");
+      onFixed(translate("remediation.verifiedClosed"));
     }, (failure: unknown) => {
       if (current.signal.aborted) return;
       if (failure instanceof ApiError && (failure.status === 401 || failure.status === 403)) onAccessErrorRef.current(failure);
@@ -514,7 +522,7 @@ export default function RemediationTaskDrawer({
         setBusy(false);
         load();
       } else {
-        setError("Could not verify the fix. Try again.");
+        setError("remediation.verifyError");
       }
     }).finally(() => {
       if (!current.signal.aborted) setBusy(false);
@@ -542,7 +550,7 @@ export default function RemediationTaskDrawer({
     sendBackRemediationFix(access, task.id, reason, withRequestTimeout(current.signal)).then(() => {
       setSendingBack(false);
       setSendBackOpen(false);
-      onFixed("Fix sent back. The task returned to its assignee.");
+      onFixed(translate("remediation.sentBack"));
     }, (failure: unknown) => {
       if (current.signal.aborted) return;
       setSendingBack(false);
@@ -556,7 +564,7 @@ export default function RemediationTaskDrawer({
         setSendBackOpen(false);
         load();
       } else {
-        setSendBackError("Could not send the fix back. Try again.");
+        setSendBackError("remediation.sendBackError");
       }
     });
   }
@@ -582,7 +590,7 @@ export default function RemediationTaskDrawer({
     closeRemediationTask(access, task.id, note, withRequestTimeout(current.signal)).then(() => {
       setClosingByDecision(false);
       setCloseDecisionOpen(false);
-      onFixed("Task closed by decision");
+      onFixed(translate("remediation.taskClosed"));
     }, (failure: unknown) => {
       if (current.signal.aborted) return;
       setClosingByDecision(false);
@@ -596,7 +604,7 @@ export default function RemediationTaskDrawer({
         setCloseDecisionOpen(false);
         load();
       } else {
-        setCloseDecisionError("Could not close the task. Try again.");
+        setCloseDecisionError("remediation.closeError");
       }
     });
   }
@@ -622,7 +630,7 @@ export default function RemediationTaskDrawer({
     closeRemediationTask(access, task.id, justification, withRequestTimeout(current.signal), true).then(() => {
       setClosingByDecision(false);
       setNotRelevantOpen(false);
-      onFixed("Task marked not relevant");
+      onFixed(translate("remediation.markedIrrelevant"));
     }, (failure: unknown) => {
       if (current.signal.aborted) return;
       setClosingByDecision(false);
@@ -633,12 +641,12 @@ export default function RemediationTaskDrawer({
         setNotRelevantOpen(false);
         setLoaded({ kind: "unavailable" });
       } else if (failure instanceof ApiError && failure.code === "remediation_self_verification") {
-        setNotRelevantError("This task is yours, so another member with program management decides this.");
+        setNotRelevantError("remediation.ownTask");
       } else if (failure instanceof ApiError && failure.status === 409) {
         setNotRelevantOpen(false);
         load();
       } else {
-        setNotRelevantError("Could not mark the task not relevant. Try again.");
+        setNotRelevantError("remediation.markError");
       }
     });
   }
@@ -671,52 +679,52 @@ export default function RemediationTaskDrawer({
     && (Boolean(task.owner) || (open && task.unowned));
 
   const secondaryActions = replacing ? (
-    <Button label="Keep recorded fix" variant="secondary" isDisabled={busy} onClick={cancelReplace} />
+    <Button label={t("remediation.keepFix")} variant="secondary" isDisabled={busy} onClick={cancelReplace} />
   ) : takesFix && canCloseByDecision ? (
     <Button
-      label="Close by decision"
+      label={t("remediation.closeByDecision")}
       variant="secondary"
       isDisabled={busy || closingByDecision}
       onClick={openCloseDecision}
     />
   ) : maySendBack && canReplace ? (
     <MoreMenu
-      label="More actions for this fix"
+      label={t("remediation.fixActions")}
       alignment="end"
       isDisabled={busy}
       items={[
-        { id: "send-back", label: "Send back", onClick: openSendBack },
-        { id: "replace-fix", label: "Replace fix", onClick: startReplace },
+        { id: "send-back", label: t("remediation.sendBack"), onClick: openSendBack },
+        { id: "replace-fix", label: t("remediation.replaceFix"), onClick: startReplace },
       ]}
     />
   ) : maySendBack ? (
-    <Button label="Send back" variant="secondary" isDisabled={busy} onClick={openSendBack} />
+    <Button label={t("remediation.sendBack")} variant="secondary" isDisabled={busy} onClick={openSendBack} />
   ) : canReplace ? (
-    <Button label="Replace fix" variant="secondary" isDisabled={busy} onClick={startReplace} />
+    <Button label={t("remediation.replaceFix")} variant="secondary" isDisabled={busy} onClick={startReplace} />
   ) : takesFix && canMarkNotRelevant ? (
     <MoreMenu
-      label="More actions for this task"
+      label={t("remediation.taskActions")}
       alignment="end"
       isDisabled={busy || closingByDecision}
-      items={[{ id: "not-relevant", label: "Mark not relevant", onClick: openNotRelevant }]}
+      items={[{ id: "not-relevant", label: t("remediation.markIrrelevant"), onClick: openNotRelevant }]}
     />
   ) : undefined;
 
   const submitAction = showFixForm ? submitFix : verifies ? verify : undefined;
-  const submitLabel = replacing ? "Replace fix" : verifies ? "Verify fix" : "Record fix";
+  const submitLabel = replacing ? t("remediation.replaceFix") : verifies ? t("remediation.verifyFix") : t("remediation.recordFix");
   const disabledReason = showFixForm && !file
-    ? "Choose the fix document."
+    ? t("remediation.chooseDocument")
     : showFixForm && !name
-      ? "Name the fix document."
+      ? t("remediation.nameDocument")
       : !showFixForm && mayManageFix && !verifies
-        ? "You recorded this fix, so another member with program management verifies it."
+        ? t("remediation.otherVerifier")
         : undefined;
 
   const isInteractive = showFixForm || verifies || maySendBack || canReplace;
 
   const taskFacts = (
         <Facts placement="peek">
-          <MetadataListItem label="Status">
+          <MetadataListItem label={t("common.status")}>
             <TightStack>
               <RemediationStatusText
                 status={task.status}
@@ -727,7 +735,7 @@ export default function RemediationTaskDrawer({
             </TightStack>
           </MetadataListItem>
           {task.checkDetail && (
-            <MetadataListItem label="Result"><CheckResultBadge result={task.checkDetail.result} /></MetadataListItem>
+            <MetadataListItem label={t("common.result")}><CheckResultBadge result={task.checkDetail.result} /></MetadataListItem>
           )}
           <TaskSourceFacts
             provider={task.provider}
@@ -735,47 +743,48 @@ export default function RemediationTaskDrawer({
             access={access}
           />
           {showsAssignee && (
-            <MetadataListItem label="Assignee">
+            <MetadataListItem label={t("common.assignee")}>
               <Person
                 person={open && task.unowned ? null : task.owner}
+                emptyLabel={t("assignment.noOwner")}
                 operator={active && task.unowned && operator ? false : undefined}
               />
             </MetadataListItem>
           )}
           {task.dueOn && !closed && (
-            <MetadataListItem label="Due">
+            <MetadataListItem label={t("common.due")}>
               <DueText date={task.dueOn} state={task.overdue ? "overdue" : "none"} />
             </MetadataListItem>
           )}
           {fixFacts && (
-            <MetadataListItem label="Fixed by"><TaskActor person={task.fixedBy} at={task.fixedAt} /></MetadataListItem>
+            <MetadataListItem label={t("remediation.fixedBy")}><TaskActor person={task.fixedBy} at={task.fixedAt} /></MetadataListItem>
           )}
           {task.fixDocument && (
-            <MetadataListItem label="Fix document"><FixDocumentFact document={task.fixDocument} access={access} /></MetadataListItem>
+            <MetadataListItem label={t("remediation.document")}><FixDocumentFact document={task.fixDocument} access={access} /></MetadataListItem>
           )}
           {/* A task a later run or a decision closed names that closure below, not a verifier of the fix. */}
           {fixFacts && verified && task.closedBy !== "run" && task.closedBy !== "decision"
             && task.closedBy !== "not_relevant" && (
-            <MetadataListItem label="Verified by">
+            <MetadataListItem label={t("remediation.verifiedBy")}>
               <TaskActor person={task.verifiedBy} at={task.verifiedAt} selfVerified={task.selfVerified} />
             </MetadataListItem>
           )}
           {verified && (task.closedBy === "decision" || task.closedBy === "not_relevant") && (
             <>
-              <MetadataListItem label="Closed by">
+              <MetadataListItem label={t("remediation.closedBy")}>
                 <TaskActor person={task.verifiedBy} at={task.verifiedAt} />
               </MetadataListItem>
               {task.closureNote && (
-                <MetadataListItem label={task.closedBy === "not_relevant" ? "Reason" : "Closure note"}>
+                <MetadataListItem label={task.closedBy === "not_relevant" ? t("common.reason") : t("remediation.closureNote")}>
                   <WrittenText>{task.closureNote}</WrittenText>
                 </MetadataListItem>
               )}
             </>
           )}
           {verified && task.closedBy === "run" && task.proofCheckId && (
-            <MetadataListItem label="Verified by">
+            <MetadataListItem label={t("remediation.verifiedBy")}>
               <TightStack>
-                <TextLink href={evidenceHref(task.proofCheckId)} color="inherit">Later complete run passed</TextLink>
+                <TextLink href={evidenceHref(task.proofCheckId)} color="inherit">{t("remediation.laterCompleteRun")}</TextLink>
                 {task.proofCheckedAt && (
                   <Text type="supporting" color="secondary"><DateText value={task.proofCheckedAt} withTime /></Text>
                 )}
@@ -788,7 +797,7 @@ export default function RemediationTaskDrawer({
   const taskBody = (
     <OriginScope origin={originLabel}>
       <ContentStack>
-        {isInteractive ? <FormSection title="Properties">{taskFacts}</FormSection> : taskFacts}
+        {isInteractive ? <FormSection title={t("remediation.properties")}>{taskFacts}</FormSection> : taskFacts}
         {task.checkDetail && (
           <TaskCheck check={task.checkDetail} href={isInteractive ? checkLink : undefined} inForm={isInteractive} />
         )}
@@ -802,19 +811,19 @@ export default function RemediationTaskDrawer({
           <TaskDataSubjectRequest dsr={task.dataSubjectRequest} href={isInteractive ? dsrLink : undefined} inForm={isInteractive} />
         )}
         {task.history.length > 0 && (
-          <TaskBlock inForm={isInteractive} title="Task history" headingId="remediation-task-history-heading">
+          <TaskBlock inForm={isInteractive} title={t("remediation.history")} headingId="remediation-task-history-heading">
             <RemediationHistoryList
               history={task.history}
               access={access}
-              ariaLabel="Task history"
+              ariaLabel={t("remediation.history")}
               openedAutomatically={task.openedAutomatically}
             />
           </TaskBlock>
         )}
         {showFixForm && (
-          <FormSection title={replacing ? "Replace the fix" : "Record the fix"}>
+          <FormSection title={replacing ? t("remediation.replaceTheFix") : t("remediation.recordTheFix")}>
             <FileInput
-              label="Fix document"
+              label={t("remediation.document")}
               value={file}
               isDisabled={busy}
               onChange={(next) => {
@@ -825,13 +834,13 @@ export default function RemediationTaskDrawer({
               }}
             />
             <TextInput
-              label="Document title"
+              label={t("remediation.documentTitle")}
               value={title}
               isDisabled={busy}
               onChange={(next) => { setTitle(next); requestId.current = undefined; }}
             />
             <Selector
-              label="Classification"
+              label={t("remediation.classification")}
               value={classification}
               isDisabled={busy}
               onChange={(value) => {
@@ -856,7 +865,7 @@ export default function RemediationTaskDrawer({
       <>
         {canCloseByDecision && (
           <Button
-            label="Close by decision"
+            label={t("remediation.closeByDecision")}
             variant="secondary"
             isDisabled={busy || closingByDecision}
             onClick={openCloseDecision}
@@ -865,18 +874,18 @@ export default function RemediationTaskDrawer({
         {connectorLink && connectorLinkLabel && (
           <Button label={connectorLinkLabel} variant="secondary" href={connectorLink} />
         )}
-        {checkLink && <Button label="Open check" variant="secondary" href={checkLink} />}
-        {!checkLink && findingLink && <Button label="Open finding" variant="secondary" href={findingLink} />}
-        {!checkLink && vendorLink && <Button label="Open vendor" variant="secondary" href={vendorLink} />}
-        {!checkLink && dsrLink && <Button label="Open request" variant="secondary" href={dsrLink} />}
-        {!checkLink && nonconformityLink && <Button label="Open nonconformity" variant="secondary" href={nonconformityLink} />}
-        {!checkLink && controlReviewLink && <Button label="Open control" variant="secondary" href={controlReviewLink} />}
+        {checkLink && <Button label={t("remediation.openCheck")} variant="secondary" href={checkLink} />}
+        {!checkLink && findingLink && <Button label={t("remediation.openFinding")} variant="secondary" href={findingLink} />}
+        {!checkLink && vendorLink && <Button label={t("remediation.openVendor")} variant="secondary" href={vendorLink} />}
+        {!checkLink && dsrLink && <Button label={t("remediation.openRequest")} variant="secondary" href={dsrLink} />}
+        {!checkLink && nonconformityLink && <Button label={t("remediation.openNonconformity")} variant="secondary" href={nonconformityLink} />}
+        {!checkLink && controlReviewLink && <Button label={t("remediation.openControl")} variant="secondary" href={controlReviewLink} />}
         {canMarkNotRelevant && (
           <MoreMenu
-            label="More actions for this task"
+            label={t("remediation.taskActions")}
             alignment="end"
             isDisabled={busy || closingByDecision}
-            items={[{ id: "not-relevant", label: "Mark not relevant", onClick: openNotRelevant }]}
+            items={[{ id: "not-relevant", label: t("remediation.markIrrelevant"), onClick: openNotRelevant }]}
           />
         )}
       </>
@@ -888,7 +897,7 @@ export default function RemediationTaskDrawer({
       <CloseDecisionDialog
         taskTitle={task.title}
         busy={closingByDecision}
-        error={closeDecisionError}
+        error={closeDecisionError && t(closeDecisionError)}
         onSubmit={submitCloseDecision}
         onClose={closeCloseDecision}
       />
@@ -900,7 +909,7 @@ export default function RemediationTaskDrawer({
       <NotRelevantDialog
         taskTitle={task.title}
         busy={closingByDecision}
-        error={notRelevantError}
+        error={notRelevantError && t(notRelevantError)}
         onSubmit={submitNotRelevant}
         onClose={closeNotRelevant}
       />
@@ -937,9 +946,9 @@ export default function RemediationTaskDrawer({
         isDirty={showFixForm && (file !== null || title !== "" || classification !== "internal")}
         onSubmit={submitAction}
         submitLabel={submitLabel}
-        cancelLabel={showFixForm || verifies ? "Cancel" : "Close"}
+        cancelLabel={showFixForm || verifies ? t("common.cancel") : t("common.close")}
         secondaryActions={secondaryActions}
-        error={error}
+        error={error && t(error)}
         disabledReason={disabledReason}
       >
         {taskBody}
@@ -948,7 +957,7 @@ export default function RemediationTaskDrawer({
         <SendBackFixDialog
           taskTitle={task.title}
           busy={sendingBack}
-          error={sendBackError}
+          error={sendBackError && t(sendBackError)}
           onSubmit={sendBack}
           onClose={closeSendBack}
         />

@@ -5,6 +5,8 @@ import { Heading } from "@astryxdesign/core/Heading";
 import { MetadataListItem } from "@astryxdesign/core/MetadataList";
 import { Text } from "@astryxdesign/core/Text";
 import { useEffect, useRef, useState, type ComponentProps } from "react";
+import { useTranslation } from "react-i18next";
+import { formatInlineCount, translate } from "../i18n/privacy";
 import { ApiError, type WorkspaceAccess } from "../api";
 import { isControlDate } from "../controls/transport";
 import { DateField } from "../ui/DateField";
@@ -15,7 +17,7 @@ import { Facts, MachineText } from "../ui/layout";
 import { FormDialog } from "../ui/overlay/Dialogs";
 import { OverlayPresence } from "../ui/overlay/OverlayPresence";
 import { PeekBlock } from "../ui/overlay/PeekBlock";
-import { dsrErrorMessage, exportDataSubjectRequests } from "./api";
+import { dsrErrorKey, exportDataSubjectRequests } from "./api";
 import { currentQuarterUtc, requestCountLabel } from "./format";
 import type { DsrPeriodExport } from "./types";
 import { Notice } from "../ui/states";
@@ -83,24 +85,25 @@ function DsrExportDialogBody({
   onClose,
   onAccessChange,
 }: Omit<DsrExportDialogProps, "isOpen">) {
+  const { t } = useTranslation("privacy");
   const toast = useActionToast();
   const [defaults] = useState(() => currentQuarterUtc());
   const [periodFrom, setPeriodFrom] = useState<DateValue>(defaults.periodFrom as DateValue);
   const [periodUntil, setPeriodUntil] = useState<DateValue>(defaults.periodUntil as DateValue);
   const [submitted, setSubmitted] = useState(false);
   const [busy, setBusy] = useState(false);
-  const [error, setError] = useState("");
+  const [errorKey, setErrorKey] = useState("");
   const [result, setResult] = useState<DsrPeriodExport | null>(null);
   const [digest, setDigest] = useState<string | null>(null);
   const inflight = useRef<AbortController | null>(null);
 
   useEffect(() => () => inflight.current?.abort(), []);
 
-  const fromError = !isControlDate(periodFrom) ? "Enter a valid UTC start date." : "";
+  const fromError = !isControlDate(periodFrom) ? t("dsr.invalidStart") : "";
   const untilError = !isControlDate(periodUntil)
-    ? "Enter a valid UTC end date."
+    ? t("dsr.invalidEnd")
     : isControlDate(periodFrom) && periodUntil < periodFrom
-      ? "End date must be on or after the start date."
+      ? t("dsr.dateRangeError")
       : "";
 
   async function runExport() {
@@ -109,7 +112,7 @@ function DsrExportDialogBody({
     const controller = new AbortController();
     inflight.current = controller;
     setBusy(true);
-    setError("");
+    setErrorKey("");
     try {
       const exported = await exportDataSubjectRequests(access, { periodFrom, periodUntil }, controller.signal);
       if (controller.signal.aborted) return;
@@ -118,7 +121,7 @@ function DsrExportDialogBody({
       setResult(exported);
       setDigest(hash);
       triggerJsonDownload(exported.rawJson, exported.fileName);
-      toast.done("Pseudonymized log exported.");
+      toast.done(translate("dsr.exported"));
     } catch (failure: unknown) {
       if (controller.signal.aborted) return;
       if (failure instanceof ApiError && (failure.status === 401 || failure.status === 403)) {
@@ -126,7 +129,7 @@ function DsrExportDialogBody({
         onAccessChange(failure);
         return;
       }
-      setError(dsrErrorMessage(failure, "Could not export the data subject request log. Try again."));
+      setErrorKey(dsrErrorKey(failure, "dsr.exportFailed"));
     } finally {
       if (inflight.current === controller) {
         inflight.current = null;
@@ -147,52 +150,52 @@ function DsrExportDialogBody({
   return (
     <FormDialog
       onClose={onClose}
-      title="Export data subject requests"
-      subtitle="Period log and timeliness summary"
+      title={t("dsr.exportRequests")}
+      subtitle={t("dsr.periodLog")}
       onSubmit={handleSubmit}
-      submitLabel={result ? "Export period again" : "Export pseudonymized log"}
-      cancelLabel={result ? "Close" : "Cancel"}
+      submitLabel={result ? t("dsr.exportAgain") : t("dsr.exportLog")}
+      cancelLabel={result ? t("dsr.close") : t("actions.cancel")}
       isSubmitting={busy}
       useFormLayout={false}
       secondaryActions={result ? (
         <Button
-          label="Download JSON"
+          label={t("dsr.downloadJson")}
           variant="secondary"
           isDisabled={busy}
           onClick={() => triggerJsonDownload(result.rawJson, result.fileName)}
         />
       ) : undefined}
     >
-      {error && (
+      {errorKey && (
         <Notice
           status="error"
-          title={<Heading level={2}>Export failed</Heading>}
-          description={error}
-          action={<Button label="Retry" variant="secondary" isDisabled={busy} onClick={() => void runExport()} />}
+          title={<Heading level={2}>{t("dsr.exportError")}</Heading>}
+          description={t(errorKey)}
+          action={<Button label={t("actions.retry")} variant="secondary" isDisabled={busy} onClick={() => void runExport()} />}
         />
       )}
       <Text color="secondary">
-        Exports deadlines, outcomes, and timeliness counts for the selected period. Identifying requester details are excluded.
+        {t("dsr.exportHint")}
       </Text>
       <FormLayout defaultOptionality="required">
         <DateField
-          label="Period start (UTC)"
+          label={t("dsr.periodStart")}
           presentation="native"
           value={periodFrom}
           onChange={(value) => {
             setPeriodFrom(value);
-            setError("");
+            setErrorKey("");
           }}
           isDisabled={busy}
           status={submitted && fromError ? { type: "error", message: fromError } : undefined}
         />
         <DateField
-          label="Period end (UTC)"
+          label={t("dsr.periodEnd")}
           presentation="native"
           value={periodUntil}
           onChange={(value) => {
             setPeriodUntil(value);
-            setError("");
+            setErrorKey("");
           }}
           isDisabled={busy}
           status={submitted && untilError ? { type: "error", message: untilError } : undefined}
@@ -201,38 +204,38 @@ function DsrExportDialogBody({
       {result && summary && (
         <>
           <Divider />
-          <PeekBlock title="Ready to download">
+          <PeekBlock title={t("dsr.ready")}>
             <Facts placement="peek">
-              <MetadataListItem label="File">
+              <MetadataListItem label={t("dsr.file")}>
                 <MachineText>{result.fileName}</MachineText>
               </MetadataListItem>
-              <MetadataListItem label="Period">
+              <MetadataListItem label={t("dsr.period")}>
                 <Text>
                   <DateText value={result.periodFrom} /> – <DateText value={result.periodUntil} />
                 </Text>
               </MetadataListItem>
-              <MetadataListItem label="Requests included">
+              <MetadataListItem label={t("dsr.included")}>
                 <Text hasTabularNumbers>{requestCountLabel(result.rows.length)}</Text>
               </MetadataListItem>
-              <MetadataListItem label="Timeliness summary">
+              <MetadataListItem label={t("dsr.timeliness")}>
                 <Text hasTabularNumbers>
                   {[
-                    `${summary.closedOnTime} closed on time`,
-                    `${summary.closedLate} closed late`,
-                    `${summary.openOverdue} overdue`,
+                    t("dsr.closedOnTimeCount", { value: formatInlineCount(summary.closedOnTime) }),
+                    t("dsr.closedLateCount", { value: formatInlineCount(summary.closedLate) }),
+                    t("dsr.overdueCount", { value: formatInlineCount(summary.openOverdue) }),
                     ...(dueSoonConfigured || summary.openDueSoon > 0
-                      ? [`${summary.openDueSoon} due soon`]
+                      ? [t("dsr.dueSoonCount", { value: formatInlineCount(summary.openDueSoon) })]
                       : []),
-                    `${summary.openOnTrack} on track`,
+                    t("dsr.onTrackCount", { value: formatInlineCount(summary.openOnTrack) }),
                   ].join(" · ")}
                 </Text>
               </MetadataListItem>
-              <MetadataListItem label="Exported at">
+              <MetadataListItem label={t("dsr.exportedAt")}>
                 <DateText value={result.exportedAt} withTime />
               </MetadataListItem>
               {digest && (
-                <MetadataListItem label="Export fingerprint">
-                  <Identifier value={digest} label="export fingerprint" />
+                <MetadataListItem label={t("dsr.fingerprint")}>
+                  <Identifier value={digest} label={t("dsr.fingerprintLabel")} />
                 </MetadataListItem>
               )}
             </Facts>

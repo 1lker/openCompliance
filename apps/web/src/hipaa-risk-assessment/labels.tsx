@@ -1,8 +1,8 @@
 import type { ReactNode } from "react";
+import { Trans, useTranslation } from "react-i18next";
+import { i18n } from "../i18n";
+import { formatInlineCount, translate } from "../i18n/privacy";
 import {
-  impactScores,
-  likelihoodScores,
-  riskLevels,
   scoreLevel,
   type RiskLevel,
   type RiskScore,
@@ -11,59 +11,44 @@ import { DateText } from "../ui/DateText";
 import { StatusMark, type StatusTextSize } from "../ui/status/StatusMark";
 import type { AnswerFilter, RatingFilter } from "./route";
 import type {
+  Safeguard,
   SafeguardAnswer,
-  SafeguardFamily,
   SafeguardStatus,
   Threat,
   ThreatRating,
-  ThreatSource,
   VersionState,
   VersionSummary,
 } from "./transport";
 
-/** The Security Rule's own headings for its sections (45 CFR 164.308-164.316). */
-export const familyLabels: Record<SafeguardFamily, string> = {
-  administrative: "Administrative safeguards",
-  physical: "Physical safeguards",
-  technical: "Technical safeguards",
-  organizational: "Organizational requirements",
-  documentation: "Policies, procedures and documentation",
-};
-
-export const sourceLabels: Record<ThreatSource, string> = {
-  "human-unintentional": "Human, unintentional",
-  "human-intentional": "Human, intentional",
-  technical: "Technical",
-  environmental: "Environmental",
-};
-
-export const safeguardStatusLabels: Record<SafeguardStatus, string> = {
-  implemented: "Implemented",
-  partial: "Partly implemented",
-  not_implemented: "Not implemented",
-  not_applicable: "Not applicable",
-};
-
 export function versionText(version: number): string {
-  return `Version ${version}`;
+  return translate("hipaa.versionNumber", { version: formatInlineCount(version) });
 }
 
 export function countText(done: number, total: number): string {
-  return `${done} of ${total}`;
+  return translate("hipaa.progress", { done: formatInlineCount(done), total: formatInlineCount(total) });
 }
 
-/** `56 safeguards`, `1 threat`. */
-export function nounCount(count: number, one: string, many: string): string {
-  return `${count} ${count === 1 ? one : many}`;
+/** A different server version can ship new or revised descriptions. Only translate the wording we know. */
+function catalogueText(key: string, original: string): string {
+  return i18n.getResource("en", "privacy", key) === original ? translate(key) : original;
 }
 
-export function safeguardName(safeguard: { standard: string; specification: string | null }): string {
-  return safeguard.specification ?? safeguard.standard;
+export function safeguardText(safeguard: Safeguard, field: "standard" | "summary" | "name"): string {
+  const prefix = `hipaa.catalogue.safeguards.${safeguard.id.replace(".", "_")}`;
+  if (field === "name" && safeguard.specification !== null) {
+    return catalogueText(`${prefix}.specification`, safeguard.specification);
+  }
+  const key = field === "name" ? "standard" : field;
+  return catalogueText(`${prefix}.${key}`, safeguard[key]);
+}
+
+export function threatText(threat: Threat, field: "title" | "description"): string {
+  return catalogueText(`hipaa.catalogue.threats.${threat.key}.${field}`, threat[field]);
 }
 
 /** `Required` or `Addressable`: how the Security Rule treats an implementation specification. */
 export function requirementText(safeguard: { required: boolean }): string {
-  return safeguard.required ? "Required" : "Addressable";
+  return translate(safeguard.required ? "hipaa.required" : "hipaa.addressable");
 }
 
 const BANDS: readonly RiskLevel[] = ["low", "medium", "high"];
@@ -85,7 +70,10 @@ export function isHighRisk(rating: ThreatRating | undefined): boolean {
 
 /** `Likely × Major`: the likelihood and impact a rated threat shows. */
 export function ratingText(likelihood: RiskScore, impact: RiskScore): string {
-  return `${likelihoodScores[likelihood]} × ${impactScores[impact]}`;
+  return translate("hipaa.ratingSummary", {
+    likelihood: translate(`hipaa.likelihoodScore.${likelihood}`),
+    impact: translate(`hipaa.impactScore.${impact}`),
+  });
 }
 
 /**
@@ -93,34 +81,35 @@ export function ratingText(likelihood: RiskScore, impact: RiskScore): string {
  * the register; or why it has no band.
  */
 export function threatFacts(rating: ThreatRating | undefined): ReactNode[] {
-  if (rating === undefined) return ["Not rated"];
-  if (!rating.applicable || rating.likelihood === null || rating.impact === null) return ["Does not apply"];
+  if (rating === undefined) return [translate("hipaa.notRated")];
+  if (!rating.applicable || rating.likelihood === null || rating.impact === null) return [translate("hipaa.doesNotApply")];
   const band = ratingBand(rating.likelihood, rating.impact);
   return [
     ratingText(rating.likelihood, rating.impact),
-    band !== "high" && `${riskLevels[band]} risk`,
-    rating.riskId !== null && "In risk register",
+    band !== "high" && translate("hipaa.bandRisk", { level: translate(`hipaa.level.${band}`) }),
+    rating.riskId !== null && translate("hipaa.inRegister"),
   ];
 }
 
 /** `65 safeguards` with no filter, `12 of 65 safeguards` under one. */
-export function matchCountText(matches: number, total: number, isFiltered: boolean, one: string, many: string): string {
-  return isFiltered ? `${countText(matches, total)} ${total === 1 ? one : many}` : nounCount(total, one, many);
+export function matchCountText(matches: number, total: number, isFiltered: boolean, kind: "safeguard" | "threat"): string {
+  const key = isFiltered ? `hipaa.${kind}Matches` : `hipaa.${kind}s`;
+  return translate(key, { count: total, done: formatInlineCount(matches), total: formatInlineCount(total) });
 }
 
 /** How far a version got: `9 of 65 safeguards`, `7 of 31 threats`. */
 export function progressFacts(version: VersionSummary): string[] {
   return [
-    `${countText(version.safeguardsAnswered, version.safeguardsTotal)} safeguards`,
-    `${countText(version.threatsRated, version.threatsTotal)} threats`,
+    matchCountText(version.safeguardsAnswered, version.safeguardsTotal, true, "safeguard"),
+    matchCountText(version.threatsRated, version.threatsTotal, true, "threat"),
   ];
 }
 
 /** The date a version reached its state: `Completed 16 Dec 2026` or `Opened 16 Dec 2026`. */
 export function versionDateFact(version: VersionSummary): ReactNode {
   return version.completedAt
-    ? <>Completed <DateText value={version.completedAt} /></>
-    : <>Opened <DateText value={version.openedAt} /></>;
+    ? <Trans ns="privacy" i18nKey="hipaa.completedAt" components={{ date: <DateText value={version.completedAt} /> }} />
+    : <Trans ns="privacy" i18nKey="hipaa.openedAt" components={{ date: <DateText value={version.openedAt} /> }} />;
 }
 
 export function matchesAnswer(answer: SafeguardAnswer | undefined, filter: AnswerFilter): boolean {
@@ -135,36 +124,27 @@ export function matchesRating(rating: ThreatRating | undefined, filter: RatingFi
   return true;
 }
 
-export const answerFilterOptions: { value: AnswerFilter; label: string }[] = [
-  { value: "all", label: "All answers" },
-  { value: "unanswered", label: "Not answered" },
-  { value: "gaps", label: "Gaps" },
-];
-
-export const ratingFilterOptions: { value: RatingFilter; label: string }[] = [
-  { value: "all", label: "All ratings" },
-  { value: "unrated", label: "Not rated" },
-  { value: "high", label: "High" },
-];
-
 export function threatByKey(threats: readonly Threat[], key: string): Threat | undefined {
   return threats.find((threat) => threat.key === key);
 }
 
 export function VersionStateText({ state, size }: { state: VersionState; size?: StatusTextSize }) {
+  const { t } = useTranslation("privacy");
   return state === "open"
-    ? <StatusMark form="progress" label="Open" size={size} />
-    : <StatusMark form="done" label="Completed" size={size} />;
+    ? <StatusMark form="progress" label={t("hipaa.open")} size={size} />
+    : <StatusMark form="done" label={t("hipaa.completed")} size={size} />;
 }
 
 /** A threat in the register's high band: the one band a reader must act on. */
 export function HighRiskText({ size }: { size?: StatusTextSize }) {
-  return <StatusMark form="attention" label={riskLevels.high} size={size} />;
+  const { t } = useTranslation("privacy");
+  return <StatusMark form="attention" label={t("hipaa.level.high")} size={size} />;
 }
 
 /** A threat's band, as the register names it: `High` marked, `Medium` or `Low` as text. */
 export function RiskBandText({ band }: { band: RiskLevel }) {
-  return band === "high" ? <HighRiskText /> : <>{riskLevels[band]}</>;
+  const { t } = useTranslation("privacy");
+  return band === "high" ? <HighRiskText /> : <>{t(`hipaa.level.${band}`)}</>;
 }
 
 /**
@@ -172,8 +152,9 @@ export function RiskBandText({ band }: { band: RiskLevel }) {
  * that does not apply, is plain text.
  */
 export function SafeguardStatusText({ status, size }: { status: SafeguardStatus | null; size?: StatusTextSize }) {
-  if (status === null) return <StatusMark form="plain" appearance="plain" label="Not answered" size={size} />;
-  const label = safeguardStatusLabels[status];
+  const { t } = useTranslation("privacy");
+  if (status === null) return <StatusMark form="plain" appearance="plain" label={t("hipaa.notAnswered")} size={size} />;
+  const label = t(`hipaa.status.${status}`);
   if (status === "implemented") return <StatusMark form="done" label={label} size={size} />;
   if (status === "partial") return <StatusMark form="progress" label={label} size={size} />;
   if (status === "not_implemented") return <StatusMark form="attention" label={label} size={size} />;

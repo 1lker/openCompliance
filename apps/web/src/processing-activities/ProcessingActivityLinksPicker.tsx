@@ -1,8 +1,10 @@
+import type { TFunction } from "i18next";
 import { Button } from "@astryxdesign/core/Button";
 import { MultiSelector } from "@astryxdesign/core/MultiSelector";
 import { SelectorOption } from "@astryxdesign/core/Selector";
 import { useQuery, type QueryKey } from "@tanstack/react-query";
 import { useMemo } from "react";
+import { useTranslation } from "react-i18next";
 import { ApiError, type WorkspaceAccess } from "../api";
 import {
   listAssignmentMembers,
@@ -12,16 +14,15 @@ import {
 import { ControlScopeError, listControls, type Control } from "../controls/transport";
 import { useScopeWithdrawal } from "../data/useScopeWithdrawal";
 import { distinctContactEmail } from "../people/personRecord";
-import { listScopeEntries, scopeKinds, type ScopeEntry } from "../program-scope/transport";
-import { listRisks, riskLevels, type Risk } from "../risk-register/transport";
+import { listScopeEntries, type ScopeEntry } from "../program-scope/transport";
+import { listRisks, type Risk } from "../risk-register/transport";
 import { sameMemberScope, sessionScopeKey } from "../shared/access";
 import { isAuthError } from "../shared/apiError";
 import { withRequestTimeout } from "../shared/timeouts";
 import { PageFailure, TightStack } from "../ui/layout";
-import { UNKNOWN_MEMBER_LABEL, type PersonRecord } from "../ui/Person";
+import type { PersonRecord } from "../ui/Person";
 import { PersonPicker, type PickerPerson } from "../ui/pickers/PersonPicker";
-import { listVendors, processingRoleLabels, type Vendor } from "../vendors/transport";
-import { roleLabels } from "../workspace-nav";
+import { listVendors, type Vendor } from "../vendors/transport";
 import { DPIA_APPROVAL_REQUIRES } from "../workspace-session/capabilities";
 
 /** A linked record option shown by title even before its register page loads. */
@@ -72,11 +73,13 @@ const [DPIA_APPROVER_CAPABILITY, DPIA_APPROVER_REACH] = DPIA_APPROVAL_REQUIRES.s
   NonNullable<ListAssignmentMembersQuery["reach"]>,
 ];
 
+type DpiaApprover = { memberId: string; displayName?: string; email?: string };
+
 async function loadAllDpiaApprovers(
   access: WorkspaceAccess,
   signal: AbortSignal,
-): Promise<PickerPerson[]> {
-  const byId = new Map<string, PickerPerson>();
+): Promise<DpiaApprover[]> {
+  const byId = new Map<string, DpiaApprover>();
   const seenCursors = new Set<string>();
   let after: string | undefined;
   for (;;) {
@@ -98,14 +101,10 @@ async function loadAllDpiaApprovers(
     for (const memberId of page.memberIds) {
       if (byId.has(memberId)) continue;
       const member = members.get(memberId);
-      const detail = [roleLabels.operator, distinctContactEmail(member?.displayName, member?.contactEmail)]
-        .filter(Boolean)
-        .join(" · ") || undefined;
       byId.set(memberId, {
         memberId,
-        displayName: member ? member.displayName : UNKNOWN_MEMBER_LABEL,
-        detail,
-        disabledReason: memberId === access.memberId ? "Cannot approve your own submission" : undefined,
+        displayName: member?.displayName,
+        email: distinctContactEmail(member?.displayName, member?.contactEmail),
       });
     }
     if (!page.nextAfter || seenCursors.has(page.nextAfter)) break;
@@ -136,7 +135,7 @@ function MultiRecordLinkField<T>({
   fetchPage,
   toOption,
   label,
-  noun,
+  resource,
   description,
   placeholder,
   emptyPlaceholder,
@@ -152,9 +151,9 @@ function MultiRecordLinkField<T>({
 }: {
   queryKey: QueryKey;
   fetchPage: (before: string | null, signal: AbortSignal) => Promise<LinkPickerPage<T>>;
-  toOption: (item: T) => LinkedRecordOption;
+  toOption: (item: T, t: TFunction<"privacy">) => LinkedRecordOption;
   label: string;
-  noun: string;
+  resource: "vendors" | "controls" | "scope" | "risks";
   description?: string;
   placeholder: string;
   emptyPlaceholder: string;
@@ -168,6 +167,7 @@ function MultiRecordLinkField<T>({
   isDisabled?: boolean;
   status?: LinkFieldStatus;
 }) {
+  const { t } = useTranslation("privacy");
   const { withdrawn: outOfScope, readByHand } = useScopeWithdrawal({
     queryKey,
     scope: JSON.stringify(queryKey),
@@ -183,8 +183,8 @@ function MultiRecordLinkField<T>({
   });
 
   const loadedOptions = useMemo(
-    () => (outOfScope ? [] : (query.data ?? []).map(toOption)),
-    [outOfScope, query.data, toOption],
+    () => (outOfScope ? [] : (query.data ?? []).map((item) => toOption(item, t))),
+    [outOfScope, query.data, toOption, t],
   );
   const options = useMemo(
     () => (outOfScope ? [] : mergeOptions(knownRecords, loadedOptions)),
@@ -196,8 +196,8 @@ function MultiRecordLinkField<T>({
       <PageFailure
         kind="denied"
         announcement="status"
-        title={`The ${noun} cannot be read.`}
-        description="Reload the page to read them again."
+        title={t(`processing.links.${resource}.denied`)}
+        description={t("processing.reloadHint")}
       />
     );
   }
@@ -211,11 +211,11 @@ function MultiRecordLinkField<T>({
       {loadError && (
         <PageFailure
           kind="load"
-          title={`Could not load ${noun}.`}
+          title={t(`processing.links.${resource}.failed`)}
           action={(
             <Button
-              label="Retry"
-              aria-label={`Retry loading ${noun}`}
+              label={t("actions.retry")}
+              aria-label={t(`processing.links.${resource}.retry`)}
               variant="secondary"
               isLoading={query.isFetching}
               isDisabled={isDisabled}
@@ -227,7 +227,7 @@ function MultiRecordLinkField<T>({
       <MultiSelector
         label={label}
         description={description}
-        placeholder={loading ? `Loading ${noun}` : nothingToPick ? emptyPlaceholder : placeholder}
+        placeholder={loading ? t(`processing.links.${resource}.loading`) : nothingToPick ? emptyPlaceholder : placeholder}
         options={options}
         renderOption={(option) => (
           <SelectorOption label={option.label ?? option.value} description={option.description} />
@@ -259,9 +259,9 @@ export interface SharedLinkPickerProps {
   status?: LinkFieldStatus;
 }
 
-function vendorOption(vendor: Vendor): LinkedRecordOption {
+function vendorOption(vendor: Vendor, t: TFunction<"privacy">): LinkedRecordOption {
   const details = [
-    vendor.processingRole !== "none" ? processingRoleLabels[vendor.processingRole] : undefined,
+    vendor.processingRole !== "none" ? t(`processing.roles.${vendor.processingRole}`) : undefined,
     vendor.country || undefined,
   ].filter(Boolean);
   return {
@@ -283,6 +283,7 @@ export function ProcessorVendorsPicker({
   isDisabled = false,
   status,
 }: SharedLinkPickerProps) {
+  const { t } = useTranslation("privacy");
   return (
     <MultiRecordLinkField
       queryKey={processingActivityLinkKeys.vendors(access)}
@@ -291,12 +292,12 @@ export function ProcessorVendorsPicker({
         return { items: page.vendors, nextBefore: page.nextBefore };
       }}
       toOption={vendorOption}
-      label="Processors"
-      noun="vendors"
-      description="Vendors that process personal data for this activity."
-      placeholder="Choose vendors"
-      emptyPlaceholder="No vendors recorded yet"
-      searchPlaceholder="Search vendors"
+      label={t("processing.processors")}
+      resource="vendors"
+      description={t("processing.processorsHint")}
+      placeholder={t("processing.chooseVendors")}
+      emptyPlaceholder={t("processing.noVendors")}
+      searchPlaceholder={t("processing.searchVendors")}
       value={value}
       onChange={onChange}
       knownRecords={knownRecords}
@@ -329,6 +330,7 @@ export function SecurityMeasureControlsPicker({
   isDisabled = false,
   status,
 }: SharedLinkPickerProps) {
+  const { t } = useTranslation("privacy");
   return (
     <MultiRecordLinkField
       queryKey={processingActivityLinkKeys.controls(access)}
@@ -337,12 +339,12 @@ export function SecurityMeasureControlsPicker({
         return { items: page.controls, nextBefore: page.nextBefore };
       }}
       toOption={controlOption}
-      label="Security measures"
-      noun="controls"
-      description="Controls from the control register that protect this processing activity."
-      placeholder="Choose controls"
-      emptyPlaceholder="No controls recorded yet"
-      searchPlaceholder="Search controls"
+      label={t("processing.securityMeasures")}
+      resource="controls"
+      description={t("processing.controlsHint")}
+      placeholder={t("processing.chooseControls")}
+      emptyPlaceholder={t("processing.noControls")}
+      searchPlaceholder={t("processing.searchControls")}
       value={value}
       onChange={onChange}
       knownRecords={knownRecords}
@@ -355,11 +357,11 @@ export function SecurityMeasureControlsPicker({
   );
 }
 
-function scopeOption(entry: ScopeEntry): LinkedRecordOption {
+function scopeOption(entry: ScopeEntry, t: TFunction<"privacy">): LinkedRecordOption {
   return {
     id: entry.id,
     label: entry.name,
-    description: scopeKinds[entry.kind],
+    description: t(`processing.scope.${entry.kind}`),
   };
 }
 
@@ -375,17 +377,18 @@ export function SystemScopePicker({
   isDisabled = false,
   status,
 }: SharedLinkPickerProps) {
+  const { t } = useTranslation("privacy");
   return (
     <MultiRecordLinkField
       queryKey={processingActivityLinkKeys.scopeEntries(access)}
       fetchPage={(before, signal) => listScopeEntries(access, before, signal)}
       toOption={scopeOption}
-      label="Systems"
-      noun="program scope entries"
-      description="Systems, entities, and environments in program scope where this processing takes place."
-      placeholder="Choose systems"
-      emptyPlaceholder="No program scope entries yet"
-      searchPlaceholder="Search program scope"
+      label={t("processing.systems")}
+      resource="scope"
+      description={t("processing.systemsHint")}
+      placeholder={t("processing.chooseSystems")}
+      emptyPlaceholder={t("processing.noScopeEntries")}
+      searchPlaceholder={t("processing.searchScope")}
       value={value}
       onChange={onChange}
       knownRecords={knownRecords}
@@ -398,10 +401,10 @@ export function SystemScopePicker({
   );
 }
 
-function riskOption(risk: Risk): LinkedRecordOption {
+function riskOption(risk: Risk, t: TFunction<"privacy">): LinkedRecordOption {
   const details = [
-    risk.likelihood ? `Likelihood: ${riskLevels[risk.likelihood]}` : undefined,
-    risk.impact ? `Impact: ${riskLevels[risk.impact]}` : undefined,
+    risk.likelihood ? t("processing.likelihood", { level: t(`processing.level.${risk.likelihood}`) }) : undefined,
+    risk.impact ? t("processing.impact", { level: t(`processing.level.${risk.impact}`) }) : undefined,
   ].filter(Boolean);
   return {
     id: risk.id,
@@ -422,17 +425,18 @@ export function DpiaRisksPicker({
   isDisabled = false,
   status,
 }: SharedLinkPickerProps) {
+  const { t } = useTranslation("privacy");
   return (
     <MultiRecordLinkField
       queryKey={processingActivityLinkKeys.risks(access)}
       fetchPage={(before, signal) => listRisks(access, before, signal)}
       toOption={riskOption}
-      label="Linked risks"
-      noun="risks"
-      description="Risks from the risk register identified for this processing activity."
-      placeholder="Choose risks"
-      emptyPlaceholder="No risks recorded yet"
-      searchPlaceholder="Search risks"
+      label={t("processing.linkedRisks")}
+      resource="risks"
+      description={t("processing.risksHint")}
+      placeholder={t("processing.chooseRisks")}
+      emptyPlaceholder={t("processing.noRisks")}
+      searchPlaceholder={t("processing.searchRisks")}
       value={value}
       onChange={onChange}
       knownRecords={knownRecords}
@@ -477,13 +481,14 @@ export function ActivityPersonPicker({
   isDisabled?: boolean;
   status?: LinkFieldStatus;
 }) {
+  const { t } = useTranslation("privacy");
   return (
     <PersonPicker
       access={access}
       role={role}
       label={label}
       description={description}
-      placeholder={placeholder}
+      placeholder={placeholder ?? t("actions.searchByName")}
       value={value}
       onChange={onChange}
       onAuthFailure={onAuthFailure}
@@ -517,6 +522,7 @@ export function useDpiaApprovers(
   enabled: boolean,
   onAuthFailure: (error?: ApiError) => void,
 ): DpiaApproversState {
+  const { t } = useTranslation("privacy");
   const queryKey = processingActivityLinkKeys.dpiaApprovers(access);
   const { withdrawn: outOfScope, readByHand } = useScopeWithdrawal({
     queryKey,
@@ -532,9 +538,14 @@ export function useDpiaApprovers(
     enabled: enabled && !outOfScope,
   });
 
-  const options = useMemo(
-    () => (outOfScope ? [] : (query.data ?? [])),
-    [outOfScope, query.data],
+  const options = useMemo<PickerPerson[]>(
+    () => outOfScope ? [] : (query.data ?? []).map(({ memberId, displayName, email }) => ({
+      memberId,
+      displayName: displayName ?? t("processing.unknownMember"),
+      detail: [t("processing.operator"), email].filter(Boolean).join(" · "),
+      disabledReason: memberId === access.memberId ? t("processing.cannotApprove") : undefined,
+    })),
+    [outOfScope, query.data, access.memberId, t],
   );
 
   const ready = !outOfScope && query.data !== undefined && !query.isError;
@@ -560,7 +571,7 @@ export function useDpiaApprovers(
  */
 export function DpiaApproverPicker({
   approvers,
-  label = "Approver",
+  label,
   description,
   placeholder,
   value,
@@ -583,13 +594,14 @@ export function DpiaApproverPicker({
   isDisabled?: boolean;
   status?: LinkFieldStatus;
 }) {
+  const { t } = useTranslation("privacy");
   if (approvers.outOfScope) {
     return (
       <PageFailure
         kind="denied"
         announcement="status"
-        title="Operators could not be verified."
-        description="Reload the page to read workspace operators again."
+        title={t("processing.operatorsUnverified")}
+        description={t("processing.operatorsReloadHint")}
       />
     );
   }
@@ -599,11 +611,11 @@ export function DpiaApproverPicker({
       {approvers.isError && (
         <PageFailure
           kind="load"
-          title="Could not load operators."
+          title={t("processing.operatorsFailed")}
           action={(
             <Button
-              label="Retry"
-              aria-label="Retry loading operators"
+              label={t("actions.retry")}
+              aria-label={t("processing.retryOperators")}
               variant="secondary"
               isLoading={approvers.isFetching}
               isDisabled={isDisabled}
@@ -614,9 +626,9 @@ export function DpiaApproverPicker({
       )}
       <PersonPicker
         people={approvers.options}
-        label={label}
+        label={label ?? t("processing.approver")}
         description={description}
-        placeholder={approvers.loading ? "Loading operators" : placeholder}
+        placeholder={approvers.loading ? t("processing.loadingOperators") : placeholder ?? t("actions.searchByName")}
         value={value}
         onChange={onChange}
         knownPeople={knownPeople}

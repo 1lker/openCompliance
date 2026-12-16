@@ -1,3 +1,5 @@
+import { formatCount, formatDate } from "../../i18n/incidents-actions-registers";
+import { useTranslation } from "react-i18next";
 import { Button } from "@astryxdesign/core/Button";
 import { CheckboxInput } from "@astryxdesign/core/CheckboxInput";
 import { Selector } from "@astryxdesign/core/Selector";
@@ -9,7 +11,6 @@ import { dayBefore } from "../../audit-engagements/helpers";
 import { listAuditEngagements } from "../../audit-engagements/transport";
 import type { AuditEngagement } from "../../audit-engagements/types";
 import { fieldStatus, type FieldProblem } from "../../ui/feedback";
-import { formatDate } from "../../ui/format";
 import { PageFailure } from "../../ui/layout";
 import { Pager } from "../../ui/states";
 import { AUDIT_ENGAGEMENT_PAGE_SIZE } from "../../shared/limits";
@@ -42,7 +43,6 @@ import {
   isValidOptionalText,
   isValidIncidentText,
   MAX_TEXT_CHARS,
-  RESPONSE_PHASE_HELPER,
   severityOptions,
   trimText,
   useIncidentWrite,
@@ -75,17 +75,17 @@ const REOPEN_STATES: readonly Exclude<IncidentState, "closed">[] = [
 
 export const stateOptions = NON_CLOSED_STATES.map((value) => ({
   value,
-  label: INCIDENT_STATE_LABELS[value],
+  get label() { return INCIDENT_STATE_LABELS[value]; },
 }));
 
 export const reopenStateOptions = REOPEN_STATES.map((value) => ({
   value,
-  label: INCIDENT_STATE_LABELS[value],
+  get label() { return INCIDENT_STATE_LABELS[value]; },
 }));
 
 const csfOptions = CSF_FUNCTIONS.map((value) => ({
   value,
-  label: CSF_FUNCTION_LABELS[value],
+  get label() { return CSF_FUNCTION_LABELS[value]; },
 }));
 
 function isNonClosedState(value: string | null | undefined): value is Exclude<IncidentState, "closed"> {
@@ -113,6 +113,7 @@ function ChangeOwnerDialog({
   onSaved: (incident: IncidentDetail, message: string) => void;
   onAccessChange: (error?: ApiError) => void;
 }) {
+  const { t } = useTranslation("incidents-actions-registers");
   const [ownerMemberId, setOwnerMemberId] = useState(incident.ownerActive ? incident.ownerMemberId : "");
   const [problem, setProblem] = useState<FieldProblem<"owner"> | null>(null);
   const [focusCount, setFocusCount] = useState(0);
@@ -127,7 +128,7 @@ function ChangeOwnerDialog({
   function submit() {
     if (write.busy) return;
     if (!ownerMemberId.trim()) {
-      setProblem({ field: "owner", message: "Choose an active operator as the owner." });
+      setProblem({ field: "owner", message: t("chooseAnActiveOperatorAsTheOwner") });
       setFocusCount((count) => count + 1);
       return;
     }
@@ -136,18 +137,19 @@ function ChangeOwnerDialog({
       (requestId, signal) => changeIncidentOwner(access, incident.id, requestId, ownerMemberId, signal),
       (response) => {
         syncSavedIncident(response.incident);
-        onSaved(response.incident, "Owner updated.");
+        onSaved(response.incident, t("ownerUpdated"));
       },
     );
   }
 
   return (
     <FormDialog
-      title="Change owner"
+      cancelLabel={t("cancel")}
+      title={t("changeOwner")}
       subtitle={`${incident.reference} · ${incident.title}`}
       onClose={onClose}
       onSubmit={submit}
-      submitLabel="Save owner"
+      submitLabel={t("saveOwner")}
       isSubmitting={write.busy}
       error={write.error || undefined}
       formRef={formRef}
@@ -155,7 +157,7 @@ function ChangeOwnerDialog({
       <PersonPicker
         access={access}
         role="operator"
-        label="Owner"
+        label={t("owner")}
         value={ownerMemberId}
         onChange={(value) => { setOwnerMemberId(value); setProblem(null); write.clearError(); }}
         onAuthFailure={onAccessChange}
@@ -183,6 +185,7 @@ function ChangeSeverityDialog({
   onSaved: (incident: IncidentDetail, message: string) => void;
   onAccessChange: (error?: ApiError) => void;
 }) {
+  const { t } = useTranslation("incidents-actions-registers");
   const [severity, setSeverity] = useState<IncidentSeverity>(incident.severity);
   const [reason, setReason] = useState("");
   const [problem, setProblem] = useState<FieldProblem<"reason"> | null>(null);
@@ -199,7 +202,7 @@ function ChangeSeverityDialog({
   function submit() {
     if (write.busy) return;
     if (!isValidOptionalText(reason, MAX_TEXT_CHARS)) {
-      setProblem({ field: "reason", message: `Use up to ${MAX_TEXT_CHARS.toLocaleString("en")} characters.` });
+      setProblem({ field: "reason", message: t("useUpToCharacters", { limit: formatCount(MAX_TEXT_CHARS) }) });
       setFocusCount((count) => count + 1);
       return;
     }
@@ -214,32 +217,33 @@ function ChangeSeverityDialog({
       ),
       (response) => {
         syncSavedIncident(response.incident);
-        onSaved(response.incident, "Severity updated.");
+        onSaved(response.incident, t("severityUpdated"));
       },
     );
   }
 
   return (
     <FormDialog
-      title="Change severity"
+      cancelLabel={t("cancel")}
+      title={t("changeSeverity")}
       subtitle={`${incident.reference} · ${incident.title}`}
       onClose={onClose}
       onSubmit={submit}
-      submitLabel="Save severity"
+      submitLabel={t("saveSeverity")}
       isSubmitting={write.busy}
       error={write.error || undefined}
       formRef={formRef}
     >
       <Selector
-        label="Severity"
+        label={t("severity")}
         options={options}
         value={severity}
         onChange={(value) => { if (isSeverity(value)) setSeverity(value); write.clearError(); }}
         isDisabled={write.busy}
       />
       <TextArea
-        label="Reason"
-        description="Recorded in the timeline."
+        label={t("reason")}
+        description={t("recordedInTheTimeline")}
         value={reason}
         onChange={(value) => { setReason(value); setProblem(null); write.clearError(); }}
         rows={2}
@@ -267,6 +271,7 @@ function ChangeStateDialog({
   onSaved: (incident: IncidentDetail, message: string) => void;
   onAccessChange: (error?: ApiError) => void;
 }) {
+  const { t } = useTranslation("incidents-actions-registers");
   const reopening = incident.state === "closed";
   const initialPhaseMatchesState =
     incident.state !== "closed"
@@ -293,11 +298,11 @@ function ChangeStateDialog({
     if (reopening) {
       return isValidIncidentText(reason, MAX_TEXT_CHARS)
         ? null
-        : { field: "reason", message: "Enter a reason to reopen this closed incident." };
+        : { field: "reason", message: t("enterAReasonToReopenThisClosed") };
     }
     return isValidOptionalText(reason, MAX_TEXT_CHARS)
       ? null
-      : { field: "reason", message: `Use up to ${MAX_TEXT_CHARS.toLocaleString("en")} characters.` };
+      : { field: "reason", message: t("useUpToCharacters", { limit: formatCount(MAX_TEXT_CHARS) }) };
   }
 
   function submit() {
@@ -318,28 +323,29 @@ function ChangeStateDialog({
       ),
       (response) => {
         syncSavedIncident(response.incident);
-        onSaved(response.incident, reopening ? `${response.incident.reference} reopened.` : "Status updated.");
+        onSaved(response.incident, reopening ? t("reopened", { reference: response.incident.reference }) : t("statusUpdated"));
       },
     );
   }
 
   return (
     <FormDialog
-      title={reopening ? "Reopen incident" : "Change status"}
+      cancelLabel={t("cancel")}
+      title={reopening ? t("reopenIncident") : t("changeStatus")}
       subtitle={`${incident.reference} · ${incident.title}`}
       onClose={onClose}
       onSubmit={submit}
-      submitLabel={reopening ? "Reopen incident" : "Save status"}
+      submitLabel={reopening ? t("reopenIncident") : t("saveStatus")}
       isSubmitting={write.busy}
       error={write.error || undefined}
       formRef={formRef}
     >
       <Selector
-        label="Status"
+        label={t("status")}
         description={
           reopening
-            ? "Reopening returns a closed incident to Open or Investigating."
-            : "Use Close incident to record root cause and corrective actions."
+            ? t("reopeningReturnsAClosedIncidentToOpen")
+            : t("useCloseIncidentToRecordRootCause")
         }
         options={reopening ? reopenStateOptions : stateOptions}
         value={state}
@@ -353,8 +359,8 @@ function ChangeStateDialog({
         isDisabled={write.busy}
       />
       <Selector
-        label="Response phase"
-        description={RESPONSE_PHASE_HELPER}
+        label={t("responsePhase")}
+        description={t("lifecycleStageForReportingAndAuditTimelines")}
         options={csfOptions}
         value={csfFunction}
         onChange={(value) => {
@@ -367,11 +373,11 @@ function ChangeStateDialog({
         isDisabled={write.busy}
       />
       <TextArea
-        label="Reason"
+        label={t("reason")}
         description={
           reopening
-            ? "Required when reopening a closed incident; recorded in the timeline."
-            : "Recorded in the timeline."
+            ? t("requiredWhenReopeningAClosedIncidentRecorded")
+            : t("recordedInTheTimeline")
         }
         value={reason}
         onChange={(value) => { setReason(value); setProblem(null); write.clearError(); }}
@@ -399,6 +405,7 @@ function PinEngagementDialog({
   onSaved: (incident: IncidentDetail, message: string) => void;
   onAccessChange: (error?: ApiError) => void;
 }) {
+  const { t } = useTranslation("incidents-actions-registers");
   const [engagements, setEngagements] = useState<AuditEngagement[]>([]);
   const [cursors, setCursors] = useState<string[]>([]);
   const [nextAfter, setNextAfter] = useState<string | null>(null);
@@ -438,7 +445,7 @@ function PinEngagementDialog({
         onAccessChange(failure);
         return;
       }
-      setLoadError("Could not load audit engagements.");
+      setLoadError(t("couldNotLoadAuditEngagements"));
     } finally {
       if (!controller.signal.aborted) {
         setLoading(false);
@@ -488,8 +495,8 @@ function PinEngagementDialog({
       value: engagement.id,
       label: engagement.title,
       description: engagement.asOfOn
-        ? `As of ${formatDate(engagement.asOfOn)}`
-        : `${formatDate(engagement.periodFrom)} – ${formatDate(dayBefore(engagement.periodUntil))}`,
+        ? t("asOf", { value: formatDate(engagement.asOfOn) })
+        : t("dateInterval", { start: formatDate(engagement.periodFrom), end: formatDate(dayBefore(engagement.periodUntil)) }),
     })),
     [availableEngagements],
   );
@@ -497,7 +504,7 @@ function PinEngagementDialog({
   function submit() {
     if (write.busy) return;
     if (!engagementId) {
-      setProblem({ field: "engagement", message: "Choose an audit engagement." });
+      setProblem({ field: "engagement", message: t("chooseAnAuditEngagement") });
       setFocusCount((count) => count + 1);
       return;
     }
@@ -512,18 +519,19 @@ function PinEngagementDialog({
       ),
       (response) => {
         syncSavedIncident(response.incident);
-        onSaved(response.incident, "Incident pinned to audit engagement.");
+        onSaved(response.incident, t("incidentPinnedToAuditEngagement"));
       },
     );
   }
 
   return (
     <FormDialog
-      title="Pin to audit engagement"
+      cancelLabel={t("cancel")}
+      title={t("pinToAuditEngagement")}
       subtitle={`${incident.reference} · ${incident.title}`}
       onClose={onClose}
       onSubmit={submit}
-      submitLabel="Pin to engagement"
+      submitLabel={t("pinToEngagement")}
       isSubmitting={write.busy}
       isSubmitDisabled={loading || availableOptions.length === 0}
       error={write.error || undefined}
@@ -536,7 +544,7 @@ function PinEngagementDialog({
           action={(
             <Button
               type="button"
-              label="Retry"
+              label={t("retry")}
               variant="secondary"
               isDisabled={write.busy}
               onClick={() => void loadPage(activeCursor)}
@@ -545,19 +553,19 @@ function PinEngagementDialog({
         />
       )}
       {loading ? (
-        <RegionSkeleton label="Loading audit engagements" rows={1} />
+        <RegionSkeleton label={t("loadingAuditEngagements")} rows={1} />
       ) : availableOptions.length === 0 ? (
         !loadError && (
           <Text color="secondary">
             {pageNumber > 1
-              ? "No unpinned audit engagements on this page."
-              : "No unpinned audit engagements are available in this workspace."}
+              ? t("noUnpinnedAuditEngagementsOnThisPage")
+              : t("noUnpinnedAuditEngagementsAreAvailableIn")}
           </Text>
         )
       ) : (
         <Selector
-          label="Audit engagement"
-          placeholder="Choose an engagement"
+          label={t("auditEngagement")}
+          placeholder={t("chooseAnEngagement")}
           options={availableOptions}
           value={engagementId || undefined}
           onChange={(value) => {
@@ -573,7 +581,7 @@ function PinEngagementDialog({
       )}
       {(pageNumber > 1 || nextAfter !== null) && (
         <Pager
-          label="Audit engagement pages"
+          label={t("auditEngagementPages")}
           page={pageNumber}
           pageSize={AUDIT_ENGAGEMENT_PAGE_SIZE}
           itemCount={engagements.length}
@@ -584,11 +592,11 @@ function PinEngagementDialog({
       )}
       <CheckboxInput
         label={isBreachKind(incident.kind)
-          ? "Redact restricted breach fields for reviewers"
-          : "Redact internal notes for reviewers"}
+          ? t("redactRestrictedBreachFieldsForReviewers")
+          : t("redactInternalNotesForReviewers")}
         description={isBreachKind(incident.kind)
-          ? "Reviewers see incident status, timeline summaries, and 72-hour deadline compliance without sensitive breach details or internal root-cause notes."
-          : "Hide internal root-cause and lessons-learned notes from audit reviewers."}
+          ? t("reviewersSeeIncidentStatusTimelineSummariesAnd")
+          : t("hideInternalRootCauseAndLessonsLearned")}
         value={redactRestrictedFields}
         onChange={(checked) => { setRedactRestrictedFields(checked); write.clearError(); }}
         isDisabled={write.busy}

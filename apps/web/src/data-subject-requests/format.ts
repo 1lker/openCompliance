@@ -1,5 +1,7 @@
+import { formatInlineCount, translate } from "../i18n/privacy";
 import { EMAIL_MAX, EXTERNAL_CODE_MAX, SELECTION_LIST_MAX, TEXT_MAX, TITLE_MAX } from "../shared/limits";
-import { formatDate } from "../ui/format";
+import { formatDate as localizedDate, i18n } from "../i18n";
+import { formatDate as englishDate, parseInstant } from "../ui/format";
 import type {
   DataSubjectRequestDetail,
   DataSubjectRequestSummary,
@@ -15,6 +17,27 @@ import type {
   DsrSystemExecutionStatus,
   DsrVerificationStatus,
 } from "./types";
+
+/** Text-only dates use the same UTC and locale rules as DateText. */
+export function formatDate(value: string): string {
+  const date = parseInstant(value);
+  if (!date) return translate("dsr.unavailable");
+  return i18n.language === "tr"
+    ? localizedDate(date, { day: "numeric", month: "short", year: "numeric", timeZone: "UTC" })
+    : englishDate(value);
+}
+
+export function scopeKindLabel(kind: string): string {
+  switch (kind) {
+    case "system": return translate("dsr.scopeSystem");
+    case "entity": return translate("dsr.scopeEntity");
+    case "environment": return translate("dsr.scopeEnvironment");
+    default: {
+      const spaced = kind.replaceAll("_", " ").trim();
+      return spaced ? spaced[0]!.toUpperCase() + spaced.slice(1) : kind;
+    }
+  }
+}
 
 /** Web field limits mirroring the imported API constants (`control_register::*`, `audit_engagement::MAX_SELECTIONS`). */
 export const DSR_TITLE_MAX = TITLE_MAX;
@@ -107,91 +130,91 @@ export const DSR_SYSTEM_EXECUTION_STATUSES: readonly DsrSystemExecutionStatus[] 
 ];
 
 export const RIGHT_TYPE_LABELS: Record<DsrRightType, string> = {
-  access: "Access",
-  rectification: "Rectification",
-  erasure: "Erasure",
-  restriction: "Restriction",
-  portability: "Portability",
-  objection: "Objection",
-  automated_decision_review: "Automated decision review",
+  get access() { return translate("dsr.access"); },
+  get rectification() { return translate("dsr.rectification"); },
+  get erasure() { return translate("dsr.erasure"); },
+  get restriction() { return translate("dsr.restriction"); },
+  get portability() { return translate("dsr.portability"); },
+  get objection() { return translate("dsr.objection"); },
+  get automated_decision_review() { return translate("dsr.automatedReview"); },
 };
 
 export const RIGHT_TYPE_ARTICLES: Record<DsrRightType, string> = {
-  access: "Art. 15",
-  rectification: "Art. 16",
-  erasure: "Art. 17",
-  restriction: "Art. 18",
-  portability: "Art. 20",
-  objection: "Art. 21",
-  automated_decision_review: "Art. 22",
+  get access() { return translate("dsr.art15"); },
+  get rectification() { return translate("dsr.art16"); },
+  get erasure() { return translate("dsr.art17"); },
+  get restriction() { return translate("dsr.art18"); },
+  get portability() { return translate("dsr.art20"); },
+  get objection() { return translate("dsr.art21"); },
+  get automated_decision_review() { return translate("dsr.art22"); },
 };
 
 export const RIGHT_TYPE_HINTS: Record<DsrRightType, string> = {
-  access: "Copy of their personal data",
-  rectification: "Fix inaccurate or incomplete data",
-  erasure: "Delete their personal data",
-  restriction: "Limit how their data is processed",
-  portability: "Receive data in a portable format",
-  objection: "Stop specific processing",
-  automated_decision_review: "Human review of an automated decision",
+  get access() { return translate("dsr.accessHintRight"); },
+  get rectification() { return translate("dsr.rectificationHint"); },
+  get erasure() { return translate("dsr.erasureHint"); },
+  get restriction() { return translate("dsr.restrictionHint"); },
+  get portability() { return translate("dsr.portabilityHint"); },
+  get objection() { return translate("dsr.objectionHint"); },
+  get automated_decision_review() { return translate("dsr.automatedHint"); },
 };
 
 export const INTAKE_CHANNEL_LABELS: Record<DsrIntakeChannel, string> = {
-  email: "Email",
-  web_form: "Web form",
-  support_ticket: "Support ticket",
-  postal: "Postal mail",
-  verbal: "Verbal",
-  other: "Other",
+  get email() { return translate("dsr.email"); },
+  get web_form() { return translate("dsr.webForm"); },
+  get support_ticket() { return translate("dsr.ticket"); },
+  get postal() { return translate("dsr.postal"); },
+  get verbal() { return translate("dsr.verbal"); },
+  get other() { return translate("dsr.other"); },
 };
 
 export const PROCESSING_ROLE_LABELS: Record<DsrProcessingRole, string> = {
-  controller: "Controller",
-  processor: "Processor",
+  get controller() { return translate("dsr.controller"); },
+  get processor() { return translate("dsr.processor"); },
 };
 
 export const REQUESTER_TYPE_LABELS: Record<DsrRequesterType, string> = {
-  customer_user: "Customer user",
-  employee: "Employee",
-  applicant: "Job applicant",
-  prospect: "Prospect",
-  other: "Other",
+  get customer_user() { return translate("dsr.customerUser"); },
+  get employee() { return translate("dsr.employee"); },
+  get applicant() { return translate("dsr.applicant"); },
+  get prospect() { return translate("dsr.prospect"); },
+  get other() { return translate("dsr.other"); },
 };
 
 export const VERIFICATION_STATUS_LABELS: Record<DsrVerificationStatus, string> = {
-  not_needed: "Not needed",
-  pending: "Pending",
-  requested: "Requested",
-  verified: "Verified",
-  unable_to_verify: "Unable to verify",
+  get not_needed() { return translate("dsr.notNeeded"); },
+  get pending() { return translate("dsr.pending"); },
+  get requested() { return translate("dsr.requested"); },
+  get verified() { return translate("dsr.verified"); },
+  get unable_to_verify() { return translate("dsr.unableToVerify"); },
 };
 
 export const QUEUE_STATE_LABELS: Record<DsrQueueState, string> = {
-  on_track: "On track",
-  due_soon: "Due soon",
-  overdue: "Overdue",
-  closed_on_time: "Closed on time",
-  closed_late: "Closed late",
+  get on_track() { return translate("dsr.onTrack"); },
+  get due_soon() { return translate("dsr.dueSoon"); },
+  get overdue() { return translate("dsr.overdue"); },
+  get closed_on_time() { return translate("dsr.closedOnTime"); },
+  get closed_late() { return translate("dsr.closedLate"); },
 };
 
 export const OUTCOME_LABELS: Record<DsrOutcome, string> = {
-  fulfilled: "Fulfilled",
-  partially_fulfilled: "Partially fulfilled",
-  refused: "Refused",
-  withdrawn: "Withdrawn",
+  get fulfilled() { return translate("dsr.fulfilled"); },
+  get partially_fulfilled() { return translate("dsr.partiallyFulfilled"); },
+  get refused() { return translate("dsr.refused"); },
+  get withdrawn() { return translate("dsr.withdrawn"); },
 };
 
 export const ART19_STATUS_LABELS: Record<DsrArt19Status, string> = {
-  not_applicable: "Not applicable",
-  pending: "Pending",
-  sent: "Sent",
-  impossible_or_disproportionate: "Impossible or disproportionate",
+  get not_applicable() { return translate("dsr.notApplicable"); },
+  get pending() { return translate("dsr.pending"); },
+  get sent() { return translate("dsr.sent"); },
+  get impossible_or_disproportionate() { return translate("dsr.impossible"); },
 };
 
 export const SYSTEM_EXECUTION_LABELS: Record<DsrSystemExecutionStatus, string> = {
-  pending: "Pending",
-  completed: "Completed",
-  not_applicable: "Not applicable",
+  get pending() { return translate("dsr.pending"); },
+  get completed() { return translate("dsr.completed"); },
+  get not_applicable() { return translate("dsr.notApplicable"); },
 };
 
 export function rightTypeLabel(right: DsrRightType): string {
@@ -201,11 +224,11 @@ export function rightTypeLabel(right: DsrRightType): string {
 export function rightTypeWithArticle(right: DsrRightType): string {
   const label = RIGHT_TYPE_LABELS[right];
   const article = RIGHT_TYPE_ARTICLES[right];
-  return label && article ? `${label} (${article})` : right;
+  return label && article ? translate("dsr.rightArticle", { label, article }) : right;
 }
 
 export function formatRightTypes(rights: readonly DsrRightType[], withArticles = false): string {
-  if (rights.length === 0) return "No right recorded";
+  if (rights.length === 0) return translate("dsr.noRight");
   return rights.map((right) => (withArticles ? rightTypeWithArticle(right) : rightTypeLabel(right))).join(", ");
 }
 
@@ -310,29 +333,29 @@ export function dsrPrimaryAction(
 }
 
 export const DSR_PRIMARY_ACTION_LABELS: Record<DsrPrimaryActionKind, string> = {
-  resume: "Resume clock",
-  identity: "Verify identity",
-  accept: "Accept request",
-  response: "Record response",
+  get resume() { return translate("dsr.resume"); },
+  get identity() { return translate("dsr.verifyIdentity"); },
+  get accept() { return translate("dsr.accept"); },
+  get response() { return translate("dsr.recordResponse"); },
 };
 
 /** Compact human-readable title for table cells (shortens multi-right lists to "+N"; never leaks PII). */
 export function dsrDisplayTitle(request: Pick<DataSubjectRequestSummary, "requesterRef" | "requestTypes">): string {
   const firstRight = request.requestTypes[0];
   const rightPart = request.requestTypes.length > 1
-    ? `${rightTypeLabel(firstRight!)} +${request.requestTypes.length - 1}`
+    ? translate("dsr.additionalRights", { right: rightTypeLabel(firstRight!), more: formatInlineCount(request.requestTypes.length - 1) })
     : firstRight
       ? rightTypeLabel(firstRight)
-      : "Request";
-  return `${request.requesterRef} · ${rightPart}`;
+      : translate("dsr.request");
+  return translate("dsr.displayTitle", { ref: request.requesterRef, rights: rightPart });
 }
 
 /** Full human-readable title listing every requested right, for record pages, peeks, and accessible names. */
 export function dsrFullTitle(request: Pick<DataSubjectRequestSummary, "requesterRef" | "requestTypes">): string {
   const rightPart = request.requestTypes.length > 0
     ? formatRightTypes(request.requestTypes)
-    : "Request";
-  return `${request.requesterRef} · ${rightPart}`;
+    : translate("dsr.request");
+  return translate("dsr.displayTitle", { ref: request.requesterRef, rights: rightPart });
 }
 
 /**
@@ -371,22 +394,21 @@ export function deadlineModifierNote(
 ): string | null {
   const parts: string[] = [];
   if (request.extensionApplied) {
-    const months = request.extensionMonths === 1 ? "1 month" : `${request.extensionMonths} months`;
-    parts.push(`Extended +${months}`);
+    parts.push(translate("dsr.extendedMonths", { count: request.extensionMonths, value: formatInlineCount(request.extensionMonths) }));
   }
   if (request.clockPaused) {
-    parts.push("Clock paused for verification");
+    parts.push(translate("dsr.clockPausedForVerification"));
   } else if (request.totalPausedDays > 0) {
-    parts.push(request.totalPausedDays === 1 ? "Paused 1 day" : `Paused ${request.totalPausedDays} days`);
+    parts.push(translate("dsr.pausedDuration", { count: request.totalPausedDays, value: formatInlineCount(request.totalPausedDays) }));
   }
   if (request.answeredLate && request.respondedOn) {
-    parts.push(`Answered ${formatDate(request.respondedOn)}`);
+    parts.push(translate("dsr.answeredOn", { date: formatDate(request.respondedOn) }));
   }
   return parts.length > 0 ? parts.join(" · ") : null;
 }
 
 export function requestCountLabel(count: number): string {
-  return count === 1 ? "1 request" : `${count} requests`;
+  return translate("dsr.requestCount", { count, value: formatInlineCount(count) });
 }
 
 /** Default quarter dates in UTC (`YYYY-MM-DD`) covering the current calendar quarter for period export. */
