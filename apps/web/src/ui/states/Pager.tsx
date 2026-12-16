@@ -1,3 +1,5 @@
+import { i18n } from "../../i18n";
+import { formatCount } from "../format";
 import { HStack } from "@astryxdesign/core/HStack";
 import { Icon } from "@astryxdesign/core/Icon";
 import { IconButton } from "@astryxdesign/core/IconButton";
@@ -5,6 +7,8 @@ import { Text } from "@astryxdesign/core/Text";
 import { useCallback, useRef, type MouseEvent } from "react";
 import { useIsNarrow } from "../breakpoints";
 import { isPlainLinkClick } from "../plainLinkClick";
+
+const t = i18n.getFixedT(null, "shell-home");
 
 type PagerBase = {
   /** The current page, 1-based. */
@@ -50,7 +54,7 @@ export function pagerRange({ page, pageSize, totalItems, itemCount }: Pick<Pager
   const from = (page - 1) * pageSize + 1;
   const to = from + rows - 1;
   const span = from === to ? `${from}` : `${from}–${to}`;
-  return totalItems === undefined ? span : `${span} of ${totalItems}`;
+  return totalItems === undefined ? span : t("states.range", { span, total: formatCount(totalItems) });
 }
 
 function lastPageOf({ pageSize, totalItems, totalPages }: PagerProps): number | undefined {
@@ -82,7 +86,7 @@ export function Pager(props: PagerProps) {
   const hasNext = hasMore === true || (last !== undefined && page < last);
   // A list that does not count its rows names the page instead ("Page 2", or "Page 2 of 6" when the pages are known).
   const range = pagerRange(props)
-    ?? (last === undefined ? `Page ${page.toLocaleString("en-US")}` : `Page ${page.toLocaleString("en-US")} of ${last.toLocaleString("en-US")}`);
+    ?? (last === undefined ? t("states.page", { page: formatCount(page) }) : t("states.pages", { page: formatCount(page), last: formatCount(last) }));
   const step = (target: number, name: string, icon: "chevronLeft" | "chevronRight", enabled: boolean) => (
     <PagerStep
       name={name}
@@ -97,8 +101,8 @@ export function Pager(props: PagerProps) {
     <HStack gap={3} vAlign="center" justify={range ? "between" : "end"}>
       {range && <Text type="supporting" color="secondary" hasTabularNumbers role="status">{range}</Text>}
       <HStack as="nav" aria-label={label} gap={2} vAlign="center" className="oc-pager-steps">
-        {step(page - 1, "Previous page", "chevronLeft", hasPrevious)}
-        {step(page + 1, "Next page", "chevronRight", hasNext)}
+        {step(page - 1, t("states.previousPage"), "chevronLeft", hasPrevious)}
+        {step(page + 1, t("states.nextPage"), "chevronRight", hasNext)}
       </HStack>
     </HStack>
   );

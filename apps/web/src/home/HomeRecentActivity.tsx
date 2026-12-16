@@ -1,3 +1,6 @@
+import { i18n } from "../i18n";
+import { formatCount } from "../ui/format";
+import { Trans } from "react-i18next";
 import { Link } from "@astryxdesign/core/Link";
 import { Text } from "@astryxdesign/core/Text";
 import { useQuery } from "@tanstack/react-query";
@@ -36,6 +39,8 @@ import { isRoleRestricted } from "../workspace-session/selectors";
 import type { WorkspaceView } from "../workspace-session/types";
 import { HOME_PREVIEW_LIMIT, LoadedAt, metaLine, useHomeRead } from "./homeReads";
 import { ActionLink } from "../ui/layout/ActionLink";
+
+const t = i18n.getFixedT(null, "shell-home");
 
 const HEADING_ID = "recent-activity-heading";
 
@@ -125,153 +130,13 @@ const KEEP_CAPITAL_PREFIXES = [
   "API ", "AWS", "Azure", "BambooHR", "Bitbucket", "Cloudflare", "CrowdStrike", "Datadog", "Deel",
   "DigitalOcean", "DPIA", "GitHub", "GitLab", "Google", "Heroku", "ISMS", "ISO ", "Jamf", "Jira",
   "JumpCloud", "Kandji", "KnowBe4", "Linear", "Microsoft", "MongoDB", "Netlify", "Okta", "PagerDuty",
-  "Prowler", "Render", "Rippling", "Slack", "SOC ", "Supabase", "Trust Center", "Vercel", "1Password",
+  "Prowler", t("nav.render"), t("nav.rippling"), t("nav.slack"), "SOC ", t("nav.supabase"), t("nav.trustCenter"), t("nav.vercel"), "1Password",
 ];
 
 function lowerLeadWord(phrase: string): string {
   if (KEEP_CAPITAL_PREFIXES.some((prefix) => phrase.startsWith(prefix))) return phrase;
   return phrase.charAt(0).toLowerCase() + phrase.slice(1);
 }
-
-/**
- * Verbs for workspace events whose `actionLabel` names an object that would duplicate or clash with
- * the target record title. Each entry yields `<Actor> <verb> <target>` (or `<fallback>` without one).
- */
-const KIND_PREDICATES: Record<string, { withTarget: string; withoutTarget: string }> = {
-  signed_in: { withTarget: "signed in", withoutTarget: "signed in" },
-  signed_out: { withTarget: "signed out", withoutTarget: "signed out" },
-  example_role_switched: { withTarget: "switched example role", withoutTarget: "switched example role" },
-  policy_revision_recorded: { withTarget: "recorded a draft of", withoutTarget: "recorded a policy revision" },
-  policy_revision_reviewed: { withTarget: "reviewed", withoutTarget: "reviewed a policy revision" },
-  policy_revision_published: { withTarget: "published", withoutTarget: "published a policy revision" },
-  policy_acknowledged: { withTarget: "acknowledged", withoutTarget: "acknowledged a policy" },
-  policy_acknowledgement_assigned: {
-    withTarget: "assigned acknowledgements for",
-    withoutTarget: "assigned policy acknowledgements",
-  },
-  policy_acknowledgement_reminded: {
-    withTarget: "sent an acknowledgement reminder for",
-    withoutTarget: "sent a policy acknowledgement reminder",
-  },
-  policy_acknowledgement_reassigned: {
-    withTarget: "reassigned an acknowledgement for",
-    withoutTarget: "reassigned a policy acknowledgement",
-  },
-  policy_control_linked: { withTarget: "linked a policy to", withoutTarget: "linked a policy to a control" },
-  policy_control_unlinked: { withTarget: "unlinked a policy from", withoutTarget: "unlinked a policy from a control" },
-  policy_control_link_restored: { withTarget: "restored a policy link to", withoutTarget: "restored a policy link to a control" },
-  framework_requirement_mapped: {
-    withTarget: "mapped a framework requirement to",
-    withoutTarget: "mapped a framework requirement to a control",
-  },
-  framework_requirement_unmapped: {
-    withTarget: "unmapped a framework requirement from",
-    withoutTarget: "unmapped a framework requirement from a control",
-  },
-  control_created: { withTarget: "created", withoutTarget: "created a control" },
-  control_revised: { withTarget: "revised", withoutTarget: "revised a control" },
-  control_evidence_attached: { withTarget: "linked evidence to", withoutTarget: "linked evidence to a control" },
-  control_manual_evidence_recorded: {
-    withTarget: "recorded manual evidence for",
-    withoutTarget: "recorded manual evidence for a control",
-  },
-  control_evidence_requested: { withTarget: "requested evidence for", withoutTarget: "requested control evidence" },
-  control_evidence_submitted: { withTarget: "submitted evidence for", withoutTarget: "submitted control evidence" },
-  control_evidence_submission_reviewed: {
-    withTarget: "reviewed submitted evidence for",
-    withoutTarget: "reviewed submitted control evidence",
-  },
-  control_evidence_request_reassigned: {
-    withTarget: "reassigned an evidence request for",
-    withoutTarget: "reassigned an evidence request",
-  },
-  control_evidence_request_due_date_changed: {
-    withTarget: "changed the due date on",
-    withoutTarget: "changed an evidence request due date",
-  },
-  check_exception_proposed: { withTarget: "proposed a check exception for", withoutTarget: "proposed a check exception" },
-  check_exception_approved: { withTarget: "approved a check exception for", withoutTarget: "approved a check exception" },
-  check_exception_rejected: { withTarget: "rejected a check exception for", withoutTarget: "rejected a check exception" },
-  check_exception_withdrawn: { withTarget: "withdrew a check exception for", withoutTarget: "withdrew a check exception" },
-  check_exception_retest_linked: {
-    withTarget: "linked a verified retest for",
-    withoutTarget: "linked a verified exception retest",
-  },
-  risk_acceptance_proposed: { withTarget: "proposed a risk acceptance for", withoutTarget: "proposed a risk acceptance" },
-  risk_acceptance_approved: { withTarget: "approved a risk acceptance for", withoutTarget: "approved a risk acceptance" },
-  risk_acceptance_rejected: { withTarget: "rejected a risk acceptance for", withoutTarget: "rejected a risk acceptance" },
-  risk_acceptance_withdrawn: { withTarget: "withdrew a risk acceptance for", withoutTarget: "withdrew a risk acceptance" },
-  risk_closed: { withTarget: "closed", withoutTarget: "closed a risk" },
-  risk_reopened: { withTarget: "reopened", withoutTarget: "reopened a risk" },
-  record_comment_added: { withTarget: "commented on", withoutTarget: "added a comment" },
-  record_comment_edited: { withTarget: "edited a comment on", withoutTarget: "edited a comment" },
-  record_comment_deleted: { withTarget: "deleted a comment on", withoutTarget: "deleted a comment" },
-  record_comment_thread_resolved: { withTarget: "resolved a comment thread on", withoutTarget: "resolved a comment thread" },
-  record_comment_thread_reopened: { withTarget: "reopened a comment thread on", withoutTarget: "reopened a comment thread" },
-  risk_treatment_item_cancelled: {
-    withTarget: "cancelled a treatment plan item on",
-    withoutTarget: "cancelled a risk treatment plan item",
-  },
-  document_uploaded: { withTarget: "uploaded", withoutTarget: "uploaded a document" },
-  document_downloaded: { withTarget: "downloaded", withoutTarget: "downloaded a document" },
-  document_access_denied: { withTarget: "was refused access to", withoutTarget: "was refused document access" },
-  audit_request_answer_prepared: { withTarget: "prepared an audit request answer for", withoutTarget: "prepared an audit request answer" },
-  audit_engagement_created: { withTarget: "created", withoutTarget: "created an audit engagement" },
-  audit_engagement_assurance_set: {
-    withTarget: "updated the audit type and scope for",
-    withoutTarget: "updated audit type and scope",
-  },
-  audit_engagement_evidence_added: {
-    withTarget: "added evidence to",
-    withoutTarget: "added evidence to an audit engagement",
-  },
-  audit_engagement_released: { withTarget: "released", withoutTarget: "released an audit engagement" },
-  audit_engagement_completed: { withTarget: "completed", withoutTarget: "completed an audit engagement" },
-  audit_engagement_revoked: { withTarget: "revoked", withoutTarget: "revoked an audit engagement" },
-  audit_engagement_reopened: { withTarget: "reopened", withoutTarget: "reopened an audit engagement" },
-  audit_access_extended: { withTarget: "extended audit access for", withoutTarget: "extended audit team access" },
-  audit_feedback_recorded: { withTarget: "recorded audit feedback on", withoutTarget: "recorded audit feedback" },
-  audit_handoff_exported: { withTarget: "exported a handoff package for", withoutTarget: "exported an audit handoff" },
-  review_disposition_recorded: {
-    withTarget: "recorded a review disposition for",
-    withoutTarget: "recorded a review disposition",
-  },
-  review_follow_up_opened: { withTarget: "opened a follow-up on", withoutTarget: "opened a review follow-up" },
-  review_follow_up_responded: {
-    withTarget: "responded to a follow-up on",
-    withoutTarget: "responded to a review follow-up",
-  },
-  review_follow_up_resolved: { withTarget: "resolved a follow-up on", withoutTarget: "resolved a review follow-up" },
-  external_finding_created: { withTarget: "recorded finding", withoutTarget: "recorded an external finding" },
-  external_report_recorded: { withTarget: "recorded a report for", withoutTarget: "recorded an external report" },
-  external_report_file_downloaded: {
-    withTarget: "downloaded a report file for",
-    withoutTarget: "downloaded an external report file",
-  },
-  applicability_statement_exported: { withTarget: "exported", withoutTarget: "exported a statement of applicability" },
-  evidence_exported: { withTarget: "exported evidence for", withoutTarget: "exported evidence" },
-  github_evidence_captured: { withTarget: "captured GitHub evidence for", withoutTarget: "captured GitHub evidence" },
-  github_remediation_assigned: {
-    withTarget: "assigned a GitHub remediation for",
-    withoutTarget: "assigned a GitHub remediation",
-  },
-  github_remediation_verified: {
-    withTarget: "verified a GitHub remediation for",
-    withoutTarget: "verified a GitHub remediation",
-  },
-  github_remediation_migrated: {
-    withTarget: "moved a GitHub remediation to connector remediation for",
-    withoutTarget: "moved a GitHub remediation to connector remediation",
-  },
-  sign_in_throttled: {
-    withTarget: "triggered sign-in throttling",
-    withoutTarget: "triggered sign-in throttling",
-  },
-  oidc_policy_invalidated: {
-    withTarget: "ended sign-in sessions after an identity provider policy change",
-    withoutTarget: "ended sign-in sessions after an identity provider policy change",
-  },
-};
 
 const PASSIVE_LABEL = /^(.+) (created|updated|revised|approved|rejected|published|recorded|uploaded|downloaded|exported|imported|removed|added|revoked|completed|reopened|closed|verified|assigned|reassigned|submitted|dismissed|edited|generated|proposed|confirmed|disconnected|reconnected|connected|linked|unlinked|pinned|unpinned|viewed|refused|captured|changed|rotated|fixed|paused|resumed|extended|anonymised|withdrawn|screened|selected|defined|decided|sent)$/;
 
@@ -309,11 +174,11 @@ function summary(events: ActivityEvent[]): string {
   if (events.every(({ kind, auditItemId }) =>
     kind.startsWith("audit_request_") && kind !== "audit_request_attachment_read" && auditItemId !== null)) {
     const requests = new Set(events.map((event) => event.auditItemId));
-    if (requests.size > 1) return `updated ${requests.size} audit requests`;
-    if (events.length === 2) return "updated one audit request twice";
-    return `updated one audit request ${events.length} times`;
+    if (requests.size > 1) return t("activity.updates", { value: formatCount(requests.size) });
+    if (events.length === 2) return t("activity.twice");
+    return t("activity.times", { value: formatCount(events.length) });
   }
-  return `recorded ${events.length} events`;
+  return t("activity.events", { value: formatCount(events.length) });
 }
 
 function ActivitySentence({
@@ -354,23 +219,25 @@ function activityText(
     const subject = resolvePersonName(eventPerson(event.member, event.memberId), roster);
     // The first administrator adds themselves when they set the workspace up; never "Ada added Ada".
     if (event.memberId === event.actorMemberId) {
-      if (event.kind === "member_added") return <>{actorNode} set up the workspace</>;
-      if (event.kind === "access_issued") return <>{actorNode} issued a sign-in link for themselves</>;
+      if (event.kind === "member_added") return <>{actorNode} {t("activity.setup")}</>;
+      if (event.kind === "access_issued") return <>{actorNode} {t("activity.self")}</>;
     }
-    if (event.kind === "member_added") return <>{actorNode} added <bdi>{subject}</bdi></>;
-    if (event.kind === "member_role_changed") return <>{actorNode} changed the role of <bdi>{subject}</bdi></>;
-    if (event.kind === "access_issued") return <>{actorNode} granted access to <bdi>{subject}</bdi></>;
-    if (event.kind === "access_revoked") return <>{actorNode} revoked access for <bdi>{subject}</bdi></>;
+    if (event.kind === "member_added") return <>{actorNode} <Trans t={t} i18nKey="activity.added" components={{ subject: <bdi>{subject}</bdi> }} /></>;
+    if (event.kind === "member_role_changed") return <>{actorNode} <Trans t={t} i18nKey="activity.changed" components={{ subject: <bdi>{subject}</bdi> }} /></>;
+    if (event.kind === "access_issued") return <>{actorNode} <Trans t={t} i18nKey="activity.granted" components={{ subject: <bdi>{subject}</bdi> }} /></>;
+    if (event.kind === "access_revoked") return <>{actorNode} <Trans t={t} i18nKey="activity.revoked" components={{ subject: <bdi>{subject}</bdi> }} /></>;
   }
 
   if (reviewerEventKinds.has(event.kind) && event.auditItemId !== null) {
     const reviewer = resolvePersonName(eventPerson(event.reviewer, event.auditItemId), roster);
-    const verb = event.kind === "audit_reviewer_invited" ? "invited" : "removed";
-    const prep = event.kind === "audit_reviewer_invited" ? "to" : "from";
-    if (primaryTarget) {
-      return <>{actorNode} {verb} <bdi>{reviewer}</bdi> {prep} {renderTarget(primaryTarget, access)}</>;
-    }
-    return <>{actorNode} {verb} <bdi>{reviewer}</bdi></>;
+    const invited = event.kind === "audit_reviewer_invited";
+    const key = primaryTarget
+      ? invited ? "activity.inviteTo" : "activity.removeFrom"
+      : invited ? "activity.invite" : "activity.remove";
+    return <>{actorNode} <Trans t={t} i18nKey={key} components={{
+      person: <bdi>{reviewer}</bdi>,
+      target: <>{primaryTarget && renderTarget(primaryTarget, access)}</>,
+    }} /></>;
   }
 
   if (event.kind === "test_setting_changed" && event.testTitle !== null) {
@@ -378,35 +245,34 @@ function activityText(
     const testNode = link && canOpenTarget(access, "test")
       ? <Link href={link.href} color="inherit"><bdi>{event.testTitle}</bdi></Link>
       : <bdi>{event.testTitle}</bdi>;
-    return <>{actorNode} updated test settings for {testNode}</>;
+    return <>{actorNode} <Trans t={t} i18nKey="activity.settings" components={{ item: testNode }} /></>;
   }
 
   if (event.githubRepositoryName !== null) {
     const repo = <MachineText as="span"><bdi>{event.githubRepositoryName}</bdi></MachineText>;
-    if (event.kind === "github_repository_selected") return <>{actorNode} selected repository {repo}</>;
+    if (event.kind === "github_repository_selected") return <>{actorNode} <Trans t={t} i18nKey="activity.selected" components={{ item: repo }} /></>;
     if (event.kind === "github_repository_out_of_scope") {
-      return <>{actorNode} marked repository {repo} out of scope</>;
+      return <>{actorNode} <Trans t={t} i18nKey="activity.scope" components={{ item: repo }} /></>;
     }
   }
 
   if (event.kind === "example_role_switched" && event.previousMemberId === null) {
-    return <>{actorNode} signed in</>;
+    return <>{actorNode} {t("activity.signedIn")}</>;
   }
 
-  const explicit = KIND_PREDICATES[event.kind];
-  if (explicit) {
-    if (primaryTarget && explicit.withTarget !== explicit.withoutTarget) {
-      return <>{actorNode} {explicit.withTarget} {renderTarget(primaryTarget, access)}</>;
-    }
-    return <>{actorNode} {explicit.withoutTarget}</>;
+  if (primaryTarget && i18n.exists(`shell-home:targeted.${event.kind}`)) {
+    return <>{actorNode} <Trans t={t} i18nKey={`targeted.${event.kind}`} components={{ target: <>{renderTarget(primaryTarget, access)}</> }} /></>;
+  }
+  if (i18n.exists(`shell-home:event.${event.kind}`)) {
+    return <>{actorNode} {t(`event.${event.kind}`)}</>;
   }
 
   const label = actionLabel(event);
   if (label.endsWith(" check run")) {
-    return <>{actorNode} ran {label.slice(0, -" check run".length)} checks</>;
+    return <>{actorNode} {t("activity.checks", { name: label.slice(0, -" check run".length) })}</>;
   }
   if (label.endsWith(" tests ran")) {
-    return <>{actorNode} ran {label.slice(0, -" tests ran".length)} tests</>;
+    return <>{actorNode} {t("activity.tests", { name: label.slice(0, -" tests ran".length) })}</>;
   }
   const passive = PASSIVE_LABEL.exec(label);
   if (passive) {
@@ -419,8 +285,8 @@ function activityText(
   }
   const fallback = lowerLeadWord(label);
   if (primaryTarget) {
-    const recorded = fallback.startsWith("recorded ") ? fallback : `recorded ${fallback}`;
-    return <>{actorNode} {recorded} for {renderTarget(primaryTarget, access)}</>;
+    const recorded = fallback.startsWith("recorded ") ? fallback : t("activity.recorded", { label: fallback });
+    return <>{actorNode} <Trans t={t} i18nKey="activity.for" values={{ recorded }} components={{ target: <>{renderTarget(primaryTarget, access)}</> }} /></>;
   }
   return <>{actorNode} {fallback}</>;
 }
@@ -442,16 +308,15 @@ function byDay(groups: ActivityGroup[]) {
 }
 
 function dayLabel(day: string, now: number): string {
-  if (day === utcDay(now)) return "Today";
-  if (day === utcDay(now - 86_400_000)) return "Yesterday";
+  if (day === utcDay(now)) return t("home.today");
+  if (day === utcDay(now - 86_400_000)) return t("home.yesterday");
   return formatDate(day);
 }
 
-const relative = new Intl.RelativeTimeFormat("en");
-
 function elapsed(value: string, now: number): string {
+  const relative = new Intl.RelativeTimeFormat(i18n.language);
   const minutes = Math.floor((now - Date.parse(value)) / 60_000);
-  if (minutes < 1) return "just now";
+  if (minutes < 1) return t("shell.justNow");
   if (minutes < 60) return relative.format(-minutes, "minute");
   if (minutes < 1440) return relative.format(-Math.floor(minutes / 60), "hour");
   return relative.format(-Math.floor(minutes / 1440), "day");
@@ -518,23 +383,23 @@ export default function HomeRecentActivity({
 
   return (
     <HomeCard
-      title="Recent activity"
+      title={t("home.recentActivity")}
       headingId={HEADING_ID}
       meta={data && metaLine([failed && loadedAt && <LoadedAt value={loadedAt} />])}
-      actions={<ActionLink href={views.activity.href} label="View all" />}
+      actions={<ActionLink href={views.activity.href} label={t("home.viewAll")} />}
     >
       {!data ? (
         failed ? (
-          <Text color="secondary">Not available</Text>
+          <Text color="secondary">{t("setup.notAvailable")}</Text>
         ) : (
           remembered === 0 ? (
-            <RegionSkeleton as="ul" label="Loading recent activity" rows={3} />
+            <RegionSkeleton as="ul" label={t("home.loadingRecentActivity")} rows={3} />
           ) : (
-            <DividerRowsSkeleton kind="log" label="Loading recent activity" rows={remembered ?? HOME_PREVIEW_LIMIT} />
+            <DividerRowsSkeleton kind="log" label={t("home.loadingRecentActivity")} rows={remembered ?? HOME_PREVIEW_LIMIT} />
           )
         )
       ) : recent.length === 0 ? (
-        <EmptyState variant="first-use" placement="region">No recent activity yet.</EmptyState>
+        <EmptyState variant="first-use" placement="region">{t("home.noRecentActivityYet")}</EmptyState>
       ) : (
         <RowGroups>
           {byDay(recent).map((day) => (

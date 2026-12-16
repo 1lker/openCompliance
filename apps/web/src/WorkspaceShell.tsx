@@ -1,6 +1,8 @@
+import { i18n } from "./i18n";
+import { useTranslation } from "react-i18next";
 import { useRecordSearch } from "./command-search/recordSearch";
 import { useQuery, useQueryClient, type QueryClient } from "@tanstack/react-query";
-import { useCallback, useEffect, useId, useMemo, useState, useSyncExternalStore, type MouseEvent, type ReactNode } from "react";
+import { useCallback, useEffect, useId, useState, useSyncExternalStore, type MouseEvent, type ReactNode } from "react";
 import AboutDialog from "./about/AboutDialog";
 import type { WorkspaceAccess } from "./api";
 import { AppearanceDialogHost, AppearanceMenu, AppearanceMenuItems, useAppearance, useAppearanceCommands } from "./appearance";
@@ -47,6 +49,8 @@ import {
 import { reachesSection } from "./workspace-session/capabilities";
 import { isRoleRestricted } from "./workspace-session/selectors";
 import { useSessionNames } from "./workspace-session/sessionNames";
+
+const t = i18n.getFixedT(null, "shell-home");
 
 export { resolvePinnedSettingsItem, resolveWorkflowNavGroups, views, workflowNavGroups };
 
@@ -197,7 +201,7 @@ function WorkspaceRailDock({
 /** The name at the top of the section panel: the workspace's own, or the product's while no administrator has named it. */
 function WorkspacePanelName({ access }: { access: WorkspaceAccess }) {
   const { workspaceName } = useSessionNames(access);
-  return <>{workspaceName ?? "Open Compliance"}</>;
+  return <>{workspaceName ?? t("nav.openCompliance")}</>;
 }
 
 /** The dock of the read-only shell no one is signed in to: Appearance and About, no identity and no Sign out. */
@@ -407,7 +411,8 @@ export default function WorkspaceShell({
     : undefined;
   const headingHref = access ? startHref(access) : "/";
 
-  const title = view === undefined ? "Page not found" : view === "github" ? providerDisplay.github.label : viewLabel(view, access);
+  const { t } = useTranslation("shell-home");
+  const title = view === undefined ? t("loading.pageNotFound") : view === "github" ? providerDisplay.github.label : viewLabel(view, access);
   useDocumentTitle(title);
   // A page that shows its area's sections as tabs carries the area's title, so its skeleton reads the title the screen will.
   const areaTitle = isAuditsView(view)
@@ -428,7 +433,7 @@ export default function WorkspaceShell({
         ? { kind: "scanner", id: "prowler" }
         : undefined;
 
-  const areaBreadcrumbs = useMemo(() => areaBreadcrumbsForView(view, access), [view, access]);
+  const areaBreadcrumbs = areaBreadcrumbsForView(view, access);
   const appearanceCommands = useAppearanceCommands();
   const searchRecords = useRecordSearch(access);
 

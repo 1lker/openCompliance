@@ -1,3 +1,5 @@
+import { i18n } from "../../i18n";
+import { formatCount } from "../format";
 import { useAppShellMobile } from "@astryxdesign/core/AppShell";
 import { Button } from "@astryxdesign/core/Button";
 import { DropdownMenu, DropdownMenuGroup, DropdownMenuItem } from "@astryxdesign/core/DropdownMenu";
@@ -21,6 +23,8 @@ import { AuditsIcon, EvidenceSectionIcon, HomeIcon, ProgramSectionIcon, Settings
 import { WorkspaceBrandMark } from "./BrandMark";
 import type { ShellNavGroup, ShellNavItem } from "./WorkspaceShellFrame";
 
+const t = i18n.getFixedT(null, "shell-home");
+
 /** Where the account dock renders: in the icon rail (avatar only) or in the drawer / sheet (a full row). */
 export const DockModeContext = createContext<"rail" | "drawer">("rail");
 
@@ -28,14 +32,13 @@ type PanelGroup = { title?: string; items: readonly ShellNavItem[] };
 export type NavSection = { id: string; title: string; icon: NavIcon; groups: readonly PanelGroup[] };
 
 /** The Home panel's second group: the registers a member opens most, repeated there one click from Home. */
-const PINNED_GROUP_TITLE = "Pinned";
 const PINNED_KEYS = ["controls", "policies", "risk-register", "audits"];
 
 /** Program's eleven places read as three short runs inside its panel. */
 const PROGRAM_SUBGROUPS: readonly { title: string; keys: readonly string[] }[] = [
-  { title: "Foundation", keys: ["controls", "frameworks", "policies", "assigned-policies"] },
-  { title: "Risk", keys: ["risk-register", "vendors", "incidents", "changes"] },
-  { title: "Assurance", keys: ["access-reviews", "internal-audits", "privacy"] },
+  { get title() { return t("shell.foundation"); }, keys: ["controls", "frameworks", "policies", "assigned-policies"] },
+  { get title() { return t("shell.risk"); }, keys: ["risk-register", "vendors", "incidents", "changes"] },
+  { get title() { return t("shell.assurance"); }, keys: ["access-reviews", "internal-audits", "privacy"] },
 ];
 
 const SECTION_ICONS: Partial<Record<string, NavIcon>> = {
@@ -52,16 +55,16 @@ export function buildSections(navGroups: readonly ShellNavGroup[], publicLinks?:
   const all = navGroups.flatMap((group) => group.items);
   const sections: NavSection[] = [];
   if (publicLinks?.length) {
-    sections.push({ id: "home", title: "Home", icon: HomeIcon, groups: [{ items: publicLinks }] });
+    sections.push({ id: "home", title: t("nav.home"), icon: HomeIcon, groups: [{ items: publicLinks }] });
   }
   for (const group of navGroups) {
     if (group.id === "primary") {
       const pinned = PINNED_KEYS.flatMap((key) => all.filter((item) => item.key === key));
       sections.push({
         id: "home",
-        title: "Home",
+        title: t("nav.home"),
         icon: HomeIcon,
-        groups: [{ items: group.items }, ...(pinned.length ? [{ title: PINNED_GROUP_TITLE, items: pinned }] : [])],
+        groups: [{ items: group.items }, ...(pinned.length ? [{ title: t("shell.pinned"), items: pinned }] : [])],
       });
       continue;
     }
@@ -95,7 +98,7 @@ export function buildSections(navGroups: readonly ShellNavGroup[], publicLinks?:
 /** The section that holds the current page, never through the pinned copies on Home. */
 function sectionOfRoute(sections: readonly NavSection[]): string | undefined {
   return sections.find((section) =>
-    section.groups.some((group) => group.title !== PINNED_GROUP_TITLE && group.items.some((item) => item.isSelected)),
+    section.groups.some((group) => group.title !== t("shell.pinned") && group.items.some((item) => item.isSelected)),
   )?.id;
 }
 
@@ -111,7 +114,7 @@ function routeSignature(sections: readonly NavSection[], inbox?: ShellNavItem, s
 
 /** The inbox's name with its unread count, as a screen reader hears it. */
 export function inboxLabel(count: number | undefined): string {
-  return count !== undefined && count > 0 ? `Inbox, ${count} unread` : "Inbox";
+  return count !== undefined && count > 0 ? t("nav.unread", { value: formatCount(count) }) : t("nav.inbox");
 }
 
 function NavGlyph({ icon, size = "sm" }: { icon: NavIcon; size?: "sm" | "md" }) {
@@ -189,7 +192,7 @@ function SearchField({ onOpen }: { onOpen: () => void }) {
   return (
     <button type="button" className="oc-panel-search" onClick={onOpen} aria-keyshortcuts={shortcutAria()}>
       <Icon icon="search" size="sm" color="inherit" />
-      <span className="oc-panel-search-label">Search</span>
+      <span className="oc-panel-search-label">{t("shell.search")}</span>
       <kbd className="oc-command-shortcut oc-panel-kbd" aria-hidden="true">{shortcutText()}</kbd>
     </button>
   );
@@ -416,7 +419,7 @@ export function TwoTierNav({
       <RailLink
         item={inbox}
         label={inboxLabel(inbox.count)}
-        tooltip={inbox.count ? `Inbox, ${inbox.count} unread` : "Inbox"}
+        tooltip={inboxLabel(inbox.count)}
         count={inbox.count}
         onNavigate={onNavigate}
       />
@@ -425,17 +428,17 @@ export function TwoTierNav({
 
   return (
     <nav
-      aria-label="Workspace navigation"
+      aria-label={t("shell.workspaceNavigation")}
       data-pending={pending ? "true" : undefined}
       className="oc-two-tier"
       data-oc-nav="rail"
       data-collapsed={isCollapsed ? "true" : undefined}
     >
       <div className="oc-icon-rail">
-        <a href={headingHref} className="oc-rail-brand" aria-label="Open Compliance" onClick={onNavigate}>
+        <a href={headingHref} className="oc-rail-brand" aria-label={t("nav.openCompliance")} onClick={onNavigate}>
           <WorkspaceBrandMark />
         </a>
-        <ul className="oc-rail-sections" aria-label="Sections">
+        <ul className="oc-rail-sections" aria-label={t("shell.sections")}>
           {sections.map((section, index) => (
             <Fragment key={section.id}>
               <li>
@@ -464,7 +467,7 @@ export function TwoTierNav({
         </ul>
       </div>
       {!isCollapsed && (
-        <div className="oc-section-panel" id="oc-section-panel" role="region" aria-labelledby={shownSection && !pending ? "oc-section-panel-title" : undefined} aria-label={shownSection && !pending ? undefined : "Pages"}>
+        <div className="oc-section-panel" id="oc-section-panel" role="region" aria-labelledby={shownSection && !pending ? "oc-section-panel-title" : undefined} aria-label={shownSection && !pending ? undefined : t("shell.pages")}>
           <div className="oc-panel-head">
             <div className="oc-panel-workspace">
               <span className="oc-panel-workspace-name">{workspaceName}</span>
@@ -472,8 +475,8 @@ export function TwoTierNav({
             </div>
             <Button
               ref={collapseRef}
-              label="Collapse sidebar"
-              tooltip="Collapse sidebar"
+              label={t("shell.collapseSidebar")}
+              tooltip={t("shell.collapseSidebar")}
               variant="ghost"
               size="sm"
               isIconOnly
@@ -501,11 +504,11 @@ export function TwoTierNav({
       )}
       <div className="oc-rail-foot">
         {isCollapsed && onOpenCommandMenu && (
-          <Tooltip content={`Search (${shortcutText()})`} placement="end">
+          <Tooltip content={t("nav.shortcut", { shortcut: shortcutText() })} placement="end">
             <button
               type="button"
               className="oc-rail-btn"
-              aria-label="Search"
+              aria-label={t("shell.search")}
               aria-keyshortcuts={shortcutAria()}
               onClick={onOpenCommandMenu}
             >
@@ -514,12 +517,12 @@ export function TwoTierNav({
           </Tooltip>
         )}
         {isCollapsed && (
-          <Tooltip content="Expand sidebar" placement="end">
+          <Tooltip content={t("shell.expandSidebar")} placement="end">
             <button
               ref={expandRef}
               type="button"
               className="oc-rail-btn"
-              aria-label="Expand sidebar"
+              aria-label={t("shell.expandSidebar")}
               onClick={() => toggle(false)}
             >
               <SidebarToggleGlyph isCollapsed />
@@ -570,7 +573,7 @@ function DrawerNav({
   const listRef = useRef<HTMLDivElement>(null);
   useCurrentRowInView(listRef, `${shownSection?.id} ${pending}`);
   return (
-    <nav aria-label="Workspace navigation" data-pending={pending ? "true" : undefined} className="oc-drawer-nav" data-oc-nav="rail">
+    <nav aria-label={t("shell.workspaceNavigation")} data-pending={pending ? "true" : undefined} className="oc-drawer-nav" data-oc-nav="rail">
       <div className="oc-drawer-head">
         {onOpenCommandMenu && (
           <SearchField
@@ -582,7 +585,7 @@ function DrawerNav({
           />
         )}
         {sections.length > 1 && (
-          <ul className="oc-drawer-chips" aria-label="Sections">
+          <ul className="oc-drawer-chips" aria-label={t("shell.sections")}>
             {sections.map((section) => (
               <li key={section.id}>
                 <button
@@ -604,7 +607,7 @@ function DrawerNav({
         className="oc-drawer-scroll"
         id="oc-drawer-panel"
         role="region"
-        aria-label={shownSection?.title ?? "Pages"}
+        aria-label={shownSection?.title ?? t("shell.pages")}
       >
         {pending || !shownSection ? <PanelSkeleton /> : <PanelGroups section={shownSection} onNavigate={follow} touch />}
       </div>

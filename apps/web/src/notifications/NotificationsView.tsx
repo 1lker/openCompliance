@@ -1,3 +1,5 @@
+import { i18n } from "../i18n";
+import { formatCount } from "../ui/format";
 import { Banner } from "@astryxdesign/core/Banner";
 import { Button } from "@astryxdesign/core/Button";
 import { EmptyState } from "@astryxdesign/core/EmptyState";
@@ -40,58 +42,59 @@ import type { Loaded, NotificationsController } from "./useNotifications";
 import { ActionLink } from "../ui/layout/ActionLink";
 import { PageUnavailable } from "../routes/ViewUnavailable";
 
+const t = i18n.getFixedT(null, "shell-home");
+
 
 const eventLabels: Record<DeliveryEvent, string> = {
-  work_digest: "Digest",
-  collection_incomplete: "Scheduled collection incomplete",
-  policy_acknowledgement_reminder: "Policy acknowledgement reminder",
-  check_failed: "Failed checks",
-  connector_attention: "Connector needs attention",
-  auditor_follow_up: "Auditor follow-up",
-  auditor_reply: "Reply to a follow-up",
-  auditor_resolved: "Follow-up resolved",
-  engagement_access: "Audit access",
-  assignment: "Assigned work",
-  approval_requested: "Approval asked",
-  policy_approval_requested: "Policy approval asked",
-  approval_decided: "Decision recorded",
-  mention: "Mention",
-  test: "Test message",
+  get work_digest() { return t("notifications.digest"); },
+  get collection_incomplete() { return t("notifications.scheduledCollectionIncomplete"); },
+  get policy_acknowledgement_reminder() { return t("notifications.policyAcknowledgementReminder"); },
+  get check_failed() { return t("home.failedChecks"); },
+  get connector_attention() { return t("notifications.connectorNeedsAttention"); },
+  get auditor_follow_up() { return t("notifications.auditorFollowUp"); },
+  get auditor_reply() { return t("notifications.replyToAFollowUp"); },
+  get auditor_resolved() { return t("notifications.followUpResolved"); },
+  get engagement_access() { return t("notifications.auditAccess"); },
+  get assignment() { return t("notifications.assignedWork"); },
+  get approval_requested() { return t("notifications.approvalAsked"); },
+  get policy_approval_requested() { return t("notifications.policyApprovalAsked"); },
+  get approval_decided() { return t("notifications.decisionRecorded"); },
+  get mention() { return t("notifications.mention"); },
+  get test() { return t("notifications.testMessage"); },
 };
 
-const UNKNOWN_EVENT_LABEL = "Notification";
 
 function deliveryEventLabel(event: string): string {
-  return Object.hasOwn(eventLabels, event) ? eventLabels[event as DeliveryEvent] : UNKNOWN_EVENT_LABEL;
+  return Object.hasOwn(eventLabels, event) ? eventLabels[event as DeliveryEvent] : t("notifications.notification");
 }
 
 const channelLabels: Record<LogChannel, string> = {
-  email: "Email",
-  webhook: "Webhook",
-  slack: "Slack",
-  teams: "Microsoft Teams",
+  get email() { return t("notifications.email"); },
+  get webhook() { return t("notifications.webhook"); },
+  get slack() { return t("nav.slack"); },
+  get teams() { return t("notifications.microsoftTeams"); },
 };
 
 const channelNotSetUpConsequence: Record<DeliveryChannel, string> = {
-  email: "Email digests, alerts and test messages cannot be sent until email is set up.",
-  webhook: "Webhook alerts and test messages cannot be sent until a webhook is set up.",
+  get email() { return t("notifications.emailDigestsAlertsAndTestMessages"); },
+  get webhook() { return t("notifications.webhookAlertsAndTestMessagesCannot"); },
 };
 
 const failureLabels: Record<DeliveryFailure, string> = {
-  unreachable: "Server unreachable",
-  rejected: "Refused by the receiving server",
-  timeout: "No answer in time",
-  no_contact_address: "No contact email",
-  member_inactive: "Member deactivated",
-  not_configured: "Channel not set up",
-  before_setup: "Raised before this channel was set up",
-  blocked_destination: "Address not allowed",
-  opted_out: "Turned off by the member",
+  get unreachable() { return t("notifications.serverUnreachable"); },
+  get rejected() { return t("notifications.refusedByTheReceivingServer"); },
+  get timeout() { return t("notifications.noAnswerInTime"); },
+  get no_contact_address() { return t("notifications.noContactEmail"); },
+  get member_inactive() { return t("notifications.memberDeactivated"); },
+  get not_configured() { return t("notifications.channelNotSetUp"); },
+  get before_setup() { return t("notifications.raisedBeforeThisChannelWasSet"); },
+  get blocked_destination() { return t("notifications.addressNotAllowed"); },
+  get opted_out() { return t("notifications.turnedOffByTheMember"); },
 };
 
 const sourceLabels: Record<ChoiceSource, string> = {
-  member: "member's choice",
-  workspace: "workspace default",
+  get member() { return t("notifications.memberSChoice"); },
+  get workspace() { return t("notifications.workspaceDefault"); },
   role: "default",
 };
 
@@ -100,21 +103,21 @@ function choiceText(delivery: Delivery): string | null {
   const choice = delivery.choice as NotificationChoice | null | undefined;
   const source = delivery.choiceSource as ChoiceSource | null | undefined;
   if (!choice || !source) return null;
-  return `${choiceLabel(choice)}, ${sourceLabels[source]}`;
+  return t("notifications.source", { choice: choiceLabel(choice), source: sourceLabels[source] });
 }
 
 const statusFilterLabels: Record<DeliveryStatus, string> = {
-  sent: "Sent",
-  pending: "Queued or retrying",
-  failed: "Failed",
-  suppressed: "Not sent",
+  get sent() { return t("notifications.sent"); },
+  get pending() { return t("notifications.queuedOrRetrying"); },
+  get failed() { return t("shell.failed"); },
+  get suppressed() { return t("notifications.notSent"); },
 };
 
 const emptyFilterTitles: Record<DeliveryStatus, string> = {
-  sent: "No sent messages",
-  pending: "Nothing queued or retrying",
-  failed: "No failed messages",
-  suppressed: "No messages held back",
+  get sent() { return t("notifications.noSentMessages"); },
+  get pending() { return t("notifications.nothingQueuedOrRetrying"); },
+  get failed() { return t("notifications.noFailedMessages"); },
+  get suppressed() { return t("notifications.noMessagesHeldBack"); },
 };
 
 const ALL_STATUSES = "all";
@@ -123,20 +126,20 @@ const ALL_STATUSES = "all";
 // warning for Retrying, error for Delivery failed, clock for Queued, plain for Not sent.
 function DeliveryStatusMark({ delivery, size }: { delivery: Delivery; size?: "body" | "supporting" }) {
   const status = delivery.status as DeliveryStatus;
-  if (status === "sent") return <StatusMark form="done" label="Sent" size={size} />;
-  if (status === "failed") return <StatusMark form="failure" label="Delivery failed" size={size} />;
-  if (status === "suppressed") return <StatusMark form="plain" label="Not sent" size={size} />;
-  if (delivery.attempts > 0) return <StatusMark form="attention" label="Retrying" size={size} />;
-  return <StatusMark form="plain" icon="clock" label="Queued" size={size} />;
+  if (status === "sent") return <StatusMark form="done" label={t("notifications.sent")} size={size} />;
+  if (status === "failed") return <StatusMark form="failure" label={t("notifications.deliveryFailed")} size={size} />;
+  if (status === "suppressed") return <StatusMark form="plain" label={t("notifications.notSent")} size={size} />;
+  if (delivery.attempts > 0) return <StatusMark form="attention" label={t("notifications.retrying")} size={size} />;
+  return <StatusMark form="plain" icon="clock" label={t("notifications.queued")} size={size} />;
 }
 
 function DeliveryStatusText({ delivery, inline = false }: { delivery: Delivery; inline?: boolean }) {
   const failure = delivery.failure ? failureLabels[delivery.failure as DeliveryFailure] : null;
   const attempts = failure && delivery.attempts > 0
-    ? `${delivery.attempts} ${delivery.attempts === 1 ? "attempt" : "attempts"}`
+    ? t("notifications.attempt", { count: delivery.attempts, value: formatCount(delivery.attempts) })
     : null;
   const nextAttempt = delivery.nextAttemptAt && delivery.attempts > 0 ? (
-    <Text type="supporting" color="secondary">Next attempt <DateText value={delivery.nextAttemptAt} withTime /></Text>
+    <Text type="supporting" color="secondary">{t("notifications.nextAttempt")} <DateText value={delivery.nextAttemptAt} withTime /></Text>
   ) : null;
   if (inline) {
     return (
@@ -172,7 +175,7 @@ function Recipient({
   viewerMemberId?: string;
   size?: "body" | "supporting";
 }) {
-  if (!delivery.recipientMemberId) return <Text>Webhook endpoint</Text>;
+  if (!delivery.recipientMemberId) return <Text>{t("notifications.webhookEndpoint")}</Text>;
   return (
     <Person
       person={{ id: delivery.recipientMemberId, displayName: delivery.recipientName ?? "", active: true }}
@@ -185,10 +188,10 @@ function Recipient({
 }
 
 function testRecipientText(settings: NotificationSettings) {
-  if (settings.email && settings.webhook) return "your email and the webhook";
-  if (settings.email) return "your email";
-  if (settings.webhook) return "the webhook";
-  return "configured channels";
+  if (settings.email && settings.webhook) return t("notifications.yourEmailAndTheWebhook");
+  if (settings.email) return t("notifications.yourEmail");
+  if (settings.webhook) return t("notifications.theWebhook");
+  return t("notifications.configuredChannels");
 }
 
 // The server judges each channel from the newest message attempted on it in the whole log.
@@ -218,13 +221,13 @@ function ChannelRow({ channel, channels, settings }: {
     <SettingRow
       label={channelLabels[channel]}
       description={!state?.lastAttemptAt ? (
-        "No messages yet."
+        t("notifications.noMessagesYet")
       ) : state.lastStatus === "sent" ? (
-        <>Last message sent <DateText value={state.lastAttemptAt} withTime /></>
+        <>{t("notifications.lastMessageSent")} <DateText value={state.lastAttemptAt} withTime /></>
       ) : (
         <InlineFacts
           items={[
-            `Last attempt not delivered: ${failure ?? "no answer"}`,
+            t("notifications.lastFailure", { reason: failure ?? t("notifications.noAnswer") }),
             <DateText value={state.lastAttemptAt} withTime />,
           ]}
         />
@@ -238,44 +241,40 @@ function hour(value: number) {
   return `${String(value).padStart(2, "0")}:00 UTC`;
 }
 
-function unit(value: number, singular: string, plural: string) {
-  return `${value} ${value === 1 ? singular : plural}`;
-}
-
 function retryWait(seconds: number) {
-  if (seconds < 60) return unit(seconds, "second", "seconds");
+  if (seconds < 60) return t("notifications.second", { count: seconds, value: formatCount(seconds) });
   const hours = Math.floor(seconds / 3600);
   const minutes = Math.floor((seconds % 3600) / 60);
   const remaining = seconds % 60;
   return [
-    hours > 0 ? unit(hours, "hour", "hours") : null,
-    minutes > 0 ? unit(minutes, "minute", "minutes") : null,
-    remaining > 0 ? unit(remaining, "second", "seconds") : null,
+    hours > 0 ? t("notifications.hour", { count: hours, value: formatCount(hours) }) : null,
+    minutes > 0 ? t("notifications.minute", { count: minutes, value: formatCount(minutes) }) : null,
+    remaining > 0 ? t("notifications.second", { count: remaining, value: formatCount(remaining) }) : null,
   ].filter(Boolean).join(" ");
 }
 
 function Reminders({ settings }: { settings: NotificationSettings }) {
   return (
     <SettingsGroup
-      title="Reminders"
+      title={t("notifications.reminders")}
       headingId="notifications-reminders"
       description={SET_BY_SERVER_NOTE}
     >
-      <SettingRows aria-label="Reminders">
-        <SettingRow label="Daily digest" value={<Text>Each member, from {hour(settings.digestHourUtc)}</Text>} />
+      <SettingRows aria-label={t("notifications.reminders")}>
+        <SettingRow label={t("notifications.dailyDigest")} value={<Text>{t("notifications.each", { hour: hour(settings.digestHourUtc) })}</Text>} />
         <SettingRow
-          label="Due soon"
+          label={t("home.dueSoon")}
           value={(
             <Text>
-              {settings.dueSoonDays == null ? "Not set. Digests list overdue work only."
-                : `Within ${settings.dueSoonDays} ${settings.dueSoonDays === 1 ? "day" : "days"}`}
+              {settings.dueSoonDays == null ? t("notifications.notSetDigestsListOverdueWork")
+                : t("notifications.within", { count: settings.dueSoonDays, value: formatCount(settings.dueSoonDays) })}
             </Text>
           )}
         />
-        <SettingRow label="Collection alert" value={<Text>Operators, once when scheduled collection is incomplete</Text>} />
+        <SettingRow label={t("notifications.collectionAlert")} value={<Text>{t("notifications.operatorsOnceWhenScheduledCollectionIs")}</Text>} />
         <SettingRow
-          label="Retries"
-          value={<Text>Up to {settings.maxAttempts} attempts, first retry after {retryWait(settings.retrySeconds)}</Text>}
+          label={t("notifications.retries")}
+          value={<Text>{t("notifications.retriesAfter", { max: formatCount(settings.maxAttempts), wait: retryWait(settings.retrySeconds) })}</Text>}
         />
       </SettingRows>
     </SettingsGroup>
@@ -308,7 +307,7 @@ function DeliveryLog({
   const narrowColumns: TableColumn<Delivery>[] = [
     {
       key: "message",
-      header: "Message",
+      header: t("notifications.message"),
       width: proportional(1, { minWidth: 0 }),
       renderCell: (delivery) => (
         <ItemLines
@@ -320,7 +319,7 @@ function DeliveryLog({
                   <Recipient key="recipient" delivery={delivery} viewerMemberId={viewerMemberId} size="supporting" />
                 ) : (
                   delivery.channel === "webhook"
-                    ? "Webhook endpoint"
+                    ? t("notifications.webhookEndpoint")
                     : channelLabels[delivery.channel as LogChannel]
                 ),
                 delivery.recipientMemberId ? channelLabels[delivery.channel as LogChannel] : null,
@@ -336,31 +335,31 @@ function DeliveryLog({
   const columns: TableColumn<Delivery>[] = [
     {
       key: "message",
-      header: "Message",
+      header: t("notifications.message"),
       width: proportional(2.4, { minWidth: 0 }),
       renderCell: (delivery) => <Text weight="semibold">{deliveryEventLabel(delivery.event)}</Text>,
     },
     {
       key: "recipient",
-      header: "Recipient",
+      header: t("notifications.recipient"),
       width: proportional(1.8, { minWidth: 0 }),
       renderCell: (delivery) => <Recipient delivery={delivery} viewerMemberId={viewerMemberId} />,
     },
     {
       key: "channel",
-      header: "Channel",
+      header: t("notifications.channel"),
       width: proportional(1, { minWidth: 0 }),
       renderCell: (delivery) => <Text>{channelLabels[delivery.channel as LogChannel]}</Text>,
     },
     {
       key: "status",
-      header: "Status",
+      header: t("notifications.status"),
       width: proportional(2.7, { minWidth: 0 }),
       renderCell: (delivery) => <DeliveryStatusText delivery={delivery} />,
     },
     {
       key: "created",
-      header: "Created",
+      header: t("notifications.created"),
       width: proportional(1.5, { minWidth: 0 }),
       renderCell: (delivery) => <DateText value={delivery.createdAt} withTime />,
     },
@@ -368,21 +367,21 @@ function DeliveryLog({
   const count = loaded.deliveries.length;
   const showAll = () => onStatusChange(null);
   const countText = count > 0
-    ? `${count} ${count === 1 ? "message" : "messages"}${nextAfter ? " shown" : ""} · newest first`
+    ? t(nextAfter ? "notifications.shown" : "notifications.messages", { count, value: formatCount(count) })
     : undefined;
 
   return (
     <Region
-      title="Delivery log"
+      title={t("notifications.deliveryLog")}
       headingId="notifications-log"
-      description={loaded.settings ? `Send test queues a test message to ${testRecipientText(loaded.settings)}.` : undefined}
+      description={loaded.settings ? t("notifications.sendHelp", { target: testRecipientText(loaded.settings) }) : undefined}
     >
       {(count > 0 || status !== null || after !== null) && (
         <FilterBar count={countText}>
           <FilterSelector
-            label="Status"
+            label={t("notifications.status")}
             options={[
-              { value: ALL_STATUSES, label: "All messages" },
+              { value: ALL_STATUSES, label: t("notifications.allMessages") },
               ...deliveryStatuses.map((value) => ({ value, label: statusFilterLabels[value] })),
             ]}
             value={status ?? ALL_STATUSES}
@@ -394,32 +393,32 @@ function DeliveryLog({
       {count === 0 && after !== null ? (
         <EmptyState
           isCompact
-          title="No messages on this page"
-          description="The log changed since this page was read; it starts again on the first page."
+          title={t("notifications.noMessagesOnThisPage")}
+          description={t("notifications.theLogChangedSinceThisPage")}
           headingLevel={3}
-          actions={<ActionLink href={firstPageHref} label="Go to the first page" />}
+          actions={<ActionLink href={firstPageHref} label={t("notifications.goToTheFirstPage")} />}
         />
       ) : count === 0 && status !== null ? (
         <EmptyState
           isCompact
           title={emptyFilterTitles[status]}
-          description="Choose All messages to see the rest of the log."
+          description={t("notifications.chooseAllMessagesToSeeThe")}
           headingLevel={3}
-          actions={<Button label="Show all" variant="secondary" onClick={showAll} />}
+          actions={<Button label={t("notifications.showAll")} variant="secondary" onClick={showAll} />}
         />
       ) : count === 0 ? (
         <EmptyState
           isCompact
-          title="No messages yet"
+          title={t("notifications.noMessagesYetLabel")}
           description={loaded.settings
-            ? `Daily digests start from ${hour(loaded.settings.digestHourUtc)} for members with work due.`
-            : "Every message the server sends or holds back is listed here, newest first."}
+            ? t("notifications.start", { hour: hour(loaded.settings.digestHourUtc) })
+            : t("notifications.everyMessageTheServerSendsOr")}
           headingLevel={3}
         />
       ) : (
         <RegisterTable
           kind="log"
-          aria-label="Delivery log"
+          aria-label={t("notifications.deliveryLog")}
           aria-busy={loading}
           data={loaded.deliveries}
           idKey="id"
@@ -429,7 +428,7 @@ function DeliveryLog({
       )}
       {(after !== null || nextAfter !== null) && (
         <Pager
-          label="Delivery log pages"
+          label={t("notifications.deliveryLogPages")}
           page={pageNumber}
           pageSize={REGISTER_PAGE_SIZE}
           itemCount={count}
@@ -448,13 +447,13 @@ export function NotificationsAction({ controller }: { controller: NotificationsC
   const loaded = state.kind === "ready" ? state.loaded : state.last;
   return (
     <>
-      <Button label="Refresh" variant="secondary" isLoading={state.kind === "loading"} onClick={refresh} />
+      <Button label={t("notifications.refresh")} variant="secondary" isLoading={state.kind === "loading"} onClick={refresh} />
       {loaded?.settings && (
         <Button
-          label="Send test"
+          label={t("notifications.sendTest")}
           variant="secondary"
           isLoading={sending}
-          tooltip={`Send a test message to ${testRecipientText(loaded.settings)}`}
+          tooltip={t("notifications.send", { target: testRecipientText(loaded.settings) })}
           onClick={send}
         />
       )}
@@ -468,12 +467,12 @@ function ChannelsSection({ shown, access }: { shown: Loaded; access: WorkspaceAc
   if (configured.length === 0) {
     return (
       <SettingsGroup
-        title="Channels"
+        title={t("notifications.channels")}
         headingId="notifications-channels"
       >
         <ServerCapabilityNotSetUp
           capability="notifications"
-          consequence="Daily digests, collection alerts and test messages cannot be sent until email or a webhook is set up."
+          consequence={t("notifications.dailyDigestsCollectionAlertsAndTest")}
           access={access}
           showSteps
         />
@@ -482,11 +481,11 @@ function ChannelsSection({ shown, access }: { shown: Loaded; access: WorkspaceAc
   }
   return (
     <SettingsGroup
-      title="Channels"
+      title={t("notifications.channels")}
       headingId="notifications-channels"
       description={SET_BY_SERVER_NOTE}
     >
-      <SettingRows aria-label="Notification channels">
+      <SettingRows aria-label={t("notifications.notificationChannels")}>
         {configured.map((channel) => (
           <ChannelRow key={channel} channel={channel} channels={shown.channels} settings={shown.settings} />
         ))}
@@ -498,7 +497,7 @@ function ChannelsSection({ shown, access }: { shown: Loaded; access: WorkspaceAc
           consequence={channelNotSetUpConsequence[channel]}
           access={access}
           setupGuideHref={serverCapabilityGuideHref.notifications}
-          guideAdvice="Your server administrator turns it on in the server's settings, as the guide lists."
+          guideAdvice={t("notifications.yourServerAdministratorTurnsItOn")}
         />
       ))}
     </SettingsGroup>
@@ -543,8 +542,8 @@ export default function NotificationsView({ controller }: { controller: Notifica
           <PageFailure
             kind="load"
             headingLevel={2}
-            title="Could not load notifications"
-            description="The notification settings and delivery log could not be read. Try again."
+            title={t("notifications.couldNotLoadNotifications")}
+            description={t("notifications.theNotificationSettingsAndDeliveryLog")}
             onRetry={refresh}
           />
         </Page>
@@ -556,7 +555,7 @@ export default function NotificationsView({ controller }: { controller: Notifica
   const refreshNotice = state.kind === "error" ? (
     <PageFailure
       kind="refresh"
-      title="Notifications could not be refreshed"
+      title={t("notifications.notificationsCouldNotBeRefreshed")}
       loadedAt={shown.loadedAt}
       onRetry={refresh}
     />
@@ -567,8 +566,8 @@ export default function NotificationsView({ controller }: { controller: Notifica
         status="info"
         role="status"
         title={testResult.settings
-          ? `Test message queued for ${testRecipientText(testResult.settings)}`
-          : "Test message queued"}
+          ? t("notifications.queuedFor", { target: testRecipientText(testResult.settings) })
+          : t("notifications.testMessageQueued")}
         isDismissable
         onDismiss={clearTestResult}
       />
@@ -579,7 +578,7 @@ export default function NotificationsView({ controller }: { controller: Notifica
         collapsible={false}
         title={testResult.message}
         endContent={testResult.retryable
-          ? <Button label="Retry" variant="secondary" isDisabled={sending} onClick={send} />
+          ? <Button label={t("shell.retry")} variant="secondary" isDisabled={sending} onClick={send} />
           : undefined}
       />
     )

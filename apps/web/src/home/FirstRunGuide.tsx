@@ -1,3 +1,4 @@
+import { i18n } from "../i18n";
 import { Button } from "@astryxdesign/core/Button";
 import { Step, Stepper } from "@astryxdesign/core/Stepper";
 import { Text } from "@astryxdesign/core/Text";
@@ -15,6 +16,8 @@ import { workspaceBrandQuery } from "../settings/workspaceBrand";
 import { useIsCompact } from "../ui/breakpoints";
 import { ActionLink, Actions, ContentStack, Region, RowWithAction } from "../ui/layout";
 import { lacksViewCapability, reachesSection } from "../workspace-session/capabilities";
+
+const t = i18n.getFixedT(null, "shell-home");
 
 const HEADING_ID = "home-first-run-heading";
 
@@ -102,9 +105,9 @@ export default function FirstRunGuide({ access }: { access: WorkspaceAccess }) {
   };
   const region = (children: ReactNode) => (
     <Region
-      title="Get started"
+      title={t("home.getStarted")}
       headingId={HEADING_ID}
-      actions={<Button label="Hide" variant="ghost" onClick={hide} />}
+      actions={<Button label={t("home.hide")} variant="ghost" onClick={hide} />}
     >
       {children}
     </Region>
@@ -114,29 +117,29 @@ export default function FirstRunGuide({ access }: { access: WorkspaceAccess }) {
   if (active < 0) return null;
   const steps: { label: string; body: string; action: ReactNode }[] = [
     {
-      label: "Company profile and frameworks",
-      body: "Answer a few questions about the company. They suggest the frameworks to activate.",
+      label: t("home.companyProfileAndFrameworks"),
+      body: t("home.answerAFewQuestionsAboutThe"),
       action: (
         <ActionLink href={workspaceHref("program-profile")}
-          label={profile.data === null ? "Start profile" : openProfileStep ? "Continue profile" : "Open profile"} />
+          label={profile.data === null ? t("home.startProfile") : openProfileStep ? t("home.continueProfile") : t("home.openProfile")} />
       ),
     },
     {
-      label: "Website and logo",
-      body: "Members see them in Settings. The logo is optional.",
+      label: t("home.websiteAndLogo"),
+      body: t("home.membersSeeThemInSettingsThe"),
       action: (
         <Actions>
-          <Button label={brand.data.website ? "Change website" : "Add website"} variant="secondary"
+          <Button label={brand.data.website ? t("home.changeWebsite") : t("home.addWebsite")} variant="secondary"
             onClick={() => setEditing("website")} />
-          <Button label={brand.data.logo ? "Change logo" : "Add logo"} variant="secondary"
+          <Button label={brand.data.logo ? t("home.changeLogo") : t("home.addLogo")} variant="secondary"
             onClick={() => setEditing("logo")} />
         </Actions>
       ),
     },
     {
-      label: "Invite people",
-      body: "Add the people who own controls, policies and evidence. Each gets a sign-in link.",
-      action: <ActionLink href={workspaceHref("members")} label="Invite people" />,
+      label: t("home.invitePeople"),
+      body: t("home.addThePeopleWhoOwnControls"),
+      action: <ActionLink href={workspaceHref("members")} label={t("home.invitePeople")} />,
     },
   ];
 
@@ -144,7 +147,7 @@ export default function FirstRunGuide({ access }: { access: WorkspaceAccess }) {
     <>
       {region(
         <ContentStack>
-          <Stepper activeStep={active} label="First steps" orientation={isWide ? "horizontal" : "vertical"}>
+          <Stepper activeStep={active} label={t("home.firstSteps")} orientation={isWide ? "horizontal" : "vertical"}>
             {steps.map((step, index) => (
               <Step key={step.label} step={index} label={step.label}>
                 {index === active && !isWide && (

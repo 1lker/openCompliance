@@ -1,3 +1,6 @@
+import { i18n } from "../../i18n";
+import { formatCount } from "../format";
+import { useTranslation } from "react-i18next";
 import { AppShell } from "@astryxdesign/core/AppShell";
 import { BottomSheet } from "@astryxdesign/core/BottomSheet";
 import { Button } from "@astryxdesign/core/Button";
@@ -24,6 +27,8 @@ import "../shell.css";
 import { WorkspaceBrandMark } from "./BrandMark";
 import { buildSections, CountPill, DockModeContext, inboxLabel, TwoTierNav } from "./TwoTierNav";
 
+const t = i18n.getFixedT(null, "shell-home");
+
 export type ShellNavItem = {
   key: string;
   label: string;
@@ -44,7 +49,7 @@ function InboxTrigger({ item, onNavigate }: { item: ShellNavItem; onNavigate?: (
         size="sm"
         isIconOnly
         icon={<RailItemIcon icon={item.icon} isSelected={item.isSelected} />}
-        tooltip="Inbox"
+        tooltip={t("nav.inbox")}
         href={item.href}
         aria-current={item.isSelected ? "page" : undefined}
         className="oc-command-trigger-icon"
@@ -98,12 +103,12 @@ export function PublicRailDockSlot({
     <div className="workspace-rail-dock workspace-public-dock" data-mode={mode}>
       {renderAppearance({ compactRail })}
       <Button
-        label="About"
+        label={t("shell.about")}
         variant="ghost"
         size="sm"
         isIconOnly={compactRail}
         icon={<Icon icon="info" size="sm" />}
-        tooltip={compactRail ? "About" : undefined}
+        tooltip={compactRail ? t("shell.about") : undefined}
         onClick={onOpenAbout}
       />
     </div>
@@ -134,7 +139,7 @@ function WorkspaceTabBar({
   onNavigate?: (event: MouseEvent) => void;
 }) {
   return (
-    <nav aria-label="Primary navigation" className="workspace-tab-bar" data-oc-nav="rail">
+    <nav aria-label={t("shell.primaryNavigation")} className="workspace-tab-bar" data-oc-nav="rail">
       {items.map((item) => (
         <a
           key={item.key}
@@ -151,7 +156,7 @@ function WorkspaceTabBar({
           </span>
           <Text as="span">{item.label}</Text>
           {item.count !== undefined && item.count > 0 && (
-            <VisuallyHidden>{`, ${item.count} unread`}</VisuallyHidden>
+            <VisuallyHidden>{t("nav.unreadSuffix", { value: formatCount(item.count) })}</VisuallyHidden>
           )}
         </a>
       ))}
@@ -168,7 +173,7 @@ function WorkspaceTabBar({
         }}
       >
         <span className="oc-inbox-trigger"><RailItemIcon icon="menu" isSelected={isMoreSelected} /></span>
-        <Text as="span">More</Text>
+        <Text as="span">{t("shell.more")}</Text>
       </button>
     </nav>
   );
@@ -191,11 +196,11 @@ function WorkspaceMoreSheet({
       isOpen={isOpen}
       onOpenChange={onOpenChange}
       finalFocusRef={finalFocusRef}
-      label="Navigation"
+      label={t("shell.navigation")}
       padding={0}
       height="tall"
     >
-      <nav aria-label="Navigation" className="workspace-more-sheet">
+      <nav aria-label={t("shell.navigation")} className="workspace-more-sheet">
         <SideNavRenderContext value="drawer-content">{children}</SideNavRenderContext>
       </nav>
     </BottomSheet>
@@ -215,7 +220,7 @@ export function WorkspaceShellFrame({
   pinnedFooterNav,
   inbox,
   footer,
-  workspaceName = "Open Compliance",
+  workspaceName = t("nav.openCompliance"),
   workspaceNote,
   railPending = false,
   onNavigate,
@@ -251,6 +256,7 @@ export function WorkspaceShellFrame({
   searchRecords?: (query: string, signal: AbortSignal) => Promise<RecordCommand[]>;
   children: ReactNode;
 }) {
+  const { t } = useTranslation("shell-home");
   const isCompact = useIsCompact();
   const isNarrow = useIsNarrow();
   const [moreOpen, setMoreOpen] = useState(false);
@@ -304,16 +310,16 @@ export function WorkspaceShellFrame({
     ].map(({ item, area }) => ({
       id: `go:${item.key}`,
       label: item.label,
-      group: "Go to",
+      group: t("shell.goTo"),
       icon: item.icon,
       keywords: area ? [area] : [],
-      hint: item.isSelected ? "Current page" : undefined,
+      hint: item.isSelected ? t("shell.currentPage") : undefined,
       run: () => followRailHref(item.href),
     }));
     const layout: ShellCommand[] = isCompact ? [] : [{
       id: "shell:rail",
-      label: isRailCollapsed ? "Expand sidebar" : "Collapse sidebar",
-      group: "Layout",
+      label: isRailCollapsed ? t("shell.expandSidebar") : t("shell.collapseSidebar"),
+      group: t("shell.layout"),
       icon: "oc:sidebar",
       keywords: ["sidebar", "navigation", "rail"],
       run: () => {
@@ -322,8 +328,14 @@ export function WorkspaceShellFrame({
         handleRailCollapsedChange(!isRailCollapsed);
       },
     }];
-    return [...pages, ...commands, ...layout];
-  }, [commands, publicLinks, inbox, navGroups, pinnedFooterNav, isCompact, isRailCollapsed, handleRailCollapsedChange]);
+    const localized = commands.map((command) => command.id.startsWith("theme:") ? {
+      ...command,
+      label: t(`theme.${command.id.slice(6)}`),
+      group: t("theme.group"),
+      hint: command.hint && t("theme.current"),
+    } : command);
+    return [...pages, ...localized, ...layout];
+  }, [t, commands, publicLinks, inbox, navGroups, pinnedFooterNav, isCompact, isRailCollapsed, handleRailCollapsedChange]);
 
   const allNavItems = [...(publicLinks ?? []), ...(inbox ? [inbox] : []), ...navGroups.flatMap((group) => group.items)];
   const tabBarItems = TAB_BAR_KEYS.flatMap((key) => allNavItems.filter((item) => item.key === key));
@@ -364,14 +376,14 @@ export function WorkspaceShellFrame({
         <HStack gap={2} vAlign="center" className="workspace-compact-heading">
           <WorkspaceBrandMark />
           <Text as="span" type="label" weight="semibold" className="workspace-compact-app">
-            Open Compliance
+            {t("nav.openCompliance")}
           </Text>
         </HStack>
       )}
       endContent={isNarrow ? undefined : (
         <HStack gap={1} wrap="wrap" justify="end" vAlign="center" className="workspace-top-actions">
           {inbox && <InboxTrigger item={inbox} onNavigate={onNavigate} />}
-          <Tooltip content="Open navigation" placement="below">
+          <Tooltip content={t("shell.openNavigation")} placement="below">
             <MobileNavToggle
               ref={mobileToggleRef}
               onClick={(event) => {

@@ -1,3 +1,5 @@
+import { i18n } from "./i18n";
+import { formatCount } from "./ui/format";
 import { Link } from "@astryxdesign/core/Link";
 import { Text } from "@astryxdesign/core/Text";
 import type { CheckStatus, Overview, WorkspaceAccess } from "./api";
@@ -10,6 +12,8 @@ import { CheckResultBadge } from "./ui/status/CheckResultBadge";
 import { isRoleRestricted } from "./workspace-session/selectors";
 import "./ui/icons";
 import { ActionLink } from "./ui/layout/ActionLink";
+
+const t = i18n.getFixedT(null, "shell-home");
 
 export { evidenceHref };
 
@@ -26,13 +30,8 @@ export function CheckTimestamp({ value }: { value: string }) {
   return <DateText value={value} withTime />;
 }
 
-function plural(count: number, one: string, many: string) {
-  return count === 1 ? one : many;
-}
-
-/** One count with its total. */
-function CountText({ count, total, noun }: { count: number; total: number; noun: string }) {
-  return <Text hasTabularNumbers>{`${count} of ${total} ${noun}`}</Text>;
+function CountText({ count, total }: { count: number; total: number }) {
+  return <Text hasTabularNumbers>{t("home.checksCount", { count: total, part: formatCount(count), total: formatCount(total) })}</Text>;
 }
 
 type ResultCount = { result: CheckStatus; count: number };
@@ -44,10 +43,10 @@ function ResultLabel({ result, count }: ResultCount) {
 }
 
 const resultWords: Record<CheckStatus, string> = {
-  failed: "Failed",
-  insufficient_evidence: "Insufficient evidence",
-  passed: "Passed",
-  not_applicable: "Not applicable",
+  get failed() { return t("shell.failed"); },
+  get insufficient_evidence() { return t("shell.insufficientEvidence"); },
+  get passed() { return t("shell.passed"); },
+  get not_applicable() { return t("shell.notApplicable"); },
 };
 
 /** Check results as stat tiles, each with the total it is part of; the whole tile opens the Evidence list filtered to that result. */
@@ -60,20 +59,19 @@ export function CheckCounts({ access, overview }: { access?: WorkspaceAccess | n
     { result: "passed", count: passed },
     ...(notApplicable > 0 ? [{ result: "not_applicable" as const, count: notApplicable }] : []),
   ];
-  const noun = plural(total, "check", "checks");
   const canOpenEvidence = !access || !isRoleRestricted(access, "evidence");
   return (
-    <TileGrid maxColumns={counts.length === 3 ? 3 : 4} aria-label="Check results">
+    <TileGrid maxColumns={counts.length === 3 ? 3 : 4} aria-label={t("shell.checkResults")}>
       {counts.map(({ result, count }) => {
         const label = <ResultLabel result={result} count={count} />;
-        const value = <CountText count={count} total={total} noun={noun} />;
+        const value = <CountText count={count} total={total} />;
         return canOpenEvidence ? (
           <StatTile
             key={result}
             label={label}
             value={value}
             href={workspaceHref("evidence", { result })}
-            linkLabel={`${resultWords[result]}: ${count} of ${total} ${noun}`}
+            linkLabel={t("home.result", { label: resultWords[result], count: total, value: formatCount(total), part: formatCount(count) })}
           />
         ) : (
           <StatTile key={result} label={label} value={value} />
@@ -89,9 +87,9 @@ export default function WorkspaceOverview({ overview }: { overview: Overview }) 
   return (
     <>
       <Region
-        title="Check results"
+        title={t("shell.checkResults")}
         headingId="check-results-heading"
-        meta={latestCheckedAt && <>Latest observation · <CheckTimestamp value={latestCheckedAt} /></>}
+        meta={latestCheckedAt && <>{t("shell.latestObservation")} <CheckTimestamp value={latestCheckedAt} /></>}
       >
         <CheckCounts access={overview.access} overview={overview} />
       </Region>
@@ -106,10 +104,10 @@ export function RecentChecks({ overview }: { overview: Overview }) {
   const { total, recentChecks } = overview;
   return (
     <Region
-      title="Recent checks"
+      title={t("shell.recentChecks")}
       headingId="recent-checks-heading"
-      meta={`${recentChecks.length} of ${total}`}
-      actions={<ActionLink href={workspaceHref("evidence")} label="View all checks" />}
+      meta={t("home.share", { done: formatCount(recentChecks.length), total: formatCount(total) })}
+      actions={<ActionLink href={workspaceHref("evidence")} label={t("shell.viewAllChecks")} />}
     >
       <DividerRows as="ul" kind="log">
         {recentChecks.map((check) => {

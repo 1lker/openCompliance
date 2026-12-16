@@ -1,3 +1,5 @@
+import { i18n } from "../i18n";
+import { formatCount } from "../ui/format";
 import { Link } from "@astryxdesign/core/Link";
 import { Text } from "@astryxdesign/core/Text";
 import { ProgressBar } from "@astryxdesign/core/ProgressBar";
@@ -25,7 +27,6 @@ import {
 import { ActionLink } from "../ui/layout/ActionLink";
 import { Mark } from "../ui/marks/Mark";
 import { RegionSkeleton } from "../ui/states/PageSkeleton";
-import { CHECK_RESULT_FORMS } from "../ui/status/CheckResultBadge";
 import { views } from "../workspace-nav";
 import { meets, reachesSection } from "../workspace-session/capabilities";
 import { isRoleRestricted } from "../workspace-session/selectors";
@@ -33,6 +34,8 @@ import { milestoneDate } from "./homeDescription";
 import { AuditPhases } from "./AuditPhases";
 import { HOME_PREVIEW_LIMIT, LoadedAt, useHomeRead } from "./homeReads";
 import { PeopleShares, usePeopleShares } from "./PeopleShares";
+
+const t = i18n.getFixedT(null, "shell-home");
 
 function frameworkRowsKey(access: WorkspaceAccess) {
   return `open-compliance.home-framework-rows:${sessionScopeKey(access).join("|")}`;
@@ -62,7 +65,7 @@ function rememberFrameworkRows(access: WorkspaceAccess, count: number) {
  * it saw the one-line empty state, as the queue and Recent activity reserve.
  */
 function FrameworkRowsSkeleton({ access }: { access: WorkspaceAccess }) {
-  const label = "Loading active frameworks";
+  const label = t("home.loadingActiveFrameworks");
   const remembered = rememberedFrameworkRows(access);
   return <RegionSkeleton label={label} rows={remembered || 1} />;
 }
@@ -74,7 +77,7 @@ function FrameworkRowsSkeleton({ access }: { access: WorkspaceAccess }) {
 function NoChecks({ access }: { access: WorkspaceAccess }) {
   return (
     <EmptyState variant="first-use" placement="region">
-      No checks recorded yet.{!isRoleRestricted(access, "connectors") && <> <Link href={workspaceHref("connectors")} hasUnderline>Set up a connector</Link></>}
+      {t("states.noChecksRecordedYet")}{!isRoleRestricted(access, "connectors") && <> <Link href={workspaceHref("connectors")} hasUnderline>{t("home.setUpAConnector")}</Link></>}
     </EmptyState>
   );
 }
@@ -83,14 +86,14 @@ function NoChecks({ access }: { access: WorkspaceAccess }) {
 function leadingGap(pack: PackSummary, detail?: FrameworkReadiness) {
   const unmapped = pack.requirementCount - pack.mappedRequirementCount;
   let count = unmapped;
-  let reason = "a mapped control";
+  let reason = t("home.aMappedControl");
   if (detail && detail.figure.met === pack.readiness?.met && detail.figure.applicable === pack.readiness.applicable) {
     const unmet = new Set(detail.requirements.map((row) => row.identifier));
     for (const [part, need] of [
-      [detail.policies, "a policy in force"],
-      [detail.evidenceDocuments, "evidence documents"],
-      [detail.controls, "current control evidence"],
-      [detail.checks, "passing checks"],
+      [detail.policies, t("home.aPolicyInForce")],
+      [detail.evidenceDocuments, t("home.evidenceDocuments")],
+      [detail.controls, t("home.currentControlEvidence")],
+      [detail.checks, t("home.passingChecks")],
     ] as const) {
       const affected = new Set(part.missing.flatMap((gap) => gap.requirements).filter((id) => unmet.has(id)));
       if (affected.size > count) {
@@ -99,8 +102,8 @@ function leadingGap(pack: PackSummary, detail?: FrameworkReadiness) {
       }
     }
   }
-  if (count <= 0) return "View unmet requirements";
-  return count === 1 ? `1 requirement needs ${reason}` : `${count} requirements need ${reason}`;
+  if (count <= 0) return t("home.viewUnmetRequirements");
+  return t("home.need", { count: count, value: formatCount(count), reason });
 }
 
 /**
@@ -119,9 +122,9 @@ function FrameworkLine({ access, entry, pack }: { access: WorkspaceAccess; entry
   const name = <Mark kind="framework" id={pack.framework}><Text>{label}</Text></Mark>;
   const hasPercent = Boolean(figure && figure.percent !== null && figure.percent !== undefined);
   const gap = hasPercent && explain ? leadingGap(pack, detail.isError ? undefined : detail.data?.readiness) : undefined;
-  const words = figure ? readinessWords(figure, hasPercent ? "long" : "short") : "No requirement applies";
+  const words = figure ? readinessWords(figure, hasPercent ? "long" : "short") : t("home.noRequirementApplies");
   const count = figure && hasPercent
-    ? `${figure.met} of ${figure.applicable} ${figure.applicable === 1 ? "requirement" : "requirements"} met`
+    ? t("home.met", { count: figure.applicable, value: formatCount(figure.applicable), met: formatCount(figure.met) })
     : words;
   return (
     <MeterLine
@@ -129,16 +132,16 @@ function FrameworkLine({ access, entry, pack }: { access: WorkspaceAccess; entry
         <Link
           color="inherit"
           href={hasPercent ? packHref(pack, undefined, gap ? "requirements" : undefined) : workspaceHref("frameworks", { pack: packKey(pack) })}
-          label={`${label} readiness: ${words}${gap ? `. ${gap}` : ""}`}
+          label={t(gap ? "home.readinessGap" : "home.readinessLabel", { label, words, gap })}
         >
           {name}
         </Link>
       )}
-      figure={figure && hasPercent ? `${figure.percent}%` : undefined}
+      figure={figure && hasPercent ? t("home.percent", { value: formatCount(figure.percent!) }) : undefined}
       bar={figure && hasPercent
-        ? <ProgressBar label="Readiness" isLabelHidden value={figure.met} max={Math.max(figure.applicable, 1)} formatValueLabel={() => readinessWords(figure, "short")} />
+        ? <ProgressBar label={t("home.readiness")} isLabelHidden value={figure.met} max={Math.max(figure.applicable, 1)} formatValueLabel={() => readinessWords(figure, "short")} />
         : undefined}
-      detail={gap ? `${count} · ${gap}` : count}
+      detail={gap ? t("home.gap", { countText: count, gap }) : count}
     />
   );
 }
@@ -149,17 +152,9 @@ function milestoneCountdown(milestone: NextAuditMilestone, asOf: string) {
   const today = new Date(asOf).toISOString().slice(0, 10);
   const days = (Date.parse(day) - Date.parse(today)) / 86_400_000;
   if (!Number.isFinite(days) || days < 0) return null;
-  if (days === 0) return "today";
-  const duration = days === 1 ? "1 day" : `${days} days`;
-  return milestone.kind === "period_ends" || milestone.kind === "access_ends" ? `${duration} left` : `in ${duration}`;
-}
-
-/** The countdown as the card's large figure and its unit: "15" "days left", "3" "days to go", "Today". */
-function countdownFigure(countdown: string): { value: string; unit?: string } {
-  if (countdown === "today") return { value: "Today" };
-  const match = /^(?:in )?(\d+) (days?)(?: (left))?$/.exec(countdown);
-  if (!match) return { value: countdown };
-  return { value: match[1]!, unit: match[3] ? `${match[2]} left` : `${match[2]} to go` };
+  if (days === 0) return { value: t("home.today"), unit: undefined };
+  const ends = milestone.kind === "period_ends" || milestone.kind === "access_ends";
+  return { value: formatCount(days), unit: t(ends ? "home.left" : "home.toGo", { count: days }) };
 }
 
 /**
@@ -195,17 +190,17 @@ function NextAudit({ access, milestone }: { access: WorkspaceAccess; milestone: 
   const date = milestoneDate(milestone);
   const reviewed = audit && (audit.reviewedItems ?? Math.max(0, audit.reviewItems - audit.itemsToReview));
   const progress = audit && reviewed != null
-    ? audit.reviewItems === 0 ? "No review items" : `${reviewed} of ${reviewed + audit.itemsToReview} reviewed`
+    ? audit.reviewItems === 0 ? t("home.noReviewItems") : t("home.reviewed", { done: formatCount(reviewed), total: formatCount(reviewed + audit.itemsToReview) })
     : null;
   const flagged = audit?.flaggedItems ?? 0;
-  const figure = countdown ? countdownFigure(countdown) : null;
+  const figure = countdown;
   return (
     <HomeCard
-      title="Next audit"
+      title={t("home.nextAudit")}
       footer={progress && (
         <>
           <Text type="supporting" color="secondary" hasTabularNumbers>{progress}</Text>
-          {flagged > 0 && <UrgencyText tone="danger">{`${flagged} flagged`}</UrgencyText>}
+          {flagged > 0 && <UrgencyText tone="danger">{t("home.flagged", { value: formatCount(flagged) })}</UrgencyText>}
         </>
       )}
     >
@@ -255,25 +250,24 @@ function ChecksBlock({ access, overview }: { access: WorkspaceAccess; overview: 
   const { total, passed } = overview;
   const results = checkResults(overview);
   const canOpen = !isRoleRestricted(access, "evidence");
-  const denominator = ` of ${total} ${total === 1 ? "check" : "checks"}`;
   return (
     <>
       <StackedBar parts={results.map(([result, count]) => ({ key: result, count, swatch: RESULT_SWATCHES[result] }))} />
       <StatLines
-        label="Check results"
+        label={t("shell.checkResults")}
         items={results.map(([result, count]) => {
-          const label = CHECK_RESULT_FORMS[result].label;
+          const label = t(`results.${result}`);
           return {
             key: result,
             label,
             count,
             swatch: RESULT_SWATCHES[result],
             href: canOpen ? workspaceHref("evidence", { result }) : undefined,
-            linkLabel: `${label}: ${count}${denominator}`,
+            linkLabel: t("home.result", { count: total, value: formatCount(total), label, part: formatCount(count) }),
           };
         })}
       />
-      {passed === total && <HomeNote>Every check passes</HomeNote>}
+      {passed === total && <HomeNote>{t("home.everyCheckPasses")}</HomeNote>}
     </>
   );
 }
@@ -316,10 +310,10 @@ export function HomeChecks({ access, overview }: { access: WorkspaceAccess; over
   const hasChecks = Boolean(overview && overview.total > 0);
   return (
     <HomeCard
-      title="Checks"
+      title={t("home.checks")}
       level={3}
-      meta={overview?.latestCheckedAt && <>Checked <RelativeTime value={overview.latestCheckedAt} isCompact /></>}
-      footer={hasChecks && !isRoleRestricted(access, "evidence") && <ActionLink href={workspaceHref("evidence")} label="Open Evidence" />}
+      meta={overview?.latestCheckedAt && <>{t("home.checked")} <RelativeTime value={overview.latestCheckedAt} isCompact /></>}
+      footer={hasChecks && !isRoleRestricted(access, "evidence") && <ActionLink href={workspaceHref("evidence")} label={t("home.openEvidence")} />}
     >
       {overview && hasChecks ? <ChecksBlock access={access} overview={overview} /> : <NoChecks access={access} />}
     </HomeCard>
@@ -341,21 +335,21 @@ export function HomeFrameworks({ access, onAccessChange }: {
   if (!showsFrameworks) return null;
   return (
     <HomeCard
-      title="Frameworks"
+      title={t("nav.frameworks")}
       level={3}
-      meta={failed && loaded && loadedAt && <LoadedAt label="Framework counts loaded" value={loadedAt} />}
-      actions={canActivate && loaded && active.length > 0 && <ActionLink href={views.frameworks.href} label="View all" />}
+      meta={failed && loaded && loadedAt && <LoadedAt label={t("home.frameworkCountsLoaded")} value={loadedAt} />}
+      actions={canActivate && loaded && active.length > 0 && <ActionLink href={views.frameworks.href} label={t("home.viewAll")} />}
     >
       {!loaded && (
-        failed ? <Text color="secondary">Framework counts not available</Text> : <FrameworkRowsSkeleton access={access} />
+        failed ? <Text color="secondary">{t("home.frameworkCountsNotAvailable")}</Text> : <FrameworkRowsSkeleton access={access} />
       )}
       {loaded && active.length === 0 && (
         <EmptyState variant="first-use" placement="region">
-          No active framework. <Link href={views.frameworks.href} hasUnderline>Activate a framework</Link>
+          {t("states.noActiveFramework")} <Link href={views.frameworks.href} hasUnderline>{t("setup.activateAFramework")}</Link>
         </EmptyState>
       )}
       {loaded && active.length > 0 && (
-        <MeterList label="Readiness">
+        <MeterList label={t("home.readiness")}>
           {frameworkEntries(active).filter(isEntryActive).map((entry) => {
             const pack = entryPack(entry);
             return pack && <FrameworkLine key={entry.key} access={access} entry={entry} pack={pack} />;

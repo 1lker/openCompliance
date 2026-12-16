@@ -1,3 +1,4 @@
+import { i18n } from "../../i18n";
 import { Layout, LayoutContent, LayoutHeader } from "@astryxdesign/core/Layout";
 import { TabList, type TabListOverflow, type TabListSize } from "@astryxdesign/core/TabList";
 import { Text } from "@astryxdesign/core/Text";
@@ -19,6 +20,8 @@ import { InsidePageContext, useIsInsidePage, useShellPageContext } from "./PageC
 import { usePageHostContext } from "./PageHostContext";
 import { TabPanel } from "./TextHelpers";
 import { WayfindingBreadcrumbs } from "./WayfindingBreadcrumbs";
+
+const t = i18n.getFixedT(null, "shell-home");
 
 export type PageType =
   | "register"
@@ -575,7 +578,7 @@ export function Page({
             // container width where both fit, above it below that (record-page.css).
             <div className="oc-record-columns">
               <aside className="oc-record-properties" aria-labelledby={propertiesHeadingId}>
-                <Text as="h2" type="label" weight="medium" display="block" id={propertiesHeadingId}>Properties</Text>
+                <Text as="h2" type="label" weight="medium" display="block" id={propertiesHeadingId}>{t("shell.properties")}</Text>
                 <RecordPropertiesContext.Provider value={true}>{asideFacts}</RecordPropertiesContext.Provider>
               </aside>
               <div className="oc-record-main">
