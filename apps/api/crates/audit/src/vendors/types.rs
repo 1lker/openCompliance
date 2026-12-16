@@ -5,11 +5,15 @@ use serde::{Deserialize, Serialize};
 use sqlx::FromRow;
 use utoipa::ToSchema;
 
-use super::{ReviewState, requests::VendorContactInput, reviews, tiering};
+use super::{
+    ReviewState,
+    requests::{RiskScores, VendorContactInput},
+    reviews, tiering,
+};
 use crate::{
     AppError, ErrorCode,
     access::Member,
-    control_register::program_risks::RiskLevel,
+    control_register::program_risks::{RiskLevel, RiskTreatmentStrategy},
     errors::{self, conflict},
     people::{NamesPeople, PersonRef},
 };
@@ -202,9 +206,31 @@ pub(super) struct Draft {
     pub(super) contacts: Option<Vec<VendorContactInput>>,
     pub(super) inherent_risk: Option<RiskLevel>,
     pub(super) residual_risk: Option<RiskLevel>,
+    pub(super) inherent_likelihood: Option<i16>,
+    pub(super) inherent_impact: Option<i16>,
+    pub(super) residual_likelihood: Option<i16>,
+    pub(super) residual_impact: Option<i16>,
+    pub(super) risk_treatment: Option<RiskTreatmentStrategy>,
 }
 
 impl Draft {
+    fn scores(likelihood: Option<i16>, impact: Option<i16>) -> Option<RiskScores> {
+        Some(RiskScores {
+            likelihood: likelihood?,
+            impact: impact?,
+        })
+    }
+
+    pub(super) fn set_inherent_scores(&mut self, scores: Option<RiskScores>) {
+        self.inherent_likelihood = scores.map(|pair| pair.likelihood);
+        self.inherent_impact = scores.map(|pair| pair.impact);
+    }
+
+    pub(super) fn set_residual_scores(&mut self, scores: Option<RiskScores>) {
+        self.residual_likelihood = scores.map(|pair| pair.likelihood);
+        self.residual_impact = scores.map(|pair| pair.impact);
+    }
+
     /// Applies the documented tiering rule, the review schedule and the approval rule to the
     /// revision about to be saved over `before` (None when creating). A change of data shared
     /// that changes the tier is a new tier assessment on `today`.
@@ -224,6 +250,15 @@ impl Draft {
                 .inherent_risk
                 .is_none_or(|inherent| (residual as u8) > (inherent as u8))
         {
+            return Err(errors::invalid());
+        }
+        let inherent = Self::scores(self.inherent_likelihood, self.inherent_impact);
+        if let Some(residual) = Self::scores(self.residual_likelihood, self.residual_impact)
+            && inherent.is_none_or(|inherent| residual.product() > inherent.product())
+        {
+            return Err(errors::invalid());
+        }
+        if self.risk_treatment.is_some() && inherent.is_none() {
             return Err(errors::invalid());
         }
         let rule = tiering::rule()?;
@@ -277,7 +312,8 @@ pub(super) const DRAFT_COLUMNS: &str =
     tier_assessed_on,last_reviewed_on,next_review_on,approved_by_member_id,approved_on,
     approval_conditions,dpa_exemption_reason,ended_on,data_disposition,disposition_confirmation,
     legal_entity,website,trust_page_url,security_page_url,dpa_url,subprocessors_url,
-    contact_ids,inherent_risk,residual_risk";
+    contact_ids,inherent_risk,residual_risk,inherent_likelihood,inherent_impact,
+    residual_likelihood,residual_impact,risk_treatment";
 
 #[derive(Deserialize, Serialize, ToSchema)]
 #[serde(rename_all = "camelCase")]
@@ -296,11 +332,26 @@ struct VendorContact {
 }
 
 #[derive(Deserialize, Serialize, ToSchema)]
+#[serde(rename_all = "camelCase")]
 struct VendorRisk {
+    /// The higher band of the inherent scores.
     #[schema(required = true)]
     inherent: Option<RiskLevel>,
+    /// The higher band of the residual scores.
     #[schema(required = true)]
     residual: Option<RiskLevel>,
+    /// Inherent likelihood and impact from 1 to 5; null until assessed.
+    #[serde(default)]
+    #[schema(required = false)]
+    inherent_scores: Option<RiskScores>,
+    /// Residual likelihood and impact from 1 to 5; null until assessed.
+    #[serde(default)]
+    #[schema(required = false)]
+    residual_scores: Option<RiskScores>,
+    /// The chosen treatment; null until chosen.
+    #[serde(default)]
+    #[schema(required = false)]
+    treatment: Option<RiskTreatmentStrategy>,
 }
 
 #[derive(Deserialize, FromRow, Serialize, ToSchema)]

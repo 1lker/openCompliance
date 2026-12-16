@@ -14,7 +14,7 @@ use crate::{
     AppError, ErrorCode,
     access::Member,
     config::DueSoonWindow,
-    control_register::program_risks::RiskLevel,
+    control_register::program_risks::{RISK_SCORE_RANGE, RiskLevel, RiskTreatmentStrategy},
     errors::{self, invalid, not_found},
     limits::{TEXT_MAX, TITLE_MAX, VENDOR_CONTACTS_MAX, VENDOR_PHONE_MAX},
     valid_id,
@@ -148,18 +148,62 @@ impl VendorContactInput {
     }
 }
 
-// Keep omitted levels distinct from explicit clears in replay digests.
-fn level<'de, D: serde::Deserializer<'de>>(d: D) -> Result<Option<Option<RiskLevel>>, D::Error> {
-    Option::<RiskLevel>::deserialize(d).map(Some)
+// Keep omitted values distinct from explicit clears in replay digests.
+fn present<'de, D: serde::Deserializer<'de>, T: Deserialize<'de>>(
+    d: D,
+) -> Result<Option<Option<T>>, D::Error> {
+    Option::<T>::deserialize(d).map(Some)
+}
+
+/// A likelihood and an impact score from 1 to 5.
+#[derive(Clone, Copy, Debug, Deserialize, PartialEq, Eq, Serialize, ToSchema)]
+#[serde(deny_unknown_fields)]
+pub(super) struct RiskScores {
+    #[schema(minimum = 1, maximum = 5)]
+    pub(super) likelihood: i16,
+    #[schema(minimum = 1, maximum = 5)]
+    pub(super) impact: i16,
+}
+
+impl RiskScores {
+    /// The higher band of the two scores.
+    pub(super) fn band(self) -> RiskLevel {
+        let (likelihood, impact) = (
+            RiskLevel::of_score(self.likelihood),
+            RiskLevel::of_score(self.impact),
+        );
+        if (likelihood as u8) > (impact as u8) {
+            likelihood
+        } else {
+            impact
+        }
+    }
+
+    pub(super) fn product(self) -> i16 {
+        self.likelihood * self.impact
+    }
+
+    /// The pair a rating made before scores existed stands for.
+    fn of_level(level: RiskLevel) -> Self {
+        Self {
+            likelihood: level.score(),
+            impact: level.score(),
+        }
+    }
+
+    fn valid(self) -> bool {
+        RISK_SCORE_RANGE.contains(&self.likelihood) && RISK_SCORE_RANGE.contains(&self.impact)
+    }
 }
 
 #[derive(Deserialize, Serialize, ToSchema)]
 #[serde(deny_unknown_fields)]
 struct VendorRiskInput {
-    /// Before controls. Omit to preserve or send null to clear.
+    /// Before controls. Omit to preserve or send null to clear. A level sent without
+    /// `inherentScores` records the scores 1, 3 or 5 for both likelihood and impact.
     #[serde(
         default,
-        deserialize_with = "level",
+        deserialize_with = "present",
         skip_serializing_if = "Option::is_none"
     )]
     #[schema(value_type = Option<RiskLevel>)]
@@ -167,11 +211,85 @@ struct VendorRiskInput {
     /// After controls. Requires an inherent level at least as high.
     #[serde(
         default,
-        deserialize_with = "level",
+        deserialize_with = "present",
         skip_serializing_if = "Option::is_none"
     )]
     #[schema(value_type = Option<RiskLevel>)]
     residual: Option<Option<RiskLevel>>,
+    /// Inherent likelihood and impact. Sets `inherent` to the higher band of the two scores
+    /// (1-2 low, 3 medium, 4-5 high). Omit to preserve or send null to clear.
+    #[serde(
+        default,
+        rename = "inherentScores",
+        deserialize_with = "present",
+        skip_serializing_if = "Option::is_none"
+    )]
+    #[schema(value_type = Option<RiskScores>)]
+    inherent_scores: Option<Option<RiskScores>>,
+    /// Residual likelihood and impact, banded like `inherentScores`. Their product may not exceed
+    /// the inherent product.
+    #[serde(
+        default,
+        rename = "residualScores",
+        deserialize_with = "present",
+        skip_serializing_if = "Option::is_none"
+    )]
+    #[schema(value_type = Option<RiskScores>)]
+    residual_scores: Option<Option<RiskScores>>,
+    /// How the vendor risk is treated. Requires an inherent assessment. Omit to preserve or send
+    /// null to clear.
+    #[serde(
+        default,
+        deserialize_with = "present",
+        skip_serializing_if = "Option::is_none"
+    )]
+    #[schema(value_type = Option<RiskTreatmentStrategy>)]
+    treatment: Option<Option<RiskTreatmentStrategy>>,
+}
+
+impl VendorRiskInput {
+    /// Refuses a score outside 1-5 and a level that disagrees with the scores sent with it.
+    fn normalize(&self) -> Result<(), AppError> {
+        for (level, scores) in [
+            (self.inherent, self.inherent_scores),
+            (self.residual, self.residual_scores),
+        ] {
+            if let Some(Some(scores)) = scores
+                && (!scores.valid() || level.is_some_and(|level| level != Some(scores.band())))
+            {
+                return Err(invalid());
+            }
+            if matches!(
+                (level, scores),
+                (Some(Some(_)), Some(None)) | (Some(None), Some(Some(_)))
+            ) {
+                return Err(invalid());
+            }
+        }
+        Ok(())
+    }
+
+    fn apply(&self, draft: &mut Draft) {
+        if let Some(level) = self.inherent {
+            draft.inherent_risk = level;
+            draft.set_inherent_scores(level.map(RiskScores::of_level));
+        }
+        if let Some(scores) = self.inherent_scores {
+            draft.inherent_risk = scores.map(RiskScores::band);
+            draft.set_inherent_scores(scores);
+        }
+        if let Some(level) = self.residual {
+            draft.residual_risk = level;
+            draft.set_residual_scores(level.map(RiskScores::of_level));
+        }
+        if let Some(scores) = self.residual_scores {
+            draft.residual_risk = scores.map(RiskScores::band);
+            draft.set_residual_scores(scores);
+        }
+        if let Some(treatment) = self.treatment {
+            draft.risk_treatment = treatment;
+        }
+    }
 }
 
 /// The fields an operator records on a vendor.
@@ -222,6 +340,9 @@ pub(crate) struct VendorFields {
 
 impl VendorFields {
     pub(super) fn normalize(&mut self) -> Result<(), AppError> {
+        if let Some(risk) = &self.risk {
+            risk.normalize()?;
+        }
         if let Some(contacts) = &mut self.contacts {
             if contacts.len() > VENDOR_CONTACTS_MAX
                 || contacts.iter().filter(|c| c.primary).count() > 1
@@ -299,6 +420,11 @@ impl VendorFields {
             contacts: None,
             inherent_risk: None,
             residual_risk: None,
+            inherent_likelihood: None,
+            inherent_impact: None,
+            residual_likelihood: None,
+            residual_impact: None,
+            risk_treatment: None,
         };
         self.apply(&mut draft);
         draft
@@ -307,12 +433,7 @@ impl VendorFields {
     pub(super) fn apply(&self, draft: &mut Draft) {
         draft.contacts.clone_from(&self.contacts);
         if let Some(risk) = &self.risk {
-            if let Some(level) = risk.inherent {
-                draft.inherent_risk = level;
-            }
-            if let Some(level) = risk.residual {
-                draft.residual_risk = level;
-            }
+            risk.apply(draft);
         }
         draft.name.clone_from(&self.name);
         draft.service.clone_from(&self.service);
@@ -547,6 +668,71 @@ mod tests {
             json!({"risk":{"residual":null}}),
         ] {
             assert_ne!(digest, request_digest("edit", &edit(clear)).unwrap());
+        }
+    }
+
+    #[test]
+    fn scores_set_their_band_and_a_band_alone_takes_its_scores() {
+        let mut fields = edit(json!({"risk":{
+            "inherentScores":{"likelihood":2,"impact":4},
+            "residualScores":{"likelihood":1,"impact":3},
+            "treatment":"mitigate"
+        }}))
+        .fields;
+        fields.normalize().unwrap();
+        let draft = fields.proposed();
+        assert_eq!(draft.inherent_risk, Some(RiskLevel::High));
+        assert_eq!(
+            (draft.inherent_likelihood, draft.inherent_impact),
+            (Some(2), Some(4))
+        );
+        assert_eq!(draft.residual_risk, Some(RiskLevel::Medium));
+        assert_eq!(draft.risk_treatment, Some(RiskTreatmentStrategy::Mitigate));
+        let today = NaiveDate::from_ymd_opt(2026, 12, 16).unwrap();
+        assert!(draft.clone().settle(None, today).is_ok());
+
+        let mut next = draft.clone();
+        edit(json!({"risk":{"inherent":"medium"}}))
+            .fields
+            .apply(&mut next);
+        assert_eq!(
+            (next.inherent_likelihood, next.inherent_impact),
+            (Some(3), Some(3))
+        );
+        assert_eq!(next.residual_likelihood, Some(1));
+        edit(json!({"risk":{"residualScores":null}}))
+            .fields
+            .apply(&mut next);
+        assert_eq!((next.residual_risk, next.residual_likelihood), (None, None));
+        assert_eq!(next.risk_treatment, Some(RiskTreatmentStrategy::Mitigate));
+    }
+
+    #[test]
+    fn refuses_scores_off_the_scale_or_against_their_band() {
+        for risk in [
+            json!({"inherentScores":{"likelihood":0,"impact":3}}),
+            json!({"inherentScores":{"likelihood":3,"impact":6}}),
+            json!({"inherent":"low","inherentScores":{"likelihood":3,"impact":3}}),
+            json!({"inherent":null,"inherentScores":{"likelihood":3,"impact":3}}),
+            json!({"residual":"high","residualScores":null}),
+        ] {
+            let mut fields = edit(json!({ "risk": risk })).fields;
+            assert!(fields.normalize().is_err(), "{risk}");
+        }
+        assert!(serde_json::from_value::<RiskScores>(json!({"likelihood":3})).is_err());
+    }
+
+    #[test]
+    fn residual_product_and_treatment_need_an_inherent_assessment_above_them() {
+        let today = NaiveDate::from_ymd_opt(2026, 12, 16).unwrap();
+        for risk in [
+            // Residual low band, but 2 x 2 exceeds the inherent 3 x 1.
+            json!({"inherentScores":{"likelihood":3,"impact":1},"residualScores":{"likelihood":2,"impact":2}}),
+            json!({"treatment":"accept"}),
+        ] {
+            let mut fields = edit(json!({ "risk": risk })).fields;
+            fields.normalize().unwrap();
+            assert!(fields.proposed().settle(None, today).is_err(), "{risk}");
         }
     }
 

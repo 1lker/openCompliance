@@ -41,7 +41,7 @@ const control: Control = {
 };
 
 function comment(id: string, author: typeof priya, body: string, overrides: Partial<Comment> = {}): Comment {
-  return { id, replyToId: null, author, body, createdAt: "2026-12-10T09:30:00Z", mentions: [], mentionOpen: false, ...overrides };
+  return { id, replyToId: null, author, body, createdAt: "2026-12-10T09:30:00Z", editedAt: null, deleted: false, mentions: [], mentionOpen: false, ...overrides };
 }
 
 function thread(opening: Comment, replies: Comment[] = []): CommentThread {
@@ -115,7 +115,25 @@ async function mockComments(page: Page, threads: CommentThread[]) {
     };
     return route.fulfill({ json: threads[index] });
   });
-  return { posted, done, changes };
+  const edits: { id: string; body: string }[] = [];
+  const deletions: string[] = [];
+  const replace = (changed: Comment) => {
+    for (const entry of threads) {
+      if (entry.comment.id === changed.id) entry.comment = changed;
+      entry.replies = entry.replies.map((reply) => (reply.id === changed.id ? changed : reply));
+    }
+  };
+  await page.route(/\/api\/comments\/[^/]+\/(edit|delete)$/, (route) => {
+    const [, id = "", action = ""] = /\/api\/comments\/([^/]+)\/(edit|delete)$/.exec(route.request().url()) ?? [];
+    const changed: Comment = action === "edit"
+      ? { ...findComment(id)!, body: (route.request().postDataJSON() as { body: string }).body, editedAt: "2026-12-14T12:00:00Z" }
+      : { ...findComment(id)!, body: "", deleted: true, mentionOpen: false };
+    if (action === "edit") edits.push({ id, body: changed.body });
+    else deletions.push(id);
+    replace(changed);
+    return route.fulfill({ json: changed });
+  });
+  return { posted, done, changes, edits, deletions };
 }
 
 test("a comment that mentions a member is saved with the mention and shows in the conversation", async ({ page }) => {
@@ -353,4 +371,37 @@ test("earlier comments that fail to load offer Retry where the button was, and R
   await expect(region.getByText("The release log is attached.")).toBeVisible();
   await expect(region.getByText("Could not load earlier comments")).toHaveCount(0);
   await expect(region.getByRole("button", { name: "Show earlier comments" })).toHaveCount(0);
+});
+
+test("the author edits and deletes their own comment, and a deleted comment keeps the replies under it", async ({ page }) => {
+  await mockControl(page);
+  const { edits, deletions } = await mockComments(page, [
+    thread(comment("7", priya, "Does this cover hotfixes?"), [comment("9", marcus, "Yes, hotfixes too.", { replyToId: "7" })]),
+    thread(comment("8", marcus, "The release log is attached.")),
+  ]);
+  await page.goto("/controls/12?tab=comments");
+
+  const region = page.getByRole("region", { name: "Comments" });
+  const own = region.getByRole("listitem").filter({ hasText: "hotfixes?" }).first();
+  // Only the author's own comment has the menu.
+  await expect(region.getByRole("listitem").filter({ hasText: "release log" })
+    .getByRole("button", { name: "Actions for your comment" })).toHaveCount(0);
+
+  await own.getByRole("button", { name: "Actions for your comment" }).first().click();
+  await page.getByRole("menuitem", { name: "Edit" }).click();
+  const box = region.getByRole("textbox", { name: "Edit your comment" });
+  await expect(box).toContainText("Does this cover hotfixes?");
+  await box.press("End");
+  await box.pressSequentially(" And rollbacks?");
+  await box.press("Enter");
+  await expect.poll(() => edits).toEqual([{ id: "7", body: "Does this cover hotfixes? And rollbacks?" }]);
+  await expect(region.getByText("Does this cover hotfixes? And rollbacks?")).toBeVisible();
+  await expect(region.getByText("Edited")).toBeVisible();
+
+  await own.getByRole("button", { name: "Actions for your comment" }).first().click();
+  await page.getByRole("menuitem", { name: "Delete" }).click();
+  await page.getByRole("alertdialog").getByRole("button", { name: "Delete comment" }).click();
+  await expect.poll(() => deletions).toEqual(["7"]);
+  await expect(region.getByText("This comment was deleted.")).toBeVisible();
+  await expect(region.getByText("Yes, hotfixes too.")).toBeVisible();
 });
