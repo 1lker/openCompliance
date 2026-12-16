@@ -2015,8 +2015,34 @@ a:has(.oc-break-at-separators) {
   background-color: var(--color-error-muted);
 }
 
-/* A severity grid's cells sit close, so each keeps room for a pressable count on a phone and the last column is as
-   wide as the others. */
-td:has(> .oc-severity-cell) {
-  padding-inline: var(--spacing-1);
+.oc-severity-grid {
+  inline-size: 100%;
+  table-layout: fixed;
+  border-collapse: separate;
+  border-spacing: var(--spacing-1);
+}
+
+.oc-severity-grid th,
+.oc-severity-grid td {
+  padding: 0;
+  font-weight: inherit;
+  text-align: center;
+}
+
+.oc-severity-grid th[scope="row"],
+.oc-severity-grid thead th:first-child {
+  text-align: start;
+}
+
+.oc-severity-grid-axis {
+  inline-size: calc(var(--size-element-lg) * 4);
+}
+
+.oc-severity-grid[data-compact="true"] .oc-severity-grid-axis {
+  inline-size: var(--size-element-lg);
+}
+
+.oc-severity-cell > button {
+  inline-size: 100%;
+  min-inline-size: 0;
 }

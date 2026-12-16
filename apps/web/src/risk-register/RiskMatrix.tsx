@@ -1,11 +1,10 @@
 import { Collapsible } from "@astryxdesign/core/Collapsible";
-import { proportional, Table, type TableColumn } from "@astryxdesign/core/Table";
 import { Text } from "@astryxdesign/core/Text";
 import { SegmentedControl, SegmentedControlItem } from "@astryxdesign/core/SegmentedControl";
 import { ToggleButton } from "@astryxdesign/core/ToggleButton";
 import { ContentStack, InlineFacts, InlineRow, TightStack } from "../ui/layout";
 import { TileGrid } from "../ui/layout/Grids";
-import { SeverityCell } from "../ui/layout/SeverityCell";
+import { SeverityGrid, type SeverityGridRow } from "../ui/layout/SeverityGrid";
 import { useIsNarrow } from "../ui/breakpoints";
 import { useState } from "react";
 import { VisuallyHidden } from "@astryxdesign/core/VisuallyHidden";
@@ -14,8 +13,6 @@ import {
 } from "./transport";
 
 type Assessment = "inherent" | "residual";
-type MatrixRow = { likelihood: RiskScore };
-const rows: MatrixRow[] = [...RISK_SCORES].reverse().map((likelihood) => ({ likelihood }));
 export type MatrixCell = `${Assessment}-${RiskScore}-${RiskScore}` | "unassessed";
 
 function cellOf(assessment: Assessment, likelihood: RiskScore | null, impact: RiskScore | null): MatrixCell | null {
@@ -63,46 +60,38 @@ function Matrix({ assessment, counts, selected, onChange, isNarrow }: {
   isNarrow: boolean;
 }) {
   const name = assessment === "inherent" ? "Inherent" : "Residual";
-  const columns: TableColumn<MatrixRow>[] = [
-    {
-      key: "likelihood",
-      header: isNarrow ? <VisuallyHidden>Likelihood / Impact</VisuallyHidden> : "Likelihood / Impact",
-      // A phone keeps the five cells wide enough to press: its rows say their score, and each cell's name the words.
-      width: proportional(isNarrow ? 1 : 2.5, { minWidth: 0 }),
-      renderCell: ({ likelihood }) => isNarrow ? <Text hasTabularNumbers>{likelihood}</Text> : (
-        <InlineRow><Text hasTabularNumbers>{likelihood}</Text><Text color="secondary">{likelihoodScores[likelihood]}</Text></InlineRow>
-      ),
-    },
-    ...RISK_SCORES.map((impact): TableColumn<MatrixRow> => ({
-      key: String(impact),
-      // The column says its impact score; the words are in each cell's name, as a narrow column cannot hold them.
-      header: <Text as="span" hasTabularNumbers>{impact}</Text>,
-      align: "center",
-      width: proportional(1, { minWidth: 0 }),
-      // Only a cell that holds risks takes its band's colour and is a button that filters the list.
-      renderCell: ({ likelihood }) => {
-        const cell = `${assessment}-${likelihood}-${impact}` as const;
-        const count = counts.get(cell) ?? 0;
-        return (
-          <SeverityCell severity={count > 0 ? cellLevel(likelihood, impact) : undefined}>
-            {(count > 0 || selected === cell) && (
-              <ToggleButton
-                label={`${name}: ${likelihoodScores[likelihood]} likelihood, ${impactScores[impact]} impact, ${count} ${count === 1 ? "risk" : "risks"}`}
-                isPressed={selected === cell}
-                onPressedChange={(pressed) => onChange(pressed ? cell : null)}
-              >
-                <Text as="span" hasTabularNumbers weight="medium">{count}</Text>
-              </ToggleButton>
-            )}
-          </SeverityCell>
-        );
-      },
-    })),
-  ];
+  const rows: SeverityGridRow[] = [...RISK_SCORES].reverse().map((likelihood) => ({
+    key: String(likelihood),
+    // A phone keeps the five cells wide enough to press: its rows say their score, and each cell's name the words.
+    header: isNarrow ? <Text hasTabularNumbers>{likelihood}</Text> : (
+      <InlineRow><Text hasTabularNumbers>{likelihood}</Text><Text color="secondary">{likelihoodScores[likelihood]}</Text></InlineRow>
+    ),
+    // Only a cell that holds risks takes its band's colour and is a button that filters the list.
+    cells: RISK_SCORES.map((impact) => {
+      const cell = `${assessment}-${likelihood}-${impact}` as const;
+      const count = counts.get(cell) ?? 0;
+      return {
+        key: String(impact),
+        severity: count > 0 ? cellLevel(likelihood, impact) : undefined,
+        content: (count > 0 || selected === cell) && (
+          <ToggleButton
+            label={`${name}: ${likelihoodScores[likelihood]} likelihood, ${impactScores[impact]} impact, ${count} ${count === 1 ? "risk" : "risks"}`}
+            isPressed={selected === cell}
+            onPressedChange={(pressed) => onChange(pressed ? cell : null)}
+          >
+            <Text as="span" hasTabularNumbers weight="medium">{count}</Text>
+          </ToggleButton>
+        ),
+      };
+    }),
+  }));
   return (
     <TightStack>
       {!isNarrow && <Text weight="medium">{name}</Text>}
-      <Table aria-label={`${name} risk matrix, likelihood by impact`} data={rows} idKey="likelihood" columns={columns} dividers="none" />
+      <SeverityGrid label={`${name} risk matrix, likelihood by impact`} isCompact={isNarrow} rows={rows}
+        corner={isNarrow ? <VisuallyHidden>Likelihood / Impact</VisuallyHidden> : <Text weight="medium">Likelihood / Impact</Text>}
+        // The column says its impact score; the words are in each cell's name.
+        columns={RISK_SCORES.map((impact) => ({ key: String(impact), header: <Text weight="medium" hasTabularNumbers>{impact}</Text> }))} />
       {isNarrow && <Text type="supporting" color="secondary">Rows are likelihood, columns impact, from 1 to 5.</Text>}
     </TightStack>
   );
