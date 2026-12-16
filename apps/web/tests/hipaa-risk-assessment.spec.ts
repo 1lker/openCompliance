@@ -50,7 +50,8 @@ function assessmentServer() {
       ...summary,
       threatsRated: ratings.length,
       threatsApplicable: ratings.filter(({ applicable }) => applicable).length,
-      highRisks: ratings.filter(({ likelihood, impact }) => (likelihood ?? 0) * (impact ?? 0) >= 15).length,
+      // The register's band: high when the likelihood or the impact is 4 or 5.
+      highRisks: ratings.filter(({ applicable, likelihood, impact }) => applicable && Math.max(likelihood ?? 0, impact ?? 0) >= 4).length,
       linkedRisks: ratings.filter(({ riskId }) => riskId !== null).length,
     };
   }
@@ -111,7 +112,8 @@ test("an operator rates a threat into the risk register, completes the version a
     riskWrites.push(body);
     risk = {
       id: "77", title: body.title, riskStatement: body.riskStatement, ownerMemberId: "priya", ownerActive: true,
-      scopeEntries: [], likelihood: body.likelihood, impact: body.impact, treatment: body.treatment,
+      scopeEntries: [], likelihood: body.likelihood, impact: body.impact,
+      likelihoodScore: body.likelihoodScore, impactScore: body.impactScore, treatment: body.treatment,
       createdAt: openedAt, createdByMemberId: "priya", revision: 1, revisedAt: openedAt, revisedByMemberId: "priya",
       owner: priya, createdBy: priya, revisedBy: priya,
     };
@@ -139,19 +141,35 @@ test("an operator rates a threat into the risk register, completes the version a
   const threatRow = page.getByRole("link", { name: "Lost or stolen laptop", exact: true });
   const drawer = page.getByRole("dialog", { name: "Lost or stolen laptop" });
   await threatRow.click();
-  // A threat applies until the reader says it does not, at the catalogue's suggested likelihood and impact.
+  // A threat applies until the reader says it does not. The catalogue only suggests a likelihood and an impact: nothing
+  // is saved until the reader picks both.
   await expect(drawer.getByRole("checkbox", { name: "Does not apply" })).not.toBeChecked();
-  await drawer.getByRole("button", { name: "Save to risk register" }).click();
+  const likelihood = drawer.getByRole("combobox", { name: /^Likelihood/ });
+  const impact = drawer.getByRole("combobox", { name: /^Impact/ });
+  await expect(likelihood).toHaveAccessibleDescription(/Suggested: Likely/);
+  await expect(impact).toHaveAccessibleDescription(/Suggested: Major/);
+  const saveRating = drawer.getByRole("button", { name: "Save rating" });
+  const saveToRegister = drawer.getByRole("button", { name: "Save to risk register" });
+  await expect(saveRating).toBeDisabled();
+  await expect(saveToRegister).toBeDisabled();
+  await likelihood.click();
+  await page.getByRole("option", { name: "Likely", exact: true }).click();
+  await expect(saveToRegister).toBeDisabled();
+  await impact.click();
+  await page.getByRole("option", { name: "Minor", exact: true }).click();
+  await saveToRegister.click();
   await expect(drawer).toBeHidden();
 
-  // The catalogue's suggestion is the rating, and the risk is the catalogue's proposal, owned by the reader.
-  expect(ratingWrites).toEqual([{ applicable: true, likelihood: 4, impact: 4, note: "" }]);
+  // The picked rating is saved, and the risk is the catalogue's proposal at those scores, owned by the reader.
+  expect(ratingWrites).toEqual([{ applicable: true, likelihood: 4, impact: 2, note: "" }]);
   expect(riskWrites).toHaveLength(1);
   expect(riskWrites[0]).toMatchObject({
     title: "Lost or stolen device exposes ePHI",
     ownerMemberId: "priya",
     likelihood: "high",
-    impact: "high",
+    impact: "low",
+    likelihoodScore: 4,
+    impactScore: 2,
     treatment: { strategy: "mitigate", rationale: catalogue.threats[0]!.riskTemplate.treatment },
   });
   expect(linkWrites).toEqual([{ riskId: "77" }]);
@@ -238,8 +256,9 @@ test("the header figures open the rows they count, and the filters keep only the
     json: { ...catalogue, threats: [...catalogue.threats, ransomware] } satisfies Catalogue,
   }));
   const version = openVersion({ threatsTotal: 2, threatsRated: 1, threatsApplicable: 1, highRisks: 1 });
+  // Likely and Minor: the register rates the risk high by its likelihood alone, so the threat is high here too.
   const laptopRating: ThreatRating = {
-    threatKey: "lost-or-stolen-laptop", applicable: true, likelihood: 4, impact: 4, note: "", riskId: null, ratedAt: openedAt, ratedBy: priya,
+    threatKey: "lost-or-stolen-laptop", applicable: true, likelihood: 4, impact: 2, note: "", riskId: null, ratedAt: openedAt, ratedBy: priya,
   };
   await page.route(/\/api\/hipaa-sra\/assessments\/7$/, (route) => route.fulfill({
     json: {
@@ -252,7 +271,7 @@ test("the header figures open the rows they count, and the filters keep only the
   const laptop = page.getByRole("link", { name: "Lost or stolen laptop", exact: true });
   const ransomwareRow = page.getByRole("link", { name: "Ransomware encrypts the EHR", exact: true });
 
-  // High risks opens the threats rated as a high risk.
+  // High risks opens the threats in the register's high band.
   await page.getByRole("link", { name: "1", exact: true }).click();
   await expect(page).toHaveURL(/[?&]rating=high/);
   await expect(laptop).toBeVisible();

@@ -10,7 +10,14 @@ import type { WorkspaceAccess } from "../api";
 import { ControlScopeError } from "../controls/transport";
 import { riskRegisterKeys } from "../risk-register/queries";
 import { riskRecordHref } from "../risk-register/route";
-import { readRisk } from "../risk-register/transport";
+import {
+  impactScores,
+  isRiskScore,
+  likelihoodScores,
+  readRisk,
+  RISK_SCORES,
+  type RiskScore,
+} from "../risk-register/transport";
 import type { ApiError } from "../shared/apiError";
 import { codePointLength } from "../shared/decoders";
 import { TEXT_MAX } from "../shared/limits";
@@ -23,11 +30,10 @@ import { InfoDrawer } from "../ui/overlay/InfoDrawer";
 import { PeekBlock } from "../ui/overlay/PeekBlock";
 import { Person } from "../ui/Person";
 import { WrittenText } from "../ui/WrittenText";
-import { impactLabels, likelihoodLabels, RiskScoreText, sourceLabels } from "./labels";
+import { ratingBand, RiskBandText, sourceLabels } from "./labels";
 import { useAssessmentCacheSync } from "./queries";
 import {
   addThreatToRiskRegister,
-  RATING_SCALE,
   rateThreat,
   type Assessment,
   type Threat,
@@ -36,8 +42,14 @@ import {
 } from "./transport";
 import { useAssessmentWrite } from "./useAssessmentWrite";
 
-const likelihoodOptions = RATING_SCALE.map((value) => ({ value: String(value), label: likelihoodLabels[value] ?? String(value) }));
-const impactOptions = RATING_SCALE.map((value) => ({ value: String(value), label: impactLabels[value] ?? String(value) }));
+const likelihoodOptions = RISK_SCORES.map((value) => ({ value: String(value), label: likelihoodScores[value] }));
+const impactOptions = RISK_SCORES.map((value) => ({ value: String(value), label: impactScores[value] }));
+
+/** A picked score, or null while the field is empty. */
+function scoreOf(value: string | null): RiskScore | null {
+  const score = Number(value);
+  return value !== null && isRiskScore(score) ? score : null;
+}
 
 function LastRating({ rating }: { rating: ThreatRating }) {
   return <Person person={rating.ratedBy} secondary={<DateText value={rating.ratedAt} withTime />} inline size="supporting" />;
@@ -85,9 +97,12 @@ function ThreatPeek({ access, threat, rating, onClose, onAccessChange }: {
           placement="stack"
           items={[
             { label: "Rating", value: rating === undefined ? "Not rated" : applies ? null : "Does not apply" },
-            { label: "Likelihood", value: likelihood !== null ? likelihoodLabels[likelihood] : null },
-            { label: "Impact", value: impact !== null ? impactLabels[impact] : null },
-            { label: "Risk", value: likelihood !== null && impact !== null ? <RiskScoreText score={likelihood * impact} /> : null },
+            { label: "Likelihood", value: likelihood !== null ? likelihoodScores[likelihood] : null },
+            { label: "Impact", value: impact !== null ? impactScores[impact] : null },
+            {
+              label: "Risk",
+              value: likelihood !== null && impact !== null ? <RiskBandText band={ratingBand(likelihood, impact)} /> : null,
+            },
             { label: "Note", value: rating?.note ? <WrittenText>{rating.note}</WrittenText> : null },
             {
               label: "Risk register",
@@ -103,11 +118,12 @@ function ThreatPeek({ access, threat, rating, onClose, onAccessChange }: {
 
 /**
  * One threat's rating in the open version (DESIGN.md pattern 2, an edit form in a `FormDrawer`): a threat applies
- * unless the reader says it does not, and while it applies its likelihood and impact start at the catalogue's
- * suggestion, said so under each until the reader changes it, and the risk they make shows as they change. A threat
- * that applies and has no risk yet can go to the risk register from here, in one action whose name says it saves: the
- * rating as the form shows it is saved (the register links only a threat whose saved rating applies), then a risk owned
- * by the reader is recorded from the catalogue's proposal, and the two are linked.
+ * unless the reader says it does not, and while it applies the reader picks its likelihood and impact, both required.
+ * They start at the reader's saved rating, or empty: the catalogue's suggestion is only a hint under each field, never
+ * a rating nobody picked. The band they make, as the risk register would give it, shows as they change. A threat that
+ * applies and has no risk yet can go to the risk register from here, in one action whose name says it saves: the rating
+ * as the form shows it is saved (the register links only a threat whose saved rating applies), then a risk owned by the
+ * reader is recorded from the catalogue's proposal at the picked scores, and the two are linked.
  */
 function ThreatForm({ access, assessment, threat, rating, onClose, onAccessChange, onStale }: {
   access: WorkspaceAccess;
@@ -119,8 +135,8 @@ function ThreatForm({ access, assessment, threat, rating, onClose, onAccessChang
   onStale: () => void;
 }) {
   const openedApplies = rating?.applicable ?? true;
-  const openedLikelihood = String(rating?.likelihood ?? threat.suggestedLikelihood);
-  const openedImpact = String(rating?.impact ?? threat.suggestedImpact);
+  const openedLikelihood = rating?.likelihood == null ? null : String(rating.likelihood);
+  const openedImpact = rating?.impact == null ? null : String(rating.impact);
   const [applies, setApplies] = useState(openedApplies);
   const [likelihood, setLikelihood] = useState(openedLikelihood);
   const [impact, setImpact] = useState(openedImpact);
@@ -131,19 +147,21 @@ function ThreatForm({ access, assessment, threat, rating, onClose, onAccessChang
   const toast = useActionToast();
 
   const trimmedNote = note.trim();
-  const missing = codePointLength(trimmedNote) > TEXT_MAX
-    ? `Keep the note to ${TEXT_MAX.toLocaleString("en")} characters.`
-    : undefined;
+  const likelihoodScore = scoreOf(likelihood);
+  const impactScore = scoreOf(impact);
+  const missing = applies && (likelihoodScore === null || impactScore === null)
+    ? "Choose a likelihood and an impact."
+    : codePointLength(trimmedNote) > TEXT_MAX ? `Keep the note to ${TEXT_MAX.toLocaleString("en")} characters.`
+      : undefined;
   const isDirty = applies !== openedApplies || note !== (rating?.note ?? "")
     || (applies && (likelihood !== openedLikelihood || impact !== openedImpact));
   const canAdd = applies && !rating?.riskId;
-  const isSuggestedLikelihood = rating?.likelihood == null && likelihood === String(threat.suggestedLikelihood);
-  const isSuggestedImpact = rating?.impact == null && impact === String(threat.suggestedImpact);
 
-  function input(): ThreatRatingInput {
-    return applies
-      ? { applicable: true, likelihood: Number(likelihood), impact: Number(impact), note: trimmedNote }
-      : { applicable: false, likelihood: null, impact: null, note: trimmedNote };
+  function input(): ThreatRatingInput | null {
+    if (!applies) return { applicable: false, likelihood: null, impact: null, note: trimmedNote };
+    return likelihoodScore === null || impactScore === null
+      ? null
+      : { applicable: true, likelihood: likelihoodScore, impact: impactScore, note: trimmedNote };
   }
 
   function clear() {
@@ -151,10 +169,11 @@ function ThreatForm({ access, assessment, threat, rating, onClose, onAccessChang
   }
 
   function submit() {
-    if (missing) return;
+    const rated = input();
+    if (missing || !rated) return;
     setAdding(false);
     void write.run(
-      (_requestId, signal) => rateThreat(access, assessment.id, threat.key, input(), signal),
+      (_requestId, signal) => rateThreat(access, assessment.id, threat.key, rated, signal),
       (saved) => {
         sync.ratingSaved(assessment, saved);
         toast.done("Rating saved");
@@ -165,11 +184,12 @@ function ThreatForm({ access, assessment, threat, rating, onClose, onAccessChang
   }
 
   function addToRiskRegister() {
-    if (missing || !canAdd) return;
+    const rated = input();
+    if (missing || !canAdd || !rated) return;
     setAdding(true);
     void write.run(
       async (requestId, signal) => {
-        const saved = await rateThreat(access, assessment.id, threat.key, input(), signal);
+        const saved = await rateThreat(access, assessment.id, threat.key, rated, signal);
         sync.ratingSaved(assessment, saved);
         return addThreatToRiskRegister(access, assessment.id, threat, saved, requestId, signal);
       },
@@ -217,21 +237,28 @@ function ThreatForm({ access, assessment, threat, rating, onClose, onAccessChang
         <>
           <Selector
             label="Likelihood"
-            description={isSuggestedLikelihood ? "Suggested" : undefined}
+            description={`Suggested: ${likelihoodScores[threat.suggestedLikelihood]}`}
+            placeholder="Not set"
             options={likelihoodOptions}
-            value={likelihood}
+            value={likelihood ?? undefined}
             onChange={(value) => { clear(); setLikelihood(value); }}
             isDisabled={write.busy}
           />
           <Selector
             label="Impact"
-            description={isSuggestedImpact ? "Suggested" : undefined}
+            description={`Suggested: ${impactScores[threat.suggestedImpact]}`}
+            placeholder="Not set"
             options={impactOptions}
-            value={impact}
+            value={impact ?? undefined}
             onChange={(value) => { clear(); setImpact(value); }}
             isDisabled={write.busy}
           />
-          <Facts placement="stack" items={[{ label: "Risk", value: <RiskScoreText score={Number(likelihood) * Number(impact)} /> }]} />
+          {likelihoodScore !== null && impactScore !== null && (
+            <Facts
+              placement="stack"
+              items={[{ label: "Risk", value: <RiskBandText band={ratingBand(likelihoodScore, impactScore)} /> }]}
+            />
+          )}
         </>
       )}
       <TextArea

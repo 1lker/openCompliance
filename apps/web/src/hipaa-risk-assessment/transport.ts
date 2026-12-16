@@ -1,7 +1,7 @@
 import type { WorkspaceAccess } from "../api";
 import { ControlScopeError } from "../controls/transport";
 import type { components } from "../generated/schema";
-import { createRisk, type RiskLevel } from "../risk-register/transport";
+import { createRisk, isRiskScore, type RiskScore } from "../risk-register/transport";
 import { sameMemberScope } from "../shared/access";
 import { ApiError, errorCodeFromPayload } from "../shared/apiError";
 import {
@@ -38,8 +38,8 @@ export type Threat = {
   description: string;
   source: ThreatSource;
   safeguards: string[];
-  suggestedLikelihood: number;
-  suggestedImpact: number;
+  suggestedLikelihood: RiskScore;
+  suggestedImpact: RiskScore;
   riskTemplate: { title: string; treatment: string };
 };
 
@@ -80,8 +80,8 @@ export type SafeguardAnswer = {
 export type ThreatRating = {
   threatKey: string;
   applicable: boolean;
-  likelihood: number | null;
-  impact: number | null;
+  likelihood: RiskScore | null;
+  impact: RiskScore | null;
   note: string;
   riskId: string | null;
   ratedAt: string;
@@ -102,8 +102,8 @@ export type Assessment = {
 
 export type ThreatRatingInput = {
   applicable: boolean;
-  likelihood: number | null;
-  impact: number | null;
+  likelihood: RiskScore | null;
+  impact: RiskScore | null;
   note: string;
 };
 
@@ -130,9 +130,6 @@ export const SAFEGUARD_STATUSES = [
 ] as const satisfies readonly SafeguardStatus[];
 
 const VERSION_STATES = ["open", "completed"] as const satisfies readonly VersionState[];
-
-/** The likelihood and impact scale the server takes: whole numbers from 1 to this. */
-export const RATING_SCALE = [1, 2, 3, 4, 5] as const;
 
 type Schemas = components["schemas"];
 
@@ -172,10 +169,6 @@ function write(path: string, access: WorkspaceAccess, method: "POST" | "PUT", bo
   });
 }
 
-function isRating(value: unknown): value is number {
-  return typeof value === "number" && (RATING_SCALE as readonly number[]).includes(value);
-}
-
 function isPersonRef(value: unknown): value is PersonRef {
   return isRecord(value)
     && isNonEmptyString(value.id)
@@ -200,8 +193,8 @@ function isThreat(value: unknown): value is Threat {
     && typeof value.description === "string"
     && isOneOf(THREAT_SOURCES, value.source)
     && Array.isArray(value.safeguards) && value.safeguards.every((id) => typeof id === "string")
-    && isRating(value.suggestedLikelihood)
-    && isRating(value.suggestedImpact)
+    && isRiskScore(value.suggestedLikelihood)
+    && isRiskScore(value.suggestedImpact)
     && isRecord(value.riskTemplate)
     && typeof value.riskTemplate.title === "string"
     && typeof value.riskTemplate.treatment === "string";
@@ -245,10 +238,10 @@ function isSafeguardAnswer(value: unknown): value is SafeguardAnswer {
 function isThreatRating(value: unknown): value is ThreatRating {
   if (!isRecord(value)) return false;
   const rated = value.applicable === true
-    ? isRating(value.likelihood) && isRating(value.impact)
+    ? isRiskScore(value.likelihood) && isRiskScore(value.impact)
     : value.applicable === false
-      && (value.likelihood === null || isRating(value.likelihood))
-      && (value.impact === null || isRating(value.impact));
+      && (value.likelihood === null || isRiskScore(value.likelihood))
+      && (value.impact === null || isRiskScore(value.impact));
   return rated
     && isNonEmptyString(value.threatKey)
     && typeof value.note === "string"
@@ -379,13 +372,6 @@ export function versionExportHref(id: string, version: number): string {
 }
 
 /**
- * The register's three-step rating for a 1-to-5 rating: 1 and 2 are low, 3 is medium, 4 and 5 are high.
- */
-export function riskLevelOf(rating: number): RiskLevel {
-  return rating <= 2 ? "low" : rating === 3 ? "medium" : "high";
-}
-
-/**
  * Records a rated threat in the risk register, owned by the reader, from the catalogue's proposal, and links it to the
  * threat. `requestId` stays the same across retries, so a retry after a failed link finds the risk it created.
  */
@@ -403,8 +389,8 @@ export async function addThreatToRiskRegister(
     riskStatement: threat.description,
     ownerMemberId: access.memberId,
     scopeEntryIds: [],
-    likelihood: riskLevelOf(rating.likelihood),
-    impact: riskLevelOf(rating.impact),
+    likelihood: rating.likelihood,
+    impact: rating.impact,
     residualLikelihood: null,
     residualImpact: null,
     treatment: { strategy: "mitigate", rationale: threat.riskTemplate.treatment },

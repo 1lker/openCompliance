@@ -20,11 +20,11 @@ type ThreatRow = { threat: Threat; rating: ThreatRating | undefined };
 
 /**
  * The threats to electronic protected health information by where they come from, each source with how many are rated
- * (under a filter, how many of its threats the filter keeps), one two-line row each: the threat and, when its score is a
- * high risk, that mark; under it its likelihood, impact and score and whether its risk is in the register, or that it
- * is not rated or does not apply. The description and the note sit in its drawer. Under a filter a source with no match
- * is left out; with no filter a source whose threats were all rated when the tab opened folds its rows away (one the
- * reader finishes meanwhile stays open under their hand).
+ * (under a filter, how many of its threats the filter keeps), one two-line row each: the threat and, when its rating
+ * falls in the risk register's high band, that mark; under it its likelihood and impact, any other band, and whether
+ * its risk is in the register, or that it is not rated or does not apply. The description and the note sit in its
+ * drawer. Under a filter a source with no match is left out; with no filter a source whose threats were all rated when
+ * the tab opened folds its rows away (one the reader finishes meanwhile stays open under their hand).
  */
 export function ThreatsTab({ threats, ratings, filter, openKey, hrefFor, onOpen, empty }: {
   threats: readonly Threat[];

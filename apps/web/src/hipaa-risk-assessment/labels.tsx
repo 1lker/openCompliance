@@ -1,4 +1,12 @@
 import type { ReactNode } from "react";
+import {
+  impactScores,
+  likelihoodScores,
+  riskLevels,
+  scoreLevel,
+  type RiskLevel,
+  type RiskScore,
+} from "../risk-register/transport";
 import { DateText } from "../ui/DateText";
 import { StatusMark, type StatusTextSize } from "../ui/status/StatusMark";
 import type { AnswerFilter, RatingFilter } from "./route";
@@ -36,25 +44,6 @@ export const safeguardStatusLabels: Record<SafeguardStatus, string> = {
   not_applicable: "Not applicable",
 };
 
-export const likelihoodLabels: Record<number, string> = {
-  1: "Rare",
-  2: "Unlikely",
-  3: "Possible",
-  4: "Likely",
-  5: "Almost certain",
-};
-
-export const impactLabels: Record<number, string> = {
-  1: "Negligible",
-  2: "Minor",
-  3: "Moderate",
-  4: "Major",
-  5: "Severe",
-};
-
-/** The score from which a threat counts as a high risk: the server's High risks count uses the same rule. */
-export const HIGH_RISK_SCORE = 15;
-
 export function versionText(version: number): string {
   return `Version ${version}`;
 }
@@ -77,29 +66,41 @@ export function requirementText(safeguard: { required: boolean }): string {
   return safeguard.required ? "Required" : "Addressable";
 }
 
-export function threatScore(rating: ThreatRating | undefined): number | null {
-  if (!rating?.applicable || rating.likelihood === null || rating.impact === null) return null;
-  return rating.likelihood * rating.impact;
+const BANDS: readonly RiskLevel[] = ["low", "medium", "high"];
+
+/**
+ * The band a likelihood and an impact make, the one the risk register gives the risk they record: the higher of the
+ * two scores' bands, so a threat reads the same here as its risk does in the register.
+ */
+export function ratingBand(likelihood: RiskScore, impact: RiskScore): RiskLevel {
+  const [byLikelihood, byImpact] = [scoreLevel(likelihood), scoreLevel(impact)];
+  return BANDS.indexOf(byLikelihood) > BANDS.indexOf(byImpact) ? byLikelihood : byImpact;
 }
 
-export function isHighScore(score: number | null): boolean {
-  return score !== null && score >= HIGH_RISK_SCORE;
-}
-
+/** A threat rated into the high band; one not rated, or that does not apply, has no band. */
 export function isHighRisk(rating: ThreatRating | undefined): boolean {
-  return isHighScore(threatScore(rating));
+  return rating?.applicable === true && rating.likelihood !== null && rating.impact !== null
+    && ratingBand(rating.likelihood, rating.impact) === "high";
 }
 
-/** `Likely × Major` and the score it makes, the two facts a rated threat shows. */
-export function scoreFacts(likelihood: number, impact: number): string[] {
-  return [`${likelihoodLabels[likelihood] ?? ""} × ${impactLabels[impact] ?? ""}`, String(likelihood * impact)];
+/** `Likely × Major`: the likelihood and impact a rated threat shows. */
+export function ratingText(likelihood: RiskScore, impact: RiskScore): string {
+  return `${likelihoodScores[likelihood]} × ${impactScores[impact]}`;
 }
 
-/** A threat's row facts: its rating and score and whether its risk is in the register, or why it has no score. */
+/**
+ * A threat's row facts: its rating, its band unless it is high (the row's mark says that), and whether its risk is in
+ * the register; or why it has no band.
+ */
 export function threatFacts(rating: ThreatRating | undefined): ReactNode[] {
   if (rating === undefined) return ["Not rated"];
   if (!rating.applicable || rating.likelihood === null || rating.impact === null) return ["Does not apply"];
-  return [...scoreFacts(rating.likelihood, rating.impact), rating.riskId !== null && "In risk register"];
+  const band = ratingBand(rating.likelihood, rating.impact);
+  return [
+    ratingText(rating.likelihood, rating.impact),
+    band !== "high" && `${riskLevels[band]} risk`,
+    rating.riskId !== null && "In risk register",
+  ];
 }
 
 /** `65 safeguards` with no filter, `12 of 65 safeguards` under one. */
@@ -156,14 +157,14 @@ export function VersionStateText({ state, size }: { state: VersionState; size?: 
     : <StatusMark form="done" label="Completed" size={size} />;
 }
 
-/** A threat rated at the high-risk score or above: the one rating a reader must act on. */
-export function HighRiskText({ score, size }: { score?: number; size?: StatusTextSize }) {
-  return <StatusMark form="attention" label="High" detail={score === undefined ? undefined : String(score)} size={size} />;
+/** A threat in the register's high band: the one band a reader must act on. */
+export function HighRiskText({ size }: { size?: StatusTextSize }) {
+  return <StatusMark form="attention" label={riskLevels.high} size={size} />;
 }
 
-/** A threat's score, marked High from the high-risk score: `High · 16`, or `8`. */
-export function RiskScoreText({ score }: { score: number }) {
-  return isHighScore(score) ? <HighRiskText score={score} /> : <>{score}</>;
+/** A threat's band, as the register names it: `High` marked, `Medium` or `Low` as text. */
+export function RiskBandText({ band }: { band: RiskLevel }) {
+  return band === "high" ? <HighRiskText /> : <>{riskLevels[band]}</>;
 }
 
 /**
