@@ -13,6 +13,8 @@ use tower::ServiceExt;
 use super::*;
 use crate::access::{AccessPolicy, Role};
 
+mod records;
+
 const ORIGIN: &str = "http://127.0.0.1:3000";
 const ACTIVITY: &str = "/api/workspace/activity";
 

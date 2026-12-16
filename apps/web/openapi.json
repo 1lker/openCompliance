@@ -80420,6 +80420,134 @@
         "x-required-capability": "workspace_administration:workspace"
       }
     },
+    "/api/workspace/activity/records": {
+      "get": {
+        "tags": [
+          "workspace_activity::records"
+        ],
+        "operationId": "listWorkspaceActivityRecords",
+        "parameters": [
+          {
+            "name": "recordType",
+            "in": "query",
+            "description": "The register to search.",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "description": "Record categories supported by the `recordType` activity filter.",
+              "enum": [
+                "control",
+                "policy",
+                "document",
+                "check",
+                "engagement",
+                "finding",
+                "statement",
+                "scope_entry",
+                "risk",
+                "incident",
+                "vulnerability",
+                "vendor",
+                "dsr",
+                "internal_audit",
+                "management_review",
+                "nonconformity",
+                "change",
+                "processing",
+                "trust_center",
+                "api_token",
+                "custom_rule",
+                "member",
+                "connector",
+                "test",
+                "restore_drill"
+              ]
+            }
+          },
+          {
+            "name": "search",
+            "in": "query",
+            "description": "Words the record's title or identifying detail contains, in any order, or the record's exact\nID, ignoring case; at most 160 characters. Cannot be combined with `recordId`.",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "recordId",
+            "in": "query",
+            "description": "Answers this one record, to name a record that is already selected.",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Up to 50 records of one type the Record filter of Activity can be set to, including retired records and incident exercises: the record whose exact ID is searched for, then checks newest first and every other type by title with the closest title matches first. A member is offered only the records that type's own register shows them.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ActivityRecordPage"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Missing, unknown or unpickable record type, invalid search or record ID, or both a search and a record ID",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sign-in required; or a current session is required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Role or capability not allowed, for Activity or for the register of this record type; or the route does not admit the member's role",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Activity unavailable in this scope",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Records could not be read",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        },
+        "x-required-capability": "workspace_administration:workspace"
+      }
+    },
     "/api/workspace/brand": {
       "get": {
         "tags": [
@@ -83402,6 +83530,50 @@
           }
         }
       },
+      "ActivityRecord": {
+        "type": "object",
+        "required": [
+          "id",
+          "title",
+          "detail",
+          "recordedAt",
+          "state"
+        ],
+        "properties": {
+          "detail": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "What tells the record apart from others of the same title: a check's repository, an\nincident's reference, a vulnerability's scanner key or a member's contact email."
+          },
+          "id": {
+            "type": "string"
+          },
+          "recordedAt": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time",
+            "description": "When a check ran, or when another record was created. Null for members and tests."
+          },
+          "state": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/ActivityRecordState"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "title": {
+            "type": "string",
+            "description": "The record's current title; for a member the display name, empty when none is recorded."
+          }
+        }
+      },
       "ActivityRecordComment": {
         "type": "object",
         "description": "The record a comment was added to, or whose thread was resolved or reopened.",
@@ -83439,6 +83611,40 @@
             "description": "The record's current title; null when the record no longer exists."
           }
         }
+      },
+      "ActivityRecordPage": {
+        "type": "object",
+        "required": [
+          "access",
+          "records",
+          "hasMore"
+        ],
+        "properties": {
+          "access": {
+            "$ref": "#/components/schemas/Member"
+          },
+          "hasMore": {
+            "type": "boolean",
+            "description": "Whether more records match than the answer lists."
+          },
+          "records": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ActivityRecord"
+            }
+          }
+        }
+      },
+      "ActivityRecordState": {
+        "type": "string",
+        "description": "What sets a record apart from the current ones of its register.",
+        "enum": [
+          "retired",
+          "exercise",
+          "revoked",
+          "removed",
+          "deleted"
+        ]
       },
       "ActivityRestoreDrill": {
         "type": "object",
