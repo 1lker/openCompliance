@@ -44,7 +44,7 @@ export function UnsubscribePage({ token, appearanceMenu }: { token: string; appe
   useEffect(() => {
     document.title = t("unsubscribe.title");
   }, [t]);
-  const components = { settings: <Link href={viewPaths.notifications} /> };
+  const components = { settings: <Link href={viewPaths.notifications}>{t("unsubscribe.settings")}</Link> };
   const link = useQuery({
     queryKey: ["unsubscribe", token],
     queryFn: ({ signal }) => call(token, "GET", signal),

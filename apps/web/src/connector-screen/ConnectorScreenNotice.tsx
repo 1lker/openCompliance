@@ -76,7 +76,7 @@ export default function ConnectorScreenNotice<C extends BaseConnection>({ defini
         title={t("connections.disconnected", { label })}
         description={(
           <Trans ns="workspace-admin" i18nKey="connections.reconnectHint" values={{ label }}
-            components={{ linkTo: <TextLink href={views.connectors.href} /> }} />
+            components={{ linkTo: <TextLink href={views.connectors.href}>{t("connections.connectorLink")}</TextLink> }} />
         )}
       />
     );
@@ -140,7 +140,9 @@ export default function ConnectorScreenNotice<C extends BaseConnection>({ defini
           description={(
             <Trans ns="workspace-admin" i18nKey="connections.setMissing" count={names.length}
               values={{ advice: definition.unsetParameterAdvice }}
-              components={{ linkTo: <TextLink href={testRecordHref(test.ruleId, "settings")} /> }} />
+              components={{ linkTo: <TextLink href={testRecordHref(test.ruleId, "settings")}>
+                {t("connections.settingsLink")}
+              </TextLink> }} />
           )}
         />
       );

@@ -51,7 +51,10 @@ export default function FirstSetup({ setupCode, onCreated }: {
           {t("setup.missing")}
         </Text>
         <Text as="p" color="secondary">
-          <Trans ns="workspace-admin" i18nKey="setup.commands" components={{ logs: <Code />, create: <Code /> }} />
+          <Trans ns="workspace-admin" i18nKey="setup.commands" components={{
+            logs: <Code>{t("setup.logs")}</Code>,
+            create: <Code>{t("setup.createLink")}</Code>,
+          }} />
         </Text>
       </ContentStack>
     );

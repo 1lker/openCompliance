@@ -176,7 +176,9 @@
     "required": "Enter your name.",
     "email": "Work email",
     "create": "Create administrator",
-    "commands": "Find it with <logs>docker compose logs app</logs>, or print a new one with <create>docker compose exec app open-compliance-api setup-link</create>."
+    "commands": "Find it with <logs/>, or print a new one with <create/>.",
+    "logs": "docker compose logs app",
+    "createLink": "docker compose exec app open-compliance-api setup-link"
   },
   "unsubscribe": {
     "title": "Turn off emails",
@@ -184,8 +186,8 @@
     "failed": "Could not check this link",
     "updateFailed": "Could not turn these emails off",
     "stop": "Turn off these emails",
-    "invalid": "This link no longer works. Sign in and choose which emails you get in <settings>notification settings</settings>.",
-    "done": "You no longer get emails for “{{label}}”. Change this any time in <settings>notification settings</settings>.",
+    "invalid": "This link no longer works. Sign in and choose which emails you get in <settings/>.",
+    "done": "You no longer get emails for “{{label}}”. Change this any time in <settings/>.",
     "confirm": "Stop emails for “{{label}}”? Your other emails and your inbox in the app stay as they are.",
     "category": {
       "assignments": "Assigned to me",
@@ -195,7 +197,8 @@
       "failed_checks": "Failed checks",
       "connector_health": "Connector health",
       "engagement_access": "Audit access"
-    }
+    },
+    "settings": "notification settings"
   },
   "migrations": {
     "upload": "Upload export",
@@ -863,15 +866,15 @@
     "confirmDisconnect": "Disconnect {{label}}?",
     "refreshFailed": "{{label}} data could not be refreshed",
     "testHint": "Check links and catalog results for {{label}} tests could not be loaded. Try again.",
-    "reconnectHint": "Scheduled runs are stopped and earlier results stay. Reconnect {{label}} here or on <linkTo>Connectors</linkTo> to run its tests again.",
+    "reconnectHint": "Scheduled runs are stopped and earlier results stay. Reconnect {{label}} here or on <linkTo/> to run its tests again.",
     "secretRetry": "{{diagnostic}} Check <setting/> and run again.",
     "readFailed": "{{label}} could not be read",
     "denied": "{{label}} did not grant {{permissions}}",
     "refused": "{{label}} refused the credential",
     "attention": "{{label}} needs attention",
     "missingSettings": "{{names}} not set",
-    "setMissing_one": "{{advice}} Set it in the <linkTo>test's settings</linkTo>.",
-    "setMissing_other": "{{advice}} Set them in the <linkTo>test's settings</linkTo>.",
+    "setMissing_one": "{{advice}} Set it in the <linkTo/>.",
+    "setMissing_other": "{{advice}} Set them in the <linkTo/>.",
     "days_one": "{{number}} day",
     "days_other": "{{number}} days",
     "ofTotal": "of {{total}}",
@@ -912,7 +915,9 @@
     "seenDate": "Seen <date/>",
     "sensorDate": "Sensor seen <date/>",
     "loginDate": "Signed in <date/>",
-    "scanDate": "Scanned <date/>"
+    "scanDate": "Scanned <date/>",
+    "connectorLink": "Connectors",
+    "settingsLink": "test's settings"
   },
   "lifecycle": {
     "scope": {

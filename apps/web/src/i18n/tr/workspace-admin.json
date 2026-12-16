@@ -176,7 +176,9 @@
     "required": "Adınızı girin.",
     "email": "İş e-postası",
     "create": "Yönetici oluştur",
-    "commands": "Bağlantıyı bulmak için <logs>docker compose logs app</logs>, yeni bir bağlantı oluşturmak için <create>docker compose exec app open-compliance-api setup-link</create> komutunu çalıştırın."
+    "commands": "Bağlantıyı bulmak için <logs/>, yeni bir bağlantı oluşturmak için <create/> komutunu çalıştırın.",
+    "logs": "docker compose logs app",
+    "createLink": "docker compose exec app open-compliance-api setup-link"
   },
   "unsubscribe": {
     "title": "E-postaları kapat",
@@ -184,8 +186,8 @@
     "failed": "Bu bağlantı kontrol edilemedi",
     "updateFailed": "Bu e-postalar kapatılamadı",
     "stop": "Bu e-postaları kapat",
-    "invalid": "Bu bağlantı artık çalışmıyor. Giriş yapın ve <settings>bildirim ayarlarından</settings> hangi e-postaları alacağınızı seçin.",
-    "done": "Artık “{{label}}” için e-posta almayacaksınız. Bu tercihi istediğiniz zaman <settings>bildirim ayarlarından</settings> değiştirebilirsiniz.",
+    "invalid": "Bu bağlantı artık çalışmıyor. Giriş yapın ve <settings/> hangi e-postaları alacağınızı seçin.",
+    "done": "Artık “{{label}}” için e-posta almayacaksınız. Bu tercihi istediğiniz zaman <settings/> değiştirebilirsiniz.",
     "confirm": "“{{label}}” e-postaları kapatılsın mı? Diğer e-postalarınız ve uygulamadaki gelen kutunuz değişmez.",
     "category": {
       "assignments": "Bana atananlar",
@@ -195,7 +197,8 @@
       "failed_checks": "Başarısız kontroller",
       "connector_health": "Bağlayıcı durumu",
       "engagement_access": "Denetim erişimi"
-    }
+    },
+    "settings": "bildirim ayarlarından"
   },
   "migrations": {
     "upload": "Dışa aktarılan dosyayı yükle",
@@ -863,15 +866,15 @@
     "confirmDisconnect": "{{label}} bağlantısı kesilsin mi?",
     "refreshFailed": "{{label}} verileri yenilenemedi",
     "testHint": "{{label}} testlerine ait kontrol bağlantıları ve katalog sonuçları yüklenemedi. Tekrar deneyin.",
-    "reconnectHint": "Zamanlanmış çalıştırmalar durduruldu. Önceki sonuçlar korunuyor. Testleri tekrar çalıştırmak için {{label}} bağlantısını buradan veya <linkTo>Bağlayıcılar</linkTo> sayfasından yeniden kurun.",
+    "reconnectHint": "Zamanlanmış çalıştırmalar durduruldu. Önceki sonuçlar korunuyor. Testleri tekrar çalıştırmak için {{label}} bağlantısını buradan veya <linkTo/> sayfasından yeniden kurun.",
     "secretRetry": "{{diagnostic}} <setting/> ayarını kontrol edip tekrar çalıştırın.",
     "readFailed": "{{label}} okunamadı",
     "denied": "{{label}} şu izinleri vermedi: {{permissions}}",
     "refused": "{{label}} kimlik bilgisini reddetti",
     "attention": "{{label}} için işlem gerekiyor",
     "missingSettings": "{{names}} ayarlanmadı",
-    "setMissing_one": "{{advice}} Bu değeri <linkTo>test ayarlarından</linkTo> belirleyin.",
-    "setMissing_other": "{{advice}} Bu değerleri <linkTo>test ayarlarından</linkTo> belirleyin.",
+    "setMissing_one": "{{advice}} Bu değeri <linkTo/> belirleyin.",
+    "setMissing_other": "{{advice}} Bu değerleri <linkTo/> belirleyin.",
     "days_one": "{{number}} gün",
     "days_other": "{{number}} gün",
     "ofTotal": "/ {{total}}",
@@ -912,7 +915,9 @@
     "seenDate": "Son görülme: <date/>",
     "sensorDate": "Sensörün son görülme tarihi: <date/>",
     "loginDate": "Giriş tarihi: <date/>",
-    "scanDate": "Tarama tarihi: <date/>"
+    "scanDate": "Tarama tarihi: <date/>",
+    "connectorLink": "Bağlayıcılar",
+    "settingsLink": "test ayarlarından"
   },
   "lifecycle": {
     "scope": {
