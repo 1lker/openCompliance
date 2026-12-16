@@ -6,7 +6,7 @@ import { StatusMark, type StatusTextSize } from "../ui/status/StatusMark";
 const labels: Partial<Record<LifecycleKind, Record<string, string>>> = {
   asset: { active: "active", not_seen: "notSeen", removed: "removed", retired: "retiredStatus" },
   record: { draft: "draft", approved: "approvedStatus", active: "active", retired: "retiredStatus" },
-  remediation: { open: "open", closed: "closed" },
+  remediation: { needs_owner: "ownerNeeded", open: "open", closed: "closed" },
   follow_up: { resolved: "resolved" },
   register_approval: { approved: "approvedStatus", not_approved: "register_approval_not_approved", changed: "register_approval_changed" },
   treatment_item: { open: "open", in_progress: "inProgress", completed: "treatment_item_completed" },

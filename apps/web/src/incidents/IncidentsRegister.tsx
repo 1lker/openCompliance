@@ -670,7 +670,7 @@ export default function IncidentsRegister({
     >
       {searchInput}
       {narrow ? (
-        <NarrowFilters activeCount={activeFacetCount} label={overflowLabels.more} triggerLabel={overflowLabels.trigger(activeFacetCount)}>
+        <NarrowFilters activeCount={activeFacetCount} label={overflowLabels.more} triggerLabel={activeFacetCount ? overflowLabels.trigger(activeFacetCount) : t("filterButton")}>
           {facetSelectors}
         </NarrowFilters>
       ) : facetSelectors}

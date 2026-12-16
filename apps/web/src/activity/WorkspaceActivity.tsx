@@ -1,3 +1,4 @@
+import { useTranslation } from "react-i18next";
 import { type DateInputProps } from "@astryxdesign/core/DateInput";
 import { Button } from "@astryxdesign/core/Button";
 import { Icon } from "@astryxdesign/core/Icon";
@@ -227,6 +228,7 @@ export default function WorkspaceActivity({
   onNavigateSearch?: (search: string, options?: NavigateOptions) => void;
   onAccessChange: (error?: ApiError) => void;
 }) {
+  const { t } = useTranslation("incidents-actions-registers");
   const narrow = useIsNarrow();
   const [exportOpen, setExportOpen] = useState(false);
   const [actorMenuOpen, setActorMenuOpen] = useState(false);
@@ -599,14 +601,14 @@ export default function WorkspaceActivity({
   );
 
   const exportDisabledReason = !activity.data
-    ? "Activity must load before exporting."
+    ? t("loadForExport")
     : !activity.failure && activity.settled && page === 1 && events.length === 0
-      ? "No matching events to export."
+      ? t("noEventsForExport")
       : undefined;
 
   const exportButton = (
     <Button
-      label="Export"
+      label={t("exportAction")}
       variant="secondary"
       isDisabled={Boolean(exportDisabledReason)}
       tooltip={exportDisabledReason}

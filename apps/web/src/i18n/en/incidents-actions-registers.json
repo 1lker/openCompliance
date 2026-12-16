@@ -1725,5 +1725,16 @@
   "source_account": "{{source}} account",
   "source_device": "{{source}} device",
   "source_system": "{{source}} system",
-  "back": "Back"
+  "back": "Back",
+  "externalFinding": "External finding",
+  "latestReports": "{{total}} newest",
+  "revisionCount_one": "{{total}} revision",
+  "revisionCount_other": "{{total}} revisions",
+  "exportAction": "Export",
+  "loadForExport": "Activity must load before exporting.",
+  "noEventsForExport": "No matching events to export.",
+  "filterButton": "Filters",
+  "ownerNeeded": "Needs a new owner",
+  "loadingExternalFindings": "Loading external findings",
+  "loadingFindingDetails": "Loading finding details"
 }

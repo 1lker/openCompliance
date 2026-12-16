@@ -1,16 +1,20 @@
+import { useTranslation } from "react-i18next";
 import { PageSkeleton, PeekSkeleton } from "../ui/states/PageSkeleton";
 
 /** Loading skeleton matching the full-width External Findings register layout. */
 export function FindingsSkeleton() {
-  return <PageSkeleton kind="register" label="Loading external findings" rows={3} />;
+  const { t } = useTranslation("incidents-actions-registers");
+  return <PageSkeleton kind="register" label={t("loadingExternalFindings")} rows={3} />;
 }
 
 /** Loading skeleton matching the full External Finding record page layout. */
 export function FindingRecordSkeleton() {
-  return <PageSkeleton kind="record" label="Loading finding details" />;
+  const { t } = useTranslation("incidents-actions-registers");
+  return <PageSkeleton kind="record" label={t("loadingFindingDetails")} />;
 }
 
 /** Loading skeleton matching the finding peek drawer body. */
 export function FindingPeekSkeleton() {
-  return <PeekSkeleton label="Loading finding details" />;
+  const { t } = useTranslation("incidents-actions-registers");
+  return <PeekSkeleton label={t("loadingFindingDetails")} />;
 }
