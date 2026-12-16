@@ -59,8 +59,8 @@ export default function RiskPeek({
   onCloseRisk?: (risk: Risk) => void;
   onReopenRisk?: (risk: Risk) => void;
 }) {
-  const inherentRating = risk ? formatRatingPair(risk.likelihood, risk.impact) : null;
-  const residualRating = risk ? formatRatingPair(risk.residualLikelihood, risk.residualImpact) : null;
+  const inherentRating = risk ? formatRatingPair(risk) : null;
+  const residualRating = risk ? formatRatingPair(risk, "residual") : null;
   const annexACodes = risk?.annexACodes ?? [];
   const isClosed = Boolean(risk?.closure);
   const headerMenu = risk && canManage && ((!isClosed && onCloseRisk) || (isClosed && onReopenRisk)) ? (

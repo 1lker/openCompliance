@@ -45,7 +45,7 @@ import RiskControlPeek from "./RiskControlPeek";
 import StarterRisksDrawer from "../starter-risks/StarterRisksDrawer";
 import { PageHeaderActions, PageHeaderMenu } from "../ui/PageHeader";
 import RiskForm from "./RiskForm";
-import RiskMatrix, { readMatrixCell, riskCell, withMatrix, type MatrixCell } from "./RiskMatrix";
+import RiskMatrix, { readMatrixCell, riskCells, withMatrix, type MatrixCell } from "./RiskMatrix";
 import RiskPeek from "./RiskPeek";
 import RiskRecordPage from "./RiskRecordPage";
 import RiskRegisterTable from "./RiskRegisterTable";
@@ -238,7 +238,7 @@ export default function RiskRegister({ access, search, onNavigateSearch: navigat
     if (!pages || morePages) return EMPTY_RISKS;
     return [...new Map(pages.flatMap((page) => page.items.map((risk) => [risk.id, risk] as const))).values()];
   }, [morePages, pages]);
-  const matches = useMemo(() => matrix ? allRisks.filter((risk) => riskCell(risk) === matrix) : null, [allRisks, matrix]);
+  const matches = useMemo(() => matrix ? allRisks.filter((risk) => riskCells(risk).includes(matrix)) : null, [allRisks, matrix]);
   const offset = (records.pageNumber - 1) * REGISTER_PAGE_SIZE;
   const items = useMemo(() => matches
     ? matches.slice(offset, offset + REGISTER_PAGE_SIZE)

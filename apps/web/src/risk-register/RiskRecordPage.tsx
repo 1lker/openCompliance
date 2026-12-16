@@ -193,8 +193,8 @@ export default function RiskRecordPage({
     </TabList>
   );
 
-  const inherentRating = formatRatingPair(risk.likelihood, risk.impact);
-  const residualRating = formatRatingPair(risk.residualLikelihood, risk.residualImpact);
+  const inherentRating = formatRatingPair(risk);
+  const residualRating = formatRatingPair(risk, "residual");
   const annexACodes = risk.annexACodes ?? [];
 
   const facts = (

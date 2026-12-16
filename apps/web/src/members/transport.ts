@@ -89,7 +89,8 @@ function isMemberRow(value: unknown): value is MemberRow {
     && isNullableTimestamp(value.codeExpiresAt) && isNullableTimestamp(value.lastSignedInAt)
     && (value.retentionDueAt === undefined || isNullableTimestamp(value.retentionDueAt))
     && (value.tombstonedAt === undefined || isNullableTimestamp(value.tombstonedAt))
-    && typeof value.exampleRoster === "boolean";
+    && typeof value.exampleRoster === "boolean"
+    && (value.secondFactor === undefined || value.secondFactor === null || typeof value.secondFactor === "boolean");
 }
 
 function decodeChange(payload: Record<string, unknown>, memberId?: string | null): MemberChange {
