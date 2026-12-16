@@ -1,3 +1,4 @@
+import { familyPart } from "../framework-packs/frameworkFamilies";
 import { Button } from "@astryxdesign/core/Button";
 import { ProgressBar } from "@astryxdesign/core/ProgressBar";
 import { Text } from "@astryxdesign/core/Text";
@@ -143,8 +144,17 @@ function controlsFirst(checklist: Checklist, open: SetupCount[]): Action {
   if (!hasControls(checklist) && (open.length === 0 || open.some((count) => count.framework?.origin !== "custom"))) {
     return { label: "Add starter controls", view: "controls", href: workspaceHref("controls", { starter: "frameworks" }) };
   }
-  const single = open.length === 1 ? open[0]?.framework : undefined;
+  const single = singlePack(open);
   return { label: "Map controls", view: "frameworks", href: single ? packHref(single) : workspaceHref("frameworks") };
+}
+
+/**
+ * The one open framework's pack page, when one framework is open and it is one pack. A framework shipped in parts
+ * (SOC 2) has no single page: its row on Frameworks holds its categories.
+ */
+function singlePack(open: SetupCount[]) {
+  const single = open.length === 1 ? open[0]?.framework : undefined;
+  return single && !familyPart(single) ? single : undefined;
 }
 
 function sameFramework(a: SetupCount["framework"], b: SetupCount["framework"]) {
@@ -168,7 +178,7 @@ function frameworkStepAction(step: SetupStep, checklist: Checklist): Action {
     return { label: "Add evidence items", view: "controls", href: workspaceHref("controls") };
   }
   if (step.key === "policies_in_force") return { label: "Publish policies", view: "policies", href: workspaceHref("policies") };
-  const single = open.length === 1 ? open[0]?.framework : undefined;
+  const single = singlePack(open);
   return {
     label: "Collect evidence",
     view: "frameworks",

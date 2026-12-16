@@ -2,6 +2,7 @@ import { Selector } from "@astryxdesign/core/Selector";
 import { useState } from "react";
 import { FormDialog } from "../../ui/overlay/Dialogs";
 import { TRUST_FRAMEWORK_FORMS } from "../../ui/status/TrustFrameworkStatusText";
+import { groupTrustFrameworks } from "./frameworkGroups";
 import type { FrameworkSetting, FrameworkStatus, TrustCenterDocument, TrustCenterFramework } from "../types";
 
 const NONE = "none";
@@ -26,11 +27,13 @@ export default function EditFrameworksDialog({
   onSubmit: (frameworks: FrameworkSetting[]) => void;
 }) {
   const published = documents.filter((doc) => doc.status === "published");
-  const [rows, setRows] = useState(() => frameworks.map((framework) => ({
-    packId: framework.packId,
-    name: framework.name,
-    status: framework.status ?? NONE,
-    certificateId: published.some((doc) => doc.id === framework.certificateId) ? framework.certificateId ?? NONE : NONE,
+  // A framework shipped in parts (SOC 2) is one row; its status and proof are saved on every active part.
+  const [rows, setRows] = useState(() => groupTrustFrameworks(frameworks).map((group) => ({
+    key: group.key,
+    packIds: group.packIds,
+    name: group.name,
+    status: group.status ?? NONE,
+    certificateId: published.some((doc) => doc.id === group.certificateId) ? group.certificateId ?? NONE : NONE,
   })));
   const statusOptions = [
     { value: NONE, label: "Not stated" },
@@ -44,8 +47,8 @@ export default function EditFrameworksDialog({
     ...published.map((doc) => ({ value: doc.id, label: doc.publicTitle })),
   ];
 
-  function update(packId: string, change: Partial<{ status: string; certificateId: string }>) {
-    setRows((current) => current.map((row) => (row.packId === packId ? { ...row, ...change } : row)));
+  function update(key: string, change: Partial<{ status: string; certificateId: string }>) {
+    setRows((current) => current.map((row) => (row.key === key ? { ...row, ...change } : row)));
   }
 
   return (
@@ -59,24 +62,24 @@ export default function EditFrameworksDialog({
       onClose={onClose}
       onSubmit={() => {
         if (busy) return;
-        onSubmit(rows.map((row) => ({
-          packId: row.packId,
+        onSubmit(rows.flatMap((row) => row.packIds.map((packId) => ({
+          packId,
           status: row.status === NONE ? null : row.status as FrameworkStatus,
           certificateId: row.certificateId === NONE ? null : row.certificateId,
-        })));
+        }))));
       }}
     >
       {rows.map((row) => (
         <FrameworkFields
-          key={row.packId}
+          key={row.key}
           name={row.name}
           status={row.status}
           certificateId={row.certificateId}
           statusOptions={statusOptions}
           certificateOptions={certificateOptions}
           busy={busy}
-          onStatus={(status) => update(row.packId, { status })}
-          onCertificate={(certificateId) => update(row.packId, { certificateId })}
+          onStatus={(status) => update(row.key, { status })}
+          onCertificate={(certificateId) => update(row.key, { certificateId })}
         />
       ))}
     </FormDialog>
