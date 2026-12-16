@@ -3,7 +3,6 @@ import { Button } from "@astryxdesign/core/Button";
 import { Text } from "@astryxdesign/core/Text";
 import { useCallback, useEffect, useRef } from "react";
 import type { WorkspaceAccess } from "../api";
-import { SELF_REPORTED } from "../evidence/CheckSourceFacts";
 import { REGISTER_PAGE_SIZE } from "../shared/limits";
 import { DateText } from "../ui/DateText";
 import { formatDateTime } from "../ui/format";
@@ -137,7 +136,7 @@ export default function ControlEvidence({
               ...(link.controlRevision < latestControlRevision
                 ? [t("revision1Current2", { value: link.controlRevision, second: latestControlRevision })]
                 : []),
-              ...(link.selfReported ? [SELF_REPORTED] : []),
+              ...(link.selfReported ? [t("selfReported")] : []),
             ].join(", ");
             return (
               <ListRow
@@ -150,7 +149,7 @@ export default function ControlEvidence({
                       <>{t("checked")} <DateText value={link.checkedAt} withTime /></>,
                       link.controlRevision < latestControlRevision
                         && t("revision1Current2", { value: link.controlRevision, second: latestControlRevision }),
-                      link.selfReported && SELF_REPORTED,
+                      link.selfReported && t("selfReported"),
                     ]}
                   />
                 )}

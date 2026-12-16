@@ -12,12 +12,12 @@ import type { ControlListFormat, ControlListProblem } from "./transport";
 import { Notice } from "../ui/states";
 
 /** Matches `ControlListFile` / `ControlRow` in `control_register/starter_controls/import.rs`. */
-const CSV_IMPORT_EXAMPLE = [
+const csvImportExample = () => [
   "title,objective,scope,review_interval,requirements",
   translate("databaseBackupsBackUpProductionDataProductionQuarterly"),
 ].join("\n");
 
-const JSON_IMPORT_EXAMPLE = [
+const jsonImportExample = () => [
   "{",
   '  "formatVersion": 1,',
   '  "controls": [{',
@@ -30,11 +30,11 @@ const JSON_IMPORT_EXAMPLE = [
   "}",
 ].join("\n");
 
-const listProblemText: Record<ControlListProblem["code"], string> = {
-  ...problemText,
-  get malformed_file() { return translate("theFileIsNotValidJSONInTheText"); },
-  get malformed_row() { return translate("rowDoesNotHaveTheTitleObjectiveScope"); },
-};
+function listProblemText(code: ControlListProblem["code"]) {
+  if (code === "malformed_file") return translate("theFileIsNotValidJSONInTheText");
+  if (code === "malformed_row") return translate("rowDoesNotHaveTheTitleObjectiveScope");
+  return problemText[code];
+}
 
 function problemPlace(format: ControlListFormat, problem: ControlListProblem) {
   if (!problem.line) return "";
@@ -66,7 +66,7 @@ export function ControlListImport({ format, file, problems, isBusy, ownerPicker,
               return (
                 <ItemLines
                   key={index}
-                  lead={<Text>{listProblemText[problem.code]}</Text>}
+                  lead={<Text>{listProblemText(problem.code)}</Text>}
                   supporting={place || undefined}
                 />
               );
@@ -92,7 +92,7 @@ export function ControlListImport({ format, file, problems, isBusy, ownerPicker,
         title={t("example")}
         language={format === "json" ? "json" : "text"}
         isWrapped
-        code={format === "json" ? JSON_IMPORT_EXAMPLE : CSV_IMPORT_EXAMPLE}
+        code={format === "json" ? jsonImportExample() : csvImportExample()}
       />
       {ownerPicker}
     </ContentStack>

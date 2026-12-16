@@ -18,7 +18,7 @@ import {
 import { Notice } from "../ui/states";
 
 /** Matches `PackFile` / `RequirementEntry` in `framework_packs/format.rs`. */
-const JSON_PACK_EXAMPLE = [
+const jsonPackExample = () => [
   "{",
   '  "formatVersion": 2,',
   '  "framework": "northwind-vendor-security",',
@@ -230,7 +230,7 @@ export default function ImportPackDrawer({ access, isOpen, onClose, onImported, 
           title={t("example")}
           language="json"
           isWrapped
-          code={JSON_PACK_EXAMPLE}
+          code={jsonPackExample()}
         />
       )}
       {format === "csv" && (

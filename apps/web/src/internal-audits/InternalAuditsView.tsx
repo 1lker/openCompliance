@@ -76,7 +76,7 @@ type ActiveDrawer =
   | { kind: "add-review-decision"; detail: ManagementReviewDetail }
   | { kind: "add-review-action"; detail: ManagementReviewDetail }
   | { kind: "create-nc"; seed?: NonconformitySeed | null }
-  | { kind: "edit-nc"; detail: NonconformityDetail }
+  | { kind: "edit-nc"; detail: NonconformityDetail; nextStatus?: "open" | "action_completed" }
   | { kind: "effectiveness"; detail: NonconformityDetail };
 
 /**
@@ -414,6 +414,7 @@ export default function InternalAuditsView({
           case "edit-nc":
             return (
               <NonconformityFormDrawer
+                nextStatus={active.nextStatus}
                 access={access}
                 existing={active.detail}
                 canManageProgram={canManageProgram}
@@ -540,7 +541,7 @@ export default function InternalAuditsView({
           section: "corrective-actions",
         })}
         onTab={(tab) => navigate({ tab }, true)}
-        onEdit={(detail) => setDrawer({ kind: "edit-nc", detail })}
+        onEdit={(detail, nextStatus) => setDrawer({ kind: "edit-nc", detail, nextStatus })}
         onReviewEffectiveness={(detail) => setDrawer({ kind: "effectiveness", detail })}
         onAccessChange={onAccessChange}
       />

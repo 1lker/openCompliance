@@ -453,7 +453,7 @@ export default function GapView({ access, pack, requirement, missing, period, se
 
   const view = gaps.data?.value;
   const requirements = view?.requirements ?? [];
-  const facets = useMemo(() => deriveRequirementFacets(requirements), [requirements]);
+  const facets = useMemo(() => deriveRequirementFacets(requirements), [requirements, t]);
   const activeFacets = useMemo(() => resolveFacetFilters(rawFacets, facets), [rawFacets, facets]);
   const filters: PackSearchFilters = useMemo(
     () => ({ state: filter, q: query, ...activeFacets }),
@@ -612,7 +612,7 @@ export default function GapView({ access, pack, requirement, missing, period, se
     }
   }, [isSplitCollapsed, selectedId, detailShown]);
 
-  const tree = useMemo(() => buildTree(requirements, keep, selectedId, open, narrow), [requirements, keep, selectedId, open, narrow]);
+  const tree = useMemo(() => buildTree(requirements, keep, selectedId, open, narrow), [requirements, keep, selectedId, open, narrow, t]);
   useRecordTitle(gaps.notFound ? t("frameworkNotFound") : view && [selected ? `${selected.identifier} ${selected.title}` : sectionTitle, packListName(view.pack)]
     .filter(Boolean).join(" · "));
 

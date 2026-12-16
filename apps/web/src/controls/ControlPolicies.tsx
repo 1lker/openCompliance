@@ -22,11 +22,12 @@ import LinkPolicyDrawer from "./LinkPolicyDrawer";
 import { useControlSectionLevel, useControlSubsectionLevel } from "./outline";
 
 /** The policies linked to a control, with in-place linking and unlinking through the Policies link API. */
-export default function ControlPolicies({ access, controlId, controlTitle, isRetired = false, onAccessError }: {
+export default function ControlPolicies({ access, controlId, controlTitle, isRetired = false, onAccessError, onMappingChange }: {
   access: WorkspaceAccess;
   controlId: string;
   controlTitle?: string;
   isRetired?: boolean;
+  onMappingChange?: () => void;
   onAccessError: (failure: unknown) => boolean;
 }) {
   const { t } = useTranslation("controls-frameworks");
@@ -98,6 +99,7 @@ export default function ControlPolicies({ access, controlId, controlTitle, isRet
         signal: withRequestTimeout(signal),
       });
       if (signal.aborted) return;
+      onMappingChange?.();
       unlinkRequest.current = undefined;
       toast.done(t("unlinked1", { value: link.policy.title }));
     } catch (failure) {
@@ -131,6 +133,7 @@ export default function ControlPolicies({ access, controlId, controlTitle, isRet
           onClose={() => setLinking(false)}
           onScopeFailure={links.rejectScope}
           onLinked={(created) => {
+            onMappingChange?.();
             setLinking(false);
             toast.done(created.length === 1
               ? t("linked1", { value: created[0]?.policy.title ?? t("policyFallback") })

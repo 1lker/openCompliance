@@ -1,5 +1,4 @@
 import { useTranslation } from "react-i18next";
-import { translate } from "../i18n/controlsFrameworks";
 import { BreadcrumbItem, Breadcrumbs } from "@astryxdesign/core/Breadcrumbs";
 import { packListName } from "./frameworkFamilies";
 import { useMemo } from "react";
@@ -14,8 +13,6 @@ import type { NavigateSearchOptions } from "../workspace-session/useWorkspaceNav
 import { packKey, type PackKey, type PackSummary } from "./transport";
 
 const PEEK_PREFIX = "statement:";
-const APPLICABILITY_EMPTY_DESCRIPTION =
-  translate("documentWhichControlsApplyToYourProgramAnd");
 
 /** Applicability statements routes: one framework's Applicability tab with `pack`, the Frameworks tab without it. */
 function applicabilityRoutes(pack?: PackKey): ApplicabilityStatementsRoutes {
@@ -64,7 +61,7 @@ export default function FrameworkApplicabilitySection({
     () => ({
       title: packListName(pack),
       mark: { kind: "framework", id: pack.framework },
-      emptyDescription: APPLICABILITY_EMPTY_DESCRIPTION,
+      emptyDescription: t("documentWhichControlsApplyToYourProgramAnd"),
       breadcrumbs: (
         <Breadcrumbs label={t("frameworkNavigation")}>
           <BreadcrumbItem href={workspaceHref("frameworks")}>{t("frameworks")}</BreadcrumbItem>
@@ -76,7 +73,7 @@ export default function FrameworkApplicabilitySection({
       routes: applicabilityRoutes(pack),
       tabs,
     }),
-    [pack, tabs],
+    [pack, tabs, t],
   );
 
   return (
@@ -112,13 +109,13 @@ export function WorkspaceApplicabilitySection({
   const host = useMemo<ApplicabilityStatementsHost>(
     () => ({
       title: t("frameworks"),
-      emptyDescription: APPLICABILITY_EMPTY_DESCRIPTION,
+      emptyDescription: t("documentWhichControlsApplyToYourProgramAnd"),
       listDocumentTitle: t("applicabilityStatementsFrameworks"),
       detailListLabel: t("applicabilityStatements"),
       routes: applicabilityRoutes(),
       tabs,
     }),
-    [tabs],
+    [tabs, t],
   );
 
   return (

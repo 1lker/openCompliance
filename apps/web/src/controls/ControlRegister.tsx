@@ -324,7 +324,7 @@ export default function ControlRegister({
       // A fold choice holds while whether the group starts open stays the same.
       return { ...section, startsOpen, foldKey: `${section.key}:${startsOpen}` };
     });
-  }, [searching, wholeControls]);
+  }, [searching, wholeControls, t]);
   const [foldChoices, setFoldChoices] = useState<Readonly<Record<string, boolean>>>({});
   const setSectionOpen = useCallback((foldKey: string, isOpen: boolean) => {
     setFoldChoices((choices) => ({ ...choices, [foldKey]: isOpen }));
@@ -536,7 +536,7 @@ export default function ControlRegister({
       });
     }
     return list;
-  }, [owners, route.owner, access.memberId]);
+  }, [owners, route.owner, access.memberId, t]);
 
   const frameworkOptions = useMemo(() => {
     // A framework shipped in parts (SOC 2) is one option, its first part's pack: the server's filter matches any part.
@@ -551,7 +551,7 @@ export default function ControlRegister({
       list.unshift({ value: route.framework, key: "selected", label: t("selectedFramework"), ids: [route.framework] });
     }
     return list;
-  }, [frameworks, route.framework]);
+  }, [frameworks, route.framework, t]);
 
   const peekIndex = peekId ? listedControls.findIndex((control) => control.id === peekId) : -1;
   const previousControl = peekIndex > 0 ? listedControls[peekIndex - 1] : undefined;

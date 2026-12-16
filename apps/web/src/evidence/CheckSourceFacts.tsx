@@ -56,14 +56,19 @@ const selfReportedCoverage: Record<string, Coverage> = {
 };
 
 /** What a list row says about a check a script reported, beside or in place of a repository. */
-export const SELF_REPORTED = translate("selfReported");
+function SelfReportedLabel() {
+  const { t } = useTranslation("controls-frameworks");
+  return <>{t("selfReported")}</>;
+}
+
+export const SELF_REPORTED = <SelfReportedLabel />;
 
 /**
  * What a list row shows where a connector check shows its repository: a self-reported check shows its
  * subject as plain text, then says a script reported it.
  */
 export function checkSubjectText(check: { repository: string; selfReported?: unknown }): string {
-  return check.selfReported ? `${check.repository} · ${SELF_REPORTED}` : check.repository;
+  return check.selfReported ? `${check.repository} · ${translate("selfReported")}` : check.repository;
 }
 
 /** Where a connector check names its repository: the subject a script reported on, and the API token it used. */

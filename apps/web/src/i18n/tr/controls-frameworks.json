@@ -165,6 +165,7 @@
   "objective": "Amaç",
   "scope": "Kapsam",
   "controlOwner": "Kontrol sorumlusu",
+  "controlApplicability": "Kontrolün uygulanabilirliği",
   "applicability": "Uygulanabilirlik",
   "applicable": "Uygulanabilir",
   "excluded": "Hariç tutuldu",

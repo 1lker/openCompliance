@@ -25,7 +25,7 @@ export const CONNECTOR_HEALTH_FORMS: Record<ConnectionHealthState, HealthForm> =
   verified: CONNECTED,
   degraded: NEEDS_ATTENTION,
   revoked: NEEDS_ATTENTION,
-  failing: { label: NEEDS_ATTENTION.label, form: "badge", tone: "error" },
+  failing: { get label() { return NEEDS_ATTENTION.label; }, form: "badge", tone: "error" },
 };
 
 export function ConnectorHealthText({ state, reason, size }: {

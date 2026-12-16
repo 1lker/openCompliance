@@ -45,8 +45,8 @@ type ControlField =
 
 const EVIDENCE_TYPE_OPTIONS = [NOT_SET_OPTION, ...EVIDENCE_TYPES];
 
-const INTERVAL_OPTIONS = (Object.entries(INTERVAL_LABELS) as [EvidenceInterval, string][])
-  .map(([value, label]) => ({ value, label }));
+const INTERVAL_OPTIONS = (Object.keys(INTERVAL_LABELS) as EvidenceInterval[])
+  .map((value) => ({ value, get label() { return INTERVAL_LABELS[value]; } }));
 
 function isInterval(value: string): value is EvidenceInterval {
   return value in INTERVAL_LABELS;
@@ -126,6 +126,7 @@ function AutomatedRuleField({ access, value, onChange, onAccessChange, isDisable
 export default function ControlDefinitionForm({
   access,
   initial,
+  initialApplicability,
   onAccessChange,
   save,
   onLoadLatest,
@@ -135,6 +136,7 @@ export default function ControlDefinitionForm({
 }: {
   access: WorkspaceAccess;
   initial?: Control;
+  initialApplicability?: Control["applicability"];
   onAccessChange: (error?: ApiError) => void;
   save: (
     definition: ControlDefinition,
@@ -153,7 +155,7 @@ export default function ControlDefinitionForm({
   const [objective, setObjective] = useState(initial?.objective ?? "");
   const [scope, setScope] = useState(initial?.scope ?? "");
   const [ownerMemberId, setOwnerMemberId] = useState(defaultOwnerId);
-  const [applicability, setApplicability] = useState<ControlDefinition["applicability"]>(initial?.applicability ?? "applicable");
+  const [applicability, setApplicability] = useState<ControlDefinition["applicability"]>(initialApplicability ?? initial?.applicability ?? "applicable");
   const [rationale, setRationale] = useState(initial?.applicabilityRationale ?? "");
   const [reviewDate, setReviewDate] = useState(initial?.nextReviewOn as ISODateString | undefined);
   const [reviewDateRejected, setReviewDateRejected] = useState(false);

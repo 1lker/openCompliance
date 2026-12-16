@@ -51,9 +51,6 @@ const failureMessages: Record<string, string> = {
   get request_id_reused() { return translate("thisChangeConflictsWithOneAlreadySavedClose"); },
 };
 
-const DOCUMENT_UNAVAILABLE = translate("thatDocumentVersionIsNoLongerAvailableText");
-const CHECK_UNAVAILABLE = translate("thatCheckIsNoLongerAvailable");
-
 /**
  * Why a link was refused, as one sentence. A file the drawer uploaded stays there, so the message never sends the
  * member away from it: Retry links the same file, as Pin document does.
@@ -586,7 +583,7 @@ export default function ControlEvidenceItems({
                 payload: { kind: "link", item: activeItem.id, choice },
                 send: (requestId) => linkEvidenceItemDocument(access, controlId, activeItem.id, choice, requestId),
                 done: t("documentLinked"),
-                missing: DOCUMENT_UNAVAILABLE,
+                missing: t("thatDocumentVersionIsNoLongerAvailableText"),
                 evidenceSource: "document",
                 linksUpload: source.uploaded,
               });
@@ -608,7 +605,7 @@ export default function ControlEvidenceItems({
                 payload: { kind: "link_check", item: activeItem.id, choice },
                 send: (requestId) => linkEvidenceItemCheck(access, controlId, activeItem.id, choice, requestId),
                 done: t("checkLinked"),
-                missing: CHECK_UNAVAILABLE,
+                missing: t("thatCheckIsNoLongerAvailable"),
                 evidenceSource: "check",
               });
             }}

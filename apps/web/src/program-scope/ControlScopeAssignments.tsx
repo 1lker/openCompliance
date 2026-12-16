@@ -33,13 +33,14 @@ import {
 import { usePagedScopeRecords } from "./useScopeRecords";
 
 export default function ControlScopeAssignments({
-  access, control, needsReload, onAccessError, onStaleControl, onReloadControl,
+  access, control, needsReload, onAccessError, onStaleControl, onReloadControl, onMappingChange,
 }: {
   access: WorkspaceAccess;
   control: Control;
   needsReload: boolean;
   onAccessError: (failure: unknown) => void;
   onStaleControl: () => void;
+  onMappingChange?: () => void;
   onReloadControl: (signal: AbortSignal) => Promise<unknown>;
 }) {
   const { t } = useTranslation("controls-frameworks");
@@ -109,6 +110,7 @@ export default function ControlScopeAssignments({
         }
       } finally {
         if (!signal.aborted) {
+          if (created.length) onMappingChange?.();
           records.add(created);
           records.replace(existing);
         }
@@ -128,12 +130,14 @@ export default function ControlScopeAssignments({
       try {
         await removeScopeLink(access, id, link.id, withRequestTimeout(signal));
         if (signal.aborted) return;
+        onMappingChange?.();
         records.forget(link.id);
         setInspected((current) => (current?.id === link.id ? null : current));
         toast.done(t("unassigned1", { value: link.scopeEntry.name }));
       } catch (failure) {
         if (signal.aborted || records.rejectScope(failure)) return;
         if (failure instanceof ApiError && failure.status === 404) {
+          onMappingChange?.();
           records.forget(link.id);
           setInspected((current) => (current?.id === link.id ? null : current));
           toast.done(t("recordWasAlreadyUnassigned", { value: link.scopeEntry.name }));

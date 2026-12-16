@@ -1,4 +1,9 @@
 import { useTranslation } from "react-i18next";
+import { StatusMark } from "../ui/status/StatusMark";
+import { applicabilityLabel } from "./ControlFields";
+import { RecordStatusSelect } from "../ui/status/RecordStatusSelect";
+import { CommentCount } from "../comments/CommentCount";
+import { TabCount } from "../ui/layout/TabCount";
 import { Banner } from "@astryxdesign/core/Banner";
 import { BreadcrumbItem, Breadcrumbs } from "@astryxdesign/core/Breadcrumbs";
 import { Button } from "@astryxdesign/core/Button";
@@ -30,6 +35,7 @@ import { controlNextAction } from "./ControlHealthMark";
 import { ControlRecordSkeleton } from "./ControlRecordSkeleton";
 import {
   CONTROL_TAB_LABELS,
+  sectionCount,
   CONTROL_TABS,
   controlRecordSearch,
   controlsBackHref,
@@ -168,7 +174,7 @@ export default function FocusedControl({
   const [status, setStatus] = useState<"loading" | "ready" | "error" | "not_found" | "unavailable">("loading");
   const [attempt, setAttempt] = useState(0);
   const stalePins = useStaleControlPins();
-  const [editing, setEditing] = useState<Control>();
+  const [editing, setEditing] = useState<Control & { nextApplicability?: Control["applicability"] }>();
   const [retiring, setRetiring] = useState<Control>();
   const [retireReason, setRetireReason] = useState("");
   const [retireBusy, setRetireBusy] = useState(false);
@@ -286,7 +292,7 @@ export default function FocusedControl({
       if (failure instanceof ApiError && (failure.status === 401 || failure.status === 403)) {
         handleAccessError(failure);
       }
-      // Other transient failures stay quiet so an evidence change never clears the open control.
+      // Other transient failures stay quiet so a section change never clears the open control.
     }
   }, [access, controlId, handleAccessError, queryClient, readCurrent]);
 
@@ -502,7 +508,16 @@ export default function FocusedControl({
       aria-label={t("controlSections")}
     >
       {CONTROL_TABS.map((item) => (
-        <Tab key={item} id={tabId(item)} panelId={panelId(item)} value={item} label={CONTROL_TAB_LABELS[item]} />
+        <Tab
+          key={item}
+          id={tabId(item)}
+          panelId={panelId(item)}
+          value={item}
+          label={CONTROL_TAB_LABELS[item]}
+          endContent={item === "comments"
+            ? <CommentCount access={access} kind="control" recordId={control.id} />
+            : <TabCount value={sectionCount(control, item)} />}
+        />
       ))}
     </TabList>
   );
@@ -607,7 +622,26 @@ export default function FocusedControl({
       title={control.title}
       summary={control.objective}
       headingRef={detailHeading}
-      primaryAction={primaryAction}
+      status={!canChange && <StatusMark form="plain" label={control.retirement ? t("retired") : applicabilityLabel(control)} />}
+      primaryAction={(
+        <>
+          {canChange && (
+            <RecordStatusSelect
+              label={t("controlApplicability")}
+              value={applicabilityLabel(control)}
+              isDisabled={headerBusy}
+              transitions={[{
+                label: control.applicability === "applicable" ? t("excludeControl") : t("markApplicable"),
+                onClick: () => setEditing({
+                  ...control,
+                  nextApplicability: control.applicability === "applicable" ? "excluded" : "applicable",
+                }),
+              }]}
+            />
+          )}
+          {primaryAction}
+        </>
+      )}
       secondaryActions={menuItems.length > 0 ? (
         <PageHeaderMenu label={t("moreControlActions")} items={menuItems} presentation="adaptive" />
       ) : undefined}
@@ -623,6 +657,7 @@ export default function FocusedControl({
                 key={`${activeEditing.id}:${activeEditing.revision}`}
                 access={access}
                 initial={activeEditing}
+                initialApplicability={activeEditing.nextApplicability}
                 onAccessChange={onAccessChange}
                 save={revise}
                 onLoadLatest={loadLatestForEdit}
@@ -680,7 +715,7 @@ export default function FocusedControl({
           stalePins={stalePins}
           onAccessError={handleAccessError}
           onReloadControl={reloadSelectedControl}
-          onRefreshEvidence={() => void refreshControlQuietly()}
+          onRefreshControl={refreshControlQuietly}
           onControlChange={(change) => {
             // Reviews call this only after their own save, which has already refreshed the control's reads.
             setControl((current) => current && { ...current, ...change });

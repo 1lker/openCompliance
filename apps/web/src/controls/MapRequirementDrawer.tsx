@@ -123,7 +123,7 @@ export default function MapRequirementDrawer({
       }
     }
     return options;
-  }, [activePacks, duplicateNames]);
+  }, [activePacks, duplicateNames, t]);
 
   const chosenPack = useMemo(
     () => activePacks.find((pack) => packKey(pack) === selectedPackKey),
@@ -136,7 +136,7 @@ export default function MapRequirementDrawer({
       const pack = activePacks.find((candidate) => familyPart(candidate)?.part.framework === part.framework);
       return pack ? [{ value: packKey(pack), label: part.label, description: part.description }] : [];
     });
-  }, [activePacks, chosenFamily]);
+  }, [activePacks, chosenFamily, t]);
 
   const gaps = useQuery(
     isOpen && chosenPack
@@ -240,7 +240,7 @@ export default function MapRequirementDrawer({
           ? <ReadinessText state={requirement.readiness} />
           : <Text color="secondary">{t("controlCount", { count, value: formatCount(count) })}</Text>,
     };
-  }), [byIdentifier, chosenPack, visibleRequirements]);
+  }), [byIdentifier, chosenPack, visibleRequirements, t]);
 
   const trayItems: TrayItem[] = useMemo(() => selectedIds.map((identifier) => {
     const requirement = byIdentifier.get(identifier);

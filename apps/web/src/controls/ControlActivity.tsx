@@ -24,18 +24,17 @@ import { TextLink } from "../ui/layout/TextLink";
 
 const eventLabels = new Map([
   ...controlEventLabels,
-  ...policyEventLabels,
-  ["control_evidence_attached", translate("evidenceLinked")],
-  ["control_manual_evidence_recorded", translate("manualEvidenceRecorded")],
-  ["control_evidence_requested", translate("evidenceRequested")],
-  ["control_evidence_submitted", translate("evidenceSubmitted")],
-  ["control_evidence_submission_reviewed", translate("evidenceSubmissionReviewed")],
-  ["framework_requirement_mapped", translate("frameworkRequirementMapped")],
-  ["framework_requirement_unmapped", translate("frameworkRequirementUnmapped")],
-  ["control_scope_unlinked", translate("scopeAssignmentRemoved")],
-  ["policy_control_linked", translate("policyLinked")],
-  ["policy_control_unlinked", translate("policyUnlinked")],
-  ["policy_control_link_restored", translate("policyLinkRestored")],
+  ["control_evidence_attached", () => translate("evidenceLinked")],
+  ["control_manual_evidence_recorded", () => translate("manualEvidenceRecorded")],
+  ["control_evidence_requested", () => translate("evidenceRequested")],
+  ["control_evidence_submitted", () => translate("evidenceSubmitted")],
+  ["control_evidence_submission_reviewed", () => translate("evidenceSubmissionReviewed")],
+  ["framework_requirement_mapped", () => translate("frameworkRequirementMapped")],
+  ["framework_requirement_unmapped", () => translate("frameworkRequirementUnmapped")],
+  ["control_scope_unlinked", () => translate("scopeAssignmentRemoved")],
+  ["policy_control_linked", () => translate("policyLinked")],
+  ["policy_control_unlinked", () => translate("policyUnlinked")],
+  ["policy_control_link_restored", () => translate("policyLinkRestored")],
 ]);
 
 type LoadedActivity = {
@@ -58,7 +57,7 @@ function actorOf(event: ActivityEvent) {
 
 function ActionCell({ event }: { event: ActivityEvent }) {
   const { t } = useTranslation("controls-frameworks");
-  const label = eventLabels.get(event.kind) ?? t("recordedActivity");
+  const label = eventLabels.get(event.kind)?.() ?? policyEventLabels.get(event.kind) ?? t("recordedActivity");
   const parts: string[] = [];
   if (event.controlRevision !== null) parts.push(t("revisionNumber", { value: event.controlRevision }));
   if (event.policyTitle !== null) {

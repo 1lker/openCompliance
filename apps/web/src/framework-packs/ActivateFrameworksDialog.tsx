@@ -5,16 +5,8 @@ import { useState } from "react";
 import { ConfirmDialog, FormDialog } from "../ui/overlay/Dialogs";
 import type { FamilyPart, FrameworkFamily } from "./frameworkFamilies";
 
-/** What activating a framework does, said before anyone activates one. */
-export const ACTIVATION_EXPLAINED =
-  translate("activatingListsAFrameworkSRequirementsAndShows");
-
-/** What deactivating a framework does, said before anyone deactivates one. */
-export const DEACTIVATION_EXPLAINED =
-  translate("deactivatingRemovesThisFrameworkFromReadinessAndActive");
-
 function activationDescription(names: readonly string[], requirementCount?: number, isIso?: boolean) {
-  if (names.length > 1) return ACTIVATION_EXPLAINED;
+  if (names.length > 1) return translate("activatingListsAFrameworkSRequirementsAndShows");
   const countText = requirementCount !== undefined
     ? translate("requirementCount", { count: requirementCount, value: formatInlineCount(requirementCount) })
     : translate("itsRequirements");
@@ -72,7 +64,7 @@ export function DeactivateFrameworkDialog({ name, description, isBusy, error, on
       isOpen
       onClose={onCancel}
       title={t("deactivate1", { value: name })}
-      description={description ?? DEACTIVATION_EXPLAINED}
+      description={description ?? t("deactivatingRemovesThisFrameworkFromReadinessAndActive")}
       error={error}
       actionLabel={error ? t("tryAgainText") : t("deactivateFramework")}
       actionVariant="destructive"

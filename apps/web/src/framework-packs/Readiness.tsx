@@ -10,7 +10,6 @@ import { Text } from "@astryxdesign/core/Text";
 import { VisuallyHidden } from "@astryxdesign/core/VisuallyHidden";
 import { Fragment, useEffect, type ReactNode } from "react";
 import { controlRecordHref, type ControlTab } from "../controls/links";
-import { SELF_REPORTED } from "../evidence/CheckSourceFacts";
 import { evidenceHref } from "../overview-workflow/workflowState";
 import { policyRecordHref } from "../policies/policyRoute";
 import PolicyStatus from "../policies/PolicyStatus";
@@ -92,10 +91,6 @@ export function readinessFigureFacts(figure: ReadinessFigure): readonly [ReactNo
     <Text key="count" type="supporting" color="secondary" hasTabularNumbers>{translate("partOfTotal", { value: figure.met, second: figure.applicable })}</Text>,
   ];
 }
-
-/** The one rule, kept short so the readiness header stays scannable. */
-export const READINESS_RULE =
-  translate("metWhenMappedControlsHaveCurrentEvidencePassing");
 
 const MISSING_TITLES: Record<MissingPart, string> = {
   get requirements() { return translate("requirementsNotMet"); },
@@ -307,7 +302,7 @@ export function ReadinessSummary({ pack, reading, periods, period, periodUnavail
     : reading.period ? <>{t("asOf")} <DateText value={reading.readiness.judgedOn} /></>
       : <>{t("asOf")} <DateText value={reading.readiness.asOf} withTime /></>;
   return (
-    <Region title={t("readiness")} level={2} headingId="framework-readiness-heading" description={READINESS_RULE}
+    <Region title={t("readiness")} level={2} headingId="framework-readiness-heading" description={t("metWhenMappedControlsHaveCurrentEvidencePassing")}
       meta={asOf} actions={selector}>
       {body()}
     </Region>
@@ -743,12 +738,12 @@ export function MissingList({
             renderCell: (row) => row.selfReported ? (
               <TightStack>
                 <Text><DateText value={row.checkedAt} withTime /></Text>
-                <Text type="supporting" color="secondary">{SELF_REPORTED}</Text>
+                <Text type="supporting" color="secondary">{t("selfReported")}</Text>
               </TightStack>
             ) : <Text><DateText value={row.checkedAt} withTime /></Text>,
             renderPieces: (row) => [
               <DateText key="checked" value={row.checkedAt} withTime />,
-              row.selfReported && SELF_REPORTED,
+              row.selfReported && t("selfReported"),
             ],
           },
           {

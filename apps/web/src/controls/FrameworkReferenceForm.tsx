@@ -6,8 +6,6 @@ import { fieldStatus, useServerError, type FieldProblem } from "../ui/feedback";
 import { FormDrawer } from "../ui/overlay/FormDrawer";
 import { checkFrameworkCitation, frameworkLabels, type FrameworkCitation, type FrameworkCitationField } from "./frameworkReferenceTransport";
 
-const frameworks = Object.entries(frameworkLabels).map(([value, label]) => ({ value, label }));
-
 export default function FrameworkReferenceForm({
   controlTitle, busy, error, onSave, onCancel,
 }: {
@@ -64,7 +62,7 @@ export default function FrameworkReferenceForm({
     >
       <Selector
         label={t("framework")}
-        options={frameworks}
+        options={Object.entries(frameworkLabels).map(([value, label]) => ({ value, label }))}
         value={framework}
         onChange={setFramework}
         placeholder={t("selectAFramework")}

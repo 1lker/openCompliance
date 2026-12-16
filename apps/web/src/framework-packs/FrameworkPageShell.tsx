@@ -286,7 +286,7 @@ export default function FrameworkPageShell({
       { label: t("program") },
       { label: t("frameworks"), href: workspaceHref("frameworks") },
     ],
-    [],
+    [t],
   );
 
   if (packs.isPending && !packs.data) {

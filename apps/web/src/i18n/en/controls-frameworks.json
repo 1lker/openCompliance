@@ -165,6 +165,7 @@
   "objective": "Objective",
   "scope": "Scope",
   "controlOwner": "Control owner",
+  "controlApplicability": "Control applicability",
   "applicability": "Applicability",
   "applicable": "Applicable",
   "excluded": "Excluded",

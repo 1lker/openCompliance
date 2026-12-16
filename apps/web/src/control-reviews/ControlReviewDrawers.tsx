@@ -19,14 +19,6 @@ import { PersonPicker } from "../ui/pickers/PersonPicker";
 import { lifecycleEntry } from "../ui/status/LifecycleText";
 import { reviewOutcomes, type ControlReviewOutcome, type ControlReviewSchedule } from "./transport";
 
-/** An outcome's name shown in the review drawer, aligned with control applicability wording. */
-export const OUTCOME_LABEL: Record<ControlReviewOutcome, string> = {
-  ...(Object.fromEntries(
-    reviewOutcomes.map((outcome) => [outcome, lifecycleEntry("control_review", outcome).label]),
-  ) as Record<ControlReviewOutcome, string>),
-  get not_applicable() { return translate("excludeControl"); },
-};
-
 const OUTCOME_DESCRIPTION: Record<ControlReviewOutcome, string> = {
   get confirmed_unchanged() { return translate("stillAccurateNoNewRevision"); },
   get changed() { return translate("editTheControlNextAndSaveANew"); },
@@ -104,7 +96,7 @@ export function RecordReviewDrawer({ access, control, schedule, busy, error, onC
       <RadioList label={t("outcome")} value={outcome ?? ""} isRequired isDisabled={busy}
         onChange={(value) => { if ((OUTCOMES as readonly string[]).includes(value)) setOutcome(value as ControlReviewOutcome); }}>
         {OUTCOMES.map((item) => (
-          <RadioListItem key={item} value={item} label={OUTCOME_LABEL[item]} description={OUTCOME_DESCRIPTION[item]} />
+          <RadioListItem key={item} value={item} label={item === "not_applicable" ? t("excludeControl") : lifecycleEntry("control_review", item).label} description={OUTCOME_DESCRIPTION[item]} />
         ))}
       </RadioList>
       <TextArea label={outcome === "not_applicable" ? t("reason") : t("note")} value={note} onChange={setNote} rows={3}

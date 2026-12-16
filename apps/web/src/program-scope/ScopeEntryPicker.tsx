@@ -1,3 +1,4 @@
+import { useTranslation } from "react-i18next";
 import { translate } from "../i18n/controlsFrameworks";
 import { Text } from "@astryxdesign/core/Text";
 import { useInfiniteQuery, useQueryClient } from "@tanstack/react-query";
@@ -127,7 +128,10 @@ export function ScopeEntryPicker({
   onAccessError: (failure: unknown) => void;
 }) {
   const queryClient = useQueryClient();
-  const scopeKinds = { system: translate("scopeSystem"), entity: translate("scopeEntity"), environment: translate("scopeEnvironment") };
+  const { t } = useTranslation("controls-frameworks");
+  const scopeKinds = useMemo(() => ({
+    system: t("scopeSystem"), entity: t("scopeEntity"), environment: t("scopeEnvironment"),
+  }), [t]);
   const [search, setSearch] = useState("");
   const [kinds, setKinds] = useState<ScopeRegisterEntry["kind"][]>([]);
 
@@ -207,7 +211,7 @@ export function ScopeEntryPicker({
         : <WrittenText color="secondary">{entry.description}</WrittenText>,
       date: dateCell,
     };
-  }), [loaded, mode, refusedIds]);
+  }), [loaded, mode, refusedIds, scopeKinds]);
 
   const trayItems: TrayItem[] = useMemo(() => selected.map((entry) => {
     const refusalReason = refusedIds?.get(entry.id);
@@ -224,7 +228,7 @@ export function ScopeEntryPicker({
       isRefused: refusalReason !== undefined,
       onRemove: () => onChange(selected.filter(({ id }) => id !== entry.id)),
     };
-  }), [onChange, refusedIds, selected]);
+  }), [onChange, refusedIds, selected, scopeKinds]);
 
   function toggleOne(record: PickerRecord, checked: boolean) {
     if (checked) {
