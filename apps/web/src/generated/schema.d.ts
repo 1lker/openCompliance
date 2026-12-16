@@ -29512,7 +29512,6 @@ export interface components {
             pageSize: number;
             people: components["schemas"]["RegisterPerson"][];
             sections: components["schemas"]["PeopleSections"];
-            summary: components["schemas"]["PeopleSummary"];
             /**
              * Format: int64
              * @description People matching the filters.
@@ -29538,23 +29537,6 @@ export interface components {
             nothingAssigned: number;
             /** Format: int64 */
             overdue: number;
-        };
-        /** @description Totals over the active people of the directory, whatever the filters. */
-        PeopleSummary: {
-            /** Format: int64 */
-            active: number;
-            /** Format: int64 */
-            excluded: number;
-            /**
-             * Format: int64
-             * @description Active people with at least one overdue policy acknowledgement.
-             */
-            overduePolicies: number;
-            /**
-             * Format: int64
-             * @description Active people with at least one overdue training.
-             */
-            overdueTrainings: number;
         };
         /**
          * @description Whether a schedule period of a control had evidence, judged as of an audit period's last day.
@@ -29692,6 +29674,13 @@ export interface components {
             displayName: string;
             id: string;
         };
+        /**
+         * @description The section of the register a person stands in: left, else excluded, else overdue (a policy or
+         *     training past its due date), else nothing assigned, else complete (every assigned policy and
+         *     training done), else in progress.
+         * @enum {string}
+         */
+        PersonSection: "overdue" | "inProgress" | "complete" | "nothingAssigned" | "excluded" | "left";
         /**
          * @description Where a person of the directory came from.
          * @enum {string}
@@ -32580,6 +32569,7 @@ export interface components {
             screening: components["schemas"]["ScreeningState"];
             /** Format: date */
             screeningCompletedOn: string | null;
+            section: components["schemas"]["PersonSection"];
             source: components["schemas"]["PersonSource"];
             trainings: components["schemas"]["PersonTaskCounts"];
         };
@@ -83033,7 +83023,7 @@ export interface operations {
         };
         requestBody?: never;
         responses: {
-            /** @description Up to 50 people of the directory by name, with their policies, trainings, screening, groups and exclusion */
+            /** @description Up to 50 people of the directory by section (overdue first), then name, with their policies, trainings, screening, groups and exclusion */
             200: {
                 headers: {
                     [name: string]: unknown;

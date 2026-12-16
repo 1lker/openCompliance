@@ -9,10 +9,9 @@ import { isNonBlankString, isNonNegativeSafeInteger, isOneOf, isRecord, isTimest
 
 type Schemas = components["schemas"];
 export type RegisterPerson = Schemas["RegisterPerson"];
-export type PeopleSummary = Schemas["PeopleSummary"];
 export type PeopleSections = Schemas["PeopleSections"];
-export const PEOPLE_SECTIONS = ["overdue", "inProgress", "complete", "nothingAssigned", "excluded", "left"] as const satisfies readonly (keyof PeopleSections)[];
-export type PeopleSection = (typeof PEOPLE_SECTIONS)[number];
+export const PEOPLE_SECTIONS = ["overdue", "inProgress", "complete", "nothingAssigned", "excluded", "left"] as const satisfies readonly (keyof PeopleSections & Schemas["PersonSection"])[];
+export type PeopleSection = Schemas["PersonSection"];
 export type PersonTaskCounts = Schemas["PersonTaskCounts"];
 export type ScreeningState = Schemas["ScreeningState"];
 export type Training = Schemas["Training"];
@@ -34,7 +33,6 @@ export type PeoplePage = {
   total: number;
   page: number;
   pageSize: number;
-  summary: PeopleSummary;
   sections: PeopleSections;
 };
 
@@ -88,26 +86,12 @@ function isRegisterPerson(value: unknown): value is RegisterPerson {
     && Array.isArray(value.groups) && value.groups.every(isGroup)
     && isNullable(value.excludedReason, isNonBlankString)
     && isTaskCounts(value.policies) && isTaskCounts(value.trainings)
-    && isOneOf(SCREENING, value.screening) && isNullable(value.screeningCompletedOn, isControlDate);
-}
-
-function isSummary(value: unknown): value is PeopleSummary {
-  return isRecord(value) && isNonNegativeSafeInteger(value.active) && isNonNegativeSafeInteger(value.excluded)
-    && isNonNegativeSafeInteger(value.overduePolicies) && isNonNegativeSafeInteger(value.overdueTrainings);
+    && isOneOf(SCREENING, value.screening) && isNullable(value.screeningCompletedOn, isControlDate)
+    && isOneOf(PEOPLE_SECTIONS, value.section);
 }
 
 function isSections(value: unknown): value is PeopleSections {
   return isRecord(value) && PEOPLE_SECTIONS.every((key) => isNonNegativeSafeInteger(value[key]));
-}
-
-/** The register section a person stands in, by the rule the server sorts by (`PeopleSections`). */
-export function sectionOf(person: RegisterPerson): PeopleSection {
-  if (!person.active) return "left";
-  if (person.excludedReason) return "excluded";
-  if (person.policies.overdue > 0 || person.trainings.overdue > 0) return "overdue";
-  if (person.policies.assigned === 0 && person.trainings.assigned === 0) return "nothingAssigned";
-  if (person.policies.done >= person.policies.assigned && person.trainings.done >= person.trainings.assigned) return "complete";
-  return "inProgress";
 }
 
 function isTrainingCounts(value: unknown): value is TrainingCounts {
@@ -187,13 +171,12 @@ export async function listPeople(access: WorkspaceAccess, query: PeopleQuery, si
   if (query.page > 1) params.set("page", String(query.page));
   const suffix = params.toString() ? `?${params}` : "";
   const payload = await send(`/api/program/people${suffix}`, access, { signal });
-  const { people, total, page, pageSize, summary, sections } = payload;
+  const { people, total, page, pageSize, sections } = payload;
   if (!Array.isArray(people) || !people.every(isRegisterPerson) || !isNonNegativeSafeInteger(total)
-    || !isNonNegativeSafeInteger(page) || !isNonNegativeSafeInteger(pageSize) || !isSummary(summary)
-    || !isSections(sections)) {
+    || !isNonNegativeSafeInteger(page) || !isNonNegativeSafeInteger(pageSize) || !isSections(sections)) {
     throw new Error("Invalid people page");
   }
-  return { people, total, page, pageSize, summary, sections };
+  return { people, total, page, pageSize, sections };
 }
 
 const trainingsPath = "/api/program/trainings";

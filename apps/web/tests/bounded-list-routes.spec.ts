@@ -115,7 +115,7 @@ const BOUNDED_BY_DEFINITION: Record<string, string> = {
 const PAGED_BY_NUMBER: Record<string, string> = {
   "/api/iso-27001/registers": "30 current records or revisions per zero-based page, with hasMore for the next page",
   "/api/program/devices": "50 devices a page, by person, then device name",
-  "/api/program/people": "50 people a page, by name",
+  "/api/program/people": "50 people a page, by section (overdue first), then name",
   "/api/program/people/org-chart": "50 active people a page, by manager and department",
   "/api/program/offboarding": "50 leavers a page, newest end date first; the systems are the workspace's own, which an operator lists by hand (at most 100 active), and the connectors are one per connected account whose leaver rule has run",
 };

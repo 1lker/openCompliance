@@ -665,10 +665,8 @@ async fn the_people_register_shows_each_persons_trainings_screening_and_overdue_
         .iter()
         .map(|person| person["displayName"].as_str().unwrap())
         .collect::<Vec<_>>();
-    // Overdue people come first, then the complete, then those with nothing assigned.
-    assert_eq!(names.len(), 4);
-    assert_eq!(names[2], "Lee Park");
-    assert!(names[..2].contains(&"Sam Ito"), "{names:?}");
+    // Overdue people come first, then the complete, then those with nothing assigned, each by name.
+    assert_eq!(names, ["Priya Shah", "Sam Ito", "Lee Park", "Rita Auditor"]);
     assert_eq!(register["total"], 4);
     assert_eq!(
         register["sections"],
@@ -684,6 +682,7 @@ async fn the_people_register_shows_each_persons_trainings_screening_and_overdue_
             .clone()
     };
     let lee = &person("Lee Park");
+    assert_eq!(lee["section"], "complete");
     assert_eq!(lee["source"], "member");
     assert_eq!(lee["memberRole"], "participant");
     assert_eq!(
@@ -698,8 +697,7 @@ async fn the_people_register_shows_each_persons_trainings_screening_and_overdue_
         json!({ "assigned": 1, "done": 0, "overdue": 1 })
     );
     assert_eq!(sam["screening"], "not_recorded");
-    assert_eq!(register["summary"]["active"], 4);
-    assert_eq!(register["summary"]["overdueTrainings"], 2);
+    assert_eq!(sam["section"], "overdue");
 
     let (_, overdue) = fixture
         .get("/api/program/people?overdue=true&q=sam", &fixture.priya)
@@ -817,6 +815,18 @@ async fn org_chart_syncs_before_paging_and_preserves_register_links() {
     .execute(&f.pool)
     .await
     .unwrap();
+    // Excluded, the 50 come after Lee, Priya, Rita and Sam in the register: the chart's page
+    // links follow the register's order, not the alphabet.
+    sqlx::query(
+        "INSERT INTO policy_directory_exclusions
+             (workspace_id, person_id, reason, excluded_by_member_id)
+         SELECT $1, id, 'Contractor', 'priya' FROM policy_directory_people
+         WHERE workspace_id = $1 AND display_name = 'Ada'",
+    )
+    .bind(&f.workspace)
+    .execute(&f.pool)
+    .await
+    .unwrap();
     assert_eq!(f.manager(&sam, Some(&lee)).await.0, StatusCode::NO_CONTENT);
     let (_, page) = f.get(CHART, &f.priya).await;
     assert_eq!(page["people"].as_array().unwrap().len(), 50);
@@ -828,8 +838,13 @@ async fn org_chart_syncs_before_paging_and_preserves_register_links() {
     let report = &found["people"][0];
     assert_eq!(report["id"], sam);
     assert_eq!(report["managerId"], lee);
-    assert_eq!(report["page"], 2);
-    let (_, register) = f.get("/api/program/people?page=2", &f.priya).await;
+    assert_eq!(report["page"], 1);
+    let (_, register) = f
+        .get(
+            &format!("/api/program/people?page={}", report["page"]),
+            &f.priya,
+        )
+        .await;
     assert!(
         register["people"]
             .as_array()

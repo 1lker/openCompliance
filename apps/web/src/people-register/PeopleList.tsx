@@ -41,7 +41,7 @@ import { DeviceStandingMark, deviceName, osText } from "./DeviceList";
 import { deviceKey } from "./devicesTransport";
 import { devicesPageQuery, peoplePageQuery } from "./queries";
 import { isPeopleStatus, peopleHref, type PeopleRoute } from "./route";
-import { PEOPLE_SECTIONS, sectionOf, type PeopleSection, type PersonTaskCounts, type RegisterPerson } from "./transport";
+import { PEOPLE_SECTIONS, type PeopleSection, type PersonTaskCounts, type RegisterPerson } from "./transport";
 
 const FIRST_PAGE = { page: 1, peek: null } as const;
 
@@ -93,10 +93,12 @@ function askedText(counts: PersonTaskCounts, noun: "policy" | "training"): strin
   return `${counts.overdue} ${counts.overdue === 1 ? noun : plural} overdue`;
 }
 
-/** A left or excluded person's state, for a list without section headings to say it. */
+/** The state worth noticing at the end of a person's title line, for a list without section headings to say it. */
 function PersonState({ person }: { person: RegisterPerson }) {
   if (!person.active) return <LifecycleText kind="directory_person" state="left" />;
   if (person.excludedReason) return <LifecycleText kind="directory_person" state="excluded" />;
+  const overdue = person.policies.overdue + person.trainings.overdue;
+  if (overdue > 0) return <StatusMark form="attention" label={`${overdue} overdue`} />;
   return null;
 }
 
@@ -150,7 +152,7 @@ export default function PeopleList({
     : undefined;
 
   const present = PEOPLE_SECTIONS
-    .map((section) => ({ section, rows: people.filter((person) => sectionOf(person) === section) }))
+    .map((section) => ({ section, rows: people.filter((person) => person.section === section) }))
     .filter(({ rows }) => rows.length > 0);
   const firstOpen = present.find(({ section }) => SECTIONS[section].open) ?? present[0];
   const sections = present.map((entry) => ({
@@ -185,7 +187,8 @@ export default function PeopleList({
       onChange={(page) => onNavigate({ page, peek: null }, { settled: true })} />
   );
 
-  const sectioned = sections.length > 1;
+  // Headings whenever the result spans more than one section, also on a page that falls inside one.
+  const sectioned = data ? PEOPLE_SECTIONS.filter((section) => data.sections[section] > 0).length > 1 : false;
   const columns: TableColumn<RegisterPerson>[] = [{
     key: "person",
     header: "Person",
@@ -272,7 +275,7 @@ export default function PeopleList({
           ) : (
             <>
               {sections.map(({ section, rows, isOpen }) => (
-                <FoldedRows key={section} label={`${SECTIONS[section].label} ${data?.sections[section] ?? rows.length}`}
+                <FoldedRows key={`${section}:${isOpen}`} label={`${SECTIONS[section].label} ${data?.sections[section] ?? rows.length}`}
                   defaultIsOpen={isOpen}>
                   <RegisterTable kind="records" aria-label={SECTIONS[section].label} data={rows} idKey="id"
                     columns={columns} isOneColumnList />

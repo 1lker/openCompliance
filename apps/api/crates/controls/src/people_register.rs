@@ -59,6 +59,42 @@ pub enum ScreeningState {
     NotRecorded,
 }
 
+/// The section of the register a person stands in: left, else excluded, else overdue (a policy or
+/// training past its due date), else nothing assigned, else complete (every assigned policy and
+/// training done), else in progress.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Deserialize, Serialize, ToSchema, sqlx::Type)]
+#[serde(rename_all = "camelCase")]
+#[sqlx(type_name = "text", rename_all = "camelCase")]
+pub enum PersonSection {
+    Overdue,
+    InProgress,
+    Complete,
+    NothingAssigned,
+    Excluded,
+    Left,
+}
+
+/// `sectioned`: the people of [`PEOPLE_CTE`] with the section each stands in.
+const SECTIONED: &str = "sectioned AS (
+         SELECT people.*,
+                CASE WHEN NOT people.active THEN 'left'
+                     WHEN people.excluded_reason IS NOT NULL THEN 'excluded'
+                     WHEN people.policies_overdue > 0 OR people.trainings_overdue > 0 THEN 'overdue'
+                     WHEN people.policies_assigned = 0 AND people.trainings_assigned = 0
+                          THEN 'nothingAssigned'
+                     WHEN people.policies_done >= people.policies_assigned
+                          AND people.trainings_done >= people.trainings_assigned THEN 'complete'
+                     ELSE 'inProgress' END AS section
+         FROM people
+     )";
+
+/// The register's order, which the organisation chart's page links follow too: overdue first,
+/// then in progress, complete, nothing assigned, excluded and left, each by name.
+const SECTION_ORDER: &str = "array_position(
+         ARRAY['overdue', 'inProgress', 'complete', 'nothingAssigned', 'excluded', 'left'],
+         section),
+     lower(display_name), id";
+
 /// Which people the register lists.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Deserialize, Serialize, ToSchema)]
 #[serde(rename_all = "snake_case")]
@@ -129,18 +165,7 @@ pub struct RegisterPerson {
     pub screening: ScreeningState,
     #[schema(required = true)]
     pub screening_completed_on: Option<NaiveDate>,
-}
-
-/// Totals over the active people of the directory, whatever the filters.
-#[derive(Clone, Copy, Debug, Default, Serialize, ToSchema, FromRow)]
-#[serde(rename_all = "camelCase")]
-pub struct PeopleSummary {
-    pub active: i64,
-    /// Active people with at least one overdue policy acknowledgement.
-    pub overdue_policies: i64,
-    /// Active people with at least one overdue training.
-    pub overdue_trainings: i64,
-    pub excluded: i64,
+    pub section: PersonSection,
 }
 
 /// How many people matching the filters stand in each section of the register, whatever the page.
@@ -169,7 +194,6 @@ pub struct PeopleRegisterPage {
     pub total: i64,
     pub page: i64,
     pub page_size: i64,
-    pub summary: PeopleSummary,
     pub sections: PeopleSections,
 }
 
@@ -215,6 +239,7 @@ struct PersonRow {
     trainings_overdue: i64,
     screening: ScreeningState,
     screening_completed_on: Option<NaiveDate>,
+    section: PersonSection,
     total: i64,
     section_overdue: i64,
     section_in_progress: i64,
@@ -314,7 +339,7 @@ const PEOPLE_CTE: &str = "WITH latest_screening AS (
     operation_id = "listPeopleRegister",
     params(PeopleRegisterQuery),
     responses(
-        (status = 200, description = "Up to 50 people of the directory by name, with their policies, trainings, screening, groups and exclusion", body = PeopleRegisterPage),
+        (status = 200, description = "Up to 50 people of the directory by section (overdue first), then name, with their policies, trainings, screening, groups and exclusion", body = PeopleRegisterPage),
         (status = 400, description = "Invalid filter or page", body = ApiError),
         (status = 401, description = "Sign-in required", body = ApiError),
         (status = 403, description = "Program management required", body = ApiError),
@@ -362,23 +387,12 @@ pub async fn list(
 
     let rows = sqlx::query_as::<_, PersonRow>(sqlx::AssertSqlSafe(format!(
         "{PEOPLE_CTE},
-         sectioned AS (
-             SELECT people.*,
-                    CASE WHEN NOT people.active THEN 'left'
-                         WHEN people.excluded_reason IS NOT NULL THEN 'excluded'
-                         WHEN people.policies_overdue > 0 OR people.trainings_overdue > 0 THEN 'overdue'
-                         WHEN people.policies_assigned = 0 AND people.trainings_assigned = 0
-                              THEN 'nothing_assigned'
-                         WHEN people.policies_done >= people.policies_assigned
-                              AND people.trainings_done >= people.trainings_assigned THEN 'complete'
-                         ELSE 'in_progress' END AS section
-             FROM people
-         )
+         {SECTIONED}
          SELECT people.*, count(*) OVER () AS total,
                 count(*) FILTER (WHERE people.section = 'overdue') OVER () AS section_overdue,
-                count(*) FILTER (WHERE people.section = 'in_progress') OVER () AS section_in_progress,
+                count(*) FILTER (WHERE people.section = 'inProgress') OVER () AS section_in_progress,
                 count(*) FILTER (WHERE people.section = 'complete') OVER () AS section_complete,
-                count(*) FILTER (WHERE people.section = 'nothing_assigned') OVER ()
+                count(*) FILTER (WHERE people.section = 'nothingAssigned') OVER ()
                     AS section_nothing_assigned,
                 count(*) FILTER (WHERE people.section = 'excluded') OVER () AS section_excluded,
                 count(*) FILTER (WHERE people.section = 'left') OVER () AS section_left
@@ -394,10 +408,7 @@ pub async fn list(
                 WHERE (membership.workspace_id, membership.group_id, membership.person_id)
                       = ($1, $5, people.id)
                   AND membership.removed_at IS NULL))
-         ORDER BY array_position(
-                      ARRAY['overdue', 'in_progress', 'complete', 'nothing_assigned', 'excluded', 'left'],
-                      people.section),
-                  lower(people.display_name), people.id
+         ORDER BY {SECTION_ORDER}
          LIMIT $6 OFFSET $7"
     )))
     .bind(&member.workspace_id)
@@ -415,20 +426,6 @@ pub async fn list(
     .await
     .map_err(errors::database_unavailable)?;
 
-    let summary = sqlx::query_as::<_, PeopleSummary>(sqlx::AssertSqlSafe(format!(
-        "{PEOPLE_CTE}
-         SELECT count(*) AS active,
-                count(*) FILTER (WHERE policies_overdue > 0 AND excluded_reason IS NULL)
-                    AS overdue_policies,
-                count(*) FILTER (WHERE trainings_overdue > 0) AS overdue_trainings,
-                count(*) FILTER (WHERE excluded_reason IS NOT NULL) AS excluded
-         FROM people
-         WHERE people.active"
-    )))
-    .bind(&member.workspace_id)
-    .fetch_one(&mut *tx)
-    .await
-    .map_err(errors::database_unavailable)?;
     tx.commit().await.map_err(errors::database_unavailable)?;
 
     let total = rows.first().map_or(0, |row| row.total);
@@ -476,6 +473,7 @@ pub async fn list(
             },
             screening: row.screening,
             screening_completed_on: row.screening_completed_on,
+            section: row.section,
         })
         .collect();
     Ok(Json(PeopleRegisterPage {
@@ -484,7 +482,6 @@ pub async fn list(
         total,
         page,
         page_size: PAGE_SIZE,
-        summary,
         sections,
     }))
 }
@@ -556,11 +553,13 @@ pub async fn org_chart(
     };
     ensure_workspace_members_present_in_tx(&mut tx, &member.workspace_id).await?;
     // Rank before searching so links always open the unfiltered active register.
-    let mut people = sqlx::query_as::<_, OrgChartPerson>(
-        "WITH directory AS (
+    let mut people = sqlx::query_as::<_, OrgChartPerson>(sqlx::AssertSqlSafe(format!(
+        "{PEOPLE_CTE},
+         {SECTIONED},
+         directory AS (
              SELECT id, display_name, email, department, manager_id,
-                    1 + (row_number() OVER (ORDER BY lower(display_name), id) - 1) / $2::bigint AS page
-             FROM policy_directory_people WHERE workspace_id = $1 AND active
+                    1 + (row_number() OVER (ORDER BY {SECTION_ORDER}) - 1) / $2::bigint AS page
+             FROM sectioned WHERE active
          )
          SELECT p.id::text AS id, p.display_name, p.email, p.department, p.page,
                 m.id::text AS manager_id, m.display_name AS manager_name, m.email AS manager_email
@@ -571,8 +570,8 @@ pub async fn org_chart(
             OR strpos(lower(m.display_name), lower($3)) > 0
             OR strpos(lower(m.email), lower($3)) > 0
          ORDER BY lower(m.display_name), m.id, lower(p.department), lower(p.display_name), p.id
-         LIMIT $2 + 1 OFFSET $4",
-    )
+         LIMIT $2 + 1 OFFSET $4"
+    )))
     .bind(&member.workspace_id)
     .bind(PAGE_SIZE)
     .bind(term)
