@@ -10,7 +10,6 @@ import { connectorsAreaTitle, isConnectorAreaView } from "./connectors/sections"
 import { dsrKeys, listDataSubjectRequests } from "./data-subject-requests/api";
 import { EMPTY_DSR_FILTERS } from "./data-subject-requests/route";
 import type { DataSubjectRequestDetailResponse, DataSubjectRequestPage } from "./data-subject-requests/types";
-import ExampleWorkspaceTag from "./example-roles/ExampleWorkspaceTag";
 import { useExampleIdentity, useExampleRoster, type ExampleIdentity } from "./example-roles/useExampleRoster";
 import { notePacksNavigation, PACKS_STALE_TIME_MS, packsQuery } from "./framework-packs/queries";
 import { useInboxUnread } from "./inbox/useInboxUnread";
@@ -178,9 +177,6 @@ function WorkspaceRailDock({
           role={roleLabel}
           workspace={names.workspaceName}
           isExampleWorkspace={isExampleWorkspace}
-          workspaceTag={isExampleWorkspace
-            ? <ExampleWorkspaceTag readOnly={roles.state.kind === "ready" && roles.state.roster.readOnly} />
-            : undefined}
           layout={compactRail ? "collapsed" : "rail"}
           submenuPresentation={isInDrawer ? "drill-in" : "adaptive"}
           switchRole={switchRole}
@@ -455,6 +451,7 @@ export default function WorkspaceShell({
       inbox={inbox}
       pinnedFooterNav={pinnedFooterNav}
       footer={footer}
+      workspaceNote={access && (identity.settled ? identity.isExampleWorkspace : rememberedRail.account?.isExampleWorkspace) ? "Example workspace" : undefined}
       railPending={railPending}
       onNavigate={onNavigate}
       overlays={(

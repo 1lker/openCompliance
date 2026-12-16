@@ -186,19 +186,8 @@
 
 .oc-inbox-count {
   position: absolute;
-  inset-block-start: calc(-1 * var(--spacing-1));
-  inset-inline-end: calc(-1 * var(--spacing-1));
-  min-inline-size: var(--spacing-4);
-  block-size: var(--spacing-4);
-  padding-inline: var(--spacing-1);
-  border-radius: 999px;
-  background-color: var(--color-accent);
-  color: var(--color-on-accent);
-  font-size: 10px;
-  font-weight: 600;
-  line-height: var(--spacing-4);
-  text-align: center;
-  font-variant-numeric: tabular-nums;
+  inset-block-start: -3px;
+  inset-inline-end: -5px;
   pointer-events: none;
 }
 
@@ -717,4 +706,531 @@ dialog.oc-command-menu {
   .workspace-tab-bar-item {
     padding-inline: 0;
   }
+}
+
+
+/* ───────────────── Design B: two-tier sidebar (icon rail + section panel) ───────────────── */
+
+.oc-count-pill {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-inline-size: 18px;
+  block-size: 16px;
+  padding-inline: 5px;
+  border-radius: 999px;
+  border: 1px solid var(--color-border);
+  background-color: var(--color-background-surface);
+  color: var(--color-text-secondary);
+  font-size: 10.5px;
+  font-weight: 500;
+  line-height: 1;
+  letter-spacing: 0.01em;
+  font-variant-numeric: tabular-nums;
+  box-sizing: border-box;
+}
+
+.oc-two-tier {
+  display: flex;
+  block-size: 100%;
+  min-block-size: 0;
+}
+
+/* Tier one: the 56 px rail. */
+.oc-icon-rail {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  flex: none;
+  inline-size: 56px;
+  padding-block: 12px 12px;
+  box-sizing: border-box;
+}
+
+.oc-rail-brand {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  inline-size: 36px;
+  block-size: 36px;
+  margin-block-end: 14px;
+  border-radius: 8px;
+}
+
+.oc-rail-brand .oc-brand-mark {
+  inline-size: 28px;
+  block-size: 28px;
+  border-radius: 7px;
+}
+
+.oc-rail-brand:focus-visible,
+.oc-rail-btn:focus-visible,
+.oc-panel-link:focus-visible,
+.oc-panel-search:focus-visible,
+.oc-drawer-chip:focus-visible,
+.oc-drawer-settings:focus-visible {
+  outline: var(--focus-outline-width) var(--focus-outline-style) var(--focus-outline-color);
+  outline-offset: 1px;
+}
+
+.oc-rail-sections {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 4px;
+}
+
+.oc-rail-inbox {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 4px;
+  margin-block-end: 4px;
+}
+
+.oc-rail-sep {
+  inline-size: 20px;
+  block-size: 1px;
+  margin-block: 6px 4px;
+  background-color: var(--color-border);
+}
+
+.oc-rail-btn {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  inline-size: 36px;
+  block-size: 36px;
+  padding: 0;
+  border: 0;
+  border-radius: 8px;
+  background: transparent;
+  color: var(--color-icon-secondary, var(--color-text-secondary));
+  cursor: pointer;
+  text-decoration: none;
+  transition: background-color 120ms ease, color 120ms ease;
+}
+
+.oc-rail-btn:hover {
+  background-color: var(--color-overlay-hover);
+  color: var(--color-text-primary);
+}
+
+.oc-rail-btn[data-active="true"] {
+  background-color: var(--color-background-surface);
+  color: var(--color-text-primary);
+  box-shadow: 0 0 0 1px var(--color-border), 0 1px 2px rgb(0 0 0 / 0.04);
+}
+
+.oc-rail-count {
+  position: absolute;
+  inset-block-start: 2px;
+  inset-inline-start: 17px;
+  min-inline-size: 16px;
+  block-size: 15px;
+  padding-inline: 4px;
+  font-size: 9.5px;
+  box-shadow: 0 0 0 2px var(--oc-rail-bg);
+  pointer-events: none;
+}
+
+.oc-rail-foot {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 4px;
+  margin-block-start: auto;
+}
+
+.oc-rail-account {
+  margin-block-start: 6px;
+}
+
+.oc-rail-account .oc-account-trigger-collapsed {
+  inline-size: 36px;
+  block-size: 36px;
+  min-inline-size: 36px;
+  padding: 0;
+  border-radius: 999px;
+}
+
+/* Tier two: the 220 px section panel. */
+.oc-section-panel {
+  display: flex;
+  flex-direction: column;
+  flex: none;
+  inline-size: 220px;
+  min-block-size: 0;
+  padding-block: 12px;
+  padding-inline-end: 12px;
+  box-sizing: border-box;
+}
+
+.oc-panel-head {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  block-size: 36px;
+  margin-block-end: 14px;
+  padding-inline: 8px 4px;
+}
+
+.oc-panel-workspace {
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  gap: 1px;
+  flex: 1 1 auto;
+  min-inline-size: 0;
+}
+
+.oc-panel-workspace-name {
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+  font-size: 14px;
+  line-height: 18px;
+  font-weight: 600;
+  letter-spacing: -0.01em;
+  color: var(--color-text-primary);
+}
+
+.oc-panel-workspace-note {
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+  font-size: 12px;
+  line-height: 16px;
+  color: var(--color-text-secondary);
+}
+
+.oc-panel-kbd {
+  display: inline-flex;
+  align-items: center;
+  block-size: 20px;
+  padding-inline: 6px;
+  border: 1px solid var(--color-border);
+  border-radius: 5px;
+  background-color: var(--oc-rail-bg);
+  font-family: inherit;
+  font-size: 11px;
+  font-weight: 500;
+  color: var(--color-text-secondary);
+}
+
+.oc-panel-badge {
+  flex: none;
+  padding: 1px 7px;
+  border-radius: 999px;
+  border: 1px solid var(--color-border);
+  background-color: var(--color-background-surface);
+  font-size: 11px;
+  line-height: 16px;
+  font-weight: 500;
+  color: var(--color-text-secondary);
+}
+
+.oc-panel-collapse {
+  flex: none;
+  color: var(--color-icon-secondary, var(--color-text-secondary));
+}
+
+.oc-panel-search-wrap {
+  padding-inline: 4px 0;
+  margin-block-end: 18px;
+}
+
+.oc-panel-search {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  inline-size: 100%;
+  block-size: 32px;
+  padding-inline: 10px 6px;
+  border: 1px solid var(--color-border);
+  border-radius: 8px;
+  background-color: var(--color-background-surface);
+  color: var(--color-text-secondary);
+  font: inherit;
+  font-size: 13px;
+  cursor: pointer;
+  box-sizing: border-box;
+  transition: border-color 120ms ease;
+}
+
+.oc-panel-search:hover {
+  border-color: var(--color-border-emphasized);
+  color: var(--color-text-primary);
+}
+
+.oc-panel-search-label {
+  flex: 1 1 auto;
+  text-align: start;
+}
+
+
+.oc-panel-scroll {
+  flex: 1 1 auto;
+  min-block-size: 0;
+  overflow-y: auto;
+  padding-inline: 4px 0;
+  scrollbar-width: thin;
+}
+
+.oc-panel-title {
+  margin: 0 0 10px;
+  padding-inline: 8px;
+  font-size: 15px;
+  line-height: 22px;
+  font-weight: 600;
+  letter-spacing: -0.01em;
+  color: var(--color-text-primary);
+}
+
+.oc-panel-groups {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+
+.oc-panel-group-title {
+  padding-inline: 8px;
+  margin-block-end: 2px;
+  font-size: 12px;
+  line-height: 24px;
+  font-weight: 500;
+  color: var(--color-text-secondary);
+}
+
+.oc-panel-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+}
+
+.oc-panel-link {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  block-size: 32px;
+  padding-inline: 8px;
+  border-radius: 7px;
+  color: var(--color-text-secondary);
+  font-size: 14px;
+  line-height: 20px;
+  text-decoration: none;
+  transition: background-color 120ms ease, color 120ms ease;
+}
+
+.oc-panel-link-icon {
+  display: inline-flex;
+  flex: none;
+  color: var(--color-icon-secondary, var(--color-text-secondary));
+}
+
+.oc-panel-link-label {
+  flex: 1 1 auto;
+  min-inline-size: 0;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+
+.oc-panel-link:hover {
+  background-color: var(--color-overlay-hover);
+  color: var(--color-text-primary);
+}
+
+.oc-panel-link[aria-current="page"] {
+  background-color: var(--color-overlay-pressed);
+  color: var(--color-text-primary);
+  font-weight: 500;
+}
+
+.oc-panel-link[aria-current="page"] .oc-panel-link-icon {
+  color: var(--color-text-primary);
+}
+
+@media (forced-colors: active) {
+  .oc-panel-link[aria-current="page"],
+  .oc-rail-btn[data-active="true"] {
+    border: 1px solid Highlight;
+  }
+}
+
+.oc-panel-skeleton {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  padding: 8px;
+}
+
+.oc-panel-skeleton > span:nth-child(odd) { inline-size: 68%; }
+.oc-panel-skeleton > span:nth-child(even) { inline-size: 52%; }
+
+.oc-panel-skeleton > span {
+  block-size: 10px;
+  border-radius: 999px;
+  background-color: var(--color-overlay-pressed);
+}
+
+/* Inset page: the rail and panel share the canvas, the page is the card. */
+@media (width >= 64rem) and (height >= 40rem) {
+  .signed-workspace .astryx-layout-content[role="main"] {
+    margin-inline-start: 0;
+  }
+}
+
+/* ── Drawer (640–1023) and phone "More" sheet: section chips over one list ── */
+.oc-drawer-nav {
+  display: flex;
+  flex-direction: column;
+  flex: 1 1 auto;
+  block-size: 100%;
+  min-block-size: 0;
+}
+
+.astryx-mobile-nav-drawer div:has(> .oc-drawer-nav) {
+  display: flex;
+  flex-direction: column;
+  flex: 1 1 auto;
+  min-block-size: 0;
+}
+
+.oc-drawer-head {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  padding: 12px 16px 10px;
+  border-block-end: 1px solid var(--color-border);
+}
+
+.oc-drawer-head .oc-panel-search {
+  block-size: 40px;
+  font-size: 15px;
+  border-radius: 10px;
+}
+
+.oc-drawer-chips {
+  display: flex;
+  gap: 2px;
+  padding: 3px;
+  border-radius: 999px;
+  background-color: var(--color-overlay-hover);
+}
+
+.oc-drawer-chip {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex: 1 1 auto;
+  min-inline-size: 0;
+  block-size: 34px;
+  padding-inline: 8px;
+  border: 0;
+  border-radius: 999px;
+  background: transparent;
+  color: var(--color-text-secondary);
+  font: inherit;
+  font-size: 14px;
+  white-space: nowrap;
+  cursor: pointer;
+}
+
+.oc-drawer-chip > span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.oc-drawer-chip[aria-selected="true"] {
+  background-color: var(--color-text-primary);
+  color: var(--color-background-surface);
+  font-weight: 500;
+}
+
+.oc-drawer-scroll {
+  flex: 1 1 auto;
+  min-block-size: 0;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  padding: 12px 12px;
+}
+
+.oc-drawer-scroll .oc-panel-link[data-touch="true"] {
+  block-size: 44px;
+  font-size: 15px;
+  padding-inline: 10px;
+}
+
+.oc-drawer-foot {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 8px 12px calc(8px + env(safe-area-inset-bottom, 0px));
+  border-block-start: 1px solid var(--color-border);
+}
+
+.oc-drawer-account {
+  flex: 1 1 auto;
+  min-inline-size: 0;
+}
+
+.oc-drawer-settings {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex: none;
+  inline-size: 44px;
+  block-size: 44px;
+  border-radius: 10px;
+  color: var(--color-text-secondary);
+}
+
+.oc-drawer-settings:hover,
+.oc-drawer-settings[aria-current="page"] {
+  background-color: var(--color-overlay-pressed);
+  color: var(--color-text-primary);
+}
+
+.oc-drawer-note {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 10px 24px 0;
+  border-block-start: 1px solid var(--color-border);
+  font-size: 12px;
+  line-height: 16px;
+  color: var(--color-text-secondary);
+}
+
+.oc-drawer-note::before {
+  content: "";
+  inline-size: 6px;
+  block-size: 6px;
+  border-radius: 999px;
+  background-color: var(--color-border-emphasized);
+}
+
+.oc-drawer-note + .oc-drawer-foot {
+  border-block-start: 0;
+}
+
+.workspace-rail-dock[data-mode="drawer"] .oc-account-trigger {
+  min-block-size: 48px;
+}
+
+.workspace-public-dock[data-mode="rail"] {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 4px;
+}
+
+.workspace-public-dock[data-mode="drawer"] {
+  display: flex;
+  gap: 4px;
 }

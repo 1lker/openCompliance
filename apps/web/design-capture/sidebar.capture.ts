@@ -68,7 +68,8 @@ for (const [name, path] of pages) {
     });
   }
 }
-test("controls collapsed rail 1728", async ({ browser }) => {
+
+test("collapsed controls 1728", async ({ browser }) => {
   const context = await browser.newContext({ viewport: { width: 1728, height: 1080 }, deviceScaleFactor: 2 });
   const page = await context.newPage();
   await page.addInitScript(() => window.localStorage.setItem("open-compliance.rail-collapsed", "true"));
@@ -76,5 +77,17 @@ test("controls collapsed rail 1728", async ({ browser }) => {
   await page.goto("/controls");
   await page.waitForTimeout(1500);
   await page.screenshot({ path: `${out}/${label}-collapsed-controls-1728.png` });
+  await context.close();
+});
+
+test("drawer 768", async ({ browser }) => {
+  const context = await browser.newContext({ viewport: { width: 768, height: 1024 }, deviceScaleFactor: 2 });
+  const page = await context.newPage();
+  await mockRichWorkspace(page);
+  await page.goto("/controls");
+  await page.waitForTimeout(1500);
+  await page.getByRole("button", { name: /open navigation/i }).first().click().catch(() => undefined);
+  await page.waitForTimeout(700);
+  await page.screenshot({ path: `${out}/${label}-drawer-768.png` });
   await context.close();
 });

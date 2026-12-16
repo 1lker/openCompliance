@@ -249,11 +249,11 @@ export function CommandMenu({
  * The control that opens the command menu: an icon button with a tooltip in the rail (beside Collapse, or under Expand
  * when the rail is collapsed), and a full-width search row with its shortcut in the navigation drawer and sheet.
  */
-function shortcutText(): string {
+export function shortcutText(): string {
   return isApplePlatform() ? "⌘K" : "Ctrl K";
 }
 
-function shortcutAria(): string {
+export function shortcutAria(): string {
   return isApplePlatform() ? "Meta+K" : "Control+K";
 }
 
