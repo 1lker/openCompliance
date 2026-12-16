@@ -242,6 +242,24 @@ test("lists a failed check in the queue first on Home, with Coverage next", asyn
   await expect(queue(page).getByRole("link", { name: "View all", exact: true })).toHaveAttribute("href", "/my-work?scope=everyone");
 });
 
+test("keeps a check with insufficient evidence open beside a failed check, and shows both without opening anything", async ({ page }) => {
+  await routeWorkspace(page, operator);
+  const insufficient = item({
+    kind: "insufficient_evidence", primaryAction: "open_check", id: "chk-insufficient-104", checkId: "chk-insufficient-104",
+    title: "Approval evidence for release 4.3", detail: "example/payments", waitingSince: "2026-12-02",
+  });
+  await page.route("**/api/my-work*", (route) => route.fulfill({
+    json: { ...myWork, groups: { ...myWork.groups, waiting: group([...myWork.groups.waiting.items, insufficient]) } },
+  }));
+  await page.goto("/");
+  await expect(sectionTriggers(page)).toHaveText(["Overdue 1", "Failed checks 1", "Insufficient evidence 1", "Later 1"]);
+  expect(await sectionTriggers(page).evaluateAll((buttons) => buttons.map((button) => button.getAttribute("aria-expanded"))))
+    .toEqual(["true", "true", "true", "false"]);
+  expect(await listRowTitles(queueRows(page))).toEqual([requestPrompt, checks[0]!.title, insufficient.title]);
+  await expect(queueRows(page).filter({ hasText: insufficient.title }).getByRole("link", { name: insufficient.title, exact: true }))
+    .toHaveAttribute("href", `/evidence?check=${insufficient.checkId}`);
+});
+
 test("shows no setup card and no all-clear next to a failure", async ({ page }) => {
   await routeWorkspace(page, operator);
   await page.goto("/");

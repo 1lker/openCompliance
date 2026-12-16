@@ -131,6 +131,7 @@ function records(rows: readonly QueueRow[]) {
 const ISSUE_SECTIONS = [
   { key: "connections", label: "Connections", kind: "connector_attention" },
   { key: "failedChecks", label: "Failed checks", kind: "failed_check" },
+  { key: "insufficientEvidence", label: "Insufficient evidence", kind: "insufficient_evidence" },
   { key: "followUps", label: "Auditor follow-ups", kind: "review_follow_up" },
 ] as const;
 type IssueSection = (typeof ISSUE_SECTIONS)[number];
@@ -138,7 +139,7 @@ const ISSUE_KINDS: readonly WorkKind[] = ISSUE_SECTIONS.map((section) => section
 
 /**
  * The queue as My work groups it (DESIGN.md pattern 4). Overdue and due work are open; a connection that needs a look,
- * a failed check and an auditor follow-up each have their own open section, so a folded group never hides one; the
+ * a failed check, a check with insufficient evidence and an auditor follow-up each have their own open section, so a folded group never hides one; the
  * rest of the waiting work and later work are folded. Each count is the group's whole total less the issues listed
  * apart; Later has no count when the total of work with no date is not known, and an issue section has none when the
  * waiting group holds more than its first page, because the rows read cannot be told to be all of that kind.
