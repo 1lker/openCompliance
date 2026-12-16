@@ -12,6 +12,7 @@ import { viewPaths } from "../src/routes/paths";
 import type { WorkspaceView } from "../src/workspace-session/types";
 import { connector, routeInventory } from "./support/connectorInventory";
 import { mockOperatorWorkspace, operator as northwindOperator } from "./support/headerViews";
+import { activeFramework } from "./support/frameworkCatalogue";
 import { person } from "./support/people";
 import { rail, railFrames, railGdpr, railItem, railOperator, railRoster, recordRailFrames, routeRailWorkspace } from "./support/railLoad";
 
@@ -202,7 +203,7 @@ test("cold-loading Home, Frameworks, or Tests issues one GET /api/framework-pack
   // Cold load of Frameworks (/frameworks) makes exactly one /api/framework-packs request.
   const frameworks = await openColdRoute("/frameworks", /FrameworksScreen(?:-[^/]+)?\.(?:js|tsx)(?:\?|$)/, async (page) => {
     await expect(page.getByRole("heading", { level: 1, name: "Frameworks", exact: true })).toBeVisible();
-    await expect(page.getByRole("table", { name: "Frameworks", exact: true }).getByRole("link", { name: "GDPR", exact: true })).toBeVisible();
+    await expect(activeFramework(page, "GDPR").getByRole("link", { name: "GDPR", exact: true })).toBeVisible();
   });
 
   // Importing a custom pack updates and invalidates packKeys.list(access) so both the new pack page
@@ -265,7 +266,7 @@ test("cold-loading Home, Frameworks, or Tests issues one GET /api/framework-pack
   await railItem(frameworks.page, "Frameworks").click();
   await expect(frameworks.page).toHaveURL(/\/frameworks$/);
   await expect(
-    frameworks.page.getByRole("table", { name: "Frameworks", exact: true }).getByRole("link", { name: "Northwind security", exact: true }),
+    activeFramework(frameworks.page, "Northwind security").getByRole("link", { name: "Northwind security", exact: true }),
   ).toBeVisible();
   await frameworks.context.close();
 });

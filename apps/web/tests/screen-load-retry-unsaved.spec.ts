@@ -21,6 +21,7 @@ async function routeOperatorWorkspace(page: Page) {
         access: operator,
         signInMethod: "accessCode",
         nextAfter: null,
+        totals: { needsAction: 0, active: 1, deactivated: 0 },
         members: [
           {
             memberId: operator.memberId,
@@ -32,6 +33,7 @@ async function routeOperatorWorkspace(page: Page) {
             codeExpiresAt: null,
             lastSignedInAt: "2026-12-02T09:15:00Z",
             exampleRoster: false,
+            standing: "active",
           },
         ],
       },

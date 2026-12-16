@@ -144,6 +144,54 @@ pub struct MemberRow {
     /// A member of the example roster: role, sign-in code and membership cannot be changed.
     #[sqlx(skip)]
     pub(crate) example_roster: bool,
+    /// Where the member stands, which the list is grouped and ordered by: invited and not signed in
+    /// yet, active, or deactivated.
+    #[sqlx(try_from = "String")]
+    pub(crate) standing: MemberStanding,
+}
+
+/// Where a member stands. The list shows the members who need an action first, then the active
+/// ones, then the deactivated ones.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, ToSchema)]
+#[serde(rename_all = "camelCase")]
+pub enum MemberStanding {
+    /// Holds a role but has not signed in yet: the invitation is still out.
+    NeedsAction,
+    Active,
+    Deactivated,
+}
+
+impl MemberStanding {
+    /// The standing's place in the list, which the page cursor carries.
+    pub(crate) fn rank(self) -> i32 {
+        match self {
+            Self::NeedsAction => 0,
+            Self::Active => 1,
+            Self::Deactivated => 2,
+        }
+    }
+}
+
+/// How many members of the listed search stand in each group, on every page alike.
+#[derive(Clone, Copy, Debug, Serialize, ToSchema, sqlx::FromRow)]
+#[serde(rename_all = "camelCase")]
+pub struct MemberStandingTotals {
+    pub(crate) needs_action: i64,
+    pub(crate) active: i64,
+    pub(crate) deactivated: i64,
+}
+
+impl TryFrom<String> for MemberStanding {
+    type Error = String;
+
+    fn try_from(value: String) -> Result<Self, Self::Error> {
+        match value.as_str() {
+            "needs_action" => Ok(Self::NeedsAction),
+            "active" => Ok(Self::Active),
+            "deactivated" => Ok(Self::Deactivated),
+            other => Err(format!("unknown member standing {other}")),
+        }
+    }
 }
 
 #[derive(Serialize, ToSchema)]
@@ -152,6 +200,10 @@ pub struct MemberDirectory {
     pub(crate) access: Member,
     pub(crate) sign_in_method: SignInMethod,
     pub(crate) members: Vec<MemberRow>,
+    /// The members of each group across every page; null when the page holds no member.
+    #[schema(required = true)]
+    pub(crate) totals: Option<MemberStandingTotals>,
+    /// The cursor of the next page: the last member's standing rank and member ID, as `<rank>:<id>`.
     #[schema(required = true)]
     pub(crate) next_after: Option<String>,
 }

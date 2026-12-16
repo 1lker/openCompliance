@@ -70,6 +70,7 @@ mod google_routes;
 mod governance;
 mod handoff_package;
 mod heroku_connector;
+mod hipaa_sra;
 mod incidents;
 mod intune;
 mod jamf_pro;
@@ -116,6 +117,7 @@ mod vendors;
 mod vercel;
 mod vulnerabilities;
 mod workspace_activity;
+mod workspace_brand;
 mod workspace_name;
 
 pub(crate) use crates::*;

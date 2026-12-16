@@ -30,6 +30,10 @@ export const controlRegisterKeys = {
   all: (access: WorkspaceAccess) => ["controls-register", ...sessionScopeKey(access)] as const,
   page: (access: WorkspaceAccess, filters: ControlListFilters) =>
     [...controlRegisterKeys.all(access), filters] as const,
+  /** The pages after the first, read to group the whole register by health (`useRemainingControlPages`). */
+  remainingPages: (access: WorkspaceAccess) => ["controls-register-remaining", ...sessionScopeKey(access)] as const,
+  remaining: (access: WorkspaceAccess, filters: ControlListFilters | null, totalCount: number) =>
+    [...controlRegisterKeys.remainingPages(access), filters, totalCount] as const,
   peeks: (access: WorkspaceAccess) => ["control-peek", ...sessionScopeKey(access)] as const,
   peek: (access: WorkspaceAccess, controlId: string) =>
     [...controlRegisterKeys.peeks(access), controlId] as const,
@@ -37,8 +41,8 @@ export const controlRegisterKeys = {
 
 /**
  * Clears cached views whose rows a control or control-evidence write can change:
- * register pages (including freshness, owner, and review schedule columns),
- * cached control peeks, inactive review/evidence-item caches, and policy link control choices.
+ * register pages (including freshness, owner, and review schedule columns) and the later pages read to group
+ * the register, cached control peeks, inactive review/evidence-item caches, and policy link control choices.
  */
 export function invalidateControlData(
   queryClient: QueryClient,
@@ -54,6 +58,8 @@ export function invalidateControlData(
   } else {
     queryClient.removeQueries({ queryKey: controlRegisterKeys.all(access) });
   }
+  // Read again in place: the groups keep their rows until the new pages arrive.
+  void queryClient.invalidateQueries({ queryKey: controlRegisterKeys.remainingPages(access) });
   queryClient.removeQueries({ queryKey: controlRegisterKeys.peeks(access), type: "inactive" });
   void queryClient.invalidateQueries({ queryKey: controlRegisterKeys.peeks(access), type: "active" });
   queryClient.removeQueries({ queryKey: controlReviewKeys.all(access), type: "inactive" });

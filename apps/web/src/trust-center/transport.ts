@@ -19,6 +19,7 @@ import type {
   UpdateSettingsInput,
   UpdateTrustCenterDocumentBody,
   UpdateTrustCenterSettingsBody,
+  CheckCustomDomainBody,
   WithdrawTrustCenterDocumentBody,
 } from "./types";
 
@@ -99,7 +100,17 @@ function withSettingsDefaults(settings: TrustCenterSettings): TrustCenterSetting
     privacyUrl: settings.privacyUrl ?? null,
     links: Array.isArray(settings.links) ? settings.links : [],
     autoApproveDomains: Array.isArray(settings.autoApproveDomains) ? settings.autoApproveDomains : [],
+    ndaExempt: Array.isArray(settings.ndaExempt) ? settings.ndaExempt : [],
+    brandAccent: settings.brandAccent ?? null,
+    faviconUrl: typeof settings.faviconUrl === "string" ? settings.faviconUrl : null,
+    faqs: Array.isArray(settings.faqs) ? settings.faqs : [],
+    customDomain: settings.customDomain ?? null,
   };
+}
+
+/** Where an operator downloads the PDF record of a requester's acceptance of the terms. */
+export function ndaRecordPath(requestId: string): string {
+  return `${TRUST_CENTER_PATH}/access-requests/${encodeURIComponent(requestId)}/nda-record`;
 }
 
 function withFrameworkDefaults(value: unknown, index: number): TrustCenterFramework {
@@ -208,9 +219,30 @@ export async function updateTrustCenterSettings(
     ...(input.links !== undefined ? { links: input.links } : {}),
     ...(input.autoApproveDomains !== undefined ? { autoApproveDomains: input.autoApproveDomains } : {}),
     ...(input.frameworks !== undefined ? { frameworks: input.frameworks } : {}),
+    ...(input.ndaExempt !== undefined ? { ndaExempt: input.ndaExempt } : {}),
+    ...(input.brandAccent !== undefined ? { brandAccent: input.brandAccent } : {}),
+    ...(input.favicon !== undefined ? { favicon: input.favicon } : {}),
+    ...(input.faqs !== undefined ? { faqs: input.faqs } : {}),
+    ...(input.customDomain !== undefined ? { customDomain: input.customDomain } : {}),
   };
   const payload = await requestJson(`${TRUST_CENTER_PATH}/settings`, access, {
     method: "PUT",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(body),
+    signal,
+  });
+  if (!isTrustCenterSettings(payload.settings)) throw new Error("Invalid Trust Center settings response");
+  return withSettingsDefaults(payload.settings);
+}
+
+/** Reads the custom domain's DNS records now and returns the settings with what was found. */
+export async function checkTrustCenterCustomDomain(
+  access: WorkspaceAccess,
+  signal: AbortSignal,
+): Promise<TrustCenterSettings> {
+  const body: CheckCustomDomainBody = { workspaceId: access.workspaceId, memberId: access.memberId };
+  const payload = await requestJson(`${TRUST_CENTER_PATH}/custom-domain/check`, access, {
+    method: "POST",
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify(body),
     signal,

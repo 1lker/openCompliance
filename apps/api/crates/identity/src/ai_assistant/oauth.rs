@@ -7,11 +7,14 @@
 //! 2. It registers itself (RFC 7591) with its name and where the member's browser returns. A
 //!    client is public: it proves each code with PKCE (S256), never with a secret.
 //! 3. It sends the member's browser to Settings, AI assistants, which asks the signed-in member to
-//!    allow it, and returns the browser with a one-time code and the issuer (RFC 9207).
+//!    allow it, and returns the browser with a one-time code and the issuer (RFC 9207). A client
+//!    that asks for the `write` scope is also asked about changes: the member allows them
+//!    separately, and without that the connection only reads.
 //! 4. It trades the code for an access token and a refresh token. The access token is an AI
 //!    assistant token of the member, which lapses within the hour; each refresh replaces both on
 //!    the same token row. The connection is listed and revoked with the member's other AI
-//!    assistant tokens, and reads exactly what a pasted token reads.
+//!    assistant tokens, and reads, or changes, exactly what a pasted token with the same grant
+//!    does.
 
 use axum::{
     Extension, Json,
@@ -29,9 +32,9 @@ use sqlx::PgConnection;
 use url::Url;
 use utoipa::{IntoParams, ToSchema};
 
-use open_compliance_core::api_tokens::{self, Scope, Settings};
+use open_compliance_core::api_tokens::{self, Settings};
 
-use super::{SERVER_PATH, enabled};
+use super::{SERVER_PATH, enabled, token_scopes, write_tools};
 use crate::{
     AppError, AppState, ErrorCode,
     access::{self, Member},
@@ -43,8 +46,11 @@ use crate::{
 pub const AUTHORIZATION_PATH: &str = "/settings/ai-assistants";
 const TOKEN_PATH: &str = "/api/oauth/token";
 const REGISTRATION_PATH: &str = "/api/oauth/register";
-/// The one scope a connection holds: read the workspace as the member, through the MCP server.
-const SCOPE: &str = "read";
+/// The scope every connection holds: read the workspace as the member, through the MCP server.
+const READ_SCOPE: &str = "read";
+/// The scope of a connection whose member allowed changes: also call the MCP server's tools that
+/// change the workspace, as the member. Granted only when the client asks for it.
+const WRITE_SCOPE: &str = "write";
 /// How long an access token works before its client refreshes it.
 const ACCESS_SECONDS: i64 = 60 * 60;
 /// How long a one-time code may wait to be traded.
@@ -87,7 +93,7 @@ fn oauth_error(status: StatusCode, error: &str, description: &str) -> Response {
 pub struct ProtectedResource {
     resource: String,
     authorization_servers: Vec<String>,
-    scopes_supported: [&'static str; 1],
+    scopes_supported: [&'static str; 2],
     bearer_methods_supported: [&'static str; 1],
     resource_name: &'static str,
 }
@@ -106,7 +112,7 @@ pub async fn protected_resource(
     Ok(Json(ProtectedResource {
         resource: resource(&state),
         authorization_servers: vec![issuer(&state).to_owned()],
-        scopes_supported: [SCOPE],
+        scopes_supported: [READ_SCOPE, WRITE_SCOPE],
         bearer_methods_supported: ["header"],
         resource_name: "Open Compliance",
     }))
@@ -119,7 +125,7 @@ pub struct AuthorizationServer {
     authorization_endpoint: String,
     token_endpoint: String,
     registration_endpoint: String,
-    scopes_supported: [&'static str; 1],
+    scopes_supported: [&'static str; 2],
     response_types_supported: [&'static str; 1],
     grant_types_supported: [&'static str; 2],
     code_challenge_methods_supported: [&'static str; 1],
@@ -144,7 +150,7 @@ pub async fn authorization_server(
         authorization_endpoint: format!("{issuer}{AUTHORIZATION_PATH}"),
         token_endpoint: format!("{issuer}{TOKEN_PATH}"),
         registration_endpoint: format!("{issuer}{REGISTRATION_PATH}"),
-        scopes_supported: [SCOPE],
+        scopes_supported: [READ_SCOPE, WRITE_SCOPE],
         response_types_supported: ["code"],
         grant_types_supported: ["authorization_code", "refresh_token"],
         code_challenge_methods_supported: ["S256"],
@@ -318,8 +324,7 @@ fn registered(id: String, issued_at: i64, name: String, redirect_uris: Vec<Strin
         .into_response()
 }
 
-/// The authorization request as the client sent it in the browser's address. A connection holds
-/// one scope whatever `scope` asks, so it is not read.
+/// The authorization request as the client sent it in the browser's address.
 #[derive(Clone, Default, Deserialize, IntoParams, ToSchema)]
 #[into_params(parameter_in = Query)]
 pub struct AuthorizationRequest {
@@ -330,6 +335,9 @@ pub struct AuthorizationRequest {
     code_challenge_method: Option<String>,
     state: Option<String>,
     resource: Option<String>,
+    /// The scopes the client asks for, separated by spaces. Every connection reads; one that asks
+    /// for `write` asks the member to allow changes too. Any other scope is ignored.
+    scope: Option<String>,
 }
 
 /// A request whose client and return address are known: the browser may go back to it.
@@ -339,6 +347,8 @@ struct Checked {
     redirect_uri: String,
     code_challenge: String,
     state: Option<String>,
+    /// The client asks for the `write` scope.
+    requests_changes: bool,
     /// What is wrong with the request, as the error the client is sent back with.
     problem: Option<&'static str>,
 }
@@ -409,6 +419,10 @@ async fn check(
             .state
             .clone()
             .filter(|value| value.len() <= STATE_MAX),
+        requests_changes: request
+            .scope
+            .as_deref()
+            .is_some_and(|scope| scope.split(' ').any(|asked| asked == WRITE_SCOPE)),
         problem,
     })
 }
@@ -438,6 +452,10 @@ pub struct AuthorizationPrompt {
     client_name: String,
     /// Where the browser returns: the redirect URI's scheme and host.
     returns_to: String,
+    /// Whether the client also asks to change the workspace (the `write` scope) and the member's
+    /// role may make a change through it. The member allows that separately, with `allowChanges`;
+    /// without it the connection only reads.
+    requests_changes: bool,
     /// Whether the workspace's MCP server is on. While it is off, the client cannot be allowed.
     enabled: bool,
     /// What is wrong with the request, as the error the client is sent back with; null when the
@@ -460,7 +478,7 @@ fn returns_to(redirect_uri: &str) -> String {
     get, path = "/api/oauth/authorize", operation_id = "readOauthAuthorization",
     params(AuthorizationRequest),
     responses(
-        (status = 200, description = "The client asking to read the workspace as the signed-in member, where the browser returns, and whether the request can be allowed", body = AuthorizationPrompt),
+        (status = 200, description = "The client asking to read the workspace as the signed-in member, whether it also asks to change it, where the browser returns, and whether the request can be allowed", body = AuthorizationPrompt),
         (status = 400, description = "The client is not registered (oauth_client_unknown), or the return address is not one it registered (oauth_redirect_unregistered): the browser must not return to it", body = crate::ApiError),
         (status = 404, description = "Sign-in for AI assistants is unavailable in this mode", body = crate::ApiError),
         (status = 500, description = "The request could not be read", body = crate::ApiError)
@@ -477,10 +495,12 @@ pub async fn read_authorization(
         .await
         .map_err(errors::database_unavailable)?;
     tx.commit().await.map_err(errors::database_unavailable)?;
+    let requests_changes = checked.requests_changes && write_tools::may_change(&member);
     Ok(Json(AuthorizationPrompt {
         access: member,
         client_name: checked.client_name,
         returns_to: returns_to(&checked.redirect_uri),
+        requests_changes,
         enabled,
         problem: checked.problem,
     }))
@@ -493,6 +513,11 @@ pub struct AuthorizationDecision {
     request: AuthorizationRequest,
     /// The member allows the client (true) or refuses it (false).
     allow: bool,
+    /// With `allow`, the member also allows the client to change the workspace, as it asked
+    /// (`requestsChanges`). False unless set: the connection only reads. Refused as an invalid
+    /// request unless `requestsChanges` is true.
+    #[serde(default)]
+    allow_changes: bool,
 }
 
 #[derive(Serialize, ToSchema)]
@@ -509,7 +534,7 @@ pub struct AuthorizationAnswer {
     request_body = AuthorizationDecision,
     responses(
         (status = 200, description = "Allowed: the return address carries a one-time code for the client, minutes long. Refused, or a request the client got wrong: it carries the error. Nothing is recorded until the client trades the code", body = AuthorizationAnswer),
-        (status = 400, description = "Invalid request, an unknown client (oauth_client_unknown), or a return address it did not register (oauth_redirect_unregistered)", body = crate::ApiError),
+        (status = 400, description = "Invalid request (also allowChanges when requestsChanges is false), an unknown client (oauth_client_unknown), or a return address it did not register (oauth_redirect_unregistered)", body = crate::ApiError),
         (status = 403, description = "Request origin is not allowed", body = crate::ApiError),
         (status = 404, description = "Sign-in for AI assistants is unavailable in this mode", body = crate::ApiError),
         (status = 409, description = "The workspace's MCP server is off (ai_assistant_access_off)", body = crate::ApiError),
@@ -529,6 +554,9 @@ pub async fn decide_authorization(
     } else if !input.allow {
         returning(&state, &checked, &[("error", "access_denied")])
     } else {
+        if input.allow_changes && !(checked.requests_changes && write_tools::may_change(&member)) {
+            return Err(errors::invalid());
+        }
         if !enabled(&mut tx, &member.workspace_id)
             .await
             .map_err(errors::database_unavailable)?
@@ -539,8 +567,9 @@ pub async fn decide_authorization(
         sqlx::query(
             "INSERT INTO oauth_authorization_codes
                  (code_digest, workspace_id, member_id, client_id, redirect_uri, code_challenge,
-                  expires_at)
-             VALUES ($1, $2, $3, $4, $5, $6, statement_timestamp() + make_interval(secs => $7))",
+                  expires_at, allows_changes)
+             VALUES ($1, $2, $3, $4, $5, $6, statement_timestamp() + make_interval(secs => $7),
+                     $8)",
         )
         .bind(&code.secret_digest)
         .bind(&member.workspace_id)
@@ -549,6 +578,7 @@ pub async fn decide_authorization(
         .bind(&checked.redirect_uri)
         .bind(&checked.code_challenge)
         .bind(CODE_SECONDS as f64)
+        .bind(input.allow_changes)
         .execute(&mut *tx)
         .await
         .map_err(errors::database_unavailable)?;
@@ -583,13 +613,27 @@ fn refresh_value(drawn: &api_tokens::Drawn) -> String {
     format!("{REFRESH_PREFIX}{}_{}", drawn.public_id, drawn.secret)
 }
 
-fn answer(access_token: String, expires_in: i64, refresh: &api_tokens::Drawn) -> Response {
+/// The scopes a connection holds, as a token response names them.
+fn granted(allows_changes: bool) -> &'static str {
+    if allows_changes {
+        "read write"
+    } else {
+        READ_SCOPE
+    }
+}
+
+fn answer(
+    access_token: String,
+    expires_in: i64,
+    refresh: &api_tokens::Drawn,
+    allows_changes: bool,
+) -> Response {
     Json(TokenAnswer {
         access_token,
         token_type: "Bearer",
         expires_in,
         refresh_token: refresh_value(refresh),
-        scope: SCOPE,
+        scope: granted(allows_changes),
     })
     .into_response()
 }
@@ -684,6 +728,7 @@ struct StoredCode {
     expired: bool,
     used: bool,
     api_token_id: Option<i64>,
+    allows_changes: bool,
 }
 
 async fn member_exists(
@@ -721,7 +766,7 @@ async fn trade_code(
     let Some(stored) = sqlx::query_as::<_, StoredCode>(
         "SELECT c.workspace_id, c.member_id, c.client_id, k.name AS client_name, c.redirect_uri,
                 c.code_challenge, c.expires_at <= statement_timestamp() AS expired,
-                c.used_at IS NOT NULL AS used, c.api_token_id
+                c.used_at IS NOT NULL AS used, c.api_token_id, c.allows_changes
          FROM oauth_authorization_codes c JOIN oauth_clients k ON k.id = c.client_id
          WHERE c.code_digest = $1
          FOR UPDATE OF c",
@@ -798,7 +843,7 @@ async fn trade_code(
     .bind(&access.public_id)
     .bind(&access.secret_digest)
     .bind(&stored.client_name)
-    .bind(&[Scope::AiAssistant.as_str()][..])
+    .bind(&token_scopes(stored.allows_changes)[..])
     .bind(&stored.member_id)
     .bind(settings.default_days)
     .bind(format!("oauth-{}", refresh.public_id))
@@ -839,7 +884,12 @@ async fn trade_code(
     .await
     .map_err(errors::database_unavailable)?;
     tx.commit().await.map_err(errors::database_unavailable)?;
-    Ok(answer(access.value, expires_in, &refresh))
+    Ok(answer(
+        access.value,
+        expires_in,
+        &refresh,
+        stored.allows_changes,
+    ))
 }
 
 #[derive(sqlx::FromRow)]
@@ -850,6 +900,7 @@ struct StoredGrant {
     refresh_digest: Vec<u8>,
     member_id: String,
     lapsed: bool,
+    allows_changes: bool,
 }
 
 async fn refresh_connection(
@@ -876,7 +927,8 @@ async fn refresh_connection(
     let stored = sqlx::query_as::<_, StoredGrant>(
         "SELECT g.workspace_id, g.api_token_id, g.client_id, g.refresh_digest,
                 t.created_by_member_id AS member_id,
-                t.revoked_at IS NOT NULL OR t.expires_at <= statement_timestamp() AS lapsed
+                t.revoked_at IS NOT NULL OR t.expires_at <= statement_timestamp() AS lapsed,
+                'ai_assistant_write' = ANY (t.scopes) AS allows_changes
          FROM oauth_grants g
          JOIN api_tokens t ON t.workspace_id = g.workspace_id AND t.id = g.api_token_id
          WHERE g.refresh_public_id = $1
@@ -934,11 +986,18 @@ async fn refresh_connection(
     .await
     .map_err(errors::database_unavailable)?;
     tx.commit().await.map_err(errors::database_unavailable)?;
-    Ok(answer(access.value, expires_in, &refresh))
+    Ok(answer(
+        access.value,
+        expires_in,
+        &refresh,
+        stored.allows_changes,
+    ))
 }
 
 /// Tells a client the MCP server refused without a current token where to sign in: the
-/// `WWW-Authenticate` challenge names the protected resource metadata (RFC 9728 section 5.1).
+/// `WWW-Authenticate` challenge names the protected resource metadata (RFC 9728 section 5.1) and
+/// every scope the server grants, so a client may ask for changes; the member's consent still
+/// starts at read only.
 pub async fn challenge(request: Request, next: Next) -> Response {
     let origin = request
         .extensions()
@@ -955,7 +1014,8 @@ pub async fn challenge(request: Request, next: Next) -> Response {
             ""
         };
         let value = format!(
-            "Bearer resource_metadata=\"{origin}/.well-known/oauth-protected-resource{SERVER_PATH}\", scope=\"{SCOPE}\"{error}"
+            "Bearer resource_metadata=\"{origin}/.well-known/oauth-protected-resource{SERVER_PATH}\", scope=\"{}\"{error}",
+            granted(true)
         );
         if let Ok(value) = HeaderValue::from_str(&value) {
             response

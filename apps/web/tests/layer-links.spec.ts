@@ -12,6 +12,7 @@ import type { MyWork, WorkGroup, WorkItem } from "../src/my-work/transport";
 import { ANNEX_A_CODES } from "../src/risk-register/transport";
 import type { TrustCenterDocument, TrustCenterOverview } from "../src/trust-center/types";
 import { person } from "./support/people";
+import { previewFramework } from "./support/frameworkCatalogue";
 import { notifications, PROMPT_TOAST_DISMISS_MS } from "./support/toast";
 
 type Pack = components["schemas"]["PackSummary"];
@@ -232,6 +233,11 @@ test("drawer and peek links navigate inside the app while API download links kee
       privacyUrl: null,
       links: [],
       autoApproveDomains: [],
+      ndaExempt: [],
+      brandAccent: null,
+      faviconUrl: null,
+      faqs: [],
+      customDomain: null,
     },
     documents: [publishedDoc],
     publishedCount: 1,
@@ -715,7 +721,7 @@ test("toast View link navigates inside the app and dismisses the toast promptly"
     }));
 
   await page.goto("/frameworks");
-  await page.getByRole("button", { name: "View GDPR", exact: true }).click();
+  await previewFramework(page, "Privacy", "GDPR");
   await page.getByRole("dialog", { name: "GDPR", exact: true }).getByRole("button", { name: "Activate GDPR", exact: true }).click();
   const confirm = page.getByRole("alertdialog", { name: "Activate GDPR?" });
   await confirm.getByRole("button", { name: "Activate GDPR", exact: true }).click();

@@ -1,4 +1,5 @@
 import { expect, test, type Page, type Route } from "@playwright/test";
+import { connectorTables, openConnectorGroups } from "./support/connectorList";
 import type { WorkspaceAccess } from "../src/api";
 import { connector, disconnected, inventoryPath, routeInventory, type Connector } from "./support/connectorInventory";
 import { reportOf, routeOperatorSession, routeRepositories } from "./support/githubRepositories";
@@ -150,7 +151,8 @@ async function openConnectors(page: Page, item: () => Connector) {
   await page.route("**/api/authentication", (route) => route.fulfill({ json: { oidc: true } }));
   await routeInventory(page, githubAccess, () => [item()]);
   await page.goto("/connectors");
-  return page.getByRole("table", { name: "Connectors" }).getByRole("row").filter({ hasText: "GitHub" });
+  await openConnectorGroups(page);
+  return connectorTables(page).getByRole("row").filter({ hasText: "GitHub" });
 }
 
 test("GitHub shows each connection state distinctly, with its mark and the reason category of a refused one", async ({ page }) => {
@@ -201,7 +203,8 @@ test("GitHub, Google Workspace and Connectors name each connection state with th
     await page.route("**/api/authentication", (route) => route.fulfill({ json: { oidc: true } }));
     await routeInventory(page, githubAccess, () => [github]);
     await page.goto("/connectors");
-    const row = page.getByRole("table", { name: "Connectors" }).getByRole("row").filter({ hasText: "GitHub" });
+    await openConnectorGroups(page);
+    const row = connectorTables(page).getByRole("row").filter({ hasText: "GitHub" });
     // A verified connection's row shows its last complete run in place of the word.
     for (const part of githubParts.filter((text) => text !== "Verified")) await expect(row, name).toContainText(part);
   }

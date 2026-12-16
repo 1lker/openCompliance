@@ -6,6 +6,16 @@ import { ApiError, errorCodeFromPayload } from "../shared/apiError";
 import { isRecord, isTimestamp } from "../shared/decoders";
 import type { PersonRecord } from "../ui/Person";
 
+/**
+ * An AI assistant token: an API token row that also says whether the assistant may make changes as the member. A local
+ * type until the generated schema carries `allowsChanges` on the row.
+ */
+export type AiAssistantTokenRow = ApiTokenRow & { allowsChanges: boolean };
+
+function isAiAssistantTokenRow(value: unknown): value is AiAssistantTokenRow {
+  return isApiTokenRow(value) && "allowsChanges" in value && typeof value.allowsChanges === "boolean";
+}
+
 /** AI assistant access as the signed-in member reads it: whether the MCP server is on, and their own tokens. */
 export type AiAssistantAccess = {
   enabled: boolean;
@@ -13,12 +23,14 @@ export type AiAssistantAccess = {
   changedAt: string | null;
   /** The server's path on this deployment, joined to the address the browser uses. */
   serverPath: string;
-  tokens: ApiTokenRow[];
+  tokens: AiAssistantTokenRow[];
   expiry: ExpiryChoice;
   requestsPerMinute: number;
+  /** Whether this member's role may let an assistant make changes; only then does creating a token offer it. */
+  mayAllowChanges: boolean;
 };
 
-export type CreatedAiAssistantToken = { token: ApiTokenRow; value: string | null };
+export type CreatedAiAssistantToken = { token: AiAssistantTokenRow; value: string | null };
 
 const accessPath = "/api/ai-assistant";
 
@@ -45,14 +57,15 @@ function isPerson(value: unknown): value is PersonRecord {
 }
 
 function decodeAccess(payload: Record<string, unknown>): AiAssistantAccess {
-  const { enabled, changedBy, changedAt, serverPath, tokens, expiry, requestsPerMinute } = payload;
+  const { enabled, changedBy, changedAt, serverPath, tokens, expiry, requestsPerMinute, mayAllowChanges } = payload;
   if (typeof enabled !== "boolean" || (changedBy !== null && !isPerson(changedBy))
     || (changedAt !== null && !isTimestamp(changedAt)) || typeof serverPath !== "string" || !serverPath.startsWith("/api/")
-    || !Array.isArray(tokens) || !tokens.every(isApiTokenRow) || !isExpiryChoice(expiry)
-    || typeof requestsPerMinute !== "number" || !Number.isSafeInteger(requestsPerMinute)) {
+    || !Array.isArray(tokens) || !tokens.every(isAiAssistantTokenRow) || !isExpiryChoice(expiry)
+    || typeof requestsPerMinute !== "number" || !Number.isSafeInteger(requestsPerMinute)
+    || typeof mayAllowChanges !== "boolean") {
     throw new Error("Invalid AI assistant access");
   }
-  return { enabled, changedBy, changedAt, serverPath, tokens, expiry, requestsPerMinute };
+  return { enabled, changedBy, changedAt, serverPath, tokens, expiry, requestsPerMinute, mayAllowChanges };
 }
 
 export async function readAiAssistantAccess(access: WorkspaceAccess, signal: AbortSignal): Promise<AiAssistantAccess> {
@@ -68,7 +81,10 @@ export async function setAiAssistantAccess(access: WorkspaceAccess, enabled: boo
   }));
 }
 
-export async function createAiAssistantToken(access: WorkspaceAccess, input: { name: string; expiresOn: string },
+/** What a new token is created with; `allowChanges` lets the assistant make changes as the member, and is off unless chosen. */
+export type NewAiAssistantToken = { name: string; expiresOn: string; allowChanges: boolean };
+
+export async function createAiAssistantToken(access: WorkspaceAccess, input: NewAiAssistantToken,
   requestId: string, signal: AbortSignal): Promise<CreatedAiAssistantToken> {
   const { token, value } = await request(`${accessPath}/tokens`, access, {
     method: "POST",
@@ -76,21 +92,21 @@ export async function createAiAssistantToken(access: WorkspaceAccess, input: { n
     body: JSON.stringify({ ...input, requestId }),
     signal,
   });
-  if (!isApiTokenRow(token) || (value !== null && (typeof value !== "string" || !VALUE.test(value)
+  if (!isAiAssistantTokenRow(token) || (value !== null && (typeof value !== "string" || !VALUE.test(value)
     || !value.startsWith(token.hint)))) {
     throw new Error("Invalid created AI assistant token");
   }
   return { token, value };
 }
 
-export async function revokeAiAssistantToken(access: WorkspaceAccess, id: string, signal: AbortSignal): Promise<ApiTokenRow> {
+export async function revokeAiAssistantToken(access: WorkspaceAccess, id: string, signal: AbortSignal): Promise<AiAssistantTokenRow> {
   const { token } = await request(`${accessPath}/tokens/${encodeURIComponent(id)}/revoke`, access, {
     method: "POST",
     headers: { "Content-Type": "application/json" },
     body: "{}",
     signal,
   });
-  if (!isApiTokenRow(token) || token.id !== id || token.state !== "revoked") {
+  if (!isAiAssistantTokenRow(token) || token.id !== id || token.state !== "revoked") {
     throw new Error("Invalid revoked AI assistant token");
   }
   return token;
@@ -127,6 +143,8 @@ export type AuthorizationPrompt = {
   /** Where the browser returns: the client's scheme and host. */
   returnsTo: string;
   enabled: boolean;
+  /** The client asked to make changes as the member, not only to read. */
+  requestsChanges: boolean;
   /** The error the client is sent back with, when its request cannot be allowed. */
   problem: string | null;
 };
@@ -134,21 +152,25 @@ export type AuthorizationPrompt = {
 export async function readAuthorization(access: WorkspaceAccess, authorization: AuthorizationRequest,
   signal: AbortSignal): Promise<AuthorizationPrompt> {
   const query = new URLSearchParams(authorization as Record<string, string>).toString();
-  const { clientName, returnsTo, enabled, problem } = await request(`/api/oauth/authorize?${query}`, access, { signal });
+  const { clientName, returnsTo, enabled, requestsChanges, problem } =
+    await request(`/api/oauth/authorize?${query}`, access, { signal });
   if (typeof clientName !== "string" || typeof returnsTo !== "string" || typeof enabled !== "boolean"
-    || (problem !== null && typeof problem !== "string")) {
+    || typeof requestsChanges !== "boolean" || (problem !== null && typeof problem !== "string")) {
     throw new Error("Invalid AI assistant sign-in request");
   }
-  return { clientName, returnsTo, enabled, problem };
+  return { clientName, returnsTo, enabled, requestsChanges, problem };
 }
 
+/** The member's answer: whether to allow the assistant, and whether it may make changes, not only read. */
+export type AuthorizationDecision = { allow: boolean; allowChanges: boolean };
+
 /** Allows or refuses the assistant; answers where the browser goes next. */
-export async function decideAuthorization(access: WorkspaceAccess, authorization: AuthorizationRequest, allow: boolean,
-  signal: AbortSignal): Promise<string> {
+export async function decideAuthorization(access: WorkspaceAccess, authorization: AuthorizationRequest,
+  { allow, allowChanges }: AuthorizationDecision, signal: AbortSignal): Promise<string> {
   const { redirectTo } = await request("/api/oauth/authorize", access, {
     method: "POST",
     headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ request: authorization, allow }),
+    body: JSON.stringify({ request: authorization, allow, allowChanges }),
     signal,
   });
   if (typeof redirectTo !== "string") throw new Error("Invalid AI assistant sign-in answer");

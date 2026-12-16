@@ -33,6 +33,15 @@ import { TITLE_MAX } from "../shared/limits";
 type Schemas = components["schemas"];
 type Assign = paths["/api/program/policies/{id}/revisions/{revision}/acknowledgements"]["post"]["requestBody"]["content"]["application/json"];
 type Acknowledge = paths["/api/policy-acknowledgements/{id}/acknowledge"]["post"]["requestBody"]["content"]["application/json"];
+type AcknowledgeAll = paths["/api/policy-acknowledgements/acknowledge-all"]["post"]["requestBody"]["content"]["application/json"];
+export type AcknowledgementSkipReason = Schemas["AcknowledgementSkipReason"];
+export type AcknowledgeAllOutcome = {
+  acknowledged: Assignment[];
+  skipped: { id: string; reason: AcknowledgementSkipReason }[];
+};
+
+/** Most assignments one acknowledge-all request takes: `maxItems` of `AcknowledgeAllPolicies.assignments`. */
+export const ACKNOWLEDGE_ALL_MAX = 500;
 
 export type ParticipantAcknowledgementState = Schemas["ParticipantAcknowledgementState"];
 export type Assignment = OptionalPeople<Schemas["PolicyAcknowledgementAssignment"], "recipient">;
@@ -418,6 +427,88 @@ export async function acknowledgePolicy(
     throw new ControlScopeError();
   }
   return assignment;
+}
+
+/** The assigned revision as a PDF: facts first, then the text the member is asked to acknowledge. */
+export function assignedPolicyPdfPath(assignmentId: string) {
+  return `/api/policy-acknowledgements/${encodeURIComponent(assignmentId)}/pdf`;
+}
+
+/** The assigned revision's PDF, read first so a failure is reported on the page instead of replacing it. */
+export async function downloadAssignedPolicyPdf(assignmentId: string, signal: AbortSignal): Promise<DownloadedExport> {
+  const response = await fetch(assignedPolicyPdfPath(assignmentId), { method: "GET", cache: "no-store", signal });
+  if (!response.ok) throw await readApiError(response, { includePayload: true });
+  const blob = await response.blob();
+  return { blob, filename: parseContentDispositionFilename(response.headers.get("content-disposition"), "policy.pdf") };
+}
+
+/** The assignments one acknowledge-all request takes, out of `total` the member still has to acknowledge. */
+export type OutstandingAssignments = { items: Assignment[]; total: number };
+
+/**
+ * The newest assignments of the member that are still to acknowledge, up to what one acknowledge-all request takes,
+ * and how many there are in all: every page is read, so the member can be told how many stay outstanding.
+ */
+export async function listOutstandingAssignments(access: WorkspaceAccess, signal: AbortSignal): Promise<OutstandingAssignments> {
+  const items: Assignment[] = [];
+  let total = 0;
+  let before: string | null = null;
+  do {
+    const page = await listAssignedPolicies(access, before, signal);
+    for (const item of page.items) {
+      if (item.acknowledgedAt !== null) continue;
+      total += 1;
+      if (items.length < ACKNOWLEDGE_ALL_MAX) items.push(item);
+    }
+    before = page.nextBefore;
+  } while (before !== null);
+  return { items, total };
+}
+
+const SKIP_REASONS: ReadonlySet<string> = new Set<AcknowledgementSkipReason>(["unavailable", "changed", "already_acknowledged"]);
+
+/**
+ * Acknowledges each listed assignment with the digest of the revision the list showed, as one acknowledgement at a
+ * time would; the server skips, with the reason, an assignment that is gone, changed or already acknowledged.
+ */
+export async function acknowledgeAllPolicies(
+  access: WorkspaceAccess,
+  assignments: readonly Assignment[],
+  requestId: string,
+  signal: AbortSignal,
+): Promise<AcknowledgeAllOutcome> {
+  const body: AcknowledgeAll = {
+    workspaceId: access.workspaceId,
+    memberId: access.memberId,
+    requestId,
+    assignments: assignments.map(({ id, revisionDigest }) => ({ id, revisionDigest })),
+  };
+  const { payload, status } = await assignedPolicyRequest("/api/policy-acknowledgements/acknowledge-all", access, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(body),
+    signal,
+  });
+  if (status !== 200 || !Array.isArray(payload.acknowledged) || !Array.isArray(payload.skipped)) {
+    throw new ControlScopeError();
+  }
+  const listed = new Map(assignments.map((assignment) => [assignment.id, assignment]));
+  const acknowledged = payload.acknowledged.map((value) => {
+    const assignment = decodeAssignment(value);
+    const expected = listed.get(assignment.id);
+    if (!expected || !sameAssignment(assignment, expected, access) || assignment.acknowledgedAt === null) {
+      throw new ControlScopeError();
+    }
+    return assignment;
+  });
+  const skipped = payload.skipped.map((value) => {
+    const { id, reason } = record(value);
+    if (typeof id !== "string" || !listed.has(id) || typeof reason !== "string" || !SKIP_REASONS.has(reason)) {
+      throw new ControlScopeError();
+    }
+    return { id, reason: reason as AcknowledgementSkipReason };
+  });
+  return { acknowledged, skipped };
 }
 
 // ---------------------------------------------------------------------------

@@ -162,6 +162,7 @@ test("a reviewer with no display name reads Name not set in the team, its menu, 
   await page.route("**/api/members*", (route) => route.fulfill({
     json: {
       access: operator, signInMethod: "accessCode", nextAfter: null,
+      totals: { needsAction: 0, active: 4, deactivated: 0 },
       members: [
         memberRow(operator.memberId, "Ilker Yoru", "ilker@northwind.example", "operator"),
         memberRow(priya.memberId, "Priya Shah", "priya.shah@halden.example"),
@@ -382,6 +383,7 @@ test("a reviewer already on the team is a disabled option that neither a press n
   await page.route("**/api/members*", (route) => route.fulfill({
     json: {
       access: operator, signInMethod: "accessCode", nextAfter: null,
+      totals: { needsAction: 0, active: 2, deactivated: 0 },
       members: [
         memberRow(priya.memberId, "Priya Shah", "priya.shah@halden.example"),
         memberRow("paula-shaw", "Paula Shaw", "paula.shaw@halden.example"),
@@ -423,6 +425,7 @@ test("with every reviewer already on the team, Existing reviewer is a disabled c
   await page.route("**/api/members*", (route) => route.fulfill({
     json: {
       access: operator, signInMethod: "accessCode", nextAfter: null,
+      totals: { needsAction: 0, active: 1, deactivated: 0 },
       members: [memberRow(priya.memberId, "Priya Shah", "priya.shah@halden.example")],
     },
   }));
@@ -462,6 +465,7 @@ test("with single sign-on a new reviewer is invited by name alone, and the invit
   await page.route("**/api/members*", (route) => route.fulfill({
     json: {
       access: operator, signInMethod: "oidc", nextAfter: null,
+      totals: { needsAction: 0, active: 1, deactivated: 0 },
       members: [memberRow(priya.memberId, "Priya Shah", "priya.shah@halden.example")],
     },
   }));

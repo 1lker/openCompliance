@@ -21,7 +21,7 @@ export type ChangeOutcome = "successful" | "rolled_back" | "failed";
 export type ChangeSource = "manual" | "csv_import" | "automation_api";
 
 /** The register's order; every order but `newest` pages by page number instead of the cursor. */
-export type ChangeSort = "newest" | "title_asc" | "title_desc" | "date_desc" | "date_asc";
+export type ChangeSort = "needs_action" | "newest" | "title_asc" | "title_desc" | "date_desc" | "date_asc";
 
 export type EmergencyApprovalStatus =
   | "not_applicable"

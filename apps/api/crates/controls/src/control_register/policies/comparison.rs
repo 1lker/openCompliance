@@ -199,7 +199,7 @@ pub async fn export(
     ))
 }
 
-fn state_label(state: PolicyLifecycleState) -> &'static str {
+pub(super) fn state_label(state: PolicyLifecycleState) -> &'static str {
     match state {
         PolicyLifecycleState::Draft => "Draft",
         PolicyLifecycleState::InReview => "In review",

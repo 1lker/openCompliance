@@ -17,6 +17,7 @@ pub mod evidence_forms;
 pub mod evidence_upload;
 pub mod external_findings;
 pub mod framework_packs;
+pub mod hipaa_sra;
 pub mod isms_registers;
 pub mod offboarding;
 pub mod people_register;

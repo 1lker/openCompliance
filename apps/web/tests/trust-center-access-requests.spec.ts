@@ -63,6 +63,9 @@ function publicPage(): PublicTrustCenter {
     subprocessors: [],
     frameworks: [{ name: "SOC 2", status: null, certificate: null }, { name: "ISO/IEC 27001:2022", status: null, certificate: null }],
     ndaRequired: true,
+    brandAccent: null,
+    faviconUrl: null,
+    faqs: [],
     contactEmail: null,
     privacyUrl: null,
     links: [],
@@ -80,6 +83,7 @@ function grant(accepted: boolean): PublicAccessGrant {
     ndaText: NDA_TEXT,
     ndaVersion: 1,
     ndaAcceptedAt: accepted ? "2026-12-14T12:30:00Z" : null,
+    ndaRecordPath: accepted ? `/api/public/trust-center/${SLUG}/access/${TOKEN}/nda-record` : null,
     documents: [
       {
         id: PRIVATE_DOC_ID,
@@ -132,6 +136,8 @@ function pendingRequest(): TrustCenterAccessRequest {
     ndaVersion: null,
     ndaAcceptedAt: null,
     ndaAcceptedName: null,
+    ndaExemptMatch: null,
+    ndaRecordAvailable: false,
     revokedAt: null,
     revokedBy: null,
     documents: [
@@ -162,6 +168,11 @@ function overview(): TrustCenterOverview {
       privacyUrl: null,
       links: [],
       autoApproveDomains: [],
+      ndaExempt: [],
+      brandAccent: null,
+      faviconUrl: null,
+      faqs: [],
+      customDomain: null,
     },
     documents: [onRequestDoc],
     publishedCount: 1,
@@ -325,4 +336,46 @@ test("operator approves a request, sees the one-time link, and declines another"
   await expect(notifications(page)).toContainText("Request declined");
   expect(decisions[1]).toEqual({ path: `${"d".repeat(32)}/decline`, body: { workspaceId: "northwind", memberId: "priya-shah" } });
   await expect(section).toContainText("Access open");
+});
+
+test("approving a requester whose domain is on the skip list shows the agreement was skipped", async ({ page }) => {
+  await signedInAs(page, operator);
+  const base = overview();
+  const withSkipList: TrustCenterOverview = { ...base, settings: { ...base.settings, ndaExempt: ["example.test"] } };
+  let requests = [pendingRequest()];
+  await page.route(/\/api\/trust-center(?:\?|$)/, (route) => route.fulfill({ json: withSkipList }));
+  await page.route(/\/api\/trust-center\/access-requests(?:\?|$)/, (route) =>
+    route.fulfill({ json: { access: operator, requests, pendingCount: requests.filter((r) => r.status === "pending").length } }));
+  await page.route(/\/api\/trust-center\/access-requests\/[^/]+\/approve$/, (route) => {
+    // The server finds dana@example.test under example.test, so the grant asks for no agreement.
+    const approved: TrustCenterAccessRequest = {
+      ...requests[0]!,
+      status: "approved",
+      decidedAt: "2026-12-14T12:00:00Z",
+      decidedBy: priya,
+      expiresAt: "2027-01-13T12:00:00Z",
+      linkIssuedAt: "2026-12-14T12:00:00Z",
+      ndaVersion: null,
+      ndaExemptMatch: "example.test",
+    };
+    requests = [approved];
+    return route.fulfill({
+      json: { access: operator, request: approved, accessUrl: `https://compliance.example.test/trust/${SLUG}/access/${TOKEN}` },
+    });
+  });
+
+  await page.goto("/trust-center");
+  const section = page.getByRole("region", { name: "Access requests", exact: true });
+  await section.getByRole("button", { name: "Approve request from Dana Example", exact: true }).click();
+  await page.getByRole("dialog", { name: "Approve access for Dana Example?" })
+    .getByRole("button", { name: "Approve and create link", exact: true }).click();
+  const linkDialog = page.getByRole("alertdialog", { name: "Access link for Dana Example" });
+  await linkDialog.getByRole("checkbox", { name: "I copied or sent this link" }).check();
+  await linkDialog.getByRole("button", { name: "Done", exact: true }).click();
+  await expect(linkDialog).toBeHidden();
+
+  await expect(section).toContainText("Access open");
+  await expect(section).toContainText("Agreement skipped for example.test");
+  await expect(section).not.toContainText("Agreement not accepted yet");
+  await expect(section.getByRole("link", { name: /Download the agreement/ })).toHaveCount(0);
 });
