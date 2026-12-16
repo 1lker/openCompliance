@@ -14,6 +14,7 @@ import {
 } from "../shared/decoders";
 import { DOMAIN_MAX } from "../shared/limits";
 import { withRequestTimeout } from "../shared/timeouts";
+import { isHttpsLink } from "./catalog";
 import { vendorKeys } from "./queries";
 import { decodeSignalSummary } from "./transport";
 
@@ -21,6 +22,22 @@ export type VendorPublicSignals = components["schemas"]["VendorPublicSignals"];
 export type VendorSignalDomain = components["schemas"]["VendorSignalDomain"];
 export type DomainSignals = components["schemas"]["DomainSignals"];
 export type SignalState = components["schemas"]["SignalState"];
+
+export type WebsiteFinding = components["schemas"]["WebsiteFinding"];
+const KINDS: readonly WebsiteFinding["kind"][] = [
+  "security", "subprocessors", "dpa", "iso27001", "iso27701", "iso42001", "soc2_type1", "soc2_type2", "pci_dss",
+];
+
+function websiteFindings(value: unknown): WebsiteFinding[] | null {
+  if (value == null) return null;
+  if (!Array.isArray(value)) throw new ApiError(500);
+  return value.map((item) => {
+    if (!isRecord(item) || !isOneOf(KINDS, item.kind)
+      || !isNonEmptyString(item.url) || !isHttpsLink(item.url)
+      || !isNonEmptyString(item.sourceUrl) || !isHttpsLink(item.sourceUrl)) throw new ApiError(500);
+    return { kind: item.kind, url: item.url, sourceUrl: item.sourceUrl };
+  });
+}
 
 const STATES: readonly SignalState[] = ["met", "not_met", "unknown"];
 const OUTCOMES = ["passed", "failed", "insufficient_evidence"] as const;
@@ -63,6 +80,7 @@ function decodeSignals(value: unknown): DomainSignals {
   });
   return {
     readAt: value.readAt,
+    website: websiteFindings(value.website),
     email: { state: value.email.state, checks },
     tls: {
       state: value.tls.state,
@@ -205,4 +223,14 @@ export function domainFromInput(raw: string): string | undefined {
   if (!labels.every((label) => /^[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?$/.test(label))) return undefined;
   if (/^[0-9]+$/.test(labels.at(-1) ?? "")) return undefined;
   return value;
+}
+
+/** The domain a vendor's website names, offered when no domain is listed yet. */
+export function websiteDomain(vendor: { website?: string | null }): string {
+  if (!vendor.website) return "";
+  try {
+    return domainFromInput(new URL(vendor.website).hostname) ?? "";
+  } catch {
+    return "";
+  }
 }

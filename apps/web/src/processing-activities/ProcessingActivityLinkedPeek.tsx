@@ -30,6 +30,7 @@ import { withRequestTimeout } from "../shared/timeouts";
 import { DateText } from "../ui/DateText";
 import { ContentStack, Facts, InlineRow, PageFailure } from "../ui/layout";
 import { OriginScope } from "../ui/layout/OriginScope";
+import { PeekBlock } from "../ui/overlay/PeekBlock";
 import { PeekPanel } from "../ui/overlay/PeekPanel";
 import { Person } from "../ui/Person";
 import { PeekSkeleton } from "../ui/states/PageSkeleton";
@@ -266,6 +267,13 @@ function LinkedScopeEntryPeek({
     <PeekPanel
       title={missing ? t("processing.scopeEntry") : (entry?.name ?? fallbackTitle)}
       subtitle={entry ? t(`processing.scope.${entry.kind}`) : undefined}
+      status={entry ? (
+        <LifecycleText
+          kind="processing_scope"
+          state={entry.status}
+          date={entry.status === "pending" ? entry.inScopeFrom : entry.status === "retiring" ? entry.retiredOn ?? undefined : undefined}
+        />
+      ) : undefined}
       isOpen
       wholeTimes
       focusKey={`scope:${entryId}`}
@@ -302,12 +310,6 @@ function LinkedScopeEntryPeek({
         <PeekSkeleton label={t("processing.scopeLoading")} />
       ) : (
         <ContentStack>
-          <LifecycleText
-            kind="processing_scope"
-            state={entry.status}
-            date={entry.status === "pending" ? entry.inScopeFrom : entry.status === "retiring" ? entry.retiredOn ?? undefined : undefined}
-          />
-          <WrittenText as="p">{entry.description}</WrittenText>
           <Facts placement="peek">
             <MetadataListItem label={t("processing.inScope")}>
               <ScopeInScopeFact detail={detail} />
@@ -334,6 +336,9 @@ function LinkedScopeEntryPeek({
               </InlineRow>
             </MetadataListItem>
           </Facts>
+          <PeekBlock title={t("processing.description")}>
+            <WrittenText as="p">{entry.description}</WrittenText>
+          </PeekBlock>
         </ContentStack>
       )}
     </PeekPanel>

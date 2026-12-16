@@ -589,7 +589,8 @@
     "editorLinkScheme": "https://, http:// veya mailto: kullanın",
     "editorApplyLink": "Bağlantıyı uygula",
     "editorRemoveLink": "Bağlantıyı kaldır",
-    "editorCancelLink": "Bağlantıyı iptal et"
+    "editorCancelLink": "Bağlantıyı iptal et",
+    "draftText": "Taslak metni"
   },
   "ack": {
     "acknowledgeAllFailed": "Okundu onayları kaydedilemedi. Hiçbir politika için onay verilmedi. Tekrar deneyin.",
@@ -1512,6 +1513,7 @@
     "create": "Takip talebi taslağı oluştur",
     "review": "Taslağı incele",
     "requestTitle": "Takip talebi",
+    "reviewNote": "Kontrol sonucu ve denetçinin incelemesi değişmez.",
     "loading": "Takip talebi yükleniyor",
     "loadFailed": "Takip talebi yüklenemedi.",
     "retry": "Tekrar dene",
@@ -1626,6 +1628,7 @@
     "editRule": "Özel kuralı düzenle",
     "defineRule": "Özel kural tanımla",
     "subtitle": "Bir betik, sonuçları bir API belirteciyle bildirir",
+    "basicsHint": "Bir betik, sonuçları bir API belirteciyle bildirir.",
     "save": "Değişiklikleri kaydet",
     "define": "Kural tanımla",
     "noChanges": "Kaydedilecek değişiklik yok.",
@@ -1704,6 +1707,9 @@
     "acceptCheck": "Başarısız olan “{{title}}” kontrolünü bitiş tarihine kadar kabul eder.",
     "acceptHint": "Bu başarısız kontrolü bitiş tarihine kadar kabul eder.",
     "exceptionOwner": "İstisna sorumlusu",
+    "links": "Bağlantılar",
+    "justification": "Gerekçe",
+    "proposal": "Öneri",
     "expiryLimit_one": "En fazla {{value}} ay, {{date}} tarihine kadar geçerlidir. Ardından yeni bir kararla yenileyin.",
     "expiryLimit_other": "En fazla {{value}} ay, {{date}} tarihine kadar geçerlidir. Ardından yeni bir kararla yenileyin.",
     "until": "{{date}} tarihine kadar geçerlidir. Ardından yeni bir kararla yenileyin.",
@@ -1832,5 +1838,14 @@
     "undecidable": "Artık karar verilemez",
     "notAccepted": "Kabul edilmedi",
     "earlierRevision": "Önceki sürüm"
+  },
+  "document": "Belge",
+  "signature": "İmza",
+  "schedule": "Takvim",
+  "panelSections": {
+    "audience": "Hedef kitle",
+    "schedule": "Takvim",
+    "basics": "Temel bilgiler",
+    "plan": "Plan"
   }
 }

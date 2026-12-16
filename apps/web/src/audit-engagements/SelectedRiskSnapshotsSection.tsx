@@ -152,7 +152,6 @@ function SelectRiskSnapshotDrawer({
   return (
     <FormDrawer
       title={auditT("selectRiskAssessmentSnapshot")}
-      subtitle={auditT("frozenSnapshotsPreserveRatingsTreatmentPlansAndAcceptancesAs")}
       isOpen
       onClose={onClose}
       onSubmit={() => void submit()}
@@ -172,6 +171,7 @@ function SelectRiskSnapshotDrawer({
       )}
       <Selector
         label={auditT("riskAssessmentSnapshot")}
+        description={auditT("frozenSnapshotsPreserveRatingsTreatmentPlansAndAcceptancesAs")}
         placeholder={snapshots.status === "loading" ? auditT("loadingSnapshots") : options.length > 0 ? auditT("chooseAFrozenSnapshot") : auditT("noOtherFrozenSnapshots")}
         options={options}
         value={selectedId || null}

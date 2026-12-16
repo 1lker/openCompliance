@@ -1175,6 +1175,10 @@ fn page_service(
                     surface,
                     path: request.uri().path().to_owned(),
                     web_dist: web_dist.clone(),
+                    email_enabled: request
+                        .extensions()
+                        .get::<crate::outbound_mail::Mailer>()
+                        .is_some(),
                 };
                 if let Some(response) = pages(state, page).await {
                     return Ok(response);

@@ -1,0 +1,68 @@
+{
+  "trustCenter": "Trust Center",
+  "notFound": "Trust Center not found",
+  "notFoundHint": "Check the link with the organization that shared it.",
+  "loadError": "Could not load the Trust Center",
+  "loadHint": "The Trust Center could not be retrieved. Try again.",
+  "refreshError": "Could not refresh the Trust Center",
+  "refreshHint": "Showing the last loaded results.",
+  "requestSent": "Request sent",
+  "updates": {
+    "title": "Updates",
+    "subscribe": "Subscribe",
+    "empty": "No updates yet.",
+    "read": "Read update"
+  },
+  "email": "Email address",
+  "cancel": "Cancel",
+  "close": "Close",
+  "invalidEmail": "Enter a valid email address.",
+  "invalidInput": "Check your entries and try again.",
+  "rateLimited": "Too many requests. Try again later.",
+  "invalidLink": "This link no longer works",
+  "linkFailure": "Could not change your subscription. Try again.",
+  "subscribe": {
+    "title": "Subscribe to updates",
+    "emailHint": "We’ll send a link to confirm your address. You can unsubscribe from any update.",
+    "submit": "Send confirmation",
+    "sent": "Check your inbox to confirm your subscription.",
+    "unavailable": "Email subscriptions are unavailable right now.",
+    "failure": "Could not send the confirmation email. Try again."
+  },
+  "confirm": {
+    "title": "Confirm subscription",
+    "description": "You’ll get an email each time this Trust Center publishes an update.",
+    "submit": "Confirm subscription",
+    "done": "You’re subscribed to updates.",
+    "invalid": "Subscribe again to get a new confirmation link."
+  },
+  "unsubscribe": {
+    "title": "Unsubscribe from updates",
+    "description": "You’ll stop getting emails about updates from this Trust Center.",
+    "submit": "Unsubscribe",
+    "done": "You’ve unsubscribed from updates.",
+    "invalid": "Use the unsubscribe link in your most recent update email."
+  },
+  "privacy": {
+    "title": "Privacy request",
+    "emailHint": "The privacy team will use this address to reply and may ask you to verify your identity.",
+    "type": "Request type",
+    "chooseType": "Choose a request type",
+    "details": "Details",
+    "detailsHint": "Describe what you’d like the team to do. Leave out passwords and ID numbers.",
+    "missingDetails": "Describe your request.",
+    "submit": "Send request",
+    "sent": "Your request went to the privacy team.",
+    "unavailable": "This Trust Center can’t accept privacy requests right now.",
+    "failure": "Could not send your privacy request. Try again."
+  },
+  "rights": {
+    "access": "Access my data",
+    "rectification": "Correct my data",
+    "erasure": "Delete my data",
+    "restriction": "Restrict use of my data",
+    "portability": "Transfer my data",
+    "objection": "Object to use of my data",
+    "automated_decision_review": "Review an automated decision"
+  }
+}

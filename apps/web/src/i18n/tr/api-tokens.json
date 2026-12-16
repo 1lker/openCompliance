@@ -1,0 +1,12 @@
+{
+  "title": "Yeni API anahtarı",
+  "done": "Tamam",
+  "warning": "Bu API anahtarı yalnızca bir kez gösterilir",
+  "warningHint": "Bu anahtarı tekrar görüntüleyemezsiniz. Kaybederseniz iptal edip yeni bir anahtar oluşturun.",
+  "label": "API anahtarı",
+  "copy": "API anahtarını kopyala",
+  "copied": "API anahtarı kopyalandı",
+  "copyFailed": "API anahtarı kopyalanamadı. Seçip elle kopyalayın.",
+  "stored": "Bu API anahtarını kaydettim",
+  "usage": "Anahtarı <header/> biçiminde gönderin. <date/> tarihinde saat 00.00 itibarıyla (UTC) geçerliliğini yitirir. Anahtarı kodun içinde değil, betiğin gizli bilgileri okuduğu yerde saklayın."
+}

@@ -6,6 +6,7 @@ use open_compliance_core::limits;
 use open_compliance_core::route_guard::Requirement::{Members, Public, Token};
 use open_compliance_core::route_guard::{self, ADMINISTER, ANY_MEMBER, ApiRoutes, OWN_CONTROLS};
 
+use crate::scim;
 use crate::{
     ai_assistant, api_tokens, assignment_members, first_setup, members, oidc_routes,
     website_profile, workspace_brand, workspace_name,
@@ -13,6 +14,36 @@ use crate::{
 
 pub fn routes() -> ApiRoutes {
     ApiRoutes::new()
+        .route(
+            "/workspace/scim",
+            route_guard::get(Members(ADMINISTER), scim::settings)
+                .put(Members(ADMINISTER), scim::map_group)
+                .layer(DefaultBodyLimit::max(limits::BODY_LIMIT_2K)),
+        )
+        .route("/v1/scim/v2/{workspace}/Users",
+            route_guard::get(Token(Scope::Scim), scim::list_users)
+                .post(Token(Scope::Scim), scim::create_user)
+                .layer(DefaultBodyLimit::max(limits::BODY_LIMIT_256K)),
+        )
+        .route("/v1/scim/v2/{workspace}/Users/{id}",
+            route_guard::get(Token(Scope::Scim), scim::read_user)
+                .put(Token(Scope::Scim), scim::replace_user)
+                .patch(Token(Scope::Scim), scim::patch_user)
+                .delete(Token(Scope::Scim), scim::delete_user)
+                .layer(DefaultBodyLimit::max(limits::BODY_LIMIT_256K)),
+        )
+        .route("/v1/scim/v2/{workspace}/Groups",
+            route_guard::get(Token(Scope::Scim), scim::list_groups)
+                .post(Token(Scope::Scim), scim::create_group)
+                .layer(DefaultBodyLimit::max(limits::BODY_LIMIT_256K)),
+        )
+        .route("/v1/scim/v2/{workspace}/Groups/{id}",
+            route_guard::get(Token(Scope::Scim), scim::read_group)
+                .put(Token(Scope::Scim), scim::replace_group)
+                .patch(Token(Scope::Scim), scim::patch_group)
+                .delete(Token(Scope::Scim), scim::delete_group)
+                .layer(DefaultBodyLimit::max(limits::BODY_LIMIT_256K)),
+        )
         .route(
             "/workspace/roles",
             route_guard::get(Members(ADMINISTER), crate::roles::list)

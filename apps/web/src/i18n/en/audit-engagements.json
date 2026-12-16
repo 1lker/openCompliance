@@ -1621,5 +1621,11 @@
   "compactVersion": "{{title}} · v{{version}}",
   "documentVersionShort": "{{title}} v{{version}}",
   "countedState": "{{value}} {{label}}",
-  "versionEffectiveFrom": "Version {{version}}, in force from"
+  "versionEffectiveFrom": "Version {{version}}, in force from",
+  "basics": "Basics",
+  "ownershipAndSchedule": "Ownership and schedule",
+  "file": "File",
+  "panelSections": {
+    "rule": "Rule"
+  }
 }

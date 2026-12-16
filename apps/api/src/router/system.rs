@@ -15,6 +15,14 @@ use crate::setup_check;
 pub(super) fn routes(access: &AccessPolicy) -> ApiRoutes {
     ApiRoutes::new()
         .route(
+            "/task-sync/{provider}",
+            route_guard::post(
+                Public("provider signatures authenticate task changes and Slack commands"),
+                crate::task_sync::receive,
+            )
+            .layer(DefaultBodyLimit::max(limits::BODY_LIMIT_64K)),
+        )
+        .route(
             "/health",
             route_guard::get(
                 Public("probes readiness before anyone signs in"),

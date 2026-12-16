@@ -35,6 +35,7 @@ import {
 } from "../ui/layout";
 import { Mark } from "../ui/marks/Mark";
 import { InfoDrawer } from "../ui/overlay/InfoDrawer";
+import { PeekBlock } from "../ui/overlay/PeekBlock";
 import { focusAfterClosingModals, OverlayPresence } from "../ui/overlay/OverlayPresence";
 import { RegionSkeleton } from "../ui/states/PageSkeleton";
 import { MANAGE_CONTROL_REQUIRES, meets } from "../workspace-session/capabilities";
@@ -398,15 +399,15 @@ export default function ControlFrameworkReferences({
               />
             ) : undefined}
           >
-            <TightStack>
-              <Text weight="semibold">{target.requirementTitle}</Text>
-            </TightStack>
             <Facts placement="peek" aria-label={t("requirementDetails")}>
               <MetadataListItem label={t("framework")}>{target.packName}</MetadataListItem>
               <MetadataListItem label={t("edition")}>{target.edition}</MetadataListItem>
               <MetadataListItem label={t("mapped")}><DateText value={target.mappedAt} /></MetadataListItem>
               <MetadataListItem label={t("controlRevision")}>{t("revisionNumber", { value: target.controlRevision })}</MetadataListItem>
             </Facts>
+            <PeekBlock title={t("requirement")}>
+              <Text weight="semibold">{target.requirementTitle}</Text>
+            </PeekBlock>
           </InfoDrawer>
         )}
       </OverlayPresence>

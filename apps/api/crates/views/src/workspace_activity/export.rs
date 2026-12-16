@@ -415,6 +415,14 @@ fn write_csv_event(out: &mut impl Write, event: &ActivityEvent) -> io::Result<()
 }
 
 fn primary_record(event: &ActivityEvent) -> (&'static str, String, String) {
+    if let Some((kind, id)) = event.sync_record.as_deref().and_then(|s| s.split_once(' ')) {
+        let record = match kind {
+            "action" => "corrective_action",
+            "policy" => "policy_assignment",
+            _ => "ad_hoc_task",
+        };
+        return (record, id.to_owned(), String::new());
+    }
     if let Some(commented) = &event.record_comment {
         return (
             commented.record_kind.as_str(),
@@ -865,6 +873,7 @@ mod tests {
 
     fn sample_event(id: &str, kind: &str, member_id: &str, member_name: &str) -> ActivityEvent {
         ActivityEvent {
+            sync_record: None,
             id: id.to_owned(),
             recorded_at: Utc.with_ymd_and_hms(2026, 12, 4, 10, 0, 0).unwrap(),
             kind: kind.to_owned(),

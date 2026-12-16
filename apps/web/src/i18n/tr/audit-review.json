@@ -101,6 +101,8 @@
   "checkReference": "Kontrol {{id}}",
   "findingReference": "Bulgu {{id}}",
   "newRegression": "“{{title}}” kaydına bağlı yeni bir bulgu oluşturur. Önceki kayıt değişmez.",
+  "document": "Belge",
+  "people": "Kişiler",
   "findingRange_one": "{{total}} bulgudan {{shown}} tanesi",
   "findingRange_other": "{{total}} bulgudan {{shown}} tanesi",
   "pageFindings_one": "{{page}}. sayfada {{total}} bulgu",
@@ -773,5 +775,6 @@
   "attendeeLink": "{{attendee}} · {{linkage}}",
   "decisionText": "{{category}}: {{summary}}",
   "inputText": "{{status}} — {{detail}}",
-  "coverageRatio": "{{covered}}/{{total}}"
+  "coverageRatio": "{{covered}}/{{total}}",
+  "basics": "Temel bilgiler"
 }

@@ -91,6 +91,7 @@ function AuditPeek({
     <PeekPanel
       title={audit?.title ?? t("internalAudit")}
       subtitle={audit ? t("auditRevision", { id: audit.id, revision: formatCount(audit.revision) }) : undefined}
+      status={detail && audit ? <AuditStatusText status={audit.status} /> : undefined}
       isOpen
       focusKey={auditId}
       hasNavigation={hasNavigation}
@@ -127,7 +128,6 @@ function AuditPeek({
       ) : detail && audit ? (
         <>
           <ContentStack>
-            <AuditStatusText status={audit.status} />
             {audit.independenceConflictControlIds.length > 0 && (
               <Banner
                 status="warning"

@@ -1,6 +1,7 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useCallback, useLayoutEffect, useMemo, useRef, useState } from "react";
 import type { WorkspaceAccess } from "../../api";
+import { i18n } from "../../i18n";
 import { ApiError, isAuthError } from "../../shared/apiError";
 import { createRequestId } from "../../shared/requestId";
 import { stopUnlessDeferred } from "../../ui/overlay/formAuthGuard";
@@ -75,6 +76,12 @@ function unstampableMessage(code: string | undefined): string | undefined {
 
 function publishFailureMessage(error: unknown): TrustCenterFailure {
   if (error instanceof ApiError) {
+    if (error.code === "document_changed") {
+      return { message: i18n.t("trustCenter.publishChanged"), changed: true };
+    }
+    if (error.code === "pdf_insufficient_memory") {
+      return { message: i18n.t("trustCenter.publishMemory") };
+    }
     const unstampable = unstampableMessage(error.code);
     if (unstampable) {
       return { message: unstampable };
@@ -276,9 +283,11 @@ export function useTrustCenter(access: WorkspaceAccess) {
         pendingPublish.current = undefined;
       }
       if (rejectScope(error)) return { message: "" };
-      return publishFailureMessage(error);
+      const failure = publishFailureMessage(error);
+      if (failure.changed) void queryClient.invalidateQueries({ queryKey: overviewKey, exact: true });
+      return failure;
     }
-  }, [publishMutation, rejectScope]);
+  }, [overviewKey, publishMutation, queryClient, rejectScope]);
 
   const updateDocument = useCallback(
     async (input: UpdatePublishedDocumentInput): Promise<TrustCenterDocument | TrustCenterFailure> => {

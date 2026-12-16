@@ -18,8 +18,8 @@ import { DateField } from "../ui/DateField";
 import { clearFieldProblem, fieldStatus, hasFieldProblems, type FieldProblems } from "../ui/feedback";
 import { Actions, ContentStack, FormRow, TightStack } from "../ui/layout";
 import { formatMultiFilterValue } from "../ui/layout/FilterBar";
+import { FormSection } from "../ui/forms/FormSection";
 import { FormDrawer } from "../ui/overlay/FormDrawer";
-import { PeekBlock } from "../ui/overlay/PeekBlock";
 import { PersonPicker } from "../ui/pickers/PersonPicker";
 import {
   DECISION_CATEGORY_LABELS,
@@ -351,7 +351,7 @@ export function ManagementReviewFormDrawer({
       title={existing ? t("editManagementReview") : t("newManagementReview")}
       subtitle={existing
         ? t("draftRevision", { revision: formatCount(existing.review.revision + 1), title: existing.review.title })
-        : t("recordMeetingDetailsAndAttendeesAddTopicsAnd")}
+        : undefined}
       size="wide"
       isOpen
       onClose={onClose}
@@ -362,31 +362,31 @@ export function ManagementReviewFormDrawer({
       disabledReason={missing ?? undefined}
       error={error || undefined}
     >
-      <TextInput
-        label={t("reviewTitle")}
-        value={title}
-        onChange={setTitle}
-        status={titleTooLong ? { type: "error", message: t("titleLimit", { limit: GOVERNANCE_TITLE_MAX }) } : undefined}
-        isDisabled={busy}
-      />
-      <DateField
-        label={t("meetingDateUTC")}
-        value={toDateValue(reviewDate)}
-        onChange={(value) => setReviewDate(value ?? "")}
-        isDisabled={busy}
-      />
-      <TextArea
-        label={t("meetingSummary")}
-        value={summary}
-        onChange={setSummary}
-        rows={3}
-        maxLength={GOVERNANCE_TEXT_MAX}
-        isOptional
-        isDisabled={busy}
-      />
-
-      <Divider />
-      <PeekBlock
+      <FormSection title={t("basics")} description={existing ? undefined : t("recordMeetingDetailsAndAttendeesAddTopicsAnd")}>
+        <TextInput
+          label={t("reviewTitle")}
+          value={title}
+          onChange={setTitle}
+          status={titleTooLong ? { type: "error", message: t("titleLimit", { limit: GOVERNANCE_TITLE_MAX }) } : undefined}
+          isDisabled={busy}
+        />
+        <DateField
+          label={t("meetingDateUTC")}
+          value={toDateValue(reviewDate)}
+          onChange={(value) => setReviewDate(value ?? "")}
+          isDisabled={busy}
+        />
+        <TextArea
+          label={t("meetingSummary")}
+          value={summary}
+          onChange={setSummary}
+          rows={3}
+          maxLength={GOVERNANCE_TEXT_MAX}
+          isOptional
+          isDisabled={busy}
+        />
+      </FormSection>
+      <FormSection
         title={t("attendees")}
         actions={(
           <Button
@@ -446,12 +446,11 @@ export function ManagementReviewFormDrawer({
             );
           })}
         </ContentStack>
-      </PeekBlock>
+      </FormSection>
 
       {existing !== null && (
         <>
-          <Divider />
-          <PeekBlock title={t("requiredReviewTopics")}>
+          <FormSection title={t("requiredReviewTopics")}>
             <ContentStack>
               {MANAGEMENT_REVIEW_INPUTS.map((canonical) => {
                 const current = inputs.find((item) => item.key === canonical.key) ?? {
@@ -501,9 +500,9 @@ export function ManagementReviewFormDrawer({
                 );
               })}
             </ContentStack>
-          </PeekBlock>
+          </FormSection>
 
-          <PeekBlock title={t("linkedAuditsAndCorrectiveActions")}>
+          <FormSection title={t("linkedAuditsAndCorrectiveActions")}>
             <ContentStack>
               <MultiSelector
                 triggerDisplay="labels"
@@ -532,10 +531,9 @@ export function ManagementReviewFormDrawer({
                 isDisabled={busy}
               />
             </ContentStack>
-          </PeekBlock>
+          </FormSection>
 
-          <Divider />
-          <PeekBlock
+          <FormSection
             title={t("decisions")}
             actions={(
               <Button
@@ -590,7 +588,7 @@ export function ManagementReviewFormDrawer({
                 </TightStack>
               ))}
             </ContentStack>
-          </PeekBlock>
+          </FormSection>
         </>
       )}
     </FormDrawer>

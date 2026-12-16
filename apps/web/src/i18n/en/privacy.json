@@ -675,7 +675,11 @@
     "dueLabel": "due",
     "reviewedAt": "Last reviewed <date/>",
     "asOfDateSummary": "As of <date/>",
-    "missingRetentionFirst": "Missing retention, legal basis"
+    "missingRetentionFirst": "Missing retention, legal basis",
+    "sectionOwnershipReview": "Ownership and review",
+    "sectionTransfers": "Transfers",
+    "sectionLinks": "Links",
+    "sectionRisksMeasures": "Risks and measures"
   },
   "dsr": {
     "navigation": "Data subject request navigation",
@@ -1367,7 +1371,15 @@
     "accessEnd": "Audit team access until <date/>",
     "retentionScheduler": "Retention scheduler",
     "awaitingVerification": "Awaiting verification",
-    "taskClosedStatus": "Closed"
+    "taskClosedStatus": "Closed",
+    "eraseDescription": "Removes the selected evidence and keeps a deletion receipt.",
+    "sectionSafeguards": "Safeguards",
+    "verifyDescription": "Verify identity proportionally under GDPR Art. 12(6).",
+    "extensionDescription": "GDPR Art. 12(3) allows one extension of up to 2 months with notice inside the first month.",
+    "sectionResponse": "Response",
+    "sectionEvidence": "Evidence",
+    "sectionRecipientNotice": "Recipient notice",
+    "sectionHandling": "Handling"
   },
   "hipaa": {
     "assessment": "Assessment",

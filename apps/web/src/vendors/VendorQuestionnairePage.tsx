@@ -1,3 +1,5 @@
+import { WebsiteSuggestions } from "./WebsiteSuggestions";
+import { reachesSection } from "../workspace-session/capabilities";
 import { useTranslation } from "react-i18next";
 import { i18n } from "../i18n";
 import { formatCount } from "../ui/format";
@@ -775,9 +777,7 @@ function LoadedQuestionnairePage({
             title={documentPicker.mode === "upload"
               ? reviewDocumentUploadTitles.questionnaire
               : reviewDocumentPickerTitles.questionnaire}
-            subtitle={documentPicker.mode === "upload"
-              ? reviewDocumentUploadSubtitle
-              : reviewDocumentPickerSubtitle}
+            subtitle={vendor.name}
             size="wide"
             returnFocusFallbackRef={documentTriggerRef}
             onClose={() => setOverlay(null)}
@@ -790,7 +790,11 @@ function LoadedQuestionnairePage({
             disabledReason={documentPicker.disabledReason}
             error={documentPicker.mode === "upload" ? (documentPicker.uploadError ?? undefined) : undefined}
           >
-            <DocumentVersionPickerFields picker={documentPicker} containerRef={pickerRef} />
+            <DocumentVersionPickerFields picker={documentPicker} containerRef={pickerRef}>
+              <Text type="supporting" color="secondary">
+                {documentPicker.mode === "upload" ? reviewDocumentUploadSubtitle : reviewDocumentPickerSubtitle}
+              </Text>
+            </DocumentVersionPickerFields>
           </FormDrawer>
         )}
       </OverlayPresence>
@@ -892,6 +896,18 @@ function LoadedQuestionnairePage({
         />
       ) : (
         <>
+          {!readOnly && vm.data && reachesSection(access, "manageVendors") && (
+            <WebsiteSuggestions
+              key={vendor.id}
+              access={access}
+              vendor={vendor}
+              questions={vm.data.questions}
+              answers={vm.answers}
+              onConfirm={vm.setAnswer}
+              disabled={actionsBlocked || vm.isClearingDraft || continuing}
+              onAccessChange={onAccessChange}
+            />
+          )}
           {!readOnly && (
             <Region
               title={tVendor("completedQuestionnaire")}

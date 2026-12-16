@@ -1,5 +1,6 @@
 import { useTranslation } from "react-i18next";
 import { formatInlineCount } from "../i18n/workspaceAdmin";
+import { Text } from "@astryxdesign/core/Text";
 import { Selector } from "@astryxdesign/core/Selector";
 import { TextArea } from "@astryxdesign/core/TextArea";
 import { TextInput } from "@astryxdesign/core/TextInput";
@@ -99,7 +100,7 @@ export default function ScopeEntryForm({ editing, busy, error, save, close }: {
       cancelLabel={t("cancel")}
       title={title}
       subtitle={editing
-        ? t("scope.revisionHint", { kind: scopeKinds[editing.kind], number: formatInlineCount(editing.revision + 1) })
+        ? t("scope.savesRevision", { kind: scopeKinds[editing.kind], number: formatInlineCount(editing.revision + 1) })
         : undefined}
       size="default"
       onClose={close}
@@ -125,6 +126,7 @@ export default function ScopeEntryForm({ editing, busy, error, save, close }: {
         onDescriptionChange={setDescription}
         onInScopeFromChange={setInScopeFrom}
       />
+      {editing && <Text color="secondary">{t("scope.earlierRevisionsStay")}</Text>}
     </FormDrawer>
   );
 }

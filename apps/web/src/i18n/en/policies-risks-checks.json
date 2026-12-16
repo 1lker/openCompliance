@@ -589,7 +589,8 @@
     "editorLinkScheme": "Use https://, http:// or mailto:",
     "editorApplyLink": "Apply link",
     "editorRemoveLink": "Remove link",
-    "editorCancelLink": "Cancel link"
+    "editorCancelLink": "Cancel link",
+    "draftText": "Draft text"
   },
   "ack": {
     "acknowledgeAllFailed": "Could not record the acknowledgements. Nothing was acknowledged; try again.",
@@ -1512,6 +1513,7 @@
     "create": "Draft a follow-up request",
     "review": "Review draft",
     "requestTitle": "Follow-up request",
+    "reviewNote": "The check result and the auditor's review do not change.",
     "loading": "Loading follow-up request",
     "loadFailed": "Could not load the follow-up request.",
     "retry": "Retry",
@@ -1626,6 +1628,7 @@
     "editRule": "Edit custom rule",
     "defineRule": "Define custom rule",
     "subtitle": "A script reports its results through an API token",
+    "basicsHint": "A script reports its results through an API token.",
     "save": "Save changes",
     "define": "Define rule",
     "noChanges": "No changes to save.",
@@ -1704,6 +1707,9 @@
     "acceptCheck": "Accepts the failed check {{title}} until expiry.",
     "acceptHint": "Accepts this failed check until expiry.",
     "exceptionOwner": "Exception owner",
+    "links": "Links",
+    "justification": "Justification",
+    "proposal": "Proposal",
     "expiryLimit_one": "At most {{value}} month, until {{date}}. Renew with a new decision after that.",
     "expiryLimit_other": "At most {{value}} months, until {{date}}. Renew with a new decision after that.",
     "until": "Until {{date}}. Renew with a new decision after that.",
@@ -1832,5 +1838,14 @@
     "undecidable": "Can no longer be decided",
     "notAccepted": "Not accepted",
     "earlierRevision": "Earlier revision"
+  },
+  "document": "Document",
+  "signature": "Signature",
+  "schedule": "Schedule",
+  "panelSections": {
+    "audience": "Audience",
+    "schedule": "Schedule",
+    "basics": "Basics",
+    "plan": "Plan"
   }
 }

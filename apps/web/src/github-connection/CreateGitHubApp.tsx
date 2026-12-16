@@ -13,6 +13,7 @@ import { withRequestTimeout } from "../shared/timeouts";
 import { Identifier } from "../ui/Identifier";
 import { Actions, ContentStack, Facts, MachineText, PageHeaderActions, SecretCard, SettingCode, TightStack } from "../ui/layout";
 import { ConfirmDialog } from "../ui/overlay/Dialogs";
+import { FormSection } from "../ui/forms/FormSection";
 import { FormDrawer } from "../ui/overlay/FormDrawer";
 import { InfoDrawer } from "../ui/overlay/InfoDrawer";
 import { OverlayPresence } from "../ui/overlay/OverlayPresence";
@@ -187,16 +188,18 @@ export function useCreateGitHubApp(
   const overlays = (
     <>
       <OverlayPresence value={editing}>
-        <FormDrawer title={t("providers.github.createGitHubApp")} subtitle={t("providers.github.githubOpensWithThePermissionsFilledInReview")}
+        <FormDrawer title={t("providers.github.createGitHubApp")}
           onClose={close} onSubmit={() => void submit()} submitLabel={t("providers.github.continueToGitHub")}
           isSubmitting={busy} isDirty={trimmedOwner !== "" || trimmedName !== DEFAULT_NAME} disabledReason={missing} error={error}>
+          <FormSection title={t("providers.common.app")} description={t("providers.github.githubOpensWithThePermissionsFilledInReview")}>
           <TextInput label={t("providers.common.organization")} isOptional value={owner} onChange={setOwner} isDisabled={busy}
             description={t("providers.github.theOrganizationLoginFromGithubComOrganizationLeave")} />
           <TextInput label={t("providers.github.appName")} value={name} onChange={setName} isDisabled={busy}
             description={t("providers.github.namesAreUniqueOnGitHubSoAddYour")} />
-          <PeekBlock title={t("providers.common.readOnlyPermissions")}>
+          </FormSection>
+          <FormSection title={t("providers.common.readOnlyPermissions")}>
             <Text as="p" color="secondary">{t("providers.github.metadataPullRequestsAdministrationContentsAndCodeScanning")}</Text>
-          </PeekBlock>
+          </FormSection>
         </FormDrawer>
       </OverlayPresence>
       <OverlayPresence value={created}>

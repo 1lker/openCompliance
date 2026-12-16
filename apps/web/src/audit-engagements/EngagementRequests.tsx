@@ -22,6 +22,7 @@ import { DateField, toDateValue } from "../ui/DateField";
 import { DateText } from "../ui/DateText";
 import { useActionToast } from "../ui/feedback";
 import { ContentStack, DividerRows, Facts, InlineFacts, InlineRow, ListRow, PageFailure, Rows, TightStack } from "../ui/layout";
+import { FormSection } from "../ui/forms/FormSection";
 import { FormDrawer } from "../ui/overlay/FormDrawer";
 import { InfoDrawer } from "../ui/overlay/InfoDrawer";
 import { PeekBlock } from "../ui/overlay/PeekBlock";
@@ -259,18 +260,20 @@ function ImportDrawer({ access, engagement, isOpen, onClose, onImported, onAuthF
       disabledReason={missing}
       error={write.error || undefined}
     >
-      <Text as="p" color="secondary">{auditT("saveTheAuditorSListAsCSVWithA")}</Text>
-      <FileInput label={auditT("csvFile")} value={file} accept=".csv,text/csv" isDisabled={write.busy}
-        onChange={(value) => void choose(value)} />
+      <FormSection title={auditT("file")}>
+        <Text as="p" color="secondary">{auditT("saveTheAuditorSListAsCSVWithA")}</Text>
+        <FileInput label={auditT("csvFile")} value={file} accept=".csv,text/csv" isDisabled={write.busy}
+          onChange={(value) => void choose(value)} />
+      </FormSection>
       {preview && preview.problems.length > 0 && (
-        <PeekBlock title={auditT("problems")}>
+        <FormSection title={auditT("problems")}>
           <DividerRows kind="log" aria-label={auditT("problemsInTheFile")}>
             {preview.problems.slice(0, 20).map((problem) => <Text key={problem}>{problem}</Text>)}
           </DividerRows>
-        </PeekBlock>
+        </FormSection>
       )}
       {preview && preview.problems.length === 0 && preview.rows.length > 0 && (
-        <PeekBlock title={auditT("quantityToImport", { quantity: translate("counts.request", { count: preview.rows.length, value: formatCount(preview.rows.length) }) })}>
+        <FormSection title={auditT("quantityToImport", { quantity: translate("counts.request", { count: preview.rows.length, value: formatCount(preview.rows.length) }) })}>
           <Rows kind="log" aria-label={auditT("requestsToImport")} listStyle="none">
             {preview.rows.slice(0, 8).map((row) => (
               <ListRow key={row.key} title={<><Text color="secondary">{row.key}</Text> <bdi>{row.title}</bdi></>}
@@ -278,7 +281,7 @@ function ImportDrawer({ access, engagement, isOpen, onClose, onImported, onAuthF
             ))}
           </Rows>
           {preview.rows.length > 8 && <Text color="secondary">{auditT("counts.more", { count: preview.rows.length - 8, value: formatCount(preview.rows.length - 8) })}</Text>}
-        </PeekBlock>
+        </FormSection>
       )}
     </FormDrawer>
   );
@@ -641,8 +644,12 @@ function RequestPanel({ access, engagement, request, locked, onClose, onChanged,
               ...(operator && current.importKey ? [{ label: auditT("listKey"), value: current.importKey }] : []),
             ]}
           />
-          {current.detail && <WrittenText>{current.detail}</WrittenText>}
         </PeekBlock>
+        {current.detail && (
+          <PeekBlock title={auditT("details")}>
+            <WrittenText>{current.detail}</WrittenText>
+          </PeekBlock>
+        )}
         {write.error && <Banner status="error" title={write.error} />}
         {detail.isError && <PageFailure kind="load" title={auditT("theRequestCouldNotBeLoaded")} onRetry={() => void detail.refetch()} />}
         {!shown && !detail.isError && <RegionSkeleton label={auditT("loadingRequest")} rows={3} />}

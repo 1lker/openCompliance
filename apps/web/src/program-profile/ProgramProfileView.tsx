@@ -1,3 +1,5 @@
+import { useTranslation } from "react-i18next";
+import { inlineCount, translate } from "../i18n/people";
 import { Banner } from "@astryxdesign/core/Banner";
 import { Button } from "@astryxdesign/core/Button";
 import { CheckboxList, CheckboxListItem } from "@astryxdesign/core/CheckboxList";
@@ -37,7 +39,7 @@ import {
   type ProfileStep, type ProgramAnswers, type ProgramProfile,
 } from "./transport";
 
-const STEP_LABELS = ["Company", "Frameworks", "Systems", "Next steps"] as const;
+const STEP_LABELS = ["programProfileView.company", "programProfileView.frameworks", "programProfileView.systems", "programProfileView.nextSteps"] as const;
 const NEXT_STEPS_INDEX = PROFILE_STEPS.length;
 const NEXT_STEPS_HEADING_ID = "program-profile-next";
 
@@ -73,6 +75,7 @@ export default function ProgramProfileView({ access, onAccessChange }: {
   access: WorkspaceAccess;
   onAccessChange: (error?: ApiError) => void;
 }) {
+  const { t } = useTranslation("people");
   const query = useQuery(programProfileQuery(access));
   const [reloads, setReloads] = useState(0);
   const packs = useQuery(packsQuery(access));
@@ -85,7 +88,7 @@ export default function ProgramProfileView({ access, onAccessChange }: {
   if (query.isError && query.data === undefined) {
     return (
       <Page type="form">
-        <PageFailure kind="load" headingLevel={2} title="Could not load the company profile"
+        <PageFailure kind="load" headingLevel={2} title={t("programProfileView.couldNotLoadTheCompanyProfile")}
           isRetrying={query.isFetching} onRetry={() => void query.refetch()} />
       </Page>
     );
@@ -120,6 +123,7 @@ function ProfileSteps({ access, profile, reloaded, onStale, packs, packsFailed, 
   packsFailed: boolean;
   onRetryPacks: () => void;
 }) {
+  const { t } = useTranslation("people");
   const queryClient = useQueryClient();
   const toast = useActionToast();
   const isWide = !useIsCompact();
@@ -129,7 +133,7 @@ function ProfileSteps({ access, profile, reloaded, onStale, packs, packsFailed, 
   const [chosen, setChosen] = useState<string[] | null>(null);
   const [confirming, setConfirming] = useState(false);
   const [failure, setFailure] = useState<string | undefined>(
-    reloaded ? "Someone else saved the profile while you were answering. These are the saved answers now." : undefined,
+    reloaded ? t("programProfileView.profileReloaded") : undefined,
   );
   /**
    * The revision these answers were read at, kept apart from the query: a refetch while the page is open (such as on
@@ -183,11 +187,11 @@ function ProfileSteps({ access, profile, reloaded, onStale, packs, packsFailed, 
       if (isAuthError(error)) return;
       if (apiErrorCode(error) === "revision_changed") {
         if (!(await onStale())) {
-          setFailure("Someone else saved the profile, and the saved answers could not be read. Reload the page to see them.");
+          setFailure(translate("programProfileView.reloadFailed"));
         }
         return;
       }
-      setFailure("Could not save this step. Your answers are still here; try again.");
+      setFailure(translate("programProfileView.saveFailed"));
     }
   }
 
@@ -197,7 +201,7 @@ function ProfileSteps({ access, profile, reloaded, onStale, packs, packsFailed, 
       setConfirming(false);
       setChosen([]);
       const [only] = activated;
-      toast.done(activated.length === 1 && only ? `${only.name} activated` : `${activated.length} frameworks activated`);
+      toast.done(activated.length === 1 && only ? translate("programProfileView.activated", { name: only.name }) : translate("programProfileView.activatedCount", { count: activated.length, value: inlineCount(activated.length) }));
       await saveStep("frameworks");
     } catch {
       // The dialog stays open and shows the failure; the frameworks activated before it stay active.
@@ -218,7 +222,7 @@ function ProfileSteps({ access, profile, reloaded, onStale, packs, packsFailed, 
   const change = (patch: Partial<ProgramAnswers>) => setAnswers((current) => ({ ...current, ...patch }));
 
   const stepper = (
-    <Stepper activeStep={active} label="Company profile steps" orientation={isWide ? "horizontal" : "vertical"}
+    <Stepper activeStep={active} label={t("programProfileView.companyProfileSteps")} orientation={isWide ? "horizontal" : "vertical"}
       onStepClick={(index) => {
         if (index <= reached && !busy) {
           setFailure(undefined);
@@ -226,7 +230,7 @@ function ProfileSteps({ access, profile, reloaded, onStale, packs, packsFailed, 
         }
       }}>
       {STEP_LABELS.map((label, index) => (
-        <Step key={label} step={index} label={label} isDisabled={index > reached} />
+        <Step key={label} step={index} label={t(label)} isDisabled={index > reached} />
       ))}
     </Stepper>
   );
@@ -235,9 +239,9 @@ function ProfileSteps({ access, profile, reloaded, onStale, packs, packsFailed, 
   const footer = (
     <Actions>
       {active > 0 && (
-        <Button label="Back" variant="ghost" isDisabled={busy} onClick={() => { setFailure(undefined); setActive(active - 1); }} />
+        <Button label={t("programProfileView.back")} variant="ghost" isDisabled={busy} onClick={() => { setFailure(undefined); setActive(active - 1); }} />
       )}
-      <Button type="submit" variant="primary" label="Continue" isLoading={busy} isDisabled={!packsReady} />
+      <Button type="submit" variant="primary" label={t("programProfileView.continue")} isLoading={busy} isDisabled={!packsReady} />
     </Actions>
   );
 
@@ -245,31 +249,31 @@ function ProfileSteps({ access, profile, reloaded, onStale, packs, packsFailed, 
   if (active === 0) {
     body = (
       <FormLayout defaultOptionality="optional">
-        <RadioList label="How many people work for the company?" description="Employees and contractors together."
+        <RadioList label={t("programProfileView.howManyPeopleWorkForTheCompany")} description={t("programProfileView.employeesAndContractorsTogether")}
           value={answers.headcount ?? ""} isDisabled={busy}
           onChange={(value) => change({ headcount: value as ProgramAnswers["headcount"] })}>
           {Object.entries(HEADCOUNT_LABELS).map(([key, label]) => <RadioListItem key={key} value={key} label={label} />)}
         </RadioList>
-        <RadioList label="Where does the team work?" value={answers.workModel ?? ""} isDisabled={busy}
+        <RadioList label={t("programProfileView.whereDoesTheTeamWork")} value={answers.workModel ?? ""} isDisabled={busy}
           onChange={(value) => change({ workModel: value as ProgramAnswers["workModel"] })}>
           {Object.entries(WORK_MODEL_LABELS).map(([key, label]) => <RadioListItem key={key} value={key} label={label} />)}
         </RadioList>
-        <ListAnswer label="Where are your customers or the people whose data you hold?" labels={MARKET_LABELS}
+        <ListAnswer label={t("programProfileView.markets")} labels={MARKET_LABELS}
           value={answers.markets} isDisabled={busy} onChange={(markets) => change({ markets })} />
-        <ListAnswer label="Which of these do you handle?" labels={DATA_KIND_LABELS} value={answers.dataKinds} isDisabled={busy} onChange={(dataKinds) => change({ dataKinds })} />
+        <ListAnswer label={t("programProfileView.whichOfTheseDoYouHandle")} labels={DATA_KIND_LABELS} value={answers.dataKinds} isDisabled={busy} onChange={(dataKinds) => change({ dataKinds })} />
       </FormLayout>
     );
   } else if (active === 1) {
     body = packsFailed ? (
-      <PageFailure kind="load" headingLevel={3} title="Could not load the frameworks" isRetrying={false} onRetry={onRetryPacks} />
+      <PageFailure kind="load" headingLevel={3} title={t("programProfileView.couldNotLoadTheFrameworks")} isRetrying={false} onRetry={onRetryPacks} />
     ) : !packs ? (
-      <Text color="secondary">Loading the frameworks…</Text>
+      <Text color="secondary">{t("programProfileView.loadingTheFrameworks")}</Text>
     ) : (
       <ContentStack>
         {activeNames.length > 0 && (
-          <Text color="secondary">Already active: {activeNames.join(", ")}.</Text>
+          <Text color="secondary">{t("programProfileView.alreadyActive", { names: activeNames.join(", ") })}</Text>
         )}
-        <CheckboxList label="Frameworks to activate" isDisabled={busy} hasDividers value={selected} onChange={setChosen}>
+        <CheckboxList label={t("programProfileView.frameworksToActivate")} isDisabled={busy} hasDividers value={selected} onChange={setChosen}>
           {[...inactive].sort((a, b) => Number(suggestedKeys.has(b.framework)) - Number(suggestedKeys.has(a.framework)))
             .map((pack) => {
               const reason = pack.origin === "shipped" ? suggestions.find((entry) => entry.framework === pack.framework)?.reason : undefined;
@@ -284,15 +288,15 @@ function ProfileSteps({ access, profile, reloaded, onStale, packs, packsFailed, 
   } else if (active === 2) {
     body = (
       <FormLayout defaultOptionality="optional">
-        <ListAnswer label="How does the team sign in to work tools?" labels={IDENTITY_PROVIDER_LABELS}
+        <ListAnswer label={t("programProfileView.signInTools")} labels={IDENTITY_PROVIDER_LABELS}
           value={answers.identityProviders} isDisabled={busy} onChange={(identityProviders) => change({ identityProviders })} />
-        <ListAnswer label="Where do you host applications and data?" labels={CLOUD_PROVIDER_LABELS}
+        <ListAnswer label={t("programProfileView.whereDoYouHostApplicationsAndData")} labels={CLOUD_PROVIDER_LABELS}
           value={answers.cloudProviders} isDisabled={busy} onChange={(cloudProviders) => change({ cloudProviders })} />
-        <ListAnswer label="Where does your source code live?" labels={CODE_HOST_LABELS}
+        <ListAnswer label={t("programProfileView.whereDoesYourSourceCodeLive")} labels={CODE_HOST_LABELS}
           value={answers.codeHosts} isDisabled={busy} onChange={(codeHosts) => change({ codeHosts })} />
-        <ListAnswer label="Which HR system holds your people list?" labels={HR_SYSTEM_LABELS}
+        <ListAnswer label={t("programProfileView.whichHRSystemHoldsYourPeopleList")} labels={HR_SYSTEM_LABELS}
           value={answers.hrSystems} isDisabled={busy} onChange={(hrSystems) => change({ hrSystems })} />
-        <ListAnswer label="How are laptops managed?" labels={DEVICE_MANAGEMENT_LABELS}
+        <ListAnswer label={t("programProfileView.howAreLaptopsManaged")} labels={DEVICE_MANAGEMENT_LABELS}
           value={answers.deviceManagement} isDisabled={busy} onChange={(deviceManagement) => change({ deviceManagement })} />
       </FormLayout>
     );
@@ -302,30 +306,30 @@ function ProfileSteps({ access, profile, reloaded, onStale, packs, packsFailed, 
   const starterRows: { key: string; lead: string; supporting: string; href: string; label: string; view: Parameters<typeof lacksViewCapability>[1] }[] = [
     {
       key: "starter-controls",
-      lead: "Starter controls",
-      supporting: "Adopt the controls your active frameworks need, each with an owner.",
+      lead: t("programProfileView.starterControls"),
+      supporting: t("programProfileView.starterControlsHint"),
       href: workspaceHref("controls", { starter: "frameworks" }),
-      label: "Add starter controls",
+      label: t("programProfileView.addStarterControls"),
       view: "controls",
     },
     {
       key: "starter-risks",
-      lead: "Starter risks",
-      supporting: "Start the risk register from common risks for a company like yours.",
+      lead: t("programProfileView.starterRisks"),
+      supporting: t("programProfileView.starterRisksHint"),
       href: workspaceHref("risk-register"),
-      label: "Open risks",
+      label: t("programProfileView.openRisks"),
       view: "risk-register",
     },
     {
       key: "policies",
-      lead: "Policies",
-      supporting: "Start your policies from the shipped templates.",
+      lead: t("programProfileView.policies"),
+      supporting: t("programProfileView.policiesHint"),
       href: workspaceHref("policies"),
-      label: "Open policies",
+      label: t("programProfileView.openPolicies"),
       view: "policies",
     },
   ];
-  const askAdministrator = <Text type="supporting" color="secondary">Ask an administrator to set this up</Text>;
+  const askAdministrator = <Text type="supporting" color="secondary">{t("programProfileView.askAnAdministratorToSetThisUp")}</Text>;
 
   return (
     <Page type="form" notice={banner}>
@@ -333,13 +337,13 @@ function ProfileSteps({ access, profile, reloaded, onStale, packs, packsFailed, 
       {active < NEXT_STEPS_INDEX ? (
         <form noValidate onSubmit={submit}>
           <ContentStack>
-            <VisuallyHidden as="h2" ref={headingRef} tabIndex={-1}>{STEP_LABELS[active]}</VisuallyHidden>
+            <VisuallyHidden as="h2" ref={headingRef} tabIndex={-1}>{t(STEP_LABELS[active]!)}</VisuallyHidden>
             {body}
             {footer}
           </ContentStack>
         </form>
       ) : (
-        <Region title="Next steps" headingId={NEXT_STEPS_HEADING_ID} isFocusTarget>
+        <Region title={t("programProfileView.nextSteps")} headingId={NEXT_STEPS_HEADING_ID} isFocusTarget>
           <ContentStack>
             <DividerRows as="ol" aria-labelledby={NEXT_STEPS_HEADING_ID}>
               {connectors.map((provider) => (
@@ -355,8 +359,8 @@ function ProfileSteps({ access, profile, reloaded, onStale, packs, packsFailed, 
               ))}
             </DividerRows>
             <Actions>
-              <Button label="Back" variant="ghost" onClick={() => setActive(NEXT_STEPS_INDEX - 1)} />
-              <Button label="Go to Home" variant="primary" href={workspaceHref("overview")} />
+              <Button label={t("programProfileView.back")} variant="ghost" onClick={() => setActive(NEXT_STEPS_INDEX - 1)} />
+              <Button label={t("programProfileView.goToHome")} variant="primary" href={workspaceHref("overview")} />
             </Actions>
           </ContentStack>
         </Region>
@@ -367,7 +371,7 @@ function ProfileSteps({ access, profile, reloaded, onStale, packs, packsFailed, 
           requirementCount={selectedPacks.length === 1 ? selectedPacks[0]?.requirementCount : undefined}
           isIso={selectedPacks.length === 1 && selectedPacks[0]?.framework === "iso-iec-27001"}
           isBusy={busy}
-          error={activate.isError ? "Could not activate every framework. The ones activated stay active; try again." : undefined}
+          error={activate.isError ? t("programProfileView.activationFailed") : undefined}
           onConfirm={() => void confirmActivation()}
           onCancel={() => { if (!busy) setConfirming(false); }}
         />
@@ -381,13 +385,14 @@ function ProfileSteps({ access, profile, reloaded, onStale, packs, packsFailed, 
  * own links to its section of the setup guide.
  */
 function ConnectorRow({ access, provider, fallback }: { access: WorkspaceAccess; provider: ConnectorProvider; fallback: ReactNode }) {
+  const { t } = useTranslation("people");
   const display = providerDisplay[provider];
   const href = display.setup.href;
   let action = fallback;
   if (href && canOpenProviderSetup(access, provider)) {
-    action = <ActionLink href={href} label={`Set up ${display.label}`} />;
+    action = <ActionLink href={href} label={t("programProfileView.setup", { provider: display.label })} />;
   } else if (!href && access.role === "operator") {
-    action = <ActionLink href={setupGuideHref(provider)} label={`${display.label} setup guide`} />;
+    action = <ActionLink href={setupGuideHref(provider)} label={t("programProfileView.setupGuide", { provider: display.label })} />;
   }
   return (
     <DividerRow>

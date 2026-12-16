@@ -1312,7 +1312,9 @@
       "dueToday": "Son gün bugün",
       "dueSoon": "Süresi yaklaşıyor",
       "upcoming": "Yaklaşanlar",
-      "noDate": "Son tarih yok"
+      "noDate": "Son tarih yok",
+      "collapse": "{{title}} grubunu daralt",
+      "expand": "{{title}} grubunu genişlet"
     },
     "check": "Doğrulama",
     "workspace": "Çalışma alanı",
@@ -1333,20 +1335,20 @@
     "reviewControls_one": "{{value}} kontrolü incele",
     "reviewControls_other": "{{value}} kontrolü incele",
     "checks": {
-      "summary_one": "{{value}} doğrulama · {{connector}} · {{account}}",
-      "summary_other": "{{value}} doğrulama · {{connector}} · {{account}}",
+      "tally_one": "{{value}} doğrulama",
+      "tally_other": "{{value}} doğrulama",
       "example": "Örnek hesap",
       "ending": "Sonu {{suffix}} ile biten hesap",
       "copied": "Doğrulama bağlantıları kopyalandı.",
       "copyFailed": "Bağlantılar kopyalanamadı. Bunun yerine seçilen doğrulamaları indirin.",
+      "count_one": "{{value}} başarısız doğrulama",
+      "count_other": "{{value}} başarısız doğrulama",
       "copy": "Bağlantıları kopyala",
       "download": "JSON dosyasını indir",
       "targetId": "Hedef kimliği",
       "accountId": "hesap kimliği",
       "account": "Hesap",
       "failed": "Başarısız doğrulamalar",
-      "count_one": "{{value}} başarısız doğrulama",
-      "count_other": "{{value}} başarısız doğrulama",
       "selectAll": "Tümünü seç ({{value}} seçildi)"
     },
     "row": {
@@ -1925,7 +1927,8 @@
       "stale": "Kayıt siz açtıktan sonra değişti.",
       "failed": "Sorumlu değiştirilemedi.",
       "current": "Mevcut sorumlu"
-    }
+    },
+    "holderUnchanged": "Sorumlu değişmez."
   },
   "scope": {
     "activeUpcoming": "Etkin ve yaklaşan",
@@ -2045,7 +2048,9 @@
     "loadingEntry": "Kapsam kaydı yükleniyor",
     "loadEntryFailed": "Bu kapsam kaydı yüklenemedi.",
     "notFound": "Kapsam kaydı bulunamadı",
-    "notFoundHint": "Bu çalışma alanında böyle bir kayıt yok. Listeden bir kayıt seçin."
+    "notFoundHint": "Bu çalışma alanında böyle bir kayıt yok. Listeden bir kayıt seçin.",
+    "savesRevision": "{{kind}} · {{number}}. revizyon kaydedilir",
+    "earlierRevisionsStay": "Önceki revizyonlar geçmişte korunur."
   },
   "recovery": {
     "drill": "Geri yükleme tatbikatı",
@@ -2127,7 +2132,9 @@
       "performedTime": "Tatbikat saati (UTC)",
       "dateMissing": "Tatbikat tarihini UTC olarak girin.",
       "dateInvalid": "Tatbikat için geçerli bir UTC tarihi girin.",
-      "timeInvalid": "Tatbikat için UTC saatini 24 saat biçiminde (SS:DD) girin."
+      "timeInvalid": "Tatbikat için UTC saatini 24 saat biçiminde (SS:DD) girin.",
+      "restoreSection": "Geri yükleme",
+      "checksSection": "Kontroller ve notlar"
     },
     "install": {
       "drillFailureTime": "Bu kopya <date/> tarihinde alınan yedekten geri yükleme tatbikatı için oluşturulduğundan veri toplama duraklatıldı. Kurulum durumu yüklenemedi.",
@@ -2391,6 +2398,7 @@
       "subtitle": "Kaldırılana kadar zamanlanmış silme işlemlerini ve silme taleplerinin uygulanmasını önler.",
       "loading": "Belge sürümleri yükleniyor.",
       "scope": "Saklama kapsamı",
+      "scopeSection": "Kapsam",
       "specific": "Belirli bir kayıt",
       "recordLabel": "kayıt",
       "chooseOther": "Başka bir kayıt seç",
@@ -2487,5 +2495,13 @@
       "reviewer": "Açık bir denetim çalışmasında inceleyen olarak atandı",
       "expected": "Hesap, yönetici listesinde beklenen hesap olarak işaretli"
     }
+  },
+  "confirmation": "Onay",
+  "panelSections": {
+    "details": "Ayrıntılar",
+    "completion": "Tamamlama",
+    "basics": "Temel bilgiler",
+    "ownershipAndSchedule": "Sahiplik ve takvim",
+    "checks": "Doğrulamalar"
   }
 }

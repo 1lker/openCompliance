@@ -2,7 +2,6 @@ import { formatCount, translate } from "../../i18n/incidents-actions-registers";
 import { useTranslation } from "react-i18next";
 import { Button } from "@astryxdesign/core/Button";
 import { Divider } from "@astryxdesign/core/Divider";
-import { Heading } from "@astryxdesign/core/Heading";
 import { NumberInput } from "@astryxdesign/core/NumberInput";
 import { Text } from "@astryxdesign/core/Text";
 import { TextArea } from "@astryxdesign/core/TextArea";
@@ -10,7 +9,8 @@ import { TextInput } from "@astryxdesign/core/TextInput";
 import { Fragment, useEffect, useId, useRef, useState } from "react";
 import type { ApiError, WorkspaceAccess } from "../../api";
 import { fieldStatus, type FieldProblem } from "../../ui/feedback";
-import { ContentStack, FormRow, PageFailure } from "../../ui/layout";
+import { ContentStack, PageFailure } from "../../ui/layout";
+import { FieldPair, FormSection } from "../../ui/forms/FormSection";
 import { FormDrawer } from "../../ui/overlay/FormDrawer";
 import { RegionSkeleton } from "../../ui/states/PageSkeleton";
 import { DEFAULT_SEVERITY_TIERS } from "../display";
@@ -150,7 +150,6 @@ export function IncidentSettingsDrawer({
   const [focusCount, setFocusCount] = useState(0);
   const hydratedForOpen = useRef(false);
   const formRef = useRef<HTMLFormElement>(null);
-  const reminderHeadingId = useId();
   const tiersHeadingId = useId();
   const write = useIncidentWrite(onAccessChange);
   const { syncSavedSettings } = useIncidentCacheSync(access);
@@ -262,7 +261,6 @@ export function IncidentSettingsDrawer({
       cancelLabel={t("cancel")}
       isOpen={isOpen}
       title={t("incidentSettings")}
-      subtitle={t("configureBreachDueSoonRemindersAndWorkspace")}
       size="wide"
       onClose={onClose}
       onSubmit={submit}
@@ -295,9 +293,7 @@ export function IncidentSettingsDrawer({
         <RegionSkeleton label={t("loadingIncidentSettings")} rows={3} />
       ) : sourceSettings ? (
         <>
-          <Heading id={reminderHeadingId} level={3} accessibilityLevel={2}>
-            {t("personalDataBreachReminderWindow")}</Heading>
-
+          <FormSection title={t("personalDataBreachReminderWindow")}>
           <NumberInput
             label={t("dueSoonReminderWindow")}
             units={t("hours")}
@@ -327,10 +323,8 @@ export function IncidentSettingsDrawer({
             status={fieldStatus(problem, "breachDueSoonHours")}
           />
 
-          <Divider />
-          <Heading id={tiersHeadingId} level={3} accessibilityLevel={2}>
-            {t("severityTiers")}</Heading>
-
+          </FormSection>
+          <FormSection title={t("severityTiers")}>
           {draft.tiers.map((tier, index) => {
             const labelField: SettingsField = `tier:${tier.severity}:label`;
             const criteriaField: SettingsField = `tier:${tier.severity}:criteria`;
@@ -342,7 +336,7 @@ export function IncidentSettingsDrawer({
                 {index > 0 && <Divider />}
                 <ContentStack role="group" aria-labelledby={tierHeadingId}>
                   <Text id={tierHeadingId} type="label">{tierHeading}</Text>
-                  <FormRow>
+                  <FieldPair>
                     <TextInput
                       label={t("label")}
                       value={tier.label}
@@ -391,7 +385,7 @@ export function IncidentSettingsDrawer({
                       }}
                       status={fieldStatus(problem, slaField)}
                     />
-                  </FormRow>
+                  </FieldPair>
                   <TextArea
                     label={t("criteria")}
                     value={tier.criteria}
@@ -411,6 +405,7 @@ export function IncidentSettingsDrawer({
               </Fragment>
             );
           })}
+          </FormSection>
         </>
       ) : null}
     </FormDrawer>

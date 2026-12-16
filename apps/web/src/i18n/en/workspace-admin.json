@@ -1312,7 +1312,9 @@
       "dueToday": "Due today",
       "dueSoon": "Due soon",
       "upcoming": "Upcoming",
-      "noDate": "No due date"
+      "noDate": "No due date",
+      "collapse": "Collapse {{title}}",
+      "expand": "Expand {{title}}"
     },
     "check": "Check",
     "workspace": "Workspace",
@@ -1333,20 +1335,20 @@
     "reviewControls_one": "Review {{value}} control",
     "reviewControls_other": "Review {{value}} controls",
     "checks": {
-      "summary_one": "{{value}} check · {{connector}} · {{account}}",
-      "summary_other": "{{value}} checks · {{connector}} · {{account}}",
+      "tally_one": "{{value}} check",
+      "tally_other": "{{value}} checks",
       "example": "Example account",
       "ending": "Account ending in {{suffix}}",
       "copied": "Check links copied.",
       "copyFailed": "Could not copy links. Download the selected checks instead.",
+      "count_one": "{{value}} failed check",
+      "count_other": "{{value}} failed checks",
       "copy": "Copy links",
       "download": "Download JSON",
       "targetId": "Target ID",
       "accountId": "account ID",
       "account": "Account",
       "failed": "Failed checks",
-      "count_one": "{{value}} failed check",
-      "count_other": "{{value}} failed checks",
       "selectAll": "Select all ({{value}} selected)"
     },
     "row": {
@@ -1925,7 +1927,8 @@
       "stale": "The record changed since you opened it.",
       "failed": "The holder could not be changed.",
       "current": "Current holder"
-    }
+    },
+    "holderUnchanged": "The holder stays the same."
   },
   "scope": {
     "activeUpcoming": "Active and upcoming",
@@ -2045,7 +2048,9 @@
     "loadingEntry": "Loading scope entry",
     "loadEntryFailed": "Could not load this scope entry.",
     "notFound": "Scope entry not found",
-    "notFoundHint": "It does not exist in this workspace. Choose an entry from the register."
+    "notFoundHint": "It does not exist in this workspace. Choose an entry from the register.",
+    "savesRevision": "{{kind}} · Saves revision {{number}}",
+    "earlierRevisionsStay": "Earlier revisions stay in history."
   },
   "recovery": {
     "drill": "Restore drill",
@@ -2127,7 +2132,9 @@
       "performedTime": "Performed time (UTC)",
       "dateMissing": "Enter performed date in UTC.",
       "dateInvalid": "Enter a valid UTC date for performed.",
-      "timeInvalid": "Enter a 24-hour UTC time (HH:MM) for performed."
+      "timeInvalid": "Enter a 24-hour UTC time (HH:MM) for performed.",
+      "restoreSection": "Restore",
+      "checksSection": "Checks and notes"
     },
     "install": {
       "drillFailureTime": "Collection is paused because this copy is a restore drill from the backup taken <date/>. Installation status could not be loaded.",
@@ -2391,6 +2398,7 @@
       "subtitle": "Prevents scheduled deletion and erasure until released.",
       "loading": "Loading document versions.",
       "scope": "Hold scope",
+      "scopeSection": "Scope",
       "specific": "Specific record",
       "recordLabel": "record",
       "chooseOther": "Choose another record",
@@ -2487,5 +2495,13 @@
       "reviewer": "Assigned reviewer on an open audit engagement",
       "expected": "Account is listed as expected in the administrator roster"
     }
+  },
+  "confirmation": "Confirmation",
+  "panelSections": {
+    "details": "Details",
+    "completion": "Completion",
+    "basics": "Basics",
+    "ownershipAndSchedule": "Ownership and schedule",
+    "checks": "Checks"
   }
 }

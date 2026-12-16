@@ -16,7 +16,7 @@ import {
 import { ApiError, isAuthError } from "../shared/apiError";
 import { TEXT_MAX } from "../shared/limits";
 import { createRequestId } from "../shared/requestId";
-import { FormRow } from "../ui/layout";
+import { FieldPair, FormSection } from "../ui/forms/FormSection";
 import { FormDrawer } from "../ui/overlay/FormDrawer";
 import { refuseUnlessDeferred } from "../ui/overlay/formAuthGuard";
 import {
@@ -237,7 +237,6 @@ export function RecordRestoreDrillDrawer({
       cancelLabel={t("cancel")}
       isOpen={isOpen}
       title={t("recovery.record")}
-      subtitle={t("recovery.form.subtitle")}
       size="wide"
       onClose={onClose}
       onSubmit={() => void handleSubmit()}
@@ -248,6 +247,7 @@ export function RecordRestoreDrillDrawer({
       onFormChange={() => { if (submitError) setSubmitError(""); }}
       formRef={formRef}
     >
+      <FormSection title={t("recovery.form.restoreSection")} description={t("recovery.form.subtitle")}>
       <DateTimeField
         label={t("recovery.performed")}
         dateLabel={t("recovery.form.performedDate")}
@@ -263,7 +263,7 @@ export function RecordRestoreDrillDrawer({
           message: t(errors.performedAt.messageKey),
         } : null}
       />
-      <FormRow>
+      <FieldPair>
         <TextInput
           label={t("recovery.form.sourceDigest")}
           placeholder={t("recovery.form.digestExample")}
@@ -291,8 +291,10 @@ export function RecordRestoreDrillDrawer({
           autoComplete="off"
           status={fieldStatus(errors.durationSeconds)}
         />
-      </FormRow>
-      <FormRow>
+      </FieldPair>
+      </FormSection>
+      <FormSection title={t("recovery.form.checksSection")}>
+      <FieldPair>
         <Selector
           label={t("recovery.form.database")}
           options={verificationOptions(DATABASE_STATE_KEYS)}
@@ -311,8 +313,8 @@ export function RecordRestoreDrillDrawer({
           }}
           isDisabled={busy}
         />
-      </FormRow>
-      <FormRow>
+      </FieldPair>
+      <FieldPair>
         <Selector
           label={t("recovery.form.privateEvidence")}
           options={verificationOptions(PRIVATE_EVIDENCE_KEYS)}
@@ -331,7 +333,7 @@ export function RecordRestoreDrillDrawer({
           }}
           isDisabled={busy}
         />
-      </FormRow>
+      </FieldPair>
       <TextArea
         label={t("recovery.notes")}
         value={draft.notes}
@@ -344,6 +346,7 @@ export function RecordRestoreDrillDrawer({
         description={t("recovery.form.notesHint")}
         status={fieldStatus(errors.notes)}
       />
+      </FormSection>
     </FormDrawer>
   );
 }

@@ -160,6 +160,9 @@ export function ChangeRecordPeek({
     <PeekPanel
       title={record?.title ?? t("changes.record")}
       subtitle={subtitle}
+      status={record && !notFound ? (
+        <ChangeStateText state={record.state} implementedWithoutApproval={record.implementedWithoutApproval} />
+      ) : undefined}
       isOpen={isOpen && changeId !== null}
       onClose={onClose}
       onPrevious={onPrevious}
@@ -193,11 +196,6 @@ export function ChangeRecordPeek({
       ) : record && (
         <>
           <ContentStack>
-            <ChangeStateText
-              state={record.state}
-              implementedWithoutApproval={record.implementedWithoutApproval}
-            />
-
             {error && (
               <PageFailure
                 kind="refresh"

@@ -4,6 +4,7 @@ import { isProgramRecordId } from "../program-scope/transport";
 import { workspaceHref } from "../routes/paths";
 import { isValidId } from "../shared/decoders";
 import { CUSTOM_RULE_ID_MAX, TITLE_MAX } from "../shared/limits";
+import { TRUST_CENTER_ACTOR } from "../trust-center/privacyActor";
 
 export type ActivityReadFilter = "exclude" | "include" | "only";
 
@@ -340,12 +341,14 @@ function readSingle(params: URLSearchParams, key: string): string | null {
   return raw ? raw : null;
 }
 
+export function isActivityMemberId(value: unknown): value is string {
+  return value === SYSTEM_RETENTION_ACTOR || value === TRUST_CENTER_ACTOR || isValidId(value);
+}
+
 export function parseActivitySearch(search: string, knownKinds: ReadonlySet<string>): ActivityFilters {
   const params = new URLSearchParams(search);
   const q = (params.get("q") ?? "").replace(/\0/g, "").slice(0, TITLE_MAX);
-  const actors = readCsvList(params, "actor").filter(
-    (id) => isValidId(id) || id === SYSTEM_RETENTION_ACTOR,
-  );
+  const actors = readCsvList(params, "actor").filter(isActivityMemberId);
   const rawType = readSingle(params, "recordType");
   const recordType = rawType && isActivityRecordType(rawType) ? rawType : null;
   const rawRecordId = readSingle(params, "recordId");
