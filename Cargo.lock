@@ -3114,6 +3114,7 @@ dependencies = [
  "getrandom 0.4.4",
  "jsonwebtoken",
  "lopdf",
+ "nornir-auth-saml",
  "oauth2",
  "open-compliance-audit",
  "open-compliance-aws",

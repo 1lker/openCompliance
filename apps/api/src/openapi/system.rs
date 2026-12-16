@@ -56,6 +56,7 @@ define_openapi! {
         oidc_routes::options,
         saml::read,
         saml::save,
+        saml::delete,
         saml::test_connection,
         saml::start,
         saml::metadata,

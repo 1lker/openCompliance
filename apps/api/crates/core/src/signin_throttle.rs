@@ -431,6 +431,7 @@ where
 #[derive(Default)]
 struct State {
     sources: BucketTable<IpAddr>,
+    saml_starts: BucketTable<IpAddr>,
     members: BucketTable<MemberTarget>,
 }
 
@@ -479,6 +480,18 @@ impl SignInThrottle {
     /// untrusted callers cannot spoof their source address.
     pub fn source_ip(&self, peer: PeerAddr, headers: &HeaderMap) -> IpAddr {
         resolve_source_ip(peer.0, headers, &self.settings.trusted_proxies)
+    }
+
+    /// Charge SAML starts separately so a busy IdP cannot lock out recovery.
+    pub fn admit_saml_start(&self, source: IpAddr) -> Result<(), crate::AppError> {
+        let now = (self.clock)();
+        let window = Duration::from_secs(self.settings.source_window_seconds);
+        let mut state = self.state.lock().unwrap_or_else(|p|p.into_inner());
+        let bucket = state.saml_starts.bump(canonical_ip(source), window, now);
+        if bucket.failures > self.settings.source_max_attempts {
+            return Err(crate::access::ended::rate_limited_error(bucket.remaining_seconds(window,now).unwrap_or(1)));
+        }
+        Ok(())
     }
 
     /// Returns `Some(retry_after_seconds)` when `source` has reached the per-source failed-attempt

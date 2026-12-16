@@ -1,4 +1,4 @@
-//! Workspace SAML configuration. Signing keys stay on the server.
+//! Workspace SAML configuration. The server imports public IdP certificates and sends unsigned requests.
 mod login;
 use crate::{AppError, AppState, ErrorCode, access, errors};
 use axum::{Json, extract::State, http::HeaderMap};
@@ -48,6 +48,7 @@ struct Connection {
     name_attribute: String,
     domains: Vec<String>,
     enforced: bool,
+    allow_idp_initiated: bool,
     recovery_member: String,
     tested_at: Option<DateTime<Utc>>,
 }
@@ -55,6 +56,7 @@ struct Connection {
 #[derive(Serialize, ToSchema)]
 #[serde(rename_all = "camelCase")]
 pub struct SamlSettings {
+    access: access::Member,
     entity_id: String,
     acs_url: String,
     administrators: Vec<access::Member>,
@@ -70,6 +72,7 @@ pub struct SamlConnection {
     name_attribute: String,
     domains: Vec<String>,
     enforced: bool,
+    allow_idp_initiated: bool,
     recovery_member: String,
     tested_at: Option<DateTime<Utc>>,
 }
@@ -84,6 +87,7 @@ pub struct SamlUpdate {
     name_attribute: String,
     domains: Vec<String>,
     enforced: bool,
+    allow_idp_initiated: bool,
     recovery_member: String,
 }
 
@@ -150,10 +154,14 @@ pub async fn read(
     headers: HeaderMap,
 ) -> Result<Json<SamlSettings>, AppError> {
     let (mut tx, actor) = access::guard(&state, &headers).await?;
+    settings(&mut tx,&state,actor).await
+}
+
+async fn settings(db:&mut PgConnection,state:&AppState,actor:access::Member)->Result<Json<SamlSettings>,AppError>{
     let w = &actor.workspace_id;
-    let (entity_id, acs_url) = endpoints(&state, w);
-    let administrators = recovery_options(&mut tx, &state, w).await?;
-    let connection = if let Some(c) = connection(&mut tx, w).await? {
+    let (entity_id, acs_url) = endpoints(state, w);
+    let administrators = recovery_options(db, state, w).await?;
+    let connection = if let Some(c) = connection(db, w).await? {
         Some(SamlConnection {
             issuer: parse(&c.metadata_xml)?.entity_id,
             revision: c.revision,
@@ -161,6 +169,7 @@ pub async fn read(
             name_attribute: c.name_attribute,
             domains: c.domains,
             enforced: c.enforced,
+            allow_idp_initiated:c.allow_idp_initiated,
             recovery_member: c.recovery_member,
             tested_at: c.tested_at,
         })
@@ -168,6 +177,7 @@ pub async fn read(
         None
     };
     Ok(Json(SamlSettings {
+        access:actor,
         entity_id,
         acs_url,
         administrators,
@@ -186,23 +196,23 @@ fn domain_valid(d: &str) -> bool {
         })
 }
 
-#[utoipa::path(put,path="/api/workspace/saml",operation_id="saveSaml",request_body=SamlUpdate,responses((status=204,description="Connection saved")))]
+#[utoipa::path(put,path="/api/workspace/saml",operation_id="saveSaml",request_body=SamlUpdate,responses((status=200,body=SamlSettings)))]
 pub async fn save(
     State(state): State<AppState>,
     headers: HeaderMap,
     Json(mut input): Json<SamlUpdate>,
-) -> Result<axum::http::StatusCode, AppError> {
+) -> Result<Json<SamlSettings>, AppError> {
     let expected = access::current_member(&state, &headers).await?;
     let xml = match (input.metadata_url, input.metadata_xml) {
         (Some(url), None) => Some(fetch_metadata(&url).await?),
         (None, xml) => xml,
         _ => return Err(errors::invalid()),
     };
-    let (mut tx, actor) = access::guard_locking_workspace(&state, &headers).await?;
-    let w = &actor.workspace_id;
-    if w != &expected.workspace_id || actor.member_id != expected.member_id {
-        return Err(errors::invalid());
-    }
+    let mut tx=state.pool.begin().await.map_err(db_error)?;
+    access::require_same_member(&mut tx,&state,&headers,&expected).await?;
+    let actor=expected;
+    let w=&actor.workspace_id;
+    access::lock_workspace(&mut tx,w).await.map_err(db_error)?;
     for d in &mut input.domains {
         *d = d.trim().to_ascii_lowercase();
     }
@@ -238,20 +248,43 @@ pub async fn save(
         return Err(errors::invalid());
     }
     let revision = token()?;
-    sqlx::query("INSERT INTO workspace_saml (workspace_id,revision,metadata_xml,email_attribute,name_attribute,domains,enforced,recovery_member,tested_at)
-        VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9) ON CONFLICT(workspace_id) DO UPDATE SET
-        revision=$2,metadata_xml=$3,email_attribute=$4,name_attribute=$5,domains=$6,enforced=$7,recovery_member=$8,tested_at=$9")
+    sqlx::query("INSERT INTO workspace_saml (workspace_id,revision,metadata_xml,email_attribute,name_attribute,domains,enforced,recovery_member,tested_at,allow_idp_initiated)
+        VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10) ON CONFLICT(workspace_id) DO UPDATE SET
+        revision=$2,metadata_xml=$3,email_attribute=$4,name_attribute=$5,domains=$6,enforced=$7,recovery_member=$8,tested_at=$9,allow_idp_initiated=$10")
         .bind(w).bind(&revision).bind(xml).bind(input.email_attribute).bind(input.name_attribute)
-        .bind(&input.domains).bind(input.enforced).bind(&input.recovery_member).bind(tested)
+        .bind(&input.domains).bind(input.enforced).bind(&input.recovery_member).bind(tested).bind(input.allow_idp_initiated)
         .execute(&mut *tx).await.map_err(db_error)?;
     sqlx::query("DELETE FROM sessions s WHERE s.workspace_id=$1 AND (s.authentication_method='saml'
-        OR ($2 AND s.member_id<>$3 AND EXISTS (SELECT 1 FROM workspace_member_profiles p
-        WHERE p.workspace_id=$1 AND p.member_id=s.member_id AND saml_domain_matches(p.contact_email,$4))))")
+        OR ($2 AND s.member_id<>$3 AND saml_domain_matches((SELECT p.contact_email FROM workspace_member_profiles p
+        WHERE p.workspace_id=$1 AND p.member_id=s.member_id),$4)))")
         .bind(w).bind(input.enforced).bind(input.recovery_member).bind(input.domains)
         .execute(&mut *tx).await.map_err(db_error)?;
     access::event(&mut tx, w, &actor.member_id, "saml_settings_changed", None)
         .await
         .map_err(db_error)?;
+    let result=settings(&mut tx,&state,actor).await?;
     tx.commit().await.map_err(db_error)?;
-    Ok(axum::http::StatusCode::NO_CONTENT)
+    Ok(result)
+}
+
+#[derive(Deserialize,ToSchema)]
+pub struct DeleteSaml {
+    revision:String,
+}
+
+#[utoipa::path(delete,path="/api/workspace/saml",operation_id="deleteSaml",request_body=DeleteSaml,responses((status=200,body=SamlSettings)))]
+pub async fn delete(State(state):State<AppState>,headers:HeaderMap,Json(input):Json<DeleteSaml>)->Result<Json<SamlSettings>,AppError>{
+    let (mut tx,actor)=access::guard_locking_workspace(&state,&headers).await?;
+    let w=&actor.workspace_id;
+    // Outstanding requests cascade. Keep consumed assertion IDs until expiry,
+    // including across a delete and immediate re-import of the same metadata.
+    let result=sqlx::query("DELETE FROM workspace_saml WHERE workspace_id=$1 AND revision=$2")
+        .bind(w).bind(input.revision).execute(&mut *tx).await.map_err(db_error)?;
+    if result.rows_affected()!=1{return Err(errors::invalid())}
+    sqlx::query("DELETE FROM sessions WHERE workspace_id=$1 AND authentication_method='saml'")
+        .bind(w).execute(&mut *tx).await.map_err(db_error)?;
+    access::event(&mut tx,w,&actor.member_id,"saml_settings_changed",None).await.map_err(db_error)?;
+    let result=settings(&mut tx,&state,actor).await?;
+    tx.commit().await.map_err(db_error)?;
+    Ok(result)
 }

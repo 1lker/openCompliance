@@ -1,13 +1,23 @@
 use super::*;
 use crate::{oidc_provider, oidc_routes, oidc_store, valid_id};
 use axum::{
-    Form,
+    Extension, Form,
     extract::Path,
     http::{HeaderValue, header},
     response::{Html, IntoResponse, Redirect, Response},
 };
 use base64::{Engine, engine::general_purpose::STANDARD};
 use sha2::{Digest, Sha256};
+
+use open_compliance_core::signin_throttle::{PeerAddr,SignInThrottle};
+const SKEW_SECONDS:i64=120;
+
+#[derive(Serialize,ToSchema)]
+pub struct SamlRedirect {
+    location:String,
+    #[serde(skip_serializing_if="Option::is_none")]
+    access:Option<access::Member>,
+}
 
 fn refused() -> AppError {
     errors::unauthorized(ErrorCode::IdentitySignInFailed)
@@ -43,14 +53,17 @@ pub async fn metadata(
     ))
 }
 
-#[utoipa::path(post,path="/api/saml/start",operation_id="startSaml",request_body=SamlStart,responses((status=200,body=String)))]
+#[utoipa::path(post,path="/api/saml/start",operation_id="startSaml",request_body=SamlStart,responses((status=200,body=SamlRedirect)))]
 pub async fn start(
     State(state): State<AppState>,
     headers: HeaderMap,
+    peer:PeerAddr,
+    Extension(throttle): Extension<SignInThrottle>,
     Json(input): Json<SamlStart>,
 ) -> Result<Response, AppError> {
     state.access.require_private_mode()?;
     state.access.require_origin(&headers)?;
+    throttle.admit_saml_start(throttle.source_ip(peer,&headers))?;
     if !valid_id(&input.workspace_id) {
         return Err(errors::invalid());
     }
@@ -59,6 +72,7 @@ pub async fn start(
         &mut db,
         &state,
         &input.workspace_id,
+        state.access.session_digest(&headers),
         None,
         input
             .return_to
@@ -68,7 +82,7 @@ pub async fn start(
     .await
 }
 
-#[utoipa::path(post,path="/api/workspace/saml/test",operation_id="testSaml",responses((status=200,body=String)))]
+#[utoipa::path(post,path="/api/workspace/saml/test",operation_id="testSaml",responses((status=200,body=SamlRedirect)))]
 pub async fn test_connection(
     State(state): State<AppState>,
     headers: HeaderMap,
@@ -78,7 +92,8 @@ pub async fn test_connection(
         &mut tx,
         &state,
         &actor.workspace_id,
-        Some(&actor.member_id),
+        None,
+        Some(actor.clone()),
         None,
     )
     .await?;
@@ -90,7 +105,8 @@ async fn begin(
     db: &mut PgConnection,
     state: &AppState,
     w: &str,
-    test: Option<&str>,
+    previous:Option<[u8;32]>,
+    test: Option<access::Member>,
     target: Option<String>,
 ) -> Result<Response, AppError> {
     let c = connection(db, w).await?.ok_or_else(refused)?;
@@ -113,21 +129,35 @@ async fn begin(
         .execute(&mut *db)
         .await
         .map_err(db_error)?;
-    sqlx::query("INSERT INTO saml_requests (request_id,workspace_id,revision,browser_digest,test_member,return_to) VALUES ($1,$2,$3,$4,$5,$6)")
-    .bind(id).bind(w).bind(c.revision).bind(Sha256::digest(secret.as_bytes()).as_slice()).bind(test).bind(target)
+    sqlx::query(
+        "INSERT INTO saml_requests (request_id,workspace_id,revision,browser_digest,test_member,return_to,previous_session_digest)
+         VALUES ($1,$2,$3,$4,$5,$6,$7)",
+    )
+    .bind(id)
+    .bind(w)
+    .bind(c.revision)
+    .bind(Sha256::digest(secret.as_bytes()).as_slice())
+    .bind(test.as_ref().map(|member|&member.member_id))
+    .bind(target)
+    .bind(previous.as_ref().map(|digest|digest.as_slice()))
     .execute(db).await.map_err(db_error)?;
+    let cookie=flow_cookie(state,&secret,300)?;
+    Ok(([(header::SET_COOKIE,cookie)],Json(SamlRedirect{location,access:test})).into_response())
+}
+
+fn flow_cookie(state:&AppState,secret:&str,age:u32)->Result<HeaderValue,AppError>{
     let flags = if state.access.secure() {
         "None; Secure"
     } else {
         "Lax"
     };
     let mut cookie = HeaderValue::from_str(&format!(
-        "{}={secret}; Path=/; HttpOnly; Max-Age=300; SameSite={flags}",
+        "{}={secret}; Path=/; HttpOnly; Max-Age={age}; SameSite={flags}",
         flow_name(state)
     ))
     .map_err(|_| refused())?;
     cookie.set_sensitive(true);
-    Ok(([(header::SET_COOKIE, cookie)], Json(location)).into_response())
+    Ok(cookie)
 }
 
 #[derive(Deserialize, ToSchema)]
@@ -230,7 +260,7 @@ pub async fn consume(
                 acs_url: &acs,
                 request_id: request.as_deref(),
                 now_unix: Utc::now().timestamp(),
-                skew_secs: 0,
+                skew_secs: SKEW_SECONDS,
                 certificates_der: &idp.certificates_der,
             },
         )?;
@@ -250,6 +280,7 @@ pub async fn consume(
         return Err(refused());
     }
     if request.is_none() {
+        if !c.allow_idp_initiated || c.tested_at.is_none() { return Err(refused()); }
         if post.confirm.as_deref() != Some("yes") {
             // Base64 is safe in a quoted attribute. No untrusted HTML or redirect target.
             let label = email
@@ -291,22 +322,28 @@ pub async fn consume(
     {
         return Err(refused());
     }
-    let (test_member, target) = if let Some(id) = request {
+    let (test_member, target, previous) = if let Some(id) = request {
         if post.relay.as_deref() != Some(&id) {
             return Err(refused());
         }
         let secret = access::unique_cookie(&headers, flow_name(&state))
             .and_then(access::digest_token)
             .ok_or_else(refused)?;
-        sqlx::query_as::<_,(Option<String>,Option<String>)>("DELETE FROM saml_requests WHERE workspace_id=$1
-            AND request_id=$2 AND browser_digest=$3 AND revision=$4 AND expires_at>statement_timestamp() RETURNING test_member,return_to")
-            .bind(&w).bind(id).bind(secret.as_slice()).bind(&c.revision).fetch_optional(&mut *tx).await.map_err(db_error)?.ok_or_else(refused)?
+        sqlx::query_as::<_,(Option<String>,Option<String>,Option<Vec<u8>>)>(
+            "DELETE FROM saml_requests WHERE workspace_id=$1 AND request_id=$2
+             AND browser_digest=$3 AND revision=$4 AND expires_at>statement_timestamp()
+             RETURNING test_member, return_to, previous_session_digest",
+        )
+        .bind(&w).bind(id).bind(secret.as_slice()).bind(&c.revision)
+        .fetch_optional(&mut *tx).await.map_err(db_error)?.ok_or_else(refused)?
     } else {
-        (None, None)
+        (None, None, None)
     };
-    let members=sqlx::query_as::<_,access::Member>("SELECT m.* FROM effective_workspace_members m
+    let members = sqlx::query_as::<_,access::Member>(
+        "SELECT m.* FROM effective_workspace_members m
         JOIN workspace_member_profiles p USING(workspace_id,member_id)
-        WHERE m.workspace_id=$1 AND lower(btrim(p.contact_email))=$2 AND p.deactivated_at IS NULL LIMIT 2")
+        WHERE m.workspace_id=$1 AND lower(btrim(p.contact_email))=$2 AND p.deactivated_at IS NULL LIMIT 2",
+    )
         .bind(&w).bind(&email).fetch_all(&mut *tx).await.map_err(db_error)?;
     let [member] = members.as_slice() else {
         return Err(refused());
@@ -322,13 +359,17 @@ pub async fn consume(
         .execute(&mut *tx)
         .await
         .map_err(db_error)?;
-    let claimed=sqlx::query("INSERT INTO saml_assertions(workspace_id,assertion_digest,expires_at)
-        SELECT $1,$2,to_timestamp($3) WHERE to_timestamp($3)>statement_timestamp() ON CONFLICT DO NOTHING")
-        .bind(&w).bind(Sha256::digest(a.assertion_id.as_bytes()).as_slice()).bind(a.not_on_or_after_unix as f64)
+    // Retain the replay claim throughout the verifier’s clock tolerance.
+    let claimed = sqlx::query(
+        "INSERT INTO saml_assertions(workspace_id,assertion_digest,expires_at)
+        SELECT $1,$2,to_timestamp($3) WHERE to_timestamp($3)>statement_timestamp() ON CONFLICT DO NOTHING",
+    )
+        .bind(&w).bind(Sha256::digest(a.assertion_id.as_bytes()).as_slice()).bind((a.not_on_or_after_unix+SKEW_SECONDS) as f64)
         .execute(&mut *tx).await.map_err(db_error)?;
     if claimed.rows_affected() != 1 {
         return Err(refused());
     }
+    let clear_flow=flow_cookie(&state,"",0)?;
     if let Some(expected) = test_member {
         if expected != *id || !member.has_workspace_administration() {
             return Err(refused());
@@ -339,13 +380,19 @@ pub async fn consume(
             .await
             .map_err(db_error)?;
         tx.commit().await.map_err(db_error)?;
-        return Ok(Redirect::to("/settings/workspace").into_response());
+        return Ok(([(header::SET_COOKIE,clear_flow)], Redirect::to("/settings/workspace")).into_response());
     }
     if c.tested_at.is_none() {
         return Err(refused());
     }
     let secret = token()?;
-    if let Some(previous) = state.access.session_digest(&headers) {
+    // The Strict session cookie is normally absent from an IdP POST.
+    let current=state.access.session_digest(&headers);
+    if let Some(previous)=previous {
+        let digest:[u8;32]=previous.try_into().map_err(|_|refused())?;
+        if Some(digest)!=current {access::end_session(&mut tx,&digest).await.map_err(db_error)?;}
+    }
+    if let Some(previous) = current {
         access::end_session(&mut tx, &previous)
             .await
             .map_err(db_error)?;
@@ -378,13 +425,11 @@ pub async fn consume(
         .await
         .map_err(db_error)?;
     tx.commit().await.map_err(db_error)?;
-    Ok((
-        state
-            .access
-            .cookie(&secret, access::SESSION_MAX_AGE_SECONDS),
-        Redirect::to(&oidc_routes::landing(member, target.as_deref())),
-    )
-        .into_response())
+    let mut response=Redirect::to(&oidc_routes::landing(member,target.as_deref())).into_response();
+    let [(name,value)]=state.access.cookie(&secret,access::SESSION_MAX_AGE_SECONDS);
+    response.headers_mut().append(name,value);
+    response.headers_mut().append(header::SET_COOKIE,clear_flow);
+    Ok(response)
 }
 
 #[cfg(test)]
@@ -404,7 +449,7 @@ mod tests {
             acs_url: "https://example.org/acs",
             request_id: None,
             now_unix: now,
-            skew_secs: 0,
+            skew_secs: SKEW_SECONDS,
             certificates_der: &certs,
         };
         let mut p = ResponseParams::new("issuer", "user", "workspace", expect.acs_url, now);

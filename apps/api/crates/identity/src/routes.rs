@@ -17,6 +17,7 @@ pub fn routes() -> ApiRoutes {
             "/workspace/saml",
             route_guard::get(Members(ADMINISTER), saml::read)
                 .put(Members(ADMINISTER), saml::save)
+                .delete(Members(ADMINISTER), saml::delete)
                 .layer(DefaultBodyLimit::max(limits::BODY_LIMIT_256K)),
         )
         .route(

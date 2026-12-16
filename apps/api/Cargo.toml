@@ -91,6 +91,7 @@ open-compliance-tenable-vm.workspace = true
 open-compliance-qualys-vmdr.workspace = true
 
 [dev-dependencies]
+nornir-auth-saml = { workspace = true, features = ["test-support"] }
 flate2.workspace = true
 lopdf.workspace = true
 tokio = { workspace = true, features = ["io-util"] }

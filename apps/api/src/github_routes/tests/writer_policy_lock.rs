@@ -46,8 +46,33 @@ fn register_body(workspace: &str, member: &str) -> Value {
     })
 }
 
-fn writers() -> [Writer; 213] {
+fn writers() -> [Writer; 216] {
     [
+        Writer {
+            name: "save SAML settings",
+            method: Method::PUT,
+            path: "/api/workspace/saml",
+            body: |_,member| json!({
+                "metadataXml":nornir_auth_saml::test_support::idp_metadata_xml("issuer","https://idp.example.org/sso"),
+                "emailAttribute":"email","nameAttribute":"name","domains":["example.org"],
+                "recoveryMember":member,"enforced":false,"allowIdpInitiated":false
+            }),
+            event: Some("saml_settings_changed"),
+        },
+        Writer {
+            name: "remove SAML settings",
+            method: Method::DELETE,
+            path: "/api/workspace/saml",
+            body: |_,_| json!({"revision":"previous"}),
+            event: Some("saml_settings_changed"),
+        },
+        Writer {
+            name: "start a SAML test",
+            method: Method::POST,
+            path: "/api/workspace/saml/test",
+            body: |_,_| json!({}),
+            event: None,
+        },
         Writer {
             name: "add a comment",
             method: Method::POST,

@@ -30,10 +30,10 @@ pub async fn check_fallback(
 ) -> Result<(), AppError> {
     let policy = sqlx::query_as::<_, (String, bool)>(
         "SELECT s.recovery_member, s.enforced AND (saml_domain_matches(p.contact_email,s.domains)
-            OR saml_domain_matches($3,s.domains))
+            OR ($3::text IS NOT NULL AND saml_domain_matches($3,s.domains)))
          FROM workspace_saml s LEFT JOIN workspace_member_profiles p
          ON p.workspace_id=s.workspace_id AND p.member_id=$2
-         WHERE s.workspace_id=$1 FOR SHARE OF s",
+         WHERE s.workspace_id=$1 FOR UPDATE OF s",
     )
     .bind(workspace)
     .bind(member)
@@ -44,12 +44,22 @@ pub async fn check_fallback(
     let Some((recovery, restricted)) = policy else {
         return Ok(());
     };
+    if !restricted {
+        return Ok(());
+    }
     if recovery != member {
-        return if restricted {
-            Err(unauthorized())
-        } else {
-            Ok(())
-        };
+        return Err(unauthorized());
+    }
+    // The policy row serializes recovery sign-ins across replicas. Count only
+    // committed uses, so invalid credentials cannot exhaust the recovery path.
+    let retry = sqlx::query_scalar::<_, i64>(
+        "SELECT ceil(extract(epoch FROM occurred_at + interval '15 minutes' - statement_timestamp()))::bigint
+         FROM access_events WHERE workspace_id=$1 AND member_id=$2 AND kind='break_glass_sign_in'
+           AND occurred_at > statement_timestamp() - interval '15 minutes'
+         ORDER BY occurred_at DESC OFFSET 2 LIMIT 1",
+    ).bind(workspace).bind(member).fetch_optional(&mut *db).await.map_err(errors::database_unavailable)?;
+    if let Some(seconds) = retry {
+        return Err(super::ended::rate_limited_error(seconds.max(1) as u64));
     }
     let admins = administrators(db, workspace).await?;
     let Some(actor) = admins.iter().find(|a| a.member_id == member) else {
@@ -115,12 +125,22 @@ mod tests {
                 .await
                 .is_err()
         );
+        assert!(check_fallback(&mut tx, &w, "reader", None).await.is_err());
+        sqlx::query("INSERT INTO workspace_member_profiles(workspace_id, member_id, contact_email)
+            VALUES ($1,'reader','a@other.example.org')")
+            .bind(&w).execute(&mut *tx).await.unwrap();
         check_fallback(&mut tx, &w, "reader", Some("a@other.example.org"))
             .await
             .unwrap();
+        for (enforced, domain) in [(false, "example.org"), (true, "elsewhere.org"), (true, "example.org")] {
+            sqlx::query("UPDATE workspace_saml SET enforced=$2, domains=ARRAY[$3::text] WHERE workspace_id=$1")
+                .bind(&w).bind(enforced).bind(domain).execute(&mut *tx).await.unwrap();
+            check_fallback(&mut tx, &w, "owner", None).await.unwrap();
+        }
         for _ in 0..2 {
             check_fallback(&mut tx, &w, "owner", None).await.unwrap();
         }
+        assert!(check_fallback(&mut tx,&w,"owner",None).await.is_err());
         let alerts: Vec<String> = sqlx::query_scalar(
             "SELECT recipient_member_id FROM in_app_notifications
             WHERE workspace_id=$1 AND event_kind='break_glass_sign_in' AND actor_member_id='owner'",
@@ -129,7 +149,7 @@ mod tests {
         .fetch_all(&mut *tx)
         .await
         .unwrap();
-        assert_eq!(alerts, ["other", "other"]);
+        assert_eq!(alerts, ["other", "other", "other"]);
         let logged: i64 = sqlx::query_scalar(
             "SELECT count(*) FROM access_events WHERE workspace_id=$1
             AND kind='break_glass_sign_in' AND member_id='owner'",
@@ -138,7 +158,7 @@ mod tests {
         .fetch_one(&mut *tx)
         .await
         .unwrap();
-        assert_eq!(logged, 2);
+        assert_eq!(logged, 3);
         tx.rollback().await.unwrap();
     }
 }

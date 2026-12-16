@@ -6,6 +6,7 @@ CREATE TABLE workspace_saml (
     name_attribute text NOT NULL,
     domains text[] NOT NULL,
     enforced boolean NOT NULL,
+    allow_idp_initiated boolean NOT NULL DEFAULT false,
     tested_at timestamptz,
     recovery_member text NOT NULL,
     CHECK (cardinality(domains) > 0 AND (NOT enforced OR tested_at IS NOT NULL))
@@ -16,6 +17,7 @@ CREATE TABLE saml_requests (
     workspace_id text NOT NULL REFERENCES workspace_saml ON DELETE CASCADE,
     revision text NOT NULL,
     browser_digest bytea NOT NULL,
+    previous_session_digest bytea CHECK (octet_length(previous_session_digest) = 32),
     test_member text,
     return_to text,
     expires_at timestamptz NOT NULL DEFAULT (statement_timestamp() + interval '5 minutes')
@@ -57,5 +59,5 @@ END $$;
 
 CREATE FUNCTION saml_domain_matches(email text, domains text[]) RETURNS boolean
 LANGUAGE sql IMMUTABLE AS $$
-    SELECT COALESCE(lower(reverse(split_part(reverse(btrim(email)), '@', 1))) = ANY(domains), false)
+    SELECT NULLIF(btrim(email), '') IS NULL OR COALESCE(lower(reverse(split_part(reverse(btrim(email)), '@', 1))) = ANY(domains), false)
 $$;
