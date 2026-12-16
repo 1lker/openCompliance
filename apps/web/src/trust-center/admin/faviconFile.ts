@@ -1,4 +1,7 @@
+import { i18n } from "../../i18n";
 import { TRUST_CENTER_FAVICON_MAX_BYTES } from "../types";
+
+const translate = i18n.getFixedT(null, "trust-center");
 
 /** The file as base64, without the `data:` prefix. */
 export async function readBase64(file: File): Promise<string> {
@@ -17,11 +20,11 @@ async function isPngOrIco(file: File): Promise<boolean> {
 
 /** The favicon file as base64, or what is wrong with it. */
 export async function readFavicon(file: File): Promise<{ favicon: string } | { problem: string }> {
-  if (file.size > TRUST_CENTER_FAVICON_MAX_BYTES) return { problem: "Choose a file up to 32 KB." };
+  if (file.size > TRUST_CENTER_FAVICON_MAX_BYTES) return { problem: translate("icon.size") };
   try {
-    if (!(await isPngOrIco(file))) return { problem: "Choose a PNG or ICO file." };
+    if (!(await isPngOrIco(file))) return { problem: translate("icon.type") };
     return { favicon: await readBase64(file) };
   } catch {
-    return { problem: "Could not read this file. Choose it again." };
+    return { problem: translate("icon.failed") };
   }
 }

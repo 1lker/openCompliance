@@ -940,11 +940,22 @@ pub async fn create(
         Some(_) => approve_by_domain(&mut tx, &slug, &request_id, &email).await?,
         None => None,
     };
+    let logo = match &approval {
+        Some(_) => open_compliance_core::workspace_logo::load(&mut tx, &slug)
+            .await
+            .map_err(errors::database_unavailable)?,
+        None => None,
+    };
     tx.commit().await.map_err(errors::database_unavailable)?;
     if let (Some(Extension(mailer)), Some(approval)) = (mailer, approval) {
         let link = access_url(&state.access, &slug, &approval.token);
         let (subject, body) = approval_message(&name, &approval, &link);
-        if mailer.send(&email, subject, body).await.is_err() {
+        // Decoded only now, with the transaction and its workspace lock gone.
+        let logo = match logo {
+            Some(stored) => stored.print().await,
+            None => None,
+        };
+        if mailer.send(&email, subject, body, logo).await.is_err() {
             // The visitor never received the link: the request waits for a member instead.
             return_to_pending(&state, &slug, &request_id, &approval.digest).await?;
         }

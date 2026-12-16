@@ -1,3 +1,5 @@
+import { i18n } from "../../i18n";
+import { formatCount } from "../../ui/format";
 import { loadSession, type WorkspaceAccess } from "../../api";
 import {
   classificationLabels,
@@ -38,10 +40,10 @@ export function disclosureConfirmDescription({
 }): string {
   const classificationLabel = classificationLabels[classification];
   const trimmedPublicTitle = publicTitle?.trim();
-  const renamed = trimmedPublicTitle && trimmedPublicTitle !== documentTitle
-    ? ` and will be published as "${trimmedPublicTitle}"`
-    : "";
-  return `"${documentTitle}" (Version ${version}, ${fileName}) is classified ${classificationLabel}${renamed}. Anyone with the Trust Center link can download it. You can withdraw it later.`;
+  const renamed = trimmedPublicTitle && trimmedPublicTitle !== documentTitle;
+  return i18n.t(renamed ? "trust-center:publish.renamed" : "trust-center:publish.disclosure", {
+    documentTitle, version: formatCount(version), fileName, classificationLabel, publicTitle: trimmedPublicTitle,
+  });
 }
 
 /**

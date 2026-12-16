@@ -1,3 +1,6 @@
+import { formatCount } from "../../ui/format";
+import { i18n } from "../../i18n";
+import { useTranslation } from "react-i18next";
 import { Button } from "@astryxdesign/core/Button";
 import { EmptyState } from "@astryxdesign/core/EmptyState";
 import { Link } from "@astryxdesign/core/Link";
@@ -10,14 +13,16 @@ import { DateText } from "../../ui/DateText";
 import { ContentStack, InlineFacts, RegisterTable, RowSummary, ViewTabs } from "../../ui/layout";
 import { ServerCapabilityNotSetUp } from "../../server-setup/ServerCapabilityNotSetUp";
 import { Region } from "../../ui/Region";
-import { LifecycleText } from "../../ui/status/LifecycleText";
+import { TrustStatus } from "../TrustStatus";
 import type { TrustCenterDocument, TrustCenterDocumentFilter } from "../types";
 import { trustCenterHref } from "./route";
 
+const translate = i18n.getFixedT(null, "trust-center");
+
 const STATUS_TABS: readonly { id: TrustCenterDocumentFilter; label: string }[] = [
-  { id: "all", label: "All" },
-  { id: "published", label: "Published" },
-  { id: "withdrawn", label: "Withdrawn" },
+  { id: "all", label: "filter.all" },
+  { id: "published", label: "filter.published" },
+  { id: "withdrawn", label: "filter.withdrawn" },
 ];
 
 function isFilter(value: string): value is TrustCenterDocumentFilter {
@@ -25,9 +30,9 @@ function isFilter(value: string): value is TrustCenterDocumentFilter {
 }
 
 function countText(filter: TrustCenterDocumentFilter, shown: number): string {
-  if (filter === "published") return `${shown} published`;
-  if (filter === "withdrawn") return `${shown} withdrawn`;
-  return shown === 1 ? "1 document" : `${shown} documents`;
+  if (filter === "published") return translate("totals.published", { count: shown, number: formatCount(shown) });
+  if (filter === "withdrawn") return translate("totals.withdrawn", { count: shown, number: formatCount(shown) });
+  return translate("totals.documents", { count: shown, number: formatCount(shown) });
 }
 
 /**
@@ -62,6 +67,7 @@ export default function PublishedDocumentsSection({
   onRequestNewerVersion: (document: TrustCenterDocument) => void;
   onRequestWithdraw: (document: TrustCenterDocument) => void;
 }) {
+  const { t } = useTranslation("trust-center");
   const compact = useIsCompact();
   const filtered = filter === "all"
     ? [...documents]
@@ -69,7 +75,7 @@ export default function PublishedDocumentsSection({
 
   const documentColumn: TableColumn<TrustCenterDocument> = {
     key: "document",
-    header: "Document",
+    header: t("document.name"),
     width: proportional(1),
     renderCell: (item) => (
       <RowSummary
@@ -86,19 +92,19 @@ export default function PublishedDocumentsSection({
             <bdi>{item.publicTitle}</bdi>
           </Link>
         )}
-        status={<LifecycleText kind="trust_center_document" state={item.status} />}
+        status={<TrustStatus kind="trust_center_document" state={item.status} />}
         meta={(
           <InlineFacts
             items={compact ? [
-              item.access === "on_request" ? "On request" : "Anyone",
-              `Version ${item.documentVersion}`,
+              item.access === "on_request" ? t("document.request") : t("document.anyone"),
+              t("document.number", { version: formatCount(item.documentVersion) }),
               <DateText value={item.publishedAt} />,
             ] : [
-              ...(item.access === "on_request" ? ["On request"] : []),
+              ...(item.access === "on_request" ? [t("document.request")] : []),
               <bdi>{item.fileName}</bdi>,
-              `Version ${item.documentVersion}`,
-              <>Published <DateText value={item.publishedAt} /></>,
-              ...(item.downloadCount > 0 ? [`${item.downloadCount} ${item.downloadCount === 1 ? "download" : "downloads"}`] : []),
+              t("document.number", { version: formatCount(item.documentVersion) }),
+              <>{t("filter.published")} <DateText value={item.publishedAt} /></>,
+              ...(item.downloadCount > 0 ? [t("totals.downloads", { count: item.downloadCount, number: formatCount(item.downloadCount) })] : []),
             ]}
           />
         )}
@@ -106,14 +112,14 @@ export default function PublishedDocumentsSection({
           <MoreMenu
             data-trust-center-doc-actions={item.id}
             alignment="end"
-            label={`Actions for ${item.publicTitle}`}
+            label={t("document.actions", { title: item.publicTitle })}
             items={[
-              { label: "View details", onClick: () => onOpenPeek(item.id) },
+              { label: t("document.view"), onClick: () => onOpenPeek(item.id) },
               ...(item.status === "published"
                 ? [
-                  { label: "Edit details", onClick: () => onRequestEdit(item) },
-                  { label: "Publish newer version", onClick: () => onRequestNewerVersion(item) },
-                  { label: "Withdraw document", variant: "destructive" as const, onClick: () => onRequestWithdraw(item) },
+                  { label: t("document.editDetails"), onClick: () => onRequestEdit(item) },
+                  { label: t("publish.newer"), onClick: () => onRequestNewerVersion(item) },
+                  { label: t("document.withdraw"), variant: "destructive" as const, onClick: () => onRequestWithdraw(item) },
                 ]
                 : []),
             ]}
@@ -124,12 +130,12 @@ export default function PublishedDocumentsSection({
   };
 
   return (
-    <Region title="Published documents">
+    <Region title={t("documents.title")}>
       <ContentStack>
         {!documentStorageAvailable && (
           <ServerCapabilityNotSetUp
             capability="document-storage"
-            consequence="Evidence documents cannot be published to the Trust Center until private document storage is configured."
+            consequence={t("documents.storage")}
             access={access}
             headingLevel={3}
           />
@@ -139,16 +145,16 @@ export default function PublishedDocumentsSection({
             <EmptyState
               isCompact
               headingLevel={3}
-              title="No documents published yet"
-              description="Choose an evidence document with Publish document."
+              title={t("documents.none")}
+              description={t("documents.choose")}
             />
           ) : null
         ) : (
           <>
             <ViewTabs
               level="secondary"
-              label="Document status"
-              tabs={STATUS_TABS.map((tab) => ({ ...tab, href: trustCenterHref({ status: tab.id }) }))}
+              label={t("documents.status")}
+              tabs={STATUS_TABS.map((tab) => ({ ...tab, label: t(tab.label), href: trustCenterHref({ status: tab.id }) }))}
               currentId={filter}
               onSelect={(id) => { if (isFilter(id)) onFilterChange(id); }}
               end={(
@@ -161,14 +167,14 @@ export default function PublishedDocumentsSection({
               <EmptyState
                 isCompact
                 headingLevel={3}
-                title="No documents match"
-                description="No Trust Center publications match this status filter."
-                actions={<Button label="Show all" variant="secondary" onClick={() => onFilterChange("all")} />}
+                title={t("documents.noMatch")}
+                description={t("documents.filtered")}
+                actions={<Button label={t("documents.show")} variant="secondary" onClick={() => onFilterChange("all")} />}
               />
             ) : (
               <RegisterTable
                 kind="records"
-                aria-label="Trust Center documents"
+                aria-label={t("documents.list")}
                 data={filtered}
                 idKey="id"
                 columns={[documentColumn]}

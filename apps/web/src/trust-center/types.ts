@@ -47,13 +47,13 @@ export function isTrustCenterUpdate(value: unknown): value is TrustCenterUpdate 
 
 /** Every accent a Trust Center can take, with its name, in the order the settings offer them. */
 export const brandAccentLabels: Record<BrandAccent, string> = {
-  blue: "Blue",
-  violet: "Violet",
-  teal: "Teal",
-  cyan: "Cyan",
-  pink: "Pink",
-  orange: "Orange",
-  amber: "Amber",
+  blue: "accent.blue",
+  violet: "accent.violet",
+  teal: "accent.teal",
+  cyan: "accent.cyan",
+  pink: "accent.pink",
+  orange: "accent.orange",
+  amber: "accent.amber",
 };
 
 /** Largest favicon the server takes, in bytes. */
@@ -116,8 +116,8 @@ export interface AccessRequestDecisionResult {
 }
 
 export const documentAccessLabels: Record<TrustCenterDocumentAccess, string> = {
-  public: "Anyone",
-  on_request: "On request",
+  public: "document.anyone",
+  on_request: "document.request",
 };
 
 export const TRUST_CENTER_NDA_MAX_CHARS = 10_000;

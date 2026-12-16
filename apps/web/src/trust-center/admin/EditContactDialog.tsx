@@ -1,3 +1,5 @@
+import { formatCount } from "../../ui/format";
+import { useTranslation } from "react-i18next";
 import { Button } from "@astryxdesign/core/Button";
 import { TextInput } from "@astryxdesign/core/TextInput";
 import { Fragment, useState } from "react";
@@ -50,6 +52,7 @@ export default function EditContactDialog({
   onClose: () => void;
   onSubmit: (input: EditContactInput) => void;
 }) {
+  const { t } = useTranslation("trust-center");
   const [contactEmail, setContactEmail] = useState(settings.contactEmail ?? "");
   const [privacyUrl, setPrivacyUrl] = useState(settings.privacyUrl ?? "");
   const [links, setLinks] = useState<LinkRow[]>(() => settings.links.map((link, key) => ({ key, ...link })));
@@ -61,16 +64,16 @@ export default function EditContactDialog({
     const email = contactEmail.trim();
     const privacy = privacyUrl.trim();
     const next: Problems = {};
-    if (email && !isEmail(email)) next.contactEmail = "Enter an email address, like security@example.com.";
-    if (privacy && !isHttpsAddress(privacy)) next.privacyUrl = "Enter an address that starts with https://.";
+    if (email && !isEmail(email)) next.contactEmail = t("contact.invalidEmail");
+    if (privacy && !isHttpsAddress(privacy)) next.privacyUrl = t("contact.invalidUrl");
     const linkProblems: Record<number, { label?: string; url?: string }> = {};
     for (const link of links) {
       const label = link.label.trim();
       const url = link.url.trim();
       const problem: { label?: string; url?: string } = {};
-      if (!label) problem.label = "Enter a label.";
-      else if ([...label].length > TRUST_CENTER_TITLE_MAX_CHARS) problem.label = `Enter up to ${TRUST_CENTER_TITLE_MAX_CHARS} characters.`;
-      if (!isHttpsAddress(url)) problem.url = "Enter an address that starts with https://.";
+      if (!label) problem.label = t("contact.required");
+      else if ([...label].length > TRUST_CENTER_TITLE_MAX_CHARS) problem.label = t("validation.max", { max: formatCount(TRUST_CENTER_TITLE_MAX_CHARS) });
+      if (!isHttpsAddress(url)) problem.url = t("contact.invalidUrl");
       if (problem.label || problem.url) linkProblems[link.key] = problem;
     }
     if (Object.keys(linkProblems).length > 0) next.links = linkProblems;
@@ -97,17 +100,17 @@ export default function EditContactDialog({
   return (
     <FormDialog
       isOpen
-      title="Edit contact and links"
-      subtitle="Shown on the public Trust Center."
-      submitLabel="Save changes"
+      title={t("contact.edit")}
+      subtitle={t("visible")}
+      submitLabel={t("save")}
       isSubmitting={busy}
       error={error || undefined}
       onClose={onClose}
       onSubmit={submit}
     >
       <TextInput
-        label="Contact email"
-        description="Where visitors write with security questions."
+        label={t("contact.email")}
+        description={t("contact.hint")}
         type="email"
         value={contactEmail}
         isOptional
@@ -119,7 +122,7 @@ export default function EditContactDialog({
         status={problems.contactEmail ? { type: "error", message: problems.contactEmail } : undefined}
       />
       <TextInput
-        label="Privacy notice"
+        label={t("contact.privacy")}
         type="url"
         value={privacyUrl}
         isOptional
@@ -135,14 +138,14 @@ export default function EditContactDialog({
         return (
           <Fragment key={link.key}>
             <TextInput
-              label={`Link ${index + 1} label`}
+              label={t("contact.label", { index: formatCount(index + 1) })}
               value={link.label}
               isDisabled={busy}
               onChange={(label) => updateLink(link.key, { label })}
               status={linkProblem?.label ? { type: "error", message: linkProblem.label } : undefined}
             />
             <TextInput
-              label={`Link ${index + 1} address`}
+              label={t("contact.address", { index: formatCount(index + 1) })}
               type="url"
               value={link.url}
               isDisabled={busy}
@@ -151,9 +154,9 @@ export default function EditContactDialog({
             />
             <Actions align="end">
               <Button
-                label="Remove"
+                label={t("remove")}
                 variant="ghost"
-                aria-label={`Remove link ${index + 1}`}
+                aria-label={t("contact.remove", { index: formatCount(index + 1) })}
                 isDisabled={busy}
                 onClick={() => setLinks((current) => current.filter((item) => item.key !== link.key))}
               />
@@ -162,7 +165,7 @@ export default function EditContactDialog({
         );
       })}
       <Button
-        label="Add link"
+        label={t("contact.add")}
         variant="secondary"
         isDisabled={busy}
         onClick={() => {

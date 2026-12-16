@@ -1,3 +1,4 @@
+import { useTranslation } from "react-i18next";
 import { Collapsible } from "@astryxdesign/core/Collapsible";
 import { Text } from "@astryxdesign/core/Text";
 import { DividerRows, ProseMeasure } from "../../ui/layout";
@@ -10,9 +11,10 @@ import type { TrustCenterFaq } from "./types";
  * asks, each closed until the visitor opens it.
  */
 export function PublicFaqSection({ faqs }: { faqs: readonly TrustCenterFaq[] }) {
+  const { t } = useTranslation("trust-center");
   return (
-    <Region title="Questions and answers" level={2}>
-      <DividerRows as="ul" aria-label="Questions and answers">
+    <Region title={t("faq.title")} level={2}>
+      <DividerRows as="ul" aria-label={t("faq.title")}>
         {faqs.map((faq, index) => (
           <Collapsible
             key={`${index}:${faq.question}`}
