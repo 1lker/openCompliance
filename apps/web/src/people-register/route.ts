@@ -1,9 +1,16 @@
 import { workspaceHref } from "../routes/paths";
 import { TITLE_MAX } from "../shared/limits";
 import { parsePageParam } from "../shared/pageParam";
+import { DEVICE_FILTERS, type DeviceFilter } from "./devicesTransport";
 import type { PeopleQuery, PeopleStatus } from "./transport";
 
-export type PeopleTab = "people" | "org-chart" | "trainings" | "leavers";
+export type PeopleTab = "people" | "devices" | "org-chart" | "trainings" | "leavers";
+
+const TABS: readonly PeopleTab[] = ["people", "devices", "org-chart", "trainings", "leavers"];
+
+export function isPeopleTab(value: string | null): value is PeopleTab {
+  return TABS.includes(value as PeopleTab);
+}
 
 /** Which leavers the Leavers tab lists, by end date. */
 export type LeaverPeriod = "all" | "90d" | "12m" | "year" | "last_year";
@@ -23,17 +30,19 @@ export function isLeaverState(value: string | null): value is LeaverStateFilter 
 
 /**
  * The People page's URL state: the tab, the people filters and page, and the record open in the peek
- * (`?peek=<person id>` on People, `?peek=<training id>` on Trainings, `?peek=<departure id>` on Leavers), and the
- * Leavers tab's period and state.
+ * (`?peek=<person id>` on People, `?peek=<provider>:<device id>` on Devices, `?peek=<training id>` on Trainings,
+ * `?peek=<departure id>` on Leavers), the Devices tab's standing, and the Leavers tab's period and state.
  */
 export type PeopleRoute = PeopleQuery & {
   tab: PeopleTab;
   peek: string | null;
   period: LeaverPeriod;
   leaverState: LeaverStateFilter;
+  standing: DeviceFilter;
 };
 
 const ID = /^[1-9][0-9]{0,18}$/;
+const DEVICE_KEY = /^[a-z_]{1,40}:\S{1,256}$/;
 
 export function parsePeopleRoute(search: string): PeopleRoute {
   const params = new URLSearchParams(search);
@@ -43,24 +52,28 @@ export function parsePeopleRoute(search: string): PeopleRoute {
   const tab = params.get("tab");
   const period = params.get("period");
   const leaverState = params.get("state");
+  const standing = params.get("standing");
+  const parsedTab = isPeopleTab(tab) ? tab : "people";
   return {
-    tab: tab === "org-chart" || tab === "trainings" || tab === "leavers" ? tab : "people",
+    tab: parsedTab,
     period: isLeaverPeriod(period) ? period : "all",
     leaverState: isLeaverState(leaverState) ? leaverState : "all",
+    standing: DEVICE_FILTERS.includes(standing as DeviceFilter) ? standing as DeviceFilter : "all",
     q: (params.get("q") ?? "").slice(0, TITLE_MAX),
     status: status === "left" || status === "all" ? status : "active",
     overdue: params.get("overdue") === "true",
     group: group && ID.test(group) ? group : null,
     page: parsePageParam(params.get("page")),
-    peek: peek && ID.test(peek) ? peek : null,
+    peek: peek && (parsedTab === "devices" ? DEVICE_KEY : ID).test(peek) ? peek : null,
   };
 }
 
 function params(next: Partial<PeopleRoute>): Record<string, string> {
   const result: Record<string, string> = {};
-  if (next.tab === "org-chart" || next.tab === "trainings" || next.tab === "leavers") result.tab = next.tab;
+  if (next.tab && next.tab !== "people") result.tab = next.tab;
   if (next.tab === "leavers" && next.period && next.period !== "all") result.period = next.period;
   if (next.tab === "leavers" && next.leaverState && next.leaverState !== "all") result.state = next.leaverState;
+  if (next.tab === "devices" && next.standing && next.standing !== "all") result.standing = next.standing;
   if (next.q?.trim()) result.q = next.q.trim();
   if (next.status && next.status !== "active") result.status = next.status;
   if (next.overdue) result.overdue = "true";

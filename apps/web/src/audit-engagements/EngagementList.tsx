@@ -81,9 +81,9 @@ function reviewProgressFlagged(engagement: AuditEngagement): string | null {
   return flagged > 0 ? `${flagged} flagged` : null;
 }
 
-function reviewProgressFollowUps(engagement: AuditEngagement): string | null {
+function reviewProgressFollowUps(engagement: AuditEngagement): string[] {
   const open = engagement.openFollowUps ?? 0;
-  if (open <= 0) return null;
+  if (open <= 0) return [];
   const answered = Math.min(open, engagement.answeredFollowUps ?? 0);
   const unanswered = Math.max(0, open - answered);
   const parts: string[] = [];
@@ -91,9 +91,16 @@ function reviewProgressFollowUps(engagement: AuditEngagement): string | null {
     parts.push(`${unanswered} ${unanswered === 1 ? "follow-up" : "follow-ups"} awaiting operator`);
   }
   if (answered > 0) {
-    parts.push(`${answered} answered · awaiting reviewer`);
+    parts.push(`${answered} answered, awaiting reviewer`);
   }
-  return parts.join(" · ");
+  return parts;
+}
+
+/** What waits on someone in the review: the flagged count, then the open follow-ups, as plain facts. */
+function ReviewWaiting({ engagement }: { engagement: AuditEngagement }) {
+  const flagged = reviewProgressFlagged(engagement);
+  const items = [...(flagged ? [flagged] : []), ...reviewProgressFollowUps(engagement)];
+  return items.length > 0 ? <InlineFacts items={items} /> : null;
 }
 
 function isPlainClick(event: MouseEvent) {
@@ -145,10 +152,9 @@ export function EngagementList({
                 <EngagementPeriodText engagement={engagement} />,
                 ...(operator ? teamFacts(engagement) : []),
                 reviewProgressPrimary(engagement),
-                reviewProgressFlagged(engagement),
-                reviewProgressFollowUps(engagement),
               ]}
             />
+            <ReviewWaiting engagement={engagement} />
             <InlineRow>
               <EngagementLifecycleState engagement={engagement} />
               <InlineFacts items={accessEndFacts(engagement)} />
@@ -206,16 +212,12 @@ export function EngagementList({
       key: "progress",
       header: "Review progress",
       width: proportional(1.4),
-      renderCell: (engagement: AuditEngagement) => {
-        const flagged = reviewProgressFlagged(engagement);
-        const followUps = reviewProgressFollowUps(engagement);
-        return (
-          <TightStack>
-            <Text hasTabularNumbers>{reviewProgressPrimary(engagement)}</Text>
-            {(flagged || followUps) && <InlineFacts items={[flagged, followUps]} />}
-          </TightStack>
-        );
-      },
+      renderCell: (engagement: AuditEngagement) => (
+        <TightStack>
+          <Text hasTabularNumbers>{reviewProgressPrimary(engagement)}</Text>
+          <ReviewWaiting engagement={engagement} />
+        </TightStack>
+      ),
     },
     {
       key: "status",

@@ -6,6 +6,7 @@ import { providerDisplay, providerOfScreen } from "./connectors/providerDisplay"
 import { HIPAA_PACK_NAME, hipaaPackHref, registerHref } from "./hipaa-risk-assessment/route";
 import { IncidentsIcon } from "./incidents/IncidentsIcon";
 import {
+  AccessReviewsIcon,
   AuditsIcon,
   ChangesIcon,
   ConnectorsIcon,
@@ -390,13 +391,13 @@ export const viewIcons: Record<RailNavKey, NavIcon> = {
   controls: "check",
   frameworks: FrameworksIcon,
   policies: PoliciesIcon,
-  "assigned-policies": "check",
+  "assigned-policies": "checkDouble",
   "risk-register": "warning",
   vendors: VendorsIcon,
   incidents: IncidentsIcon,
   changes: ChangesIcon,
-  "access-reviews": "check",
-  "internal-audits": "success",
+  "access-reviews": AccessReviewsIcon,
+  "internal-audits": "wrench",
   privacy: PrivacyIcon,
   audits: AuditsIcon,
   "trust-center": TrustCenterIcon,
