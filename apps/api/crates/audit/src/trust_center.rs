@@ -1087,6 +1087,40 @@ fn matches_publish_request(
         && existing.access == requested_access
 }
 
+/// Refuses a document version shared on request when a grant download could not stamp its
+/// requester's line on it, and says why.
+async fn require_stampable(
+    state: &AppState,
+    connection: &mut PgConnection,
+    workspace_id: &str,
+    document_id: i64,
+    version: i32,
+) -> Result<(), AppError> {
+    let (content_type, digest): (String, String) = sqlx::query_as(
+        "SELECT content_type, content_digest FROM evidence_document_versions
+         WHERE workspace_id = $1 AND document_id = $2 AND version = $3",
+    )
+    .bind(workspace_id)
+    .bind(document_id)
+    .bind(version)
+    .fetch_one(&mut *connection)
+    .await
+    .map_err(errors::database_unavailable)?;
+    if !access_requests::watermark::stamps(&content_type) {
+        return Ok(());
+    }
+    let bytes = evidence_documents::storage(state)?
+        .read(&digest)
+        .await
+        .map_err(|_| {
+            tracing::error!("Trust Center document bytes are missing or changed");
+            AppError::internal(ErrorCode::DocumentUnavailable)
+        })?;
+    access_requests::watermark::check(&content_type, bytes)
+        .await
+        .map_err(|reason| AppError::unprocessable(reason.code()))
+}
+
 #[utoipa::path(
     post, path = "/api/trust-center/documents", operation_id = "publishTrustCenterDocument",
     request_body = PublishTrustCenterDocument,
@@ -1096,6 +1130,7 @@ fn matches_publish_request(
         (status = 400, description = "Invalid publication request", body = ApiError),
         (status = 404, description = "Document version not found in this workspace", body = ApiError),
         (status = 409, description = "Non-public disclosure confirmation required, request ID reused with different inputs, or this document version is already published", body = ApiError),
+        (status = 422, description = "A PDF shared on request cannot carry the line each download stamps with its requester: it is encrypted (pdf_encrypted), cannot be read (pdf_unreadable), or it or its stamped copy is past the evidence store's object limit (pdf_too_large)", body = ApiError),
         (status = 500, description = "Document could not be published", body = ApiError)
     )
 )]
@@ -1236,6 +1271,9 @@ pub async fn publish_document(
     if already_published {
         return Err(conflict(ErrorCode::DocumentAlreadyPublished));
     }
+    if input.access == TrustCenterDocumentAccess::OnRequest {
+        require_stampable(&state, &mut tx, &member.workspace_id, document_id, version).await?;
+    }
 
     let token =
         access::random_token().map_err(|_| AppError::internal(ErrorCode::AccessUnavailable))?;
@@ -1332,6 +1370,7 @@ pub async fn publish_document(
         (status = 400, description = "Invalid document update request", body = ApiError),
         (status = 404, description = "Published document or requested version not found in this workspace", body = ApiError),
         (status = 409, description = "Document is withdrawn, non-public disclosure confirmation is required, target version is tombstoned, or target version is already published", body = ApiError),
+        (status = 422, description = "A PDF shared on request cannot carry the line each download stamps with its requester: it is encrypted (pdf_encrypted), cannot be read (pdf_unreadable), or it or its stamped copy is past the evidence store's object limit (pdf_too_large)", body = ApiError),
         (status = 500, description = "Document could not be updated", body = ApiError)
     )
 )]
@@ -1502,6 +1541,16 @@ pub async fn update_document(
         if already_published {
             return Err(conflict(ErrorCode::DocumentAlreadyPublished));
         }
+        if next_access == TrustCenterDocumentAccess::OnRequest {
+            require_stampable(
+                &state,
+                &mut tx,
+                &member.workspace_id,
+                existing.document_id,
+                target_version,
+            )
+            .await?;
+        }
 
         // Preserve the original (published_by_member_id, request_id) so cross-operator edits
         // never collide on UNIQUE (workspace_id, published_by_member_id, request_id) or break
@@ -1556,6 +1605,16 @@ pub async fn update_document(
         .await
         .map_err(errors::database_unavailable)?;
     } else {
+        if access_changed && next_access == TrustCenterDocumentAccess::OnRequest {
+            require_stampable(
+                &state,
+                &mut tx,
+                &member.workspace_id,
+                existing.document_id,
+                existing.document_version,
+            )
+            .await?;
+        }
         sqlx::query(
             "UPDATE trust_center_documents
              SET public_title = $3,

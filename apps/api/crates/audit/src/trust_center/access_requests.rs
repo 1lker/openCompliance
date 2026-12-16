@@ -10,7 +10,7 @@
 use axum::{
     Extension, Json,
     extract::{Path, State, rejection::JsonRejection},
-    http::{HeaderMap, StatusCode},
+    http::{HeaderMap, Method, StatusCode},
     response::Response,
 };
 use chrono::{DateTime, Utc};
@@ -31,7 +31,7 @@ use crate::{
     validation::{optional_text, single_line_text, valid_email},
 };
 
-mod watermark;
+pub(super) mod watermark;
 
 /// Maximum JSON body of a public access request.
 pub const REQUEST_BODY_LIMIT: usize = BODY_LIMIT_8K;
@@ -46,8 +46,9 @@ const MAX_REQUESTS_PER_HOUR: i64 = 30;
 const MAX_PENDING_REQUESTS: i64 = 200;
 /// Most requests the operator list returns, newest first after every waiting one.
 const LIST_LIMIT: i64 = 200;
-/// Largest PDF a grant download parses to stamp; a larger one is served as stored. It is the
-/// evidence store's object limit, so every PDF the store holds is stamped.
+/// Largest PDF a grant download reads to stamp, what reading it may inflate to, and the largest
+/// stamped copy it serves. It is the evidence store's object limit, so every PDF the store holds
+/// is read.
 const MAX_WATERMARK_BYTES: usize = crate::evidence_store::MAX_OBJECT_BYTES;
 const REQUEST_ID_LEN: usize = 32;
 
@@ -1352,16 +1353,17 @@ pub async fn accept_terms(
         ("id" = String, Path, description = "Trust Center publication ID")
     ),
     responses(
-        (status = 200, description = "The version pinned at approval, verified against its digest; the download is recorded", content_type = "application/octet-stream", body = Vec<u8>),
+        (status = 200, description = "The version pinned at approval, verified against its digest; the download is recorded. A PDF carries a line naming the requester, the day and the Trust Center on every page, appended after the stored file; a HEAD request reads the stored file only", content_type = "application/octet-stream", body = Vec<u8>),
         (status = 403, description = "The confidentiality terms must be accepted first", body = crate::ApiError),
         (status = 404, description = "Unknown link, or the document is not part of this grant or was withdrawn", body = crate::ApiError),
         (status = 410, description = "The link was revoked or its access has ended", body = crate::ApiError),
-        (status = 500, description = "Stored bytes are missing or no longer match the digest", body = crate::ApiError),
+        (status = 500, description = "Stored bytes are missing or no longer match the digest (document_unavailable), or the PDF cannot carry the requester's line and is not served: it is encrypted (pdf_encrypted), cannot be read (pdf_unreadable), or it or its stamped copy is past the evidence store's object limit (pdf_too_large)", body = crate::ApiError),
         (status = 503, description = "Document storage is not configured", body = crate::ApiError)
     )
 )]
 pub async fn download(
     State(state): State<AppState>,
+    method: Method,
     Path((slug, token, id)): Path<(String, String, String)>,
 ) -> Result<Response, AppError> {
     public_slug(&state, &slug)?;
@@ -1403,12 +1405,24 @@ pub async fn download(
         tracing::error!("Granted Trust Center document bytes are missing or changed");
         AppError::internal(ErrorCode::DocumentUnavailable)
     })?;
-    let bytes = watermark::served(
-        &content_type,
-        bytes,
-        watermark::line(&grant.requester_email, &grant.title, Utc::now()),
-    )
-    .await;
+    // A HEAD request sends no file, so it is not stamped.
+    let bytes = if method == Method::HEAD {
+        bytes
+    } else {
+        watermark::served(
+            &content_type,
+            bytes,
+            watermark::line(&grant.requester_email, &grant.title, Utc::now()),
+        )
+        .await
+        .map_err(|reason| {
+            tracing::warn!(
+                reason = reason.code().as_str(),
+                "A granted Trust Center PDF could not be watermarked and was not served"
+            );
+            AppError::internal(reason.code())
+        })?
+    };
     record_download(&state, &slug, &id, version, Some(&grant.id)).await;
     Ok(evidence_documents::attachment(
         &content_type,

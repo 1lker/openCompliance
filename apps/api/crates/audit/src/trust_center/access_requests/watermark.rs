@@ -1,194 +1,570 @@
 //! The line a grant download stamps on every page of a PDF: who the file was shared with, when,
 //! and through which Trust Center, so a copy that travels further still names its grant.
 //!
-//! The stored file is untrusted input. A file lopdf cannot read, and an encrypted one, whose
-//! protection a rewrite would drop, is served as stored, as is every file that is not a PDF.
+//! The line is appended as an incremental update (ISO 32000-1, 7.5.6), so the stored file stays
+//! byte for byte at the start of the copy, and a signature still covers the bytes it signed. It is
+//! written in the face the policy PDFs embed, so every letter of a name or title prints as itself.
+//!
+//! The stored file is untrusted input. A PDF that cannot carry the line is never served without
+//! it: publishing it on request is refused with the reason, and so is a download of one published
+//! before that check. Every file that is not a PDF is served as stored.
 
-use std::{collections::HashSet, sync::Arc};
+use std::{
+    cell::Cell,
+    collections::{HashMap, HashSet},
+    num::NonZeroUsize,
+    sync::{Arc, LazyLock},
+};
 
 use chrono::{DateTime, Utc};
 use lopdf::{
-    Dictionary, Document, Encoding, Object, ObjectId, Stream,
+    DecompressError, Dictionary, Document, IncrementalDocument, LoadOptions, Object, ObjectId,
+    ObjectStream, Stream, StringFormat,
     content::{Content, Operation},
     dictionary,
+    xref::XrefRecovery,
 };
+use tokio::sync::Semaphore;
 
 use super::MAX_WATERMARK_BYTES;
+use crate::{
+    ErrorCode,
+    control_register::policies::pdf::{EmbeddedLine, embedded_line},
+    limits::{EMAIL_MAX, TITLE_MAX},
+};
 
 const PDF_MEDIA_TYPE: &str = "application/pdf";
-const PDF_MAGIC: &[u8] = b"%PDF-";
-/// Size of the line, in points.
+/// Largest size of the line, in points; a line too long for the page is set smaller.
 const FONT_SIZE: f32 = 8.0;
-/// Distance of the line from the bottom and left edges of the page as displayed, in points.
+/// Distance of the line from the bottom and side edges of the page as displayed, in points.
 const MARGIN: f32 = 36.0;
 /// Fill of the line, from 0 (black) to 1 (white), so that it stays light.
 const GRAY: f32 = 0.5;
 /// The line's font resource on a page is this name and the first free number.
 const FONT_NAME: &str = "Watermark";
 
-/// Why a PDF was served as stored.
-#[derive(Debug, PartialEq, Eq)]
-enum Unstamped {
+/// Stamps that run at once, one for each processor, so that downloads of large PDFs cannot take
+/// every thread of the blocking pool that file reads also use.
+static STAMPS: LazyLock<Arc<Semaphore>> = LazyLock::new(|| {
+    let processors = std::thread::available_parallelism().map_or(1, NonZeroUsize::get);
+    Arc::new(Semaphore::new(processors))
+});
+
+thread_local! {
+    /// How many more bytes the object streams of the PDF this thread is loading may inflate to,
+    /// or why one of them was refused. Set before each load; a thread that never set it refuses
+    /// every object stream.
+    static OBJECT_STREAM_ROOM: Cell<Result<usize, Unstampable>> =
+        const { Cell::new(Err(Unstampable::Unreadable)) };
+}
+
+/// Why a PDF cannot carry the line.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum Unstampable {
+    /// The file, what it inflates to, or the stamped copy is past the evidence store's limit.
     TooLarge,
+    /// The file is encrypted, and a copy must neither drop nor bypass its protection.
     Encrypted,
+    /// The file cannot be read as a PDF whose every page the line reaches.
     Unreadable,
 }
 
-impl Unstamped {
-    fn reason(&self) -> &'static str {
+impl Unstampable {
+    pub(crate) fn code(self) -> ErrorCode {
         match self {
-            Self::TooLarge => "larger than the watermark limit",
-            Self::Encrypted => "encrypted",
-            Self::Unreadable => "unreadable",
+            Self::TooLarge => ErrorCode::PdfTooLarge,
+            Self::Encrypted => ErrorCode::PdfEncrypted,
+            Self::Unreadable => ErrorCode::PdfUnreadable,
         }
     }
 }
 
+impl From<lopdf::Error> for Unstampable {
+    fn from(_: lopdf::Error) -> Self {
+        Self::Unreadable
+    }
+}
+
 /// The line stamped on a PDF that `email` downloads through `title` at `at`.
-pub(super) fn line(email: &str, title: &str, at: DateTime<Utc>) -> String {
+pub(crate) fn line(email: &str, title: &str, at: DateTime<Utc>) -> String {
     format!(
         "Shared with {email} on {} via {title}",
         at.format("%-d %B %Y")
     )
 }
 
-/// The bytes a grant download serves: a PDF with `line` on every page, any other file as stored.
-/// The watermark never fails the download: a PDF it cannot stamp is served as stored, with a
-/// warning that names only the reason.
-pub(super) async fn served(content_type: &str, bytes: Vec<u8>, line: String) -> Vec<u8> {
-    if !content_type.eq_ignore_ascii_case(PDF_MEDIA_TYPE) || !bytes.starts_with(PDF_MAGIC) {
-        return bytes;
-    }
-    let original = Arc::new(bytes);
-    let input = Arc::clone(&original);
-    // Reading and writing a PDF is CPU work, so it stays off the async workers.
-    let reason = match tokio::task::spawn_blocking(move || stamp(&input, &line)).await {
-        Ok(Ok(stamped)) => return stamped,
-        Ok(Err(unstamped)) => unstamped.reason(),
-        Err(_) => "the PDF library failed",
-    };
-    tracing::warn!(
-        reason,
-        "A granted Trust Center PDF was served without its watermark"
-    );
-    Arc::unwrap_or_clone(original)
+/// Whether a file of this type is stamped: only a PDF is, and one that cannot be is not served.
+pub(crate) fn stamps(content_type: &str) -> bool {
+    content_type.eq_ignore_ascii_case(PDF_MEDIA_TYPE)
 }
 
-fn stamp(pdf: &[u8], line: &str) -> Result<Vec<u8>, Unstamped> {
+/// The bytes a grant download serves: a PDF with `line` on every page, any other file as stored.
+pub(crate) async fn served(
+    content_type: &str,
+    bytes: Vec<u8>,
+    line: String,
+) -> Result<Vec<u8>, Unstampable> {
+    if !stamps(content_type) {
+        return Ok(bytes);
+    }
+    off_the_workers(move || stamp(&bytes, &line)).await
+}
+
+/// Whether every grant download of this file can carry its line: the stamp runs with the longest
+/// line a download can have, in every printable ASCII letter, so that its font is as large as an
+/// address's.
+pub(crate) async fn check(content_type: &str, bytes: Vec<u8>) -> Result<(), Unstampable> {
+    if !stamps(content_type) {
+        return Ok(());
+    }
+    let letters = || ('!'..='~').cycle();
+    let longest = line(
+        &letters().take(EMAIL_MAX).collect::<String>(),
+        &letters().take(TITLE_MAX).collect::<String>(),
+        Utc::now(),
+    );
+    off_the_workers(move || stamp(&bytes, &longest).map(drop)).await
+}
+
+/// Runs `work` off the async workers once a stamp slot is free. The slot stays taken until the
+/// work ends, also when the request that asked for it is gone; a panic in the PDF library counts
+/// as an unreadable file.
+async fn off_the_workers<T: Send + 'static>(
+    work: impl FnOnce() -> Result<T, Unstampable> + Send + 'static,
+) -> Result<T, Unstampable> {
+    let slot = Arc::clone(&STAMPS)
+        .acquire_owned()
+        .await
+        .map_err(|_| Unstampable::Unreadable)?;
+    tokio::task::spawn_blocking(move || {
+        let _slot = slot;
+        work()
+    })
+    .await
+    .unwrap_or(Err(Unstampable::Unreadable))
+}
+
+fn stamp(pdf: &[u8], line: &str) -> Result<Vec<u8>, Unstampable> {
     if pdf.len() > MAX_WATERMARK_BYTES {
-        return Err(Unstamped::TooLarge);
+        return Err(Unstampable::TooLarge);
     }
-    // Loading bounds every stream it inflates (`lopdf::DEFAULT_MAX_DECOMPRESSED_SIZE`).
-    let mut document = Document::load_mem(pdf).map_err(|_| Unstamped::Unreadable)?;
-    // lopdf opens a file encrypted for an empty password and would write it back unprotected.
-    if document.is_encrypted() || document.was_encrypted() {
-        return Err(Unstamped::Encrypted);
+    let previous = load(pdf)?;
+    // lopdf opens a file encrypted for an empty password, and the copy must keep its protection.
+    if previous.is_encrypted() || previous.was_encrypted() {
+        return Err(Unstampable::Encrypted);
     }
-    let pages: Vec<ObjectId> = document.get_pages().into_values().collect();
-    if pages.is_empty() {
-        return Err(Unstamped::Unreadable);
+    // A table rebuilt by scanning has no offset that an update could point back to.
+    if previous.xref_recovery == Some(XrefRecovery::Reconstructed) {
+        return Err(Unstampable::Unreadable);
     }
-    stamp_pages(&mut document, &pages, line).map_err(|_| Unstamped::Unreadable)?;
+    let pages = pages(&previous)?;
+    let mut update = IncrementalDocument::create_from(pdf.to_vec(), previous);
+    stamp_pages(&mut update, &pages, line)?;
     let mut stamped = Vec::with_capacity(pdf.len());
-    document
+    update
         .save_to(&mut stamped)
-        .map_err(|_| Unstamped::Unreadable)?;
+        .map_err(|_| Unstampable::Unreadable)?;
+    if stamped.len() > MAX_WATERMARK_BYTES {
+        return Err(Unstampable::TooLarge);
+    }
     Ok(stamped)
+}
+
+/// Every page of the page tree once, in order (ISO 32000-1, 7.7.3). Unlike lopdf's own walk,
+/// which stops after as many kids as the file has objects and below a set depth, it reaches every
+/// page a viewer shows, and visits each node and each array of kids once however often the tree
+/// lists it. A kid that is neither a page nor a node, or is missing, refuses the file.
+fn pages(document: &Document) -> Result<Vec<ObjectId>, Unstampable> {
+    let root = document.catalog()?.get(b"Pages")?.as_reference()?;
+    let mut pages = Vec::new();
+    let mut seen = HashSet::new();
+    let mut pending = vec![root];
+    while let Some(id) = pending.pop() {
+        if !seen.insert(id) {
+            continue;
+        }
+        let node = document.get_dictionary(id)?;
+        let kind = node.get(b"Type").and_then(Object::as_name).ok();
+        match kind {
+            Some(b"Page") => pages.push(id),
+            None if !node.has(b"Kids") => pages.push(id),
+            Some(b"Pages") | None => {
+                let mut kids = node.get(b"Kids")?;
+                if let Object::Reference(array) = *kids {
+                    if !seen.insert(array) {
+                        continue;
+                    }
+                    kids = document.get_object(array)?;
+                }
+                for kid in kids.as_array()?.iter().rev() {
+                    pending.push(kid.as_reference()?);
+                }
+            }
+            Some(_) => return Err(Unstampable::Unreadable),
+        }
+    }
+    if pages.is_empty() {
+        return Err(Unstampable::Unreadable);
+    }
+    Ok(pages)
+}
+
+/// Reads the PDF. Every stream that loading inflates stays within the evidence store's object
+/// limit, and so do its object streams all together; an object stream is read only when its
+/// members cannot overlap, so that reading it costs no more than its size.
+fn load(pdf: &[u8]) -> Result<Document, Unstampable> {
+    OBJECT_STREAM_ROOM.set(Ok(MAX_WATERMARK_BYTES));
+    let options = LoadOptions {
+        filter: Some(bounded_object_streams),
+        max_decompressed_size: Some(MAX_WATERMARK_BYTES),
+        ..LoadOptions::default()
+    };
+    let loaded = Document::load_mem_with_options(pdf, options);
+    OBJECT_STREAM_ROOM.replace(Err(Unstampable::Unreadable))?;
+    loaded.map_err(load_error)
+}
+
+fn load_error(error: lopdf::Error) -> Unstampable {
+    match error {
+        lopdf::Error::Decompress(DecompressError::MemoryLimitExceeded { .. }) => {
+            Unstampable::TooLarge
+        }
+        _ => Unstampable::Unreadable,
+    }
+}
+
+/// lopdf's load filter. It sees each object before lopdf reads an object stream's members out of
+/// it, and lets the object stream in only while it fits what is left of the room; every other
+/// object passes as it is. lopdf keeps what the filter returns for a member of an object stream,
+/// and the object it passed in for any other object, the only kind that can be a stream.
+fn bounded_object_streams(id: ObjectId, object: &mut Object) -> Option<(ObjectId, Object)> {
+    let Object::Stream(stream) = &*object else {
+        return Some((id, object.clone()));
+    };
+    if stream.dict.has_type(b"ObjStm") {
+        let room = OBJECT_STREAM_ROOM.get().and_then(|room| {
+            room.checked_sub(object_stream_size(stream, room)?)
+                .ok_or(Unstampable::TooLarge)
+        });
+        OBJECT_STREAM_ROOM.set(room);
+        if room.is_err() {
+            return None;
+        }
+    }
+    Some((id, Object::Null))
+}
+
+/// The inflated size of an object stream, at most `room`, whose members each read in full within
+/// their own stretch of it, before the next one starts. Its offsets then increase, as ISO
+/// 32000-1 (7.5.7) requires, and no member is read twice however many entries point into it.
+fn object_stream_size(stream: &Stream, room: usize) -> Result<usize, Unstampable> {
+    let content = stream
+        .get_plain_content_with_limit(room)
+        .map_err(load_error)?;
+    let first = stream
+        .dict
+        .get(b"First")
+        .and_then(Object::as_i64)
+        .ok()
+        .and_then(|first| usize::try_from(first).ok())
+        .ok_or(Unstampable::Unreadable)?;
+    let (Some(index), Some(members)) = (content.get(..first), content.get(first..)) else {
+        return Err(Unstampable::Unreadable);
+    };
+    // The index as lopdf reads it: numbers between white space, and comments to the line's end.
+    let numbers = std::str::from_utf8(index)
+        .map_err(|_| Unstampable::Unreadable)?
+        .split(['\r', '\n'])
+        .flat_map(|line| {
+            line.split('%')
+                .next()
+                .unwrap_or_default()
+                .split_whitespace()
+        })
+        .map(|number| number.parse::<usize>().map_err(|_| Unstampable::Unreadable))
+        .collect::<Result<Vec<usize>, _>>()?;
+    let entries: Vec<&[usize]> = numbers.chunks_exact(2).collect();
+    for (position, entry) in entries.iter().enumerate() {
+        let (number, start) = (entry[0], entry[1]);
+        let end = entries
+            .get(position + 1)
+            .map_or(members.len(), |next| next[1]);
+        let own = members
+            .get(start..end)
+            .filter(|own| !own.is_empty())
+            .ok_or(Unstampable::Unreadable)?;
+        let mut alone = format!("{number} 0\n").into_bytes();
+        let header = i64::try_from(alone.len()).map_err(|_| Unstampable::Unreadable)?;
+        alone.extend_from_slice(own);
+        let alone = Stream::new(dictionary! { "N" => 1, "First" => header }, alone);
+        if ObjectStream::new(&alone)?.objects.len() != 1 {
+            return Err(Unstampable::Unreadable);
+        }
+    }
+    Ok(content.len())
 }
 
 /// Draws the line after each page's own content, which is wrapped in a save and a restore of
 /// the graphics state so that nothing it leaves behind can move or hide the line.
-fn stamp_pages(document: &mut Document, pages: &[ObjectId], line: &str) -> lopdf::Result<()> {
-    let font = document.try_add_object(dictionary! {
-        "Type" => "Font",
-        "Subtype" => "Type1",
-        "BaseFont" => "Helvetica",
-        "Encoding" => "WinAnsiEncoding",
-    })?;
-    let save = document.try_add_object(Stream::new(Dictionary::new(), b"q".to_vec()))?;
-    let text = win_ansi(line);
+fn stamp_pages(
+    update: &mut IncrementalDocument,
+    pages: &[ObjectId],
+    line: &str,
+) -> Result<(), Unstampable> {
+    // The bundled face, which the policy PDFs embed and test.
+    let text = embedded_line(line).map_err(|_| Unstampable::Unreadable)?;
+    let font = add_font_objects(&mut update.new_document, &text)?;
+    // Streams of one page are read as one, so each of these is set apart by a line break.
+    let save = update
+        .new_document
+        .try_add_object(Stream::new(Dictionary::new(), b"q\n".to_vec()))?;
+    let mut tree = HashMap::new();
+    // Each entry the copy adds takes at least a byte, so a copy whose entries alone pass the limit
+    // is refused before it is built, also when many pages list one long array of contents.
+    let mut room = MAX_WATERMARK_BYTES.saturating_sub(update.get_prev_documents_bytes().len());
     for &page in pages {
-        let font_name = add_font(document, page, font)?;
-        let operations = vec![
-            Operation::new("Q", vec![]),
-            Operation::new("q", vec![]),
-            Operation::new("BT", vec![]),
-            Operation::new("Tf", vec![Object::Name(font_name), FONT_SIZE.into()]),
-            Operation::new("g", vec![GRAY.into()]),
-            Operation::new(
-                "Tm",
-                Vec::from(placement(document, page)?.map(Object::from)),
-            ),
-            Operation::new("Tj", vec![Object::string_literal(text.clone())]),
-            Operation::new("ET", vec![]),
-            Operation::new("Q", vec![]),
-        ];
-        let shown = Content { operations }.encode()?;
-        let shown = document.try_add_object(Stream::new(Dictionary::new(), shown))?;
+        let holders = holders(update.get_prev_documents(), &mut tree, page);
+        let font_name = add_font(update, holders.resources.unwrap_or(page), font)?;
+        update.opt_clone_object_to_new_document(page)?;
+        let previous = update.get_prev_documents();
+        let (size, matrix) = placement(previous, holders, text.width)?;
         let mut contents = vec![Object::Reference(save)];
         contents.extend(
-            document
+            previous
                 .get_page_contents(page)
                 .into_iter()
                 .map(Object::Reference),
         );
+        let operations = vec![
+            Operation::new("Q", vec![]),
+            Operation::new("q", vec![]),
+            Operation::new("BT", vec![]),
+            Operation::new("Tf", vec![Object::Name(font_name), size.into()]),
+            Operation::new("g", vec![GRAY.into()]),
+            Operation::new("Tm", Vec::from(matrix.map(Object::from))),
+            Operation::new(
+                "Tj",
+                vec![Object::String(
+                    text.codes.clone(),
+                    StringFormat::Hexadecimal,
+                )],
+            ),
+            Operation::new("ET", vec![]),
+            Operation::new("Q", vec![]),
+        ];
+        let mut shown = b"\n".to_vec();
+        shown.extend(Content { operations }.encode()?);
+        let shown = update
+            .new_document
+            .try_add_object(Stream::new(Dictionary::new(), shown))?;
         contents.push(Object::Reference(shown));
-        document.get_dictionary_mut(page)?.set("Contents", contents);
+        room = room
+            .checked_sub(contents.len())
+            .ok_or(Unstampable::TooLarge)?;
+        update
+            .new_document
+            .get_dictionary_mut(page)?
+            .set("Contents", contents);
     }
     Ok(())
 }
 
-/// Adds the line's font to the page's own resources and returns its name there. A page that
-/// inherits its resources gets a copy of them first, so it keeps every font and image it had.
-fn add_font(document: &mut Document, page: ObjectId, font: ObjectId) -> lopdf::Result<Vec<u8>> {
-    let (own, referenced) = document.get_page_resources(page)?;
-    let mut resources = match (own, referenced.first()) {
-        (Some(resources), _) => resources.clone(),
-        (None, Some(&id)) => document.get_dictionary(id)?.clone(),
-        (None, None) => Dictionary::new(),
-    };
-    let mut fonts = match resources.get(b"Font") {
-        Ok(fonts) => document.dereference(fonts)?.1.as_dict()?.clone(),
-        Err(_) => Dictionary::new(),
-    };
+/// Adds the line's font, a Type 0 font over the subset of the face that prints it, and returns
+/// its ID.
+fn add_font_objects(document: &mut Document, text: &EmbeddedLine) -> lopdf::Result<ObjectId> {
+    let font = &text.font;
+    let length = i64::try_from(font.font_file.len()).unwrap_or(i64::MAX);
+    let mut file = Stream::new(dictionary! { "Length1" => length }, font.font_file.clone());
+    file.compress()?;
+    let file = document.try_add_object(file)?;
+    let to_unicode =
+        document.try_add_object(Stream::new(Dictionary::new(), font.to_unicode.clone()))?;
+    let name = || Object::Name(font.base_font.clone().into_bytes());
+    let descriptor = document.try_add_object(dictionary! {
+        "Type" => "FontDescriptor",
+        "FontName" => name(),
+        "Flags" => i64::from(font.flags),
+        "FontBBox" => font.bbox.map(Object::from).to_vec(),
+        "ItalicAngle" => font.italic_angle,
+        "Ascent" => font.ascent,
+        "Descent" => font.descent,
+        "CapHeight" => font.cap_height,
+        "StemV" => font.stem_v,
+        "FontFile2" => file,
+    })?;
+    let widths: Vec<Object> = font.widths.iter().copied().map(Object::from).collect();
+    let descendant = document.try_add_object(dictionary! {
+        "Type" => "Font",
+        "Subtype" => "CIDFontType2",
+        "BaseFont" => name(),
+        "CIDSystemInfo" => dictionary! {
+            "Registry" => Object::string_literal("Adobe"),
+            "Ordering" => Object::string_literal("Identity"),
+            "Supplement" => 0,
+        },
+        "FontDescriptor" => descriptor,
+        "DW" => 0,
+        "W" => vec![Object::Integer(0), Object::Array(widths)],
+        "CIDToGIDMap" => "Identity",
+    })?;
+    document.try_add_object(dictionary! {
+        "Type" => "Font",
+        "Subtype" => "Type0",
+        "BaseFont" => name(),
+        "Encoding" => "Identity-H",
+        "DescendantFonts" => vec![Object::Reference(descendant)],
+        "ToUnicode" => to_unicode,
+    })
+}
+
+/// Adds the line's font to the resources a page uses, in the page or the page tree node `holder`
+/// that has them, of which the update writes its own copy, and returns its name there. The pages
+/// that share resources share one copy and one name for the font.
+fn add_font(
+    update: &mut IncrementalDocument,
+    holder: ObjectId,
+    font: ObjectId,
+) -> Result<Vec<u8>, Unstampable> {
+    update.opt_clone_object_to_new_document(holder)?;
+    let holder = update.new_document.get_dictionary_mut(holder)?;
+    if !holder.has(b"Resources") {
+        holder.set("Resources", Dictionary::new());
+    }
+    let mut resources = holder.get_mut(b"Resources")?;
+    if let Object::Reference(id) = *resources {
+        update.opt_clone_object_to_new_document(id)?;
+        resources = update.new_document.get_object_mut(id)?;
+    }
+    let resources = resources.as_dict_mut()?;
+    if !resources.has(b"Font") {
+        resources.set("Font", Dictionary::new());
+    }
+    let mut fonts = resources.get_mut(b"Font")?;
+    if let Object::Reference(id) = *fonts {
+        update.opt_clone_object_to_new_document(id)?;
+        fonts = update.new_document.get_object_mut(id)?;
+    }
+    let fonts = fonts.as_dict_mut()?;
+    let added = fonts
+        .iter()
+        .find(|(_, value)| matches!(value, Object::Reference(id) if *id == font));
+    if let Some((name, _)) = added {
+        return Ok(name.clone());
+    }
     // One more name than the page has fonts, so one of them is free.
     let name = (0..=fonts.len())
         .map(|number| format!("{FONT_NAME}{number}").into_bytes())
         .find(|name| !fonts.has(name))
-        .ok_or_else(|| lopdf::Error::DictKey("Font".to_owned()))?;
+        .ok_or(Unstampable::Unreadable)?;
     fonts.set(name.clone(), font);
-    resources.set("Font", fonts);
-    document
-        .get_dictionary_mut(page)?
-        .set("Resources", resources);
     Ok(name)
 }
 
-/// The text matrix that runs the line along the foot of the page as displayed, after the
-/// page's rotation (ISO 32000-1, 7.7.3.3), inside its visible box.
-fn placement(document: &Document, page: ObjectId) -> lopdf::Result<[f32; 6]> {
-    let [left, bottom, right, top] = visible_box(document, page)?;
-    let rotation = match inherited(document, page, b"Rotate") {
-        Some(rotate) => (document.dereference(rotate)?.1.as_float()? as i64).rem_euclid(360),
+/// The page or page tree node whose dictionary holds each entry a page may inherit (ISO
+/// 32000-1, 7.7.3.4); none when neither the page nor any node above it has the entry.
+#[derive(Clone, Copy, Default)]
+struct Holders {
+    resources: Option<ObjectId>,
+    media_box: Option<ObjectId>,
+    crop_box: Option<ObjectId>,
+    rotate: Option<ObjectId>,
+}
+
+/// The holders of the entries `page` inherits, found by following `/Parent` as a viewer does.
+/// Each node is read once for all the pages below it, as `tree` keeps what was found for it, so
+/// that a deep tree costs no more than its size; a loop of parents ends where it closes.
+fn holders(document: &Document, tree: &mut HashMap<ObjectId, Holders>, page: ObjectId) -> Holders {
+    let mut chain = Vec::new();
+    let mut on_chain = HashSet::new();
+    let mut above = Holders::default();
+    let mut next = Some(page);
+    while let Some(id) = next {
+        if let Some(known) = tree.get(&id) {
+            above = *known;
+            break;
+        }
+        if !on_chain.insert(id) {
+            break;
+        }
+        chain.push(id);
+        next = document
+            .get_dictionary(id)
+            .and_then(|node| node.get(b"Parent"))
+            .and_then(Object::as_reference)
+            .ok();
+    }
+    for &id in chain.iter().rev() {
+        let node = document.get_dictionary(id).ok();
+        let held = |key: &[u8], inherited: Option<ObjectId>| {
+            if node.is_some_and(|node| node.has(key)) {
+                Some(id)
+            } else {
+                inherited
+            }
+        };
+        above = Holders {
+            resources: held(b"Resources", above.resources),
+            media_box: held(b"MediaBox", above.media_box),
+            crop_box: held(b"CropBox", above.crop_box),
+            rotate: held(b"Rotate", above.rotate),
+        };
+        tree.insert(id, above);
+    }
+    above
+}
+
+/// The value of `key` in its holder.
+fn held<'a>(document: &'a Document, holder: Option<ObjectId>, key: &[u8]) -> Option<&'a Object> {
+    let value = document.get_dictionary(holder?).ok()?.get(key).ok()?;
+    document.dereference(value).ok().map(|(_, value)| value)
+}
+
+/// The font size and text matrix that run the line along the foot of the page as displayed,
+/// after the page's rotation (ISO 32000-1, 7.7.3.3), inside its visible box. The line is set at
+/// `FONT_SIZE`, or smaller when that is too wide to fit between the margins; `width` is its width
+/// at a size of 1.
+fn placement(
+    document: &Document,
+    holders: Holders,
+    width: f32,
+) -> Result<(f32, [f32; 6]), Unstampable> {
+    let [left, bottom, right, top] = visible_box(document, holders)?;
+    let rotation = match held(document, holders.rotate, b"Rotate") {
+        Some(rotate) => (rotate.as_float()? as i64).rem_euclid(360),
         None => 0,
     };
-    Ok(match rotation {
-        90 => [0.0, 1.0, -1.0, 0.0, right - MARGIN, bottom + MARGIN],
-        180 => [-1.0, 0.0, 0.0, -1.0, right - MARGIN, top - MARGIN],
-        270 => [0.0, -1.0, 1.0, 0.0, left + MARGIN, top - MARGIN],
-        _ => [1.0, 0.0, 0.0, 1.0, left + MARGIN, bottom + MARGIN],
-    })
+    let (across, matrix) = match rotation {
+        90 => (
+            top - bottom,
+            [0.0, 1.0, -1.0, 0.0, right - MARGIN, bottom + MARGIN],
+        ),
+        180 => (
+            right - left,
+            [-1.0, 0.0, 0.0, -1.0, right - MARGIN, top - MARGIN],
+        ),
+        270 => (
+            top - bottom,
+            [0.0, -1.0, 1.0, 0.0, left + MARGIN, top - MARGIN],
+        ),
+        _ => (
+            right - left,
+            [1.0, 0.0, 0.0, 1.0, left + MARGIN, bottom + MARGIN],
+        ),
+    };
+    let size = FONT_SIZE.min((across - 2.0 * MARGIN) / width);
+    if !size.is_finite() || size <= 0.0 {
+        return Err(Unstampable::Unreadable);
+    }
+    Ok((size, matrix))
 }
 
 /// The page's crop box, or its media box when it has none, as left, bottom, right and top.
-fn visible_box(document: &Document, page: ObjectId) -> lopdf::Result<[f32; 4]> {
+fn visible_box(document: &Document, holders: Holders) -> lopdf::Result<[f32; 4]> {
     let missing = || lopdf::Error::DictKey("MediaBox".to_owned());
-    let found = inherited(document, page, b"CropBox")
-        .or_else(|| inherited(document, page, b"MediaBox"))
+    let found = held(document, holders.crop_box, b"CropBox")
+        .or_else(|| held(document, holders.media_box, b"MediaBox"))
         .ok_or_else(missing)?;
-    let corners = document
-        .dereference(found)?
-        .1
+    let corners = found
         .as_array()?
         .iter()
         .map(|corner| {
@@ -203,214 +579,5 @@ fn visible_box(document: &Document, page: ObjectId) -> lopdf::Result<[f32; 4]> {
     Ok([x0.min(x1), y0.min(y1), x0.max(x1), y0.max(y1)])
 }
 
-/// An entry of the page or, when the page lacks it, of the nearest page tree node that has it
-/// (ISO 32000-1, 7.7.3.4).
-fn inherited<'a>(document: &'a Document, page: ObjectId, key: &[u8]) -> Option<&'a Object> {
-    let mut seen = HashSet::new();
-    let mut node = document.get_dictionary(page).ok()?;
-    loop {
-        if let Ok(value) = node.get(key) {
-            return Some(value);
-        }
-        let parent = node.get(b"Parent").and_then(Object::as_reference).ok()?;
-        if !seen.insert(parent) {
-            return None;
-        }
-        node = document.get_dictionary(parent).ok()?;
-    }
-}
-
-/// The line in the font's encoding (WinAnsiEncoding); a character the font lacks becomes "?".
-fn win_ansi(line: &str) -> Vec<u8> {
-    let encoding = Encoding::SimpleEncoding(b"WinAnsiEncoding");
-    let mut bytes = Vec::with_capacity(line.len());
-    for character in line.chars() {
-        let written = bytes.len();
-        encoding.write_to_bytes(character.encode_utf8(&mut [0; 4]), &mut bytes);
-        if bytes.len() == written {
-            bytes.push(b'?');
-        }
-    }
-    bytes
-}
-
 #[cfg(test)]
-mod tests {
-    use super::*;
-
-    const LINE: &str = "Shared with ana@example.com on 16 December 2026 via Example Trust Center";
-
-    /// A synthetic PDF of `pages` pages that take their media box and fonts from the page tree,
-    /// as many writers emit them. The second page is turned a quarter.
-    fn pdf(pages: usize) -> Vec<u8> {
-        let mut document = Document::with_version("1.7");
-        let tree = document.new_object_id();
-        let font = document.add_object(dictionary! {
-            "Type" => "Font",
-            "Subtype" => "Type1",
-            "BaseFont" => "Helvetica",
-        });
-        let kids: Vec<Object> = (0..pages)
-            .map(|number| {
-                let content = format!("BT /F1 12 Tf 72 720 Td (Page {number}) Tj ET");
-                let contents =
-                    document.add_object(Stream::new(Dictionary::new(), content.into_bytes()));
-                let mut page = dictionary! {
-                    "Type" => "Page",
-                    "Parent" => tree,
-                    "Contents" => contents,
-                };
-                if number == 1 {
-                    page.set("Rotate", 90);
-                }
-                Object::Reference(document.add_object(page))
-            })
-            .collect();
-        document.objects.insert(
-            tree,
-            Object::Dictionary(dictionary! {
-                "Type" => "Pages",
-                "Kids" => kids,
-                "Count" => pages as i64,
-                "MediaBox" => vec![0.into(), 0.into(), 595.into(), 842.into()],
-                "Resources" => dictionary! { "Font" => dictionary! { "F1" => font } },
-            }),
-        );
-        let catalog = document.add_object(dictionary! {
-            "Type" => "Catalog",
-            "Pages" => tree,
-        });
-        document.trailer.set("Root", catalog);
-        document.trailer.set(
-            "ID",
-            vec![
-                Object::string_literal(b"0123456789abcdef"),
-                Object::string_literal(b"fedcba9876543210"),
-            ],
-        );
-        let mut bytes = Vec::new();
-        document.save_to(&mut bytes).unwrap();
-        bytes
-    }
-
-    /// The operands of every operation of the page's content with this operator.
-    fn operands(document: &Document, page: ObjectId, operator: &str) -> Vec<Vec<Object>> {
-        Content::decode(&document.get_page_content(page))
-            .unwrap()
-            .operations
-            .into_iter()
-            .filter(|operation| operation.operator == operator)
-            .map(|operation| operation.operands)
-            .collect()
-    }
-
-    #[test]
-    fn every_page_shows_the_line_and_keeps_its_own_content() {
-        let stamped = stamp(&pdf(3), LINE).unwrap();
-        let document = Document::load_mem(&stamped).unwrap();
-        let pages = document.get_pages();
-        assert_eq!(pages.len(), 3);
-        for (&number, &page) in &pages {
-            let text = document.extract_text(&[number]).unwrap();
-            assert!(text.contains(LINE), "page {number} reads {text:?}");
-            assert!(text.contains(&format!("Page {}", number - 1)));
-            assert!(
-                document
-                    .get_page_fonts(page)
-                    .unwrap()
-                    .contains_key(b"F1".as_slice())
-            );
-        }
-    }
-
-    #[test]
-    fn the_line_is_one_string_in_each_content_stream_whatever_it_holds() {
-        let line =
-            "Shared with a)b\\c@example.com on 16 December 2026 via Example) Tj (Trust Center";
-        let document = Document::load_mem(&stamp(&pdf(2), line).unwrap()).unwrap();
-        for page in document.get_pages().into_values() {
-            let shown = operands(&document, page, "Tj");
-            assert!(shown.contains(&vec![Object::string_literal(line)]));
-        }
-    }
-
-    #[test]
-    fn the_line_runs_along_the_foot_of_a_turned_page() {
-        let document = Document::load_mem(&stamp(&pdf(2), LINE).unwrap()).unwrap();
-        let turned = document.get_pages()[&2];
-        let matrix = operands(&document, turned, "Tm").pop().unwrap();
-        let matrix: Vec<f32> = matrix
-            .iter()
-            .map(|value| value.as_float().unwrap())
-            .collect();
-        assert_eq!(matrix[..4], [0.0, 1.0, -1.0, 0.0]);
-        assert!(matrix[4] > 595.0 / 2.0 && matrix[4] < 595.0);
-        assert!(matrix[5] > 0.0 && matrix[5] < 842.0 / 2.0);
-    }
-
-    #[tokio::test]
-    async fn other_files_are_served_as_stored() {
-        let csv = b"title,owner\nBackup policy,Ana\n".to_vec();
-        let pdf = pdf(1);
-        for (content_type, bytes) in [
-            ("text/csv", &csv),
-            ("application/pdf", &csv),
-            ("application/octet-stream", &pdf),
-        ] {
-            let sent = served(content_type, bytes.clone(), LINE.to_owned()).await;
-            assert_eq!(&sent, bytes, "{content_type}");
-        }
-    }
-
-    #[tokio::test]
-    async fn a_pdf_that_cannot_be_read_is_served_as_stored() {
-        let broken = b"%PDF-1.7\n1 0 obj\n<< /Type /Catalog /Pages 2 0 R".to_vec();
-        assert_eq!(stamp(&broken, LINE), Err(Unstamped::Unreadable));
-        let mut cut = pdf(2);
-        cut.truncate(cut.len() / 3);
-        for bytes in [broken, cut] {
-            let sent = served("application/pdf", bytes.clone(), LINE.to_owned()).await;
-            assert_eq!(sent, bytes);
-        }
-    }
-
-    /// A synthetic one-page PDF encrypted for these passwords.
-    fn encrypted(user_password: &str) -> Vec<u8> {
-        let mut document = Document::load_mem(&pdf(1)).unwrap();
-        let state = lopdf::EncryptionState::try_from(lopdf::EncryptionVersion::V2 {
-            document: &document,
-            owner_password: "owner",
-            user_password,
-            key_length: 128,
-            permissions: lopdf::Permissions::all(),
-        })
-        .unwrap();
-        document.encrypt(&state).unwrap();
-        let mut bytes = Vec::new();
-        document.save_to(&mut bytes).unwrap();
-        bytes
-    }
-
-    #[tokio::test]
-    async fn an_encrypted_pdf_is_served_as_stored() {
-        // lopdf opens this one without a password, and a rewrite would drop its protection.
-        let opens = encrypted("");
-        assert_eq!(stamp(&opens, LINE), Err(Unstamped::Encrypted));
-        for bytes in [opens, encrypted("user")] {
-            let sent = served("application/pdf", bytes.clone(), LINE.to_owned()).await;
-            assert_eq!(sent, bytes);
-        }
-    }
-
-    #[test]
-    fn a_pdf_over_the_limit_is_not_read() {
-        let mut large = b"%PDF-1.7\n".to_vec();
-        large.resize(MAX_WATERMARK_BYTES + 1, b' ');
-        assert_eq!(stamp(&large, LINE), Err(Unstamped::TooLarge));
-    }
-
-    #[test]
-    fn characters_the_font_lacks_become_question_marks() {
-        assert_eq!(win_ansi("Örnek A.Ş."), b"\xD6rnek A.?.".to_vec());
-    }
-}
+mod tests;

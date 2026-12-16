@@ -66225,7 +66225,7 @@
         ],
         "responses": {
           "200": {
-            "description": "The version pinned at approval, verified against its digest; the download is recorded",
+            "description": "The version pinned at approval, verified against its digest; the download is recorded. A PDF carries a line naming the requester, the day and the Trust Center on every page, appended after the stored file; a HEAD request reads the stored file only",
             "content": {
               "application/octet-stream": {
                 "schema": {
@@ -66270,7 +66270,7 @@
             }
           },
           "500": {
-            "description": "Stored bytes are missing or no longer match the digest",
+            "description": "Stored bytes are missing or no longer match the digest (document_unavailable), or the PDF cannot carry the requester's line and is not served: it is encrypted (pdf_encrypted), cannot be read (pdf_unreadable), or it or its stamped copy is past the evidence store's object limit (pdf_too_large)",
             "content": {
               "application/json": {
                 "schema": {
@@ -72206,6 +72206,16 @@
               }
             }
           },
+          "422": {
+            "description": "A PDF shared on request cannot carry the line each download stamps with its requester: it is encrypted (pdf_encrypted), cannot be read (pdf_unreadable), or it or its stamped copy is past the evidence store's object limit (pdf_too_large)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
           "500": {
             "description": "Document could not be published",
             "content": {
@@ -72300,6 +72310,16 @@
           },
           "409": {
             "description": "Document is withdrawn, non-public disclosure confirmation is required, target version is tombstoned, or target version is already published",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "A PDF shared on request cannot carry the line each download stamps with its requester: it is encrypted (pdf_encrypted), cannot be read (pdf_unreadable), or it or its stamped copy is past the evidence store's object limit (pdf_too_large)",
             "content": {
               "application/json": {
                 "schema": {
@@ -110338,6 +110358,9 @@
           "pagerduty_run_in_progress",
           "pause_interval_overlaps",
           "payload_too_large",
+          "pdf_encrypted",
+          "pdf_too_large",
+          "pdf_unreadable",
           "people_joins_import_invalid",
           "period_changed",
           "period_not_required",

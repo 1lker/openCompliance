@@ -3098,6 +3098,7 @@ dependencies = [
  "futures-util",
  "getrandom 0.4.4",
  "jsonwebtoken",
+ "lopdf",
  "oauth2",
  "open-compliance-audit",
  "open-compliance-aws",

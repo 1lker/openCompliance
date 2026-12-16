@@ -13,6 +13,7 @@ use axum::{
 use chrono::{DateTime, NaiveDate, Utc};
 
 pub(super) use render::Document;
+pub use render::{EmbeddedFont, EmbeddedLine, RenderError, embedded_line};
 
 use super::{
     PolicyReviewDecision, PolicyRevision, PolicySummary, SUMMARY_SELECT, comparison::state_label,

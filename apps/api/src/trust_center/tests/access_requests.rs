@@ -95,18 +95,18 @@ async fn request_approve_accept_terms_download_reissue_and_revoke() {
         member: "priya",
         cookie: &fx.operator,
     };
-    let overview_bytes = b"%PDF-1.7 synthetic security overview";
-    let report_v1 = b"%PDF-1.7 synthetic SOC 2 report v1";
-    let report_v2 = b"%PDF-1.7 synthetic SOC 2 report v2";
+    let overview_bytes = one_page_pdf("security overview");
+    let report_v1 = one_page_pdf("SOC 2 report v1");
+    let report_v2 = one_page_pdf("SOC 2 report v2");
     let overview = upload_pdf(
         &actor,
         "up-overview",
         "Security overview",
         "overview.pdf",
-        overview_bytes,
+        &overview_bytes,
     )
     .await;
-    let report = upload_pdf(&actor, "up-report", "SOC 2 report", "soc2.pdf", report_v1).await;
+    let report = upload_pdf(&actor, "up-report", "SOC 2 report", "soc2.pdf", &report_v1).await;
     let overview_doc = overview["document"]["id"].as_str().unwrap().to_owned();
     let report_doc = report["document"]["id"].as_str().unwrap().to_owned();
     let public_id = publish(&fx, "pub-overview", &overview_doc, "public").await;
@@ -283,13 +283,13 @@ async fn request_approve_accept_terms_download_reissue_and_revoke() {
     );
 
     // A newer version published in place does not change what the grant opens.
-    upload_pdf_version(&actor, &report_doc, "up-report-v2", "soc2.pdf", report_v2).await;
+    upload_pdf_version(&actor, &report_doc, "up-report-v2", "soc2.pdf", &report_v2).await;
     let (status, body) = call_json(&fx.app, Method::PUT, &format!("/api/trust-center/documents/{private_id}"), Some(&fx.operator),
         Some(json!({ "workspaceId": fx.workspace, "memberId": "priya", "version": 2, "confirmNonPublicDisclosure": true }))).await;
     assert_eq!(status, StatusCode::OK, "{body}");
     let (status, _, bytes) = send_raw(&fx.app, Method::GET, &download_uri, None, None).await;
     assert_eq!(status, StatusCode::OK);
-    assert_eq!(bytes, report_v1);
+    assert!(bytes.len() > report_v1.len() && bytes.starts_with(&report_v1));
     let list = requests(&fx).await;
     assert_eq!(list["requests"][0]["downloadCount"], 1);
     assert_eq!(list["requests"][0]["ndaAcceptedName"], "Ana Lopez");
@@ -360,7 +360,7 @@ async fn expiry_decline_limits_and_other_workspaces() {
         "up-report",
         "SOC 2 report",
         "soc2.pdf",
-        b"%PDF-1.7 synthetic report",
+        &one_page_pdf("report"),
     )
     .await;
     let private_id = publish(
@@ -495,31 +495,6 @@ async fn expiry_decline_limits_and_other_workspaces() {
     );
 }
 
-/// A synthetic one-page PDF, written out by hand; `label` tells two of them apart.
-fn one_page_pdf(label: &str) -> Vec<u8> {
-    let objects = [
-        "<< /Type /Catalog /Pages 2 0 R >>",
-        "<< /Type /Pages /Kids [3 0 R] /Count 1 /MediaBox [0 0 595 842] >>",
-        "<< /Type /Page /Parent 2 0 R >>",
-    ];
-    let mut pdf = format!("%PDF-1.4\n% {label}\n").into_bytes();
-    let mut offsets = Vec::new();
-    for (index, object) in objects.iter().enumerate() {
-        offsets.push(pdf.len());
-        pdf.extend(format!("{} 0 obj\n{object}\nendobj\n", index + 1).into_bytes());
-    }
-    let xref = pdf.len();
-    let size = objects.len() + 1;
-    pdf.extend(format!("xref\n0 {size}\n0000000000 65535 f \n").into_bytes());
-    for offset in offsets {
-        pdf.extend(format!("{offset:010} 00000 n \n").into_bytes());
-    }
-    pdf.extend(
-        format!("trailer\n<< /Size {size} /Root 1 0 R >>\nstartxref\n{xref}\n%%EOF\n").into_bytes(),
-    );
-    pdf
-}
-
 #[tokio::test]
 #[ignore = "requires OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL for disposable PostgreSQL"]
 async fn a_granted_pdf_names_its_requester_and_a_public_one_is_served_as_stored() {
@@ -573,21 +548,26 @@ async fn a_granted_pdf_names_its_requester_and_a_public_one_is_served_as_stored(
     let (status, decision) = decide(&fx, &id, "approve", json!({})).await;
     assert_eq!(status, StatusCode::OK, "{decision}");
     let token = token_of(decision["accessUrl"].as_str().unwrap());
-    let (status, _, stamped) = send_raw(
-        &fx.app,
-        Method::GET,
-        &format!("/api/public/trust-center/{slug}/access/{token}/documents/{private_id}/download"),
-        None,
-        None,
-    )
-    .await;
+    let download =
+        format!("/api/public/trust-center/{slug}/access/{token}/documents/{private_id}/download");
+    let (status, _, stamped) = send_raw(&fx.app, Method::GET, &download, None, None).await;
     assert_eq!(status, StatusCode::OK);
-    assert!(stamped.starts_with(b"%PDF-"));
-    assert_ne!(stamped, report_bytes);
+    // The stored file stays whole at the start of the copy, and the line names the requester.
+    assert!(stamped.len() > report_bytes.len() && stamped.starts_with(&report_bytes));
+    let text = lopdf::Document::load_mem(&stamped)
+        .unwrap()
+        .extract_text(&[1])
+        .unwrap();
     assert!(
-        stamped
-            .windows(email.len())
-            .any(|window| window == email.as_bytes())
+        text.contains(&format!("Shared with {email} on ")),
+        "{text:?}"
+    );
+    // A HEAD request reads the stored file only.
+    let (status, headers, _) = send_raw(&fx.app, Method::HEAD, &download, None, None).await;
+    assert_eq!(status, StatusCode::OK);
+    assert_eq!(
+        headers[header::CONTENT_LENGTH],
+        report_bytes.len().to_string().as_str()
     );
 
     let (status, _, public) = send_raw(
@@ -600,4 +580,102 @@ async fn a_granted_pdf_names_its_requester_and_a_public_one_is_served_as_stored(
     .await;
     assert_eq!(status, StatusCode::OK);
     assert_eq!(public, overview_bytes);
+}
+
+#[tokio::test]
+#[ignore = "requires OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL for disposable PostgreSQL"]
+async fn a_pdf_that_cannot_carry_the_line_is_never_shared_on_request() {
+    let fx = fixture().await;
+    let actor = UploadActor {
+        app: &fx.app,
+        workspace: &fx.workspace,
+        member: "priya",
+        cookie: &fx.operator,
+    };
+    let unreadable = upload_pdf(
+        &actor,
+        "up-unreadable",
+        "SOC 2 report",
+        "soc2.pdf",
+        b"%PDF-1.7 synthetic, but no PDF inside",
+    )
+    .await;
+    let document = unreadable["document"]["id"].as_str().unwrap();
+    let publish_as = |request_id: &'static str, access: &'static str| {
+        call_json(
+            &fx.app,
+            Method::POST,
+            "/api/trust-center/documents",
+            Some(&fx.operator),
+            Some(json!({
+                "workspaceId": fx.workspace, "memberId": "priya", "requestId": request_id,
+                "documentId": document, "confirmNonPublicDisclosure": true, "access": access,
+            })),
+        )
+    };
+
+    // Publishing it on request is refused with the reason; publishing it to everyone is not.
+    let (status, body) = publish_as("pub-on-request", "on_request").await;
+    assert_eq!(
+        (status, body["error"].as_str()),
+        (StatusCode::UNPROCESSABLE_ENTITY, Some("pdf_unreadable"))
+    );
+    let (status, body) = publish_as("pub-public", "public").await;
+    assert_eq!(status, StatusCode::CREATED, "{body}");
+    let published = body["document"]["id"].as_str().unwrap().to_owned();
+    let (status, body) = call_json(
+        &fx.app,
+        Method::PUT,
+        &format!("/api/trust-center/documents/{published}"),
+        Some(&fx.operator),
+        Some(json!({
+            "workspaceId": fx.workspace, "memberId": "priya",
+            "confirmNonPublicDisclosure": true, "access": "on_request",
+        })),
+    )
+    .await;
+    assert_eq!(
+        (status, body["error"].as_str()),
+        (StatusCode::UNPROCESSABLE_ENTITY, Some("pdf_unreadable"))
+    );
+
+    // One shared on request before the check is refused at download, and not counted.
+    sqlx::query(
+        "UPDATE trust_center_documents SET access = 'on_request' WHERE workspace_id = $1 AND id = $2",
+    )
+    .bind(&fx.workspace)
+    .bind(&published)
+    .execute(&fx.pool)
+    .await
+    .unwrap();
+    let slug = fx.workspace.clone();
+    let email = "buyer@unstamped.example";
+    assert_eq!(
+        ask(&fx, &slug, email, &[&published]).await.0,
+        StatusCode::ACCEPTED
+    );
+    let id = pending_id(&fx, email).await;
+    let (status, decision) = decide(&fx, &id, "approve", json!({})).await;
+    assert_eq!(status, StatusCode::OK, "{decision}");
+    let token = token_of(decision["accessUrl"].as_str().unwrap());
+    let (status, body) = call_json(
+        &fx.app,
+        Method::GET,
+        &format!("/api/public/trust-center/{slug}/access/{token}/documents/{published}/download"),
+        None,
+        None,
+    )
+    .await;
+    assert_eq!(
+        (status, body["error"].as_str()),
+        (StatusCode::INTERNAL_SERVER_ERROR, Some("pdf_unreadable"))
+    );
+    let list = requests(&fx).await;
+    let request = list["requests"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|request| request["id"] == id.as_str())
+        .unwrap();
+    assert_eq!(request["downloadCount"], 0);
 }

@@ -92,6 +92,7 @@ open-compliance-qualys-vmdr.workspace = true
 
 [dev-dependencies]
 flate2.workspace = true
+lopdf.workspace = true
 tokio = { workspace = true, features = ["io-util"] }
 rcgen.workspace = true
 open-compliance-core = { workspace = true, features = ["test-support"] }
