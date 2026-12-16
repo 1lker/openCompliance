@@ -2,6 +2,7 @@ import { execFileSync } from "node:child_process";
 import { randomBytes } from "node:crypto";
 import { expect, test, type BrowserContext, type Locator, type Page } from "@playwright/test";
 import { navigationToggle } from "./support/workspaceNavigation";
+import { connectorTables, openConnectorGroups } from "./support/connectorList";
 import type { components } from "../src/generated/schema";
 import { chooseEvidenceTypes, continueToEvidence } from "./support/engagementPicker";
 import { checklistRegion, clickStageAction, stageRow } from "./support/firstEngagementStageAction";
@@ -135,10 +136,9 @@ async function navigateTo(page: Page, label: string, expectedUrl: RegExp) {
 }
 
 async function openConnector(page: Page, name: string, expectedUrl: RegExp) {
-  await page
-    .getByRole("table", { name: "Connectors", exact: true })
-    .getByRole("link", { name, exact: true })
-    .click();
+  // The list folds Not connected, where a connector not set up yet is listed.
+  await openConnectorGroups(page);
+  await connectorTables(page).getByRole("link", { name, exact: true }).click();
   await expect(page).toHaveURL(expectedUrl);
   await expect(page.getByRole("heading", { level: 1, name, exact: true })).toBeVisible();
 }

@@ -51,6 +51,7 @@ export type WorkspaceView =
   | "github"
   | "frameworks"
   | "iso27001-isms"
+  | "hipaa-risk-assessment"
   | "google-workspace"
   | "google-cloud"
   | "slack"

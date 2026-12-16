@@ -8932,7 +8932,7 @@
           {
             "name": "sort",
             "in": "query",
-            "description": "Order of the page: newest (default), title_asc, title_desc, date_desc or date_asc.",
+            "description": "Order of the page: newest (default), title_asc, title_desc, date_desc, date_asc or needs_action.",
             "required": false,
             "schema": {
               "type": "string",
@@ -8942,7 +8942,8 @@
                 "title_asc",
                 "title_desc",
                 "date_desc",
-                "date_asc"
+                "date_asc",
+                "needs_action"
               ]
             }
           },
@@ -40488,6 +40489,1008 @@
         "x-required-capability": "public"
       }
     },
+    "/api/hipaa-sra/assessments": {
+      "get": {
+        "tags": [
+          "hipaa_sra"
+        ],
+        "operationId": "listHipaaSraAssessments",
+        "responses": {
+          "200": {
+            "description": "Every assessment with its newest version, newest first",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HipaaSraAssessmentList"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sign-in required; or a current session is required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Role not allowed; or the route does not admit the member's role",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Assessments unavailable",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        },
+        "x-required-capability": "program_management:workspace"
+      },
+      "post": {
+        "tags": [
+          "hipaa_sra"
+        ],
+        "operationId": "createHipaaSraAssessment",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CreateHipaaSraAssessment"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Request replayed: the assessment it created",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Assessment"
+                }
+              }
+            }
+          },
+          "201": {
+            "description": "Assessment created with version 1 open",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Assessment"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid title or request ID",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sign-in required; or a current session is required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Role not allowed; or the route does not admit the member's role",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Request ID already used for another title (request_id_reused)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Assessment could not be stored",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        },
+        "x-required-capability": "program_management:workspace"
+      }
+    },
+    "/api/hipaa-sra/assessments/{id}": {
+      "get": {
+        "tags": [
+          "hipaa_sra"
+        ],
+        "operationId": "readHipaaSraAssessment",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "Assessment ID",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The newest version of the assessment",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Assessment"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid assessment ID",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sign-in required; or a current session is required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Role not allowed; or the route does not admit the member's role",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Assessment unavailable",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Assessment unavailable",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        },
+        "x-required-capability": "program_management:workspace"
+      }
+    },
+    "/api/hipaa-sra/assessments/{id}/complete": {
+      "post": {
+        "tags": [
+          "hipaa_sra"
+        ],
+        "operationId": "completeHipaaSraAssessmentVersion",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "Assessment ID",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CompleteHipaaSraVersion"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "The newest version completed and frozen, gaps and all",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Assessment"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid assessment ID or body",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sign-in required; or a current session is required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Role not allowed; or the route does not admit the member's role",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Assessment unavailable",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "The newest version is already completed (assessment_version_completed)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Version could not be completed",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        },
+        "x-required-capability": "program_management:workspace"
+      }
+    },
+    "/api/hipaa-sra/assessments/{id}/safeguards/{safeguardId}": {
+      "put": {
+        "tags": [
+          "hipaa_sra"
+        ],
+        "operationId": "answerHipaaSraSafeguard",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "Assessment ID",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "safeguardId",
+            "in": "path",
+            "description": "Safeguard reference, such as 164.312(a)(2)(iv)",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AnswerHipaaSafeguard"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Answer recorded on the open version",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SafeguardAnswer"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid status or note",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sign-in required; or a current session is required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Role not allowed; or the route does not admit the member's role",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Assessment or safeguard unavailable",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "The newest version is completed (assessment_version_completed)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Answer could not be stored",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        },
+        "x-required-capability": "program_management:workspace"
+      }
+    },
+    "/api/hipaa-sra/assessments/{id}/threats/{threatKey}": {
+      "put": {
+        "tags": [
+          "hipaa_sra"
+        ],
+        "operationId": "rateHipaaSraThreat",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "Assessment ID",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "threatKey",
+            "in": "path",
+            "description": "Threat key from the catalogue",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RateHipaaThreat"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Rating recorded on the open version; a linked risk stays linked",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ThreatRating"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid rating, or an applicable threat without likelihood and impact",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sign-in required; or a current session is required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Role not allowed; or the route does not admit the member's role",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Assessment or threat unavailable",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "The newest version is completed (assessment_version_completed)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Rating could not be stored",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        },
+        "x-required-capability": "program_management:workspace"
+      }
+    },
+    "/api/hipaa-sra/assessments/{id}/threats/{threatKey}/risk": {
+      "put": {
+        "tags": [
+          "hipaa_sra"
+        ],
+        "operationId": "linkHipaaSraThreatRisk",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "Assessment ID",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "threatKey",
+            "in": "path",
+            "description": "Threat key from the catalogue",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/LinkHipaaThreatRisk"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "The threat's rating with the linked risk",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ThreatRating"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid risk ID",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sign-in required; or a current session is required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Role not allowed; or the route does not admit the member's role",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Assessment, threat or risk unavailable",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "The newest version is completed (assessment_version_completed), or the threat is not rated applicable (threat_not_applicable)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Link could not be stored",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        },
+        "x-required-capability": "program_management:workspace"
+      }
+    },
+    "/api/hipaa-sra/assessments/{id}/versions": {
+      "post": {
+        "tags": [
+          "hipaa_sra"
+        ],
+        "operationId": "startHipaaSraAssessmentVersion",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "Assessment ID",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/StartHipaaSraVersion"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Request replayed: the version it started",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Assessment"
+                }
+              }
+            }
+          },
+          "201": {
+            "description": "A new open version with every answer and rating of the completed one copied",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Assessment"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid assessment ID or request ID",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sign-in required; or a current session is required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Role not allowed; or the route does not admit the member's role",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Assessment unavailable",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "The newest version is still open (assessment_version_open), or the request ID was used for another assessment (request_id_reused)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Version could not be started",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        },
+        "x-required-capability": "program_management:workspace"
+      }
+    },
+    "/api/hipaa-sra/assessments/{id}/versions/{version}": {
+      "get": {
+        "tags": [
+          "hipaa_sra"
+        ],
+        "operationId": "readHipaaSraAssessmentVersion",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "Assessment ID",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "version",
+            "in": "path",
+            "description": "Version number",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "That version of the assessment",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Assessment"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid assessment ID or version",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sign-in required; or a current session is required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Role not allowed; or the route does not admit the member's role",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Assessment or version unavailable",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Assessment unavailable",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        },
+        "x-required-capability": "program_management:workspace"
+      }
+    },
+    "/api/hipaa-sra/assessments/{id}/versions/{version}/export": {
+      "get": {
+        "tags": [
+          "hipaa_sra"
+        ],
+        "operationId": "exportHipaaSraAssessmentVersion",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "Assessment ID",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "version",
+            "in": "path",
+            "description": "Version number",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Every safeguard, then every threat, of that version as CSV",
+            "content": {
+              "text/csv": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid assessment ID or version",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sign-in required; or a current session is required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Role not allowed; or the route does not admit the member's role",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Assessment or version unavailable",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Export could not be made",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        },
+        "x-required-capability": "program_management:workspace"
+      }
+    },
+    "/api/hipaa-sra/catalogue": {
+      "get": {
+        "tags": [
+          "hipaa_sra"
+        ],
+        "operationId": "readHipaaSraCatalogue",
+        "responses": {
+          "200": {
+            "description": "The Security Rule safeguards and the threats weighed against them",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HipaaSraCatalogue"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sign-in required; or a current session is required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Role not allowed; or the route does not admit the member's role",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Catalogue unavailable",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        },
+        "x-required-capability": "program_management:workspace"
+      }
+    },
     "/api/incidents": {
       "get": {
         "tags": [
@@ -51008,6 +52011,77 @@
         "x-required-capability": "any_internal_member | reviewer | tester | participant"
       }
     },
+    "/api/policy-acknowledgements/acknowledge-all": {
+      "post": {
+        "tags": [
+          "control_register::policies::acknowledgements"
+        ],
+        "operationId": "acknowledgeAllAssignedPolicies",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AcknowledgeAllPolicies"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Each listed assignment acknowledged with the same evidence as one at a time, or skipped with the reason",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AcknowledgeAllResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid binding, assignment ID or digest, no assignments, more than 500, or an assignment listed twice",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sign-in required; or a current session is required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Origin or actor binding refused; or the route does not admit the member's role",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Acknowledgements could not be saved",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        },
+        "x-required-capability": "any_internal_member | reviewer | tester | participant"
+      }
+    },
     "/api/policy-acknowledgements/{id}": {
       "get": {
         "tags": [
@@ -51190,6 +52264,93 @@
           },
           "500": {
             "description": "Acknowledgement could not be saved",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        },
+        "x-required-capability": "any_internal_member | reviewer | tester | participant"
+      }
+    },
+    "/api/policy-acknowledgements/{id}/pdf": {
+      "get": {
+        "tags": [
+          "control_register::policies::acknowledgements"
+        ],
+        "operationId": "downloadAssignedPolicyPdf",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "Policy acknowledgement assignment ID",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "PDF of the exact assigned published policy text",
+            "content": {
+              "application/pdf": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "type": "integer",
+                    "format": "int32",
+                    "minimum": 0
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid assignment ID",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sign-in required; or a current session is required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "The route does not admit the member's role",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Live assignment unavailable in this scope",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Assigned revision could not be read, verified or written as PDF",
             "content": {
               "application/json": {
                 "schema": {
@@ -54714,6 +55875,193 @@
         "x-required-capability": "program_management:workspace"
       }
     },
+    "/api/program/policies/import": {
+      "post": {
+        "tags": [
+          "control_register::policies::import"
+        ],
+        "operationId": "importProgramPolicy",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ImportPolicy"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Original draft for an exact retry",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PolicyRevisionResponse"
+                }
+              }
+            }
+          },
+          "201": {
+            "description": "New policy draft with the file's text as Markdown, titled by its first heading or file name",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PolicyRevisionResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid binding, file name or base64, or a file with no text (document_empty)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sign-in required; or a current session is required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Origin or actor binding refused; or the route does not admit the member's role",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Request ID already used for a different file",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "413": {
+            "description": "The text is longer than a policy may be, or a part of the Word file unpacks past the request limit (document_too_large)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "415": {
+            "description": "Not a .md, .markdown or .docx file, Markdown that is not UTF-8, or a .docx that is not a ZIP archive (document_type_not_allowed)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "A Word file that cannot be read (archive_invalid)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Policy could not be saved",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        },
+        "x-required-capability": "program_management:workspace"
+      }
+    },
+    "/api/program/policies/in-force/pdf": {
+      "get": {
+        "tags": [
+          "control_register::policies::pdf"
+        ],
+        "operationId": "downloadPoliciesInForcePdf",
+        "responses": {
+          "200": {
+            "description": "One PDF with the revision in force of every policy that is not retired, each from a new page, in title order",
+            "content": {
+              "application/pdf": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "type": "integer",
+                    "format": "int32",
+                    "minimum": 0
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sign-in required; or a current session is required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "The route does not admit the member's role",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "No policy has a revision in force",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Policies could not be read or written as PDF",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        },
+        "x-required-capability": "program_management:workspace | approval:workspace"
+      }
+    },
     "/api/program/policies/reassign-owner": {
       "post": {
         "tags": [
@@ -57556,6 +58904,112 @@
           },
           "500": {
             "description": "Revision could not be read",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        },
+        "x-required-capability": "program_management:workspace | approval:workspace"
+      }
+    },
+    "/api/program/policies/{id}/revisions/{revision}/pdf": {
+      "get": {
+        "tags": [
+          "control_register::policies::pdf"
+        ],
+        "operationId": "downloadProgramPolicyRevisionPdf",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "Policy ID",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "revision",
+            "in": "path",
+            "description": "Approved revision",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "PDF of the policy text after its owner, approval record and dates",
+            "content": {
+              "application/pdf": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "type": "integer",
+                    "format": "int32",
+                    "minimum": 0
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid policy ID or revision",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sign-in required; or a current session is required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "The route does not admit the member's role",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Policy or revision unavailable in this scope",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Revision not approved",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Revision could not be read or written as PDF",
             "content": {
               "application/json": {
                 "schema": {
@@ -65850,6 +67304,72 @@
         "x-required-capability": "public"
       }
     },
+    "/api/public/trust-center/{slug}/access/{token}/nda-record": {
+      "get": {
+        "tags": [
+          "trust_center::access_requests"
+        ],
+        "operationId": "downloadTrustCenterGrantNdaRecord",
+        "parameters": [
+          {
+            "name": "slug",
+            "in": "path",
+            "description": "Trust Center workspace slug",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "token",
+            "in": "path",
+            "description": "Access link token",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The requester's own PDF record of accepting the confidentiality terms",
+            "content": {
+              "application/pdf": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "type": "integer",
+                    "format": "int32",
+                    "minimum": 0
+                  }
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Unknown link, or the terms were not accepted",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "410": {
+            "description": "The link was revoked or its access has ended",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        },
+        "x-required-capability": "public"
+      }
+    },
     "/api/public/trust-center/{slug}/documents/{id}/download": {
       "get": {
         "tags": [
@@ -65914,6 +67434,53 @@
           },
           "503": {
             "description": "Document storage is not configured",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        },
+        "x-required-capability": "public"
+      }
+    },
+    "/api/public/trust-center/{slug}/favicon": {
+      "get": {
+        "tags": [
+          "trust_center"
+        ],
+        "operationId": "getTrustCenterFavicon",
+        "parameters": [
+          {
+            "name": "slug",
+            "in": "path",
+            "description": "Trust Center workspace slug",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The Trust Center's favicon, a PNG or ICO file",
+            "content": {
+              "image/png": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "type": "integer",
+                    "format": "int32",
+                    "minimum": 0
+                  }
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No favicon is set",
             "content": {
               "application/json": {
                 "schema": {
@@ -71303,6 +72870,73 @@
         "x-required-capability": "program_management:workspace"
       }
     },
+    "/api/trust-center/access-requests/{id}/nda-record": {
+      "get": {
+        "tags": [
+          "trust_center::access_requests"
+        ],
+        "operationId": "downloadTrustCenterNdaRecord",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "Access request ID",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The PDF record of the requester's acceptance of the confidentiality terms",
+            "content": {
+              "application/pdf": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "type": "integer",
+                    "format": "int32",
+                    "minimum": 0
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "A current session is required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "The route does not admit the member's role",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Access request not found in this workspace, or its terms were not accepted",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        },
+        "x-required-capability": "program_management:workspace"
+      }
+    },
     "/api/trust-center/access-requests/{id}/revoke": {
       "post": {
         "tags": [
@@ -71393,6 +73027,97 @@
           },
           "500": {
             "description": "The revocation could not be stored",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        },
+        "x-required-capability": "program_management:workspace"
+      }
+    },
+    "/api/trust-center/custom-domain/check": {
+      "post": {
+        "tags": [
+          "trust_center::custom_domain"
+        ],
+        "operationId": "checkTrustCenterCustomDomain",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CheckCustomDomain"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "The domain's proof and alias were read; the settings show what was found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TrustCenterSettingsResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid request",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "A current session is required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "The route does not admit the member's role",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No custom domain is set",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Another workspace has already verified this domain",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "DNS could not be read; nothing changed",
             "content": {
               "application/json": {
                 "schema": {
@@ -71759,6 +73484,26 @@
           },
           "404": {
             "description": "Workspace unavailable in this scope",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Another workspace already uses this custom domain",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "413": {
+            "description": "The settings update is larger than its limit",
             "content": {
               "application/json": {
                 "schema": {
@@ -77837,6 +79582,67 @@
         "x-required-capability": "workspace_administration:workspace"
       }
     },
+    "/api/workspace/brand": {
+      "get": {
+        "tags": [
+          "workspace_brand"
+        ],
+        "operationId": "readWorkspaceBrand",
+        "responses": {
+          "200": {
+            "description": "The workspace's website and whether it has a logo",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/WorkspaceBrand"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sign-in required; or a current session is required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "The request origin or session binding is wrong; or the route does not admit the member's role",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Unavailable in this mode",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "The brand could not be read",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        },
+        "x-required-capability": "any_internal_member | reviewer | tester | participant"
+      }
+    },
     "/api/workspace/evidence-requests": {
       "get": {
         "tags": [
@@ -78193,6 +79999,226 @@
           }
         },
         "x-required-capability": "program_management:workspace"
+      }
+    },
+    "/api/workspace/logo": {
+      "get": {
+        "tags": [
+          "workspace_brand"
+        ],
+        "operationId": "readWorkspaceLogo",
+        "responses": {
+          "200": {
+            "description": "The logo image, as its recognised type",
+            "content": {
+              "image/*": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "type": "integer",
+                    "format": "int32",
+                    "minimum": 0
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sign-in required; or a current session is required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "The request origin or session binding is wrong; or the route does not admit the member's role",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "The workspace has no logo, or unavailable in this mode",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "The logo could not be read",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        },
+        "x-required-capability": "any_internal_member | reviewer | tester | participant"
+      },
+      "put": {
+        "tags": [
+          "workspace_brand"
+        ],
+        "operationId": "uploadWorkspaceLogo",
+        "requestBody": {
+          "description": "The image file: a PNG, JPEG or WebP image of at most 256 KiB",
+          "content": {
+            "application/octet-stream": {
+              "schema": {
+                "type": "array",
+                "items": {
+                  "type": "integer",
+                  "format": "int32",
+                  "minimum": 0
+                }
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "The logo saved, replacing any earlier one",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/WorkspaceBrandSaved"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "The file is empty, or not a PNG, JPEG or WebP image",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sign-in required; or a current session is required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Only workspace administrators upload the logo, or the request origin or session binding is wrong; or the route does not admit the member's role",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Unavailable in this mode",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "413": {
+            "description": "The file is larger than 256 KiB",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "The logo could not be saved",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        },
+        "x-required-capability": "workspace_administration:workspace"
+      },
+      "delete": {
+        "tags": [
+          "workspace_brand"
+        ],
+        "operationId": "removeWorkspaceLogo",
+        "responses": {
+          "200": {
+            "description": "The logo removed. Removing a logo the workspace does not have changes nothing and records no activity.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/WorkspaceBrandSaved"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sign-in required; or a current session is required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Only workspace administrators remove the logo, or the request origin or session binding is wrong; or the route does not admit the member's role",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Unavailable in this mode",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "The logo could not be removed",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        },
+        "x-required-capability": "workspace_administration:workspace"
       }
     },
     "/api/workspace/members": {
@@ -79010,6 +81036,87 @@
         },
         "x-required-capability": "program_management:workspace"
       }
+    },
+    "/api/workspace/website": {
+      "put": {
+        "tags": [
+          "workspace_brand"
+        ],
+        "operationId": "setWorkspaceWebsite",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SetWorkspaceWebsite"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "The website saved or removed. Saving the website it already has changes nothing and records no activity.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/WorkspaceBrandSaved"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "The website is not an https address of up to 2,000 characters",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sign-in required; or a current session is required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Only workspace administrators set the website, or the request origin or session binding is wrong; or the route does not admit the member's role",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Unavailable in this mode",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "The website could not be saved",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        },
+        "x-required-capability": "workspace_administration:workspace"
+      }
     }
   },
   "components": {
@@ -79648,6 +81755,79 @@
           "completed"
         ]
       },
+      "AcknowledgeAllItem": {
+        "type": "object",
+        "description": "One outstanding assignment and the digest of the revision text its reader was shown.",
+        "required": [
+          "id",
+          "revisionDigest"
+        ],
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "revisionDigest": {
+            "type": "string"
+          }
+        },
+        "additionalProperties": false
+      },
+      "AcknowledgeAllPolicies": {
+        "type": "object",
+        "required": [
+          "workspaceId",
+          "memberId",
+          "requestId",
+          "assignments"
+        ],
+        "properties": {
+          "assignments": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/AcknowledgeAllItem"
+            },
+            "description": "1 to 500 distinct assignments of the signed-in member.",
+            "maxItems": 500,
+            "minItems": 1
+          },
+          "memberId": {
+            "type": "string"
+          },
+          "requestId": {
+            "type": "string"
+          },
+          "workspaceId": {
+            "type": "string"
+          }
+        },
+        "additionalProperties": false
+      },
+      "AcknowledgeAllResponse": {
+        "type": "object",
+        "required": [
+          "access",
+          "acknowledged",
+          "skipped"
+        ],
+        "properties": {
+          "access": {
+            "$ref": "#/components/schemas/Member"
+          },
+          "acknowledged": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/PolicyAcknowledgementAssignment"
+            },
+            "description": "Every assignment this request acknowledged, also on an exact retry."
+          },
+          "skipped": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/SkippedAcknowledgement"
+            }
+          }
+        }
+      },
       "AcknowledgePolicy": {
         "type": "object",
         "required": [
@@ -79689,6 +81869,15 @@
             "format": "int64"
           }
         }
+      },
+      "AcknowledgementSkipReason": {
+        "type": "string",
+        "description": "Why an assignment of an acknowledge-all request was not acknowledged: it is no longer assigned\nto the member, the revision text changed since it was shown, or another request already\nacknowledged it.",
+        "enum": [
+          "unavailable",
+          "changed",
+          "already_acknowledged"
+        ]
       },
       "Activation": {
         "type": "object",
@@ -81352,6 +83541,23 @@
           }
         }
       },
+      "AnswerHipaaSafeguard": {
+        "type": "object",
+        "required": [
+          "status"
+        ],
+        "properties": {
+          "note": {
+            "type": "string",
+            "description": "Up to 2,000 characters after trimming; may be empty.",
+            "maxLength": 2000
+          },
+          "status": {
+            "$ref": "#/components/schemas/SafeguardStatus"
+          }
+        },
+        "additionalProperties": false
+      },
       "AnswerSecurityQuestion": {
         "type": "object",
         "description": "Saves one answer: new text, a library entry's text, or no answer.",
@@ -82299,6 +84505,97 @@
           "encryption_unintelligible",
           "risk_mitigated",
           "disproportionate_effort_public_notice"
+        ]
+      },
+      "Assessment": {
+        "type": "object",
+        "description": "One version of an assessment with its answers and ratings, and every version's summary.",
+        "required": [
+          "id",
+          "title",
+          "createdAt",
+          "createdBy",
+          "versions",
+          "version",
+          "safeguards",
+          "threats"
+        ],
+        "properties": {
+          "createdAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "createdBy": {
+            "$ref": "#/components/schemas/PersonRef"
+          },
+          "id": {
+            "type": "string"
+          },
+          "safeguards": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/SafeguardAnswer"
+            },
+            "description": "Answered safeguards only, in catalogue order."
+          },
+          "threats": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ThreatRating"
+            },
+            "description": "Rated threats only, in catalogue order."
+          },
+          "title": {
+            "type": "string"
+          },
+          "version": {
+            "$ref": "#/components/schemas/VersionSummary",
+            "description": "The version the answers and ratings below belong to."
+          },
+          "versions": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/VersionSummary"
+            },
+            "description": "Every version, newest first."
+          }
+        }
+      },
+      "AssessmentSummary": {
+        "type": "object",
+        "required": [
+          "id",
+          "title",
+          "createdAt",
+          "createdBy",
+          "currentVersion"
+        ],
+        "properties": {
+          "createdAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "createdBy": {
+            "$ref": "#/components/schemas/PersonRef"
+          },
+          "currentVersion": {
+            "$ref": "#/components/schemas/VersionSummary",
+            "description": "The newest version."
+          },
+          "id": {
+            "type": "string"
+          },
+          "title": {
+            "type": "string"
+          }
+        }
+      },
+      "AssessmentVersionState": {
+        "type": "string",
+        "description": "An open version takes answers; a completed one is frozen.",
+        "enum": [
+          "open",
+          "completed"
         ]
       },
       "Asset": {
@@ -85968,13 +88265,6 @@
           "organization"
         ],
         "properties": {
-          "apiBaseUrl": {
-            "type": [
-              "string",
-              "null"
-            ],
-            "description": "Test-only loopback override; absent in production builds."
-          },
           "auditingPolicyConfirmed": {
             "type": [
               "string",
@@ -86008,13 +88298,6 @@
               "null"
             ],
             "description": "Required for deployment-configured Entra service principal authentication (GUID or\nverified Entra domain)."
-          },
-          "tokenEndpointUrl": {
-            "type": [
-              "string",
-              "null"
-            ],
-            "description": "Test-only loopback override; absent in production builds."
           }
         },
         "additionalProperties": false
@@ -87601,13 +89884,6 @@
             ],
             "description": "Optional Atlassian account email for Basic authentication with the scoped API token."
           },
-          "apiBaseUrl": {
-            "type": [
-              "string",
-              "null"
-            ],
-            "description": "Test-only loopback origin override; absent from production builds."
-          },
           "bbWorkspace": {
             "type": "string",
             "description": "Bitbucket Cloud workspace slug (lowercase letters, digits, hyphens, underscores, or braced UUID)."
@@ -88382,6 +90658,19 @@
           "legal_hold",
           "active_member",
           "open_remediation"
+        ]
+      },
+      "BrandAccent": {
+        "type": "string",
+        "description": "The accent the public page takes: one of the app's accent palettes, each checked for contrast\nin light and dark mode.",
+        "enum": [
+          "blue",
+          "violet",
+          "teal",
+          "cyan",
+          "pink",
+          "orange",
+          "amber"
         ]
       },
       "BreachAssessment": {
@@ -91004,6 +93293,23 @@
           }
         }
       },
+      "CheckCustomDomain": {
+        "type": "object",
+        "description": "Request body to check the custom domain's DNS records now.",
+        "required": [
+          "workspaceId",
+          "memberId"
+        ],
+        "properties": {
+          "memberId": {
+            "type": "string"
+          },
+          "workspaceId": {
+            "type": "string"
+          }
+        },
+        "additionalProperties": false
+      },
       "CheckDetail": {
         "type": "object",
         "required": [
@@ -92575,6 +94881,10 @@
             "type": "string"
           }
         },
+        "additionalProperties": false
+      },
+      "CompleteHipaaSraVersion": {
+        "type": "object",
         "additionalProperties": false
       },
       "CompleteManagementReview": {
@@ -96643,6 +98953,27 @@
         },
         "additionalProperties": false
       },
+      "CreateHipaaSraAssessment": {
+        "type": "object",
+        "required": [
+          "title",
+          "requestId"
+        ],
+        "properties": {
+          "requestId": {
+            "type": "string",
+            "maxLength": 64,
+            "minLength": 1,
+            "pattern": "^[a-z0-9_-]+$"
+          },
+          "title": {
+            "type": "string",
+            "description": "Up to 160 characters after trimming.",
+            "maxLength": 160
+          }
+        },
+        "additionalProperties": false
+      },
       "CreateIncident": {
         "type": "object",
         "required": [
@@ -99376,6 +101707,63 @@
           }
         ],
         "description": "Whether the script read everything the rule covers for the subject."
+      },
+      "CustomDomain": {
+        "type": "object",
+        "description": "The custom domain and what DNS showed about it in the last check.",
+        "required": [
+          "domain",
+          "verificationName",
+          "verificationValue",
+          "aliasTarget",
+          "verifiedAt",
+          "checkedAt",
+          "alias",
+          "serving"
+        ],
+        "properties": {
+          "alias": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The alias the domain pointed at in the last check; null when it is not an alias or was\nnot checked yet."
+          },
+          "aliasTarget": {
+            "type": "string",
+            "description": "The host the domain points at with an alias (CNAME): this server's Trust Center site, or\nthe app when no site is set."
+          },
+          "checkedAt": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time"
+          },
+          "domain": {
+            "type": "string"
+          },
+          "serving": {
+            "type": "boolean",
+            "description": "Whether this server's Trust Center site is set to this domain and this workspace."
+          },
+          "verificationName": {
+            "type": "string",
+            "description": "Name of the TXT record that proves the domain, for example\n`_open-compliance-challenge.trust.example.com`."
+          },
+          "verificationValue": {
+            "type": "string",
+            "description": "What that TXT record holds."
+          },
+          "verifiedAt": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time",
+            "description": "When the proof was first found; null until it is, and again once it is gone."
+          }
+        }
       },
       "CustomReportedOutcome": {
         "type": "string",
@@ -109022,6 +111410,8 @@
           "archive_empty",
           "archive_invalid",
           "archive_too_large",
+          "assessment_version_completed",
+          "assessment_version_open",
           "assurance_type_dates_mismatch",
           "audit_completion_fields_required",
           "audit_handoff_too_large",
@@ -109635,6 +112025,7 @@
           "tenable_vm_run_in_progress",
           "tenant_and_client_required",
           "text_required",
+          "threat_not_applicable",
           "tier_required",
           "token_seal_failed",
           "token_unavailable",
@@ -119390,6 +121781,43 @@
           }
         }
       },
+      "HipaaSraAssessmentList": {
+        "type": "object",
+        "required": [
+          "assessments"
+        ],
+        "properties": {
+          "assessments": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/AssessmentSummary"
+            },
+            "description": "Newest first."
+          }
+        }
+      },
+      "HipaaSraCatalogue": {
+        "type": "object",
+        "required": [
+          "safeguards",
+          "threats"
+        ],
+        "properties": {
+          "safeguards": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Safeguard"
+            }
+          },
+          "threats": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Threat"
+            }
+          }
+        },
+        "additionalProperties": false
+      },
       "HistoryEntry": {
         "type": "object",
         "required": [
@@ -119901,6 +122329,36 @@
             "$ref": "#/components/schemas/ImportSource"
           }
         ]
+      },
+      "ImportPolicy": {
+        "type": "object",
+        "required": [
+          "workspaceId",
+          "memberId",
+          "requestId",
+          "fileName",
+          "fileContent"
+        ],
+        "properties": {
+          "fileContent": {
+            "type": "string",
+            "description": "The file's bytes, base64-encoded (standard alphabet, padded)."
+          },
+          "fileName": {
+            "type": "string",
+            "description": "The file's name. Its extension says how it is read: `.md` or `.markdown` as UTF-8\nMarkdown, `.docx` as a Word document."
+          },
+          "memberId": {
+            "type": "string"
+          },
+          "requestId": {
+            "type": "string"
+          },
+          "workspaceId": {
+            "type": "string"
+          }
+        },
+        "additionalProperties": false
       },
       "ImportPreview": {
         "type": "object",
@@ -129391,6 +131849,19 @@
           "approver_identity_missing",
           "setting_not_set"
         ]
+      },
+      "LinkHipaaThreatRisk": {
+        "type": "object",
+        "required": [
+          "riskId"
+        ],
+        "properties": {
+          "riskId": {
+            "type": "string",
+            "description": "A risk of this workspace's register."
+          }
+        },
+        "additionalProperties": false
       },
       "LinkItemCheck": {
         "allOf": [
@@ -149571,6 +152042,7 @@
           "ndaText",
           "ndaVersion",
           "ndaAcceptedAt",
+          "ndaRecordPath",
           "documents"
         ],
         "properties": {
@@ -149590,6 +152062,13 @@
               "null"
             ],
             "format": "date-time"
+          },
+          "ndaRecordPath": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Where the requester downloads their PDF record of the acceptance; null until accepted."
           },
           "ndaText": {
             "type": [
@@ -149717,9 +152196,23 @@
           "ndaRequired",
           "contactEmail",
           "privacyUrl",
-          "links"
+          "links",
+          "brandAccent",
+          "faviconUrl",
+          "faqs"
         ],
         "properties": {
+          "brandAccent": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/BrandAccent",
+                "description": "Accent of the page; null keeps it neutral."
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
           "contactEmail": {
             "type": [
               "string",
@@ -149732,6 +152225,19 @@
             "items": {
               "$ref": "#/components/schemas/PublicTrustCenterDocument"
             }
+          },
+          "faqs": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/TrustCenterFaq"
+            }
+          },
+          "faviconUrl": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Where the organisation's favicon is served; null when none is set."
           },
           "frameworks": {
             "type": "array",
@@ -151110,6 +153616,43 @@
           }
         ],
         "description": "One saved answer in a vendor review questionnaire draft: a string for scalar questions or a\nlist of option IDs for multi-choice questions."
+      },
+      "RateHipaaThreat": {
+        "type": "object",
+        "required": [
+          "applicable"
+        ],
+        "properties": {
+          "applicable": {
+            "type": "boolean"
+          },
+          "impact": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int32",
+            "description": "1 to 5; required when applicable.",
+            "maximum": 5,
+            "minimum": 1
+          },
+          "likelihood": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int32",
+            "description": "1 to 5; required when applicable.",
+            "maximum": 5,
+            "minimum": 1
+          },
+          "note": {
+            "type": "string",
+            "description": "Up to 2,000 characters after trimming; may be empty.",
+            "maxLength": 2000
+          }
+        },
+        "additionalProperties": false
       },
       "Reach": {
         "type": "string",
@@ -160969,6 +163512,93 @@
         },
         "additionalProperties": false
       },
+      "Safeguard": {
+        "type": "object",
+        "description": "A standard or implementation specification of the Security Rule.",
+        "required": [
+          "id",
+          "family",
+          "standard",
+          "specification",
+          "required",
+          "summary"
+        ],
+        "properties": {
+          "family": {
+            "$ref": "#/components/schemas/SafeguardFamily"
+          },
+          "id": {
+            "type": "string",
+            "description": "The regulation reference, such as `164.312(a)(2)(iv)`."
+          },
+          "required": {
+            "type": "boolean",
+            "description": "Required by the rule; false for an addressable implementation specification."
+          },
+          "specification": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The implementation specification; null for the standard itself."
+          },
+          "standard": {
+            "type": "string"
+          },
+          "summary": {
+            "type": "string"
+          }
+        },
+        "additionalProperties": false
+      },
+      "SafeguardAnswer": {
+        "type": "object",
+        "required": [
+          "safeguardId",
+          "status",
+          "note",
+          "answeredAt",
+          "answeredBy"
+        ],
+        "properties": {
+          "answeredAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "answeredBy": {
+            "$ref": "#/components/schemas/PersonRef"
+          },
+          "note": {
+            "type": "string"
+          },
+          "safeguardId": {
+            "type": "string"
+          },
+          "status": {
+            "$ref": "#/components/schemas/SafeguardStatus"
+          }
+        }
+      },
+      "SafeguardFamily": {
+        "type": "string",
+        "enum": [
+          "administrative",
+          "physical",
+          "technical",
+          "organizational",
+          "documentation"
+        ]
+      },
+      "SafeguardStatus": {
+        "type": "string",
+        "description": "What a safeguard's answer says about it.",
+        "enum": [
+          "implemented",
+          "partial",
+          "not_implemented",
+          "not_applicable"
+        ]
+      },
       "SampleEvidence": {
         "type": "string",
         "description": "Whether the product holds the evidence for a sampled row.",
@@ -163817,6 +166447,19 @@
         },
         "additionalProperties": false
       },
+      "SetWorkspaceWebsite": {
+        "type": "object",
+        "properties": {
+          "website": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "An `https` address of up to 2,000 characters, or null to remove it. Surrounding spaces\nare dropped, and an empty value removes it too."
+          }
+        },
+        "additionalProperties": false
+      },
       "SetupCheck": {
         "type": "object",
         "required": [
@@ -164250,6 +166893,21 @@
           "not_open",
           "unchanged"
         ]
+      },
+      "SkippedAcknowledgement": {
+        "type": "object",
+        "required": [
+          "id",
+          "reason"
+        ],
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "reason": {
+            "$ref": "#/components/schemas/AcknowledgementSkipReason"
+          }
+        }
       },
       "SkippedControlOwner": {
         "type": "object",
@@ -166898,6 +169556,21 @@
           },
           "workspaceId": {
             "type": "string"
+          }
+        },
+        "additionalProperties": false
+      },
+      "StartHipaaSraVersion": {
+        "type": "object",
+        "required": [
+          "requestId"
+        ],
+        "properties": {
+          "requestId": {
+            "type": "string",
+            "maxLength": 64,
+            "minLength": 1,
+            "pattern": "^[a-z0-9_-]+$"
           }
         },
         "additionalProperties": false
@@ -170263,6 +172936,141 @@
         },
         "additionalProperties": false
       },
+      "Threat": {
+        "type": "object",
+        "description": "A threat to electronic protected health information and the safeguards that answer it.",
+        "required": [
+          "key",
+          "title",
+          "description",
+          "source",
+          "safeguards",
+          "suggestedLikelihood",
+          "suggestedImpact",
+          "riskTemplate"
+        ],
+        "properties": {
+          "description": {
+            "type": "string"
+          },
+          "key": {
+            "type": "string"
+          },
+          "riskTemplate": {
+            "$ref": "#/components/schemas/ThreatRiskTemplate"
+          },
+          "safeguards": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "Safeguard references from the same catalogue."
+          },
+          "source": {
+            "$ref": "#/components/schemas/ThreatSource"
+          },
+          "suggestedImpact": {
+            "type": "integer",
+            "format": "int32",
+            "maximum": 5,
+            "minimum": 1
+          },
+          "suggestedLikelihood": {
+            "type": "integer",
+            "format": "int32",
+            "maximum": 5,
+            "minimum": 1
+          },
+          "title": {
+            "type": "string"
+          }
+        },
+        "additionalProperties": false
+      },
+      "ThreatRating": {
+        "type": "object",
+        "required": [
+          "threatKey",
+          "applicable",
+          "likelihood",
+          "impact",
+          "note",
+          "riskId",
+          "ratedAt",
+          "ratedBy"
+        ],
+        "properties": {
+          "applicable": {
+            "type": "boolean"
+          },
+          "impact": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int32",
+            "description": "1 to 5; set whenever the threat is applicable.",
+            "maximum": 5,
+            "minimum": 1
+          },
+          "likelihood": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int32",
+            "description": "1 to 5; set whenever the threat is applicable.",
+            "maximum": 5,
+            "minimum": 1
+          },
+          "note": {
+            "type": "string"
+          },
+          "ratedAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "ratedBy": {
+            "$ref": "#/components/schemas/PersonRef"
+          },
+          "riskId": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The register risk that treats this threat."
+          },
+          "threatKey": {
+            "type": "string"
+          }
+        }
+      },
+      "ThreatRiskTemplate": {
+        "type": "object",
+        "description": "The risk the web app proposes for the register when a threat is rated as applicable.",
+        "required": [
+          "title",
+          "treatment"
+        ],
+        "properties": {
+          "title": {
+            "type": "string"
+          },
+          "treatment": {
+            "type": "string"
+          }
+        },
+        "additionalProperties": false
+      },
+      "ThreatSource": {
+        "type": "string",
+        "enum": [
+          "human-intentional",
+          "human-unintentional",
+          "environmental",
+          "technical"
+        ]
+      },
       "Tier": {
         "type": "string",
         "description": "Ordered from least to most critical.",
@@ -171416,6 +174224,8 @@
           "ndaVersion",
           "ndaAcceptedAt",
           "ndaAcceptedName",
+          "ndaExemptMatch",
+          "ndaRecordAvailable",
           "revokedAt",
           "revokedBy",
           "documents",
@@ -171501,6 +174311,17 @@
               "null"
             ],
             "description": "Name the requester typed when accepting the terms."
+          },
+          "ndaExemptMatch": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The address or work domain that let the grant open without the terms; null otherwise."
+          },
+          "ndaRecordAvailable": {
+            "type": "boolean",
+            "description": "Whether the PDF record of the acceptance can be downloaded."
           },
           "ndaVersion": {
             "type": [
@@ -171728,6 +174549,25 @@
           "withdrawn"
         ]
       },
+      "TrustCenterFaq": {
+        "type": "object",
+        "description": "One question and its answer.",
+        "required": [
+          "question",
+          "answer"
+        ],
+        "properties": {
+          "answer": {
+            "type": "string",
+            "description": "Up to 4,000 characters; line breaks are kept."
+          },
+          "question": {
+            "type": "string",
+            "description": "Up to 300 characters, one line."
+          }
+        },
+        "additionalProperties": false
+      },
       "TrustCenterFramework": {
         "type": "object",
         "description": "An active framework with what the public page says about it, as operators see it.",
@@ -171862,6 +174702,11 @@
           "privacyUrl",
           "links",
           "autoApproveDomains",
+          "ndaExempt",
+          "brandAccent",
+          "faviconUrl",
+          "faqs",
+          "customDomain",
           "updatedAt",
           "updatedBy"
         ],
@@ -171878,12 +174723,48 @@
             },
             "description": "Work domains whose access requests are approved on arrival and their link emailed. Used\nonly while the server can send email."
           },
+          "brandAccent": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/BrandAccent",
+                "description": "Accent of the public page; null keeps it neutral."
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
           "contactEmail": {
             "type": [
               "string",
               "null"
             ],
             "description": "Address visitors write to with security questions."
+          },
+          "customDomain": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/CustomDomain",
+                "description": "The organisation's own domain for the page and what DNS showed about it; null when none\nis set."
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "faqs": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/TrustCenterFaq"
+            },
+            "description": "Questions and answers the public page lists, in order."
+          },
+          "faviconUrl": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Where the favicon is served; null when none is set."
           },
           "frameworksEnabled": {
             "type": "boolean",
@@ -171895,6 +174776,13 @@
               "$ref": "#/components/schemas/TrustCenterLink"
             },
             "description": "The organisation's own links, in the order the page lists them."
+          },
+          "ndaExempt": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "Addresses and work domains whose grants open without the confidentiality terms."
           },
           "ndaText": {
             "type": [
@@ -173363,12 +176251,47 @@
             },
             "description": "The full list of work domains approved on arrival; omitted preserves it."
           },
+          "brandAccent": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/BrandAccent",
+                "description": "Accent of the public page; null removes it, omitted preserves it."
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
           "contactEmail": {
             "type": [
               "string",
               "null"
             ],
             "description": "Address visitors write to; null or blank removes it, omitted preserves it."
+          },
+          "customDomain": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The organisation's own domain for the page; null removes it, omitted preserves it. A new\ndomain gets a new proof to publish and starts unverified."
+          },
+          "faqs": {
+            "type": [
+              "array",
+              "null"
+            ],
+            "items": {
+              "$ref": "#/components/schemas/TrustCenterFaq"
+            },
+            "description": "The full list of questions and answers, in order; omitted preserves it."
+          },
+          "favicon": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "A PNG or ICO file up to 32 KB, base64-encoded; null removes it, omitted preserves it."
           },
           "frameworks": {
             "type": [
@@ -173399,6 +176322,16 @@
           },
           "memberId": {
             "type": "string"
+          },
+          "ndaExempt": {
+            "type": [
+              "array",
+              "null"
+            ],
+            "items": {
+              "type": "string"
+            },
+            "description": "The full list of addresses and work domains whose grants skip the terms; omitted preserves it."
           },
           "ndaText": {
             "type": [
@@ -175766,6 +178699,87 @@
           }
         }
       },
+      "VersionSummary": {
+        "type": "object",
+        "required": [
+          "version",
+          "state",
+          "openedAt",
+          "openedBy",
+          "completedAt",
+          "completedBy",
+          "safeguardsAnswered",
+          "safeguardsTotal",
+          "threatsTotal",
+          "threatsRated",
+          "threatsApplicable",
+          "highRisks",
+          "linkedRisks"
+        ],
+        "properties": {
+          "completedAt": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time"
+          },
+          "completedBy": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/PersonRef"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "highRisks": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Applicable threats the risk register bands high: a likelihood or an impact of 4 or 5."
+          },
+          "linkedRisks": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Rated threats linked to a risk of the register."
+          },
+          "openedAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "openedBy": {
+            "$ref": "#/components/schemas/PersonRef"
+          },
+          "safeguardsAnswered": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "safeguardsTotal": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "state": {
+            "$ref": "#/components/schemas/AssessmentVersionState"
+          },
+          "threatsApplicable": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "threatsRated": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "threatsTotal": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "version": {
+            "type": "integer",
+            "format": "int32"
+          }
+        }
+      },
       "Vulnerability": {
         "type": "object",
         "description": "Vulnerability record returned by list, detail, and write routes.",
@@ -177524,6 +180538,62 @@
           "waiting",
           "no_date"
         ]
+      },
+      "WorkspaceBrand": {
+        "type": "object",
+        "properties": {
+          "logo": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/WorkspaceLogo",
+                "description": "The logo, or null while none is uploaded. Its image is read from `GET /api/workspace/logo`."
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "website": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The workspace's public website, an `https` address, or null while none is set."
+          }
+        }
+      },
+      "WorkspaceBrandSaved": {
+        "type": "object",
+        "required": [
+          "access",
+          "brand"
+        ],
+        "properties": {
+          "access": {
+            "$ref": "#/components/schemas/Member"
+          },
+          "brand": {
+            "$ref": "#/components/schemas/WorkspaceBrand"
+          }
+        }
+      },
+      "WorkspaceLogo": {
+        "type": "object",
+        "required": [
+          "mediaType",
+          "updatedAt"
+        ],
+        "properties": {
+          "mediaType": {
+            "type": "string",
+            "description": "`image/png`, `image/jpeg` or `image/webp`, as the server recognised it."
+          },
+          "updatedAt": {
+            "type": "string",
+            "format": "date-time",
+            "description": "When the logo was uploaded; it also tells a client its cached copy is out of date."
+          }
+        }
       },
       "WorkspaceName": {
         "type": "object",

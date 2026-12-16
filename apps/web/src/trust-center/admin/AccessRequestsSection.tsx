@@ -1,4 +1,5 @@
 import { Button } from "@astryxdesign/core/Button";
+import { Link } from "@astryxdesign/core/Link";
 import { MoreMenu } from "@astryxdesign/core/MoreMenu";
 import { Text } from "@astryxdesign/core/Text";
 import { DateText } from "../../ui/DateText";
@@ -8,6 +9,7 @@ import { Region } from "../../ui/Region";
 import { RegionSkeleton } from "../../ui/states/PageSkeleton";
 import { LifecycleText } from "../../ui/status/LifecycleText";
 import { WrittenText } from "../../ui/WrittenText";
+import { ndaRecordPath } from "../transport";
 import type { TrustCenterAccessRequest } from "../types";
 
 function plural(count: number, word: string): string {
@@ -25,11 +27,25 @@ function RequestDetails({ request }: { request: TrustCenterAccessRequest }) {
           {request.autoApprovedDomain && (
             <InlineFact>Approved on arrival for <bdi>{request.autoApprovedDomain}</bdi></InlineFact>
           )}
+          {request.ndaExemptMatch && (
+            <InlineFact>Agreement skipped for <bdi>{request.ndaExemptMatch}</bdi></InlineFact>
+          )}
           {request.ndaVersion !== null && (
             <InlineFact>
               {request.ndaAcceptedAt
                 ? <>Agreement accepted <DateText value={request.ndaAcceptedAt} /></>
                 : "Agreement not accepted yet"}
+            </InlineFact>
+          )}
+          {request.ndaRecordAvailable && (
+            <InlineFact>
+              <Link
+                href={ndaRecordPath(request.id)}
+                download
+                aria-label={`Download the agreement ${request.requesterName} signed`}
+              >
+                Signed agreement
+              </Link>
             </InlineFact>
           )}
           <InlineFact>

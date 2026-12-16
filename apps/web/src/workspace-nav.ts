@@ -3,6 +3,7 @@ import type { ComponentType, SVGProps } from "react";
 import type { WorkspaceAccess } from "./api";
 import { resolveActiveSectionId, visibleAuditsSections } from "./audits/sections";
 import { providerDisplay, providerOfScreen } from "./connectors/providerDisplay";
+import { HIPAA_PACK_NAME, hipaaPackHref, registerHref } from "./hipaa-risk-assessment/route";
 import { IncidentsIcon } from "./incidents/IncidentsIcon";
 import {
   AccessReviewsIcon,
@@ -106,6 +107,7 @@ export const views = {
   activity: { label: "Activity log", href: workspaceHref("activity") },
   frameworks: { label: "Frameworks", href: workspaceHref("frameworks") },
   "iso27001-isms": { label: "ISO 27001 ISMS", href: workspaceHref("iso27001-isms") },
+  "hipaa-risk-assessment": { label: "HIPAA risk assessment", href: workspaceHref("hipaa-risk-assessment") },
   "setup-check": { label: "Workspace", href: workspaceHref("setup-check") },
   migrations: { label: "Import", href: workspaceHref("migrations") },
   connectors: { label: "Connectors", href: workspaceHref("connectors") },
@@ -284,6 +286,7 @@ export const roleViewKeys: Record<WorkspaceAccess["role"], readonly ViewKey[]> =
     "activity",
     "frameworks",
     "iso27001-isms",
+    "hipaa-risk-assessment",
     "notifications",
     "migrations",
     "setup-check",
@@ -453,6 +456,7 @@ const ACTIVE_RAIL_KEY_BY_VIEW: Record<View, RailNavKey> = {
   controls: "controls",
   frameworks: "frameworks",
   "iso27001-isms": "frameworks",
+  "hipaa-risk-assessment": "frameworks",
   "applicability-statements": "frameworks",
   policies: "policies",
   "assigned-policies": "assigned-policies",
@@ -685,6 +689,15 @@ export function areaBreadcrumbsForView(
       { label: "Program" },
       { label: "Frameworks", href: workspaceHref("frameworks") },
       { label: "ISO/IEC 27001" },
+    ];
+  }
+  if (view === "hipaa-risk-assessment") {
+    // An assessment opens from the Risk assessment tab of the HIPAA Security Rule page.
+    return [
+      { label: "Program" },
+      { label: "Frameworks", href: workspaceHref("frameworks") },
+      { label: HIPAA_PACK_NAME, href: hipaaPackHref() },
+      { label: "Risk assessment", href: registerHref() },
     ];
   }
   if (view === "applicability-statements") {

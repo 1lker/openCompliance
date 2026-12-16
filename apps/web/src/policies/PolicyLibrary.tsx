@@ -1,24 +1,36 @@
 import { Banner } from "@astryxdesign/core/Banner";
 import { Button } from "@astryxdesign/core/Button";
 import { EmptyState } from "@astryxdesign/core/EmptyState";
-import { TableSelectionToolbar, useTableSelection, useTableSelectionState } from "@astryxdesign/core/Table";
+import { TableSelectionToolbar } from "@astryxdesign/core/Table";
 import { Text } from "@astryxdesign/core/Text";
 import { useCallback, useEffect, useId, useLayoutEffect, useMemo, useRef, useState } from "react";
-import type { ApiError, WorkspaceAccess } from "../api";
+import { ApiError, type WorkspaceAccess } from "../api";
 import { OwnerBatchDialog, type OwnerBatchRegister } from "../controls/BulkReassignOwnerDialog";
-import { skippedNoticeDescription, skippedNoticeTitle, type SkippedOwnerItem, type SkippedOwnerNotice } from "../controls/ownerBatch";
+import { SECTION_PREVIEW_ROWS } from "../controls/controlSections";
+import { skippedNoticeDescription, skippedNoticeTitle, type SkippedOwnerItem } from "../controls/ownerBatch";
+import { ControlScopeError } from "../controls/transport";
 import { sessionScopeKey } from "../data/queryClient";
 import { ScopePageActions } from "../program-scope/ScopeRecords";
 import { peopleSearch } from "../people-register/route";
 import { hrefForViewSearch, viewForPath, workspaceHref } from "../routes/paths";
-import { REGISTER_PAGE_SIZE, TITLE_MAX } from "../shared/limits";
+import { BULK_SELECTION_MAX, REGISTER_PAGE_SIZE, TITLE_MAX } from "../shared/limits";
+import { withRequestTimeout } from "../shared/timeouts";
 import StarterControlsDrawer from "../starter-controls/StarterControlsDrawer";
 import { starterKeys } from "../starter-controls/queries";
 import { readLibrary } from "../starter-controls/transport";
 import { useIsAutoHeightViewport, useIsNarrow } from "../ui/breakpoints";
 import { useActionToast } from "../ui/feedback";
 import { useDebouncedSearch } from "../ui/forms/useDebouncedSearch";
-import { Page, PageFailure, RecordPages, SelectionToolbarFrame, SelectionToolbarSlot, ViewTabs } from "../ui/layout";
+import {
+  Page,
+  PageFailure,
+  PageHeaderMenu,
+  RecordPages,
+  SelectionToolbarFrame,
+  SelectionToolbarSlot,
+  useBulkSelection,
+  ViewTabs,
+} from "../ui/layout";
 import { useRecentlySavedRow } from "../ui/motion/useRecentlySavedRow";
 import { OverlayPresence } from "../ui/overlay/OverlayPresence";
 import { personName } from "../ui/personName";
@@ -27,6 +39,16 @@ import { lacksViewCapability, reachesSection } from "../workspace-session/capabi
 import { isRoleRestricted } from "../workspace-session/selectors";
 import type { NavigateSearchOptions } from "../workspace-session/useWorkspaceNavigation";
 import LinkControlsDrawer, { type LinkStart } from "./LinkControlsDrawer";
+import PolicyBatchDecisionDialog, {
+  batchSummary,
+  inBatchScope,
+  readOwnRevisions,
+  type OwnRevisions,
+  type PolicyBatchKind,
+  type PolicyBatchOutcome,
+} from "./PolicyBatchDecisionDialog";
+import PolicyImportDialog, { importSummary, type PolicyImportOutcome } from "./PolicyImportDialog";
+import type { BatchNotice } from "./batchNotice";
 import { listRequiredPolicies } from "./linksTransport";
 import PolicyDraftForm from "./PolicyDraftForm";
 import {
@@ -36,15 +58,22 @@ import {
   setPolicyRecordHandoff,
 } from "./policyHandoff";
 import PolicyPeek from "./PolicyPeek";
-import PolicyRegister, { PolicyFilterBar, type PolicyOwnerOption } from "./PolicyRegister";
+import PolicyRegister, { PolicyFilterBar, type PolicyOwnerOption, type PolicySectionView } from "./PolicyRegister";
 import { NO_POLICY_FACETS, parsePoliciesRoute, policyListSearch, policyRecordSearch, type PolicyFacets, type PolicyListTab } from "./policyRoute";
+import { POLICY_SECTIONS, policySection, useRemainingPolicyPages, wholeLibrary, type PolicySectionKey } from "./policySections";
 import { policyLinkKeys, useLinkQuery } from "./queries";
 import { shippedPlaceholders } from "./templatePlaceholders";
 import RequiredPolicies, { requiredCounts, type CreatedFromRow, type RequiredPoliciesState } from "./RequiredPolicies";
 import TemplateDrawer from "./TemplateDrawer";
 import { entryOfControl, templateForEntry } from "./templatePlan";
 import { listPolicyTemplates } from "./templatesTransport";
-import { reassignPolicyOwners, type BulkPolicyOwnerOutcome, type Policy } from "./transport";
+import {
+  downloadPoliciesInForce,
+  reassignPolicyOwners,
+  triggerBlobDownload,
+  type BulkPolicyOwnerOutcome,
+  type Policy,
+} from "./transport";
 import { usePolicyLibrary } from "./usePolicyLibrary";
 
 type BulkTarget = { id: string; title: string };
@@ -126,6 +155,9 @@ export default function PolicyLibrary({
   /** The Required view is the policy manager's; anyone else sees every policy. */
   const tab: PolicyListTab = canManagePolicies ? routeTab : "all";
   const canBulkReassign = reachesSection(access, "reassignPolicyOwners");
+  const canApprove = reachesSection(access, "reviewPolicy");
+  const canPutInForce = reachesSection(access, "publishPolicy");
+  const canSelect = canBulkReassign || canApprove || canPutInForce;
   const isAutoHeight = useIsAutoHeightViewport();
   const narrow = useIsNarrow();
   const required = useLinkQuery(
@@ -148,10 +180,15 @@ export default function PolicyLibrary({
   /** The control a row's flow created and the starter entry that row stood for. */
   const [createdFromRow, setCreatedFromRow] = useState<CreatedFromRow>();
   const [returnFocusId] = useState(() => peekOpenedPolicy(sessionKey));
-  const [selectedKeys, setSelectedKeys] = useState<Set<string>>(() => new Set());
   const [bulkTargets, setBulkTargets] = useState<BulkTarget[] | null>(null);
   const bulkTargetIds = useMemo(() => bulkTargets?.map((target) => target.id) ?? null, [bulkTargets]);
-  const [skippedNotice, setSkippedNotice] = useState<SkippedOwnerNotice | null>(null);
+  /** What the last batch skipped and why, until it is dismissed or another batch runs. */
+  const [skippedNotice, setSkippedNotice] = useState<BatchNotice | null>(null);
+  /** Set while a batch approval or putting in force is open, with the policies selected when it opened. */
+  const [batch, setBatch] = useState<{ kind: PolicyBatchKind; targets: Policy[]; own: OwnRevisions } | null>(null);
+  const [readingOwn, setReadingOwn] = useState(false);
+  const [importing, setImporting] = useState(false);
+  const [downloading, setDownloading] = useState(false);
   const actionsUnavailableId = useId();
   const newButton = useRef<HTMLButtonElement>(null);
   const policiesTableRef = useRef<HTMLTableElement>(null);
@@ -223,6 +260,8 @@ export default function PolicyLibrary({
     access.memberId,
     access.role,
     canBulkReassign,
+    canApprove,
+    canPutInForce,
     activeQuery,
     stateFilter,
     ownerFilter,
@@ -231,49 +270,126 @@ export default function PolicyLibrary({
   const [shownSelectionScope, setShownSelectionScope] = useState(selectionScopeKey);
   if (shownSelectionScope !== selectionScopeKey) {
     setShownSelectionScope(selectionScopeKey);
-    setSelectedKeys(new Set());
     setBulkTargets(null);
     setSkippedNotice(null);
+    setBatch(null);
   }
 
-  useEffect(() => {
-    if (!records.page) return;
-    setSelectedKeys((previous) => {
-      if (previous.size === 0) return previous;
-      const visible = new Set(policies.map((policy) => policy.id));
-      let changed = false;
-      const next = new Set<string>();
-      for (const key of previous) {
-        if (visible.has(key)) next.add(key);
-        else changed = true;
-      }
-      return changed ? next : previous;
+  // Without a state or review filter, the first page is grouped by state over the whole library: the pages after it
+  // are read with the same search and owners (the API filters the list and pages it by id, it does not group it).
+  const groupsByState = tab === "all" && routePage === 1 && stateFilter.length === 0 && reviewFilter.length === 0;
+  const firstPage = groupsByState && records.pageNumber === 1 ? records.page : undefined;
+  const wholeFilters = useMemo(() => ({ q: activeQuery, owner: ownerFilter }), [activeQuery, ownerFilter]);
+  const remainingPages = useRemainingPolicyPages(
+    access,
+    groupsByState ? wholeFilters : null,
+    firstPage?.nextBefore ?? null,
+  );
+  const remainingFailed = remainingPages.isError && (!remainingPages.data || remainingPages.isPlaceholderData);
+  const currentWhole = useMemo(() => {
+    if (!firstPage) return undefined;
+    if (firstPage.nextBefore === null) return firstPage.items;
+    if (!remainingPages.data || remainingPages.isPlaceholderData) return undefined;
+    return wholeLibrary(firstPage.items, remainingPages.data);
+  }, [firstPage, remainingPages.data, remainingPages.isPlaceholderData]);
+  // While the later pages are read again, the groups keep the last whole library they showed for the same search.
+  const wholeKey = JSON.stringify([scopeKey, activeQuery, ownerFilter]);
+  const [lastWhole, setLastWhole] = useState<{ key: string; policies: Policy[] } | null>(null);
+  if (currentWhole && (lastWhole?.policies !== currentWhole || lastWhole.key !== wholeKey)) {
+    setLastWhole({ key: wholeKey, policies: currentWhole });
+  }
+  if (!groupsByState && lastWhole) setLastWhole(null);
+  const keptWhole = lastWhole?.key === wholeKey ? lastWhole.policies : undefined;
+  const wholePolicies = groupsByState && !remainingFailed ? (currentWhole ?? keptWhole ?? null) : null;
+  const groupsPending = groupsByState && !remainingFailed && !currentWhole;
+  const searchingLibrary = activeQuery !== "";
+  const sections = useMemo(() => {
+    if (!wholePolicies) return null;
+    const groups = POLICY_SECTIONS
+      .map((section) => ({ ...section, rows: wholePolicies.filter((policy) => policySection(policy) === section.key) }))
+      .filter((section) => section.rows.length > 0);
+    // One group says nothing a plain list does not: the library stays one paged list.
+    if (groups.length < 2) return null;
+    // The groups that ask for work open; when there is none, the first group opens. A search opens every group, so
+    // no policy it found starts hidden.
+    const asksForWork = groups.some((section) => section.isOpen);
+    return groups.map((section, index) => {
+      const startsOpen = searchingLibrary || (asksForWork ? section.isOpen : index === 0);
+      // A fold choice holds while whether the group starts open stays the same.
+      return { ...section, startsOpen, foldKey: `${section.key}:${startsOpen}` };
     });
-  }, [records.page, policies]);
+  }, [searchingLibrary, wholePolicies]);
+  const [foldChoices, setFoldChoices] = useState<Readonly<Record<string, boolean>>>({});
+  const setSectionOpen = useCallback((foldKey: string, isOpen: boolean) => {
+    setFoldChoices((choices) => ({ ...choices, [foldKey]: isOpen }));
+  }, []);
+  const openFoldKeys = useMemo(
+    () => new Set((sections ?? []).filter(({ foldKey, startsOpen }) => foldChoices[foldKey] ?? startsOpen).map(({ foldKey }) => foldKey)),
+    [foldChoices, sections],
+  );
+  const firstOpenFoldKey = sections?.find(({ foldKey }) => openFoldKeys.has(foldKey))?.foldKey;
+  const [shownInFull, setShownInFull] = useState<ReadonlySet<PolicySectionKey>>(() => new Set());
+  const sectionRows = useCallback(
+    (section: { key: PolicySectionKey; rows: Policy[] }) => (
+      shownInFull.has(section.key) ? section.rows : section.rows.slice(0, SECTION_PREVIEW_ROWS)
+    ),
+    [shownInFull],
+  );
+  // The rows on screen, in order: the shown rows of the open groups, or the page. Selection and the peek's previous
+  // and next follow them.
+  const listedPolicies = useMemo(
+    () => (sections ? sections.filter(({ foldKey }) => openFoldKeys.has(foldKey)).flatMap(sectionRows) : policies),
+    [openFoldKeys, policies, sectionRows, sections],
+  );
+  /** Every policy the register has read for this list: the whole library while it is grouped, else the page. */
+  const knownPolicies = wholePolicies ?? policies;
+  // Coming back from a policy's record opens the group that holds it, in full when it is past the group's first rows.
+  const returnSection = sections && returnFocusId
+    ? sections.find(({ rows }) => rows.some((policy) => policy.id === returnFocusId))
+    : undefined;
+  const openedForReturn = useRef(false);
+  useEffect(() => {
+    if (!returnSection || openedForReturn.current) return;
+    openedForReturn.current = true;
+    if (!openFoldKeys.has(returnSection.foldKey)) setSectionOpen(returnSection.foldKey, true);
+    if (!sectionRows(returnSection).some((policy) => policy.id === returnFocusId)) {
+      setShownInFull((current) => new Set(current).add(returnSection.key));
+    }
+  }, [openFoldKeys, returnFocusId, returnSection, sectionRows, setSectionOpen]);
+  const sectionTables = useRef(new Map<PolicySectionKey, HTMLTableElement>());
+  const focusAfterShowAll = useRef<PolicySectionKey | null>(null);
+  useLayoutEffect(() => {
+    const key = focusAfterShowAll.current;
+    if (!key) return;
+    focusAfterShowAll.current = null;
+    // The `Show all` button goes away with the click; the first row it added takes focus.
+    sectionTables.current.get(key)
+      ?.querySelectorAll("tbody tr")[SECTION_PREVIEW_ROWS]
+      ?.querySelector<HTMLElement>("a[href]")
+      ?.focus();
+  }, [shownInFull]);
 
   useLayoutEffect(() => {
-    if (!pendingTableFocus.current || bulkTargets !== null) return;
+    if (!pendingTableFocus.current || bulkTargets !== null || batch !== null) return;
     const table = policiesTableRef.current;
     if (table) {
       pendingTableFocus.current = false;
       table.focus({ preventScroll: true });
     }
-  }, [bulkTargets]);
+  }, [batch, bulkTargets]);
 
-  const { selectionConfig, selectionState } = useTableSelectionState({
-    data: policies,
+  const bulkSelection = useBulkSelection({
+    rows: listedPolicies,
     idKey: "id",
-    selectedKeys,
-    setSelectedKeys,
+    getLabel: (policy) => policy.title,
+    limit: BULK_SELECTION_MAX,
+    // A filter, a search or another page starts a new selection, as the list's own rows change.
+    scopeKey: JSON.stringify([selectionScopeKey, routePage]),
   });
-  const selection = useTableSelection({
-    ...selectionConfig,
-    getRowLabel: (policy) => policy.title,
-    hasRowHighlight: false,
-  });
+  const selectedKeys = bulkSelection.state.selectedKeys;
   const tablePlugins = useMemo(
-    () => (canBulkReassign && !narrow ? { selection } : undefined),
-    [canBulkReassign, narrow, selection],
+    () => (canSelect && !narrow ? { selection: bulkSelection.plugin } : undefined),
+    [canSelect, narrow, bulkSelection.plugin],
   );
 
   const rowRef = useCallback((id: string) => (link: HTMLAnchorElement | null) => {
@@ -296,11 +412,13 @@ export default function PolicyLibrary({
   useLayoutEffect(() => {
     if (!returnFocusId || focusedReturn.current || vm.creating) return;
     if (!records.page || (tab === "required" && requiredState.status === "loading")) return;
+    // The row comes back once the groups are drawn and the group that holds it is open.
+    if (groupsPending || (returnSection && !listedPolicies.some((policy) => policy.id === returnFocusId))) return;
     focusedReturn.current = true;
     clearOpenedPolicy(sessionKey, returnFocusId);
     const row = rows.current.get(returnFocusId);
     (row ?? newButton.current)?.focus();
-  }, [tab, records.page, requiredState.status, returnFocusId, sessionKey, vm.creating]);
+  }, [tab, records.page, requiredState.status, returnFocusId, sessionKey, vm.creating, groupsPending, returnSection, listedPolicies]);
 
   useLayoutEffect(() => {
     if (!vm.creating && wasCreating.current) {
@@ -317,16 +435,14 @@ export default function PolicyLibrary({
   };
 
   function openBulkReassign() {
-    const chosen = policies
-      .filter((policy) => selectedKeys.has(policy.id))
-      .map(({ id, title }) => ({ id, title }));
+    const chosen = bulkSelection.items.map(({ id, label }) => ({ id, title: label }));
     if (chosen.length === 0) return;
     setBulkTargets(chosen);
   }
 
   function handleBulkReassignSuccess(outcome: BulkPolicyOwnerOutcome) {
     const titleById = new Map<string, string>();
-    for (const policy of policies) titleById.set(policy.id, policy.title);
+    for (const policy of knownPolicies) titleById.set(policy.id, policy.title);
     for (const target of bulkTargets ?? []) titleById.set(target.id, target.title);
     const skipped: SkippedOwnerItem[] = outcome.skipped.map((item) => ({
       id: item.id,
@@ -334,11 +450,12 @@ export default function PolicyLibrary({
       reason: item.reason,
     }));
     pendingTableFocus.current = true;
-    setSelectedKeys(new Set());
+    bulkSelection.clear();
     setBulkTargets(null);
+    const notice = { updatedCount: outcome.updated.length, skipped };
     setSkippedNotice(
       skipped.length > 0
-        ? { updatedCount: outcome.updated.length, skipped }
+        ? { title: skippedNoticeTitle(notice, POLICY_NOUN), description: skippedNoticeDescription(skipped, POLICY_NOUN) }
         : null,
     );
     if (outcome.updated.length === 1) {
@@ -352,6 +469,63 @@ export default function PolicyLibrary({
       );
     }
     vm.refreshAfterBulk();
+  }
+
+  async function openBatch(kind: PolicyBatchKind) {
+    const targets = knownPolicies.filter((policy) => selectedKeys.has(policy.id));
+    if (targets.length === 0 || readingOwn) return;
+    toast.clearFailures();
+    if (kind === "publish") {
+      setBatch({ kind, targets, own: new Map() });
+      return;
+    }
+    setReadingOwn(true);
+    try {
+      setBatch({ kind, targets, own: await readOwnRevisions(access, targets, withRequestTimeout()) });
+    } catch (failure: unknown) {
+      if (failure instanceof ApiError && (failure.status === 401 || failure.status === 403)) onAccessChange(failure);
+      else if (failure instanceof ControlScopeError) onAccessChange();
+      else toast.failed("Could not read the selected policies. Try again.", { retry: () => void openBatch(kind) });
+    } finally {
+      setReadingOwn(false);
+    }
+  }
+
+  function handleBatchDone(outcome: PolicyBatchOutcome) {
+    pendingTableFocus.current = true;
+    bulkSelection.clear();
+    setBatch(null);
+    if (outcome.updated.length === 1) markSaved(outcome.updated[0]!);
+    showSummary(batchSummary(outcome));
+    vm.refreshAfterBulk();
+  }
+
+  function handleImported(outcome: PolicyImportOutcome) {
+    setImporting(false);
+    if (outcome.drafts.length === 1) markSaved(outcome.drafts[0]!.policyId);
+    showSummary(importSummary(outcome));
+    vm.refreshAfterBulk();
+  }
+
+  /** A toast for what a batch did, and the notice under the register for what it skipped, as reassigning owners does. */
+  function showSummary({ message, notice }: { message: string | null; notice: BatchNotice | null }) {
+    setSkippedNotice(notice);
+    if (message) toast.done(message);
+  }
+
+  async function downloadInForce() {
+    if (downloading) return;
+    setDownloading(true);
+    try {
+      const file = await downloadPoliciesInForce(withRequestTimeout());
+      if (file) triggerBlobDownload(file.blob, file.filename);
+      else toast.failed("No policy is in force yet, so there is nothing to download.");
+    } catch (failure: unknown) {
+      if (failure instanceof ApiError && (failure.status === 401 || failure.status === 403)) onAccessChange(failure);
+      else toast.failed("Could not download the policies in force. Try again.");
+    } finally {
+      setDownloading(false);
+    }
   }
 
   const templateOf = (target: { controlId: string } | { starterEntryId: string }) => {
@@ -381,10 +555,11 @@ export default function PolicyLibrary({
     onNavigateSearch(policyRecordSearch(policy.id), { replace: false, settled: true });
   };
 
-  const peekIndex = peekId ? policies.findIndex((policy) => policy.id === peekId) : -1;
-  const peekPolicy = !narrow && peekIndex >= 0 ? policies[peekIndex]! : null;
-  const previousPeekId = peekIndex > 0 ? policies[peekIndex - 1]!.id : null;
-  const nextPeekId = peekIndex >= 0 && peekIndex + 1 < policies.length ? policies[peekIndex + 1]!.id : null;
+  // The peek steps through the rows on screen; it stays open on its policy when the group that holds it folds.
+  const peekIndex = peekId ? listedPolicies.findIndex((policy) => policy.id === peekId) : -1;
+  const peekPolicy = !narrow && peekId ? (knownPolicies.find((policy) => policy.id === peekId) ?? null) : null;
+  const previousPeekId = peekIndex > 0 ? listedPolicies[peekIndex - 1]!.id : null;
+  const nextPeekId = peekIndex >= 0 && peekIndex + 1 < listedPolicies.length ? listedPolicies[peekIndex + 1]!.id : null;
 
   if (records.status === "unavailable") {
     return (
@@ -416,7 +591,7 @@ export default function PolicyLibrary({
     <Text as="span" id={actionsUnavailableId}>{actionsUnavailableText}</Text>
   ) : undefined;
 
-  const headerActions = canManagePolicies || canUseTemplates ? (
+  const headerActions = (
     <>
       {canUseTemplates && (
         <Button
@@ -437,22 +612,45 @@ export default function PolicyLibrary({
           onClick={() => { setPeekId(null); vm.create(); }}
         />
       )}
+      <PageHeaderMenu
+        label="More policy actions"
+        items={[
+          ...(canManagePolicies ? [{
+            label: "Import policies…",
+            isDisabled: !vm.canChoose,
+            onClick: () => {
+              toast.clearFailures();
+              setPeekId(null);
+              setImporting(true);
+            },
+          }] : []),
+          {
+            label: "Download in-force PDF",
+            isDisabled: downloading,
+            onClick: () => void downloadInForce(),
+          },
+        ]}
+      />
     </>
-  ) : undefined;
+  );
 
-  const selectionToolbar = canBulkReassign && selectionState.hasSelection ? (
+  // The bulk bar offers a decision only when the selection holds a policy it applies to.
+  const selectedPolicies = knownPolicies.filter((policy) => selectedKeys.has(policy.id));
+  const offersApprove = canApprove && selectedPolicies.some((policy) => inBatchScope("approve", policy));
+  const offersPutInForce = canPutInForce && selectedPolicies.some((policy) => inBatchScope("publish", policy));
+  const selectionToolbar = canSelect && bulkSelection.state.hasSelection ? (
     <SelectionToolbarFrame aria-label="Bulk policy actions">
       <TableSelectionToolbar
-        selection={selectionState}
+        selection={bulkSelection.state}
         label="Selected policies"
         clearLabel="Unselect all"
-        renderSelectionLabel={(count) => `${count} selected`}
+        renderSelectionLabel={(count) => bulkSelection.countLabel(count)}
         startContent={(
-          <Button
-            label="Reassign owner"
-            variant="secondary"
-            onClick={openBulkReassign}
-          />
+          <>
+            {offersApprove && <Button label="Approve" variant="secondary" isLoading={readingOwn} onClick={() => void openBatch("approve")} />}
+            {offersPutInForce && <Button label="Put in force" variant="secondary" onClick={() => void openBatch("publish")} />}
+            {canBulkReassign && <Button label="Reassign owner" variant="secondary" onClick={openBulkReassign} />}
+          </>
         )}
       />
     </SelectionToolbarFrame>
@@ -460,9 +658,12 @@ export default function PolicyLibrary({
 
   const showFilters = records.page !== undefined
     && (policies.length > 0 || hasAnyFilter || searchBox.draft.trim().length > 0);
+  const listedCount = sections && wholePolicies ? wholePolicies.length : policies.length;
   const countText = !records.page
     ? undefined
-    : `${policies.length} ${policies.length === 1 ? "policy" : "policies"}`;
+    : sections && groupsPending
+      ? "Loading policies"
+      : `${listedCount} ${listedCount === 1 ? "policy" : "policies"}`;
   const counts = requiredCounts(requiredState);
   const viewEnd = tab === "all" ? (showFilters ? (
     <PolicyFilterBar
@@ -516,15 +717,15 @@ export default function PolicyLibrary({
     <Banner
       status="info"
       role="status"
-      title={skippedNoticeTitle(skippedNotice, POLICY_NOUN)}
-      description={skippedNoticeDescription(skippedNotice.skipped, POLICY_NOUN)}
+      title={skippedNotice.title}
+      description={skippedNotice.description}
       isDismissable
       onDismiss={() => setSkippedNotice(null)}
     />
   ) : undefined;
 
   const peekOverlay = (
-    <OverlayPresence value={!vm.creating && !templateStart && !linkStart && !starterEntry && !bulkTargetIds ? peekPolicy : null}>
+    <OverlayPresence value={!vm.creating && !templateStart && !linkStart && !starterEntry && !bulkTargetIds && !batch && !importing ? peekPolicy : null}>
       {(activePolicy) => (
         <PolicyPeek
           access={access}
@@ -532,7 +733,7 @@ export default function PolicyLibrary({
           isOpen
           canManage={canManagePolicies}
           focusKey={activePolicy.id}
-          hasNavigation={policies.length > 1}
+          hasNavigation={listedPolicies.length > 1}
           onPrevious={previousPeekId ? () => setPeekId(previousPeekId) : undefined}
           onNext={nextPeekId ? () => setPeekId(nextPeekId) : undefined}
           onClose={() => setPeekId(null)}
@@ -550,6 +751,29 @@ export default function PolicyLibrary({
   const overlays = (
     <>
       {peekOverlay}
+      <OverlayPresence value={canApprove || canPutInForce ? batch : null}>
+        {(activeBatch) => (
+          <PolicyBatchDecisionDialog
+            kind={activeBatch.kind}
+            access={access}
+            targets={activeBatch.targets}
+            own={activeBatch.own}
+            onClose={() => setBatch(null)}
+            onDone={handleBatchDone}
+            onAccessChange={onAccessChange}
+            returnFocusFallbackRef={policiesTableRef}
+          />
+        )}
+      </OverlayPresence>
+      <OverlayPresence value={canManagePolicies && importing}>
+        <PolicyImportDialog
+          access={access}
+          onClose={() => setImporting(false)}
+          onDone={handleImported}
+          onAccessChange={onAccessChange}
+          returnFocusFallbackRef={newButton}
+        />
+      </OverlayPresence>
       {(canManagePolicies || canUseTemplates) && (
         <>
           <OverlayPresence value={canBulkReassign ? bulkTargetIds : null}>
@@ -632,6 +856,25 @@ export default function PolicyLibrary({
     </>
   );
 
+  const sectionViews: PolicySectionView[] | null = sections ? sections.map((section) => ({
+    key: section.key,
+    label: section.label,
+    count: section.rows.length,
+    rows: sectionRows(section),
+    isOpen: openFoldKeys.has(section.foldKey),
+    onOpenChange: (open) => setSectionOpen(section.foldKey, open),
+    onShowAll: () => {
+      focusAfterShowAll.current = section.key;
+      setShownInFull((current) => new Set(current).add(section.key));
+    },
+    tableRef: (table) => {
+      if (table) sectionTables.current.set(section.key, table);
+      else sectionTables.current.delete(section.key);
+      // Focus comes back to the first open group's rows after a bulk action or a dialog.
+      if (table && section.foldKey === firstOpenFoldKey) policiesTableRef.current = table;
+    },
+  })) : null;
+
   if (bothSectionsFailed) {
     return (
       <Page
@@ -702,6 +945,9 @@ export default function PolicyLibrary({
               selectionToolbar={selectionToolbar}
               isAutoHeight={isAutoHeight}
               notice={skippedBanner}
+              sections={sectionViews}
+              selectAll={bulkSelection.selectAll}
+              sectionsBusy={groupsPending}
               pagination={(
                 <RecordPages label="Policy pages" page={records.pageNumber} hasMore={records.hasNext}
                   pageSize={REGISTER_PAGE_SIZE} itemCount={policies.length}

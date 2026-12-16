@@ -389,6 +389,9 @@ pub enum ChangeSort {
     DateDesc,
     /// Earliest change date first (actual, else planned, else recorded), then newest first.
     DateAsc,
+    /// Changes awaiting approval first, then the other open changes, then closed and rejected
+    /// ones; each group by planned date, earliest first (no planned date last), then newest first.
+    NeedsAction,
 }
 
 impl ChangeSort {
@@ -399,6 +402,12 @@ impl ChangeSort {
             Self::TitleDesc => "lower(c.title) DESC, c.title DESC, c.id DESC",
             Self::DateDesc => "COALESCE(c.actual_at, c.planned_at, c.created_at) DESC, c.id DESC",
             Self::DateAsc => "COALESCE(c.actual_at, c.planned_at, c.created_at) ASC, c.id DESC",
+            Self::NeedsAction => {
+                "CASE WHEN c.state = 'awaiting_approval' THEN 0 \
+                      WHEN c.state IN ('closed', 'rejected') THEN 2 \
+                      ELSE 1 END ASC, \
+                 c.planned_at ASC NULLS LAST, c.id DESC"
+            }
         }
     }
 }
@@ -424,7 +433,7 @@ pub struct ListChangesQuery {
     /// Copy nextAfter from the preceding page (default newest order only; cannot be combined with
     /// page).
     pub after: Option<String>,
-    /// Order of the page: newest (default), title_asc, title_desc, date_desc or date_asc.
+    /// Order of the page: newest (default), title_asc, title_desc, date_desc, date_asc or needs_action.
     #[param(inline)]
     pub sort: Option<ChangeSort>,
     /// 1-based page number; cannot be combined with after.

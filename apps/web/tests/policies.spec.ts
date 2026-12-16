@@ -6,7 +6,7 @@ import { memberPage } from "./support/personPicker";
 import { refusedSave } from "./support/refusedSave";
 import { expectSelectedTabPanel } from "./support/tabs";
 import { clippedButtons, clippedStatuses, clippedText, doubleTextSize, horizontalOverflow, splitWords } from "./support/textZoom";
-import { expectOneToastOnly } from "./support/toast";
+import { expectOneToastOnly, notifications } from "./support/toast";
 
 type Revision = components["schemas"]["PolicyRevision"];
 type Policy = components["schemas"]["PolicySummary"];
@@ -130,8 +130,13 @@ async function fixture(page: Page, options: Policy[] | FixtureOptions = {}) {
   };
 }
 
+/** The library's rows: one paged table, or one table for each group of the library. */
+function policyList(page: Page) {
+  return page.getByRole("main");
+}
+
 async function open(page: Page, title: string = draft.title) {
-  const row = page.getByRole("table", { name: "Policies" }).getByRole("link", { name: title, exact: true });
+  const row = policyList(page).getByRole("link", { name: title, exact: true });
   await expect(row).toBeVisible();
   await row.press("Enter");
   const peek = page.getByRole("dialog", { name: title });
@@ -148,7 +153,7 @@ test("the register hides search when empty and shows state, owner display name, 
 
   setPolicies([summary, overdue]);
   await page.reload();
-  const table = page.getByRole("table", { name: "Policies" });
+  const table = policyList(page);
   await expect(table.getByRole("link", { name: draft.title, exact: true })).toBeVisible();
   await expect(page.getByText("2 policies", { exact: true })).toBeVisible();
   await expect(table).toContainText("In review");
@@ -167,7 +172,7 @@ test("the register hides search when empty and shows state, owner display name, 
 
 test("a record shows its facts strip, comparison diff, expandable history revisions, unmounted drawers and returns focus on breadcrumb", async ({ page }) => {
   await fixture(page, { history: [draft, inForce] });
-  await expect(page.getByRole("table", { name: "Policies" })).toBeVisible();
+  await expect(policyList(page).getByRole("link", { name: draft.title, exact: true })).toBeVisible();
   for (const name of ["Link policy", "Start from a template"]) {
     await expect(page.getByRole("dialog", { name, includeHidden: true })).toHaveCount(0);
   }
@@ -190,7 +195,7 @@ test("a record shows its facts strip, comparison diff, expandable history revisi
   await expect(factValue(current, "Drafted")).toContainText("Marcus Lee");
   await expect(current.locator('time[datetime="2026-12-02T12:34:50Z"]')).toHaveText(/12:34 UTC$/);
   await expect(page.getByRole("button", { name: "Review revision", exact: true })).toBeVisible();
-  await expect(page.getByRole("link", { name: /^Export revision/ })).toHaveCount(0);
+  await expect(page.getByRole("link", { name: /^Download (Markdown|PDF)$/ })).toHaveCount(0);
 
   const comparison = page.getByRole("list", { name: "Changes from revision 1 to revision 2" });
   const items = comparison.getByRole("listitem");
@@ -234,7 +239,7 @@ test("a record shows its facts strip, comparison diff, expandable history revisi
 
   // Returning via breadcrumb restores focus to the opened policy row.
   await crumbs.getByRole("link", { name: "Policies", exact: true }).click();
-  await expect(page.getByRole("table", { name: "Policies" }).getByRole("link", { name: draft.title, exact: true })).toBeFocused();
+  await expect(policyList(page).getByRole("link", { name: draft.title, exact: true })).toBeFocused();
 
   // Opening an in-force record deduplicates state and revision in the facts strip.
   await open(page, overdue.title);
@@ -731,7 +736,7 @@ test("clicking the Policies breadcrumb while a write is in flight keeps the reco
   await expect(unlinked).toBeVisible();
 
   await policiesLink.click();
-  await expect(page.getByRole("table", { name: "Policies" }).getByRole("link", { name: templatePolicy.title, exact: true })).toBeVisible();
+  await expect(policyList(page).getByRole("link", { name: templatePolicy.title, exact: true })).toBeVisible();
 });
 
 test("a policy record keeps its URL and tab across reload, Back and copied links, and honors modified breadcrumb clicks", async ({ page }) => {
@@ -852,7 +857,7 @@ test("a missing, malformed or unreadable policy shows the not-found state with a
 
   await backLink.click();
   await expect(page).toHaveURL("/policies");
-  await expect(page.getByRole("table", { name: "Policies" }).getByRole("link", { name: draft.title, exact: true })).toBeVisible();
+  await expect(policyList(page).getByRole("link", { name: draft.title, exact: true })).toBeVisible();
 
   // Malformed policy ID never calls the API and shows the not-found state.
   await page.goto("/policies/not-a-policy");
@@ -902,6 +907,74 @@ test("with text at 200%, a policy record keeps its header actions, facts and sta
   }).toBe(0);
   await expect.poll(() => clippedStatuses(facts)).toEqual([]);
   await expect.poll(() => splitWords(facts)).toEqual([]);
+});
+
+test("with text at 200%, a policy record's menu scrolls to its last item on a phone and offers the revision's downloads", { tag: "@narrow" }, async ({ page }) => {
+  await fixture(page);
+  await page.goto("/policies/12");
+  await expect(page.getByRole("heading", { name: overdue.title, level: 1 })).toBeVisible();
+  await doubleTextSize(page);
+
+  await page.getByRole("button", { name: "More policy actions", exact: true }).click();
+  await expect(page.getByRole("menuitem", { name: "Download Markdown", exact: true })).toBeEnabled();
+  await expect(page.getByRole("menuitem", { name: "Download PDF", exact: true })).toBeEnabled();
+  const last = page.getByRole("menuitem", { name: "Audience directory & exclusions", exact: true });
+  await last.scrollIntoViewIfNeeded();
+  await expect(last).toBeInViewport({ ratio: 1 });
+});
+
+test("a policy record's PDF downloads from its menu, and a server error keeps the record and says so", { tag: "@webkit" }, async ({ page }) => {
+  await fixture(page);
+  let failing = true;
+  await page.route("**/api/program/policies/12/revisions/3/pdf", (route) => failing
+    ? route.fulfill({ status: 500, json: { error: "internal_error" } })
+    : route.fulfill({
+      status: 200,
+      headers: { "content-type": "application/pdf", "content-disposition": 'attachment; filename="acceptable-use-policy-revision-3.pdf"' },
+      body: Buffer.from("%PDF-1.7\n%synthetic\n"),
+    }));
+  await page.goto("/policies/12");
+  const heading = page.getByRole("heading", { name: overdue.title, level: 1 });
+  await expect(heading).toBeVisible();
+
+  await page.getByRole("button", { name: "More policy actions", exact: true }).click();
+  await page.getByRole("menuitem", { name: "Download PDF", exact: true }).click();
+  await expect(notifications(page).getByRole("button", { name: "Retry", exact: true })).toBeVisible();
+  await expect(heading).toBeVisible();
+  await expect(page).toHaveURL("/policies/12");
+
+  failing = false;
+  const saved = page.waitForEvent("download");
+  await notifications(page).getByRole("button", { name: "Retry", exact: true }).click();
+  expect((await saved).suggestedFilename()).toBe("acceptable-use-policy-revision-3.pdf");
+  await expect(heading).toBeVisible();
+});
+
+test("a policy record's Markdown downloads from its menu, and a server error keeps the record and says so", { tag: "@webkit" }, async ({ page }) => {
+  await fixture(page);
+  let failing = true;
+  await page.route("**/api/program/policies/12/revisions/3/export", (route) => failing
+    ? route.fulfill({ status: 500, json: { error: "internal_error" } })
+    : route.fulfill({
+      status: 200,
+      headers: { "content-type": "text/markdown; charset=utf-8", "content-disposition": 'attachment; filename="acceptable-use-policy-revision-3.md"' },
+      body: "# Acceptable use policy\n",
+    }));
+  await page.goto("/policies/12");
+  const heading = page.getByRole("heading", { name: overdue.title, level: 1 });
+  await expect(heading).toBeVisible();
+
+  await page.getByRole("button", { name: "More policy actions", exact: true }).click();
+  await page.getByRole("menuitem", { name: "Download Markdown", exact: true }).click();
+  await expect(notifications(page).getByRole("button", { name: "Retry", exact: true })).toBeVisible();
+  await expect(heading).toBeVisible();
+  await expect(page).toHaveURL("/policies/12");
+
+  failing = false;
+  const saved = page.waitForEvent("download");
+  await notifications(page).getByRole("button", { name: "Retry", exact: true }).click();
+  expect((await saved).suggestedFilename()).toBe("acceptable-use-policy-revision-3.md");
+  await expect(heading).toBeVisible();
 });
 
 test("the policy text editor previews Markdown and moves to a chosen section in either view", { tag: ["@webkit", "@narrow"] }, async ({ page }) => {

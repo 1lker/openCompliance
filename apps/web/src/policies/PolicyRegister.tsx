@@ -6,14 +6,39 @@ import { TextInput } from "@astryxdesign/core/TextInput";
 import { useId, type KeyboardEvent, type ReactNode, type Ref } from "react";
 import { personInSentence } from "../program-scope/ScopeRecords";
 import { useIsNarrow } from "../ui/breakpoints";
-import { ContentStack, EmptyState, FilterBar, InlineFacts, RegisterTable, RowSummary } from "../ui/layout";
+import {
+  ContentStack,
+  EmptyState,
+  FilterBar,
+  InlineFacts,
+  RegisterTable,
+  RowSection,
+  RowSections,
+  RowSummary,
+  SelectAllRow,
+  type SelectAllState,
+} from "../ui/layout";
 import { isPlainLinkClick } from "../ui/plainLinkClick";
 import { RegionSkeleton } from "../ui/states/PageSkeleton";
 import { policyRecordHref } from "./policyRoute";
+import type { PolicySectionKey } from "./policySections";
 import PolicyStatus, { PolicyNextReview } from "./PolicyStatus";
 import type { Policy, PolicyReviewFilter, PolicyState } from "./transport";
 
 export type PolicyOwnerOption = { value: string; label: string };
+
+/** One group of the library as the register draws it: the rows it shows now, out of `count`. */
+export type PolicySectionView = {
+  key: PolicySectionKey;
+  label: string;
+  count: number;
+  rows: Policy[];
+  isOpen: boolean;
+  onOpenChange: (isOpen: boolean) => void;
+  /** Shows the rest of the group's rows, after its first ones. */
+  onShowAll: () => void;
+  tableRef: (table: HTMLTableElement | null) => void;
+};
 
 const STATE_OPTIONS: { value: PolicyState; label: string }[] = [
   { value: "draft", label: "Draft" },
@@ -60,6 +85,12 @@ type Props = {
   notice?: ReactNode;
   /** Previous and Next under the rows (`RecordPages`). */
   pagination?: ReactNode;
+  /** The whole library grouped by state, in place of the one paged table; null keeps the paged table. */
+  sections?: readonly PolicySectionView[] | null;
+  /** The one select-all over the groups, while rows can be selected. */
+  selectAll?: SelectAllState;
+  /** Whether the groups are still waiting for the library's later pages. */
+  sectionsBusy?: boolean;
 };
 
 function PolicyTitleLink({
@@ -180,6 +211,9 @@ export default function PolicyRegister({
   isAutoHeight = false,
   notice,
   pagination,
+  sections,
+  selectAll,
+  sectionsBusy = false,
 }: Props) {
   const narrow = useIsNarrow();
   // One row per policy (list-row spec): the title, its state at the end of the title line, and one muted line with
@@ -236,6 +270,41 @@ export default function PolicyRegister({
         >
           No policies match
         </EmptyState>
+      ) : hasPage && sections ? (
+        <>
+          {tablePlugins && selectAll && <SelectAllRow selectAll={selectAll} />}
+          <RowSections>
+            {sections.map((section) => (
+              <RowSection
+                key={section.key}
+                label={section.label}
+                count={section.count}
+                isOpen={section.isOpen}
+                onOpenChange={section.onOpenChange}
+              >
+                <RegisterTable
+                  kind="records"
+                  tableRef={section.tableRef}
+                  aria-label={section.label}
+                  aria-busy={searching || sectionsBusy}
+                  data={section.rows}
+                  idKey="id"
+                  emptyState={false}
+                  columns={columns}
+                  isOneColumnList
+                  plugins={tablePlugins}
+                  hasSelectAll={false}
+                  recentlySavedRowId={recentlySavedRowId}
+                  onRecentlySavedEnd={onRecentlySavedEnd}
+                />
+                {section.rows.length < section.count && (
+                  <Link color="secondary" onClick={section.onShowAll}>{`Show all ${section.count}`}</Link>
+                )}
+              </RowSection>
+            ))}
+          </RowSections>
+          {isAutoHeight && selectionToolbar}
+        </>
       ) : hasPage ? (
         <>
           <RegisterTable
