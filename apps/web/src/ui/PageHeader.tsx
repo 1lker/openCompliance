@@ -195,11 +195,7 @@ export function PageHeader({
       )}
     </HStack>
   );
-  const titleBlock = (
-    <VStack gap={1} className="oc-header-title">
-      {actionsBesideTitle}
-    </VStack>
-  );
+  const titleBlock = <div className="oc-header-title">{actionsBesideTitle}</div>;
 
   const row = narrow ? (
     <VStack gap={2} className="oc-page-header-row">
