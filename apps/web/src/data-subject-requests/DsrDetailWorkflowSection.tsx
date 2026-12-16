@@ -565,8 +565,7 @@ export function DsrDetailWorkflowSection({
                     status={(
                       <LifecycleText
                         kind="dsr_task"
-                        state={task.status === "closed_without_proof" || (task.status === "verified" && task.closureNote)
-                          ? "closed" : task.status}
+                        state={task.status === "verified" && task.closureNote ? "closed" : task.status}
                       />
                     )}
                     onActivate={canOpenTask ? () => onOpenTask(task.id) : undefined}
