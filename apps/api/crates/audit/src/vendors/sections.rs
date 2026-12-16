@@ -100,7 +100,7 @@ fn label(value: &str) -> Result<String, AppError> {
     single_line_text(value, TITLE_MAX).ok_or_else(invalid)
 }
 
-trait Section: Send + Sync + Unpin + Serialize + DeserializeOwned + Sized {
+trait Section: 'static + Send + Sync + Unpin + Serialize + DeserializeOwned + Sized {
     const NAME: &'static str;
     async fn validate(
         db: &mut PgConnection,
