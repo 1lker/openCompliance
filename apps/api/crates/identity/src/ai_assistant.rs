@@ -2,7 +2,7 @@
 //! workspace through its MCP server. A workspace administrator turns the server on and off; it
 //! starts off. Each member creates their own AI assistant tokens, which read as that member: the
 //! assistant sees what the member sees in the browser. A token changes nothing unless its member
-//! allowed changes when making it; then it may also call the few tools that change the workspace,
+//! allowed changes when making it; then it may also call the tools that change the workspace,
 //! as the member. Every tool call is recorded in Activity under the token's name.
 
 pub mod mcp;
@@ -14,12 +14,22 @@ mod write_tools;
 pub mod test_support {
     use open_compliance_core::route_guard::Admits;
 
-    /// Each tool that changes the workspace: its name, the route under `/api` it sends POST to,
+    /// Each tool that changes the workspace: its name, the route under `/api` it calls,
     /// and whom it says that route admits, for the check that the route is registered so.
-    pub fn write_tool_routes() -> impl Iterator<Item = (&'static str, &'static str, Admits)> {
-        super::write_tools::TOOLS
-            .iter()
-            .map(|tool| (tool.name, tool.path, *tool.admits))
+    pub fn write_tool_routes()
+    -> impl Iterator<Item = (&'static str, &'static str, axum::http::Method, Admits)> {
+        super::write_tools::all().map(|tool| {
+            (
+                tool.name,
+                tool.path,
+                if tool.put {
+                    axum::http::Method::PUT
+                } else {
+                    axum::http::Method::POST
+                },
+                *tool.admits,
+            )
+        })
     }
 }
 
@@ -267,6 +277,9 @@ pub struct CreateAiAssistantToken {
     /// reviewer's or a tester's).
     #[serde(default)]
     allow_changes: bool,
+    /// Also allow record creation, edits and status changes. Requires allowChanges and fresh consent.
+    #[serde(default)]
+    allow_record_changes: bool,
 }
 
 #[derive(Serialize, ToSchema)]
@@ -307,7 +320,9 @@ pub async fn create_token(
     }
     let name =
         validation::single_line_text(&input.name, limits::TITLE_MAX).ok_or_else(errors::invalid)?;
-    if input.allow_changes && !write_tools::may_change(&actor) {
+    if (input.allow_record_changes && !input.allow_changes)
+        || (input.allow_changes && !write_tools::may_change(&actor))
+    {
         return Err(errors::invalid());
     }
     let ExpiryAt { at, choice: expiry } = expiry_choice(&mut tx, settings(extension))
@@ -328,7 +343,7 @@ pub async fn create_token(
     let scopes = token_scopes(input.allow_changes);
     let earlier = sqlx::query_as::<_, (i64, bool, bool)>(
         "SELECT t.id,
-                t.name = $4 AND t.scopes = $5::text[]
+                t.name = $4 AND t.scopes = $5::text[] AND t.allows_record_changes = $7
                     AND t.expires_at = ($6::date)::timestamp AT TIME ZONE 'UTC',
                 t.last_used_at IS NULL AND t.revoked_at IS NULL
          FROM api_tokens t
@@ -341,6 +356,7 @@ pub async fn create_token(
     .bind(&name)
     .bind(&scopes[..])
     .bind(input.expires_on)
+    .bind(input.allow_record_changes)
     .fetch_optional(&mut *tx)
     .await
     .map_err(errors::database_unavailable)?;
@@ -380,9 +396,9 @@ pub async fn create_token(
             let minted = api_tokens::mint()?;
             let id = sqlx::query_scalar::<_, i64>(
                 "INSERT INTO api_tokens (workspace_id, public_id, secret_digest, name, scopes,
-                                         created_by_member_id, expires_at, request_id, created_at)
+                                         created_by_member_id, expires_at, request_id, created_at, allows_record_changes)
                  VALUES ($1, $2, $3, $4, $5::text[], $6, ($7::date)::timestamp AT TIME ZONE 'UTC', $8,
-                         $9)
+                         $9, $10)
                  RETURNING id",
             )
             .bind(&actor.workspace_id)
@@ -394,6 +410,7 @@ pub async fn create_token(
             .bind(input.expires_on)
             .bind(&input.request_id)
             .bind(at)
+            .bind(input.allow_record_changes)
             .fetch_one(&mut *tx)
             .await
             .map_err(errors::database_input)?;

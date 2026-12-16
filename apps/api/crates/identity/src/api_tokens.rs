@@ -48,6 +48,10 @@ pub struct ApiTokenRow {
     /// Whether an AI assistant token may also change the workspace through the MCP server, as its
     /// member allowed when it was made; false for every other token.
     allows_changes: bool,
+    /// Present and true when the member explicitly allowed MCP record changes.
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    #[schema(required = false)]
+    allows_record_changes: bool,
     /// The custom rules a token with the push scope may report results for, by identifier; empty
     /// for a token without it.
     custom_rules: Vec<TokenCustomRule>,
@@ -105,6 +109,7 @@ pub(crate) struct StoredRow {
     id: String,
     name: String,
     scopes: Vec<String>,
+    allows_record_changes: bool,
     #[sqlx(json)]
     custom_rules: Vec<TokenCustomRule>,
     #[sqlx(json)]
@@ -134,6 +139,7 @@ impl From<StoredRow> for ApiTokenRow {
             name: row.name,
             scopes,
             allows_changes,
+            allows_record_changes: row.allows_record_changes,
             custom_rules: row.custom_rules,
             controls: row.controls,
             evidence_requests: row.evidence_requests,
@@ -228,7 +234,7 @@ pub struct RevokedApiToken {
 
 pub(crate) fn row_statement(filter: &str) -> String {
     format!(
-        "SELECT t.id::text AS id, t.name, t.scopes, t.public_id,
+        "SELECT t.id::text AS id, t.name, t.scopes, t.allows_record_changes, t.public_id,
                 COALESCE((SELECT jsonb_agg(jsonb_build_object('id', rule.id, 'title', rule.title)
                                            ORDER BY rule.id)
                           FROM api_token_custom_rules granted
