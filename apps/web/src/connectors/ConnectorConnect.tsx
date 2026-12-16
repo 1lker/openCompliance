@@ -92,7 +92,7 @@ export function ConnectorConnect({
   access: WorkspaceAccess;
   /**
    * Given, only the form drawer shows, open from the start, and closing or saving it calls this: the Connect of a
-   * connector without its own page, opened from its row on Connectors.
+   * row-connect connector, opened from its row on Connectors.
    */
   onClose?: () => void;
 }) {

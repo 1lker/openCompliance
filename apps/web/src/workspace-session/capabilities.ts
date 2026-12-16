@@ -60,6 +60,11 @@ export const viewRequirements: Partial<Record<WorkspaceView, { route: string; re
   jira: { route: "GET /api/connectors/jira", requires: "workspace_administration:workspace" },
   linear: { route: "GET /api/connectors/linear", requires: "workspace_administration:workspace" },
   snyk: { route: "GET /api/connectors/snyk", requires: "workspace_administration:workspace" },
+  fleet: { route: "GET /api/connectors/fleet", requires: "workspace_administration:workspace" },
+  "sophos-central": { route: "GET /api/connectors/sophos-central", requires: "workspace_administration:workspace" },
+  snowflake: { route: "GET /api/connectors/snowflake", requires: "workspace_administration:workspace" },
+  "tenable-vm": { route: "GET /api/connectors/tenable-vm", requires: "workspace_administration:workspace" },
+  "qualys-vmdr": { route: "GET /api/connectors/qualys-vmdr", requires: "workspace_administration:workspace" },
   "people-joins": { route: "GET /api/people-joins", requires: "workspace_administration:workspace" },
   connectors: { route: "GET /api/connectors/inventory", requires: "workspace_administration:workspace" },
   "connector-coverage": {
