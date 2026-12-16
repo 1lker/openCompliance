@@ -14,21 +14,20 @@ import { useWorkspaceRoute } from "../workspaceRouteContext";
 export default function SettingsIndexScreen() {
   const { access, search, verifyingNavigation, onNavigateSearch } = useWorkspaceRoute();
   const account = isAccountSection(search);
-  const targetHref = access && !account ? firstAllowedSettingsHref(access) : undefined;
+  const targetHref = access ? firstAllowedSettingsHref(access) : undefined;
 
   useEffect(() => {
-    if (!access || verifyingNavigation || !targetHref) return;
+    if (!access || verifyingNavigation || account || !targetHref) return;
     onNavigateSearch(viewSearchForLocation(targetHref, ""), { replace: true });
-  }, [access, onNavigateSearch, targetHref, verifyingNavigation]);
+  }, [access, account, onNavigateSearch, targetHref, verifyingNavigation]);
 
   if (!access || verifyingNavigation) {
     return <WorkspacePending view="settings" />;
   }
 
-  if (account) return <AccountSection />;
   if (!targetHref) {
     return <ViewUnavailable access={access} view="settings" />;
   }
 
-  return <WorkspacePending view="settings" />;
+  return account ? <AccountSection /> : <WorkspacePending view="settings" />;
 }

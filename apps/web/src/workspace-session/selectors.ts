@@ -17,6 +17,20 @@ import type { ProtectedView, VerifiedReview404, WorkspaceState, WorkspaceView } 
 
 export { sameAccess };
 
+export const SETTINGS_SECTION_VIEWS = [
+  "setup-check",
+  "members",
+  "api-tokens",
+  "ai-assistants",
+  "notifications",
+  "program-scope",
+  "responsibilities",
+  "program-profile",
+  "evidence-retention",
+  "activity",
+  "migrations",
+] as const satisfies readonly WorkspaceView[];
+
 export const PRIVACY_AREA_VIEWS = [
   "data-subject-requests",
   "processing-activities",
@@ -170,8 +184,7 @@ export function isRoleRestricted(
   view: WorkspaceView,
 ): boolean {
   if (!access) return false;
-  // Account preferences are local and available to every signed-in member.
-  if (view === "settings") return false;
+  if (view === "settings") return SETTINGS_SECTION_VIEWS.every((child) => isRoleRestricted(access, child));
   if (view === "privacy") return PRIVACY_AREA_VIEWS.every((child) => isRoleRestricted(access, child));
   if (view === "audits") return AUDITS_AREA_VIEWS.every((child) => isRoleRestricted(access, child));
   if (lacksViewCapability(access, view)) return true;

@@ -167,5 +167,11 @@
     "reopen": "Denetimi yeniden açtırmak için {{who}} ile iletişime geçin.",
     "ask_again": "Tekrar erişmeniz gerekirse {{who}} ile iletişime geçin.",
     "operator": "sizi davet eden yönetici"
+  },
+  "brand": {
+    "about": "Open Compliance hakkında",
+    "tagline": "Uyum süreçlerinizi kendi sunucularınızda otomatikleştirin.",
+    "detail": "Kullandığınız sistemlerden kanıt toplayın ve bunları SOC 2, ISO 27001, GDPR ve diğer gerekliliklere göre değerlendirin.",
+    "footer": "Açık kaynak · Kendi sunucunuzda · Apache 2.0"
   }
 }

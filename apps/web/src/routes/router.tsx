@@ -184,9 +184,10 @@ export function createWorkspaceRouter(layout: RouteComponent) {
     ...screenOptions("settings", () => import("./screens/SettingsIndexScreen")),
     beforeLoad: ({ context, location }) => {
       const { access } = context.session;
-      if (!access || isAccountSection(location.searchStr)) return;
+      if (!access) return;
       const target = firstAllowedSettingsHref(access);
       if (!target) throw new ViewRestrictedError("settings");
+      if (isAccountSection(location.searchStr)) return;
       throw redirect({ href: target, replace: true });
     },
   });
