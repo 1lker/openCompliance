@@ -242,10 +242,23 @@ impl Fixture {
     /// A recorded run of the Google Workspace leaver rule that finished at `finished`, listing the
     /// HR person `hr_id` with standing `order`.
     async fn run(&self, finished: DateTime<Utc>, complete: bool, listed: &[(u8, &str)]) -> String {
-        let check = format!(
-            "google-leavers-suspended-{}",
-            access::random_token().unwrap()
-        );
+        let facts: Vec<_> = listed
+            .iter()
+            .map(|(order, id)| (format!("who-left-{order}-{id}"), "Leaver", "Leaver"))
+            .collect();
+        self.connector_run(finished, complete, "google_workspace", GOOGLE_RULE, &facts)
+            .await
+    }
+
+    async fn connector_run(
+        &self,
+        finished: DateTime<Utc>,
+        complete: bool,
+        provider: &str,
+        rule: &str,
+        facts: &[(String, &str, &str)],
+    ) -> String {
+        let check = format!("{rule}-{}", access::random_token().unwrap());
         sqlx::query(
             "INSERT INTO checks (workspace_id, id, title, description, repository, checked_at, status, rule)
              VALUES ($1, $2, 'Accounts of people who left are suspended', 'Leavers', 'example.com', $3,
@@ -261,30 +274,33 @@ impl Fixture {
             "INSERT INTO connector_check_records
                  (workspace_id, check_id, provider, rule_id, rule_version, target_id, target_name,
                   coverage, coverage_reasons, record)
-             VALUES ($1, $2, 'google_workspace', $3, $3 || '@2', 'C0example', 'example.com', $4, $5,
+             VALUES ($1, $2, $6, $3, $3 || '@2', 'C0example', 'example.com', $4, $5,
                      '{}'::jsonb)",
         )
         .bind(&self.workspace)
         .bind(&check)
-        .bind(GOOGLE_RULE)
+        .bind(rule)
         .bind(if complete { "complete" } else { "partial" })
         .bind(if complete {
             Vec::<String>::new()
         } else {
             vec!["pagination_gap".to_owned()]
         })
+        .bind(provider)
         .execute(&self.pool)
         .await
         .unwrap();
-        for (order, hr_id) in listed {
+        for (key, label, detail) in facts {
             sqlx::query(
                 "INSERT INTO observations (workspace_id, id, check_id, label, detail, recorded_at, source)
-                 VALUES ($1, $2, $3, 'Leaver', 'Leaver', $4, 'Rippling')",
+                 VALUES ($1, $2, $3, $5, $6, $4, 'Rippling')",
             )
             .bind(&self.workspace)
-            .bind(format!("{check}:who-left-{order}-{hr_id}"))
+            .bind(format!("{check}:{key}"))
             .bind(&check)
             .bind(finished)
+            .bind(label)
+            .bind(detail)
             .execute(&self.pool)
             .await
             .unwrap();
@@ -308,6 +324,108 @@ fn google_item(record: &Value) -> &Value {
         .iter()
         .find(|item| item["kind"] == "connector")
         .expect("a connected system")
+}
+
+async fn historical_leaver_evidence_survives_the_shared_key_transition() {
+    let fixture = fixture().await;
+    let left = today() - Days::new(10);
+    let departure = fixture
+        .leaver("Lena Ortiz", "P-1", "lena@example.com", left)
+        .await;
+    let other = fixture
+        .leaver("Alex Lee", "p-1", "alex@example.com", left)
+        .await;
+    for (provider, rule, key, label, detail) in [
+        (
+            "supabase",
+            "supabase-org-leavers-removed",
+            "leaver-3-12-P-1",
+            "Removed",
+            "Absent",
+        ),
+        (
+            "netlify",
+            "netlify-leavers-removed",
+            "leaver-3-P-1",
+            "Removed",
+            "Absent",
+        ),
+        (
+            "vercel",
+            "vercel-leavers-removed",
+            "leaver-3-rippling:P-1",
+            "Removed",
+            "Absent",
+        ),
+        (
+            "heroku",
+            "heroku-leavers-removed",
+            "ok-leaver-removed-P-1",
+            "Leaver removed",
+            "Absent",
+        ),
+        (
+            "render",
+            "render-leavers-removed",
+            "leaver-P-1",
+            "Leaver inactive",
+            "Absent",
+        ),
+        (
+            "mongodb_atlas",
+            "mongodb-atlas-leavers-removed",
+            "leaver-p-1",
+            "Leaver standing: NoAccount",
+            "HR leaver P-1 (lena@example.com, end_date=None, source=Rippling): no matching Atlas account.",
+        ),
+        (
+            "onepassword",
+            "onepassword-enrolment-and-leavers",
+            "person-P-1",
+            "Person lena@example.com",
+            "HR status Leaver; matched no matched 1Password account. Leaver has no 1Password vault account.",
+        ),
+    ] {
+        fixture
+            .connector_run(
+                at(left, 2),
+                true,
+                provider,
+                rule,
+                &[(key.to_owned(), label, detail)],
+            )
+            .await;
+        fixture
+            .connector_run(
+                at(left, 4),
+                true,
+                provider,
+                rule,
+                &[
+                    ("who-left-3-P-1".to_owned(), "Removed", "Removed"),
+                    ("who-left-0-p-1".to_owned(), "Active", "Still active"),
+                ],
+            )
+            .await;
+    }
+    let record = fixture.record(departure).await;
+    let items = record["items"].as_array().unwrap();
+    assert_eq!(items.len(), 7, "{record}");
+    for item in items {
+        assert_eq!(
+            item["observedAt"]
+                .as_str()
+                .unwrap()
+                .parse::<DateTime<Utc>>()
+                .unwrap(),
+            at(left, 2),
+            "{item}"
+        );
+    }
+    for item in fixture.record(other).await["items"].as_array().unwrap() {
+        assert_eq!(item["removedOn"], Value::Null, "{item}");
+        assert_eq!(item["evidence"], "still_active", "{item}");
+    }
 }
 
 #[tokio::test]
@@ -338,6 +456,8 @@ async fn an_account_suspended_two_hours_after_the_end_date_is_removed_on_time() 
             .unwrap(),
         at(left_on, 2)
     );
+    // Evidence a connector recorded under an older shared key still counts, in a workspace of its own.
+    historical_leaver_evidence_survives_the_shared_key_transition().await;
 }
 
 #[tokio::test]

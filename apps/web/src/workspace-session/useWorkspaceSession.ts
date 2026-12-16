@@ -223,6 +223,8 @@ export function useWorkspaceSession() {
   }, []);
 
   const handleUnauthenticatedViewChange = useCallback(() => {
+    // Moving between the demo Account pane and a refused private view still needs a fresh session answer.
+    if (state.kind === "denied" && state.publicDemo) setAttempt((value) => value + 1);
     setState((current) =>
       current.kind === "denied"
       || current.kind === "error"
@@ -231,7 +233,7 @@ export function useWorkspaceSession() {
         ? { kind: "loading" }
         : current,
     );
-  }, []);
+  }, [state]);
 
   const sessionKey = access ? JSON.stringify(sessionScopeKey(access)) : undefined;
   const prevSessionKeyRef = useRef(sessionKey);
@@ -637,6 +639,10 @@ export function useWorkspaceSession() {
     }
   }, [clearSelectionFocus, restoreSelectionFocus, verifyingNavigation, hideProtectedContent, state.kind, view, selected]);
 
+  // Public check reads omit access. On a session-only route the same demo answers /api/session with 404.
+  const publicDemo = access?.workspaceId === "demo" || (!access && (
+    state.kind === "overview_ready" || state.kind === "ready" || (state.kind === "denied" && !!state.publicDemo)
+  ));
   const shellView: WorkspaceView = needsStartRedirect && startView ? startView : view;
   const refused = refusal !== undefined && refusal.navRevision === navRevision && refusal.sessionKey === sessionKey;
   const roleRestricted = !notFound && (
@@ -662,6 +668,7 @@ export function useWorkspaceSession() {
     state,
     overview,
     access,
+    publicDemo,
     sessionResolved,
     sessionKey,
     signOutState,

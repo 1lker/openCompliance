@@ -1368,9 +1368,13 @@ impl<'a> EvalContext<'a> {
 /// Observation trimming priority when bounding exports to `portable::MAX_BYTES`:
 /// failing rows first (`0`), coverage gaps/undecided rows next (`1`), passing rows last (`2`).
 fn observation_priority(key: &str) -> u8 {
-    if key.starts_with("fail-") || key.starts_with("leaver-active-") {
+    if key.starts_with("fail-") || key.starts_with("who-left-0-") {
         0
-    } else if key.starts_with("ok-") || key.starts_with("ent-idp-") {
+    } else if key.starts_with("ok-")
+        || key.starts_with("ent-idp-")
+        || key.starts_with("who-left-2-")
+        || key.starts_with("who-left-3-")
+    {
         2
     } else {
         1

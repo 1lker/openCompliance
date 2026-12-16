@@ -13,6 +13,7 @@ use super::{
     TEAM_DEFAULT_ROLE_LEAST_PRIVILEGE, coverage_reason, email_domain, valid_archive_months,
     valid_day_span,
 };
+use crate::connector_contract::leavers::leaver_key;
 use crate::{
     connector_contract::{
         CheckResult, Coverage, CoverageReason, CoverageState, Outcome, Provider, RuleIdentity,
@@ -643,7 +644,7 @@ pub(crate) fn eval_leavers_removed(ctx: &EvalContext<'_>) -> CheckResult {
                 )
             };
             facts.push(ctx.obs(
-                format!("leaver-no-email-{}", person.id),
+                leaver_key(1, &person.id),
                 "Leaver missing work email",
                 detail,
                 source,
@@ -668,7 +669,7 @@ pub(crate) fn eval_leavers_removed(ctx: &EvalContext<'_>) -> CheckResult {
                 )
             };
             facts.push(ctx.obs(
-                format!("leaver-ambiguous-{}", person.id),
+                leaver_key(1, &person.id),
                 "Ambiguous HR email",
                 detail,
                 source,
@@ -677,14 +678,12 @@ pub(crate) fn eval_leavers_removed(ctx: &EvalContext<'_>) -> CheckResult {
         }
         let Some(found) = surfaces.get(&email) else {
             passed = passed.saturating_add(1);
-            if is_multi_hr {
-                passing_facts.push(ctx.obs(
-                    format!("ok-leaver-removed-{}", person.id),
-                    "Leaver removed",
-                    format!("{email} (from {person_source}) has no remaining Heroku access."),
-                    format!("{person_source} person {}", person.id),
-                ));
-            }
+            passing_facts.push(ctx.obs(
+                leaver_key(3, &person.id),
+                "Leaver removed",
+                format!("{email} (from {person_source}) has no remaining Heroku access."),
+                format!("{person_source} person {}", person.id),
+            ));
             continue;
         };
         let found_list = found.join("; ");
@@ -707,7 +706,7 @@ pub(crate) fn eval_leavers_removed(ctx: &EvalContext<'_>) -> CheckResult {
                     )
                 };
                 facts.push(ctx.obs(
-                    format!("leaver-no-end-date-{}", person.id),
+                    leaver_key(1, &person.id),
                     "Leaver missing end date",
                     detail,
                     source,
@@ -731,7 +730,7 @@ pub(crate) fn eval_leavers_removed(ctx: &EvalContext<'_>) -> CheckResult {
                     )
                 };
                 facts.push(ctx.obs(
-                    format!("leaver-active-{}", person.id),
+                    leaver_key(0, &person.id),
                     "Leaver retains Heroku access",
                     detail,
                     source,
@@ -739,16 +738,14 @@ pub(crate) fn eval_leavers_removed(ctx: &EvalContext<'_>) -> CheckResult {
             }
             Some(end) => {
                 not_due = not_due.saturating_add(1);
-                if is_multi_hr {
-                    passing_facts.push(ctx.obs(
-                        format!("ok-leaver-not-due-{}", person.id),
-                        "Leaver within grace window",
-                        format!(
-                            "{email} (from {person_source}) left on {end} and is within the {grace}-day grace window."
-                        ),
-                        format!("{SOURCE} and {person_source} person {}", person.id),
-                    ));
-                }
+                passing_facts.push(ctx.obs(
+                    leaver_key(2, &person.id),
+                    "Leaver within grace window",
+                    format!(
+                        "{email} (from {person_source}) left on {end} and is within the {grace}-day grace window."
+                    ),
+                    format!("{SOURCE} and {person_source} person {}", person.id),
+                ));
             }
         }
     }

@@ -984,6 +984,197 @@ async fn exercise_records_do_not_mix_into_real_incident_totals_or_default_lists(
     assert_eq!(st, StatusCode::OK, "{drills_list}");
     assert_eq!(drills_list["total"], 1);
     assert_eq!(drills_list["incidents"][0]["isExercise"], true);
+
+    // An exercise closes on its evidence (#1065): no record, no close; a target needs a measured
+    // result or a reason; a missed target needs a corrective action; the owner does not approve.
+    let (st, restore) = send_json(
+        &f.app,
+        Method::POST,
+        INCIDENTS,
+        Some(&f.operator),
+        Some(json!({
+            "workspaceId": f.workspace, "memberId": "priya", "requestId": "ex-restore-1",
+            "title": "Database restore drill", "description": "Restore production from backup.",
+            "kind": "security", "isExercise": true, "severity": "medium",
+            "detectedAt": "2026-12-02T09:00:00Z", "ownerMemberId": "priya"
+        })),
+    )
+    .await;
+    assert_eq!(st, StatusCode::CREATED, "{restore}");
+    let id = restore["incident"]["id"].as_str().unwrap().to_owned();
+    let close = |request: &'static str, follow_ups: Value| {
+        let (app, operator, workspace, id) = (&f.app, &f.operator, &f.workspace, &id);
+        async move {
+            send_json(
+                app,
+                Method::POST,
+                &format!("{INCIDENTS}/{id}/close"),
+                Some(operator),
+                Some(json!({
+                    "workspaceId": workspace, "memberId": "priya", "requestId": request,
+                    "rootCause": "Restore runbook step out of date.",
+                    "correctiveActions": "Update the runbook.",
+                    "followUpItems": follow_ups
+                })),
+            )
+            .await
+        }
+    };
+    let record = |request: &'static str, results: Value| {
+        let (app, operator, workspace, id) = (&f.app, &f.operator, &f.workspace, &id);
+        async move {
+            let mut body = json!({
+                "workspaceId": workspace, "memberId": "priya", "requestId": request,
+                "exerciseType": "technical_restore",
+                "scenario": "Primary database lost; restore from last night's backup.",
+                "participants": ["Priya Shah", "On-call DBA"],
+                "startedAt": "2026-12-02T09:00:00Z",
+                "rtoTargetMinutes": 240
+            });
+            body.as_object_mut()
+                .unwrap()
+                .extend(results.as_object().unwrap().clone());
+            send_json(
+                app,
+                Method::PUT,
+                &format!("{INCIDENTS}/{id}/exercise"),
+                Some(operator),
+                Some(body),
+            )
+            .await
+        }
+    };
+
+    let (st, refused) = close("ex-close-1", json!([])).await;
+    assert_eq!(st, StatusCode::BAD_REQUEST, "{refused}");
+    assert_eq!(refused["error"], "exercise_results_required");
+
+    let (st, saved) = record("ex-record-1", json!({})).await;
+    assert_eq!(st, StatusCode::OK, "{saved}");
+    assert_eq!(
+        saved["incident"]["exercise"]["recoveryTime"]["met"],
+        Value::Null
+    );
+    let (st, refused) = close("ex-close-2", json!([])).await;
+    assert_eq!(st, StatusCode::BAD_REQUEST, "{refused}");
+    assert_eq!(refused["error"], "exercise_results_required");
+
+    let (st, both) = record(
+        "ex-record-2",
+        json!({ "rtoMeasuredMinutes": 300, "rtoNotMeasuredReason": "Not timed." }),
+    )
+    .await;
+    assert_eq!(st, StatusCode::BAD_REQUEST, "{both}");
+    let (st, saved) = record("ex-record-3", json!({ "rtoMeasuredMinutes": 300 })).await;
+    assert_eq!(st, StatusCode::OK, "{saved}");
+    assert_eq!(saved["incident"]["exercise"]["recoveryTime"]["met"], false);
+    let (st, refused) = close("ex-close-3", json!([])).await;
+    assert_eq!(st, StatusCode::BAD_REQUEST, "{refused}");
+    assert_eq!(refused["error"], "corrective_action_required");
+
+    let approve = |cookie: String, member: &'static str, request: &'static str| {
+        let (app, workspace, id) = (&f.app, &f.workspace, &id);
+        async move {
+            send_json(
+                app,
+                Method::POST,
+                &format!("{INCIDENTS}/{id}/exercise/approval"),
+                Some(&cookie),
+                Some(json!({ "workspaceId": workspace, "memberId": member, "requestId": request })),
+            )
+            .await
+        }
+    };
+    let second = f
+        .add_member(
+            "morgan",
+            "Morgan Lee",
+            Role::Operator,
+            &[Preset::ComplianceManager],
+        )
+        .await;
+    let (st, early) = approve(second.clone(), "morgan", "ex-approve-0").await;
+    assert_eq!(st, StatusCode::CONFLICT, "{early}");
+    assert_eq!(early["error"], "exercise_not_closed");
+
+    let (st, closed) = close(
+        "ex-close-4",
+        json!([{ "title": "Update the restore runbook", "ownerMemberId": "priya" }]),
+    )
+    .await;
+    assert_eq!(st, StatusCode::OK, "{closed}");
+    assert_eq!(closed["incident"]["state"], "closed");
+
+    let (st, own) = approve(f.operator.clone(), "priya", "ex-approve-1").await;
+    assert_eq!(st, StatusCode::CONFLICT, "{own}");
+    assert_eq!(own["error"], "exercise_approver_is_owner");
+    let (st, approved) = approve(second, "morgan", "ex-approve-2").await;
+    assert_eq!(st, StatusCode::OK, "{approved}");
+    assert_eq!(
+        approved["incident"]["exercise"]["approval"]["approvedBy"]["id"],
+        "morgan"
+    );
+
+    // Reopening withdraws the approval, and the corrective action the exercise already has
+    // still answers the missed target when it closes again.
+    let (st, reopened) = send_json(
+        &f.app,
+        Method::POST,
+        &format!("{INCIDENTS}/{id}/state"),
+        Some(&f.operator),
+        Some(json!({
+            "workspaceId": f.workspace, "memberId": "priya", "requestId": "ex-reopen-1",
+            "state": "investigating", "reason": "The restore is run once more."
+        })),
+    )
+    .await;
+    assert_eq!(st, StatusCode::OK, "{reopened}");
+    assert_eq!(reopened["incident"]["exercise"]["approval"], Value::Null);
+    let (st, closed) = close("ex-close-5", json!([])).await;
+    assert_eq!(st, StatusCode::OK, "{closed}");
+
+    // Another workspace's exercise answers both writes exactly like a missing record.
+    let other_ws = access::random_token().unwrap();
+    let other_op = sign_in(&f.pool, &f.app, &other_ws, "other", Role::Operator).await;
+    for (method, suffix) in [
+        (Method::PUT, "exercise"),
+        (Method::POST, "exercise/approval"),
+    ] {
+        let envelope = json!({
+            "workspaceId": other_ws, "memberId": "other", "requestId": format!("ex-cross-{}", suffix.replace('/', "-"))
+        });
+        let mut body = envelope.clone();
+        if suffix == "exercise" {
+            body["exerciseType"] = json!("tabletop");
+            body["scenario"] = json!("Not theirs.");
+            body["startedAt"] = json!("2026-12-02T09:00:00Z");
+        }
+        let (st_cross, bytes_cross) = send(
+            &f.app,
+            method.clone(),
+            &format!("{INCIDENTS}/{id}/{suffix}"),
+            Some(&other_op),
+            Some(body.clone()),
+        )
+        .await;
+        let (st_missing, bytes_missing) = send(
+            &f.app,
+            method,
+            &format!("{INCIDENTS}/999999999/{suffix}"),
+            Some(&other_op),
+            Some(body),
+        )
+        .await;
+        assert_eq!(st_cross, StatusCode::NOT_FOUND, "{suffix}");
+        assert_eq!(st_missing, StatusCode::NOT_FOUND, "{suffix}");
+        assert_eq!(bytes_cross, bytes_missing, "{suffix}");
+    }
+
+    // The closed exercises still stay out of the incident counts.
+    let (st, after) = send_json(&f.app, Method::GET, INCIDENTS, Some(&f.operator), None).await;
+    assert_eq!(st, StatusCode::OK, "{after}");
+    assert_eq!(after["summary"]["totalIncidents"], 1);
+    assert_eq!(after["summary"]["exerciseCount"], 2);
 }
 
 #[tokio::test]

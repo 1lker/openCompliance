@@ -100,6 +100,8 @@ const labels = new Map<string, string | (() => string)>([
   ["custom_role_assigned", "Custom role assigned"],
   ["custom_role_removed", "Custom role removed"],
   ["member_role_changed", "Member role changed"],
+  ["member_language_changed", () => i18n.t("account.changed")],
+  ["workspace_language_changed", () => i18n.t("workspaceLanguage.changed")],
   ["workspace_name_changed", "Workspace name changed"],
   ["workspace_website_changed", "Workspace website changed"],
   ["workspace_logo_changed", "Workspace logo changed"],

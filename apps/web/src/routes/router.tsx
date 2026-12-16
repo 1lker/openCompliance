@@ -193,9 +193,9 @@ export function createWorkspaceRouter(layout: RouteComponent) {
     beforeLoad: ({ context, location }) => {
       const { access } = context.session;
       if (!access) return;
+      if (isAccountSection(location.searchStr)) return;
       const target = firstAllowedSettingsHref(access);
       if (!target) throw new ViewRestrictedError("settings");
-      if (isAccountSection(location.searchStr)) return;
       throw redirect({ href: target, replace: true });
     },
   });

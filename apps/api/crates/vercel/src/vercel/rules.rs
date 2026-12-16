@@ -10,6 +10,7 @@ use serde::{Deserialize, Serialize};
 use sqlx::PgConnection;
 use utoipa::ToSchema;
 
+use crate::connector_contract::leavers::leaver_key;
 use crate::{
     connector_contract::{
         CheckResult, Collection, CollectionRun, Coverage, CoverageReason, CoverageState,
@@ -2173,7 +2174,7 @@ fn eval_leavers_removed(
             ),
         };
         ctx.observation(
-            format!("leaver-{}-{}", leaver.standing.order(), leaver.person.id),
+            leaver_key(leaver.standing.order(), &leaver.person.id),
             label,
             detail,
             format!("{person_source} person {}", leaver.person.id),

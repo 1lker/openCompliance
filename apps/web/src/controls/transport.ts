@@ -136,7 +136,7 @@ export async function requestControlResponse(path: string, access: WorkspaceAcce
 }
 
 export async function requestWorkspaceRoleResponse(path: string, access: WorkspaceAccess,
-  role: "operator" | "participant", options: RequestInit) {
+  role: WorkspaceAccess["role"], options: RequestInit) {
   if (access.role !== role) throw new ControlScopeError();
   const { payload, status } = await request(path, options);
   requireScope(payload, access, role);
@@ -288,7 +288,7 @@ function isControlRevision(value: unknown): value is ControlRevision {
     && (handover === undefined || handover === null || isHandoverNote(handover));
 }
 
-function requireScope(payload: unknown, access: WorkspaceAccess, role: "operator" | "participant" = "operator"): asserts payload is Record<string, unknown> {
+function requireScope(payload: unknown, access: WorkspaceAccess, role: WorkspaceAccess["role"] = "operator"): asserts payload is Record<string, unknown> {
   if (!isRecord(payload) || !isRecord(payload.access) || access.role !== role
     || !sameMemberScope(payload.access as Pick<WorkspaceAccess, "workspaceId" | "memberId" | "role">, access)) {
     throw new ControlScopeError();

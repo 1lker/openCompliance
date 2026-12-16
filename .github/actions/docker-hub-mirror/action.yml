@@ -1,0 +1,16 @@
+name: Docker Hub mirror
+description: >-
+  Points the runner's Docker daemon at Google's public Docker Hub mirror, so `docker build`,
+  `docker compose` and `docker run` pull Docker Hub images through mirror.gcr.io. Docker Hub refused
+  the runners' pulls with "unauthorized" and "too many failed login attempts" (16 Dec 2026).
+runs:
+  using: composite
+  steps:
+    - shell: bash
+      run: |
+        set -euo pipefail
+        f=/etc/docker/daemon.json
+        current=$(sudo cat "$f" 2>/dev/null || echo '{}')
+        echo "$current" | jq '. + {"registry-mirrors": ["https://mirror.gcr.io"]}' | sudo tee "$f" > /dev/null
+        sudo systemctl restart docker
+        docker info --format '{{json .RegistryConfig.Mirrors}}'

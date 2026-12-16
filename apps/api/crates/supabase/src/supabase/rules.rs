@@ -9,6 +9,7 @@ use chrono::{DateTime, Days, NaiveDate, Utc};
 use serde::{Deserialize, Serialize};
 use utoipa::ToSchema;
 
+use crate::connector_contract::leavers::leaver_key;
 use crate::{
     connector_contract::{
         CheckResult, Collection, CollectionRun, Coverage, CoverageReason, CoverageState,
@@ -1988,7 +1989,7 @@ fn evaluate_org_leavers_removed(workspace: &str, inputs: &Inputs) -> CheckResult
                     inputs.observed_at,
                 ));
             }
-            for (idx, leaver) in leavers[..kept_leavers].iter().enumerate() {
+            for leaver in &leavers[..kept_leavers] {
                 let person = leaver.person;
                 let person_source = person.source_label(recorded.provider);
                 let email = person.work_email.as_deref().unwrap_or("no work email");
@@ -2060,7 +2061,7 @@ fn evaluate_org_leavers_removed(workspace: &str, inputs: &Inputs) -> CheckResult
                 };
                 facts.push(observation(
                     inputs,
-                    format!("leaver-{}-{idx}-{}", leaver.standing.order(), person.id),
+                    leaver_key(leaver.standing.order(), &person.id),
                     label,
                     detail,
                     if ids.is_empty() {

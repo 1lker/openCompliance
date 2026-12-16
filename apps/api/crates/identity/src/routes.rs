@@ -8,8 +8,8 @@ use open_compliance_core::route_guard::{self, ADMINISTER, ANY_MEMBER, ApiRoutes,
 
 use crate::scim;
 use crate::{
-    ai_assistant, api_tokens, assignment_members, first_setup, members, oidc_routes,
-    website_profile, workspace_brand, workspace_name,
+    ai_assistant, api_tokens, assignment_members, first_setup, language_settings, members,
+    oidc_routes, website_profile, workspace_brand, workspace_name,
 };
 
 pub fn routes() -> ApiRoutes {
@@ -53,6 +53,20 @@ pub fn routes() -> ApiRoutes {
         .route(
             "/workspace/members",
             route_guard::get(Members(OWN_CONTROLS), assignment_members::list),
+        )
+        .route(
+            "/language-settings",
+            route_guard::get(Members(ANY_MEMBER), language_settings::read),
+        )
+        .route(
+            "/me/language",
+            route_guard::put(Members(ANY_MEMBER), language_settings::set_mine)
+                .layer(DefaultBodyLimit::max(limits::BODY_LIMIT_1K)),
+        )
+        .route(
+            "/workspace/language",
+            route_guard::put(Members(ADMINISTER), language_settings::set_default)
+                .layer(DefaultBodyLimit::max(limits::BODY_LIMIT_1K)),
         )
         .route(
             "/workspace/name",

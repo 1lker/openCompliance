@@ -1,3 +1,4 @@
+import { i18n } from "../i18n";
 import { translate } from "../i18n/workspaceAdmin";
 import { createPageReads } from "../ui/states/pageReads";
 
@@ -7,6 +8,7 @@ import { createPageReads } from "../ui/states/pageReads";
  */
 const workspaceReads = createPageReads(
   {
+    get language() { return i18n.t("workspaceLanguage.part"); },
     get auth() { return translate("settings.methodPart"); },
     get brand() { return translate("settings.brandPart"); },
     get roles() { return translate("settings.rolesPart"); },
@@ -17,6 +19,7 @@ const workspaceReads = createPageReads(
   },
   {
     loadTitle: {
+      get language() { return i18n.t("workspaceLanguage.loadError"); },
       get drafting() { return translate("settings.draftLoad"); },
       get auth() { return translate("settings.methodLoad"); },
       get brand() { return translate("settings.brandLoad"); },
@@ -27,6 +30,7 @@ const workspaceReads = createPageReads(
     },
     loadDescription: { get auth() { return translate("settings.retry"); } },
     refreshTitle: {
+      get language() { return i18n.t("workspaceLanguage.refreshError"); },
       get drafting() { return translate("settings.draftRefresh"); },
       get auth() { return translate("settings.methodRefresh"); },
       get brand() { return translate("settings.brandRefresh"); },

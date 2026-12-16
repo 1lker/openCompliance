@@ -71,8 +71,10 @@ import {
   TIMELINE_KIND_LABELS,
 } from "./display";
 import {
+  ApproveExerciseDialog,
   BreachAssessmentDrawer,
   CloseIncidentDrawer,
+  ExerciseRecordDrawer,
   IncidentFormDrawer,
   IncidentLinksDrawer,
   CompleteFollowUpDialog,
@@ -80,6 +82,7 @@ import {
   TimelineEntryDrawer,
   type SingleFactAction,
 } from "./forms";
+import { ExerciseTab } from "./IncidentExercise";
 import { IncidentLinkedPeek, type LinkedRecordTarget } from "./IncidentLinkedPeek";
 import {
   useIncidentActivityPage,
@@ -106,7 +109,7 @@ import {
 import { PageUnavailable } from "../routes/ViewUnavailable";
 import { RecordNotFound } from "../ui/states";
 
-type DetailDrawer = "edit" | "links" | "timeline" | "breach" | "close" | null;
+type DetailDrawer = "edit" | "links" | "timeline" | "breach" | "close" | "exercise" | null;
 
 function cleanChecklistLabel(label: string): string {
   return label.trim().replace(/\.+$/, "");
@@ -927,6 +930,7 @@ export default function IncidentDetailPage({
   const [singleFact, setSingleFact] = useState<SingleFactAction | null>(null);
   const [completingFollowUp, setCompletingFollowUp] = useState<IncidentFollowUp | null>(null);
   const [unpinningId, setUnpinningId] = useState<string | null>(null);
+  const [approvingExercise, setApprovingExercise] = useState(false);
 
   function openDrawer(next: DetailDrawer) {
     if (next !== null) setLinkedPeek(null);
@@ -1008,7 +1012,9 @@ export default function IncidentDetailPage({
   }
 
   const hasBreach = isBreachKind(incident.kind);
-  const activeTab: IncidentTab = route.tab === "breach" && !hasBreach ? "timeline" : route.tab;
+  const activeTab: IncidentTab = (route.tab === "breach" && !hasBreach) || (route.tab === "exercise" && !incident.isExercise)
+    ? "timeline"
+    : route.tab;
 
   function selectTab(next: IncidentTab) {
     onNavigateSearch(buildIncidentDetailSearch(incidentId, next, route.from), { replace: true });
@@ -1017,13 +1023,15 @@ export default function IncidentDetailPage({
   function handleSaved(saved: IncidentDetail, message: string) {
     setDrawer(null);
     setSingleFact(null);
+    setApprovingExercise(false);
     syncSavedIncident(saved);
     toast.done(message);
   }
 
+  const closeLabel = incident.isExercise ? t("closeExercise") : t("closeIncident");
   const primaryAction = canManage && incident.state !== "closed"
     ? incident.state === "resolved"
-      ? <Button label={t("closeIncident")} variant="primary" onClick={() => openDrawer("close")} />
+      ? <Button label={closeLabel} variant="primary" onClick={() => openDrawer("close")} />
       : <Button label={t("addTimelineEntry")} variant="primary" onClick={() => openDrawer("timeline")} />
     : undefined;
 
@@ -1041,6 +1049,13 @@ export default function IncidentDetailPage({
       ...(incident.state !== "closed"
         ? [
           { id: "edit", label: incident.isExercise ? t("editExercise") : t("editIncident"), onClick: () => openDrawer("edit") },
+          ...(incident.isExercise
+            ? [{
+              id: "exercise",
+              label: incident.exercise ? t("editExerciseRecord") : t("addExerciseRecord"),
+              onClick: () => openDrawer("exercise"),
+            }]
+            : []),
           { id: "owner", label: t("changeOwner"), onClick: () => openSingleFact("owner") },
           { id: "severity", label: t("changeSeverity"), onClick: () => openSingleFact("severity") },
           {
@@ -1102,6 +1117,7 @@ export default function IncidentDetailPage({
         panelId="incident-panel-timeline"
         endContent={<TabCount value={incident.timelineCount} />}
       />
+      {incident.isExercise && <Tab value="exercise" label={t("exerciseResults")} panelId="incident-panel-exercise" />}
       {hasBreach && <Tab value="breach" label={t("breachAssessment")} panelId="incident-panel-breach" />}
       <Tab value="details" label={t("details")} panelId="incident-panel-details" />
       <Tab
@@ -1143,7 +1159,7 @@ export default function IncidentDetailPage({
       {canManage && (
         <IncidentLinkedPeek
           access={access}
-          target={drawer === null && singleFact === null && completingFollowUp === null ? linkedPeek : null}
+          target={drawer === null && singleFact === null && completingFollowUp === null && !approvingExercise ? linkedPeek : null}
           onClose={() => setLinkedPeek(null)}
           onAccessChange={onAccessChange}
         />
@@ -1208,6 +1224,28 @@ export default function IncidentDetailPage({
           onClose={() => setDrawer(null)}
           onSaved={handleSaved}
           onOpenBreachAssessment={() => setDrawer("breach")}
+          onOpenExerciseRecord={() => setDrawer("exercise")}
+          onAccessChange={onAccessChange}
+        />
+      </OverlayPresence>
+
+      <OverlayPresence value={canManage && drawer === "exercise"}>
+        <ExerciseRecordDrawer
+          access={access}
+          isOpen
+          incident={incident}
+          onClose={() => setDrawer(null)}
+          onSaved={handleSaved}
+          onAccessChange={onAccessChange}
+        />
+      </OverlayPresence>
+
+      <OverlayPresence value={canManage && approvingExercise}>
+        <ApproveExerciseDialog
+          access={access}
+          incident={incident}
+          onClose={() => setApprovingExercise(false)}
+          onSaved={handleSaved}
           onAccessChange={onAccessChange}
         />
       </OverlayPresence>
@@ -1262,7 +1300,7 @@ export default function IncidentDetailPage({
                 ...(incident.state === "closed" ? reopenStateOptions : stateOptions)
                   .filter(({ value }) => value !== incident.state)
                   .map(({ label, value }) => ({ label, onClick: () => openSingleFact("state", value) })),
-                ...(incident.state === "closed" ? [] : [{ label: t("closeIncident"), onClick: () => openDrawer("close") }]),
+                ...(incident.state === "closed" ? [] : [{ label: closeLabel, onClick: () => openDrawer("close") }]),
               ]}
             />
           )}
@@ -1283,6 +1321,20 @@ export default function IncidentDetailPage({
             canManage={canManage}
             onAddEntry={() => openDrawer("timeline")}
             onAccessChange={onAccessChange}
+          />
+        </TabPanel>
+      )}
+
+      {activeTab === "exercise" && incident.isExercise && (
+        <TabPanel id="incident-panel-exercise" aria-label={t("exerciseResults")}>
+          <ExerciseTab
+            incident={incident}
+            memberId={access.memberId}
+            canManage={canManage}
+            redacted={recordRedacted}
+            onEditRecord={() => openDrawer("exercise")}
+            onApprove={() => { setLinkedPeek(null); setApprovingExercise(true); }}
+            onEditLinks={() => openDrawer("links")}
           />
         </TabPanel>
       )}
