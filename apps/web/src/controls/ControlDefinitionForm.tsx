@@ -20,6 +20,7 @@ import { readCatalog } from "../test-catalog/transport";
 import { DateField } from "../ui/DateField";
 import { clearFieldProblem, fieldStatus, hasFieldProblems, type FieldProblems } from "../ui/feedback";
 import { PageFailure } from "../ui/layout";
+import { FieldPair, FormSection } from "../ui/forms/FormSection";
 import { FormDrawer } from "../ui/overlay/FormDrawer";
 import { PersonPicker } from "../ui/pickers/PersonPicker";
 import type { EvidenceInterval } from "./evidencePeriodsTransport";
@@ -364,165 +365,175 @@ export default function ControlDefinitionForm({
       isSubmitDisabled={unchangedEdit}
       disabledReason={unchangedEdit ? t("noChangesToSave") : undefined}
       error={error && !hasFieldProblems(problems) ? error : undefined} onFormChange={() => setError("")}>
-      <TextInput
-        label={t("title")}
-        value={title}
-        onChange={(value) => { setTitle(value); clearProblem("title"); }}
-        onBlur={() => setFieldProblem("title", validateTextField(title, TITLE_MAX, t("enterATitle"), t("useUpTo1CharactersForTheTitle", { value: formatCount(TITLE_MAX) })))}
-        hasAutoFocus
-        isRequired
-        isDisabled={locked}
-        status={fieldStatus(problems, "title")}
-      />
-      <TextArea
-        label={t("objective")}
-        value={objective}
-        onChange={(value) => { setObjective(value); clearProblem("objective"); }}
-        onBlur={() => setFieldProblem("objective", validateTextField(objective, TEXT_MAX, t("enterAnObjective"), t("useUpTo1CharactersForTheObjective", { value: formatCount(TEXT_MAX) })))}
-        rows={3}
-        isRequired
-        isDisabled={locked}
-        status={fieldStatus(problems, "objective")}
-      />
-      <TextArea
-        label={t("scope")}
-        value={scope}
-        onChange={(value) => { setScope(value); clearProblem("scope"); }}
-        onBlur={() => setFieldProblem("scope", validateTextField(scope, TEXT_MAX, t("enterAScope"), t("useUpTo1CharactersForTheScope", { value: formatCount(TEXT_MAX) })))}
-        rows={3}
-        isRequired
-        isDisabled={locked}
-        status={fieldStatus(problems, "scope")}
-      />
-      <PersonPicker
-        access={access}
-        role="operator"
-        label={t("controlOwner")}
-        value={ownerMemberId}
-        onChange={(value) => { setOwnerMemberId(value); clearProblem("owner"); }}
-        onAuthFailure={(failure) => onAccessChange(failure?.status === 404 ? undefined : failure)}
-        status={fieldStatus(problems, "owner")}
-        isRequired
-        isDisabled={locked}
-        knownPeople={initial?.owner ? [initial.owner] : undefined}
-      />
-      <RadioList
-        label={t("applicability")}
-        value={applicability}
-        onChange={(value) => {
-          if (value === "applicable" || value === "excluded") {
-            setApplicability(value);
-            if (value === "applicable") clearProblem("rationale");
-          }
-        }}
-        isDisabled={locked}
-      >
-        <RadioListItem value="applicable" label={t("applicable")} />
-        <RadioListItem value="excluded" label={t("excluded")} />
-      </RadioList>
-      {applicability === "excluded" && (
+      <FormSection title="Basics">
+        <TextInput
+          label={t("title")}
+          value={title}
+          onChange={(value) => { setTitle(value); clearProblem("title"); }}
+          onBlur={() => setFieldProblem("title", validateTextField(title, TITLE_MAX, t("enterATitle"), t("useUpTo1CharactersForTheTitle", { value: formatCount(TITLE_MAX) })))}
+          hasAutoFocus
+          isRequired
+          isDisabled={locked}
+          status={fieldStatus(problems, "title")}
+        />
         <TextArea
-          label={t("applicabilityRationale")}
-          value={rationale}
-          onChange={(value) => { setRationale(value); clearProblem("rationale"); }}
-          onBlur={() => setFieldProblem(
-            "rationale",
-            validateTextField(rationale, TEXT_MAX, t("enterARationaleForExcludingThisControl"), t("useUpTo1CharactersForTheRationale", { value: formatCount(TEXT_MAX) })),
-          )}
+          label={t("objective")}
+          value={objective}
+          onChange={(value) => { setObjective(value); clearProblem("objective"); }}
+          onBlur={() => setFieldProblem("objective", validateTextField(objective, TEXT_MAX, t("enterAnObjective"), t("useUpTo1CharactersForTheObjective", { value: formatCount(TEXT_MAX) })))}
           rows={3}
           isRequired
-          status={fieldStatus(problems, "rationale")}
           isDisabled={locked}
+          status={fieldStatus(problems, "objective")}
         />
-      )}
-      <DateField
-        label={t("nextReviewDate")}
-        value={reviewDate}
-        onChange={(value) => { setReviewDate(value ?? undefined); clearProblem("reviewDate"); }}
-        onBlur={() => setFieldProblem("reviewDate", validateReviewDateValue(reviewDate, reviewDateRejected))}
-        onEntryErrorChange={(entry) => {
-          setReviewDateRejected(entry !== null);
-          edited.current.add("reviewDate");
-          if (entry === null) clearProblem("reviewDate");
-        }}
-        isRequired
-        isDisabled={locked}
-        status={fieldStatus(problems, "reviewDate")}
-      />
-      {!initial && (
-        <NumberInput
-          label={t("reviewInterval")}
-          description={t("leaveEmptyToReviewOnTheDateAbove")}
-          units="months"
-          value={reviewIntervalMonths ?? undefined}
-          onChange={(months) => {
-            setReviewIntervalMonths(months);
-            clearProblem("reviewInterval");
+        <TextArea
+          label={t("scope")}
+          value={scope}
+          onChange={(value) => { setScope(value); clearProblem("scope"); }}
+          onBlur={() => setFieldProblem("scope", validateTextField(scope, TEXT_MAX, t("enterAScope"), t("useUpTo1CharactersForTheScope", { value: formatCount(TEXT_MAX) })))}
+          rows={3}
+          isRequired
+          isDisabled={locked}
+          status={fieldStatus(problems, "scope")}
+        />
+      </FormSection>
+      <FormSection title="Ownership">
+        <PersonPicker
+          access={access}
+          role="operator"
+          label={t("controlOwner")}
+          value={ownerMemberId}
+          onChange={(value) => { setOwnerMemberId(value); clearProblem("owner"); }}
+          onAuthFailure={(failure) => onAccessChange(failure?.status === 404 ? undefined : failure)}
+          status={fieldStatus(problems, "owner")}
+          isRequired
+          isDisabled={locked}
+          knownPeople={initial?.owner ? [initial.owner] : undefined}
+        />
+        <RadioList
+          label={t("applicability")}
+          value={applicability}
+          onChange={(value) => {
+            if (value === "applicable" || value === "excluded") {
+              setApplicability(value);
+              if (value === "applicable") clearProblem("rationale");
+            }
           }}
-          onBlur={() => setFieldProblem("reviewInterval", validateReviewIntervalValue(reviewIntervalMonths))}
-          status={fieldStatus(problems, "reviewInterval")}
-          hasClear
-          min={1}
-          isIntegerOnly
+          isDisabled={locked}
+        >
+          <RadioListItem value="applicable" label={t("applicable")} />
+          <RadioListItem value="excluded" label={t("excluded")} />
+        </RadioList>
+        {applicability === "excluded" && (
+          <TextArea
+            label={t("applicabilityRationale")}
+            value={rationale}
+            onChange={(value) => { setRationale(value); clearProblem("rationale"); }}
+            onBlur={() => setFieldProblem(
+              "rationale",
+              validateTextField(rationale, TEXT_MAX, t("enterARationaleForExcludingThisControl"), t("useUpTo1CharactersForTheRationale", { value: formatCount(TEXT_MAX) })),
+            )}
+            rows={3}
+            isRequired
+            status={fieldStatus(problems, "rationale")}
+            isDisabled={locked}
+          />
+        )}
+      </FormSection>
+      <FormSection title="Review schedule">
+        <FieldPair>
+          <DateField
+            label={t("nextReviewDate")}
+            value={reviewDate}
+            onChange={(value) => { setReviewDate(value ?? undefined); clearProblem("reviewDate"); }}
+            onBlur={() => setFieldProblem("reviewDate", validateReviewDateValue(reviewDate, reviewDateRejected))}
+            onEntryErrorChange={(entry) => {
+              setReviewDateRejected(entry !== null);
+              edited.current.add("reviewDate");
+              if (entry === null) clearProblem("reviewDate");
+            }}
+            isRequired
+            isDisabled={locked}
+            status={fieldStatus(problems, "reviewDate")}
+          />
+          {!initial && (
+            <NumberInput
+              label={t("reviewInterval")}
+              description={t("leaveEmptyToReviewOnTheDateAbove")}
+              units="months"
+              value={reviewIntervalMonths ?? undefined}
+              onChange={(months) => {
+                setReviewIntervalMonths(months);
+                clearProblem("reviewInterval");
+              }}
+              onBlur={() => setFieldProblem("reviewInterval", validateReviewIntervalValue(reviewIntervalMonths))}
+              status={fieldStatus(problems, "reviewInterval")}
+              hasClear
+              min={1}
+              isIntegerOnly
+              isOptional
+              isDisabled={locked}
+            />
+          )}
+        </FieldPair>
+      </FormSection>
+      <FormSection title="Evidence">
+        <Selector
+          label={t("evidenceType")}
+          value={cadence ?? NOT_SET}
+          onChange={(value) => chooseType(isEvidenceType(value) ? value : null)}
+          options={EVIDENCE_TYPE_OPTIONS}
           isOptional
           isDisabled={locked}
         />
-      )}
-      <Selector
-        label={t("evidenceType")}
-        value={cadence ?? NOT_SET}
-        onChange={(value) => chooseType(isEvidenceType(value) ? value : null)}
-        options={EVIDENCE_TYPE_OPTIONS}
-        isOptional
-        isDisabled={locked}
-      />
-      {cadence === "continuous_automated" && (
-        <AutomatedRuleField access={access} value={rule} onChange={setRule} onAccessChange={onAccessChange} isDisabled={locked} />
-      )}
-      {cadence === "periodic_manual" && (
-        <>
-          <Selector
-            label={t("collectionInterval")}
-            value={interval ?? undefined}
-            onChange={(value) => { setEvidenceInterval(value && isInterval(value) ? value : null); clearProblem("interval"); }}
-            options={INTERVAL_OPTIONS}
-            status={fieldStatus(problems, "interval")}
-            isRequired
-            isDisabled={locked}
-          />
-          <NumberInput
-            label={t("graceWindow")}
-            description={t("daysAfterAPeriodStartsWhileThePrevious")}
-            units="days"
-            value={graceDays ?? undefined}
-            onChange={(days) => {
-              setGraceDays(days);
-              setGraceTooLong(false);
-              clearProblem("graceDays");
-            }}
-            onBlur={() => setFieldProblem("graceDays", validateGraceDaysValue(graceDays))}
-            status={graceTooLong ? { type: "error", message: t("useFewerDaysThanOneCollectionPeriod") } : fieldStatus(problems, "graceDays")}
-            hasClear
-            min={0}
-            isIntegerOnly
-            isOptional
-            isDisabled={locked}
-          />
-          <PersonPicker
-            access={access}
-            role="operator"
-            label={t("evidenceAssignee")}
-            description={t("defaultsToTheControlOwnerWhenEmpty")}
-            knownPeople={initial?.evidenceAssignee ? [initial.evidenceAssignee] : undefined}
-            value={assigneeMemberId}
-            onChange={(value) => { setAssigneeMemberId(value); clearProblem("assignee"); }}
-            onAuthFailure={(failure) => onAccessChange(failure?.status === 404 ? undefined : failure)}
-            status={fieldStatus(problems, "assignee")}
-            isOptional
-            isDisabled={locked}
-          />
-        </>
-      )}
+        {cadence === "continuous_automated" && (
+          <AutomatedRuleField access={access} value={rule} onChange={setRule} onAccessChange={onAccessChange} isDisabled={locked} />
+        )}
+        {cadence === "periodic_manual" && (
+          <>
+            <Selector
+              label={t("collectionInterval")}
+              value={interval ?? undefined}
+              onChange={(value) => { setEvidenceInterval(value && isInterval(value) ? value : null); clearProblem("interval"); }}
+              options={INTERVAL_OPTIONS}
+              status={fieldStatus(problems, "interval")}
+              isRequired
+              isDisabled={locked}
+            />
+            <NumberInput
+              label={t("graceWindow")}
+              description={t("daysAfterAPeriodStartsWhileThePrevious")}
+              units="days"
+              value={graceDays ?? undefined}
+              onChange={(days) => {
+                setGraceDays(days);
+                setGraceTooLong(false);
+                clearProblem("graceDays");
+              }}
+              onBlur={() => setFieldProblem("graceDays", validateGraceDaysValue(graceDays))}
+              status={graceTooLong ? { type: "error", message: t("useFewerDaysThanOneCollectionPeriod") } : fieldStatus(problems, "graceDays")}
+              hasClear
+              min={0}
+              isIntegerOnly
+              isOptional
+              isDisabled={locked}
+            />
+            <PersonPicker
+              access={access}
+              role="operator"
+              label={t("evidenceAssignee")}
+              description={t("defaultsToTheControlOwnerWhenEmpty")}
+              knownPeople={initial?.evidenceAssignee ? [initial.evidenceAssignee] : undefined}
+              value={assigneeMemberId}
+              onChange={(value) => { setAssigneeMemberId(value); clearProblem("assignee"); }}
+              onAuthFailure={(failure) => onAccessChange(failure?.status === 404 ? undefined : failure)}
+              status={fieldStatus(problems, "assignee")}
+              isOptional
+              isDisabled={locked}
+            />
+          </>
+        )}
+      </FormSection>
       {conflict && (
         <Notice status="error" title={t("thisControlHasANewerRevisionLoadThe")} />
       )}

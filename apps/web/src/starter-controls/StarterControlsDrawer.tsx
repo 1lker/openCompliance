@@ -4,7 +4,6 @@ import { formatCount } from "../ui/format";
 import { frameworkGroup } from "../framework-packs/frameworkFamilies";
 import { Button } from "@astryxdesign/core/Button";
 import { CheckboxList, CheckboxListItem } from "@astryxdesign/core/CheckboxList";
-import { Heading } from "@astryxdesign/core/Heading";
 import { Step, Stepper } from "@astryxdesign/core/Stepper";
 import { Text } from "@astryxdesign/core/Text";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
@@ -21,12 +20,12 @@ import { workspaceHref } from "../routes/paths";
 import { ApiError } from "../shared/apiError";
 import { createRequestId } from "../shared/requestId";
 import { withRequestTimeout } from "../shared/timeouts";
-import { useIsNarrow } from "../ui/breakpoints";
 import { useActionToast } from "../ui/feedback";
 import { ContentStack, EmptyState, InlineFacts, InlineRow, PageFailure, RowWithAction, TightStack } from "../ui/layout";
 import { packListName } from "../framework-packs/frameworkFamilies";
 import { Mark } from "../ui/marks/Mark";
-import { FormDrawer } from "../ui/overlay/FormDrawer";
+import { FormSection } from "../ui/forms/FormSection";
+import { FormDrawer, FormDrawerHeaderContent } from "../ui/overlay/FormDrawer";
 import { OverlayPresence, useOverlayPresence } from "../ui/overlay/OverlayPresence";
 import { PersonPicker } from "../ui/pickers/PersonPicker";
 import { setElementScrollTop } from "../ui/scrollRestore";
@@ -126,7 +125,6 @@ export default function StarterControlsDrawer({ access, search, openOn, entryId,
   const initialMode: Mode = openOn === "import" ? "import" : "starter";
   const initialStep: StarterStep = openOn && openOn !== "import" && openOn !== "mappings" ? openOn : FIRST_STEP;
   const [current, setCurrent] = useState<StarterStep>(initialStep);
-  const narrow = useIsNarrow();
   const toast = useActionToast();
   const queryClient = useQueryClient();
   const [mode, setMode] = useState<Mode>(initialMode);
@@ -510,16 +508,17 @@ export default function StarterControlsDrawer({ access, search, openOn, entryId,
       </CheckboxList>
     </ContentStack>
   ) : (
-    <ContentStack>
-      <Stepper activeStep={stepIndex} label={t("addStarterControls")} orientation={narrow ? "vertical" : "horizontal"}
-        onStepClick={(index) => { if (index < stepIndex && step !== "review") goTo(STARTER_STEPS[index]!); }}>
-        {STARTER_STEPS.map((name, index) => (
-          <Step key={name} step={index} label={stepLabels[name]} isDisabled={index > stepIndex} />
-        ))}
-      </Stepper>
-      <Heading level={3} ref={stepHeading} tabIndex={-1}>
-        {stepLabels[step]}
-      </Heading>
+    <FormSection title={stepLabels[step]} headingRef={stepHeading}>
+      <FormDrawerHeaderContent>
+        <div className="oc-panel-stepper">
+          <Stepper activeStep={stepIndex} label={t("addStarterControls")} orientation="horizontal"
+            onStepClick={(index) => { if (index < stepIndex && step !== "review") goTo(STARTER_STEPS[index]!); }}>
+            {STARTER_STEPS.map((name, index) => (
+              <Step key={name} step={index} label={stepLabels[name]} isDisabled={index > stepIndex} />
+            ))}
+          </Stepper>
+        </div>
+      </FormDrawerHeaderContent>
       {step === "frameworks" && mappingUpdates.length > 0 && (
         <RowWithAction
           summary={(
@@ -618,7 +617,7 @@ export default function StarterControlsDrawer({ access, search, openOn, entryId,
         <StarterReview created={created} owner={ownerRead.data} packs={reviewPacks} onLeave={leave}
           isLoading={coverageRead.isFetching} hasFailed={coverageRead.isError} onRetry={() => void coverageRead.refetch()} />
       )}
-    </ContentStack>
+    </FormSection>
   );
 
   const ready = mode === "import" || (library !== undefined && isSeeded);
