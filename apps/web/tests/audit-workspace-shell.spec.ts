@@ -55,12 +55,14 @@ async function expectRoleBadgeAndLinks(
 ) {
   const nav = await openNavigation(page);
   await expect(nav.getByText(workspaceId, { exact: true })).toHaveCount(0);
-  await expect(nav.getByText(roleLabel, { exact: true })).toBeVisible();
+  // The account names the role: on its row in the drawer and sheet, and in the rail's avatar's name and tooltip.
+  await expect(nav.locator(".workspace-rail-dock").getByRole("button", { name: new RegExp(`\\b${roleLabel}\\b`) })).toBeVisible();
+  const pages = await readRailPages(nav);
   for (const label of expectedLinks) {
-    await expect(nav.getByRole("link", { name: label, exact: true })).toBeVisible();
+    expect(pages, `the navigation offers ${label}`).toContain(label);
   }
   for (const label of forbiddenLinks) {
-    await expect(nav.getByRole("link", { name: label, exact: true })).toHaveCount(0);
+    expect(pages, `the navigation leaves out ${label}`).not.toContain(label);
   }
   await closeCompactNavigation(page);
 }

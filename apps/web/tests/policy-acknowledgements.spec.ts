@@ -1,5 +1,6 @@
 import { createHash } from "node:crypto";
 import { expect, test, type Page } from "@playwright/test";
+import { followRailLink } from "./support/workspaceNavigation";
 import type { WorkspaceAccess } from "../src/api";
 import type { components } from "../src/generated/schema";
 import type {

@@ -1,4 +1,5 @@
 import { expect, test, type Locator, type Page } from "@playwright/test";
+import { followRailLink, showSection } from "./support/workspaceNavigation";
 import type { Check, Overview, WorkspaceAccess } from "../src/api";
 import type { components } from "../src/generated/schema";
 import type { MyWork, WorkGroup, WorkItem } from "../src/my-work/transport";

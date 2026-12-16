@@ -1,6 +1,6 @@
 import { execFileSync } from "node:child_process";
 import { expect, test } from "@playwright/test";
-import { navigationToggle } from "./support/workspaceNavigation";
+import { followRailLink, navigationToggle, railLink, readRailPages } from "./support/workspaceNavigation";
 
 const project = process.env.OPEN_COMPLIANCE_EXAMPLE_TEST_PROJECT;
 const origin = process.env.OPEN_COMPLIANCE_BASE_URL;
@@ -85,17 +85,15 @@ test("keeps evidence private until sign-in and opens the real workspace sidebar"
     return sidebar;
   };
   const overviewNavigation = await navigation();
-  for (const name of ["Home", "Evidence", "Audits", "Connectors"]) {
-    await expect(overviewNavigation.getByRole("link", { name, exact: true })).toBeVisible();
-  }
-  for (const name of ["GitHub connection", "Google Workspace", "Roadmap"]) {
-    await expect(overviewNavigation.getByRole("link", { name, exact: true })).toHaveCount(0);
-  }
-  await expect(overviewNavigation.getByText(workspace, { exact: true })).toBeVisible();
-  await expect(overviewNavigation.getByText("Administrator, Compliance manager", { exact: true })).toBeVisible();
-  await expect(overviewNavigation.getByRole("link", { name: "Home", exact: true }))
-    .toHaveAttribute("aria-current", "page");
-  await overviewNavigation.getByRole("link", { name: "Evidence", exact: true }).click();
+  // The panel shows one section's pages at a time, so each page is read through its section.
+  const pages = await readRailPages(overviewNavigation);
+  for (const name of ["Home", "Evidence", "Audits", "Connectors"]) expect(pages, name).toContain(name);
+  for (const name of ["GitHub connection", "Google Workspace", "Roadmap"]) expect(pages, name).not.toContain(name);
+  // The account row names the member's roles and the workspace (from 1024 px in its accessible name and tooltip).
+  await expect(overviewNavigation.getByRole("button", { name: /Administrator, Compliance manager/ }))
+    .toHaveAccessibleName(new RegExp(workspace));
+  await expect(await railLink(overviewNavigation, "Home")).toHaveAttribute("aria-current", "page");
+  await followRailLink(overviewNavigation, "Evidence");
   await expect(heading("Evidence")).toBeVisible();
   await expect(checks.getByRole("link")).toHaveCount(3);
   await checks.getByRole("link", { name: `${checkTitle} ${repository}`, exact: true }).click();
@@ -103,9 +101,9 @@ test("keeps evidence private until sign-in and opens the real workspace sidebar"
   await expect(detail.getByText("Passed", { exact: true })).toBeVisible();
   await expect(detail.getByText("Bundled example snapshot", { exact: true }).first()).toBeVisible();
 
-  await (await navigation()).getByRole("link", { name: "Audits", exact: true }).click();
+  await followRailLink(await navigation(), "Audits");
   await expect(heading("Audits")).toBeVisible();
-  await (await navigation()).getByRole("link", { name: "Home", exact: true }).click();
+  await followRailLink(await navigation(), "Home");
   await expect(heading("Home")).toBeVisible();
 
   await (await navigation()).getByRole("button", { name: /Administrator, Compliance manager/ }).click();

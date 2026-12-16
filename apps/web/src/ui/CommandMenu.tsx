@@ -1,11 +1,9 @@
-import { Button } from "@astryxdesign/core/Button";
 import { CommandPalette, CommandPaletteFooter, CommandPaletteInput } from "@astryxdesign/core/CommandPalette";
 import { HStack } from "@astryxdesign/core/HStack";
 import { Icon } from "@astryxdesign/core/Icon";
-import { Kbd } from "@astryxdesign/core/Kbd";
 import { Text } from "@astryxdesign/core/Text";
 import { createStaticSource, type SearchableItem, type SearchSource } from "@astryxdesign/core/Typeahead";
-import { useCallback, useEffect, useMemo, useRef, type ComponentProps, type ReactNode } from "react";
+import { useCallback, useEffect, useMemo, useRef, type ComponentProps } from "react";
 
 /**
  * The workspace command menu (DESIGN.md "Command menu"): `Mod+K` (⌘K on Apple platforms, Ctrl K elsewhere) or the
@@ -245,45 +243,12 @@ export function CommandMenu({
   );
 }
 
-/**
- * The control that opens the command menu: an icon button with a tooltip in the rail (beside Collapse, or under Expand
- * when the rail is collapsed), and a full-width search row with its shortcut in the navigation drawer and sheet.
- */
-function shortcutText(): string {
+/** The command menu's shortcut as the Search controls show it: ⌘K on Apple platforms, Ctrl K elsewhere. */
+export function shortcutText(): string {
   return isApplePlatform() ? "⌘K" : "Ctrl K";
 }
 
-function shortcutAria(): string {
+/** The same shortcut for `aria-keyshortcuts`. */
+export function shortcutAria(): string {
   return isApplePlatform() ? "Meta+K" : "Control+K";
-}
-
-export function CommandMenuTrigger({ compact, onOpen }: { compact: boolean; onOpen: () => void }): ReactNode {
-  if (compact) {
-    return (
-      <Button
-        label="Search"
-        variant="ghost"
-        size="sm"
-        isIconOnly
-        icon={<Icon icon="search" size="sm" />}
-        tooltip={`Search and go to (${shortcutText()})`}
-        aria-keyshortcuts={shortcutAria()}
-        className="oc-command-trigger-icon"
-        onClick={onOpen}
-      />
-    );
-  }
-  return (
-    <Button
-      label="Search"
-      variant="secondary"
-      size="sm"
-      width="100%"
-      icon={<Icon icon="search" size="sm" />}
-      endContent={<span className="oc-command-shortcut" aria-hidden="true"><Kbd keys="mod+k" /></span>}
-      className="oc-command-trigger"
-      aria-keyshortcuts={shortcutAria()}
-      onClick={onOpen}
-    />
-  );
 }

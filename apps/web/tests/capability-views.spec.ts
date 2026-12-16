@@ -429,14 +429,9 @@ test("a control owner changes only their own controls and sees no workspace admi
   await page.keyboard.press("Escape");
 
   const navigation = await workspaceNavigation(page);
-  await expect(navigation.getByRole("link", { name: "Home", exact: true })).toBeVisible();
-  await expect(navigation.getByRole("link", { name: "Controls" })).toBeVisible();
-  await expect(navigation.getByRole("link", { name: "Risks", exact: true })).toBeVisible();
-  await expect(navigation.getByRole("link", { name: "Connectors", exact: true })).toHaveAttribute("href", "/connectors/prowler-scans");
-  await expect(navigation.getByRole("link", { name: "Access reviews", exact: true })).toBeVisible();
+  const pages = await readRailPages(navigation);
   // Every member outside the demo workspace reaches Settings for their own AI assistants.
-  await expect(navigation.getByRole("link", { name: "Settings", exact: true })).toBeVisible();
-  for (const hidden of ["Frameworks", "GitHub connection"]) {
-    await expect(navigation.getByRole("link", { name: hidden, exact: true }), hidden).toHaveCount(0);
-  }
+  for (const visible of ["Home", "Controls", "Risks", "Access reviews", "Settings"]) expect(pages, visible).toContain(visible);
+  await expect(await railLink(navigation, "Connectors")).toHaveAttribute("href", "/connectors/prowler-scans");
+  for (const hidden of ["Frameworks", "GitHub connection"]) expect(pages, hidden).not.toContain(hidden);
 });
