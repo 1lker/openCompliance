@@ -1,35 +1,43 @@
 import { Button } from "@astryxdesign/core/Button";
+import { CheckboxInput } from "@astryxdesign/core/CheckboxInput";
 import { Link } from "@astryxdesign/core/Link";
 import { MetadataListItem } from "@astryxdesign/core/MetadataList";
 import { MoreMenu } from "@astryxdesign/core/MoreMenu";
 import { Text } from "@astryxdesign/core/Text";
 import { TextArea } from "@astryxdesign/core/TextArea";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { useEffect, useRef, useState, type ReactNode } from "react";
+import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
 import type { WorkspaceAccess } from "../api";
+import { NO_INDEPENDENT_APPROVER } from "../check-exceptions/approvalMark";
+import { isTransientFailure } from "../data/queryClient";
+import { usePagedRecordsQuery } from "../data/usePagedRecordsQuery";
 import { apiErrorCode, isAuthError, type ApiError } from "../shared/apiError";
 import { codePointLength, trimProgramText } from "../shared/decoders";
-import { TEXT_MAX } from "../shared/limits";
+import { REGISTER_PAGE_SIZE, TEXT_MAX } from "../shared/limits";
 import { createRequestId } from "../shared/requestId";
 import { DateText } from "../ui/DateText";
 import { useActionToast } from "../ui/feedback";
-import { Facts, InlineFacts, ListRow, PageFailure, Rows } from "../ui/layout";
+import { Facts, InlineFacts, ListRow, PageFailure, RecordPages, Rows } from "../ui/layout";
 import { FormDialog } from "../ui/overlay/Dialogs";
 import { InfoDrawer } from "../ui/overlay/InfoDrawer";
 import { Person } from "../ui/Person";
+import { RegionSkeleton } from "../ui/states/PageSkeleton";
 import { LifecycleText } from "../ui/status/LifecycleText";
 import { reachesSection } from "../workspace-session/capabilities";
 import { registers, type Kind } from "./registerApi";
 import {
   approvalKey,
   approveRegister,
+  changesKey,
   downloadRegister,
   registerApproval,
+  registerChanges,
+  type RegisterApproval,
   type RegisterApprovalState,
   type RegisterChange,
   type RegisterFormat,
 } from "./registerApprovalApi";
-import { triggerFileDownload } from "./transport";
+import { IndependentApproverRequiredError, triggerFileDownload } from "./transport";
 
 type Options = {
   access: WorkspaceAccess;
@@ -57,7 +65,10 @@ export function useRegisterApproval({ access, kind, isReady, onOpenRecord, onAcc
   const controller = useRef<AbortController | null>(null);
   useEffect(() => () => controller.current?.abort(), []);
   const toast = useActionToast();
-  const data = query.data;
+  // A read that failed on the way keeps the approval read last under a refresh failure; any other failure withdraws it.
+  const retain = Boolean(query.data) && isTransientFailure(query.error);
+  const failed = query.isError && !retain;
+  const data = failed ? undefined : query.data;
   const approval = data?.approval ?? null;
   const canApprove = reachesSection(access, "approveIsmsRegister");
 
@@ -103,8 +114,9 @@ export function useRegisterApproval({ access, kind, isReady, onOpenRecord, onAcc
       items={items.map(item => ({ ...item, isDisabled: downloading }))} />
   ) : null;
 
-  const line = query.isError && !data ? (
-    <PageFailure kind="load" title="Could not load the register's approval" onRetry={() => void query.refetch()} />
+  const line = failed ? (
+    <PageFailure kind="load" title="Could not load the register's approval" isRetrying={query.isRefetching}
+      onRetry={() => void query.refetch()} />
   ) : !data || (!approval && !data.recordCount) ? null : !approval ? (
     <LifecycleText kind="register_approval" state="not_approved" />
   ) : (
@@ -112,9 +124,10 @@ export function useRegisterApproval({ access, kind, isReady, onOpenRecord, onAcc
       <LifecycleText kind="register_approval" state={data.state === "unchanged" ? "approved" : "changed"} />
       <Text>Approved <DateText value={approval.approvedAt} /></Text>
       <Person person={approval.approvedBy} inline />
-      {data.changes.length > 0 && (
+      {approval.singleOperator && <Text type="supporting" color="secondary">{NO_INDEPENDENT_APPROVER}</Text>}
+      {data.changeCount > 0 && (
         <Link onClick={() => setShowingChanges(true)} hasUnderline>
-          {data.changes.length === 1 ? "View 1 change" : "View " + data.changes.length + " changes"}
+          {data.changeCount === 1 ? "View 1 change" : "View " + data.changeCount + " changes"}
         </Link>
       )}
     </InlineFacts>
@@ -122,33 +135,72 @@ export function useRegisterApproval({ access, kind, isReady, onOpenRecord, onAcc
 
   const status = (
     <>
+      {retain && (
+        <PageFailure kind="refresh" title="Could not refresh the register's approval" loadedAt={query.dataUpdatedAt}
+          isRetrying={query.isRefetching} onRetry={() => void query.refetch()} />
+      )}
       {line}
       {approving && data && (
         <ApproveDialog access={access} kind={kind} state={data} onAccessChange={onAccessChange}
           onClose={() => setApproving(false)} />
       )}
       {approval && data && (
-        <InfoDrawer isOpen={showingChanges && data.changes.length > 0} title="Changes since approval"
+        <InfoDrawer isOpen={showingChanges && data.changeCount > 0} title="Changes since approval"
           subtitle={registers[kind].label} onClose={() => setShowingChanges(false)}>
-          <InlineFacts>
-            <Text>Approved <DateText value={approval.approvedAt} withTime /></Text>
-            <Person person={approval.approvedBy} inline />
-          </InlineFacts>
-          <Rows aria-label="Changes since approval">
-            {data.changes.map(change => (
-              <ListRow key={change.recordId} title={change.title} meta={describe(change, kind)}
-                onActivate={() => {
-                  setShowingChanges(false);
-                  onOpenRecord(change.recordId);
-                }} />
-            ))}
-          </Rows>
+          <ApprovedBy approval={approval} withTime />
+          {showingChanges && (
+            <ChangePages access={access} kind={kind} onOpen={id => {
+              setShowingChanges(false);
+              onOpenRecord(id);
+            }} />
+          )}
         </InfoDrawer>
       )}
     </>
   );
 
   return { action, menu, status };
+}
+
+/** Who approved the register and when, with the single-operator mark when no independent approver signed it off. */
+function ApprovedBy({ approval, withTime }: { approval: RegisterApproval; withTime?: boolean }) {
+  return (
+    <InlineFacts>
+      {withTime ? <Text>Approved <DateText value={approval.approvedAt} withTime /></Text>
+        : <DateText value={approval.approvedAt} />}
+      <Person person={approval.approvedBy} inline />
+      {approval.singleOperator && <Text type="supporting" color="secondary">{NO_INDEPENDENT_APPROVER}</Text>}
+    </InlineFacts>
+  );
+}
+
+/** The changes since the approval, one page at a time, in record order. */
+function ChangePages({ access, kind, onOpen }: { access: WorkspaceAccess; kind: Kind; onOpen: (id: string) => void }) {
+  const read = useCallback((after: string | null, signal: AbortSignal) => registerChanges(access, kind, after, signal),
+    [access, kind]);
+  const list = usePagedRecordsQuery(changesKey(access, kind), read, undefined, { numbered: true, serverOrder: true });
+  const changes = list.page?.items ?? [];
+  return (
+    <>
+      {list.status === "loading" && !list.page && <RegionSkeleton label="Loading changes" rows={2} />}
+      {list.status === "error" && (
+        <PageFailure kind="load" title="Could not load the changes" isRetrying={list.busy} onRetry={() => list.load()} />
+      )}
+      {changes.length > 0 && (
+        <Rows aria-label="Changes since approval">
+          {changes.map(change => (
+            <ListRow key={change.id} title={change.title} meta={describe(change, kind)}
+              onActivate={() => onOpen(change.recordId)} />
+          ))}
+        </Rows>
+      )}
+      <RecordPages label="Change pages" page={list.pageNumber} hasMore={list.hasNext} pageSize={REGISTER_PAGE_SIZE}
+        itemCount={changes.length} isDisabled={list.busy} onChange={list.goTo}
+        failure={list.pageFailed
+          ? { title: "Could not load more changes", onRetry: list.retryPage, isRetrying: list.busy }
+          : undefined} />
+    </>
+  );
 }
 
 const fieldNames = (kind: Kind): Record<RegisterChange["fields"][number], string> => ({
@@ -176,6 +228,8 @@ function ApproveDialog({ access, kind, state, onClose, onAccessChange }: {
   onAccessChange: (error?: ApiError) => void;
 }) {
   const [note, setNote] = useState("");
+  const [singleOperator, setSingleOperator] = useState(false);
+  const [needsSingleOperator, setNeedsSingleOperator] = useState(false);
   const [error, setError] = useState("");
   const request = useRef(createRequestId("isms-register-approve"));
   const controller = useRef<AbortController | null>(null);
@@ -188,7 +242,8 @@ function ApproveDialog({ access, kind, state, onClose, onAccessChange }: {
     mutationFn: () => {
       const current = new AbortController();
       controller.current = current;
-      return approveRegister(access, kind, state.currentDigest, trimmed, request.current, current.signal);
+      return approveRegister(access, kind, state.currentDigest, trimmed, singleOperator, request.current,
+        current.signal);
     },
     onSuccess: () => {
       void client.invalidateQueries({ queryKey: approvalKey(access, kind) });
@@ -198,6 +253,13 @@ function ApproveDialog({ access, kind, state, onClose, onAccessChange }: {
     },
     onError: failure => {
       if (controller.current?.signal.aborted) return;
+      if (failure instanceof IndependentApproverRequiredError) {
+        request.current = createRequestId("isms-register-approve");
+        setNeedsSingleOperator(true);
+        setError("You made the latest edit to a record of this register. Ask another approver to approve it, "
+          + "or confirm a single-operator approval below.");
+        return;
+      }
       if (isAuthError(failure)) {
         onAccessChange(failure);
         return;
@@ -225,13 +287,10 @@ function ApproveDialog({ access, kind, state, onClose, onAccessChange }: {
       {state.approval && (
         <Facts placement="stack">
           <MetadataListItem label="Last approved">
-            <InlineFacts>
-              <DateText value={state.approval.approvedAt} />
-              <Person person={state.approval.approvedBy} inline />
-            </InlineFacts>
+            <ApprovedBy approval={state.approval} />
           </MetadataListItem>
           <MetadataListItem label="Changes since">
-            <Text hasTabularNumbers>{state.changes.length}</Text>
+            <Text hasTabularNumbers>{state.changeCount}</Text>
           </MetadataListItem>
         </Facts>
       )}
@@ -243,6 +302,18 @@ function ApproveDialog({ access, kind, state, onClose, onAccessChange }: {
           setError("");
         }}
         status={tooLong ? { type: "error", message: `Keep the note within ${TEXT_MAX} characters.` } : undefined} />
+      {(state.editedByYou || needsSingleOperator) && (
+        <CheckboxInput
+          label="Approve without an independent approver"
+          description="Record a single-operator approval because you made the latest edit to a record of this register."
+          value={singleOperator}
+          onChange={checked => {
+            setSingleOperator(checked);
+            request.current = createRequestId("isms-register-approve");
+            setError("");
+          }}
+          isDisabled={mutation.isPending} />
+      )}
     </FormDialog>
   );
 }

@@ -1,7 +1,7 @@
 import { queryOptions } from "@tanstack/react-query";
 import type { WorkspaceAccess } from "../api";
 import { isPersonOf } from "../people/personRecord";
-import { isProgramRecordId } from "../program-scope/transport";
+import { isProgramRecordId, type ScopePage } from "../program-scope/transport";
 import { ApiError, errorCodeFromPayload, readErrorPayload } from "../shared/apiError";
 import { isNonNegativeSafeInteger, isOneOf, isPositiveSafeInteger, isRecord, isTimestamp, isValidId, isValidText } from "../shared/decoders";
 import { TEXT_MAX, TITLE_MAX } from "../shared/limits";
@@ -26,6 +26,8 @@ export type RegisterApproval = {
   contentDigest: string;
   note: string | null;
   approvedBy: PersonRecord;
+  /** The approver made the latest edit to a record the approval froze: no independent approver signed it off. */
+  singleOperator: boolean;
   approvedAt: string;
 };
 
@@ -39,10 +41,19 @@ export type RegisterChange = {
 export type RegisterApprovalState = {
   state: typeof drifts[number];
   approval: RegisterApproval | null;
+  /** The first page of changes since the approval, in record order. */
   changes: RegisterChange[];
+  /** Every change since the approval, on every page. */
+  changeCount: number;
+  nextAfter: string | null;
   recordCount: number;
+  /** The member made the latest edit to a record the register holds: their approval is a single-operator one. */
+  editedByYou: boolean;
   currentDigest: string;
 };
+
+/** A change as a row of a paged list. */
+export type ListedChange = RegisterChange & { id: string };
 
 const DIGEST = /^[0-9a-f]{64}$/;
 
@@ -58,7 +69,7 @@ function validApproval(value: unknown, kind: Kind): value is RegisterApproval {
   return isRecord(value) && value.kind === kind && isProgramRecordId(value.id)
     && isPositiveSafeInteger(value.sequence) && isPositiveSafeInteger(value.recordCount)
     && isDigest(value.contentDigest) && (value.note === null || isValidText(value.note, TEXT_MAX))
-    && person(value.approvedBy)
+    && person(value.approvedBy) && typeof value.singleOperator === "boolean"
     && isTimestamp(value.approvedAt);
 }
 
@@ -73,36 +84,58 @@ export function approvalKey(access: WorkspaceAccess, kind: Kind) {
   return [...iso27001IsmsKeys.all(access), "registers", kind, "approval"] as const;
 }
 
+export function changesKey(access: WorkspaceAccess, kind: Kind) {
+  return [...approvalKey(access, kind), "changes"] as const;
+}
+
+/** The register's approval, with the page of changes after the record `after`. */
+async function readApproval(access: WorkspaceAccess, kind: Kind, after: string | null,
+  signal: AbortSignal): Promise<RegisterApprovalState> {
+  const query = new URLSearchParams({ kind, ...(after ? { after } : {}) });
+  const { record } = await requestScopedJson(path + "?" + query.toString(), access, {}, signal);
+  const { state, approval, changes, changeCount, nextAfter, recordCount, editedByYou, currentDigest } = record;
+  if (record.kind !== kind || !isOneOf(drifts, state) || !isNonNegativeSafeInteger(recordCount)
+    || !isDigest(currentDigest) || !Array.isArray(changes) || !changes.every(validChange)
+    || !isNonNegativeSafeInteger(changeCount) || changes.length > changeCount
+    || (nextAfter !== null && !isProgramRecordId(nextAfter)) || typeof editedByYou !== "boolean"
+    || (approval === null) !== (state === "not_approved")
+    || (approval !== null && !validApproval(approval, kind))
+    || (state === "changed_since_approval") !== (changeCount > 0)) {
+    throw new Iso27001ScopeError("Invalid register approval");
+  }
+  return {
+    state, approval: approval as RegisterApproval | null, changes, changeCount, nextAfter, recordCount, editedByYou,
+    currentDigest,
+  };
+}
+
 export function registerApproval(access: WorkspaceAccess, kind: Kind) {
   return queryOptions({
     queryKey: approvalKey(access, kind),
-    queryFn: async ({ signal }): Promise<RegisterApprovalState> => {
-      const { record } = await requestScopedJson(path + "?kind=" + kind, access, {}, signal);
-      const { state, approval, changes, recordCount, currentDigest } = record;
-      if (record.kind !== kind || !isOneOf(drifts, state) || !isNonNegativeSafeInteger(recordCount)
-        || !isDigest(currentDigest) || !Array.isArray(changes) || !changes.every(validChange)
-        || (approval === null) !== (state === "not_approved")
-        || (approval !== null && !validApproval(approval, kind))
-        || (state === "changed_since_approval") !== (changes.length > 0)) {
-        throw new Iso27001ScopeError("Invalid register approval");
-      }
-      return { state, approval: approval as RegisterApproval | null, changes, recordCount, currentDigest };
-    },
+    queryFn: ({ signal }) => readApproval(access, kind, null, signal),
   });
 }
 
+/** One page of the changes since the register's approval, read after the record `after`. */
+export async function registerChanges(access: WorkspaceAccess, kind: Kind, after: string | null,
+  signal: AbortSignal): Promise<ScopePage<ListedChange>> {
+  const { changes, nextAfter } = await readApproval(access, kind, after, signal);
+  return { items: changes.map(change => ({ ...change, id: change.recordId })), nextBefore: nextAfter };
+}
+
 export async function approveRegister(access: WorkspaceAccess, kind: Kind, expectedDigest: string, note: string,
-  requestId: string, signal: AbortSignal): Promise<RegisterApproval> {
+  singleOperator: boolean, requestId: string, signal: AbortSignal): Promise<RegisterApproval> {
   const { record } = await requestScopedJson(path, access, {
     method: "POST",
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify({
       workspaceId: access.workspaceId, memberId: access.memberId, requestId, kind, expectedDigest,
-      note: note || undefined,
+      note: note || undefined, ...(singleOperator ? { singleOperator: true } : {}),
     }),
   }, signal);
   const approval = record.approval;
-  if (!validApproval(approval, kind) || approval.contentDigest !== expectedDigest) {
+  if (!validApproval(approval, kind) || approval.contentDigest !== expectedDigest
+    || approval.singleOperator !== singleOperator) {
     throw new Iso27001ScopeError("Invalid register approval receipt");
   }
   return approval;

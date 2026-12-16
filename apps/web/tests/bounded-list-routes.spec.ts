@@ -38,7 +38,6 @@ const BOUNDED_BY_DEFINITION: Record<string, string> = {
   "/api/email-domains": "the organization's own sending domains, which an operator lists by hand; each carries the fixed set of the release's rules",
   "/api/people-joins": "the active HR roster sources and API training snapshots are bounded by the fixed set of HR and training providers the release supports",
   "/api/iso-27001/registers/suggestions": "a register's suggestions come from the fixed set of company profile answers and at most 200 approved or in-use vendors",
-  "/api/iso-27001/registers/approvals": "one change per record of one register since its latest approval, which the approver reads in full before approving the register again",
   "/api/program/trainings": "the workspace's active trainings, newest first, at most 200",
   "/api/program/responsibilities": "the fixed set of five program responsibilities and their 500 newest changes",
   "/api/trainings/mine": "the trainings assigned to the signed-in member, at most 200",
