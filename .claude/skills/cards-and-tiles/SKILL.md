@@ -20,14 +20,18 @@ Rules: DESIGN.md §4.1 (frames), §4.10 "Cards", §4.9 (rhythm, count tiles), "S
 - Register, overview, settings and form pages: regions are flat on the page, 32 px apart, no divider, no frame.
 - Home: `HomeCard` / `HomeGroup` (`home-cards.css`), the record page's section card.
 - One frame level: nothing bordered inside a card. No frames inside a drawer, peek or dialog, except `SecretCard`.
+- No shadow on anything in the page: a card, tile, region card, Properties panel, notice or Home card has a 1 px
+  hairline (or a surface step) as its edge, never a shadow, and never a shadow plus a border plus a fill change. Never
+  pass `elevation` to `Card`, `ClickableCard` or `Banner`; shadows belong to floating layers (`foundations-tokens`).
 
 ## Card anatomy (`Tile`, `StatTile`, `CatalogueCard`, record card)
 
 1. Header row: mark (fixed size), title (one line, medium) with one muted meta line, then the status chip (only if it
    differs from its group) and `⋯` at the end.
 2. Primary metric: one number or one bar, with at most two facts on one muted line.
-3. Actions: at most one, bottom right, an `ActionLink`; or the whole card is the link (`Tile href`, chevron shown).
-- No underlined link, no two chips, no free text in a card. Cards in one grid share height and padding (`padding={4}`).
+3. Actions: at most one, bottom right, an `ActionLink`; or the whole card is the link (`Tile href`, chevron shown); a
+   `CatalogueCard` with `onOpen` opens its preview from anywhere on the card, its one action on top.
+- No underlined link (at rest or on hover), no two chips, no free text in a card. Cards in one grid share height and padding (`padding={4}`).
 
 ## Stat tiles
 

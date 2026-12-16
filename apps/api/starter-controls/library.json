@@ -1,6 +1,6 @@
 {
   "formatVersion": 1,
-  "version": 75,
+  "version": 76,
   "name": "Open Compliance starter controls",
   "note": "Written by the Open Compliance project in its own words. Requirements are named only by their codes in the shipped framework packs; no standard text is reproduced. Review intervals are suggestions for the team to change.",
   "entries": [
@@ -58,6 +58,28 @@
             "12.5.3",
             "A3.2.1",
             "A3.2.3"
+          ]
+        },
+        {
+          "framework": "iso-iec-42001",
+          "edition": "2023",
+          "requirements": [
+            "4"
+          ]
+        },
+        {
+          "framework": "iso-iec-27701",
+          "edition": "2025",
+          "requirements": [
+            "4"
+          ]
+        },
+        {
+          "framework": "fr-hds",
+          "edition": "2.0",
+          "requirements": [
+            "EXI 02",
+            "EXI 04"
           ]
         }
       ]
@@ -181,6 +203,22 @@
             "12.1.4",
             "12.4.1",
             "A3.1.1"
+          ]
+        },
+        {
+          "framework": "iso-iec-42001",
+          "edition": "2023",
+          "requirements": [
+            "5",
+            "9"
+          ]
+        },
+        {
+          "framework": "iso-iec-27701",
+          "edition": "2025",
+          "requirements": [
+            "5",
+            "9"
           ]
         }
       ]
@@ -392,6 +430,28 @@
             "12.3.1",
             "12.3.2"
           ]
+        },
+        {
+          "framework": "iso-iec-42001",
+          "edition": "2023",
+          "requirements": [
+            "6",
+            "8"
+          ]
+        },
+        {
+          "framework": "iso-iec-27701",
+          "edition": "2025",
+          "requirements": [
+            "8"
+          ]
+        },
+        {
+          "framework": "fr-hds",
+          "edition": "2.0",
+          "requirements": [
+            "EXI 05"
+          ]
         }
       ]
     },
@@ -539,6 +599,20 @@
             "314.4(g)",
             "314.4(h)(5)"
           ]
+        },
+        {
+          "framework": "iso-iec-42001",
+          "edition": "2023",
+          "requirements": [
+            "10"
+          ]
+        },
+        {
+          "framework": "iso-iec-27701",
+          "edition": "2025",
+          "requirements": [
+            "10"
+          ]
         }
       ]
     },
@@ -669,6 +743,29 @@
             "12.4.2",
             "12.4.2.1",
             "A3.3.3"
+          ]
+        },
+        {
+          "framework": "iso-iec-42001",
+          "edition": "2023",
+          "requirements": [
+            "9"
+          ]
+        },
+        {
+          "framework": "iso-iec-27701",
+          "edition": "2025",
+          "requirements": [
+            "9",
+            "A.3.15",
+            "A.3.16"
+          ]
+        },
+        {
+          "framework": "fr-hds",
+          "edition": "2.0",
+          "requirements": [
+            "EXI 16"
           ]
         }
       ]
@@ -835,6 +932,20 @@
             "12.1.2",
             "12.1.3"
           ]
+        },
+        {
+          "framework": "iso-iec-27701",
+          "edition": "2025",
+          "requirements": [
+            "A.3.3"
+          ]
+        },
+        {
+          "framework": "fr-hds",
+          "edition": "2.0",
+          "requirements": [
+            "EXI 09"
+          ]
         }
       ]
     },
@@ -964,6 +1075,27 @@
             "10.1.2",
             "11.1.2",
             "12.1.3"
+          ]
+        },
+        {
+          "framework": "iso-iec-42001",
+          "edition": "2023",
+          "requirements": [
+            "A.3.2"
+          ]
+        },
+        {
+          "framework": "iso-iec-27701",
+          "edition": "2025",
+          "requirements": [
+            "A.3.4"
+          ]
+        },
+        {
+          "framework": "fr-hds",
+          "edition": "2.0",
+          "requirements": [
+            "EXI 13"
           ]
         }
       ]
@@ -1322,6 +1454,13 @@
           "requirements": [
             "C1.1"
           ]
+        },
+        {
+          "framework": "iso-iec-27701",
+          "edition": "2025",
+          "requirements": [
+            "A.3.18"
+          ]
         }
       ]
     },
@@ -1496,6 +1635,28 @@
             "12.6.3.1",
             "12.6.3.2"
           ]
+        },
+        {
+          "framework": "iso-iec-27701",
+          "edition": "2025",
+          "requirements": [
+            "7",
+            "A.3.17"
+          ]
+        },
+        {
+          "framework": "21-cfr-part-11",
+          "edition": "2026",
+          "requirements": [
+            "11.10(i)"
+          ]
+        },
+        {
+          "framework": "fr-hds",
+          "edition": "2.0",
+          "requirements": [
+            "EXI 10"
+          ]
         }
       ]
     },
@@ -1649,6 +1810,13 @@
             "8.2.5",
             "8.2.6",
             "9.3.1.1"
+          ]
+        },
+        {
+          "framework": "iso-iec-27701",
+          "edition": "2025",
+          "requirements": [
+            "A.3.8"
           ]
         }
       ]
@@ -1957,6 +2125,29 @@
             "7.3.2",
             "7.3.3"
           ]
+        },
+        {
+          "framework": "21-cfr-part-11",
+          "edition": "2026",
+          "requirements": [
+            "11.10(d)",
+            "11.10(g)"
+          ]
+        },
+        {
+          "framework": "ferpa",
+          "edition": "2026",
+          "requirements": [
+            "99.12",
+            "99.31"
+          ]
+        },
+        {
+          "framework": "fr-hds",
+          "edition": "2.0",
+          "requirements": [
+            "EXI 23"
+          ]
         }
       ]
     },
@@ -2102,6 +2293,20 @@
           "requirements": [
             "7.2.3",
             "8.2.4"
+          ]
+        },
+        {
+          "framework": "iso-iec-27701",
+          "edition": "2025",
+          "requirements": [
+            "A.3.9"
+          ]
+        },
+        {
+          "framework": "21-cfr-part-11",
+          "edition": "2026",
+          "requirements": [
+            "11.10(d)"
           ]
         }
       ]
@@ -2273,6 +2478,13 @@
             "7.2.4",
             "7.2.5.1",
             "A3.4.1"
+          ]
+        },
+        {
+          "framework": "iso-iec-27701",
+          "edition": "2025",
+          "requirements": [
+            "A.3.9"
           ]
         }
       ]
@@ -2880,6 +3092,20 @@
             "8.3.8",
             "8.3.9"
           ]
+        },
+        {
+          "framework": "iso-iec-27701",
+          "edition": "2025",
+          "requirements": [
+            "A.3.23"
+          ]
+        },
+        {
+          "framework": "21-cfr-part-11",
+          "edition": "2026",
+          "requirements": [
+            "11.300(a)"
+          ]
         }
       ]
     },
@@ -3070,6 +3296,13 @@
             "6.5.1",
             "6.5.4"
           ]
+        },
+        {
+          "framework": "iso-iec-42001",
+          "edition": "2023",
+          "requirements": [
+            "A.6.2.5"
+          ]
         }
       ]
     },
@@ -3248,6 +3481,22 @@
             "6.2.1",
             "6.2.2",
             "6.2.4"
+          ]
+        },
+        {
+          "framework": "iso-iec-42001",
+          "edition": "2023",
+          "requirements": [
+            "A.6.1.3"
+          ]
+        },
+        {
+          "framework": "iso-iec-27701",
+          "edition": "2025",
+          "requirements": [
+            "A.3.27",
+            "A.3.28",
+            "A.3.29"
           ]
         }
       ]
@@ -3492,6 +3741,13 @@
             "6.5.5",
             "6.5.6"
           ]
+        },
+        {
+          "framework": "iso-iec-27701",
+          "edition": "2025",
+          "requirements": [
+            "A.3.31"
+          ]
         }
       ]
     },
@@ -3567,6 +3823,13 @@
           "edition": "16cfr314-2024",
           "requirements": [
             "314.4(c)(4)"
+          ]
+        },
+        {
+          "framework": "iso-iec-27701",
+          "edition": "2025",
+          "requirements": [
+            "A.3.30"
           ]
         }
       ]
@@ -3734,6 +3997,13 @@
           "edition": "4.0.1",
           "requirements": [
             "12.5.1"
+          ]
+        },
+        {
+          "framework": "iso-iec-42001",
+          "edition": "2023",
+          "requirements": [
+            "A.4.2"
           ]
         }
       ]
@@ -3983,6 +4253,13 @@
           "edition": "2016-679-uk-2026-09-30",
           "requirements": [
             "ART-32"
+          ]
+        },
+        {
+          "framework": "iso-iec-27701",
+          "edition": "2025",
+          "requirements": [
+            "A.3.22"
           ]
         }
       ]
@@ -4892,6 +5169,21 @@
           "requirements": [
             "9.4.2"
           ]
+        },
+        {
+          "framework": "iso-iec-27701",
+          "edition": "2025",
+          "requirements": [
+            "A.3.5",
+            "A.3.6"
+          ]
+        },
+        {
+          "framework": "ferpa",
+          "edition": "2026",
+          "requirements": [
+            "99.8"
+          ]
         }
       ]
     },
@@ -5011,6 +5303,29 @@
             "4.2.2",
             "9.4.3",
             "9.4.4"
+          ]
+        },
+        {
+          "framework": "iso-iec-27701",
+          "edition": "2025",
+          "requirements": [
+            "A.1.4.10",
+            "A.2.4.4",
+            "A.3.7"
+          ]
+        },
+        {
+          "framework": "21-cfr-part-11",
+          "edition": "2026",
+          "requirements": [
+            "11.30"
+          ]
+        },
+        {
+          "framework": "ferpa",
+          "edition": "2026",
+          "requirements": [
+            "99.33"
           ]
         }
       ]
@@ -5304,6 +5619,20 @@
             "8.3.2",
             "12.3.3"
           ]
+        },
+        {
+          "framework": "iso-iec-27701",
+          "edition": "2025",
+          "requirements": [
+            "A.3.26"
+          ]
+        },
+        {
+          "framework": "21-cfr-part-11",
+          "edition": "2026",
+          "requirements": [
+            "11.30"
+          ]
         }
       ]
     },
@@ -5494,6 +5823,32 @@
             "3.2.1",
             "9.4.6",
             "9.4.7"
+          ]
+        },
+        {
+          "framework": "iso-iec-27701",
+          "edition": "2025",
+          "requirements": [
+            "A.1.4.6",
+            "A.1.4.7",
+            "A.1.4.9",
+            "A.2.4.2",
+            "A.2.4.3",
+            "A.3.21"
+          ]
+        },
+        {
+          "framework": "ferpa",
+          "edition": "2026",
+          "requirements": [
+            "99.35"
+          ]
+        },
+        {
+          "framework": "fr-hds",
+          "edition": "2.0",
+          "requirements": [
+            "EXI 27"
           ]
         }
       ]
@@ -5890,6 +6245,13 @@
           "edition": "4.0.1",
           "requirements": [
             "9.4.1.1"
+          ]
+        },
+        {
+          "framework": "iso-iec-27701",
+          "edition": "2025",
+          "requirements": [
+            "A.3.24"
           ]
         }
       ]
@@ -6337,6 +6699,28 @@
             "11.5.1",
             "A3.3.1",
             "A3.5.1"
+          ]
+        },
+        {
+          "framework": "iso-iec-27701",
+          "edition": "2025",
+          "requirements": [
+            "A.3.25"
+          ]
+        },
+        {
+          "framework": "21-cfr-part-11",
+          "edition": "2026",
+          "requirements": [
+            "11.10(e)",
+            "11.300(d)"
+          ]
+        },
+        {
+          "framework": "fr-hds",
+          "edition": "2.0",
+          "requirements": [
+            "EXI 16"
           ]
         }
       ]
@@ -6992,6 +7376,28 @@
             "12.8.4",
             "12.8.5"
           ]
+        },
+        {
+          "framework": "iso-iec-42001",
+          "edition": "2023",
+          "requirements": [
+            "A.10.3"
+          ]
+        },
+        {
+          "framework": "iso-iec-27701",
+          "edition": "2025",
+          "requirements": [
+            "A.3.10"
+          ]
+        },
+        {
+          "framework": "fr-hds",
+          "edition": "2.0",
+          "requirements": [
+            "EXI 06",
+            "EXI 14"
+          ]
         }
       ],
       "connectorTests": [
@@ -7320,6 +7726,29 @@
             "12.10.5",
             "12.10.7",
             "A3.2.5.2"
+          ]
+        },
+        {
+          "framework": "iso-iec-42001",
+          "edition": "2023",
+          "requirements": [
+            "A.8.4"
+          ]
+        },
+        {
+          "framework": "iso-iec-27701",
+          "edition": "2025",
+          "requirements": [
+            "A.3.11",
+            "A.3.12"
+          ]
+        },
+        {
+          "framework": "21-cfr-part-11",
+          "edition": "2026",
+          "requirements": [
+            "11.300(c)",
+            "11.300(d)"
           ]
         }
       ]
@@ -7719,6 +8148,41 @@
             "GOVERN 1.1",
             "MAP 4.1"
           ]
+        },
+        {
+          "framework": "iso-iec-42001",
+          "edition": "2023",
+          "requirements": [
+            "A.8.5"
+          ]
+        },
+        {
+          "framework": "iso-iec-27701",
+          "edition": "2025",
+          "requirements": [
+            "A.3.13"
+          ]
+        },
+        {
+          "framework": "21-cfr-part-11",
+          "edition": "2026",
+          "requirements": [
+            "11.1"
+          ]
+        },
+        {
+          "framework": "ferpa",
+          "edition": "2026",
+          "requirements": [
+            "99.61"
+          ]
+        },
+        {
+          "framework": "fr-hds",
+          "edition": "2.0",
+          "requirements": [
+            "EXI 03"
+          ]
         }
       ]
     },
@@ -7889,6 +8353,34 @@
           "edition": "4.0.1",
           "requirements": [
             "3.2.1"
+          ]
+        },
+        {
+          "framework": "iso-iec-42001",
+          "edition": "2023",
+          "requirements": [
+            "A.5.3"
+          ]
+        },
+        {
+          "framework": "iso-iec-27701",
+          "edition": "2025",
+          "requirements": [
+            "A.3.14"
+          ]
+        },
+        {
+          "framework": "21-cfr-part-11",
+          "edition": "2026",
+          "requirements": [
+            "11.10(c)"
+          ]
+        },
+        {
+          "framework": "ferpa",
+          "edition": "2026",
+          "requirements": [
+            "99.10"
           ]
         }
       ]
@@ -8754,6 +9246,23 @@
             "P3.1",
             "P4.1"
           ]
+        },
+        {
+          "framework": "iso-iec-27701",
+          "edition": "2025",
+          "requirements": [
+            "4",
+            "A.1.2.2",
+            "A.1.2.9",
+            "A.2.2.7"
+          ]
+        },
+        {
+          "framework": "fr-hds",
+          "edition": "2.0",
+          "requirements": [
+            "EXI 04"
+          ]
         }
       ]
     },
@@ -8863,6 +9372,23 @@
             "P4.1",
             "P6.1"
           ]
+        },
+        {
+          "framework": "iso-iec-27701",
+          "edition": "2025",
+          "requirements": [
+            "A.1.2.3",
+            "A.1.2.4",
+            "A.1.2.5",
+            "A.1.3.5"
+          ]
+        },
+        {
+          "framework": "ferpa",
+          "edition": "2026",
+          "requirements": [
+            "99.30"
+          ]
         }
       ]
     },
@@ -8967,6 +9493,22 @@
           "requirements": [
             "P1.1",
             "P2.1"
+          ]
+        },
+        {
+          "framework": "iso-iec-27701",
+          "edition": "2025",
+          "requirements": [
+            "A.1.3.3",
+            "A.1.3.4"
+          ]
+        },
+        {
+          "framework": "ferpa",
+          "edition": "2026",
+          "requirements": [
+            "99.7",
+            "99.37"
           ]
         }
       ]
@@ -9092,6 +9634,26 @@
             "P5.2",
             "P6.7"
           ]
+        },
+        {
+          "framework": "iso-iec-27701",
+          "edition": "2025",
+          "requirements": [
+            "A.1.3.2",
+            "A.1.3.6",
+            "A.1.3.7",
+            "A.1.3.8",
+            "A.1.3.9",
+            "A.1.3.10"
+          ]
+        },
+        {
+          "framework": "ferpa",
+          "edition": "2026",
+          "requirements": [
+            "99.10",
+            "99.20"
+          ]
         }
       ]
     },
@@ -9140,6 +9702,13 @@
           "edition": "2022",
           "requirements": [
             "A.5.34"
+          ]
+        },
+        {
+          "framework": "iso-iec-27701",
+          "edition": "2025",
+          "requirements": [
+            "A.1.3.11"
           ]
         }
       ]
@@ -9205,6 +9774,15 @@
           "requirements": [
             "P3.1",
             "P4.1"
+          ]
+        },
+        {
+          "framework": "iso-iec-27701",
+          "edition": "2025",
+          "requirements": [
+            "A.1.4.2",
+            "A.1.4.3",
+            "A.1.4.5"
           ]
         }
       ],
@@ -9272,6 +9850,14 @@
             "CCR-7152",
             "CCR-7154",
             "CCR-7155"
+          ]
+        },
+        {
+          "framework": "iso-iec-27701",
+          "edition": "2025",
+          "requirements": [
+            "6",
+            "A.1.2.6"
           ]
         }
       ]
@@ -9344,6 +9930,34 @@
             "P6.1",
             "P6.4",
             "P6.5"
+          ]
+        },
+        {
+          "framework": "iso-iec-27701",
+          "edition": "2025",
+          "requirements": [
+            "A.1.2.7",
+            "A.1.2.8",
+            "A.2.2.2",
+            "A.2.2.3",
+            "A.2.5.8"
+          ]
+        },
+        {
+          "framework": "ferpa",
+          "edition": "2026",
+          "requirements": [
+            "99.31",
+            "99.35"
+          ]
+        },
+        {
+          "framework": "fr-hds",
+          "edition": "2.0",
+          "requirements": [
+            "EXI 19",
+            "EXI 22",
+            "EXI 26"
           ]
         }
       ]
@@ -9467,6 +10081,14 @@
             "10.1(1)",
             "10.1(3)"
           ]
+        },
+        {
+          "framework": "iso-iec-27701",
+          "edition": "2025",
+          "requirements": [
+            "A.3.11",
+            "A.3.12"
+          ]
         }
       ]
     },
@@ -9522,6 +10144,21 @@
             "ART-49",
             "ART-49A"
           ]
+        },
+        {
+          "framework": "iso-iec-27701",
+          "edition": "2025",
+          "requirements": [
+            "A.1.5.2",
+            "A.2.5.2"
+          ]
+        },
+        {
+          "framework": "fr-hds",
+          "edition": "2.0",
+          "requirements": [
+            "EXI 29"
+          ]
         }
       ]
     },
@@ -9572,6 +10209,13 @@
           "edition": "2017",
           "requirements": [
             "P8.1"
+          ]
+        },
+        {
+          "framework": "iso-iec-27701",
+          "edition": "2025",
+          "requirements": [
+            "5"
           ]
         }
       ]
@@ -10283,6 +10927,20 @@
           "requirements": [
             "CIR-ART-2(2)"
           ]
+        },
+        {
+          "framework": "iso-iec-42001",
+          "edition": "2023",
+          "requirements": [
+            "6"
+          ]
+        },
+        {
+          "framework": "iso-iec-27701",
+          "edition": "2025",
+          "requirements": [
+            "6"
+          ]
         }
       ]
     },
@@ -10530,6 +11188,14 @@
           "requirements": [
             "ART-4(1)"
           ]
+        },
+        {
+          "framework": "iso-iec-42001",
+          "edition": "2023",
+          "requirements": [
+            "7",
+            "A.4.6"
+          ]
         }
       ]
     },
@@ -10638,6 +11304,13 @@
             "ART-9(9)",
             "ART-17(1)(d)"
           ]
+        },
+        {
+          "framework": "iso-iec-42001",
+          "edition": "2023",
+          "requirements": [
+            "A.6.2.4"
+          ]
         }
       ]
     },
@@ -10658,6 +11331,16 @@
             "ART-10(3)",
             "ART-10(4)",
             "ART-17(1)(f)"
+          ]
+        },
+        {
+          "framework": "iso-iec-42001",
+          "edition": "2023",
+          "requirements": [
+            "A.4.3",
+            "A.7.2",
+            "A.7.4",
+            "A.7.5"
           ]
         }
       ]
@@ -10686,6 +11369,14 @@
             "ANNEX-IV.8",
             "ANNEX-IV.9"
           ]
+        },
+        {
+          "framework": "iso-iec-42001",
+          "edition": "2023",
+          "requirements": [
+            "A.6.2.3",
+            "A.6.2.7"
+          ]
         }
       ]
     },
@@ -10704,6 +11395,13 @@
             "ART-12(1)-(2)",
             "ART-12(3)"
           ]
+        },
+        {
+          "framework": "iso-iec-42001",
+          "edition": "2023",
+          "requirements": [
+            "A.6.2.8"
+          ]
         }
       ]
     },
@@ -10721,6 +11419,13 @@
           "requirements": [
             "ART-13(1)",
             "ART-13(2)-(3)"
+          ]
+        },
+        {
+          "framework": "iso-iec-42001",
+          "edition": "2023",
+          "requirements": [
+            "A.8.2"
           ]
         }
       ]
@@ -10778,6 +11483,13 @@
             "ART-17(1)(h)",
             "ART-72(1)-(2)",
             "ART-72(3)"
+          ]
+        },
+        {
+          "framework": "iso-iec-42001",
+          "edition": "2023",
+          "requirements": [
+            "A.6.2.6"
           ]
         }
       ]
@@ -10878,6 +11590,13 @@
             "ART-26(4)",
             "ART-26(7)"
           ]
+        },
+        {
+          "framework": "iso-iec-42001",
+          "edition": "2023",
+          "requirements": [
+            "A.9.4"
+          ]
         }
       ]
     },
@@ -10896,6 +11615,13 @@
             "ART-27(1)",
             "ART-27(2)",
             "ART-27(3)"
+          ]
+        },
+        {
+          "framework": "iso-iec-42001",
+          "edition": "2023",
+          "requirements": [
+            "A.5.4"
           ]
         }
       ]
@@ -11101,6 +11827,13 @@
           "edition": "2024-1689-2026-07-27",
           "requirements": [
             "ART-87"
+          ]
+        },
+        {
+          "framework": "iso-iec-42001",
+          "edition": "2023",
+          "requirements": [
+            "A.3.3"
           ]
         }
       ]
@@ -11554,6 +12287,27 @@
           "edition": "2017",
           "requirements": [
             "CC5.3"
+          ]
+        },
+        {
+          "framework": "iso-iec-42001",
+          "edition": "2023",
+          "requirements": [
+            "7"
+          ]
+        },
+        {
+          "framework": "iso-iec-27701",
+          "edition": "2025",
+          "requirements": [
+            "7"
+          ]
+        },
+        {
+          "framework": "21-cfr-part-11",
+          "edition": "2026",
+          "requirements": [
+            "11.10(k)"
           ]
         }
       ]
@@ -12094,6 +12848,15 @@
           "requirements": [
             "A.5.10"
           ]
+        },
+        {
+          "framework": "iso-iec-42001",
+          "edition": "2023",
+          "requirements": [
+            "5",
+            "A.2.2",
+            "A.9.2"
+          ]
         }
       ]
     },
@@ -12169,6 +12932,14 @@
           "requirements": [
             "CC2.3"
           ]
+        },
+        {
+          "framework": "iso-iec-27701",
+          "edition": "2025",
+          "requirements": [
+            "A.2.5.5",
+            "A.2.5.6"
+          ]
         }
       ]
     },
@@ -12206,6 +12977,14 @@
             "SYA-7",
             "SYA-10",
             "SYA-11"
+          ]
+        },
+        {
+          "framework": "iso-iec-27701",
+          "edition": "2025",
+          "requirements": [
+            "A.1.4.8",
+            "A.3.20"
           ]
         }
       ]
@@ -12815,6 +13594,13 @@
           "requirements": [
             "PI1.1"
           ]
+        },
+        {
+          "framework": "iso-iec-42001",
+          "edition": "2023",
+          "requirements": [
+            "A.6.2.2"
+          ]
         }
       ]
     },
@@ -12853,6 +13639,21 @@
             "P6.2",
             "P6.7"
           ]
+        },
+        {
+          "framework": "iso-iec-27701",
+          "edition": "2025",
+          "requirements": [
+            "A.1.5.5",
+            "A.2.5.4"
+          ]
+        },
+        {
+          "framework": "ferpa",
+          "edition": "2026",
+          "requirements": [
+            "99.32"
+          ]
         }
       ]
     },
@@ -12877,6 +13678,20 @@
           "requirements": [
             "ART-5",
             "ART-16"
+          ]
+        },
+        {
+          "framework": "iso-iec-27701",
+          "edition": "2025",
+          "requirements": [
+            "A.1.4.4"
+          ]
+        },
+        {
+          "framework": "ferpa",
+          "edition": "2026",
+          "requirements": [
+            "99.21"
           ]
         }
       ]

@@ -75,6 +75,12 @@ export async function prepareCheckPicker(
   await page.route("**/api/audit-engagements*", (route) => route.fulfill({
     json: { access: operator, engagements: [], nextAfter: null },
   }));
+  await page.route("**/api/audit-engagements/reviewers*", (route) => route.fulfill({
+    json: {
+      access: operator, signInMethod: "accessCode", nextAfter: null,
+      reviewers: [{ memberId: "daniel-okafor", displayName: "Daniel Okafor", contactEmail: "daniel.okafor@halden.example" }],
+    },
+  }));
   await page.goto("/?view=engagements");
 }
 

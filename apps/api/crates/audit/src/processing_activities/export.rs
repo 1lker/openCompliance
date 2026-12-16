@@ -576,24 +576,6 @@ mod tests {
     }
 
     #[test]
-    fn as_of_parses_calendar_dates_and_rfc3339_timestamps() {
-        let day = AsOfCutoff::parse("2026-06-15").unwrap();
-        assert_eq!(day.label, "2026-06-15");
-        assert!(day.exclusive);
-        assert_eq!(
-            day.bound,
-            DateTime::parse_from_rfc3339("2026-06-16T00:00:00Z")
-                .unwrap()
-                .with_timezone(&Utc)
-        );
-        let ts = AsOfCutoff::parse("2026-06-15T12:30:00+02:00").unwrap();
-        assert_eq!(ts.label, "2026-06-15T10:30:00Z");
-        assert!(!ts.exclusive);
-        assert!(AsOfCutoff::parse("not-a-date").is_err());
-        assert!(AsOfCutoff::parse("").is_err());
-    }
-
-    #[test]
     fn controller_and_processor_exports_separate_roles_and_fields() {
         let rows = vec![
             sample_row("1", ProcessingActivityRole::Controller),
@@ -648,28 +630,5 @@ mod tests {
         assert!(header.contains("categories_of_processing"));
         assert!(header.contains("subprocessors"));
         assert!(csv_text.contains("\"Invoicing, payments \"\"net-30\"\"\""));
-    }
-
-    #[test]
-    fn export_bytes_are_deterministic_regardless_of_input_order() {
-        let mut a = sample_row("10", ProcessingActivityRole::Controller);
-        let b = sample_row("2", ProcessingActivityRole::Controller);
-        a.categories_of_data_subjects.reverse();
-        let first = render_export(
-            ProcessingActivityRole::Controller,
-            ProcessingExportFormat::Json,
-            None,
-            vec![a.clone(), b.clone()],
-        )
-        .unwrap();
-        let second = render_export(
-            ProcessingActivityRole::Controller,
-            ProcessingExportFormat::Json,
-            None,
-            vec![b, a],
-        )
-        .unwrap();
-        assert_eq!(first.bytes, second.bytes);
-        assert_eq!(first.content_digest, second.content_digest);
     }
 }

@@ -44,7 +44,7 @@ import {
 } from "./transport";
 import { vendorReadEventLabels } from "./vendorEventLabels";
 
-const labels = new Map<string, string>([
+const labels = new Map<string, string | (() => string)>([
   ...controlEventLabels,
   ...checkExceptionEventLabels,
   ...riskAcceptanceEventLabels,
@@ -60,10 +60,10 @@ const labels = new Map<string, string>([
   ["api_token_created", "API token created"],
   ["api_token_revoked", "API token revoked"],
   ["api_token_refused", "API token refused"],
-  ["api_token_records_read", i18n.t("automation.events.api_token_records_read")],
-  ["api_token_evidence_requested", i18n.t("automation.events.api_token_evidence_requested")],
-  ["api_token_connector_requested", i18n.t("automation.events.api_token_connector_requested")],
-  ["api_token_handoff_requested", i18n.t("automation.events.api_token_handoff_requested")],
+  ["api_token_records_read", () => i18n.t("automation.events.api_token_records_read")],
+  ["api_token_evidence_requested", () => i18n.t("automation.events.api_token_evidence_requested")],
+  ["api_token_connector_requested", () => i18n.t("automation.events.api_token_connector_requested")],
+  ["api_token_handoff_requested", () => i18n.t("automation.events.api_token_handoff_requested")],
   ["api_token_status_read", "Status read with an API token"],
   ["ai_drafting_settings_read", "AI drafting settings viewed"],
   ["ai_drafting_settings_saved", "AI drafting settings saved"],
@@ -128,6 +128,7 @@ const labels = new Map<string, string>([
   ["risk_snapshot_created", "Risk assessment snapshot frozen"],
   ["risk_snapshot_exported", "Risk assessment snapshot exported"],
   ["isms_objective_recorded", "ISMS objective recorded"],
+  ["governance_recorded", i18n.t("governance.saved")],
   ["isms_register_recorded", "ISMS register recorded"],
   ["isms_register_suggestion_dismissed", "ISMS register suggestion dismissed"],
   ["isms_register_suggestion_restored", "ISMS register suggestion restored"],
@@ -422,6 +423,7 @@ export const VIEWED_EVENT_KIND_SET: ReadonlySet<string> = new Set([
   "audit_feedback_read",
   "audit_manual_evidence_read",
   "audit_applicability_statement_read",
+  "policy_signature_viewed",
   "audit_policy_read",
   "audit_policy_roster_read",
   "audit_vendor_read",
@@ -439,10 +441,12 @@ export const VIEWED_EVENT_KIND_SET: ReadonlySet<string> = new Set([
   "audit_request_attachment_read",
 ]);
 
-/** Event type choices for the Activity filter bar, sorted alphabetically by plain-English label. */
-export const activityEventTypeOptions: ReadonlyArray<{ value: string; label: string }> = [...labels.entries()]
-  .map(([value, label]) => ({ value, label }))
-  .sort((a, b) => a.label.localeCompare(b.label));
+/** Resolve translated event names before sorting the filter choices. */
+export function activityEventTypeOptions(locale: string) {
+  return [...labels.keys()]
+    .map((value) => ({ value, label: eventKindLabel(value) }))
+    .sort((a, b) => a.label.localeCompare(b.label, locale));
+}
 
 const targets = [
   ["Check", "checkId", true],
@@ -497,11 +501,13 @@ export function actionLabel(event: ActivityEvent): string {
   if (event.kind === exampleRoleSwitched && event.previousMemberId === null) {
     return "Signed in";
   }
-  return labels.get(event.kind) ?? "Recorded activity";
+  return eventKindLabel(event.kind);
 }
 
 export function eventKindLabel(kind: string): string {
-  return labels.get(kind) ?? "Recorded activity";
+  if (kind === "cookie_banner_published") return i18n.t("cookies.publicationEvent");
+  const label = labels.get(kind);
+  return typeof label === "function" ? label() : label ?? "Recorded activity";
 }
 
 /** "Access control policy, revision 3" */

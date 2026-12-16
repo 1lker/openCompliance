@@ -2,7 +2,7 @@ import { HStack } from "@astryxdesign/core/HStack";
 import { Layout, LayoutContent, LayoutHeader } from "@astryxdesign/core/Layout";
 import { Text } from "@astryxdesign/core/Text";
 import { VStack } from "@astryxdesign/core/VStack";
-import type { ReactNode } from "react";
+import { useState, type ReactNode } from "react";
 import { useTranslation } from "react-i18next";
 import { WorkspaceBrandMark } from "./BrandMark";
 import { InsidePageContext } from "./PageContext";
@@ -98,12 +98,22 @@ export function SignInFrame({
  * Standalone frame for the anonymous public Trust Center page (LAYOUT-SPEC §2 mixed-content column at 960 px):
  * minimal full-bleed header aligned to the centered 960 px column, with zero internal workspace chrome.
  */
+/** The top bar's start: the organisation's logo, or the product name without one and when the image cannot be read. */
+function PublicBrand({ logo }: { logo?: { src: string; name: string } }) {
+  const [failed, setFailed] = useState<string>();
+  if (!logo || failed === logo.src) return <Text weight="semibold">Open Compliance</Text>;
+  return <img className="oc-public-logo" src={logo.src} alt={logo.name} onError={() => setFailed(logo.src)} />;
+}
+
 export function PublicTrustCenterFrame({
+  logo,
   appearanceMenu,
   pageHeader,
   notice,
   children,
 }: {
+  /** The organisation's logo and its name; it takes the product name's place in the top bar. */
+  logo?: { src: string; name: string };
   appearanceMenu?: ReactNode;
   /** Optional un-divided page title / intro header rendered above the divided regions stack. */
   pageHeader?: ReactNode;
@@ -119,7 +129,7 @@ export function PublicTrustCenterFrame({
         header={(
           <LayoutHeader role="banner" hasDivider padding={6}>
             <HStack gap={2} justify="between" vAlign="center" wrap="wrap">
-              <Text weight="semibold">Open Compliance</Text>
+              <PublicBrand logo={logo} />
               {appearanceMenu}
             </HStack>
           </LayoutHeader>

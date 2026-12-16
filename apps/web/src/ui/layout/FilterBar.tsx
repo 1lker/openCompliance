@@ -1,3 +1,5 @@
+import { translate } from "../../i18n/controlsFrameworks";
+import { formatCount } from "../format";
 import { Button } from "@astryxdesign/core/Button";
 import { Icon } from "@astryxdesign/core/Icon";
 import {
@@ -43,7 +45,7 @@ const NARROW_PANE_THRESHOLD_PX = 600;
  * one option is selected ("Open"), and the compact count when multiple options are checked ("2 selected").
  */
 export function formatMultiFilterValue(items: readonly MultiSelectorSelectedItem[]): string {
-  return items.length === 1 ? (items[0]?.label ?? "1 selected") : `${items.length} selected`;
+  return items.length === 1 ? (items[0]?.label ?? translate("selectionTotal", { value: formatCount(1) })) : translate("selectionTotal", { value: formatCount(items.length) });
 }
 
 function flattenChildren(nodes: ReactNode): ReactNode[] {
@@ -260,6 +262,11 @@ function enhancePopoverFilter(child: ReactNode): ReactNode {
     // replaces the one that stood in for the label in the toolbar.
     return cloneElement(child as ReactElement<DateFieldProps>, { isLabelHidden: false, placeholder: undefined });
   }
+  // A screen's own filter field (a search-as-you-type record picker) that hides its label in the toolbar names itself
+  // in the popover like the selectors do.
+  if ((child.props as { isLabelHidden?: boolean }).isLabelHidden === true) {
+    return cloneElement(child as ReactElement<{ isLabelHidden?: boolean }>, { isLabelHidden: false });
+  }
   return child;
 }
 
@@ -277,7 +284,7 @@ function filterSignature(items: readonly ReactNode[]): string {
  * overflow, opening the controls in a popover. It sits on the search's line instead of taking a line of its own, and the
  * list stays where it was while the filters open. `activeCount` counts the filters that narrow the list.
  */
-export function NarrowFilters({ activeCount, label = "More filters", children }: {
+export function NarrowFilters({ activeCount, label = translate("moreFilters"), children }: {
   activeCount: number;
   label?: string;
   children: ReactNode;
@@ -307,7 +314,7 @@ export function NarrowFilters({ activeCount, label = "More filters", children }:
       )}
     >
       <Button
-        label={activeCount > 0 ? `Filters (${activeCount})` : "Filters"}
+        label={activeCount > 0 ? translate("activeFilters", { value: formatCount(activeCount) }) : translate("filters")}
         variant="ghost"
         className="oc-filter-overflow-trigger"
         data-active={activeCount > 0 ? "true" : undefined}
@@ -605,7 +612,7 @@ export function FilterBar({ label, count, endContent, children }: FilterBarProps
               data-oc-filter-slot="overflow"
             >
               <Popover
-                label="More filters"
+                label={translate("moreFilters")}
                 isOpen={filtersOpen}
                 onOpenChange={setFiltersOpen}
                 isModal={false}
@@ -629,7 +636,7 @@ export function FilterBar({ label, count, endContent, children }: FilterBarProps
                 )}
               >
                 <Button
-                  label={activeOverflowCount > 0 ? `Filters (${activeOverflowCount})` : "Filters"}
+                  label={activeOverflowCount > 0 ? translate("activeFilters", { value: formatCount(activeOverflowCount) }) : translate("filters")}
                   variant="ghost"
                   className="oc-filter-overflow-trigger"
                   data-active={activeOverflowCount > 0 ? "true" : undefined}

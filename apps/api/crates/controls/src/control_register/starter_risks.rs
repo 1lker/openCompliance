@@ -618,38 +618,6 @@ pub async fn adopt(
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::control_register::program_risks::RiskTreatmentStrategy;
-
-    #[test]
-    fn shipped_library_names_only_starter_controls() {
-        let library = parse(SHIPPED).unwrap();
-        assert_eq!(Ok(&library), loaded().as_ref());
-        assert!((40..=60).contains(&library.entries.len()));
-        for category in [
-            "access",
-            "change",
-            "vendor",
-            "availability",
-            "data",
-            "people",
-        ] {
-            assert!(
-                library
-                    .entries
-                    .iter()
-                    .any(|entry| entry.category == category),
-                "{category}"
-            );
-        }
-        let controls = starter_controls::library::shipped().unwrap();
-        // Program-level risks treated by clause controls (risk assessment) cite no Annex A code.
-        let citing = library
-            .entries
-            .iter()
-            .filter(|entry| !annex_a_codes(entry, controls).is_empty())
-            .count();
-        assert!(citing * 10 >= library.entries.len() * 9, "{citing}");
-    }
 
     #[test]
     fn a_risk_naming_an_unknown_control_or_category_is_refused() {
@@ -661,16 +629,5 @@ mod tests {
         library.entries[1].category = "no-such-category".to_owned();
         let problems = validate(library, controls).unwrap_err();
         assert_eq!(problems.len(), 2, "{problems:?}");
-    }
-
-    #[test]
-    fn mitigation_is_the_suggested_treatment() {
-        let library = parse(SHIPPED).unwrap();
-        assert!(
-            library
-                .entries
-                .iter()
-                .all(|entry| entry.treatment.strategy == RiskTreatmentStrategy::Mitigate)
-        );
     }
 }

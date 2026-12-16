@@ -1,3 +1,5 @@
+import { connectorCount, connectorText } from "../connectors/connectorText";
+import { useTranslation } from "react-i18next";
 import { ListItem } from "@astryxdesign/core/List";
 import { MetadataListItem } from "@astryxdesign/core/MetadataList";
 import { Text } from "@astryxdesign/core/Text";
@@ -22,28 +24,28 @@ const OFFICIAL_DATADOG_SITES: Readonly<Record<string, string>> = {
 export const DEFAULT_DATADOG_PERMISSIONS: readonly DatadogPermission[] = [
   {
     permission: "logs_read_config",
-    purpose: "Read log index names, filters, Standard and Flex Logs retention days, and daily rate-limit status without reading raw log contents.",
+    get purpose() { return connectorText("providers.datadog.readLogIndexNamesFiltersStandardAndFlex"); },
     granted: null,
   },
   {
     permission: "logs_read_archives",
-    purpose: "Read configured log archive destinations (S3, Azure Blob, GCS), queries, and archive delivery health state (WORKING, FAILING, UNKNOWN).",
+    get purpose() { return connectorText("providers.datadog.readConfiguredLogArchiveDestinationsS3AzureBlob"); },
     granted: null,
   },
   {
     permission: "security_monitoring_rules_read",
-    purpose: "List Cloud SIEM security detection rules, enabled states, rule types, and case severities.",
+    get purpose() { return connectorText("providers.datadog.listCloudSIEMSecurityDetectionRulesEnabledStates"); },
     granted: null,
   },
   {
     permission: "monitors_read",
-    purpose: "List Datadog alerting monitors (including log, audit, and event alert monitors), active/muted status, and overall alert state.",
+    get purpose() { return connectorText("providers.datadog.listDatadogAlertingMonitorsIncludingLogAuditAnd"); },
     granted: null,
   },
 ];
 
 export function datadogSiteLabel(site: string | null): string {
-  if (!site) return "Not available";
+  if (!site) return connectorText("providers.common.notAvailable");
   const normalized = site
     .trim()
     .toLowerCase()
@@ -62,26 +64,27 @@ export default function DatadogAccessRegion({ permissions, description, configur
   description: string;
   configured: boolean;
 }) {
+  const { t } = useTranslation("evidence-connectors");
   const narrow = useIsNarrow();
   const rows = !configured && permissions.length === 0 ? DEFAULT_DATADOG_PERMISSIONS : permissions;
 
   return (
     <Region
-      title="Access"
-      meta={rows.length === 1 ? "1 permission" : `${rows.length} permissions`}
+      title={t("providers.common.access")}
+      meta={t("providers.common.permissionsCount", { count: rows.length, amount: connectorCount(rows.length) })}
       description={description}
     >
-      <Facts placement="page" aria-label="Credential model">
-        <MetadataListItem label="Signs in with">API key and application key files on the server</MetadataListItem>
-        <MetadataListItem label="Role">Custom role with four read permissions, or scoped application key</MetadataListItem>
+      <Facts placement="page" aria-label={t("providers.common.credentialModel")}>
+        <MetadataListItem label={t("providers.common.signsInWith")}>{t("providers.datadog.apiKeyAndApplicationKeyFilesOnThe")}</MetadataListItem>
+        <MetadataListItem label={t("providers.common.role")}>{t("providers.datadog.customRoleWithFourReadPermissionsOrScoped")}</MetadataListItem>
         {configured && (
-          <MetadataListItem label="Supported sites">
-            US1, US3, US5, EU1, AP1, AP2, UK1, US1-FED, US2-FED
+          <MetadataListItem label={t("providers.datadog.supportedSites")}>
+            {t("providers.datadog.datadogSites")}
           </MetadataListItem>
         )}
       </Facts>
       {rows.length > 0 && (
-        <Rows aria-label="Datadog permissions">
+        <Rows aria-label={t("providers.datadog.datadogPermissions")}>
           {rows.map((item) => {
             const status = (
               <LifecycleText

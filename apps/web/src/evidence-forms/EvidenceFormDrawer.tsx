@@ -1,3 +1,5 @@
+import { evidenceText } from "../evidence/messages";
+import { useTranslation } from "react-i18next";
 import type { ISODateString } from "@astryxdesign/core/Calendar";
 import { CheckboxInput } from "@astryxdesign/core/CheckboxInput";
 import { Selector } from "@astryxdesign/core/Selector";
@@ -19,18 +21,19 @@ import { submitForm, titles, type Evidence, type Kind } from "./transport";
 
 function failureMessage(error: unknown) {
   if (error instanceof ApiError) {
-    if (error.code === "request_id_reused") return "This request was already used. Check Documents before saving again.";
-    if (error.status === 422) return "Choose today or an earlier date.";
-    if (error.status === 415) return "This workspace must allow plain text documents to store forms.";
-    if (error.status === 413) return "The form exceeds the document size limit. Shorten your answers.";
-    if (error.status === 409 || error.status === 404) return "A control changed or is unavailable. Check your selection and try again.";
-    if (error.status === 400) return "Check the evidence date, controls and required answers.";
-    if (error.status === 503) return "Private document storage is unavailable.";
+    if (error.code === "request_id_reused") return evidenceText("evidence.thisRequestWasAlreadyUsedCheckDocuments");
+    if (error.status === 422) return evidenceText("evidence.chooseTodayOrAnEarlierDate");
+    if (error.status === 415) return evidenceText("evidence.thisWorkspaceMustAllowPlainTextDocuments");
+    if (error.status === 413) return evidenceText("evidence.theFormExceedsTheDocumentSizeLimit");
+    if (error.status === 409 || error.status === 404) return evidenceText("evidence.aControlChangedOrIsUnavailableCheck");
+    if (error.status === 400) return evidenceText("evidence.checkTheEvidenceDateControlsAndRequired");
+    if (error.status === 503) return evidenceText("evidence.privateDocumentStorageIsUnavailable");
   }
-  return "Could not confirm the submission. Retry without changing the form to avoid creating a duplicate.";
+  return evidenceText("evidence.couldNotConfirmTheSubmissionRetryWithout");
 }
 
 export default function EvidenceFormDrawer({ access, onClose }: { access: WorkspaceAccess; onClose: () => void }) {
+  const { t } = useTranslation("evidence-connectors");
   const { onNavigateSearch, onAccessChange } = useWorkspaceRoute();
   const client = useQueryClient();
   const toast = useActionToast();
@@ -60,14 +63,14 @@ export default function EvidenceFormDrawer({ access, onClose }: { access: Worksp
   const values = drafts[kind] ?? {};
   const na = marks[kind] ?? false;
   const controls = choices.controls.filter((control) => ids.includes(control.id)).map(({ id, revision }) => ({ id, revision }));
-  const controlsProblem = !ids.length || ids.length > 50 ? "Choose between 1 and 50 controls."
-    : controls.length !== ids.length ? "Choose available controls." : null;
-  const disabledReason = choices.isDenied ? "You cannot select controls."
-    : choices.isLoading ? "Loading controls…"
-    : choices.isLoadError ? "Retry loading controls before saving."
-    : !choices.controls.length ? (choices.hasNextPage ? "Load more controls to find one you can use." : "You need an available control to save evidence.")
+  const controlsProblem = !ids.length || ids.length > 50 ? t("evidence.chooseBetween1And50Controls")
+    : controls.length !== ids.length ? t("evidence.chooseAvailableControls") : null;
+  const disabledReason = choices.isDenied ? t("evidence.youCannotSelectControls")
+    : choices.isLoading ? t("evidence.loadingControls")
+    : choices.isLoadError ? t("evidence.retryLoadingControlsBeforeSaving")
+    : !choices.controls.length ? (choices.hasNextPage ? t("evidence.loadMoreControlsToFindOneYou") : t("evidence.youNeedAnAvailableControlToSave"))
     : undefined;
-  const dateProblem = !date || !isControlDate(date) || date > todayUtcIso() ? "Choose today or an earlier date." : null;
+  const dateProblem = !date || !isControlDate(date) || date > todayUtcIso() ? t("evidence.chooseTodayOrAnEarlierDate") : null;
 
   function submit() {
     setSubmitted(true);
@@ -78,18 +81,18 @@ export default function EvidenceFormDrawer({ access, onClose }: { access: Worksp
         invalidateAfterDocumentPin(client, access, receipt, ids);
         void client.invalidateQueries({ queryKey: evidenceDocumentKeys.lists(access) });
         onClose();
-        toast.done("Evidence form saved and linked to the selected controls.");
+        toast.done(evidenceText("evidence.evidenceFormSavedAndLinkedToThe"));
         onNavigateSearch(documentSearch(receipt.documentId));
       },
     });
   }
 
   return (
-    <FormDrawer title="New evidence form" size="wide" onClose={onClose} onSubmit={submit} submitLabel="Save evidence" disabledReason={disabledReason}
-      subtitle="Save a restricted document and pin it to the selected controls. Leave out passwords and other secrets."
+    <FormDrawer title={t("evidence.newEvidenceForm")} size="wide" onClose={onClose} onSubmit={submit} submitLabel={t("evidence.saveEvidence")} disabledReason={disabledReason}
+      subtitle={t("evidence.saveARestrictedDocumentAndPinIt")}
       isSubmitting={busy} isDirty={dirty} onFormChange={() => setDirty(true)}
       error={save.isError ? failureMessage(save.error) : undefined}>
-      <Selector label="Form" value={kind} options={Object.entries(titles).map(([value, label]) => ({ value, label }))}
+      <Selector label={t("evidence.form")} value={kind} options={Object.entries(titles).map(([value, label]) => ({ value, label }))}
         isDisabled={busy} onChange={(value) => {
           if (value && Object.hasOwn(titles, value)) {
             setKind(value as Kind);
@@ -97,14 +100,14 @@ export default function EvidenceFormDrawer({ access, onClose }: { access: Worksp
             save.reset();
           }
         }} />
-      <ControlPinFields label="Controls" {...choices}
+      <ControlPinFields label={t("evidence.controls")} {...choices}
         onFetchNextPage={() => void choices.fetchNextPage()} onRetryLoad={() => void choices.refetch()}
         selectedIds={ids} onSelectIds={(next) => { setIds(next); setDirty(true); }}
         evidenceOn={date} onEvidenceOnChange={(next) => { setDate(next); setDirty(true); }}
         controlsProblem={submitted ? controlsProblem : null} evidenceOnProblem={submitted ? dateProblem : null}
         showDateWhenEmpty isDisabled={busy} />
-      <CheckboxInput label="Not applicable" value={na} isDisabled={busy}
-        description="The reason stays on file and does not count toward evidence coverage."
+      <CheckboxInput label={t("evidence.notApplicable")} value={na} isDisabled={busy}
+        description={t("evidence.theReasonStaysOnFileAndDoes")}
         onChange={(value) => { setMarks({ ...marks, [kind]: value }); setDirty(true); setSubmitted(false); }} />
       <AnswerFields key={kind} kind={kind} na={na} values={values} rows={rows} submitted={submitted} busy={busy}
         setValues={(next) => { setDrafts({ ...drafts, [kind]: next }); setDirty(true); }}

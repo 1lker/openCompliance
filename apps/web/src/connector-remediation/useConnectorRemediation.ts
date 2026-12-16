@@ -1,3 +1,4 @@
+import { useTranslation } from "react-i18next";
 import { useQueryClient } from "@tanstack/react-query";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import type { WorkspaceAccess } from "../api";
@@ -40,6 +41,7 @@ export function useConnectorRemediation({ access, checkId, onAccessChange, enabl
   enabled?: boolean;
   showToast?: boolean;
 }) {
+  const { t } = useTranslation("evidence-connectors");
   const queryClient = useQueryClient();
   const taskKey = useMemo(
     () => connectorRemediationKeys.check(access, checkId),
@@ -137,7 +139,7 @@ export function useConnectorRemediation({ access, checkId, onAccessChange, enabl
         const others = current.phase === "loading" ? [] : (current.tasks ?? []).filter((item) => item.id !== task.id);
         return { phase: "ready", tasks: [task, ...others] };
       });
-      if (showToast) toast.done("Owner assigned");
+      if (showToast) toast.done(t("connectors.ownerAssigned"));
       return null;
     } catch (error) {
       if (authFailure(error)) return "failed";
@@ -189,11 +191,11 @@ export function useConnectorRemediation({ access, checkId, onAccessChange, enabl
           : (current.tasks ?? []).map((item) => (item.id === task.id ? task : item));
         return { phase: "ready", tasks: nextTasks };
       });
-      toast.done("Fix verified");
+      toast.done(t("connectors.fixVerified"));
     } catch (error) {
       if (controller.signal.aborted || authFailure(error)) return;
       if (error instanceof ApiError && (error.status === 404 || error.status === 409)) void load();
-      else toast.failed("Could not verify the fix. Try again.");
+      else toast.failed(t("connectors.couldNotVerifyTheFixTryAgain"));
     } finally {
       if (!controller.signal.aborted) setVerifying(false);
     }
@@ -220,7 +222,7 @@ export function useConnectorRemediation({ access, checkId, onAccessChange, enabl
           : (current.tasks ?? []).map((item) => (item.id === task.id ? task : item));
         return { phase: "ready", tasks: nextTasks };
       });
-      toast.done("Fix sent back");
+      toast.done(t("connectors.fixSentBack"));
       return "sent";
     } catch (error) {
       if (controller.signal.aborted || authFailure(error)) return "closed";
@@ -255,7 +257,7 @@ export function useConnectorRemediation({ access, checkId, onAccessChange, enabl
           : (current.tasks ?? []).map((item) => (item.id === task.id ? task : item));
         return { phase: "ready", tasks: nextTasks };
       });
-      toast.done("Task closed by decision");
+      toast.done(t("connectors.taskClosedByDecision"));
       return "closed";
     } catch (error) {
       if (controller.signal.aborted || authFailure(error)) return "conflict";

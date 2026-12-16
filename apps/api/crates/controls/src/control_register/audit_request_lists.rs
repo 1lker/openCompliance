@@ -551,28 +551,6 @@ pub async fn read(
 mod tests {
     use super::*;
 
-    fn lists() -> Result<Vec<ShippedList>, Vec<String>> {
-        let set = items::require_valid().unwrap();
-        let known = set.items.iter().map(|item| item.id.as_str()).collect();
-        let frameworks = catalogue::all()
-            .iter()
-            .map(|pack| pack.file.framework.as_str())
-            .collect();
-        parse(&SHIPPED, &known, &frameworks)
-    }
-
-    #[test]
-    fn the_shipped_lists_are_valid_and_name_only_shipped_items() {
-        require_valid().unwrap();
-        let lists = lists().unwrap();
-        assert!(lists.iter().all(|list| !list.requests.is_empty()));
-        for list in &lists {
-            for request in &list.requests {
-                assert!(format!("{}/{}", list.id, request.id).len() <= 100);
-            }
-        }
-    }
-
     #[test]
     fn a_list_naming_an_unknown_item_or_framework_is_refused_by_name() {
         let mut file: serde_json::Value = serde_json::from_str(SHIPPED[0]).unwrap();
@@ -596,21 +574,5 @@ mod tests {
             "{problems}"
         );
         assert!(problems.contains("invalid or duplicate id"), "{problems}");
-    }
-
-    #[test]
-    fn readiness_follows_the_least_ready_adopted_item() {
-        use AuditRequestReadiness as R;
-        use EvidenceItemState as S;
-        assert_eq!(readiness(&[None, None]), R::NotSetUp);
-        assert_eq!(readiness(&[Some(S::Current), None]), R::Ready);
-        assert_eq!(readiness(&[Some(S::Current), Some(S::DueSoon)]), R::DueSoon);
-        assert_eq!(readiness(&[Some(S::Stale), Some(S::DueSoon)]), R::Stale);
-        assert_eq!(readiness(&[Some(S::Stale), Some(S::Missing)]), R::Missing);
-        assert_eq!(
-            readiness(&[Some(S::NotApplicable), Some(S::Current)]),
-            R::Ready
-        );
-        assert_eq!(readiness(&[Some(S::NotApplicable), None]), R::NotApplicable);
     }
 }

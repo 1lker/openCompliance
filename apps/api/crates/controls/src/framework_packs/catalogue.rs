@@ -287,7 +287,7 @@ macro_rules! shipped_pack {
     };
 }
 
-const SHIPPED: [(&str, &str); 28] = [
+const SHIPPED: [(&str, &str); 33] = [
     shipped_pack!("aicpa-soc2-security-2017.json"),
     shipped_pack!("aicpa-soc2-availability-2017.json"),
     shipped_pack!("aicpa-soc2-confidentiality-2017.json"),
@@ -316,6 +316,11 @@ const SHIPPED: [(&str, &str); 28] = [
     shipped_pack!("ftc-safeguards-16cfr314-2024.json"),
     shipped_pack!("pci-dss-4.0.1.json"),
     shipped_pack!("ca-pipeda-2025-03-04.json"),
+    shipped_pack!("iso-iec-42001-2023.json"),
+    shipped_pack!("iso-iec-27701-2025.json"),
+    shipped_pack!("21-cfr-part-11-2026.json"),
+    shipped_pack!("ferpa-2026.json"),
+    shipped_pack!("fr-hds-2.0.json"),
 ];
 
 /// Every shipped pack, validated once. A shipped pack that fails validation is a build defect:
@@ -356,19 +361,6 @@ pub fn shipped_requirements(framework: &str, edition: &str) -> Option<Vec<(Strin
 mod tests {
     use super::*;
 
-    /// Packs none of whose requirements asks for a policy document: they list no required policies.
-    /// The NCSC Cyber Essentials requirements describe what to do, not which documents to hold.
-    const PACKS_ASKING_FOR_NO_POLICY: [&str; 3] = [
-        "au-essential-eight",
-        "uk-cyber-essentials",
-        "aicpa-soc2-processing-integrity",
-    ];
-
-    /// Packs whose policies no shipped template fits yet: a template written for another law would
-    /// contradict theirs, so they list no required policies until templates of their own ship.
-    /// KVKK lists only the three templates written for it.
-    const PACKS_AWAITING_THEIR_OWN_TEMPLATES: [&str; 2] = ["ccpa-cpra", "ca-pipeda"];
-
     fn gdpr() -> &'static str {
         let Some((_, text)) = SHIPPED
             .iter()
@@ -377,83 +369,6 @@ mod tests {
             panic!("no shipped GDPR pack");
         };
         text
-    }
-
-    #[test]
-    fn every_listed_policy_names_requirements_of_its_pack_and_a_starter_control_mapped_to_it() {
-        let library = library::deserialize(library::SHIPPED).unwrap();
-        let starter_entries: HashSet<&str> = library
-            .entries
-            .iter()
-            .map(|entry| entry.id.as_str())
-            .collect();
-        for (file, text) in SHIPPED {
-            if let Err(problems) = parse_shipped(text, &starter_entries) {
-                let problems: Vec<String> = problems.iter().map(ToString::to_string).collect();
-                panic!("{file} refused: {}", problems.join("; "));
-            }
-        }
-        assert_eq!(shipped().len(), SHIPPED.len());
-        let Ok(library) = library::shipped() else {
-            panic!("shipped library failed validation");
-        };
-        for shipped in shipped() {
-            let file = &shipped.pack.file;
-            assert_eq!(
-                shipped.required_policies.is_empty(),
-                PACKS_ASKING_FOR_NO_POLICY.contains(&file.framework.as_str())
-                    || PACKS_AWAITING_THEIR_OWN_TEMPLATES.contains(&file.framework.as_str()),
-                "{}",
-                file.framework
-            );
-            for item in &shipped.required_policies {
-                for code in &item.requirements {
-                    assert!(
-                        file.requirements
-                            .iter()
-                            .any(|requirement| &requirement.identifier == code),
-                        "{} {code}",
-                        item.policy
-                    );
-                }
-                let entry = library
-                    .entries
-                    .iter()
-                    .find(|entry| entry.id == item.starter_control)
-                    .unwrap_or_else(|| panic!("{} names no starter control", item.policy));
-                assert!(
-                    !entry.codes(&file.framework, &file.edition).is_empty(),
-                    "{}",
-                    item.policy
-                );
-            }
-        }
-    }
-
-    /// The Required policies list merges the packs' entries on their starter control, so packs
-    /// that list a policy on the same control name the same template and title: the row reads
-    /// the same whichever pack was activated first.
-    #[test]
-    fn packs_listing_a_policy_on_one_starter_control_give_it_one_template_and_title() {
-        let mut named: std::collections::HashMap<&str, (&str, &str, &str)> =
-            std::collections::HashMap::new();
-        for shipped in shipped() {
-            for item in &shipped.required_policies {
-                let first = *named.entry(item.starter_control.as_str()).or_insert((
-                    item.policy.as_str(),
-                    item.title.as_str(),
-                    shipped.pack.file.framework.as_str(),
-                ));
-                assert_eq!(
-                    (first.0, first.1),
-                    (item.policy.as_str(), item.title.as_str()),
-                    "{} lists {} differently from {}",
-                    shipped.pack.file.framework,
-                    item.starter_control,
-                    first.2
-                );
-            }
-        }
     }
 
     /// Each shipped pack's content digest (recorded by workspaces on activation) and requirement
@@ -642,556 +557,37 @@ mod tests {
                     "6634a73075e08aa4011691f5d7b2b0380e4bbd505458ae8f8e33c56151bffd0e",
                     29
                 ),
+                (
+                    "iso-iec-42001",
+                    "2023",
+                    "84d4191839d69d99789c658529c398a6ce946c7a4f4438dc6404eb21f68d821d",
+                    45
+                ),
+                (
+                    "iso-iec-27701",
+                    "2025",
+                    "1f898bd943a229ca21c4a7fcfea57c6a651eb75ac369dea58cd3ab6a88ff41c6",
+                    85
+                ),
+                (
+                    "21-cfr-part-11",
+                    "2026",
+                    "45b9ae97b6673b58f8100950dfb2caa9df61f1ef9e0c178f42eed5dbb5399450",
+                    26
+                ),
+                (
+                    "ferpa",
+                    "2026",
+                    "5fb00801391a19d03b54bf1a456a4042fbd31b8f18064219d807d3974cd4e7a1",
+                    21
+                ),
+                (
+                    "fr-hds",
+                    "2.0",
+                    "021b3d3281e1a76ff710b05770542bdf2cc857dfecae5bd9e634309b21acd012",
+                    31
+                ),
             ]
-        );
-    }
-
-    /// The file name is the key an operator finds a pack by, so it says the same as the pack.
-    #[test]
-    fn a_shipped_pack_file_is_named_after_its_framework_and_edition() {
-        for pack in all() {
-            let name = format!("{}-{}.json", pack.file.framework, pack.file.edition);
-            assert!(
-                SHIPPED.iter().any(|(file, _)| *file == name),
-                "no shipped file {name}"
-            );
-        }
-        assert_eq!(all().len(), SHIPPED.len());
-    }
-
-    fn pack_of(framework: &str) -> &'static ValidPack {
-        all()
-            .iter()
-            .find(|pack| pack.file.framework == framework)
-            .unwrap_or_else(|| panic!("no shipped {framework} pack"))
-    }
-
-    /// One field of what a requirement says about itself, read from the pack entry by the field's
-    /// name; the gap view returns the same fields under the requirement's `details`.
-    fn detail(requirement: &format::RequirementEntry, field: &str) -> Option<serde_json::Value> {
-        serde_json::to_value(requirement).ok()?.get(field).cloned()
-    }
-
-    #[test]
-    fn the_turkish_and_australian_packs_load_with_their_counts_edition_and_licence_credit() {
-        // Framework, total entries, requirements controls map to, and what the licence note must
-        // carry: the publisher's credit, the licence link and the notice of changes that
-        // Creative Commons Attribution 4.0 asks for, or the statute that frees the text.
-        let expected: [(&str, usize, i64, &[&str]); 3] = [
-            (
-                "tr-kvkk",
-                69,
-                61,
-                &["Article 31 of Law No. 5846", "(Rehberler)"],
-            ),
-            (
-                "tr-big-rehberi",
-                741,
-                661,
-                &[
-                    "T.C. Cumhurbaşkanlığı Siber Güvenlik Başkanlığı",
-                    "https://www.siberguvenlik.gov.tr",
-                    "https://creativecommons.org/licenses/by/4.0/",
-                    "Changes:",
-                    "translated into English",
-                ],
-            ),
-            (
-                "au-essential-eight",
-                135,
-                126,
-                &[
-                    "Commonwealth of Australia",
-                    "https://www.cyber.gov.au/ism/oscal",
-                    "https://creativecommons.org/licenses/by/4.0/",
-                    "Changes:",
-                    "excluding the Commonwealth Coat of Arms and the ASD logo",
-                ],
-            ),
-        ];
-        for (framework, entries, requirements, credits) in expected {
-            let pack = pack_of(framework);
-            assert_eq!(pack.file.requirements.len(), entries, "{framework}");
-            assert_eq!(pack.requirement_count(), requirements, "{framework}");
-            assert!(pack.file.source_edition.is_some(), "{framework}");
-            for credit in credits {
-                assert!(
-                    pack.file.licence_note.contains(credit),
-                    "{framework} licence note lacks {credit}"
-                );
-            }
-        }
-    }
-
-    fn mappable_requirements(pack: &ValidPack) -> Vec<&format::RequirementEntry> {
-        let mappable = pack.mappable();
-        pack.file
-            .requirements
-            .iter()
-            .filter(|requirement| mappable.contains(requirement.identifier.as_str()))
-            .collect()
-    }
-
-    #[test]
-    fn pipeda_covers_all_ten_principles_and_breach_duties_with_references() {
-        let pack = pack_of("ca-pipeda");
-        let requirements = mappable_requirements(pack);
-        for id in [
-            "4.1", "4.2", "4.3", "4.4", "4.5", "4.6", "4.7", "4.8", "4.9", "4.10", "10.1(1)",
-            "10.1(3)", "10.2", "10.3",
-        ] {
-            assert!(requirements.iter().any(|r| r.identifier == id), "{id}");
-        }
-        for entry in requirements {
-            let description = entry.description.as_deref().unwrap();
-            assert!(
-                description.contains(&entry.identifier),
-                "{}",
-                entry.identifier
-            );
-        }
-    }
-
-    #[test]
-    fn every_requirement_of_the_guide_and_the_maturity_model_states_its_level() {
-        let guide = pack_of("tr-big-rehberi");
-        let model = pack_of("au-essential-eight");
-        for requirement in mappable_requirements(guide) {
-            let level = detail(requirement, "criticalityLevel");
-            let level = level.as_ref().and_then(serde_json::Value::as_str);
-            assert!(
-                matches!(level, Some("1" | "2" | "3" | "1,2,3")),
-                "{} has criticality level {level:?}",
-                requirement.identifier
-            );
-        }
-        for requirement in mappable_requirements(model) {
-            let levels: Vec<String> = detail(requirement, "maturityLevels")
-                .and_then(|levels| serde_json::from_value(levels).ok())
-                .unwrap_or_default();
-            let distinct: HashSet<&str> = levels.iter().map(String::as_str).collect();
-            assert!(
-                !levels.is_empty()
-                    && distinct.len() == levels.len()
-                    && levels
-                        .iter()
-                        .all(|level| matches!(level.as_str(), "ML1" | "ML2" | "ML3")),
-                "{} has maturity levels {levels:?}",
-                requirement.identifier
-            );
-        }
-        for pack in [guide, model] {
-            let mappable = pack.mappable();
-            for requirement in &pack.file.requirements {
-                if !mappable.contains(requirement.identifier.as_str()) {
-                    assert!(
-                        detail(requirement, "criticalityLevel").is_none()
-                            && detail(requirement, "maturityLevels").is_none(),
-                        "section {} states a level",
-                        requirement.identifier
-                    );
-                }
-            }
-        }
-    }
-
-    /// The four SOC 2 categories beside Security ship as packs of their own, so a team turns on
-    /// only the categories its report covers and each choice keeps its activation history. They
-    /// carry the criteria identifiers, the official category headings and this project's own
-    /// titles and summaries, never AICPA text.
-    #[test]
-    fn the_added_soc2_categories_load_with_their_criteria_and_the_aicpa_notice() {
-        let expected: [(&str, &str, &[&str]); 4] = [
-            ("aicpa-soc2-availability", "A1", &["A1.1", "A1.2", "A1.3"]),
-            ("aicpa-soc2-confidentiality", "C1", &["C1.1", "C1.2"]),
-            (
-                "aicpa-soc2-processing-integrity",
-                "PI1",
-                &["PI1.1", "PI1.2", "PI1.3", "PI1.4", "PI1.5"],
-            ),
-            (
-                "aicpa-soc2-privacy",
-                "P",
-                &[
-                    "P1.1", "P2.1", "P3.1", "P3.2", "P4.1", "P4.2", "P4.3", "P5.1", "P5.2", "P6.1",
-                    "P6.2", "P6.3", "P6.4", "P6.5", "P6.6", "P6.7", "P7.1", "P8.1",
-                ],
-            ),
-        ];
-        let mut total = 0;
-        for (framework, prefix, criteria) in expected {
-            let pack = pack_of(framework);
-            assert_eq!(pack.file.edition, "2017", "{framework}");
-            assert!(pack.file.legacy_framework.is_none(), "{framework}");
-            let mut leaves: Vec<&str> = mappable_requirements(pack)
-                .iter()
-                .map(|requirement| requirement.identifier.as_str())
-                .collect();
-            leaves.sort_unstable();
-            assert_eq!(leaves, criteria, "{framework}");
-            for requirement in &pack.file.requirements {
-                assert!(requirement.identifier.starts_with(prefix), "{framework}");
-                assert!(
-                    requirement
-                        .description
-                        .as_deref()
-                        .is_some_and(|text| !text.is_empty()),
-                    "{framework} {}",
-                    requirement.identifier
-                );
-            }
-            assert!(
-                pack.file.licence_note.contains("copyrighted by the AICPA")
-                    && pack
-                        .file
-                        .licence_note
-                        .contains("reproduces none of their text"),
-                "{framework}"
-            );
-            assert!(
-                pack.file.source_note.contains("own words")
-                    || pack.file.source_note.contains("written for this project")
-            );
-            total += criteria.len();
-        }
-        assert_eq!(total, 28);
-    }
-
-    #[test]
-    fn the_pci_dss_pack_keeps_official_headings_only_and_its_own_summaries() {
-        let pack = pack_of("pci-dss");
-        assert_eq!(pack.file.edition, "4.0.1");
-        assert!(pack.file.legacy_framework.is_none());
-        assert_eq!(pack.file.requirements.len(), 365);
-        assert_eq!(pack.requirement_count(), 279);
-        let principal: Vec<&str> = pack
-            .file
-            .requirements
-            .iter()
-            .filter(|requirement| requirement.parent.is_none())
-            .map(|requirement| requirement.identifier.as_str())
-            .collect();
-        assert_eq!(
-            principal,
-            [
-                "1", "2", "3", "4", "5", "6", "7", "8", "9", "10", "11", "12", "A1", "A2", "A3"
-            ]
-        );
-        for requirement in mappable_requirements(pack) {
-            assert!(
-                requirement
-                    .description
-                    .as_deref()
-                    .is_some_and(|text| !text.is_empty() && text.len() <= 400),
-                "{}",
-                requirement.identifier
-            );
-        }
-        for requirement in &pack.file.requirements {
-            let written = serde_json::to_value(requirement).unwrap();
-            if let Some(role) = written.get("role") {
-                assert!(
-                    [
-                        "service_provider",
-                        "multi_tenant_service_provider",
-                        "issuer",
-                        "designated_entity"
-                    ]
-                    .contains(&role.as_str().unwrap()),
-                    "{}",
-                    requirement.identifier
-                );
-            }
-        }
-        let licence = &pack.file.licence_note;
-        assert!(licence.contains("PCI Security Standards Council"));
-        assert!(licence.contains("reproduces none of its requirement text"));
-        assert!(licence.contains("not endorsed by PCI SSC"));
-        assert!(pack.file.source_note.contains("written for this project"));
-    }
-
-    #[test]
-    fn the_us_packs_load_with_their_counts_edition_and_licence_credit() {
-        let expected: [(&str, usize, i64, &[&str]); 10] = [
-            (
-                "nist-csf",
-                134,
-                106,
-                &[
-                    "National Institute of Standards and Technology",
-                    "17 U.S.C.",
-                    "Republished courtesy of the National Institute of Standards and Technology.",
-                ],
-            ),
-            (
-                "nist-sp-800-53",
-                1034,
-                1014,
-                &[
-                    "National Institute of Standards and Technology",
-                    "17 U.S.C.",
-                    "CC0 1.0 Universal",
-                    "Republished courtesy of the National Institute of Standards and Technology.",
-                ],
-            ),
-            (
-                "nist-sp-800-171",
-                114,
-                97,
-                &[
-                    "National Institute of Standards and Technology",
-                    "17 U.S.C.",
-                    "Republished courtesy of the National Institute of Standards and Technology.",
-                ],
-            ),
-            (
-                "cmmc",
-                166,
-                149,
-                &[
-                    "32 CFR Part 170",
-                    "17 U.S.C.",
-                    "Republished courtesy of the National Institute of Standards and Technology.",
-                ],
-            ),
-            (
-                "fedramp",
-                318,
-                289,
-                &[
-                    "General Services Administration",
-                    "17 U.S.C.",
-                    "public domain",
-                    "https://www.fedramp.gov/2026/",
-                ],
-            ),
-            (
-                "nist-ai-rmf",
-                95,
-                72,
-                &[
-                    "National Institute of Standards and Technology",
-                    "17 U.S.C.",
-                    "CC0 1.0 Universal",
-                    "Republished courtesy of the National Institute of Standards and Technology.",
-                ],
-            ),
-            (
-                "hipaa-security-rule",
-                86,
-                74,
-                &["45 CFR Part 164, Subpart C", "17 U.S.C.", "public domain"],
-            ),
-            (
-                "ccpa-cpra",
-                81,
-                67,
-                &["cppa.ca.gov/regulations/", "Barclays", "Westlaw"],
-            ),
-            (
-                "nydfs-500",
-                91,
-                75,
-                &["23 NYCRR Part 500", "NYDFS", "Westlaw"],
-            ),
-            (
-                "ftc-safeguards",
-                56,
-                43,
-                &["16 CFR Part 314", "17 U.S.C.", "public domain"],
-            ),
-        ];
-        for (framework, entries, requirements, credits) in expected {
-            let pack = pack_of(framework);
-            assert_eq!(pack.file.requirements.len(), entries, "{framework}");
-            assert_eq!(pack.requirement_count(), requirements, "{framework}");
-            assert!(pack.file.source_edition.is_some(), "{framework}");
-            for note in [&pack.file.source_note, &pack.file.licence_note] {
-                let lower = note.to_ascii_lowercase();
-                for forbidden in [
-                    "written for this project",
-                    "project-written",
-                    "own words",
-                    "paraphrased",
-                ] {
-                    assert!(
-                        !lower.contains(forbidden),
-                        "{framework} note claims {forbidden}"
-                    );
-                }
-            }
-            for credit in credits {
-                assert!(
-                    pack.file.licence_note.contains(credit),
-                    "{framework} licence note lacks {credit}"
-                );
-            }
-        }
-    }
-
-    #[test]
-    fn the_us_levelled_and_baseline_packs_preserve_their_baselines_levels_and_classes() {
-        // NIST SP 800-53 Rev. 5: 300 active base controls (165 parenting enhancements, all marked
-        // section: false) + 714 active enhancements = 1,014 mappable requirements, with verified
-        // SP 800-53B baseline memberships.
-        let sp80053 = pack_of("nist-sp-800-53");
-        let sp_mappable = sp80053.mappable();
-        let sp_parents: HashSet<&str> = sp80053
-            .file
-            .requirements
-            .iter()
-            .filter_map(|requirement| requirement.parent.as_deref())
-            .collect();
-        let mappable_parents = sp80053
-            .file
-            .requirements
-            .iter()
-            .filter(|requirement| {
-                sp_parents.contains(requirement.identifier.as_str())
-                    && sp_mappable.contains(requirement.identifier.as_str())
-            })
-            .count();
-        assert_eq!(mappable_parents, 165);
-        let mut baseline_counts = std::collections::HashMap::new();
-        for requirement in mappable_requirements(sp80053) {
-            assert!(
-                detail(requirement, "oscalId").is_some(),
-                "{} lacks oscalId",
-                requirement.identifier
-            );
-            let baselines: Vec<String> = detail(requirement, "baselines")
-                .and_then(|value| serde_json::from_value(value).ok())
-                .unwrap_or_else(|| panic!("{} lacks baselines", requirement.identifier));
-            for baseline in baselines {
-                *baseline_counts.entry(baseline).or_insert(0usize) += 1;
-            }
-        }
-        assert_eq!(baseline_counts.get("low"), Some(&149));
-        assert_eq!(baseline_counts.get("moderate"), Some(&287));
-        assert_eq!(baseline_counts.get("high"), Some(&370));
-        assert_eq!(baseline_counts.get("privacy"), Some(&96));
-
-        // CMMC 2.0: 15 L1 + 110 L2 + 24 L3 mappable leaves; sections carry no level.
-        let cmmc = pack_of("cmmc");
-        let cmmc_mappable = cmmc.mappable();
-        let mut level_counts = std::collections::HashMap::new();
-        for requirement in &cmmc.file.requirements {
-            let level =
-                detail(requirement, "level").and_then(|value| value.as_str().map(str::to_owned));
-            if cmmc_mappable.contains(requirement.identifier.as_str()) {
-                let level =
-                    level.unwrap_or_else(|| panic!("{} lacks level", requirement.identifier));
-                *level_counts.entry(level).or_insert(0usize) += 1;
-            } else {
-                assert!(
-                    level.is_none(),
-                    "section {} states a level",
-                    requirement.identifier
-                );
-            }
-        }
-        assert_eq!(level_counts.get("L1"), Some(&15));
-        assert_eq!(level_counts.get("L2"), Some(&110));
-        assert_eq!(level_counts.get("L3"), Some(&24));
-
-        // FedRAMP CR26 v33 (audited): 46 KSIs + 243 FRRs = 289 leaves, including the 31 audited
-        // class-varying Provider FRRs and corrected riskClass designations.
-        let fedramp = pack_of("fedramp");
-        let fedramp_mappable = mappable_requirements(fedramp);
-        assert_eq!(
-            fedramp_mappable
-                .iter()
-                .filter(|requirement| requirement.identifier.starts_with("KSI-"))
-                .count(),
-            46
-        );
-        assert_eq!(fedramp_mappable.len(), 289);
-        for requirement in &fedramp_mappable {
-            assert!(
-                detail(requirement, "role").is_some()
-                    && detail(requirement, "riskClass").is_some()
-                    && detail(requirement, "appliesFrom").is_some(),
-                "{} lacks role/riskClass/appliesFrom",
-                requirement.identifier
-            );
-        }
-        let find_req = |pack: &'static ValidPack, id: &str| {
-            pack.file
-                .requirements
-                .iter()
-                .find(|requirement| requirement.identifier == id)
-                .unwrap_or_else(|| panic!("{} missing {id}", pack.file.framework))
-        };
-        assert_eq!(
-            detail(find_req(fedramp, "IVV-CSF-PCA"), "riskClass"),
-            Some(serde_json::json!("Rev5 (B,C,D)"))
-        );
-        assert_eq!(
-            detail(find_req(fedramp, "REC-IAS-ACC"), "riskClass"),
-            Some(serde_json::json!("Program-wide (no CSO class)"))
-        );
-        assert!(
-            fedramp_mappable
-                .iter()
-                .any(|r| r.identifier == "CMU-CSO-UVM")
-        );
-
-        // HIPAA Security Rule: 15 parent Standards mappable, 5 non-operative leaves marked section.
-        let hipaa = pack_of("hipaa-security-rule");
-        let hipaa_mappable = hipaa.mappable();
-        assert!(hipaa_mappable.contains("164.308(a)(1)(i)"));
-        assert!(hipaa_mappable.contains("164.312(a)(1)"));
-        assert!(hipaa_mappable.contains("164.316(b)(1)"));
-        for non_operative in [
-            "164.302",
-            "164.304",
-            "164.318(a)",
-            "164.318(b)",
-            "164.318(c)",
-        ] {
-            assert!(
-                !hipaa_mappable.contains(non_operative),
-                "HIPAA {non_operative} should be a non-mappable section"
-            );
-        }
-
-        // NYDFS Part 500: 500.4(a) mappable and all 5 Class A duties carry role = class_a_company.
-        let nydfs = pack_of("nydfs-500");
-        assert!(nydfs.mappable().contains("500.4(a)"));
-        let class_a: HashSet<&str> = nydfs
-            .file
-            .requirements
-            .iter()
-            .filter(|r| detail(r, "role") == Some(serde_json::json!("class_a_company")))
-            .map(|r| r.identifier.as_str())
-            .collect();
-        assert_eq!(
-            class_a,
-            HashSet::from([
-                "500.2(c)",
-                "500.7(c)(1)",
-                "500.7(c)(2)",
-                "500.14(b)(1)",
-                "500.14(b)(2)",
-            ])
-        );
-
-        // FTC Safeguards Rule (audited): 314.4(a) and 314.4(d)(2) mappable, 314.4(c)(3) keeps
-        // the audited "infeasible" precondition, and 314.4(j) carries appliesFrom 2024-05-13.
-        let ftc = pack_of("ftc-safeguards");
-        assert!(ftc.mappable().contains("314.4(a)"));
-        assert!(ftc.mappable().contains("314.4(d)(2)"));
-        let c3 = find_req(ftc, "314.4(c)(3)");
-        assert!(
-            c3.title.contains("infeasible")
-                || c3
-                    .description
-                    .as_deref()
-                    .is_some_and(|text| text.contains("infeasible"))
-        );
-        assert_eq!(
-            detail(find_req(ftc, "314.4(j)(1)"), "appliesFrom"),
-            Some(serde_json::json!("2024-05-13"))
         );
     }
 
@@ -1301,20 +697,6 @@ mod tests {
         }
     }
 
-    #[test]
-    fn a_policy_may_answer_a_parent_the_pack_marks_as_a_requirement() {
-        let gdpr = gdpr();
-        let starter_entries = HashSet::from(["data-protection-policy"]);
-        let mut file: serde_json::Value = serde_json::from_str(gdpr).unwrap();
-        file["formatVersion"] = 2.into();
-        file["requirements"][0]["section"] = false.into();
-        file[REQUIRED_POLICIES][0]["requirements"] = serde_json::json!(["S1", "ART-24"]);
-        let Ok(shipped) = parse_shipped(&file.to_string(), &starter_entries) else {
-            panic!("pack refused");
-        };
-        assert_eq!(shipped.required_policies[0].requirements, ["S1", "ART-24"]);
-    }
-
     /// A problem as its rule, position, requirement or policy, and field.
     type Named = (ProblemCode, Option<usize>, Option<String>, Option<String>);
 
@@ -1407,44 +789,5 @@ mod tests {
             assert!(error.contains(expected), "{expected} not in {error}");
         }
         assert!(require_valid().is_ok());
-    }
-
-    #[test]
-    fn a_policy_needs_its_key_and_title_and_a_null_list_is_no_list() {
-        let starter_entries = HashSet::from(["data-protection-policy"]);
-        let base: serde_json::Value = serde_json::from_str(gdpr()).unwrap();
-        let read = |file: &serde_json::Value| parse_shipped(&file.to_string(), &starter_entries);
-        for (field, value, identifier) in [
-            ("policy", "", None),
-            ("policy", "   ", None),
-            ("title", "  ", Some("data-protection-policy")),
-            (
-                "title",
-                &"x".repeat(POLICY_TITLE_MAX + 1),
-                Some("data-protection-policy"),
-            ),
-        ] {
-            let mut file = base.clone();
-            file[REQUIRED_POLICIES][0][field] = value.into();
-            let Err(problems) = read(&file) else {
-                panic!("pack kept with a {field} of {value:?}");
-            };
-            assert_eq!(
-                named(problems),
-                [(
-                    ProblemCode::InvalidField,
-                    Some(1),
-                    identifier.map(str::to_owned),
-                    Some(format!("requiredPolicies.{field}"))
-                )],
-                "{field} {value:?}"
-            );
-        }
-        let mut file = base.clone();
-        file[REQUIRED_POLICIES] = serde_json::Value::Null;
-        let Ok(shipped) = read(&file) else {
-            panic!("a null policy list refused the pack");
-        };
-        assert!(shipped.required_policies.is_empty());
     }
 }

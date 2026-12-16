@@ -24,9 +24,6 @@ use super::rules::{
 };
 use crate::oidc_provider::REQUEST_TIMEOUT;
 
-#[cfg(test)]
-pub(crate) use open_compliance_connectors::http::retry_after;
-
 /// Default Render Public API origin.
 /// Source: https://api-docs.render.com/openapi/render-public-api-1.json
 pub(crate) const API_ORIGIN: &str = "https://api.render.com/";
@@ -200,12 +197,6 @@ impl Render {
 
     pub(crate) fn production() -> Result<Self, SourceError> {
         Self::new(Url::parse(API_ORIGIN).expect("valid Render API origin"))
-    }
-
-    #[cfg(test)]
-    pub(crate) fn with_page_limit(mut self, limit: usize) -> Self {
-        self.page_limit = limit.max(1);
-        self
     }
 
     #[cfg(test)]

@@ -1,3 +1,6 @@
+import { CommentCount } from "../comments/CommentCount";
+import { RecordStatusSelect } from "../ui/status/RecordStatusSelect";
+import { TabCount } from "../ui/layout/TabCount";
 import { BreadcrumbItem, Breadcrumbs } from "@astryxdesign/core/Breadcrumbs";
 import { Button } from "@astryxdesign/core/Button";
 import { Link } from "@astryxdesign/core/Link";
@@ -12,18 +15,14 @@ import { MemberPerson } from "../people/useMemberPeople";
 import { useOwnPageHeader } from "../routes/workspaceRouteContext";
 import { useRecordTitle } from "../ui/documentTitle";
 import {
-  ContentStack,
   Facts,
   InlineFacts,
   Page,
   PageFailure,
-  PageHeaderMenu,
   Region,
   RequirementCode,
   useTabPanelIds,
 } from "../ui/layout";
-import { usePageHostContext } from "../ui/layout/PageHostContext";
-import { WayfindingBreadcrumbs } from "../ui/layout/WayfindingBreadcrumbs";
 import { PageSkeleton } from "../ui/states/PageSkeleton";
 import { lacksViewCapability, reachesSection } from "../workspace-session/capabilities";
 import RiskAcceptanceSection from "./RiskAcceptanceSection";
@@ -97,7 +96,6 @@ export default function RiskRecordPage({
 }) {
   useOwnPageHeader(true);
   useRecordTitle(risk?.title);
-  const host = usePageHostContext();
   const heading = useRef<HTMLHeadingElement>(null);
   const { tabId, panelId } = useTabPanelIds<RiskTab>();
   const loadedId = risk?.id;
@@ -135,15 +133,7 @@ export default function RiskRecordPage({
       );
     }
     return (
-      <Page type="record" hideHeader overlays={overlays}>
-        <ContentStack>
-          <WayfindingBreadcrumbs
-            areaBreadcrumbs={host?.areaBreadcrumbs}
-            screenBreadcrumbs={crumbs("Loading")}
-          />
-          <PageSkeleton kind="record" label="Loading risk" />
-        </ContentStack>
-      </Page>
+      <PageSkeleton kind="record" label="Loading risk" hasSummary breadcrumbs={crumbs("Loading")} overlays={overlays} />
     );
   }
 
@@ -166,14 +156,14 @@ export default function RiskRecordPage({
 
   const tabs = (
     <TabList role="tablist" value={activeTab} onChange={(value) => onTab(value as RiskTab)} aria-label="Risk sections">
-      <Tab id={tabId("controls")} panelId={panelId("controls")} value="controls" label="Treatment controls" />
+      <Tab id={tabId("controls")} panelId={panelId("controls")} value="controls" label="Treatment controls" endContent={<TabCount value={risk.treatmentControlCount} />} />
       {hasExceptionsTab && (
         <Tab
           id={tabId("exceptions")}
           panelId={panelId("exceptions")}
           value="exceptions"
           label="Exceptions"
-          endContent={<Text type="supporting" hasTabularNumbers>{risk.exceptions.length}</Text>}
+          endContent={<TabCount value={risk.exceptions.length} />}
         />
       )}
       {hasAcceptanceTab && (
@@ -186,10 +176,9 @@ export default function RiskRecordPage({
           panelId={panelId("history")}
           value="history"
           label="History"
-          endContent={<Text type="supporting" hasTabularNumbers>{risk.revision}</Text>}
         />
       )}
-      <Tab id={tabId("comments")} panelId={panelId("comments")} value="comments" label="Comments" />
+      <Tab id={tabId("comments")} panelId={panelId("comments")} value="comments" label="Comments" endContent={<CommentCount access={access} kind="risk" recordId={risk.id} />} />
     </TabList>
   );
 
@@ -197,6 +186,8 @@ export default function RiskRecordPage({
   const residualRating = formatRatingPair(risk, "residual");
   const annexACodes = risk.annexACodes ?? [];
 
+  const transition = isClosed ? onReopenRisk : onCloseRisk;
+  const canTransition = canManage && Boolean(transition);
   const facts = (
     <Facts placement="page">
       <MetadataListItem label="Owner">
@@ -215,9 +206,11 @@ export default function RiskRecordPage({
       <MetadataListItem label="Treatment">
         <RiskTreatmentCell risk={risk} />
       </MetadataListItem>
-      <MetadataListItem label="Status">
-        <RiskStatusCell risk={risk} />
-      </MetadataListItem>
+      {canTransition && risk.treatment?.strategy === "accept" && !isClosed && !risk.draft && (
+        <MetadataListItem label="Acceptance">
+          <RiskStatusCell risk={risk} />
+        </MetadataListItem>
+      )}
     </Facts>
   );
 
@@ -243,18 +236,6 @@ export default function RiskRecordPage({
     )
   ) : undefined;
 
-  const secondaryActions = canManage && !isClosed && onCloseRisk ? (
-    <PageHeaderMenu
-      label="More risk actions"
-      isDisabled={formOpen || loading}
-      items={[{
-        label: "Close risk",
-        variant: "destructive",
-        onClick: () => onCloseRisk(risk),
-      }]}
-    />
-  ) : undefined;
-
   return (
     <Page
       type="record"
@@ -262,8 +243,24 @@ export default function RiskRecordPage({
       title={risk.title}
       summary={risk.riskStatement}
       headingRef={heading}
-      primaryAction={primaryAction}
-      secondaryActions={secondaryActions}
+      status={!canTransition && <RiskStatusCell risk={risk} />}
+      primaryAction={(
+        <>
+          {canManage && transition && (
+            <RecordStatusSelect
+              label="Risk status"
+              value={isClosed ? "Closed" : risk.draft ? "Draft" : "Active"}
+              isDisabled={formOpen || loading}
+              transitions={[{
+                label: isClosed ? "Reopen risk" : "Close risk",
+                variant: isClosed ? undefined : "destructive",
+                onClick: () => transition(risk),
+              }]}
+            />
+          )}
+          {primaryAction}
+        </>
+      )}
       tabs={tabs}
       tabPanel={{ id: panelId(activeTab), labelledBy: tabId(activeTab) }}
       notice={refreshFailure ? (

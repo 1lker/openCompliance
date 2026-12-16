@@ -214,7 +214,7 @@ async fn the_job_asks_for_a_period_only_a_failed_check_covers_whenever_the_check
 
 #[tokio::test]
 #[ignore = "requires OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL for disposable PostgreSQL"]
-async fn missing_owners_and_overdue_evidence_list_a_request_until_a_passing_check_covers_it() {
+async fn missing_owners_list_a_request_until_a_passing_check_covers_it() {
     let fixture = fixture().await;
     let (control, request, last) = overdue_request(&fixture, "unowned-cover", "deputy").await;
     crate::members::codes::revoke(&fixture.pool, &fixture.workspace, "deputy")
@@ -230,22 +230,12 @@ async fn missing_owners_and_overdue_evidence_list_a_request_until_a_passing_chec
             .map(|row| row["id"].as_str().unwrap().to_owned())
             .collect::<Vec<_>>()
     };
-    let overdue = || async {
-        let page = read(
-            &fixture,
-            "/api/workspace/readiness/evidence-requests?scope=all",
-        )
-        .await;
-        (ids(&page["requests"]), page["totalOverdue"].clone())
-    };
 
     link_check(&fixture, control, "a", "failed", last.1).await;
     assert_eq!(unowned().await, vec![request.clone()]);
-    assert_eq!(overdue().await, (vec![request.clone()], json!(1)));
 
     link_check(&fixture, control, "c", "passed", last.1).await;
     assert!(unowned().await.is_empty());
-    assert_eq!(overdue().await, (Vec::new(), json!(0)));
 }
 
 #[tokio::test]

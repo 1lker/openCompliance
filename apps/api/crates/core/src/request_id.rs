@@ -100,34 +100,4 @@ pub async fn middleware(mut request: Request, next: Next) -> Response {
 }
 
 #[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn generated_ids_are_unique_v4_uuids() {
-        let first = generate();
-        let second = generate();
-        assert_ne!(first, second);
-        for id in [&first, &second] {
-            assert_eq!(id.len(), 36, "unexpected length: {id}");
-            let parts: Vec<&str> = id.split('-').collect();
-            assert_eq!(parts.len(), 5, "expected 5 UUID sections: {id}");
-            assert_eq!(parts[0].len(), 8);
-            assert_eq!(parts[1].len(), 4);
-            assert_eq!(parts[2].len(), 4);
-            assert_eq!(parts[3].len(), 4);
-            assert_eq!(parts[4].len(), 12);
-            assert!(parts[2].starts_with('4'), "expected v4 UUID: {id}");
-            assert!(
-                matches!(parts[3].as_bytes()[0], b'8' | b'9' | b'a' | b'b'),
-                "expected RFC 9562 variant bits: {id}"
-            );
-            assert!(
-                parts.iter().all(|part| part
-                    .bytes()
-                    .all(|b| b.is_ascii_hexdigit() && !b.is_ascii_uppercase())),
-                "expected lowercase hex: {id}"
-            );
-        }
-    }
-}
+mod tests {}

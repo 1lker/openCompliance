@@ -156,6 +156,43 @@ async fn check_selection(app: &Router, operator: &str, id: &str) -> Value {
     })
 }
 
+async fn verify_programme_boundaries(
+    app: &Router,
+    owner: (&str, &str),
+    foreign: (&str, &str),
+    engagement: &str,
+) {
+    const PATH: &str = "/api/audit-programme";
+    let plan = |workspace: &str, id: &str, revision: i32, link: Option<&str>| {
+        Some(json!({
+            "workspaceId": workspace, "memberId": "operator",
+            "audit": {
+                "id": id, "revision": revision, "framework": "SOC 2", "scope": "Changes",
+                "auditType": "Type 2", "targetStart": "2026-12-01", "targetEnd": "2027-01-10",
+                "engagementId": link
+            }
+        }))
+    };
+    let save = |body| call(app, PATH, owner.1, body);
+    assert_eq!(
+        save(plan(owner.0, "annual", 0, None)).await.0,
+        StatusCode::OK
+    );
+    let linked = plan(owner.0, "annual", 1, Some(engagement));
+    assert_eq!(save(linked.clone()).await.1["revision"], 2);
+    assert_eq!(save(linked).await.0, StatusCode::CONFLICT);
+    let other = |body| call(app, PATH, foreign.1, body);
+    let hidden = (StatusCode::NOT_FOUND, json!({"error":"not_found"}));
+    for id in ["annual", "missing"] {
+        assert_eq!(other(plan(foreign.0, id, 2, None)).await, hidden);
+    }
+    for link in [engagement, "missing"] {
+        assert_eq!(other(plan(foreign.0, "new", 0, Some(link))).await, hidden);
+    }
+    assert_eq!(other(None).await.1["audits"], json!([]));
+    assert_eq!(save(None).await.1["audits"][0]["engagementId"], engagement);
+}
+
 #[tokio::test]
 #[ignore = "requires OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL for disposable PostgreSQL"]
 async fn engagement_shares_exact_evidence_and_period_with_effective_revocation() {
@@ -318,6 +355,13 @@ async fn engagement_shares_exact_evidence_and_period_with_effective_revocation()
     assert_eq!(retried, (StatusCode::OK, new.1.clone()));
     release(&app, &operator, &new.1).await;
     let id = new.1["id"].as_str().unwrap();
+    verify_programme_boundaries(
+        &app,
+        (&workspace, &operator),
+        (&other_workspace, &foreign),
+        id,
+    )
+    .await;
     let detail = format!("{ENGAGEMENTS}/{id}");
     let mut reordered = input.clone();
     reordered["selections"].as_array_mut().unwrap().reverse();

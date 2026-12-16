@@ -1,3 +1,5 @@
+import { connectorCount, connectorText } from "../connectors/connectorText";
+import { useTranslation } from "react-i18next";
 import { Banner } from "@astryxdesign/core/Banner";
 import { Button } from "@astryxdesign/core/Button";
 import type { DateInputProps } from "@astryxdesign/core/DateInput";
@@ -7,7 +9,7 @@ import { MetadataListItem } from "@astryxdesign/core/MetadataList";
 import { pixel, proportional, type TableColumn } from "@astryxdesign/core/Table";
 import { Text } from "@astryxdesign/core/Text";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { useCallback, useId, useMemo, useState, type FormEvent, type ReactNode } from "react";
+import { useCallback, useId, useState, type FormEvent, type ReactNode } from "react";
 import type { WorkspaceAccess } from "../api";
 import { resolveRunUnsetSettings } from "../connectors/runCoverage";
 import { connectionHeaderLinks } from "../connectors/connectionMenu";
@@ -74,23 +76,23 @@ const SLACK_LEAVERS_RULE_ID = "slack.leavers-deactivated";
 const RIPPLING_TESTS = [
   {
     ruleId: DEVICE_CHECK_RULE_ID,
-    title: "Disk encryption of computers managed through Rippling",
-    relation: "Runs on Rippling",
+    get title() { return connectorText("providers.rippling.diskEncryptionOfComputersManagedThroughRippling"); },
+    get relation() { return connectorText("providers.rippling.runsOnRippling"); },
   },
   {
     ruleId: LEAVERS_END_DATE_RULE_ID,
-    title: "People who left have an end date recorded",
-    relation: "Runs on Rippling",
+    get title() { return connectorText("providers.rippling.peopleWhoLeftHaveAnEndDateRecorded"); },
+    get relation() { return connectorText("providers.rippling.runsOnRippling"); },
   },
   {
     ruleId: GOOGLE_LEAVERS_RULE_ID,
-    title: "Accounts of people who left are suspended",
-    relation: "Reads Rippling's people roster",
+    get title() { return connectorText("providers.rippling.accountsOfPeopleWhoLeftAreSuspended"); },
+    get relation() { return connectorText("providers.rippling.readsRipplingSPeopleRoster"); },
   },
   {
     ruleId: SLACK_LEAVERS_RULE_ID,
-    title: "Slack accounts of people who left are deactivated",
-    relation: "Reads Rippling's people roster",
+    get title() { return connectorText("providers.rippling.slackAccountsOfPeopleWhoLeftAreDeactivated"); },
+    get relation() { return connectorText("providers.rippling.readsRipplingSPeopleRoster"); },
   },
 ] as const;
 
@@ -121,12 +123,12 @@ type DataFailure = {
 /** Why a run read nothing, in the words the setup guide uses. */
 const FAILURES: Record<NonNullable<RipplingRun["failure"]>, { title: string; description: string }> = {
   token_unreadable: {
-    title: "The API token could not be read",
-    description: "Nothing was read. Check that OPEN_COMPLIANCE_RIPPLING_TOKEN_FILE names a readable file that holds the token, then run again.",
+    get title() { return connectorText("providers.common.theAPITokenCouldNotBeRead"); },
+    get description() { return connectorText("providers.rippling.nothingWasReadCheckThatOPENCOMPLIANCERIPPLING"); },
   },
   token_refused: {
-    title: "Rippling refused the API token",
-    description: "Nothing was read. The token may have been revoked, or the admin who created it may have left: create a new token as the setup guide describes, then run again.",
+    get title() { return connectorText("providers.rippling.ripplingRefusedTheAPIToken"); },
+    get description() { return connectorText("providers.rippling.nothingWasReadTheTokenMayHaveBeen2"); },
   },
 };
 
@@ -138,16 +140,16 @@ const COVERAGE_KINDS: Record<RipplingRun["assessment"]["coverage"], Coverage> = 
 };
 
 /** Rippling's platform names as its device inventory shows them. */
-const PLATFORM_NAMES: Record<string, string> = { MACOS: "macOS", WINDOWS: "Windows", IOS: "iOS", IPADOS: "iPadOS" };
+const PLATFORM_NAMES: Record<string, string> = { MACOS: "macOS", get WINDOWS() { return connectorText("providers.common.windows"); }, IOS: "iOS", IPADOS: "iPadOS" };
 
 /** The research names of the check's parameters, as the test Settings page titles them. */
 const PARAMETER_NAMES: Record<string, string> = {
-  inScopePlatforms: "Platforms in scope",
-  maxDaysSinceMdmSync: "Sync window",
+  get inScopePlatforms() { return connectorText("providers.common.platformsInScope"); },
+  get maxDaysSinceMdmSync() { return connectorText("providers.rippling.syncWindow"); },
 };
 
 function platformName(platform: string | null): string {
-  return platform ? PLATFORM_NAMES[platform] ?? platform : "Platform not reported";
+  return platform ? PLATFORM_NAMES[platform] ?? platform : connectorText("providers.common.platformNotReported");
 }
 
 function personName(person: HrPerson): string {
@@ -256,7 +258,7 @@ function buildTestRows(
   for (const entry of entries ?? []) {
     if (entry.provider === "rippling" && !seen.has(entry.ruleId)) {
       seen.add(entry.ruleId);
-      rows.push(toRow(entry.ruleId, entry.title, "Runs on Rippling"));
+      rows.push(toRow(entry.ruleId, entry.title, connectorText("providers.rippling.runsOnRippling")));
     }
   }
   return rows;
@@ -272,6 +274,7 @@ function PageNotice({ connection, dataFailure }: {
   /** Any connection or tests-catalog load/refresh failure, with a Retry that refetches the failed parts. */
   dataFailure: DataFailure | null;
 }) {
+  const { t } = useTranslation("evidence-connectors");
   const run = connection.latestRun;
   const missingScopes = connection.scopes.filter((scope) => scope.granted === false).map((scope) => scope.scope);
   const missingParameters = run?.assessment.missingParameters ?? [];
@@ -280,10 +283,10 @@ function PageNotice({ connection, dataFailure }: {
       return (
         <PageFailure
           kind="load"
-          title="Rippling data could not be refreshed and the tests catalog could not be loaded"
+          title={t("providers.rippling.ripplingDataCouldNotBeRefreshedAndThe")}
           description={dataFailure.connectionLoadedAt
-            ? <>Showing connection results loaded at <DateText value={dataFailure.connectionLoadedAt} withTime />.</>
-            : "Try again."}
+            ? <>{t("providers.common.showingConnectionResultsLoadedAt2")} <DateText value={dataFailure.connectionLoadedAt} withTime />.</>
+            : t("providers.common.tryAgain")}
           onRetry={dataFailure.retry}
         />
       );
@@ -293,9 +296,9 @@ function PageNotice({ connection, dataFailure }: {
       return (
         <PageFailure
           kind="refresh"
-          title="Rippling data and the tests catalog could not be refreshed"
+          title={t("providers.rippling.ripplingDataAndTheTestsCatalogCouldNot")}
           loadedAt={loadedAt ?? undefined}
-          description={loadedAt ? undefined : "Try again."}
+          description={loadedAt ? undefined : t("providers.common.tryAgain")}
           onRetry={dataFailure.retry}
         />
       );
@@ -304,9 +307,9 @@ function PageNotice({ connection, dataFailure }: {
       return (
         <PageFailure
           kind="refresh"
-          title="Rippling data could not be refreshed"
+          title={t("providers.rippling.ripplingDataCouldNotBeRefreshed")}
           loadedAt={dataFailure.connectionLoadedAt ?? undefined}
-          description={dataFailure.connectionLoadedAt ? undefined : "Try again."}
+          description={dataFailure.connectionLoadedAt ? undefined : t("providers.common.tryAgain")}
           onRetry={dataFailure.retry}
         />
       );
@@ -315,9 +318,9 @@ function PageNotice({ connection, dataFailure }: {
       return (
         <PageFailure
           kind="refresh"
-          title="The tests catalog could not be refreshed"
+          title={t("providers.common.theTestsCatalogCouldNotBeRefreshed")}
           loadedAt={dataFailure.testsLoadedAt ?? undefined}
-          description={dataFailure.testsLoadedAt ? undefined : "Try again."}
+          description={dataFailure.testsLoadedAt ? undefined : t("providers.common.tryAgain")}
           onRetry={dataFailure.retry}
         />
       );
@@ -326,8 +329,8 @@ function PageNotice({ connection, dataFailure }: {
       return (
         <PageFailure
           kind="load"
-          title="The tests catalog could not be loaded"
-          description="Results for tests that read Rippling could not be loaded. Try again."
+          title={t("providers.common.theTestsCatalogCouldNotBeLoaded")}
+          description={t("providers.rippling.resultsForTestsThatReadRipplingCouldNot")}
           onRetry={dataFailure.retry}
         />
       );
@@ -335,8 +338,8 @@ function PageNotice({ connection, dataFailure }: {
   }
   if (connection.disconnected) {
     return (
-      <Banner status="warning" role="status" title="Rippling is disconnected"
-        description={<>Scheduled runs are stopped and earlier results stay. Reconnect Rippling on <TextLink href={views.connectors.href}>{views.connectors.label}</TextLink> to run the check again.</>} />
+      <Banner status="warning" role="status" title={t("providers.rippling.ripplingIsDisconnected")}
+        description={<>{t("providers.rippling.scheduledRunsAreStoppedAndEarlierResultsStay10")} <TextLink href={views.connectors.href}>{views.connectors.label}</TextLink> {t("providers.common.toRunTheCheckAgain")}</>} />
     );
   }
   if (run?.failure) {
@@ -345,38 +348,39 @@ function PageNotice({ connection, dataFailure }: {
   }
   if (missingScopes.length > 0) {
     return (
-      <Banner status="warning" role="status" title={`Rippling did not grant ${missingScopes.join(", ")}`}
-        description="What needs it is insufficient evidence until an admin adds the scope to the API token." />
+      <Banner status="warning" role="status" title={t("providers.rippling.ripplingDidNotGrant", { v0: missingScopes.join(", ") })}
+        description={t("providers.rippling.whatNeedsItIsInsufficientEvidenceUntilAn")} />
     );
   }
   if (missingParameters.length > 0) {
     const names = missingParameters.map((name) => PARAMETER_NAMES[name] ?? name);
     return (
-      <Banner status="warning" role="status" title={`${names.join(" and ")} not set`}
+      <Banner status="warning" role="status" title={t("providers.common.notSet2", { v0: names.join(t("providers.common.and2")) })}
         description={(
           <>
-            Devices stay undecided and the check is insufficient evidence until an operator sets each one on{" "}
-            <TextLink href={testHref(DEVICE_CHECK_RULE_ID)}>the test&apos;s Settings page</TextLink>.
+            {t("providers.rippling.devicesStayUndecidedAndTheCheckIsInsufficient")}{" "}
+            <TextLink href={testHref(DEVICE_CHECK_RULE_ID)}>{t("providers.common.theTestAposSSettingsPage")}</TextLink>.
           </>
         )} />
     );
   }
   if (connection.roster && !connection.roster.complete) {
     return (
-      <Banner status="warning" role="status" title="The roster was not read in full"
-        description="Joiners and leavers are not listed, and the check is insufficient evidence, until a run reads every person." />
+      <Banner status="warning" role="status" title={t("providers.rippling.theRosterWasNotReadInFull")}
+        description={t("providers.rippling.joinersAndLeaversAreNotListedAndThe")} />
     );
   }
   return null;
 }
 
 function RipplingTestsTable({ rows, running }: { rows: readonly RipplingTestRow[]; running: boolean }) {
+  const { t } = useTranslation("evidence-connectors");
   const resultCell = (row: RipplingTestRow) => {
     if (row.status === "loading") {
       return <CellPendingSkeleton />;
     }
     if (row.status === "unavailable" || row.result === null) {
-      return <Text color="secondary">Not available</Text>;
+      return <Text color="secondary">{t("providers.common.notAvailable")}</Text>;
     }
     return (
       <TightStack>
@@ -404,18 +408,18 @@ function RipplingTestsTable({ rows, running }: { rows: readonly RipplingTestRow[
       return <CellPendingSkeleton />;
     }
     if (row.status === "unavailable") {
-      return <Text color="secondary">Not available</Text>;
+      return <Text color="secondary">{t("providers.common.notAvailable")}</Text>;
     }
     return row.checkedAt ? (
       <TightStack>
         <DateText value={row.checkedAt} withTime />
-        {row.checkId && <ActionLink isFlush href={evidenceHref(row.checkId)} label="Open check" />}
+        {row.checkId && <ActionLink isFlush href={evidenceHref(row.checkId)} label={t("providers.common.openCheck")} />}
       </TightStack>
-    ) : checkedTime(row) ?? <Text color="secondary">Not run yet</Text>;
+    ) : checkedTime(row) ?? <Text color="secondary">{t("providers.common.notRunYet")}</Text>;
   };
   const narrowColumns: TableColumn<RipplingTestRow>[] = [{
     key: "test",
-    header: "Test",
+    header: t("providers.common.test"),
     width: proportional(1),
     renderCell: (row) => {
       const time = checkedTime(row);
@@ -427,7 +431,7 @@ function RipplingTestsTable({ rows, running }: { rows: readonly RipplingTestRow[
           </Text>
           <InlineRow>
             {resultCell(row)}
-            {row.checkId && <ActionLink href={evidenceHref(row.checkId)} label="Open check" />}
+            {row.checkId && <ActionLink href={evidenceHref(row.checkId)} label={t("providers.common.openCheck")} />}
           </InlineRow>
         </TightStack>
       );
@@ -436,7 +440,7 @@ function RipplingTestsTable({ rows, running }: { rows: readonly RipplingTestRow[
   const columns: TableColumn<RipplingTestRow>[] = [
     {
       key: "test",
-      header: "Test",
+      header: t("providers.common.test"),
       width: proportional(2, { minWidth: 0 }),
       renderCell: (row) => (
         <TightStack>
@@ -445,13 +449,13 @@ function RipplingTestsTable({ rows, running }: { rows: readonly RipplingTestRow[
         </TightStack>
       ),
     },
-    { key: "result", header: "Result", width: pixel(CHECK_RESULT_COLUMN_WIDTH), renderCell: resultCell },
-    { key: "checked", header: "Checked", width: proportional(1.1, { minWidth: 0 }), renderCell: checkedCell },
+    { key: "result", header: t("providers.common.result"), width: pixel(CHECK_RESULT_COLUMN_WIDTH), renderCell: resultCell },
+    { key: "checked", header: t("providers.common.checked"), width: proportional(1.1, { minWidth: 0 }), renderCell: checkedCell },
   ];
   return (
     <RegisterTable
       kind="log"
-      aria-label="Rippling tests"
+      aria-label={t("providers.rippling.ripplingTests")}
       data={rows}
       idKey="ruleId"
       columns={columns}
@@ -461,40 +465,41 @@ function RipplingTestsTable({ rows, running }: { rows: readonly RipplingTestRow[
 }
 
 function DevicesTable({ devices }: { devices: readonly RipplingDevice[] }) {
+  const { t } = useTranslation("evidence-connectors");
   const device = (item: RipplingDevice) => (
     <TightStack>
       <Text weight="semibold">{item.serialNumber ?? item.deviceId}</Text>
       <Text type="supporting" color="secondary">{platformName(item.platform)}</Text>
     </TightStack>
   );
-  const person = (item: RipplingDevice) => item.workerEmail ?? <Text color="secondary">Not assigned</Text>;
-  const synced = (item: RipplingDevice) => (item.lastMdmSyncAt ? <DateText value={item.lastMdmSyncAt} withTime /> : "Never");
+  const person = (item: RipplingDevice) => item.workerEmail ?? <Text color="secondary">{t("providers.common.notAssigned")}</Text>;
+  const synced = (item: RipplingDevice) => (item.lastMdmSyncAt ? <DateText value={item.lastMdmSyncAt} withTime /> : t("providers.common.never"));
   const standing = (item: RipplingDevice) => <LifecycleText kind="rippling_device" state={item.standing} />;
   const narrowColumns: TableColumn<RipplingDevice>[] = [{
     key: "deviceId",
-    header: "Device",
+    header: t("providers.common.device"),
     width: proportional(1),
     renderCell: (item) => (
       <TightStack>
         <Text weight="semibold">{item.serialNumber ?? item.deviceId}</Text>
         <Text type="supporting" color="secondary">
-          {platformName(item.platform)} · {item.workerEmail ?? "Not assigned"} · {item.lastMdmSyncAt
-            ? <>Last sync <DateText value={item.lastMdmSyncAt} withTime /></> : "Never synced"}
+          {platformName(item.platform)} · {item.workerEmail ?? t("providers.common.notAssigned")} · {item.lastMdmSyncAt
+            ? <>{t("providers.common.lastSync")} <DateText value={item.lastMdmSyncAt} withTime /></> : t("providers.common.neverSynced")}
         </Text>
         {standing(item)}
       </TightStack>
     ),
   }];
   const columns: TableColumn<RipplingDevice>[] = [
-    { key: "deviceId", header: "Device", width: proportional(1.2, { minWidth: 0 }), renderCell: device },
-    { key: "workerEmail", header: "Person", width: proportional(1.4, { minWidth: 0 }), renderCell: person },
-    { key: "lastMdmSyncAt", header: "Last sync", width: proportional(1.1, { minWidth: 0 }), renderCell: synced },
-    { key: "standing", header: "Encryption", width: proportional(1, { minWidth: 0 }), renderCell: standing },
+    { key: "deviceId", header: t("providers.common.device"), width: proportional(1.2, { minWidth: 0 }), renderCell: device },
+    { key: "workerEmail", header: t("providers.common.person"), width: proportional(1.4, { minWidth: 0 }), renderCell: person },
+    { key: "lastMdmSyncAt", header: t("providers.common.lastSync"), width: proportional(1.1, { minWidth: 0 }), renderCell: synced },
+    { key: "standing", header: t("providers.common.encryption"), width: proportional(1, { minWidth: 0 }), renderCell: standing },
   ];
   return (
     <RegisterTable
       kind="log"
-      aria-label="Rippling devices"
+      aria-label={t("providers.rippling.ripplingDevices")}
       data={devices}
       idKey="deviceId"
       columns={columns}
@@ -509,15 +514,16 @@ function PeopleTable({ label, people, dateOf, dateHeader }: {
   dateOf: (person: HrPerson) => string | null;
   dateHeader: string;
 }) {
+  const { t } = useTranslation("evidence-connectors");
   const day = (person: HrPerson) => {
     const value = dateOf(person);
-    return value ? <DateText value={value} /> : "Not set";
+    return value ? <DateText value={value} /> : t("providers.common.notSet");
   };
-  const role = (person: HrPerson) => [person.title, person.department].filter(Boolean).join(", ") || "Not set";
+  const role = (person: HrPerson) => [person.title, person.department].filter(Boolean).join(", ") || t("providers.common.notSet");
   const status = (person: HrPerson) => <LifecycleText kind="hr_person" state={person.status} />;
   const narrowColumns: TableColumn<HrPerson>[] = [{
     key: "id",
-    header: "Person",
+    header: t("providers.common.person"),
     width: proportional(1),
     renderCell: (person) => (
       <TightStack>
@@ -528,12 +534,12 @@ function PeopleTable({ label, people, dateOf, dateHeader }: {
     ),
   }];
   const columns: TableColumn<HrPerson>[] = [
-    { key: "id", header: "Person", width: proportional(1.8, { minWidth: 0 }), renderCell: (person) => <Text weight="semibold">{personName(person)}</Text> },
+    { key: "id", header: t("providers.common.person"), width: proportional(1.8, { minWidth: 0 }), renderCell: (person) => <Text weight="semibold">{personName(person)}</Text> },
     { key: "date", header: dateHeader, width: proportional(1, { minWidth: 0 }), renderCell: day },
-    { key: "title", header: "Role", width: proportional(1.2, { minWidth: 0 }), renderCell: role },
-    { key: "status", header: "Status", width: proportional(0.9, { minWidth: 0 }), renderCell: status },
+    { key: "title", header: t("providers.rippling.role"), width: proportional(1.2, { minWidth: 0 }), renderCell: role },
+    { key: "status", header: t("providers.common.status"), width: proportional(0.9, { minWidth: 0 }), renderCell: status },
   ];
-  if (people.length === 0) return <Text as="p" color="secondary">Nobody in this period.</Text>;
+  if (people.length === 0) return <Text as="p" color="secondary">{t("providers.rippling.nobodyInThisPeriod")}</Text>;
   return (
     <RegisterTable
       kind="log"
@@ -552,6 +558,7 @@ function PeopleTable({ label, people, dateOf, dateHeader }: {
  * they list.
  */
 function JoinersAndLeavers({ access, asOf, complete }: { access: WorkspaceAccess; asOf: string; complete: boolean }) {
+  const { t } = useTranslation("evidence-connectors");
   const [from, setFrom] = useState<DateInputProps["value"]>(undefined);
   const [to, setTo] = useState<DateInputProps["value"]>(undefined);
   const [period, setPeriod] = useState<Period | null>(null);
@@ -586,12 +593,12 @@ function JoinersAndLeavers({ access, asOf, complete }: { access: WorkspaceAccess
 
   let result: ReactNode = null;
   if (!complete || (shown && isRosterIncomplete(query.error))) {
-    result = <Text as="p" color="secondary">The latest roster was not read in full, so it lists nobody.</Text>;
+    result = <Text as="p" color="secondary">{t("providers.rippling.theLatestRosterWasNotReadInFull")}</Text>;
   } else if (shown && query.isError) {
     result = (
       <PageFailure
         kind="load"
-        title="Joiners and leavers could not be listed"
+        title={t("providers.rippling.joinersAndLeaversCouldNotBeListed")}
         onRetry={() => void query.refetch()}
       />
     );
@@ -599,24 +606,24 @@ function JoinersAndLeavers({ access, asOf, complete }: { access: WorkspaceAccess
     result = (
       <ContentStack>
         <TightStack>
-          <Heading level={3}>Joiners</Heading>
-          <PeopleTable label="Joiners" people={query.data.joiners} dateOf={(person) => person.startDate} dateHeader="Start date" />
+          <Heading level={3}>{t("providers.rippling.joiners")}</Heading>
+          <PeopleTable label={t("providers.rippling.joiners")} people={query.data.joiners} dateOf={(person) => person.startDate} dateHeader={t("providers.common.startDate")} />
         </TightStack>
         <TightStack>
-          <Heading level={3}>Leavers</Heading>
-          <PeopleTable label="Leavers" people={query.data.leavers} dateOf={(person) => person.endDate} dateHeader="End date" />
+          <Heading level={3}>{t("providers.rippling.leavers")}</Heading>
+          <PeopleTable label={t("providers.rippling.leavers")} people={query.data.leavers} dateOf={(person) => person.endDate} dateHeader={t("providers.rippling.endDate")} />
         </TightStack>
       </ContentStack>
     );
   }
   return (
     <ContentStack>
-      <form noValidate onSubmit={submit} aria-label="Joiners and leavers period">
+      <form noValidate onSubmit={submit} aria-label={t("providers.rippling.joinersAndLeaversPeriod")}>
         <FilterBar>
-          <DateField label="From" utcSuffix={false} value={from} onChange={setFrom} isDisabled={!complete} />
-          <DateField label="To" utcSuffix={false} value={to} onChange={setTo} isDisabled={!complete}
-            status={complete && toBeforeFrom ? { type: "error", message: "The last day must be on or after the first." } : undefined} />
-          <Button type="submit" label="Show" variant="secondary" isDisabled={!complete || !fromDay || !toDay || toBeforeFrom}
+          <DateField label={t("providers.rippling.from")} utcSuffix={false} value={from} onChange={setFrom} isDisabled={!complete} />
+          <DateField label={t("providers.rippling.to")} utcSuffix={false} value={to} onChange={setTo} isDisabled={!complete}
+            status={complete && toBeforeFrom ? { type: "error", message: t("providers.rippling.theLastDayMustBeOnOrAfter") } : undefined} />
+          <Button type="submit" label={t("providers.rippling.show")} variant="secondary" isDisabled={!complete || !fromDay || !toDay || toBeforeFrom}
             isLoading={shown && query.isFetching} />
         </FilterBar>
       </form>
@@ -629,6 +636,7 @@ function JoinersAndLeavers({ access, asOf, complete }: { access: WorkspaceAccess
 export default function RipplingConnection({ access }: {
   access: WorkspaceAccess;
 }) {
+  const { t } = useTranslation("evidence-connectors");
   const headingId = useId();
   const toast = useActionToast();
   const [editingSchedule, setEditingSchedule] = useState(false);
@@ -683,15 +691,15 @@ export default function RipplingConnection({ access }: {
 
   const runNow = useCallback(() => {
     startRun(undefined, {
-      onSuccess: () => toast.done("Run started"),
+      onSuccess: () => toast.done(t("providers.common.runStarted")),
       onError: (error) => {
         // An ended session or a refusal goes to the sign-in or the refusal through the query client's session scope.
         if (isAuthError(error)) return;
         if (error instanceof ApiError && (error.code === "rippling_run_in_progress" || error.code === "connector_disconnected")) {
-          toast.failed(error.code === "rippling_run_in_progress" ? "A run is already in progress" : "Rippling is disconnected");
+          toast.failed(error.code === "rippling_run_in_progress" ? t("providers.common.aRunIsAlreadyInProgress2") : t("providers.rippling.ripplingIsDisconnected"));
           refresh();
         } else {
-          toast.failed("The Rippling check could not run.", { retry: runNow });
+          toast.failed(t("providers.rippling.theRipplingCheckCouldNotRun"), { retry: runNow });
         }
       },
     });
@@ -709,12 +717,12 @@ export default function RipplingConnection({ access }: {
     saveSchedule(change, {
       onSuccess: () => {
         setEditingSchedule(false);
-        toast.done(change.enabled ? "Schedule saved" : "Schedule turned off");
+        toast.done(change.enabled ? t("providers.common.scheduleSaved") : t("providers.common.scheduleTurnedOff"));
       },
       onError: (error) => {
         if (isAuthError(error)) return;
         const message = error instanceof ApiError && error.code === "connector_disconnected"
-          ? "Rippling is disconnected" : "The schedule could not be saved. Try again.";
+          ? t("providers.rippling.ripplingIsDisconnected") : t("providers.common.theScheduleCouldNotBeSavedTryAgain");
         if (fromDialog) setScheduleError(message);
         else toast.failed(message);
         refresh();
@@ -727,31 +735,28 @@ export default function RipplingConnection({ access }: {
     mutateConnection(false, {
       onSuccess: () => {
         setConfirmingDisconnect(false);
-        toast.done("Rippling is disconnected.");
+        toast.done(t("providers.rippling.ripplingIsDisconnected2"));
       },
       onError: (error) => {
         if (isAuthError(error)) return;
-        setDisconnectError("Rippling could not be disconnected. Try again.");
+        setDisconnectError(t("providers.rippling.ripplingCouldNotBeDisconnectedTryAgain"));
       },
     });
   }, [mutateConnection, toast]);
 
   const reconnect = useCallback(() => {
     mutateConnection(true, {
-      onSuccess: () => toast.done("Rippling is connected again."),
+      onSuccess: () => toast.done(t("providers.rippling.ripplingIsConnectedAgain")),
       onError: (error) => {
         if (isAuthError(error)) return;
-        toast.failed("Rippling could not be reconnected. Try again.");
+        toast.failed(t("providers.rippling.ripplingCouldNotBeReconnectedTryAgain"));
       },
     });
   }, [mutateConnection, toast]);
 
-  const testRows = useMemo(
-    () => (load.kind === "ready" && load.connection.configured
-      ? buildTestRows(load.connection, testsQuery.data?.entries, catalogState)
-      : []),
-    [load, testsQuery.data, catalogState],
-  );
+  const testRows = load.kind === "ready" && load.connection.configured
+    ? buildTestRows(load.connection, testsQuery.data?.entries, catalogState)
+    : [];
 
   if (load.kind === "loading") return <WorkspacePending view="rippling" />;
   if (load.kind === "error") {
@@ -760,8 +765,8 @@ export default function RipplingConnection({ access }: {
         <PageFailure
           kind="load"
           headingLevel={2}
-          title="Could not load the Rippling connection"
-          description="The connection and the latest result could not be read. Try again."
+          title={t("providers.rippling.couldNotLoadTheRipplingConnection")}
+          description={t("providers.common.theConnectionAndTheLatestResultCouldNot")}
           onRetry={() => refresh()}
         />
       </Page>
@@ -776,7 +781,7 @@ export default function RipplingConnection({ access }: {
           provider="rippling"
           labelledBy={headingId}
           access={access}
-          consequence="The people roster and the device disk encryption check cannot run until an administrator connects a Rippling company with an API token."
+          consequence={t("providers.rippling.thePeopleRosterAndTheDeviceDiskEncryption")}
         />
       </Page>
     );
@@ -786,20 +791,20 @@ export default function RipplingConnection({ access }: {
   const scheduleOn = schedule?.enabled ?? false;
   const intervalHours = schedule?.intervalHours ?? DEFAULT_INTERVAL_HOURS;
   // DESIGN.md pattern 18: Run now before the first run, Run again after it.
-  const runLabel = connection.latestRun ? "Run again" : "Run now";
+  const runLabel = connection.latestRun ? t("providers.common.runAgain2") : t("providers.common.runNow");
 
   const headerActions = (
     <>
       {!scheduleOn && (
-        <Button label="Enable schedule" variant="secondary" isDisabled={savingSchedule || disconnected} onClick={openSchedule} />
+        <Button label={t("providers.common.enableSchedule")} variant="secondary" isDisabled={savingSchedule || disconnected} onClick={openSchedule} />
       )}
       <Button label={runLabel} variant="secondary" isLoading={starting || running}
         isDisabled={starting || running || disconnected} onClick={runNow} />
-      <PageHeaderMenu label="Rippling connection actions" items={[
+      <PageHeaderMenu label={t("providers.rippling.ripplingConnectionActions")} items={[
         ...(scheduleOn ? [
-          { label: "Edit schedule", isDisabled: savingSchedule || disconnected, onClick: openSchedule },
+          { label: t("providers.common.editSchedule"), isDisabled: savingSchedule || disconnected, onClick: openSchedule },
           {
-            label: "Disable schedule", isDisabled: savingSchedule,
+            label: t("providers.common.disableSchedule"), isDisabled: savingSchedule,
             onClick: () => changeSchedule({ intervalHours, enabled: false }, false),
           },
           { type: "divider" as const },
@@ -807,9 +812,9 @@ export default function RipplingConnection({ access }: {
         ...connectionHeaderLinks,
         { type: "divider" as const },
         ...(disconnected
-          ? [{ label: "Reconnect", isDisabled: togglingConnection, onClick: reconnect }]
+          ? [{ label: t("providers.common.reconnect"), isDisabled: togglingConnection, onClick: reconnect }]
           : [{
-            label: "Disconnect", variant: "destructive" as const, isDisabled: togglingConnection,
+            label: t("providers.common.disconnect"), variant: "destructive" as const, isDisabled: togglingConnection,
             onClick: () => {
               setDisconnectError("");
               setConfirmingDisconnect(true);
@@ -826,13 +831,13 @@ export default function RipplingConnection({ access }: {
   const roster = connection.roster;
   const count = (status: HrPerson["status"]) => roster?.people.filter((person) => person.status === status).length ?? 0;
   const platformsText = platforms === null
-    ? "Not set"
+    ? t("providers.common.notSet")
     : platforms.length === 0
-      ? "None"
+      ? t("providers.common.none")
       : platforms.map((platform) => platformName(platform)).join(", ");
   const syncWindowText = maxDaysSinceMdmSync === null
-    ? "Not set"
-    : maxDaysSinceMdmSync === 1 ? "1 day" : `${maxDaysSinceMdmSync} days`;
+    ? t("providers.common.notSet")
+    : t("providers.common.days2", { count: maxDaysSinceMdmSync, amount: connectorCount(maxDaysSinceMdmSync) });
 
   const connectionRefetchFailed = query.isRefetchError;
   const testsRefetchFailed = testsQuery.isRefetchError;
@@ -849,18 +854,18 @@ export default function RipplingConnection({ access }: {
     : null;
 
   const facts = (
-    <ContentStack as="section" aria-label="Connection">
+    <ContentStack as="section" aria-label={t("providers.common.connection")}>
       <Facts placement="page">
-        <MetadataListItem label="Schedule">
-          {connection.schedule?.enabled ? intervalText(connection.schedule.intervalHours) : "Off"}
+        <MetadataListItem label={t("providers.common.schedule")}>
+          {connection.schedule?.enabled ? intervalText(connection.schedule.intervalHours) : t("providers.common.off")}
         </MetadataListItem>
-        <MetadataListItem label="Latest run">
+        <MetadataListItem label={t("providers.common.latestRun")}>
           {connection.running ? <LifecycleText kind="connector_run" state="running" />
-            : connection.latestRun ? <DateText value={connection.latestRun.finishedAt} withTime /> : "No run yet"}
+            : connection.latestRun ? <DateText value={connection.latestRun.finishedAt} withTime /> : t("providers.common.noRunYet")}
         </MetadataListItem>
-        <MetadataListItem label="Next run">
+        <MetadataListItem label={t("providers.common.nextRun")}>
           {connection.nextRunAt ? <DateText value={connection.nextRunAt} withTime />
-            : connection.disconnected ? "Stopped" : "Not scheduled"}
+            : connection.disconnected ? t("providers.common.stopped") : t("providers.common.notScheduled")}
         </MetadataListItem>
       </Facts>
     </ContentStack>
@@ -870,7 +875,7 @@ export default function RipplingConnection({ access }: {
     <>
       <OverlayPresence value={editingSchedule}>
         <ScheduleDialog enabled={scheduleOn} intervalHours={intervalHours} busy={savingSchedule} error={scheduleError}
-          subtitle="Scheduled runs read the company at this interval, in UTC, until you turn the schedule off."
+          subtitle={t("providers.rippling.scheduledRunsReadTheCompanyAtThisInterval")}
           onSave={(hours) => changeSchedule({ intervalHours: hours, enabled: true }, true)}
           onClose={() => setEditingSchedule(false)} />
       </OverlayPresence>
@@ -878,9 +883,9 @@ export default function RipplingConnection({ access }: {
       <OverlayPresence value={confirmingDisconnect}>
         <ConfirmDialog
           onClose={() => setConfirmingDisconnect(false)}
-          title="Disconnect Rippling?"
-          description="No new run starts, including scheduled runs. Every earlier run, check and receipt stays readable and exportable. You can reconnect later."
-          actionLabel="Disconnect"
+          title={t("providers.rippling.disconnectRippling")}
+          description={t("providers.common.noNewRunStartsIncludingScheduledRunsEvery")}
+          actionLabel={t("providers.common.disconnect")}
           isBusy={togglingConnection}
           error={disconnectError || undefined}
           onConfirm={confirmDisconnect}
@@ -899,60 +904,60 @@ export default function RipplingConnection({ access }: {
       facts={facts}
       overlays={overlays}
     >
-      <Region title="Tests"
+      <Region title={t("providers.common.tests")}
         meta={running ? <LifecycleText kind="connector_run" state="running" /> : undefined}
-        description="Every test that runs on Rippling or reads Rippling's people roster. Open a test to inspect its history and settings.">
+        description={t("providers.rippling.everyTestThatRunsOnRipplingOrReads")}>
         <RipplingTestsTable rows={testRows} running={running} />
       </Region>
 
-      <Region title="Devices"
+      <Region title={t("providers.common.devices")}
         description={(
           <>
-            Managed, active devices on a platform in scope. Set platforms and sync window on{" "}
-            <TextLink href={testHref(DEVICE_CHECK_RULE_ID)}>the device check&apos;s Settings page</TextLink>.
+            {t("providers.rippling.managedActiveDevicesOnAPlatformInScope")}{" "}
+            <TextLink href={testHref(DEVICE_CHECK_RULE_ID)}>{t("providers.rippling.theDeviceCheckAposSSettingsPage")}</TextLink>.
           </>
         )}>
         <Facts placement="page">
-          <MetadataListItem label="Platforms in scope">{platformsText}</MetadataListItem>
-          <MetadataListItem label="Sync window">{syncWindowText}</MetadataListItem>
+          <MetadataListItem label={t("providers.common.platformsInScope")}>{platformsText}</MetadataListItem>
+          <MetadataListItem label={t("providers.rippling.syncWindow")}>{syncWindowText}</MetadataListItem>
           {assessment && (
-            <MetadataListItem label="Encrypted">{`${assessment.encrypted} of ${assessment.inScope}`}</MetadataListItem>
+            <MetadataListItem label={t("providers.common.encrypted")}>{t("providers.common.of2", { v0: connectorCount(assessment.encrypted), v1: connectorCount(assessment.inScope) })}</MetadataListItem>
           )}
         </Facts>
         {!run ? (
-          <Text as="p" color="secondary">No run yet. Choose Run now to read the company&apos;s people and devices.</Text>
+          <Text as="p" color="secondary">{t("providers.rippling.noRunYetChooseRunNowToRead5")}</Text>
         ) : inScope.length > 0 ? (
           <DevicesTable devices={inScope} />
         ) : null}
       </Region>
 
-      <Region title="People roster"
-        meta={roster ? <>Read <DateText value={roster.asOf} withTime /></> : undefined}
-        description="Each person's status, dates, work email, manager, department and title. No personal email, address, birth date or pay is read.">
+      <Region title={t("providers.rippling.peopleRoster")}
+        meta={roster ? <>{t("providers.rippling.read")} <DateText value={roster.asOf} withTime /></> : undefined}
+        description={t("providers.rippling.eachPersonSStatusDatesWorkEmailManager")}>
         {!roster ? (
-          <Text as="p" color="secondary">{`No run has read the roster yet. Choose ${runLabel} to read it.`}</Text>
+          <Text as="p" color="secondary">{t("providers.rippling.noRunHasReadTheRosterYetChoose", { v0: runLabel })}</Text>
         ) : !roster.complete ? (
-          <Text as="p" color="secondary">The latest run did not read the roster in full, so it lists nobody.</Text>
+          <Text as="p" color="secondary">{t("providers.rippling.theLatestRunDidNotReadTheRoster")}</Text>
         ) : (
           <Facts placement="page">
-            <MetadataListItem label="People">{roster.people.length}</MetadataListItem>
-            <MetadataListItem label="Active">{count("active")}</MetadataListItem>
-            <MetadataListItem label="Not started">{count("not_started")}</MetadataListItem>
-            <MetadataListItem label="Left">{count("leaver")}</MetadataListItem>
-            {count("other") > 0 && <MetadataListItem label="Other">{count("other")}</MetadataListItem>}
+            <MetadataListItem label={t("providers.common.people2")}>{roster.people.length}</MetadataListItem>
+            <MetadataListItem label={t("providers.common.active")}>{count("active")}</MetadataListItem>
+            <MetadataListItem label={t("providers.common.notStarted")}>{count("not_started")}</MetadataListItem>
+            <MetadataListItem label={t("providers.common.left")}>{count("leaver")}</MetadataListItem>
+            {count("other") > 0 && <MetadataListItem label={t("providers.common.other")}>{count("other")}</MetadataListItem>}
           </Facts>
         )}
       </Region>
 
       {roster && (
-        <Region title="Joiners and leavers"
-          description="The people whose start or end date falls in a period, from the latest roster. Both days are included.">
+        <Region title={t("providers.rippling.joinersAndLeavers")}
+          description={t("providers.rippling.thePeopleWhoseStartOrEndDateFalls")}>
           <JoinersAndLeavers access={access} asOf={roster.asOf} complete={roster.complete} />
         </Region>
       )}
 
-      <Region title="Access" description="The read-only scopes the API token needs, and whether the latest run was allowed each one.">
-        <Rows aria-label="Rippling access">
+      <Region title={t("providers.common.access")} description={t("providers.rippling.theReadOnlyScopesTheAPITokenNeeds")}>
+        <Rows aria-label={t("providers.rippling.ripplingAccess")}>
           {connection.scopes.map((scope) => (
             <ListItem
               key={scope.scope}

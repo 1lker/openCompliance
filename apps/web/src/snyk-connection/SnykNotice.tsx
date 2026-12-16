@@ -1,3 +1,6 @@
+import { connectorText } from "../connectors/connectorText";
+import { useTranslation } from "react-i18next";
+import { i18n } from "../i18n";
 import { Banner } from "@astryxdesign/core/Banner";
 import type { ReactNode } from "react";
 import { testRecordHref } from "../test-catalog/route";
@@ -17,7 +20,7 @@ export type RefreshFailure = {
   retry: () => void;
 };
 
-const listFormat = new Intl.ListFormat("en", { type: "conjunction" });
+const listFormat = () => new Intl.ListFormat(i18n.language, { type: "conjunction" });
 
 /** Whether a run collected any Snyk organization, target/project, finding, or register-sync data before failing. */
 export function hasObservedOrgData(run: SnykRun): boolean {
@@ -31,10 +34,10 @@ export function hasObservedOrgData(run: SnykRun): boolean {
 
 /** Parameter labels matching `apps/api/crates/snyk/src/snyk/rules.rs`. */
 const PARAMETER_NAMES: Record<string, string> = {
-  scan_window_days: "Scan freshness window",
-  critical_days: "Days to fix a critical finding",
-  high_days: "Days to fix a high finding",
-  in_scope_repositories: "In-scope repositories",
+  get scan_window_days() { return connectorText("providers.snyk.scanFreshnessWindow"); },
+  get critical_days() { return connectorText("providers.snyk.daysToFixACriticalFinding"); },
+  get high_days() { return connectorText("providers.snyk.daysToFixAHighFinding"); },
+  get in_scope_repositories() { return connectorText("providers.snyk.inScopeRepositories"); },
 };
 
 export function parameterLabel(name: string): string {
@@ -44,27 +47,23 @@ export function parameterLabel(name: string): string {
 const FAILURES: Record<SnykRunFailure, { status: "error" | "warning"; title: string; description: string }> = {
   secret_unreadable: {
     status: "error",
-    title: "The Snyk API token could not be read",
-    description:
-      "Nothing was read from Snyk. Have the server administrator check the Snyk API token setup, then run again.",
+    get title() { return connectorText("providers.snyk.theSnykAPITokenCouldNotBeRead"); },
+    get description() { return connectorText("providers.snyk.nothingWasReadFromSnykHaveTheServer"); },
   },
   token_refused: {
     status: "error",
-    title: "Snyk refused the API token",
-    description:
-      "Nothing was read from Snyk. Confirm the Service Account token belongs to a Snyk Enterprise plan, has not been revoked, and matches the configured Snyk region, then run again.",
+    get title() { return connectorText("providers.snyk.snykRefusedTheAPIToken"); },
+    get description() { return connectorText("providers.snyk.nothingWasReadFromSnykConfirmTheService"); },
   },
   org_not_found: {
     status: "error",
-    title: "The pinned Snyk organization could not be found",
-    description:
-      "Nothing was read from Snyk. Confirm the configured Snyk organization belongs to the configured region and is visible to the Service Account, then run again.",
+    get title() { return connectorText("providers.snyk.thePinnedSnykOrganizationCouldNotBeFound"); },
+    get description() { return connectorText("providers.snyk.nothingWasReadFromSnykConfirmTheConfigured"); },
   },
   unavailable: {
     status: "warning",
-    title: "Snyk could not be reached",
-    description:
-      "Nothing was read from Snyk. Check that this server can reach Snyk in the configured region and run again.",
+    get title() { return connectorText("providers.snyk.snykCouldNotBeReached"); },
+    get description() { return connectorText("providers.snyk.nothingWasReadFromSnykCheckThatThis"); },
   },
 };
 
@@ -80,21 +79,21 @@ function missingParameterNotice(connection: SnykConnection): { title: string; de
   const needsSla = slaMissing.length > 0;
   const links = needsMonitored && needsSla ? (
     <>
-      <TextLink href={testRecordHref(MONITORED_RULE_ID, "settings")}>Monitoring settings</TextLink>
-      {" and "}
-      <TextLink href={testRecordHref(SLA_RULE_ID, "settings")}>Deadline settings</TextLink>
+      <TextLink href={testRecordHref(MONITORED_RULE_ID, "settings")}>{connectorText("providers.snyk.monitoringSettings")}</TextLink>
+      {connectorText("providers.common.and2")}
+      <TextLink href={testRecordHref(SLA_RULE_ID, "settings")}>{connectorText("providers.snyk.deadlineSettings")}</TextLink>
     </>
   ) : needsMonitored ? (
-    <TextLink href={testRecordHref(MONITORED_RULE_ID, "settings")}>Monitoring settings</TextLink>
+    <TextLink href={testRecordHref(MONITORED_RULE_ID, "settings")}>{connectorText("providers.snyk.monitoringSettings")}</TextLink>
   ) : (
-    <TextLink href={testRecordHref(SLA_RULE_ID, "settings")}>Deadline settings</TextLink>
+    <TextLink href={testRecordHref(SLA_RULE_ID, "settings")}>{connectorText("providers.snyk.deadlineSettings")}</TextLink>
   );
 
   return {
-    title: `${listFormat.format(labels)} not set`,
+    title: connectorText("providers.common.notSet2", { v0: listFormat().format(labels) }),
     description: (
       <>
-        Snyk checks record insufficient evidence until an operator sets the required settings in {links}.
+        {connectorText("providers.snyk.snykChecksRecordInsufficientEvidenceUntilAnOperator")} {links}.
       </>
     ),
   };
@@ -109,13 +108,14 @@ export default function SnykNotice({ connection, refreshFailure }: {
   connection: SnykConnection;
   refreshFailure: RefreshFailure | null;
 }) {
+  const { t } = useTranslation("evidence-connectors");
   if (refreshFailure) {
     return (
       <PageFailure
         kind="refresh"
-        title="Snyk data could not be refreshed"
+        title={t("providers.snyk.snykDataCouldNotBeRefreshed")}
         loadedAt={refreshFailure.loadedAt ?? undefined}
-        description={refreshFailure.loadedAt ? undefined : "Try again."}
+        description={refreshFailure.loadedAt ? undefined : t("providers.common.tryAgain")}
         onRetry={refreshFailure.retry}
       />
     );
@@ -126,11 +126,11 @@ export default function SnykNotice({ connection, refreshFailure }: {
       <Banner
         status="warning"
         role="status"
-        title="Snyk is disconnected"
+        title={t("providers.snyk.snykIsDisconnected2")}
         description={(
           <>
-            Scheduled and manual runs are stopped and earlier results stay readable. Reconnect Snyk here or on{" "}
-            <TextLink href={views.connectors.href}>{views.connectors.label}</TextLink> to run checks again.
+            {t("providers.snyk.scheduledAndManualRunsAreStoppedAndEarlier")}{" "}
+            <TextLink href={views.connectors.href}>{views.connectors.label}</TextLink> {t("providers.common.toRunChecksAgain")}
           </>
         )}
       />
@@ -142,8 +142,8 @@ export default function SnykNotice({ connection, refreshFailure }: {
     const notice = FAILURES[run.failure];
     const description = hasObservedOrgData(run)
       ? run.failure === "token_refused"
-        ? "Snyk refused the API token partway through collection. Data read before the refusal is shown below."
-        : "Collection stopped partway through. Data read before the interruption is shown below."
+        ? t("providers.snyk.snykRefusedTheAPITokenPartwayThroughCollection")
+        : t("providers.snyk.collectionStoppedPartwayThroughDataReadBeforeThe")
       : notice.description;
     return (
       <Banner
@@ -160,8 +160,8 @@ export default function SnykNotice({ connection, refreshFailure }: {
       <Banner
         status="error"
         role="alert"
-        title="Snyk API token was refused"
-        description="Confirm the Service Account token belongs to a Snyk Enterprise plan, has not been revoked, and matches the configured Snyk region, then run again."
+        title={t("providers.snyk.snykAPITokenWasRefused")}
+        description={t("providers.snyk.confirmTheServiceAccountTokenBelongsToA")}
       />
     );
   }
@@ -174,8 +174,8 @@ export default function SnykNotice({ connection, refreshFailure }: {
       <Banner
         status="warning"
         role="status"
-        title="Snyk refused a read permission"
-        description={`Grant ${listFormat.format(missingPermissions)} to the Snyk Service Account, then run again.`}
+        title={t("providers.snyk.snykRefusedAReadPermission")}
+        description={t("providers.snyk.grantToTheSnykServiceAccountThenRun", { v0: listFormat().format(missingPermissions) })}
       />
     );
   }
@@ -191,8 +191,8 @@ export default function SnykNotice({ connection, refreshFailure }: {
       <Banner
         status="warning"
         role="status"
-        title="Snyk rate-limited the latest run"
-        description="One or more Snyk listings stopped after hitting request limits and recorded insufficient evidence. Run again later."
+        title={t("providers.snyk.snykRateLimitedTheLatestRun")}
+        description={t("providers.snyk.oneOrMoreSnykListingsStoppedAfterHitting")}
       />
     );
   }
@@ -202,8 +202,8 @@ export default function SnykNotice({ connection, refreshFailure }: {
       <Banner
         status="warning"
         role="status"
-        title="Snyk stopped before sending every page"
-        description="Not every page could be read, so the check recorded insufficient evidence instead of passing partial data. Run again to check full coverage."
+        title={t("providers.snyk.snykStoppedBeforeSendingEveryPage")}
+        description={t("providers.snyk.notEveryPageCouldBeReadSoThe")}
       />
     );
   }
@@ -213,8 +213,8 @@ export default function SnykNotice({ connection, refreshFailure }: {
       <Banner
         status="warning"
         role="status"
-        title="Snyk could not be read completely"
-        description="One or more Snyk listings returned an error or incomplete data in the latest run and recorded insufficient evidence. Run again."
+        title={t("providers.snyk.snykCouldNotBeReadCompletely")}
+        description={t("providers.snyk.oneOrMoreSnykListingsReturnedAnError")}
       />
     );
   }
@@ -224,8 +224,8 @@ export default function SnykNotice({ connection, refreshFailure }: {
       <Banner
         status="warning"
         role="status"
-        title="Snyk needs attention"
-        description="The latest run did not complete cleanly. Run again or inspect the latest checks for details."
+        title={t("providers.snyk.snykNeedsAttention")}
+        description={t("providers.snyk.theLatestRunDidNotCompleteCleanlyRun")}
       />
     );
   }

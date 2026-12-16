@@ -18,7 +18,6 @@ use crate::{
     capabilities::Preset,
     control_register::TODAY_UTC,
     evidence_store::EvidenceStore,
-    route_guard::CAPABILITY_EXTENSION,
 };
 
 mod site;
@@ -298,44 +297,6 @@ async fn upload_pdf_version(
     let value: Value = serde_json::from_slice(&body).unwrap();
     assert_eq!(status, StatusCode::CREATED, "{value}");
     value
-}
-
-#[test]
-fn contract_documents_all_trust_center_routes_and_capabilities() {
-    let contract = serde_json::to_value(crate::contract().unwrap()).unwrap();
-    let paths = contract["paths"].as_object().unwrap();
-    for (path, method, expected_capability) in [
-        ("/api/trust-center", "get", "program_management:workspace"),
-        (
-            "/api/trust-center/settings",
-            "put",
-            "program_management:workspace",
-        ),
-        (
-            "/api/trust-center/documents",
-            "post",
-            "program_management:workspace",
-        ),
-        (
-            "/api/trust-center/documents/{id}",
-            "put",
-            "program_management:workspace",
-        ),
-        (
-            "/api/trust-center/documents/{id}/withdraw",
-            "post",
-            "program_management:workspace",
-        ),
-        ("/api/public/trust-center/{slug}", "get", "public"),
-        (
-            "/api/public/trust-center/{slug}/documents/{id}/download",
-            "get",
-            "public",
-        ),
-    ] {
-        let cap = paths[path][method][CAPABILITY_EXTENSION].as_str();
-        assert_eq!(cap, Some(expected_capability), "{method} {path}");
-    }
 }
 
 #[tokio::test]

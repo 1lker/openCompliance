@@ -1,3 +1,4 @@
+import { useTranslation } from "react-i18next";
 import { useQueryClient } from "@tanstack/react-query";
 import { useCallback, useEffect, useRef, useState } from "react";
 import type { WorkspaceAccess } from "../api";
@@ -21,6 +22,7 @@ export function useControlManualEvidence(
   onReloadControl: (signal: AbortSignal) => Promise<unknown>,
   onEvidenceChange?: () => void,
 ) {
+  const { t } = useTranslation("controls-frameworks");
   const [formOpen, setFormOpen] = useState(false);
   const [busy, setBusy] = useState(false);
   const queryClient = useQueryClient();
@@ -79,7 +81,7 @@ export function useControlManualEvidence(
       if (signal.aborted) return;
       invalidateControlData(queryClient, access);
       setFormOpen(false);
-      toast.done("Manual evidence recorded.");
+      toast.done(t("manualEvidenceRecordedText"));
       void load();
       onEvidenceChange?.();
     }, (failure) => {
@@ -90,16 +92,16 @@ export function useControlManualEvidence(
           return;
         }
         if (failure.code === "request_id_reused") {
-          setError("This request conflicts with saved evidence. Update the details or cancel.");
+          setError(t("thisRequestConflictsWithSavedEvidenceUpdateThe"));
           return;
         }
       }
-      setError("Could not record manual evidence. Try again.");
+      setError(t("couldNotRecordManualEvidenceTryAgain"));
     });
   }
 
   return {
     page: list.data, listBusy: list.busy, listError: list.failedPage === 1, list, load, formOpen, busy, error, openForm, closeForm, record,
-    reload: () => act(onReloadControl, () => setError("Could not load the current control revision.")),
+    reload: () => act(onReloadControl, () => setError(t("couldNotLoadTheCurrentControlRevision"))),
   };
 }

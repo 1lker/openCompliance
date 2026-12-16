@@ -48,15 +48,6 @@ pub const SENSOR_UPDATE_POLICIES_SCOPE: &str = "Sensor update policies: READ";
 pub const VULNERABILITIES_SCOPE: &str = "Vulnerabilities: READ";
 /// Scope required by the sensor coverage rule (`crowdstrike-falcon-sensor-coverage@1`).
 pub const SCOPES: [&str; 1] = [HOSTS_SCOPE];
-/// Every read-only scope used across all CrowdStrike Falcon checks.
-pub const ALL_SCOPES: [&str; 6] = [
-    HOSTS_SCOPE,
-    ALERTS_SCOPE,
-    ASSETS_SCOPE,
-    NETWORK_SCANNING_SCOPE,
-    SENSOR_UPDATE_POLICIES_SCOPE,
-    VULNERABILITIES_SCOPE,
-];
 
 pub const RULE_ID: &str = "crowdstrike-falcon-sensor-coverage";
 pub const RULE_VERSION: &str = "crowdstrike-falcon-sensor-coverage@1";

@@ -61,7 +61,7 @@ export default function InviteReviewerDrawer({ access, isOpen, team, busy, error
   const onTeam = useMemo(() => new Set(team.filter((reviewer) => reviewer.removedAt === null).map((reviewer) => reviewer.memberId)), [team]);
   const method = directory.status === "ready" ? directory.signInMethod : undefined;
   const options = directory.status === "ready"
-    ? directory.reviewers.filter((member) => member.deactivatedAt === null).map((member): PickerPerson => ({
+    ? directory.reviewers.map((member): PickerPerson => ({
       memberId: member.memberId,
       displayName: memberLabel(member),
       detail: memberOptionDescription(member, onTeam.has(member.memberId) ? undefined : member.contactEmail),

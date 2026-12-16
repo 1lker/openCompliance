@@ -1,3 +1,4 @@
+import { useTranslation } from "react-i18next";
 import { Button } from "@astryxdesign/core/Button";
 import type { ISODateString } from "@astryxdesign/core/Calendar";
 import { MultiSelector } from "@astryxdesign/core/MultiSelector";
@@ -122,6 +123,7 @@ export function ControlPinFields({
   showDateWhenEmpty?: boolean;
   isDisabled?: boolean;
 }) {
+  const { t } = useTranslation("evidence-connectors");
   const options = controls.map((control) => ({
     value: control.id,
     label: control.title,
@@ -133,15 +135,15 @@ export function ControlPinFields({
         <PageFailure
           kind="denied"
           announcement="status"
-          title="Controls cannot be read"
-          description="Your role cannot list controls to pin this document."
+          title={t("evidence.controlsCannotBeRead")}
+          description={t("evidence.yourRoleCannotListControlsToPin")}
         />
       )}
       {isLoadError && (
         <PageFailure
           kind="load"
           announcement="status"
-          title="Could not load controls"
+          title={t("evidence.couldNotLoadControls")}
           onRetry={onRetryLoad}
         />
       )}
@@ -158,9 +160,9 @@ export function ControlPinFields({
           triggerDisplay="labels"
           hasSearch
           hasClear
-          searchPlaceholder="Search controls"
-          placeholder={isLoading ? "Loading controls" : "Choose controls"}
-          emptyText={isLoading ? "Loading controls" : "No controls available."}
+          searchPlaceholder={t("evidence.searchControls")}
+          placeholder={isLoading ? t("evidence.loadingControlsLabel") : t("evidence.chooseControls")}
+          emptyText={isLoading ? t("evidence.loadingControlsLabel") : t("evidence.noControlsAvailable")}
           isLoading={isLoading}
           status={controlsProblem ? { type: "error", message: controlsProblem } : undefined}
           isDisabled={isDisabled}
@@ -169,7 +171,7 @@ export function ControlPinFields({
       {!isDenied && hasNextPage && (
         <Actions stretchBelow="narrow">
           <Button
-            label="Load more controls"
+            label={t("evidence.loadMoreControls")}
             variant="secondary"
             isDisabled={isDisabled}
             isLoading={isFetchingNextPage}
@@ -179,9 +181,9 @@ export function ControlPinFields({
       )}
       {(showDateWhenEmpty || selectedIds.length > 0) && (
         <DateField
-          label="Evidence date"
+          label={t("evidence.evidenceDate")}
           utcSuffix={false}
-          description="The date or period end this document is evidence for."
+          description={t("evidence.theDateOrPeriodEndThisDocument")}
           value={evidenceOn}
           onChange={onEvidenceOnChange}
           status={evidenceOnProblem ? { type: "error", message: evidenceOnProblem } : undefined}

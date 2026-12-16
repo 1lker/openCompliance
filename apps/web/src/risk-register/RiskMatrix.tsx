@@ -137,7 +137,7 @@ export default function RiskMatrix({ risks, selected, onChange }: {
       <ContentStack>
         {isNarrow && (
           <InlineRow justify="between">
-            <SegmentedControl label="Assessment shown in the risk matrix" size="sm" value={shown}
+            <SegmentedControl label="Assessment shown in the risk matrix" value={shown}
               onChange={(value) => setShown(value as Assessment)}>
               <SegmentedControlItem value="inherent" label="Inherent" />
               <SegmentedControlItem value="residual" label="Residual" />

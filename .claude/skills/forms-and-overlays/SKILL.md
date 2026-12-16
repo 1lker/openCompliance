@@ -46,6 +46,9 @@ Never import Astryx `Drawer`, `Dialog` or `AlertDialog` in a screen (lint). Neve
 - Mark only optional fields; help in `description`, errors in the field's `status`, validated on blur and submit,
   focus to the first invalid field; an error no field owns is a `Banner` at the top of the drawer.
 - Fields stop at 40rem; date and number fields at most 16rem outside a `FormRow`; side-by-side pairs use `FormRow`.
+- Height (DESIGN.md §4.8 "Control sizes"): every single-line field (text, select, `MultiSelector`, date, number) is
+  40 px at every width, claude.ai's field (product owner, 12 Dec 2026); buttons beside it are 32 px. `fields.css`
+  owns it; never pass a field `size` or set a height. A textarea keeps its rows.
 - `MultiSelector` in a form: `triggerDisplay="labels"` (`count` is for filter bars).
 - Choices: `RadioList` for 2–5 exclusive options, `Selector` above 5, `CheckboxList` for independent options, `Switch`
   only for a setting that saves at once. Never `SegmentedControl` as a form value or to move between steps.

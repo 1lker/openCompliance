@@ -1,3 +1,4 @@
+import { useTranslation } from "react-i18next";
 import { Button } from "@astryxdesign/core/Button";
 import { ListItem } from "@astryxdesign/core/List";
 import { Text } from "@astryxdesign/core/Text";
@@ -20,6 +21,7 @@ function Revisions({ access, controlId, item, onAccessError }: {
   item: EvidenceItem;
   onAccessError: (failure: unknown) => boolean;
 }) {
+  const { t } = useTranslation("evidence-connectors");
   const list = usePagedRecordsQuery<EvidenceItemRevision>(
     evidenceItemKeys.history(access, controlId, item.id),
     (before, signal) => listEvidenceItemRevisions(access, controlId, item.id, before, signal),
@@ -29,17 +31,17 @@ function Revisions({ access, controlId, item, onAccessError }: {
   return (
     <ContentStack>
       {list.status === "loading" && !list.page && (
-        <RegionSkeleton label="Loading item history" rows={2} />
+        <RegionSkeleton label={t("evidence.loadingItemHistory")} rows={2} />
       )}
       {list.status === "error" && (
         <PageFailure
           kind="load"
-          title="Could not load the history."
+          title={t("evidence.couldNotLoadTheHistory")}
           onRetry={() => list.load()}
         />
       )}
       {revisions.length > 0 && (
-        <Rows aria-label={`History of ${item.name}`}>
+        <Rows aria-label={t("evidence.historyOf", { name: item.name })}>
           {revisions.map((revision) => (
             <ListItem key={revision.id}
               label={(
@@ -55,11 +57,11 @@ function Revisions({ access, controlId, item, onAccessError }: {
                     <InlineFacts
                       items={[
                         <DateText value={revision.revisedAt} withTime />,
-                        `Revision ${revision.revision}`,
+                        t("evidence.revisionNumber", { revision: revision.revision }),
                       ]}
                     />
                   </InlineRow>
-                  {revision.notApplicableReason && <Text dir="auto">Reason: {revision.notApplicableReason}</Text>}
+                  {revision.notApplicableReason && <Text dir="auto">{t("evidence.reasonLabel")} {revision.notApplicableReason}</Text>}
                 </TightStack>
               )} />
           ))}
@@ -67,7 +69,7 @@ function Revisions({ access, controlId, item, onAccessError }: {
       )}
       {list.page?.nextBefore && (
         <Actions>
-          <Button label="Load older revisions" variant="secondary"
+          <Button label={t("evidence.loadOlderRevisions")} variant="secondary"
             onClick={() => list.load(list.page?.nextBefore ?? null)} />
         </Actions>
       )}
@@ -84,13 +86,14 @@ export function ItemHistoryDrawer({ access, controlId, item, onClose, onAccessEr
   onClose: () => void;
   onAccessError: (failure: unknown) => boolean;
 }) {
+  const { t } = useTranslation("evidence-connectors");
   return (
-    <InfoDrawer title="Item history" subtitle={item?.name} isOpen={item !== undefined} onClose={onClose}>
+    <InfoDrawer title={t("evidence.itemHistory")} subtitle={item?.name} isOpen={item !== undefined} onClose={onClose}>
       {item && (
         <ContentStack>
           <TightStack>
             <WrittenText>{item.description}</WrittenText>
-            {item.requiredWhen && <Text color="secondary" dir="auto">Required when {item.requiredWhen}</Text>}
+            {item.requiredWhen && <Text color="secondary" dir="auto">{t("evidence.requiredWhen")} {item.requiredWhen}</Text>}
           </TightStack>
           <Revisions access={access} controlId={controlId} item={item} onAccessError={onAccessError} />
         </ContentStack>

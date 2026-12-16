@@ -1,3 +1,6 @@
+import { formatNumber } from "../i18n";
+import { evidenceText } from "./messages";
+import { useTranslation } from "react-i18next";
 import { CheckboxList, CheckboxListItem } from "@astryxdesign/core/CheckboxList";
 import { TextArea } from "@astryxdesign/core/TextArea";
 import { TextInput } from "@astryxdesign/core/TextInput";
@@ -24,11 +27,11 @@ import { FoldedRows } from "../ui/layout";
 const MAX_REASON_CHARS = TEXT_MAX;
 
 const FAILURE_MESSAGES: Record<string, string> = {
-  redaction_unchanged: "None of the selected fields changed the check copy. Choose at least one field present on this check.",
-  evidence_tombstoned: "This check record was deleted under retention and cannot be redacted.",
-  role_not_allowed: "Your role cannot create redacted copies.",
-  request_id_reused: "This request conflicts with an earlier request for a redacted copy. Try again.",
-  conflict: "This request conflicts with an earlier request for a redacted copy. Try again.",
+  get redaction_unchanged() { return evidenceText("evidence.noneOfTheSelectedFieldsChangedThe"); },
+  get evidence_tombstoned() { return evidenceText("evidence.thisCheckRecordWasDeletedUnderRetention"); },
+  get role_not_allowed() { return evidenceText("evidence.yourRoleCannotCreateRedactedCopies"); },
+  get request_id_reused() { return evidenceText("evidence.thisRequestConflictsWithAnEarlierRequest"); },
+  get conflict() { return evidenceText("evidence.thisRequestConflictsWithAnEarlierRequest"); },
 };
 
 function mergeFields(presets: readonly string[], customRaw: string): string[] {
@@ -68,6 +71,7 @@ export function CreateCheckRedactionDrawer({
   onCreated: (redaction: RedactionRecord) => void;
   onAccessChange?: (error?: ApiError) => void;
 }) {
+  const { t } = useTranslation("evidence-connectors");
   const queryClient = useQueryClient();
   const toast = useActionToast();
   const [selectedPresets, setSelectedPresets] = useState<string[]>(["observations.detail"]);
@@ -93,13 +97,13 @@ export function CreateCheckRedactionDrawer({
   const trimmedReason = reason.trim();
 
   const fieldsProblem = redactedFields.length === 0
-    ? "Select or enter at least one field to redact."
+    ? t("evidence.selectOrEnterAtLeastOneField")
     : null;
 
   const reasonProblem = !trimmedReason
-    ? "Enter a reason for creating this redacted copy."
+    ? t("evidence.enterAReasonForCreatingThisRedacted")
     : codePointLength(trimmedReason) > MAX_REASON_CHARS
-      ? `Use up to ${MAX_REASON_CHARS.toLocaleString("en")} characters.`
+      ? t("evidence.useUpToCharacters", { value: formatNumber(MAX_REASON_CHARS) })
       : null;
 
   const missing = fieldsProblem ?? reasonProblem;
@@ -144,7 +148,7 @@ export function CreateCheckRedactionDrawer({
           queryKey: activityKeys.all(access),
         }),
       ]);
-      toast.done("Redacted copy created");
+      toast.done(evidenceText("evidence.redactedCopyCreated"));
       onCreated(response.redaction);
     } catch (failure) {
       if (currentController.signal.aborted) return;
@@ -158,7 +162,7 @@ export function CreateCheckRedactionDrawer({
       }
       const code = apiErrorCode(failure);
       if (code === "request_id_reused" || code === "conflict") rotateRequestId();
-      setError((code && FAILURE_MESSAGES[code]) ?? "The redacted copy could not be created. Try again.");
+      setError((code && FAILURE_MESSAGES[code]) ?? evidenceText("evidence.theRedactedCopyCouldNotBeCreated"));
     } finally {
       if (!currentController.signal.aborted) setBusy(false);
     }
@@ -167,18 +171,18 @@ export function CreateCheckRedactionDrawer({
   return (
     <FormDrawer
       isOpen={isOpen}
-      title="Create redacted copy"
+      title={t("evidence.createRedactedCopy")}
       subtitle={checkTitle}
       onClose={onClose}
       onSubmit={() => void submit()}
-      submitLabel="Create redacted copy"
+      submitLabel={t("evidence.createRedactedCopy")}
       isSubmitting={busy}
       isDirty={isDirty}
       error={error ?? undefined}
     >
       <CheckboxList
-        label="Fields to hide"
-        description="Replaced with [REDACTED] in the copy; the original evidence stays unchanged."
+        label={t("evidence.fieldsToHide")}
+        description={t("evidence.replacedWithREDACTEDInTheCopyThe")}
         value={selectedPresets}
         onChange={setSelectedPresets}
         status={submitted && fieldsProblem ? { type: "error", message: fieldsProblem } : undefined}
@@ -189,12 +193,12 @@ export function CreateCheckRedactionDrawer({
         ))}
       </CheckboxList>
 
-      <FoldedRows label="Other fields to hide">
+      <FoldedRows label={t("evidence.otherFieldsToHide")}>
         <TextInput
-          label="Other fields to hide"
+          label={t("evidence.otherFieldsToHide")}
           isLabelHidden
           isOptional
-          description="Field names from the downloaded evidence, separated by commas. A field inside another takes both names joined by a dot, such as observations.actor."
+          description={t("evidence.fieldNamesFromTheDownloadedEvidenceSeparated")}
           value={customFields}
           onChange={setCustomFields}
           isDisabled={busy}
@@ -202,8 +206,8 @@ export function CreateCheckRedactionDrawer({
       </FoldedRows>
 
       <TextArea
-        label="Reason"
-        description="Recorded in Activity log alongside the copy fingerprint."
+        label={t("evidence.reason")}
+        description={t("evidence.recordedInActivityLogAlongsideTheCopy")}
         value={reason}
         onChange={setReason}
         rows={3}

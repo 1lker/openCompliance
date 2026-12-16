@@ -26,10 +26,12 @@ import {
   listDpiaRecords,
   listDpiaScreenings,
   listProcessingActivities,
+  listEngagementProcessingExports,
   listProcessingActivityExports,
   listProcessingActivityRevisions,
   recordActivityReview,
   reviseProcessingActivity,
+  removeProcessingExportFromEngagement,
   selectProcessingExportForEngagement,
 } from "./transport";
 import {
@@ -89,6 +91,8 @@ export const processingActivityKeys = {
   dpiaRecords: (access: WorkspaceAccess, activityId: string) =>
     [...processingActivityKeys.detail(access, activityId), "dpia-records"] as const,
   exports: (access: WorkspaceAccess) => [...processingActivityKeys.all(access), "exports"] as const,
+  engagementExports: (access: WorkspaceAccess, engagementId: string) =>
+    [...processingActivityKeys.all(access), "engagement-exports", engagementId] as const,
 };
 
 function nextUniqueCursor<T extends { nextBefore: string | null }>(last: T, allPages: readonly T[]): string | undefined {
@@ -687,7 +691,51 @@ export function useCreateProcessingExportMutation(access: WorkspaceAccess) {
   });
 }
 
+/** Loads the saved register exports attached to an audit engagement, newest first. */
+export function useEngagementProcessingExportsQuery(
+  access: WorkspaceAccess,
+  engagementId: string,
+  enabled = true,
+) {
+  const query = useInfiniteQuery({
+    queryKey: processingActivityKeys.engagementExports(access, engagementId),
+    queryFn: ({ pageParam, signal }) =>
+      listEngagementProcessingExports(access, engagementId, pageParam, withRequestTimeout(signal)),
+    initialPageParam: null as string | null,
+    getNextPageParam: (last) => last.nextBefore,
+    enabled,
+  });
+
+  const exports = useMemo(
+    () => (query.data?.pages ?? []).flatMap((page) => page.exports),
+    [query.data],
+  );
+
+  return {
+    exports,
+    hasMore: Boolean(query.hasNextPage),
+    isLoading: query.isLoading,
+    isFetchingNextPage: query.isFetchingNextPage,
+    isError: query.isError,
+    error: query.error,
+    refetch: () => void query.refetch(),
+    loadMore: () => void query.fetchNextPage(),
+  };
+}
+
+export function useRemoveEngagementExportMutation(access: WorkspaceAccess, engagementId: string) {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: ({ exportId, signal }: { exportId: string; signal?: AbortSignal }) =>
+      removeProcessingExportFromEngagement(engagementId, exportId, signal ?? new AbortController().signal),
+    onSuccess: () => queryClient.invalidateQueries({
+      queryKey: processingActivityKeys.engagementExports(access, engagementId),
+    }),
+  });
+}
+
 export function useSelectEngagementExportMutation(access: WorkspaceAccess) {
+  const queryClient = useQueryClient();
   return useMutation({
     mutationFn: ({
       engagementId,
@@ -698,5 +746,8 @@ export function useSelectEngagementExportMutation(access: WorkspaceAccess) {
       exportId: string;
       signal?: AbortSignal;
     }) => selectProcessingExportForEngagement(access, engagementId, exportId, signal ?? new AbortController().signal),
+    onSuccess: (_selection, { engagementId }) => {
+      void queryClient.invalidateQueries({ queryKey: processingActivityKeys.engagementExports(access, engagementId) });
+    },
   });
 }

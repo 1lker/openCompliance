@@ -1,3 +1,5 @@
+import { connectorCount, connectorText } from "../connectors/connectorText";
+import { useTranslation } from "react-i18next";
 import { MetadataListItem } from "@astryxdesign/core/MetadataList";
 import { pixel, proportional, type TableColumn } from "@astryxdesign/core/Table";
 import { Text } from "@astryxdesign/core/Text";
@@ -22,8 +24,8 @@ const coverageKinds: Record<EntraResult["coverage"], Coverage> = {
 };
 
 function partText({ satisfied, total }: EntraEvidence["capability"]) {
-  if (total === 0) return "No account evaluated";
-  return `${satisfied} of ${total} ${total === 1 ? "account" : "accounts"}`;
+  if (total === 0) return connectorText("providers.entra.noAccountEvaluated");
+  return connectorText("providers.entra.accountCount", { count: total, amount: connectorCount(total), satisfied: connectorCount(satisfied) });
 }
 
 function timestampMs(value: string): number {
@@ -99,10 +101,11 @@ function buildTestRows(
 
 /** Two-item summary strip for `Selected accounts`: MFA capability and MFA enforcement counts. */
 export function EntraAccountCounts({ evidence }: { evidence: EntraEvidence }) {
+  const { t } = useTranslation("evidence-connectors");
   return (
     <Facts placement="page">
-      <MetadataListItem label="MFA capable">{partText(evidence.capability)}</MetadataListItem>
-      <MetadataListItem label="MFA enforced">{partText(evidence.enforcement)}</MetadataListItem>
+      <MetadataListItem label={t("providers.entra.mfaCapable")}>{partText(evidence.capability)}</MetadataListItem>
+      <MetadataListItem label={t("providers.entra.mfaEnforced")}>{partText(evidence.enforcement)}</MetadataListItem>
     </Facts>
   );
 }
@@ -117,6 +120,7 @@ export default function EntraResultRegion({
   catalogEntries?: readonly TestCatalogEntry[];
   catalogState?: EntraCatalogState;
 }) {
+  const { t } = useTranslation("evidence-connectors");
   const running = connection.lastRun?.running ?? false;
   const rows = buildTestRows(connection, catalogEntries);
 
@@ -146,14 +150,14 @@ export default function EntraResultRegion({
     row.outcome ? (
       <TightStack>
         <DateText value={row.outcome.checkedAt} withTime />
-        {row.outcome.checkId && <ActionLink isFlush href={evidenceHref(row.outcome.checkId)} label="Open check" />}
+        {row.outcome.checkId && <ActionLink isFlush href={evidenceHref(row.outcome.checkId)} label={t("providers.common.openCheck2")} />}
       </TightStack>
-    ) : checkedTime(row) ?? <Text color="secondary">Not run yet</Text>
+    ) : checkedTime(row) ?? <Text color="secondary">{t("providers.common.notRunYet")}</Text>
   );
 
   const narrowColumns: TableColumn<TestRow>[] = [{
     key: "test",
-    header: "Test",
+    header: t("providers.common.test"),
     width: proportional(1),
     renderCell: (row) => {
       const time = checkedTime(row);
@@ -163,7 +167,7 @@ export default function EntraResultRegion({
           {time && <Text type="supporting" color="secondary">{time}</Text>}
           <InlineRow>
             {resultCell(row)}
-            {row.outcome?.checkId && <ActionLink href={evidenceHref(row.outcome.checkId)} label="Open check" />}
+            {row.outcome?.checkId && <ActionLink href={evidenceHref(row.outcome.checkId)} label={t("providers.common.openCheck2")} />}
           </InlineRow>
         </TightStack>
       );
@@ -173,38 +177,38 @@ export default function EntraResultRegion({
   const columns: TableColumn<TestRow>[] = [
     {
       key: "test",
-      header: "Test",
+      header: t("providers.common.test"),
       width: proportional(2, { minWidth: 0 }),
       renderCell: (row) => <TextLink href={testHref(row.ruleId)}>{row.title}</TextLink>,
     },
-    { key: "result", header: "Result", width: pixel(CHECK_RESULT_COLUMN_WIDTH), renderCell: resultCell },
-    { key: "checked", header: "Checked", width: proportional(1.1, { minWidth: 0 }), renderCell: checkedCell },
+    { key: "result", header: t("providers.common.result"), width: pixel(CHECK_RESULT_COLUMN_WIDTH), renderCell: resultCell },
+    { key: "checked", header: t("providers.common.checked"), width: proportional(1.1, { minWidth: 0 }), renderCell: checkedCell },
   ];
 
   const scheduleOn = connection.schedule?.enabled ?? false;
   const anyOutcome = rows.some((row) => row.outcome !== null);
   return (
     <Region
-      title="Tests"
+      title={t("providers.common.tests")}
       meta={running ? <LifecycleText kind="connector_run" state="running" /> : undefined}
       description={!anyOutcome
         ? running
-          ? "The first run is in progress. Results appear here when it finishes."
+          ? t("providers.common.theFirstRunIsInProgressResultsAppear")
           : scheduleOn
-            ? "No result yet. The first scheduled run records results for the tenant."
-            : "No result yet. Run now, or enable the schedule, to record results for the tenant."
-        : "The latest results for the tenant. Open a test to inspect its history or configure its settings; anything Microsoft could not read in full is insufficient evidence, not a pass."}
+            ? t("providers.entra.noResultYetTheFirstScheduledRunRecords3")
+            : t("providers.entra.noResultYetRunNowOrEnableThe3")
+        : t("providers.entra.theLatestResultsForTheTenantOpenA")}
     >
       <RegisterTable
         kind="log"
-        aria-label="Microsoft Entra ID tests"
+        aria-label={t("providers.entra.microsoftEntraIDTests")}
         data={rows}
         idKey="ruleId"
         columns={columns}
         narrowColumns={narrowColumns}
       />
       {catalogState === "loading" && (
-        <RegionSkeleton label="Loading additional Microsoft Entra ID and Microsoft 365 tests" />
+        <RegionSkeleton label={t("providers.entra.loadingAdditionalMicrosoftEntraIDAndMicrosoft365")} />
       )}
     </Region>
   );

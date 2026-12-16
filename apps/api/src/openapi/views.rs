@@ -34,6 +34,7 @@ define_openapi! {
         open_compliance_views::invitation_email::send,
         workspace_activity::list,
         workspace_activity::export,
+        workspace_activity::records::list,
         policy_reminders::remind_round,
         needs_attention::list,
         setup_checklist::read,
