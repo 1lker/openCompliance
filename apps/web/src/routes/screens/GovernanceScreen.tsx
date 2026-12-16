@@ -76,7 +76,7 @@ function Register({ access, kind, params }: { access: WorkspaceAccess; kind: Kin
     renderCell: r => <Text>{r.riskCategory}</Text> });
   columns.push(
     { key: "owner", header: t("owner"), width: proportional(1, { minWidth: 0 }), renderCell: r => <Person person={r.owner} inline /> },
-    { key: "links", header: linkLabel, width: proportional(1.8, { minWidth: 0 }),
+    { key: "links", header: linkLabel, width: proportional(2.2, { minWidth: 0 }),
       renderCell: r => <Links record={r} /> },
   );
   const narrow: TableColumn<Revision>[] = [{
@@ -100,7 +100,8 @@ function Register({ access, kind, params }: { access: WorkspaceAccess; kind: Kin
         { id: "ai_system", label: t("ai_system"), href: workspaceHref("governance", { tab: "ai-systems" }) },
       ]} />}>
       <FilterBar label={t("search_" + kind)}>
-        <TextInput label={t("search_" + kind)} type="search" startIcon="search" hasClear value={search.draft}
+        <TextInput label={t("search_" + kind)} isLabelHidden placeholder={t("search_" + kind)}
+          type="search" enterKeyHint="search" startIcon="search" hasClear value={search.draft}
           onChange={value => search.onChange(Array.from(value).slice(0, TITLE_MAX).join(""))} onKeyDown={search.onKeyDown} />
       </FilterBar>
       {query.isError ? <PageFailure kind="load" title={t("load")} onRetry={() => void query.refetch()} />
