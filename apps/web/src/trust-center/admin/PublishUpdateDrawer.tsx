@@ -79,7 +79,7 @@ export default function PublishUpdateDrawer({ settings, emailEnabled, busy, erro
           value={title}
           isDisabled={busy}
           onChange={setTitle}
-          onBlur={() => leave("title")}
+          onBlur={() => { if (title) leave("title"); }}
           status={left.has("title") ? fieldStatus(problems, "title") : undefined}
         />
         <TextArea

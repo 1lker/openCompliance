@@ -117,7 +117,7 @@ export function VisitorRequestForm({
       value={email}
       isDisabled={send.isPending}
       onChange={(value) => { setEmail(value); send.reset(); }}
-      onBlur={() => leave("email")}
+      onBlur={() => { if (email) leave("email"); }}
       status={status("email")}
     />
   );

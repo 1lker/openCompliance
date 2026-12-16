@@ -631,7 +631,7 @@ export default function TrustCenterView({
 
   const tabs = (
     <AreaNav
-      label="Trust Center sections"
+      label={t("sections")}
       currentId={route.section}
       items={sections.map(({ id, label }) => ({
         id, label: id === "updates" ? t("tab") : label, href: trustCenterHref({ section: id }),
@@ -643,8 +643,8 @@ export default function TrustCenterView({
     <PageFailure
       kind="refresh"
       headingLevel={2}
-      title="Trust Center could not be refreshed"
-      description={vm.loadedAt ? undefined : "Showing the last loaded Trust Center state."}
+      title={t("overviewFailed")}
+      description={vm.loadedAt ? undefined : t("overviewStale")}
       loadedAt={vm.loadedAt || undefined}
       onRetry={vm.retry}
     />

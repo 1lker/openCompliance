@@ -1,4 +1,7 @@
 {
+  "sections": "Güven Merkezi bölümleri",
+  "overviewFailed": "Güven Merkezi yenilenemedi",
+  "overviewStale": "Güven Merkezi’nin son yüklenen hâli gösteriliyor.",
   "tab": "Güncellemeler",
   "create": "Yeni güncelleme",
   "empty": "Henüz güncelleme yayımlanmadı",

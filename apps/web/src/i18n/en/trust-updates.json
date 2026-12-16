@@ -1,4 +1,7 @@
 {
+  "sections": "Trust Center sections",
+  "overviewFailed": "Trust Center could not be refreshed",
+  "overviewStale": "Showing the last loaded Trust Center state.",
   "tab": "Updates",
   "create": "New update",
   "empty": "No updates published yet",
