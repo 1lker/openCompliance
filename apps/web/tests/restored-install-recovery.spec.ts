@@ -144,9 +144,6 @@ async function routeBaseWorkspace(
   await page.route(/\/api\/workspace\/activity(?:\?|$)/, (route) => route.fulfill({
     json: { access, events: [], nextBefore: null },
   }));
-  await page.route("**/api/workspace/readiness/evidence-requests*", (route) => route.fulfill({
-    json: { access, scope: "mine", asOf: "2026-12-09", totalOverdue: 0, requests: [], nextAfter: null },
-  }));
   await page.route(/\/api\/program\/scope(?:\?|$)/, (route) => route.fulfill({
     json: { access, entries: [], nextBefore: null },
   }));

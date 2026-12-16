@@ -161,8 +161,6 @@ async function mockWorkspace(
     route.fulfill({ json: { access: operator, groups: [], total: 0 } }));
   await page.route("**/api/workspace/setup-checklist*", (route) =>
     route.fulfill({ json: { access: operator, items: [] } }));
-  await page.route("**/api/workspace/readiness/evidence-requests*", (route) =>
-    route.fulfill({ json: { access: operator, requests: [], total: 0, nextBefore: null } }));
   await page.route("**/api/workspace/readiness/control-evidence*", (route) =>
     route.fulfill({ json: { access: operator, scopes: [], nextBefore: null } }));
   await page.route("**/api/connectors/github/**", (route) =>

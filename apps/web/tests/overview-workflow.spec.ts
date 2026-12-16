@@ -106,18 +106,6 @@ test("groups signed-in navigation by workflow and restores mobile drawer focus o
   await routeChecks(page, (route) =>
     route.fulfill({ json: { access: operatorAccess, checks: [passedCheck] } }),
   );
-  await page.route("**/api/workspace/readiness/evidence-requests*", (route) =>
-    route.fulfill({
-      json: {
-        access: operatorAccess,
-        scope: "mine",
-        asOf: "2026-12-03",
-        totalOverdue: 0,
-        requests: [],
-        nextAfter: null,
-      },
-    }),
-  );
   await page.route("**/api/program/scope*", (route) =>
     route.fulfill({ json: { access: operatorAccess, entries: [], nextBefore: null } }),
   );

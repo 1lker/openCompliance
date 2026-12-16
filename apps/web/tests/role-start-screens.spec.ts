@@ -104,9 +104,6 @@ async function routeNewWorkspace(page: Page) {
   await page.route("**/api/connectors/github/schedule*", (route) => route.fulfill({
     json: { ...member, configured: false, requiresScopeRefresh: false, schedule: null, runs: [], nextBefore: null },
   }));
-  await page.route("**/api/workspace/readiness/evidence-requests*", (route) => route.fulfill({
-    json: { access: operator, scope: "mine", asOf: "2026-12-03", totalOverdue: 0, requests: [], nextAfter: null },
-  }));
   await page.route(/\/api\/program\/scope(?:\?|$)/, (route) => route.fulfill({ json: { access: operator, entries: [], nextBefore: null } }));
   await page.route("**/api/remediations/github*", (route) => route.fulfill({ json: { ...member, tasks: [], nextBefore: null } }));
 }

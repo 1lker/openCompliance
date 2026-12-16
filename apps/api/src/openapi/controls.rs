@@ -131,7 +131,6 @@ define_openapi! {
         control_register::prowler::list,
         control_register::prowler::attach,
         control_register::evidence_requests::list,
-        control_register::evidence_requests::readiness::list,
         control_register::evidence_requests::register::list,
         control_register::evidence_requests::register::reassign,
         control_register::evidence_requests::register::change_due_date,

@@ -145,8 +145,6 @@ async function mockWorkspace(page: Page, scoped: ControlEvidenceReadiness = read
   await page.route("**/api/connectors/github/schedule*", (route) => route.fulfill({ status: 404 }));
   await page.route("**/api/connectors/github/coverage", (route) => route.fulfill({ status: 404 }));
   await page.route("**/api/remediations/github*", (route) => route.fulfill({ status: 404 }));
-  await page.route("**/api/workspace/readiness/evidence-requests*", (route) =>
-    route.fulfill({ json: { access: actor, scope: "mine", asOf: "2026-12-03", totalOverdue: 0, requests: [], nextAfter: null } }));
   await page.route(/\/api\/program\/scope(?:\?|$)/, (route) =>
     route.fulfill({ json: { access: actor, entries: [registerEntry], nextBefore: null } }));
   await page.route(`**/api/program/scope/${scope.id}`, (route) =>

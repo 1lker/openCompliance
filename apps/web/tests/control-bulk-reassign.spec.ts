@@ -197,9 +197,6 @@ async function mockBaseWorkspace(
     return route.fulfill({ json: { access, checks: [] } });
   });
   await page.route("**/api/framework-packs", (route) => route.fulfill({ json: { access: getAccess(), packs: [] } }));
-  await page.route("**/api/workspace/readiness/evidence-requests*", (route) => route.fulfill({
-    json: { access: getAccess(), scope: "mine", asOf: "2026-12-06", totalOverdue: 0, requests: [], nextAfter: null },
-  }));
   await page.route(/\/api\/my-work(?:\?|$)/, (route) => {
     counters?.myWork?.();
     const access = getAccess()!;

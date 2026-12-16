@@ -70,7 +70,6 @@ async function workspace(page: Page, check: Check, envelope: Envelope, access: W
   } }));
   await page.route("**/api/remediations/github*", (request) => request.fulfill({ status: 404 }));
   await page.route("**/api/connectors/github/schedule*", (request) => request.fulfill({ status: 404 }));
-  await page.route("**/api/workspace/readiness/evidence-requests*", (request) => request.fulfill({ status: 404 }));
   await page.route("**/api/workspace/members?*", (request) => request.fulfill({ json: {
     access, memberIds: [owner.id], members: [{ memberId: owner.id, displayName: owner.displayName }], nextAfter: null,
   } }));

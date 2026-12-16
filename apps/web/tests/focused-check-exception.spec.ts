@@ -52,8 +52,6 @@ async function workspace(page: Page, getAccess: () => WorkspaceAccess | undefine
   await page.route("**/api/remediations/github*", (route) => route.fulfill({ status: 404 }));
   await page.route("**/api/connectors/github/coverage", (route) => route.fulfill({ status: 404 }));
   await page.route("**/api/program/scope*", (route) => route.fulfill({ json: { access: getAccess(), entries: [], nextBefore: null } }));
-  await page.route("**/api/workspace/readiness/evidence-requests*", (route) => route.fulfill({ json: { access: getAccess(),
-    scope: "mine", asOf: "2026-12-03", totalOverdue: 0, requests: [], nextAfter: null } }));
 }
 
 function focused(page: Page) {

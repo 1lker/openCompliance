@@ -36,8 +36,6 @@ async function workspace(page: Page, getAccess: () => WorkspaceAccess | undefine
   await page.route("**/api/connectors/github/schedule*", (route) => route.fulfill({ json: { workspaceId: actor.workspaceId, memberId: actor.memberId,
     configured: true, requiresScopeRefresh: false, schedule: null, runs: [], nextBefore: null } }));
   await page.route("**/api/remediations/github*", (route) => route.fulfill({ status: 404 }));
-  await page.route("**/api/workspace/readiness/evidence-requests*", (route) => route.fulfill({ json: { access: getAccess(),
-    scope: "mine", asOf: "2026-12-03", totalOverdue: 0, requests: [], nextAfter: null } }));
 }
 
 function coveragePanel(page: Page) {
