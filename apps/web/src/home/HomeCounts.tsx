@@ -202,7 +202,7 @@ function NextAuditTile({ access, milestone }: { access: WorkspaceAccess; milesto
     <Tile {...link}>
       <Text>Next audit</Text>
       <Heading level={3}>{countdown ? countdown.replace(/^in /, "In ").replace(/^today$/, "Today") : milestoneDate(milestone)}</Heading>
-      <Text color="secondary">{title}</Text>
+      <Text color="secondary" maxLines={1}>{title}</Text>
       {audit && reviewed != null && audit.reviewItems > 0 && (
         <ProgressFigure label="Reviewed" isLabelHidden value={reviewed} max={reviewed + audit.itemsToReview} />
       )}
