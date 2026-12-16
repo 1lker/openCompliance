@@ -1,3 +1,5 @@
+import { useTranslation } from "react-i18next";
+import { i18n } from "../i18n";
 import { Banner } from "@astryxdesign/core/Banner";
 import { CheckboxInput } from "@astryxdesign/core/CheckboxInput";
 import { EmptyState } from "@astryxdesign/core/EmptyState";
@@ -41,6 +43,7 @@ type DpiaRecordField =
   | "description"
   | "necessityAndProportionality"
   | "riskIds"
+  | "residualRisk"
   | "measures"
   | "dpoAdvice"
   | "decision"
@@ -52,6 +55,7 @@ interface DpiaRecordDraft {
   description: string;
   necessityAndProportionality: string;
   riskIds: string[];
+  residualRisk: string;
   measures: string;
   dpoAdvice: string;
   decision: DpiaDecision | "";
@@ -80,6 +84,7 @@ function initialDraft(
     description: latestDpia?.description ?? "",
     necessityAndProportionality: latestDpia?.necessityAndProportionality ?? "",
     riskIds: latestDpia?.risks.map((risk) => risk.id) ?? [],
+    residualRisk: latestDpia?.residualRisk ?? "",
     measures: latestDpia?.measures ?? "",
     dpoAdvice: latestDpia?.dpoAdvice ?? "",
     decision: latestDpia?.decision ?? "",
@@ -97,6 +102,7 @@ function isDraftDirty(draft: DpiaRecordDraft, opened: DpiaRecordDraft): boolean 
     draft.description !== opened.description
     || draft.necessityAndProportionality !== opened.necessityAndProportionality
     || !sameIdList(draft.riskIds, opened.riskIds)
+    || draft.residualRisk !== opened.residualRisk
     || draft.measures !== opened.measures
     || draft.dpoAdvice !== opened.dpoAdvice
     || draft.decision !== opened.decision
@@ -129,6 +135,10 @@ function validateRecord(
   const measures = draft.measures.trim();
   if (!measures || measures.includes("\0") || charLen(measures) > POLICY_CONTENT_MAX) {
     errors.measures = `Describe risk-mitigation measures in up to ${POLICY_CONTENT_MAX.toLocaleString("en")} characters.`;
+  }
+  const remaining = draft.residualRisk.trim();
+  if (!remaining || remaining.includes("\0") || charLen(remaining) > POLICY_CONTENT_MAX) {
+    errors.residualRisk = i18n.t("impact.invalidRisk");
   }
   const dpoAdvice = draft.dpoAdvice.trim();
   if (dpoAdvice && (dpoAdvice.includes("\0") || charLen(dpoAdvice) > POLICY_CONTENT_MAX)) {
@@ -173,6 +183,7 @@ export function DpiaRecordDrawer({
   onSaved?: (saved: ProcessingActivity) => void;
   onAccessChange: (error?: ApiError) => void;
 }) {
+  const { t } = useTranslation();
   const toast = useActionToast();
   const recordMutation = useCreateDpiaRecordMutation(access);
   const needsDetail = latestDpia === undefined;
@@ -331,6 +342,7 @@ export function DpiaRecordDrawer({
       description: draft.description.trim(),
       necessityAndProportionality: draft.necessityAndProportionality.trim(),
       riskIds: draft.riskIds,
+      residualRisk: draft.residualRisk.trim(),
       measures: draft.measures.trim(),
       dpoAdvice: draft.dpoAdvice.trim() || null,
       decision: draft.decision,
@@ -507,6 +519,20 @@ export function DpiaRecordDrawer({
             }}
             onBlur={() => validateFieldOnBlur("measures", draft.measures.trim().length > 0)}
             status={errorStatus(errors.measures)}
+          />
+
+          <TextArea
+            label={t("impact.residualRisk")}
+            description={t("impact.residualRiskHint")}
+            value={draft.residualRisk}
+            rows={3}
+            isDisabled={busy}
+            onChange={(value) => {
+              setDraft((prev) => ({ ...prev, residualRisk: value }));
+              clearError("residualRisk");
+            }}
+            onBlur={() => validateFieldOnBlur("residualRisk", draft.residualRisk.trim().length > 0)}
+            status={errorStatus(errors.residualRisk)}
           />
 
           <TextArea

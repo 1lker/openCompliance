@@ -1,3 +1,4 @@
+import { useTranslation } from "react-i18next";
 import { Link } from "@astryxdesign/core/Link";
 import { Text } from "@astryxdesign/core/Text";
 import { useCallback } from "react";
@@ -26,6 +27,7 @@ export default function RequirementConnectors({ access, framework, edition, iden
   identifier: string;
   onAccessChange: (error?: ApiError) => void;
 }) {
+  const { t } = useTranslation("controls-frameworks");
   // Only a session that ended or lost its role is the workspace's business; a coverage that cannot be
   // read leaves the requirement without this section.
   const accessFailure = useCallback((failure: unknown) => {
@@ -46,9 +48,9 @@ export default function RequirementConnectors({ access, framework, edition, iden
     : workspaceHref("connector-coverage");
 
   return (
-    <Region title="Automated tests" level={3} headingId="framework-tested-by-heading">
+    <Region title={t("automatedTests")} level={3} headingId="framework-tested-by-heading">
       {testers.length === 0 ? (
-        <Text color="secondary">{NO_AUTOMATED_TEST}, so it stays manual evidence.</Text>
+        <Text color="secondary">{NO_AUTOMATED_TEST}{t("soItStaysManualEvidence")}</Text>
       ) : (
         <ContentStack>
           {connected.length > 0 && (
@@ -71,11 +73,11 @@ export default function RequirementConnectors({ access, framework, edition, iden
           )}
           {unconnected.length > 0 && (
             <Text color="secondary">
-              {unconnected.length} {unconnected.length === 1 ? "test" : "tests"} available from{" "}
-              {unconnectedProviders.size} unconnected {unconnectedProviders.size === 1 ? "connector" : "connectors"}
+              {unconnected.length} {unconnected.length === 1 ? "test" : "tests"} {t("availableFrom")}{" "}
+              {unconnectedProviders.size} {t("unconnected")} {unconnectedProviders.size === 1 ? "connector" : "connectors"}
               {" — "}
               <Link href={coverageLinkHref} color="inherit" type="inherit">
-                View in Connector coverage
+                {t("viewInConnectorCoverage")}
               </Link>
             </Text>
           )}

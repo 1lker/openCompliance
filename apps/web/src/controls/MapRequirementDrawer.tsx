@@ -1,3 +1,6 @@
+import { useTranslation } from "react-i18next";
+import { translate } from "../i18n/controlsFrameworks";
+import { formatCount } from "../ui/format";
 import { Selector } from "@astryxdesign/core/Selector";
 import { FAMILIES, familyPart, familyParts, packListName } from "../framework-packs/frameworkFamilies";
 import { Text } from "@astryxdesign/core/Text";
@@ -26,8 +29,8 @@ import { ActionLink } from "../ui/layout/ActionLink";
 type CoverageFilter = "no_control" | "mapped";
 
 const COVERAGE_OPTIONS: readonly { value: CoverageFilter; label: string }[] = [
-  { value: "no_control", label: "No control" },
-  { value: "mapped", label: "Mapped" },
+  { value: "no_control", get label() { return translate("noControl"); } },
+  { value: "mapped", get label() { return translate("mapped"); } },
 ];
 
 function isCoverageFilter(value: string): value is CoverageFilter {
@@ -52,7 +55,7 @@ function firstPackKey(activePacks: readonly PackSummary[], value: string | undef
 
 function packOptionLabel(pack: PackSummary, duplicateNames: ReadonlySet<string>): string {
   const base = duplicateNames.has(pack.name) ? `${pack.name} · ${pack.edition}` : pack.name;
-  return pack.origin === "custom" ? `${base} (Custom)` : base;
+  return pack.origin === "custom" ? translate("recordCustom", { value: base }) : base;
 }
 
 export default function MapRequirementDrawer({
@@ -76,6 +79,7 @@ export default function MapRequirementDrawer({
   onSyncMappings: () => Promise<ReloadOutcome>;
   onScopeFailure: (failure: unknown) => boolean;
 }) {
+  const { t } = useTranslation("controls-frameworks");
   const queryClient = useQueryClient();
   const [selectedPackKey, setSelectedPackKey] = useState<string>();
   const [search, setSearch] = useState("");
@@ -119,7 +123,7 @@ export default function MapRequirementDrawer({
       }
     }
     return options;
-  }, [activePacks, duplicateNames]);
+  }, [activePacks, duplicateNames, t]);
 
   const chosenPack = useMemo(
     () => activePacks.find((pack) => packKey(pack) === selectedPackKey),
@@ -132,7 +136,7 @@ export default function MapRequirementDrawer({
       const pack = activePacks.find((candidate) => familyPart(candidate)?.part.framework === part.framework);
       return pack ? [{ value: packKey(pack), label: part.label, description: part.description }] : [];
     });
-  }, [activePacks, chosenFamily]);
+  }, [activePacks, chosenFamily, t]);
 
   const gaps = useQuery(
     isOpen && chosenPack
@@ -175,10 +179,10 @@ export default function MapRequirementDrawer({
   const loadingReqs = Boolean(chosenPack) && gaps.isPending;
   const reqsError = gapsFailure && !isAuthError(gapsFailure)
     ? apiErrorCode(gapsFailure) === "pack_inactive"
-      ? "This framework pack is no longer active."
+      ? t("thisFrameworkPackIsNoLongerActive")
       : gapsFailure instanceof ApiError && gapsFailure.status === 404
-        ? "This framework pack is no longer available."
-        : "Could not load framework requirements."
+        ? t("thisFrameworkPackIsNoLongerAvailable")
+        : t("couldNotLoadFrameworkRequirements")
     : "";
 
   const mappedKeys = useMemo(
@@ -229,14 +233,14 @@ export default function MapRequirementDrawer({
     return {
       key: requirement.identifier,
       title: `${requirement.identifier} ${requirement.title}`,
-      kind: parent ? `${parent.identifier} ${parent.title}` : (chosenPack ? packListName(chosenPack) : "Requirement"),
+      kind: parent ? `${parent.identifier} ${parent.title}` : (chosenPack ? packListName(chosenPack) : t("requirement")),
       result: requirement.state === "no_control"
         ? <CoverageText coverage="no_control" />
         : requirement.readiness
           ? <ReadinessText state={requirement.readiness} />
-          : <Text color="secondary">{count === 1 ? "1 control" : `${count} controls`}</Text>,
+          : <Text color="secondary">{t("controlCount", { count, value: formatCount(count) })}</Text>,
     };
-  }), [byIdentifier, chosenPack, visibleRequirements]);
+  }), [byIdentifier, chosenPack, visibleRequirements, t]);
 
   const trayItems: TrayItem[] = useMemo(() => selectedIds.map((identifier) => {
     const requirement = byIdentifier.get(identifier);
@@ -299,7 +303,7 @@ export default function MapRequirementDrawer({
       if (code === "pack_superseded") {
         void onSyncMappings();
         void invalidatePackReads(queryClient, access, chosenPack);
-        setError("This earlier edition is read-only. Choose the latest edition.");
+        setError(t("thisEarlierEditionIsReadOnlyChooseThe"));
         return;
       }
       if (failure instanceof ApiError && failure.status === 404) {
@@ -307,28 +311,28 @@ export default function MapRequirementDrawer({
         if (signal.aborted || outcome === "access") return;
         void invalidatePackReads(queryClient, access, chosenPack);
         if (completed.length > 0) {
-          const mappedText = completed.length === 1 ? "1 requirement was mapped" : `${completed.length} requirements were mapped`;
-          const remainText = remaining.length === 1 ? "1 remains" : `${remaining.length} remain`;
-          setError(`${mappedText}, and ${remainText}. That requirement or framework is no longer available.`);
+          const mappedText = t("mappedRequirementsCount", { count: completed.length, value: formatCount(completed.length) });
+          const remainText = t("recordRemain", { count: remaining.length, value: formatCount(remaining.length) });
+          setError(t("unavailableRequirementsRemaining", { value: mappedText, second: remainText }));
         } else {
-          setError("This requirement or framework is no longer available.");
+          setError(t("thisRequirementOrFrameworkIsNoLongerAvailable"));
         }
         return;
       }
       if (completed.length > 0) {
         void onSyncMappings();
-        const mappedText = completed.length === 1 ? "1 requirement was mapped" : `${completed.length} requirements were mapped`;
-        const remainText = remaining.length === 1 ? "1 remains" : `${remaining.length} remain`;
+        const mappedText = t("mappedRequirementsCount", { count: completed.length, value: formatCount(completed.length) });
+        const remainText = t("recordRemain", { count: remaining.length, value: formatCount(remaining.length) });
         if (code === "pack_inactive") {
-          setError(`${mappedText}, and ${remainText}. This framework pack is no longer active.`);
+          setError(t("inactivePackRemaining", { value: mappedText, second: remainText }));
         } else {
-          setError(`${mappedText}, and ${remainText}. Try again.`);
+          setError(t("retryRemaining", { value: mappedText, second: remainText }));
         }
       } else if (code === "pack_inactive") {
         void queryClient.invalidateQueries({ queryKey: packKeys.list(access), exact: true });
-        setError("This framework pack is no longer active.");
+        setError(t("thisFrameworkPackIsNoLongerActive"));
       } else {
-        setError("Could not map the requirement. Try again.");
+        setError(t("couldNotMapTheRequirementTryAgain"));
       }
     } finally {
       if (!signal.aborted) setBusy(false);
@@ -337,21 +341,21 @@ export default function MapRequirementDrawer({
 
   const packsError = packs.isError && !isAuthError(packs.error);
   const noActivePacks = packs.data !== undefined && activePacks.length === 0;
-  const submitLabel = selectedIds.length > 1 ? `Map ${selectedIds.length} requirements` : "Map requirement";
+  const submitLabel = selectedIds.length > 1 ? t("map1Requirements", { value: formatCount(selectedIds.length) }) : t("mapRequirement");
   const missing = noActivePacks
-    ? "Activate a framework first."
+    ? t("activateAFrameworkFirst")
     : !chosenPack
-      ? packs.isPending ? "" : "Choose an active framework."
+      ? packs.isPending ? "" : t("chooseAnActiveFramework")
       : selectedIds.length === 0
         ? !loadingReqs && !reqsError && requirements && mappableRequirements.length === 0
-          ? "All requirements in this framework are already mapped."
-          : "Choose at least one requirement."
+          ? t("allRequirementsInThisFrameworkAreAlreadyMapped")
+          : t("chooseAtLeastOneRequirement")
         : "";
 
   return (
     <FormDrawer
       isOpen={isOpen}
-      title="Map requirement"
+      title={t("mapRequirement")}
       subtitle={controlTitle}
       size="wide"
       onClose={onClose}
@@ -366,7 +370,7 @@ export default function MapRequirementDrawer({
       {packsError && (
         <PageFailure
           kind="load"
-          title="Could not load frameworks."
+          title={t("couldNotLoadFrameworks")}
           onRetry={() => void packs.refetch()}
         />
       )}
@@ -374,23 +378,23 @@ export default function MapRequirementDrawer({
         <EmptyState
           variant="first-use"
           placement="region"
-          hint="Activate a framework to map requirements to this control."
-          action={<ActionLink href={workspaceHref("frameworks")} label="Open Frameworks" />}
+          hint={t("activateAFrameworkToMapRequirementsToThis")}
+          action={<ActionLink href={workspaceHref("frameworks")} label={t("openFrameworks")} />}
         >
-          No active frameworks
+          {t("noActiveFrameworks")}
         </EmptyState>
       )}
       {!noActivePacks && (
         <>
           <Selector
-            label="Framework"
+            label={t("framework")}
             options={packOptions}
             value={chosenFamily ? familyValue(chosenFamily.id) : selectedPackKey}
             onChange={handleFrameworkChange}
             hasSearch={packOptions.length > 6}
             isDisabled={busy || packs.isPending || packOptions.length === 0}
             isLoading={packs.isPending}
-            placeholder={packs.isPending ? "Loading frameworks" : "Choose an active framework"}
+            placeholder={packs.isPending ? t("loadingFrameworks") : t("chooseAnActiveFrameworkText")}
           />
           {chosenFamily && partOptions.length > 1 && (
             <Selector
@@ -403,8 +407,8 @@ export default function MapRequirementDrawer({
           )}
           {chosenPack && (
             <RecordPicker
-              label="Requirements"
-              columns={{ record: "Requirement", result: "Status", date: null }}
+              label={t("requirements")}
+              columns={{ record: t("requirement"), result: t("status"), date: null }}
               records={pickerRecords}
               selectedKeys={selectedSet}
               count={selectedIds.length}
@@ -412,10 +416,10 @@ export default function MapRequirementDrawer({
               onToggleAll={toggleMany}
               search={search}
               onSearch={setSearch}
-              searchLabel="Search requirements"
-              searchDescription="Matches code, title, or section. Press Enter to search."
+              searchLabel={t("searchRequirements")}
+              searchDescription={t("matchesCodeTitleOrSectionPressEnterTo")}
               filters={[{
-                label: "Coverage",
+                label: t("coverage"),
                 options: COVERAGE_OPTIONS,
                 value: coverageFilter,
                 onChange: (values) => setCoverageFilter(values.filter(isCoverageFilter)),
@@ -427,8 +431,8 @@ export default function MapRequirementDrawer({
               loadingMore={false}
               onLoadMore={() => undefined}
               isDisabled={busy}
-              emptyText="All requirements in this framework are mapped to this control."
-              noMatchText="No requirements match this search."
+              emptyText={t("allRequirementsInThisFrameworkAreMappedTo")}
+              noMatchText={t("noRequirementsMatchThisSearch")}
             />
           )}
         </>

@@ -68,6 +68,8 @@ export interface UpdatePublishedDocumentInput {
 
 /** Input accepted by `updateTrustCenterSettings` (scope is added by the transport). */
 export interface UpdateSettingsInput {
+  publicVisible?: boolean;
+  indexingEnabled?: boolean;
   subprocessorsEnabled: boolean;
   title?: string;
   summary?: string | null;

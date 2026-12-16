@@ -1,3 +1,5 @@
+import { formatCount } from "../ui/format";
+import { useTranslation } from "react-i18next";
 import { Button } from "@astryxdesign/core/Button";
 import type { ISODateString } from "@astryxdesign/core/Calendar";
 import { FileInput } from "@astryxdesign/core/FileInput";
@@ -45,6 +47,7 @@ function ExistingEvidence({ access, request, selected, onSelect, onScopeError }:
   selected: ManualEvidence | undefined;
   onSelect: (evidence: ManualEvidence) => void;
 }) {
+  const { t } = useTranslation("controls-frameworks");
   const read = useCallback((before: string | null, signal: AbortSignal) =>
     listCustodyEvidence(access, request.controlId, before, signal), [access, request.controlId]);
   const catalogue = useScopeRecords(read, onScopeError);
@@ -53,14 +56,14 @@ function ExistingEvidence({ access, request, selected, onSelect, onScopeError }:
   return (
     <ContentStack>
       {choices.length ? (
-        <Rows kind="log" aria-label="Existing evidence for this revision">
+        <Rows kind="log" aria-label={t("existingEvidenceForThisRevision")}>
           {choices.map((item) => (
             <ListItem key={item.id} label={item.title} description={(
               <TightStack>
                 <EvidenceDates evidence={item} />
                 <MachineText type="supporting">{item.documentReference}</MachineText>
                 <Actions>
-                  <Button label={selected?.id === item.id ? `Evidence ${item.id} chosen` : `Choose evidence ${item.id}`}
+                  <Button label={selected?.id === item.id ? t("evidence1Chosen", { value: item.id }) : t("chooseEvidence1", { value: item.id })}
                     variant="secondary" aria-pressed={selected?.id === item.id} onClick={() => onSelect(item)} />
                 </Actions>
               </TightStack>
@@ -70,11 +73,11 @@ function ExistingEvidence({ access, request, selected, onSelect, onScopeError }:
       ) : catalogue.page && (
         <Text as="p" color="secondary">
           {cursor !== null
-            ? "No evidence for this revision on this page. Load older records to check earlier entries."
-            : "No evidence is recorded on this control yet. Upload a file or reference a document kept elsewhere instead."}
+            ? t("noEvidenceForThisRevisionOnThisPage")
+            : t("noEvidenceIsRecordedOnThisControlYet")}
         </Text>
       )}
-      <ScopePageActions label="existing evidence" status={catalogue.status} hasOlder={cursor !== null}
+      <ScopePageActions label={t("existingEvidence")} status={catalogue.status} hasOlder={cursor !== null}
         load={() => void catalogue.load(cursor)} />
     </ContentStack>
   );
@@ -82,6 +85,7 @@ function ExistingEvidence({ access, request, selected, onSelect, onScopeError }:
 
 /** The assignee's answer to a request: a file, a reference to a document kept elsewhere, or, for an operator, evidence already on the control. */
 export default function ControlEvidenceSubmission({ access, request, busy, error, onCancel, onConfirm, onScopeError }: SubmissionProps) {
+  const { t } = useTranslation("controls-frameworks");
   const [method, setMethod] = useState<Method>("file");
   const [file, setFile] = useState<File | null>(null);
   const [title, setTitle] = useState("");
@@ -104,7 +108,7 @@ export default function ControlEvidenceSubmission({ access, request, busy, error
 
   function submit() {
     if (method === "existing") {
-      if (!existing) setProblems({ existing: "Choose the evidence to submit." });
+      if (!existing) setProblems({ existing: t("chooseTheEvidenceToSubmit") });
       else {
         serverError.submitted();
         onConfirm({ kind: "existing", evidence: existing });
@@ -113,12 +117,12 @@ export default function ControlEvidenceSubmission({ access, request, busy, error
     }
     const next: Record<string, string> = {};
     const name = trimProgramText(title);
-    if (!isValidText(name, TITLE_MAX)) next.title = `Enter a title of up to ${TITLE_MAX} characters.`;
-    if (!isControlDate(evidenceOn)) next.evidenceOn = "Enter the date the evidence is about.";
+    if (!isValidText(name, TITLE_MAX)) next.title = t("enterATitleOfUpTo1Characters", { value: formatCount(TITLE_MAX) });
+    if (!isControlDate(evidenceOn)) next.evidenceOn = t("enterTheDateTheEvidenceIsAbout");
     const declared = period();
     if ((declared.coversFrom || declared.coversTo) && (!isControlDate(declared.coversFrom) || !isControlDate(declared.coversTo)
-      || declared.coversFrom > declared.coversTo)) next.period = "Enter a period start on or before its end, or leave both empty.";
-    if (method === "file" && (!file || file.size === 0)) next.file = "Choose a file to upload.";
+      || declared.coversFrom > declared.coversTo)) next.period = t("enterAPeriodStartOnOrBeforeIts");
+    if (method === "file" && (!file || file.size === 0)) next.file = t("chooseAFileToUpload");
     let metadata;
     if (method === "reference") {
       const checksum = trimProgramText(digest).toLowerCase();
@@ -141,24 +145,24 @@ export default function ControlEvidenceSubmission({ access, request, busy, error
 
   const status = (key: string) => problems[key] ? { type: "error" as const, message: problems[key] } : undefined;
   return (
-    <FormDrawer title="Submit evidence" subtitle={`${request.controlTitle} (Revision ${request.controlRevision})`} size="wide"
-      onClose={onCancel} onSubmit={submit} submitLabel="Submit evidence" isSubmitting={busy}
-      disabledReason={method === "existing" && !existing ? "Choose the evidence to submit." : undefined} isDirty={dirty}
+    <FormDrawer title={t("submitEvidence")} subtitle={t("itemWithRevision", { value: request.controlTitle, second: request.controlRevision })} size="wide"
+      onClose={onCancel} onSubmit={submit} submitLabel={t("submitEvidence")} isSubmitting={busy}
+      disabledReason={method === "existing" && !existing ? t("chooseTheEvidenceToSubmit") : undefined} isDirty={dirty}
       error={serverError.shown} onFormChange={serverError.edited}>
       <TightStack>
         <WrittenText as="p" weight="semibold">{request.prompt}</WrittenText>
-        <Text type="supporting">Due <DateText value={request.dueOn} /></Text>
+        <Text type="supporting">{t("due")} <DateText value={request.dueOn} /></Text>
         {request.period && (
-          <Text type="supporting">Covers <DateText value={request.period.start} /> – <DateText value={request.period.end} /></Text>
+          <Text type="supporting">{t("covers")} <DateText value={request.period.start} /> – <DateText value={request.period.end} /></Text>
         )}
         {returned && (
-          <WrittenText as="p" color="secondary">Returned for changes: {returned.reason}</WrittenText>
+          <WrittenText as="p" color="secondary">{t("returnedForChanges")} {returned.reason}</WrittenText>
         )}
       </TightStack>
-      <RadioList label="Evidence" value={method} onChange={(value) => { setMethod(value as Method); setProblems({}); }} isDisabled={busy}>
-        <RadioListItem value="file" label="Upload a file" />
-        <RadioListItem value="reference" label="Reference a document kept elsewhere" />
-        {reachesSection(access, "controlEvidence") && <RadioListItem value="existing" label="Use evidence already on this control" />}
+      <RadioList label={t("evidence")} value={method} onChange={(value) => { setMethod(value as Method); setProblems({}); }} isDisabled={busy}>
+        <RadioListItem value="file" label={t("uploadAFile")} />
+        <RadioListItem value="reference" label={t("referenceADocumentKeptElsewhere")} />
+        {reachesSection(access, "controlEvidence") && <RadioListItem value="existing" label={t("useEvidenceAlreadyOnThisControl")} />}
       </RadioList>
       {method === "existing" ? (
         <TightStack>
@@ -168,34 +172,34 @@ export default function ControlEvidenceSubmission({ access, request, busy, error
       ) : (
         <>
           {method === "file" && (
-            <FileInput label="File" value={file} isDisabled={busy} status={status("file")}
+            <FileInput label={t("file")} value={file} isDisabled={busy} status={status("file")}
               onChange={(next) => {
                 const chosen = Array.isArray(next) ? next[0] ?? null : next;
                 setFile(chosen);
                 if (chosen && !title.trim()) setTitle(chosen.name.replace(/\.[^.]+$/, ""));
               }} />
           )}
-          <TextInput label="Evidence title" value={title} onChange={setTitle} status={status("title")} isDisabled={busy} />
+          <TextInput label={t("evidenceTitle")} value={title} onChange={setTitle} status={status("title")} isDisabled={busy} />
           {method === "file" && (
-            <Selector label="Classification" value={classification} isDisabled={busy}
+            <Selector label={t("classification")} value={classification} isDisabled={busy}
               onChange={(value) => { if (value) setClassification(value as Classification); }}
               options={(Object.keys(classificationLabels) as Classification[]).map((value) => ({ value, label: classificationLabels[value] }))} />
           )}
           {method === "reference" && (
             <>
-              <TextInput label="Document reference" description="URL, folder path, or identifier of the file kept outside Open Compliance."
+              <TextInput label={t("documentReference")} description={t("urlFolderPathOrIdentifierOfTheFile")}
                 value={reference} onChange={setReference} status={status("reference")} isDisabled={busy} />
-              <TextInput label="File checksum" isOptional description="64-character checksum from the file (the sha256: prefix is optional)."
+              <TextInput label={t("fileChecksum")} isOptional description={t("label64CharacterChecksumFromTheFileTheSha256")}
                 value={digest} onChange={setDigest} autoCapitalize="none" status={status("digest")} isDisabled={busy} />
             </>
           )}
-          <DateField label="Evidence date" utcSuffix={false} description="Today or earlier."
+          <DateField label={t("evidenceDate")} utcSuffix={false} description={t("todayOrEarlier")}
             value={evidenceOn} onChange={setEvidenceOn} status={status("evidenceOn")} isDisabled={busy} />
           {!request.period && (
             <>
-              <DateField label="Covers from" utcSuffix={false} value={coversFrom} onChange={setCoversFrom} isOptional isDisabled={busy}
+              <DateField label={t("coversFrom")} utcSuffix={false} value={coversFrom} onChange={setCoversFrom} isOptional isDisabled={busy}
                 status={status("period")} />
-              <DateField label="Covers to" utcSuffix={false}
+              <DateField label={t("coversTo")} utcSuffix={false}
                 value={coversTo} onChange={setCoversTo} isOptional isDisabled={busy} />
             </>
           )}

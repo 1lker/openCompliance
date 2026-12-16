@@ -11549,6 +11549,22 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/vendors/{id}/transfer-assessments": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["listTransferAssessments"];
+        put?: never;
+        post: operations["recordTransferAssessment"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/vendors/{id}/use": {
         parameters: {
             query?: never;
@@ -20045,6 +20061,8 @@ export interface components {
             recordedAt: string;
             recordedBy: components["schemas"]["PersonRef"];
             recordedByMemberId: string;
+            /** @description Null only for assessments recorded before residual risk was collected. */
+            residualRisk: string | null;
             risks: components["schemas"]["LinkedRiskRef"][];
             screeningId: string;
             /** @description Approved without an independent approver in a workspace with one active operator. */
@@ -33164,6 +33182,7 @@ export interface components {
             memberId: string;
             necessityAndProportionality: string;
             requestId: string;
+            residualRisk: string;
             riskIds?: string[];
             /**
              * @description Approve a DPIA record without an independent approver when the caller is the sole
@@ -33325,6 +33344,15 @@ export interface components {
             /** @description A certificate number or another reference, up to 160 characters. */
             reference?: string | null;
             workspaceId: string;
+        };
+        RecordTransferAssessment: components["schemas"]["VendorRevisionBinding"] & {
+            decision: components["schemas"]["TransferDecision"];
+            description: string;
+            destination: string;
+            mechanism: string;
+            residualRisk: string;
+            risks: string;
+            safeguards: string;
         };
         RecordVendorReview: components["schemas"]["VendorRevisionBinding"] & {
             certificate?: components["schemas"]["CertificateInput"] | null;
@@ -38879,6 +38907,28 @@ export interface components {
          * @enum {string}
          */
         TrainingState: "complete" | "due" | "overdue" | "excluded";
+        TransferAssessment: {
+            decision: string;
+            description: string;
+            destination: string;
+            id: string;
+            mechanism: string;
+            /** Format: date-time */
+            recordedAt: string;
+            recordedBy: components["schemas"]["PersonRef"];
+            residualRisk: string;
+            risks: string;
+            safeguards: string;
+            /** Format: int32 */
+            vendorRevision: number;
+        };
+        TransferAssessments: {
+            destinations: string[];
+            nextBefore?: string | null;
+            records: components["schemas"]["TransferAssessment"][];
+        };
+        /** @enum {string} */
+        TransferDecision: "proceed" | "suspend";
         TreatmentControlLink: {
             controlId: string;
             /** Format: int32 */
@@ -39095,6 +39145,7 @@ export interface components {
             faviconUrl: string | null;
             /** @description Whether the public page lists the workspace's active frameworks. */
             frameworksEnabled: boolean;
+            indexingEnabled: boolean;
             /** @description The organisation's own links, in the order the page lists them. */
             links: components["schemas"]["TrustCenterLink"][];
             /** @description Addresses and work domains whose grants open without the confidentiality terms. */
@@ -39113,6 +39164,7 @@ export interface components {
              *     `OPEN_COMPLIANCE_TRUST_CENTER_ORIGIN` serves, otherwise `<APP_ORIGIN>/trust/<slug>`.
              */
             publicUrl: string;
+            publicVisible: boolean;
             slug: string;
             subprocessorsEnabled: boolean;
             summary: string | null;
@@ -39531,6 +39583,7 @@ export interface components {
             frameworks?: components["schemas"]["FrameworkSetting"][] | null;
             /** @description Whether the public page lists active frameworks; omitted preserves the current choice. */
             frameworksEnabled?: boolean | null;
+            indexingEnabled?: boolean | null;
             /** @description The full list of links, in order; omitted preserves it. */
             links?: components["schemas"]["TrustCenterLink"][] | null;
             memberId: string;
@@ -39543,6 +39596,7 @@ export interface components {
             ndaText?: string | null;
             /** @description An `https://` privacy notice; null or blank removes it, omitted preserves it. */
             privacyUrl?: string | null;
+            publicVisible?: boolean | null;
             subprocessorsEnabled: boolean;
             /** @description Public Trust Center summary, up to 2,000 characters; null or blank clears it, omitted preserves it. */
             summary?: string | null;
@@ -102411,6 +102465,137 @@ export interface operations {
             };
             /** @description The revision could not be stored */
             500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
+    listTransferAssessments: {
+        parameters: {
+            query?: {
+                before?: string;
+            };
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Transfer decisions, newest first */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TransferAssessments"];
+                };
+            };
+            /** @description Invalid cursor or ID */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Sign-in required; or a current session is required */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Access denied; or the route does not admit the member's role */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Vendor unavailable */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
+    recordTransferAssessment: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["RecordTransferAssessment"];
+            };
+        };
+        responses: {
+            /** @description ID of the recorded or replayed decision */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "text/plain": string;
+                };
+            };
+            /** @description Invalid transfer assessment */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Sign-in required; or a current session is required */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Access denied; or the route does not admit the member's role */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Vendor unavailable */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Vendor changed or request ID reused */
+            409: {
                 headers: {
                     [name: string]: unknown;
                 };
