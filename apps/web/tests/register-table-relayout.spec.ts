@@ -216,7 +216,7 @@ test("at 1440 px /tests keeps one column of rows while active frameworks load an
   });
 
   await page.goto("/tests");
-  const table = page.getByRole("table", { name: "Tests", exact: true });
+  const table = page.getByRole("table", { name: "Passed", exact: true });
   await expect(table.locator("tbody tr")).toHaveCount(1);
   // While framework-packs is still pending, the long inactive code sits in the row's one meta line, which never
   // pushes the list sideways.

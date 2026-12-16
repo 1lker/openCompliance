@@ -1,4 +1,5 @@
 import { expect, test, type Locator, type Page } from "@playwright/test";
+import { connectorTables, openConnectorGroups } from "./support/connectorList";
 import type { WorkspaceAccess } from "../src/api";
 import type { components } from "../src/generated/schema";
 import { person } from "./support/people";
@@ -500,7 +501,8 @@ test("outside wide stackable registers, long URLs and baseline titles wrap witho
   );
 
   await page.goto("/connectors");
-  const connectorsTable = page.getByRole("table", { name: "Connectors" });
+  await openConnectorGroups(page);
+  const connectorsTable = connectorTables(page);
   const gitlabRow = connectorsTable.getByRole("row").filter({ hasText: "https://gitlab.internal.northwind-holdings.example" });
   await expect(gitlabRow).toBeVisible();
   await settleLayout(page);

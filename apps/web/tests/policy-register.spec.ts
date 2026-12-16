@@ -1,8 +1,10 @@
+import { readFileSync } from "node:fs";
 import { expect, test, type Page } from "@playwright/test";
 import type { WorkspaceAccess } from "../src/api";
 import type { components } from "../src/generated/schema";
 import { POLICY_OWNER_FILTER_MAX } from "../src/shared/limits";
 import { person } from "./support/people";
+import { notifications } from "./support/toast";
 
 type Policy = components["schemas"]["PolicySummary"];
 type Revision = components["schemas"]["PolicyRevision"];
@@ -114,6 +116,74 @@ async function fixture(page: Page, policies: Policy[] = [draftPolicy, inReviewPo
     route.fulfill({ json: { access: actor, assignments: [], nextBefore: null } }));
   await page.goto("/?view=policies");
 }
+
+test("downloading the policies in force saves one PDF, and with none in force says so", { tag: "@webkit" }, async ({ page }) => {
+  let inForce = false;
+  await page.route("**/api/program/policies/in-force/pdf", (route) => (inForce
+    ? route.fulfill({
+      status: 200,
+      headers: { "content-type": "application/pdf", "content-disposition": 'attachment; filename="policies-in-force-2026-12-16.pdf"' },
+      body: Buffer.from("%PDF-1.7\n%synthetic\n"),
+    })
+    : route.fulfill({ status: 409, json: { error: "policy_revision_not_in_force" } })));
+  await fixture(page);
+  await expect(policiesTable(page)).toBeVisible();
+  const download = async () => {
+    await page.getByRole("button", { name: "More policy actions", exact: true }).click();
+    await page.getByRole("menuitem", { name: "Download in-force PDF", exact: true }).click();
+  };
+
+  await download();
+  await expect(notifications(page).getByText("No policy is in force yet, so there is nothing to download.", { exact: true }))
+    .toBeVisible();
+
+  inForce = true;
+  const saved = page.waitForEvent("download");
+  await download();
+  const file = await saved;
+  expect(file.suggestedFilename()).toBe("policies-in-force-2026-12-16.pdf");
+  expect(readFileSync(await file.path()).subarray(0, 5).toString()).toBe("%PDF-");
+});
+
+test("an import that skips files toasts what it imported and leaves a notice naming each skipped file with why", async ({ page }) => {
+  const imported: Revision = { ...draftRevision, policyId: "60", title: "Clean desk policy", content: "Desks are cleared." };
+  const requests: { fileName: string; requestId: string }[] = [];
+  await page.route("**/api/program/policies/import", (route) => {
+    const { fileName, requestId } = route.request().postDataJSON() as { fileName: string; requestId: string };
+    requests.push({ fileName, requestId });
+    if (fileName === "clean-desk.md") return route.fulfill({ status: 201, json: { access: actor, revision: imported } });
+    // The server answers a Markdown file that is not UTF-8 as it answers a file of another type.
+    return fileName === "latin1.md"
+      ? route.fulfill({ status: 415, json: { error: "document_type_not_allowed" } })
+      : route.fulfill({ status: 422, json: { error: "archive_invalid" } });
+  });
+  await fixture(page);
+  await expect(policiesTable(page)).toBeVisible();
+
+  await page.getByRole("button", { name: "More policy actions", exact: true }).click();
+  await page.getByRole("menuitem", { name: "Import policies…", exact: true }).click();
+  const dialog = page.getByRole("dialog", { name: "Import policies", exact: true });
+  await expect(dialog.getByRole("button", { name: "Import", exact: true })).toBeDisabled();
+  await dialog.locator("input[type=file]").setInputFiles([
+    { name: "clean-desk.md", mimeType: "text/markdown", buffer: Buffer.from("# Clean desk policy\n\nDesks are cleared.\n") },
+    { name: "handbook.docx", mimeType: "application/octet-stream", buffer: Buffer.from("not a word file") },
+    { name: "latin1.md", mimeType: "text/markdown", buffer: Buffer.from([0x23, 0x20, 0xe9, 0x0a]) },
+  ]);
+  await expect(dialog.getByRole("list", { name: "Chosen files", exact: true }).getByRole("listitem"))
+    .toHaveText(["clean-desk.md", "handbook.docx", "latin1.md"]);
+  // Each chosen file is named once, in the list.
+  await expect(dialog.getByText("clean-desk.md")).toHaveCount(1);
+  await dialog.getByRole("button", { name: "Import 3 files", exact: true }).click();
+
+  await expect(notifications(page).getByText("Imported 1 policy", { exact: true })).toBeVisible();
+  expect(requests.map((request) => request.fileName)).toEqual(["clean-desk.md", "handbook.docx", "latin1.md"]);
+  expect(new Set(requests.map((request) => request.requestId)).size).toBe(3);
+  const notice = page.getByRole("status").filter({ hasText: "handbook.docx" });
+  await expect(notice).toContainText("latin1.md");
+  await expect(notice).not.toContainText("clean-desk.md");
+  await notice.getByRole("button", { name: /^Dismiss/ }).click();
+  await expect(page.getByRole("status").filter({ hasText: "handbook.docx" })).toHaveCount(0);
+});
 
 function policiesTable(page: Page) {
   return page.getByRole("table", { name: "Policies", exact: true });
@@ -373,7 +443,7 @@ test("a policy search survives opening a policy, going Back and a reload", async
   await expect(page.getByRole("link", { name: "Back to policies", exact: true })).toHaveAttribute("href", "/policies?q=incident");
 });
 
-test("a member without policy management rights sees no bulk selection or owner reassignment controls", async ({ page }) => {
+test("a member who may approve but not manage policies selects policies to approve, offered only for a policy in review, never to reassign owners", async ({ page }) => {
   const approver: WorkspaceAccess = {
     workspaceId: "northwind",
     memberId: "elena-rossi",
@@ -383,13 +453,62 @@ test("a member without policy management rights sees no bulk selection or owner 
   await page.route("**/api/session", (route) => route.fulfill({ json: approver }));
   await page.route("**/api/authentication", (route) => route.fulfill({ json: { oidc: false } }));
   await page.route(/\/api\/program\/policies(?:\?|$)/, (route) =>
-    route.fulfill({ json: { access: approver, policies: [draftPolicy, inForcePolicy], nextBefore: null } }));
+    route.fulfill({ json: { access: approver, policies: [draftPolicy, inReviewPolicy, inForcePolicy], nextBefore: null } }));
 
   await page.goto("/?view=policies");
   const table = policiesTable(page);
   await expect(table).toContainText(inForcePolicy.title);
-  await expect(table.getByRole("checkbox")).toHaveCount(0);
+  await table.getByRole("checkbox", { name: draftPolicy.title }).check();
+  const bulk = page.getByRole("region", { name: "Bulk policy actions", exact: true });
+  await expect(bulk).toContainText("1 selected");
+  await expect(bulk.getByRole("button", { name: "Approve", exact: true })).toHaveCount(0);
+  await table.getByRole("checkbox", { name: inReviewPolicy.title }).check();
+  await expect(bulk.getByRole("button", { name: "Approve", exact: true })).toBeVisible();
+  await expect(bulk.getByRole("button", { name: "Put in force", exact: true })).toHaveCount(0);
   await expect(page.getByRole("button", { name: "Reassign owner" })).toHaveCount(0);
+});
+
+test("bulk approve asks the record's own-revision confirmation and approves each revision as the record does", async ({ page }) => {
+  const mine: Policy = { ...draftPolicy, id: "61", title: "Clean desk policy", currentState: "in_review", createdByMemberId: actor.memberId, createdBy: marcus };
+  const theirs: Policy = { ...draftPolicy, id: "60", title: "Remote work policy", currentState: "in_review" };
+  const inReview = (policy: Policy, author: typeof priya): Revision => ({
+    ...draftRevision, policyId: policy.id, title: policy.title, state: "in_review", createdByMemberId: author.id, createdBy: author,
+    submission: { submittedAt: "2026-12-10T09:00:00Z", submittedByMemberId: author.id, submittedBy: author },
+  });
+  const revisions = new Map([[mine.id, inReview(mine, marcus)], [theirs.id, inReview(theirs, priya)]]);
+  for (const policy of [mine, theirs]) {
+    await page.route(`**/api/program/policies/${policy.id}`, (route) => route.fulfill({
+      json: { access: actor, policy, currentRevision: revisions.get(policy.id), lastPublishedRevision: null, inForceRevision: null },
+    }));
+  }
+  const reviews: { policyId: string; body: Record<string, unknown> }[] = [];
+  await page.route(/\/api\/program\/policies\/(60|61)\/revisions\/1\/review$/, (route) => {
+    const policyId = new URL(route.request().url()).pathname.split("/")[4]!;
+    reviews.push({ policyId, body: route.request().postDataJSON() });
+    return route.fulfill({ status: 201, json: { access: actor, revision: revisions.get(policyId) } });
+  });
+  await fixture(page, [mine, theirs, inForcePolicy]);
+
+  const table = policiesTable(page);
+  await table.getByRole("checkbox", { name: mine.title }).check();
+  await table.getByRole("checkbox", { name: theirs.title }).check();
+  await table.getByRole("checkbox", { name: inForcePolicy.title }).check();
+  await page.getByRole("region", { name: "Bulk policy actions", exact: true }).getByRole("button", { name: "Approve", exact: true }).click();
+
+  const dialog = page.getByRole("dialog", { name: "Approve 2 policies?", exact: true });
+  await expect(dialog.getByText("You wrote 1 of them. It is recorded as a single-operator approval.", { exact: true })).toBeVisible();
+  await dialog.getByRole("textbox", { name: "Reason" }).fill("Quarterly policy review.");
+  await dialog.getByRole("button", { name: "Approve 2 policies", exact: true }).click();
+
+  await expect(notifications(page).getByText("Approved 2 policies", { exact: true })).toBeVisible();
+  const today = new Date().toISOString().slice(0, 10);
+  const sent = (policyId: string) => reviews.find((review) => review.policyId === policyId)?.body;
+  expect(reviews).toHaveLength(2);
+  expect(sent(mine.id)).toMatchObject({ decision: "approved", reason: "Quarterly policy review.", effectiveFrom: today, nextReviewOn: null, singleOperator: true });
+  expect(sent(theirs.id)).toMatchObject({ decision: "approved", reason: "Quarterly policy review.", effectiveFrom: today, nextReviewOn: null, singleOperator: false });
+  const notice = page.getByRole("status").filter({ hasText: inForcePolicy.title });
+  await expect(notice).toBeVisible();
+  await expect(notice).not.toContainText(theirs.title);
 });
 
 test("register filters show selected labels and keep workspace-wide owner options across empty search", async ({ page }) => {
