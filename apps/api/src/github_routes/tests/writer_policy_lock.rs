@@ -559,6 +559,16 @@ fn writers() -> [Writer; 225] {
             event: Some("workspace_logo_changed"),
         },
         Writer {
+            name: "map a SCIM group",
+            method: Method::PUT,
+            path: "/api/workspace/scim",
+            body: |workspace, member| {
+                json!({"workspaceId":workspace,"memberId":member,
+                "requestId":"scim-map","groupId":"1","preset":"approver"})
+            },
+            event: Some("scim_mapping_changed"),
+        },
+        Writer {
             name: "create a custom role",
             method: Method::POST,
             path: "/api/workspace/roles",

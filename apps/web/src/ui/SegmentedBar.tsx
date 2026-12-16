@@ -27,16 +27,18 @@ export type BarTone = "solid" | "muted";
  * (`2 of 33`). Where the parts are already listed beside the bar with their counts (Home's check results, each a link),
  * `hasLegend={false}` draws the bar alone.
  */
-export function SegmentedBar({ total, segments, tone, hasLegend = true }: {
+export function SegmentedBar({ total, segments, tone, hasLegend = true, valueLabel }: {
   total: number;
   segments: readonly BarSegment[];
   tone: BarTone;
   hasLegend?: boolean;
+  /** With no legend, what the bar says in words (`9% · 3 of 33`), so the picture has a name. */
+  valueLabel?: string;
 }) {
   const drawn = segments.filter((segment) => segment.count > 0);
   const rest = Math.max(0, total - drawn.reduce((sum, segment) => sum + segment.count, 0));
   return (
-    <div className="oc-segmented-bar" data-tone={tone}>
+    <div className="oc-segmented-bar" data-tone={tone} role={valueLabel ? "img" : undefined} aria-label={valueLabel}>
       {total > 0 && drawn.length > 0 && (
         <Grid columns={total} gap={0} aria-hidden className="oc-segment-track">
           {drawn.map((segment) => (

@@ -77,10 +77,11 @@ pub enum Scope {
     /// cannot be named or granted as a scope.
     #[serde(skip)]
     AiAssistantWrite,
+    Scim,
 }
 
 /// Every scope, least first.
-pub const SCOPES: [Scope; 10] = [
+pub const SCOPES: [Scope; 11] = [
     Scope::ReadStatus,
     Scope::PushResults,
     Scope::UploadEvidence,
@@ -91,6 +92,7 @@ pub const SCOPES: [Scope; 10] = [
     Scope::ExportAuditHandoff,
     Scope::AiAssistant,
     Scope::AiAssistantWrite,
+    Scope::Scim,
 ];
 
 impl Scope {
@@ -102,7 +104,9 @@ impl Scope {
             Self::RecordChanges | Self::ExportAuditHandoff => {
                 route_guard::MANAGE_PROGRAM.admits(member)
             }
-            Self::ReadRecords | Self::RunConnectorCheck => route_guard::ADMINISTER.admits(member),
+            Self::ReadRecords | Self::RunConnectorCheck | Self::Scim => {
+                route_guard::ADMINISTER.admits(member)
+            }
             Self::ReadStatus | Self::PushResults | Self::UploadEvidence => true,
             Self::AiAssistant | Self::AiAssistantWrite => false,
         }
@@ -110,6 +114,7 @@ impl Scope {
 
     pub fn as_str(self) -> &'static str {
         match self {
+            Self::Scim => "scim",
             Self::ReadStatus => "read_status",
             Self::PushResults => "push_results",
             Self::UploadEvidence => "upload_evidence",
@@ -508,6 +513,12 @@ async fn found(
             return Err(invalid_token());
         }
     };
+    if lock && stored.scopes.iter().any(|s| s == Scope::Scim.as_str()) {
+        // Membership administration takes the workspace lock before the creator row.
+        crate::access::lock_workspace(connection, &stored.workspace_id)
+            .await
+            .map_err(token_unavailable)?;
+    }
     let member_sql = format!(
         "SELECT * FROM effective_workspace_members
          WHERE workspace_id = $1 AND member_id = $2{}",
@@ -706,7 +717,13 @@ pub(crate) async fn admit(
     let (stored, creator) = found(&mut connection, &presented, false).await?;
     let counted = count(&mut connection, &stored).await?;
     let token = stored.token(creator);
-    let within_limit = counted.requests <= settings.requests_per_minute;
+    // Directory imports use several requests per user. Other scopes keep the normal budget.
+    let limit = if token.scopes == [Scope::Scim] && scope == Scope::Scim {
+        settings.requests_per_minute.saturating_mul(20)
+    } else {
+        settings.requests_per_minute
+    };
+    let within_limit = counted.requests <= limit;
     if let Some(lapse) = lapse(counted.revoked, counted.expired) {
         if within_limit {
             record_refusal(&mut connection, &token, lapse).await;

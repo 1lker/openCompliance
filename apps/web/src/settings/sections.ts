@@ -12,6 +12,7 @@ export type SettingsSectionId =
   | "server-health"
   | "audits"
   | "members"
+  | "scim"
   | "api-tokens"
   | "ai-assistants"
   | "notifications"
@@ -27,6 +28,7 @@ export type SettingsSectionView = Extract<
   | "settings"
   | "setup-check"
   | "members"
+  | "scim"
   | "api-tokens"
   | "ai-assistants"
   | "notifications"
@@ -65,6 +67,7 @@ export type SettingsSection = {
 const SECTION_DEFINITIONS: readonly Omit<SettingsSection, "href">[] = [
   { id: "workspace", view: "setup-check", group: "workspace", icon: "oc:workspace" },
   { id: "members", view: "members", group: "workspace", icon: "oc:members" },
+  { id: "scim", view: "scim", group: "workspace", icon: "oc:connected" },
   { id: "server-health", view: "setup-check", group: "workspace", icon: "oc:statusOn" },
   { id: "program-scope", view: "program-scope", group: "program", icon: "oc:programScope" },
   { id: "responsibilities", view: "responsibilities", group: "program", icon: "oc:members" },
