@@ -36,5 +36,6 @@ pub mod signin_throttle;
 pub mod test_support;
 pub mod trust_center_site;
 pub mod validation;
+pub mod workspace_logo;
 
 pub use api_core::{ApiError, AppError, AppState, ErrorCode, valid_id};

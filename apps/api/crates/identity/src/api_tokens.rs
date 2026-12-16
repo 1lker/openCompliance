@@ -515,7 +515,7 @@ pub async fn create(
     }
     // A token never carries more than its creator can do in the browser: check capability
     // before reading target rows so a member who cannot act learns nothing about IDs.
-    if input.scopes.contains(&Scope::RecordChanges) && !route_guard::MANAGE_PROGRAM.admits(&actor) {
+    if input.scopes.iter().any(|scope| !scope.grantable_by(&actor)) {
         return Err(route_guard::wrong_role_error());
     }
     if !input.controls.is_empty() && !route_guard::OWN_CONTROLS.admits(&actor) {

@@ -18,9 +18,9 @@ export type PublicProcessingRole = components["schemas"]["ProcessingRole"];
 export type PublicVendorStatus = components["schemas"]["VendorStatus"];
 
 export const publicProcessingRoleLabels: Record<PublicProcessingRole, string> = {
-  none: "Not a processor",
-  processor: "Processor",
-  subprocessor: "Subprocessor",
+  none: "role.none",
+  processor: "role.processor",
+  subprocessor: "role.subprocessor",
 };
 
 /** Explicit view state for the anonymous public Trust Center page. */

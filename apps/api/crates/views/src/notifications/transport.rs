@@ -7,7 +7,7 @@ use std::{
 use lettre::{
     AsyncSmtpTransport, AsyncTransport, Tokio1Executor,
     message::{
-        Mailbox,
+        Attachment, Mailbox, MultiPart, SinglePart,
         header::{ContentType, HeaderName, HeaderValue},
     },
     transport::smtp::{
@@ -15,11 +15,13 @@ use lettre::{
         client::{Tls, TlsParameters},
     },
 };
+use open_compliance_core::workspace_logo::PrintLogo;
 use reqwest::header::CONTENT_TYPE;
 
 use super::{
     config::{Smtp, SmtpSecurity, Webhook},
     destinations::DestinationTestHooks,
+    email_html,
     message::{
         DELIVERY_HEADER, EVENT_HEADER, SIGNATURE_HEADER, TIMESTAMP_HEADER, sanitize_email_header,
         sign,
@@ -153,6 +155,7 @@ pub(crate) async fn send_email(
     subject: String,
     body: String,
     one_click_unsubscribe: Option<&str>,
+    logo: Option<&PrintLogo>,
 ) -> AttemptOutcome {
     let Some(from) = parse_single_mailbox(&smtp.from) else {
         return AttemptOutcome::err(Failure::NotConfigured, None);
@@ -161,11 +164,15 @@ pub(crate) async fn send_email(
         return AttemptOutcome::err(Failure::NoContactAddress, None);
     };
     let subject = sanitize_email_header(&subject);
+    // The logo travels inside the message, so a mail client fetches nothing to show it.
+    let branded = logo.and_then(|logo| Some((email_html::page(&body, logo), logo.png()?)));
     let mut builder = lettre::Message::builder()
         .from(from)
         .to(to)
-        .subject(subject)
-        .header(ContentType::TEXT_PLAIN);
+        .subject(subject);
+    if branded.is_none() {
+        builder = builder.header(ContentType::TEXT_PLAIN);
+    }
     // RFC 2369 and RFC 8058: mail clients offer their own one-click unsubscribe button.
     if let Some(url) = one_click_unsubscribe.filter(|url| !url.contains(['<', '>', '\r', '\n'])) {
         builder = builder
@@ -178,7 +185,22 @@ pub(crate) async fn send_email(
                 "List-Unsubscribe=One-Click".to_owned(),
             ));
     }
-    let Ok(email) = builder.body(body) else {
+    let email = match branded {
+        None => builder.body(body),
+        Some((html, png)) => builder.multipart(
+            MultiPart::alternative()
+                .singlepart(SinglePart::plain(body))
+                .multipart(
+                    MultiPart::related()
+                        .singlepart(SinglePart::html(html))
+                        .singlepart(
+                            Attachment::new_inline(email_html::LOGO_CONTENT_ID.to_owned())
+                                .body(png, ContentType::parse("image/png").expect("a media type")),
+                        ),
+                ),
+        ),
+    };
+    let Ok(email) = email else {
         return AttemptOutcome::err(Failure::Rejected, None);
     };
     let tls = match smtp.security {

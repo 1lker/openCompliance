@@ -1,0 +1,10 @@
+{
+  "usage": "OPEN_COMPLIANCE_URL ve OPEN_COMPLIANCE_API_TOKEN değişkenlerini ayarlayın.\n\noc [--json] list TÜR [--page N | --after İMLEÇ] [--checked-at ZAMAN] [--limit N]\noc [--json] get TÜR KİMLİK\noc [--json] create-evidence DOSYA.json|-\noc [--json] upload controls|evidence-requests KİMLİK DOSYA TARİH BAŞLIK ANAHTAR SINIF [BAŞLANGIÇ BİTİŞ]\noc [--json] run github|aws|azure|slack\noc [--json] export DENETİM_KİMLİĞİ ÇIKTI.zip\n\nTÜR: controls, checks, risks, policies, vendors, audits, incidents, vulnerabilities, access-reviews, corrective-actions",
+  "url": "OPEN_COMPLIANCE_URL için HTTPS veya yerel HTTP adresi kullanın.",
+  "token": "OPEN_COMPLIANCE_API_TOKEN değişkenini ayarlayın.",
+  "input": "Dosyayı, kayıt kimliğini ve bağımsız değişkenleri kontrol edin.",
+  "file": "En fazla 8 MiB boyutunda PDF, PNG, JPEG, TXT veya CSV dosyası kullanın.",
+  "network": "İstek başarısız oldu. Bağlantıyı ve sunucuyu kontrol edin.",
+  "response": "Sunucudan beklenmeyen yanıt geldi.",
+  "output": "Denetim paketi kaydedilemedi. Yazılabilir bir dizinde yeni bir dosya seçin."
+}

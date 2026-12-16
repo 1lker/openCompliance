@@ -1,3 +1,5 @@
+import { formatCount } from "../../ui/format";
+import { Trans, useTranslation } from "react-i18next";
 import { Button } from "@astryxdesign/core/Button";
 import { Link } from "@astryxdesign/core/Link";
 import { MoreMenu } from "@astryxdesign/core/MoreMenu";
@@ -7,34 +9,35 @@ import { EmptyState } from "@astryxdesign/core/EmptyState";
 import { DividerRows, InlineFact, InlineFacts, ItemLines, PageFailure, RowWithAction } from "../../ui/layout";
 import { Region } from "../../ui/Region";
 import { RegionSkeleton } from "../../ui/states/PageSkeleton";
-import { LifecycleText } from "../../ui/status/LifecycleText";
+import { TrustStatus } from "../TrustStatus";
 import { WrittenText } from "../../ui/WrittenText";
 import { ndaRecordPath } from "../transport";
 import type { TrustCenterAccessRequest } from "../types";
 
-function plural(count: number, word: string): string {
-  return `${count} ${word}${count === 1 ? "" : "s"}`;
-}
-
 function RequestDetails({ request }: { request: TrustCenterAccessRequest }) {
+  const { t } = useTranslation("trust-center");
   const titles = request.documents.map((doc) => doc.title).join(", ");
   return (
     <>
-      <Text color="secondary">Asked for {titles}</Text>
+      <Text color="secondary">{t("requests.titles", { titles })}</Text>
       {request.purpose && <WrittenText color="secondary">{request.purpose}</WrittenText>}
       {(request.status === "approved" || request.status === "expired" || request.status === "revoked") && (
         <InlineFacts>
           {request.autoApprovedDomain && (
-            <InlineFact>Approved on arrival for <bdi>{request.autoApprovedDomain}</bdi></InlineFact>
+            <InlineFact>
+              <Trans t={t} i18nKey="requests.automatic" components={{ value: <bdi>{request.autoApprovedDomain}</bdi> }} />
+            </InlineFact>
           )}
           {request.ndaExemptMatch && (
-            <InlineFact>Agreement skipped for <bdi>{request.ndaExemptMatch}</bdi></InlineFact>
+            <InlineFact>
+              <Trans t={t} i18nKey="requests.exempt" components={{ value: <bdi>{request.ndaExemptMatch}</bdi> }} />
+            </InlineFact>
           )}
           {request.ndaVersion !== null && (
             <InlineFact>
               {request.ndaAcceptedAt
-                ? <>Agreement accepted <DateText value={request.ndaAcceptedAt} /></>
-                : "Agreement not accepted yet"}
+                ? <>{t("requests.accepted")} <DateText value={request.ndaAcceptedAt} /></>
+                : t("requests.pending")}
             </InlineFact>
           )}
           {request.ndaRecordAvailable && (
@@ -42,15 +45,15 @@ function RequestDetails({ request }: { request: TrustCenterAccessRequest }) {
               <Link
                 href={ndaRecordPath(request.id)}
                 download
-                aria-label={`Download the agreement ${request.requesterName} signed`}
+                aria-label={t("requests.download", { name: request.requesterName })}
               >
-                Signed agreement
+                {t("requests.signed")}
               </Link>
             </InlineFact>
           )}
           <InlineFact>
-            {plural(request.downloadCount, "download")}
-            {request.lastDownloadedAt && <>, last <DateText value={request.lastDownloadedAt} /></>}
+            {t("totals.downloads", { count: request.downloadCount, number: formatCount(request.downloadCount) })}
+            {request.lastDownloadedAt && <>{t("requests.last")} <DateText value={request.lastDownloadedAt} /></>}
           </InlineFact>
         </InlineFacts>
       )}
@@ -83,27 +86,28 @@ export default function AccessRequestsSection({
   onNewLink: (request: TrustCenterAccessRequest) => void;
   onRevoke: (request: TrustCenterAccessRequest) => void;
 }) {
+  const { t } = useTranslation("trust-center");
   const pending = requests?.filter((request) => request.status === "pending").length ?? 0;
   return (
     <Region
-      title="Access requests"
-      meta={pending > 0 ? `${pending} waiting` : undefined}
+      title={t("requests.title")}
+      meta={pending > 0 ? t("requests.waiting", { count: pending, number: formatCount(pending) }) : undefined}
     >
       {status === "loading" && !requests ? (
-        <RegionSkeleton label="Loading access requests" rows={2} />
+        <RegionSkeleton label={t("requests.loading")} rows={2} />
       ) : status === "error" && !requests ? (
-        <PageFailure kind="load" headingLevel={3} title="Could not load access requests" onRetry={onRetry} />
+        <PageFailure kind="load" headingLevel={3} title={t("requests.failed")} onRetry={onRetry} />
       ) : !requests || requests.length === 0 ? (
         <EmptyState
           isCompact
           headingLevel={3}
-          title="No requests yet"
+          title={t("requests.empty")}
           description={hasOnRequestDocuments
-            ? "Visitors can request private documents from the Trust Center."
-            : "Publish a document as “On request” to let visitors ask for it."}
+            ? t("requests.hint")
+            : t("requests.publish")}
         />
       ) : (
-        <DividerRows as="ul" aria-label="Access requests">
+        <DividerRows as="ul" aria-label={t("requests.title")}>
           {requests.map((request) => (
             <RowWithAction
               key={request.id}
@@ -113,16 +117,16 @@ export default function AccessRequestsSection({
                   supporting={(
                     <InlineFacts>
                       <InlineFact>
-                        <LifecycleText
+                        <TrustStatus
                           kind="trust_center_access"
                           state={request.status}
                           detail={request.status === "approved" && request.expiresAt
-                            ? <>until <DateText value={request.expiresAt} /></>
+                            ? <>{t("requests.until")} <DateText value={request.expiresAt} /></>
                             : undefined}
                         />
                       </InlineFact>
                       <InlineFact><bdi>{request.requesterEmail}</bdi></InlineFact>
-                      <InlineFact>Asked <DateText value={request.requestedAt} /></InlineFact>
+                      <InlineFact>{t("requests.asked")} <DateText value={request.requestedAt} /></InlineFact>
                     </InlineFacts>
                   )}
                   body={<RequestDetails request={request} />}
@@ -131,25 +135,25 @@ export default function AccessRequestsSection({
               action={request.status === "pending" ? (
                 <>
                   <Button
-                    label="Approve"
+                    label={t("requests.approve")}
                     variant="secondary"
                     isDisabled={busy}
-                    aria-label={`Approve request from ${request.requesterName}`}
+                    aria-label={t("requests.approveFor", { name: request.requesterName })}
                     onClick={() => onApprove(request)}
                   />
                   <MoreMenu
-                    label={`More actions for ${request.requesterName}`}
+                    label={t("requests.more", { name: request.requesterName })}
                     alignment="end"
-                    items={[{ label: "Decline", variant: "destructive", isDisabled: busy, onClick: () => onDecline(request) }]}
+                    items={[{ label: t("requests.decline"), variant: "destructive", isDisabled: busy, onClick: () => onDecline(request) }]}
                   />
                 </>
               ) : request.status === "approved" ? (
                 <MoreMenu
-                  label={`Actions for ${request.requesterName}`}
+                  label={t("requests.actions", { name: request.requesterName })}
                   alignment="end"
                   items={[
-                    { label: "New link", isDisabled: busy, onClick: () => onNewLink(request) },
-                    { label: "Revoke access", variant: "destructive", isDisabled: busy, onClick: () => onRevoke(request) },
+                    { label: t("requests.newLink"), isDisabled: busy, onClick: () => onNewLink(request) },
+                    { label: t("requests.revoke"), variant: "destructive", isDisabled: busy, onClick: () => onRevoke(request) },
                   ]}
                 />
               ) : undefined}
