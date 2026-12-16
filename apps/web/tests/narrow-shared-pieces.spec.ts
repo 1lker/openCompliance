@@ -475,7 +475,7 @@ async function expectRegionActionsFitOrWrap(region: Locator, buttons: Locator[],
   const heading = region.getByRole("heading").first();
   const lineHeight = await heading.evaluate((node) => parseFloat(getComputedStyle(node).lineHeight));
   const titleBox = (await heading.boundingBox())!;
-  const regionBox = (await region.boundingBox())!;
+  const regionInlineEnd = await region.evaluate((node) => node.getBoundingClientRect().right - parseFloat(getComputedStyle(node).paddingRight) - parseFloat(getComputedStyle(node).borderRightWidth));
   expect(titleBox.height, `${label} title stays on one line`).toBeLessThanOrEqual(lineHeight + 1);
 
   const boxes = await Promise.all(buttons.map((button) => button.boundingBox()));
@@ -483,10 +483,10 @@ async function expectRegionActionsFitOrWrap(region: Locator, buttons: Locator[],
   const first = boxes[0]!;
   const last = boxes[boxes.length - 1]!;
   if (first.y >= titleBox.y + titleBox.height - 1) {
-    expect(first.x, `${label} actions under the title start at the region's start edge`).toBeLessThanOrEqual(regionBox.x + 1);
+    expect(first.x, `${label} actions under the title start where the title starts`).toBeLessThanOrEqual(titleBox.x + 1);
   } else {
     expect(first.x, `${label} actions beside the title come after it`).toBeGreaterThanOrEqual(titleBox.x + titleBox.width);
-    expect(last.x + last.width, `${label} actions beside the title end at the region's end edge`).toBeGreaterThanOrEqual(regionBox.x + regionBox.width - 2);
+    expect(last.x + last.width, `${label} actions beside the title end at the region's end edge`).toBeGreaterThanOrEqual(regionInlineEnd - 2);
   }
 
   for (const [index, button] of buttons.entries()) {
