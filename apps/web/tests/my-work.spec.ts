@@ -2931,7 +2931,7 @@ test("lists due, overdue, and undated items from all five registers and incident
   const needsAttention = page.getByRole("region", { name: "Needs attention", exact: true });
   const homePreview = expectedRows.slice(0, 5);
   await expect(needsAttention.getByText(`Everyone · ${expectedRows.length} open`, { exact: true })).toBeVisible();
-  await expect(needsAttention.getByRole("listitem")).toHaveCount(homePreview.length);
+  await expect(needsAttention.getByRole("list", { name: "Needs attention", exact: true }).getByRole("listitem")).toHaveCount(homePreview.length);
   for (const entry of homePreview) {
     await expect(needsAttention.locator(`a[href="${entry.href}"]`).first()).toBeVisible();
   }
