@@ -441,6 +441,7 @@ function DraftEntryFormDrawer({
       />
 
       <MultiSelector
+        triggerDisplay="labels"
         label="Linked workspace controls"
         description="Workspace controls implementing this Annex A control."
         placeholder={controlsQuery.isLoading ? "Loading controls" : "Choose controls"}

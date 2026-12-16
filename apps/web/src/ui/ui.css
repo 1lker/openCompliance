@@ -523,6 +523,22 @@ nav > ol > li > span:not([aria-hidden="true"]) {
   padding-block-start: var(--spacing-2);
 }
 
+/*
+ * DESIGN.md 1.3: a titled `PeekBlock` that follows other content in a peek opens with a hairline, so the panel reads as
+ * the record's facts, then one section after another. The first block of a peek, and a block inside another block,
+ * draw none.
+ */
+.oc-peek-blocks .oc-peek-block:not(.oc-peek-block .oc-peek-block) {
+  border-block-start: 1px solid var(--color-border);
+  padding-block-start: var(--spacing-5);
+}
+
+.oc-peek-blocks > .oc-peek-block:first-child,
+.oc-peek-blocks > :first-child > .oc-peek-block:first-child {
+  border-block-start: 0;
+  padding-block-start: 0;
+}
+
 .oc-divider-rows {
   list-style: none;
   margin: 0;
@@ -1874,6 +1890,81 @@ a:has(.oc-break-at-separators) {
 .oc-drawer-content {
   min-inline-size: 0;
   overflow-wrap: anywhere;
+}
+
+/*
+ * Overlay chrome (DESIGN.md 1.6, "Overlay chrome"): every dialog, form drawer, info drawer and peek is one surface.
+ * The header and the footer draw no rule of their own; a hairline shows under the header only once the body has
+ * scrolled, and above the footer only while more of the body is below (`useScrollEdges`). A short dialog therefore
+ * draws no lines at all, as shadcn/ui's Dialog and Sheet and Linear's modals do. The border is always there and only
+ * changes colour, so the body never moves by a pixel when a line appears.
+ */
+.oc-overlay-body {
+  border-block: 1px solid transparent;
+  transition: border-color var(--duration-fast) var(--ease-standard);
+}
+
+.oc-overlay-body[data-oc-scrolled="true"] {
+  border-block-start-color: var(--color-border);
+}
+
+.oc-overlay-body[data-oc-more="true"] {
+  border-block-end-color: var(--color-border);
+}
+
+/*
+ * A form overlay's footer row (`FormDrawer`, `FormDialog`): the reason the primary is disabled at the start, in its
+ * own column that wraps, and the buttons at the end, as Linear's create dialog keeps its hint beside its button. Below
+ * 640 px, where the buttons stack full width, the reason sits above them.
+ */
+.oc-overlay-footer-row {
+  display: flex;
+  flex-direction: column;
+  gap: var(--spacing-2);
+  min-inline-size: 0;
+}
+
+@media (width >= 40rem) {
+  .oc-overlay-footer-row {
+    flex-flow: row wrap;
+    align-items: center;
+    column-gap: var(--spacing-4);
+  }
+
+  .oc-overlay-footer-row > .oc-overlay-footer-reason {
+    flex: 1 1 12rem;
+    min-inline-size: 0;
+  }
+
+  .oc-overlay-footer-row > :not(.oc-overlay-footer-reason) {
+    flex: 0 0 auto;
+    margin-inline-start: auto;
+  }
+}
+
+/*
+ * One inset for every side panel and dialog: 24 px (`--spacing-6`), the dialog padding the theme already sets
+ * (`appearance.tsx`), from 640 px up; Astryx's 16 px below, where every panel fills the screen. A peek opened inside
+ * the Settings dialog's pane passes its own padding.
+ */
+@media (width >= 40rem) {
+  :root {
+    --astryx-drawer-padding: var(--spacing-6);
+  }
+}
+
+/*
+ * Astryx centres an overlay title on its close button as drawn at the medium control size. Where the touch-target rule
+ * below makes that button 44 px, the title is centred on the 44 px button instead, so the two stay on one line.
+ */
+@media (width < 40rem), (pointer: coarse) {
+  .astryx-drawer-header.astryx-drawer-header {
+    --_drawer-header-title-offset: calc(var(--spacing-11) / 2 - var(--spacing-2) - var(--text-heading-2-size) * var(--text-heading-2-leading) / 2);
+  }
+
+  .astryx-dialog-header.astryx-dialog-header {
+    --_dialog-header-title-offset: calc(var(--spacing-11) / 2 - var(--spacing-2) - var(--text-heading-2-size) * var(--text-heading-2-leading) / 2);
+  }
 }
 
 /*

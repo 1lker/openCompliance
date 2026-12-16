@@ -502,6 +502,7 @@ export function ManagementReviewFormDrawer({
           <PeekBlock title="Linked audits and corrective actions">
             <ContentStack>
               <MultiSelector
+                triggerDisplay="labels"
                 label="Internal audits reviewed"
                 placeholder={loadingLinks ? "Loading internal audits" : "Choose internal audits"}
                 formatValue={formatMultiFilterValue}
@@ -514,6 +515,7 @@ export function ManagementReviewFormDrawer({
                 isDisabled={busy}
               />
               <MultiSelector
+                triggerDisplay="labels"
                 label="Corrective actions reviewed"
                 placeholder={loadingLinks ? "Loading corrective actions" : "Choose corrective actions"}
                 formatValue={formatMultiFilterValue}
