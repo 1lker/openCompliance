@@ -136,6 +136,26 @@ fn content(format: &Format, bytes: &[u8]) -> Result<String, AppError> {
         .collect())
 }
 
+/// The draft a file becomes: its title and its text as policy Markdown.
+fn draft(file_name: &str, file_content: &str) -> Result<(String, String), AppError> {
+    let file_name = file_name.trim();
+    if file_name.is_empty() || file_name.chars().any(char::is_control) {
+        return Err(invalid());
+    }
+    let format = format(file_name).ok_or_else(type_not_allowed)?;
+    let bytes = base64::engine::general_purpose::STANDARD
+        .decode(file_content.as_bytes())
+        .map_err(|_| invalid())?;
+    let content = content(&format, &bytes)?;
+    if content.trim().is_empty() {
+        return Err(errors::invalid_code(ErrorCode::DocumentEmpty));
+    }
+    if content.chars().count() > CONTENT_MAX {
+        return Err(AppError::payload_too_large(ErrorCode::DocumentTooLarge));
+    }
+    normalize(&title(&content, file_name), &content)
+}
+
 #[utoipa::path(
     post, path="/api/program/policies/import", operation_id="importProgramPolicy",request_body=ImportPolicy,
     responses(
@@ -156,7 +176,9 @@ pub async fn import(
     headers: HeaderMap,
     payload: Result<Json<ImportPolicy>, JsonRejection>,
 ) -> Result<(StatusCode, Json<PolicyRevisionResponse>), AppError> {
-    let (mut tx, member) = crate::access::guard(&state, &headers).await?;
+    // The file is read on a blocking thread before the transaction that writes the draft opens,
+    // so a slow file holds neither an async worker nor a database connection.
+    let member = crate::access::current_member(&state, &headers).await?;
     let Json(input) = payload.map_err(|_| invalid())?;
     bind_actor(
         &member,
@@ -164,24 +186,23 @@ pub async fn import(
         &input.member_id,
         &input.request_id,
     )?;
-    let file_name = input.file_name.trim();
-    if file_name.is_empty() || file_name.chars().any(char::is_control) {
-        return Err(invalid());
-    }
-    let format = format(file_name).ok_or_else(type_not_allowed)?;
-    let bytes = base64::engine::general_purpose::STANDARD
-        .decode(input.file_content.as_bytes())
-        .map_err(|_| invalid())?;
-    let content = content(&format, &bytes)?;
-    if content.trim().is_empty() {
-        return Err(errors::invalid_code(ErrorCode::DocumentEmpty));
-    }
-    if content.chars().count() > CONTENT_MAX {
-        return Err(AppError::payload_too_large(ErrorCode::DocumentTooLarge));
-    }
-    let (title, content) = normalize(&title(&content, file_name), &content)?;
+    let ImportPolicy {
+        request_id,
+        file_name,
+        file_content,
+        ..
+    } = input;
+    let (title, content) = tokio::task::spawn_blocking(move || draft(&file_name, &file_content))
+        .await
+        .map_err(|_| AppError::internal(ErrorCode::DocumentUnavailable))??;
+    let mut tx = state
+        .pool
+        .begin()
+        .await
+        .map_err(errors::database_unavailable)?;
+    crate::access::require_same_member(&mut tx, &state, &headers, &member).await?;
     let (status, revision) =
-        create_draft(&mut tx, &member, &input.request_id, &title, &content, None).await?;
+        create_draft(&mut tx, &member, &request_id, &title, &content, None).await?;
     tx.commit().await.map_err(errors::database_unavailable)?;
     Ok((
         status,
