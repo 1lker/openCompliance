@@ -418,7 +418,7 @@ function WorkGroupSection({
         <EmptyState
           variant="no-results"
           placement="region"
-          action={<Button label="Go to the first page" variant="ghost" onClick={() => onPageChange(groupKey, 1)} />}
+          action={<Button label="Go to the first page" variant="secondary" onClick={() => onPageChange(groupKey, 1)} />}
         >
           No items on this page.
         </EmptyState>

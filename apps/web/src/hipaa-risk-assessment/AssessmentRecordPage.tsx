@@ -419,7 +419,7 @@ function LoadedAssessment({
             <EmptyState
               variant="no-results"
               headingLevel={2}
-              action={<Button label="Clear filter" variant="ghost" onClick={() => go({ answer: "all" }, { replace: true })} />}
+              action={<Button label="Clear filter" variant="secondary" onClick={() => go({ answer: "all" }, { replace: true })} />}
             >
               No safeguards match.
             </EmptyState>
@@ -437,7 +437,7 @@ function LoadedAssessment({
             <EmptyState
               variant="no-results"
               headingLevel={2}
-              action={<Button label="Clear filter" variant="ghost" onClick={() => go({ rating: "all" }, { replace: true })} />}
+              action={<Button label="Clear filter" variant="secondary" onClick={() => go({ rating: "all" }, { replace: true })} />}
             >
               No threats match.
             </EmptyState>

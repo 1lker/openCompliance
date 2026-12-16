@@ -36,6 +36,7 @@ import { Group, Specimen } from "./catalogue";
 import { ActionGroups } from "./ActionSections";
 import { FormGroups, MarksGroup, OverlayGroups } from "./FormSections";
 import { InlineFactsGroup, ListGroups, PageLayoutGroups } from "./LayoutSections";
+import { StateGroups } from "./StateSections";
 import { MoreStatusGroups } from "./StatusSections";
 import "./gallery.css";
 
@@ -321,7 +322,7 @@ export default function Gallery() {
               <EmptyState variant="no-results" />
             </Specimen>
             <Specimen id="empty-no-results-action" label="No results, with its one action">
-              <EmptyState variant="no-results" action={<Button label="Clear filters" variant="ghost" />}>No vendors match.</EmptyState>
+              <EmptyState variant="no-results" action={<Button label="Clear filters" variant="secondary" />}>No vendors match.</EmptyState>
             </Specimen>
             <Specimen id="empty-no-permission" label="No permission">
               <EmptyState variant="no-permission" grantedBy="an operator of this workspace" />
@@ -400,6 +401,8 @@ export default function Gallery() {
               <PageSkeleton kind="form" label="Loading form" hideHeader />
             </Specimen>
           </Group>
+
+          <StateGroups />
         </main>
       </div>
     </Theme>
