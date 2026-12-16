@@ -326,8 +326,6 @@ fn google_item(record: &Value) -> &Value {
         .expect("a connected system")
 }
 
-#[tokio::test]
-#[ignore = "requires OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL"]
 async fn historical_leaver_evidence_survives_the_shared_key_transition() {
     let fixture = fixture().await;
     let left = today() - Days::new(10);
@@ -458,6 +456,8 @@ async fn an_account_suspended_two_hours_after_the_end_date_is_removed_on_time() 
             .unwrap(),
         at(left_on, 2)
     );
+    // Evidence a connector recorded under an older shared key still counts, in a workspace of its own.
+    historical_leaver_evidence_survives_the_shared_key_transition().await;
 }
 
 #[tokio::test]
