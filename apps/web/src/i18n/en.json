@@ -30,7 +30,10 @@
     "revision": "Vendor revision {{number}}",
     "loading": "Loading transfer assessments",
     "missing": "Not recorded in this version",
-    "signHint": "Your name and the date will be saved with this decision."
+    "signHint": "Your name and the date will be saved with this decision.",
+    "sectionTransfer": "Transfer",
+    "sectionAssessment": "Assessment",
+    "sectionDecision": "Decision"
   },
   "account": {
     "language": "Interface language",

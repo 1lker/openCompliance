@@ -1932,5 +1932,15 @@
   "ownershipAndTarget": "Sahiplik ve hedef",
   "ownershipAndSchedule": "Sahiplik ve takvim",
   "applicabilityAndControls": "Uygulanabilirlik ve kontroller",
-  "approval": "Onay"
+  "approval": "Onay",
+  "ownershipAndScope": "Sahiplik ve kapsam",
+  "classificationAndReview": "Sınıflandırma ve gözden geçirme",
+  "checklist": "Kontrol listesi",
+  "breachNotification": "İhlal bildirimi",
+  "sectionReview": "İnceleme",
+  "sectionEntry": "Kayıt",
+  "permanentLogEntryHelp": "Kalıcı kayıt. Önceki bir kaydı güncellemek için Düzeltme seçeneğini kullanın.",
+  "phaseAndTime": "Aşama ve zaman",
+  "sectionOwnership": "Sahiplik",
+  "linkedRecords": "Bağlantılı kayıtlar"
 }

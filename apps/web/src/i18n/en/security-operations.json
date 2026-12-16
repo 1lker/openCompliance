@@ -214,7 +214,8 @@
       "verified": "Verified",
       "closed": "Closed",
       "not_relevant": "Not relevant"
-    }
+    },
+    "properties": "Properties"
   },
   "common": {
     "refresh": "Refresh",
@@ -1121,7 +1122,19 @@
     "csvReferences": "References must contain at most {{itemsMax}} items of up to {{textMax}} characters each.",
     "csvExternalKey": "External key must be at most {{titleMax}} characters.",
     "csvDuplicate": "Duplicate external key '{{value}}' in CSV file.",
-    "searchNarrow": "Search title or CVE"
+    "searchNarrow": "Search title or CVE",
+    "reviewStepShort": "Step 2 of 2 · Review preview",
+    "ownershipAndScope": "Ownership and scope",
+    "proposal": "Proposal",
+    "addEngagement": "Add engagement",
+    "sectionRecorded": "Recorded",
+    "basics": "Basics",
+    "sourceAndReferences": "Source and references",
+    "file": "File",
+    "options": "Options",
+    "currentPolicy": "Current policy",
+    "fixByDays": "Fix-by days",
+    "scans": "Scans"
   },
   "changes": {
     "hoursRule": "Enter a positive whole number of hours (1 or more).",
@@ -1574,7 +1587,12 @@
     "checklistStep4": "4. Obtain independent approval from another operator (or pre-approval for a standard change).",
     "checklistStep5": "5. Record implementation, post-change verification and supporting evidence.",
     "checklistStep6": "6. Close the change record once review and verification are complete.",
-    "searchNarrow": "Title, ticket or system"
+    "searchNarrow": "Title, ticket or system",
+    "sectionBasics": "Basics",
+    "sectionPlanning": "Planning",
+    "sectionRiskAndRollback": "Risk and rollback",
+    "sourceAndFile": "Source and file",
+    "rows": "Rows"
   },
   "prowler": {
     "scans": "Prowler scans",
@@ -1646,7 +1664,8 @@
       "sizeLimit": "Maximum size",
       "report": "Prowler JSON-OCSF report",
       "chooseReport": "Choose JSON-OCSF report",
-      "deduplication": "Re-uploading the same file creates no duplicate."
+      "deduplication": "Re-uploading the same file creates no duplicate.",
+      "noCredentials": "No AWS credentials are stored or called."
     },
     "editSettings": {
       "invalidAccount": "Enter a 12-digit AWS account ID.",
