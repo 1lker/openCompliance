@@ -44,7 +44,7 @@ export const apiTokenScopes: Record<ApiTokenScope, { label: string; description:
   },
   ai_assistant: {
     label: "AI assistant",
-    description: "Reads the workspace through the MCP server with its creator's own access, and changes nothing. Members create these in Settings, AI assistants.",
+    description: "Reads the workspace through the MCP server with its creator's own access, and changes nothing unless its creator allowed it. Members create these in Settings, AI assistants.",
   },
 };
 

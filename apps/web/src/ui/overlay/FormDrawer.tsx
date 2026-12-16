@@ -79,7 +79,8 @@ export function FormDrawer({
   returnFocusFallbackRef, stepKey, onBack, isBackDisabled = false, children,
 }: {
   title: string;
-  subtitle?: string;
+  /** The line under the title: a short phrase, or one line of facts (`InlineFacts`), such as a reference and its kind. */
+  subtitle?: ReactNode;
   size?: "default" | "wide";
   isOpen?: boolean;
   onClose: () => void;

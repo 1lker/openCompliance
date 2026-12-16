@@ -279,7 +279,7 @@ test("opens every workspace view at its own path", async () => {
     const registeredCanonicalSamplePaths = new Set<string>([homePath]);
     for (const [view, path] of viewEntries) {
       expect(routesByPath.has(path), `the ${view} view has no route at ${path}`).toBe(true);
-      if (view !== "overview" && view !== "iso27001-isms") registeredCanonicalSamplePaths.add(path);
+      if (view !== "overview" && view !== "iso27001-isms" && view !== "hipaa-risk-assessment") registeredCanonicalSamplePaths.add(path);
     }
     expect(routesByPath.has(homePath), `missing home route at ${homePath}`).toBe(true);
     expect(routesByPath.has(publicTrustCenterPath), `missing public Trust Center route at ${publicTrustCenterPath}`).toBe(true);
@@ -392,6 +392,20 @@ test("opens every workspace view at its own path", async () => {
     expect(isoDest.searchParams.get("tab")).toBe("controls");
     expect(isoDest.hash).toBe("#sec");
 
+    // 4b. The HIPAA risk assessments path redirects to the Risk assessment tab of the HIPAA Security Rule page.
+    const hipaaRoute = routesByPath.get(viewPaths["hipaa-risk-assessment"])!;
+    expect(hipaaRoute.options.component, "hipaa-risk-assessment redirect route must not render a screen").toBeUndefined();
+    const hipaaRedirect = expectRedirect(
+      await runBeforeLoad(hipaaRoute, { pathname: viewPaths["hipaa-risk-assessment"], hash: "sec" }),
+      "hipaaRiskAssessmentRoute",
+    );
+    expect(hipaaRedirect.replace, "hipaaRiskAssessmentRoute replace").toBe(true);
+    const hipaaDest = new URL(hipaaRedirect.href, "http://localhost");
+    expect(hipaaDest.pathname).toBe(viewPaths.frameworks);
+    expect(hipaaDest.searchParams.get("pack")).toBe("shipped/hipaa-security-rule/45cfr164c-2020");
+    expect(hipaaDest.searchParams.get("tab")).toBe("risk-assessment");
+    expect(hipaaDest.hash).toBe("#sec");
+
     // 5. All other 69 canonical views in viewPaths: screenOptions(view, ...) + guardView / index redirect.
     const indexRedirectResolvers: Partial<Record<WorkspaceView, (access: WorkspaceAccess) => string | undefined>> = {
       settings: firstAllowedSettingsHref,
@@ -400,7 +414,7 @@ test("opens every workspace view at its own path", async () => {
     };
 
     for (const [view, path] of viewEntries) {
-      if (view === "overview" || view === "iso27001-isms") continue;
+      if (view === "overview" || view === "iso27001-isms" || view === "hipaa-risk-assessment") continue;
       const route = routesByPath.get(path)!;
       const indexResolver = indexRedirectResolvers[view];
       let screenName: string;

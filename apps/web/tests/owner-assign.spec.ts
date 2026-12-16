@@ -326,7 +326,7 @@ test("a vulnerability's owner is assigned by clicking it; a Retry sends the same
   });
 
   await page.goto("/vulnerabilities");
-  const table = page.getByRole("table", { name: "Vulnerabilities" });
+  const table = page.getByRole("table", { name: "Past due" });
   const owner = table.getByRole("combobox", { name: "Owner: Priya Shah" });
   await expect(owner).toBeVisible();
 
@@ -400,7 +400,7 @@ test("an owner change on a vulnerability closed since the list loaded offers to 
   });
 
   await page.goto("/vulnerabilities");
-  const table = page.getByRole("table", { name: "Vulnerabilities" });
+  const table = page.getByRole("table", { name: "Past due" });
   const owner = table.getByRole("combobox", { name: "Owner: Priya Shah" });
   await chooseOwner(page, owner, "Omar Haddad");
 
@@ -409,9 +409,10 @@ test("an owner change on a vulnerability closed since the list loaded offers to 
   await expect(notifications(page).getByRole("button", { name: "Retry" })).toHaveCount(0);
   await reload.click();
 
-  // The reloaded row is the closed vulnerability: its owner is text, and nothing was sent again.
-  await expect(table.getByRole("combobox", { name: /^Owner:/ })).toHaveCount(0);
-  await expect(table.getByText("Priya Shah")).toBeVisible();
+  // The reloaded row is the closed vulnerability, in the Fixed section: its owner is text, and nothing was sent again.
+  const fixed = page.getByRole("table", { name: "Fixed" });
+  await expect(fixed.getByRole("combobox", { name: /^Owner:/ })).toHaveCount(0);
+  await expect(fixed.getByText("Priya Shah")).toBeVisible();
   expect(writes).toBe(1);
 });
 
@@ -430,7 +431,7 @@ test("an owner field shows the record's owner once another field on screen chang
   });
 
   await page.goto("/vulnerabilities");
-  const table = page.getByRole("table", { name: "Vulnerabilities" });
+  const table = page.getByRole("table", { name: "Past due" });
   await chooseOwner(page, table.getByRole("combobox", { name: "Owner: Priya Shah" }), "Omar Haddad");
   await expect(table.getByRole("combobox", { name: "Owner: Omar Haddad" })).toBeVisible();
 
@@ -446,7 +447,7 @@ test("viewers who may not change the owner read it as text", async ({ page }) =>
   await routeSession(page, reviewer);
   await routeVulnerabilities(page, reviewer, () => vulnerability());
   await page.goto("/vulnerabilities");
-  const table = page.getByRole("table", { name: "Vulnerabilities" });
+  const table = page.getByRole("table", { name: "Past due" });
   await expect(table.getByText("Priya Shah")).toBeVisible();
   await expect(table.getByRole("combobox", { name: /^Owner:/ })).toHaveCount(0);
 });

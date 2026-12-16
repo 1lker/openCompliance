@@ -148,7 +148,7 @@ async function mockDraftEngagementShell(page: Page, onSession?: () => void) {
       },
     }));
   await page.route("**/api/members*", (route) =>
-    route.fulfill({ json: { access: operator, signInMethod: "accessCode", members: [], nextAfter: null } }));
+    route.fulfill({ json: { access: operator, signInMethod: "accessCode", members: [], totals: null, nextAfter: null } }));
   await page.route("**/api/workspace/members*", (route) =>
     route.fulfill({ json: memberPage(operator, [[operator.memberId, priya.displayName]]) }));
   await page.route("**/api/audit-engagements/period-preview", (route) => {
@@ -292,7 +292,7 @@ for (const failureKind of ["404", "malformed"] as const satisfies readonly Scope
     await page.route(/\/api\/audit-engagements(?:\?|$)/, (route) =>
       route.fulfill({ json: { access: operator, engagements: [], nextAfter: null } }));
     await page.route("**/api/members*", (route) =>
-      route.fulfill({ json: { access: operator, signInMethod: "accessCode", members: [], nextAfter: null } }));
+      route.fulfill({ json: { access: operator, signInMethod: "accessCode", members: [], totals: null, nextAfter: null } }));
     await page.route("**/api/workspace/members*", (route) =>
       route.fulfill({ json: memberPage(operator, [[operator.memberId, priya.displayName]]) }));
     await page.route(/\/api\/framework-packs(?:\?|$)/, (route) =>
@@ -495,7 +495,7 @@ test("remounting evidence candidates picker on the same session with a cached 40
   await page.route(/\/api\/audit-engagements(?:\?|$)/, (route) =>
     route.fulfill({ json: { access: operator, engagements: [], nextAfter: null } }));
   await page.route("**/api/members*", (route) =>
-    route.fulfill({ json: { access: operator, signInMethod: "accessCode", members: [], nextAfter: null } }));
+    route.fulfill({ json: { access: operator, signInMethod: "accessCode", members: [], totals: null, nextAfter: null } }));
   await page.route("**/api/workspace/members*", (route) =>
     route.fulfill({ json: memberPage(operator, [[operator.memberId, priya.displayName]]) }));
   await page.route(/\/api\/framework-packs(?:\?|$)/, (route) =>

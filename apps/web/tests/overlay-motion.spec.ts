@@ -958,6 +958,7 @@ test.describe("IAN-602 / IAN-251 G-009 overlay motion language", () => {
       id: "7",
       name: "Nightly export",
       scopes: ["read_status"],
+      allowsChanges: false,
       customRules: [],
       controls: [],
       evidenceRequests: [],

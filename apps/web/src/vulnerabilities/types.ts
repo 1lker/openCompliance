@@ -77,9 +77,9 @@ export interface VulnerabilityListFilters {
   ownerMemberId?: string;
   foundFrom?: string;
   foundTo?: string;
-  /** Any order but the default newest first. */
-  sort?: Exclude<VulnerabilitySort, "newest">;
-  /** Page number (from 1) of a `sort` order; the newest order pages by cursor. */
+  /** An order the address names: left out, a list reads newest first and a register in sections reads its default. */
+  sort?: VulnerabilitySort;
+  /** Page number (from 1) of a `sort` order; the newest order of an address that names none pages by cursor. */
   page?: number;
 }
 

@@ -325,6 +325,15 @@ pub const ANY_MEMBER: Admits = Admits {
     internal: Internal::Anyone,
     external: &[Role::Reviewer, Role::Tester, Role::Participant],
 };
+/// Who may write comments at all: every internal member, and participants (who read the evidence
+/// requests assigned to them). Each record is then checked by `record_comments::readable_by`. The
+/// MCP server's tools that change the workspace call the comment routes, and for program
+/// management, which only internal members hold, the task route, so these are also the members
+/// whose AI assistants may be allowed changes.
+pub const COMMENTERS: Admits = Admits {
+    internal: Internal::Anyone,
+    external: &[Role::Participant],
+};
 
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub enum Requirement {
@@ -977,16 +986,17 @@ fn assets_service(web_dist: &Path) -> Router {
         ))
 }
 
-/// The API's own routes, for a handler that reads them on behalf of its caller: the MCP server
+/// The API's own routes, for a handler that calls them on behalf of its caller: the MCP server
 /// calls the workspace's read routes as the member its AI assistant token belongs to, inside
-/// `access::assistant::Assistant::reading`. Every call passes the route's guard like a request
-/// from the browser.
+/// `access::assistant::Assistant::reading`, and the routes of its tools that change the workspace
+/// inside `Assistant::changing`. Every call passes the route's guard like a request from the
+/// browser.
 #[derive(Clone, Default)]
 pub struct InternalApi {
     router: std::sync::Arc<std::sync::OnceLock<Router>>,
 }
 
-/// What an internal read answered: its status and its body, cut at the limit it was read with.
+/// What an internal call answered: its status and its body, cut at the limit it was read with.
 pub struct InternalAnswer {
     pub status: StatusCode,
     pub body: axum::body::Bytes,
@@ -1004,18 +1014,48 @@ impl InternalApi {
         limit: usize,
         extensions: &axum::http::Extensions,
     ) -> Result<InternalAnswer, AppError> {
+        self.call(Method::GET, path_and_query, None, limit, extensions)
+            .await
+    }
+
+    /// Calls `POST /api{path}` with the JSON body `body`, and reads at most `limit` bytes of its
+    /// answer, as `get` does.
+    pub async fn post(
+        &self,
+        path: &str,
+        body: &serde_json::Value,
+        limit: usize,
+        extensions: &axum::http::Extensions,
+    ) -> Result<InternalAnswer, AppError> {
+        self.call(Method::POST, path, Some(body), limit, extensions)
+            .await
+    }
+
+    async fn call(
+        &self,
+        method: Method,
+        path_and_query: &str,
+        body: Option<&serde_json::Value>,
+        limit: usize,
+        extensions: &axum::http::Extensions,
+    ) -> Result<InternalAnswer, AppError> {
         use tower::ServiceExt;
 
         let Some(router) = self.router.get().cloned() else {
             tracing::error!("The internal API was called before the router was built");
             return Err(AppError::internal(ErrorCode::AccessUnavailable));
         };
-        let request = Request::builder()
-            .method(Method::GET)
+        let builder = Request::builder()
+            .method(method)
             .uri(path_and_query)
-            .header(header::ACCEPT, "application/json")
-            .body(axum::body::Body::empty())
-            .map_err(|_| AppError::internal(ErrorCode::AccessUnavailable))?;
+            .header(header::ACCEPT, "application/json");
+        let request = match body {
+            Some(body) => builder
+                .header(header::CONTENT_TYPE, "application/json")
+                .body(axum::body::Body::from(body.to_string())),
+            None => builder.body(axum::body::Body::empty()),
+        }
+        .map_err(|_| AppError::internal(ErrorCode::AccessUnavailable))?;
         let mut request = request;
         let carried = request.extensions_mut();
         *carried = extensions.clone();

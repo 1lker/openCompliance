@@ -182,8 +182,16 @@ export function useActivityActors(
     staleTime: 60_000,
     queryFn: async ({ signal }) => {
       try {
-        const page = await listMembers(access, null, withRequestTimeout(signal));
-        return page.members.map((member) => ({
+        // Every page: the list is ordered by standing, so the first page alone would leave out
+        // deactivated members, who still act in older events.
+        const members: Awaited<ReturnType<typeof listMembers>>["members"] = [];
+        let after: string | null = null;
+        do {
+          const page = await listMembers(access, after, withRequestTimeout(signal));
+          members.push(...page.members);
+          after = page.nextAfter ?? null;
+        } while (after !== null);
+        return members.map((member) => ({
           value: member.memberId,
           label: member.displayName?.trim() || UNNAMED_PERSON_LABEL,
         }));

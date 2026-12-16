@@ -475,6 +475,7 @@ test("operator selects frozen policy versions and dated rosters in engagement cr
         access: operator,
         signInMethod: "accessCode",
         nextAfter: null,
+        totals: { needsAction: 0, active: 1, deactivated: 0 },
         members: [memberRow("daniel-okafor", "Daniel Okafor", "daniel@halden.example")],
       },
     }),

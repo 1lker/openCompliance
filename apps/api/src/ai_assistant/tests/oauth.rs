@@ -175,7 +175,8 @@ async fn chatgpt_signs_a_participant_in_reads_as_them_refreshes_and_loses_access
         StatusCode::NOT_FOUND
     );
 
-    // The MCP server tells a client without a token where to sign in.
+    // The MCP server tells a client without a token where to sign in, and that it may ask to
+    // make changes as well as to read.
     let unsigned = answer(
         &app,
         Request::post("/api/v1/mcp")
@@ -186,11 +187,11 @@ async fn chatgpt_signs_a_participant_in_reads_as_them_refreshes_and_loses_access
     .await;
     assert_eq!(unsigned.status, StatusCode::UNAUTHORIZED);
     let challenge = unsigned.headers[header::WWW_AUTHENTICATE].to_str().unwrap();
-    assert!(
-        challenge.contains(&format!(
-            "resource_metadata=\"{ORIGIN}/.well-known/oauth-protected-resource/api/v1/mcp\""
-        )),
-        "{challenge}"
+    assert_eq!(
+        challenge,
+        format!(
+            "Bearer resource_metadata=\"{ORIGIN}/.well-known/oauth-protected-resource/api/v1/mcp\", scope=\"read write\""
+        )
     );
 
     // ChatGPT registers itself; a script or file address is refused.
@@ -469,4 +470,183 @@ async fn chatgpt_signs_a_participant_in_reads_as_them_refreshes_and_loses_access
     .await
     .unwrap();
     assert_eq!(revocations, 2);
+}
+
+/// Signs `cookie`'s member in to a client asking for `scope`, allowing changes as `allow_changes`
+/// says, and trades the code: the token answer.
+async fn connected(
+    app: &Router,
+    cookie: &str,
+    client: &str,
+    scope: &str,
+    allow_changes: bool,
+) -> Answer {
+    let mut request = authorization(client, REDIRECT);
+    request["scope"] = json!(scope);
+    let decided = send(
+        app,
+        Method::POST,
+        "/api/oauth/authorize",
+        Credentials::Session(cookie),
+        Some(json!({"request": request, "allow": true, "allowChanges": allow_changes})),
+    )
+    .await;
+    let code = pair(&returned(&decided), "code").unwrap().to_owned();
+    let traded = trade(app, client, &code, VERIFIER).await;
+    assert_eq!(traded.status, StatusCode::OK, "{}", traded.text);
+    traded
+}
+
+async fn lists_add_comment(app: &Router, access_token: &str) -> bool {
+    let listed = rpc(app, access_token, 1, "tools/list", json!({})).await;
+    assert_eq!(listed.status, StatusCode::OK, "{}", listed.text);
+    listed.body["result"]["tools"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .any(|tool| tool["name"] == "add_comment")
+}
+
+#[tokio::test]
+#[ignore = "requires OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL for disposable PostgreSQL"]
+async fn a_client_changes_the_workspace_only_when_it_asks_and_the_member_allows_it() {
+    let pool = database().await;
+    let app = app(&pool, None);
+    let workspace = access::random_token().unwrap();
+    let manager = sign_in(
+        &pool,
+        &app,
+        &workspace,
+        "manager",
+        Role::Operator,
+        &[Preset::Administrator, Preset::ComplianceManager],
+    )
+    .await;
+    assert_eq!(turn(&app, &manager, true).await.status, StatusCode::OK);
+    let registered = send(
+        &app,
+        Method::POST,
+        "/api/oauth/register",
+        Credentials::None,
+        Some(json!({"redirect_uris": [REDIRECT], "client_name": "Claude"})),
+    )
+    .await;
+    assert_eq!(
+        registered.status,
+        StatusCode::CREATED,
+        "{}",
+        registered.text
+    );
+    let client = registered.body["client_id"].as_str().unwrap().to_owned();
+    let server = get(&app, "/.well-known/oauth-authorization-server").await;
+    assert_eq!(server.body["scopes_supported"], json!(["read", "write"]));
+
+    // The page tells the member whether the client asks to change the workspace.
+    let mut asking = authorization(&client, REDIRECT);
+    asking["scope"] = json!("read write");
+    for (request, requests_changes) in [(authorization(&client, REDIRECT), false), (asking, true)] {
+        let prompt = send(
+            &app,
+            Method::GET,
+            &query(&request),
+            Credentials::Session(&manager),
+            None,
+        )
+        .await;
+        assert_eq!(prompt.status, StatusCode::OK, "{}", prompt.text);
+        assert_eq!(prompt.body["requestsChanges"], requests_changes);
+    }
+
+    // A member whose role may make no change is not asked, and cannot allow one.
+    let tester = sign_in(&pool, &app, &workspace, "tester", Role::Tester, &[]).await;
+    let mut asking = authorization(&client, REDIRECT);
+    asking["scope"] = json!("read write");
+    let prompt = send(
+        &app,
+        Method::GET,
+        &query(&asking),
+        Credentials::Session(&tester),
+        None,
+    )
+    .await;
+    assert_eq!(prompt.status, StatusCode::OK, "{}", prompt.text);
+    assert_eq!(prompt.body["requestsChanges"], false);
+    let refused = send(
+        &app,
+        Method::POST,
+        "/api/oauth/authorize",
+        Credentials::Session(&tester),
+        Some(json!({"request": asking, "allow": true, "allowChanges": true})),
+    )
+    .await;
+    assert_eq!(refused.status, StatusCode::BAD_REQUEST, "{}", refused.text);
+
+    // The member cannot allow changes the client did not ask for.
+    let unasked = send(
+        &app,
+        Method::POST,
+        "/api/oauth/authorize",
+        Credentials::Session(&manager),
+        Some(json!({
+            "request": authorization(&client, REDIRECT),
+            "allow": true,
+            "allowChanges": true,
+        })),
+    )
+    .await;
+    assert_eq!(unasked.status, StatusCode::BAD_REQUEST, "{}", unasked.text);
+    assert_eq!(unasked.error(), "invalid_request");
+
+    // Asked but not allowed: the connection only reads.
+    let reader = connected(&app, &manager, &client, "read write", false).await;
+    assert_eq!(reader.body["scope"], "read");
+    let reader_token = reader.body["access_token"].as_str().unwrap();
+    assert!(!lists_add_comment(&app, reader_token).await);
+
+    // Asked and allowed: it reads and changes, and keeps the grant across a refresh.
+    let writer = connected(&app, &manager, &client, "read write", true).await;
+    assert_eq!(writer.body["scope"], "read write");
+    let writer_token = writer.body["access_token"].as_str().unwrap();
+    assert!(lists_add_comment(&app, writer_token).await);
+    let refreshed = refresh(
+        &app,
+        &client,
+        writer.body["refresh_token"].as_str().unwrap(),
+    )
+    .await;
+    assert_eq!(refreshed.status, StatusCode::OK, "{}", refreshed.text);
+    assert_eq!(refreshed.body["scope"], "read write");
+    let refreshed_token = refreshed.body["access_token"].as_str().unwrap();
+    let added = rpc(
+        &app,
+        refreshed_token,
+        2,
+        "tools/call",
+        json!({"name": "add_comment", "arguments": {
+            "record_kind": "test", "record_id": "github.change-approval", "body": "From Claude",
+        }}),
+    )
+    .await;
+    assert_eq!(added.body["result"]["isError"], false, "{}", added.text);
+
+    // Settings shows which of the member's connections may change the workspace.
+    let settings = send(
+        &app,
+        Method::GET,
+        "/api/ai-assistant",
+        Credentials::Session(&manager),
+        None,
+    )
+    .await;
+    let mut allows: Vec<bool> = settings.body["tokens"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|token| {
+            assert_eq!(token["scopes"], json!(["ai_assistant"]));
+            token["allowsChanges"].as_bool().unwrap()
+        })
+        .collect();
+    allows.sort_unstable();
+    assert_eq!(allows, [false, true]);
 }
