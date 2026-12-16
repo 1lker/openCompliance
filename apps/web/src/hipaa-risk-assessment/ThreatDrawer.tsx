@@ -105,8 +105,9 @@ function ThreatPeek({ access, threat, rating, onClose, onAccessChange }: {
  * One threat's rating in the open version (DESIGN.md pattern 2, an edit form in a `FormDrawer`): a threat applies
  * unless the reader says it does not, and while it applies its likelihood and impact start at the catalogue's
  * suggestion, said so under each until the reader changes it, and the risk they make shows as they change. A threat
- * that applies and has no risk yet can go to the risk register from here: the rating is saved, a risk owned by the
- * reader is recorded from the catalogue's proposal, and the two are linked.
+ * that applies and has no risk yet can go to the risk register from here, in one action named for both of its steps:
+ * the rating as the form shows it is saved (the register links only a threat whose saved rating applies), then a risk
+ * owned by the reader is recorded from the catalogue's proposal, and the two are linked.
  */
 function ThreatForm({ access, assessment, threat, rating, onClose, onAccessChange, onStale }: {
   access: WorkspaceAccess;
@@ -197,7 +198,7 @@ function ThreatForm({ access, assessment, threat, rating, onClose, onAccessChang
       isSubmitDisabled={Boolean(missing)}
       secondaryActions={canAdd ? (
         <Button
-          label="Add to risk register"
+          label="Save and add to risk register"
           variant="secondary"
           isLoading={write.busy && adding}
           isDisabled={Boolean(missing) || (write.busy && !adding)}

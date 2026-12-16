@@ -3,18 +3,28 @@ import { proportional, type TableColumn } from "@astryxdesign/core/Table";
 import { useState, type ReactNode } from "react";
 import { ContentStack, FoldedRows, InlineFacts, Region, RegisterTable, RequirementCode, RowSummary } from "../ui/layout";
 import { isPlainLinkClick } from "../ui/plainLinkClick";
-import { countText, familyLabels, matchesAnswer, nounCount, requirementText, SafeguardStatusText, safeguardName } from "./labels";
+import {
+  countText,
+  familyLabels,
+  matchCountText,
+  matchesAnswer,
+  nounCount,
+  requirementText,
+  SafeguardStatusText,
+  safeguardName,
+} from "./labels";
 import type { AnswerFilter } from "./route";
 import { SAFEGUARD_FAMILIES, type Safeguard, type SafeguardAnswer } from "./transport";
 
 type SafeguardRow = { safeguard: Safeguard; answer: SafeguardAnswer | undefined };
 
 /**
- * The Security Rule's safeguards under their section headings, each section with how many are answered, one two-line row
- * per safeguard: its name and answer over whether the rule requires it and its reference. The summary, the note and who
- * answered sit behind the row, in its drawer. Under a filter a section with no match is left out; with no filter a
- * section that was fully answered when the tab opened folds its rows away, so the unfinished ones lead (one the reader
- * finishes meanwhile stays open under their hand).
+ * The Security Rule's safeguards under their section headings, each section with how many are answered (under a filter,
+ * how many of its safeguards the filter keeps, as the toolbar counts the whole list), one two-line row per safeguard:
+ * its name and answer over whether the rule requires it and its reference. The summary, the note and who answered sit
+ * behind the row, in its drawer. Under a filter a section with no match is left out; with no filter a section that was
+ * fully answered when the tab opened folds its rows away, so the unfinished ones lead (one the reader finishes meanwhile
+ * stays open under their hand).
  */
 export function SafeguardsTab({ safeguards, answers, filter, openId, hrefFor, onOpen, empty }: {
   safeguards: readonly Safeguard[];
@@ -87,7 +97,13 @@ export function SafeguardsTab({ safeguards, answers, filter, openId, hrefFor, on
         );
         const isFolded = filter === "all" && foldable.has(family) && answered === rows.length;
         return (
-          <Region key={family} title={familyLabels[family]} meta={`${countText(answered, rows.length)} answered`}>
+          <Region
+            key={family}
+            title={familyLabels[family]}
+            meta={filter === "all"
+              ? `${countText(answered, rows.length)} answered`
+              : matchCountText(matches.length, rows.length, true, "safeguard", "safeguards")}
+          >
             {isFolded ? (
               <FoldedRows
                 label={nounCount(rows.length, "safeguard", "safeguards")}

@@ -102,15 +102,24 @@ export function threatFacts(rating: ThreatRating | undefined): ReactNode[] {
   return [...scoreFacts(rating.likelihood, rating.impact), rating.riskId !== null && "In risk register"];
 }
 
-/** A version's progress and the date it reached its state: `9 of 65 safeguards · 7 of 31 threats · Opened 16 Dec 2026`. */
-export function versionFacts(version: VersionSummary): ReactNode[] {
+/** `65 safeguards` with no filter, `12 of 65 safeguards` under one. */
+export function matchCountText(matches: number, total: number, isFiltered: boolean, one: string, many: string): string {
+  return isFiltered ? `${countText(matches, total)} ${total === 1 ? one : many}` : nounCount(total, one, many);
+}
+
+/** How far a version got: `9 of 65 safeguards`, `7 of 31 threats`. */
+export function progressFacts(version: VersionSummary): string[] {
   return [
     `${countText(version.safeguardsAnswered, version.safeguardsTotal)} safeguards`,
     `${countText(version.threatsRated, version.threatsTotal)} threats`,
-    version.completedAt
-      ? <>Completed <DateText value={version.completedAt} /></>
-      : <>Opened <DateText value={version.openedAt} /></>,
   ];
+}
+
+/** The date a version reached its state: `Completed 16 Dec 2026` or `Opened 16 Dec 2026`. */
+export function versionDateFact(version: VersionSummary): ReactNode {
+  return version.completedAt
+    ? <>Completed <DateText value={version.completedAt} /></>
+    : <>Opened <DateText value={version.openedAt} /></>;
 }
 
 export function matchesAnswer(answer: SafeguardAnswer | undefined, filter: AnswerFilter): boolean {

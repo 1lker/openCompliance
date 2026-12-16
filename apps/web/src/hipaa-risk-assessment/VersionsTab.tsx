@@ -1,12 +1,13 @@
 import { Link } from "@astryxdesign/core/Link";
 import { proportional, type TableColumn } from "@astryxdesign/core/Table";
 import { InlineFacts, RegisterTable, RowSummary } from "../ui/layout";
-import { versionFacts, versionText, VersionStateText } from "./labels";
+import { progressFacts, versionDateFact, versionText, VersionStateText } from "./labels";
 import type { VersionSummary } from "./transport";
 
 /**
- * Every version of the assessment, newest first, one two-line row each: the version and its state over how far it got
- * and when it was completed or opened. Each version opens as the assessment at that version; a completed one reads only.
+ * Every version of the assessment, newest first, one two-line row each: the version and its state over how far it got,
+ * with when it was completed or opened in the row's date slot (on its own line below 640 px, so it is never cut). Each
+ * version opens as the assessment at that version; a completed one reads only.
  */
 export function VersionsTab({ versions, shownVersion, hrefFor }: {
   versions: readonly VersionSummary[];
@@ -25,7 +26,8 @@ export function VersionsTab({ versions, shownVersion, hrefFor }: {
           </Link>
         )}
         status={<VersionStateText state={version.state} />}
-        meta={<InlineFacts items={versionFacts(version)} />}
+        meta={<InlineFacts items={progressFacts(version)} />}
+        date={versionDateFact(version)}
       />
     ),
   }];

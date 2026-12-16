@@ -3,18 +3,28 @@ import { proportional, type TableColumn } from "@astryxdesign/core/Table";
 import { useState, type ReactNode } from "react";
 import { ContentStack, FoldedRows, InlineFacts, Region, RegisterTable, RowSummary } from "../ui/layout";
 import { isPlainLinkClick } from "../ui/plainLinkClick";
-import { countText, HighRiskText, isHighRisk, matchesRating, nounCount, sourceLabels, threatFacts } from "./labels";
+import {
+  countText,
+  HighRiskText,
+  isHighRisk,
+  matchCountText,
+  matchesRating,
+  nounCount,
+  sourceLabels,
+  threatFacts,
+} from "./labels";
 import type { RatingFilter } from "./route";
 import { THREAT_SOURCES, type Threat, type ThreatRating } from "./transport";
 
 type ThreatRow = { threat: Threat; rating: ThreatRating | undefined };
 
 /**
- * The threats to electronic protected health information by where they come from, one two-line row each: the threat
- * and, when its score is a high risk, that mark; under it its likelihood, impact and score and whether its risk is in
- * the register, or that it is not rated or does not apply. The description and the note sit in its drawer. Under a
- * filter a source with no match is left out; with no filter a source whose threats were all rated when the tab opened
- * folds its rows away (one the reader finishes meanwhile stays open under their hand).
+ * The threats to electronic protected health information by where they come from, each source with how many are rated
+ * (under a filter, how many of its threats the filter keeps), one two-line row each: the threat and, when its score is a
+ * high risk, that mark; under it its likelihood, impact and score and whether its risk is in the register, or that it
+ * is not rated or does not apply. The description and the note sit in its drawer. Under a filter a source with no match
+ * is left out; with no filter a source whose threats were all rated when the tab opened folds its rows away (one the
+ * reader finishes meanwhile stays open under their hand).
  */
 export function ThreatsTab({ threats, ratings, filter, openKey, hrefFor, onOpen, empty }: {
   threats: readonly Threat[];
@@ -87,7 +97,13 @@ export function ThreatsTab({ threats, ratings, filter, openKey, hrefFor, onOpen,
         );
         const isFolded = filter === "all" && foldable.has(source) && rated === rows.length;
         return (
-          <Region key={source} title={sourceLabels[source]} meta={`${countText(rated, rows.length)} rated`}>
+          <Region
+            key={source}
+            title={sourceLabels[source]}
+            meta={filter === "all"
+              ? `${countText(rated, rows.length)} rated`
+              : matchCountText(matches.length, rows.length, true, "threat", "threats")}
+          >
             {isFolded ? (
               <FoldedRows
                 label={nounCount(rows.length, "threat", "threats")}

@@ -26,7 +26,7 @@ import {
 } from "./transport";
 import { useAssessmentWrite } from "./useAssessmentWrite";
 
-/** Whether the rule requires the safeguard and its reference, the line under the drawer's title. */
+/** Whether the rule requires the safeguard and its reference: the drawer's subtitle, the line under its title. */
 function RequirementLine({ safeguard }: { safeguard: Safeguard }) {
   return <InlineFacts items={[requirementText(safeguard), <RequirementCode>{safeguard.id}</RequirementCode>]} />;
 }
@@ -42,9 +42,14 @@ function SafeguardPeek({ safeguard, answer, onClose }: {
   onClose: () => void;
 }) {
   return (
-    <InfoDrawer title={safeguardName(safeguard)} size="default" isOpen onClose={onClose}>
+    <InfoDrawer
+      title={safeguardName(safeguard)}
+      subtitle={<RequirementLine safeguard={safeguard} />}
+      size="default"
+      isOpen
+      onClose={onClose}
+    >
       <PeekBlock>
-        <RequirementLine safeguard={safeguard} />
         <Facts
           placement="stack"
           items={[
@@ -100,6 +105,7 @@ function SafeguardForm({ access, assessment, safeguard, answer, onClose, onAcces
   return (
     <FormDrawer
       title={safeguardName(safeguard)}
+      subtitle={<RequirementLine safeguard={safeguard} />}
       onClose={onClose}
       onSubmit={submit}
       submitLabel="Save answer"
@@ -109,7 +115,6 @@ function SafeguardForm({ access, assessment, safeguard, answer, onClose, onAcces
       disabledReason={missing}
       isSubmitDisabled={Boolean(missing)}
     >
-      <RequirementLine safeguard={safeguard} />
       <Text color="secondary">{safeguard.summary}</Text>
       <RadioList
         label="Answer"

@@ -2,6 +2,7 @@ import { BreadcrumbItem, Breadcrumbs } from "@astryxdesign/core/Breadcrumbs";
 import { Button } from "@astryxdesign/core/Button";
 import { Link } from "@astryxdesign/core/Link";
 import { Tab, TabList } from "@astryxdesign/core/TabList";
+import { Text } from "@astryxdesign/core/Text";
 import { useEffect, useRef, useState, type ReactNode, type RefObject } from "react";
 import type { WorkspaceAccess } from "../api";
 import type { ApiError } from "../shared/apiError";
@@ -9,13 +10,11 @@ import { DateText } from "../ui/DateText";
 import { useRecordTitle } from "../ui/documentTitle";
 import { useActionToast } from "../ui/feedback";
 import {
-  ActionLink,
   ContentStack,
   EmptyState,
   Facts,
   FilterBar,
   FilterSelector,
-  Notice,
   Page,
   PageFailure,
   useTabPanelIds,
@@ -31,6 +30,7 @@ import type { NavigateSearchOptions } from "../workspace-session/useWorkspaceNav
 import {
   answerFilterOptions,
   countText,
+  matchCountText,
   matchesAnswer,
   matchesRating,
   nounCount,
@@ -78,11 +78,6 @@ function completeDescription(version: VersionSummary): string {
   ].filter((part): part is string => Boolean(part));
   const lead = open.length > 0 ? `${open.join(" and ")} in this version. ` : "";
   return `${lead}Its answers and ratings can no longer change.`;
-}
-
-/** `65 safeguards` with no filter, `12 of 65 safeguards` under one. */
-function matchCountText(matches: number, total: number, isFiltered: boolean, one: string, many: string): string {
-  return isFiltered ? `${countText(matches, total)} ${total === 1 ? one : many}` : nounCount(total, one, many);
 }
 
 /**
@@ -232,6 +227,11 @@ function LoadedAssessment({
 
   /** The page at this version with one tab's filter set, so a header figure opens the rows it counts. */
   const filterHref = (next: Partial<RecordRoute>) => recordHref(assessment.id, { version: route.version, ...next });
+  /**
+   * A figure that opens its rows, as words inside a fact (DESIGN.md 4.4): underlined, and on its text's line like a
+   * link in running text, so it lines up with the plain figures beside it at every width.
+   */
+  const figureLink = (href: string, figure: string) => <Text><Link href={href} hasUnderline>{figure}</Link></Text>;
   const answeredText = countText(shown.safeguardsAnswered, shown.safeguardsTotal);
   const ratedText = countText(shown.threatsRated, shown.threatsTotal);
 
@@ -244,19 +244,19 @@ function LoadedAssessment({
         {
           label: "Safeguards answered",
           value: shown.safeguardsAnswered < shown.safeguardsTotal
-            ? <Link href={filterHref({ tab: "safeguards", answer: "unanswered" })}>{answeredText}</Link>
+            ? figureLink(filterHref({ tab: "safeguards", answer: "unanswered" }), answeredText)
             : answeredText,
         },
         {
           label: "Threats rated",
           value: shown.threatsRated < shown.threatsTotal
-            ? <Link href={filterHref({ tab: "threats", rating: "unrated" })}>{ratedText}</Link>
+            ? figureLink(filterHref({ tab: "threats", rating: "unrated" }), ratedText)
             : ratedText,
         },
         {
           label: "High risks",
           value: shown.highRisks > 0
-            ? <Link href={filterHref({ tab: "threats", rating: "high" })}>{shown.highRisks}</Link>
+            ? figureLink(filterHref({ tab: "threats", rating: "high" }), String(shown.highRisks))
             : String(shown.highRisks),
         },
         shown.completedAt && shown.completedBy
@@ -279,6 +279,8 @@ function LoadedAssessment({
     </TabList>
   );
 
+  /** The newest version on the tab and filter on screen, from an older completed one. */
+  const newestHref = recordHref(assessment.id, { tab: route.tab, answer: route.answer, rating: route.rating });
   const notice = refreshFailed ? (
     <PageFailure
       kind="refresh"
@@ -288,16 +290,15 @@ function LoadedAssessment({
       onRetry={onRetry}
     />
   ) : shown.state === "completed" ? (
-    <Notice
-      status="info"
-      title={`${versionText(shown.version)} of ${newest.version}, completed`}
-      action={isNewest ? undefined : (
-        <ActionLink
-          href={recordHref(assessment.id, { tab: route.tab, answer: route.answer, rating: route.rating })}
-          label={`Open ${versionText(newest.version).toLowerCase()}`}
-        />
+    <Text color="secondary">
+      {`${versionText(shown.version)} of ${newest.version} is completed and can no longer change.`}
+      {!isNewest && (
+        <>
+          {" "}
+          <Link href={newestHref} hasUnderline>{`Open ${versionText(newest.version).toLowerCase()}`}</Link>
+        </>
       )}
-    />
+    </Text>
   ) : undefined;
 
   const answerOf = new Map(assessment.safeguards.map((answer) => [answer.safeguardId, answer]));

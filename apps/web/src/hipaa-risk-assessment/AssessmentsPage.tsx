@@ -15,7 +15,7 @@ import {
 } from "../ui/layout";
 import { RegionSkeleton } from "../ui/states/PageSkeleton";
 import type { NavigateSearchOptions } from "../workspace-session/useWorkspaceNavigation";
-import { versionFacts, VersionStateText, versionText } from "./labels";
+import { progressFacts, VersionStateText, versionText } from "./labels";
 import { NewAssessmentDialog } from "./NewAssessmentDialog";
 import { useAssessmentList } from "./queries";
 import { buildRecordSearch, recordHref } from "./route";
@@ -23,8 +23,8 @@ import type { AssessmentSummary } from "./transport";
 
 /**
  * The HIPAA risk assessments, the Risk assessment tab of the HIPAA Security Rule page (DESIGN.md pattern 1's register):
- * one two-line row per assessment, its title and newest version's state over that version's number and progress and
- * when it was opened or completed, and New assessment as the page's one primary action.
+ * one two-line row per assessment, its title and newest version's state over that version's number and progress, and
+ * New assessment as the page's one primary action.
  */
 export function AssessmentsPage({ access, onNavigateSearch, onAccessChange }: {
   access: WorkspaceAccess;
@@ -43,7 +43,7 @@ export function AssessmentsPage({ access, onNavigateSearch, onAccessChange }: {
       <RowSummary
         title={<Link href={recordHref(assessment.id)}>{assessment.title}</Link>}
         status={<VersionStateText state={assessment.currentVersion.state} />}
-        meta={<InlineFacts items={[versionText(assessment.currentVersion.version), ...versionFacts(assessment.currentVersion)]} />}
+        meta={<InlineFacts items={[versionText(assessment.currentVersion.version), ...progressFacts(assessment.currentVersion)]} />}
       />
     ),
   }];
