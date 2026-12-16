@@ -12429,6 +12429,22 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/workspace/website-profile": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["readWebsiteProfile"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
 }
 export type webhooks = Record<string, never>;
 export interface components {
@@ -33380,6 +33396,10 @@ export interface components {
             memberId: string;
             workspaceId: string;
         };
+        ReadWebsiteProfile: {
+            /** @description The company's website, an `https` address. */
+            website: string;
+        };
         ReadinessChecks: {
             database: components["schemas"]["DatabaseCheck"];
             evidenceDirectory: components["schemas"]["EvidenceDirectoryCheck"];
@@ -38251,6 +38271,13 @@ export interface components {
             starterControlId: string;
             starterControlTitle: string;
         };
+        /** @description A logo the website declares, small enough and of a type the workspace keeps. */
+        SuggestedLogo: {
+            /** @description The image, base64 encoded, for the administrator to see and upload if they keep it. */
+            data: string;
+            /** @description `image/png`, `image/jpeg` or `image/webp`, decided from the image's leading bytes. */
+            mediaType: string;
+        };
         SuggestedVendor: {
             id: string;
             name: string;
@@ -40995,6 +41022,19 @@ export interface components {
          * @enum {string}
          */
         VulnerabilityTimeliness: "within_deadline" | "due_soon" | "open_past_due" | "on_time" | "late" | "accepted" | "false_positive";
+        /** @description Suggestions for the administrator to confirm. Every field may be missing. */
+        WebsiteProfile: {
+            description: string | null;
+            logo: components["schemas"]["SuggestedLogo"] | null;
+            /** @description Markets the page's languages and domain point to: `eu`, `uk`, `us` or `tr`. */
+            markets: string[];
+            name: string | null;
+        };
+        WebsiteProfileRead: {
+            /** @description Why there are no suggestions: `refused` (not a public https website) or `unreachable`. */
+            problem: string | null;
+            profile: components["schemas"]["WebsiteProfile"] | null;
+        };
         WindowReplyBody: components["schemas"]["WindowResult"] | components["schemas"]["ApiError"];
         WindowRequest: {
             /** @description Decimal history run ID. Requires a non-null memberId. */
@@ -108045,6 +108085,66 @@ export interface operations {
             };
             /** @description The website could not be saved */
             500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
+    readWebsiteProfile: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ReadWebsiteProfile"];
+            };
+        };
+        responses: {
+            /** @description What the website's home page suggests for the workspace, or why it could not be read. Nothing is saved. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["WebsiteProfileRead"];
+                };
+            };
+            /** @description The website is not an https address of up to 2,000 characters */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Sign-in required; or a current session is required */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Only workspace administrators read a website, or the request origin or session binding is wrong; or the route does not admit the member's role */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Unavailable in this mode */
+            404: {
                 headers: {
                     [name: string]: unknown;
                 };

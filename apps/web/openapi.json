@@ -84196,6 +84196,77 @@
         },
         "x-required-capability": "workspace_administration:workspace"
       }
+    },
+    "/api/workspace/website-profile": {
+      "post": {
+        "tags": [
+          "website_profile"
+        ],
+        "operationId": "readWebsiteProfile",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ReadWebsiteProfile"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "What the website's home page suggests for the workspace, or why it could not be read. Nothing is saved.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/WebsiteProfileRead"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "The website is not an https address of up to 2,000 characters",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sign-in required; or a current session is required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Only workspace administrators read a website, or the request origin or session binding is wrong; or the route does not admit the member's role",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Unavailable in this mode",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        },
+        "x-required-capability": "workspace_administration:workspace"
+      }
     }
   },
   "components": {
@@ -157795,6 +157866,19 @@
         },
         "additionalProperties": false
       },
+      "ReadWebsiteProfile": {
+        "type": "object",
+        "required": [
+          "website"
+        ],
+        "properties": {
+          "website": {
+            "type": "string",
+            "description": "The company's website, an `https` address."
+          }
+        },
+        "additionalProperties": false
+      },
       "ReadinessChecks": {
         "type": "object",
         "required": [
@@ -174642,6 +174726,24 @@
           }
         }
       },
+      "SuggestedLogo": {
+        "type": "object",
+        "description": "A logo the website declares, small enough and of a type the workspace keeps.",
+        "required": [
+          "mediaType",
+          "data"
+        ],
+        "properties": {
+          "data": {
+            "type": "string",
+            "description": "The image, base64 encoded, for the administrator to see and upload if they keep it."
+          },
+          "mediaType": {
+            "type": "string",
+            "description": "`image/png`, `image/jpeg` or `image/webp`, decided from the image's leading bytes."
+          }
+        }
+      },
       "SuggestedVendor": {
         "type": "object",
         "required": [
@@ -184386,6 +184488,74 @@
           "accepted",
           "false_positive"
         ]
+      },
+      "WebsiteProfile": {
+        "type": "object",
+        "description": "Suggestions for the administrator to confirm. Every field may be missing.",
+        "required": [
+          "name",
+          "description",
+          "markets",
+          "logo"
+        ],
+        "properties": {
+          "description": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "logo": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/SuggestedLogo"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "markets": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "Markets the page's languages and domain point to: `eu`, `uk`, `us` or `tr`."
+          },
+          "name": {
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        }
+      },
+      "WebsiteProfileRead": {
+        "type": "object",
+        "required": [
+          "profile",
+          "problem"
+        ],
+        "properties": {
+          "problem": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Why there are no suggestions: `refused` (not a public https website) or `unreachable`."
+          },
+          "profile": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/WebsiteProfile",
+                "description": "The suggestions, or null when the website could not be read."
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        }
       },
       "WindowReplyBody": {
         "oneOf": [

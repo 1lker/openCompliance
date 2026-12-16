@@ -10,6 +10,7 @@ pub mod members;
 pub mod oidc_routes;
 pub mod roles;
 mod routes;
+pub mod website_profile;
 pub mod workspace_brand;
 pub mod workspace_name;
 
