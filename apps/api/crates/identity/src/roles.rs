@@ -249,7 +249,7 @@ async fn apply(
             .fetch_optional(&mut *tx)
             .await
             .map_err(db)?
-            .ok_or_else(conflict)?;
+            .ok_or_else(|| conflict(ErrorCode::Conflict))?;
             ("custom_role_created", &actor.member_id, role)
         }
         Delete { id } | Assign { id, .. } | Remove { id, .. } => {

@@ -3040,7 +3040,11 @@ async fn every_labelled_kind_can_be_inserted_under_the_installed_access_events_c
     .fetch_all(&pool)
     .await
     .unwrap();
-    assert!(refused.is_empty(), "labelled kinds the installed check refuses: {refused:?}");
+    assert!(!kinds.is_empty());
+    assert!(
+        refused.is_empty(),
+        "labelled kinds the installed check refuses: {refused:?}"
+    );
 }
 
 #[tokio::test]
