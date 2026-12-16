@@ -227,7 +227,10 @@ async fn vendor_contacts_and_levels_survive_both_owner_writers_and_keep_history(
     assert_eq!(edited["vendor"]["contacts"], json!([]));
     assert_eq!(
         edited["vendor"]["risk"],
-        json!({"inherent":"high","residual":null})
+        json!({
+            "inherent":"high", "inherentScores":{"likelihood":5,"impact":5},
+            "residual":null, "residualScores":null, "treatment":null
+        })
     );
     let (status, replay) = fx.edit(current, "contact-clear", clear).await;
     assert_eq!(status, StatusCode::OK);
