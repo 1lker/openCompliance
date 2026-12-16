@@ -171,6 +171,17 @@ async fn set_website(app: &Router, cookie: Option<&str>, website: Value) -> (Sta
     .await
 }
 
+async fn read_website(app: &Router, cookie: Option<&str>, website: &str) -> (StatusCode, Value) {
+    json_call(
+        app,
+        "POST",
+        "/api/workspace/website-profile",
+        cookie,
+        Some(json!({ "website": website })),
+    )
+    .await
+}
+
 async fn upload_logo(app: &Router, cookie: Option<&str>, bytes: &[u8]) -> (StatusCode, Value) {
     let (status, _, body) = call(
         app,
@@ -376,7 +387,42 @@ async fn every_member_reads_the_brand_and_only_administrators_change_it() {
         let (status, _) =
             json_call(&app, "DELETE", "/api/workspace/logo", Some(cookie), None).await;
         assert_eq!(status, StatusCode::FORBIDDEN);
+        let (status, refused) = read_website(&app, Some(cookie), "https://other.example").await;
+        assert_eq!(status, StatusCode::FORBIDDEN, "{refused}");
     }
+    // Reading a website for suggestions never leaves for an address that is not public: a
+    // loopback, private or cloud metadata address is refused before any connection, and an
+    // address that is not https is no website at all.
+    for address in [
+        "https://127.0.0.1",
+        "https://localhost",
+        "https://10.0.0.5",
+        "https://192.168.1.1/admin",
+        "https://169.254.169.254/latest/meta-data/",
+        "https://[::1]",
+    ] {
+        let (status, read) = read_website(&app, Some(&admin), address).await;
+        assert_eq!(status, StatusCode::OK, "{address}: {read}");
+        assert_eq!(
+            read,
+            json!({ "profile": null, "problem": "refused" }),
+            "{address}"
+        );
+    }
+    for address in [
+        "http://northwind.example",
+        "https://user@northwind.example",
+        "",
+    ] {
+        let (status, _) = read_website(&app, Some(&admin), address).await;
+        assert_eq!(status, StatusCode::BAD_REQUEST, "{address}");
+    }
+    assert_eq!(
+        read_website(&app, None, "https://northwind.example")
+            .await
+            .0,
+        StatusCode::UNAUTHORIZED
+    );
     assert_eq!(
         json_call(&app, "GET", "/api/workspace/brand", None, None)
             .await

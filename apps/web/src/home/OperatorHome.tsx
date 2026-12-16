@@ -19,7 +19,7 @@ import SetupChecklist from "./HomeSetupChecklist";
  * audit requests), then from 1024 px the work that needs attention as one card, the late work first, beside a rail of
  * the program's cards (each active framework's readiness, the people figures, the setup checklist, the recent
  * record). On a phone the band comes first, then the work, then the rest. Then, at full width, the administrator's
- * guided first run while a new workspace's setup is still open. The parts that read on their own share one banner
+ * way into the first sign-in flow while a new workspace's setup is still open. The parts that read on their own share one banner
  * under the page header, which names the ones that could not be read. The public demo keeps its checks card and
  * recent checks, with no band.
  */
@@ -28,11 +28,14 @@ export default function OperatorHome({
   sessionKey,
   overview,
   onAccessChange,
+  onOpenSetup,
 }: {
   access: WorkspaceAccess;
   sessionKey?: string;
   overview?: Overview;
   onAccessChange: (error?: ApiError) => void;
+  /** Opens the first sign-in flow over Home. */
+  onOpenSetup: () => void;
 }) {
   const { t } = useTranslation("shell-home");
   const isDemoWorkspace = access.workspaceId === "demo";
@@ -75,7 +78,7 @@ export default function OperatorHome({
             </>
           )}
         />
-        {guidesFirstRun(access) && <FirstRunGuide key={`first-run:${sessionKey}`} access={access} />}
+        {guidesFirstRun(access) && <FirstRunGuide key={`first-run:${sessionKey}`} access={access} onOpen={onOpenSetup} />}
         {!isDemoWorkspace && reachesSection(access, "githubCoverage") && lacksViewCapability(access, "github") && (
           <RecordedGitHubCoverage key={`coverage:${sessionKey}`} access={access} onAccessChange={onAccessChange} />
         )}
