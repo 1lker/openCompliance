@@ -1,3 +1,4 @@
+import { i18n } from "./i18n";
 import { providerDisplay } from "./connectors/providerDisplay";
 import { isSettingsView } from "./settings/sections";
 import { EntryPendingFrame, type PageType } from "./ui/layout";
@@ -23,6 +24,7 @@ const labels: Record<WorkspaceView, string> = {
   "program-scope": "Loading program scope",
   responsibilities: "Loading responsibilities",
   "program-profile": "Loading the company profile",
+  get governance() { return i18n.t("governance.loading"); },
   "risk-register": "Loading risk register",
   people: "Loading people",
   incidents: "Loading incidents",
@@ -108,6 +110,7 @@ const skeletonKind: Record<WorkspaceView, { kind: PageSkeletonKind; rows?: numbe
   "program-scope": { kind: "register", rows: 5, filters: 1, hasSearch: false },
   responsibilities: { kind: "register", rows: 5, filters: 0, hasSearch: false },
   "program-profile": { kind: "settings", rows: 6 },
+  governance: { kind: "register", rows: 5 },
   "risk-register": { kind: "register", rows: 5 },
   people: { kind: "register", rows: 5 },
   incidents: { kind: "register", rows: 5 },

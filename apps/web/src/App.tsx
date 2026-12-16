@@ -232,6 +232,7 @@ function WorkspaceApp({
         || (view === "incidents" && (access?.role === "operator" || access?.role === "reviewer") && access.workspaceId !== "demo")
         || ((view === "controls" || view === "policies") && access?.role === "operator")
         || (view === "applicability-statements" && access?.role === "operator")
+        || view === "governance"
         || (view === "risk-register" && access?.role === "operator")
         || (view === "people" && access?.role === "operator" && access.workspaceId !== "demo")
         || (view === "frameworks" && access?.role === "operator")
