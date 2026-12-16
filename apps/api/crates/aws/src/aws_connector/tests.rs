@@ -7786,7 +7786,7 @@ mod lease {
             started_at,
             finished_at,
             reading: Reading {
-            inventory: Vec::new(),
+                inventory: Vec::new(),
                 regions,
                 evaluations,
                 failure: None,

@@ -331,11 +331,23 @@ pub(super) async fn seed(pool: &PgPool) -> Result<(), Box<dyn Error>> {
         ("EKS", "checkout-preview", "checkout-preview", "Platform"),
     ] {
         let source = format!("123456789012/eu-west-1/{service}");
-        let asset = observed(id, name, json!({
-            "service": service, "region": "eu-west-1", "ownerTag": owner,
-        }));
+        let asset = observed(
+            id,
+            name,
+            json!({
+                "service": service, "region": "eu-west-1", "ownerTag": owner,
+            }),
+        );
         let missing = service == "EKS";
-        reconcile(&mut tx, Provider::Aws, &source, Kind::System, if missing { 3 } else { 0 }, &[asset]).await?;
+        reconcile(
+            &mut tx,
+            Provider::Aws,
+            &source,
+            Kind::System,
+            if missing { 3 } else { 0 },
+            &[asset],
+        )
+        .await?;
         if missing {
             reconcile(&mut tx, Provider::Aws, &source, Kind::System, 0, &[]).await?;
         }

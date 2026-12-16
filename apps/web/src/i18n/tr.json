@@ -2,7 +2,8 @@
   "awsInventory": {
     "service": "AWS {{service}}",
     "cluster": "RDS kümesi",
-    "owner": "Sahip etiketi · {{owner}}",
+    "owner": "Sahip etiketi “{{owner}}”",
+    "unassigned": "Üye atanmadı",
     "unreadable": "Sahip etiketi okunamadı",
     "untagged": "Sahip etiketi yok",
     "partial": "Bazı AWS listeleri eksik.",

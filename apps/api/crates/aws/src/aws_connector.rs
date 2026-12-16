@@ -635,8 +635,10 @@ async fn read(
         started_at,
         deadline,
     );
-    let ((evaluations, finished_at), inventory) =
-        tokio::join!(Box::pin(checks), Box::pin(sdk::inventory::read(&session, &regions, deadline)));
+    let ((evaluations, finished_at), inventory) = tokio::join!(
+        Box::pin(checks),
+        Box::pin(sdk::inventory::read(&session, &regions, deadline))
+    );
     (
         Reading {
             inventory,
@@ -836,7 +838,14 @@ async fn record(
     reading: Reading,
 ) -> Result<i64, store::StoreError> {
     for listing in reading.inventory {
-        listing.store(connection, &config.workspace, &config.account_id, started_at).await?;
+        listing
+            .store(
+                connection,
+                &config.workspace,
+                &config.account_id,
+                started_at,
+            )
+            .await?;
     }
     let mut checks = Vec::new();
     let mut unread_regions: Vec<String> = Vec::new();

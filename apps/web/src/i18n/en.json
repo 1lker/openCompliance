@@ -2,7 +2,8 @@
   "awsInventory": {
     "service": "AWS {{service}}",
     "cluster": "RDS cluster",
-    "owner": "Owner tag · {{owner}}",
+    "owner": "Owner tag “{{owner}}”",
+    "unassigned": "No member assigned",
     "unreadable": "Owner tag unavailable",
     "untagged": "No owner tag",
     "partial": "Some AWS listings are incomplete.",

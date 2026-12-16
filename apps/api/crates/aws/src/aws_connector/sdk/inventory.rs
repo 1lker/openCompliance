@@ -55,11 +55,18 @@ pub(crate) async fn read(session: &Session, regions: &[String], deadline: Instan
     for region in regions {
         for service in ["EC2", "RDS", "RDS cluster", "S3", "Lambda", "EKS"] {
             let rows = if Instant::now() < deadline {
-                timeout_at(deadline, list(session, region, service)).await.ok().and_then(Result::ok)
+                timeout_at(deadline, list(session, region, service))
+                    .await
+                    .ok()
+                    .and_then(Result::ok)
             } else {
                 None
             };
-            listings.push(Listing { region: region.clone(), service, rows });
+            listings.push(Listing {
+                region: region.clone(),
+                service,
+                rows,
+            });
         }
     }
     listings
@@ -79,7 +86,11 @@ fn resource(id: String, name: String, owner: Result<Option<String>>) -> Result<O
             details.insert("ownerTagUnreadable".into(), Value::Bool(true));
         }
     }
-    Ok(Observed { provider_id: id, name, details })
+    Ok(Observed {
+        provider_id: id,
+        name,
+        details,
+    })
 }
 
 async fn list(session: &Session, region: &str, service: &str) -> Result<Vec<Observed>> {
@@ -90,43 +101,83 @@ async fn list(session: &Session, region: &str, service: &str) -> Result<Vec<Obse
     loop {
         token = match service {
             "EC2" => {
-                let page = aws_sdk_ec2::Client::new(&config).describe_instances()
-                    .max_results(1000).set_next_token(token).send().await.map_err(|_| INVALID)?;
+                let page = aws_sdk_ec2::Client::new(&config)
+                    .describe_instances()
+                    .max_results(1000)
+                    .set_next_token(token)
+                    .send()
+                    .await
+                    .map_err(|_| INVALID)?;
                 for instance in page.reservations().iter().flat_map(|r| r.instances()) {
                     let id = named(instance.instance_id())?;
-                    if instance.state().and_then(|s| s.name()).ok_or(INVALID)?.as_str() == "terminated" {
+                    if instance
+                        .state()
+                        .and_then(|s| s.name())
+                        .ok_or(INVALID)?
+                        .as_str()
+                        == "terminated"
+                    {
                         continue;
                     }
-                    let tag = |key: &str| instance.tags().iter()
-                        .find(|t| t.key() == Some(key)).and_then(|t| t.value()).map(str::to_owned);
-                    rows.push(resource(id.clone(), tag("Name").unwrap_or(id), Ok(tag("Owner")))?);
+                    let tag = |key: &str| {
+                        instance
+                            .tags()
+                            .iter()
+                            .find(|t| t.key() == Some(key))
+                            .and_then(|t| t.value())
+                            .map(str::to_owned)
+                    };
+                    rows.push(resource(
+                        id.clone(),
+                        tag("Name").unwrap_or(id),
+                        Ok(tag("Owner")),
+                    )?);
                 }
                 page.next_token
             }
             "RDS" => {
                 let page = db_instances_page(&aws_sdk_rds::Client::new(&config), token)
-                    .send().await.map_err(|_| INVALID)?;
+                    .send()
+                    .await
+                    .map_err(|_| INVALID)?;
                 for db in page.db_instances() {
-                    rows.push(resource(named(db.dbi_resource_id())?, named(db.db_instance_identifier())?,
-                        Ok(rds_owner(db.tag_list())))?);
+                    rows.push(resource(
+                        named(db.dbi_resource_id())?,
+                        named(db.db_instance_identifier())?,
+                        Ok(rds_owner(db.tag_list())),
+                    )?);
                 }
                 page.marker
             }
             "RDS cluster" => {
                 let page = db_clusters_page(&aws_sdk_rds::Client::new(&config), None, token)
-                    .send().await.map_err(|_| INVALID)?;
+                    .send()
+                    .await
+                    .map_err(|_| INVALID)?;
                 for db in page.db_clusters() {
-                    rows.push(resource(named(db.db_cluster_resource_id())?, named(db.db_cluster_identifier())?,
-                        Ok(rds_owner(db.tag_list())))?);
+                    rows.push(resource(
+                        named(db.db_cluster_resource_id())?,
+                        named(db.db_cluster_identifier())?,
+                        Ok(rds_owner(db.tag_list())),
+                    )?);
                 }
                 page.marker
             }
             "Lambda" => {
                 let client = aws_sdk_lambda::Client::new(&config);
-                let page = client.list_functions().set_marker(token).send().await.map_err(|_| INVALID)?;
+                let page = client
+                    .list_functions()
+                    .set_marker(token)
+                    .send()
+                    .await
+                    .map_err(|_| INVALID)?;
                 for function in page.functions() {
                     let arn = named(function.function_arn())?;
-                    let owner = client.list_tags().resource(&arn).send().await
+                    let owner = client
+                        .list_tags()
+                        .resource(&arn)
+                        .send()
+                        .await
                         .map(|output| output.tags().and_then(|tags| tags.get("Owner")).cloned())
                         .map_err(|_| INVALID);
                     rows.push(resource(arn, named(function.function_name())?, owner)?);
@@ -135,14 +186,22 @@ async fn list(session: &Session, region: &str, service: &str) -> Result<Vec<Obse
             }
             "S3" => {
                 let mut url = endpoint(region, "s3", "/")?;
-                url.query_pairs_mut().append_pair("bucket-region", region).append_pair("max-buckets", "1000");
+                url.query_pairs_mut()
+                    .append_pair("bucket-region", region)
+                    .append_pair("max-buckets", "1000");
                 if let Some(cursor) = token {
-                    url.query_pairs_mut().append_pair("continuation-token", &cursor);
+                    url.query_pairs_mut()
+                        .append_pair("continuation-token", &cursor);
                 }
                 let body = get(session, region, "s3", &url).await?;
                 let root = xml::single_direct_child(&body, "ListAllMyBucketsResult")
-                    .map_err(|_| INVALID)?.ok_or(INVALID)?;
-                if xml::direct_children(root, "Buckets").map_err(|_| INVALID)?.len() != 1 {
+                    .map_err(|_| INVALID)?
+                    .ok_or(INVALID)?;
+                if xml::direct_children(root, "Buckets")
+                    .map_err(|_| INVALID)?
+                    .len()
+                    != 1
+                {
                     return Err(INVALID);
                 }
                 let page = sigv4::parse_s3_buckets_xml(&body)?;
@@ -160,17 +219,25 @@ async fn list(session: &Session, region: &str, service: &str) -> Result<Vec<Obse
                 if let Some(cursor) = token {
                     url.query_pairs_mut().append_pair("nextToken", &cursor);
                 }
-                let page: Clusters = serde_json::from_str(&get(session, region, "eks", &url).await?)
-                    .map_err(|_| INVALID)?;
+                let page: Clusters =
+                    serde_json::from_str(&get(session, region, "eks", &url).await?)
+                        .map_err(|_| INVALID)?;
                 for name in page.clusters {
-                    if name.is_empty() || !name.bytes().all(|b| b.is_ascii_alphanumeric() || b"-_.".contains(&b))
-                        || !name.as_bytes()[0].is_ascii_alphanumeric() {
+                    if name.is_empty()
+                        || !name
+                            .bytes()
+                            .all(|b| b.is_ascii_alphanumeric() || b"-_.".contains(&b))
+                        || !name.as_bytes()[0].is_ascii_alphanumeric()
+                    {
                         return Err(INVALID);
                     }
                     let url = endpoint(region, "eks", &format!("/clusters/{name}"))?;
                     let owner = get(session, region, "eks", &url).await.and_then(|body| {
                         let data: Value = serde_json::from_str(&body).map_err(|_| INVALID)?;
-                        let tags = data.pointer("/cluster/tags").and_then(Value::as_object).ok_or(INVALID)?;
+                        let tags = data
+                            .pointer("/cluster/tags")
+                            .and_then(Value::as_object)
+                            .ok_or(INVALID)?;
                         Ok(tags.get("Owner").and_then(Value::as_str).map(str::to_owned))
                     });
                     rows.push(resource(name.clone(), name, owner)?);
@@ -199,7 +266,10 @@ struct Clusters {
 }
 
 fn rds_owner(tags: &[aws_sdk_rds::types::Tag]) -> Option<String> {
-    tags.iter().find(|tag| tag.key() == Some("Owner")).and_then(|tag| tag.value()).map(str::to_owned)
+    tags.iter()
+        .find(|tag| tag.key() == Some("Owner"))
+        .and_then(|tag| tag.value())
+        .map(str::to_owned)
 }
 
 fn endpoint(region: &str, service: &str, path: &str) -> Result<Url> {
@@ -215,7 +285,9 @@ async fn get(session: &Session, region: &str, service: &str, url: &Url) -> Resul
     sigv4::execute_with_retry(
         || sigv4::get_text(session.http(), url, region, service, &credentials),
         tokio::time::sleep,
-    ).await.map_err(|err| err.classify())
+    )
+    .await
+    .map_err(|err| err.classify())
 }
 
 async fn bucket_owner(session: &Session, region: &str, bucket: &str) -> Result<Option<String>> {
@@ -224,10 +296,22 @@ async fn bucket_owner(session: &Session, region: &str, bucket: &str) -> Result<O
         Err(err) if err.code.as_deref() == Some("NoSuchTagSet") => return Ok(None),
         Err(_) => return Err(INVALID),
     };
-    let root = xml::single_direct_child(&body, "Tagging").map_err(|_| INVALID)?.ok_or(INVALID)?;
-    let set = xml::single_direct_child(root, "TagSet").map_err(|_| INVALID)?.ok_or(INVALID)?;
-    for tag in xml::direct_children(set, "Tag").map_err(|_| INVALID)?.into_iter().flatten() {
-        if xml::direct_text(tag, "Key").map_err(|_| INVALID)?.as_deref() == Some("Owner") {
+    let root = xml::single_direct_child(&body, "Tagging")
+        .map_err(|_| INVALID)?
+        .ok_or(INVALID)?;
+    let set = xml::single_direct_child(root, "TagSet")
+        .map_err(|_| INVALID)?
+        .ok_or(INVALID)?;
+    for tag in xml::direct_children(set, "Tag")
+        .map_err(|_| INVALID)?
+        .into_iter()
+        .flatten()
+    {
+        if xml::direct_text(tag, "Key")
+            .map_err(|_| INVALID)?
+            .as_deref()
+            == Some("Owner")
+        {
             return xml::direct_text(tag, "Value").map_err(|_| INVALID);
         }
     }

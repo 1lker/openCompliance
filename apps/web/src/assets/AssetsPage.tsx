@@ -226,8 +226,10 @@ export function AssetsPage({ access, search, onNavigateSearch, onAccessChange }:
               ...sourceFacts(asset),
               asset.owner
                 ? personInSentence(asset.owner)
-                : <PersonFact key="owner" person={null} open={asset.state === "active"} />,
-              scopeText(asset),
+                : asset.provider === "aws"
+                  ? !narrow && t("awsInventory.unassigned")
+                  : <PersonFact key="owner" person={null} open={asset.state === "active"} />,
+              (asset.provider !== "aws" || !narrow) && scopeText(asset),
             ]}
           />
         )}
