@@ -158,6 +158,47 @@
   font-weight: var(--font-weight-normal);
 }
 
+/*
+ * A settings pane is a page inside the settings dialog: an empty pane, or an empty group on it (API tokens, Message
+ * templates), takes the page's blank slate again (a dashed frame, the text centred), not the quiet inline line of a
+ * dialog. The frame is a little shorter than on a page.
+ */
+.oc-settings-dialog-pane :is(.oc-page-regions, .oc-region) :is(.astryx-empty-state, .oc-empty-state):not([data-placement="region"]) {
+  align-items: center;
+  gap: var(--spacing-3);
+  padding: var(--spacing-8) var(--spacing-6);
+  border: 1px dashed color-mix(in srgb, var(--color-text-primary) 20%, transparent);
+  border-radius: var(--radius-container);
+  text-align: center;
+}
+
+.oc-settings-dialog-pane :is(.oc-page-regions, .oc-region) :is(.astryx-empty-state, .oc-empty-state):not([data-placement="region"])
+  :is(.astryx-empty-state-title, .astryx-empty-state-description, .oc-empty-state-title, .oc-empty-state-description) {
+  align-self: center;
+  max-inline-size: 26rem;
+}
+
+.oc-settings-dialog-pane :is(.oc-page-regions, .oc-region) .oc-empty-state:not([data-placement="region"])
+  :is(.oc-empty-state-text, .oc-empty-state-actions) {
+  align-items: center;
+  justify-content: center;
+  max-inline-size: 26rem;
+}
+
+.oc-settings-dialog-pane :is(.oc-page-regions, .oc-region) :is(.astryx-empty-state, .oc-empty-state):not([data-placement="region"])
+  :is(.astryx-empty-state-title, .oc-empty-state-title) {
+  color: var(--color-text-primary);
+  font-size: var(--text-large-size);
+  line-height: var(--text-large-leading);
+  font-weight: var(--font-weight-medium);
+}
+
+@media (width < 40rem) {
+  .oc-settings-dialog-pane :is(.oc-page-regions, .oc-region) :is(.astryx-empty-state, .oc-empty-state):not([data-placement="region"]) {
+    padding: var(--spacing-6) var(--spacing-4);
+  }
+}
+
 /* A whole-page state (FullPageState) draws its own column; the blank-slate frame is not part of it. */
 .oc-full-page-state .astryx-empty-state {
   padding: 0;

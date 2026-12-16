@@ -634,6 +634,11 @@ ol.oc-rows:has(> .oc-list-row-item) {
   text-align: end;
 }
 
+/* A value that is a button ("Create role") keeps its label whole; the row's text wraps instead. */
+.oc-setting-row-value:has(> button) {
+  flex-shrink: 0;
+}
+
 @media (width < 40rem) {
   .oc-setting-row,
   .oc-setting-row:not([data-described]) {
