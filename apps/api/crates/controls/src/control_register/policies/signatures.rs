@@ -8,7 +8,7 @@ use axum::{
 use chrono::{DateTime, Utc};
 use open_compliance_core::route_guard::{APPROVE, READ_POLICIES};
 use serde::{Deserialize, Serialize};
-use sha2::{Digest, Sha256};
+use open_compliance_core::canonical_json::{hex_lower, sha256_hex};
 use sqlx::{FromRow, PgConnection};
 use utoipa::ToSchema;
 
@@ -194,7 +194,7 @@ impl Receipt {
         let unavailable=||AppError::internal(ErrorCode::ExportUnavailable);
         let source=serde_json::to_vec(&(&doc.title,&doc.content)).map_err(|_|unavailable())?;
         let mut facts=vec![
-            ("Document",self.reference.clone()),("Source SHA-256",format!("{:x}",Sha256::digest(source))),
+            ("Document",self.reference.clone()),("Source SHA-256",sha256_hex(&source)),
             ("Signed by",self.name),("Member",self.signer),
             ("Viewed",doc.viewed_at.to_rfc3339()),("Consented",self.consented.to_rfc3339()),
             ("Consent","I agree to sign this revision electronically.".to_owned()),
@@ -203,9 +203,8 @@ impl Receipt {
         let document=pdf::Document{title:doc.title.clone(),facts:facts.clone(),content:doc.content.clone(),footer:self.reference.clone()};
         let bytes=pdf::render(&doc.title,&[document]).map_err(|_|unavailable())?;
         let (key,seal)=open_compliance_core::server_secret::document_seal(&bytes).map_err(|_|unavailable())?;
-        let hex=|bytes:Vec<u8>|bytes.iter().map(|b|format!("{b:02x}")).collect::<String>();
-        facts.extend([("Title",doc.title.clone()),("PDF SHA-256",format!("{:x}",Sha256::digest(&bytes))),
-            ("Ed25519 public key",hex(key)),("Ed25519 signature",hex(seal))]);
+        facts.extend([("Title",doc.title.clone()),("PDF SHA-256",sha256_hex(&bytes)),
+            ("Ed25519 public key",hex_lower(key)),("Ed25519 signature",hex_lower(seal))]);
         let cert=pdf::Document{title:"Completion certificate".to_owned(),facts,
             content:"Verify the detached signature over the original PDF bytes using the public key in the workspace copy of this certificate.".to_owned(),
             footer:self.reference};
