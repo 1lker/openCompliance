@@ -213,16 +213,17 @@ function queueSections(work: MyWork, firstRows: QueueRow[], omitSetup: boolean, 
 }
 
 /**
- * How many rows each section lists. The open sections share Home's preview limit (less the audit requests' row): each
- * holds one place, then the rest go in order, most urgent first. A folded section lists up to the limit itself.
+ * How many rows each section lists, filled in priority order. The open sections come first: Overdue lists up to
+ * Home's preview limit, and each later open section lists what is left of it, at least one row, so a section is
+ * never left without a row of its own. A folded section lists up to the limit itself when opened.
  */
 function sectionRows(sections: readonly QueueSection[], limit: number): QueueRow[][] {
-  let left = limit - sections.filter((section) => section.open).length;
+  let left = limit;
   return sections.map((section) => {
-    if (!section.open) return section.rows.slice(0, HOME_PREVIEW_LIMIT);
-    const extra = Math.max(0, Math.min(section.rows.length - 1, left));
-    left -= extra;
-    return section.rows.slice(0, 1 + extra);
+    if (!section.open) return section.rows.slice(0, limit);
+    const listed = Math.max(1, Math.min(section.rows.length, left));
+    left = Math.max(0, left - listed);
+    return section.rows.slice(0, listed);
   });
 }
 
@@ -321,7 +322,7 @@ export default function HomeQueue({
   const omitSetup = reachesSection(access, "setupChecklist");
   const firstRows = data ? firstPage(data, omitSetup) : [];
   const sections = data ? queueSections(data, firstRows, omitSetup, program) : [];
-  const listed = sectionRows(sections, HOME_PREVIEW_LIMIT - (waiting ? 1 : 0));
+  const listed = sectionRows(sections, HOME_PREVIEW_LIMIT);
   const rows = listed.flat();
   const openRows = sections.reduce((sum, section, index) => sum + (section.open ? listed[index]!.length : 0), 0);
   const previewSize = openRows + (waiting ? 1 : 0);

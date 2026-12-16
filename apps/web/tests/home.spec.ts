@@ -294,14 +294,17 @@ test("keeps program issues visible alongside a large overdue backlog and links p
     ...myWork, scope: "mine", groups: { ...myWork.groups, waiting: { ...myWork.groups.waiting, total: 83, nextCursor: "more" } },
   } }));
   await page.goto("/");
-  // The connection, the failed check and the auditor follow-up keep an open section each, so five open sections share
-  // five rows, each keeping a place; the other waiting work is folded.
+  // The connection, the failed check and the auditor follow-up keep an open section each; the other waiting work is
+  // folded. Overdue lists its five rows first, and every later open section still lists one.
   await expect(sectionTriggers(page)).toHaveText(["Overdue 6", "Due soon 1", "Connections 1", "Failed checks 1", "Auditor follow-ups 1", "Waiting 1", "Later 1"]);
   expect(await sectionTriggers(page).evaluateAll((buttons) => buttons.map((button) => button.getAttribute("aria-expanded"))))
     .toEqual(["true", "true", "true", "true", "true", "false", "false"]);
-  await expect(queueRows(page)).toHaveCount(5);
-  expect(await listRowTitles(queueRows(page))).toEqual(["Team request 1", "Example certificate", "GitHub", checks[0]!.title, "Audit sample"]);
-  await expect(queue(page).getByRole("link", { name: "5 more", exact: true })).toHaveAttribute("href", "/my-work?scope=everyone&urgency=overdue");
+  await expect(queueRows(page)).toHaveCount(9);
+  expect(await listRowTitles(queueRows(page))).toEqual([
+    "Team request 1", "Team request 2", "Team request 3", "Team request 4", "Team request 5",
+    "Example certificate", "GitHub", checks[0]!.title, "Audit sample",
+  ]);
+  await expect(queue(page).getByRole("link", { name: "1 more", exact: true })).toHaveAttribute("href", "/my-work?scope=everyone&urgency=overdue");
   await queue(page).getByRole("button", { name: "Waiting 1", exact: true }).click();
   expect(await listRowTitles(queueRows(page))).toContain("Production change exception");
   const yours = queue(page).getByRole("list", { name: "Assigned to you", exact: true });
@@ -312,6 +315,23 @@ test("keeps program issues visible alongside a large overdue backlog and links p
   await expect(page).toHaveURL("/my-work?urgency=waiting");
   await expect(page.getByRole("region", { name: "Waiting for you" })).toBeVisible();
   await expect(page.getByRole("region", { name: "Overdue" })).toHaveCount(0);
+});
+
+test("fills the open sections in order: overdue rows first, then what is left of five for due work, and one row of each later section", async ({ page }) => {
+  await routeWorkspace(page, operator);
+  const overdue = [1, 2].map((number) => ({ ...myWork.groups.overdue.items[0]!, id: String(500 + number), title: `Team request ${number}` }));
+  const certificates = [1, 2, 3, 4].map((number) => item({
+    kind: "vendor_certificate", primaryAction: "record_vendor_review", id: String(80 + number), title: `Certificate ${number}`, dueOn: "2026-12-06",
+  }));
+  await page.route("**/api/my-work*", (route) => route.fulfill({ json: {
+    ...myWork, groups: { ...myWork.groups, overdue: group(overdue), dueSoon: group(certificates) },
+  } }));
+  await page.goto("/");
+  await expect(sectionTriggers(page)).toHaveText(["Overdue 2", "Due soon 4", "Failed checks 1", "Later 1"]);
+  expect(await listRowTitles(queueRows(page))).toEqual([
+    "Team request 1", "Team request 2", "Certificate 1", "Certificate 2", "Certificate 3", checks[0]!.title,
+  ]);
+  await expect(queue(page).getByRole("link", { name: "1 more", exact: true })).toBeVisible();
 });
 
 test("links the waiting audit count to the open requests, excluding sent and closed answers", async ({ page }) => {
