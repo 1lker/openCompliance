@@ -55,32 +55,3 @@ export function AsideSection({ title, level = 3, meta, children }: {
     </section>
   );
 }
-
-export type BarSegment = { id: string; tone: "error" | "warning" | "success" | "neutral"; value: number };
-
-/**
- * One total as a bar of its parts, each part in the muted fill of its state's badge, so a state has one colour on the
- * page. A part above zero keeps a width the eye can find. The words beside the bar always carry the counts; `label`
- * says them to assistive technology.
- */
-export function SegmentBar({ label, segments }: { label: string; segments: readonly BarSegment[] }) {
-  const shown = segments.filter((segment) => segment.value > 0);
-  const total = shown.reduce((sum, segment) => sum + segment.value, 0);
-  const gap = 0.6;
-  const room = 100 - gap * Math.max(0, shown.length - 1);
-  const widths = shown.map((segment) => Math.max(2, (segment.value / Math.max(total, 1)) * room));
-  const scale = room / Math.max(widths.reduce((sum, width) => sum + width, 0), 1);
-  let x = 0;
-  return (
-    <span className="oc-segment-bar" role="img" aria-label={label}>
-      <svg viewBox="0 0 100 1" preserveAspectRatio="none" aria-hidden="true" focusable="false">
-        {shown.map((segment, index) => {
-          const width = widths[index]! * scale;
-          const rect = <rect key={segment.id} x={x} y={0} width={width} height={1} data-tone={segment.tone} />;
-          x += width + gap;
-          return rect;
-        })}
-      </svg>
-    </span>
-  );
-}

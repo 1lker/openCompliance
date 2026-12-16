@@ -2025,7 +2025,7 @@ a:has(.oc-break-at-separators) {
   opacity: 1;
 }
 
-/* Home's two columns, its facts blocks and the result bar (ui/layout/HomeColumns.tsx, DESIGN.md pattern 4). */
+/* Home's two columns and its facts blocks (ui/layout/HomeColumns.tsx, DESIGN.md pattern 4). */
 .oc-home-columns {
   display: grid;
   grid-template-columns: minmax(0, 1fr);
@@ -2092,35 +2092,6 @@ a:has(.oc-break-at-separators) {
   flex-wrap: wrap;
   align-items: baseline;
   column-gap: var(--spacing-2);
-}
-
-.oc-segment-bar {
-  display: block;
-  block-size: var(--spacing-2);
-  border-radius: var(--radius-full);
-  overflow: hidden;
-}
-
-.oc-segment-bar > svg {
-  display: block;
-  inline-size: 100%;
-  block-size: 100%;
-}
-
-.oc-segment-bar rect[data-tone="error"] {
-  fill: var(--color-error-muted);
-}
-
-.oc-segment-bar rect[data-tone="warning"] {
-  fill: var(--color-warning-muted);
-}
-
-.oc-segment-bar rect[data-tone="success"] {
-  fill: var(--color-success-muted);
-}
-
-.oc-segment-bar rect[data-tone="neutral"] {
-  fill: var(--color-neutral);
 }
 
 /* A segmented bar's legend key: a short piece of the same fill as its part of the bar, so key and part always match. */

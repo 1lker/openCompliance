@@ -17,8 +17,9 @@ import { workspaceHref } from "../routes/paths";
 import { sameMemberScope, sessionScopeKey } from "../shared/access";
 import { withRequestTimeout } from "../shared/timeouts";
 import { RelativeTime } from "../ui/DateText";
-import { AsideSection, ContentStack, EmptyState, InlineRow, SegmentBar, TightStack, type BarSegment } from "../ui/layout";
+import { AsideSection, ContentStack, EmptyState, InlineRow, TightStack } from "../ui/layout";
 import { Mark } from "../ui/marks/Mark";
+import { SegmentedBar, type BarSegment } from "../ui/SegmentedBar";
 import { RegionSkeleton } from "../ui/states/PageSkeleton";
 import { CHECK_RESULT_FORMS, CheckResultBadge } from "../ui/status/CheckResultBadge";
 import { StatusMark } from "../ui/status/StatusMark";
@@ -217,8 +218,8 @@ function checkResults(overview: Overview): [CheckStatus, number][] {
   return results;
 }
 
-/** Each result's part of the bar takes the muted fill of the result's badge. */
-const RESULT_TONES: Record<CheckStatus, BarSegment["tone"]> = {
+/** Each result's part of the bar takes the colour of the result's badge. */
+const RESULT_VARIANTS: Record<CheckStatus, BarSegment["variant"]> = {
   failed: "error",
   insufficient_evidence: "warning",
   passed: "success",
@@ -237,9 +238,10 @@ function ChecksBlock({ access, overview }: { access: WorkspaceAccess; overview: 
   return (
     <ContentStack role="group" aria-label="Check results">
       <Text type="large" weight="medium" hasTabularNumbers>{total}</Text>
-      <SegmentBar
-        label={`Checks by result: ${results.map(([result, count]) => `${count} ${CHECK_RESULT_FORMS[result].label.toLowerCase()}`).join(", ")}`}
-        segments={results.map(([result, count]) => ({ id: result, tone: RESULT_TONES[result], value: count }))}
+      <SegmentedBar
+        total={results.reduce((sum, [, count]) => sum + count, 0)}
+        segments={results.map(([result, count]) => ({ label: CHECK_RESULT_FORMS[result].label, count, variant: RESULT_VARIANTS[result] }))}
+        hasLegend={false}
       />
       <TightStack>
         {results.map(([result, count]) => {
