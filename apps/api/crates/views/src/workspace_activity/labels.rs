@@ -720,6 +720,23 @@ pub const EVENT_LABELS: &[(&str, &str)] = &[
     ("isms_objective_recorded", "ISMS objective recorded"),
     ("isms_register_recorded", "ISMS register recorded"),
     (
+        "hipaa_sra_assessment_created",
+        "HIPAA security risk assessment created",
+    ),
+    (
+        "hipaa_sra_version_completed",
+        "HIPAA security risk assessment version completed",
+    ),
+    (
+        "hipaa_sra_version_started",
+        "HIPAA security risk assessment version started",
+    ),
+    ("hipaa_sra_risk_linked", "HIPAA threat linked to a risk"),
+    (
+        "hipaa_sra_exported",
+        "HIPAA security risk assessment exported",
+    ),
+    (
         "audit_iso27001_soa_selected",
         "ISO 27001 Statement of Applicability selected for audit",
     ),
@@ -934,6 +951,7 @@ mod tests {
         include_str!("../../../../migrations/0309_custom_framework_editor.sql"),
         include_str!("../../../../migrations/0327_ad_hoc_tasks_and_not_relevant.sql"),
         include_str!("../../../../migrations/0328_comment_edits_and_sign_in_factors.sql"),
+        include_str!("../../../../migrations/0331_hipaa_security_risk_assessment.sql"),
         include_str!("../../../../migrations/0335_workspace_brand.sql"),
     ];
     const CUSTOM_ROLES_CHECK: &str = include_str!("../../../../migrations/0310_custom_roles.sql");
@@ -973,7 +991,7 @@ mod tests {
             db_kinds.insert(&rest[..end]);
             rest = &rest[end + 1..];
         }
-        assert_eq!(db_kinds.len(), 393);
+        assert_eq!(db_kinds.len(), 398);
         let known: BTreeSet<&str> = EVENT_LABELS.iter().map(|(kind, _)| *kind).collect();
         let missing: Vec<&str> = db_kinds.difference(&known).copied().collect();
         assert!(
