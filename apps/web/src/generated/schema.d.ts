@@ -30471,7 +30471,10 @@ export interface components {
          * @enum {string}
          */
         PeopleJoinsTrainingSourceKind: "knowbe4_csv" | "hris_training_csv" | "hris_fields";
-        /** @description A page of the register, by name. */
+        /**
+         * @description A page of the register: overdue people first, then in progress, complete, nothing assigned,
+         *     excluded and left, each by name.
+         */
         PeopleRegisterPage: {
             access: components["schemas"]["Member"];
             /** Format: int64 */
@@ -30479,29 +30482,32 @@ export interface components {
             /** Format: int64 */
             pageSize: number;
             people: components["schemas"]["RegisterPerson"][];
-            summary: components["schemas"]["PeopleSummary"];
+            sections: components["schemas"]["PeopleSections"];
             /**
              * Format: int64
              * @description People matching the filters.
              */
             total: number;
         };
-        /** @description Totals over the active people of the directory, whatever the filters. */
-        PeopleSummary: {
+        /**
+         * @description How many people matching the filters stand in each section of the register, whatever the page.
+         *     A person is in one section: left, else excluded, else overdue (a policy or training past its
+         *     due date), else nothing assigned, else complete (every assigned policy and training done),
+         *     else in progress.
+         */
+        PeopleSections: {
             /** Format: int64 */
-            active: number;
+            complete: number;
             /** Format: int64 */
             excluded: number;
-            /**
-             * Format: int64
-             * @description Active people with at least one overdue policy acknowledgement.
-             */
-            overduePolicies: number;
-            /**
-             * Format: int64
-             * @description Active people with at least one overdue training.
-             */
-            overdueTrainings: number;
+            /** Format: int64 */
+            inProgress: number;
+            /** Format: int64 */
+            left: number;
+            /** Format: int64 */
+            nothingAssigned: number;
+            /** Format: int64 */
+            overdue: number;
         };
         /**
          * @description Whether a schedule period of a control had evidence, judged as of an audit period's last day.
@@ -30639,6 +30645,13 @@ export interface components {
             displayName: string;
             id: string;
         };
+        /**
+         * @description The section of the register a person stands in: left, else excluded, else overdue (a policy or
+         *     training past its due date), else nothing assigned, else complete (every assigned policy and
+         *     training done), else in progress.
+         * @enum {string}
+         */
+        PersonSection: "overdue" | "inProgress" | "complete" | "nothingAssigned" | "excluded" | "left";
         /**
          * @description Where a person of the directory came from.
          * @enum {string}
@@ -33569,6 +33582,7 @@ export interface components {
             screening: components["schemas"]["ScreeningState"];
             /** Format: date */
             screeningCompletedOn: string | null;
+            section: components["schemas"]["PersonSection"];
             source: components["schemas"]["PersonSource"];
             trainings: components["schemas"]["PersonTaskCounts"];
         };
@@ -85893,7 +85907,7 @@ export interface operations {
         };
         requestBody?: never;
         responses: {
-            /** @description Up to 50 people of the directory by name, with their policies, trainings, screening, groups and exclusion */
+            /** @description Up to 50 people of the directory by section (overdue first), then name, with their policies, trainings, screening, groups and exclusion */
             200: {
                 headers: {
                     [name: string]: unknown;

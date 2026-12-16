@@ -16,12 +16,13 @@ import { DateText } from "../ui/DateText";
 import { useDebouncedSearch } from "../ui/forms/useDebouncedSearch";
 import {
   ContentStack,
-  CountLinks,
   EmptyState,
   Facts,
   FilterBar,
   FilterSelector,
+  FoldedRows,
   InlineFacts,
+  NarrowFilters,
   PageFailure,
   RecordPages,
   RegisterTable,
@@ -40,7 +41,7 @@ import { DeviceStandingMark, deviceName, osText } from "./DeviceList";
 import { deviceKey } from "./devicesTransport";
 import { devicesPageQuery, peoplePageQuery } from "./queries";
 import { isPeopleStatus, peopleHref, type PeopleRoute } from "./route";
-import type { PersonTaskCounts, RegisterPerson } from "./transport";
+import { PEOPLE_SECTIONS, type PeopleSection, type PersonTaskCounts, type RegisterPerson } from "./transport";
 
 const FIRST_PAGE = { page: 1, peek: null } as const;
 
@@ -54,6 +55,16 @@ const SHOW_OPTIONS = [
   { value: "everyone", label: "Everyone" },
   { value: "overdue", label: "Something overdue" },
 ];
+
+/** Each section's name, and whether it opens on arrival: what needs a decision is open, the rest folded. */
+const SECTIONS: Record<PeopleSection, { label: string; open: boolean }> = {
+  overdue: { label: "Overdue", open: true },
+  inProgress: { label: "In progress", open: true },
+  complete: { label: "Complete", open: false },
+  nothingAssigned: { label: "Nothing assigned", open: false },
+  excluded: { label: "Excluded", open: false },
+  left: { label: "Left", open: false },
+};
 
 export const sourceLabels: Record<RegisterPerson["source"], string> = {
   member: "Workspace member",
@@ -75,15 +86,18 @@ function countsText(counts: PersonTaskCounts, noun: "policy" | "training"): stri
   return `${counts.done} of ${counts.assigned} ${counts.assigned === 1 ? noun : plural}`;
 }
 
-function overdueCount(person: RegisterPerson): number {
-  return person.policies.overdue + person.trainings.overdue;
+/** A row's end fact for one kind of task: what is overdue when anything is (`1 training overdue`), else the progress. */
+function askedText(counts: PersonTaskCounts, noun: "policy" | "training"): string | null {
+  if (counts.overdue === 0) return countsText(counts, noun);
+  const plural = noun === "policy" ? "policies" : "trainings";
+  return `${counts.overdue} ${counts.overdue === 1 ? noun : plural} overdue`;
 }
 
-/** The one state worth noticing at the end of a person's title line. */
+/** The state worth noticing at the end of a person's title line, for a list without section headings to say it. */
 function PersonState({ person }: { person: RegisterPerson }) {
   if (!person.active) return <LifecycleText kind="directory_person" state="left" />;
   if (person.excludedReason) return <LifecycleText kind="directory_person" state="excluded" />;
-  const overdue = overdueCount(person);
+  const overdue = person.policies.overdue + person.trainings.overdue;
   if (overdue > 0) return <StatusMark form="attention" label={`${overdue} overdue`} />;
   return null;
 }
@@ -100,7 +114,8 @@ function TaskFact({ counts, noun }: { counts: PersonTaskCounts; noun: "policy" |
 
 /**
  * The People tab: the directory as one-column list rows (name and state, then email, department and what was asked of
- * them), the summary counts above it, search and filters in the URL, and a person's peek over the list.
+ * them) in sections by what they owe (overdue and in progress open, the rest folded behind their count), search and
+ * filters in the URL, and a person's peek over the list.
  */
 export default function PeopleList({
   access,
@@ -116,6 +131,7 @@ export default function PeopleList({
   onScopeError: (failure: unknown) => void;
 }) {
   const narrow = useIsNarrow();
+  const [toggled, setToggled] = useState<Partial<Record<PeopleSection, boolean>>>({});
   const query = useQuery(peoplePageQuery(access, {
     q: route.q, status: route.status, overdue: route.overdue, group: route.group, page: route.page,
   }));
@@ -136,12 +152,51 @@ export default function PeopleList({
       : `${data.total} ${data.total === 1 ? "person" : "people"}`
     : undefined;
 
+  const present = PEOPLE_SECTIONS
+    .map((section) => ({ section, rows: people.filter((person) => person.section === section) }))
+    .filter(({ rows }) => rows.length > 0);
+  const firstOpen = present.find(({ section }) => SECTIONS[section].open) ?? present[0];
+  // A section opens on arrival by its rule, stays as the person last left it, and opens when the peeked row is in it.
+  const sections = present.map((entry) => ({
+    ...entry,
+    isOpen: entry.rows.some((person) => person.id === route.peek)
+      || (toggled[entry.section] ?? (SECTIONS[entry.section].open || entry === firstOpen)),
+  }));
+  const narrowedBy = (route.status !== "active" ? 1 : 0) + (route.overdue ? 1 : 0);
+  const filters = (
+    <>
+      <FilterSelector
+        label="Status"
+        isLabelHidden
+        options={STATUS_OPTIONS}
+        value={route.status}
+        defaultValue="active"
+        onChange={(value) => onNavigate({ status: isPeopleStatus(value) ? value : "active", ...FIRST_PAGE })}
+      />
+      <FilterSelector
+        label="Show"
+        isLabelHidden
+        options={SHOW_OPTIONS}
+        value={route.overdue ? "overdue" : "everyone"}
+        defaultValue="everyone"
+        onChange={(value) => onNavigate({ overdue: value === "overdue", ...FIRST_PAGE })}
+      />
+    </>
+  );
+  const pages = (
+    <RecordPages label="People pages" page={route.page} hasMore={hasMore} isDisabled={query.isFetching}
+      pageSize={data?.pageSize} itemCount={people.length}
+      onChange={(page) => onNavigate({ page, peek: null }, { settled: true })} />
+  );
+
+  // Headings whenever the result spans more than one section, also on a page that falls inside one.
+  const sectioned = data ? PEOPLE_SECTIONS.filter((section) => data.sections[section] > 0).length > 1 : false;
   const columns: TableColumn<RegisterPerson>[] = [{
     key: "person",
     header: "Person",
     width: proportional(1, { minWidth: 0 }),
     renderCell: (person) => {
-      const asked = [countsText(person.policies, "policy"), countsText(person.trainings, "training")]
+      const asked = [askedText(person.policies, "policy"), askedText(person.trainings, "training")]
         .filter((part): part is string => part !== null);
       return (
         <RowSummary
@@ -158,8 +213,12 @@ export default function PeopleList({
               <bdi>{person.displayName}</bdi>
             </Link>
           )}
-          status={<PersonState person={person} />}
-          meta={<InlineFacts items={[person.email, person.department, sourceLabels[person.source]]} />}
+          status={sectioned ? undefined : <PersonState person={person} />}
+          meta={<InlineFacts items={[
+            person.department ?? person.email,
+            person.memberRole ? roleLabels[person.memberRole] : null,
+            sourceLabels[person.source],
+          ]} />}
           metaTitle={[person.email, person.department].filter(Boolean).join(" · ")}
           date={asked.length > 0 ? <InlineFacts items={asked} /> : undefined}
         />
@@ -169,24 +228,6 @@ export default function PeopleList({
 
   return (
     <ContentStack>
-      {data && (
-        <CountLinks
-          aria-label="People summary"
-          items={[
-            { id: "active", label: <Text color="secondary">Active</Text>, count: data.summary.active,
-              href: peopleHref({}), isCurrent: !hasFilters },
-            { id: "policies", label: <Text color="secondary">Overdue policies</Text>, count: data.summary.overduePolicies,
-              href: peopleHref({ overdue: true }), isCurrent: route.overdue,
-              onClick: (event) => { if (isPlainLinkClick(event)) { event.preventDefault(); onNavigate({ ...FIRST_PAGE, q: "", status: "active", group: null, overdue: true }); } } },
-            { id: "trainings", label: <Text color="secondary">Overdue trainings</Text>, count: data.summary.overdueTrainings,
-              href: peopleHref({ overdue: true }), isCurrent: route.overdue,
-              onClick: (event) => { if (isPlainLinkClick(event)) { event.preventDefault(); onNavigate({ ...FIRST_PAGE, q: "", status: "active", group: null, overdue: true }); } } },
-            { id: "excluded", label: <Text color="secondary">Excluded</Text>, count: data.summary.excluded,
-              href: peopleHref({}), isCurrent: false,
-              onClick: (event) => { if (isPlainLinkClick(event)) { event.preventDefault(); onOpenDirectory(); } } },
-          ]}
-        />
-      )}
       <FilterBar
         label="Filter people"
         count={narrow && countText ? <VisuallyHidden role="status">{countText}</VisuallyHidden> : countText}
@@ -194,29 +235,14 @@ export default function PeopleList({
         <TextInput
           label="Search people"
           isLabelHidden
-          placeholder="Search by name, email or department"
+          placeholder="Search people"
           type="search"
           enterKeyHint="search"
           value={searchBox.draft}
           onChange={searchBox.onChange}
           onKeyDown={searchBox.onKeyDown}
         />
-        <FilterSelector
-          label="Status"
-          isLabelHidden
-          options={STATUS_OPTIONS}
-          value={route.status}
-          defaultValue="active"
-          onChange={(value) => onNavigate({ status: isPeopleStatus(value) ? value : "active", ...FIRST_PAGE })}
-        />
-        <FilterSelector
-          label="Show"
-          isLabelHidden
-          options={SHOW_OPTIONS}
-          value={route.overdue ? "overdue" : "everyone"}
-          defaultValue="everyone"
-          onChange={(value) => onNavigate({ overdue: value === "overdue", ...FIRST_PAGE })}
-        />
+        {narrow ? <NarrowFilters activeCount={narrowedBy}>{filters}</NarrowFilters> : filters}
       </FilterBar>
 
       {query.isPending ? (
@@ -245,19 +271,21 @@ export default function PeopleList({
             <PageFailure kind="refresh" title="Could not refresh people." loadedAt={query.dataUpdatedAt || undefined}
               isRetrying={query.isRefetching} onRetry={() => void query.refetch()} />
           )}
-          <RegisterTable
-            kind="records"
-            aria-label="People"
-            data={people}
-            idKey="id"
-            columns={columns}
-            isOneColumnList
-            pagination={(
-              <RecordPages label="People pages" page={route.page} hasMore={hasMore} isDisabled={query.isFetching}
-                pageSize={data?.pageSize} itemCount={people.length}
-                onChange={(page) => onNavigate({ page, peek: null }, { settled: true })} />
-            )}
-          />
+          {!sectioned ? (
+            <RegisterTable kind="records" aria-label="People" data={people} idKey="id" columns={columns} isOneColumnList
+              pagination={pages} />
+          ) : (
+            <>
+              {sections.map(({ section, rows, isOpen }) => (
+                <FoldedRows key={section} label={`${SECTIONS[section].label} ${data?.sections[section] ?? rows.length}`}
+                  isOpen={isOpen} onOpenChange={(open) => setToggled((current) => ({ ...current, [section]: open }))}>
+                  <RegisterTable kind="records" aria-label={SECTIONS[section].label} data={rows} idKey="id"
+                    columns={columns} isOneColumnList />
+                </FoldedRows>
+              ))}
+              {pages}
+            </>
+          )}
         </>
       )}
 
