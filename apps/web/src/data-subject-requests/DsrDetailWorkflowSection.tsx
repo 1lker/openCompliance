@@ -11,12 +11,12 @@ import { Text } from "@astryxdesign/core/Text";
 import { TextArea } from "@astryxdesign/core/TextArea";
 import { TextInput } from "@astryxdesign/core/TextInput";
 import { useEffect, useRef, useState } from "react";
+import { Trans, useTranslation } from "react-i18next";
+import { formatInlineCount } from "../i18n/privacy";
 import type { WorkspaceAccess } from "../api";
 import { type ApiError, isAuthError } from "../shared/apiError";
-import { scopeKinds } from "../program-scope/transport";
 import { DateField } from "../ui/DateField";
 import { DateText } from "../ui/DateText";
-import { formatDate } from "../ui/format";
 import {
   Actions,
   ContentStack,
@@ -42,6 +42,8 @@ import { meets } from "../workspace-session/capabilities";
 import { dsrErrorMessage, updateDataSubjectRequestWorkflow } from "./api";
 import { DsrArt19Text, DsrSystemExecutionText } from "./DsrStatus";
 import {
+  scopeKindLabel,
+  formatDate,
   ART19_STATUS_LABELS,
   canAcceptDsr,
   DSR_ART19_STATUSES,
@@ -72,41 +74,35 @@ function asIsoDate(value: string): ISODateString | undefined {
 
 const WORKFLOW_STEP_DEFS: ReadonlyArray<{
   key: keyof DsrWorkflowSteps;
-  title: string;
-  guidance: string;
+  titleKey: string;
+  guidanceKey: string;
 }> = [
   {
     key: "intakeDone",
-    title: "1. Intake and role check",
-    guidance: "Confirm UTC receipt date, rights requested, and controller or processor role.",
+    titleKey: "dsr.intakeStep",
+    guidanceKey: "dsr.intakeHint",
   },
   {
     key: "verificationDone",
-    title: "2. Identity verification and scope",
-    guidance: "Verify identity proportionally under GDPR Art. 12(6) and clarify broad scope if needed.",
+    titleKey: "dsr.verificationStep",
+    guidanceKey: "dsr.stepVerificationHint",
   },
   {
     key: "assessmentDone",
-    title: "3. Exemption and extension check",
-    guidance: "Screen statutory exemptions and decide within month 1 whether an Art. 12(3) extension applies.",
+    titleKey: "dsr.assessmentStep",
+    guidanceKey: "dsr.assessmentHint",
   },
   {
     key: "executionDone",
-    title: "4. Discovery, execution, and Art. 19 notice",
-    guidance: "Complete actions across affected systems, redact third-party data, and notify downstream recipients.",
+    titleKey: "dsr.executionStep",
+    guidanceKey: "dsr.executionHint",
   },
   {
     key: "deliveryDone",
-    title: "5. Secure delivery and closure",
-    guidance: "Deliver the response securely within the statutory deadline and retain a privacy-minimized record.",
+    titleKey: "dsr.deliveryStep",
+    guidanceKey: "dsr.deliveryHint",
   },
 ];
-
-function scopeKindLabel(kind: string): string {
-  if (Object.hasOwn(scopeKinds, kind)) return scopeKinds[kind as keyof typeof scopeKinds];
-  const spaced = kind.replaceAll("_", " ").trim();
-  return spaced ? `${spaced[0]!.toUpperCase()}${spaced.slice(1)}` : kind;
-}
 
 type SystemDraft = {
   scopeEntryId: string;
@@ -161,6 +157,7 @@ function UpdateWorkflowDrawer({
   onSaved: (detail: DataSubjectRequestDetail, message: string) => void;
   onAccessChange: (error?: ApiError) => void;
 }) {
+  const { t } = useTranslation("privacy");
   const [opened] = useState<WorkflowDraft>(() => initialWorkflowDraft(request));
   const [steps, setSteps] = useState<DsrWorkflowSteps>(opened.steps);
   const [art19Status, setArt19Status] = useState<DsrArt19Status>(opened.art19Status);
@@ -196,9 +193,9 @@ function UpdateWorkflowDrawer({
 
   const art19DateError = request.art19Applicable && art19Status === "sent" && art19NotifiedOn !== ""
     ? !asIsoDate(art19NotifiedOn)
-      ? "Enter a valid UTC notification date."
+      ? t("dsr.invalidNoticeDateUtc")
       : art19NotifiedOn < request.receivedOn
-        ? `Notification date cannot be before receipt (${formatDate(request.receivedOn)}).`
+        ? t("dsr.noticeBefore", { date: formatDate(request.receivedOn) })
         : ""
     : "";
 
@@ -249,14 +246,14 @@ function UpdateWorkflowDrawer({
         next.signal,
       );
       if (next.signal.aborted) return;
-      onSaved(response.request, "Workflow progress updated.");
+      onSaved(response.request, t("dsr.workflowSaved"));
     } catch (failure) {
       if (next.signal.aborted) return;
       if (isAuthError(failure)) {
         onAccessChange(failure);
         return;
       }
-      setError(dsrErrorMessage(failure, "Workflow progress could not be updated. Try again."));
+      setError(dsrErrorMessage(failure, t("dsr.workflowFailed")));
     } finally {
       if (controller.current === next) controller.current = null;
       setBusy(false);
@@ -265,24 +262,25 @@ function UpdateWorkflowDrawer({
 
   return (
     <FormDrawer
-      title="Update workflow progress"
+      cancelLabel={t("actions.cancel")}
+      title={t("dsr.updateProgress")}
       subtitle={request.requesterRef}
       size="wide"
       isOpen
       onClose={onClose}
       onSubmit={() => void submit()}
-      submitLabel="Save workflow"
+      submitLabel={t("dsr.saveWorkflow")}
       isSubmitting={busy}
       isDirty={isDirty}
       error={error || undefined}
       formRef={formRef}
     >
-      <PeekBlock title="Five-step DSR workflow">
+      <PeekBlock title={t("dsr.workflowTitle")}>
         {WORKFLOW_STEP_DEFS.map((step) => (
           <CheckboxInput
             key={step.key}
-            label={step.title}
-            description={step.guidance}
+            label={t(step.titleKey)}
+            description={t(step.guidanceKey)}
             value={steps[step.key]}
             onChange={(checked) => {
               setSteps((current) => ({ ...current, [step.key]: checked }));
@@ -296,8 +294,8 @@ function UpdateWorkflowDrawer({
       <Divider />
 
       <CheckboxInput
-        label="Third-party rights and personal data redacted"
-        description="Confirm other individuals' personal data and secrets were redacted (GDPR Art. 15(4))."
+        label={t("dsr.thirdPartyRedacted")}
+        description={t("dsr.redactHint")}
         value={thirdPartyRedacted}
         onChange={(checked) => { setThirdPartyRedacted(checked); setError(""); }}
         isDisabled={busy}
@@ -306,7 +304,7 @@ function UpdateWorkflowDrawer({
       {request.art19Applicable && (
         <>
           <Selector
-            label="Article 19 recipient notice"
+            label={t("dsr.article19Notice")}
             value={art19Status}
             options={DSR_ART19_STATUSES.map((value) => ({
               value,
@@ -322,7 +320,7 @@ function UpdateWorkflowDrawer({
           />
           {art19Status === "sent" && (
             <DateField
-              label="Recipients notified on (UTC)"
+              label={t("dsr.recipientsNotified")}
               isOptional
               presentation="native"
               value={asIsoDate(art19NotifiedOn)}
@@ -332,9 +330,9 @@ function UpdateWorkflowDrawer({
             />
           )}
           <TextArea
-            label="Article 19 recipient note"
+            label={t("dsr.recipientNote")}
             isOptional
-            description="Subprocessors or recipients notified of rectification, erasure, or restriction."
+            description={t("dsr.recipientHint")}
             value={art19RecipientsNote}
             onChange={(value) => { setArt19RecipientsNote(value); setError(""); }}
             rows={2}
@@ -347,14 +345,14 @@ function UpdateWorkflowDrawer({
       {systems.length > 0 && (
         <>
           <Divider />
-          <PeekBlock title="Affected system execution">
+          <PeekBlock title={t("dsr.systemExecution")}>
             <ContentStack>
               {systems.map((system) => (
                 <TightStack key={system.scopeEntryId}>
                   <Selector
                     label={system.name}
                     description={system.hasTask
-                      ? "Status updates automatically when the linked remediation task closes."
+                      ? t("dsr.autoStatus")
                       : undefined}
                     value={system.executionStatus}
                     options={DSR_SYSTEM_EXECUTION_STATUSES.map((value) => ({
@@ -374,7 +372,7 @@ function UpdateWorkflowDrawer({
                     isDisabled={busy || system.hasTask}
                   />
                   <TextInput
-                    label={`${system.name} execution note`}
+                    label={t("dsr.executionNote", { name: system.name })}
                     isOptional
                     value={system.note}
                     onChange={(value) => updateSystem(system.scopeEntryId, { note: value })}
@@ -417,6 +415,7 @@ export function DsrDetailWorkflowSection({
   onSaved,
   onAccessChange,
 }: DsrDetailWorkflowSectionProps) {
+  const { t } = useTranslation("privacy");
   const [editing, setEditing] = useState(false);
   const closed = isDsrClosed(request);
   const isInternalMember = meets(access, "any_internal_member");
@@ -430,37 +429,37 @@ export function DsrDetailWorkflowSection({
   const needsAcceptance = canManage && !closed && !request.acceptedAt && requiresSystemTasks(request.requestTypes);
   const acceptanceHint = needsAcceptance && !eligibleToAccept
     ? request.clockPaused
-      ? "Resume the identity-verification pause before accepting this request."
+      ? t("dsr.resumeBeforeAccept")
       : !isIdentityVerifiedForAcceptance(request.identityVerificationStatus)
-        ? "Verify the requester's identity before accepting this request to open per-system remediation tasks."
+        ? t("dsr.verifyBeforeAccept")
         : request.affectedSystems.length === 0
-          ? "Link affected systems before accepting this request."
+          ? t("dsr.linkBeforeAccept")
           : null
     : null;
 
   const actions = canManage && !closed ? (
-    <Button label="Update workflow" variant="secondary" onClick={() => setEditing(true)} />
+    <Button label={t("dsr.updateWorkflow")} variant="secondary" onClick={() => setEditing(true)} />
   ) : undefined;
 
   return (
     <Region
-      title="Workflow steps and affected systems"
-      meta={`${completedSteps} of ${WORKFLOW_STEP_DEFS.length} steps done`}
+      title={t("dsr.workflowAndSystems")}
+      meta={t("dsr.stepsDone", { completed: formatInlineCount(completedSteps), total: formatInlineCount(WORKFLOW_STEP_DEFS.length) })}
       actions={actions}
     >
       <ContentStack>
-        <Rows aria-label="DSR workflow steps">
+        <Rows aria-label={t("dsr.workflowSteps")}>
           {WORKFLOW_STEP_DEFS.map((step) => {
             const done = request.steps[step.key];
             return (
               <ListItem
                 key={step.key}
-                label={<Text>{step.title}</Text>}
-                description={<Text color="secondary">{step.guidance}</Text>}
+                label={<Text>{t(step.titleKey)}</Text>}
+                description={<Text color="secondary">{t(step.guidanceKey)}</Text>}
                 endContent={
                   <StatusMark
                     form={done ? "done" : "plain"}
-                    label={done ? "Done" : "Pending"}
+                    label={done ? t("dsr.done") : t("dsr.pending")}
                   />
                 }
               />
@@ -469,20 +468,20 @@ export function DsrDetailWorkflowSection({
         </Rows>
 
         <TightStack>
-          <Heading level={3}>Article 19 recipient notice and safeguards</Heading>
+          <Heading level={3}>{t("dsr.noticeAndSafeguards")}</Heading>
           <Facts placement="page">
-            <MetadataListItem label="Article 19 notice">
+            <MetadataListItem label={t("dsr.notice")}>
               <DsrArt19Text status={request.art19NoticeStatus} />
             </MetadataListItem>
             {request.art19Applicable && request.art19NotifiedOn && (
-              <MetadataListItem label="Notified on">
+              <MetadataListItem label={t("dsr.notified")}>
                 <DateText value={request.art19NotifiedOn} />
               </MetadataListItem>
             )}
-            <MetadataListItem label="Third-party redaction">
+            <MetadataListItem label={t("dsr.thirdPartyRedaction")}>
               <StatusMark
                 form={request.thirdPartyRightsRedacted ? "on" : "plain"}
-                label={request.thirdPartyRightsRedacted ? "Confirmed" : "Not confirmed"}
+                label={request.thirdPartyRightsRedacted ? t("dsr.confirmed") : t("dsr.unconfirmed")}
               />
             </MetadataListItem>
           </Facts>
@@ -492,18 +491,18 @@ export function DsrDetailWorkflowSection({
         </TightStack>
 
         <TightStack>
-          <Heading level={3}>Affected systems</Heading>
+          <Heading level={3}>{t("dsr.systems")}</Heading>
           {request.acceptedAt && (
             <InlineFacts>
-              <InlineFact>Accepted <DateText value={request.acceptedAt} /></InlineFact>
+              <InlineFact><Trans ns="privacy" i18nKey="dsr.acceptanceDate" components={{ date: <DateText value={request.acceptedAt} /> }} /></InlineFact>
               {request.acceptedBy && (
                 <InlineFact><Person person={request.acceptedBy} inline size="supporting" /></InlineFact>
               )}
               {linkedTaskCount > 0 && (
                 <InlineFact>
                   {openTasks === 0
-                    ? `All ${linkedTaskCount} system ${linkedTaskCount === 1 ? "task" : "tasks"} closed`
-                    : `${closedTasks} of ${linkedTaskCount} system ${linkedTaskCount === 1 ? "task" : "tasks"} closed`}
+                    ? t("dsr.allTasksClosed", { count: linkedTaskCount, value: formatInlineCount(linkedTaskCount) })
+                    : t("dsr.tasksClosed", { count: linkedTaskCount, value: formatInlineCount(linkedTaskCount), closed: formatInlineCount(closedTasks) })}
                 </InlineFact>
               )}
             </InlineFacts>
@@ -513,17 +512,17 @@ export function DsrDetailWorkflowSection({
             <ContentStack>
               <Text color="secondary">
                 {!closed && canManage
-                  ? "No affected systems linked yet."
-                  : "No affected systems recorded."}
+                  ? t("dsr.noneLinked")
+                  : t("dsr.noSystems")}
               </Text>
               {!closed && canManage && onEditRequest && (
                 <Actions>
-                  <Button label="Link affected systems" variant="secondary" onClick={onEditRequest} />
+                  <Button label={t("dsr.linkSystems")} variant="secondary" onClick={onEditRequest} />
                 </Actions>
               )}
             </ContentStack>
           ) : (
-            <Rows aria-label="Affected systems">
+            <Rows aria-label={t("dsr.systems")}>
               {request.affectedSystems.map((system) => {
                 const task = system.remediationTask ?? null;
                 if (!task) {
@@ -541,7 +540,7 @@ export function DsrDetailWorkflowSection({
                           <InlineFacts>
                             <InlineFact>{scopeKindLabel(system.kind)}</InlineFact>
                             {system.completedOn && (
-                              <InlineFact>Completed <DateText value={system.completedOn} /></InlineFact>
+                              <InlineFact><Trans ns="privacy" i18nKey="dsr.completionDate" components={{ date: <DateText value={system.completedOn} /> }} /></InlineFact>
                             )}
                           </InlineFacts>
                           {system.note && <WrittenText>{system.note}</WrittenText>}
@@ -570,20 +569,20 @@ export function DsrDetailWorkflowSection({
                       />
                     )}
                     onActivate={canOpenTask ? () => onOpenTask(task.id) : undefined}
-                    activateHint={canOpenTask ? (task.status === "fixed" ? "Review fix" : "Open task") : undefined}
+                    activateHint={canOpenTask ? (task.status === "fixed" ? t("dsr.reviewFix") : t("dsr.openTask")) : undefined}
                     menu={canOpenTask && canManageOpenTask ? (
                       <MoreMenu
-                        label={`More actions for ${system.name} task`}
+                        label={t("dsr.moreTaskActions", { name: system.name })}
                         alignment="end"
                         items={[
                           {
                             id: "reassign",
-                            label: "Change assignee",
+                            label: t("dsr.changeAssignee"),
                             onClick: () => onReassignSystemTask(system),
                           },
                           {
                             id: "close",
-                            label: "Close task with note",
+                            label: t("dsr.closeWithNote"),
                             onClick: () => onCloseSystemTask(system),
                           },
                         ]}
@@ -606,12 +605,12 @@ export function DsrDetailWorkflowSection({
                               <DueText
                                 date={task.dueOn}
                                 state={task.status === "verified" ? "none" : task.overdue ? "overdue" : "none"}
-                                prefix={task.status === "verified" || !task.overdue ? "Due" : undefined}
+                                prefix={task.status === "verified" || !task.overdue ? t("dsr.due") : undefined}
                               />
                             </InlineFact>
                           )}
                           {system.completedOn && (
-                            <InlineFact>Completed <DateText value={system.completedOn} /></InlineFact>
+                            <InlineFact><Trans ns="privacy" i18nKey="dsr.completionDate" components={{ date: <DateText value={system.completedOn} /> }} /></InlineFact>
                           )}
                         </InlineFacts>
                         {system.note && <WrittenText>{system.note}</WrittenText>}

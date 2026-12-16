@@ -4,6 +4,9 @@ import { MetadataListItem } from "@astryxdesign/core/MetadataList";
 import { Text } from "@astryxdesign/core/Text";
 import { useQuery } from "@tanstack/react-query";
 import { useLayoutEffect, useMemo, useRef } from "react";
+import { useTranslation } from "react-i18next";
+import { formatInlineCount } from "../i18n/privacy";
+import { RetryButton } from "../privacy/PrivacyFeedback";
 import { ApiError, type WorkspaceAccess } from "../api";
 import ControlPeekById from "../controls/ControlPeekById";
 import { ControlScopeError } from "../controls/transport";
@@ -18,7 +21,6 @@ import {
 import {
   isProgramRecordId,
   readScopeEntry,
-  scopeKinds,
   type ScopeDetail,
 } from "../program-scope/transport";
 import { riskRegisterKeys } from "../risk-register/queries";
@@ -241,6 +243,7 @@ function LinkedScopeEntryPeek({
   onAccessChange: (error?: ApiError) => void;
   onClose: () => void;
 }) {
+  const { t } = useTranslation("privacy");
   const validId = isProgramRecordId(entryId);
   const query = useQuery({
     queryKey: ["processing-activities", ...sessionScopeKey(access), "linked-scope", entryId],
@@ -257,8 +260,8 @@ function LinkedScopeEntryPeek({
 
   return (
     <PeekPanel
-      title={missing ? "Scope entry" : (entry?.name ?? fallbackTitle)}
-      subtitle={entry ? scopeKinds[entry.kind] : undefined}
+      title={missing ? t("processing.scopeEntry") : (entry?.name ?? fallbackTitle)}
+      subtitle={entry ? t(`processing.scope.${entry.kind}`) : undefined}
       isOpen
       wholeTimes
       focusKey={`scope:${entryId}`}
@@ -266,7 +269,7 @@ function LinkedScopeEntryPeek({
       footer={entry ? (
         <OriginScope origin={originLabel}>
           <Button
-            label="Open in Program scope"
+            label={t("processing.openScope")}
             variant="secondary"
             href={scopeHref({
               filter: entry.status === "retired" ? "retired" : "active",
@@ -280,36 +283,36 @@ function LinkedScopeEntryPeek({
         <EmptyState
           isCompact
           headingLevel={3}
-          title="Scope entry not found"
-          description="It may not exist in this workspace."
+          title={t("processing.scopeNotFound")}
+          description={t("processing.scopeNotFoundHint")}
         />
       ) : !detail && query.isError ? (
         <PageFailure
           kind="load"
           headingLevel={3}
           accessibilityLevel={2}
-          title="Could not load this scope entry."
-          onRetry={() => void query.refetch()}
+          title={t("processing.scopeFailed")}
+          action={<RetryButton onClick={() => void query.refetch()} />}
         />
       ) : !detail || !entry ? (
-        <PeekSkeleton label="Loading scope entry" />
+        <PeekSkeleton label={t("processing.scopeLoading")} />
       ) : (
         <ContentStack>
           <ScopeLifecycle entry={entry} />
           <WrittenText as="p">{entry.description}</WrittenText>
           <Facts placement="peek">
-            <MetadataListItem label="In scope">
+            <MetadataListItem label={t("processing.inScope")}>
               <ScopeInScopeFact detail={detail} />
             </MetadataListItem>
-            <MetadataListItem label="Linked">
+            <MetadataListItem label={t("processing.linked")}>
               <Text>
-                {entry.linkedControls} {entry.linkedControls === 1 ? "control" : "controls"} ·{" "}
-                {entry.linkedRisks} {entry.linkedRisks === 1 ? "risk" : "risks"}
+                {t("processing.controlCount", { count: entry.linkedControls, number: formatInlineCount(entry.linkedControls) })} ·{" "}
+                {t("processing.riskCount", { count: entry.linkedRisks, number: formatInlineCount(entry.linkedRisks) })}
               </Text>
             </MetadataListItem>
-            <MetadataListItem label="Current revision">
+            <MetadataListItem label={t("processing.currentRevision")}>
               <InlineRow>
-                <Text>Revision {entry.revision}</Text>
+                <Text>{t("processing.revisionNumber", { number: formatInlineCount(entry.revision) })}</Text>
                 {entry.revisedBy && (
                   <>
                     <Text type="supporting" color="secondary" aria-hidden="true">·</Text>

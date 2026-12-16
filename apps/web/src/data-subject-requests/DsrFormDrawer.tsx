@@ -8,10 +8,14 @@ import { Text } from "@astryxdesign/core/Text";
 import { TextArea } from "@astryxdesign/core/TextArea";
 import { TextInput } from "@astryxdesign/core/TextInput";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useTranslation } from "react-i18next";
+import { formatNumber } from "../i18n";
+import { formatInlineCount } from "../i18n/privacy";
+import { RetryButton } from "../privacy/PrivacyFeedback";
 import type { WorkspaceAccess } from "../api";
 import { type ApiError, isAuthError } from "../shared/apiError";
 import { createRequestId } from "../shared/requestId";
-import { listScopeEntries, scopeKinds, type ScopeEntry } from "../program-scope/transport";
+import { listScopeEntries, type ScopeEntry } from "../program-scope/transport";
 import { DateField } from "../ui/DateField";
 import { InlineFacts, PageFailure } from "../ui/layout";
 import { FormDrawer } from "../ui/overlay/FormDrawer";
@@ -24,6 +28,7 @@ import {
   updateDataSubjectRequest,
 } from "./api";
 import {
+  scopeKindLabel,
   DSR_EMAIL_MAX,
   DSR_INTAKE_CHANNELS,
   DSR_MAX_AFFECTED_SYSTEMS,
@@ -65,12 +70,6 @@ function asIsoDate(value: string): ISODateString | undefined {
 
 function sortedIds(ids: readonly string[]): string {
   return [...ids].sort().join(",");
-}
-
-function scopeKindLabel(kind: string): string {
-  if (Object.hasOwn(scopeKinds, kind)) return scopeKinds[kind as keyof typeof scopeKinds];
-  const spaced = kind.replaceAll("_", " ").trim();
-  return spaced ? `${spaced[0]!.toUpperCase()}${spaced.slice(1)}` : kind;
 }
 
 type FormState = {
@@ -129,6 +128,7 @@ function useScopeChoices(
   isOpen: boolean,
   onAccessChange: (error?: ApiError) => void,
 ) {
+  const { t } = useTranslation("privacy");
   const [entries, setEntries] = useState<ScopeEntry[]>([]);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState("");
@@ -174,14 +174,14 @@ function useScopeChoices(
           return;
         }
         if (collected.length > 0) setEntries(collected);
-        setError("Program scope entries could not be loaded. Try again.");
+        setError(t("dsr.scopeFailed"));
       } finally {
         if (!controller.signal.aborted) setLoading(false);
       }
     })();
 
     return () => controller.abort();
-  }, [access, attempt, isOpen, onAccessChange]);
+  }, [access, attempt, isOpen, onAccessChange, t]);
 
   return { entries, loading, error, retry };
 }
@@ -226,6 +226,7 @@ function DsrFormDrawerBody({
   onSaved,
   onAccessChange,
 }: DsrFormDrawerProps) {
+  const { t } = useTranslation("privacy");
   const isEdit = request !== null;
   const [opened] = useState<FormState>(() => initialFormState(access, request));
   const [fields, setFields] = useState<FormState>(opened);
@@ -248,50 +249,50 @@ function DsrFormDrawerBody({
   const scopeOptions = useMemo(() => {
     const byId = new Map<string, { value: string; label: string }>();
     for (const entry of scope.entries) {
-      byId.set(entry.id, { value: entry.id, label: `${entry.name} · ${scopeKindLabel(entry.kind)}` });
+      byId.set(entry.id, { value: entry.id, label: t("dsr.scopeOption", { name: entry.name, kind: scopeKindLabel(entry.kind) }) });
     }
     for (const existing of request?.affectedSystems ?? []) {
       if (!byId.has(existing.scopeEntryId)) {
         byId.set(existing.scopeEntryId, {
           value: existing.scopeEntryId,
-          label: `${existing.name} · ${scopeKindLabel(existing.kind)}`,
+          label: t("dsr.scopeOption", { name: existing.name, kind: scopeKindLabel(existing.kind) }),
         });
       }
     }
     return [...byId.values()];
-  }, [scope.entries, request]);
+  }, [scope.entries, request, t]);
 
   const receivedDateError = !isEdit && !isIsoDate(fields.receivedOn)
-    ? "Enter the UTC date the request was received."
+    ? t("dsr.receiptRequired")
     : "";
   const rightsError = fields.requestTypes.length === 0
-    ? "Select at least one GDPR right requested."
+    ? t("dsr.rightRequired")
     : "";
   const summaryTrimmed = fields.summary.trim();
   const summaryError = !summaryTrimmed
-    ? "Enter a short summary of the request."
+    ? t("dsr.summaryRequired")
     : [...summaryTrimmed].length > DSR_TEXT_MAX
-      ? `Keep the summary to ${DSR_TEXT_MAX.toLocaleString("en")} characters or fewer.`
+      ? t("dsr.summaryLimit", { value: formatNumber(DSR_TEXT_MAX) })
       : "";
   const refTrimmed = fields.requesterRef.trim();
   const refError = !isEdit && [...refTrimmed].length > DSR_REF_MAX
-    ? `Keep the pseudonymous reference to ${DSR_REF_MAX} characters or fewer.`
+    ? t("dsr.referenceLimit", { value: formatInlineCount(DSR_REF_MAX) })
     : "";
-  const ownerError = !fields.ownerMemberId ? "Choose an owner." : "";
+  const ownerError = !fields.ownerMemberId ? t("dsr.ownerRequired") : "";
   const systemsError = fields.affectedSystemIds.length > DSR_MAX_AFFECTED_SYSTEMS
-    ? `Select ${DSR_MAX_AFFECTED_SYSTEMS} affected systems or fewer.`
+    ? t("dsr.systemsLimit", { value: formatInlineCount(DSR_MAX_AFFECTED_SYSTEMS) })
     : "";
   const methodError = !isEdit && [...fields.identityVerificationMethod.trim()].length > DSR_TEXT_MAX
-    ? `Keep the verification method to ${DSR_TEXT_MAX.toLocaleString("en")} characters or fewer.`
+    ? t("dsr.methodLimit", { value: formatNumber(DSR_TEXT_MAX) })
     : "";
   const fullNameError = [...fields.fullName.trim()].length > DSR_TITLE_MAX
-    ? `Keep the full name to ${DSR_TITLE_MAX} characters or fewer.`
+    ? t("dsr.nameLimit", { value: formatInlineCount(DSR_TITLE_MAX) })
     : "";
   const emailError = [...fields.contactEmail.trim()].length > DSR_EMAIL_MAX
-    ? `Keep the contact email to ${DSR_EMAIL_MAX} characters or fewer.`
+    ? t("dsr.emailLimit", { value: formatInlineCount(DSR_EMAIL_MAX) })
     : "";
   const contactDetailsError = [...fields.contactDetails.trim()].length > DSR_TEXT_MAX
-    ? `Keep contact details to ${DSR_TEXT_MAX.toLocaleString("en")} characters or fewer.`
+    ? t("dsr.contactLimit", { value: formatNumber(DSR_TEXT_MAX) })
     : "";
 
   const isDirty =
@@ -384,8 +385,8 @@ function DsrFormDrawerBody({
       onSaved(
         response.request,
         isEdit
-          ? `${response.request.requesterRef} updated.`
-          : `${response.request.requesterRef} logged.`,
+          ? t("dsr.requestUpdated", { ref: response.request.requesterRef })
+          : t("dsr.requestLogged", { ref: response.request.requesterRef }),
       );
     } catch (failure) {
       if (controller.signal.aborted) return;
@@ -397,8 +398,8 @@ function DsrFormDrawerBody({
         dsrErrorMessage(
           failure,
           isEdit
-            ? "Changes to this request could not be saved. Try again."
-            : "The data subject request could not be logged. Try again.",
+            ? t("dsr.changesFailed")
+            : t("dsr.loggingFailed"),
         ),
       );
     } finally {
@@ -409,15 +410,16 @@ function DsrFormDrawerBody({
 
   return (
     <FormDrawer
-      title={isEdit ? "Edit data subject request" : "Log data subject request"}
+      cancelLabel={t("actions.cancel")}
+      title={isEdit ? t("dsr.editRequest") : t("dsr.logRequest")}
       subtitle={isEdit
         ? request.requesterRef
-        : "One-month statutory deadline starts on the receipt date."}
+        : t("dsr.statutoryHint")}
       size="wide"
       isOpen={isOpen}
       onClose={onClose}
       onSubmit={() => void submit()}
-      submitLabel={isEdit ? "Save changes" : "Log request"}
+      submitLabel={isEdit ? t("dsr.saveChanges") : t("dsr.log")}
       isSubmitting={busy}
       isDirty={isDirty}
       error={error || undefined}
@@ -426,7 +428,7 @@ function DsrFormDrawerBody({
       {!isEdit && (
         <>
           <DateField
-            label="Received on (UTC)"
+            label={t("dsr.receivedOnUtc")}
             presentation="native"
             value={asIsoDate(fields.receivedOn)}
             onChange={(value) => set("receivedOn")(value ?? "")}
@@ -434,9 +436,9 @@ function DsrFormDrawerBody({
             isDisabled={busy}
           />
           <TextInput
-            label="Pseudonymous reference"
+            label={t("dsr.pseudonymousRef")}
             isOptional
-            description="Leave blank to generate a reference automatically. Never enter a name or email here."
+            description={t("dsr.referenceHint")}
             value={fields.requesterRef}
             onChange={set("requesterRef")}
             status={submitted && refError ? { type: "error", message: refError } : undefined}
@@ -446,7 +448,7 @@ function DsrFormDrawerBody({
       )}
 
       <CheckboxList
-        label="Rights requested"
+        label={t("dsr.rights")}
         value={fields.requestTypes}
         onChange={(values) => set("requestTypes")(values as DsrRightType[])}
         status={submitted && rightsError ? { type: "error", message: rightsError } : undefined}
@@ -464,8 +466,8 @@ function DsrFormDrawerBody({
       </CheckboxList>
 
       <TextArea
-        label="Request summary"
-        description="Describe the scope of the request using minimal personal data."
+        label={t("dsr.requestSummary")}
+        description={t("dsr.summaryHint")}
         value={fields.summary}
         onChange={set("summary")}
         onBlur={() => setTouchedSummary(true)}
@@ -476,7 +478,7 @@ function DsrFormDrawerBody({
       />
 
       <Selector
-        label="Intake channel"
+        label={t("dsr.intakeChannel")}
         value={fields.intakeChannel}
         options={DSR_INTAKE_CHANNELS.map((value) => ({ value, label: INTAKE_CHANNEL_LABELS[value] }))}
         onChange={(value) => { if (value) set("intakeChannel")(value as DsrIntakeChannel); }}
@@ -484,8 +486,8 @@ function DsrFormDrawerBody({
       />
 
       <RadioList
-        label="Role in processing"
-        description="If acting strictly as a processor for a B2B customer, forward the request to the controller rather than responding directly."
+        label={t("dsr.roleInProcessing")}
+        description={t("dsr.roleHint")}
         value={fields.processingRole}
         onChange={(value) => set("processingRole")(value as DsrProcessingRole)}
         isDisabled={busy}
@@ -496,7 +498,7 @@ function DsrFormDrawerBody({
       </RadioList>
 
       <Selector
-        label="Requester category"
+        label={t("dsr.requesterCategory")}
         value={fields.requesterType}
         options={DSR_REQUESTER_TYPES.map((value) => ({ value, label: REQUESTER_TYPE_LABELS[value] }))}
         onChange={(value) => { if (value) set("requesterType")(value as DsrRequesterType); }}
@@ -506,7 +508,7 @@ function DsrFormDrawerBody({
       <PersonPicker
         access={access}
         role="operator"
-        label="Owner"
+        label={t("dsr.owner")}
         value={fields.ownerMemberId}
         onChange={set("ownerMemberId")}
         onAuthFailure={onAccessChange}
@@ -519,7 +521,7 @@ function DsrFormDrawerBody({
       {!isEdit && (
         <>
           <Selector
-            label="Identity verification status"
+            label={t("dsr.identityStatus")}
             value={fields.identityVerificationStatus}
             options={DSR_VERIFICATION_STATUSES.map((value) => ({
               value,
@@ -531,9 +533,9 @@ function DsrFormDrawerBody({
             isDisabled={busy}
           />
           <TextInput
-            label="Verification method"
+            label={t("dsr.verificationMethod")}
             isOptional
-            description="How identity will be or was verified (for example authenticated session or account email)."
+            description={t("dsr.methodHint")}
             value={fields.identityVerificationMethod}
             onChange={set("identityVerificationMethod")}
             status={submitted && methodError ? { type: "error", message: methodError } : undefined}
@@ -546,18 +548,18 @@ function DsrFormDrawerBody({
         <PageFailure
           kind="load"
           announcement="status"
-          title="Could not load program scope"
+          title={t("dsr.scopeError")}
           description={scope.error}
-          onRetry={scope.retry}
+          action={<RetryButton onClick={scope.retry} />}
         />
       )}
 
       <MultiSelector
         triggerDisplay="labels"
-        label="Affected systems"
+        label={t("dsr.systems")}
         isOptional
-        description="Program scope systems that must be searched, updated, or erased for this request."
-        placeholder={scopeOptions.length > 0 ? "Choose affected systems" : "No program scope entries yet"}
+        description={t("dsr.systemsHint")}
+        placeholder={scopeOptions.length > 0 ? t("dsr.chooseSystems") : t("dsr.noScope")}
         options={scopeOptions}
         value={fields.affectedSystemIds}
         onChange={set("affectedSystemIds")}
@@ -570,17 +572,17 @@ function DsrFormDrawerBody({
       {canReadRequesterDetails && (
         <>
           <Divider />
-          <PeekBlock title="Restricted requester details">
+          <PeekBlock title={t("dsr.restrictedRequester")}>
             <Text color="secondary">
               {request?.anonymisedAt
-                ? "Identifying details for this closed request have been anonymized and cannot be restored."
-                : "Visible only to members with privacy access. Excluded from list views, auditor views, and exports."}
+                ? t("dsr.closedAnonymized")
+                : t("dsr.accessHint")}
             </Text>
           </PeekBlock>
           {canEditRequesterDetails && (
             <>
               <TextInput
-                label="Full name"
+                label={t("dsr.fullName")}
                 isOptional
                 value={fields.fullName}
                 onChange={set("fullName")}
@@ -588,7 +590,7 @@ function DsrFormDrawerBody({
                 isDisabled={busy}
               />
               <TextInput
-                label="Contact email"
+                label={t("dsr.contactEmail")}
                 isOptional
                 type="email"
                 value={fields.contactEmail}
@@ -597,18 +599,18 @@ function DsrFormDrawerBody({
                 isDisabled={busy}
               />
               <TextInput
-                label="Contact details"
+                label={t("dsr.contactDetails")}
                 isOptional
-                description="Postal address, support handle, or preferred response channel if different from email."
+                description={t("dsr.contactHint")}
                 value={fields.contactDetails}
                 onChange={set("contactDetails")}
                 status={submitted && contactDetailsError ? { type: "error", message: contactDetailsError } : undefined}
                 isDisabled={busy}
               />
               <TextArea
-                label="Identifying notes"
+                label={t("dsr.identifyingNotes")}
                 isOptional
-                description="Minimal account reference needed to locate the person's records."
+                description={t("dsr.notesHint")}
                 value={fields.identifyingNotes}
                 onChange={set("identifyingNotes")}
                 rows={2}

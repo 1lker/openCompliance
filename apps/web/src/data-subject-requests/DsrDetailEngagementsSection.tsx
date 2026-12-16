@@ -4,6 +4,9 @@ import { Selector } from "@astryxdesign/core/Selector";
 import { Text } from "@astryxdesign/core/Text";
 import { useQuery } from "@tanstack/react-query";
 import { useState } from "react";
+import { Trans, useTranslation } from "react-i18next";
+import { formatInlineCount } from "../i18n/privacy";
+import { RetryButton } from "../privacy/PrivacyFeedback";
 import type { WorkspaceAccess } from "../api";
 import { engagementHref } from "../audit-engagements/helpers";
 import { listAuditEngagements } from "../audit-engagements/transport";
@@ -65,6 +68,7 @@ export function DsrDetailEngagementsSection({
   onSaved,
   onAccessChange,
 }: DsrDetailEngagementsSectionProps) {
+  const { t } = useTranslation("privacy");
   const selectedIds = request.selectedEngagementIds;
   const [adding, setAdding] = useState(false);
   const [choice, setChoice] = useState<string | null>(null);
@@ -87,11 +91,9 @@ export function DsrDetailEngagementsSection({
   // Without the engagements list the member can be told how many engagements hold the request, not which.
   if (!canList) {
     return (
-      <Region title="Audit engagements">
+      <Region title={t("dsr.engagements")}>
         <Text>
-          {selectedIds.length === 1
-            ? "Shared with 1 audit engagement"
-            : `Shared with ${selectedIds.length} audit engagements`}
+          {t("dsr.sharedWith", { count: selectedIds.length, value: formatInlineCount(selectedIds.length) })}
         </Text>
       </Region>
     );
@@ -120,34 +122,34 @@ export function DsrDetailEngagementsSection({
   }
 
   const actions = canManage && available.length > 0 ? (
-    <Button label="Add to engagement" variant="secondary" onClick={() => { setError(""); setChoice(null); setAdding(true); }} />
+    <Button label={t("dsr.addToEngagement")} variant="secondary" onClick={() => { setError(""); setChoice(null); setAdding(true); }} />
   ) : undefined;
 
   return (
-    <Region title="Audit engagements" actions={actions}>
+    <Region title={t("dsr.engagements")} actions={actions}>
       {engagementsQuery.isLoading ? (
-        <RegionSkeleton label="Loading audit engagements" rows={Math.max(1, selectedIds.length)} />
+        <RegionSkeleton label={t("dsr.loadingEngagements")} rows={Math.max(1, selectedIds.length)} />
       ) : engagementsQuery.isError ? (
         <PageFailure
           kind="load"
           headingLevel={3}
-          title="Audit engagements could not be loaded"
-          onRetry={() => void engagementsQuery.refetch()}
+          title={t("dsr.engagementsLoadFailed")}
+          action={<RetryButton onClick={() => void engagementsQuery.refetch()} />}
         />
       ) : selectedIds.length === 0 ? (
         <EmptyState
           variant="first-use"
           placement="region"
-          hint="An engagement's audit team reads the pseudonymized record only, never the requester's details."
+          hint={t("dsr.engagementHint")}
         >
-          Not shared with an audit engagement
+          {t("dsr.notShared")}
         </EmptyState>
       ) : (
-        <Rows aria-label="Audit engagements this request is shared with">
+        <Rows aria-label={t("dsr.sharedEngagements")}>
           {selectedIds.map((id) => {
             const engagement = byId.get(id);
             // An engagement the list does not name (revoked since, or out of this member's reach) is not linked.
-            const title = engagement?.title ?? "Audit engagement";
+            const title = engagement?.title ?? t("dsr.engagement");
             return (
               <ListRow
                 key={id}
@@ -158,17 +160,17 @@ export function DsrDetailEngagementsSection({
                     items={[
                       engagement.auditorFirm || false,
                       engagement.accessEndsOn && !isOpenEnded(engagement.accessEndsOn)
-                        ? <>Audit team access until <DateText value={engagement.accessEndsOn} /></>
-                        : "Audit team access has no end date",
+                        ? <Trans ns="privacy" i18nKey="dsr.accessEnd" components={{ date: <DateText value={engagement.accessEndsOn} /> }} />
+                        : t("dsr.unlimitedAccess"),
                     ]}
                   />
                 ) : undefined}
                 menu={canManage ? (
                   <MoreMenu
-                    label={`Actions for ${title}`}
+                    label={t("dsr.engagementActions", { title })}
                     alignment="end"
                     items={[{
-                      label: "Remove from engagement",
+                      label: t("dsr.removeFromEngagement"),
                       variant: "destructive",
                       onClick: () => { setError(""); setRemoving({ id, title }); },
                     }]}
@@ -181,12 +183,13 @@ export function DsrDetailEngagementsSection({
       )}
 
       <FormDialog
+        cancelLabel={t("actions.cancel")}
         isOpen={adding}
-        title="Add to audit engagement"
-        subtitle="The audit team reads the pseudonymized record only."
-        submitLabel="Add to engagement"
+        title={t("dsr.addToAudit")}
+        subtitle={t("dsr.teamHint")}
+        submitLabel={t("dsr.addToEngagement")}
         isSubmitting={busy}
-        disabledReason={choice ? undefined : "Choose an audit engagement."}
+        disabledReason={choice ? undefined : t("dsr.engagementRequired")}
         error={error || undefined}
         onClose={() => setAdding(false)}
         onSubmit={() => {
@@ -194,14 +197,14 @@ export function DsrDetailEngagementsSection({
           const engagementId = choice;
           void run(
             (signal) => selectDataSubjectRequestForEngagement(access, request.id, engagementId, signal),
-            "Request added to the audit engagement",
-            "The request could not be added to the engagement. Try again.",
+            t("dsr.engagementAdded"),
+            t("dsr.engagementAddFailed"),
           );
         }}
       >
         <Selector
-          label="Audit engagement"
-          placeholder="Choose an engagement"
+          label={t("dsr.engagement")}
+          placeholder={t("dsr.chooseEngagement")}
           value={choice ?? undefined}
           options={available.map((engagement) => ({ value: engagement.id, label: engagement.title }))}
           onChange={(value) => { setChoice(value); setError(""); }}
@@ -210,10 +213,11 @@ export function DsrDetailEngagementsSection({
       </FormDialog>
 
       <ConfirmDialog
+        cancelLabel={t("actions.cancel")}
         isOpen={removing !== undefined}
-        title="Remove this request from the engagement?"
-        description={`The audit team of ${removing?.title ?? "the engagement"} can no longer read this request. What they already read stays in the request's history.`}
-        actionLabel="Remove from engagement"
+        title={t("dsr.confirmRemove")}
+        description={t("dsr.removeHint", { engagement: removing?.title ?? t("dsr.theEngagement") })}
+        actionLabel={t("dsr.removeFromEngagement")}
         actionVariant="destructive"
         isBusy={busy}
         error={removing ? error || undefined : undefined}
@@ -223,8 +227,8 @@ export function DsrDetailEngagementsSection({
           const engagementId = removing.id;
           void run(
             (signal) => removeDataSubjectRequestFromEngagement(access, request.id, engagementId, signal),
-            "Request removed from the audit engagement",
-            "The request could not be removed from the engagement. Try again.",
+            t("dsr.engagementRemoved"),
+            t("dsr.engagementRemoveFailed"),
           );
         }}
       />

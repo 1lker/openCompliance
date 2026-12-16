@@ -8,13 +8,7 @@ export type GdprReadinessResponse = components["schemas"]["GdprReadinessResponse
 export type GdprProfile = components["schemas"]["GdprProfile"];
 export type GdprWorkspaceRole = components["schemas"]["GdprWorkspaceRole"];
 
-export const GDPR_ROLE_LABELS: Record<GdprWorkspaceRole, string> = {
-  controller: "Controller",
-  processor: "Processor",
-  controller_and_processor: "Controller and processor",
-};
-
-const GDPR_ROLES = Object.keys(GDPR_ROLE_LABELS) as GdprWorkspaceRole[];
+export const GDPR_ROLES: readonly GdprWorkspaceRole[] = ["controller", "processor", "controller_and_processor"];
 
 /** What the GDPR role form sends: the role, and blank texts as `null`. */
 export type GdprProfileInput = Pick<GdprProfile, "role" | "dpoContact" | "representativeContact" | "leadSupervisoryAuthority">;
