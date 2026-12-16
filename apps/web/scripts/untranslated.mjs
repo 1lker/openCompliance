@@ -1,8 +1,18 @@
-import { readFileSync, readdirSync } from "node:fs";
+import { existsSync, readFileSync, readdirSync } from "node:fs";
 import ts from "typescript";
 
 function catalogue(locale) {
-  return JSON.parse(readFileSync(`src/i18n/${locale}.json`, "utf8"));
+  const directory = `src/i18n/${locale}`;
+  const read = (path) => JSON.parse(readFileSync(path, "utf8"));
+  const entries = messages(read(`${directory}.json`));
+  if (existsSync(directory)) {
+    for (const file of readdirSync(directory).sort()) {
+      if (!file.endsWith(".json")) continue;
+      const namespace = file.slice(0, -".json".length);
+      entries.push(...messages(read(`${directory}/${file}`), `${namespace}:`));
+    }
+  }
+  return new Map(entries);
 }
 
 function messages(tree, prefix = "") {
@@ -15,8 +25,8 @@ function messages(tree, prefix = "") {
   return entries;
 }
 
-const en = new Map(messages(catalogue("en")));
-const tr = new Map(messages(catalogue("tr")));
+const en = catalogue("en");
+const tr = catalogue("tr");
 for (const path of new Set([...en.keys(), ...tr.keys()])) {
   for (const [locale, value] of [["en", en.get(path)], ["tr", tr.get(path)]]) {
     if (typeof value !== "string" || !value.trim()) {
