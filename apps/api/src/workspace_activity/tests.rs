@@ -3016,6 +3016,41 @@ async fn activity_reports_check_exception_reason_code_and_rationale() {
 
 #[tokio::test]
 #[ignore = "requires OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL for disposable PostgreSQL"]
+async fn every_labelled_kind_can_be_inserted_under_the_installed_access_events_check() {
+    let pool = crate::test_support::connect_and_migrate_env(
+        "OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL",
+    )
+    .await;
+    let mut tx = pool.begin().await.unwrap();
+    // Copy just the installed kind check. The live table also requires different foreign
+    // keys and payloads for each kind, which are exercised by the individual writers.
+    sqlx::query(
+        "DO $$
+         DECLARE kind_check text;
+         BEGIN
+             SELECT pg_get_constraintdef(oid) INTO STRICT kind_check
+             FROM pg_constraint
+             WHERE conrelid = 'access_events'::regclass AND conname = 'access_events_kind_check';
+             CREATE TEMP TABLE access_events (kind text PRIMARY KEY) ON COMMIT DROP;
+             EXECUTE format('ALTER TABLE pg_temp.access_events ADD %s', kind_check);
+         END $$",
+    )
+    .execute(&mut *tx)
+    .await
+    .unwrap();
+    let kinds: Vec<_> = EVENT_LABELS.iter().map(|&(kind, _)| kind).collect();
+    let inserted =
+        sqlx::query("INSERT INTO pg_temp.access_events (kind) SELECT unnest($1::text[])")
+            .bind(&kinds)
+            .execute(&mut *tx)
+            .await
+            .unwrap();
+    assert_eq!(inserted.rows_affected(), kinds.len() as u64);
+    tx.rollback().await.unwrap();
+}
+
+#[tokio::test]
+#[ignore = "requires OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL for disposable PostgreSQL"]
 async fn access_events_kind_check_never_drops_earlier_kinds_across_migrations() {
     use std::borrow::Cow;
     use std::collections::BTreeSet;
@@ -3088,10 +3123,8 @@ async fn access_events_kind_check_never_drops_earlier_kinds_across_migrations() 
         }
 
         assert_eq!(applied_through, all.len(), "every migration must be applied");
-        assert!(
-            !seen.is_empty(),
-            "expected access_events_kind_check to exist after migrations"
-        );
+        let labelled: BTreeSet<_> = EVENT_LABELS.iter().map(|&(kind, _)| kind.to_owned()).collect();
+        assert_eq!(seen, labelled, "installed activity kinds and labels differ");
     })
     .await;
 }

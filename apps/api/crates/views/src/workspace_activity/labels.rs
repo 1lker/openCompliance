@@ -48,6 +48,10 @@ pub const EVENT_LABELS: &[(&str, &str)] = &[
     ("example_role_switched", "Example role switched"),
     ("member_added", "Member added"),
     ("member_role_changed", "Member role changed"),
+    ("custom_role_created", "Custom role created"),
+    ("custom_role_deleted", "Custom role deleted"),
+    ("custom_role_assigned", "Custom role assigned"),
+    ("custom_role_removed", "Custom role removed"),
     ("finding_template_created", "Message template created"),
     ("finding_template_updated", "Message template updated"),
     ("finding_template_deleted", "Message template deleted"),
@@ -926,6 +930,7 @@ mod tests {
         include_str!("../../../../migrations/0309_custom_framework_editor.sql"),
         include_str!("../../../../migrations/0327_ad_hoc_tasks_and_not_relevant.sql"),
     ];
+    const CUSTOM_ROLES_CHECK: &str = include_str!("../../../../migrations/0310_custom_roles.sql");
     const LAST_LITERAL_CHECK: &str = include_str!("../../../../migrations/0308_ai_drafting.sql");
 
     #[test]
@@ -949,6 +954,11 @@ mod tests {
                 .0;
             list = format!("{list},{additions}");
         }
+        let (_, roles) = CUSTOM_ROLES_CHECK
+            .split_once("kind IN (")
+            .expect("kind check in custom roles migration");
+        let (roles, _) = roles.split_once("))").expect("closing parens");
+        list = format!("{list},{roles}");
         let mut db_kinds = BTreeSet::new();
         let mut rest = list.as_str();
         while let Some(first) = rest.find('\'') {
@@ -957,7 +967,7 @@ mod tests {
             db_kinds.insert(&rest[..end]);
             rest = &rest[end + 1..];
         }
-        assert_eq!(db_kinds.len(), 385);
+        assert_eq!(db_kinds.len(), 389);
         let known: BTreeSet<&str> = EVENT_LABELS.iter().map(|(kind, _)| *kind).collect();
         let missing: Vec<&str> = db_kinds.difference(&known).copied().collect();
         assert!(

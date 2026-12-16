@@ -77889,7 +77889,7 @@
           {
             "name": "capability",
             "in": "query",
-            "description": "Restrict operator results to members whose presets grant this capability (requires role=operator)",
+            "description": "Restrict operator results to members whose presets or custom role grant this capability (requires role=operator)",
             "required": false,
             "schema": {
               "$ref": "#/components/schemas/Capability"
@@ -78419,6 +78419,113 @@
           }
         },
         "x-required-capability": "program_management:workspace"
+      }
+    },
+    "/api/workspace/roles": {
+      "get": {
+        "tags": [
+          "roles"
+        ],
+        "operationId": "listWorkspaceRoles",
+        "parameters": [
+          {
+            "name": "after",
+            "in": "query",
+            "description": "Last operator ID on the preceding page",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Custom roles, internal members and delegable permissions",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/WorkspaceRoles"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "A current session is required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Workspace administration required; or the route does not admit the member's role"
+          }
+        },
+        "x-required-capability": "workspace_administration:workspace"
+      },
+      "post": {
+        "tags": [
+          "roles"
+        ],
+        "operationId": "changeWorkspaceRoles",
+        "parameters": [
+          {
+            "name": "after",
+            "in": "query",
+            "description": "Last operator ID on the preceding page",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RoleRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Updated roles and assignments",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/WorkspaceRoles"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid role or request"
+          },
+          "401": {
+            "description": "A current session is required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Administration or requested permission missing; or the route does not admit the member's role"
+          },
+          "404": {
+            "description": "Unknown role or internal member"
+          },
+          "409": {
+            "description": "Request ID reused, duplicate or excessive roles, or conflicting assignment"
+          }
+        },
+        "x-required-capability": "workspace_administration:workspace"
       }
     },
     "/api/workspace/setup-check": {
@@ -85469,6 +85576,13 @@
           "organization"
         ],
         "properties": {
+          "apiBaseUrl": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Test-only loopback override; absent in production builds."
+          },
           "auditingPolicyConfirmed": {
             "type": [
               "string",
@@ -85502,6 +85616,13 @@
               "null"
             ],
             "description": "Required for deployment-configured Entra service principal authentication (GUID or\nverified Entra domain)."
+          },
+          "tokenEndpointUrl": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Test-only loopback override; absent in production builds."
           }
         },
         "additionalProperties": false
@@ -87087,6 +87208,13 @@
               "null"
             ],
             "description": "Optional Atlassian account email for Basic authentication with the scoped API token."
+          },
+          "apiBaseUrl": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Test-only loopback origin override; absent from production builds."
           },
           "bbWorkspace": {
             "type": "string",
@@ -98811,6 +98939,119 @@
           "complete",
           "incomplete",
           "not_stated"
+        ]
+      },
+      "CustomRole": {
+        "type": "object",
+        "required": [
+          "id",
+          "name",
+          "grants"
+        ],
+        "properties": {
+          "grants": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Grant"
+            }
+          },
+          "id": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          }
+        }
+      },
+      "CustomRoleChange": {
+        "oneOf": [
+          {
+            "type": "object",
+            "required": [
+              "name",
+              "grants",
+              "action"
+            ],
+            "properties": {
+              "action": {
+                "type": "string",
+                "enum": [
+                  "create"
+                ]
+              },
+              "grants": {
+                "type": "array",
+                "items": {
+                  "$ref": "#/components/schemas/Grant"
+                }
+              },
+              "name": {
+                "type": "string"
+              }
+            }
+          },
+          {
+            "type": "object",
+            "required": [
+              "id",
+              "action"
+            ],
+            "properties": {
+              "action": {
+                "type": "string",
+                "enum": [
+                  "delete"
+                ]
+              },
+              "id": {
+                "type": "string"
+              }
+            }
+          },
+          {
+            "type": "object",
+            "required": [
+              "id",
+              "member",
+              "action"
+            ],
+            "properties": {
+              "action": {
+                "type": "string",
+                "enum": [
+                  "assign"
+                ]
+              },
+              "id": {
+                "type": "string"
+              },
+              "member": {
+                "type": "string"
+              }
+            }
+          },
+          {
+            "type": "object",
+            "required": [
+              "id",
+              "member",
+              "action"
+            ],
+            "properties": {
+              "action": {
+                "type": "string",
+                "enum": [
+                  "remove"
+                ]
+              },
+              "id": {
+                "type": "string"
+              },
+              "member": {
+                "type": "string"
+              }
+            }
+          }
         ]
       },
       "CustomRuleDefinition": {
@@ -129939,7 +130180,10 @@
             "items": {
               "$ref": "#/components/schemas/Grant"
             },
-            "description": "What the presets grant, each capability at its widest reach. Left out for an external\nmember."
+            "description": "What the presets and optional custom role grant, each capability at its widest reach. Left out for an external\nmember."
+          },
+          "customRoleName": {
+            "type": "string"
           },
           "displayName": {
             "type": "string",
@@ -130209,6 +130453,9 @@
               "string",
               "null"
             ]
+          },
+          "customRoleName": {
+            "type": "string"
           },
           "deactivatedAt": {
             "type": [
@@ -159736,6 +159983,51 @@
           "participant"
         ]
       },
+      "RoleHolder": {
+        "type": "object",
+        "required": [
+          "person",
+          "readOnly"
+        ],
+        "properties": {
+          "person": {
+            "$ref": "#/components/schemas/PersonRef"
+          },
+          "readOnly": {
+            "type": "boolean"
+          },
+          "roleId": {
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        }
+      },
+      "RoleRequest": {
+        "type": "object",
+        "required": [
+          "workspaceId",
+          "memberId",
+          "requestId",
+          "change"
+        ],
+        "properties": {
+          "change": {
+            "$ref": "#/components/schemas/CustomRoleChange"
+          },
+          "memberId": {
+            "type": "string"
+          },
+          "requestId": {
+            "type": "string"
+          },
+          "workspaceId": {
+            "type": "string"
+          }
+        },
+        "additionalProperties": false
+      },
       "RosterMember": {
         "type": "object",
         "description": "A member that the example role switch may enter.",
@@ -176477,6 +176769,51 @@
           },
           "memberId": {
             "type": "string"
+          }
+        }
+      },
+      "WorkspaceRoles": {
+        "type": "object",
+        "required": [
+          "assigned",
+          "access",
+          "options",
+          "roles",
+          "members"
+        ],
+        "properties": {
+          "access": {
+            "$ref": "#/components/schemas/Member"
+          },
+          "assigned": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "members": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/RoleHolder"
+            }
+          },
+          "nextAfter": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "options": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Grant"
+            }
+          },
+          "roles": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/CustomRole"
+            }
           }
         }
       },

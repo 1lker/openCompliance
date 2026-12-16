@@ -18,8 +18,7 @@ use super::{
     worker::{self, BeforeSetup},
 };
 use crate::{
-    access::{DEMO_WORKSPACE, Member, Role},
-    capabilities::{self, Preset},
+    access::{DEMO_WORKSPACE, Member},
     notification_events::{NotificationCategory, NotificationEventKind, RecipientScope},
 };
 
@@ -47,13 +46,6 @@ struct EventRow {
     recipient_scope: DbJson<RecipientScope>,
     payload: DbJson<Value>,
     occurred_at: DateTime<Utc>,
-}
-
-#[derive(FromRow)]
-struct ActiveMember {
-    member_id: String,
-    role: Role,
-    presets: Vec<Preset>,
 }
 
 /// Hands up to one page of due outbox events to delivery and returns how many it handled. Each
@@ -244,9 +236,9 @@ async fn recipients(
     event: &EventRow,
     category: NotificationCategory,
 ) -> Result<Vec<String>, sqlx::Error> {
-    let members: Vec<ActiveMember> = sqlx::query_as(
-        "SELECT m.member_id, m.role, m.presets
-         FROM workspace_members m
+    let members: Vec<Member> = sqlx::query_as(
+        "SELECT m.*
+         FROM effective_workspace_members m
          LEFT JOIN workspace_member_profiles p USING (workspace_id, member_id)
          WHERE m.workspace_id = $1 AND p.deactivated_at IS NULL
          ORDER BY m.member_id",
@@ -277,17 +269,8 @@ async fn recipients(
             RecipientScope::Members { .. } | RecipientScope::EngagementReviewers { .. } => named
                 .as_ref()
                 .is_some_and(|named| named.contains(&member.member_id)),
-            // External members hold no presets, so a capability never reaches them.
-            RecipientScope::Capability { name } => {
-                let held = Member::new(
-                    &event.workspace_id,
-                    &member.member_id,
-                    member.role,
-                    &member.presets,
-                );
-                capabilities::reach(&held.presets, *name).is_some()
-            }
-            RecipientScope::Workspace => choices::eligible(category, member.role, &member.presets),
+            RecipientScope::Capability { name } => member.reach(*name).is_some(),
+            RecipientScope::Workspace => choices::eligible(category, member),
         })
         .map(|member| member.member_id)
         .collect())
