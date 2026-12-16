@@ -187,11 +187,12 @@ function PolicyRow({ policy, openThreads, disabled, isCurrent, onSelect, linkRef
             inForceText(policy),
             policy.inForceRevision !== null
               && <PolicyNextReview key="review" policy={policy} prefix="Next review" size="supporting" />,
-            openThreadsFact(openThreads),
           ]}
         />
       )}
       metaId={factsId}
+      // The end slot, not the meta line: a phone cuts that line's end, and an open thread waits on someone.
+      date={openThreadsFact(openThreads)}
     />
   );
 }

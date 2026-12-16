@@ -163,11 +163,11 @@ export function VendorList({
               <ReviewFact key="review" vendor={vendor} />,
               // A count of public facts, never a rating; vendors without a listed domain say nothing.
               vendor.publicSignals ? `${vendor.publicSignals.met} of ${vendor.publicSignals.total} signals` : false,
-              openThreadsFact(openThreads?.get(vendor.id)),
             ]}
           />
         )}
-        date={<CertificateFact vendor={vendor} />}
+        // Open threads share the end slot: a phone cuts the meta line's end, and an open thread waits on someone.
+        date={<InlineFacts items={[openThreadsFact(openThreads?.get(vendor.id)), <CertificateFact key="certificate" vendor={vendor} />]} />}
       />
     ),
   }];

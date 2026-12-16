@@ -18,7 +18,7 @@ function ownerFact(risk: Risk): string {
 }
 
 /** The facts that sit under a risk's title: owner, rating and inputs, treatment. */
-function riskMetaFacts(risk: Risk, openThreads: number | undefined) {
+function riskMetaFacts(risk: Risk) {
   const rating = riskRatingLabel(risk);
   const inputs = riskRatingCompact(risk);
   const treatment = riskTreatmentLabel(risk);
@@ -27,7 +27,6 @@ function riskMetaFacts(risk: Risk, openThreads: number | undefined) {
     ownerFact(risk),
     rating ? `${rating} risk (${inputs})` : (inputs ?? "Not assessed"),
     activity ? `${treatment}, strategy not set` : (treatment ?? "Treatment not set"),
-    openThreadsFact(openThreads),
   ];
 }
 
@@ -101,7 +100,9 @@ export default function RiskRegisterTable({
       <RowSummary
         title={titleLink(risk)}
         status={<RiskStatusCell risk={risk} isOneLine />}
-        meta={<InlineFacts items={riskMetaFacts(risk, openThreads?.get(risk.id))} />}
+        meta={<InlineFacts items={riskMetaFacts(risk)} />}
+        // The end slot, not the meta line: a phone cuts that line's end, and an open thread waits on someone.
+        date={openThreadsFact(openThreads?.get(risk.id))}
       />
     ),
   }];

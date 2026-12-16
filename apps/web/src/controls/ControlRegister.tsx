@@ -700,7 +700,6 @@ export default function ControlRegister({
     // Counted as frameworks: a workspace with only SOC 2's categories active has one framework.
     frameworkFact(control, frameworkNames(frameworks).length),
     nextReviewDate(control) ? <ReviewFact key="review" control={control} /> : undefined,
-    openThreadsText(openThreads?.get(control.id)),
   ].filter((item) => Boolean(item));
 
   const columns: TableColumn<Control>[] = [
@@ -713,6 +712,8 @@ export default function ControlRegister({
           title={titleLink(control)}
           status={<RowStatus control={control} />}
           meta={<InlineFacts items={rowMeta(control)} />}
+          // The end slot, not the meta line: a phone cuts that line's end, and an open thread waits on someone.
+          date={openThreadsText(openThreads?.get(control.id))}
           menu={rowActions(control) ?? undefined}
         />
       ),
