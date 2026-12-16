@@ -335,6 +335,32 @@ test("fills the open sections in order: overdue rows first, then what is left of
   await expect(queue(page).getByRole("link", { name: "1 more", exact: true })).toBeVisible();
 });
 
+const dueReview = () => item({ kind: "control_review", primaryAction: "review_control", id: "801", revision: 1, title: "Quarterly access review", dueOn: "2026-12-05" });
+const dueRequest = () => item({ kind: "evidence_request", primaryAction: "upload_evidence", id: "802", parentId: "702", title: "Audit evidence request", dueOn: "2026-12-05" });
+const dueCertificate = () => item({ kind: "vendor_certificate", primaryAction: "record_vendor_review", id: "803", title: "Example certificate", dueOn: "2026-12-06" });
+
+for (const [name, due, kept] of [
+  ["a due vendor certificate", [dueReview(), dueRequest(), dueCertificate()], "Example certificate"],
+  ["a due evidence request when no certificate is due", [dueReview(), dueRequest()], "Audit evidence request"],
+] as const) {
+  test(`keeps ${name} listed when overdue work fills the rows`, async ({ page }) => {
+    await routeWorkspace(page, operator);
+    const overdue = Array.from({ length: 6 }, (_, index) => ({
+      ...myWork.groups.overdue.items[0]!, id: String(600 + index), title: `Team request ${index + 1}`,
+    }));
+    await page.route("**/api/my-work*", (route) => route.fulfill({ json: {
+      ...myWork, groups: { ...myWork.groups, overdue: group(overdue), dueSoon: group([...due]) },
+    } }));
+    await page.goto("/");
+    await expect(sectionTriggers(page).filter({ hasText: "Due soon" })).toHaveText(`Due soon ${due.length}`);
+    // Overdue takes its five rows; due work still lists the row it keeps, not its first.
+    expect(await listRowTitles(queueRows(page))).toEqual([
+      "Team request 1", "Team request 2", "Team request 3", "Team request 4", "Team request 5", kept, checks[0]!.title,
+    ]);
+    await expect(queue(page).getByRole("link", { name: `${due.length - 1} more`, exact: true })).toHaveAttribute("href", /urgency=due_soon/);
+  });
+}
+
 test("links the waiting audit count to the open requests, excluding sent and closed answers", async ({ page }) => {
   await routeWorkspace(page, operator);
   const engagement = {

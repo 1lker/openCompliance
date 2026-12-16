@@ -114,6 +114,8 @@ type QueueSection = {
   count: number | null;
   /** The section's rows on the server's first page, most urgent first. */
   rows: QueueRow[];
+  /** The row the section lists first when the budget leaves it one: its first, unless the section names another. */
+  keep?: QueueRow;
   open: boolean;
   /** My work (or Connectors) listing the whole section. */
   href: string;
@@ -175,7 +177,9 @@ function queueSections(work: MyWork, firstRows: QueueRow[], omitSetup: boolean, 
       key: "due",
       label: todayOnly ? "Due today" : "Due soon",
       count: count(due),
-      rows: of(due),
+      rows: dueRows,
+      // A due vendor certificate keeps its place, else a due evidence request: the work a person is waiting on.
+      keep: dueRows.find((row) => row.kind === "vendor_certificate") ?? dueRows.find((row) => row.kind === "evidence_request"),
       open: true,
       href: workspaceHref("my-work", { ...scope, urgency: todayOnly ? "due_today" : "due_soon,due_today" }),
     },
@@ -213,17 +217,25 @@ function queueSections(work: MyWork, firstRows: QueueRow[], omitSetup: boolean, 
 }
 
 /**
- * How many rows each section lists, filled in priority order. The open sections come first: Overdue lists up to
- * Home's preview limit, and each later open section lists what is left of it, at least one row, so a section is
- * never left without a row of its own. A folded section lists up to the limit itself when opened.
+ * Which rows each section lists, filled in priority order. The open sections come first: Overdue lists up to Home's
+ * preview limit, and each later open section lists what is left of it, at least one row, so a section is never left
+ * without a row of its own. The row a section keeps is always listed, then the others in the server's order; the rows
+ * are listed in that order. A folded section lists up to the limit itself when opened.
  */
 function sectionRows(sections: readonly QueueSection[], limit: number): QueueRow[][] {
   let left = limit;
   return sections.map((section) => {
     if (!section.open) return section.rows.slice(0, limit);
-    const listed = Math.max(1, Math.min(section.rows.length, left));
-    left = Math.max(0, left - listed);
-    return section.rows.slice(0, listed);
+    const size = Math.max(1, Math.min(section.rows.length, left));
+    left = Math.max(0, left - size);
+    const chosen = new Set<QueueRow>();
+    const first = section.keep ?? section.rows[0];
+    if (first) chosen.add(first);
+    for (const row of section.rows) {
+      if (chosen.size >= size) break;
+      chosen.add(row);
+    }
+    return section.rows.filter((row) => chosen.has(row));
   });
 }
 
