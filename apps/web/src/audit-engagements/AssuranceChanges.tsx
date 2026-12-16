@@ -1,4 +1,5 @@
 import { ListItem } from "@astryxdesign/core/List";
+import { frameworkName } from "../framework-packs/frameworkFamilies";
 import { Text } from "@astryxdesign/core/Text";
 import { DateText } from "../ui/DateText";
 import { InlineFacts, Rows, TightStack } from "../ui/layout";
@@ -9,7 +10,7 @@ import { assuranceLabel, type AssuranceChange, type AssuranceValues } from "./as
 const NONE = "none";
 
 function packText(values: AssuranceValues) {
-  return values.frameworkPack ? `${values.frameworkPack.name}, edition ${values.frameworkPack.edition}` : NONE;
+  return values.frameworkPack ? `${frameworkName(values.frameworkPack)}, edition ${values.frameworkPack.edition}` : NONE;
 }
 
 function scopeText(values: AssuranceValues) {
