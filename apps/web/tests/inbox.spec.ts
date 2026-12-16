@@ -276,3 +276,15 @@ test("Show older opens the section of a run that grows with the older checks", a
   await expect(sectionRows(page, "Older")).toHaveCount(1);
   await expect(sectionRows(page, "Older").first()).toContainText("2 checks failed");
 });
+
+test("with text at 200%, a row's time wraps between its parts and stays inside the screen", { tag: "@narrow" }, async ({ page }) => {
+  await mockInbox(page, [item(5, "Approval asked: Change CR-12", "approvals", null, "/changes")]);
+  await page.setViewportSize({ width: 320, height: 800 });
+  await page.goto("/inbox");
+  await page.addStyleTag({ content: "html { font-size: 200%; }" });
+  const time = sectionRows(page, "New").first().locator("time");
+  await expect(time).toContainText("(3 h ago)");
+  const box = (await time.boundingBox())!;
+  expect(box.x + box.width).toBeLessThanOrEqual(320);
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(320);
+});

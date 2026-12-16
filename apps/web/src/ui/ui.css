@@ -1158,6 +1158,11 @@ time:not(:has(.oc-date-part)) {
   overflow-wrap: normal;
 }
 
+/* A date with its time and its age (`RelativeTime`) breaks between its parts even where the box around it does not wrap, such as a list row's date slot. */
+.oc-relative-time {
+  white-space: normal;
+}
+
 /* Short units that must never split across lines while a stackable register shows columns: a label with its number ("Revision 1"), a "·" with the text before it, and a person's name. */
 .oc-register-table[data-oc-whole-words="true"] .oc-whole-unit,
 .oc-register-table[data-oc-whole-words="true"] .oc-person-whole {
