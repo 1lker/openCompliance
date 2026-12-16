@@ -1,4 +1,4 @@
-import { html } from "../lib/html.mjs";
+import { markup } from "../lib/html.mjs";
 
 export default {
   path: "/404",
@@ -7,7 +7,7 @@ export default {
   sitemap: false,
   title: "Page not found | Open Compliance",
   description: "This page does not exist. Find SOC 2, ISO 27001, GDPR and AI compliance guides from the Open Compliance home page.",
-  body: html`
+  body: markup`
 <section class="notfound">
   <div class="wrap">
     <h1>Page not found</h1>
