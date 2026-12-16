@@ -39,4 +39,5 @@ open-compliance-identity.workspace = true
 open-compliance-remediation.workspace = true
 
 [dev-dependencies]
+open-compliance-email-domain = { workspace = true, features = ["test-support"] }
 tempfile.workspace = true

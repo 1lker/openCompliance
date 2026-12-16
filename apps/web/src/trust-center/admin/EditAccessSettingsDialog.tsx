@@ -12,6 +12,21 @@ export interface EditAccessSettingsInput {
   ndaText: string | null;
   accessDays: number;
   autoApproveDomains: string[];
+  ndaExempt: string[];
+}
+
+const EMAIL = /^[^\s@]+@([a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z0-9-]*[a-z-][a-z0-9-]*$/;
+
+/** Addresses and work domains typed one per line or separated by commas, lowercased, each once. */
+export function parseExempt(value: string): { entries: string[]; invalid: string[] } {
+  const entries = value
+    .split(/[\s,]+/)
+    .map((entry) => entry.trim().toLowerCase())
+    .map((entry) => (entry.startsWith("@") ? entry.slice(1) : entry))
+    .filter(Boolean);
+  const unique = [...new Set(entries)];
+  const valid = (entry: string) => (entry.includes("@") ? EMAIL.test(entry) : DOMAIN.test(entry));
+  return { entries: unique.filter(valid), invalid: unique.filter((entry) => !valid(entry)) };
 }
 
 const DOMAIN = /^([a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z0-9-]*[a-z-][a-z0-9-]*$/;
@@ -51,13 +66,18 @@ export default function EditAccessSettingsDialog({
   const [ndaText, setNdaText] = useState(settings.ndaText ?? "");
   const [days, setDays] = useState(String(settings.accessDays ?? 30));
   const [domains, setDomains] = useState(settings.autoApproveDomains.join("\n"));
-  const [problems, setProblems] = useState<{ ndaText?: string; days?: string; domains?: string }>({});
+  const [exempt, setExempt] = useState(settings.ndaExempt.join("\n"));
+  const [problems, setProblems] = useState<{ ndaText?: string; days?: string; domains?: string; exempt?: string }>({});
 
   function submit() {
     if (busy) return;
     const value = Number(days.trim());
     const parsed = parseDomains(domains);
+    const parsedExempt = parseExempt(exempt);
     const next = {
+      ...(parsedExempt.invalid.length > 0
+        ? { exempt: `Enter addresses or whole domains, like legal@example.com or example.com. Check ${parsedExempt.invalid.join(", ")}.` }
+        : {}),
       ...(parsed.invalid.length > 0
         ? { domains: `Enter whole domains, like example.com. Check ${parsed.invalid.join(", ")}.` }
         : {}),
@@ -69,8 +89,13 @@ export default function EditAccessSettingsDialog({
         : {}),
     };
     setProblems(next);
-    if (next.ndaText || next.days || next.domains) return;
-    onSubmit({ ndaText: ndaText.trim() || null, accessDays: value, autoApproveDomains: parsed.domains });
+    if (next.ndaText || next.days || next.domains || next.exempt) return;
+    onSubmit({
+      ndaText: ndaText.trim() || null,
+      accessDays: value,
+      autoApproveDomains: parsed.domains,
+      ndaExempt: parsedExempt.entries,
+    });
   }
 
   return (
@@ -97,6 +122,19 @@ export default function EditAccessSettingsDialog({
           if (problems.ndaText) setProblems((current) => ({ ...current, ndaText: undefined }));
         }}
         status={problems.ndaText ? { type: "error", message: problems.ndaText } : undefined}
+      />
+      <TextArea
+        label="Skip the agreement for"
+        description="Addresses or work domains that open documents without accepting it, such as your auditor. One per line."
+        value={exempt}
+        rows={3}
+        isOptional
+        isDisabled={busy}
+        onChange={(value) => {
+          setExempt(value);
+          if (problems.exempt) setProblems((current) => ({ ...current, exempt: undefined }));
+        }}
+        status={problems.exempt ? { type: "error", message: problems.exempt } : undefined}
       />
       <TextInput
         label="Days a link stays open"

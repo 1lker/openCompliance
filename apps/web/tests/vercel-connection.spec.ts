@@ -1,4 +1,5 @@
 import { expect, test, type Page } from "@playwright/test";
+import { connectorTables, openConnectorGroups } from "./support/connectorList";
 import type { WorkspaceAccess } from "../src/api";
 import type { components } from "../src/generated/schema";
 import type {
@@ -591,7 +592,8 @@ test("Connectors table lists Vercel, links to /vercel and shows its token file r
     json: { access: operator, connectors: [inventoryItem()] },
   }));
   await page.goto("/connectors");
-  const row = page.getByRole("table", { name: "Connectors" }).getByRole("row").filter({ hasText: "Vercel" });
+  await openConnectorGroups(page);
+  const row = connectorTables(page).getByRole("row").filter({ hasText: "Vercel" });
   await expect(row.getByRole("link", { name: "Vercel", exact: true })).toHaveAttribute("href", "/vercel");
   await expect(await connectorPeekSecret(page, "Vercel")).toContainText("vercel_token");
   await expectNoHorizontalOverflow(page);
