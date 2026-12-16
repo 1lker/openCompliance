@@ -1,3 +1,5 @@
+import { i18n } from "../i18n";
+import { Scenarios } from "./Scenarios";
 import { MetadataListItem } from "@astryxdesign/core/MetadataList";
 import { Text } from "@astryxdesign/core/Text";
 import { useInfiniteQuery } from "@tanstack/react-query";
@@ -56,6 +58,12 @@ const RISK_HISTORY_FIELDS: readonly RiskFieldRow[] = [
     label: "Risk statement",
     read: (risk) => risk.riskStatement,
     show: (risk) => <WrittenText>{risk.riskStatement}</WrittenText>,
+  },
+  {
+    key: "scenarios",
+    get label() { return i18n.t("riskHistory.scenarios"); },
+    read: (risk) => risk.scenarios.length ? JSON.stringify(risk.scenarios) : null,
+    show: (risk) => <Scenarios scenarios={risk.scenarios} />,
   },
   {
     key: "owner",

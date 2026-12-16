@@ -1,3 +1,4 @@
+import { useTranslation } from "react-i18next";
 import { Button } from "@astryxdesign/core/Button";
 import type { ReactNode } from "react";
 import { hrefForViewSearch } from "../routes/paths";
@@ -29,25 +30,26 @@ export function EvidenceSections({
   /** False for a member who reads only checks: the row holds `end` and no section links. */
   showSections?: boolean;
 }) {
+  const { t } = useTranslation("evidence-connectors");
   const { access } = useWorkspaceRoute();
   const items: AreaNavItem[] = [
-    { id: "checks", label: "Checks", href: views.evidence.href },
-    { id: "documents", label: "Documents", href: hrefForViewSearch(documentsSearch) },
+    { id: "checks", label: t("evidence.checks"), href: views.evidence.href },
+    { id: "documents", label: t("evidence.documents"), href: hrefForViewSearch(documentsSearch) },
   ];
   if (access && reachesSection(access, "evidenceRegister")) {
-    items.push({ id: "requests", label: "Requests", href: hrefForViewSearch(requestsSearch) });
+    items.push({ id: "requests", label: t("evidence.requests"), href: hrefForViewSearch(requestsSearch) });
   }
   if (access && reachesSection(access, "exceptionReadiness")) {
     items.push({ id: "exceptions", label: "Exceptions", href: hrefForViewSearch(exceptionsSearch) });
   }
   if (end !== undefined) {
     return (
-      <ViewTabs label="Evidence sections" tabs={showSections ? items : []} currentId={current} end={end} />
+      <ViewTabs label={t("evidence.evidenceSections")} tabs={showSections ? items : []} currentId={current} end={end} />
     );
   }
   return (
     <AreaNav
-      label="Evidence sections"
+      label={t("evidence.evidenceSections")}
       currentId={current}
       hasDivider={hasDivider}
       items={items}
@@ -61,11 +63,12 @@ export function EvidenceSections({
  * reads as unavailable.
  */
 export function UploadDocumentAction() {
+  const { t } = useTranslation("evidence-connectors");
   if (!useDocumentUploadAvailable()) return null;
   return (
     <Actions stretchBelow="narrow">
       <EvidenceFormAction />
-      <Button label="Upload document" variant="primary" onClick={requestDocumentUpload} />
+      <Button label={t("evidence.uploadDocument")} variant="primary" onClick={requestDocumentUpload} />
     </Actions>
   );
 }

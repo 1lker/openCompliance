@@ -14,7 +14,7 @@
     "astryx:doctor:built": "astryx doctor --built dist",
     "astryx:skills": "astryx init --to skills",
     "generate:api": "openapi-typescript openapi.json -o src/generated/schema.d.ts",
-    "lint": "eslint src && node ../../scripts/verdict-wording-check.mjs",
+    "lint": "eslint src && node scripts/no-underline-check.mjs && node ../../scripts/verdict-wording-check.mjs",
     "test": "node scripts/run-playwright.mjs",
     "test:matrix": "playwright test"
   },

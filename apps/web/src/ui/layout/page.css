@@ -459,7 +459,7 @@
 
 /*
  * R5: Row titles sit in primary ink with no underline and no accent link colour. Whole clickable
- * register rows show pointer cursor; secondary cell links underline on hover only.
+ * register rows show pointer cursor; secondary cell links take the link hover fill, never an underline.
  */
 .oc-register-table tbody tr:has(> td:first-child:not(.oc-selection-cell) :is(a[href], .oc-row-trigger, button:not([aria-haspopup="menu"]):not([disabled]))),
 .oc-register-table tbody tr:has(> td.oc-selection-cell + td :is(a[href], .oc-row-trigger, button:not([aria-haspopup="menu"]):not([disabled]))) {
@@ -472,10 +472,14 @@
   text-decoration: none;
 }
 
-.oc-register-table tbody td:not(:first-child):not(.oc-selection-cell + td) a[href]:not(.astryx-button):hover,
-.oc-divider-row a[href]:not(.astryx-button):hover {
-  text-decoration: underline;
-  text-underline-offset: 0.15em;
+/*
+ * A row title sits on the row's own hover fill, so its link takes no fill of its own (ui.css, "No link is underlined");
+ * a TextLink beside it and a secondary link in a later cell keep the link's fill, which marks each as a target of its own.
+ */
+.oc-register-table tbody :is(td:first-child:not(.oc-selection-cell), td.oc-selection-cell + td) :is(a[href], .oc-row-trigger):not(.oc-text-link):hover,
+.oc-list-row-trigger:hover {
+  background-color: transparent;
+  box-shadow: none;
 }
 
 /*
@@ -1079,10 +1083,6 @@ button.oc-list-row-trigger {
   --_astryx-text-overflow-wrap: normal;
 }
 
-.oc-list-row a[href]:not(.oc-list-row-trigger):not(.astryx-button):hover {
-  text-decoration: underline;
-  text-underline-offset: 0.15em;
-}
 
 /*
  * R5: No decorative icons before plain values (calendar and clock go); icons stay only inside
@@ -1226,4 +1226,65 @@ button.oc-list-row-trigger {
     calc(var(--oc-peek-overlap, 0px) + var(--spacing-4)),
     max(0px, calc(100% - var(--oc-page-column) - 2 * var(--spacing-6)))
   );
+}
+
+/*
+ * CatalogueCard with `onOpen`: the whole card opens the item's preview (claude.ai's plugin directory). The name is the
+ * button, and its `::after` covers the card, so a press anywhere on the card opens the preview; the action sits above
+ * that layer and keeps its own press. Hover gives the card the hover fill and keyboard focus rings the card. The name
+ * keeps its ink and is never underlined.
+ */
+/* `isolation` keeps the action's layer inside the card, so it never paints over the bottom bar or a sticky header. */
+.oc-catalogue-card-opens {
+  position: relative;
+  isolation: isolate;
+}
+
+.oc-catalogue-card-opens:has(.oc-catalogue-card-open:hover):not(:has(.oc-catalogue-card-action:hover)) {
+  background-image: linear-gradient(var(--color-overlay-hover), var(--color-overlay-hover));
+}
+
+/*
+ * One line with an ellipsis, as the plain name is: a button is an atomic box, so it clips itself. The card is the
+ * touch target (its `::after` layer), so the name keeps its line instead of the 44 px control minimum.
+ */
+.oc-catalogue-card-open {
+  appearance: none;
+  display: block;
+  max-inline-size: 100%;
+  min-block-size: 0;
+  min-inline-size: 0;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: inherit;
+  font: inherit;
+  text-align: start;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  cursor: pointer;
+}
+
+.oc-catalogue-card-open::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  border-radius: var(--radius-container);
+}
+
+.oc-catalogue-card-open:focus-visible {
+  outline: none;
+}
+
+/* The ring goes on the card itself: the card clips what it holds, so a ring on the button's layer would be cut off. */
+.oc-catalogue-card-opens:has(.oc-catalogue-card-open:focus-visible) {
+  outline: var(--focus-outline-width) var(--focus-outline-style) var(--focus-outline-color);
+  outline-offset: var(--focus-outline-offset);
+}
+
+.oc-catalogue-card-action {
+  position: relative;
+  z-index: 1;
 }

@@ -1,13 +1,13 @@
+import { useTranslation } from "react-i18next";
+import { connectorCount, connectorText } from "./connectorText";
 import { TextInput } from "@astryxdesign/core/TextInput";
 import { useState } from "react";
 import { isInterval, MAX_INTERVAL_HOURS } from "../github-schedule/ScheduleDrawer";
 import { FormDialog } from "../ui/overlay/Dialogs";
 
-const INTERVAL_RULE = `Enter a whole number from 1 to ${MAX_INTERVAL_HOURS}.`;
-
 /** A connector schedule's interval, as its facts strip shows it. */
 export function intervalText(hours: number): string {
-  return hours === 1 ? "Every hour" : `Every ${hours} hours`;
+  return connectorText("connectors.interval", { count: hours, hours: connectorCount(hours) });
 }
 
 /** The one field of a connector's schedule: how often a scheduled run reads its source (DESIGN.md 1.6, single facts). */
@@ -22,26 +22,27 @@ export default function ScheduleDialog({ enabled, intervalHours, busy, error, on
   /** What a scheduled run reads, at which interval, and until when. */
   subtitle: string;
 }) {
+  const { t } = useTranslation("evidence-connectors");
   const [interval, setInterval] = useState(String(intervalHours));
   const hours = Number(interval.trim());
   const valid = /^[0-9]+$/.test(interval.trim()) && isInterval(hours);
 
   return (
     <FormDialog
-      title={enabled ? "Edit schedule" : "Enable schedule"}
+      title={enabled ? t("connectors.editSchedule") : t("connectors.enableSchedule")}
       subtitle={subtitle}
       onClose={onClose}
       onSubmit={() => { if (valid && !busy) onSave(hours); }}
-      submitLabel={enabled ? "Save schedule" : "Enable schedule"}
+      submitLabel={enabled ? t("connectors.saveSchedule") : t("connectors.enableSchedule")}
       isSubmitting={busy}
-      disabledReason={!valid ? INTERVAL_RULE : undefined}
+      disabledReason={!valid ? t("connectors.enterAWholeNumberFrom1To", { limit: connectorCount(MAX_INTERVAL_HOURS) }) : undefined}
       error={error || undefined}
     >
       <TextInput
-        label="Interval (hours)"
+        label={t("connectors.intervalHours")}
         type="text"
         inputMode="numeric"
-        description={INTERVAL_RULE}
+        description={t("connectors.enterAWholeNumberFrom1To", { limit: connectorCount(MAX_INTERVAL_HOURS) })}
         value={interval}
         onChange={setInterval}
         isDisabled={busy}

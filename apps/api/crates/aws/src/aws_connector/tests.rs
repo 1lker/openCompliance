@@ -7786,6 +7786,7 @@ mod lease {
             started_at,
             finished_at,
             reading: Reading {
+                inventory: Vec::new(),
                 regions,
                 evaluations,
                 failure: None,
@@ -8449,6 +8450,7 @@ mod lease {
         )
         .await;
         let reading = Reading {
+            inventory: Vec::new(),
             health: run_health(None, &evaluations),
             regions,
             evaluations,

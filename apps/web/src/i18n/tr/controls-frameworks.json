@@ -10,6 +10,8 @@
   "controlCount_other": "{{value}} kontrol",
   "requirementCount_one": "{{value}} gereksinim",
   "requirementCount_other": "{{value}} gereksinim",
+  "openThreadCount_one": "{{value}} açık konu",
+  "openThreadCount_other": "{{value}} açık konu",
   "frameworkCount_one": "{{value}} çerçeve",
   "frameworkCount_other": "{{value}} çerçeve",
   "findingCount_one": "{{value}} bulgu",

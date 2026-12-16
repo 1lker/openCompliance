@@ -1,3 +1,5 @@
+import { evidenceText, evidenceCount } from "./messages";
+import { useTranslation } from "react-i18next";
 import { Text } from "@astryxdesign/core/Text";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
@@ -237,9 +239,9 @@ function rowFollowUpFact(followUps: readonly SharedCheckFollowUp[]): string | nu
   const open = followUps.filter((fu) => fu.turnState !== "resolved");
   const answered = open.filter((fu) => fu.turnState === "waiting_on_reviewer").length;
   const waitingOp = open.length - answered;
-  if (answered > 0) return answered === 1 ? "1 answered follow-up" : `${answered} answered follow-ups`;
+  if (answered > 0) return evidenceCount("answered", answered);
   if (waitingOp === 0) return null;
-  return waitingOp === 1 ? "1 follow-up awaiting operator" : `${waitingOp} follow-ups awaiting operator`;
+  return evidenceCount("waiting", waitingOp);
 }
 
 type EngagementChecks = { engagement: AuditEngagement; items: SharedCheckItem[] };
@@ -258,10 +260,10 @@ function groupByEngagement(items: readonly SharedCheckItem[]): EngagementChecks[
 function checkLoadErrorText(error: unknown): string {
   if (isRecordLevelForbiddenError(error)) {
     return error.code === "audit_record_withdrawn"
-      ? "Access to this record has been withdrawn."
-      : "This engagement restricts connector check receipts to redacted copies, and no redacted copy is available for this check yet.";
+      ? evidenceText("evidence.accessToThisRecordHasBeenWithdrawn")
+      : evidenceText("evidence.thisEngagementRestrictsConnectorCheckReceiptsTo");
   }
-  return "Could not load this shared check revision.";
+  return evidenceText("evidence.couldNotLoadThisSharedCheckRevision");
 }
 
 /**
@@ -280,6 +282,7 @@ export default function ReviewerSharedEvidence({
   onNavigateSearch: (nextSearch: string, options?: NavigateSearchOptions) => void;
   onAccessChange: (error?: ApiError) => void;
 }) {
+  const { t } = useTranslation("evidence-connectors");
   const queryClient = useQueryClient();
   const [selectedKey, setSelectedKey] = useState<string | undefined>(undefined);
   const [feedbackDrawer, setFeedbackDrawer] = useState<FeedbackDrawerKind>(null);
@@ -327,7 +330,7 @@ export default function ReviewerSharedEvidence({
 
   const missingRequestedCheck = Boolean(requestedCheckId && sharedQuery.isSuccess && !activeItem);
   const canInspectActive = Boolean(activeItem && isReviewerInspectableSelection(activeItem.selection));
-  useRecordTitle(missingRequestedCheck ? "Check not found" : requestedCheckId ? activeItem?.selection.title : undefined);
+  useRecordTitle(missingRequestedCheck ? t("evidence.checkNotFound") : requestedCheckId ? activeItem?.selection.title : undefined);
 
   const checkQuery = useQuery<AuditCheckEvidence>({
     queryKey: [
@@ -340,7 +343,7 @@ export default function ReviewerSharedEvidence({
     ] as const,
     enabled: canInspectActive,
     queryFn: async ({ signal }) => {
-      if (!activeItem) throw new Error("No shared check selected");
+      if (!activeItem) throw new Error(t("evidence.noSharedCheckSelected"));
       const evidence = await readAuditCheckRevision(
         activeItem.engagement.id,
         activeItem.selection.checkId,
@@ -387,8 +390,8 @@ export default function ReviewerSharedEvidence({
       <Page type="register">
         <PageFailure
           kind="load"
-          title="Could not load shared checks"
-          description="Shared audit engagement checks could not be retrieved. Try again."
+          title={t("evidence.couldNotLoadSharedChecks")}
+          description={t("evidence.sharedAuditEngagementChecksCouldNotBe")}
           onRetry={() => void sharedQuery.refetch()}
         />
       </Page>
@@ -398,9 +401,7 @@ export default function ReviewerSharedEvidence({
   const partialFailureNotice = failedCount > 0 ? (
     <PageFailure
       kind="refresh"
-      title={failedCount === 1
-        ? "One audit engagement could not be loaded"
-        : `${failedCount} audit engagements could not be loaded`}
+      title={evidenceCount("unloaded", failedCount)}
       onRetry={() => void sharedQuery.refetch()}
     />
   ) : undefined;
@@ -409,7 +410,7 @@ export default function ReviewerSharedEvidence({
     if (requestedCheckId) {
       return (
         <Page type="register" notice={partialFailureNotice}>
-          <RecordNotFound title="Check not found" back={{ href: views.evidence.href, label: "Back to checks" }} />
+          <RecordNotFound title={t("evidence.checkNotFound")} back={{ href: views.evidence.href, label: t("evidence.backToChecks") }} />
         </Page>
       );
     }
@@ -418,9 +419,9 @@ export default function ReviewerSharedEvidence({
         <EmptyState
           headingLevel={2}
           variant="first-use"
-          hint="Check results selected for your audit engagements appear here. An operator of this workspace shares them in an engagement."
+          hint={t("evidence.checkResultsSelectedForYourAuditEngagements")}
         >
-          No checks yet
+          {t("evidence.noChecksYet")}
         </EmptyState>
       </Page>
     );
@@ -430,7 +431,7 @@ export default function ReviewerSharedEvidence({
   const renderCheckRow = (item: SharedCheckItem) => {
     const reviewState = item.disposition
       ? formOf(DISPOSITION_FORMS, item.disposition.disposition).label
-      : isReviewerInspectableSelection(item.selection) ? "Needs review" : null;
+      : isReviewerInspectableSelection(item.selection) ? t("evidence.needsReview") : null;
     const followUp = rowFollowUpFact(item.followUps);
     const hasMeta = Boolean(item.disposition || reviewState || followUp || item.selection.repository);
     return (
@@ -459,11 +460,11 @@ export default function ReviewerSharedEvidence({
 
   const listPane = (
     <Region
-      title="Shared checks"
+      title={t("evidence.sharedChecks")}
       headingId="shared-checks-heading"
       meta={
         <Text type="supporting" color="secondary" hasTabularNumbers>
-          {items.length === 1 ? "1 check" : `${items.length} checks`}
+          {evidenceCount("checks", items.length)}
         </Text>
       }
     >
@@ -478,7 +479,7 @@ export default function ReviewerSharedEvidence({
   );
 
   const detailPane = missingRequestedCheck ? (
-    <RecordNotFound title="Check not found" back={{ href: views.evidence.href, label: "Back to checks" }} />
+    <RecordNotFound title={t("evidence.checkNotFound")} back={{ href: views.evidence.href, label: t("evidence.backToChecks") }} />
   ) : activeItem ? (
     canInspectActive && checkQuery.isPending ? (
       <CheckDetailPending />
@@ -504,14 +505,14 @@ export default function ReviewerSharedEvidence({
         />
 
         <Region
-          title="Audit engagement"
+          title={t("evidence.auditEngagement")}
           level={3}
           actions={
             <ActionLink href={pinnedCheckEngagementHref(
                 activeItem.engagement.id,
                 activeItem.selection.checkId,
                 activeItem.selection.evidenceRevisionDigest,
-              )} label="Open in engagement" />
+              )} label={t("evidence.openInEngagement")} />
           }
         >
           <InlineFacts
@@ -523,8 +524,8 @@ export default function ReviewerSharedEvidence({
         </Region>
 
         {openFollowUps.length > 0 && (
-          <Region title="Follow-ups" level={3}>
-            <Rows kind="log" aria-label="Open follow-ups on this check">
+          <Region title={t("evidence.followUps")} level={3}>
+            <Rows kind="log" aria-label={t("evidence.openFollowUpsOnThisCheck")}>
               {openFollowUps.map((fu) => (
                 <ListRow
                   key={fu.id}
@@ -534,7 +535,7 @@ export default function ReviewerSharedEvidence({
                     section: "feedback",
                     followUpId: fu.id,
                   })}
-                  activateHint="Open thread"
+                  activateHint={t("evidence.openThread")}
                   body={fu.prompt ? <ProseMeasure><WrittenText>{fu.prompt}</WrittenText></ProseMeasure> : undefined}
                 />
               ))}
@@ -568,7 +569,7 @@ export default function ReviewerSharedEvidence({
         list={listPane}
         detail={detailPane}
         detailKey={activeItem?.key ?? requestedCheckId}
-        detailLabel="Selected check"
+        detailLabel={t("evidence.selectedCheck")}
       />
     </Page>
   );
