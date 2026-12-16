@@ -13,13 +13,6 @@ use crate::{control_register, governance, incidents, vendors};
 pub(super) fn routes() -> ApiRoutes {
     ApiRoutes::new()
         .route(
-            "/program/policies/review-due",
-            route_guard::get(
-                Members(MANAGE_PROGRAM),
-                control_register::policies::governance::review_due,
-            ),
-        )
-        .route(
             "/program/policies/{id}/governance",
             route_guard::post(
                 Members(MANAGE_PROGRAM),

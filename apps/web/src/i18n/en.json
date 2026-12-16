@@ -39,6 +39,21 @@
     "auto": "Browser ({{language}})",
     "preview": "Date and number format"
   },
+  "scopeReturn": {
+    "action": "Bring back into scope",
+    "day": "First day back in scope (UTC)",
+    "dateHint": "Choose {{date}} or later. Earlier periods stay on record.",
+    "dateError": "Choose a day on or after {{date}}.",
+    "reason": "Reason",
+    "reasonHint": "Explain why this entry is back in scope.",
+    "reasonError": "Enter a reason.",
+    "length": "Use up to {{limit}} characters.",
+    "saved": "New period saved for {{name}}."
+  },
+  "setupCheck": {
+    "result": "Server and connector checks",
+    "coverage": "This list groups server checks by connector. Slack, Email domains and People joins have no server setup check. Prowler appears here because imports need a workspace."
+  },
   "headings": {
     "overview": "Sign in to Open Compliance",
     "evidence": "Sign in to view evidence",

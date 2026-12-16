@@ -1,4 +1,5 @@
 import { useTranslation } from "react-i18next";
+import { TabCount } from "../ui/layout/TabCount";
 import { Banner } from "@astryxdesign/core/Banner";
 import { BreadcrumbItem, Breadcrumbs } from "@astryxdesign/core/Breadcrumbs";
 import { Button } from "@astryxdesign/core/Button";
@@ -926,6 +927,12 @@ export default function ProcessingActivityRecordPage({
   const statusMutation = useChangeActivityStatusMutation(access);
 
   const activity = detail?.activity;
+  const screenings = useDpiaScreeningsQuery(access, activity?.id ?? null);
+  const dpias = useDpiaRecordsQuery(access, activity?.id ?? null);
+  const assessments = screenings.isError || dpias.isError || screenings.isLoading || dpias.isLoading
+    ? undefined
+    : screenings.screenings.length + dpias.records.length;
+  const hasMore = screenings.hasMore || dpias.hasMore;
   useRecordTitle(activity?.name);
 
   useEffect(() => {
@@ -1169,6 +1176,7 @@ export default function ProcessingActivityRecordPage({
             id="processing-activity-tab-dpia"
             value="dpia"
             label="DPIA"
+            endContent={<TabCount value={assessments} hasMore={hasMore} />}
             panelId="processing-activity-panel-dpia"
           />
           <Tab
@@ -1176,12 +1184,13 @@ export default function ProcessingActivityRecordPage({
             value="revisions"
             label="Revisions"
             panelId="processing-activity-panel-revisions"
-            endContent={<Text type="supporting" hasTabularNumbers>{activity.revision}</Text>}
+            endContent={<TabCount value={activity.revision} />}
           />
           <Tab
             id="processing-activity-tab-activity"
             value="activity"
             label="Activity"
+            endContent={<TabCount value={assessments === undefined ? undefined : activity.revision + assessments} hasMore={hasMore} />}
             panelId="processing-activity-panel-activity"
           />
         </TabList>

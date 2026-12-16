@@ -69,6 +69,13 @@ export const kindLabels: Record<WorkKind, string> = {
   ad_hoc_task: "Task",
 };
 
+const participantSteps: Partial<Record<WorkAction, string>> = {
+  acknowledge_policy: "Read and acknowledge",
+  complete_training: "Complete training",
+  complete_task: "Complete task",
+  upload_evidence: "Upload evidence",
+};
+
 /**
  * The step an external finding asks for, named as the finding's own button names it: its kind alone does not say
  * whether the tester owes the original report or a retest, or the program a remediation task.
@@ -414,7 +421,8 @@ export function WorkRows({
         const peekable = isPeekableWorkItem(item, access, view === "my-work");
         const source = (item.kind === "failed_check" || item.kind === "insufficient_evidence")
           ? account : undefined;
-        const kindLabel = source ? providerDisplay[source.provider].label : kindLabels[item.kind];
+        const participantStep = access.role === "participant" ? participantSteps[item.primaryAction] : undefined;
+        const kindLabel = source ? providerDisplay[source.provider].label : participantStep ?? kindLabels[item.kind];
         const detailText = source ? accountLabel(source) : item.detail && !isGroupedRow(item) && !WRITTEN_DETAIL_KINDS.has(item.kind)
           ? checkSubjectText({ repository: item.detail, selfReported: item.selfReported })
           : null;
