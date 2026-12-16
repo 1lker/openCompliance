@@ -11,7 +11,9 @@ use axum::{
 use serde::{Deserialize, Serialize};
 use utoipa::ToSchema;
 
-use super::{Decision, Refusal, Report, decide, record_listing, report, select_at_upgrade};
+use super::{
+    Decision, Refusal, Report, decide, reconcile_assets, record_listing, report, select_at_upgrade,
+};
 use crate::{
     ApiError, AppError, AppState, ErrorCode,
     access::{self, Member},
@@ -223,6 +225,14 @@ pub async fn verify(
             github_inventory::record_health(&mut tx, &member.workspace_id, change)
                 .await
                 .map_err(errors::database_unavailable)?;
+            reconcile_assets(
+                &mut tx,
+                &member.workspace_id,
+                connection.installation_id(),
+                None,
+            )
+            .await
+            .map_err(errors::database_unavailable)?;
             tx.commit().await.map_err(errors::database_unavailable)?;
             return Err(failure);
         }

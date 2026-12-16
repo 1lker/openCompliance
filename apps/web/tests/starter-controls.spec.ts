@@ -3,6 +3,7 @@ import type { WorkspaceAccess } from "../src/api";
 import type { Control } from "../src/controls/transport";
 import type { components } from "../src/generated/schema";
 import { person } from "./support/people";
+import { availableFrameworks } from "./support/frameworkCatalogue";
 import { memberPage } from "./support/personPicker";
 import { mockReadiness } from "./support/readiness";
 import { expectBlockedWithDescribedReason } from "./support/submitReason";
@@ -122,7 +123,7 @@ test("adopts the previewed starter set for the active frameworks with one owner"
   const header = pageHeader(page);
   await expect(header.getByRole("button", { name: "Import custom pack" })).toBeVisible();
   // Wait past WorkspacePending's skeleton so FrameworksScreen (and useStarterFlow) is mounted before clicking.
-  await expect(page.getByRole("table")).toBeVisible();
+  await expect(availableFrameworks(page)).toBeVisible();
   const opener = header.getByRole("button", { name: "Add starter controls" });
   await opener.click();
   const drawer = page.getByRole("dialog", { name: "Add starter controls" });
@@ -206,7 +207,7 @@ test("names the owner as an unknown member, never by ID, when no member list nam
     return route.fulfill({ status: 201, json: { access: operator, adoption: adoption(body.entryIds) } });
   });
   await page.goto("/?view=frameworks");
-  await expect(page.getByRole("table")).toBeVisible();
+  await expect(availableFrameworks(page)).toBeVisible();
   await pageHeader(page).getByRole("button", { name: "Add starter controls" }).click();
   const drawer = page.getByRole("dialog", { name: "Add starter controls" });
   await drawer.getByRole("button", { name: "Continue" }).click();
@@ -228,7 +229,7 @@ test("keeps the same request ID when creation is retried after a failure", async
     return route.fulfill({ status: 200, json: { access: operator, adoption: adoption(body.entryIds) } });
   });
   await page.goto("/?view=frameworks");
-  await expect(page.getByRole("table")).toBeVisible();
+  await expect(availableFrameworks(page)).toBeVisible();
   await pageHeader(page).getByRole("button", { name: "Add starter controls" }).click();
   const drawer = page.getByRole("dialog", { name: "Add starter controls" });
   await drawer.getByRole("button", { name: "Continue" }).click();
@@ -250,7 +251,7 @@ test("Back waits while a refused create holds the drawer, and a retry that saves
     return route.fulfill({ status: 200, json: { access: operator, adoption: adoption(body.entryIds) } });
   });
   await page.goto("/?view=frameworks");
-  await expect(page.getByRole("table")).toBeVisible();
+  await expect(availableFrameworks(page)).toBeVisible();
   await pageHeader(page).getByRole("button", { name: "Add starter controls" }).click();
   const drawer = page.getByRole("dialog", { name: "Add starter controls" });
   await drawer.getByRole("button", { name: "Continue" }).click();
@@ -309,7 +310,7 @@ test("offers the mappings of a framework activated after adoption as a new revis
     return route.fulfill({ status: 201, json: { access: operator, controlId, revision: Number(body.expectedRevision) + 1, libraryVersion: 1 } });
   });
   await page.goto("/?view=frameworks");
-  await expect(page.getByRole("table")).toBeVisible();
+  await expect(availableFrameworks(page)).toBeVisible();
   await pageHeader(page).getByRole("button", { name: "Add starter controls" }).click();
   const drawer = page.getByRole("dialog", { name: "Add starter controls" });
   await expect(drawer.getByText("2 controls already in this workspace can be mapped to ISO/IEC 27001.")).toBeVisible();
@@ -347,7 +348,7 @@ test("reloads the starter set and starts a new request when the selection is out
     return route.fulfill({ status: 201, json: { access: operator, adoption: adoption(body.entryIds) } });
   });
   await page.goto("/?view=frameworks");
-  await expect(page.getByRole("table")).toBeVisible();
+  await expect(availableFrameworks(page)).toBeVisible();
   await pageHeader(page).getByRole("button", { name: "Add starter controls" }).click();
   const drawer = page.getByRole("dialog", { name: "Add starter controls" });
   await drawer.getByRole("button", { name: "Continue" }).click();
@@ -716,7 +717,7 @@ test("the wide starter drawer stops growing with the window at the wide-panel ca
   await mockWorkspace(page);
   await page.setViewportSize({ width: 2560, height: 1000 });
   await page.goto("/?view=frameworks");
-  await expect(page.getByRole("table")).toBeVisible();
+  await expect(availableFrameworks(page)).toBeVisible();
   await pageHeader(page).getByRole("button", { name: "Add starter controls" }).click();
   const drawer = page.getByRole("dialog", { name: "Add starter controls" });
   await expect(drawer).toBeVisible();

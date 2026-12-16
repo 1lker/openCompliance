@@ -20,6 +20,7 @@ import { chooseAuditType, routeAssuranceChoices, routeContinuity } from "./suppo
 import { checkCandidate, continueToEvidence, routeEvidenceCandidates } from "./support/engagementPicker";
 import { makeHandoffPreview, routeHandoffPreview } from "./support/handoffPreview";
 import { person } from "./support/people";
+import { memberList, showDeactivated } from "./support/memberList";
 import { memberPage } from "./support/personPicker";
 import { overlaysOverSettings } from "./support/settingsDialog";
 
@@ -1696,7 +1697,7 @@ test("operator configures restricted exports, handles 409 redacted_derivative_re
     route.fulfill({ json: { access: fullOperator, controls: [], nextBefore: null } }),
   );
   await page.route("**/api/members*", (route) =>
-    route.fulfill({ json: { access: fullOperator, signInMethod: "accessCode", nextAfter: null, members: [] } }),
+    route.fulfill({ json: { access: fullOperator, signInMethod: "accessCode", nextAfter: null, totals: null, members: [] } }),
   );
   await page.route(/\/api\/audit-engagements(?:\?|$)/, (route) => {
     if (route.request().method() === "POST") {
@@ -2976,6 +2977,7 @@ test("MemberTable decodes and renders retentionDueAt and tombstonedAt on deactiv
       retentionDueAt: "2027-06-01T00:00:00Z",
       tombstonedAt: null,
       exampleRoster: false,
+      standing: "active",
     },
     {
       memberId: "rex-former",
@@ -2990,6 +2992,7 @@ test("MemberTable decodes and renders retentionDueAt and tombstonedAt on deactiv
       retentionDueAt: "2027-01-01T00:00:00Z",
       tombstonedAt: null,
       exampleRoster: false,
+      standing: "deactivated",
     },
     {
       memberId: "tina-deleted",
@@ -3004,6 +3007,7 @@ test("MemberTable decodes and renders retentionDueAt and tombstonedAt on deactiv
       retentionDueAt: "2026-01-01T00:00:00Z",
       tombstonedAt: "2026-02-01T12:00:00Z",
       exampleRoster: false,
+      standing: "deactivated",
     },
   ];
 
@@ -3015,15 +3019,17 @@ test("MemberTable decodes and renders retentionDueAt and tombstonedAt on deactiv
         members: malformed
           ? [{ ...validMembers[1]!, retentionDueAt: "not-a-timestamp" }]
           : validMembers,
+        totals: malformed ? { needsAction: 0, active: 0, deactivated: 1 } : { needsAction: 0, active: 1, deactivated: 2 },
         nextAfter: null,
       },
     }),
   );
 
   await page.goto("/members");
-  const table = page.getByRole("table", { name: "Workspace members" });
+  const table = memberList(page);
   await expect(table).toBeVisible();
 
+  await showDeactivated(page);
   const activeRow = table.getByRole("row").filter({ hasText: "Priya Shah" });
   await expect(activeRow).not.toContainText("Retention due");
   await expect(activeRow).not.toContainText("Tombstoned");

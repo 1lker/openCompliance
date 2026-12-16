@@ -59,6 +59,7 @@ import { useChangeMutationsSync, useChangeRegisterQuery, useHasOtherChangeApprov
 import {
   buildChangeRegisterSearch,
   CHANGE_SORT_OPTIONS,
+  DEFAULT_CHANGE_SORT,
   changePeekHref,
   changeRecordHref,
   changeRegisterHref,
@@ -325,7 +326,7 @@ export default function ChangeRegisterView({
   const isEmptyRegister = Boolean(
     list.items && !filtered && route.page === 1 && list.total === 0 && rows.length === 0,
   );
-  const showFilters = filtered || sorted || route.page > 1 || Boolean(list.items && (list.total > 0 || rows.length > 0));
+  const showFilters = filtered || route.sort !== DEFAULT_CHANGE_SORT || route.page > 1 || Boolean(list.items && (list.total > 0 || rows.length > 0));
   const hasMore = sorted ? list.hasMore : list.nextAfter !== null;
   // The count is a plain number; "of" appears only when this page holds part of what matches.
   const countNoun = list.total === 1 ? "change" : "changes";

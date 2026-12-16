@@ -188,8 +188,10 @@ test("operator places a record-level legal hold via the searchable picker and se
             retentionDueAt: null,
             tombstonedAt: null,
             exampleRoster: false,
+            standing: "active",
           },
         ],
+        totals: { needsAction: 0, active: 1, deactivated: 0 },
         nextAfter: null,
       },
     }),
@@ -283,6 +285,7 @@ test("people record picker covers all server prefixes, GitLab numeric project ID
   // Pure contract check: every server-accepted people_records prefix is offered and parses/composes cleanly.
   const allSpecs = [MEMBER_PEOPLE_RECORD_SOURCE, ...EXTERNAL_PEOPLE_RECORD_SOURCES];
   expect(allSpecs.map((spec) => spec.prefix).sort()).toEqual([
+    "account_asset",
     "azure_devops_identity",
     "azure_devops_pr_author",
     "bitbucket_identity",

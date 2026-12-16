@@ -77,6 +77,7 @@ const actions: Record<WorkKind, WorkAction> = {
   policy_acknowledgement_renewal: "start_renewal",
   training: "complete_training",
   mention: "respond",
+  ad_hoc_task: "complete_task",
 };
 
 function item(overrides: Partial<WorkItem> & Pick<WorkItem, "kind" | "id" | "title">): WorkItem {
@@ -2930,8 +2931,8 @@ test("lists due, overdue, and undated items from all five registers and incident
   await page.goto("/");
   const needsAttention = page.getByRole("region", { name: "Needs attention", exact: true });
   const homePreview = expectedRows.slice(0, 5);
-  await expect(needsAttention.getByText(`${homePreview.length} of ${expectedRows.length} open · most urgent first`, { exact: true })).toBeVisible();
-  await expect(needsAttention.getByRole("listitem")).toHaveCount(homePreview.length);
+  await expect(needsAttention.getByText(`Everyone · ${expectedRows.length} open`, { exact: true })).toBeVisible();
+  await expect(needsAttention.getByRole("list", { name: "Needs attention", exact: true }).getByRole("listitem")).toHaveCount(homePreview.length);
   for (const entry of homePreview) {
     await expect(needsAttention.locator(`a[href="${entry.href}"]`).first()).toBeVisible();
   }

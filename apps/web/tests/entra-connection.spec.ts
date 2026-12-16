@@ -1,4 +1,5 @@
 import { expect, test, type Locator, type Page, type Route } from "@playwright/test";
+import { connectorTables, openConnectorGroups } from "./support/connectorList";
 import { navigationToggle } from "./support/workspaceNavigation";
 import type { WorkspaceAccess } from "../src/api";
 import type { components } from "../src/generated/schema";
@@ -1060,7 +1061,8 @@ test("is reached from Connectors for an operator, and is not offered to a review
     await page.route(path, (route) => route.fulfill({ status: 404, json: { error: "not_found" } }));
   }
   await page.goto("/connectors");
-  await expect(page.getByRole("table", { name: "Connectors" }).getByRole("link", { name: "Microsoft Entra ID", exact: true }))
+  await openConnectorGroups(page);
+  await expect(connectorTables(page).getByRole("link", { name: "Microsoft Entra ID", exact: true }))
     .toHaveAttribute("href", "/entra");
   await page.unrouteAll({ behavior: "ignoreErrors" });
   await mockSession(page, reviewer);

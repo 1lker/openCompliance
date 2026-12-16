@@ -8,7 +8,9 @@ pub mod assignment_members;
 pub mod first_setup;
 pub mod members;
 pub mod oidc_routes;
+pub mod roles;
 mod routes;
+pub mod workspace_brand;
 pub mod workspace_name;
 
 use open_compliance_core::{

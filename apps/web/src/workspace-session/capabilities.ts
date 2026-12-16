@@ -65,6 +65,7 @@ export const viewRequirements: Partial<Record<WorkspaceView, { route: string; re
   "connector-coverage": {
     route: "GET /api/connector-coverage", requires: "workspace_administration:workspace | program_management:workspace",
   },
+  assets: { route: "GET /api/assets", requires: "workspace_administration:workspace | program_management:workspace" },
   tests: { route: "GET /api/test-catalog", requires: "contribution:own_controls | test_settings:workspace | reviewer" },
   "prowler-scans": {
     route: "GET /api/prowler-imports",
@@ -88,6 +89,7 @@ export const viewRequirements: Partial<Record<WorkspaceView, { route: string; re
   policies: { route: "GET /api/program/policies", requires: "program_management:workspace | approval:workspace" },
   frameworks: { route: "GET /api/framework-packs", requires: "program_management:workspace" },
   "iso27001-isms": { route: "GET /api/iso-27001/readiness", requires: "program_management:workspace" },
+  "hipaa-risk-assessment": { route: "GET /api/hipaa-sra/assessments", requires: "program_management:workspace" },
   members: { route: "GET /api/members", requires: "workspace_administration:workspace" },
   "api-tokens": { route: "GET /api/api-tokens", requires: "workspace_administration:workspace" },
   "ai-assistants": { route: "GET /api/ai-assistant", requires: "any_internal_member | reviewer | tester | participant" },
@@ -148,6 +150,7 @@ export const DPIA_APPROVAL_REQUIRES = "program_management:workspace";
 export const sectionRequirements = {
   frameworkCounts: { route: "GET /api/framework-packs", requires: "program_management:workspace" },
   setupChecklist: { route: "GET /api/workspace/setup-checklist", requires: "program_management:workspace" },
+  aiDrafting: { route: "GET /api/ai-drafting/settings", requires: "workspace_administration:workspace" },
   renameWorkspace: { route: "PUT /api/workspace/name", requires: "workspace_administration:workspace" },
   aiAssistantAccess: { route: "PUT /api/ai-assistant", requires: "workspace_administration:workspace" },
   notificationChannels: { route: "GET /api/notifications", requires: "workspace_administration:workspace" },
@@ -282,6 +285,10 @@ export const sectionRequirements = {
   },
   approveIso27001Soa: {
     route: "POST /api/iso-27001/soa-versions/{id}/approve",
+    requires: "approval:workspace",
+  },
+  approveIsmsRegister: {
+    route: "POST /api/iso-27001/registers/approvals",
     requires: "approval:workspace",
   },
   manageRiskAssessment: {

@@ -197,40 +197,16 @@ impl HttpProvider {
     }
 
     async fn complete(&self, system: &str, prompt: &str) -> Result<Completion, Error> {
-        let mut request = self.client.post(self.endpoint.clone()).json(&ChatRequest {
-            model: &self.model,
-            messages: [
-                ChatMessage {
-                    role: "system",
-                    content: system,
-                },
-                ChatMessage {
-                    role: "user",
-                    content: prompt,
-                },
-            ],
-            stream: false,
-        });
-        if let Some(token) = &self.token {
-            request = request.bearer_auth(token);
-        }
-        let mut response = request.send().await.map_err(transport_error)?;
-        if !response.status().is_success() {
-            return Err(Error::Unavailable);
-        }
-        if response
-            .content_length()
-            .is_some_and(|length| length > MAX_RESPONSE_BYTES as u64)
-        {
-            return Err(Error::InvalidResponse);
-        }
-        let mut body = Vec::new();
-        while let Some(chunk) = response.chunk().await.map_err(transport_error)? {
-            if chunk.len() > MAX_RESPONSE_BYTES - body.len() {
-                return Err(Error::InvalidResponse);
-            }
-            body.extend_from_slice(&chunk);
-        }
+        let body = chat_body(
+            &self.client,
+            self.endpoint.clone(),
+            &self.model,
+            self.token.as_deref(),
+            system,
+            prompt,
+            MAX_RESPONSE_BYTES,
+        )
+        .await?;
         let parsed: ChatResponse =
             serde_json::from_slice(&body).map_err(|_| Error::InvalidResponse)?;
         let content = parsed
@@ -246,6 +222,49 @@ impl HttpProvider {
         };
         Ok(Completion { model, content })
     }
+}
+
+/// Shared chat transport. The caller supplies a client pinned to its own trust policy.
+pub(crate) async fn chat_body(
+    client: &Client,
+    endpoint: Url,
+    model: &str,
+    token: Option<&str>,
+    system: &str,
+    prompt: &str,
+    limit: usize,
+) -> Result<Vec<u8>, Error> {
+    use open_compliance_core::connector_response_limit::{
+        BodyReadError, read_response_body_with_limit,
+    };
+    let mut request = client.post(endpoint).json(&ChatRequest {
+        model,
+        messages: [
+            ChatMessage {
+                role: "system",
+                content: system,
+            },
+            ChatMessage {
+                role: "user",
+                content: prompt,
+            },
+        ],
+        stream: false,
+    });
+    if let Some(token) = token {
+        request = request.bearer_auth(token);
+    }
+    let response = request.send().await.map_err(transport_error)?;
+    if !response.status().is_success() {
+        return Err(Error::Unavailable);
+    }
+    read_response_body_with_limit(response, None, Some(limit.min(MAX_RESPONSE_BYTES)))
+        .await
+        .map_err(|e| match e {
+            BodyReadError::TooLarge => Error::InvalidResponse,
+            BodyReadError::TimedOut => Error::Timeout,
+            BodyReadError::Transport => Error::Unavailable,
+        })
 }
 
 fn transport_error(error: reqwest::Error) -> Error {

@@ -1,0 +1,200 @@
+//! Policy revisions as PDF files: one approved revision with its owner, approval record and dates,
+//! every revision in force in one file, and the revision assigned to a participant. The server
+//! lays them out and writes them itself, with the fonts it ships, so no network is needed.
+
+mod markdown;
+mod render;
+
+use axum::{
+    extract::{Path, State},
+    http::HeaderMap,
+    response::Response,
+};
+use chrono::{DateTime, NaiveDate, Utc};
+
+pub(crate) use markdown::Style;
+pub(super) use render::Document;
+pub(crate) use render::{Fonts, Op, PAGE_HEIGHT, PAGE_WIDTH, write};
+
+use super::{
+    PolicyReviewDecision, PolicyRevision, PolicySummary, SUMMARY_SELECT, comparison::state_label,
+    require_policy, revision, revision_number, summary,
+};
+use crate::{
+    ApiError, AppError, AppState, ErrorCode, access, control_register::positive_id, errors,
+    people::PersonRef,
+};
+
+const PDF: &str = "application/pdf";
+
+pub(super) fn date(day: NaiveDate) -> String {
+    day.format("%-d %B %Y").to_string()
+}
+
+pub(super) fn timestamp(at: DateTime<Utc>) -> String {
+    at.format("%-d %B %Y, %H:%M UTC").to_string()
+}
+
+fn approved(saved: &PolicyRevision) -> bool {
+    saved
+        .review
+        .as_ref()
+        .is_some_and(|review| review.decision == PolicyReviewDecision::Approved)
+}
+
+/// The revision as printed: its owner, author, approval record and dates before its text.
+fn revision_document(owner: &PersonRef, saved: &PolicyRevision) -> Document {
+    let mut facts = vec![
+        ("Revision", saved.revision.to_string()),
+        ("State", state_label(saved.state).to_owned()),
+        ("Owner", owner.display_name.clone()),
+        ("Author", saved.created_by.display_name.clone()),
+    ];
+    if let Some(review) = saved
+        .review
+        .as_ref()
+        .filter(|review| review.decision == PolicyReviewDecision::Approved)
+    {
+        facts.push((
+            "Approved by",
+            format!(
+                "{}, {}",
+                review.reviewed_by.display_name,
+                timestamp(review.reviewed_at)
+            ),
+        ));
+        if review.single_operator {
+            facts.push((
+                "Independent approver",
+                "None: the author approved this revision".to_owned(),
+            ));
+        }
+        facts.push(("Approval reason", review.reason.clone()));
+    }
+    if let Some(publication) = &saved.publication {
+        facts.push(("Effective from", date(publication.effective_from)));
+        if let Some(next) = publication.next_review_on {
+            facts.push(("Next review", date(next)));
+        }
+        if let Some(previous) = publication.supersedes_revision {
+            facts.push(("Supersedes", format!("Revision {previous}")));
+        }
+        if !publication.approval_recorded {
+            facts.push((
+                "Approval record",
+                "Not recorded: published before approval records were kept".to_owned(),
+            ));
+        }
+    }
+    Document {
+        title: saved.title.clone(),
+        facts,
+        content: saved.content.clone(),
+        footer: format!("{}, revision {}", saved.title, saved.revision),
+    }
+}
+
+/// Writes the documents as one PDF away from the request threads and sends it as an attachment.
+pub(super) async fn respond(
+    title: String,
+    documents: Vec<Document>,
+    file_name: &str,
+) -> Result<Response, AppError> {
+    let bytes = tokio::task::spawn_blocking(move || render::render(&title, &documents))
+        .await
+        .map_err(|_| AppError::internal(ErrorCode::ExportUnavailable))?
+        .map_err(|_| AppError::internal(ErrorCode::ExportUnavailable))?;
+    Ok(open_compliance_core::attachment::response(
+        PDF, file_name, bytes,
+    ))
+}
+
+#[utoipa::path(
+    get, path="/api/program/policies/{id}/revisions/{revision}/pdf", operation_id="downloadProgramPolicyRevisionPdf",
+    params(("id"=String,Path,description="Policy ID"),("revision"=String,Path,description="Approved revision")),
+    responses(
+        (status=200,description="PDF of the policy text after its owner, approval record and dates",content_type="application/pdf",body=Vec<u8>),
+        (status=400,description="Invalid policy ID or revision",body=ApiError),
+        (status=401,description="Sign-in required",body=ApiError),
+        (status=404,description="Policy or revision unavailable in this scope",body=ApiError),
+        (status=409,description="Revision not approved",body=ApiError),
+        (status=500,description="Revision could not be read or written as PDF",body=ApiError)
+    )
+)]
+pub async fn revision_pdf(
+    State(state): State<AppState>,
+    Path((id, number)): Path<(String, String)>,
+    headers: HeaderMap,
+) -> Result<Response, AppError> {
+    let (mut tx, member) = access::guard(&state, &headers).await?;
+    let id = positive_id(&id)?;
+    let number = revision_number(&number)?;
+    require_policy(&mut tx, &member, id, false).await?;
+    let saved = revision(&mut tx, &member, id, number).await?;
+    let policy = summary(&mut tx, &member, id).await?;
+    tx.commit().await.map_err(errors::database_unavailable)?;
+    if !approved(&saved) {
+        return Err(errors::conflict(ErrorCode::RevisionNotApproved));
+    }
+    let document = revision_document(&policy.owner, &saved);
+    respond(
+        saved.title,
+        vec![document],
+        &format!("policy-{id}-revision-{number}.pdf"),
+    )
+    .await
+}
+
+#[utoipa::path(
+    get, path="/api/program/policies/in-force/pdf", operation_id="downloadPoliciesInForcePdf",
+    responses(
+        (status=200,description="One PDF with the revision in force of every policy that is not retired, each from a new page, in title order",content_type="application/pdf",body=Vec<u8>),
+        (status=401,description="Sign-in required",body=ApiError),
+        (status=409,description="No policy has a revision in force",body=ApiError),
+        (status=500,description="Policies could not be read or written as PDF",body=ApiError)
+    )
+)]
+pub async fn in_force_pdf(
+    State(state): State<AppState>,
+    headers: HeaderMap,
+) -> Result<Response, AppError> {
+    let (mut tx, member) = access::guard(&state, &headers).await?;
+    let policies: Vec<PolicySummary> = sqlx::query_as(sqlx::AssertSqlSafe(format!(
+        "{SUMMARY_SELECT} AND policy.retired_at IS NULL AND schedule.in_force_revision IS NOT NULL ORDER BY policy.id"
+    )))
+    .bind(&member.workspace_id)
+    .fetch_all(&mut *tx)
+    .await
+    .map_err(errors::database_unavailable)?;
+    let mut documents = Vec::with_capacity(policies.len());
+    for policy in &policies {
+        let Some(number) = policy.in_force_revision else {
+            continue;
+        };
+        let id = policy
+            .id
+            .parse::<i64>()
+            .map_err(|_| AppError::internal(ErrorCode::ExportUnavailable))?;
+        let saved = revision(&mut tx, &member, id, number).await?;
+        documents.push((
+            saved.title.to_lowercase(),
+            id,
+            revision_document(&policy.owner, &saved),
+        ));
+    }
+    tx.commit().await.map_err(errors::database_unavailable)?;
+    if documents.is_empty() {
+        return Err(errors::conflict(ErrorCode::PolicyRevisionNotInForce));
+    }
+    documents.sort_by(|left, right| (&left.0, left.1).cmp(&(&right.0, right.1)));
+    let today = Utc::now().date_naive();
+    respond(
+        "Policies in force".to_owned(),
+        documents
+            .into_iter()
+            .map(|(_, _, document)| document)
+            .collect(),
+        &format!("policies-in-force-{today}.pdf"),
+    )
+    .await
+}

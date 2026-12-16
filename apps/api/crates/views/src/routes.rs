@@ -10,11 +10,11 @@ use open_compliance_core::route_guard::{
 };
 
 use crate::{
-    api_status, check_routes, connector_coverage, connector_inventory_routes,
-    connector_settings_routes, custom_rule_view, gdpr_readiness, invitation_email, iso27001_isms,
-    member_handover, my_work, needs_attention, notifications, policy_reminders, record_comments,
-    setup_checklist, test_catalog_routes, test_owners, test_settings, test_settings_routes,
-    workspace_activity,
+    api_status, asset_routes, check_routes, connector_coverage, connector_inventory_routes,
+    connector_settings_routes, custom_rule_view, gdpr_readiness, invitation_email,
+    isms_suggestions, iso27001_isms, member_handover, my_work, needs_attention, notifications,
+    policy_reminders, record_comments, setup_checklist, test_catalog_routes, test_owners,
+    test_settings, test_settings_routes, workspace_activity,
 };
 
 pub fn routes() -> ApiRoutes {
@@ -89,6 +89,22 @@ pub fn routes() -> ApiRoutes {
         .route(
             "/workspace/readiness/needs-attention",
             route_guard::get(Members(MANAGE_PROGRAM), needs_attention::list),
+        )
+        .route(
+            "/assets",
+            route_guard::get(Members(ADMINISTER_OR_MANAGE_PROGRAM), asset_routes::list)
+                .post(Members(ADMINISTER_OR_MANAGE_PROGRAM), asset_routes::record)
+                .layer(DefaultBodyLimit::max(limits::BODY_LIMIT_8K)),
+        )
+        .route(
+            "/assets/{id}",
+            route_guard::get(Members(ADMINISTER_OR_MANAGE_PROGRAM), asset_routes::read)
+                .put(Members(ADMINISTER_OR_MANAGE_PROGRAM), asset_routes::update)
+                .layer(DefaultBodyLimit::max(limits::BODY_LIMIT_8K)),
+        )
+        .route(
+            "/assets/{id}/retire",
+            route_guard::post(Members(ADMINISTER_OR_MANAGE_PROGRAM), asset_routes::retire),
         )
         .route(
             "/workspace/setup-checklist",
@@ -178,6 +194,30 @@ pub fn routes() -> ApiRoutes {
             "/comments/{id}/done",
             route_guard::post(Members(record_comments::COMMENTERS), record_comments::done)
                 .layer(DefaultBodyLimit::max(limits::BODY_LIMIT_1K)),
+        )
+        .route(
+            "/comments/{id}/edit",
+            route_guard::post(Members(record_comments::COMMENTERS), record_comments::edit)
+                .layer(DefaultBodyLimit::max(limits::BODY_LIMIT_16K)),
+        )
+        .route(
+            "/comments/{id}/delete",
+            route_guard::post(Members(record_comments::COMMENTERS), record_comments::delete)
+                .layer(DefaultBodyLimit::max(limits::BODY_LIMIT_1K)),
+        )
+        .route(
+            "/comments/{id}/files",
+            route_guard::post(
+                Members(record_comments::COMMENTERS),
+                record_comments::attach_file,
+            ),
+        )
+        .route(
+            "/comments/{id}/files/{file}",
+            route_guard::get(
+                Members(record_comments::COMMENT_READERS),
+                record_comments::download_file,
+            ),
         )
         .route(
             "/comments/{id}/resolve",
@@ -317,6 +357,15 @@ pub fn routes() -> ApiRoutes {
                 notifications::routes::send_destination_test,
             )
             .layer(DefaultBodyLimit::max(limits::BODY_LIMIT_1K)),
+        )
+        .route(
+            "/iso-27001/registers/suggestions",
+            route_guard::get(Members(MANAGE_PROGRAM), isms_suggestions::list),
+        )
+        .route(
+            "/iso-27001/registers/suggestions/dismissals",
+            route_guard::put(Members(MANAGE_PROGRAM), isms_suggestions::set_dismissed)
+                .layer(DefaultBodyLimit::max(limits::BODY_LIMIT_1K)),
         )
         .route(
             "/iso-27001/readiness",

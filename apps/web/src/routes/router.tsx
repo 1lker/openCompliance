@@ -16,6 +16,7 @@ import { CONNECTOR_RETURNS } from "../connector-return/connectorReturn";
 import { isEvidenceDocumentsRoute } from "../evidence-documents/route";
 import { isEvidenceRequestsRoute } from "../evidence-register/route";
 import { isFocusedExceptionRoute } from "../evidence/exceptionRoute";
+import { HIPAA_PACK_ID, RISK_ASSESSMENT_TAB } from "../hipaa-risk-assessment/route";
 import { firstAllowedPrivacyHref } from "../privacy/PrivacyShell";
 import { notePageBehindNavigation } from "../settings/pageBehind";
 import { firstAllowedSettingsHref } from "../settings/sections";
@@ -310,7 +311,7 @@ export function createWorkspaceRouter(layout: RouteComponent) {
   const peopleRoute = createRoute({
     getParentRoute: () => rootRoute,
     path: viewPaths.people,
-    validateSearch: searchParams("tab", "q", "status", "overdue", "group", "page", "peek", "period", "state"),
+    validateSearch: searchParams("tab", "q", "status", "overdue", "group", "page", "peek", "period", "state", "standing"),
     ...screenOptions("people", () => import("./screens/PeopleScreen")),
   });
   const riskRegisterRoute = createRoute({
@@ -444,6 +445,24 @@ export function createWorkspaceRouter(layout: RouteComponent) {
         replace: true,
       });
     },
+  });
+  /** The HIPAA risk assessments are a tab of the HIPAA Security Rule page: their old path opens it (even when signed out). */
+  const hipaaRiskAssessmentRoute = createRoute({
+    getParentRoute: () => rootRoute,
+    path: viewPaths["hipaa-risk-assessment"],
+    beforeLoad: ({ location }) => {
+      const target = new URLSearchParams({ pack: HIPAA_PACK_ID, tab: RISK_ASSESSMENT_TAB });
+      throw redirect({
+        href: `${viewPaths.frameworks}?${target.toString()}${hashSuffix(location.hash)}`,
+        replace: true,
+      });
+    },
+  });
+  const hipaaRiskAssessmentRecordRoute = createRoute({
+    getParentRoute: () => rootRoute,
+    path: `${viewPaths["hipaa-risk-assessment"]}/$assessmentId`,
+    validateSearch: searchParams("tab", "version", "peek", "answer", "rating"),
+    ...screenOptions("hipaa-risk-assessment", () => import("./screens/HipaaRiskAssessmentRecordScreen")),
   });
   const googleWorkspaceRoute = createRoute({
     getParentRoute: () => rootRoute,
@@ -722,6 +741,18 @@ export function createWorkspaceRouter(layout: RouteComponent) {
     validateSearch: searchParams("connector", "peek"),
     ...screenOptions("connector-coverage", () => import("./screens/ConnectorCoverageScreen")),
   });
+  const assetsRoute = createRoute({
+    getParentRoute: () => rootRoute,
+    path: viewPaths.assets,
+    validateSearch: searchParams("q", "kind", "state", "attention", "page", "new"),
+    ...screenOptions("assets", () => import("./screens/AssetsScreen")),
+  });
+  const assetRecordRoute = createRoute({
+    getParentRoute: () => rootRoute,
+    path: `${viewPaths.assets}/$assetId`,
+    validateSearch: searchParams("tab", "from"),
+    ...screenOptions("assets", () => import("./screens/AssetRecordScreen")),
+  });
   const processingActivitiesRoute = createRoute({
     getParentRoute: () => rootRoute,
     path: viewPaths["processing-activities"],
@@ -940,6 +971,8 @@ export function createWorkspaceRouter(layout: RouteComponent) {
       changeDetailRoute,
       frameworksRoute,
       iso27001IsmsRoute,
+      hipaaRiskAssessmentRoute,
+      hipaaRiskAssessmentRecordRoute,
       googleWorkspaceRoute,
       googleCloudRoute,
       slackRoute,
@@ -984,6 +1017,8 @@ export function createWorkspaceRouter(layout: RouteComponent) {
       prowlerScansRoute,
       prowlerScanRecordRoute,
       connectorCoverageRoute,
+      assetsRoute,
+      assetRecordRoute,
       processingActivitiesRoute,
       processingActivityRecordRoute,
       dataSubjectRequestsRoute,

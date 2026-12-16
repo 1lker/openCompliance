@@ -14,7 +14,7 @@ import { UNSAVED_MANAGED_ATTR, useTrackUnsavedChanges } from "../../shared/unsav
 import { clearToasts } from "../feedback";
 import { FormErrorSummary, harvestFormErrors, sameErrorSummary, type FormErrorSummaryItem } from "../forms/FormErrorSummary";
 import "../ui.css";
-import { ConfirmDialog } from "./Dialogs";
+import { DiscardChangesDialog } from "./Dialogs";
 import {
   registerFormAuthGuard,
   type FormAuthDeferred,
@@ -31,6 +31,7 @@ import {
   useOverlayPresence,
   useRetainedWhileOpen,
 } from "./OverlayPresence";
+import { useDiscardOnClose } from "./useDiscardOnClose";
 import { useRestoreOverlayFocus } from "./useRestoreOverlayFocus";
 import { WIDE_DRAWER_WIDTH } from "./widths";
 
@@ -78,7 +79,8 @@ export function FormDrawer({
   returnFocusFallbackRef, stepKey, onBack, isBackDisabled = false, children,
 }: {
   title: string;
-  subtitle?: string;
+  /** The line under the title: a short phrase, or one line of facts (`InlineFacts`), such as a reference and its kind. */
+  subtitle?: ReactNode;
   size?: "default" | "wide";
   isOpen?: boolean;
   onClose: () => void;
@@ -122,12 +124,6 @@ export function FormDrawer({
   children: ReactNode;
 }) {
   const { isOpen: effectiveOpen, presence } = useOverlayPresence(isOpen);
-  const [confirming, setConfirming] = useState(false);
-  const [closeAfterLeave, setCloseAfterLeave] = useState(false);
-  const onCloseRef = useRef(onClose);
-  onCloseRef.current = onClose;
-  /** A link followed while input had changed: it is followed once the operator discards the input. */
-  const leaving = useRef<{ link: HTMLAnchorElement; discarded: boolean } | null>(null);
   const dialogElRef = useRef<HTMLDialogElement | null>(null);
   const formNodeRef = useRef<HTMLFormElement | null>(null);
   const summaryRef = useRef<HTMLDivElement | null>(null);
@@ -322,7 +318,6 @@ export function FormDrawer({
     if (effectiveOpen) {
       clearToasts();
     } else {
-      setConfirming(false);
       setSummaryErrors([]);
       setSummaryActive(false);
       setSubmitTick(0);
@@ -488,14 +483,16 @@ export function FormDrawer({
     />
   ) : null;
 
-  function requestClose() {
-    if (isSubmitting || !effectiveOpen) return;
-    if (isDirty) setConfirming(true);
-    else {
+  const { confirming, requestClose, guardLink, keepEditing, discard } = useDiscardOnClose({
+    isOpen: effectiveOpen,
+    isSubmitting,
+    isClosing,
+    checkDirty: () => isDirtyRef.current,
+    onClose: () => {
       explicitDismissRef.current = true;
       onClose();
-    }
-  }
+    },
+  });
 
   const requestCloseRef = useRef(requestClose);
   requestCloseRef.current = requestClose;
@@ -520,52 +517,17 @@ export function FormDrawer({
     return () => document.removeEventListener("keydown", handleKeyDown);
   }, [effectiveOpen, confirming]);
 
-  /** A link inside the drawer leaves it, so while input has changed it asks to discard first, as closing does. */
-  function guardLink(event: MouseEvent) {
+  /** Notes the click for `submit`, then asks to discard changed input before a link inside the drawer leaves it. */
+  function handleClickCapture(event: MouseEvent) {
     clickCountRef.current = event.detail;
     if (event.detail <= 1) gestureStepRef.current = stepKey;
-    if (!effectiveOpen || !isDirty || leaving.current?.discarded || event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
-    const link = event.target instanceof Element ? event.target.closest<HTMLAnchorElement>("a[href]") : null;
-    const href = link?.getAttribute("href");
-    if (!link || link.hasAttribute("download") || (link.target && link.target !== "_self") || href?.startsWith("#")) return;
-    event.preventDefault();
-    event.stopPropagation();
-    if (isSubmitting) return;
-    leaving.current = { link, discarded: false };
-    setConfirming(true);
+    guardLink(event);
   }
 
-  useEffect(() => {
-    if (!closeAfterLeave) return;
-    setCloseAfterLeave(false);
-    if (effectiveOpen) onCloseRef.current();
-  }, [closeAfterLeave, effectiveOpen]);
-
-  function discard() {
-    setConfirming(false);
+  /** Discarding is an explicit dismissal, also when the link it follows leaves the drawer for the route to close. */
+  function discardChanges() {
     explicitDismissRef.current = true;
-    const pending = leaving.current;
-    if (pending) {
-      const beforePathname = window.location.pathname;
-      let browserDefaultAllowed = false;
-      const observeClick = (event: globalThis.MouseEvent) => {
-        if (event.target instanceof Node && pending.link.contains(event.target)) {
-          browserDefaultAllowed = !event.defaultPrevented;
-        }
-      };
-      window.addEventListener("click", observeClick);
-      try {
-        pending.discarded = true;
-        pending.link.click();
-      } finally {
-        window.removeEventListener("click", observeClick);
-        leaving.current = null;
-      }
-      if (browserDefaultAllowed || window.location.pathname !== beforePathname) return;
-      setCloseAfterLeave(true);
-      return;
-    }
-    onClose();
+    discard();
   }
 
   function beginSaveAttempt() {
@@ -593,7 +555,7 @@ export function FormDrawer({
     <Drawer isOpen={effectiveOpen} label={retained.title} purpose="form" side="end" width={retained.size === "wide" ? WIDE_DRAWER_WIDTH : undefined}
       experimental={{ isFullWidthOnMobile: true }} onOpenChange={(open) => { if (!open) requestClose(); }}>
       <OverlayPresenceReset>
-        <VStack as="form" ref={setFormNode} height="100%" onSubmit={submit} onChange={handleFormChange} onClickCapture={guardLink} {...noValidate}>
+        <VStack as="form" ref={setFormNode} height="100%" onSubmit={submit} onChange={handleFormChange} onClickCapture={handleClickCapture} {...noValidate}>
           <SizeProvider value={retained.controlSize ?? null}>
             <Layout
               header={<DrawerHeader title={retained.title} subtitle={retained.subtitle} hasDivider onOpenChange={isSubmitting ? undefined : requestClose} />}
@@ -645,15 +607,7 @@ export function FormDrawer({
             />
           </SizeProvider>
         </VStack>
-        <ConfirmDialog
-          isOpen={confirming}
-          onClose={() => { setConfirming(false); leaving.current = null; }}
-          title="Discard changes?"
-          description={`What you entered in ${retained.title} will be lost.`}
-          actionLabel="Discard changes"
-          cancelLabel="Keep editing"
-          onConfirm={discard}
-        />
+        <DiscardChangesDialog isOpen={confirming} subject={retained.title} onKeepEditing={keepEditing} onDiscard={discardChanges} />
       </OverlayPresenceReset>
     </Drawer>
   );

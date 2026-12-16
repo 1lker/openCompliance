@@ -1,11 +1,12 @@
 //! OpenAPI paths for system, authentication, identity, and shared contract schemas.
 
 use crate::{
-    ApiError, ErrorCode, access, ai_assistant, api_tokens, approval_example, assignment_members,
-    audit_engagement, control_register, evidence_retention, first_setup, incidents,
-    installation_identity, limits, members, my_work, oidc_routes, ops_health, ops_metrics,
-    setup_check, vendors, workspace_activity, workspace_name,
+    ApiError, ErrorCode, access, ai_assistant, ai_drafting, api_tokens, approval_example,
+    assignment_members, audit_engagement, control_register, evidence_retention, first_setup,
+    incidents, installation_identity, limits, members, my_work, oidc_routes, ops_health,
+    ops_metrics, setup_check, vendors, workspace_activity, workspace_brand, workspace_name,
 };
+use open_compliance_identity::roles;
 
 define_openapi! {
     pub(super) struct SystemApi("system");
@@ -19,6 +20,18 @@ define_openapi! {
         approval_example::switch::switch,
         assignment_members::list,
         workspace_name::rename,
+        workspace_brand::read,
+        workspace_brand::set_website,
+        workspace_brand::read_logo,
+        workspace_brand::upload_logo,
+        workspace_brand::remove_logo,
+        roles::list,
+        roles::change,
+        ai_drafting::read,
+        ai_drafting::save,
+        ai_drafting::test_connection,
+        ai_drafting::draft_policy,
+        ai_drafting::suggest_answer,
         members::routes::list,
         members::routes::add,
         members::routes::reissue_code,

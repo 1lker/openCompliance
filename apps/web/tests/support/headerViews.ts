@@ -25,7 +25,7 @@ const waiting = (key: SetupStep["key"]): SetupStep => ({ key, state: "to_do", co
 const notAvailable = (key: SetupStep["key"]): SetupStep => ({ key, state: "not_available", counts: [] });
 
 /** The setup checklist of a workspace with nothing set up: every stage to do, none of the three shipped packs active. */
-const freshChecklist = {
+export const freshChecklist = {
   access: operator, asOf: "2026-12-03T09:00:00Z", complete: false, stages: [
     { key: "frameworks_and_scope", steps: [toDo("frameworks_active", 3), toDo("scope_recorded", 3), toDo("applicability_recorded")] },
     { key: "controls_and_owners", steps: [waiting("requirements_mapped"), toDo("owners_assigned"), toDo("reviews_scheduled")] },
@@ -1444,6 +1444,9 @@ function buildWorkspaceReplies(documentStorage: boolean): Map<string, MockReply>
   const ok = (pathname: string, json: unknown) => replies.set(pathname, { json });
   const connPath = (pattern: string) => pattern.replace(/^\*\*/, "");
 
+  ok("/api/ai-drafting/settings", {
+    access: operator, enabled: false, model: "", baseUrl: "", version: 0, hasKey: false,
+  });
   ok("/api/authentication", { oidc: false });
   ok("/api/session", operator);
   // A workspace that is not an example has no roster.
@@ -1463,12 +1466,14 @@ function buildWorkspaceReplies(documentStorage: boolean): Map<string, MockReply>
     ["/api/program/applicability-statements", { statements: [], nextBefore: null }],
     ["/api/program/policies", { policies: [], nextBefore: null }],
     ["/api/program/profile", { profile: null }],
+    ["/api/program/trainings", { trainings: [], fileLimits: null }],
+    ["/api/workspace/brand", { website: null, logo: null }],
     ["/api/program/policies/required", { required: [], notAdopted: [], nextAfter: null }],
     ["/api/program/policies/templates", { sourceNote: "", licenceNote: "", templates: [] }],
     ["/api/starter-controls", { version: 1, name: "Starter controls", note: "", packs: [], entries: [], mappingUpdates: [] }],
     ["/api/external-findings", { findings: [], nextAfter: null }],
     ["/api/audit-engagements", { engagements: [], nextAfter: null }],
-    ["/api/members", { signInMethod: "accessCode", members: [], nextAfter: null }],
+    ["/api/members", { signInMethod: "accessCode", members: [], totals: null, nextAfter: null }],
     ["/api/api-tokens", {
       tokens: [], nextAfter: null, requestsPerMinute: 60,
       expiry: { defaultExpiresOn: "2027-01-02", earliestExpiresOn: "2026-12-04", latestExpiresOn: "2027-12-04" },

@@ -3,12 +3,15 @@ import type { ComponentType, SVGProps } from "react";
 import type { WorkspaceAccess } from "./api";
 import { resolveActiveSectionId, visibleAuditsSections } from "./audits/sections";
 import { providerDisplay, providerOfScreen } from "./connectors/providerDisplay";
+import { HIPAA_PACK_NAME, hipaaPackHref, registerHref } from "./hipaa-risk-assessment/route";
 import { IncidentsIcon } from "./incidents/IncidentsIcon";
 import {
+  AccessReviewsIcon,
   AuditsIcon,
   ChangesIcon,
   ConnectorsIcon,
   FrameworksIcon,
+  HomeIcon,
   InboxIcon,
   PoliciesIcon,
   PrivacyIcon,
@@ -104,6 +107,7 @@ export const views = {
   activity: { label: "Activity log", href: workspaceHref("activity") },
   frameworks: { label: "Frameworks", href: workspaceHref("frameworks") },
   "iso27001-isms": { label: "ISO 27001 ISMS", href: workspaceHref("iso27001-isms") },
+  "hipaa-risk-assessment": { label: "HIPAA risk assessment", href: workspaceHref("hipaa-risk-assessment") },
   "setup-check": { label: "Workspace", href: workspaceHref("setup-check") },
   migrations: { label: "Import", href: workspaceHref("migrations") },
   connectors: { label: "Connectors", href: workspaceHref("connectors") },
@@ -111,6 +115,7 @@ export const views = {
   tests: { label: "Tests", href: workspaceHref("tests") },
   "prowler-scans": { label: "Prowler scans", href: workspaceHref("prowler-scans") },
   "connector-coverage": { label: "Connector coverage", href: workspaceHref("connector-coverage") },
+  assets: { label: "Assets", href: workspaceHref("assets") },
   privacy: { label: "Privacy", href: workspaceHref("privacy") },
   "processing-activities": { label: "Processing activities", href: workspaceHref("processing-activities") },
   "data-subject-requests": { label: "Data subject requests", href: workspaceHref("data-subject-requests") },
@@ -153,7 +158,7 @@ const viewDescriptions: Partial<Record<View, string>> = {
   "access-reviews": "Dated reviews of who can sign in to a system, with each keep or revoke decision and the removal that followed.",
   questionnaires: "Security questionnaires from customers, answered from a reusable answer library and published policies, then exported.",
   "api-tokens": "Tokens that let scripts read status, push custom rule results or upload evidence.",
-  "ai-assistants": "Connect Claude, ChatGPT or Cursor to read this workspace with your own access. They cannot change anything.",
+  "ai-assistants": "Connect Claude, ChatGPT or Cursor to this workspace with your own access. They change nothing unless you allow it.",
   inbox: "Events you chose to see in the app, newest first.",
   connectors: "The sources evidence is collected from, and their health.",
   "program-scope": "The systems, entities and environments the program covers.",
@@ -281,11 +286,13 @@ export const roleViewKeys: Record<WorkspaceAccess["role"], readonly ViewKey[]> =
     "activity",
     "frameworks",
     "iso27001-isms",
+    "hipaa-risk-assessment",
     "notifications",
     "migrations",
     "setup-check",
     "connectors",
     "connector-coverage",
+    "assets",
     "tests",
     "prowler-scans",
     "privacy",
@@ -377,7 +384,7 @@ export type RailNavKey = RailView | typeof pinnedFooterItem | typeof inboxItem;
 export const viewIcons: Record<RailNavKey, NavIcon> = {
   inbox: InboxIcon,
   "my-work": "success",
-  overview: "viewColumns",
+  overview: HomeIcon,
   evidence: "copy",
   tests: TestsIcon,
   connectors: ConnectorsIcon,
@@ -385,13 +392,13 @@ export const viewIcons: Record<RailNavKey, NavIcon> = {
   controls: "check",
   frameworks: FrameworksIcon,
   policies: PoliciesIcon,
-  "assigned-policies": "check",
+  "assigned-policies": "checkDouble",
   "risk-register": "warning",
   vendors: VendorsIcon,
   incidents: IncidentsIcon,
   changes: ChangesIcon,
-  "access-reviews": "check",
-  "internal-audits": "success",
+  "access-reviews": AccessReviewsIcon,
+  "internal-audits": "wrench",
   privacy: PrivacyIcon,
   audits: AuditsIcon,
   "trust-center": TrustCenterIcon,
@@ -406,6 +413,7 @@ const ACTIVE_RAIL_KEY_BY_VIEW: Record<View, RailNavKey> = {
   tests: "tests",
   connectors: "connectors",
   "connector-coverage": "connectors",
+  assets: "connectors",
   "prowler-scans": "connectors",
   github: "connectors",
   "google-workspace": "connectors",
@@ -448,6 +456,7 @@ const ACTIVE_RAIL_KEY_BY_VIEW: Record<View, RailNavKey> = {
   controls: "controls",
   frameworks: "frameworks",
   "iso27001-isms": "frameworks",
+  "hipaa-risk-assessment": "frameworks",
   "applicability-statements": "frameworks",
   policies: "policies",
   "assigned-policies": "assigned-policies",
@@ -511,6 +520,7 @@ export type ResolveWorkflowNavOptions = {
 function resolveConnectorsRailHref(access: WorkspaceAccess): string | undefined {
   if (!isRoleRestricted(access, "connectors")) return workspaceHref("connectors");
   if (!isRoleRestricted(access, "connector-coverage")) return workspaceHref("connector-coverage");
+  if (!isRoleRestricted(access, "assets")) return workspaceHref("assets");
   if (!isRoleRestricted(access, "prowler-scans")) return workspaceHref("prowler-scans");
   return undefined;
 }
@@ -647,6 +657,13 @@ export function areaBreadcrumbsForView(
       { label: "Connector coverage", href: workspaceHref("connector-coverage") },
     ];
   }
+  if (view === "assets") {
+    return [
+      { label: "Evidence" },
+      { label: "Connectors", href: workspaceHref("connectors") },
+      { label: "Assets", href: workspaceHref("assets") },
+    ];
+  }
   if (view === "prowler-scans") {
     return [
       { label: "Evidence" },
@@ -672,6 +689,15 @@ export function areaBreadcrumbsForView(
       { label: "Program" },
       { label: "Frameworks", href: workspaceHref("frameworks") },
       { label: "ISO/IEC 27001" },
+    ];
+  }
+  if (view === "hipaa-risk-assessment") {
+    // An assessment opens from the Risk assessment tab of the HIPAA Security Rule page.
+    return [
+      { label: "Program" },
+      { label: "Frameworks", href: workspaceHref("frameworks") },
+      { label: HIPAA_PACK_NAME, href: hipaaPackHref() },
+      { label: "Risk assessment", href: registerHref() },
     ];
   }
   if (view === "applicability-statements") {

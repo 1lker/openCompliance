@@ -245,6 +245,19 @@ fn accounts(detail: &Value) -> Vec<String> {
 #[ignore = "requires OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL for disposable PostgreSQL"]
 async fn a_review_freezes_the_members_it_started_with() {
     let fixture = fixture().await;
+    sqlx::query(
+        "WITH added AS (
+            INSERT INTO workspace_custom_roles (workspace_id, name, grants)
+            VALUES ($1, 'Decisions', $2) RETURNING id
+         )
+         UPDATE workspace_members SET custom_role_id = (SELECT id FROM added)
+         WHERE workspace_id = $1 AND member_id = 'priya'",
+    )
+    .bind(&fixture.workspace)
+    .bind(json!([{"capability":"approval","reach":"workspace"}]))
+    .execute(&fixture.pool)
+    .await
+    .unwrap();
     let detail = fixture.start_members("freeze").await;
     let review = detail["review"]["id"].as_str().unwrap().to_owned();
     assert_eq!(accounts(&detail), ["dana", "omar", "priya"]);
@@ -258,7 +271,17 @@ async fn a_review_freezes_the_members_it_started_with() {
         .unwrap()
         .clone();
     assert_eq!(priya["displayName"], "Priya Shah");
-    assert_eq!(priya["role"], "Administrator, Compliance manager");
+    assert_eq!(
+        priya["role"],
+        "Administrator, Compliance manager, custom: Decisions"
+    );
+    sqlx::query(
+        "UPDATE workspace_members SET custom_role_id=NULL WHERE workspace_id=$1 AND member_id='priya'",
+    )
+    .bind(&fixture.workspace)
+    .execute(&fixture.pool)
+    .await
+    .unwrap();
     assert_eq!(priya["state"], "to_decide");
 
     // A member who joins afterwards is not in the review.
@@ -280,6 +303,7 @@ async fn a_review_freezes_the_members_it_started_with() {
     .await;
     assert_eq!(status, StatusCode::OK, "{reread}");
     assert_eq!(accounts(&reread), ["dana", "omar", "priya"]);
+    assert_eq!(reread["accounts"][2]["role"], priya["role"]);
 
     // The same request again answers with the same review; another review under it is refused.
     let (status, again) = fixture

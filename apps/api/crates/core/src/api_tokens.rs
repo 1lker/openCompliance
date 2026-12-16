@@ -60,18 +60,25 @@ pub enum Scope {
     /// or other records.
     RecordChanges,
     /// Read the workspace through the MCP server (`/api/v1/mcp`) as the member who created the
-    /// token, with that member's role: an AI assistant sees what the member sees in the browser and
-    /// changes nothing. Any member creates one for themselves; it holds no other scope.
+    /// token, with that member's role: an AI assistant sees what the member sees in the browser.
+    /// Any member creates one for themselves; it holds no other scope but `AiAssistantWrite`.
     AiAssistant,
+    /// Also call the MCP server's tools that change the workspace, as the member and through the
+    /// routes that check the member's role. Held only beside `AiAssistant`, by a token whose member
+    /// allowed changes. A token row shows it as `allowsChanges`, never among its scopes, so it
+    /// cannot be named or granted as a scope.
+    #[serde(skip)]
+    AiAssistantWrite,
 }
 
 /// Every scope, least first.
-pub const SCOPES: [Scope; 5] = [
+pub const SCOPES: [Scope; 6] = [
     Scope::ReadStatus,
     Scope::PushResults,
     Scope::UploadEvidence,
     Scope::RecordChanges,
     Scope::AiAssistant,
+    Scope::AiAssistantWrite,
 ];
 
 impl Scope {
@@ -82,12 +89,24 @@ impl Scope {
             Self::UploadEvidence => "upload_evidence",
             Self::RecordChanges => "record_changes",
             Self::AiAssistant => "ai_assistant",
+            Self::AiAssistantWrite => "ai_assistant_write",
         }
     }
 
     /// The scope a stored name names.
     pub fn parse(value: &str) -> Option<Self> {
         SCOPES.into_iter().find(|scope| scope.as_str() == value)
+    }
+}
+
+/// Whether `scopes` are an AI assistant token's, and if so whether its member allowed it to
+/// change the workspace (`Some(true)`) or only to read (`Some(false)`). `None` for any other token.
+pub fn ai_assistant_allows_changes(scopes: &[Scope]) -> Option<bool> {
+    match scopes {
+        [Scope::AiAssistant] => Some(false),
+        [Scope::AiAssistant, Scope::AiAssistantWrite]
+        | [Scope::AiAssistantWrite, Scope::AiAssistant] => Some(true),
+        _ => None,
     }
 }
 
@@ -400,10 +419,10 @@ fn lapse(revoked: bool, expired: bool) -> Option<Lapse> {
 
 /// Whether the token's creator still holds the workspace-level rights the token was made with.
 /// Target-level rights (control ownership or evidence-request assignment) are checked on the
-/// target itself. An AI assistant token needs only its creator's membership: it reads what the
-/// creator's current role reads, through the routes that check it.
+/// target itself. An AI assistant token needs only its creator's membership: it reads, and with
+/// the write grant changes, what the creator's current role may, through the routes that check it.
 fn creator_holds_rights(creator: &Member, scopes: &[Scope]) -> bool {
-    if scopes == [Scope::AiAssistant] {
+    if ai_assistant_allows_changes(scopes).is_some() {
         return true;
     }
     route_guard::ADMINISTER.admits(creator)
@@ -455,7 +474,7 @@ async fn found(
         }
     };
     let member_sql = format!(
-        "SELECT workspace_id, member_id, role, presets FROM workspace_members
+        "SELECT * FROM effective_workspace_members
          WHERE workspace_id = $1 AND member_id = $2{}",
         if lock { " FOR SHARE" } else { "" }
     );

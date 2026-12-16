@@ -10,8 +10,9 @@ use crate::{
         __path_list_check_summaries, __path_workspace_overview,
     },
     connector_coverage, connector_inventory_routes, connector_settings_routes, gdpr_readiness,
-    iso27001_isms, member_handover, my_work, needs_attention, notifications, policy_reminders,
-    setup_checklist, test_catalog_routes, test_owners, test_settings_routes, workspace_activity,
+    isms_suggestions, iso27001_isms, member_handover, my_work, needs_attention, notifications,
+    policy_reminders, setup_checklist, test_catalog_routes, test_owners, test_settings_routes,
+    workspace_activity,
 };
 
 define_openapi! {
@@ -41,11 +42,20 @@ define_openapi! {
         open_compliance_views::record_comments::open_threads,
         open_compliance_views::record_comments::create,
         open_compliance_views::record_comments::done,
+        open_compliance_views::record_comments::edit,
+        open_compliance_views::record_comments::delete,
+        open_compliance_views::record_comments::attach_file,
+        open_compliance_views::record_comments::download_file,
         open_compliance_views::record_comments::resolve,
         open_compliance_views::record_comments::reopen,
         member_handover::owned_work,
         member_handover::handover_owners,
         member_handover::hand_over,
+        open_compliance_views::asset_routes::list,
+        open_compliance_views::asset_routes::read,
+        open_compliance_views::asset_routes::record,
+        open_compliance_views::asset_routes::update,
+        open_compliance_views::asset_routes::retire,
         connector_inventory_routes::list,
         connector_inventory_routes::server_setup,
         connector_settings_routes::read,
@@ -81,6 +91,8 @@ define_openapi! {
         test_owners::change,
         connector_coverage::routes::read,
         iso27001_isms::read,
+        isms_suggestions::list,
+        isms_suggestions::set_dismissed,
         gdpr_readiness::read
     )
 }

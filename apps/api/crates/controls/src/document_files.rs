@@ -1,0 +1,36 @@
+//! Downloadable documents, as PDF and as DOCX, built from one outline of headings, labelled fields
+//! and paragraphs. Exports build a [`Document`] and never write either format themselves, so this
+//! module is the one place to move to a shared document writer.
+//!
+//! The PDF is written by the policy PDF writer, which embeds the subset of its bundled Roboto
+//! faces a file uses, so every character they carry (Latin, Cyrillic, Greek and Vietnamese) prints
+//! as written; the common arrows and check marks they lack print as plain text, and any other
+//! character as U+FFFD. The DOCX keeps every character.
+
+pub mod docx;
+pub mod pdf;
+
+/// One document: its title, then blocks in reading order.
+pub struct Document {
+    pub title: String,
+    pub blocks: Vec<Block>,
+}
+
+pub enum Block {
+    /// A section heading.
+    Heading(String),
+    /// A heading inside a section, such as one record's title.
+    Subheading(String),
+    /// A labelled value: the label, then the value as body text.
+    Field { label: String, value: String },
+    /// Body text. Its line breaks are kept.
+    Paragraph(String),
+    /// Supporting text, smaller and lighter than body text.
+    Note(String),
+}
+
+/// Characters XML 1.0 and a PDF text line can hold: control characters other than tab and line
+/// breaks are left out.
+fn printable(c: char) -> bool {
+    !c.is_control() || matches!(c, '\t' | '\n' | '\r')
+}

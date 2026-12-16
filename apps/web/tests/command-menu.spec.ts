@@ -223,11 +223,12 @@ test("training visits do not promote unrelated people with the same ID", async (
   const counts = { assigned: 0, done: 0, overdue: 0 };
   await page.route("**/api/program/people?*", (route) => route.fulfill({ json: {
     access: operator, page: 1, pageSize: 20, total: 2,
-    summary: { active: 2, excluded: 0, overduePolicies: 0, overdueTrainings: 0 },
+    sections: { overdue: 0, inProgress: 0, complete: 0, nothingAssigned: 2, excluded: 0, left: 0 },
     people: ["Alex North", "Alex South"].map((displayName, index) => ({
       id: String(index + 1), displayName, source: "manual", memberRole: null, active: true,
       joinedOn: "2026-01-01", leftOn: null, email: null, department: null, groups: [], excludedReason: null,
       policies: counts, trainings: counts, screening: "unknown", screeningCompletedOn: null,
+      section: "nothingAssigned",
     })),
   } }));
   await openTrustCenter(page);

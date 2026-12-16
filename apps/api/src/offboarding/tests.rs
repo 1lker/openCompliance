@@ -673,6 +673,95 @@ async fn participants_and_auditors_cannot_read_leavers_and_other_workspaces_read
 
 #[tokio::test]
 #[ignore = "requires OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL"]
+async fn checklist_owner_eligibility_follows_custom_program_management() {
+    let f = fixture().await;
+    let admin = member(
+        &f.pool,
+        &f.app,
+        &f.workspace,
+        "admin",
+        "Alex Example",
+        Role::Operator,
+        &[Preset::Administrator, Preset::ComplianceManager],
+    )
+    .await;
+    member(
+        &f.pool,
+        &f.app,
+        &f.workspace,
+        "dana",
+        "Dana Example",
+        Role::Operator,
+        &[Preset::Contributor],
+    )
+    .await;
+    let roles = "/api/workspace/roles";
+    let (status, catalog) = f
+        .post(
+            roles,
+            &admin,
+            "admin",
+            json!({
+                "requestId": "create-leads",
+                "change": {
+                    "action": "create", "name": "Program leads",
+                    "grants": [{"capability": "program_management", "reach": "workspace"}]
+                }
+            }),
+        )
+        .await;
+    assert_eq!(status, StatusCode::OK, "{catalog}");
+    let role = &catalog["roles"][0]["id"];
+    let assignment = |action: &str| {
+        json!({
+            "requestId": action,
+            "change": {"action": action, "member": "dana", "id": role}
+        })
+    };
+    let (status, body) = f.post(roles, &admin, "admin", assignment("assign")).await;
+    assert_eq!(status, StatusCode::OK, "{body}");
+    let (status, body) = f
+        .post(
+            &format!("{OFFBOARDING}/systems"),
+            &f.priya,
+            "priya",
+            json!({
+                "kind": "checklist", "name": "Laptop", "ownerMemberId": "dana",
+                "dueOffsetDays": 5, "evidenceRequired": true
+            }),
+        )
+        .await;
+    assert_eq!(status, StatusCode::CREATED, "{body}");
+    assert_eq!(body["system"]["ownerEligible"], true);
+
+    // The task must predate the departure, regardless of the current time of day.
+    let left_on = today();
+    sqlx::query("UPDATE offboarding_systems SET created_at = $2 WHERE workspace_id = $1")
+        .bind(&f.workspace)
+        .bind(at(left_on, 0))
+        .execute(&f.pool)
+        .await
+        .unwrap();
+    let departure = f
+        .leaver("Lee Example", "1042", "lee@example.com", left_on)
+        .await;
+    for eligible in [true, false] {
+        if !eligible {
+            let (status, body) = f.post(roles, &admin, "admin", assignment("remove")).await;
+            assert_eq!(status, StatusCode::OK, "{body}");
+        }
+        let (status, page) = f.get(OFFBOARDING, &f.priya).await;
+        assert_eq!(status, StatusCode::OK, "{page}");
+        let record = f.record(departure).await;
+        for item in [&page["systems"][0], &record["items"][0]] {
+            assert_eq!(item["owner"]["id"], "dana");
+            assert_eq!(item["ownerEligible"], eligible);
+        }
+    }
+}
+
+#[tokio::test]
+#[ignore = "requires OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL"]
 async fn checklist_owners_evidence_and_incomplete_filter_follow_each_item() {
     let f = fixture().await;
     let left_on = today() - Days::new(3);

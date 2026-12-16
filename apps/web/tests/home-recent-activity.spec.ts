@@ -796,7 +796,8 @@ async function frameworkSkeletonRows(context: BrowserContext, access: WorkspaceA
   if (activeFrameworks === 0) {
     await expect(coverage.getByText("No active framework")).toBeVisible();
   } else {
-    await expect(coverage.getByRole("group", { name: "Readiness", exact: true }).getByRole("link")).toHaveCount(activeFrameworks);
+    await expect(coverage.getByRole("group", { name: "Readiness", exact: true }).getByRole("link", { name: /readiness:/ }))
+      .toHaveCount(activeFrameworks);
   }
   await page.close();
   return rows;

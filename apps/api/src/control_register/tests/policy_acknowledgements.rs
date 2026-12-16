@@ -79,6 +79,8 @@ async fn assigned_policy_participant_has_no_existing_resource_access_or_inherite
             || template == "/api/my-work"
             // A participant lists the trainings assigned to them and completes their own.
             || template == "/api/trainings/mine"
+            // A participant reads the managed devices assigned to their own work email.
+            || template == "/api/devices/mine"
         {
             continue;
         }
@@ -97,6 +99,12 @@ async fn assigned_policy_participant_has_no_existing_resource_access_or_inherite
             }
             // IAN-930: every member reads the AI assistant switch and their own tokens.
             if method == "get" && template == "/api/ai-assistant" {
+                continue;
+            }
+            // Every member sees the workspace's website and logo, as they see its name.
+            if method == "get"
+                && (template == "/api/workspace/brand" || template == "/api/workspace/logo")
+            {
                 continue;
             }
             // Every member reads their own notification choices and inbox.

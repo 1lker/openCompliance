@@ -1,4 +1,5 @@
 import { expect, test, type Page } from "@playwright/test";
+import { connectorTables, openConnectorGroups } from "./support/connectorList";
 import type { WorkspaceAccess } from "../src/api";
 import type { components } from "../src/generated/schema";
 import type { NetlifyCheckSummary, NetlifyConnection, NetlifyRun } from "../src/netlify-connection/transport";
@@ -541,7 +542,8 @@ test("Connectors lists Netlify, links to /netlify, and shows its token file refe
     json: { access: operator, connectors: [inventoryItem("connected")] },
   }));
   await page.goto("/connectors");
-  const netlifyRow = page.getByRole("table", { name: "Connectors" }).getByRole("row").filter({ hasText: "Netlify" });
+  await openConnectorGroups(page);
+  const netlifyRow = connectorTables(page).getByRole("row").filter({ hasText: "Netlify" });
   await expect(netlifyRow.getByRole("link", { name: "Netlify", exact: true })).toHaveAttribute("href", "/netlify");
   await expect(await connectorPeekSecret(page, "Netlify")).toContainText("netlify_token");
   await expectNoHorizontalOverflow(page);

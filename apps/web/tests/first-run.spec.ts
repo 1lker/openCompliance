@@ -3,6 +3,7 @@ import type { WorkspaceAccess } from "../src/api";
 import type { Control } from "../src/controls/transport";
 import type { components } from "../src/generated/schema";
 import { person } from "./support/people";
+import { activeFramework, expectFrameworkCounts, previewFramework } from "./support/frameworkCatalogue";
 import { notifications } from "./support/toast";
 import { chosenPerson } from "./support/personPicker";
 
@@ -250,12 +251,12 @@ test("the Frameworks page says what is active, counts requirements with a contro
   await mockWorkspace(page);
   await page.goto("/frameworks");
   await expect(page.getByText(/^3 frameworks, 0 active$/)).toBeVisible();
-  await page.getByRole("button", { name: "View GDPR", exact: true }).click();
+  await previewFramework(page, "Privacy", "GDPR");
   await page.getByRole("dialog", { name: "GDPR", exact: true }).getByRole("button", { name: "Activate GDPR", exact: true }).click();
   const confirm = page.getByRole("alertdialog", { name: "Activate GDPR?" });
   await confirm.getByRole("button", { name: "Activate GDPR" }).click();
   await expect(page.getByText(/^3 frameworks, 1 active$/)).toBeVisible();
-  await expect(page.getByText("0 of 43 have a control")).toBeVisible();
+  await expectFrameworkCounts(activeFramework(page, "GDPR"), { "Have a control": "0 of 43" });
   expect(new URL(page.url()).searchParams.has("pack")).toBe(false);
   await expect(notifications(page).getByText("GDPR activated.")).toBeVisible();
   await notifications(page).getByRole("link", { name: "View" }).click();
@@ -528,7 +529,7 @@ test("403 and 404 when activating or deactivating from the Frameworks list close
     status = code;
     await page.goto("/frameworks");
     await expect(page.getByText(/^3 frameworks, 1 active$/)).toBeVisible();
-    await page.getByRole("button", { name: "View ISO/IEC 27001", exact: true }).click();
+    await previewFramework(page, "Security", "ISO/IEC 27001");
     await page.getByRole("dialog", { name: "ISO/IEC 27001", exact: true }).getByRole("button", { name: "Activate ISO/IEC 27001", exact: true }).click();
     const activateConfirm = page.getByRole("alertdialog", { name: "Activate ISO/IEC 27001?" });
     await activateConfirm.getByRole("button", { name: "Activate ISO/IEC 27001" }).click();

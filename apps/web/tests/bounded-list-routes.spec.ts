@@ -17,10 +17,12 @@ const webRoot = fileURLToPath(new URL("..", import.meta.url));
 const openapi = JSON.parse(readFileSync(join(webRoot, "openapi.json"), "utf8")) as OpenApi;
 
 /** A query parameter that names a page: a size or the cursor of the page before. */
-const PAGING_PARAMETER = /^(limit|before|after[A-Za-z]*)$/;
+const PAGING_PARAMETER = /^(limit|offset|before|after[A-Za-z]*)$/;
 
 /** Collections that are bounded by what they describe, not by a page. */
 const BOUNDED_BY_DEFINITION: Record<string, string> = {
+  "/api/workspace/roles": "at most 50 roles and assigned role IDs, matrix options, and 30 operators per cursor page",
+  "/api/assets/{id}": "an asset returns its 200 newest history entries",
   "/api/audit-engagements/{id}": "an engagement pins at most 50 selections, its scope entries included; a pinned policy lists only its revisions in force on the engagement's dates; each scope entry carries its 30 newest in-scope periods; its fieldwork changes are the engagement's own record, which the handoff carries in full",
   "/api/audit-engagements/{id}/continuity": "every GitHub repository selected during the engagement's period, which the auditor reads in full, and the other connectors from the fixed set the release supports",
   "/api/audit-engagements/{id}/export-preview": "returns fixed section, redaction, omission and blocking counts plus the engagement's restricted export classes from the fixed set of two classes",
@@ -32,11 +34,14 @@ const BOUNDED_BY_DEFINITION: Record<string, string> = {
   "/api/controls/{id}/evidence-items/library-changes": "the evidence items the release ships for the control's one starter entry",
   "/api/connectors/google-workspace/status": "the scopes are the fixed read-only set the release asks for; the roster is the tenant's administrators, which every collection reads in full",
   "/api/connectors/slack": "the required and missing scopes are the fixed read-only set the release asks for, the granted scopes are the ones Slack lists for the connected token in one response, and the latest run holds one result per shipped Slack test",
+  "/api/framework-packs/editor": "one choice per custom framework an operator imports or drafts by hand, with only the selected working copy returned in full",
   "/api/email-domains": "the organization's own sending domains, which an operator lists by hand; each carries the fixed set of the release's rules",
   "/api/people-joins": "the active HR roster sources and API training snapshots are bounded by the fixed set of HR and training providers the release supports",
+  "/api/iso-27001/registers/suggestions": "a register's suggestions come from the fixed set of company profile answers and at most 200 approved or in-use vendors",
   "/api/program/trainings": "the workspace's active trainings, newest first, at most 200",
   "/api/program/responsibilities": "the fixed set of five program responsibilities and their 500 newest changes",
   "/api/trainings/mine": "the trainings assigned to the signed-in member, at most 200",
+  "/api/devices/mine": "the devices the connected device managers assign to the signed-in member's work email",
   "/api/ai-assistant": "the signed-in member's own AI assistant tokens, of which the list holds the 50 newest",
   "/api/connectors/{provider}/settings": "the fields are the fixed set of connection settings the release defines for the connector, and the unreadable keys are a subset of them",
   "/api/me/notifications/preferences": "one choice per kind of event the release defines that the member's role is asked about",
@@ -111,7 +116,8 @@ const BOUNDED_BY_DEFINITION: Record<string, string> = {
 /** Lists that use fixed-size numbered pages and report a total or whether more rows remain. */
 const PAGED_BY_NUMBER: Record<string, string> = {
   "/api/iso-27001/registers": "30 current records or revisions per zero-based page, with hasMore for the next page",
-  "/api/program/people": "50 people a page, by name",
+  "/api/program/devices": "50 devices a page, by person, then device name",
+  "/api/program/people": "50 people a page, by section (overdue first), then name",
   "/api/program/people/org-chart": "50 active people a page, by manager and department",
   "/api/program/offboarding": "50 leavers a page, newest end date first; the systems are the workspace's own, which an operator lists by hand (at most 100 active), and the connectors are one per connected account whose leaver rule has run",
 };

@@ -1,0 +1,376 @@
+//! The workspace's brand: its website and its logo. A workspace administrator sets them on
+//! Settings (the guided first run asks for the website), and every member reads them. The logo
+//! is a small PNG, JPEG or WebP image kept in the workspace row; its type is decided from its
+//! leading bytes, never from the client's label, and SVG is refused because it can carry script.
+
+use axum::{
+    Json,
+    body::Bytes,
+    extract::{State, rejection::JsonRejection},
+    http::{HeaderMap, HeaderValue, StatusCode, header},
+    response::{IntoResponse, Response},
+};
+use chrono::{DateTime, Utc};
+use serde::{Deserialize, Serialize};
+use utoipa::ToSchema;
+
+use crate::{
+    ApiError, AppError, AppState, ErrorCode,
+    access::{self, Member},
+    errors, limits,
+};
+
+/// The activity event a change of the workspace's website records.
+pub(crate) const EVENT_WEBSITE_CHANGED: &str = "workspace_website_changed";
+/// The activity event a new or removed logo records.
+pub(crate) const EVENT_LOGO_CHANGED: &str = "workspace_logo_changed";
+/// The largest logo the server keeps, in bytes.
+pub const LOGO_MAX_BYTES: usize = 256 * 1024;
+
+#[derive(Serialize, ToSchema)]
+#[serde(rename_all = "camelCase")]
+pub struct WorkspaceLogo {
+    /// `image/png`, `image/jpeg` or `image/webp`, as the server recognised it.
+    media_type: String,
+    /// When the logo was uploaded; it also tells a client its cached copy is out of date.
+    updated_at: DateTime<Utc>,
+}
+
+#[derive(Serialize, ToSchema)]
+#[serde(rename_all = "camelCase")]
+pub struct WorkspaceBrand {
+    /// The workspace's public website, an `https` address, or null while none is set.
+    website: Option<String>,
+    /// The logo, or null while none is uploaded. Its image is read from `GET /api/workspace/logo`.
+    logo: Option<WorkspaceLogo>,
+}
+
+#[derive(Deserialize, ToSchema)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct SetWorkspaceWebsite {
+    /// An `https` address of up to 2,000 characters, or null to remove it. Surrounding spaces
+    /// are dropped, and an empty value removes it too.
+    website: Option<String>,
+}
+
+#[derive(Serialize, ToSchema)]
+#[serde(rename_all = "camelCase")]
+pub struct WorkspaceBrandSaved {
+    access: Member,
+    brand: WorkspaceBrand,
+}
+
+/// The website as stored, or `None` to remove it; `Err` when it is not an `https` address.
+pub(crate) fn website_value(value: Option<&str>) -> Result<Option<String>, AppError> {
+    let Some(trimmed) = value.map(str::trim).filter(|value| !value.is_empty()) else {
+        return Ok(None);
+    };
+    if trimmed.chars().count() > limits::TEXT_MAX
+        || trimmed
+            .chars()
+            .any(|ch| ch.is_whitespace() || ch.is_control())
+        || !trimmed
+            .get(..8)
+            .is_some_and(|scheme| scheme.eq_ignore_ascii_case("https://"))
+    {
+        return Err(errors::invalid());
+    }
+    let authority = trimmed[8..]
+        .split(['/', '\\', '?', '#'])
+        .next()
+        .unwrap_or_default();
+    if authority.is_empty() || authority.contains('@') {
+        return Err(errors::invalid());
+    }
+    let parsed = url::Url::parse(trimmed).map_err(|_| errors::invalid())?;
+    if parsed.scheme() != "https" || parsed.host_str().is_none_or(str::is_empty) {
+        return Err(errors::invalid());
+    }
+    Ok(Some(format!("https://{}", &trimmed[8..])))
+}
+
+/// The image type of `bytes` from its leading bytes, or `None` when it is no PNG, JPEG or WebP.
+pub(crate) fn logo_media_type(bytes: &[u8]) -> Option<&'static str> {
+    if bytes.starts_with(b"\x89PNG\r\n\x1a\n") {
+        Some("image/png")
+    } else if bytes.starts_with(b"\xff\xd8\xff") {
+        Some("image/jpeg")
+    } else if bytes.len() >= 12 && &bytes[..4] == b"RIFF" && &bytes[8..12] == b"WEBP" {
+        Some("image/webp")
+    } else {
+        None
+    }
+}
+
+async fn read_brand(
+    connection: &mut sqlx::PgConnection,
+    workspace: &str,
+) -> Result<WorkspaceBrand, AppError> {
+    let row = sqlx::query_as::<_, (Option<String>, Option<String>, Option<DateTime<Utc>>)>(
+        "SELECT website, logo_media_type, logo_updated_at FROM workspaces WHERE id = $1",
+    )
+    .bind(workspace)
+    .fetch_optional(connection)
+    .await
+    .map_err(errors::database_unavailable)?;
+    let (website, media_type, updated_at) = row.unwrap_or_default();
+    Ok(WorkspaceBrand {
+        website,
+        logo: media_type
+            .zip(updated_at)
+            .map(|(media_type, updated_at)| WorkspaceLogo {
+                media_type,
+                updated_at,
+            }),
+    })
+}
+
+#[utoipa::path(
+    get, path = "/api/workspace/brand", operation_id = "readWorkspaceBrand",
+    responses(
+        (status = 200, description = "The workspace's website and whether it has a logo", body = WorkspaceBrand),
+        (status = 401, description = "Sign-in required", body = ApiError),
+        (status = 403, description = "The request origin or session binding is wrong", body = ApiError),
+        (status = 404, description = "Unavailable in this mode", body = ApiError),
+        (status = 500, description = "The brand could not be read", body = ApiError)
+    )
+)]
+pub async fn read(
+    State(state): State<AppState>,
+    headers: HeaderMap,
+) -> Result<Json<WorkspaceBrand>, AppError> {
+    let (mut tx, member) = access::guard(&state, &headers).await?;
+    let brand = read_brand(&mut tx, &member.workspace_id).await?;
+    tx.commit().await.map_err(errors::database_unavailable)?;
+    Ok(Json(brand))
+}
+
+#[utoipa::path(
+    put, path = "/api/workspace/website", operation_id = "setWorkspaceWebsite",
+    request_body = SetWorkspaceWebsite,
+    responses(
+        (status = 200, description = "The website saved or removed. Saving the website it already has changes nothing and records no activity.", body = WorkspaceBrandSaved),
+        (status = 400, description = "The website is not an https address of up to 2,000 characters", body = ApiError),
+        (status = 401, description = "Sign-in required", body = ApiError),
+        (status = 403, description = "Only workspace administrators set the website, or the request origin or session binding is wrong", body = ApiError),
+        (status = 404, description = "Unavailable in this mode", body = ApiError),
+        (status = 500, description = "The website could not be saved", body = ApiError)
+    )
+)]
+pub async fn set_website(
+    State(state): State<AppState>,
+    headers: HeaderMap,
+    payload: Result<Json<SetWorkspaceWebsite>, JsonRejection>,
+) -> Result<Json<WorkspaceBrandSaved>, AppError> {
+    let (mut tx, member) = access::guard_locking_workspace(&state, &headers).await?;
+    let Json(input) = payload.map_err(|_| errors::invalid())?;
+    let website = website_value(input.website.as_deref())?;
+    let changed = sqlx::query(
+        "UPDATE workspaces SET website = $2 WHERE id = $1 AND website IS DISTINCT FROM $2",
+    )
+    .bind(&member.workspace_id)
+    .bind(&website)
+    .execute(&mut *tx)
+    .await
+    .map_err(errors::database_unavailable)?
+    .rows_affected()
+        > 0;
+    if changed {
+        access::event(
+            &mut tx,
+            &member.workspace_id,
+            &member.member_id,
+            EVENT_WEBSITE_CHANGED,
+            None,
+        )
+        .await
+        .map_err(errors::database_unavailable)?;
+    }
+    let brand = read_brand(&mut tx, &member.workspace_id).await?;
+    tx.commit().await.map_err(errors::database_unavailable)?;
+    Ok(Json(WorkspaceBrandSaved {
+        access: member,
+        brand,
+    }))
+}
+
+#[utoipa::path(
+    get, path = "/api/workspace/logo", operation_id = "readWorkspaceLogo",
+    responses(
+        (status = 200, description = "The logo image, as its recognised type", content_type = "image/*", body = Vec<u8>),
+        (status = 401, description = "Sign-in required", body = ApiError),
+        (status = 403, description = "The request origin or session binding is wrong", body = ApiError),
+        (status = 404, description = "The workspace has no logo, or unavailable in this mode", body = ApiError),
+        (status = 500, description = "The logo could not be read", body = ApiError)
+    )
+)]
+pub async fn read_logo(
+    State(state): State<AppState>,
+    headers: HeaderMap,
+) -> Result<Response, AppError> {
+    let (mut tx, member) = access::guard(&state, &headers).await?;
+    let logo = sqlx::query_as::<_, (Vec<u8>, String)>(
+        "SELECT logo, logo_media_type FROM workspaces WHERE id = $1 AND logo IS NOT NULL",
+    )
+    .bind(&member.workspace_id)
+    .fetch_optional(&mut *tx)
+    .await
+    .map_err(errors::database_unavailable)?;
+    tx.commit().await.map_err(errors::database_unavailable)?;
+    let (bytes, media_type) = logo.ok_or_else(errors::not_found)?;
+    let content_type = HeaderValue::from_str(&media_type)
+        .map_err(|_| AppError::internal(ErrorCode::AccessUnavailable))?;
+    Ok((
+        StatusCode::OK,
+        [
+            (header::CONTENT_TYPE, content_type),
+            (
+                header::CACHE_CONTROL,
+                HeaderValue::from_static("private, no-cache"),
+            ),
+            (
+                header::CONTENT_SECURITY_POLICY,
+                HeaderValue::from_static("default-src 'none'; sandbox"),
+            ),
+        ],
+        bytes,
+    )
+        .into_response())
+}
+
+#[utoipa::path(
+    put, path = "/api/workspace/logo", operation_id = "uploadWorkspaceLogo",
+    request_body(content = Vec<u8>, content_type = "application/octet-stream", description = "The image file: a PNG, JPEG or WebP image of at most 256 KiB"),
+    responses(
+        (status = 200, description = "The logo saved, replacing any earlier one", body = WorkspaceBrandSaved),
+        (status = 400, description = "The file is empty, or not a PNG, JPEG or WebP image", body = ApiError),
+        (status = 401, description = "Sign-in required", body = ApiError),
+        (status = 403, description = "Only workspace administrators upload the logo, or the request origin or session binding is wrong", body = ApiError),
+        (status = 404, description = "Unavailable in this mode", body = ApiError),
+        (status = 413, description = "The file is larger than 256 KiB", body = ApiError),
+        (status = 500, description = "The logo could not be saved", body = ApiError)
+    )
+)]
+pub async fn upload_logo(
+    State(state): State<AppState>,
+    headers: HeaderMap,
+    body: Bytes,
+) -> Result<Json<WorkspaceBrandSaved>, AppError> {
+    let (mut tx, member) = access::guard_locking_workspace(&state, &headers).await?;
+    if body.len() > LOGO_MAX_BYTES {
+        return Err(AppError::payload_too_large(ErrorCode::PayloadTooLarge));
+    }
+    let media_type = logo_media_type(&body).ok_or_else(errors::invalid)?;
+    sqlx::query(
+        "UPDATE workspaces SET logo = $2, logo_media_type = $3, logo_updated_at = now() WHERE id = $1",
+    )
+    .bind(&member.workspace_id)
+    .bind(body.as_ref())
+    .bind(media_type)
+    .execute(&mut *tx)
+    .await
+    .map_err(errors::database_unavailable)?;
+    access::event(
+        &mut tx,
+        &member.workspace_id,
+        &member.member_id,
+        EVENT_LOGO_CHANGED,
+        None,
+    )
+    .await
+    .map_err(errors::database_unavailable)?;
+    let brand = read_brand(&mut tx, &member.workspace_id).await?;
+    tx.commit().await.map_err(errors::database_unavailable)?;
+    Ok(Json(WorkspaceBrandSaved {
+        access: member,
+        brand,
+    }))
+}
+
+#[utoipa::path(
+    delete, path = "/api/workspace/logo", operation_id = "removeWorkspaceLogo",
+    responses(
+        (status = 200, description = "The logo removed. Removing a logo the workspace does not have changes nothing and records no activity.", body = WorkspaceBrandSaved),
+        (status = 401, description = "Sign-in required", body = ApiError),
+        (status = 403, description = "Only workspace administrators remove the logo, or the request origin or session binding is wrong", body = ApiError),
+        (status = 404, description = "Unavailable in this mode", body = ApiError),
+        (status = 500, description = "The logo could not be removed", body = ApiError)
+    )
+)]
+pub async fn remove_logo(
+    State(state): State<AppState>,
+    headers: HeaderMap,
+) -> Result<Json<WorkspaceBrandSaved>, AppError> {
+    let (mut tx, member) = access::guard_locking_workspace(&state, &headers).await?;
+    let changed = sqlx::query(
+        "UPDATE workspaces SET logo = NULL, logo_media_type = NULL, logo_updated_at = NULL
+         WHERE id = $1 AND logo IS NOT NULL",
+    )
+    .bind(&member.workspace_id)
+    .execute(&mut *tx)
+    .await
+    .map_err(errors::database_unavailable)?
+    .rows_affected()
+        > 0;
+    if changed {
+        access::event(
+            &mut tx,
+            &member.workspace_id,
+            &member.member_id,
+            EVENT_LOGO_CHANGED,
+            None,
+        )
+        .await
+        .map_err(errors::database_unavailable)?;
+    }
+    let brand = read_brand(&mut tx, &member.workspace_id).await?;
+    tx.commit().await.map_err(errors::database_unavailable)?;
+    Ok(Json(WorkspaceBrandSaved {
+        access: member,
+        brand,
+    }))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{logo_media_type, website_value};
+
+    #[test]
+    fn website_accepts_https_addresses_only() {
+        assert_eq!(
+            website_value(Some("  https://northwind.example/about ")).unwrap(),
+            Some("https://northwind.example/about".to_owned())
+        );
+        assert_eq!(
+            website_value(Some("HTTPS://northwind.example")).unwrap(),
+            Some("https://northwind.example".to_owned())
+        );
+        assert_eq!(website_value(None).unwrap(), None);
+        assert_eq!(website_value(Some("   ")).unwrap(), None);
+        for refused in [
+            "http://northwind.example",
+            "northwind.example",
+            "javascript:alert(1)",
+            "https://",
+            "https://user@northwind.example",
+            "https://north wind.example",
+            "https://northwind.example/a\nb",
+        ] {
+            assert!(website_value(Some(refused)).is_err(), "{refused}");
+        }
+        assert!(website_value(Some(&format!("https://{}", "a".repeat(2000)))).is_err());
+    }
+
+    #[test]
+    fn logo_type_comes_from_the_leading_bytes() {
+        assert_eq!(logo_media_type(b"\x89PNG\r\n\x1a\nIHDR"), Some("image/png"));
+        assert_eq!(logo_media_type(b"\xff\xd8\xff\xe0JFIF"), Some("image/jpeg"));
+        assert_eq!(logo_media_type(b"RIFF\0\0\0\0WEBPVP8 "), Some("image/webp"));
+        assert_eq!(
+            logo_media_type(b"<svg xmlns=\"http://www.w3.org/2000/svg\"/>"),
+            None
+        );
+        assert_eq!(logo_media_type(b"GIF89a"), None);
+        assert_eq!(logo_media_type(b""), None);
+    }
+}

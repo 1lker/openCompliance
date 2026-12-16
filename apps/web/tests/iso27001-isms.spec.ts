@@ -113,6 +113,11 @@ const activeIsoPack: PackSummary = {
 async function mockSession(page: Page, getAccess: () => WorkspaceAccess | undefined) {
   await page.route("**/api/iso-27001/registers*", route =>
     route.fulfill({ json: { access: operator, records: [], hasMore: false } }));
+  await page.route("**/api/iso-27001/registers/approvals?*", route => route.fulfill({ json: {
+    access: operator, kind: new URL(route.request().url()).searchParams.get("kind"), state: "not_approved",
+    approval: null, changes: [], changeCount: 0, nextAfter: null, recordCount: 0, editedByYou: false,
+    currentDigest: "d".repeat(64),
+  } }));
   await page.route("**/api/authentication", (route) => route.fulfill({ json: { oidc: false } }));
   await page.route("**/api/session", (route) => {
     const access = getAccess();
@@ -1526,9 +1531,9 @@ test("AC 2: Risk assessment method, frozen snapshot immutability, residual ratin
   await page.getByRole("button", { name: "Reassess risk", exact: true }).click();
   const riskDrawer = page.getByRole("dialog", { name: "Reassess risk" });
   await riskDrawer.getByRole("combobox", { name: /^Residual likelihood/ }).click();
-  await page.getByRole("option", { name: "Low", exact: true }).click();
+  await page.getByRole("option", { name: "1 Rare", exact: true }).click();
   await riskDrawer.getByRole("combobox", { name: /^Residual impact/ }).click();
-  await page.getByRole("option", { name: "Low", exact: true }).click();
+  await page.getByRole("option", { name: "1 Negligible", exact: true }).click();
   await riskDrawer.getByRole("combobox", { name: /^ISO 27001 Annex A codes/ }).click();
   await page.getByRole("option", { name: "A.5.1", exact: true }).click();
   await page.keyboard.press("Escape");
@@ -1819,7 +1824,7 @@ test("AC 3: Engagement selection, reviewer scoping (zero operator calls) and sep
       },
     }));
   await page.route("**/api/members*", (route) =>
-    route.fulfill({ json: { access: operator, signInMethod: "accessCode", members: [], nextAfter: null } }));
+    route.fulfill({ json: { access: operator, signInMethod: "accessCode", members: [], totals: null, nextAfter: null } }));
   await page.route("**/api/workspace/members*", (route) =>
     route.fulfill({
       json: memberPage(operator, [
@@ -2476,15 +2481,16 @@ test("AC 4 & AC 5: Clauses 4-10 links, Clause 6.2 ISMS Objectives creation and T
 
   // AC 4: Clauses 4-10 links, all Clause 6 metrics without truncation ("Documented" not ": 1"), Met objective Done mark, and ObjectiveDrawer focus restore
   await page.goto("/iso-27001?section=clauses");
-  const clausesRegion = page.getByLabel("ISO 27001 Clauses 4 to 10");
-  const clause6Row = clausesRegion.getByRole("row").filter({ hasText: "Clause 6" });
-  await expect(clause6Row).toContainText("Risk assessment method: Documented");
-  await expect(clause6Row).not.toContainText("Risk assessment method documented: 1");
-  await expect(clause6Row).toContainText("Total risks: 2");
-  await expect(clause6Row).toContainText("Approved SoA versions: 1");
-  await expect(clause6Row).toContainText("Active objectives: 1");
-  await expect(clause6Row).toContainText("Met objectives: 1");
-  await expect(clause6Row).toContainText("Total objectives: 2");
+  const clausesRegion = page.getByRole("region", { name: /^Clause \d+ — / });
+  const clause6 = page.getByRole("region", { name: /^Clause 6 — / });
+  await clause6.getByRole("button", { name: "Live metrics", exact: true }).click();
+  await expect(clause6).toContainText(/Risk assessment method\s*Documented/);
+  await expect(clause6).not.toContainText("Risk assessment method documented");
+  await expect(clause6).toContainText(/Total risks\s*2/);
+  await expect(clause6).toContainText(/Approved SoA versions\s*1/);
+  await expect(clause6).toContainText(/Active objectives\s*1/);
+  await expect(clause6).toContainText(/Met objectives\s*1/);
+  await expect(clause6).toContainText(/Total objectives\s*2/);
 
   await expect(clausesRegion.getByRole("link", { name: /Program scope/ })).toHaveAttribute("href", "/settings/program-scope");
   await expect(clausesRegion.getByRole("link", { name: /Policies/ })).toHaveAttribute("href", "/policies");
@@ -2496,6 +2502,9 @@ test("AC 4 & AC 5: Clauses 4-10 links, Clause 6.2 ISMS Objectives creation and T
     "/corrective-actions",
   );
 
+  // The objectives are a view of the tab, opened from their row under Clause 6.
+  await clause6.getByRole("link", { name: "Information security objectives (6.2)", exact: true }).click();
+  await expect(page).toHaveURL(/tab=objectives/);
   const objectivesTable = page.getByRole("table", { name: "Clause 6.2 ISMS objectives" });
   const metObjectiveRow = objectivesTable.getByRole("row").filter({ hasText: "Zero overdue high risks" });
   await expect(metObjectiveRow.locator('[data-status-form="done"]')).toContainText("Met");
@@ -3270,6 +3279,7 @@ test("ISMS registers recover from a failed load and save a reviewed revision", {
   const writes: Record<string, unknown>[] = [];
   const records: Record<string, unknown>[] = [];
   await page.route("**/api/iso-27001/registers**", route => {
+    if (route.request().url().includes("/registers/approvals")) return route.fallback();
     const request = route.request();
     if (fail) {
       fail = false;
@@ -3285,7 +3295,7 @@ test("ISMS registers recover from a failed load and save a reviewed revision", {
     const revision = records.length + 1;
     records.unshift({
       ...body, id: "45", overdue: false, revision, actor: priya, owner: priya, controls: [],
-      recordedAt: "2026-12-15T08:00:00Z", reviewNote: body.reviewNote ?? null,
+      recordedAt: "2026-12-15T08:00:00Z", reviewNote: body.reviewNote ?? null, source: body.source ?? null,
     });
     return route.fulfill({ json: { access: operator, id: "45", revision } });
   });
@@ -3338,6 +3348,7 @@ test("clause links reset register filters and keep list and history pages on rel
   await page.route("**/api/iso-27001/objectives*", route =>
     route.fulfill({ json: { access: operator, objectives: [], nextBefore: null } }));
   await page.route("**/api/iso-27001/registers**", route => {
+    if (route.request().url().includes("/registers/approvals")) return route.fallback();
     const params = new URL(route.request().url()).searchParams;
     const history = params.has("history");
     const first = params.get("page") === "0";
@@ -3345,16 +3356,21 @@ test("clause links reset register filters and keep list and history pages on rel
       kind: "metrics", id: history || !first ? "45" : "46", title: history && !first ? "Old target" : "Review time",
       revision: history && !first ? 1 : 31, status: "active", owner: priya, actor: priya, controls: [],
       recordedAt: "2026-12-15T08:00:00Z", reviewOn: "2026-11-01", overdue: true,
-      details: "Average hours", response: "Review monthly", reviewNote: null,
+      details: "Average hours", response: "Review monthly", reviewNote: null, source: null,
     };
     const rows = params.get("kind") === "metrics" ? [record] : [];
     return route.fulfill({ json: { access: operator, records: rows, hasMore: first && rows.length > 0 } });
   });
   await page.goto("/iso-27001?section=clauses&tab=roles&q=lead&state=draft");
-  await page.getByRole("link", { name: "Measurement metrics (31)" }).click();
+  // The way back to the list of clauses drops the register and its filters; a register opened from there starts clean.
+  await page.getByRole("navigation", { name: "Back to Clauses 4–10" }).getByRole("link").click();
+  await expect(page).not.toHaveURL(/[?&](tab|q|state)=/);
+  const clause9 = page.getByRole("region", { name: /^Clause 9 — / });
+  await expect(clause9.getByRole("listitem").filter({ hasText: "Measurement metrics (9.1)" })).toContainText("31");
+  await clause9.getByRole("link", { name: "Measurement metrics (9.1)", exact: true }).click();
   await expect(page).toHaveURL(/tab=metrics/);
   await expect(page).not.toHaveURL(/[?&](q|state)=/);
-  const region = page.getByRole("region", { name: "ISMS registers" });
+  const region = page.getByRole("region", { name: "Measurement metrics (9.1)" });
   await region.getByRole("button", { name: "Next", exact: true }).click();
   await expect(page).toHaveURL(/page=2/);
   await expect(region).toContainText("Overdue");
@@ -3365,4 +3381,396 @@ test("clause links reset register filters and keep list and history pages on rel
   await page.reload();
   await panel.getByText("Show full revision").click();
   await expect(panel).toContainText("Old target");
+});
+
+test("a clause shows the counts that wait on someone without opening its metrics", async ({ page }) => {
+  await mockSession(page, () => operator);
+  const readiness = baseReadinessResponse(operator);
+  const metrics: Record<string, { key: string; label: string; count: number }[]> = {
+    "5": [
+      { key: "policies_in_force", label: "Policies in force", count: 2 },
+      { key: "required_policies_missing", label: "Required ISO policies missing", count: 3 },
+    ],
+    "6": [
+      { key: "risk_method_documented", label: "Risk assessment method documented", count: 0 },
+      { key: "soa_approved_count", label: "Approved SoA versions", count: 1 },
+    ],
+    "8": [
+      { key: "treatment_items_open", label: "Open treatment plan items", count: 0 },
+      { key: "treatment_items_overdue", label: "Overdue treatment plan items", count: 0 },
+    ],
+    "10": [
+      { key: "nonconformities_open", label: "Open nonconformities", count: 2 },
+      { key: "nonconformities_overdue", label: "Overdue nonconformities", count: 1 },
+    ],
+  };
+  for (const clause of readiness.clauses) clause.metrics = metrics[clause.clause] ?? clause.metrics;
+  await page.route("**/api/iso-27001/readiness*", route => route.fulfill({ json: readiness }));
+  await page.route("**/api/iso-27001/objectives*", route =>
+    route.fulfill({ json: { access: operator, objectives: [], nextBefore: null } }));
+
+  await page.goto("/iso-27001?section=clauses");
+  const clause = (number: string) => page.getByRole("region", { name: new RegExp(`^Clause ${number} — `) });
+  await expect(clause("5").getByText("Required ISO policies missing: 3", { exact: true })).toBeVisible();
+  await expect(clause("5").getByText("Policies in force", { exact: true })).not.toBeVisible();
+  await expect(clause("6").getByText("Risk assessment method: Not documented", { exact: true })).toBeVisible();
+  await expect(clause("6").getByText("Approved SoA versions", { exact: true })).not.toBeVisible();
+  await expect(clause("10").getByText("Open nonconformities: 2", { exact: true })).toBeVisible();
+  await expect(clause("10").getByText("Overdue nonconformities: 1", { exact: true })).toBeVisible();
+  // Nothing waits under Clause 8, so its counts stay with the rest of its metrics.
+  await expect(clause("8").getByText(/^(Open|Overdue) treatment plan items: /)).toHaveCount(0);
+  await clause("8").getByRole("button", { name: "Live metrics", exact: true }).click();
+  await expect(clause("8").getByText("Open treatment plan items", { exact: true })).toBeVisible();
+});
+
+test("register suggestions start a prefilled record and can be set aside and restored", async ({ page }) => {
+  await mockSession(page, () => operator);
+  await page.route("**/api/iso-27001/readiness*", route =>
+    route.fulfill({ json: baseReadinessResponse(operator) }));
+  await page.route("**/api/iso-27001/objectives*", route =>
+    route.fulfill({ json: { access: operator, objectives: [], nextBefore: null } }));
+  await page.route("**/api/workspace/members*", route =>
+    route.fulfill({ json: memberPage(operator, [[operator.memberId, priya.displayName]]) }));
+  const vendor = (id: string, title: string) => ({
+    source: "vendor:" + id, title, details: "Email delivery", vendor: { id, name: title }, owner: null,
+    response: "Approved in the vendor register. It holds personal data.", dismissed: false,
+  });
+  let suggestions = [vendor("7", "Mailer"), vendor("8", "Hosting")];
+  const writes: Record<string, unknown>[] = [];
+  const dismissals: Record<string, unknown>[] = [];
+  const records: Record<string, unknown>[] = [];
+  await page.route("**/api/iso-27001/registers**", route => {
+    if (route.request().url().includes("/registers/approvals")) return route.fallback();
+    const request = route.request();
+    if (request.method() === "GET") {
+      return route.fulfill({ json: { access: operator, records, hasMore: false } });
+    }
+    const body = request.postDataJSON();
+    writes.push(body);
+    suggestions = suggestions.filter(s => s.source !== body.source);
+    records.unshift({
+      ...body, id: "45", overdue: false, revision: 1, actor: priya, owner: priya, controls: [],
+      recordedAt: "2026-12-15T08:00:00Z", reviewNote: null, source: body.source ?? null,
+    });
+    return route.fulfill({ status: 201, json: { access: operator, id: "45", revision: 1 } });
+  });
+  await page.route("**/api/iso-27001/registers/suggestions?*", route =>
+    route.fulfill({ json: { access: operator, profileStarted: true, suggestions } }));
+  await page.route("**/api/iso-27001/registers/suggestions/dismissals", route => {
+    const body = route.request().postDataJSON();
+    dismissals.push(body);
+    suggestions = suggestions.map(s => s.source === body.source ? { ...s, dismissed: body.dismissed } : s);
+    return route.fulfill({ json: { access: operator, source: body.source, dismissed: body.dismissed } });
+  });
+
+  await page.goto("/iso-27001?section=clauses&tab=software");
+  const region = page.getByRole("region", { name: "Suggested software" });
+  const mailer = region.getByRole("button", { name: "Mailer — add to the register" });
+  await mailer.click();
+  const form = page.getByRole("dialog", { name: "Add software" });
+  await expect(form.getByLabel("Software or service", { exact: true })).toHaveValue("Mailer");
+  await expect(form.getByLabel("What it is used for")).toHaveValue("Email delivery");
+  await form.getByLabel("Next review").fill("2027-04-01");
+  await form.getByRole("button", { name: "Add software", exact: true }).click();
+  await expect(form).toHaveCount(0);
+  expect(writes).toHaveLength(1);
+  expect(writes[0]).toMatchObject({ kind: "software", source: "vendor:7", title: "Mailer", status: "draft" });
+  await page.keyboard.press("Escape");
+  await expect(mailer).toHaveCount(0);
+
+  await region.getByRole("button", { name: "Dismiss Hosting" }).click();
+  await expect(region.getByRole("button", { name: "1 dismissed" })).toBeVisible();
+  await page.getByRole("button", { name: "Undo", exact: true }).click();
+  await expect(region.getByRole("button", { name: "Dismiss Hosting" })).toBeVisible();
+  expect(dismissals).toEqual([
+    expect.objectContaining({ kind: "software", source: "vendor:8", dismissed: true }),
+    expect.objectContaining({ kind: "software", source: "vendor:8", dismissed: false }),
+  ]);
+});
+
+function registerRecord(id: string, title: string) {
+  return {
+    kind: "context", id, title, revision: 1, status: "active", owner: priya, actor: priya, controls: [],
+    recordedAt: "2026-12-15T08:00:00Z", reviewOn: "2027-03-20", overdue: false,
+    details: "New region", response: "Plan capacity", reviewNote: null, source: null,
+  };
+}
+
+const registerApproval = {
+  id: "7", kind: "context", sequence: 1, recordCount: 1, contentDigest: "e".repeat(64),
+  note: "Signed off at the management review", approvedBy: priya, singleOperator: false,
+  approvedAt: "2026-12-16T09:00:00Z",
+};
+
+const notApproved = {
+  state: "not_approved", approval: null, changes: [], changeCount: 0, nextAfter: null, recordCount: 1,
+  editedByYou: false, currentDigest: "e".repeat(64),
+};
+
+async function mockRegisterPage(page: Page) {
+  await page.route("**/api/iso-27001/readiness*", route =>
+    route.fulfill({ json: baseReadinessResponse(operator) }));
+  await page.route("**/api/iso-27001/objectives*", route =>
+    route.fulfill({ json: { access: operator, objectives: [], nextBefore: null } }));
+  await page.route("**/api/iso-27001/registers?*", route =>
+    route.fulfill({ json: { access: operator, records: [registerRecord("45", "Growth")], hasMore: false } }));
+}
+
+test("an ISMS register is approved as a whole, then lists what changed since its approval", async ({ page }) => {
+  await mockSession(page, () => operator);
+  await mockRegisterPage(page);
+  const approvals: Record<string, unknown>[] = [];
+  let state: Record<string, unknown> = notApproved;
+  await page.route("**/api/iso-27001/registers/approvals**", route => {
+    if (route.request().method() === "GET") {
+      return route.fulfill({ json: { access: operator, kind: "context", ...state } });
+    }
+    const body = route.request().postDataJSON();
+    approvals.push(body);
+    const approval = {
+      ...registerApproval, id: String(6 + approvals.length), sequence: approvals.length,
+      contentDigest: body.expectedDigest, recordCount: state.recordCount,
+    };
+    state = { ...state, state: "unchanged", approval, changes: [], changeCount: 0 };
+    return route.fulfill({ status: 201, json: { access: operator, approval } });
+  });
+
+  await page.goto("/iso-27001?section=clauses&tab=context");
+  const region = page.getByRole("region", { name: "Context issues (4.1)", exact: true });
+  await expect(region).toContainText("Not approved");
+  await region.getByRole("button", { name: "Approve register", exact: true }).click();
+  const dialog = page.getByRole("dialog", { name: "Approve register" });
+  await expect(dialog).toContainText("1 record");
+  await expect(dialog.getByRole("checkbox", { name: /Approve without an independent approver/ })).toHaveCount(0);
+  await dialog.getByLabel("Approval note").fill("Signed off at the management review");
+  await dialog.getByRole("button", { name: "Approve register", exact: true }).click();
+  await expect(dialog).toHaveCount(0);
+  expect(approvals).toHaveLength(1);
+  expect(approvals[0]).toMatchObject({
+    workspaceId: operator.workspaceId, memberId: operator.memberId, kind: "context",
+    expectedDigest: "e".repeat(64), note: "Signed off at the management review",
+  });
+  expect(approvals[0]!.requestId).toEqual(expect.any(String));
+  expect(approvals[0]!.singleOperator).toBeUndefined();
+  await expect(region).not.toContainText("Not approved");
+  await expect(region).toContainText("Approved");
+  await expect(region.getByRole("button", { name: "Approve register", exact: true })).toHaveCount(0);
+
+  state = {
+    ...state, state: "changed_since_approval", recordCount: 2, currentDigest: "f".repeat(64), changeCount: 2, changes: [
+      { recordId: "45", title: "Growth", change: "edited", fields: ["title", "review_on"] },
+      { recordId: "46", title: "Remote work", change: "added", fields: [] },
+    ],
+  };
+  await page.reload();
+  await expect(region).toContainText("Changed since approval");
+  await region.getByRole("button", { name: "View 2 changes" }).click();
+  const changes = page.getByRole("dialog", { name: "Changes since approval" });
+  await expect(changes.getByRole("listitem")).toHaveCount(2);
+  await expect(changes.getByRole("listitem").filter({ hasText: "Growth" }))
+    .toContainText("Edited · Internal or external issue, Next review");
+  await expect(changes.getByRole("listitem").filter({ hasText: "Remote work" })).toContainText("Added");
+  await changes.getByRole("button", { name: "Growth" }).click();
+  await expect(changes).toHaveCount(0);
+  await expect(page).toHaveURL(/peek=45/);
+  await expect(page.getByRole("dialog", { name: "Growth" })).toBeVisible();
+
+  await page.getByRole("dialog", { name: "Growth" }).getByRole("button", { name: "Close", exact: true }).click();
+  await region.getByRole("button", { name: "Approve register", exact: true }).click();
+  await expect(dialog).toContainText("2 records");
+  await dialog.getByRole("button", { name: "Approve register", exact: true }).click();
+  await expect(dialog).toHaveCount(0);
+  expect(approvals).toHaveLength(2);
+  expect(approvals[1]).toMatchObject({ expectedDigest: "f".repeat(64) });
+  expect(approvals[1]!.note).toBeUndefined();
+  expect(approvals[1]!.requestId).not.toBe(approvals[0]!.requestId);
+  await expect(region).not.toContainText("Changed since approval");
+  await expect(region).toContainText("Approved");
+});
+
+test("a register changed since its approval downloads as approved or as it is now", { tag: "@webkit" }, async ({ page }) => {
+  await mockSession(page, () => operator);
+  await mockRegisterPage(page);
+  await page.route("**/api/iso-27001/registers/approvals?*", route => route.fulfill({ json: {
+    access: operator, kind: "context", state: "changed_since_approval", approval: registerApproval, recordCount: 1,
+    currentDigest: "f".repeat(64), changes: [{ recordId: "45", title: "Growth", change: "edited", fields: ["title"] }],
+    changeCount: 1, nextAfter: null, editedByYou: false,
+  } }));
+  const exports: Record<string, unknown>[] = [];
+  await page.route("**/api/iso-27001/registers/exports", route => {
+    const body = route.request().postDataJSON();
+    exports.push(body);
+    const name = body.approvalId ? "isms-register-context-approval-1." : "isms-register-context-2026-12-16.";
+    return route.fulfill({
+      headers: {
+        "Content-Type": body.format === "pdf" ? "application/pdf" : "application/octet-stream",
+        "Content-Disposition": `attachment; filename="${name}${body.format}"`,
+      },
+      body: body.format === "pdf" ? "%PDF-1.7\n%%EOF\n" : "PK",
+    });
+  });
+
+  await page.goto("/iso-27001?section=clauses&tab=context");
+  const region = page.getByRole("region", { name: "Context issues (4.1)", exact: true });
+  const menu = region.getByRole("button", { name: "Download Context issues (4.1)" });
+  let download = page.waitForEvent("download");
+  await menu.click();
+  await page.getByRole("menuitem", { name: "Download approved PDF", exact: true }).click();
+  expect((await download).suggestedFilename()).toBe("isms-register-context-approval-1.pdf");
+  await expect(notifications(page)).toContainText("Downloaded isms-register-context-approval-1.pdf");
+
+  download = page.waitForEvent("download");
+  await menu.click();
+  await page.getByRole("menuitem", { name: "Download current DOCX", exact: true }).click();
+  expect((await download).suggestedFilename()).toBe("isms-register-context-2026-12-16.docx");
+  expect(exports).toEqual([
+    { workspaceId: operator.workspaceId, memberId: operator.memberId, kind: "context", format: "pdf", approvalId: "7" },
+    { workspaceId: operator.workspaceId, memberId: operator.memberId, kind: "context", format: "docx", approvalId: null },
+  ]);
+});
+
+test("a register approver who made the latest edit approves only as a single operator", async ({ page }) => {
+  await mockSession(page, () => operator);
+  await mockRegisterPage(page);
+  const approvals: Record<string, unknown>[] = [];
+  let state: Record<string, unknown> = { ...notApproved, editedByYou: true };
+  await page.route("**/api/iso-27001/registers/approvals**", route => {
+    if (route.request().method() === "GET") {
+      return route.fulfill({ json: { access: operator, kind: "context", ...state } });
+    }
+    const body = route.request().postDataJSON();
+    approvals.push(body);
+    if (body.singleOperator !== true) {
+      return route.fulfill({ status: 403, json: { error: "independent_approver_required" } });
+    }
+    const approval = { ...registerApproval, singleOperator: true };
+    state = { ...state, state: "unchanged", approval };
+    return route.fulfill({ status: 201, json: { access: operator, approval } });
+  });
+
+  await page.goto("/iso-27001?section=clauses&tab=context");
+  const region = page.getByRole("region", { name: "Context issues (4.1)", exact: true });
+  await region.getByRole("button", { name: "Approve register", exact: true }).click();
+  const dialog = page.getByRole("dialog", { name: "Approve register" });
+  const single = dialog.getByRole("checkbox", { name: /Approve without an independent approver/ });
+  await expect(single).not.toBeChecked();
+  await dialog.getByRole("button", { name: "Approve register", exact: true }).click();
+  await expect(dialog.getByRole("alert")).toContainText(/independent approver|latest edit/i);
+  await expect(dialog).toBeVisible();
+  expect(approvals[0]!.singleOperator).toBeUndefined();
+
+  await single.check();
+  await dialog.getByRole("button", { name: "Approve register", exact: true }).click();
+  await expect(dialog).toHaveCount(0);
+  expect(approvals).toHaveLength(2);
+  expect(approvals[1]).toMatchObject({ singleOperator: true, expectedDigest: "e".repeat(64) });
+  expect(approvals[1]!.requestId).not.toBe(approvals[0]!.requestId);
+  await expect(region.getByLabel("Register approval")).toContainText("No independent approver");
+});
+
+test("a register's approval recovers from a failed read and keeps what it showed when a refresh fails", async ({ page }) => {
+  await mockSession(page, () => operator);
+  await mockRegisterPage(page);
+  let failWith = 500;
+  let state: Record<string, unknown> = notApproved;
+  await page.route("**/api/iso-27001/registers/approvals**", route => {
+    if (route.request().method() === "GET") {
+      if (failWith) return route.fulfill({ status: failWith, json: { error: "access_unavailable" } });
+      return route.fulfill({ json: { access: operator, kind: "context", ...state } });
+    }
+    const approval = { ...registerApproval, contentDigest: "e".repeat(64) };
+    state = { ...state, state: "unchanged", approval };
+    failWith = 503;
+    return route.fulfill({ status: 201, json: { access: operator, approval } });
+  });
+
+  await page.goto("/iso-27001?section=clauses&tab=context");
+  const region = page.getByRole("region", { name: "Context issues (4.1)", exact: true });
+  await expect(region.getByText("Could not load the register's approval")).toBeVisible();
+  await expect(region.getByRole("button", { name: "Approve register", exact: true })).toHaveCount(0);
+  failWith = 0;
+  await region.getByRole("button", { name: "Retry", exact: true }).click();
+  await expect(region).toContainText("Not approved");
+  await expect(region.getByText("Could not load the register's approval")).toHaveCount(0);
+
+  // The approval is read again after it is recorded; that read fails on the way, twice.
+  await region.getByRole("button", { name: "Approve register", exact: true }).click();
+  const dialog = page.getByRole("dialog", { name: "Approve register" });
+  await dialog.getByRole("button", { name: "Approve register", exact: true }).click();
+  await expect(dialog).toHaveCount(0);
+  await expect(region.getByText("Could not refresh the register's approval")).toBeVisible();
+  await expect(region).toContainText("Not approved");
+  failWith = 0;
+  await region.getByRole("button", { name: "Retry", exact: true }).click();
+  await expect(region.getByText("Could not refresh the register's approval")).toHaveCount(0);
+  await expect(region.getByLabel("Register approval")).toContainText("Approved");
+});
+
+test("approving a register that changed since it was read approves the register as it is now", async ({ page }) => {
+  await mockSession(page, () => operator);
+  await mockRegisterPage(page);
+  const approvals: Record<string, unknown>[] = [];
+  let state: Record<string, unknown> = notApproved;
+  await page.route("**/api/iso-27001/registers/approvals**", route => {
+    if (route.request().method() === "GET") {
+      return route.fulfill({ json: { access: operator, kind: "context", ...state } });
+    }
+    const body = route.request().postDataJSON();
+    approvals.push(body);
+    if (body.expectedDigest !== state.currentDigest) {
+      return route.fulfill({ status: 409, json: { error: "revision_changed" } });
+    }
+    const approval = { ...registerApproval, contentDigest: body.expectedDigest, recordCount: state.recordCount };
+    state = { ...state, state: "unchanged", approval };
+    return route.fulfill({ status: 201, json: { access: operator, approval } });
+  });
+
+  await page.goto("/iso-27001?section=clauses&tab=context");
+  const region = page.getByRole("region", { name: "Context issues (4.1)", exact: true });
+  await region.getByRole("button", { name: "Approve register", exact: true }).click();
+  const dialog = page.getByRole("dialog", { name: "Approve register" });
+  await expect(dialog).toContainText("1 record");
+  // Someone adds a record while the dialog is open.
+  state = { ...state, recordCount: 2, currentDigest: "f".repeat(64) };
+  await dialog.getByRole("button", { name: "Approve register", exact: true }).click();
+  await expect(dialog.getByRole("alert")).toContainText(/changed/i);
+  await expect(dialog).toContainText("2 records");
+  await dialog.getByRole("button", { name: "Approve register", exact: true }).click();
+  await expect(dialog).toHaveCount(0);
+  expect(approvals).toHaveLength(2);
+  expect(approvals[0]).toMatchObject({ expectedDigest: "e".repeat(64) });
+  expect(approvals[1]).toMatchObject({ expectedDigest: "f".repeat(64) });
+  expect(approvals[1]!.requestId).not.toBe(approvals[0]!.requestId);
+  await expect(region.getByLabel("Register approval")).toContainText("Approved");
+});
+
+test("the changes since a register's approval page in record order", async ({ page }) => {
+  await mockSession(page, () => operator);
+  await mockRegisterPage(page);
+  const changes = Array.from({ length: 32 }, (_, index) => ({
+    recordId: String(100 + index), title: "Change " + (index + 1), change: "added", fields: [],
+  }));
+  const afters: (string | null)[] = [];
+  await page.route("**/api/iso-27001/registers/approvals**", route => {
+    const after = new URL(route.request().url()).searchParams.get("after");
+    afters.push(after);
+    const rest = changes.filter(change => after === null || Number(change.recordId) > Number(after));
+    const shown = rest.slice(0, 30);
+    return route.fulfill({ json: {
+      access: operator, kind: "context", state: "changed_since_approval", approval: registerApproval, recordCount: 33,
+      currentDigest: "f".repeat(64), changes: shown, changeCount: changes.length, editedByYou: false,
+      nextAfter: rest.length > 30 ? shown.at(-1)!.recordId : null,
+    } });
+  });
+
+  await page.goto("/iso-27001?section=clauses&tab=context");
+  const region = page.getByRole("region", { name: "Context issues (4.1)", exact: true });
+  await region.getByRole("button", { name: "View 32 changes" }).click();
+  const drawer = page.getByRole("dialog", { name: "Changes since approval" });
+  await expect(drawer.getByRole("listitem")).toHaveCount(30);
+  await expect(drawer.getByRole("listitem").first()).toContainText("Change 1");
+  await drawer.getByRole("button", { name: "Next page" }).click();
+  await expect(drawer.getByRole("listitem")).toHaveCount(2);
+  await expect(drawer.getByRole("listitem").first()).toContainText("Change 31");
+  expect(afters).toContain("129");
 });

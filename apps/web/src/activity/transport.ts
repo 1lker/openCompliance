@@ -320,6 +320,8 @@ export const riskLifecycleEventLabels = new Map([
 /** Comment events, which name the record the comment is on. */
 export const recordCommentEventLabels = new Map([
   ["record_comment_added", "Comment added"],
+  ["record_comment_edited", "Comment edited"],
+  ["record_comment_deleted", "Comment deleted"],
   ["record_comment_thread_resolved", "Comment thread resolved"],
   ["record_comment_thread_reopened", "Comment thread reopened"],
 ]);

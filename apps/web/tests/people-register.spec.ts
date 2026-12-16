@@ -28,6 +28,7 @@ function person(id: string, name: string, extra: Partial<Schemas["RegisterPerson
     trainings: { assigned: 1, done: 0, overdue: 0 },
     screening: "not_recorded",
     screeningCompletedOn: null,
+    section: "inProgress",
     ...extra,
   };
 }
@@ -105,7 +106,7 @@ test("a participant opens a training from My work and marks it as completed", as
   await expect(page).not.toHaveURL(/peek=/);
 });
 
-test("the People tab lists the directory with what each person owes, filters overdue, and opens a person", async ({ page }) => {
+test("the People tab groups the directory by what each person owes, filters overdue, and opens a person", async ({ page }) => {
   await routeBasics(page, operator);
   const reads: string[] = [];
   await page.route(/\/api\/program\/people(?:\?|$)/, (route) => {
@@ -118,27 +119,43 @@ test("the People tab lists the directory with what each person owes, filters ove
         screening: "completed",
         screeningCompletedOn: "2026-02-01",
         groups: [{ id: "3", name: "Engineering" }],
+        section: "overdue",
       }),
-      ...(overdueOnly ? [] : [person("12", "Ben Ortiz", { source: "hr_roster", memberRole: null })]),
+      ...(overdueOnly ? [] : [person("12", "Ben Ortiz", {
+        source: "hr_roster", memberRole: null, trainings: { assigned: 1, done: 1, overdue: 0 }, section: "complete",
+      })]),
     ];
     return route.fulfill({
       json: {
         access: operator, people, total: people.length, page: 1, pageSize: 50,
-        summary: { active: 2, overduePolicies: 0, overdueTrainings: 1, excluded: 0 },
+        sections: { overdue: 1, inProgress: 0, complete: overdueOnly ? 0 : 1, nothingAssigned: 0, excluded: 0, left: 0 },
       },
     });
   });
 
   await page.goto("/people");
   await expect(page.getByRole("heading", { level: 1, name: "People" })).toBeVisible();
-  const list = page.getByRole("table", { name: "People" });
-  await expect(list.getByRole("link")).toHaveText(["Ada Lin", "Ben Ortiz"]);
-  await expect(list.getByText("1 overdue")).toBeVisible();
+  const overdue = page.getByRole("table", { name: "Overdue" });
+  await expect(overdue.getByRole("link")).toHaveText(["Ada Lin"]);
+  await expect(overdue.getByText("1 training overdue")).toBeVisible();
+  const complete = page.getByRole("table", { name: "Complete" });
+  await expect(complete).toBeHidden();
+  await page.getByRole("button", { name: /Complete/ }).click();
+  await expect(complete.getByRole("link")).toHaveText(["Ben Ortiz"]);
+  // A section the person opened stays open across a peek, and focus returns to the row.
+  await complete.getByRole("link", { name: "Ben Ortiz" }).click();
+  await expect(page.getByRole("dialog", { name: "Ben Ortiz" })).toBeVisible();
+  await page.keyboard.press("Escape");
+  await expect(page.getByRole("dialog")).toHaveCount(0);
+  await expect(complete.getByRole("link", { name: "Ben Ortiz" })).toBeFocused();
 
-  await page.getByRole("link", { name: /Overdue trainings/ }).click();
+  await page.getByRole("combobox", { name: "Show" }).click();
+  await page.getByRole("option", { name: "Something overdue" }).click();
+  await expect(page).toHaveURL(/\/people\?overdue=true$/);
+  const list = page.getByRole("table", { name: "People" });
   await expect(list.getByRole("link")).toHaveText(["Ada Lin"]);
   expect(reads.at(-1)).toBe("?overdue=true");
-  await expect(page).toHaveURL(/\/people\?overdue=true$/);
+  await expect(list.getByText("1 overdue")).toBeVisible();
 
   await list.getByRole("link", { name: "Ada Lin" }).click();
   const peek = page.getByRole("dialog", { name: "Ada Lin" });
@@ -147,6 +164,117 @@ test("the People tab lists the directory with what each person owes, filters ove
   await expect(peek.getByText("0 of 1 training")).toBeVisible();
   await expect(peek.getByText("Engineering", { exact: true })).toBeVisible();
 
+});
+
+test("a later People page that falls inside one section keeps its heading", async ({ page }) => {
+  await routeBasics(page, operator);
+  await page.route(/\/api\/program\/people(?:\?|$)/, (route) => {
+    const second = new URL(route.request().url()).searchParams.get("page") === "2";
+    const people = second
+      ? [person("60", "Zoe Park", { trainings: { assigned: 1, done: 1, overdue: 0 }, section: "complete" })]
+      : [person("11", "Ada Lin", { trainings: { assigned: 1, done: 0, overdue: 1 }, section: "overdue" })];
+    return route.fulfill({ json: {
+      access: operator, people, total: 51, page: second ? 2 : 1, pageSize: 50,
+      sections: { overdue: 50, inProgress: 0, complete: 1, nothingAssigned: 0, excluded: 0, left: 0 },
+    } });
+  });
+  await page.goto("/people?page=2");
+  const complete = page.getByRole("table", { name: "Complete" });
+  await expect(complete.getByRole("link")).toHaveText(["Zoe Park"]);
+  await expect(page.getByRole("table", { name: "People" })).toHaveCount(0);
+});
+
+test("on a phone the People filters open from Filters", { tag: "@narrow" }, async ({ page }) => {
+  await page.setViewportSize({ width: 360, height: 800 });
+  await routeBasics(page, operator);
+  const reads: string[] = [];
+  await page.route(/\/api\/program\/people(?:\?|$)/, (route) => {
+    const url = new URL(route.request().url());
+    reads.push(url.search);
+    const overdueOnly = url.searchParams.get("overdue") === "true";
+    const people = [
+      person("11", "Ada Lin", { trainings: { assigned: 1, done: 0, overdue: 1 }, section: "overdue" }),
+      ...(overdueOnly ? [] : [person("12", "Ben Ortiz")]),
+    ];
+    return route.fulfill({ json: {
+      access: operator, people, total: people.length, page: 1, pageSize: 50,
+      sections: { overdue: 1, inProgress: overdueOnly ? 0 : 1, complete: 0, nothingAssigned: 0, excluded: 0, left: 0 },
+    } });
+  });
+  await page.goto("/people");
+  await expect(page.getByRole("table", { name: "In progress" }).getByRole("link")).toHaveText(["Ben Ortiz"]);
+  await page.getByRole("button", { name: "Filters", exact: true }).click();
+  const filters = page.getByRole("dialog", { name: "More filters" });
+  await filters.getByRole("combobox", { name: "Show" }).click();
+  await page.getByRole("option", { name: "Something overdue" }).click();
+  await expect(page).toHaveURL(/\/people\?overdue=true$/);
+  expect(reads.at(-1)).toBe("?overdue=true");
+  await page.keyboard.press("Escape");
+  await expect(page.getByRole("table", { name: "People" }).getByRole("link")).toHaveText(["Ada Lin"]);
+});
+
+function device(id: string, name: string, extra: Partial<Schemas["PostureDevice"]> = {}): Schemas["PostureDevice"] {
+  return {
+    provider: "jamf_pro", source: "Jamf Pro", deviceId: id, name, serialNumber: `C02${id}`, platform: "macos",
+    osVersion: "15.2", lastSeenAt: "2026-12-14T08:00:00Z", owner: null, userNamed: false, diskEncrypted: true,
+    standing: "meets", sourceComplete: true, ...extra,
+  };
+}
+
+test("the Devices tab lists each person's devices, filters those needing attention, and opens one", async ({ page }) => {
+  await routeBasics(page, operator);
+  const reads: string[] = [];
+  const ada = { id: "11", displayName: "Ada Lin", email: "ada@northwind.example" };
+  const unencrypted = device("2", "ada-mbp", { owner: ada, userNamed: true, diskEncrypted: false, standing: "attention" });
+  await page.route(/\/api\/program\/devices(?:\?|$)/, (route) => {
+    const url = new URL(route.request().url());
+    reads.push(url.search);
+    const devices = url.searchParams.get("standing") === "attention"
+      ? [unencrypted]
+      : [unencrypted, device("1", "spare-mac", { diskEncrypted: null, standing: "not_reported" })];
+    return route.fulfill({
+      json: {
+        access: operator, devices, total: devices.length, page: 1, pageSize: 50,
+        sources: [{ provider: "jamf_pro", label: "Jamf Pro", asOf: "2026-12-14T09:00:00Z", complete: true }],
+        summary: { total: 2, meets: 0, attention: 1, notReported: 1, unassigned: 1 },
+      },
+    });
+  });
+
+  await page.goto("/people?tab=devices");
+  const list = page.getByRole("table", { name: "Devices" });
+  await expect(list.getByRole("link")).toHaveText(["ada-mbp", "spare-mac"]);
+
+  await page.getByRole("link", { name: /Needs attention/ }).click();
+  await expect(list.getByRole("link")).toHaveText(["ada-mbp"]);
+  expect(reads.at(-1)).toBe("?standing=attention");
+  await expect(page).toHaveURL(/\/people\?tab=devices&standing=attention$/);
+
+  await list.getByRole("link", { name: "ada-mbp" }).click();
+  const peek = page.getByRole("dialog", { name: "ada-mbp" });
+  await expect(peek.getByText("Ada Lin")).toBeVisible();
+});
+
+test("a participant sees how many of their devices meet their checks on My work", async ({ page }) => {
+  await routeBasics(page, participant);
+  await page.route("**/api/my-work", (route) => route.fulfill({
+    json: {
+      access: participant, asOf: "2026-12-14T09:00:00Z", dueSoonDays: 7, asked: ["policy_acknowledgement"],
+      groups: { overdue: emptyGroup, dueToday: emptyGroup, dueSoon: emptyGroup, upcoming: emptyGroup, waiting: emptyGroup, noDate: emptyGroup },
+    } satisfies MyWork,
+  }));
+  await page.route("**/api/devices/mine", (route) => route.fulfill({
+    json: {
+      access: participant,
+      devices: [device("1", "jonas-mbp"), device("2", "jonas-old", { diskEncrypted: false, standing: "attention" })],
+    },
+  }));
+
+  await page.goto("/my-work");
+  const progress = page.getByRole("group", { name: "Your progress" });
+  const devices = progress.getByRole("progressbar", { name: "Devices encrypted" });
+  await expect(devices).toHaveAttribute("aria-valuenow", "1");
+  await expect(devices).toHaveAttribute("aria-valuemax", "2");
 });
 
 test("adds a training for everyone, then records a completion made elsewhere", async ({ page }) => {
@@ -357,7 +485,7 @@ test("chart search opens the right namesake on page two and edits their manager"
     return route.fulfill({ json: {
       access: operator, people: second ? [{ ...ada, manager }] : [ben],
       page: second ? 2 : 1, total: 51, pageSize: 50,
-      summary: { active: 51, overduePolicies: 0, overdueTrainings: 0, excluded: 0 },
+      sections: { overdue: 0, inProgress: 0, complete: 0, nothingAssigned: 51, excluded: 0, left: 0 },
     } });
   });
   await page.route("**/api/program/people/51/manager", (route) => {

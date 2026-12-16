@@ -1158,6 +1158,11 @@ time:not(:has(.oc-date-part)) {
   overflow-wrap: normal;
 }
 
+/* A date with its time and its age (`RelativeTime`) breaks between its parts even where the box around it does not wrap, such as a list row's date slot. */
+.oc-relative-time {
+  white-space: normal;
+}
+
 /* Short units that must never split across lines while a stackable register shows columns: a label with its number ("Revision 1"), a "·" with the text before it, and a person's name. */
 .oc-register-table[data-oc-whole-words="true"] .oc-whole-unit,
 .oc-register-table[data-oc-whole-words="true"] .oc-person-whole {
@@ -1171,6 +1176,12 @@ time:not(:has(.oc-date-part)) {
 
 .oc-identifier code {
   white-space: nowrap;
+}
+
+/* An identifier a written sentence names stays in the sentence's line. */
+.oc-written-text .oc-identifier {
+  display: inline-flex;
+  vertical-align: middle;
 }
 
 /* A value shown whole wraps only at the separators BreakAtSeparators marks; a single part longer than the line still wraps. */
@@ -1983,6 +1994,32 @@ a:has(.oc-break-at-separators) {
   user-select: none;
 }
 
+/*
+ * SelectAllRow: the one select-all of a list drawn as several RegisterTables (RowSection groups), where a single
+ * table's header row would be. Its checkbox sits in the rows' checkbox column and its label where the row titles
+ * start; with gutter selection both move out with the register, the checkbox into the gutter.
+ */
+.oc-select-all-row {
+  display: flex;
+  align-items: center;
+  gap: var(--spacing-5);
+  padding-block: var(--spacing-2);
+}
+
+.oc-select-all-row > .oc-selection-cell {
+  flex: none;
+  inline-size: var(--spacing-6);
+}
+
+.oc-select-all-row .oc-select-all-label {
+  font-weight: var(--font-weight-medium);
+}
+
+.oc-select-all-row[data-oc-gutter-selection="true"] {
+  margin-inline-start: calc(-1 * var(--spacing-6));
+  gap: 0;
+}
+
 /* WideTile: one tile across every column of its TileGrid, its label, value and facts on one wrapping line. */
 .oc-wide-tile {
   grid-column: 1 / -1;
@@ -1996,4 +2033,251 @@ a:has(.oc-break-at-separators) {
   column-gap: var(--spacing-3);
   row-gap: var(--spacing-1);
   min-inline-size: 0;
+}
+
+/*
+ * RegisterTable with gutter selection (wide screen, fine pointer): the selection column is only as wide as the row's
+ * start padding plus the checkbox, the title cell after it drops its own start padding, and the register moves out by
+ * the checkbox's width, so the titles line up with the page title and the checkbox sits in the gutter. A row's checkbox
+ * shows on the row's hover and focus, and on every row once one is selected; the select-all checkbox always shows.
+ */
+.oc-register-table[data-oc-gutter-selection="true"]:has(.oc-selection-cell) {
+  margin-inline-start: calc(-1 * var(--spacing-6));
+}
+
+.oc-register-table[data-oc-gutter-selection="true"]:has(.oc-selection-cell) .oc-selection-cell {
+  padding-inline-end: 0;
+}
+
+.oc-register-table[data-oc-gutter-selection="true"]:has(.oc-selection-cell) .oc-selection-cell + :is(td, th) {
+  padding-inline-start: 0;
+}
+
+.oc-register-table[data-oc-gutter-selection="true"]:has(.oc-selection-cell):not(:has(tbody input:checked)) tbody .oc-selection-cell > div {
+  opacity: 0;
+  transition: opacity var(--duration-fast) var(--ease-standard);
+}
+
+.oc-register-table[data-oc-gutter-selection="true"]:has(.oc-selection-cell):not(:has(tbody input:checked)) tbody tr:is(:hover, :focus-within) .oc-selection-cell > div {
+  opacity: 1;
+}
+
+/*
+ * Home's two columns and its facts blocks (ui/layout/HomeColumns.tsx, DESIGN.md pattern 4). A grid area is named only
+ * when its block exists: an area with no block is an empty row, and the grid's gap would still be drawn around it.
+ */
+.oc-home-columns {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  grid-template-areas: "main" "aside";
+  gap: var(--spacing-8);
+  min-inline-size: 0;
+}
+
+.oc-home-columns[data-has-lead="true"] {
+  grid-template-areas: "lead" "main" "aside";
+}
+
+/* The work has nothing to show: the facts follow the lead, or stand first. */
+.oc-home-columns:has(> .oc-home-main:empty) {
+  grid-template-areas: "aside";
+}
+
+.oc-home-columns[data-has-lead="true"]:has(> .oc-home-main:empty) {
+  grid-template-areas: "lead" "aside";
+}
+
+.oc-home-lead {
+  grid-area: lead;
+  min-inline-size: 0;
+}
+
+.oc-home-main,
+.oc-home-aside {
+  display: flex;
+  flex-direction: column;
+  gap: var(--spacing-8);
+  min-inline-size: 0;
+}
+
+.oc-home-main {
+  grid-area: main;
+}
+
+.oc-home-main:empty {
+  display: none;
+}
+
+.oc-home-aside {
+  grid-area: aside;
+}
+
+@media (width >= 64rem) {
+  .oc-home-columns {
+    grid-template-columns: minmax(0, 2fr) minmax(0, 1fr);
+    grid-template-areas: "main aside";
+    column-gap: var(--spacing-12);
+    align-items: start;
+  }
+
+  .oc-home-columns[data-has-lead="true"] {
+    grid-template-rows: auto 1fr;
+    grid-template-areas: "main lead" "main aside";
+  }
+
+  .oc-home-columns:has(> .oc-home-main:empty) {
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-rows: none;
+    grid-template-areas: "aside";
+  }
+
+  .oc-home-columns[data-has-lead="true"]:has(> .oc-home-main:empty) {
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-rows: none;
+    grid-template-areas: "lead" "aside";
+  }
+}
+
+.oc-aside-section {
+  display: flex;
+  flex-direction: column;
+  gap: var(--spacing-2);
+  min-inline-size: 0;
+}
+
+.oc-aside-section-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  column-gap: var(--spacing-2);
+}
+
+/* A segmented bar's legend key: a short piece of the same fill as its part of the bar, so key and part always match. */
+.oc-segment-key {
+  display: inline-block;
+  flex: none;
+  inline-size: var(--spacing-4);
+  overflow: hidden;
+}
+
+/* A solid bar's fill shrinks to its part, however small, instead of keeping the progress bar's own minimum width. */
+.oc-segment-fill {
+  min-inline-size: 0;
+}
+
+/*
+ * A muted segmented bar: the parts side by side, rounded at the two ends of the bar, each a plain fill. A state's part
+ * takes the muted fill of that state's badge, so the bar and the badges beside it match.
+ */
+.oc-segment-bar {
+  overflow: hidden;
+  border-radius: var(--radius-full);
+}
+
+.oc-segment {
+  display: block;
+  block-size: var(--spacing-2);
+}
+
+.oc-segment-key > .oc-segment {
+  border-radius: var(--radius-full);
+}
+
+.oc-segment[data-variant="accent"] {
+  background-color: var(--color-accent);
+}
+
+.oc-segment[data-variant="error"] {
+  background-color: var(--color-error-muted);
+}
+
+.oc-segment[data-variant="warning"] {
+  background-color: var(--color-warning-muted);
+}
+
+.oc-segment[data-variant="success"] {
+  background-color: var(--color-success-muted);
+}
+
+.oc-segment[data-variant="neutral"] {
+  background-color: var(--color-background-gray);
+}
+
+/* Severity ramp (SeverityCell): Astryx's muted fills, translucent so body ink reads on each step in both themes. */
+.oc-severity-cell {
+  display: grid;
+  place-items: center;
+  min-block-size: var(--size-element-lg);
+  border-radius: var(--radius-element);
+  background-color: var(--color-background-muted);
+}
+
+.oc-severity-cell[data-severity="medium"] {
+  background-color: var(--color-warning-muted);
+}
+
+.oc-severity-cell[data-severity="high"] {
+  background-color: var(--color-error-muted);
+}
+
+.oc-severity-grid {
+  inline-size: 100%;
+  table-layout: fixed;
+  border-collapse: separate;
+  border-spacing: var(--spacing-1);
+}
+
+.oc-severity-grid th,
+.oc-severity-grid td {
+  padding: 0;
+  font-weight: inherit;
+  text-align: center;
+}
+
+.oc-severity-grid th[scope="row"],
+.oc-severity-grid thead th:first-child {
+  text-align: start;
+}
+
+.oc-severity-grid-axis {
+  inline-size: calc(var(--size-element-lg) * 4);
+}
+
+.oc-severity-grid[data-compact="true"] .oc-severity-grid-axis {
+  inline-size: var(--size-element-lg);
+}
+
+.oc-severity-cell > button {
+  inline-size: 100%;
+  min-inline-size: 0;
+}
+
+.oc-severity-legend {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--spacing-3);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.oc-severity-legend li {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--spacing-1);
+}
+
+.oc-severity-swatch {
+  inline-size: var(--spacing-3);
+  block-size: var(--spacing-3);
+  border-radius: var(--radius-inner);
+  background-color: var(--color-background-muted);
+}
+
+.oc-severity-swatch[data-severity="medium"] {
+  background-color: var(--color-warning-muted);
+}
+
+.oc-severity-swatch[data-severity="high"] {
+  background-color: var(--color-error-muted);
 }

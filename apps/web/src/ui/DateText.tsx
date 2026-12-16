@@ -28,3 +28,27 @@ export function DateText({
     </time>
   );
 }
+
+/**
+ * A recent event's date and time followed by how long ago it was: `15 Dec 2026, 21:03 UTC (4 h ago)`. The relative
+ * phrase never stands alone (DESIGN.md, dates). For a list that is read by recency; a governing date stays a `DueText`.
+ * Each of the three parts stays whole, and the text may break between them, so a narrow box or large text wraps it
+ * without cutting a part (`ui.css`).
+ */
+export function RelativeTime({ value, now = Date.now() }: { value: string; now?: number }) {
+  const at = parseInstant(value);
+  if (!at) return <>{UNAVAILABLE_DATE_TEXT}</>;
+  const minutes = Math.max(0, Math.round((now - at.getTime()) / 60000));
+  const ago = minutes < 1 ? "just now" : minutes < 60 ? `${minutes} min ago` : minutes < 60 * 24 ? `${Math.round(minutes / 60)} h ago` : `${Math.round(minutes / 1440)} d ago`;
+  const text = formatDateTime(value);
+  const day = text.indexOf(", ");
+  return (
+    <time dateTime={value} className="oc-relative-time">
+      {day === -1
+        ? <span className="oc-date-part">{text}</span>
+        : <><span className="oc-date-part">{text.slice(0, day + 1)}</span> <span className="oc-date-part">{text.slice(day + 2)}</span></>}
+      {" "}
+      <span className="oc-date-part">{`(${ago})`}</span>
+    </time>
+  );
+}

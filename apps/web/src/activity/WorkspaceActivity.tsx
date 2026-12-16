@@ -148,16 +148,18 @@ function ActivityActionLink({
   );
 }
 
-/** Who did it and when, as one muted line under the action. The full timestamp stays on hover. */
+/** Who did it and when, as one muted line: at the row's end, or under the action in a stacked row. The full timestamp stays on hover. */
 function ActivityWhoAndWhen({
   event,
   renderPerson,
+  atRowEnd = false,
 }: {
   event: ActivityEvent;
   renderPerson: InlinePersonRenderer;
+  atRowEnd?: boolean;
 }) {
   return (
-    <InlineRow>
+    <InlineRow justify={atRowEnd ? "end" : "start"}>
       {renderActivityActor(event, renderPerson)}
       <Tooltip content={event.recordedAt}>
         <Text type="supporting" color="secondary" hasTabularNumbers>
@@ -204,10 +206,10 @@ function NarrowActivityRow({
 
 /**
  * DESIGN.md pattern 17 (Activity log): newest-first server-paged register of workspace events
- * grouped by UTC day, with Activity (the action, which opens the event peek, over who did it and
- * when, with the full timestamp on hover) and Record (links to records or shows when removed)
- * columns at 768 px and 1440 px, stacked rows below 640 px, URL-synced filters (reads hidden by
- * default), and filtered CSV/JSON export.
+ * grouped by UTC day. Each event is one row with no header row over it: the action, which opens the
+ * event peek, over the record it concerns (links to records or shows when removed), and who did it
+ * and when at the row's end, with the full timestamp on hover. Rows stack below 640 px. URL-synced
+ * filters (reads hidden by default), and filtered CSV/JSON export.
  */
 export default function WorkspaceActivity({
   access,
@@ -593,11 +595,12 @@ export default function WorkspaceActivity({
     commitFilters({ ...parsed, peekId: eventId }, { replace, settled: true });
   };
 
+  // One sentence row per event: the action over the record it concerns, with who did it and when at the row's end.
   const columns: TableColumn<ActivityEvent>[] = [
     {
       key: "event",
       header: "Activity",
-      width: proportional(2, { minWidth: 0 }),
+      width: proportional(5, { minWidth: 0 }),
       renderCell: (event) => (
         <ItemLines
           lead={(
@@ -608,21 +611,17 @@ export default function WorkspaceActivity({
               onOpenPeek={() => openPeek(event.id)}
             />
           )}
-          supporting={<ActivityWhoAndWhen event={event} renderPerson={renderPerson} />}
-        />
+        >
+          <ActivityRecordDetails event={event} renderPerson={renderPerson} empty={<Text color="secondary">Workspace</Text>} />
+        </ItemLines>
       ),
     },
     {
-      key: "record",
-      header: "Record",
-      width: proportional(3, { minWidth: 0 }),
-      renderCell: (event) => (
-        <ActivityRecordDetails
-          event={event}
-          renderPerson={renderPerson}
-          empty={<Text color="secondary">Workspace</Text>}
-        />
-      ),
+      key: "actor",
+      header: "By and time",
+      width: proportional(2, { minWidth: 0 }),
+      align: "end",
+      renderCell: (event) => <ActivityWhoAndWhen event={event} renderPerson={renderPerson} atRowEnd />,
     },
   ];
 
@@ -803,7 +802,8 @@ export default function WorkspaceActivity({
                       idKey="id"
                       columns={columns}
                       narrowColumns={narrowColumns}
-                      verticalAlign="middle"
+                      isOneColumnList
+                      verticalAlign="top"
                       pagination={index === dayGroups.length - 1 ? pagination : undefined}
                     />
                   </Region>

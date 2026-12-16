@@ -1,38 +1,34 @@
-import { Button } from "@astryxdesign/core/Button";
 import { Link } from "@astryxdesign/core/Link";
-import { pixel, proportional, type TableColumn } from "@astryxdesign/core/Table";
-import { Text } from "@astryxdesign/core/Text";
-import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { useState } from "react";
+import { useQuery } from "@tanstack/react-query";
+import { useEffect, useRef, type MouseEvent } from "react";
 import type { WorkspaceAccess } from "../api";
 import { packHref } from "../framework-packs/pack-display";
 import { workspaceHref } from "../routes/paths";
 import type { ApiError } from "../shared/apiError";
-import { DateText } from "../ui/DateText";
-import { useActionToast } from "../ui/feedback";
-import {
-  ContentStack,
-  EmptyState,
-  ItemLines,
-  PageFailure,
-  Region,
-  RegisterTable,
-  TableRowButton,
-  TightStack,
-} from "../ui/layout";
-import { OverlayPresence } from "../ui/overlay/OverlayPresence";
-import { Person } from "../ui/Person";
-import { isPlainLinkClick } from "../ui/plainLinkClick";
-import { RegionSkeleton } from "../ui/states/PageSkeleton";
-import { LifecycleText } from "../ui/status/LifecycleText";
-import { ReadinessText } from "../ui/status/ReadinessText";
-import { kinds } from "./registerApi";
 import { isOneOf } from "../shared/decoders";
-import Registers from "./Registers";
-import ObjectiveDrawer from "./ObjectiveDrawer";
-import { invalidateObjectiveQueries, ismsObjectivesQuery } from "./queries";
+import { ContentStack, Facts, FoldedRows, InlineFacts, InlineRow, ListRow, Region, RowGoEnd, Rows } from "../ui/layout";
+import { ParentViewLink } from "../ui/layout/ArrivalBackLink";
+import { isPlainLinkClick } from "../ui/plainLinkClick";
+import { ReadinessText } from "../ui/status/ReadinessText";
+import Objectives, { OBJECTIVES_HEADING_ID, OBJECTIVES_LABEL } from "./Objectives";
+import { ismsObjectivesQuery } from "./queries";
+import { kinds, registers, type Kind } from "./registerApi";
+import Registers, { REGISTER_HEADING_ID } from "./Registers";
 import { ISO27001_PACK_KEY, iso27001Href, type Iso27001NavigateOptions, type Iso27001Route, type Iso27001Section } from "./route";
-import type { ClauseMetric, ClauseRegisterLink, IsmsClauseStatus, IsmsObjective } from "./transport";
+import type { ClauseMetric, ClauseRegisterLink, IsmsClauseStatus } from "./transport";
+
+const TAB_LABEL = "Clauses 4–10";
+/** The `tab` value of the objectives' view, beside the six register kinds. */
+const OBJECTIVES_VIEW = "objectives";
+/** The clauses whose documented information each register holds; a register no clause names is listed after them. */
+const REGISTER_CLAUSES: Record<string, readonly Kind[]> = {
+  "4": ["context", "parties"],
+  "5": ["roles"],
+  "7": ["roles"],
+  "9": ["metrics"],
+};
+const OBJECTIVES_CLAUSE = "6";
+const otherRegisters = kinds.filter(kind => !Object.values(REGISTER_CLAUSES).some(list => list.includes(kind)));
 
 const ROLE_METRIC_SINGULAR: Record<string, [string, string]> = {
   role_operators: ["Operator", "Operators"],
@@ -41,46 +37,49 @@ const ROLE_METRIC_SINGULAR: Record<string, [string, string]> = {
   role_participants: ["Participant", "Participants"],
 };
 
-export function formatClauseMetric(metric: ClauseMetric): string {
-  if (metric.key === "risk_method_documented") {
-    return metric.count > 0 ? "Risk assessment method: Documented" : "Risk assessment method: Not documented";
-  }
-  return `${metric.label}: ${metric.count}`;
+/** Counts of work that waits on someone: shown under the clause's title while they are not zero, never folded away. */
+const ACTION_METRICS = new Set([
+  "required_policies_missing",
+  "treatment_items_open",
+  "treatment_items_overdue",
+  "nonconformities_open",
+  "nonconformities_overdue",
+]);
+
+/** A metric that asks for action: a count of waiting work above zero, or a risk assessment method not yet documented. */
+function needsAction(metric: ClauseMetric): boolean {
+  return metric.key === "risk_method_documented" ? metric.count === 0 : ACTION_METRICS.has(metric.key) && metric.count > 0;
 }
 
-/** Formats a clause's metrics, folding real workspace role counts onto the `Workspace members` line. */
-function formatClauseMetricLines(metrics: readonly ClauseMetric[]): { key: string; text: string }[] {
+/** A clause's metrics as label and value, with the workspace's role counts folded into its `Workspace members` fact. */
+function clauseMetricFacts(metrics: readonly ClauseMetric[]): { label: string; value: string }[] {
   const roleParts = metrics
     .filter((metric) => Object.hasOwn(ROLE_METRIC_SINGULAR, metric.key) && metric.count > 0)
     .map((metric) => {
       const [singular, plural] = ROLE_METRIC_SINGULAR[metric.key]!;
       return `${metric.count} ${metric.count === 1 ? singular : plural}`;
     });
-  const lines: { key: string; text: string }[] = [];
+  const facts: { label: string; value: string }[] = [];
   for (const metric of metrics) {
     if (Object.hasOwn(ROLE_METRIC_SINGULAR, metric.key)) continue;
-    if (metric.key === "active_members_total" && roleParts.length > 0) {
-      lines.push({
-        key: metric.key,
-        text: `${metric.label}: ${metric.count} (${roleParts.join(", ")})`,
-      });
+    if (metric.key === "risk_method_documented") {
+      facts.push({ label: "Risk assessment method", value: metric.count > 0 ? "Documented" : "Not documented" });
+    } else if (metric.key === "active_members_total" && roleParts.length > 0) {
+      facts.push({ label: metric.label, value: `${metric.count} (${roleParts.join(", ")})` });
     } else {
-      lines.push({ key: metric.key, text: formatClauseMetric(metric) });
+      facts.push({ label: metric.label, value: String(metric.count) });
     }
   }
-  return lines;
+  return facts;
+}
+
+function isSection(value: string | null | undefined): value is Iso27001Section {
+  return value === "soa" || value === "risks" || value === "clauses" || value === "traceability" || value === "gaps";
 }
 
 function clauseLinkHref(clause: string, link: ClauseRegisterLink): string {
   if (link.view === "iso27001-isms") {
-    const section = link.section === "soa"
-      || link.section === "risks"
-      || link.section === "clauses"
-      || link.section === "traceability"
-      || link.section === "gaps"
-      ? (link.section as Iso27001Section)
-      : "overview";
-    return iso27001Href({ section });
+    return iso27001Href({ section: isSection(link.section) ? link.section : "overview" });
   }
   if (link.view === "evidence-documents") {
     return workspaceHref("evidence", { section: "documents" });
@@ -98,8 +97,13 @@ function clauseLinkHref(clause: string, link: ClauseRegisterLink): string {
   return workspaceHref("overview");
 }
 
-function objectiveLifecycleState(status: Exclude<IsmsObjective["status"], "met">) {
-  return status === "active" ? ("active" as const) : ("retired" as const);
+/** The cleared register state a view of the tab opens with, so one register's search never follows into the next. */
+function viewRoute(register: string | null) {
+  return { section: "clauses" as const, register, page: 0, peek: null, q: null, state: null };
+}
+
+function rowId(clause: string, view: string) {
+  return `isms-clause-${clause}-${view}`;
 }
 
 export default function ClausesSection({
@@ -117,316 +121,141 @@ export default function ClausesSection({
   onNavigate: (next: Partial<Iso27001Route>, options?: Iso27001NavigateOptions) => void;
   onAccessChange: (error?: ApiError) => void;
 }) {
-  const queryClient = useQueryClient();
-  const toast = useActionToast();
-  const [drawerMode, setDrawerMode] = useState<{ kind: "create" } | { kind: "edit"; objective: IsmsObjective } | null>(
-    null,
-  );
-
+  const register = canManageObjectives && isOneOf(kinds, route.register) ? route.register : null;
+  const view = register ?? (route.register === OBJECTIVES_VIEW ? OBJECTIVES_VIEW : null);
   const objectivesQuery = useQuery(ismsObjectivesQuery(access, true));
 
-  const objectives = objectivesQuery.data ?? [];
+  // A view opened from a row, or left through its way back, replaces what the tab shows: focus follows to the new
+  // view's heading, or back to the row it was opened from, which also brings it into sight.
+  const focusNext = useRef<string | null>(null);
+  const openedFrom = useRef<string | null>(null);
+  useEffect(() => {
+    const id = focusNext.current;
+    focusNext.current = null;
+    if (!id) return;
+    const target = document.getElementById(id);
+    target?.focus({ preventScroll: true });
+    target?.scrollIntoView({ block: "center" });
+  }, [view]);
 
-  const objectiveColumns: TableColumn<IsmsObjective>[] = [
-    {
-      key: "title",
-      header: "Objective",
-      width: proportional(2.6, { minWidth: 0 }),
-      renderCell: (obj) => (
-        <ItemLines
-          lead={canManageObjectives ? (
-            <TableRowButton label={obj.title} onClick={() => setDrawerMode({ kind: "edit", objective: obj })} />
-          ) : obj.title}
-          body={(
-            <TightStack>
-              <Text>{obj.description}</Text>
-              <Text color="secondary">Measured by: {obj.measurementMethod}</Text>
-            </TightStack>
-          )}
-        />
-      ),
-    },
-    {
-      key: "status",
-      header: "Status",
-      width: proportional(0.9, { minWidth: 0 }),
-      renderCell: (obj) => (
-        obj.status === "met"
-          ? <ReadinessText state="met" />
-          : <LifecycleText kind="record" state={objectiveLifecycleState(obj.status)} />
-      ),
-    },
-    {
-      key: "owner",
-      header: "Owner",
-      width: proportional(1.2, { minWidth: 0 }),
-      renderCell: (obj) => <Person person={obj.owner} operator={obj.ownerActive} inline />,
-    },
-    {
-      key: "targetOn",
-      header: "Target date",
-      width: proportional(1.0, { minWidth: 0 }),
-      renderCell: (obj) => <DateText value={obj.targetOn} />,
-    },
-    {
-      key: "controls",
-      header: "Linked controls",
-      width: proportional(0.9, { minWidth: 0 }),
-      renderCell: (obj) => (
-        <Text hasTabularNumbers>
-          {obj.linkedControlIds.length} {obj.linkedControlIds.length === 1 ? "control" : "controls"}
-        </Text>
-      ),
-    },
-  ];
-
-  const narrowObjectiveColumns: TableColumn<IsmsObjective>[] = [
-    {
-      key: "title",
-      header: "Objective",
-      width: proportional(1, { minWidth: 0 }),
-      renderCell: (obj) => (
-        <ItemLines
-          lead={canManageObjectives ? (
-            <TableRowButton label={obj.title} onClick={() => setDrawerMode({ kind: "edit", objective: obj })} />
-          ) : obj.title}
-          supporting={(
-            <TightStack>
-              {obj.status === "met"
-                ? <ReadinessText state="met" size="supporting" />
-                : <LifecycleText kind="record" state={objectiveLifecycleState(obj.status)} size="supporting" />}
-              <Text type="supporting" color="secondary">
-                Target <DateText value={obj.targetOn} />
-              </Text>
-              <Text type="supporting" color="secondary" hasTabularNumbers>
-                {obj.linkedControlIds.length} {obj.linkedControlIds.length === 1 ? "control" : "controls"}
-              </Text>
-            </TightStack>
-          )}
-          body={(
-            <TightStack>
-              <Text>{obj.description}</Text>
-              <Text color="secondary">Measured by: {obj.measurementMethod}</Text>
-            </TightStack>
-          )}
-        />
-      ),
-    },
-  ];
-
-  function renderClauseLinks(clause: IsmsClauseStatus, supporting = false) {
-    return clause.links.map((link) => {
-      if (link.view === "iso27001-register") {
-        const register = link.section;
-        if (!canManageObjectives || !isOneOf(kinds, register)) return null;
-        const next = { section: "clauses" as const, register, page: 0, peek: null, q: null, state: null };
-        return (
-          <Text key={register} type={supporting ? "supporting" : undefined}>
-            <Link href={iso27001Href(next)} color="inherit" onClick={event => {
-              if (!isPlainLinkClick(event)) return;
-              event.preventDefault();
-              onNavigate(next);
-              requestAnimationFrame(() => {
-                const target = document.getElementById("isms-registers");
-                target?.focus({ preventScroll: true });
-                target?.scrollIntoView({ block: "center" });
-              });
-            }}>{link.label} ({link.count})</Link>
-          </Text>
-        );
-      }
-      const href = clauseLinkHref(clause.clause, link);
-      const isInternalSection = link.view === "iso27001-isms" && link.section;
-      return (
-        <Text key={`${clause.clause}:${link.view}:${link.section ?? ""}`} type={supporting ? "supporting" : undefined}>
-          <Link
-            href={href}
-            type={supporting ? "inherit" : undefined}
-            color="inherit"
-            onClick={isInternalSection
-              ? (event) => {
-                  if (!isPlainLinkClick(event)) return;
-                  event.preventDefault();
-                  onNavigate({ section: link.section as Iso27001Section });
-                }
-              : undefined}
-          >
-            {link.label} ({link.count})
-          </Link>
-        </Text>
-      );
-    });
+  function open(next: string, from: string) {
+    openedFrom.current = from;
+    focusNext.current = next === OBJECTIVES_VIEW ? OBJECTIVES_HEADING_ID : REGISTER_HEADING_ID;
+    onNavigate(viewRoute(next));
   }
 
-  const clauseColumns: TableColumn<IsmsClauseStatus>[] = [
-    {
-      key: "clause",
-      header: "Clause",
-      width: proportional(1.5, { minWidth: 0 }),
-      renderCell: (clause) => (
-        <Text weight="semibold">Clause {clause.clause} — {clause.title}</Text>
-      ),
-    },
-    {
-      key: "status",
-      header: "Status",
-      width: pixel(148),
-      renderCell: (clause) => (
-        clause.readinessState ? (
-          <TightStack>
-            <ReadinessText state={clause.readinessState} />
-            {clause.readinessState === "not_met" && (
-              <Text type="supporting" color="secondary">
-                <Link href={packHref(ISO27001_PACK_KEY, clause.clause)} type="inherit" color="inherit">
-                  View requirement
-                </Link>
-              </Text>
-            )}
-          </TightStack>
-        ) : <Text color="secondary">—</Text>
-      ),
-    },
-    {
-      key: "metrics",
-      header: "Live metrics",
-      width: proportional(2.0, { minWidth: 0 }),
-      renderCell: (clause) => (
-        <TightStack>
-          {formatClauseMetricLines(clause.metrics).map((line) => (
-            <Text key={line.key} hasTabularNumbers>
-              {line.text}
-            </Text>
-          ))}
-        </TightStack>
-      ),
-    },
-    {
-      key: "registers",
-      header: "Registers",
-      width: proportional(1.3, { minWidth: 0 }),
-      renderCell: (clause) => (
-        clause.links.length > 0
-          ? <TightStack>{renderClauseLinks(clause)}</TightStack>
-          : <Text color="secondary">—</Text>
-      ),
-    },
-  ];
-
-  const narrowClauseColumns: TableColumn<IsmsClauseStatus>[] = [
-    {
-      key: "clause",
-      header: "Clause",
-      renderCell: (clause) => (
-        <ItemLines
-          lead={`Clause ${clause.clause} — ${clause.title}`}
-          supporting={(
-            <TightStack>
-              {clause.readinessState && <ReadinessText state={clause.readinessState} size="supporting" />}
-              {clause.readinessState === "not_met" && (
-                <Text type="supporting" color="secondary">
-                  <Link href={packHref(ISO27001_PACK_KEY, clause.clause)} type="inherit" color="inherit">
-                    View requirement
-                  </Link>
-                </Text>
-              )}
-              {renderClauseLinks(clause, true)}
-            </TightStack>
-          )}
-          body={clause.metrics.length > 0 ? (
-            <TightStack>
-              {formatClauseMetricLines(clause.metrics).map((line) => (
-                <Text key={line.key} hasTabularNumbers>
-                  {line.text}
-                </Text>
-              ))}
-            </TightStack>
-          ) : undefined}
+  if (view) {
+    return (
+      <ContentStack>
+        <ParentViewLink
+          label={TAB_LABEL}
+          href={iso27001Href(viewRoute(null))}
+          onNavigateBack={(event: MouseEvent) => {
+            if (!isPlainLinkClick(event)) return;
+            event.preventDefault();
+            focusNext.current = openedFrom.current;
+            onNavigate(viewRoute(null));
+          }}
         />
-      ),
-    },
-  ];
+        {register ? (
+          <Registers access={access} kind={register} route={route} onNavigate={onNavigate} onAccessChange={onAccessChange} />
+        ) : (
+          <Objectives access={access} canManageObjectives={canManageObjectives} onAccessChange={onAccessChange} />
+        )}
+      </ContentStack>
+    );
+  }
 
-  const addObjectiveButton = canManageObjectives ? (
-    <Button
-      label="Add objective"
-      variant={objectives.length === 0 ? "primary" : "secondary"}
-      onClick={(event) => {
-        event.currentTarget.focus();
-        setDrawerMode({ kind: "create" });
-      }}
-    />
-  ) : undefined;
+  function registerRow(clause: string, kind: Kind, links: readonly ClauseRegisterLink[]) {
+    const id = rowId(clause, kind);
+    return (
+      <ListRow
+        key={kind}
+        titleId={id}
+        title={registers[kind].label}
+        href={iso27001Href(viewRoute(kind))}
+        onActivate={() => open(kind, id)}
+        status={<RowGoEnd count={links.find(link => link.view === "iso27001-register" && link.section === kind)?.count} />}
+      />
+    );
+  }
+
+  function clauseRows(clause: IsmsClauseStatus) {
+    const rows = clause.links.filter(link => link.view !== "iso27001-register").map((link) => {
+      const section = link.view === "iso27001-isms" && isSection(link.section) ? link.section : null;
+      return (
+        <ListRow
+          key={`${link.view}:${link.section ?? ""}`}
+          title={link.label}
+          href={clauseLinkHref(clause.clause, link)}
+          onActivate={section ? () => onNavigate({ section }) : undefined}
+          status={<RowGoEnd count={link.count} />}
+        />
+      );
+    });
+    if (canManageObjectives) {
+      for (const kind of REGISTER_CLAUSES[clause.clause] ?? []) rows.push(registerRow(clause.clause, kind, clause.links));
+    }
+    if (clause.clause === OBJECTIVES_CLAUSE) {
+      const id = rowId(clause.clause, OBJECTIVES_VIEW);
+      rows.push(
+        <ListRow
+          key={OBJECTIVES_VIEW}
+          titleId={id}
+          title={OBJECTIVES_LABEL}
+          href={iso27001Href(viewRoute(OBJECTIVES_VIEW))}
+          onActivate={() => open(OBJECTIVES_VIEW, id)}
+          status={<RowGoEnd count={objectivesQuery.data?.length} />}
+        />,
+      );
+    }
+    return rows;
+  }
 
   return (
     <>
-      <ContentStack as="section" aria-label="Clauses 4 to 10">
-        <RegisterTable<IsmsClauseStatus>
-          kind="records"
-          aria-label="ISO 27001 Clauses 4 to 10"
-          data={clauses}
-          idKey="clause"
-          columns={clauseColumns}
-          narrowColumns={narrowClauseColumns}
-          verticalAlign="top"
-          hasHover={false}
-        />
-      </ContentStack>
-
-      {canManageObjectives && (
-        <Registers access={access} route={route} onNavigate={onNavigate} onAccessChange={onAccessChange} />
-      )}
-
-      <Region
-        title="Clause 6.2 information security objectives"
-        actions={objectives.length > 0 ? addObjectiveButton : undefined}
-      >
-        {objectivesQuery.isLoading && !objectivesQuery.data ? (
-          <RegionSkeleton label="Loading ISMS objectives" rows={3} />
-        ) : objectivesQuery.isError && !objectivesQuery.data ? (
-          <PageFailure
-            kind="load"
-            title="Could not load ISMS objectives"
-            onRetry={() => void objectivesQuery.refetch()}
-          />
-        ) : (
-          <RegisterTable<IsmsObjective>
-            kind="records"
-            aria-label="Clause 6.2 ISMS objectives"
-            data={objectives}
-            idKey="id"
-            columns={objectiveColumns}
-            narrowColumns={narrowObjectiveColumns}
-            emptyState={(
-              <EmptyState
-                variant="first-use"
-                placement="region"
-                hint="Add a Clause 6.2 objective with how it is measured, who owns it, and when it is targeted."
-                action={addObjectiveButton}
-              >
-                No ISMS objectives recorded yet
-              </EmptyState>
+      {clauses.map((clause) => {
+        const title = `Clause ${clause.clause} — ${clause.title}`;
+        const rows = clauseRows(clause);
+        const pending = clauseMetricFacts(clause.metrics.filter(needsAction));
+        const facts = clauseMetricFacts(clause.metrics.filter(metric => !needsAction(metric)));
+        return (
+          <Region
+            key={clause.clause}
+            title={title}
+            meta={clause.readinessState ? (
+              <InlineRow as="span">
+                <ReadinessText state={clause.readinessState} size="supporting" />
+                {clause.readinessState === "not_met" && (
+                  <Link
+                    href={packHref(ISO27001_PACK_KEY, clause.clause)}
+                    type="inherit"
+                    color="inherit"
+                    label={`View requirement of clause ${clause.clause}`}
+                  >
+                    View requirement
+                  </Link>
+                )}
+              </InlineRow>
+            ) : undefined}
+            description={pending.length > 0 ? (
+              <InlineFacts items={pending.map(fact => `${fact.label}: ${fact.value}`)} />
+            ) : undefined}
+          >
+            {facts.length > 0 && (
+              <FoldedRows label="Live metrics">
+                <Facts placement="peek" aria-label={`Clause ${clause.clause} live metrics`} items={facts} />
+              </FoldedRows>
             )}
-          />
-        )}
-      </Region>
-
-      <OverlayPresence value={drawerMode}>
-        {(activeMode) => (
-          <ObjectiveDrawer
-            key={activeMode.kind === "edit" ? `${activeMode.objective.id}:${activeMode.objective.revision}` : "create"}
-            access={access}
-            existing={activeMode.kind === "edit" ? activeMode.objective : null}
-            onSaved={(_saved, message) => {
-              setDrawerMode(null);
-              invalidateObjectiveQueries(queryClient, access);
-              toast.done(message);
-            }}
-            onReload={() => void objectivesQuery.refetch()}
-            onClose={() => setDrawerMode(null)}
-            onAccessChange={onAccessChange}
-          />
-        )}
-      </OverlayPresence>
+            {rows.length > 0 && <Rows kind="links" aria-label={`Clause ${clause.clause} records`}>{rows}</Rows>}
+          </Region>
+        );
+      })}
+      {canManageObjectives && otherRegisters.length > 0 && (
+        <Region title="Annex A registers">
+          <Rows kind="links" aria-label="Annex A registers">{otherRegisters.map(kind => registerRow("annex", kind, []))}</Rows>
+        </Region>
+      )}
     </>
   );
 }

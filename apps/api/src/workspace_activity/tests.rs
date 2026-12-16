@@ -3018,6 +3018,39 @@ async fn activity_reports_check_exception_reason_code_and_rationale() {
 
 #[tokio::test]
 #[ignore = "requires OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL for disposable PostgreSQL"]
+async fn every_labelled_kind_can_be_inserted_under_the_installed_access_events_check() {
+    let pool = crate::test_support::connect_and_migrate_env(
+        "OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL",
+    )
+    .await;
+    // Evaluate the installed kind check against every labelled kind, without copying the table:
+    // the live table also requires different foreign keys and payloads for each kind, which are
+    // exercised by the individual writers.
+    let check: String = sqlx::query_scalar(
+        "SELECT pg_get_expr(conbin, conrelid)
+         FROM pg_constraint
+         WHERE conrelid = 'access_events'::regclass AND conname = 'access_events_kind_check'",
+    )
+    .fetch_one(&pool)
+    .await
+    .unwrap();
+    let kinds: Vec<_> = EVENT_LABELS.iter().map(|&(kind, _)| kind).collect();
+    let refused: Vec<String> = sqlx::query_scalar(sqlx::AssertSqlSafe(format!(
+        "SELECT kind FROM unnest($1::text[]) AS access_events(kind) WHERE NOT ({check})"
+    )))
+    .bind(&kinds)
+    .fetch_all(&pool)
+    .await
+    .unwrap();
+    assert!(!kinds.is_empty());
+    assert!(
+        refused.is_empty(),
+        "labelled kinds the installed check refuses: {refused:?}"
+    );
+}
+
+#[tokio::test]
+#[ignore = "requires OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL for disposable PostgreSQL"]
 async fn access_events_kind_check_never_drops_earlier_kinds_across_migrations() {
     use std::borrow::Cow;
     use std::collections::BTreeSet;
@@ -3090,10 +3123,8 @@ async fn access_events_kind_check_never_drops_earlier_kinds_across_migrations() 
         }
 
         assert_eq!(applied_through, all.len(), "every migration must be applied");
-        assert!(
-            !seen.is_empty(),
-            "expected access_events_kind_check to exist after migrations"
-        );
+        let labelled: BTreeSet<_> = EVENT_LABELS.iter().map(|&(kind, _)| kind.to_owned()).collect();
+        assert_eq!(seen, labelled, "installed activity kinds and labels differ");
     })
     .await;
 }

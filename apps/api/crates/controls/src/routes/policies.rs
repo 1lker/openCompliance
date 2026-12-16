@@ -4,13 +4,34 @@ use axum::extract::DefaultBodyLimit;
 use open_compliance_core::limits;
 use open_compliance_core::route_guard::Requirement::Members;
 use open_compliance_core::route_guard::{
-    self, ANY_MEMBER, APPROVE, ApiRoutes, MANAGE_PROGRAM, OWN_CONTROLS, READ_POLICIES,
+    self, ADMINISTER, ANY_MEMBER, APPROVE, ApiRoutes, MANAGE_PROGRAM, OWN_CONTROLS, READ_POLICIES,
 };
 
-use crate::control_register;
+use crate::{ai_drafting, control_register};
 
 pub(super) fn routes() -> ApiRoutes {
     ApiRoutes::new()
+        .route(
+            "/ai-drafting/settings",
+            route_guard::get(Members(ADMINISTER), ai_drafting::read)
+                .put(Members(ADMINISTER), ai_drafting::save)
+                .layer(DefaultBodyLimit::max(limits::BODY_LIMIT_16K)),
+        )
+        .route(
+            "/ai-drafting/test",
+            route_guard::post(Members(ADMINISTER), ai_drafting::test_connection)
+                .layer(DefaultBodyLimit::max(limits::BODY_LIMIT_16K)),
+        )
+        .route(
+            "/ai-drafting/policy",
+            route_guard::post(Members(MANAGE_PROGRAM), ai_drafting::draft_policy)
+                .layer(DefaultBodyLimit::max(limits::BODY_LIMIT_16K)),
+        )
+        .route(
+            "/ai-drafting/answer",
+            route_guard::post(Members(MANAGE_PROGRAM), ai_drafting::suggest_answer)
+                .layer(DefaultBodyLimit::max(limits::BODY_LIMIT_16K)),
+        )
         .route(
             "/program/policies",
             route_guard::get(Members(READ_POLICIES), control_register::policies::list)
@@ -83,6 +104,28 @@ pub(super) fn routes() -> ApiRoutes {
                 Members(READ_POLICIES),
                 control_register::policies::comparison::export,
             ),
+        )
+        .route(
+            "/program/policies/{id}/revisions/{revision}/pdf",
+            route_guard::get(
+                Members(READ_POLICIES),
+                control_register::policies::pdf::revision_pdf,
+            ),
+        )
+        .route(
+            "/program/policies/in-force/pdf",
+            route_guard::get(
+                Members(READ_POLICIES),
+                control_register::policies::pdf::in_force_pdf,
+            ),
+        )
+        .route(
+            "/program/policies/import",
+            route_guard::post(
+                Members(MANAGE_PROGRAM),
+                control_register::policies::import::import,
+            )
+            .layer(DefaultBodyLimit::max(limits::BODY_LIMIT_2M)),
         )
         .route(
             "/program/policies/reassign-owner",
@@ -313,10 +356,25 @@ pub(super) fn routes() -> ApiRoutes {
             ),
         )
         .route(
+            "/policy-acknowledgements/acknowledge-all",
+            route_guard::post(
+                Members(ANY_MEMBER),
+                control_register::policies::acknowledgements::acknowledge_all,
+            )
+            .layer(DefaultBodyLimit::max(limits::BODY_LIMIT_64K)),
+        )
+        .route(
             "/policy-acknowledgements/{id}",
             route_guard::get(
                 Members(ANY_MEMBER),
                 control_register::policies::acknowledgements::detail,
+            ),
+        )
+        .route(
+            "/policy-acknowledgements/{id}/pdf",
+            route_guard::get(
+                Members(ANY_MEMBER),
+                control_register::policies::acknowledgements::assigned_pdf,
             ),
         )
         .route(

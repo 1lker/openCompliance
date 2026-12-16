@@ -2,6 +2,7 @@ import { expect, test, type Page } from "@playwright/test";
 
 import type { Check, Overview } from "../src/api";
 import { routeChecks } from "./support/checkRoutes";
+import { truncateMiddle } from "../src/ui/truncate";
 
 const overviewPath = "**/api/overview";
 const evidencePath = "/evidence";
@@ -219,7 +220,8 @@ test("a review is named by its reviewer's login, and one recorded before logins 
     .getByRole("link", { name: `${older.title} ${older.repository}`, exact: true }).click();
   const olderDetails = page.getByRole("article", { name: older.title, exact: true });
   await expect(olderDetails).toContainText("GitHub records a review by a GitHub account whose login was not recorded as approved.");
-  await expect(olderDetails).toContainText(`Reviewed commit ${commit}.`);
+  await expect(olderDetails).toContainText(`Reviewed commit ${truncateMiddle(commit)}.`);
+  await expect(olderDetails.getByRole("button", { name: "Copy commit", exact: true })).toBeVisible();
   await expect(olderDetails).not.toContainText("actor #");
   await expect(olderDetails).not.toContainText("review #3");
   await olderDetails.getByRole("button", { name: "Details", exact: true }).click();

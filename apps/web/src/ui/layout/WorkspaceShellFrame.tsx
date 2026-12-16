@@ -668,7 +668,7 @@ function WorkspaceTabBar({
           onOpenMore();
         }}
       >
-        <RailItemIcon icon="menu" isSelected={isMoreSelected} />
+        <span className="oc-inbox-trigger"><RailItemIcon icon="menu" isSelected={isMoreSelected} /></span>
         <Text as="span">More</Text>
       </button>
     </nav>

@@ -6,6 +6,7 @@ use super::{
     fix::lock_vendor_finding,
     models::RemediationTask,
     queries::task,
+    sql::another_verifier,
     types::{ClosedBy, Error, SourceKind},
 };
 use crate::access::{self, Member};
@@ -20,17 +21,25 @@ struct CloseTask {
     verified_at: Option<DateTime<Utc>>,
     proof_check_id: Option<String>,
     fix_document_id: Option<i64>,
+    owner_member_id: Option<String>,
+    closed_not_relevant: bool,
 }
 
 /// Closes a task whose source closes by decision, or a connector task whose connector is
 /// disconnected (without proof), with the operator's written reason. A replay with the same note
 /// returns the task; a different note, an already-proven connector task, a task whose connector is
 /// still connected, or a task of any other source is refused.
+///
+/// `not_relevant` closes the task as not relevant, with the note as its justification: only a
+/// source that closes by decision and is not a check (a vendor finding or a data subject
+/// request's system), and never by its own assignee while another member manages the program. A
+/// control review is not one: its needs-work outcome clears by the work or a new review.
 pub(crate) async fn close(
     tx: &mut Transaction<'_, Postgres>,
     member: &Member,
     id: i64,
     note: &str,
+    not_relevant: bool,
 ) -> Result<RemediationTask, Error> {
     let workspace = member.workspace_id.as_str();
     lock_vendor_finding(tx, workspace, id).await?;
@@ -44,9 +53,11 @@ pub(crate) async fn close(
         verified_at,
         proof_check_id,
         fix_document_id,
+        owner_member_id,
+        closed_not_relevant,
     } = sqlx::query_as::<_, CloseTask>(
         "SELECT source_kind, source_id, closure_note, failure_run_id, failure_check_id, verified_at,
-                proof_check_id, fix_document_id
+                proof_check_id, fix_document_id, owner_member_id, closed_not_relevant
          FROM remediation_tasks WHERE workspace_id = $1 AND id = $2 FOR UPDATE",
     )
     .bind(workspace)
@@ -55,11 +66,28 @@ pub(crate) async fn close(
     .await?
     .ok_or(Error::NotFound)?;
     if let Some(recorded) = recorded {
-        return if recorded == note {
+        return if recorded == note && closed_not_relevant == not_relevant {
             task(tx, workspace, id).await
         } else {
             Err(Error::Conflict)
         };
+    }
+    if not_relevant {
+        if !kind.may_be_not_relevant() {
+            return Err(Error::NotEligible);
+        }
+        if owner_member_id.as_deref() == Some(member.member_id.as_str())
+            && sqlx::query_scalar::<_, bool>(sqlx::AssertSqlSafe(format!(
+                "SELECT {}",
+                another_verifier("$2")
+            )))
+            .bind(workspace)
+            .bind(&member.member_id)
+            .fetch_one(&mut **tx)
+            .await?
+        {
+            return Err(Error::SelfVerification);
+        }
     }
     if kind.supports_decision_close_for(&source_id) {
         if fix_document_id.is_some() && verified_at.is_none() {
@@ -82,16 +110,28 @@ pub(crate) async fn close(
             }
         }
         sqlx::query(
-            "UPDATE remediation_tasks SET closure_note = $3, verified_by = $4, verified_at = statement_timestamp()
+            "UPDATE remediation_tasks SET closure_note = $3, verified_by = $4, verified_at = statement_timestamp(),
+                    closed_not_relevant = $5
              WHERE workspace_id = $1 AND id = $2",
         )
         .bind(workspace)
         .bind(id)
         .bind(note)
         .bind(&member.member_id)
+        .bind(not_relevant)
         .execute(&mut **tx)
         .await
         .map_err(Error::InputStorage)?;
+        if not_relevant {
+            access::event(
+                tx,
+                workspace,
+                &member.member_id,
+                "work_marked_not_relevant",
+                None,
+            )
+            .await?;
+        }
         sqlx::query(
             "INSERT INTO remediation_task_history (workspace_id, task_id, kind, actor_member_id, note)
              VALUES ($1, $2, 'verified', $3, $4)",

@@ -70,18 +70,32 @@ async fn turn(app: &Router, cookie: &str, enabled: bool) -> Answer {
 }
 
 async fn create_token(app: &Router, cookie: &str, request_id: &str) -> Answer {
+    create_token_allowing(app, cookie, request_id, None).await
+}
+
+/// Creates an AI assistant token, sending `allowChanges` when it is given.
+async fn create_token_allowing(
+    app: &Router,
+    cookie: &str,
+    request_id: &str,
+    allow_changes: Option<bool>,
+) -> Answer {
     let read = send(app, Method::GET, ACCESS, Credentials::Session(cookie), None).await;
     assert_eq!(read.status, StatusCode::OK, "{}", read.text);
+    let mut body = json!({
+        "requestId": request_id,
+        "name": "Claude Desktop",
+        "expiresOn": read.body["expiry"]["defaultExpiresOn"],
+    });
+    if let Some(allow_changes) = allow_changes {
+        body["allowChanges"] = json!(allow_changes);
+    }
     send(
         app,
         Method::POST,
         TOKENS,
         Credentials::Session(cookie),
-        Some(json!({
-            "requestId": request_id,
-            "name": "Claude Desktop",
-            "expiresOn": read.body["expiry"]["defaultExpiresOn"],
-        })),
+        Some(body),
     )
     .await
 }
@@ -90,6 +104,7 @@ async fn token(app: &Router, cookie: &str, request_id: &str) -> (String, String)
     let created = create_token(app, cookie, request_id).await;
     assert_eq!(created.status, StatusCode::OK, "{}", created.text);
     assert_eq!(created.body["token"]["scopes"], json!(["ai_assistant"]));
+    assert_eq!(created.body["token"]["allowsChanges"], false);
     (
         created.body["token"]["id"].as_str().unwrap().to_owned(),
         created.body["value"].as_str().unwrap().to_owned(),
@@ -482,8 +497,29 @@ async fn an_assistant_changes_nothing_and_administrators_cannot_make_one_for_som
     )
     .await;
     assert_eq!(answer.status, StatusCode::BAD_REQUEST, "{}", answer.text);
+    // Nor the write grant, which is no scope an administrator can name.
+    for scopes in [
+        json!(["ai_assistant_write"]),
+        json!(["read_status", "ai_assistant_write"]),
+    ] {
+        let answer = send(
+            &app,
+            Method::POST,
+            "/api/api-tokens",
+            Credentials::Session(&admin),
+            Some(json!({
+                "requestId": "assistant-write",
+                "name": "Assistant",
+                "scopes": scopes,
+                "expiresOn": register.body["expiry"]["defaultExpiresOn"],
+            })),
+        )
+        .await;
+        assert_eq!(answer.status, StatusCode::BAD_REQUEST, "{}", answer.text);
+    }
 }
 
+mod changes;
 mod oauth;
 
 #[tokio::test]
@@ -611,4 +647,238 @@ async fn vendor_contacts_are_private_to_interactive_reads() {
                 && !text.contains("vendor_contact:")
         );
     }
+}
+
+/// A control the member owns, and an evidence item on it that nothing has provided yet.
+async fn control_with_missing_evidence(
+    app: &Router,
+    cookie: &str,
+    workspace: &str,
+    member: &str,
+) -> String {
+    let binding =
+        |request: &str| json!({"workspaceId": workspace, "memberId": member, "requestId": request});
+    let mut control = binding("evidence-control");
+    control["title"] = json!("Quarterly access review");
+    control["objective"] = json!("Access to production is reviewed every quarter.");
+    control["scope"] = json!("Production");
+    control["ownerMemberId"] = json!(member);
+    control["applicability"] = json!("applicable");
+    control["nextReviewOn"] = json!(chrono::Utc::now().date_naive() + chrono::Days::new(90));
+    let created = send(
+        app,
+        Method::POST,
+        "/api/controls",
+        Credentials::Session(cookie),
+        Some(control),
+    )
+    .await;
+    assert_eq!(created.status, StatusCode::CREATED, "{}", created.text);
+    let control = created.body["control"]["id"].as_str().unwrap().to_owned();
+
+    let mut item = binding("evidence-item");
+    item["name"] = json!("Access review export");
+    item["description"] = json!("The reviewed list of accounts with production access.");
+    item["type"] = json!("record");
+    item["cadence"] = json!("periodic");
+    item["interval"] = json!("quarterly");
+    item["providingRole"] = json!("Engineering");
+    item["need"] = json!("required");
+    item["requiredWhen"] = Value::Null;
+    item["rule"] = Value::Null;
+    let added = send(
+        app,
+        Method::POST,
+        &format!("/api/controls/{control}/evidence-items"),
+        Credentials::Session(cookie),
+        Some(item),
+    )
+    .await;
+    assert_eq!(added.status, StatusCode::CREATED, "{}", added.text);
+    control
+}
+
+#[tokio::test]
+#[ignore = "requires OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL for disposable PostgreSQL"]
+async fn an_assistant_reads_evidence_status_through_the_same_routes_and_scope_as_its_member() {
+    let pool = database().await;
+    let app = app(&pool, None);
+    let workspace = access::random_token().unwrap();
+    let admin = sign_in(
+        &pool,
+        &app,
+        &workspace,
+        "admin",
+        Role::Operator,
+        &[Preset::Administrator],
+    )
+    .await;
+    let manager = sign_in(
+        &pool,
+        &app,
+        &workspace,
+        "manager",
+        Role::Operator,
+        &[Preset::ComplianceManager],
+    )
+    .await;
+    let participant = sign_in(
+        &pool,
+        &app,
+        &workspace,
+        "participant",
+        Role::Participant,
+        &[],
+    )
+    .await;
+    assert_eq!(turn(&app, &admin, true).await.status, StatusCode::OK);
+    let (_, managers) = token(&app, &manager, "manager").await;
+    let (_, participants) = token(&app, &participant, "participant").await;
+    let control = control_with_missing_evidence(&app, &manager, &workspace, "manager").await;
+
+    let tools = rpc(&app, &managers, 3, "tools/list", json!({})).await;
+    let names: Vec<&str> = tools.body["result"]["tools"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .filter_map(|tool| tool["name"].as_str())
+        .collect();
+    for tool in [
+        "list_control_evidence",
+        "list_evidence_documents",
+        "get_connector_coverage",
+    ] {
+        assert!(names.contains(&tool), "{tool} is not listed");
+    }
+
+    // A control's evidence items, each with its state.
+    let (failed, text) = call(
+        &app,
+        &managers,
+        "list_control_evidence",
+        json!({"id": control}),
+    )
+    .await;
+    assert!(!failed, "{text}");
+    let items: Value = serde_json::from_str(&text).unwrap();
+    assert_eq!(items["items"].as_array().unwrap().len(), 1, "{text}");
+    assert_eq!(items["items"][0]["name"], "Access review export");
+    assert_eq!(items["items"][0]["state"], "missing");
+
+    // The document library answers with its paging, and its filters reach the route.
+    for arguments in [
+        json!({}),
+        json!({"query": "audit", "classification": "restricted"}),
+    ] {
+        let (failed, text) = call(&app, &managers, "list_evidence_documents", arguments).await;
+        assert!(!failed, "{text}");
+        let documents: Value = serde_json::from_str(&text).unwrap();
+        assert_eq!(documents["documents"], json!([]), "{text}");
+        assert_eq!(documents["total"], 0, "{text}");
+    }
+
+    // Connector coverage lists every connector the release supports.
+    let (failed, text) = call(&app, &managers, "get_connector_coverage", json!({})).await;
+    assert!(!failed, "{text}");
+    let coverage: Value = serde_json::from_str(&text).unwrap();
+    assert!(!coverage["connectors"].as_array().unwrap().is_empty());
+    assert!(coverage["frameworks"].is_array());
+
+    // A control that does not exist, and arguments a tool does not name, reach no route.
+    let (failed, text) = call(
+        &app,
+        &managers,
+        "list_control_evidence",
+        json!({"id": "999999999"}),
+    )
+    .await;
+    assert!(failed && text.contains("Not found"), "{text}");
+    let (failed, text) = call(
+        &app,
+        &managers,
+        "list_evidence_documents",
+        json!({"classification": "public"}),
+    )
+    .await;
+    assert!(failed && text.contains("classification"), "{text}");
+    let (failed, text) = call(
+        &app,
+        &managers,
+        "get_connector_coverage",
+        json!({"provider": "github"}),
+    )
+    .await;
+    assert!(failed && text.contains("not an argument"), "{text}");
+
+    // A participant's assistant reads none of it: the routes refuse the role.
+    for (tool, arguments) in [
+        ("list_control_evidence", json!({"id": control})),
+        ("list_evidence_documents", json!({})),
+        ("get_connector_coverage", json!({})),
+    ] {
+        let (failed, text) = call(&app, &participants, tool, arguments).await;
+        assert!(
+            failed && text.contains("role"),
+            "{tool} answered a participant: {text}"
+        );
+    }
+
+    // Another workspace's assistant reads that control exactly as it reads a missing one.
+    let other = access::random_token().unwrap();
+    let other_admin = sign_in(
+        &pool,
+        &app,
+        &other,
+        "admin",
+        Role::Operator,
+        &[Preset::Administrator],
+    )
+    .await;
+    let other_manager = sign_in(
+        &pool,
+        &app,
+        &other,
+        "manager",
+        Role::Operator,
+        &[Preset::ComplianceManager],
+    )
+    .await;
+    assert_eq!(turn(&app, &other_admin, true).await.status, StatusCode::OK);
+    let (_, others) = token(&app, &other_manager, "manager").await;
+    let (failed, foreign) = call(
+        &app,
+        &others,
+        "list_control_evidence",
+        json!({"id": control}),
+    )
+    .await;
+    let (_, missing) = call(
+        &app,
+        &others,
+        "list_control_evidence",
+        json!({"id": "999999999"}),
+    )
+    .await;
+    assert!(failed && foreign.contains("Not found"), "{foreign}");
+    assert_eq!(foreign, missing);
+
+    // Each call is recorded under the member whose token made it.
+    let recorded: Vec<(String, String)> = reads_recorded(&pool, &workspace).await;
+    let expected: Vec<(&str, &str)> = vec![
+        ("manager", "list_control_evidence"),
+        ("manager", "list_evidence_documents"),
+        ("manager", "list_evidence_documents"),
+        ("manager", "get_connector_coverage"),
+        ("manager", "list_control_evidence"),
+        ("participant", "list_control_evidence"),
+        ("participant", "list_evidence_documents"),
+        ("participant", "get_connector_coverage"),
+    ];
+    assert_eq!(
+        recorded
+            .iter()
+            .map(|(member, tool)| (member.as_str(), tool.as_str()))
+            .collect::<Vec<_>>(),
+        expected
+    );
 }

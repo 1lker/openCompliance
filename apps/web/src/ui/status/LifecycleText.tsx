@@ -104,6 +104,11 @@ export const LIFECYCLES = {
     not_applicable: plain("Not applicable any more"),
     needs_work: attention("Needs work"),
   },
+  register_approval: {
+    not_approved: plain("Not approved"),
+    approved: done("Approved"),
+    changed: attention("Changed since approval"),
+  },
   remediation: {
     unassigned: attention("Unassigned"),
     needs_owner: attention("Needs a new owner"),
@@ -111,6 +116,13 @@ export const LIFECYCLES = {
     fixed: progress("Awaiting verification"),
     verified: done("Verified"),
     closed: done("Closed"),
+    not_relevant: plain("Not relevant"),
+  },
+  /** A free-form task: open until its owner completes it, or program management closes it as not relevant. */
+  task: {
+    open: progress("Open"),
+    done: done("Done"),
+    not_relevant: plain("Not relevant"),
   },
   treatment_item: {
     open: progress("Open"),
@@ -151,6 +163,7 @@ export const LIFECYCLES = {
   evidence_review: { not_independent: attention("No independent reviewer") },
   stored_file: { reference_only: plain("Reference only, no stored file") },
   trust_center_document: { published: on("Published"), withdrawn: plain("Withdrawn") },
+  trust_center_domain: { unverified: attention("Not verified"), verified: done("Verified") },
   trust_center_access: {
     pending: attention("Waiting for decision"),
     approved: on("Access open"),
@@ -164,6 +177,12 @@ export const LIFECYCLES = {
     kept: plain("Kept"),
     removal_open: attention("Removal open"),
     removed: done("Removed"),
+  },
+  asset: {
+    active: on("Active"),
+    not_seen: attention("Not seen"),
+    removed: attention("Removed"),
+    retired: plain("Retired"),
   },
   questionnaire: { open: progress("Open"), overdue: attention("Overdue"), completed: done("Completed") },
   questionnaire_question: {
