@@ -1,3 +1,6 @@
+import { useTranslation } from "react-i18next";
+import { translate } from "../i18n/controlsFrameworks";
+import { formatCount } from "../ui/format";
 import { CodeBlock } from "@astryxdesign/core/CodeBlock";
 import { FileInput } from "@astryxdesign/core/FileInput";
 import { RadioList, RadioListItem } from "@astryxdesign/core/RadioList";
@@ -19,51 +22,51 @@ const JSON_PACK_EXAMPLE = [
   "{",
   '  "formatVersion": 2,',
   '  "framework": "northwind-vendor-security",',
-  '  "name": "Northwind vendor security standard",',
+  translate("nameNorthwindVendorSecurityStandard"),
   '  "edition": "2026",',
-  '  "sourceNote": "Northwind security team",',
-  '  "licenceNote": "Internal use",',
+  translate("sourcenoteNorthwindSecurityTeam"),
+  translate("licencenoteInternalUse"),
   '  "requirements": [',
-  '    { "identifier": "S1", "title": "Access control", "section": true },',
-  '    { "identifier": "S1.1", "title": "Quarterly access review", "parent": "S1" }',
+  translate("identifierS1TitleAccessControlSectionTrue"),
+  translate("identifierS11TitleQuarterlyAccessReviewParent"),
   "  ]",
   "}",
 ].join("\n");
 
 export const problemText: Record<PackProblem["code"], string> = {
-  malformed_file: "The file is not valid JSON in the pack format",
-  unsupported_format_version: "Unsupported format version",
-  unknown_field: "The pack format has no field by this name",
-  field_not_in_format_version: "This field needs a later format version",
-  missing_field: "A required field is missing",
-  duplicate_field: "The field is given twice",
-  invalid_field: "This field's value is not in the expected form",
-  unknown_policy_need: "Unknown policy need",
-  duplicate_policy: "A policy or its starter control is listed twice",
-  unknown_starter_control: "Unknown starter control",
-  unknown_policy_requirement: "The policy names a requirement the pack does not have",
-  policy_names_section: "The policy names a section, not a requirement",
-  invalid_framework: "Framework identifier must use lowercase letters, digits and . _ -",
-  invalid_edition: "Edition must use lowercase letters, digits and . _ -",
-  invalid_name: "Framework name is missing or too long",
-  invalid_note: "Source and licence notes are required",
-  unknown_legacy_framework: "Unknown citation framework",
-  no_requirements: "The pack has no requirements",
-  invalid_identifier: "Identifier must use letters, digits, spaces and . _ - ( ) &",
-  duplicate_identifier: "Duplicate identifier",
-  empty_title: "Title is empty",
-  invalid_title: "Title is too long",
-  invalid_description: "Description is too long",
-  missing_parent: "Parent identifier does not exist",
-  parent_cycle: "Parent chain loops back to this requirement",
-  malformed_row: "Row is not identifier, title, parent",
-  no_controls: "The list has no controls",
-  invalid_objective: "Objective is empty or too long",
-  invalid_scope: "Scope is empty or too long",
-  invalid_review_interval: "Review interval must be monthly, quarterly, half-yearly or yearly",
-  unknown_requirement: "No active framework has this requirement",
-  ambiguous_requirement: "More than one active framework has this requirement",
-  unreadable_publisher_file: "This is not the publisher's file in a form Open Compliance reads",
+  get malformed_file() { return translate("theFileIsNotValidJSONInThe"); },
+  get unsupported_format_version() { return translate("unsupportedFormatVersion"); },
+  get unknown_field() { return translate("thePackFormatHasNoFieldByThis"); },
+  get field_not_in_format_version() { return translate("thisFieldNeedsALaterFormatVersion"); },
+  get missing_field() { return translate("aRequiredFieldIsMissing"); },
+  get duplicate_field() { return translate("theFieldIsGivenTwice"); },
+  get invalid_field() { return translate("thisFieldSValueIsNotInThe"); },
+  get unknown_policy_need() { return translate("unknownPolicyNeed"); },
+  get duplicate_policy() { return translate("aPolicyOrItsStarterControlIsListed"); },
+  get unknown_starter_control() { return translate("unknownStarterControl"); },
+  get unknown_policy_requirement() { return translate("thePolicyNamesARequirementThePackDoes"); },
+  get policy_names_section() { return translate("thePolicyNamesASectionNotARequirement"); },
+  get invalid_framework() { return translate("frameworkIdentifierMustUseLowercaseLettersDigitsAnd"); },
+  get invalid_edition() { return translate("editionMustUseLowercaseLettersDigitsAnd"); },
+  get invalid_name() { return translate("frameworkNameIsMissingOrTooLong"); },
+  get invalid_note() { return translate("sourceAndLicenceNotesAreRequired"); },
+  get unknown_legacy_framework() { return translate("unknownCitationFramework"); },
+  get no_requirements() { return translate("thePackHasNoRequirements"); },
+  get invalid_identifier() { return translate("identifierMustUseLettersDigitsSpacesAnd"); },
+  get duplicate_identifier() { return translate("duplicateIdentifier"); },
+  get empty_title() { return translate("titleIsEmpty"); },
+  get invalid_title() { return translate("titleIsTooLong"); },
+  get invalid_description() { return translate("descriptionIsTooLong"); },
+  get missing_parent() { return translate("parentIdentifierDoesNotExist"); },
+  get parent_cycle() { return translate("parentChainLoopsBackToThisRequirement"); },
+  get malformed_row() { return translate("rowIsNotIdentifierTitleParent"); },
+  get no_controls() { return translate("theListHasNoControls"); },
+  get invalid_objective() { return translate("objectiveIsEmptyOrTooLong"); },
+  get invalid_scope() { return translate("scopeIsEmptyOrTooLong"); },
+  get invalid_review_interval() { return translate("reviewIntervalMustBeMonthlyQuarterlyHalfYearly"); },
+  get unknown_requirement() { return translate("noActiveFrameworkHasThisRequirement"); },
+  get ambiguous_requirement() { return translate("moreThanOneActiveFrameworkHasThisRequirement"); },
+  get unreadable_publisher_file() { return translate("thisIsNotThePublisherSFileIn"); },
 };
 
 type Publisher = Extract<ImportSource, { format: "publisher" }>["publisher"];
@@ -73,15 +76,15 @@ type FileFormat = "csv" | "json" | Publisher;
 const publisherFiles: Record<Publisher, { accept: string; description: string }> = {
   bsi_c5: {
     accept: ".zip,application/zip",
-    description: "The BSI's machine-readable C5 archive (C5_machine_readable.zip), unchanged, as downloaded from bsi.bund.de. Its content stays in this workspace.",
+    get description() { return translate("theBSISMachineReadableC5ArchiveC5"); },
   },
   iso_iec_42001: {
     accept: ".epub,application/epub+zip",
-    description: "Choose your licensed English ISO/IEC 42001:2023 EPUB. Only clauses 4 to 10 are imported. Annexes are excluded. The content stays in this workspace.",
+    get description() { return translate("chooseYourLicensedEnglishISOIEC420012023"); },
   },
   vda_isa: {
     accept: ".xlsx,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
-    description: "The VDA ISA workbook (such as isa2027-en.xlsx), unchanged, as downloaded from enx.com or vda.de. Its content stays in this workspace.",
+    get description() { return translate("theVDAISAWorkbookSuchAsIsa2027En"); },
   },
 };
 
@@ -115,11 +118,11 @@ function isPolicyProblem(problem: PackProblem) {
 
 // A JSON pack's problems count requirements or required policies; only an unreadable file points at a line.
 function problemPlaceParts(problem: PackProblem, format: FileFormat) {
-  if (isPublisherFormat(format)) return problem.field ? [`Part ${problem.field}`] : [];
+  if (isPublisherFormat(format)) return problem.field ? [translate("part1", { value: problem.field })] : [];
   const position = !problem.line ? ""
-    : format !== "json" || problem.code === "malformed_file" ? `Line ${problem.line}`
-    : isPolicyProblem(problem) ? `Policy ${problem.line}` : `Requirement ${problem.line}`;
-  return [position, problem.identifier ?? "", problem.field ? `Field ${problem.field}` : ""].filter(Boolean);
+    : format !== "json" || problem.code === "malformed_file" ? translate("line1", { value: problem.line })
+    : isPolicyProblem(problem) ? translate("policy1", { value: problem.line }) : translate("requirement1", { value: problem.line });
+  return [position, problem.identifier ?? "", problem.field ? translate("field1", { value: problem.field }) : ""].filter(Boolean);
 }
 
 export default function ImportPackDrawer({ access, isOpen, onClose, onImported, onScopeFailure }: {
@@ -129,6 +132,7 @@ export default function ImportPackDrawer({ access, isOpen, onClose, onImported, 
   onImported: (pack: PackSummary) => void;
   onScopeFailure: (failure: unknown) => boolean;
 }) {
+  const { t } = useTranslation("controls-frameworks");
   const [format, setFormat] = useState<FileFormat>("csv");
   const [file, setFile] = useState<File | null>(null);
   const [framework, setFramework] = useState("");
@@ -184,46 +188,46 @@ export default function ImportPackDrawer({ access, isOpen, onClose, onImported, 
       else onImported(await importPack(access, input, requestId.current, withRequestTimeout(signal)));
     } catch (failure) {
       if (!onScopeFailure(failure)) {
-        setError(action === "check" ? "Could not check the file. Try again." : "Could not import the pack. Check the file again.");
+        setError(action === "check" ? t("couldNotCheckTheFileTryAgain") : t("couldNotImportThePackCheckTheFile"));
       }
     } finally {
       setBusy(false);
     }
   }
 
-  const missing = !file ? "Choose a file to check."
-    : format === "iso_iec_42001" && file.size >= 1.5 * 1024 * 1024 ? "Choose an EPUB smaller than 1.5 MiB."
+  const missing = !file ? t("chooseAFileToCheck")
+    : format === "iso_iec_42001" && file.size >= 1.5 * 1024 * 1024 ? t("chooseAnEPUBSmallerThan15MiB")
     : format === "csv" && (!framework || !name || !edition || !sourceNote || !licenceNote)
-    ? "Fill in the framework details." : "";
+    ? t("fillInTheFrameworkDetails") : "";
   const valid = preview && preview.problems.length === 0;
 
   return (
-    <FormDrawer isOpen={isOpen} title="Import custom pack" size="wide"
-      subtitle="Custom packs are labelled custom and are never shown as an official edition." onClose={onClose}
-      onSubmit={() => void run(valid ? "import" : "check")} submitLabel={valid ? "Import and activate" : "Check file"}
+    <FormDrawer isOpen={isOpen} title={t("importCustomPack")} size="wide"
+      subtitle={t("customPacksAreLabelledCustomAndAreNever")} onClose={onClose}
+      onSubmit={() => void run(valid ? "import" : "check")} submitLabel={valid ? t("importAndActivate") : t("checkFile")}
       isSubmitting={busy} disabledReason={valid ? undefined : missing || undefined} error={error || undefined}
       isDirty={file !== null || framework !== "" || name !== "" || edition !== "" || sourceNote !== "" || licenceNote !== ""}>
-      <RadioList label="File format" value={format} orientation="horizontal" isDisabled={busy}
+      <RadioList label={t("fileFormat")} value={format} orientation="horizontal" isDisabled={busy}
         onChange={(value) => {
           setFormat(value === "json" || isPublisherFormat(value) ? value : "csv");
           setFile(null);
           changed();
         }}>
-        <RadioListItem value="csv" label="CSV" />
-        <RadioListItem value="json" label="Pack file (JSON)" />
-        <RadioListItem value="bsi_c5" label="BSI C5 archive" />
-        <RadioListItem value="vda_isa" label="VDA ISA workbook" />
-        <RadioListItem value="iso_iec_42001" label="ISO/IEC 42001 EPUB" />
+        <RadioListItem value="csv" label={t("csv")} />
+        <RadioListItem value="json" label={t("packFileJSON")} />
+        <RadioListItem value="bsi_c5" label={t("bsiC5Archive")} />
+        <RadioListItem value="vda_isa" label={t("vdaISAWorkbook")} />
+        <RadioListItem value="iso_iec_42001" label={t("isoIEC42001EPUB")} />
       </RadioList>
-      <FileInput key={openSession} label="File" value={file} isDisabled={busy}
+      <FileInput key={openSession} label={t("file")} value={file} isDisabled={busy}
         accept={isPublisherFormat(format) ? publisherFiles[format].accept : format === "csv" ? ".csv,text/csv" : ".json,application/json"}
         description={isPublisherFormat(format) ? publisherFiles[format].description
-          : format === "csv" ? "Columns: identifier, title, parent. A header row is optional."
-          : "Fields: formatVersion (1 or 2), framework, name, edition, sourceNote, licenceNote and requirements."}
+          : format === "csv" ? t("columnsIdentifierTitleParentAHeaderRowIs")
+          : t("fieldsFormatVersion1Or2FrameworkNameEdition")}
         onChange={(value) => { setFile(Array.isArray(value) ? value[0] ?? null : value); changed(); }} />
       {format === "json" && (
         <CodeBlock
-          title="Example"
+          title={t("example")}
           language="json"
           isWrapped
           code={JSON_PACK_EXAMPLE}
@@ -231,24 +235,24 @@ export default function ImportPackDrawer({ access, isOpen, onClose, onImported, 
       )}
       {format === "csv" && (
         <>
-          <TextInput label="Framework identifier" description="Lowercase letters, digits and . _ -"
+          <TextInput label={t("frameworkIdentifier")} description={t("lowercaseLettersDigitsAnd")}
             value={framework}
             isDisabled={busy} onChange={(value) => { setFramework(value); changed(); }} />
-          <TextInput label="Framework name" value={name} isDisabled={busy}
+          <TextInput label={t("frameworkName")} value={name} isDisabled={busy}
             onChange={(value) => { setName(value); changed(); }} />
-          <TextInput label="Edition" description="Lowercase letters, digits and . _ -"
+          <TextInput label={t("edition")} description={t("lowercaseLettersDigitsAnd")}
             value={edition}
             isDisabled={busy} onChange={(value) => { setEdition(value); changed(); }} />
-          <TextInput label="Source note" value={sourceNote} isDisabled={busy}
+          <TextInput label={t("sourceNote")} value={sourceNote} isDisabled={busy}
             onChange={(value) => { setSourceNote(value); changed(); }} />
-          <TextInput label="Licence note" value={licenceNote} isDisabled={busy}
+          <TextInput label={t("licenceNote")} value={licenceNote} isDisabled={busy}
             onChange={(value) => { setLicenceNote(value); changed(); }} />
         </>
       )}
       {preview && preview.problems.length > 0 && (
         <Notice status="error"
-          title={`${preview.problems.length} ${preview.problems.length === 1 ? "problem" : "problems"} found in this file.`}>
-          <DividerRows kind="log" aria-label="Problems">
+          title={t("fileProblems", { count: preview.problems.length, value: formatCount(preview.problems.length) })}>
+          <DividerRows kind="log" aria-label={t("problems")}>
             {preview.problems.map((problem, index) => {
               const place = problemPlaceParts(problem, format);
               return (
@@ -264,8 +268,8 @@ export default function ImportPackDrawer({ access, isOpen, onClose, onImported, 
       )}
       {valid && (
         <Text as="p" role="status">
-          {preview.unchanged ? "This workspace already holds this exact pack. Importing changes nothing."
-            : `${preview.requirements.length} requirements ready to import as ${preview.name} (${preview.edition}).`}
+          {preview.unchanged ? t("thisWorkspaceAlreadyHoldsThisExactPackImporting")
+            : t("label1RequirementsReadyToImportAs23", { value: preview.requirements.length, second: preview.name, third: preview.edition })}
         </Text>
       )}
     </FormDrawer>

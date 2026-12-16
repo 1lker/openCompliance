@@ -1,3 +1,4 @@
+import { useTranslation } from "react-i18next";
 import { Button } from "@astryxdesign/core/Button";
 import { Icon } from "@astryxdesign/core/Icon";
 import { MetadataListItem } from "@astryxdesign/core/MetadataList";
@@ -34,20 +35,21 @@ import type { Control } from "./transport";
 import { useDocumentPinAction } from "./useDocumentPinAction";
 
 export function PinnedDocumentFacts({ pin }: { pin: DocumentPin }) {
+  const { t } = useTranslation("controls-frameworks");
   return (
     <TightStack>
       <InlineFacts
         items={[
-          `Version ${pin.version}`,
+          t("version1", { value: pin.version }),
           pin.fileName,
-          <>Evidence date <DateText value={pin.evidenceOn} /></>,
+          <>{t("evidenceDate")} <DateText value={pin.evidenceOn} /></>,
         ]}
       />
       {pin.newerVersionExists && (
         <InlineRow wrap="nowrap" fill="end">
           <Icon icon="info" size="sm" color="secondary" />
           <Text type="supporting" color="secondary">
-            Version {pin.latestVersion} is newer; this pin stays on version {pin.version}.
+            {t("version")} {pin.latestVersion} {t("isNewerThisPinStaysOnVersion")} {pin.version}.
           </Text>
         </InlineRow>
       )}
@@ -58,7 +60,8 @@ export function PinnedDocumentFacts({ pin }: { pin: DocumentPin }) {
 const nextBeforeOf = (page: DocumentPinPage) => page.nextBefore;
 
 function DocumentPinsPending() {
-  return <RegionSkeleton label="Loading pinned documents" rows={2} />;
+  const { t } = useTranslation("controls-frameworks");
+  return <RegionSkeleton label={t("loadingPinnedDocuments")} rows={2} />;
 }
 
 export default function ControlDocumentPins({
@@ -78,6 +81,7 @@ export default function ControlDocumentPins({
   onAccessError: (failure: unknown) => boolean;
   onEvidenceChange?: () => void;
 }) {
+  const { t } = useTranslation("controls-frameworks");
   const sectionLevel = useControlSectionLevel();
   const subsectionLevel = useControlSubsectionLevel();
   const [drawerOpen, setDrawerOpen] = useState(false);
@@ -146,22 +150,22 @@ export default function ControlDocumentPins({
         {(pin) => (
           <InfoDrawer
             title={pin.documentTitle}
-            subtitle={`Version ${pin.version}`}
+            subtitle={t("version1", { value: pin.version })}
             isOpen
             onClose={() => setInspected(null)}
           >
-            <Facts placement="peek" aria-label="Pinned document details">
-              <MetadataListItem label="File">{pin.fileName}</MetadataListItem>
-              <MetadataListItem label="Evidence date"><DateText value={pin.evidenceOn} /></MetadataListItem>
-              <MetadataListItem label="Uploaded">
+            <Facts placement="peek" aria-label={t("pinnedDocumentDetails")}>
+              <MetadataListItem label={t("file")}>{pin.fileName}</MetadataListItem>
+              <MetadataListItem label={t("evidenceDate")}><DateText value={pin.evidenceOn} /></MetadataListItem>
+              <MetadataListItem label={t("uploaded")}>
                 <DateText value={pin.uploadedAt} withTime /><ThroughApiToken name={pin.uploadedThrough} />
               </MetadataListItem>
-              <MetadataListItem label="Pinned by">
+              <MetadataListItem label={t("pinnedBy")}>
                 <Person person={{ id: pin.pinnedByMemberId, displayName: pin.pinnedByName ?? "", active: true }} inline />
               </MetadataListItem>
-              <MetadataListItem label="Pinned on"><DateText value={pin.pinnedAt} withTime /></MetadataListItem>
-              <MetadataListItem label="SHA-256">
-                <Identifier value={pin.digest} label="SHA-256 hash" />
+              <MetadataListItem label={t("pinnedOn")}><DateText value={pin.pinnedAt} withTime /></MetadataListItem>
+              <MetadataListItem label={t("sha256")}>
+                <Identifier value={pin.digest} label={t("sha256Hash")} />
               </MetadataListItem>
             </Facts>
           </InfoDrawer>
@@ -176,11 +180,11 @@ export default function ControlDocumentPins({
 
   return (
     <Region
-      title="Pinned documents"
+      title={t("pinnedDocuments")}
       level={sectionLevel}
       headingId="document-pins-heading"
       actions={canChange && !hideWhenEmpty ? (
-        <Button ref={opener} label="Pin document" variant="secondary" onClick={() => { pinAction.clear(); setDrawerOpen(true); }} />
+        <Button ref={opener} label={t("pinDocument")} variant="secondary" onClick={() => { pinAction.clear(); setDrawerOpen(true); }} />
       ) : undefined}
     >
       {overlays}
@@ -188,14 +192,14 @@ export default function ControlDocumentPins({
       {listError && (
         <PageFailure
           kind="load"
-          title="Could not load pinned documents."
+          title={t("couldNotLoadPinnedDocuments")}
           onRetry={list.retry}
         />
       )}
       {page?.pins.length ? (
-        <Rows aria-label="Pinned document versions">
+        <Rows aria-label={t("pinnedDocumentVersions")}>
           {page.pins.map((item) => {
-            const metaText = `Version ${item.version}, ${item.fileName}, Evidence date ${formatDate(item.evidenceOn)}`;
+            const metaText = t("version12EvidenceDate3", { value: item.version, second: item.fileName, third: formatDate(item.evidenceOn) });
             return (
               <ListRow
                 key={item.id}
@@ -203,20 +207,20 @@ export default function ControlDocumentPins({
                 meta={(
                   <InlineFacts
                     items={[
-                      `Version ${item.version}`,
+                      t("version1", { value: item.version }),
                       item.fileName,
-                      <>Evidence date <DateText value={item.evidenceOn} /></>,
+                      <>{t("evidenceDate")} <DateText value={item.evidenceOn} /></>,
                     ]}
                   />
                 )}
                 metaTitle={metaText}
-                activateHint="Inspect details"
+                activateHint={t("inspectDetails")}
                 onActivate={() => setInspected(item)}
                 body={item.newerVersionExists ? (
                   <InlineRow wrap="nowrap" fill="end">
                     <Icon icon="info" size="sm" color="secondary" />
                     <Text type="supporting" color="secondary">
-                      Version {item.latestVersion} is newer; this pin stays on version {item.version}.
+                      {t("version")} {item.latestVersion} {t("isNewerThisPinStaysOnVersion")} {item.version}.
                     </Text>
                   </InlineRow>
                 ) : undefined}
@@ -229,16 +233,16 @@ export default function ControlDocumentPins({
           headingLevel={subsectionLevel}
           variant="first-use"
           placement="region"
-          hint="Pin a version from Evidence documents to keep it with this control."
+          hint={t("pinAVersionFromEvidenceDocumentsToKeep")}
         >
-          No pinned documents
+          {t("noPinnedDocuments")}
         </EmptyState>
       )}
-      <RecordPages label="Pinned document pages" page={list.page} hasMore={list.hasMore}
+      <RecordPages label={t("pinnedDocumentPages")} page={list.page} hasMore={list.hasMore}
         pageSize={REGISTER_PAGE_SIZE} itemCount={page?.pins.length ?? 0}
         isDisabled={listBusy} onChange={list.goTo}
         failure={list.failedPage !== null && list.failedPage > 1
-          ? { title: "Could not load more pinned documents.", onRetry: list.retry, isRetrying: listBusy }
+          ? { title: t("couldNotLoadMorePinnedDocuments"), onRetry: list.retry, isRetrying: listBusy }
           : undefined} />
     </Region>
   );

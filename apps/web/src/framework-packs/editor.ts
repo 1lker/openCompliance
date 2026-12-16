@@ -1,3 +1,4 @@
+import { translate } from "../i18n/controlsFrameworks";
 import type { components } from "../generated/schema";
 import type { WorkspaceAccess } from "../api";
 import { listControls, requestControlResponse } from "../controls/transport";
@@ -68,7 +69,7 @@ export async function saveVersion(access: WorkspaceAccess, version: Version, pub
 export function newVersion(): Version {
   return { revision: 0, baseEdition: null, document: {
     framework: "", name: "", edition: "", items: [],
-    sourceNote: "Written in this workspace.", licenceNote: "For internal use.",
+    sourceNote: translate("writtenInThisWorkspace"), licenceNote: translate("forInternalUse"),
   } };
 }
 
@@ -82,9 +83,9 @@ export function itemProblems(items: Item[]) {
   return items.map(({ identifier, title, description }) => ({
     identifier: !identifier || identifier.length > ID_MAX || !identifier.split(/[._-]/).every((part) =>
       /^[a-zA-Z0-9()&]+( [a-zA-Z0-9()&]+)*$/.test(part))
-      ? `Use up to ${ID_MAX} letters, digits, single spaces or separators such as . and -.`
-      : counts.get(identifier) !== 1 ? "Use a unique ID." : undefined,
-    title: !title.trim() || title.length > TITLE_MAX ? `Enter a title of up to ${TITLE_MAX} characters.` : undefined,
-    description: description && description.length > TEXT_MAX ? `Use up to ${TEXT_MAX} characters.` : undefined,
+      ? translate("useUpTo1LettersDigitsSingleSpaces", { value: ID_MAX })
+      : counts.get(identifier) !== 1 ? translate("useAUniqueID") : undefined,
+    title: !title.trim() || title.length > TITLE_MAX ? translate("enterATitleOfUpTo1Characters", { value: TITLE_MAX }) : undefined,
+    description: description && description.length > TEXT_MAX ? translate("useUpTo1Characters", { value: TEXT_MAX }) : undefined,
   }));
 }

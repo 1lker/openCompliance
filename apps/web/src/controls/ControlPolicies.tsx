@@ -1,3 +1,4 @@
+import { useTranslation } from "react-i18next";
 import { Button } from "@astryxdesign/core/Button";
 import { Text } from "@astryxdesign/core/Text";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
@@ -27,6 +28,7 @@ export default function ControlPolicies({ access, controlId, controlTitle, isRet
   isRetired?: boolean;
   onAccessError: (failure: unknown) => boolean;
 }) {
+  const { t } = useTranslation("controls-frameworks");
   const queryClient = useQueryClient();
   const toast = useActionToast();
   const sectionLevel = useControlSectionLevel();
@@ -96,22 +98,22 @@ export default function ControlPolicies({ access, controlId, controlTitle, isRet
       });
       if (signal.aborted) return;
       unlinkRequest.current = undefined;
-      toast.done(`Unlinked ${link.policy.title}.`);
+      toast.done(t("unlinked1", { value: link.policy.title }));
     } catch (failure) {
       if (signal.aborted || links.rejectScope(failure)) return;
-      toast.failed(`Could not unlink ${link.policy.title}.`, { retry: () => void unlink(link) });
+      toast.failed(t("couldNotUnlink1", { value: link.policy.title }), { retry: () => void unlink(link) });
     }
   }
 
   return (
     <Region
-      title="Policies"
+      title={t("policies")}
       level={sectionLevel}
       headingId="control-policies-heading"
       actions={canManage && links.data ? (
         <Button
           ref={linkButton}
-          label="Link policy"
+          label={t("linkPolicy")}
           variant="secondary"
           isDisabled={links.status === "loading" || linking || busy}
           onClick={() => setLinking(true)}
@@ -130,18 +132,18 @@ export default function ControlPolicies({ access, controlId, controlTitle, isRet
           onLinked={(created) => {
             setLinking(false);
             toast.done(created.length === 1
-              ? `Linked ${created[0]?.policy.title ?? "policy"}.`
-              : `Linked ${created.length} policies.`);
+              ? t("linked1", { value: created[0]?.policy.title ?? t("policyFallback") })
+              : t("linked1Policies", { value: created.length }));
           }}
         />
       </OverlayPresence>
       {links.status === "loading" && !links.data && (
-        <RegionSkeleton label="Loading linked policies" rows={2} />
+        <RegionSkeleton label={t("loadingLinkedPolicies")} rows={2} />
       )}
       {links.status === "error" && (
         <PageFailure
           kind="load"
-          title="Could not load linked policies."
+          title={t("couldNotLoadLinkedPolicies")}
           onRetry={links.refetch}
         />
       )}
@@ -151,14 +153,14 @@ export default function ControlPolicies({ access, controlId, controlTitle, isRet
           variant="first-use"
           placement="region"
           hint={canManage
-            ? "Link a policy that supports this control."
-            : "No policies are linked to this control."}
+            ? t("linkAPolicyThatSupportsThisControl")
+            : t("noPoliciesAreLinkedToThisControl")}
         >
-          No policies linked
+          {t("noPoliciesLinked")}
         </EmptyState>
       )}
       {current.length > 0 && (
-        <Rows aria-label="Linked policies">
+        <Rows aria-label={t("linkedPolicies")}>
           {current.map((link) => (
             <ListRow
               key={link.id}
@@ -168,9 +170,9 @@ export default function ControlPolicies({ access, controlId, controlTitle, isRet
               meta={link.policy.state === "in_force" ? undefined : <InForceNote policy={link.policy} />}
               menu={canManage ? (
                 <Button
-                  label="Unlink"
+                  label={t("unlink")}
                   variant="ghost"
-                  aria-label={`Unlink ${link.policy.title}`}
+                  aria-label={t("unlink1", { value: link.policy.title })}
                   isDisabled={busy || linking}
                   onClick={() => void unlink(link)}
                 />

@@ -1,3 +1,5 @@
+import { useTranslation } from "react-i18next";
+import { formatCount } from "../ui/format";
 import { Selector } from "@astryxdesign/core/Selector";
 import { Text } from "@astryxdesign/core/Text";
 import { useEffect, useRef, useState } from "react";
@@ -37,6 +39,7 @@ export default function MapControlDrawer({ access, pack, requirements, start, is
   onMapped: (requirementIdentifier: string, mappedSummary: string) => void;
   onScopeFailure: (failure: unknown) => boolean;
 }) {
+  const { t } = useTranslation("controls-frameworks");
   const [controls, setControls] = useState<Control[]>();
   const [loading, setLoading] = useState(false);
   const [retrying, setRetrying] = useState(false);
@@ -91,7 +94,7 @@ export default function MapControlDrawer({ access, pack, requirements, start, is
       setRetrying(false);
       if (!onScopeFailure(failure)) {
         setRetryCursor(cursor);
-        setLoadError(loadedAny ? "Could not load all controls." : "Could not load controls.");
+        setLoadError(loadedAny ? t("couldNotLoadAllControls") : t("couldNotLoadControlsText"));
       }
     }
   }
@@ -134,10 +137,10 @@ export default function MapControlDrawer({ access, pack, requirements, start, is
       key: control.id,
       title: control.title,
       kind: controlReference(control) ?? "",
-      result: <Text color="secondary">{control.applicability === "excluded" ? "Excluded" : "Applicable"}</Text>,
+      result: <Text color="secondary">{control.applicability === "excluded" ? t("excluded") : t("applicable")}</Text>,
       date: reviewDate
         ? <DateText value={reviewDate} />
-        : <Text color="secondary">No review date</Text>,
+        : <Text color="secondary">{t("noReviewDate")}</Text>,
     };
   });
   const incomplete = loading || retrying || Boolean(loadError);
@@ -151,24 +154,24 @@ export default function MapControlDrawer({ access, pack, requirements, start, is
     key: control.id,
     label: control.title,
     warning: mapped.has(control.id)
-      ? <Text type="supporting" color="secondary">Already mapped to this requirement</Text>
+      ? <Text type="supporting" color="secondary">{t("alreadyMappedToThisRequirement")}</Text>
       : undefined,
     onRemove: () => removeKey(control.id),
   }));
   const missing = !requirementId
-    ? "Choose a requirement."
+    ? t("chooseARequirement")
     : selectedIds.length === 0
       ? !incomplete && controls && controls.length > 0 && availableControls.length === 0
-        ? "All controls are already mapped to this requirement."
-        : "Choose at least one control."
+        ? t("allControlsAreAlreadyMappedToThisRequirement")
+        : t("chooseAtLeastOneControl")
       : hasUnloadedSelection
         ? loading || retrying
           ? ""
           : loadError
-            ? "Could not load the selected control. Retry or choose another control."
-            : "The selected control is not available. Choose another control."
+            ? t("couldNotLoadTheSelectedControlRetryOr")
+            : t("theSelectedControlIsNotAvailableChooseAnother")
         : hasAlreadyMappedSelection
-          ? "Remove controls that are already mapped to this requirement."
+          ? t("removeControlsThatAreAlreadyMappedToThis")
           : "";
 
   async function submit() {
@@ -190,14 +193,12 @@ export default function MapControlDrawer({ access, pack, requirements, start, is
         const index = remaining.indexOf(control.id);
         if (index >= 0) remaining.splice(index, 1);
       }
-      const summary = mappedControls.length === 1
-        ? mappedControls[0]!.title
-        : `${mappedControls.length} controls`;
+      const summary = t("controlCount", { count: mappedControls.length, value: formatCount(mappedControls.length) });
       onMapped(requirementId, summary);
     } catch (failure) {
       if (signal.aborted) return;
       if (mappedControls.length > 0) setSelectedIds(remaining);
-      if (!onScopeFailure(failure)) setError("Could not map the control. Try again.");
+      if (!onScopeFailure(failure)) setError(t("couldNotMapTheControlTryAgain"));
     } finally {
       if (!signal.aborted) setBusy(false);
     }
@@ -205,12 +206,12 @@ export default function MapControlDrawer({ access, pack, requirements, start, is
 
   const startIds = start.controlId ? [start.controlId] : [];
   const selectionChanged = selectedIds.length !== startIds.length || selectedIds.some((id, idx) => id !== startIds[idx]);
-  const submitLabel = loadedSelected.length > 1 ? `Map ${loadedSelected.length} controls` : "Map control";
+  const submitLabel = loadedSelected.length > 1 ? t("map1Controls", { value: loadedSelected.length }) : t("mapControl");
 
   return (
     <FormDrawer
       isOpen={isOpen}
-      title="Map control"
+      title={t("mapControl")}
       size="wide"
       onClose={onClose}
       onSubmit={() => void submit()}
@@ -222,18 +223,18 @@ export default function MapControlDrawer({ access, pack, requirements, start, is
       error={error || undefined}
     >
       <Selector
-        label="Requirement"
+        label={t("requirement")}
         options={requirementOptions}
         value={requirementId}
         onChange={(value) => setRequirementId(value ?? undefined)}
         hasSearch
         isDisabled={busy}
-        placeholder="Choose a requirement"
+        placeholder={t("chooseARequirementText")}
       />
-      <PeekBlock title="Controls">
+      <PeekBlock title={t("controls")}>
         <RecordPicker
-          label="Controls"
-          columns={{ record: "Control", result: "Applicability", date: "Next review" }}
+          label={t("controls")}
+          columns={{ record: t("control"), result: t("applicability"), date: t("nextReview") }}
           records={controlRecords}
           selectedKeys={selectedSet}
           count={loadedSelected.length}
@@ -242,8 +243,8 @@ export default function MapControlDrawer({ access, pack, requirements, start, is
           search={search}
           onSearch={setSearch}
           liveSearch
-          searchLabel="Search controls"
-          searchDescription="Matches the control title, objective or scope."
+          searchLabel={t("searchControls")}
+          searchDescription={t("matchesTheControlTitleObjectiveOrScope")}
           loading={loading || (retrying && controlRecords.length === 0)}
           error={loadError || undefined}
           onRetry={() => void loadFrom(retryCursor)}
@@ -252,9 +253,9 @@ export default function MapControlDrawer({ access, pack, requirements, start, is
           onLoadMore={() => undefined}
           isDisabled={busy}
           emptyText={!incomplete && controls && controls.length > 0
-            ? "All controls are already mapped to this requirement."
-            : "No controls yet. Create a control in Controls first."}
-          noMatchText="No controls match this search."
+            ? t("allControlsAreAlreadyMappedToThisRequirement")
+            : t("noControlsYetCreateAControlInControls")}
+          noMatchText={t("noControlsMatchThisSearch")}
         />
       </PeekBlock>
       <FormDrawerFooterContent>

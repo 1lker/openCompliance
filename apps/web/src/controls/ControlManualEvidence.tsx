@@ -1,3 +1,4 @@
+import { useTranslation } from "react-i18next";
 import { Banner } from "@astryxdesign/core/Banner";
 import { Button } from "@astryxdesign/core/Button";
 import { MetadataListItem } from "@astryxdesign/core/MetadataList";
@@ -54,6 +55,7 @@ export default function ControlManualEvidence({
   onReloadControl: (signal: AbortSignal) => Promise<unknown>;
   onEvidenceChange?: () => void;
 }) {
+  const { t } = useTranslation("controls-frameworks");
   const sectionLevel = useControlSectionLevel();
   const subsectionLevel = useControlSubsectionLevel();
   const vm = useControlManualEvidence(access, control, needsReload, onAccessError, onStaleControl, onReloadControl, onEvidenceChange);
@@ -87,7 +89,7 @@ export default function ControlManualEvidence({
     <>
       <OverlayPresence value={formVisible}>
         <ManualEvidenceForm
-          subtitle={`${control.title} (Revision ${control.revision})`}
+          subtitle={t("label1Revision2Text", { value: control.title, second: control.revision })}
           busy={vm.busy}
           error={vm.error}
           onRecord={vm.record}
@@ -102,47 +104,47 @@ export default function ControlManualEvidence({
             isOpen
             onClose={() => setInspected(null)}
           >
-            <Facts placement="peek" aria-label="Manual evidence details">
-              <MetadataListItem label="Submitted by">
+            <Facts placement="peek" aria-label={t("manualEvidenceDetails")}>
+              <MetadataListItem label={t("submittedBy")}>
                 <MemberPerson person={item.submittedBy} inline />
               </MetadataListItem>
-              <MetadataListItem label="Evidence date">
+              <MetadataListItem label={t("evidenceDate")}>
                 <DateText value={item.evidenceOn} />
               </MetadataListItem>
               {item.coversFrom && item.coversTo && (
-                <MetadataListItem label="Covers">
+                <MetadataListItem label={t("covers")}>
                   <DateText value={item.coversFrom} /> – <DateText value={item.coversTo} />
                 </MetadataListItem>
               )}
               {item.validUntil && (
-                <MetadataListItem label="Valid until">
+                <MetadataListItem label={t("validUntil")}>
                   <DateText value={item.validUntil} />
                 </MetadataListItem>
               )}
-              <MetadataListItem label="Uploaded">
+              <MetadataListItem label={t("uploaded")}>
                 <DateText value={item.recordedAt} withTime />
               </MetadataListItem>
-              <MetadataListItem label="Control revision">Revision {item.controlRevision}</MetadataListItem>
-              <MetadataListItem label="Document reference">
+              <MetadataListItem label={t("controlRevision")}>{t("revision")} {item.controlRevision}</MetadataListItem>
+              <MetadataListItem label={t("documentReference")}>
                 <MachineText>
                   <BreakAtSeparators value={item.documentReference} />
                 </MachineText>
               </MetadataListItem>
               {item.documentDigest && (
-                <MetadataListItem label="SHA-256">
-                  <Identifier value={item.documentDigest} label="SHA-256 hash" />
+                <MetadataListItem label={t("sha256")}>
+                  <Identifier value={item.documentDigest} label={t("sha256Hash")} />
                 </MetadataListItem>
               )}
               {item.document && (
                 <>
-                  <MetadataListItem label="Stored file">
+                  <MetadataListItem label={t("storedFile")}>
                     <EvidenceFile file={item.document} canDownload />
                   </MetadataListItem>
-                  <MetadataListItem label="Content type">
+                  <MetadataListItem label={t("contentType")}>
                     <MachineText as="span">{item.document.contentType}</MachineText>
                   </MetadataListItem>
-                  <MetadataListItem label="Stored file SHA-256">
-                    <Identifier value={item.document.digest} label="Stored file SHA-256 hash" />
+                  <MetadataListItem label={t("storedFileSHA256")}>
+                    <Identifier value={item.document.digest} label={t("storedFileSHA256Hash")} />
                   </MetadataListItem>
                 </>
               )}
@@ -160,11 +162,11 @@ export default function ControlManualEvidence({
 
   return (
     <Region
-      title="Manual evidence"
+      title={t("manualEvidence")}
       level={sectionLevel}
       headingId="manual-evidence-heading"
       actions={!needsReload && canChange && !hideWhenEmpty ? (
-        <Button ref={recordButton} label="Record manual evidence" variant="secondary" onClick={vm.openForm} />
+        <Button ref={recordButton} label={t("recordManualEvidence")} variant="secondary" onClick={vm.openForm} />
       ) : undefined}
     >
       {overlays}
@@ -172,35 +174,35 @@ export default function ControlManualEvidence({
         <Banner
           status="warning"
           role="alert"
-          title="The control revision changed"
-          description={vm.error || "Reload the current revision, then enter the evidence again."}
+          title={t("theControlRevisionChanged")}
+          description={vm.error || t("reloadTheCurrentRevisionThenEnterTheEvidence")}
           endContent={
-            <Button ref={reloadButton} label="Reload control revision" variant="secondary"
+            <Button ref={reloadButton} label={t("reloadControlRevision")} variant="secondary"
               isLoading={vm.busy} onClick={() => void vm.reload()} />
           }
         />
       )}
       {vm.listBusy && !vm.page && (
-        <RegionSkeleton label="Loading manual evidence" rows={2} />
+        <RegionSkeleton label={t("loadingManualEvidence")} rows={2} />
       )}
       {vm.listError && (
         <PageFailure
           kind="load"
-          title="Could not load manual evidence."
+          title={t("couldNotLoadManualEvidence")}
           onRetry={vm.list.retry}
         />
       )}
       {vm.page?.evidence.length ? (
-        <Rows aria-label="Manual evidence records">
+        <Rows aria-label={t("manualEvidenceRecords")}>
           {vm.page.evidence.map((item) => {
-            const submitterName = item.submittedBy?.displayName ?? "Unknown member";
+            const submitterName = item.submittedBy?.displayName ?? t("unknownMember");
             const metaText = [
               submitterName,
-              `Evidence date ${formatDate(item.evidenceOn)}`,
+              t("evidenceDate1", { value: formatDate(item.evidenceOn) }),
               ...(item.coversFrom && item.coversTo
-                ? [`Covers ${formatDate(item.coversFrom)} – ${formatDate(item.coversTo)}`]
+                ? [t("covers12", { value: formatDate(item.coversFrom), second: formatDate(item.coversTo) })]
                 : []),
-              ...(item.validUntil ? [`Valid until ${formatDate(item.validUntil)}`] : []),
+              ...(item.validUntil ? [t("validUntil1", { value: formatDate(item.validUntil) })] : []),
             ].join(", ");
             return (
               <ListRow
@@ -210,16 +212,16 @@ export default function ControlManualEvidence({
                   <InlineFacts
                     items={[
                       submitterName,
-                      <>Evidence date <DateText value={item.evidenceOn} /></>,
+                      <>{t("evidenceDate")} <DateText value={item.evidenceOn} /></>,
                       item.coversFrom && item.coversTo && (
-                        <>Covers <DateText value={item.coversFrom} /> – <DateText value={item.coversTo} /></>
+                        <>{t("covers")} <DateText value={item.coversFrom} /> – <DateText value={item.coversTo} /></>
                       ),
-                      item.validUntil && <>Valid until <DateText value={item.validUntil} /></>,
+                      item.validUntil && <>{t("validUntil")} <DateText value={item.validUntil} /></>,
                     ]}
                   />
                 )}
                 metaTitle={metaText}
-                activateHint="Inspect details"
+                activateHint={t("inspectDetails")}
                 onActivate={() => setInspected(item)}
                 body={(
                   <TightStack>
@@ -236,16 +238,16 @@ export default function ControlManualEvidence({
           headingLevel={subsectionLevel}
           variant="first-use"
           placement="region"
-          hint="Reference a file kept outside Open Compliance."
+          hint={t("referenceAFileKeptOutsideOpenCompliance")}
         >
-          No manual evidence recorded
+          {t("noManualEvidenceRecorded")}
         </EmptyState>
       )}
-      <RecordPages label="Manual evidence pages" page={vm.list.page} hasMore={vm.list.hasMore}
+      <RecordPages label={t("manualEvidencePages")} page={vm.list.page} hasMore={vm.list.hasMore}
         pageSize={REGISTER_PAGE_SIZE} itemCount={vm.page?.evidence.length ?? 0}
         isDisabled={vm.listBusy} onChange={vm.list.goTo}
         failure={vm.list.failedPage !== null && vm.list.failedPage > 1
-          ? { title: "Could not load more manual evidence.", onRetry: vm.list.retry, isRetrying: vm.listBusy }
+          ? { title: t("couldNotLoadMoreManualEvidence"), onRetry: vm.list.retry, isRetrying: vm.listBusy }
           : undefined} />
     </Region>
   );

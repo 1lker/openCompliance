@@ -1,3 +1,5 @@
+import { translate } from "../i18n/controlsFrameworks";
+import { formatCount } from "../ui/format";
 import { isValidMemberId } from "../assignment-members/transport";
 import { isProgramRecordId } from "../program-scope/transport";
 import { hrefForViewSearch } from "../routes/paths";
@@ -29,8 +31,8 @@ export type ControlsRegisterRoute = {
 export const DEFAULT_CONTROL_SORT: ControlSort = "next_review_asc";
 
 export const APPLICABILITY_OPTIONS: { value: ControlApplicability; label: string }[] = [
-  { value: "applicable", label: "Applicable" },
-  { value: "excluded", label: "Excluded" },
+  { value: "applicable", get label() { return translate("applicable"); } },
+  { value: "excluded", get label() { return translate("excluded"); } },
 ];
 
 /** The evidence state filter offers the states the register's Evidence column shows, under the same names. */
@@ -38,11 +40,11 @@ export const FRESHNESS_OPTIONS = (Object.keys(FRESHNESS_LABELS) as FreshnessStat
   .map((value) => ({ value, label: FRESHNESS_LABELS[value] }));
 
 export const SORT_OPTIONS: { value: ControlSort; label: string }[] = [
-  { value: "next_review_asc", label: "Due first" },
-  { value: "next_review_desc", label: "Due last" },
-  { value: "newest", label: "Newest" },
-  { value: "title_asc", label: "Title A–Z" },
-  { value: "title_desc", label: "Title Z–A" },
+  { value: "next_review_asc", get label() { return translate("dueFirst"); } },
+  { value: "next_review_desc", get label() { return translate("dueLast"); } },
+  { value: "newest", get label() { return translate("newest"); } },
+  { value: "title_asc", get label() { return translate("titleAZ"); } },
+  { value: "title_desc", get label() { return translate("titleZA"); } },
 ];
 
 const PEEK_PREFIX = "control:";
@@ -172,14 +174,13 @@ export function controlsCountText(
   hasMore: boolean,
 ): string {
   const total = Math.max(totalCount, shown);
-  const noun = total === 1 ? "control" : "controls";
   if (shown === 0) {
-    return total === 0 ? "0 controls" : `${total} ${noun}`;
+    return total === 0 ? translate("label0Controls") : translate("controlCount", { count: total, value: formatCount(total) });
   }
   if (total > shown || page > 1 || hasMore) {
     const start = (page - 1) * pageSize + 1;
     const end = start + shown - 1;
-    return total >= end ? `${start}–${end} of ${total}` : `${shown} ${noun}`;
+    return total >= end ? translate("label12Of3", { value: start, second: end, third: total }) : translate("controlCount", { count: shown, value: formatCount(shown) });
   }
-  return `${total} ${noun}`;
+  return translate("controlCount", { count: total, value: formatCount(total) });
 }

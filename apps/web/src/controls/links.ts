@@ -1,3 +1,4 @@
+import { translate } from "../i18n/controlsFrameworks";
 import { hrefForViewSearch, workspaceHref } from "../routes/paths";
 
 /** Tabs on a control record page, in Pattern 1 order (DESIGN.md 1.9). */
@@ -5,12 +6,12 @@ export const CONTROL_TABS = ["evidence", "details", "mappings", "history", "acti
 export type ControlTab = (typeof CONTROL_TABS)[number];
 
 export const CONTROL_TAB_LABELS: Record<ControlTab, string> = {
-  evidence: "Evidence",
-  details: "Details",
-  mappings: "Mappings",
-  history: "History",
-  activity: "Activity",
-  comments: "Comments",
+  get evidence() { return translate("evidence"); },
+  get details() { return translate("details"); },
+  get mappings() { return translate("mappings"); },
+  get history() { return translate("history"); },
+  get activity() { return translate("activity"); },
+  get comments() { return translate("comments"); },
 };
 
 export function isControlTab(value: string | null | undefined): value is ControlTab {

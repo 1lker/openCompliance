@@ -1,3 +1,4 @@
+import { translate } from "../i18n/controlsFrameworks";
 import type { components } from "../generated/schema";
 import { packKey, type PackSummary } from "./transport";
 
@@ -23,15 +24,15 @@ export type FrameworkFamily = {
 
 export const SOC2: FrameworkFamily = {
   id: "aicpa-soc2",
-  name: "SOC 2",
-  description: "Trust Services Criteria for service organizations",
-  partsLabel: "Trust Services Categories",
-  base: { framework: "aicpa-soc2-security", label: "Security", description: "Common Criteria, always in scope" },
+  get name() { return translate("soc2"); },
+  get description() { return translate("trustServicesCriteriaForServiceOrganizations"); },
+  get partsLabel() { return translate("trustServicesCategories"); },
+  base: { framework: "aicpa-soc2-security", get label() { return translate("security"); }, get description() { return translate("commonCriteriaAlwaysInScope"); } },
   optional: [
-    { framework: "aicpa-soc2-availability", label: "Availability", description: "Service uptime and recovery" },
-    { framework: "aicpa-soc2-confidentiality", label: "Confidentiality", description: "Protecting confidential data" },
-    { framework: "aicpa-soc2-processing-integrity", label: "Processing Integrity", description: "Accurate, complete processing" },
-    { framework: "aicpa-soc2-privacy", label: "Privacy", description: "Handling personal information" },
+    { framework: "aicpa-soc2-availability", get label() { return translate("availability"); }, get description() { return translate("serviceUptimeAndRecovery"); } },
+    { framework: "aicpa-soc2-confidentiality", get label() { return translate("confidentiality"); }, get description() { return translate("protectingConfidentialData"); } },
+    { framework: "aicpa-soc2-processing-integrity", get label() { return translate("processingIntegrity"); }, get description() { return translate("accurateCompleteProcessing"); } },
+    { framework: "aicpa-soc2-privacy", get label() { return translate("privacy"); }, get description() { return translate("handlingPersonalInformation"); } },
   ],
 };
 

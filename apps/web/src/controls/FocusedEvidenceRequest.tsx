@@ -1,3 +1,4 @@
+import { useTranslation } from "react-i18next";
 import { BreadcrumbItem, Breadcrumbs } from "@astryxdesign/core/Breadcrumbs";
 import { Button } from "@astryxdesign/core/Button";
 import type { DropdownMenuOption } from "@astryxdesign/core/DropdownMenu";
@@ -76,48 +77,49 @@ function validateControlRevisions(revisions: Control[], nextBefore: string | nul
 
 /** The request's header facts strip (DESIGN.md pattern 1): at most five facts, stacked on narrow screens. */
 function RequestFacts({ control, request }: { control: Control; request: EvidenceRequest }) {
+  const { t } = useTranslation("controls-frameworks");
   const controlChanged = control.revision !== request.controlRevision || control.title !== request.controlTitle;
   return (
-    <Facts aria-label="Evidence request facts">
-      <MetadataListItem label="Status">
+    <Facts aria-label={t("evidenceRequestFacts")}>
+      <MetadataListItem label={t("status")}>
         <EvidenceRequestStatus request={request} />
       </MetadataListItem>
-      <MetadataListItem label="Control">
+      <MetadataListItem label={t("control")}>
         <TightStack>
           {controlChanged ? (
             <Text>{request.controlTitle}</Text>
           ) : (
             <Link href={controlHref(control.id)} hasUnderline={false} color="primary">{request.controlTitle}</Link>
           )}
-          <Text type="supporting" color="secondary">Revision {request.controlRevision}</Text>
+          <Text type="supporting" color="secondary">{t("revision")} {request.controlRevision}</Text>
           {controlChanged && (
             <TightStack>
               <Text type="supporting" color="secondary">
-                Current control:{" "}
+                {t("currentControl")}{" "}
                 <Link href={controlHref(control.id)} hasUnderline={false} color="primary">{control.title}</Link>
               </Text>
-              <Text type="supporting" color="secondary">Revision {control.revision}</Text>
+              <Text type="supporting" color="secondary">{t("revision")} {control.revision}</Text>
             </TightStack>
           )}
         </TightStack>
       </MetadataListItem>
-      <MetadataListItem label="Assignee">
+      <MetadataListItem label={t("assignee")}>
         <MemberPerson person={request.assignee} operator={request.assigneeActive} inline />
       </MetadataListItem>
-      <MetadataListItem label="Requested">
+      <MetadataListItem label={t("requested")}>
         {request.requestedBy ? (
           <Person person={request.requestedBy} secondary={<DateText value={request.requestedAt} withTime />} inline />
         ) : (
-          <ScopeRecordTime label="Requested by" member={request.requestedByMemberId} timestamp={request.requestedAt} />
+          <ScopeRecordTime label={t("requestedBy")} member={request.requestedByMemberId} timestamp={request.requestedAt} />
         )}
       </MetadataListItem>
       {request.period && (
-        <MetadataListItem label="Period">
+        <MetadataListItem label={t("period")}>
           <TightStack>
             <Text><DateText value={request.period.start} /> – <DateText value={request.period.end} /></Text>
             {request.period.reassignedFromMemberId && (
               <Text color="secondary">
-                Asked of the control owner because the named assignee is no longer an active operator.
+                {t("askedOfTheControlOwnerBecauseTheNamedText")}
               </Text>
             )}
           </TightStack>
@@ -133,6 +135,7 @@ export default function FocusedEvidenceRequest({ access, focus, onAccessChange }
   focus: FocusedEvidenceRequestTarget | null;
   onAccessChange: (failure?: ApiError) => void;
 }) {
+  const { t } = useTranslation("controls-frameworks");
   const [record, setRecord] = useState<Loaded>();
   const [status, setStatus] = useState<"loading" | "ready" | "error" | "not_found" | "unavailable">("loading");
   const [attempt, setAttempt] = useState(0);
@@ -157,7 +160,7 @@ export default function FocusedEvidenceRequest({ access, focus, onAccessChange }
 
   useOwnPageHeader(ready);
   const missing = !focus || status === "not_found";
-  useRecordTitle(missing ? "Evidence request not found" : ready ? record.control.title : undefined);
+  useRecordTitle(missing ? t("evidenceRequestNotFound") : ready ? record.control.title : undefined);
 
   /** Withdraws the page on auth or scope loss; reads also pass 404 (and 400 on initial load) when the control or request itself is unavailable. */
   const rejectScope = useCallback((failure: unknown, unavailableStatuses: readonly number[] = []) => {
@@ -301,7 +304,7 @@ export default function FocusedEvidenceRequest({ access, focus, onAccessChange }
         syncRequest(current);
         setAction(undefined);
         toast.failed(awaitsSubmission(current)
-          ? "The evidence request or selected record is unavailable."
+          ? t("theEvidenceRequestOrSelectedRecordIsUnavailable")
           : closedRequestMessage(coveredBeforeAnswer(current)));
         return;
       }
@@ -310,11 +313,11 @@ export default function FocusedEvidenceRequest({ access, focus, onAccessChange }
       syncRequest(saved);
       pendingHeadingFocus.current = true;
       setAction(undefined);
-      toast.done("Evidence submitted.");
+      toast.done(t("evidenceSubmittedText"));
     }, (failure) => {
       const code = apiErrorCode(failure);
       if (code === "evidence_request_assignee_required" || code === "evidence_request_already_submitted" || code === "evidence_request_covered") {
-        refreshRequest(code === "evidence_request_assignee_required" ? "Only the assigned member can submit evidence."
+        refreshRequest(code === "evidence_request_assignee_required" ? t("onlyTheAssignedMemberCanSubmitEvidence")
           : closedRequestMessage(code === "evidence_request_covered"));
       } else if (rejectScope(failure)) {
         return;
@@ -322,9 +325,9 @@ export default function FocusedEvidenceRequest({ access, focus, onAccessChange }
         setError(submissionFailure(code));
       } else if (code === "request_id_reused") {
         submissionKeys.current = undefined;
-        setError("This request conflicts with a saved operation. Review the details before retrying.");
+        setError(t("thisRequestConflictsWithASavedOperationReview"));
       } else {
-        setError("Could not submit evidence. Try again.");
+        setError(t("couldNotSubmitEvidenceTryAgain"));
       }
     });
   }
@@ -355,7 +358,7 @@ export default function FocusedEvidenceRequest({ access, focus, onAccessChange }
           setAction(undefined);
           toast.failed(closedRequestMessage(coveredBeforeAnswer(current)));
         } else {
-          setError("The new assignee is unavailable.");
+          setError(t("theNewAssigneeIsUnavailable"));
         }
         return;
       }
@@ -364,16 +367,16 @@ export default function FocusedEvidenceRequest({ access, focus, onAccessChange }
       syncRequest(saved);
       pendingHeadingFocus.current = true;
       setAction(undefined);
-      toast.done("Evidence request reassigned.");
+      toast.done(t("evidenceRequestReassigned"));
     }, (failure) => {
       const code = apiErrorCode(failure);
       if (code === "evidence_request_not_open" || code === "evidence_request_covered") refreshRequest(closedRequestMessage(code === "evidence_request_covered"));
       else if (rejectScope(failure)) return;
-      else if (code === "evidence_request_assignee_role_not_allowed") setError("Only an operator or a participant can be asked for evidence.");
+      else if (code === "evidence_request_assignee_role_not_allowed") setError(t("onlyAnOperatorOrAParticipantCanBe"));
       else if (code === "request_id_reused") {
         requestKey.current = undefined;
-        setError("This request conflicts with a saved operation. Review the details before retrying.");
-      } else setError("Could not reassign the request. Try again.");
+        setError(t("thisRequestConflictsWithASavedOperationReview"));
+      } else setError(t("couldNotReassignTheRequestTryAgain"));
     });
   }
 
@@ -402,18 +405,18 @@ export default function FocusedEvidenceRequest({ access, focus, onAccessChange }
       if (skipped?.reason === "not_open") {
         toast.failed(closedRequestMessage(coveredBeforeAnswer(refreshed)));
       } else if (skipped?.reason === "unchanged") {
-        toast.done("The request already had that due date.");
+        toast.done(t("theRequestAlreadyHadThatDueDate"));
       } else {
-        toast.done("Due date changed.");
+        toast.done(t("dueDateChanged"));
       }
     }, (failure) => {
       const code = apiErrorCode(failure);
       if (rejectReadScope(failure)) return;
-      if (code === "invalid_due_date") setError("Choose today or a later UTC date.");
+      if (code === "invalid_due_date") setError(t("chooseTodayOrALaterUTCDate"));
       else if (code === "request_id_reused") {
         requestKey.current = undefined;
-        setError("This request conflicts with a saved operation. Review the details before retrying.");
-      } else setError("Could not change the due date. Try again.");
+        setError(t("thisRequestConflictsWithASavedOperationReview"));
+      } else setError(t("couldNotChangeTheDueDateTryAgain"));
     });
   }
 
@@ -425,12 +428,12 @@ export default function FocusedEvidenceRequest({ access, focus, onAccessChange }
       if (current.review || refreshing) {
         setAction(undefined);
         setReviewSubject(undefined);
-        toast.failed(current.review ? "A review is already recorded." : "Submission refreshed. Review it again before recording a decision.");
+        toast.failed(current.review ? t("aReviewIsAlreadyRecorded") : t("submissionRefreshedReviewItAgainBeforeRecordingA"));
       } else {
         setReviewSubject(current);
       }
     }, (failure) => {
-      if (!rejectReadScope(failure)) setError("Could not load the submitted custody record.");
+      if (!rejectReadScope(failure)) setError(t("couldNotLoadTheSubmittedCustodyRecord"));
     });
   }
 
@@ -478,9 +481,9 @@ export default function FocusedEvidenceRequest({ access, focus, onAccessChange }
           }
           setReviewSubject(undefined);
           setAction(undefined);
-          toast.failed(current.review ? "A review is already recorded." : "Submission refreshed. Review it again before recording a decision.");
+          toast.failed(current.review ? t("aReviewIsAlreadyRecorded") : t("submissionRefreshedReviewItAgainBeforeRecordingA"));
         } else {
-          setError(draft.kind === "follow_up_requested" ? "The follow-up assignee is unavailable." : "Could not record the review. Try again.");
+          setError(draft.kind === "follow_up_requested" ? t("theFollowUpAssigneeIsUnavailable") : t("couldNotRecordTheReviewTryAgain"));
         }
         return;
       }
@@ -494,56 +497,56 @@ export default function FocusedEvidenceRequest({ access, focus, onAccessChange }
       pendingHeadingFocus.current = true;
       setAction(undefined);
       toast.done({
-        accepted: "Evidence acceptance recorded.",
-        follow_up_requested: "Follow-up request sent.",
-        returned: "Evidence returned to the assignee.",
-        rejected: "Evidence rejected.",
+        accepted: t("evidenceAcceptanceRecorded"),
+        follow_up_requested: t("followUpRequestSent"),
+        returned: t("evidenceReturnedToTheAssignee"),
+        rejected: t("evidenceRejected"),
       }[draft.kind]);
     }, (failure) => {
       const code = apiErrorCode(failure);
       if (code === "evidence_review_not_independent") {
-        setError("You submitted this evidence. Another active operator must review it.");
+        setError(t("youSubmittedThisEvidenceAnotherActiveOperatorMust"));
         return;
       }
       if (rejectScope(failure)) return;
-      if (code === "invalid_due_date") setError("Choose today or a later UTC date.");
+      if (code === "invalid_due_date") setError(t("chooseTodayOrALaterUTCDate"));
       else if (code === "request_id_reused") {
         requestKey.current = undefined;
-        setError("This request conflicts with a saved operation. Review the details before retrying.");
-      } else setError("Could not record the review. Try again.");
+        setError(t("thisRequestConflictsWithASavedOperationReview"));
+      } else setError(t("couldNotRecordTheReviewTryAgain"));
     });
   }
 
   const crumbs = (
-    <Breadcrumbs label="Evidence request navigation">
-      <BreadcrumbItem href={workspaceHref("controls")}>Controls</BreadcrumbItem>
+    <Breadcrumbs label={t("evidenceRequestNavigation")}>
+      <BreadcrumbItem href={workspaceHref("controls")}>{t("controls")}</BreadcrumbItem>
       {ready && <BreadcrumbItem href={controlHref(record.control.id)}>{record.control.title}</BreadcrumbItem>}
-      <BreadcrumbItem isCurrent>Evidence request</BreadcrumbItem>
+      <BreadcrumbItem isCurrent>{t("evidenceRequest")}</BreadcrumbItem>
     </Breadcrumbs>
   );
 
   if (missing) {
     return (
-      <Page type="record" title="Evidence request" breadcrumbs={crumbs}>
-        <RecordNotFound title="Evidence request not found" back={{ href: workspaceHref("controls"), label: "Back to controls" }} />
+      <Page type="record" title={t("evidenceRequest")} breadcrumbs={crumbs}>
+        <RecordNotFound title={t("evidenceRequestNotFound")} back={{ href: workspaceHref("controls"), label: t("backToControls") }} />
       </Page>
     );
   }
   if (status === "unavailable") {
     return (
-      <Page type="record" title="Evidence request" breadcrumbs={crumbs}>
-        <PageUnavailable back={{ href: workspaceHref("controls"), label: "Back to controls" }} />
+      <Page type="record" title={t("evidenceRequest")} breadcrumbs={crumbs}>
+        <PageUnavailable back={{ href: workspaceHref("controls"), label: t("backToControls") }} />
       </Page>
     );
   }
   if (status === "error") {
     return (
-      <Page type="record" title="Evidence request" breadcrumbs={crumbs}>
+      <Page type="record" title={t("evidenceRequest")} breadcrumbs={crumbs}>
         <PageFailure
           kind="load"
           headingLevel={2}
-          title="Could not load the evidence request."
-          description="Try again."
+          title={t("couldNotLoadTheEvidenceRequest")}
+          description={t("tryAgain")}
           onRetry={() => setAttempt((current) => current + 1)}
         />
       </Page>
@@ -551,8 +554,8 @@ export default function FocusedEvidenceRequest({ access, focus, onAccessChange }
   }
   if (!ready) {
     return (
-      <Page type="record" title="Evidence request" breadcrumbs={crumbs}>
-        <PageSkeleton kind="record" label="Loading evidence request" />
+      <Page type="record" title={t("evidenceRequest")} breadcrumbs={crumbs}>
+        <PageSkeleton kind="record" label={t("loadingEvidenceRequest")} />
       </Page>
     );
   }
@@ -568,15 +571,15 @@ export default function FocusedEvidenceRequest({ access, focus, onAccessChange }
   const onAuthFailure = (failure?: ApiError) => { void rejectReadScope(failure ?? new ControlScopeError()); };
   const menuItems: DropdownMenuOption[] = canReassign
     ? [
-        { label: "Reassign", isDisabled: Boolean(action) || busy, onClick: () => open({ kind: "reassign" }) },
-        { label: "Change due date", isDisabled: Boolean(action) || busy, onClick: () => open({ kind: "due" }) },
+        { label: t("reassign"), isDisabled: Boolean(action) || busy, onClick: () => open({ kind: "reassign" }) },
+        { label: t("changeDueDate"), isDisabled: Boolean(action) || busy, onClick: () => open({ kind: "due" }) },
       ]
     : [];
   const primaryAction = canSubmit ? (
-    <Button label="Submit evidence" variant="primary" isDisabled={Boolean(action) || busy}
+    <Button label={t("submitEvidence")} variant="primary" isDisabled={Boolean(action) || busy}
       onClick={() => open({ kind: "submit" })} />
   ) : canReview ? (
-    <Button label="Review submission" variant="primary" isLoading={loadingReview} isDisabled={Boolean(action) || busy}
+    <Button label={t("reviewSubmission")} variant="primary" isLoading={loadingReview} isDisabled={Boolean(action) || busy}
       onClick={() => startReview(request)} />
   ) : undefined;
   const hasRelated = Boolean(request.review?.followUpRequestId || request.followsUpOn);
@@ -612,7 +615,7 @@ export default function FocusedEvidenceRequest({ access, focus, onAccessChange }
       headingRef={heading}
       primaryAction={primaryAction}
       secondaryActions={menuItems.length > 0 ? (
-        <PageHeaderMenu label="More evidence request actions" isDisabled={Boolean(action) || busy} items={menuItems} />
+        <PageHeaderMenu label={t("moreEvidenceRequestActions")} isDisabled={Boolean(action) || busy} items={menuItems} />
       ) : undefined}
       notice={reviewLoadFailed && action?.kind === "review" ? (
         <PageFailure
@@ -620,14 +623,14 @@ export default function FocusedEvidenceRequest({ access, focus, onAccessChange }
           headingLevel={2}
           title={error}
           onRetry={() => loadReview(action.source, reviewNeedsRefresh)}
-          action={<Button label="Cancel review" variant="ghost" onClick={close} />}
+          action={<Button label={t("cancelReview")} variant="ghost" onClick={close} />}
         />
       ) : undefined}
       facts={<RequestFacts control={control} request={request} />}
       overlays={overlays}
     >
       {request.submission && (
-        <Region title="Submission" level={2}>
+        <Region title={t("submission")} level={2}>
           <TightStack>
             <Heading level={3}>{request.submission.evidence.title}</Heading>
             <SubmittedBy submission={request.submission} />
@@ -637,22 +640,22 @@ export default function FocusedEvidenceRequest({ access, focus, onAccessChange }
         </Region>
       )}
       {request.review && (
-        <Region title="Internal review" level={2}>
+        <Region title={t("internalReview")} level={2}>
           <ReviewFacts review={request.review} />
         </Region>
       )}
       {hasRelated && (
-        <Region title="Related requests" level={2}>
-          <Rows aria-label="Related requests">
+        <Region title={t("relatedRequests")} level={2}>
+          <Rows aria-label={t("relatedRequests")}>
             {request.review?.followUpRequestId && (
               <ListRow
-                title="Open follow-up request"
+                title={t("openFollowUpRequest")}
                 href={evidenceRequestHref(request.controlId, request.review.followUpRequestId)}
               />
             )}
             {request.followsUpOn && (
               <ListRow
-                title="Open parent request"
+                title={t("openParentRequest")}
                 href={evidenceRequestHref(request.controlId, request.followsUpOn.requestId)}
               />
             )}

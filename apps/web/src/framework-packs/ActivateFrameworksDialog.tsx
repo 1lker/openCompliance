@@ -1,3 +1,6 @@
+import { useTranslation } from "react-i18next";
+import { translate } from "../i18n/controlsFrameworks";
+import { formatCount } from "../ui/format";
 import { CheckboxList, CheckboxListItem } from "@astryxdesign/core/CheckboxList";
 import { useState } from "react";
 import { ConfirmDialog, FormDialog } from "../ui/overlay/Dialogs";
@@ -5,21 +8,21 @@ import type { FamilyPart, FrameworkFamily } from "./frameworkFamilies";
 
 /** What activating a framework does, said before anyone activates one. */
 export const ACTIVATION_EXPLAINED =
-  "Activating lists a framework's requirements and shows which of them have no control. It creates no controls and changes none. You can deactivate it later; your mappings stay.";
+  translate("activatingListsAFrameworkSRequirementsAndShows");
 
 /** What deactivating a framework does, said before anyone deactivates one. */
 export const DEACTIVATION_EXPLAINED =
-  "Deactivating removes this framework from readiness and active views. Your controls and mappings stay, and you can activate it again later.";
+  translate("deactivatingRemovesThisFrameworkFromReadinessAndActive");
 
 function activationDescription(names: readonly string[], requirementCount?: number, isIso?: boolean) {
   if (names.length > 1) return ACTIVATION_EXPLAINED;
   const countText = requirementCount !== undefined
-    ? `${requirementCount} ${requirementCount === 1 ? "requirement" : "requirements"}`
-    : "its requirements";
+    ? translate("requirementCount", { count: requirementCount, value: formatCount(requirementCount) })
+    : translate("itsRequirements");
   if (isIso) {
-    return `Starts tracking ${countText} and opens the ISO/IEC 27001 ISMS workspace (Statement of Applicability, risk assessment, clauses 4–10, traceability and gaps). No controls are created, and you can deactivate it later without losing mappings.`;
+    return translate("startsTracking1AndOpensTheISOIEC", { value: countText });
   }
-  return `Starts tracking ${countText} and readiness gaps for ${names[0]}. No controls are created, and you can deactivate it later without losing mappings.`;
+  return translate("startsTracking1AndReadinessGapsFor2", { value: countText, second: names[0] });
 }
 
 /** The one confirmation before a framework is activated, on the Frameworks list and in the starter controls flow. */
@@ -36,15 +39,16 @@ export function ActivateFrameworksDialog({ names, requirementCount, isIso, isBus
   onConfirm: () => void;
   onCancel: () => void;
 }) {
+  const { t } = useTranslation("controls-frameworks");
   const several = names.length > 1;
   return (
     <ConfirmDialog
       isOpen
       onClose={onCancel}
-      title={several ? `Activate ${names.length} frameworks?` : `Activate ${names[0]}?`}
+      title={several ? t("activate1Frameworks", { value: names.length }) : t("activate1", { value: names[0] })}
       description={activationDescription(names, requirementCount, isIso)}
       error={error}
-      actionLabel={error ? "Try again" : several ? `Activate ${names.length} frameworks` : `Activate ${names[0]}`}
+      actionLabel={error ? t("tryAgainText") : several ? t("activate1FrameworksText", { value: names.length }) : t("activate1Text", { value: names[0] })}
       actionVariant="primary"
       isBusy={isBusy}
       onConfirm={onConfirm}
@@ -63,14 +67,15 @@ export function DeactivateFrameworkDialog({ name, description, isBusy, error, on
   onConfirm: () => void;
   onCancel: () => void;
 }) {
+  const { t } = useTranslation("controls-frameworks");
   return (
     <ConfirmDialog
       isOpen
       onClose={onCancel}
-      title={`Deactivate ${name}?`}
+      title={t("deactivate1", { value: name })}
       description={description ?? DEACTIVATION_EXPLAINED}
       error={error}
-      actionLabel={error ? "Try again" : "Deactivate framework"}
+      actionLabel={error ? t("tryAgainText") : t("deactivateFramework")}
       actionVariant="destructive"
       isBusy={isBusy}
       onConfirm={onConfirm}
@@ -91,12 +96,13 @@ export function ActivateFamilyDialog({ family, available, isBusy, error, onConfi
   onConfirm: (optional: string[]) => void;
   onCancel: () => void;
 }) {
+  const { t } = useTranslation("controls-frameworks");
   const [chosen, setChosen] = useState<string[]>([]);
   return (
     <FormDialog
-      title={`Activate ${family.name}?`}
-      subtitle={`${family.base.label} is always in scope. Add the other ${family.partsLabel} your report covers; you can change this later.`}
-      submitLabel={error ? "Try again" : `Activate ${family.name}`}
+      title={t("activate1", { value: family.name })}
+      subtitle={t("label1IsAlwaysInScopeAddTheOther", { value: family.base.label, second: family.partsLabel })}
+      submitLabel={error ? t("tryAgainText") : t("activate1Text", { value: family.name })}
       isSubmitting={isBusy}
       error={error}
       isDirty={false}

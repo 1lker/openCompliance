@@ -1,3 +1,6 @@
+import { useTranslation } from "react-i18next";
+import { translate } from "../i18n/controlsFrameworks";
+import { formatCount } from "../ui/format";
 import { Link } from "@astryxdesign/core/Link";
 import { Text } from "@astryxdesign/core/Text";
 import { useQuery } from "@tanstack/react-query";
@@ -30,7 +33,7 @@ function byFramework(linked: Linked[]) {
 }
 
 function plural(count: number) {
-  return count === 1 ? "1 requirement" : `${count} requirements`;
+  return translate("requirementCount", { count, value: formatCount(count) });
 }
 
 /**
@@ -45,6 +48,7 @@ export default function RequirementCrosswalks({ access, pack, identifier, contro
   controlIds: string[];
   onAccessChange: (error?: ApiError) => void;
 }) {
+  const { t } = useTranslation("controls-frameworks");
   const query = useQuery({
     queryKey: packKeys.crosswalks(access, pack, identifier, controlIds),
     queryFn: ({ signal }) => readCrosswalks(access, pack, identifier, withRequestTimeout(signal)),
@@ -63,10 +67,10 @@ export default function RequirementCrosswalks({ access, pack, identifier, contro
   if (!data || data.linked.length === 0) return null;
 
   return (
-    <Region title="Linked in other frameworks" level={3} headingId="framework-crosswalks-heading"
-      description="From the publishers' own mappings. For information only: a linked requirement never counts as met here.">
+    <Region title={t("linkedInOtherFrameworks")} level={3} headingId="framework-crosswalks-heading"
+      description={t("fromThePublishersOwnMappingsForInformationOnly")}>
       <>
-          <DividerRows aria-label="Linked requirements">
+          <DividerRows aria-label={t("linkedRequirements")}>
             {byFramework(data.linked).map((group) => (
               <TightStack key={group.key}>
                 <Mark kind="framework" id={group.framework}>
@@ -74,9 +78,9 @@ export default function RequirementCrosswalks({ access, pack, identifier, contro
                 </Mark>
                 {!group.active && (
                   <>
-                    <Text type="supporting" color="secondary">Not active in this workspace</Text>
+                    <Text type="supporting" color="secondary">{t("notActiveInThisWorkspace")}</Text>
                     {/* An inactive framework can link dozens of requirements; they stay folded below the active ones. */}
-                    <FoldedRows label={`Show ${plural(group.items.length)}`}>
+                    <FoldedRows label={t("show1", { value: plural(group.items.length) })}>
                       <TightStack>
                         {group.items.map((item) => <Text key={item.identifier}>{item.identifier} {item.title}</Text>)}
                       </TightStack>
@@ -91,9 +95,9 @@ export default function RequirementCrosswalks({ access, pack, identifier, contro
                       </Link>
                     </Text>
                     <Text type="supporting" color="secondary">
-                        {item.controls.length === 0 ? "No control mapped" : (
+                        {item.controls.length === 0 ? t("noControlMapped") : (
                           <>
-                            Mapped:{" "}
+                            {t("mappedText")}{" "}
                             {item.controls.map((control, index) => (
                               <Fragment key={control.controlId}>
                                 {index > 0 && ", "}
@@ -114,7 +118,7 @@ export default function RequirementCrosswalks({ access, pack, identifier, contro
                 {/* The link names no title: a long title wrapped inside an external link breaks the line apart. */}
                 {source.publisher}, {source.title}. {source.note} {source.licence}{" "}
                 <Link href={source.sourceUrl} type="inherit" color="inherit" isExternalLink
-                  aria-label={`Source: ${source.title}`}>Source</Link>
+                  aria-label={t("source1", { value: source.title })}>{t("source")}</Link>
               </Text>
             ))}
           </TightStack>

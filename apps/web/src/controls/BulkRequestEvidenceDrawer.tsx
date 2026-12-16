@@ -1,3 +1,6 @@
+import { useTranslation } from "react-i18next";
+import { translate } from "../i18n/controlsFrameworks";
+import { formatCount } from "../ui/format";
 import type { ISODateString } from "@astryxdesign/core/Calendar";
 import { RadioList, RadioListItem } from "@astryxdesign/core/RadioList";
 import { TextArea } from "@astryxdesign/core/TextArea";
@@ -19,28 +22,28 @@ import { ControlScopeError, isControlDate } from "./transport";
 type BulkEvidenceField = "assignee" | "prompt" | "dueOn";
 
 const ROLE_LABELS: Record<AssignableRole, string> = {
-  operator: "An operator",
-  participant: "A participant",
+  get operator() { return translate("anOperator"); },
+  get participant() { return translate("aParticipant"); },
 };
 
 function bulkFailureMessage(failure: unknown): string {
   const code = apiErrorCode(failure);
   if (failure instanceof ApiError && failure.status === 404) {
-    return "One of the selected controls or the chosen assignee is no longer available. Reload and try again.";
+    return translate("oneOfTheSelectedControlsOrTheChosen");
   }
   if (code === "invalid_due_date") {
-    return "Choose today or a later UTC date.";
+    return translate("chooseTodayOrALaterUTCDate");
   }
   if (code === "evidence_request_assignee_role_not_allowed") {
-    return "Only an operator or a participant can be asked for evidence.";
+    return translate("onlyAnOperatorOrAParticipantCanBe");
   }
   if (code === "request_id_reused") {
-    return "This request conflicts with a saved operation. Review the details before retrying.";
+    return translate("thisRequestConflictsWithASavedOperationReview");
   }
   if (failure instanceof ApiError && failure.status === 400) {
-    return `Select up to ${BULK_SELECTION_MAX} controls and complete every required field.`;
+    return translate("selectUpTo1ControlsAndCompleteEvery", { value: BULK_SELECTION_MAX });
   }
-  return "Could not send the evidence requests. Nothing was created; try again.";
+  return translate("couldNotSendTheEvidenceRequestsNothingWas");
 }
 
 /**
@@ -62,6 +65,7 @@ export default function BulkRequestEvidenceDrawer({
   onAccessChange: (error?: ApiError) => void;
   returnFocusFallbackRef?: RefObject<HTMLElement | null>;
 }) {
+  const { t } = useTranslation("controls-frameworks");
   const [role, setRole] = useState<AssignableRole>("operator");
   const [assigneeMemberId, setAssigneeMemberId] = useState("");
   const [returned, setReturned] = useState<ReadonlySet<string>>(() => new Set());
@@ -84,8 +88,8 @@ export default function BulkRequestEvidenceDrawer({
 
   function validatePrompt(value: string): string | undefined {
     const trimmed = trimProgramText(value);
-    if (!trimmed) return "Describe the evidence needed.";
-    if (!isValidText(trimmed, TEXT_MAX)) return `Use up to ${TEXT_MAX.toLocaleString("en")} characters for the request.`;
+    if (!trimmed) return t("describeTheEvidenceNeeded");
+    if (!isValidText(trimmed, TEXT_MAX)) return t("useUpTo1CharactersForTheRequest", { value: formatCount(TEXT_MAX) });
     return undefined;
   }
 
@@ -93,11 +97,11 @@ export default function BulkRequestEvidenceDrawer({
     if (mutation.current || selectedIds.length === 0) return;
     const trimmedPrompt = trimProgramText(prompt);
     const next: FieldProblems<BulkEvidenceField> = {};
-    if (!returned.has(assigneeMemberId)) next.assignee = `Select an active ${role}.`;
+    if (!returned.has(assigneeMemberId)) next.assignee = t("selectAnActive1", { value: role });
     const promptIssue = validatePrompt(prompt);
     if (promptIssue) next.prompt = promptIssue;
     if (dueDateRejected || !isControlDate(dueOn)) {
-      next.dueOn = dueOn || dueDateRejected ? "Enter a valid UTC due date." : "Choose a due date.";
+      next.dueOn = dueOn || dueDateRejected ? t("enterAValidUTCDueDate") : t("chooseADueDate");
     }
     if (hasFieldProblems(next) || !dueOn) {
       setProblems(next);
@@ -141,16 +145,16 @@ export default function BulkRequestEvidenceDrawer({
   }
 
   const count = selectedIds.length;
-  const countLabel = count === 1 ? "1 selected control" : `${count} selected controls`;
+  const countLabel = t("label1SelectedControls", { count, value: formatCount(count) });
 
   return (
     <FormDrawer
-      title="Request evidence"
+      title={t("requestEvidence")}
       subtitle={countLabel}
       size="wide"
       onClose={() => { if (!mutation.current) onClose(); }}
       onSubmit={submit}
-      submitLabel={count === 1 ? "Send 1 request" : `Send ${count} requests`}
+      submitLabel={t("send1Requests", { count, value: formatCount(count) })}
       isSubmitting={busy}
       isSubmitDisabled={count === 0}
       isDirty={Boolean(assigneeMemberId || prompt || dueOn)}
@@ -159,7 +163,7 @@ export default function BulkRequestEvidenceDrawer({
       returnFocusFallbackRef={returnFocusFallbackRef}
     >
       <RadioList
-        label="Ask"
+        label={t("ask")}
         value={role}
         isDisabled={busy}
         orientation="horizontal"
@@ -178,7 +182,7 @@ export default function BulkRequestEvidenceDrawer({
         key={role}
         access={access}
         role={role}
-        label="Assignee"
+        label={t("assignee")}
         value={assigneeMemberId}
         onChange={(value) => {
           setAssigneeMemberId(value);
@@ -191,7 +195,7 @@ export default function BulkRequestEvidenceDrawer({
         isDisabled={busy}
       />
       <TextArea
-        label="Evidence requested"
+        label={t("evidenceRequested")}
         value={prompt}
         onChange={(value) => {
           setPrompt(value);
@@ -207,7 +211,7 @@ export default function BulkRequestEvidenceDrawer({
         isDisabled={busy}
       />
       <DateField
-        label="Due date (UTC)"
+        label={t("dueDateUTC")}
         value={dueOn}
         onChange={(value) => {
           setDueOn(value ?? undefined);

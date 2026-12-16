@@ -1,3 +1,6 @@
+import { useTranslation } from "react-i18next";
+import { translate } from "../i18n/controlsFrameworks";
+import { formatCount } from "../ui/format";
 import { Text } from "@astryxdesign/core/Text";
 import type { ReactNode } from "react";
 import { InlineFact, TightStack } from "../ui/layout";
@@ -12,27 +15,28 @@ type PackCoverage = Pick<PackSummary, "active" | "requirementCount" | "mappedReq
  * and an unmapped inactive framework renders a quiet em dash.
  */
 export function FrameworkCoverage({ pack }: { pack: PackCoverage }) {
+  const { t } = useTranslation("controls-frameworks");
   if (!pack.active) {
     if (pack.mappedRequirementCount > 0 && pack.requirementCount > 0) {
       return (
         <Text color="secondary" hasTabularNumbers>
-          {pack.mappedRequirementCount} of {pack.requirementCount} have a control
+          {t("label1Of2HaveAControl", { value: formatCount(pack.mappedRequirementCount), second: formatCount(pack.requirementCount) })}
         </Text>
       );
     }
     return <Text color="secondary">—</Text>;
   }
   if (pack.requirementCount === 0) {
-    return <Text color="secondary">No requirements</Text>;
+    return <Text color="secondary">{t("noRequirements")}</Text>;
   }
   const without = pack.requirementCount - pack.mappedRequirementCount;
   return (
     <TightStack>
-      <Text hasTabularNumbers>{pack.mappedRequirementCount} of {pack.requirementCount} have a control</Text>
+      <Text hasTabularNumbers>{t("label1Of2HaveAControl", { value: formatCount(pack.mappedRequirementCount), second: formatCount(pack.requirementCount) })}</Text>
       {without > 0 && (
         <CoverageText
           coverage="no_control"
-          detail={<Text as="span" hasTabularNumbers>{without} of {pack.requirementCount}</Text>}
+          detail={<Text as="span" hasTabularNumbers>{t("label1Of2Text", { value: formatCount(without), second: formatCount(pack.requirementCount) })}</Text>}
         />
       )}
     </TightStack>
@@ -45,24 +49,24 @@ export function frameworkCoverageFactItems(pack: PackCoverage): ReactNode[] {
     if (pack.mappedRequirementCount > 0 && pack.requirementCount > 0) {
       return [
         <Text key="mapped" color="secondary" hasTabularNumbers>
-          {pack.mappedRequirementCount} of {pack.requirementCount} have a control
+          {translate("label1Of2HaveAControl", { value: formatCount(pack.mappedRequirementCount), second: formatCount(pack.requirementCount) })}
         </Text>,
       ];
     }
     return [];
   }
   if (pack.requirementCount === 0) {
-    return [<Text key="empty" color="secondary">No requirements</Text>];
+    return [<Text key="empty" color="secondary">{translate("noRequirements")}</Text>];
   }
   const without = pack.requirementCount - pack.mappedRequirementCount;
   return [
-    <Text key="mapped" hasTabularNumbers>{pack.mappedRequirementCount} of {pack.requirementCount} have a control</Text>,
+    <Text key="mapped" hasTabularNumbers>{translate("label1Of2HaveAControl", { value: formatCount(pack.mappedRequirementCount), second: formatCount(pack.requirementCount) })}</Text>,
     ...(without > 0
       ? [
         <CoverageText
           key="without"
           coverage="no_control"
-          detail={<Text as="span" hasTabularNumbers>{without} of {pack.requirementCount}</Text>}
+          detail={<Text as="span" hasTabularNumbers>{translate("label1Of2Text", { value: formatCount(without), second: formatCount(pack.requirementCount) })}</Text>}
         />,
       ]
       : []),

@@ -1,3 +1,4 @@
+import { useTranslation } from "react-i18next";
 import { Banner } from "@astryxdesign/core/Banner";
 import { Button } from "@astryxdesign/core/Button";
 import { Heading } from "@astryxdesign/core/Heading";
@@ -81,6 +82,7 @@ export default function ControlEvidenceRequests({
   onReloadControl,
   onEvidenceChange,
 }: RequestProps) {
+  const { t } = useTranslation("controls-frameworks");
   const sectionLevel = useControlSectionLevel();
   const subsectionLevel = useControlSubsectionLevel();
   const queryClient = useQueryClient();
@@ -231,31 +233,31 @@ export default function ControlEvidenceRequests({
       submissionKeys.current = undefined;
       rememberRequest(saved, !submitting);
       setAction(undefined);
-      toast.done(submitting ? "Evidence submitted." : "Evidence request sent.");
+      toast.done(submitting ? t("evidenceSubmittedText") : t("evidenceRequestSent"));
     }, (failure) => {
       const code = apiErrorCode(failure);
       if (code === "evidence_request_assignee_required" || code === "evidence_request_already_submitted" || code === "evidence_request_covered") {
-        refreshRequests(code === "evidence_request_assignee_required" ? "Only the assigned member can submit evidence."
+        refreshRequests(code === "evidence_request_assignee_required" ? t("onlyTheAssignedMemberCanSubmitEvidence")
           : closedRequestMessage(code === "evidence_request_covered"));
       } else if (failure instanceof ApiError && failure.status === 404) {
-        refreshRequests(submitting ? "The evidence request or selected record is unavailable." : "The control or assignee is unavailable.");
+        refreshRequests(submitting ? t("theEvidenceRequestOrSelectedRecordIsUnavailable") : t("theControlOrAssigneeIsUnavailable"));
       } else if (records.rejectScope(failure)) {
         return;
       } else if (!submitting && code === "revision_changed") {
         onStaleControl?.();
         setAction(undefined);
       } else if (!submitting && code === "invalid_due_date") {
-        setError("Choose today or a later UTC date.");
+        setError(t("chooseTodayOrALaterUTCDate"));
       } else if (submitting && (code === "evidence_date_after_upload" || code === "evidence_date_outside_period")) {
         setError(submissionFailure(code));
       } else if (!submitting && code === "evidence_request_assignee_role_not_allowed") {
-        setError("Only an operator or a participant can be asked for evidence.");
+        setError(t("onlyAnOperatorOrAParticipantCanBe"));
       } else if (code === "request_id_reused") {
         requestKey.current = undefined;
         submissionKeys.current = undefined;
-        setError("This request conflicts with a saved operation. Review the details before retrying.");
+        setError(t("thisRequestConflictsWithASavedOperationReview"));
       } else {
-        setError(submitting ? "Could not submit evidence. Try again." : "Could not send the evidence request. Try again.");
+        setError(submitting ? t("couldNotSubmitEvidenceTryAgain") : t("couldNotSendTheEvidenceRequestTryAgain"));
       }
     });
   }
@@ -268,12 +270,12 @@ export default function ControlEvidenceRequests({
       if (request.review || refreshing) {
         setAction(undefined);
         setReviewSubject(undefined);
-        toast.failed(request.review ? "A review is already recorded." : "Submission refreshed. Review it again before recording a decision.");
+        toast.failed(request.review ? t("aReviewIsAlreadyRecorded") : t("submissionRefreshedReviewItAgainBeforeRecordingA"));
       } else {
         setReviewSubject(request);
       }
     }, (failure) => {
-      if (!records.rejectScope(failure)) setError("Could not load the submitted custody record.");
+      if (!records.rejectScope(failure)) setError(t("couldNotLoadTheSubmittedCustodyRecord"));
     });
   }
 
@@ -315,9 +317,9 @@ export default function ControlEvidenceRequests({
           }
           setReviewSubject(undefined);
           setAction(undefined);
-          toast.failed(current.review ? "A review is already recorded." : "Submission refreshed. Review it again before recording a decision.");
+          toast.failed(current.review ? t("aReviewIsAlreadyRecorded") : t("submissionRefreshedReviewItAgainBeforeRecordingA"));
         } else {
-          setError("The follow-up assignee is unavailable.");
+          setError(t("theFollowUpAssigneeIsUnavailable"));
         }
         return;
       }
@@ -330,20 +332,20 @@ export default function ControlEvidenceRequests({
       rememberRequest(saved);
       setReviewSubject(undefined);
       setAction(undefined);
-      toast.done({ accepted: "Evidence acceptance recorded.", follow_up_requested: "Follow-up request sent.",
-        returned: "Evidence returned to the assignee.", rejected: "Evidence rejected." }[draft.kind]);
+      toast.done({ accepted: t("evidenceAcceptanceRecorded"), follow_up_requested: t("followUpRequestSent"),
+        returned: t("evidenceReturnedToTheAssignee"), rejected: t("evidenceRejected") }[draft.kind]);
     }, (failure) => {
       const code = apiErrorCode(failure);
       if (code === "evidence_review_not_independent") {
-        setError("You submitted this evidence. Another active operator must review it.");
+        setError(t("youSubmittedThisEvidenceAnotherActiveOperatorMust"));
         return;
       }
       if (records.rejectScope(failure)) return;
-      if (code === "invalid_due_date") setError("Choose today or a later UTC date.");
+      if (code === "invalid_due_date") setError(t("chooseTodayOrALaterUTCDate"));
       else if (code === "request_id_reused") {
         requestKey.current = undefined;
-        setError("This request conflicts with a saved operation. Review the details before retrying.");
-      } else setError("Could not record the review. Try again.");
+        setError(t("thisRequestConflictsWithASavedOperationReview"));
+      } else setError(t("couldNotRecordTheReviewTryAgain"));
     });
   }
 
@@ -358,17 +360,17 @@ export default function ControlEvidenceRequests({
       requestKey.current = undefined;
       rememberRequest(saved);
       setAction(undefined);
-      toast.done("Evidence request reassigned.");
+      toast.done(t("evidenceRequestReassigned"));
     }, (failure) => {
       const code = apiErrorCode(failure);
       if (code === "evidence_request_not_open" || code === "evidence_request_covered") refreshRequests(closedRequestMessage(code === "evidence_request_covered"));
       else if (records.rejectScope(failure)) return;
-      else if (code === "evidence_request_assignee_role_not_allowed") setError("Only an operator or a participant can be asked for evidence.");
-      else if (failure instanceof ApiError && failure.status === 404) setError("The new assignee is unavailable.");
+      else if (code === "evidence_request_assignee_role_not_allowed") setError(t("onlyAnOperatorOrAParticipantCanBe"));
+      else if (failure instanceof ApiError && failure.status === 404) setError(t("theNewAssigneeIsUnavailable"));
       else if (code === "request_id_reused") {
         requestKey.current = undefined;
-        setError("This request conflicts with a saved operation. Review the details before retrying.");
-      } else setError("Could not reassign the request. Try again.");
+        setError(t("thisRequestConflictsWithASavedOperationReview"));
+      } else setError(t("couldNotReassignTheRequestTryAgain"));
     });
   }
 
@@ -396,18 +398,18 @@ export default function ControlEvidenceRequests({
       if (skipped?.reason === "not_open") {
         toast.failed(closedRequestMessage(coveredBeforeAnswer(refreshed)));
       } else if (skipped?.reason === "unchanged") {
-        toast.done("The request already had that due date.");
+        toast.done(t("theRequestAlreadyHadThatDueDate"));
       } else {
-        toast.done("Due date changed.");
+        toast.done(t("dueDateChanged"));
       }
     }, (failure) => {
       const code = apiErrorCode(failure);
       if (records.rejectScope(failure)) return;
-      if (code === "invalid_due_date") setError("Choose today or a later UTC date.");
+      if (code === "invalid_due_date") setError(t("chooseTodayOrALaterUTCDate"));
       else if (code === "request_id_reused") {
         requestKey.current = undefined;
-        setError("This request conflicts with a saved operation. Review the details before retrying.");
-      } else setError("Could not change the due date. Try again.");
+        setError(t("thisRequestConflictsWithASavedOperationReview"));
+      } else setError(t("couldNotChangeTheDueDateTryAgain"));
     });
   }
 
@@ -455,38 +457,38 @@ export default function ControlEvidenceRequests({
 
     const menuItems: NonNullable<MoreMenuProps["items"]> = [];
     if (canSubmit) {
-      menuItems.push({ label: "Submit evidence", onClick: () => open({ kind: "submit", id: request.id }) });
+      menuItems.push({ label: t("submitEvidence"), onClick: () => open({ kind: "submit", id: request.id }) });
     }
     if (showReviewTrigger) {
-      menuItems.push({ label: "Review submission", onClick: () => startReview(request) });
+      menuItems.push({ label: t("reviewSubmission"), onClick: () => startReview(request) });
     }
     if (canReassign) {
       menuItems.push(
-        { label: "Reassign", onClick: () => open({ kind: "reassign", id: request.id }) },
-        { label: "Change due date", onClick: () => open({ kind: "due", id: request.id }) },
+        { label: t("reassign"), onClick: () => open({ kind: "reassign", id: request.id }) },
+        { label: t("changeDueDate"), onClick: () => open({ kind: "due", id: request.id }) },
       );
     }
     if (request.review?.followUpRequestId) {
-      menuItems.push({ label: "Open follow-up request", onClick: () => openLinked(request, "followUp") });
+      menuItems.push({ label: t("openFollowUpRequest"), onClick: () => openLinked(request, "followUp") });
     }
     if (request.followsUpOn) {
-      menuItems.push({ label: "Open parent request", onClick: () => openLinked(request, "parent") });
+      menuItems.push({ label: t("openParentRequest"), onClick: () => openLinked(request, "parent") });
     }
 
     const assigneeText = request.assignee
-      ? `${personName(request.assignee)} (Assignee)`
-      : request.assigneeActive ? "Unknown member (Assignee)" : "No longer an operator (Assignee)";
+      ? t("label1Assignee", { value: personName(request.assignee) })
+      : request.assigneeActive ? t("unknownMemberAssignee") : t("noLongerAnOperatorAssignee");
     const requesterText = request.requestedBy
-      ? `${personName(request.requestedBy)} · Requested ${formatDateTime(request.requestedAt)}`
-      : `Requested ${formatDateTime(request.requestedAt)}`;
+      ? t("label1Requested2", { value: personName(request.requestedBy), second: formatDateTime(request.requestedAt) })
+      : t("requested1", { value: formatDateTime(request.requestedAt) });
     const metaTitle = [
       assigneeText,
       requesterText,
       request.controlTitle !== control.title ? request.controlTitle : null,
-      request.controlRevision !== control.revision ? `Revision ${request.controlRevision}` : null,
-      request.period ? `Covers ${formatDate(request.period.start)} – ${formatDate(request.period.end)}` : null,
+      request.controlRevision !== control.revision ? t("revision1", { value: request.controlRevision }) : null,
+      request.period ? t("covers12", { value: formatDate(request.period.start), second: formatDate(request.period.end) }) : null,
       request.period?.reassignedFromMemberId
-        ? "Asked of the control owner because the named assignee is no longer an active operator"
+        ? t("askedOfTheControlOwnerBecauseTheNamed")
         : null,
     ].filter(Boolean).join(" · ");
 
@@ -509,26 +511,26 @@ export default function ControlEvidenceRequests({
         meta={(
           <InlineFacts
             items={[
-              <MemberPerson key="assignee" person={request.assignee} secondary="Assignee" operator={request.assigneeActive} inline />,
+              <MemberPerson key="assignee" person={request.assignee} secondary={t("assignee")} operator={request.assigneeActive} inline />,
               request.requestedBy ? (
-                <Person key="requester" person={request.requestedBy} secondary={`Requested ${formatDateTime(request.requestedAt)}`} inline />
+                <Person key="requester" person={request.requestedBy} secondary={t("requested1", { value: formatDateTime(request.requestedAt) })} inline />
               ) : (
-                <ScopeRecordTime key="requester" label="Requested by" member={request.requestedByMemberId} timestamp={request.requestedAt} />
+                <ScopeRecordTime key="requester" label={t("requestedBy")} member={request.requestedByMemberId} timestamp={request.requestedAt} />
               ),
               request.controlTitle !== control.title && request.controlTitle,
-              request.controlRevision !== control.revision && `Revision ${request.controlRevision}`,
+              request.controlRevision !== control.revision && t("revision1", { value: request.controlRevision }),
               request.period && (
-                <>Covers <DateText value={request.period.start} /> – <DateText value={request.period.end} /></>
+                <>{t("covers")} <DateText value={request.period.start} /> – <DateText value={request.period.end} /></>
               ),
               request.period?.reassignedFromMemberId
-                && "Asked of the control owner because the named assignee is no longer an active operator",
+                && t("askedOfTheControlOwnerBecauseTheNamed"),
             ]}
           />
         )}
         metaTitle={metaTitle}
         menu={menuItems.length > 0 ? (
           <MoreMenu
-            label={`More actions for ${request.prompt}`}
+            label={t("moreActionsFor1", { value: request.prompt })}
             alignment="end"
             isDisabled={!canAct || Boolean(action) || busy}
             items={menuItems}
@@ -539,9 +541,9 @@ export default function ControlEvidenceRequests({
             {request.submission && (
               <TightStack>
                 {request.submission.submittedBy ? (
-                  <Person person={request.submission.submittedBy} secondary={`Submitted ${formatDateTime(request.submission.submittedAt)}`} inline />
+                  <Person person={request.submission.submittedBy} secondary={t("submitted1", { value: formatDateTime(request.submission.submittedAt) })} inline />
                 ) : (
-                  <ScopeRecordTime label="Submitted by" member={request.submission.submittedByMemberId} timestamp={request.submission.submittedAt} />
+                  <ScopeRecordTime label={t("submittedBy")} member={request.submission.submittedByMemberId} timestamp={request.submission.submittedAt} />
                 )}
                 <Text type="supporting" weight="semibold">{request.submission.evidence.title}</Text>
                 <ManualEvidenceDetails evidence={request.submission.evidence} file={request.submission.document}
@@ -551,16 +553,16 @@ export default function ControlEvidenceRequests({
             {request.review && (
               <ContentStack as="section" aria-labelledby={reviewHeadingId}>
                 <TightStack>
-                  <Heading level={3} accessibilityLevel={subsectionLevel} id={reviewHeadingId}>Internal review</Heading>
+                  <Heading level={3} accessibilityLevel={subsectionLevel} id={reviewHeadingId}>{t("internalReview")}</Heading>
                   <InlineRow>
                     {renderReviewDecision(request.review)}
                     {request.review.independent === false && <LifecycleText kind="evidence_review" state="not_independent" />}
                   </InlineRow>
                   <WrittenText as="p" color="secondary">{request.review.reason}</WrittenText>
                   {request.review.reviewedBy ? (
-                    <Person person={request.review.reviewedBy} secondary={`Reviewed ${formatDateTime(request.review.reviewedAt)}`} inline />
+                    <Person person={request.review.reviewedBy} secondary={t("reviewed1", { value: formatDateTime(request.review.reviewedAt) })} inline />
                   ) : (
-                    <ScopeRecordTime label="Reviewed by" member={request.review.reviewedByMemberId} timestamp={request.review.reviewedAt} />
+                    <ScopeRecordTime label={t("reviewedBy")} member={request.review.reviewedByMemberId} timestamp={request.review.reviewedAt} />
                   )}
                 </TightStack>
               </ContentStack>
@@ -568,7 +570,7 @@ export default function ControlEvidenceRequests({
             <RequestHistory request={request} canDownload={access.role === "operator"} />
             {hasPendingReviewState && selected?.kind === "review" && (
               <TightStack>
-                {busy && <RegionSkeleton label="Loading submitted evidence" rows={2} />}
+                {busy && <RegionSkeleton label={t("loadingSubmittedEvidence")} rows={2} />}
                 {!busy && error && (
                   <PageFailure
                     kind="load"
@@ -577,7 +579,7 @@ export default function ControlEvidenceRequests({
                   />
                 )}
                 <Actions>
-                  <Button label="Cancel review" variant="ghost" isDisabled={busy} onClick={close} />
+                  <Button label={t("cancelReview")} variant="ghost" isDisabled={busy} onClick={close} />
                 </Actions>
               </TightStack>
             )}
@@ -605,21 +607,21 @@ export default function ControlEvidenceRequests({
 
   return (
     <Region
-      title="Evidence requests"
+      title={t("evidenceRequests")}
       level={sectionLevel}
       headingId="evidence-requests-heading"
       isFocusTarget
       actions={!control.retirement && !linked && !needsReload && action?.kind !== "create" && changesControl(access, control) ? (
-        <Button ref={createButton} label="Request evidence" variant="secondary" isDisabled={!canAct || Boolean(action)}
+        <Button ref={createButton} label={t("requestEvidence")} variant="secondary" isDisabled={!canAct || Boolean(action)}
           onClick={() => open({ kind: "create" })} />
       ) : undefined}
     >
       {!linked && needsReload && (
-        <Banner status="warning" role="alert" title="The control revision changed"
-          description="Reload the current revision before requesting evidence."
-          endContent={<Button ref={reloadButton} label="Reload control revision" variant="secondary" isLoading={busy}
+        <Banner status="warning" role="alert" title={t("theControlRevisionChanged")}
+          description={t("reloadTheCurrentRevisionBeforeRequestingEvidence")}
+          endContent={<Button ref={reloadButton} label={t("reloadControlRevision")} variant="secondary" isLoading={busy}
             isDisabled={Boolean(action)} onClick={() => void run(async (signal) => { await onReloadControl(signal); }, (failure) => {
-              if (!records.rejectScope(failure)) toast.failed("Could not load the current control revision.");
+              if (!records.rejectScope(failure)) toast.failed(t("couldNotLoadTheCurrentControlRevision"));
             })} />} />
       )}
       <OverlayPresence value={action?.kind === "create"}>
@@ -653,20 +655,20 @@ export default function ControlEvidenceRequests({
       {linked ? (
         <ContentStack as="section" aria-labelledby="linked-evidence-request-heading">
           <InlineRow justify="between">
-            <Heading id="linked-evidence-request-heading" level={3} accessibilityLevel={subsectionLevel} ref={linkedHeading} tabIndex={-1}>Linked evidence request</Heading>
-            <Button label="Back to evidence requests" variant="ghost"
+            <Heading id="linked-evidence-request-heading" level={3} accessibilityLevel={subsectionLevel} ref={linkedHeading} tabIndex={-1}>{t("linkedEvidenceRequest")}</Heading>
+            <Button label={t("backToEvidenceRequests")} variant="ghost"
               isDisabled={Boolean(action)} onClick={backToRequests} />
           </InlineRow>
-          {linked.kind === "loading" && <RegionSkeleton label="Loading linked evidence request" rows={2} />}
+          {linked.kind === "loading" && <RegionSkeleton label={t("loadingLinkedEvidenceRequest")} rows={2} />}
           {linked.kind === "error" && (
             <PageFailure
               kind="load"
-              title="Could not load the linked request."
+              title={t("couldNotLoadTheLinkedRequest")}
               onRetry={() => loadLinked(linked.target)}
             />
           )}
           {linked.kind === "ready" && (
-            <Rows aria-label="Linked evidence request">
+            <Rows aria-label={t("linkedEvidenceRequest")}>
               {renderRequest(linked.request)}
             </Rows>
           )}
@@ -674,7 +676,7 @@ export default function ControlEvidenceRequests({
       ) : (
         <>
           {records.page?.items.length ? (
-            <Rows aria-label="Requests for this control">
+            <Rows aria-label={t("requestsForThisControl")}>
               {records.page.items.map((request) => renderRequest(request))}
             </Rows>
           ) : records.page && (
@@ -683,21 +685,21 @@ export default function ControlEvidenceRequests({
               variant="first-use"
               placement="region"
               hint={control.retirement
-                ? "No evidence requests were recorded before retirement."
-                : "Request evidence from an operator or participant with a due date."}
+                ? t("noEvidenceRequestsWereRecordedBeforeRetirement")
+                : t("requestEvidenceFromAnOperatorOrParticipantWith")}
             >
-              No evidence requests for this control.
+              {t("noEvidenceRequestsForThisControl")}
             </EmptyState>
           )}
-          {!records.page && records.status === "loading" && <RegionSkeleton label="Loading evidence requests" rows={2} />}
+          {!records.page && records.status === "loading" && <RegionSkeleton label={t("loadingEvidenceRequests")} rows={2} />}
           {records.status === "error" && (!records.page || requiresRefresh) && (
-            <PageFailure kind="load" title="Could not load evidence requests." onRetry={records.retry} />
+            <PageFailure kind="load" title={t("couldNotLoadEvidenceRequests")} onRetry={records.retry} />
           )}
-          <RecordPages label="Evidence request pages" page={records.pageNumber} hasMore={!requiresRefresh && records.hasMore}
+          <RecordPages label={t("evidenceRequestPages")} page={records.pageNumber} hasMore={!requiresRefresh && records.hasMore}
             pageSize={REGISTER_PAGE_SIZE} itemCount={records.page?.items.length ?? 0}
             isDisabled={Boolean(action) || busy || !records.settled} onChange={records.goTo}
             failure={records.page && !requiresRefresh && records.status === "error"
-              ? { title: "Could not load more evidence requests.", onRetry: records.retry }
+              ? { title: t("couldNotLoadMoreEvidenceRequests"), onRetry: records.retry }
               : undefined} />
         </>
       )}

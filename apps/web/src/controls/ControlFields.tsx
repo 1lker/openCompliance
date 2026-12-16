@@ -1,3 +1,6 @@
+import { useTranslation } from "react-i18next";
+import { translate } from "../i18n/controlsFrameworks";
+import { formatCount } from "../ui/format";
 import { Text } from "@astryxdesign/core/Text";
 import { VisuallyHidden } from "@astryxdesign/core/VisuallyHidden";
 import { DateText } from "../ui/DateText";
@@ -10,13 +13,13 @@ import type { Control } from "./transport";
 export { ControlHealthMark };
 
 export function applicabilityLabel(control: Control) {
-  return control.applicability === "applicable" ? "Applicable" : "Excluded";
+  return control.applicability === "applicable" ? translate("applicable") : translate("excluded");
 }
 
 export function formatReviewInterval(months: number | null | undefined): string | null {
   if (months == null) return null;
-  if (months % 12 === 0) return months === 12 ? "Every year" : `Every ${months / 12} years`;
-  return months === 1 ? "Every month" : `Every ${months} months`;
+  if (months % 12 === 0) return translate("every1Years", { count: months / 12, value: formatCount(months / 12) });
+  return translate("every1Months", { count: months, value: formatCount(months) });
 }
 
 /**
@@ -46,6 +49,7 @@ export function NextReview({
   /** Puts the interval under the date; otherwise both share one line. */
   stacked?: boolean;
 }) {
+  const { t } = useTranslation("controls-frameworks");
   const date = nextReviewDate(control);
   const state = control.reviewState === "overdue"
     ? "overdue"
@@ -58,7 +62,7 @@ export function NextReview({
         form="attention"
         label={(
           <>
-            <VisuallyHidden>Overdue, </VisuallyHidden>
+            <VisuallyHidden>{t("overdue")} </VisuallyHidden>
             <DateText value={date} />
           </>
         )}
@@ -66,7 +70,7 @@ export function NextReview({
       />
     );
   }
-  const due = <DueText date={date} state={state} noDateText="No review date" size={size} />;
+  const due = <DueText date={date} state={state} noDateText={t("noReviewDate")} size={size} />;
   const interval = showInterval ? formatReviewInterval(control.reviewIntervalMonths) : null;
   if (!interval) return due;
   if (!stacked) {

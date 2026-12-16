@@ -1,3 +1,4 @@
+import { useTranslation } from "react-i18next";
 import { Text } from "@astryxdesign/core/Text";
 import { createContext, useContext } from "react";
 import { ReferenceOnly } from "../evidence-documents/ReferenceOnly";
@@ -21,19 +22,20 @@ export const ManualEvidenceCompactContext = createContext(false);
 export function EvidenceDates({ evidence }: {
   evidence: Pick<ManualEvidence, "evidenceOn" | "coversFrom" | "coversTo" | "validUntil" | "recordedAt">;
 }) {
+  const { t } = useTranslation("controls-frameworks");
   const { evidenceOn, coversFrom, coversTo, validUntil, recordedAt } = evidence;
   return (
     <InlineFacts
       separator="space"
       items={[
-        <Text key="date" as="span" type="supporting">Evidence date <DateText value={evidenceOn} /></Text>,
+        <Text key="date" as="span" type="supporting">{t("evidenceDate")} <DateText value={evidenceOn} /></Text>,
         coversFrom && coversTo && (
-          <Text key="covers" as="span" type="supporting">Covers <DateText value={coversFrom} /> – <DateText value={coversTo} /></Text>
+          <Text key="covers" as="span" type="supporting">{t("covers")} <DateText value={coversFrom} /> – <DateText value={coversTo} /></Text>
         ),
         validUntil && (
-          <Text key="valid" as="span" type="supporting">Valid until <DateText value={validUntil} /></Text>
+          <Text key="valid" as="span" type="supporting">{t("validUntil")} <DateText value={validUntil} /></Text>
         ),
-        <Text key="uploaded" as="span" type="supporting">Uploaded <DateText value={recordedAt} withTime /></Text>,
+        <Text key="uploaded" as="span" type="supporting">{t("uploaded")} <DateText value={recordedAt} withTime /></Text>,
       ]}
     />
   );
@@ -79,38 +81,39 @@ export default function ManualEvidenceDetails({
   /** Leave out the control revision where the surrounding view already names it. */
   hideControlRevision?: boolean;
 }) {
+  const { t } = useTranslation("controls-frameworks");
   const compact = useContext(ManualEvidenceCompactContext);
   const includeReceipt = showReceiptDetails ?? !compact;
   const { controlRevision, documentReference, documentDigest, acceptance } = evidence;
   return (
     <TightStack>
       {includeReceipt && !hideControlRevision && (
-        <Text type="supporting">Control revision {controlRevision}</Text>
+        <Text type="supporting">{t("controlRevision")} {controlRevision}</Text>
       )}
       <InlineRow>
         <EvidenceFile file={file} canDownload={canDownload} />
         <InlineFacts
           items={[
-            <>Evidence date <DateText value={evidence.evidenceOn} /></>,
+            <>{t("evidenceDate")} <DateText value={evidence.evidenceOn} /></>,
             evidence.coversFrom && evidence.coversTo && (
-              <>Covers <DateText value={evidence.coversFrom} /> – <DateText value={evidence.coversTo} /></>
+              <>{t("covers")} <DateText value={evidence.coversFrom} /> – <DateText value={evidence.coversTo} /></>
             ),
-            evidence.validUntil && <>Valid until <DateText value={evidence.validUntil} /></>,
+            evidence.validUntil && <>{t("validUntil")} <DateText value={evidence.validUntil} /></>,
           ]}
         />
       </InlineRow>
       {includeReceipt && (
         <>
           <Text type="supporting" color="secondary">
-            Document reference{" "}
+            {t("documentReference")}{" "}
             <MachineText as="span" type="supporting" color="secondary">
               <BreakAtSeparators value={documentReference} />
             </MachineText>
           </Text>
           {documentDigest && (
             <InlineRow>
-              <Text type="supporting" color="secondary">SHA-256</Text>
-              <Identifier value={documentDigest} label="SHA-256 hash" />
+              <Text type="supporting" color="secondary">{t("sha256")}</Text>
+              <Identifier value={documentDigest} label={t("sha256Hash")} />
             </InlineRow>
           )}
         </>

@@ -1,3 +1,4 @@
+import { useTranslation } from "react-i18next";
 import { Banner } from "@astryxdesign/core/Banner";
 import { Button } from "@astryxdesign/core/Button";
 import { DropdownMenu, DropdownMenuItem } from "@astryxdesign/core/DropdownMenu";
@@ -95,12 +96,13 @@ function RequirementRow({
   onInspect: (requirement: ControlRequirement) => void;
   onUnmap: (requirement: ControlRequirement) => void;
 }) {
+  const { t } = useTranslation("controls-frameworks");
   const { origin, framework, edition, packActive, requirementIdentifier, requirementTitle } = requirement;
   const href = packHref({ origin, framework, edition }, requirementIdentifier);
   const metaText = [
-    ...(origin === "custom" ? ["Custom pack"] : []),
-    ...(!packActive ? ["Pack not active"] : []),
-    `Mapped ${formatDate(requirement.mappedAt)}`,
+    ...(origin === "custom" ? [t("customPack")] : []),
+    ...(!packActive ? [t("packNotActive")] : []),
+    t("mapped1", { value: formatDate(requirement.mappedAt) }),
   ].join(", ");
   return (
     <ListRow
@@ -113,9 +115,9 @@ function RequirementRow({
       meta={(
         <InlineFacts
           items={[
-            origin === "custom" && "Custom pack",
-            !packActive && "Pack not active",
-            <>Mapped <DateText value={requirement.mappedAt} /></>,
+            origin === "custom" && t("customPack"),
+            !packActive && t("packNotActive"),
+            <>{t("mapped")} <DateText value={requirement.mappedAt} /></>,
           ]}
         />
       )}
@@ -124,9 +126,9 @@ function RequirementRow({
       onActivate={packActive ? () => onInspect(requirement) : undefined}
       menu={canUnmap && packActive && !requirement.superseded ? (
         <Button
-          label="Unmap"
+          label={t("unmap")}
           variant="ghost"
-          aria-label={`Unmap ${requirementIdentifier}`}
+          aria-label={t("unmap1", { value: requirementIdentifier })}
           isDisabled={busy}
           onClick={() => onUnmap(requirement)}
         />
@@ -146,7 +148,8 @@ function CitationRow({
   busy: boolean;
   onRemove: (reference: FrameworkReference) => void;
 }) {
-  const metaText = `Edition ${reference.edition}, Recorded ${formatDate(reference.mappedAt)}`;
+  const { t } = useTranslation("controls-frameworks");
+  const metaText = t("edition1Recorded2", { value: reference.edition, second: formatDate(reference.mappedAt) });
   return (
     <ListRow
       title={(
@@ -160,17 +163,17 @@ function CitationRow({
       meta={(
         <InlineFacts
           items={[
-            `Edition ${reference.edition}`,
-            <>Recorded <DateText value={reference.mappedAt} /></>,
+            t("edition1", { value: reference.edition }),
+            <>{t("recorded")} <DateText value={reference.mappedAt} /></>,
           ]}
         />
       )}
       metaTitle={metaText}
       menu={canRemove ? (
         <Button
-          label="Remove"
+          label={t("remove")}
           variant="ghost"
-          aria-label={`Remove ${reference.referenceCode}`}
+          aria-label={t("remove1", { value: reference.referenceCode })}
           isDisabled={busy}
           onClick={() => onRemove(reference)}
         />
@@ -180,7 +183,8 @@ function CitationRow({
 }
 
 function ReferencesPending() {
-  return <RegionSkeleton label="Loading framework requirements" rows={2} />;
+  const { t } = useTranslation("controls-frameworks");
+  return <RegionSkeleton label={t("loadingFrameworkRequirements")} rows={2} />;
 }
 
 export default function ControlFrameworkReferences({
@@ -193,6 +197,7 @@ export default function ControlFrameworkReferences({
   onStaleControl: () => void;
   onReloadControl: (signal: AbortSignal) => Promise<unknown>;
 }) {
+  const { t } = useTranslation("controls-frameworks");
   const queryClient = useQueryClient();
   const toast = useActionToast();
   const sectionLevel = useControlSectionLevel();
@@ -251,24 +256,24 @@ export default function ControlFrameworkReferences({
       await mapControl(access, pack, identifier, control.id, createRequestId(), withRequestTimeout(signal));
       if (signal.aborted) return;
       await Promise.all([mapped.reload(), invalidatePackReads(queryClient, access, pack)]);
-      toast.done(`Mapped ${identifier}.`);
+      toast.done(t("mapped1Text", { value: identifier }));
     } catch (failure) {
       if (signal.aborted) return;
       if (apiErrorCode(failure) === "pack_superseded") {
         void mapped.reload();
         void invalidatePackReads(queryClient, access, pack);
-        toast.failed("This earlier edition is read-only.");
+        toast.failed(t("thisEarlierEditionIsReadOnly"));
         return;
       }
       if (failure instanceof ApiError && failure.status === 404) {
         const outcome = await mapped.reload();
         if (signal.aborted || outcome === "access") return;
         await invalidatePackReads(queryClient, access, pack);
-        toast.failed(`Could not remap ${identifier}.`);
+        toast.failed(t("couldNotRemap1", { value: identifier }));
         return;
       }
       if (!onAccessError(failure)) {
-        toast.failed(`Could not remap ${identifier}.`, { retry: () => void remap(pack, identifier) });
+        toast.failed(t("couldNotRemap1", { value: identifier }), { retry: () => void remap(pack, identifier) });
       }
     } finally {
       if (!signal.aborted) {
@@ -287,28 +292,28 @@ export default function ControlFrameworkReferences({
       await unmapControl(access, pack, identifier, control.id, withRequestTimeout(signal));
       if (signal.aborted) return;
       await Promise.all([mapped.reload(), invalidatePackReads(queryClient, access, pack)]);
-      toast.done(`Unmapped ${identifier}.`, { undo: () => void remap(pack, identifier) });
+      toast.done(t("unmapped1", { value: identifier }), { undo: () => void remap(pack, identifier) });
     } catch (failure) {
       if (signal.aborted) return;
       if (apiErrorCode(failure) === "pack_superseded") {
         void mapped.reload();
         void invalidatePackReads(queryClient, access, pack);
-        toast.failed("This earlier edition is read-only.");
+        toast.failed(t("thisEarlierEditionIsReadOnly"));
         return;
       }
       if (failure instanceof ApiError && failure.status === 404) {
         const outcome = await mapped.reload();
         if (signal.aborted || outcome === "access") return;
         await invalidatePackReads(queryClient, access, pack);
-        if (outcome === "ok") toast.done(`${identifier} was already unmapped.`);
+        if (outcome === "ok") toast.done(t("label1WasAlreadyUnmapped", { value: identifier }));
         return;
       }
       if (onAccessError(failure)) return;
       if (apiErrorCode(failure) === "pack_inactive") {
         void mapped.reload();
-        toast.failed("This framework pack is no longer active.");
+        toast.failed(t("thisFrameworkPackIsNoLongerActive"));
       } else {
-        toast.failed(`Could not unmap ${identifier}.`, { retry: () => void unmap(pack, identifier) });
+        toast.failed(t("couldNotUnmap1", { value: identifier }), { retry: () => void unmap(pack, identifier) });
       }
     } finally {
       if (!signal.aborted) {
@@ -323,21 +328,21 @@ export default function ControlFrameworkReferences({
 
   return (
     <Region
-      title="Framework requirements"
+      title={t("frameworkRequirements")}
       level={sectionLevel}
       headingId="framework-references-heading"
       actions={canManage ? (
         <DropdownMenu
           button={{
             ref: mapButton,
-            label: "Add mapping",
+            label: t("addMapping"),
             variant: "secondary",
             isDisabled: mappingBusy || mapOpen || vm.formOpen,
           }}
           alignment="end"
         >
-          <DropdownMenuItem label="Map requirement" onClick={() => setMapOpen(true)} />
-          <DropdownMenuItem label="Add external reference" isDisabled={!canAdd || listBusy} onClick={vm.openForm} />
+          <DropdownMenuItem label={t("mapRequirement")} onClick={() => setMapOpen(true)} />
+          <DropdownMenuItem label={t("addExternalReference")} isDisabled={!canAdd || listBusy} onClick={vm.openForm} />
         </DropdownMenu>
       ) : undefined}
     >
@@ -356,9 +361,9 @@ export default function ControlFrameworkReferences({
             void mapped.reload();
             if (added.length === 1) {
               const first = added[0]!;
-              toast.done(`Mapped ${first.identifier}.`, { undo: () => void unmap(pack, first.identifier) });
+              toast.done(t("mapped1Text", { value: first.identifier }), { undo: () => void unmap(pack, first.identifier) });
             } else {
-              toast.done(`Mapped ${added.length} requirements.`);
+              toast.done(t("mapped1Requirements", { value: added.length }));
             }
           }}
         />
@@ -377,7 +382,7 @@ export default function ControlFrameworkReferences({
             onClose={() => setInspected(null)}
             footer={target.packActive ? (
               <Button
-                label="Open in framework"
+                label={t("openInFramework")}
                 variant="secondary"
                 href={packHref({ origin: target.origin, framework: target.framework, edition: target.edition }, target.requirementIdentifier)}
               />
@@ -386,11 +391,11 @@ export default function ControlFrameworkReferences({
             <TightStack>
               <Text weight="semibold">{target.requirementTitle}</Text>
             </TightStack>
-            <Facts placement="peek" aria-label="Requirement details">
-              <MetadataListItem label="Framework">{target.packName}</MetadataListItem>
-              <MetadataListItem label="Edition">{target.edition}</MetadataListItem>
-              <MetadataListItem label="Mapped"><DateText value={target.mappedAt} /></MetadataListItem>
-              <MetadataListItem label="Control revision">Revision {target.controlRevision}</MetadataListItem>
+            <Facts placement="peek" aria-label={t("requirementDetails")}>
+              <MetadataListItem label={t("framework")}>{target.packName}</MetadataListItem>
+              <MetadataListItem label={t("edition")}>{target.edition}</MetadataListItem>
+              <MetadataListItem label={t("mapped")}><DateText value={target.mappedAt} /></MetadataListItem>
+              <MetadataListItem label={t("controlRevision")}>{t("revision")} {target.controlRevision}</MetadataListItem>
             </Facts>
           </InfoDrawer>
         )}
@@ -399,18 +404,18 @@ export default function ControlFrameworkReferences({
       {mapped.state.status === "error" && (
         <PageFailure
           kind="load"
-          title="Could not load framework requirements."
+          title={t("couldNotLoadFrameworkRequirements")}
           onRetry={mapped.retry}
         />
       )}
       {requirements.length > 0 ? (
-        <ContentStack role="group" aria-label="Mapped framework requirements">
+        <ContentStack role="group" aria-label={t("mappedFrameworkRequirements")}>
           {requirementGroups.map((group) => (
             <TightStack key={group.key}>
               <Mark kind="framework" id={group.framework} inline>
                 <Text as="span" weight="medium">{group.packName}</Text>
               </Mark>
-              <Rows aria-label={`${group.packName} requirements`}>
+              <Rows aria-label={t("label1Requirements", { value: group.packName })}>
                 {group.items.map((requirement) => (
                   <RequirementRow
                     key={requirementKey(requirement)}
@@ -434,32 +439,32 @@ export default function ControlFrameworkReferences({
           variant="first-use"
           placement="region"
           hint={canManage
-            ? "Map requirements from your active frameworks."
-            : "No active framework requirements are mapped to this control."}
+            ? t("mapRequirementsFromYourActiveFrameworks")
+            : t("noActiveFrameworkRequirementsAreMappedToThis")}
         >
-          No requirements mapped
+          {t("noRequirementsMapped")}
         </EmptyState>
       )}
       {showExternalSection && (
         <Region
-          title="External references"
+          title={t("externalReferences")}
           level={3}
           headingId="external-references-heading"
-          description="Citations that do not count toward readiness."
+          description={t("citationsThatDoNotCountTowardReadiness")}
         >
           {needsReload && (
-            <Banner status="warning" role="alert" title="The control revision changed"
-              description={vm.error || "Reload the current revision, then enter the reference again."}
-              endContent={<Button ref={reloadButton} label="Reload control revision" variant="secondary"
+            <Banner status="warning" role="alert" title={t("theControlRevisionChanged")}
+              description={vm.error || t("reloadTheCurrentRevisionThenEnterTheReference")}
+              endContent={<Button ref={reloadButton} label={t("reloadControlRevision")} variant="secondary"
                 isLoading={vm.busy} isDisabled={listBusy} onClick={() => void vm.reload()} />} />
           )}
           {vm.listStatus === "error" && (
             <PageFailure
               kind="load"
-              title="Could not load external references."
+              title={t("couldNotLoadExternalReferences")}
               action={(
                 <Button
-                  label="Retry"
+                  label={t("retry")}
                   variant="secondary"
                   isDisabled={vm.busy || vm.formOpen}
                   onClick={vm.list.retry}
@@ -468,7 +473,7 @@ export default function ControlFrameworkReferences({
             />
           )}
           {citations.length > 0 && (
-            <Rows aria-label="External references">
+            <Rows aria-label={t("externalReferences")}>
               {citations.map((reference) => (
                 <CitationRow
                   key={reference.id}
@@ -480,11 +485,11 @@ export default function ControlFrameworkReferences({
               ))}
             </Rows>
           )}
-          <RecordPages label="External reference pages" page={vm.list.page} hasMore={vm.list.hasMore}
+          <RecordPages label={t("externalReferencePages")} page={vm.list.page} hasMore={vm.list.hasMore}
             pageSize={REGISTER_PAGE_SIZE} itemCount={citations.length}
             isDisabled={listBusy || vm.busy || vm.formOpen} onChange={vm.list.goTo}
             failure={pagedFailure
-              ? { title: "Could not load more external references.", onRetry: vm.list.retry, isRetrying: listBusy }
+              ? { title: t("couldNotLoadMoreExternalReferences"), onRetry: vm.list.retry, isRetrying: listBusy }
               : undefined} />
         </Region>
       )}

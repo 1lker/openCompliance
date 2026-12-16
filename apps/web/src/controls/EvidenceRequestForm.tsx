@@ -1,3 +1,5 @@
+import { useTranslation } from "react-i18next";
+import { formatCount } from "../ui/format";
 import { Button } from "@astryxdesign/core/Button";
 import type { ISODateString } from "@astryxdesign/core/Calendar";
 import { TextArea } from "@astryxdesign/core/TextArea";
@@ -43,6 +45,7 @@ export function RequestEvidenceDrawer({
   onReloadControl?: (signal: AbortSignal) => Promise<Control | undefined>;
   onAccessError: (failure: unknown) => boolean;
 }) {
+  const { t } = useTranslation("controls-frameworks");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const [stale, setStale] = useState(false);
@@ -74,7 +77,7 @@ export function RequestEvidenceDrawer({
       },
       () => {
         if (controller.signal.aborted) return;
-        setReloadError("Could not reload the control. Try again.");
+        setReloadError(t("couldNotReloadTheControlTryAgain"));
       },
     ).finally(() => {
       if (mutation.current === controller) mutation.current = null;
@@ -95,7 +98,7 @@ export function RequestEvidenceDrawer({
       (saved) => {
         if (controller.signal.aborted) return;
         requestKey.current = undefined;
-        toast.done("Evidence request sent.");
+        toast.done(t("evidenceRequestSent"));
         onCreated?.(saved);
         onClose();
       },
@@ -109,7 +112,7 @@ export function RequestEvidenceDrawer({
           onAccessError(failure);
           onClose();
         } else if (failure instanceof ApiError && failure.status === 404) {
-          setError("The control or assignee is unavailable.");
+          setError(t("theControlOrAssigneeIsUnavailable"));
         } else if (code === "revision_changed") {
           requestKey.current = undefined;
           onStaleControl?.();
@@ -117,17 +120,17 @@ export function RequestEvidenceDrawer({
             setStale(true);
             setReloadError("");
           } else {
-            setError("The control revision changed. Reload the control before requesting evidence.");
+            setError(t("theControlRevisionChangedReloadTheControlBefore"));
           }
         } else if (code === "invalid_due_date") {
-          setError("Choose today or a later UTC date.");
+          setError(t("chooseTodayOrALaterUTCDate"));
         } else if (code === "evidence_request_assignee_role_not_allowed") {
-          setError("Only an operator or a participant can be asked for evidence.");
+          setError(t("onlyAnOperatorOrAParticipantCanBe"));
         } else if (code === "request_id_reused") {
           requestKey.current = undefined;
-          setError("This request conflicts with a saved operation. Review the details before retrying.");
+          setError(t("thisRequestConflictsWithASavedOperationReview"));
         } else {
-          setError("Could not send the evidence request. Try again.");
+          setError(t("couldNotSendTheEvidenceRequestTryAgain"));
         }
       },
     ).finally(() => {
@@ -178,6 +181,7 @@ export default function EvidenceRequestForm({
   onSend: (draft: RequestDraft) => void;
   onAuthFailure: (error?: ApiError) => void;
 }) {
+  const { t } = useTranslation("controls-frameworks");
   const [assigneeMemberId, setAssignee] = useState("");
   const [returned, setReturned] = useState<ReadonlySet<string>>(() => new Set());
   const [prompt, setPrompt] = useState("");
@@ -191,9 +195,9 @@ export default function EvidenceRequestForm({
     if (stale || reloading) return;
     const text = trimProgramText(prompt);
     const next: typeof problems = {};
-    if (!returned.has(assigneeMemberId)) next.assignee = "Select an active operator or participant.";
-    if (!isValidText(text, TEXT_MAX)) next.prompt = `Enter a request of up to ${TEXT_MAX.toLocaleString("en")} characters.`;
-    if (!isControlDate(dueOn)) next.dueOn = "Enter a valid UTC due date.";
+    if (!returned.has(assigneeMemberId)) next.assignee = t("selectAnActiveOperatorOrParticipant");
+    if (!isValidText(text, TEXT_MAX)) next.prompt = t("enterARequestOfUpTo1Characters", { value: formatCount(TEXT_MAX) });
+    if (!isControlDate(dueOn)) next.dueOn = t("enterAValidUTCDueDate");
     setProblems(next);
     if (Object.keys(next).length || !dueOn) return;
     serverError.submitted();
@@ -202,19 +206,19 @@ export default function EvidenceRequestForm({
 
   const status = (key: keyof typeof problems) => problems[key] ? { type: "error" as const, message: problems[key] } : undefined;
   return (
-    <FormDrawer title="Request evidence" subtitle={`${control.title} (Revision ${control.revision})`} size="wide" onClose={onCancel}
-      onSubmit={submit} submitLabel="Send request" isSubmitting={busy} isSubmitDisabled={stale || reloading}
+    <FormDrawer title={t("requestEvidence")} subtitle={t("label1Revision2Text", { value: control.title, second: control.revision })} size="wide" onClose={onCancel}
+      onSubmit={submit} submitLabel={t("sendRequest")} isSubmitting={busy} isSubmitDisabled={stale || reloading}
       isDirty={Boolean(assigneeMemberId || prompt || dueOn)}
       error={showStaleBanner ? undefined : serverError.shown} onFormChange={serverError.edited}>
       {showStaleBanner && onReloadControl && (
         <Notice
           status="error"
-          title={reloadError || "The control revision changed"}
-          description="Reload the control to update to the latest revision before sending this request."
+          title={reloadError || t("theControlRevisionChanged")}
+          description={t("reloadTheControlToUpdateToTheLatest")}
           action={
             <Button
               type="button"
-              label="Reload control"
+              label={t("reloadControl")}
               variant="secondary"
               isLoading={reloading}
               onClick={onReloadControl}
@@ -223,11 +227,11 @@ export default function EvidenceRequestForm({
         />
       )}
       <PersonPicker access={access} roles={ASSIGNABLE_ROLES} capability={ASSIGNABLE_OPERATOR_CAPABILITY}
-        reach={ASSIGNABLE_OPERATOR_REACH} label="Assignee" value={assigneeMemberId}
+        reach={ASSIGNABLE_OPERATOR_REACH} label={t("assignee")} value={assigneeMemberId}
         onChange={setAssignee} onReturnedIdsChange={setReturned} onAuthFailure={onAuthFailure} status={status("assignee")}
         isDisabled={locked} />
-      <TextArea label="Evidence requested" value={prompt} onChange={setPrompt} status={status("prompt")} isDisabled={locked} />
-      <DateField label="Due date (UTC)" value={dueOn} onChange={setDueOn} status={status("dueOn")} isDisabled={locked} />
+      <TextArea label={t("evidenceRequested")} value={prompt} onChange={setPrompt} status={status("prompt")} isDisabled={locked} />
+      <DateField label={t("dueDateUTC")} value={dueOn} onChange={setDueOn} status={status("dueOn")} isDisabled={locked} />
     </FormDrawer>
   );
 }

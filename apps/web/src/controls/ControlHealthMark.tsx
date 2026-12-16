@@ -1,3 +1,5 @@
+import { useTranslation } from "react-i18next";
+import { translate } from "../i18n/controlsFrameworks";
 import { Text } from "@astryxdesign/core/Text";
 import type { ReactNode } from "react";
 import type { WorkspaceAccess } from "../api";
@@ -9,10 +11,10 @@ import { StatusMark, type StatusTextSize } from "../ui/status/StatusMark";
 import type { Control, ControlHealth, ControlFreshness } from "./transport";
 
 export type ControlNextAction =
-  | { kind: "review"; label: "Record review" }
+  | { kind: "review"; label: string }
   | { kind: "connect"; label: string; href: string }
-  | { kind: "evidence"; label: "Add evidence" }
-  | { kind: "edit"; label: "Edit control" };
+  | { kind: "evidence"; label: string }
+  | { kind: "edit"; label: string };
 
 function providerInfo(provider: string | null) {
   if (!provider || !Object.hasOwn(providerDisplay, provider)) return undefined;
@@ -20,7 +22,7 @@ function providerInfo(provider: string | null) {
 }
 
 function sourceLabel(provider: string | null): string {
-  return providerInfo(provider)?.label ?? "Source";
+  return providerInfo(provider)?.label ?? translate("source");
 }
 
 function StackedStatus({
@@ -57,10 +59,11 @@ export function ControlHealthMark({
   /** The state alone, without its date or count, for register cells. */
   compact?: boolean;
 }) {
+  const { t } = useTranslation("controls-frameworks");
   const health = control.health;
   if (!health) {
     if (!control.freshness) {
-      return <Text type={size} color="secondary">Not available</Text>;
+      return <Text type={size} color="secondary">{t("notAvailable")}</Text>;
     }
     if (compact) return <FreshnessStateMark state={control.freshness.state} size={size} />;
     if (stacked && control.freshness.date) {
@@ -100,6 +103,7 @@ export function HealthStateMark({
   stacked?: boolean;
   compact?: boolean;
 }) {
+  const { t } = useTranslation("controls-frameworks");
   const renderMark = (
     mark: (detail?: ReactNode) => ReactNode,
     detail?: ReactNode,
@@ -109,23 +113,23 @@ export function HealthStateMark({
 
   switch (health.state) {
     case "retired":
-      return <StatusMark form="plain" label="Retired" size={size} />;
+      return <StatusMark form="plain" label={t("retired")} size={size} />;
     case "excluded":
-      return <StatusMark form="plain" label="Excluded" size={size} />;
+      return <StatusMark form="plain" label={t("excluded")} size={size} />;
     case "check_failed": {
       const failedAt = health.latestFailedCheckAt
         ?? (health.latestCheckResult === "failed" ? health.latestCheckAt : null);
       const total = totalChecks(health);
       const detail = total > 1
-        ? `${health.failedChecks} of ${total} checks failed`
+        ? t("label1Of2ChecksFailed", { value: health.failedChecks, second: total })
         : failedAt
           ? <DateText value={failedAt} />
           : undefined;
-      return renderMark((d) => <StatusMark form="failure" label="Check failed" detail={d} size={size} />, detail);
+      return renderMark((d) => <StatusMark form="failure" label={t("checkFailed")} detail={d} size={size} />, detail);
     }
     case "check_insufficient": {
       const insufficient = health.insufficientChecks > 0;
-      const label = insufficient ? "Check insufficient" : "Check not reported";
+      const label = insufficient ? t("checkInsufficient") : t("checkNotReported");
       const count = insufficient ? health.insufficientChecks : health.notReportedChecks;
       const total = totalChecks(health);
       const insufficientAt = health.latestCheckResult === "insufficient_evidence"
@@ -133,7 +137,7 @@ export function HealthStateMark({
         ? health.latestCheckAt
         : null;
       const detail = total > 1
-        ? `${count} of ${total} checks ${insufficient ? "insufficient" : "not reported"}`
+        ? t("label1Of2Checks3", { value: count, second: total, third: insufficient ? t("insufficientResult") : t("notReported") })
         : insufficientAt
           ? <DateText value={insufficientAt} />
           : undefined;
@@ -141,40 +145,40 @@ export function HealthStateMark({
     }
     case "needs_work": {
       const detail = health.openRemediationDueOn
-        ? <>due <DateText value={health.openRemediationDueOn} /></>
+        ? <>{t("dueText")} <DateText value={health.openRemediationDueOn} /></>
         : health.openRemediationCount > 1
-          ? `${health.openRemediationCount} open items`
-          : "open remediation";
-      return renderMark((d) => <StatusMark form="attention" label="Needs work" detail={d} size={size} />, detail);
+          ? t("label1OpenItems", { value: health.openRemediationCount })
+          : t("openRemediation");
+      return renderMark((d) => <StatusMark form="attention" label={t("needsWork")} detail={d} size={size} />, detail);
     }
     case "source_disconnected": {
       const name = sourceLabel(health.sourceProvider);
-      const label = health.sourceExplicitlyDisconnected ? `${name} disconnected` : `${name} not connected`;
+      const label = health.sourceExplicitlyDisconnected ? t("label1Disconnected", { value: name }) : t("label1NotConnected", { value: name });
       const detail = health.evidenceDate ? <DateText value={health.evidenceDate} /> : undefined;
       return renderMark((d) => <StatusMark form="attention" label={label} detail={d} size={size} />, detail);
     }
     case "required_items_missing": {
       const evidenced = Math.max(0, health.totalRequiredItems - health.missingRequiredItems);
       const detail = health.totalRequiredItems > 0
-        ? `${evidenced} of ${health.totalRequiredItems} required`
+        ? t("label1Of2Required", { value: evidenced, second: health.totalRequiredItems })
         : undefined;
-      return renderMark((d) => <StatusMark form="attention" label="Required evidence missing" detail={d} size={size} />, detail);
+      return renderMark((d) => <StatusMark form="attention" label={t("requiredEvidenceMissing")} detail={d} size={size} />, detail);
     }
     case "stale":
       return renderMark(
-        (d) => <StatusMark form="attention" label="Stale" detail={d} size={size} />,
+        (d) => <StatusMark form="attention" label={t("stale")} detail={d} size={size} />,
         health.evidenceDate ? <DateText value={health.evidenceDate} /> : undefined,
       );
     case "due_soon":
       return renderMark(
-        (d) => <StatusMark form="plain" icon="clock" label="Due soon" detail={d} size={size} />,
-        health.evidenceDate ? <>due <DateText value={health.evidenceDate} /></> : undefined,
+        (d) => <StatusMark form="plain" icon="clock" label={t("dueSoon")} detail={d} size={size} />,
+        health.evidenceDate ? <>{t("dueText")} <DateText value={health.evidenceDate} /></> : undefined,
       );
     case "never_provided":
-      return <StatusMark form="plain" label="No evidence" size={size} />;
+      return <StatusMark form="plain" label={t("noEvidence")} size={size} />;
     case "current":
       return renderMark(
-        (d) => <StatusMark form="done" label="Current" detail={d} size={size} />,
+        (d) => <StatusMark form="done" label={t("current")} detail={d} size={size} />,
         health.evidenceDate ? <DateText value={health.evidenceDate} /> : undefined,
       );
   }
@@ -188,7 +192,7 @@ export function HealthStateMark({
 export function controlNextAction(control: Control, access?: WorkspaceAccess): ControlNextAction | null {
   if (control.retirement) return null;
   if (control.reviewState === "overdue" || control.reviewState === "due_soon") {
-    return { kind: "review", label: "Record review" };
+    return { kind: "review", label: translate("recordReview") };
   }
   const state = control.health?.state;
   if (state === "source_disconnected") {
@@ -196,7 +200,7 @@ export function controlNextAction(control: Control, access?: WorkspaceAccess): C
     const info = providerInfo(provider);
     const canOpen = access ? canOpenProviderSetup(access, provider) : Boolean(info?.setup.href);
     if (canOpen && info?.setup.href) {
-      return { kind: "connect", label: `Connect ${info.label}`, href: info.setup.href };
+      return { kind: "connect", label: translate("connect1", { value: info.label }), href: info.setup.href };
     }
   }
   if (
@@ -206,7 +210,7 @@ export function controlNextAction(control: Control, access?: WorkspaceAccess): C
     || state === "stale"
     || state === "never_provided"
   ) {
-    return { kind: "evidence", label: "Add evidence" };
+    return { kind: "evidence", label: translate("addEvidence") };
   }
-  return { kind: "edit", label: "Edit control" };
+  return { kind: "edit", label: translate("editControl") };
 }

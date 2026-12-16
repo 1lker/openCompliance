@@ -1,3 +1,5 @@
+import { useTranslation } from "react-i18next";
+import { translate } from "../i18n/controlsFrameworks";
 import { BreadcrumbItem, Breadcrumbs } from "@astryxdesign/core/Breadcrumbs";
 import { useMemo } from "react";
 import type { WorkspaceAccess } from "../api";
@@ -12,7 +14,7 @@ import { packKey, type PackKey, type PackSummary } from "./transport";
 
 const PEEK_PREFIX = "statement:";
 const APPLICABILITY_EMPTY_DESCRIPTION =
-  "Document which controls apply to your program and why others are excluded.";
+  translate("documentWhichControlsApplyToYourProgramAnd");
 
 /** Applicability statements routes: one framework's Applicability tab with `pack`, the Frameworks tab without it. */
 function applicabilityRoutes(pack?: PackKey): ApplicabilityStatementsRoutes {
@@ -56,19 +58,20 @@ export default function FrameworkApplicabilitySection({
   onNavigateSearch: (nextSearch: string, options?: NavigateSearchOptions) => void;
   onAccessChange: (error?: ApiError) => void;
 }) {
+  const { t } = useTranslation("controls-frameworks");
   const host = useMemo<ApplicabilityStatementsHost>(
     () => ({
       title: pack.name,
       mark: { kind: "framework", id: pack.framework },
       emptyDescription: APPLICABILITY_EMPTY_DESCRIPTION,
       breadcrumbs: (
-        <Breadcrumbs label="Framework navigation">
-          <BreadcrumbItem href={workspaceHref("frameworks")}>Frameworks</BreadcrumbItem>
+        <Breadcrumbs label={t("frameworkNavigation")}>
+          <BreadcrumbItem href={workspaceHref("frameworks")}>{t("frameworks")}</BreadcrumbItem>
           <BreadcrumbItem isCurrent>{pack.name}</BreadcrumbItem>
         </Breadcrumbs>
       ),
-      listDocumentTitle: `Applicability statements · ${pack.name}`,
-      detailListLabel: "Applicability statements",
+      listDocumentTitle: t("applicabilityStatements1", { value: pack.name }),
+      detailListLabel: t("applicabilityStatements"),
       routes: applicabilityRoutes(pack),
       tabs,
     }),
@@ -104,12 +107,13 @@ export function WorkspaceApplicabilitySection({
   onNavigateSearch: (nextSearch: string, options?: NavigateSearchOptions) => void;
   onAccessChange: (error?: ApiError) => void;
 }) {
+  const { t } = useTranslation("controls-frameworks");
   const host = useMemo<ApplicabilityStatementsHost>(
     () => ({
-      title: "Frameworks",
+      title: t("frameworks"),
       emptyDescription: APPLICABILITY_EMPTY_DESCRIPTION,
-      listDocumentTitle: "Applicability statements · Frameworks",
-      detailListLabel: "Applicability statements",
+      listDocumentTitle: t("applicabilityStatementsFrameworks"),
+      detailListLabel: t("applicabilityStatements"),
       routes: applicabilityRoutes(),
       tabs,
     }),

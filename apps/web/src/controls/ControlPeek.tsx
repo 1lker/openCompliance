@@ -1,3 +1,5 @@
+import { useTranslation } from "react-i18next";
+import { formatCount } from "../ui/format";
 import { Button } from "@astryxdesign/core/Button";
 import { EmptyState } from "@astryxdesign/core/EmptyState";
 import { MetadataListItem } from "@astryxdesign/core/MetadataList";
@@ -33,10 +35,11 @@ function sectionCount(control: Control, tab: ControlTab): number | undefined {
 }
 
 function PeekEvidenceHealth({ control }: { control: Control }) {
+  const { t } = useTranslation("controls-frameworks");
   const count = sectionCount(control, "evidence");
   const state = control.health?.state ?? control.freshness?.state;
   if (state === "never_provided" && count !== undefined && count > 0) {
-    const label = count === 1 ? "1 item, not current" : `${count} items, none current`;
+    const label = t("label1ItemsNoneCurrent", { count, value: formatCount(count) });
     return <StatusMark form="plain" label={label} />;
   }
   return <ControlEvidenceState control={control} stacked />;
@@ -71,15 +74,16 @@ export default function ControlPeek({
   onEdit?: (control: Control) => void;
   onRequestEvidence?: (control: Control) => void;
 }) {
+  const { t } = useTranslation("controls-frameworks");
   const control = peek.kind === "ready" ? peek.control : undefined;
 
   const title = control
     ? control.title
     : peek.kind === "loading"
-      ? "Loading control"
+      ? t("loadingControl")
       : peek.kind === "error"
-        ? "Could not load control"
-        : "Control";
+        ? t("couldNotLoadControl")
+        : t("control");
   const externalCode = control?.externalCode?.trim();
   const mappedFrameworks = control?.frameworks ?? [];
   const subtitle = control
@@ -89,12 +93,12 @@ export default function ControlPeek({
   const canRequest = canEdit;
 
   const menuItems = control ? [
-    ...(canEdit && onEdit ? [{ label: "Edit control", onClick: () => onEdit(control) }] : []),
-    ...(canRequest && onRequestEvidence ? [{ label: "Request evidence", onClick: () => onRequestEvidence(control) }] : []),
+    ...(canEdit && onEdit ? [{ label: t("editControl"), onClick: () => onEdit(control) }] : []),
+    ...(canRequest && onRequestEvidence ? [{ label: t("requestEvidence"), onClick: () => onRequestEvidence(control) }] : []),
   ] : [];
   const headerMenu = control && menuItems.length > 0 ? (
     <MoreMenu
-      label={`Actions for ${control.title}`}
+      label={t("actionsFor1", { value: control.title })}
       alignment="end"
       items={menuItems}
     />
@@ -103,7 +107,7 @@ export default function ControlPeek({
   const footer = control ? (
     <OriginScope origin={originLabel}>
       <Button
-        label="Open full record"
+        label={t("openFullRecord")}
         variant="secondary"
         href={controlRecordHref(control.id, { tab, from, revision })}
       />
@@ -113,27 +117,27 @@ export default function ControlPeek({
   const reviewDate = control ? nextReviewDate(control) : null;
   const facts = control ? [
     (
-      <MetadataListItem key="owner" label="Owner">
+      <MetadataListItem key="owner" label={t("owner")}>
         <MemberPerson person={control.owner} operator={control.ownerActive} />
       </MetadataListItem>
     ),
     ...(control.applicability === "excluded" && control.health?.state !== "excluded" ? [(
-      <MetadataListItem key="applicability" label="Applicability">
+      <MetadataListItem key="applicability" label={t("applicability")}>
         {applicabilityLabel(control)}
       </MetadataListItem>
     )] : []),
     ...(control.health || control.freshness ? [(
-      <MetadataListItem key="health" label="Evidence health">
+      <MetadataListItem key="health" label={t("evidenceHealth")}>
         <PeekEvidenceHealth control={control} />
       </MetadataListItem>
     )] : []),
     ...(reviewDate && !control.retirement ? [(
-      <MetadataListItem key="next-review" label="Next review">
+      <MetadataListItem key="next-review" label={t("nextReview")}>
         <NextReview control={control} showInterval />
       </MetadataListItem>
     )] : []),
     ...(control.latestCheck && !control.health ? [(
-      <MetadataListItem key="latest-check" label="Latest check">
+      <MetadataListItem key="latest-check" label={t("latestCheck")}>
         <InlineRow>
           <CheckResultBadge result={control.latestCheck.result} />
           <Text type="supporting" color="secondary">
@@ -143,7 +147,7 @@ export default function ControlPeek({
       </MetadataListItem>
     )] : []),
     ...(control.evidenceCadence ? [(
-      <MetadataListItem key="evidence-type" label="Evidence type">
+      <MetadataListItem key="evidence-type" label={t("evidenceType")}>
         <InlineFacts tone="body" items={evidenceLabelParts(control)} />
       </MetadataListItem>
     )] : []),
@@ -164,19 +168,19 @@ export default function ControlPeek({
       footer={footer}
     >
       {peek.kind === "loading" ? (
-        <PeekSkeleton label="Loading control" />
+        <PeekSkeleton label={t("loadingControl")} />
       ) : peek.kind === "error" ? (
         <PageFailure
           kind="load"
-          title="Could not load the control."
+          title={t("couldNotLoadTheControl")}
           onRetry={peek.onRetry}
         />
       ) : peek.kind === "invalid" || peek.kind === "unavailable" || !control ? (
         <EmptyState
           isCompact
           headingLevel={3}
-          title="Control not found"
-          description="It may not exist in this workspace, or it may not be shared with you."
+          title={t("controlNotFound")}
+          description={t("itMayNotExistInThisWorkspaceOr")}
         />
       ) : (
         <>
@@ -184,8 +188,8 @@ export default function ControlPeek({
             {peek.kind === "ready" && peek.refreshFailure && (
               <PageFailure
                 kind="refresh"
-                title="Could not refresh the control."
-                description={peek.refreshFailure.loadedAt ? undefined : "Showing the last loaded control."}
+                title={t("couldNotRefreshTheControl")}
+                description={peek.refreshFailure.loadedAt ? undefined : t("showingTheLastLoadedControl")}
                 loadedAt={peek.refreshFailure.loadedAt}
                 isRetrying={peek.refreshFailure.isRetrying}
                 onRetry={peek.refreshFailure.onRetry}
@@ -198,23 +202,23 @@ export default function ControlPeek({
           </ContentStack>
 
           <ContentStack>
-            <PeekBlock title="Objective">
+            <PeekBlock title={t("objective")}>
               <WrittenText>{control.objective}</WrittenText>
             </PeekBlock>
 
-            <PeekBlock title="Scope">
+            <PeekBlock title={t("scope")}>
               <WrittenText>{control.scope}</WrittenText>
             </PeekBlock>
 
             {control.applicabilityRationale && (
-              <PeekBlock title="Applicability rationale">
+              <PeekBlock title={t("applicabilityRationale")}>
                 <WrittenText>{control.applicabilityRationale}</WrittenText>
               </PeekBlock>
             )}
 
             <OriginScope origin={originLabel}>
               <RecordSections
-                label="Control sections"
+                label={t("controlSections")}
                 sections={CONTROL_TABS.map((section) => ({
                   label: CONTROL_TAB_LABELS[section],
                   href: controlRecordHref(control.id, { tab: section, from, revision }),

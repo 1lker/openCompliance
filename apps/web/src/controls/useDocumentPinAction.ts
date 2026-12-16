@@ -1,3 +1,5 @@
+import { useTranslation } from "react-i18next";
+import { translate } from "../i18n/controlsFrameworks";
 import { useMutation, useQueryClient, type QueryClient } from "@tanstack/react-query";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { recordLinkFor } from "../activity/recordLinks";
@@ -16,20 +18,20 @@ import { invalidateControlData } from "./useControlRegister";
 /** Why a pin was refused, as the end of a sentence. */
 function pinRefusal(failure: unknown): string {
   switch (apiErrorCode(failure)) {
-    case "revision_changed": return "the control changed. Retry to pin to the current revision.";
-    case "evidence_tombstoned": return "that document version was deleted under retention and cannot be pinned.";
-    case "evidence_date_after_upload": return "the evidence date can't be later than today.";
-    case "request_id_reused": return "this pin conflicts with one already saved. Try again.";
+    case "revision_changed": return translate("theControlChangedRetryToPinToThe");
+    case "evidence_tombstoned": return translate("thatDocumentVersionWasDeletedUnderRetentionAnd");
+    case "evidence_date_after_upload": return translate("theEvidenceDateCanTBeLaterThan");
+    case "request_id_reused": return translate("thisPinConflictsWithOneAlreadySavedTry");
   }
-  if (failure instanceof ApiError && failure.status === 404) return "that document version is no longer available.";
-  return "the document could not be pinned. Try again.";
+  if (failure instanceof ApiError && failure.status === 404) return translate("thatDocumentVersionIsNoLongerAvailable");
+  return translate("theDocumentCouldNotBePinnedTryAgain");
 }
 
 /** The one message for a refused pin; after an upload it says the file was kept. */
 export function pinFailureMessage(failure: unknown, afterUpload: boolean): string {
   const refusal = pinRefusal(failure);
   return afterUpload
-    ? `The document was uploaded, but ${refusal}`
+    ? translate("theDocumentWasUploadedBut1", { value: refusal })
     : `${refusal.charAt(0).toUpperCase()}${refusal.slice(1)}`;
 }
 
@@ -73,6 +75,7 @@ export function useDocumentPinAction({ access, control, onAccessError, onPinned 
   /** Called once every control has the pin, with the last pin made. */
   onPinned: (pin: DocumentPin) => void;
 }) {
+  const { t } = useTranslation("controls-frameworks");
   const queryClient = useQueryClient();
   const toast = useActionToast();
   const { mutateAsync: sendPin } = useMutation({
@@ -113,14 +116,14 @@ export function useDocumentPinAction({ access, control, onAccessError, onPinned 
   }
 
   function confirmPinned(pinned: DocumentPin, controls: readonly DocumentPinTarget[] | undefined) {
-    const named = `${pinned.documentTitle}, version ${pinned.version}, pinned`;
+    const named = t("label1Version2Pinned", { value: pinned.documentTitle, second: pinned.version });
     if (!controls) {
       toast.done(`${named}.`);
       return;
     }
     const only = controls.length === 1 ? controls[0] : undefined;
     const href = only ? recordLinkFor("control", only.id)?.href : undefined;
-    toast.done(only ? `${named} to ${only.title}.` : `${named} to ${controls.length} controls.`, href ? { href } : undefined);
+    toast.done(only ? t("label1To2", { value: named, second: only.title }) : t("label1To2Controls", { value: named, second: controls.length }), href ? { href } : undefined);
   }
 
   async function pin(choice: PinChoice, { afterUpload = false, controls }: {

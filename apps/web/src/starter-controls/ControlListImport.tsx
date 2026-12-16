@@ -1,3 +1,6 @@
+import { useTranslation } from "react-i18next";
+import { translate } from "../i18n/controlsFrameworks";
+import { formatCount } from "../ui/format";
 import { CodeBlock } from "@astryxdesign/core/CodeBlock";
 import { FileInput } from "@astryxdesign/core/FileInput";
 import { RadioList, RadioListItem } from "@astryxdesign/core/RadioList";
@@ -11,16 +14,16 @@ import { Notice } from "../ui/states";
 /** Matches `ControlListFile` / `ControlRow` in `control_register/starter_controls/import.rs`. */
 const CSV_IMPORT_EXAMPLE = [
   "title,objective,scope,review_interval,requirements",
-  "Database backups,Back up production data.,Production,quarterly,CC7.5",
+  translate("databaseBackupsBackUpProductionDataProductionQuarterly"),
 ].join("\n");
 
 const JSON_IMPORT_EXAMPLE = [
   "{",
   '  "formatVersion": 1,',
   '  "controls": [{',
-  '    "title": "Database backups",',
-  '    "objective": "Back up production data daily.",',
-  '    "scope": "Production",',
+  translate("titleDatabaseBackups"),
+  translate("objectiveBackUpProductionDataDaily"),
+  translate("scopeProduction"),
   '    "reviewInterval": "quarterly",',
   '    "requirements": ["CC7.5"]',
   "  }]",
@@ -29,13 +32,13 @@ const JSON_IMPORT_EXAMPLE = [
 
 const listProblemText: Record<ControlListProblem["code"], string> = {
   ...problemText,
-  malformed_file: "The file is not valid JSON in the control list format",
-  malformed_row: "Row does not have the title, objective, scope, review interval and requirements columns",
+  get malformed_file() { return translate("theFileIsNotValidJSONInTheText"); },
+  get malformed_row() { return translate("rowDoesNotHaveTheTitleObjectiveScope"); },
 };
 
 function problemPlace(format: ControlListFormat, problem: ControlListProblem) {
   if (!problem.line) return "";
-  return format === "json" && problem.code !== "malformed_file" ? `Control ${problem.line}` : `Line ${problem.line}`;
+  return format === "json" && problem.code !== "malformed_file" ? translate("control1", { value: problem.line }) : translate("line1", { value: problem.line });
 }
 
 /**
@@ -51,12 +54,13 @@ export function ControlListImport({ format, file, problems, isBusy, ownerPicker,
   onFormatChange: (format: ControlListFormat) => void;
   onFileChange: (file: File | null) => void;
 }) {
+  const { t } = useTranslation("controls-frameworks");
   return (
     <ContentStack>
       {problems.length > 0 && (
         <Notice status="error"
-          title={`${problems.length} ${problems.length === 1 ? "problem" : "problems"} found. Nothing was imported.`}>
-          <DividerRows kind="log" aria-label="Problems">
+          title={t("importProblems", { count: problems.length, value: formatCount(problems.length) })}>
+          <DividerRows kind="log" aria-label={t("problems")}>
             {problems.map((problem, index) => {
               const place = [problemPlace(format, problem), problem.identifier ?? ""].filter(Boolean).join(" · ");
               return (
@@ -70,22 +74,22 @@ export function ControlListImport({ format, file, problems, isBusy, ownerPicker,
           </DividerRows>
         </Notice>
       )}
-      <RadioList label="File format" value={format} orientation="horizontal" isDisabled={isBusy}
+      <RadioList label={t("fileFormat")} value={format} orientation="horizontal" isDisabled={isBusy}
         onChange={(value) => {
           const next: ControlListFormat = value === "json" ? "json" : "csv";
           if (next !== format) onFormatChange(next);
         }}>
-        <RadioListItem value="csv" label="CSV" />
-        <RadioListItem value="json" label="JSON" />
+        <RadioListItem value="csv" label={t("csv")} />
+        <RadioListItem value="json" label={t("json")} />
       </RadioList>
-      <FileInput key={format} label="File" value={file} isDisabled={isBusy}
+      <FileInput key={format} label={t("file")} value={file} isDisabled={isBusy}
         accept={format === "csv" ? ".csv,text/csv" : ".json,application/json"}
         description={format === "csv"
-          ? "Optional header row. Separate multiple requirement codes with semicolons."
+          ? t("optionalHeaderRowSeparateMultipleRequirementCodesWith")
           : undefined}
         onChange={(value) => onFileChange(Array.isArray(value) ? value[0] ?? null : value)} />
       <CodeBlock
-        title="Example"
+        title={t("example")}
         language={format === "json" ? "json" : "text"}
         isWrapped
         code={format === "json" ? JSON_IMPORT_EXAMPLE : CSV_IMPORT_EXAMPLE}

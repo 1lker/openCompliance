@@ -1,3 +1,4 @@
+import { useTranslation } from "react-i18next";
 import { Link } from "@astryxdesign/core/Link";
 import { Text } from "@astryxdesign/core/Text";
 import { useState } from "react";
@@ -12,26 +13,28 @@ import type { PackSummary } from "./transport";
  * imported one, shows the link alone.
  */
 export function PackLicenceTrigger({ pack, onOpen }: { pack: PackSummary; onOpen: () => void }) {
+  const { t } = useTranslation("controls-frameworks");
   const attribution = pack.origin === "shipped" ? packAttributions[pack.framework] : undefined;
   return (
     <InlineActionText as="p" type="supporting">
-      {attribution && <>Adapted from {attribution.source}, {attribution.edition} ({attribution.licence}).{" "}</>}
-      <Link onClick={onOpen} color="inherit" type="inherit" hasUnderline>Licence note</Link>
+      {attribution && <>{t("adaptedFrom")} {attribution.source}, {attribution.edition} ({attribution.licence}).{" "}</>}
+      <Link onClick={onOpen} color="inherit" type="inherit" hasUnderline>{t("licenceNote")}</Link>
     </InlineActionText>
   );
 }
 
 /** Side drawer showing the full licence, source and edition notes for a framework pack. */
 export function PackLicenceDrawer({ pack, isOpen, onClose }: { pack: PackSummary; isOpen: boolean; onClose: () => void }) {
+  const { t } = useTranslation("controls-frameworks");
   return (
-    <InfoDrawer title="Licence note" mark={{ kind: "framework", id: pack.framework }} subtitle={pack.name} isOpen={isOpen}
+    <InfoDrawer title={t("licenceNote")} mark={{ kind: "framework", id: pack.framework }} subtitle={pack.name} isOpen={isOpen}
       onClose={onClose}>
       <Facts
         placement="peek"
         items={[
-          { label: "Licence", value: <Text>{pack.licenceNote}</Text> },
-          { label: "Source", value: <Text>{pack.sourceNote}</Text> },
-          { label: "Edition", value: <Text>{pack.sourceEdition ?? pack.edition}</Text> },
+          { label: t("licence"), value: <Text>{pack.licenceNote}</Text> },
+          { label: t("source"), value: <Text>{pack.sourceNote}</Text> },
+          { label: t("edition"), value: <Text>{pack.sourceEdition ?? pack.edition}</Text> },
         ]}
       />
     </InfoDrawer>

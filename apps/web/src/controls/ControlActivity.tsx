@@ -1,3 +1,5 @@
+import { useTranslation } from "react-i18next";
+import { translate } from "../i18n/controlsFrameworks";
 import { EmptyState } from "@astryxdesign/core/EmptyState";
 import { proportional, type TableColumn } from "@astryxdesign/core/Table";
 import { Text } from "@astryxdesign/core/Text";
@@ -23,17 +25,17 @@ import { TextLink } from "../ui/layout/TextLink";
 const eventLabels = new Map([
   ...controlEventLabels,
   ...policyEventLabels,
-  ["control_evidence_attached", "Evidence linked"],
-  ["control_manual_evidence_recorded", "Manual evidence recorded"],
-  ["control_evidence_requested", "Evidence requested"],
-  ["control_evidence_submitted", "Evidence submitted"],
-  ["control_evidence_submission_reviewed", "Evidence submission reviewed"],
-  ["framework_requirement_mapped", "Framework requirement mapped"],
-  ["framework_requirement_unmapped", "Framework requirement unmapped"],
-  ["control_scope_unlinked", "Scope assignment removed"],
-  ["policy_control_linked", "Policy linked"],
-  ["policy_control_unlinked", "Policy unlinked"],
-  ["policy_control_link_restored", "Policy link restored"],
+  ["control_evidence_attached", translate("evidenceLinked")],
+  ["control_manual_evidence_recorded", translate("manualEvidenceRecorded")],
+  ["control_evidence_requested", translate("evidenceRequested")],
+  ["control_evidence_submitted", translate("evidenceSubmitted")],
+  ["control_evidence_submission_reviewed", translate("evidenceSubmissionReviewed")],
+  ["framework_requirement_mapped", translate("frameworkRequirementMapped")],
+  ["framework_requirement_unmapped", translate("frameworkRequirementUnmapped")],
+  ["control_scope_unlinked", translate("scopeAssignmentRemoved")],
+  ["policy_control_linked", translate("policyLinked")],
+  ["policy_control_unlinked", translate("policyUnlinked")],
+  ["policy_control_link_restored", translate("policyLinkRestored")],
 ]);
 
 type LoadedActivity = {
@@ -55,11 +57,12 @@ function actorOf(event: ActivityEvent) {
 }
 
 function ActionCell({ event }: { event: ActivityEvent }) {
-  const label = eventLabels.get(event.kind) ?? "Recorded activity";
+  const { t } = useTranslation("controls-frameworks");
+  const label = eventLabels.get(event.kind) ?? t("recordedActivity");
   const parts: string[] = [];
-  if (event.controlRevision !== null) parts.push(`Revision ${event.controlRevision}`);
+  if (event.controlRevision !== null) parts.push(t("revision1", { value: event.controlRevision }));
   if (event.policyTitle !== null) {
-    parts.push(event.policyRevision !== null ? `${event.policyTitle}, revision ${event.policyRevision}` : event.policyTitle);
+    parts.push(event.policyRevision !== null ? t("label1Revision2", { value: event.policyTitle, second: event.policyRevision }) : event.policyTitle);
   }
   if (event.evidenceRequestPrompt !== null) parts.push(event.evidenceRequestPrompt);
   return (
@@ -68,7 +71,7 @@ function ActionCell({ event }: { event: ActivityEvent }) {
       {parts.length > 0 && <InlineFacts items={parts} />}
       {event.kind === dueDateChanged && event.previousDueOn !== null && event.dueOn !== null && (
         <Text type="supporting" color="secondary">
-          Due <DateText value={event.previousDueOn} />, now <DateText value={event.dueOn} />
+          {t("due")} <DateText value={event.previousDueOn} />{t("now")} <DateText value={event.dueOn} />
         </Text>
       )}
       {event.dueChangeReason !== null && <WrittenText type="supporting" color="secondary">{event.dueChangeReason}</WrittenText>}
@@ -77,23 +80,23 @@ function ActionCell({ event }: { event: ActivityEvent }) {
 }
 
 const WIDE_COLUMNS: TableColumn<ActivityEvent>[] = [
-  { key: "time", header: "Time", width: proportional(1), renderCell: (event) => <DateText value={event.recordedAt} withTime /> },
+  { key: "time", get header() { return translate("time"); }, width: proportional(1), renderCell: (event) => <DateText value={event.recordedAt} withTime /> },
   {
     key: "actor",
-    header: "Actor",
+    get header() { return translate("actor"); },
     width: proportional(1),
     renderCell: (event) => {
       const actor = actorOf(event);
       return <MemberPerson person={typeof actor === "string" ? undefined : actor} />;
     },
   },
-  { key: "action", header: "Action", width: proportional(2), renderCell: (event) => <ActionCell event={event} /> },
+  { key: "action", get header() { return translate("action"); }, width: proportional(2), renderCell: (event) => <ActionCell event={event} /> },
 ];
 
 const STACKED_COLUMNS: TableColumn<ActivityEvent>[] = [
   {
     key: "event",
-    header: "Events",
+    get header() { return translate("events"); },
     width: proportional(1),
     renderCell: (event) => {
       const actor = actorOf(event);
@@ -116,6 +119,7 @@ export default function ControlActivity({ access, controlId, onAccessError }: {
   controlId: string;
   onAccessError: (failure: unknown) => boolean;
 }) {
+  const { t } = useTranslation("controls-frameworks");
   const sectionLevel = useControlSectionLevel();
   const canOpenActivity = !lacksViewCapability(access, "activity");
   const [state, setState] = useState<ActivityState>({ kind: "loading" });
@@ -192,27 +196,27 @@ export default function ControlActivity({ access, controlId, onAccessError }: {
       type="supporting"
       color="secondary"
     >
-      All workspace activity
+      {t("allWorkspaceActivity")}
     </TextLink>
   ) : null;
 
   return (
-    <ContentStack as="section" aria-label="Control activity">
+    <ContentStack as="section" aria-label={t("controlActivity")}>
       {state.kind === "loading" && (
-        <RegionSkeleton label="Loading control activity" rows={3} />
+        <RegionSkeleton label={t("loadingControlActivity")} rows={3} />
       )}
       {state.kind === "denied" && (
         <PageFailure
           kind="denied"
           announcement="status"
-          title="Activity is unavailable for your role."
-          description="Only operators with workspace activity access can read this log."
+          title={t("activityIsUnavailableForYourRole")}
+          description={t("onlyOperatorsWithWorkspaceActivityAccessCanRead")}
         />
       )}
       {state.kind === "error" && (
         <PageFailure
           kind="load"
-          title="Could not load activity."
+          title={t("couldNotLoadActivity")}
           onRetry={() => setAttempt((count) => count + 1)}
         />
       )}
@@ -221,8 +225,8 @@ export default function ControlActivity({ access, controlId, onAccessError }: {
           {state.pageError && (
             <PageFailure
               kind="load"
-              title={paging.page > 1 ? "Could not load older activity." : "Could not load activity."}
-              description={<>Showing activity loaded at <DateText value={state.loaded.loadedAt} withTime />.</>}
+              title={paging.page > 1 ? t("couldNotLoadOlderActivity") : t("couldNotLoadActivity")}
+              description={<>{t("showingActivityLoadedAt")} <DateText value={state.loaded.loadedAt} withTime />.</>}
               isRetrying={state.turning}
               onRetry={() => setAttempt((count) => count + 1)}
             />
@@ -230,7 +234,7 @@ export default function ControlActivity({ access, controlId, onAccessError }: {
           {state.loaded.events.length > 0 ? (
             <RegisterTable
               kind="log"
-              aria-label="Control activity"
+              aria-label={t("controlActivity")}
               aria-busy={state.turning}
               data={state.loaded.events}
               idKey="id"
@@ -242,15 +246,15 @@ export default function ControlActivity({ access, controlId, onAccessError }: {
             <EmptyState
               isCompact
               headingLevel={sectionLevel}
-              title="No activity recorded yet"
-              description="Changes to this control, its evidence and its requests will appear here."
+              title={t("noActivityRecordedYet")}
+              description={t("changesToThisControlItsEvidenceAndIts")}
             />
           )}
           {(hasPagination || allActivityLink) && (
             <InlineRow justify={hasPagination ? "between" : "start"}>
               {hasPagination && (
                 <Pager
-                  label="Control activity pages"
+                  label={t("controlActivityPages")}
                   page={paging.page}
                   pageSize={REGISTER_PAGE_SIZE}
                   itemCount={state.loaded.events.length}

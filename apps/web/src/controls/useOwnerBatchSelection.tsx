@@ -1,3 +1,4 @@
+import { useTranslation } from "react-i18next";
 import { Banner } from "@astryxdesign/core/Banner";
 import { Button } from "@astryxdesign/core/Button";
 import { TableSelectionToolbar, type TablePlugin } from "@astryxdesign/core/Table";
@@ -56,6 +57,7 @@ export function useOwnerBatchSelection<T extends Record<string, unknown>>({
   /** After a batch: the IDs that changed, to refresh the list and mark a single changed row. */
   onReassigned: (updatedIds: readonly string[]) => void;
 }): OwnerBatchSelection<T> {
+  const { t } = useTranslation("controls-frameworks");
   const narrow = useIsNarrow();
   const toast = useActionToast();
   const enabled = canReassign && !narrow;
@@ -101,13 +103,13 @@ export function useOwnerBatchSelection<T extends Record<string, unknown>>({
         updatedCount: outcome.updated.length,
         skipped: outcome.skipped.map((item) => ({
           id: item.id,
-          title: titleById.get(item.id) ?? `A ${one}`,
+          title: titleById.get(item.id) ?? t("a1", { value: one }),
           reason: item.reason,
         })),
       }
       : null);
     const count = outcome.updated.length;
-    if (count > 0) toast.done(count === 1 ? `1 ${one} reassigned.` : `${count} ${many} reassigned.`);
+    if (count > 0) toast.done(count === 1 ? t("label11Reassigned", { value: one }) : t("label12Reassigned", { value: count, second: many }));
     onReassigned(outcome.updated.map((item) => item.id));
     tableRef.current?.focus({ preventScroll: true });
   }
@@ -116,10 +118,10 @@ export function useOwnerBatchSelection<T extends Record<string, unknown>>({
     <SelectionToolbarFrame aria-label={toolbarLabel}>
       <TableSelectionToolbar
         selection={selection.state}
-        label={`Selected ${register.noun.many}`}
-        clearLabel="Unselect all"
+        label={t("selected1", { value: register.noun.many })}
+        clearLabel={t("unselectAll")}
         renderSelectionLabel={(count) => <Text as="span" role="status">{selection.countLabel(count)}</Text>}
-        startContent={<Button label="Reassign owner" variant="secondary" onClick={open} />}
+        startContent={<Button label={t("reassignOwner")} variant="secondary" onClick={open} />}
       />
     </SelectionToolbarFrame>
   ) : undefined;

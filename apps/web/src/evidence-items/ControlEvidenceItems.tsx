@@ -1,3 +1,5 @@
+import { useTranslation } from "react-i18next";
+import { translate } from "../i18n/controlsFrameworks";
 import { Button } from "@astryxdesign/core/Button";
 import { DropdownMenu, DropdownMenuItem } from "@astryxdesign/core/DropdownMenu";
 import { MoreMenu, type MoreMenuProps } from "@astryxdesign/core/MoreMenu";
@@ -39,17 +41,17 @@ import {
 } from "./transport";
 
 const failureMessages: Record<string, string> = {
-  revision_changed: "The item changed since you opened it. Close this and try again.",
-  evidence_item_retired: "The item was retired.",
-  evidence_revision_changed: "The check changed since you selected it. Choose the check again.",
-  evidence_tombstoned: "That check was removed under retention and can no longer be linked.",
-  evidence_check_not_applicable: "A not applicable check cannot cover an evidence item.",
-  library_changed: "The starter library changed. Close this and review the items again.",
-  request_id_reused: "This change conflicts with one already saved. Close this and review the item before trying again.",
+  get revision_changed() { return translate("theItemChangedSinceYouOpenedItClose"); },
+  get evidence_item_retired() { return translate("theItemWasRetired"); },
+  get evidence_revision_changed() { return translate("theCheckChangedSinceYouSelectedItChoose"); },
+  get evidence_tombstoned() { return translate("thatCheckWasRemovedUnderRetentionAndCan"); },
+  get evidence_check_not_applicable() { return translate("aNotApplicableCheckCannotCoverAnEvidence"); },
+  get library_changed() { return translate("theStarterLibraryChangedCloseThisAndReview"); },
+  get request_id_reused() { return translate("thisChangeConflictsWithOneAlreadySavedClose"); },
 };
 
-const DOCUMENT_UNAVAILABLE = "That document version is no longer available.";
-const CHECK_UNAVAILABLE = "That check is no longer available.";
+const DOCUMENT_UNAVAILABLE = translate("thatDocumentVersionIsNoLongerAvailableText");
+const CHECK_UNAVAILABLE = translate("thatCheckIsNoLongerAvailable");
 
 /**
  * Why a link was refused, as one sentence. A file the drawer uploaded stays there, so the message never sends the
@@ -58,18 +60,18 @@ const CHECK_UNAVAILABLE = "That check is no longer available.";
 function linkFailureMessage(failure: unknown, afterUpload: boolean): string {
   const code = apiErrorCode(failure);
   const refusal = code === "evidence_item_retired"
-    ? "the item was retired."
+    ? translate("theItemWasRetiredText")
     : code === "evidence_tombstoned"
-      ? "that document version was deleted under retention and cannot be linked."
+      ? translate("thatDocumentVersionWasDeletedUnderRetentionAndText")
       : code === "evidence_date_after_upload"
-        ? "the evidence date can't be later than today."
+        ? translate("theEvidenceDateCanTBeLaterThan")
         : code === "request_id_reused"
-          ? "this link conflicts with one already saved. Try again."
+          ? translate("thisLinkConflictsWithOneAlreadySavedTry")
           : failure instanceof ApiError && failure.status === 404
-            ? "that document version is no longer available."
-            : "the document could not be linked. Try again.";
+            ? translate("thatDocumentVersionIsNoLongerAvailable")
+            : translate("theDocumentCouldNotBeLinkedTryAgain");
   return afterUpload
-    ? `The document was uploaded, but ${refusal}`
+    ? translate("theDocumentWasUploadedBut1", { value: refusal })
     : `${refusal.charAt(0).toUpperCase()}${refusal.slice(1)}`;
 }
 
@@ -104,13 +106,14 @@ function newestEvidenceOn(item: EvidenceItem): string | null {
 
 function offerText(changes: EvidenceItemLibraryChange[]) {
   const count = changes.length;
-  const noun = count === 1 ? "evidence item" : "evidence items";
+  const noun = count === 1 ? translate("evidenceItemText") : translate("evidenceItems");
   return changes.every((change) => change.change === "added")
-    ? `The starter library lists ${count} ${noun} for this control that it does not hold yet.`
-    : `The starter library has ${count} new or updated ${noun} for this control.`;
+    ? translate("theStarterLibraryLists12ForThis", { value: count, second: noun })
+    : translate("theStarterLibraryHas1NewOrUpdated", { value: count, second: noun });
 }
 
 function ItemHealthState({ item }: { item: EvidenceItem }) {
+  const { t } = useTranslation("controls-frameworks");
   if (item.status === "active" && item.latestCheck) {
     const checkDate = item.latestCheck.checkedAt.slice(0, 10);
     const docDate = item.latestDocument?.evidenceOn ?? null;
@@ -121,22 +124,22 @@ function ItemHealthState({ item }: { item: EvidenceItem }) {
       const failedAt = item.latestFailedCheckAt
         ?? (item.latestCheck.result === "failed" ? item.latestCheck.checkedAt : null);
       const detail = failedCount > 1
-        ? `${failedCount} checks`
+        ? t("label1Checks", { value: failedCount })
         : failedAt
           ? <DateText value={failedAt} />
           : undefined;
-      return <StatusMark form="failure" label="Check failed" detail={detail} />;
+      return <StatusMark form="failure" label={t("checkFailed")} detail={detail} />;
     }
     if (insufficientCount > 0 || (checkIsLatest && item.latestCheck.result === "insufficient_evidence")) {
       const insufficientAt = item.latestCheck.result === "insufficient_evidence"
         ? item.latestCheck.checkedAt
         : null;
       const detail = insufficientCount > 1
-        ? `${insufficientCount} checks`
+        ? t("label1Checks", { value: insufficientCount })
         : insufficientAt
           ? <DateText value={insufficientAt} />
           : undefined;
-      return <StatusMark form="attention" label="Check insufficient" detail={detail} />;
+      return <StatusMark form="attention" label={t("checkInsufficient")} detail={detail} />;
     }
   }
   return (
@@ -171,7 +174,7 @@ function proofFacts(item: EvidenceItem, linkedPolicies: readonly PolicyControlLi
   if (item.status === "not_applicable") {
     return [
       item.notApplicableReason
-        ? <Text as="span" type="inherit" color="inherit" dir="auto">Reason: {item.notApplicableReason}</Text>
+        ? <Text as="span" type="inherit" color="inherit" dir="auto">{translate("reasonText")} {item.notApplicableReason}</Text>
         : false,
       <Person person={item.revisedBy} inline />,
       <DateText value={item.revisedAt} />,
@@ -181,14 +184,14 @@ function proofFacts(item: EvidenceItem, linkedPolicies: readonly PolicyControlLi
     item.checkCount > 0 && countText(item.checkCount, "check", "checks"),
     item.latestDocument && (
       <Text as="span" type="inherit" color="inherit" dir="auto">
-        {item.latestDocument.title}, version {item.latestDocument.version}
+        {item.latestDocument.title}{translate("versionText")} {item.latestDocument.version}
       </Text>
     ),
-    item.latestDocument?.uploadedThrough && <>Uploaded<ThroughApiToken name={item.latestDocument.uploadedThrough} /></>,
+    item.latestDocument?.uploadedThrough && <>{translate("uploaded")}<ThroughApiToken name={item.latestDocument.uploadedThrough} /></>,
     linkedPolicies.length === 1 && (
-      <Text as="span" type="inherit" color="inherit" dir="auto">{linkedPolicies[0]!.policy.title} in force</Text>
+      <Text as="span" type="inherit" color="inherit" dir="auto">{linkedPolicies[0]!.policy.title} {translate("inForce")}</Text>
     ),
-    linkedPolicies.length > 1 && `${linkedPolicies.length} policies in force`,
+    linkedPolicies.length > 1 && translate("label1PoliciesInForce", { value: linkedPolicies.length }),
   ];
 }
 
@@ -202,6 +205,7 @@ function ItemRow({ item, controlInterval, busy, canChange, isRetired, linkedPoli
   linkedPolicies: readonly PolicyControlLink[];
   onTask: (task: Task) => void;
 }) {
+  const { t } = useTranslation("controls-frameworks");
   const applicable = item.status === "active";
   const captionId = `evidence-item-${item.id}`;
   const isAutomated = item.type === "automated";
@@ -220,28 +224,28 @@ function ItemRow({ item, controlInterval, busy, canChange, isRetired, linkedPoli
     ? { kind: isAutomated ? "link_check" : "link", item }
     : { kind: "history", item };
   const primaryHint = canChange && applicable
-    ? (isAutomated ? "Link check" : "Link document")
-    : "View history";
+    ? (isAutomated ? t("linkCheck") : t("linkDocument"))
+    : t("viewHistory");
 
   const menuItems: NonNullable<MoreMenuProps["items"]> = canChange ? [
     ...(applicable
       ? (isAutomated
         ? [
-          { label: "Link check", onClick: () => onTask({ kind: "link_check", item }) },
-          { label: "Link document", onClick: () => onTask({ kind: "link", item }) },
+          { label: t("linkCheck"), onClick: () => onTask({ kind: "link_check", item }) },
+          { label: t("linkDocument"), onClick: () => onTask({ kind: "link", item }) },
         ]
         : [
-          { label: "Link document", onClick: () => onTask({ kind: "link", item }) },
-          { label: "Link check", onClick: () => onTask({ kind: "link_check", item }) },
+          { label: t("linkDocument"), onClick: () => onTask({ kind: "link", item }) },
+          { label: t("linkCheck"), onClick: () => onTask({ kind: "link_check", item }) },
         ])
       : []),
-    { label: "Edit", onClick: () => onTask({ kind: "edit", item }) },
-    { label: "View history", onClick: () => onTask({ kind: "history", item }) },
+    { label: t("edit"), onClick: () => onTask({ kind: "edit", item }) },
+    { label: t("viewHistory"), onClick: () => onTask({ kind: "history", item }) },
     applicable
-      ? { label: "Mark not applicable", onClick: () => onTask({ kind: "not_applicable", item }) }
-      : { label: "Mark applicable", onClick: () => onTask({ kind: "applicable", item }) },
+      ? { label: t("markNotApplicable"), onClick: () => onTask({ kind: "not_applicable", item }) }
+      : { label: t("markApplicable"), onClick: () => onTask({ kind: "applicable", item }) },
     { type: "divider" as const },
-    { label: "Retire", variant: "destructive" as const, onClick: () => onTask({ kind: "retire", item }) },
+    { label: t("retire"), variant: "destructive" as const, onClick: () => onTask({ kind: "retire", item }) },
   ] : [];
 
   return (
@@ -254,7 +258,7 @@ function ItemRow({ item, controlInterval, busy, canChange, isRetired, linkedPoli
       activateHint={primaryHint}
       menu={menuItems.length > 0 ? (
         <MoreMenu
-          label={`More actions for ${item.name}`}
+          label={t("moreActionsFor1", { value: item.name })}
           isDisabled={busy}
           items={menuItems}
         />
@@ -291,6 +295,7 @@ export default function ControlEvidenceItems({
   onAccessError: (failure: unknown) => boolean;
   onEvidenceChange?: (source: "document" | "check") => void;
 }) {
+  const { t } = useTranslation("controls-frameworks");
   const sectionLevel = useControlSectionLevel();
   const subsectionLevel = useControlSubsectionLevel();
   const queryClient = useQueryClient();
@@ -381,7 +386,7 @@ export default function ControlEvidenceItems({
         payload: { kind: "applicable", item: item.id, revision: item.revision },
         send: (requestId) => reviseEvidenceItem(access, controlId, item,
           { ...definitionOf(item), status: "active", notApplicableReason: null }, requestId),
-        done: "Marked applicable",
+        done: t("markedApplicable"),
         revises: item.id,
       });
       return;
@@ -419,7 +424,7 @@ export default function ControlEvidenceItems({
         setError(linkFailureMessage(failure, linksUpload));
         return;
       }
-      const message = (code && failureMessages[code]) ?? "The change could not be saved. Try again.";
+      const message = (code && failureMessages[code]) ?? t("theChangeCouldNotBeSavedTryAgain");
       if (started) setError(message);
       else toast.failed(message);
     }
@@ -434,7 +439,7 @@ export default function ControlEvidenceItems({
         ? reviseEvidenceItem(access, controlId, item,
           { ...definition, status: item.status, notApplicableReason: item.notApplicableReason }, requestId)
         : addEvidenceItem(access, controlId, definition, requestId),
-      done: item ? "Evidence item saved" : "Evidence item added",
+      done: item ? t("evidenceItemSaved") : t("evidenceItemAdded"),
       revises: item?.id,
     });
   };
@@ -443,37 +448,37 @@ export default function ControlEvidenceItems({
   const regionActions = canChange && (hasLibraryOffer || !hideAddMenu) ? (
     <>
       {hasLibraryOffer && (
-        <Button label="Review items" variant="secondary" isDisabled={busy} onClick={() => open({ kind: "library" })} />
+        <Button label={t("reviewItems")} variant="secondary" isDisabled={busy} onClick={() => open({ kind: "library" })} />
       )}
       {!hideAddMenu && (
         extraAddActions && extraAddActions.length > 0 ? (
           <DropdownMenu
-            button={{ label: "Add evidence", variant: "secondary", isDisabled: busy }}
+            button={{ label: t("addEvidence"), variant: "secondary", isDisabled: busy }}
             alignment="end"
           >
-            <DropdownMenuItem label="Add item" onClick={() => open({ kind: "add" })} />
+            <DropdownMenuItem label={t("addItem")} onClick={() => open({ kind: "add" })} />
             {extraAddActions.map((action) => (
               <DropdownMenuItem key={action.label} label={action.label} onClick={action.onClick} />
             ))}
           </DropdownMenu>
         ) : (
-          <Button label="Add item" variant="secondary" isDisabled={busy} onClick={() => open({ kind: "add" })} />
+          <Button label={t("addItem")} variant="secondary" isDisabled={busy} onClick={() => open({ kind: "add" })} />
         )
       )}
     </>
   ) : undefined;
 
   return (
-    <Region title="Evidence items" level={sectionLevel} headingId="control-evidence-items-heading"
+    <Region title={t("evidenceItemsText")} level={sectionLevel} headingId="control-evidence-items-heading"
       description={canChange && hasLibraryOffer && offered.data ? offerText(offered.data.changes) : undefined}
       actions={regionActions}>
       {list.status === "loading" && !list.page && (
-        <RegionSkeleton label="Loading evidence items" rows={3} />
+        <RegionSkeleton label={t("loadingEvidenceItems")} rows={3} />
       )}
       {list.status === "error" && (
         <PageFailure
           kind="load"
-          title="Could not load evidence items."
+          title={t("couldNotLoadEvidenceItems")}
           onRetry={() => list.load()}
         />
       )}
@@ -483,14 +488,14 @@ export default function ControlEvidenceItems({
           variant="first-use"
           placement="region"
           hint={canChange
-            ? "Add an item or attach a document, check, or manual record."
-            : "No evidence items are listed for this control."}
+            ? t("addAnItemOrAttachADocumentCheck")
+            : t("noEvidenceItemsAreListedForThisControl")}
         >
-          No evidence items yet
+          {t("noEvidenceItemsYet")}
         </EmptyState>
       )}
       {items.length > 0 && (
-        <Rows aria-label="Evidence items">
+        <Rows aria-label={t("evidenceItemsText")}>
           {items.map((item) => (
             <ItemRow
               key={item.id}
@@ -505,11 +510,11 @@ export default function ControlEvidenceItems({
           ))}
         </Rows>
       )}
-      <RecordPages label="Evidence item pages" page={list.pageNumber} hasMore={list.hasNext}
+      <RecordPages label={t("evidenceItemPages")} page={list.pageNumber} hasMore={list.hasNext}
         pageSize={REGISTER_PAGE_SIZE} itemCount={items.length}
         isDisabled={busy || list.busy} onChange={list.goTo}
         failure={list.pageFailed
-          ? { title: "Could not load more evidence items.", onRetry: list.retryPage, isRetrying: list.busy }
+          ? { title: t("couldNotLoadMoreEvidenceItems"), onRetry: list.retryPage, isRetrying: list.busy }
           : undefined} />
       <OverlayPresence value={task?.kind === "add" || task?.kind === "edit" ? task : null}>
         {(activeTask) => (
@@ -535,7 +540,7 @@ export default function ControlEvidenceItems({
             const taken = (offered.data?.changes ?? []).filter((change) => libraryItemIds.includes(change.libraryItemId));
             const updated = taken.every((change) => change.change === "changed");
             const added = taken.every((change) => change.change === "added");
-            const noun = libraryItemIds.length === 1 ? "Evidence item" : "Evidence items";
+            const noun = libraryItemIds.length === 1 ? t("evidenceItem") : t("evidenceItemsText");
             void run({
               payload: { kind: "library", version, libraryItemIds: [...libraryItemIds].sort() },
               send: async (requestId) => {
@@ -562,7 +567,7 @@ export default function ControlEvidenceItems({
                 payload: { kind: "not_applicable", item: activeItem.id, revision: activeItem.revision, reason },
                 send: (requestId) => reviseEvidenceItem(access, controlId, activeItem,
                   { ...definitionOf(activeItem), status: "not_applicable", notApplicableReason: reason }, requestId),
-                done: "Marked not applicable",
+                done: t("markedNotApplicable"),
                 revises: activeItem.id,
               });
             }}
@@ -578,15 +583,15 @@ export default function ControlEvidenceItems({
             onAccessError={onAccessError}
             busy={busy}
             error={error}
-            label="Link document"
-            subtitle={`The control keeps this exact version as evidence for ${activeItem.name}.`}
-            submitLabel="Link document"
-            uploadSubmitLabel="Upload and link"
+            label={t("linkDocument")}
+            subtitle={t("theControlKeepsThisExactVersionAsEvidence", { value: activeItem.name })}
+            submitLabel={t("linkDocument")}
+            uploadSubmitLabel={t("uploadAndLink")}
             onPin={(choice: ItemDocumentChoice, source) => {
               void run({
                 payload: { kind: "link", item: activeItem.id, choice },
                 send: (requestId) => linkEvidenceItemDocument(access, controlId, activeItem.id, choice, requestId),
-                done: "Document linked",
+                done: t("documentLinked"),
                 missing: DOCUMENT_UNAVAILABLE,
                 evidenceSource: "document",
                 linksUpload: source.uploaded,
@@ -608,7 +613,7 @@ export default function ControlEvidenceItems({
               void run({
                 payload: { kind: "link_check", item: activeItem.id, choice },
                 send: (requestId) => linkEvidenceItemCheck(access, controlId, activeItem.id, choice, requestId),
-                done: "Check linked",
+                done: t("checkLinked"),
                 missing: CHECK_UNAVAILABLE,
                 evidenceSource: "check",
               });
@@ -630,10 +635,10 @@ export default function ControlEvidenceItems({
           <ConfirmDialog
             isOpen
             onClose={() => setTask(undefined)}
-            title={`Retire ${activeItem.name}?`}
-            description="The item leaves this control. Its history and linked documents stay."
+            title={t("retire1", { value: activeItem.name })}
+            description={t("theItemLeavesThisControlItsHistoryAnd")}
             error={error || undefined}
-            actionLabel={error ? "Retry retirement" : "Retire"}
+            actionLabel={error ? t("retryRetirement") : t("retire")}
             isBusy={busy}
             onConfirm={() => {
               void run({
@@ -643,7 +648,7 @@ export default function ControlEvidenceItems({
                     { ...definitionOf(activeItem), status: "retired", notApplicableReason: null }, requestId);
                   return null;
                 },
-                done: "Evidence item retired",
+                done: t("evidenceItemRetired"),
                 revises: activeItem.id,
                 changesOffer: activeItem.libraryItemId !== null,
               });

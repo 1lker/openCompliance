@@ -1,3 +1,4 @@
+import { useTranslation } from "react-i18next";
 import { Heading } from "@astryxdesign/core/Heading";
 import { ListItem } from "@astryxdesign/core/List";
 import { useId } from "react";
@@ -18,7 +19,8 @@ import { useControlSubsectionLevel } from "./outline";
 function RecordedBy({ label, person, member, timestamp }: {
   label: string; person: PersonRecord | undefined; member: string; timestamp: string;
 }) {
-  if (!person) return <ScopeRecordTime label={`${label} by`} member={member} timestamp={timestamp} />;
+  const { t } = useTranslation("controls-frameworks");
+  if (!person) return <ScopeRecordTime label={t("label1By", { value: label })} member={member} timestamp={timestamp} />;
   return <Person person={person} secondary={`${label} ${formatDateTime(timestamp)}`} inline />;
 }
 
@@ -26,16 +28,18 @@ type Submission = NonNullable<EvidenceRequest["submission"]>;
 type Review = RequestAttempt["review"];
 
 export function SubmittedBy({ submission }: { submission: Submission }) {
-  return <RecordedBy label="Submitted" person={submission.submittedBy} member={submission.submittedByMemberId} timestamp={submission.submittedAt} />;
+  const { t } = useTranslation("controls-frameworks");
+  return <RecordedBy label={t("submitted")} person={submission.submittedBy} member={submission.submittedByMemberId} timestamp={submission.submittedAt} />;
 }
 
 /** The request's due, submitted or covered state, plus any returned or inactive-assignee notice. */
 export function EvidenceRequestStatus({ request }: { request: EvidenceRequest }) {
+  const { t } = useTranslation("controls-frameworks");
   const waiting = awaitsSubmission(request);
   return (
     <InlineRow>
       {request.status === "submitted"
-        ? <LifecycleText kind="evidence_request" state="submitted" detail={<>due <DateText value={request.dueOn} /></>} />
+        ? <LifecycleText kind="evidence_request" state="submitted" detail={<>{t("dueText")} <DateText value={request.dueOn} /></>} />
         : coveredBeforeAnswer(request)
           ? <LifecycleText kind="evidence_request" state="covered" />
           : <DueText date={request.dueOn} state={request.overdue ? "overdue" : "due_soon"} />}
@@ -54,13 +58,14 @@ function ReviewDecision({ review }: { review: Review }) {
 }
 
 export function ReviewFacts({ review }: { review: Review }) {
+  const { t } = useTranslation("controls-frameworks");
   return (
     <TightStack>
       <InlineRow>
         <ReviewDecision review={review} />
         {review.independent === false && <LifecycleText kind="evidence_review" state="not_independent" />}
       </InlineRow>
-      <RecordedBy label="Reviewed" person={review.reviewedBy} member={review.reviewedByMemberId} timestamp={review.reviewedAt} />
+      <RecordedBy label={t("reviewed")} person={review.reviewedBy} member={review.reviewedByMemberId} timestamp={review.reviewedAt} />
       <WrittenText as="p">{review.reason}</WrittenText>
     </TightStack>
   );
@@ -87,13 +92,14 @@ export function RequestHistory({ request, canDownload, level }: {
   /** Shared section heading level (2 on a record page, 3 inside a section or drawer); omits to follow the control outline. */
   level?: 2 | 3;
 }) {
+  const { t } = useTranslation("controls-frameworks");
   const subsectionLevel = useControlSubsectionLevel();
   const headingId = useId();
   const history = request.history ?? [];
   const changes = changesOf(request);
   if (!history.length && !changes.length) return null;
   const list = (
-    <Rows kind="log" aria-label="Request history">
+    <Rows kind="log" aria-label={t("requestHistory")}>
       {history.map(({ submission, review }) => (
         <ListItem key={`attempt-${submission.attempt}`}
           label={submission.evidence.title}
@@ -107,19 +113,19 @@ export function RequestHistory({ request, canDownload, level }: {
       ))}
       {changes.map((entry, index) => entry.kind === "reassigned" ? (
         <ListItem key={`reassigned-${index}`}
-          label={`Reassigned from ${entry.change.from.displayName} to ${entry.change.to.displayName}`}
+          label={t("reassignedFrom1To2", { value: entry.change.from.displayName, second: entry.change.to.displayName })}
           description={(
             <TightStack>
-              <Person person={entry.change.reassignedBy} secondary={`Reassigned ${formatDateTime(entry.change.reassignedAt)}`} inline />
+              <Person person={entry.change.reassignedBy} secondary={t("reassigned1", { value: formatDateTime(entry.change.reassignedAt) })} inline />
               <WrittenText as="p">{entry.change.reason}</WrittenText>
             </TightStack>
           )} />
       ) : (
         <ListItem key={`due-${index}`}
-          label={<>Due date changed from <DateText value={entry.change.fromDueOn} /> to <DateText value={entry.change.toDueOn} /></>}
+          label={<>{t("dueDateChangedFrom")} <DateText value={entry.change.fromDueOn} /> {t("to")} <DateText value={entry.change.toDueOn} /></>}
           description={(
             <TightStack>
-              <Person person={entry.change.changedBy} secondary={`Changed ${formatDateTime(entry.change.changedAt)}`} inline />
+              <Person person={entry.change.changedBy} secondary={t("changed1", { value: formatDateTime(entry.change.changedAt) })} inline />
               <WrittenText as="p">{entry.change.reason}</WrittenText>
             </TightStack>
           )} />
@@ -128,11 +134,11 @@ export function RequestHistory({ request, canDownload, level }: {
   );
   const effectiveLevel = level ?? subsectionLevel;
   if (effectiveLevel === 2 || effectiveLevel === 3) {
-    return <Region title="History" level={effectiveLevel}>{list}</Region>;
+    return <Region title={t("history")} level={effectiveLevel}>{list}</Region>;
   }
   return (
     <ContentStack as="section" aria-labelledby={headingId}>
-      <Heading level={3} accessibilityLevel={4} id={headingId}>History</Heading>
+      <Heading level={3} accessibilityLevel={4} id={headingId}>{t("history")}</Heading>
       {list}
     </ContentStack>
   );

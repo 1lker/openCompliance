@@ -1,3 +1,6 @@
+import { useTranslation } from "react-i18next";
+import { translate } from "../i18n/controlsFrameworks";
+import { formatCount } from "../ui/format";
 import type { ISODateString } from "@astryxdesign/core/Calendar";
 import { NumberInput } from "@astryxdesign/core/NumberInput";
 import { RadioList, RadioListItem } from "@astryxdesign/core/RadioList";
@@ -27,8 +30,8 @@ import { Notice } from "../ui/states";
 /** The API refuses a grace window as long as the shortest period of the chosen interval. */
 const GRACE_TOO_LONG = "evidence_grace_too_long";
 const REVIEW_INTERVAL_TOO_LONG = "review_interval_too_long";
-const OWNER_UNAVAILABLE = "The selected owner is unavailable. Choose an active operator.";
-const ASSIGNEE_UNAVAILABLE = "The selected evidence assignee is unavailable. Choose an active operator.";
+const OWNER_UNAVAILABLE = translate("theSelectedOwnerIsUnavailableChooseAnActive");
+const ASSIGNEE_UNAVAILABLE = translate("theSelectedEvidenceAssigneeIsUnavailableChooseAn");
 
 type ControlField =
   | "title"
@@ -73,14 +76,14 @@ function evidenceFields(
 
 function createFailure(failure: unknown, rule: string | null) {
   if (failure instanceof ApiError) {
-    if (failure.code === "automated_rule_unknown") return `This release does not run ${rule ?? "that test"}. Choose one of the listed tests.`;
-    if (failure.code === "request_id_reused") return "This request conflicts with an existing control. Edit the definition or cancel.";
-    if (failure.code === "control_unchanged") return "The definition is the same as the current revision. Make a change before saving.";
-    if (failure.code === REVIEW_INTERVAL_TOO_LONG) return "Choose a shorter review interval.";
-    if (failure.status === 404) return "The control owner or the evidence assignee is unavailable. Choose an active operator for each and try again.";
-    if (failure.status === 400) return "Review the control definition and try again.";
+    if (failure.code === "automated_rule_unknown") return translate("thisReleaseDoesNotRun1ChooseOne", { value: rule ?? translate("thatTest") });
+    if (failure.code === "request_id_reused") return translate("thisRequestConflictsWithAnExistingControlEdit");
+    if (failure.code === "control_unchanged") return translate("theDefinitionIsTheSameAsTheCurrent");
+    if (failure.code === REVIEW_INTERVAL_TOO_LONG) return translate("chooseAShorterReviewInterval");
+    if (failure.status === 404) return translate("theControlOwnerOrTheEvidenceAssigneeIs");
+    if (failure.status === 400) return translate("reviewTheControlDefinitionAndTryAgain");
   }
-  return "Could not save this control. Try again.";
+  return translate("couldNotSaveThisControlTryAgain");
 }
 
 /** The tests this release describes, every version, for an automated control to name. */
@@ -91,6 +94,7 @@ function AutomatedRuleField({ access, value, onChange, onAccessChange, isDisable
   onAccessChange: (error?: ApiError) => void;
   isDisabled: boolean;
 }) {
+  const { t } = useTranslation("controls-frameworks");
   const read = useCallback((signal: AbortSignal) => readCatalog(access, signal), [access]);
   const catalog = useFrameworkResource(read, onAccessChange);
   const options = (catalog.data?.value.entries ?? []).flatMap((entry) => entry.versions.map((version) => ({
@@ -101,18 +105,18 @@ function AutomatedRuleField({ access, value, onChange, onAccessChange, isDisable
     return (
       <PageFailure
         kind="load"
-        title="Could not load the tests this release runs."
+        title={t("couldNotLoadTheTestsThisReleaseRuns")}
         onRetry={() => void catalog.load()}
       />
     );
   }
   return (
     <Selector
-      label="Automated test"
-      description="The test that checks this control, with its version. Leave empty when no listed test checks it."
+      label={t("automatedTest")}
+      description={t("theTestThatChecksThisControlWithIts")}
       options={options}
       value={options.some((option) => option.value === value) ? value : null}
-      placeholder={catalog.data ? "Choose a test" : "Loading tests"}
+      placeholder={catalog.data ? t("chooseATest") : t("loadingTests")}
       hasClear
       isOptional
       isDisabled={isDisabled || !catalog.data}
@@ -145,6 +149,7 @@ export default function ControlDefinitionForm({
   onCancel: () => void;
   returnFocusFallbackRef?: RefObject<HTMLElement | null>;
 }) {
+  const { t } = useTranslation("controls-frameworks");
   const defaultOwnerId = initial ? (initial.ownerActive ? initial.ownerMemberId : "") : access.memberId;
   const [title, setTitle] = useState(initial?.title ?? "");
   const [objective, setObjective] = useState(initial?.objective ?? "");
@@ -198,22 +203,22 @@ export default function ControlDefinitionForm({
   }
 
   function validateReviewDateValue(value: ISODateString | undefined, rejected: boolean): string | undefined {
-    if (rejected) return "Enter a valid next review date.";
-    if (!value) return "Choose a next review date.";
-    if (!isControlDate(value)) return "Enter a valid next review date.";
+    if (rejected) return t("enterAValidNextReviewDate");
+    if (!value) return t("chooseANextReviewDate");
+    if (!isControlDate(value)) return t("enterAValidNextReviewDate");
     return undefined;
   }
 
   function validateReviewIntervalValue(value: number | null): string | undefined {
     if (value != null && (!Number.isInteger(value) || value < 1)) {
-      return "Enter the review interval as a whole number of months.";
+      return t("enterTheReviewIntervalAsAWholeNumber");
     }
     return undefined;
   }
 
   function validateGraceDaysValue(value: number | null): string | undefined {
     if (value != null && (!Number.isInteger(value) || value < 0)) {
-      return "Enter the grace window as a whole number of days.";
+      return t("enterTheGraceWindowAsAWholeNumber");
     }
     return undefined;
   }
@@ -232,21 +237,21 @@ export default function ControlDefinitionForm({
       ...evidenceFields(cadence, rule, interval, graceDays, assigneeMemberId),
     } satisfies ControlDefinition;
     const next: FieldProblems<ControlField> = {};
-    const titleError = validateTextField(title, TITLE_MAX, "Enter a title.", `Use up to ${TITLE_MAX} characters for the title.`);
+    const titleError = validateTextField(title, TITLE_MAX, t("enterATitle"), t("useUpTo1CharactersForTheTitle", { value: TITLE_MAX }));
     if (titleError) next.title = titleError;
-    const objectiveError = validateTextField(objective, TEXT_MAX, "Enter an objective.", `Use up to ${TEXT_MAX.toLocaleString("en")} characters for the objective.`);
+    const objectiveError = validateTextField(objective, TEXT_MAX, t("enterAnObjective"), t("useUpTo1CharactersForTheObjective", { value: formatCount(TEXT_MAX) }));
     if (objectiveError) next.objective = objectiveError;
-    const scopeError = validateTextField(scope, TEXT_MAX, "Enter a scope.", `Use up to ${TEXT_MAX.toLocaleString("en")} characters for the scope.`);
+    const scopeError = validateTextField(scope, TEXT_MAX, t("enterAScope"), t("useUpTo1CharactersForTheScope", { value: formatCount(TEXT_MAX) }));
     if (scopeError) next.scope = scopeError;
     if (!isValidMemberId(ownerMemberId)) {
-      next.owner = "Select an active operator as the control owner.";
+      next.owner = t("selectAnActiveOperatorAsTheControlOwner");
     }
     if (applicability === "excluded") {
       const rationaleError = validateTextField(
         rationale,
         TEXT_MAX,
-        "Enter a rationale for excluding this control.",
-        `Use up to ${TEXT_MAX.toLocaleString("en")} characters for the rationale.`,
+        t("enterARationaleForExcludingThisControl"),
+        t("useUpTo1CharactersForTheRationale", { value: formatCount(TEXT_MAX) }),
       );
       if (rationaleError) next.rationale = rationaleError;
     }
@@ -257,7 +262,7 @@ export default function ControlDefinitionForm({
       if (reviewIntervalError) next.reviewInterval = reviewIntervalError;
     }
     if (cadence === "periodic_manual" && !interval) {
-      next.interval = "Choose how often evidence is collected.";
+      next.interval = t("chooseHowOftenEvidenceIsCollected");
     }
     const graceError = validateGraceDaysValue(definition.evidenceGraceDays ?? null);
     if (graceError) next.graceDays = graceError;
@@ -289,9 +294,9 @@ export default function ControlDefinitionForm({
       } else if (failure instanceof ApiError && failure.code === GRACE_TOO_LONG) {
         setGraceTooLong(true);
       } else if (failure instanceof ApiError && failure.code === REVIEW_INTERVAL_TOO_LONG) {
-        setFieldProblem("reviewInterval", "Choose a shorter review interval.");
+        setFieldProblem("reviewInterval", t("chooseAShorterReviewInterval"));
       } else if (failure instanceof ApiError && failure.code === "exclusion_rationale_required") {
-        setFieldProblem("rationale", "Enter a rationale for excluding this control.");
+        setFieldProblem("rationale", t("enterARationaleForExcludingThisControl"));
       } else if (failure instanceof ApiError && failure.status === 404 && ownerChanged !== assigneeChanged) {
         setFieldProblem(ownerChanged ? "owner" : "assignee", ownerChanged ? OWNER_UNAVAILABLE : ASSIGNEE_UNAVAILABLE);
       } else {
@@ -325,7 +330,7 @@ export default function ControlDefinitionForm({
     try {
       await onLoadLatest(signal);
     } catch {
-      if (!signal.aborted) setError("Could not load the latest revision. Try again.");
+      if (!signal.aborted) setError(t("couldNotLoadTheLatestRevisionTryAgain"));
     } finally {
       pending.current = false;
       if (!signal.aborted) setBusy(false);
@@ -348,42 +353,42 @@ export default function ControlDefinitionForm({
     || interval !== (initial?.evidenceInterval ?? null)
     || graceDays !== (initial?.evidenceGraceDays ?? null)
     || assigneeMemberId !== (initial?.evidenceAssigneeMemberId ?? "");
-  const heading = initial ? "Edit control" : "New control";
+  const heading = initial ? t("editControl") : t("newControl");
   const subtitle = initial ? initial.title : undefined;
   const unchangedEdit = Boolean(initial) && !conflict && !isDirty;
   return (
     <FormDrawer title={heading} subtitle={subtitle} size="wide"
       returnFocusFallbackRef={returnFocusFallbackRef} onClose={onCancel}
       onSubmit={() => void (conflict ? loadLatest() : submit())}
-      submitLabel={conflict ? "Load latest revision" : initial ? "Save changes" : "Save control"} isSubmitting={busy} isDirty={isDirty}
+      submitLabel={conflict ? t("loadLatestRevision") : initial ? t("saveChanges") : t("saveControl")} isSubmitting={busy} isDirty={isDirty}
       isSubmitDisabled={unchangedEdit}
-      disabledReason={unchangedEdit ? "No changes to save." : undefined}
+      disabledReason={unchangedEdit ? t("noChangesToSave") : undefined}
       error={error && !hasFieldProblems(problems) ? error : undefined} onFormChange={() => setError("")}>
       <TextInput
-        label="Title"
+        label={t("title")}
         value={title}
         onChange={(value) => { setTitle(value); clearProblem("title"); }}
-        onBlur={() => setFieldProblem("title", validateTextField(title, TITLE_MAX, "Enter a title.", `Use up to ${TITLE_MAX} characters for the title.`))}
+        onBlur={() => setFieldProblem("title", validateTextField(title, TITLE_MAX, t("enterATitle"), t("useUpTo1CharactersForTheTitle", { value: TITLE_MAX })))}
         hasAutoFocus
         isRequired
         isDisabled={locked}
         status={fieldStatus(problems, "title")}
       />
       <TextArea
-        label="Objective"
+        label={t("objective")}
         value={objective}
         onChange={(value) => { setObjective(value); clearProblem("objective"); }}
-        onBlur={() => setFieldProblem("objective", validateTextField(objective, TEXT_MAX, "Enter an objective.", `Use up to ${TEXT_MAX.toLocaleString("en")} characters for the objective.`))}
+        onBlur={() => setFieldProblem("objective", validateTextField(objective, TEXT_MAX, t("enterAnObjective"), t("useUpTo1CharactersForTheObjective", { value: formatCount(TEXT_MAX) })))}
         rows={3}
         isRequired
         isDisabled={locked}
         status={fieldStatus(problems, "objective")}
       />
       <TextArea
-        label="Scope"
+        label={t("scope")}
         value={scope}
         onChange={(value) => { setScope(value); clearProblem("scope"); }}
-        onBlur={() => setFieldProblem("scope", validateTextField(scope, TEXT_MAX, "Enter a scope.", `Use up to ${TEXT_MAX.toLocaleString("en")} characters for the scope.`))}
+        onBlur={() => setFieldProblem("scope", validateTextField(scope, TEXT_MAX, t("enterAScope"), t("useUpTo1CharactersForTheScope", { value: formatCount(TEXT_MAX) })))}
         rows={3}
         isRequired
         isDisabled={locked}
@@ -392,7 +397,7 @@ export default function ControlDefinitionForm({
       <PersonPicker
         access={access}
         role="operator"
-        label="Control owner"
+        label={t("controlOwner")}
         value={ownerMemberId}
         onChange={(value) => { setOwnerMemberId(value); clearProblem("owner"); }}
         onAuthFailure={(failure) => onAccessChange(failure?.status === 404 ? undefined : failure)}
@@ -402,7 +407,7 @@ export default function ControlDefinitionForm({
         knownPeople={initial?.owner ? [initial.owner] : undefined}
       />
       <RadioList
-        label="Applicability"
+        label={t("applicability")}
         value={applicability}
         onChange={(value) => {
           if (value === "applicable" || value === "excluded") {
@@ -412,17 +417,17 @@ export default function ControlDefinitionForm({
         }}
         isDisabled={locked}
       >
-        <RadioListItem value="applicable" label="Applicable" />
-        <RadioListItem value="excluded" label="Excluded" />
+        <RadioListItem value="applicable" label={t("applicable")} />
+        <RadioListItem value="excluded" label={t("excluded")} />
       </RadioList>
       {applicability === "excluded" && (
         <TextArea
-          label="Applicability rationale"
+          label={t("applicabilityRationale")}
           value={rationale}
           onChange={(value) => { setRationale(value); clearProblem("rationale"); }}
           onBlur={() => setFieldProblem(
             "rationale",
-            validateTextField(rationale, TEXT_MAX, "Enter a rationale for excluding this control.", `Use up to ${TEXT_MAX.toLocaleString("en")} characters for the rationale.`),
+            validateTextField(rationale, TEXT_MAX, t("enterARationaleForExcludingThisControl"), t("useUpTo1CharactersForTheRationale", { value: formatCount(TEXT_MAX) })),
           )}
           rows={3}
           isRequired
@@ -431,7 +436,7 @@ export default function ControlDefinitionForm({
         />
       )}
       <DateField
-        label="Next review date"
+        label={t("nextReviewDate")}
         value={reviewDate}
         onChange={(value) => { setReviewDate(value ?? undefined); clearProblem("reviewDate"); }}
         onBlur={() => setFieldProblem("reviewDate", validateReviewDateValue(reviewDate, reviewDateRejected))}
@@ -446,8 +451,8 @@ export default function ControlDefinitionForm({
       />
       {!initial && (
         <NumberInput
-          label="Review interval"
-          description="Leave empty to review on the date above only."
+          label={t("reviewInterval")}
+          description={t("leaveEmptyToReviewOnTheDateAbove")}
           units="months"
           value={reviewIntervalMonths ?? undefined}
           onChange={(months) => {
@@ -464,7 +469,7 @@ export default function ControlDefinitionForm({
         />
       )}
       <Selector
-        label="Evidence type"
+        label={t("evidenceType")}
         value={cadence ?? NOT_SET}
         onChange={(value) => chooseType(isEvidenceType(value) ? value : null)}
         options={EVIDENCE_TYPE_OPTIONS}
@@ -477,7 +482,7 @@ export default function ControlDefinitionForm({
       {cadence === "periodic_manual" && (
         <>
           <Selector
-            label="Collection interval"
+            label={t("collectionInterval")}
             value={interval ?? undefined}
             onChange={(value) => { setEvidenceInterval(value && isInterval(value) ? value : null); clearProblem("interval"); }}
             options={INTERVAL_OPTIONS}
@@ -486,8 +491,8 @@ export default function ControlDefinitionForm({
             isDisabled={locked}
           />
           <NumberInput
-            label="Grace window"
-            description="Days after a period starts while the previous period's evidence still counts. Leave empty for none."
+            label={t("graceWindow")}
+            description={t("daysAfterAPeriodStartsWhileThePrevious")}
             units="days"
             value={graceDays ?? undefined}
             onChange={(days) => {
@@ -496,7 +501,7 @@ export default function ControlDefinitionForm({
               clearProblem("graceDays");
             }}
             onBlur={() => setFieldProblem("graceDays", validateGraceDaysValue(graceDays))}
-            status={graceTooLong ? { type: "error", message: "Use fewer days than one collection period." } : fieldStatus(problems, "graceDays")}
+            status={graceTooLong ? { type: "error", message: t("useFewerDaysThanOneCollectionPeriod") } : fieldStatus(problems, "graceDays")}
             hasClear
             min={0}
             isIntegerOnly
@@ -506,8 +511,8 @@ export default function ControlDefinitionForm({
           <PersonPicker
             access={access}
             role="operator"
-            label="Evidence assignee"
-            description="Defaults to the control owner when empty."
+            label={t("evidenceAssignee")}
+            description={t("defaultsToTheControlOwnerWhenEmpty")}
             knownPeople={initial?.evidenceAssignee ? [initial.evidenceAssignee] : undefined}
             value={assigneeMemberId}
             onChange={(value) => { setAssigneeMemberId(value); clearProblem("assignee"); }}
@@ -519,7 +524,7 @@ export default function ControlDefinitionForm({
         </>
       )}
       {conflict && (
-        <Notice status="error" title="This control has a newer revision. Load the latest revision to replace this draft before editing again." />
+        <Notice status="error" title={t("thisControlHasANewerRevisionLoadThe")} />
       )}
     </FormDrawer>
   );

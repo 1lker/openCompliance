@@ -1,3 +1,4 @@
+import { translate } from "../i18n/controlsFrameworks";
 import { Button } from "@astryxdesign/core/Button";
 import type { ReactNode } from "react";
 import { PageHeaderMenu } from "../ui/PageHeader";
@@ -9,12 +10,12 @@ export const IMPORT_PACK_BUTTON_ID = "import-custom-pack";
 export const ADD_STARTER_CONTROLS_BUTTON_ID = "add-starter-controls";
 
 /** Below 640 px the header's "..." holds both actions; closing either flow returns focus to it. */
-export const FRAMEWORK_ACTIONS_MENU_LABEL = "More framework actions";
+
 
 /** The header control that opened a framework flow: its button from 640 px up, the "..." below. */
 export function frameworkActionOpener(buttonId: string): HTMLElement | null {
   return document.getElementById(buttonId)
-    ?? document.querySelector<HTMLElement>(`.oc-page-header button[aria-label="${FRAMEWORK_ACTIONS_MENU_LABEL}"]`);
+    ?? document.querySelector<HTMLElement>(`.oc-page-header button[aria-label="${translate("moreFrameworkActions")}"]`);
 }
 
 type Props = {
@@ -38,17 +39,17 @@ export function frameworkHeaderAction(search: string, { onImportPack, onAddStart
   if (params.has("pack") || params.get("tab") === "applicability") return undefined;
   if (narrow) {
     return (
-      <PageHeaderMenu label={FRAMEWORK_ACTIONS_MENU_LABEL} items={[
-        { label: "Add starter controls", onClick: onAddStarter },
-        { label: "Import custom pack", onClick: onImportPack },
+      <PageHeaderMenu label={translate("moreFrameworkActions")} items={[
+        { label: translate("addStarterControls"), onClick: onAddStarter },
+        { label: translate("importCustomPack"), onClick: onImportPack },
       ]} />
     );
   }
   return (
     <>
-      <Button id={IMPORT_PACK_BUTTON_ID} variant="secondary" label="Import custom pack"
+      <Button id={IMPORT_PACK_BUTTON_ID} variant="secondary" label={translate("importCustomPack")}
         onClick={(event) => { event.currentTarget.focus(); onImportPack(); }} />
-      <Button id={ADD_STARTER_CONTROLS_BUTTON_ID} variant="primary" label="Add starter controls"
+      <Button id={ADD_STARTER_CONTROLS_BUTTON_ID} variant="primary" label={translate("addStarterControls")}
         onClick={(event) => { event.currentTarget.focus(); onAddStarter(); }} />
     </>
   );

@@ -1,3 +1,4 @@
+import { useTranslation } from "react-i18next";
 import { Button } from "@astryxdesign/core/Button";
 import { Text } from "@astryxdesign/core/Text";
 import { useCallback, useEffect, useRef } from "react";
@@ -42,6 +43,7 @@ export default function ControlEvidence({
   onReloadControl: (signal: AbortSignal) => Promise<unknown>;
   onEvidenceChange?: () => void;
 }) {
+  const { t } = useTranslation("controls-frameworks");
   const sectionLevel = useControlSectionLevel();
   const subsectionLevel = useControlSubsectionLevel();
   const vm = useControlEvidence(access, control, onAccessError, onReloadControl, onEvidenceChange, refreshToken);
@@ -108,32 +110,32 @@ export default function ControlEvidence({
 
   return (
     <Region
-      title="Linked checks"
+      title={t("linkedChecks")}
       level={sectionLevel}
       headingId="linked-evidence-heading"
       actions={canChange && !hideWhenEmpty ? (
-        <Button label="Link check" variant="secondary" onClick={() => void vm.choose()} />
+        <Button label={t("linkCheck")} variant="secondary" onClick={() => void vm.choose()} />
       ) : undefined}
     >
       {overlays}
 
       {vm.listBusy && !vm.page && (
-        <RegionSkeleton label="Loading linked checks" rows={2} />
+        <RegionSkeleton label={t("loadingLinkedChecks")} rows={2} />
       )}
       {vm.listError && (
         <PageFailure
           kind="load"
-          title="Could not load linked checks."
+          title={t("couldNotLoadLinkedChecks")}
           onRetry={vm.list.retry}
         />
       )}
       {vm.page?.links.length ? (
-        <Rows aria-label="Evidence linked to this control">
+        <Rows aria-label={t("evidenceLinkedToThisControl")}>
           {vm.page.links.map((link) => {
             const metaText = [
-              `Checked ${formatDateTime(link.checkedAt)}`,
+              t("checked1", { value: formatDateTime(link.checkedAt) }),
               ...(link.controlRevision < latestControlRevision
-                ? [`Revision ${link.controlRevision} (current ${latestControlRevision})`]
+                ? [t("revision1Current2", { value: link.controlRevision, second: latestControlRevision })]
                 : []),
               ...(link.selfReported ? [SELF_REPORTED] : []),
             ].join(", ");
@@ -145,15 +147,15 @@ export default function ControlEvidence({
                 meta={(
                   <InlineFacts
                     items={[
-                      <>Checked <DateText value={link.checkedAt} withTime /></>,
+                      <>{t("checked")} <DateText value={link.checkedAt} withTime /></>,
                       link.controlRevision < latestControlRevision
-                        && `Revision ${link.controlRevision} (current ${latestControlRevision})`,
+                        && t("revision1Current2", { value: link.controlRevision, second: latestControlRevision }),
                       link.selfReported && SELF_REPORTED,
                     ]}
                   />
                 )}
                 metaTitle={metaText}
-                activateHint="Inspect receipt"
+                activateHint={t("inspectReceipt")}
                 onActivate={() => void receipt.openReceipt(link)}
               />
             );
@@ -164,16 +166,16 @@ export default function ControlEvidence({
           headingLevel={subsectionLevel}
           variant="first-use"
           placement="region"
-          hint="Link a retained check snapshot to pin its result to this control revision."
+          hint={t("linkARetainedCheckSnapshotToPinIts")}
         >
-          No linked checks
+          {t("noLinkedChecks")}
         </EmptyState>
       )}
-      <RecordPages label="Linked check pages" page={vm.list.page} hasMore={vm.list.hasMore}
+      <RecordPages label={t("linkedCheckPages")} page={vm.list.page} hasMore={vm.list.hasMore}
         pageSize={REGISTER_PAGE_SIZE} itemCount={vm.page?.links.length ?? 0}
         isDisabled={vm.listBusy} onChange={vm.list.goTo}
         failure={vm.list.failedPage !== null && vm.list.failedPage > 1
-          ? { title: "Could not load more linked checks.", onRetry: vm.list.retry, isRetrying: vm.listBusy }
+          ? { title: t("couldNotLoadMoreLinkedChecks"), onRetry: vm.list.retry, isRetrying: vm.listBusy }
           : undefined} />
     </Region>
   );

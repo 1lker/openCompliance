@@ -1,3 +1,6 @@
+import { useTranslation } from "react-i18next";
+import { translate } from "../i18n/controlsFrameworks";
+import { i18n } from "../i18n";
 import { MetadataListItem } from "@astryxdesign/core/MetadataList";
 import { Text } from "@astryxdesign/core/Text";
 import type { Check, CheckSource, SelfReportedSource, WorkspaceAccess } from "../api";
@@ -15,32 +18,33 @@ const coverage: Record<CheckSource["coverage"], Coverage> = {
 };
 
 const reasons: Record<CheckSource["coverageReasons"][number], string> = {
-  missing_permission: "missing permission",
-  pagination_gap: "pagination gap",
-  rate_limit: "rate limit",
-  source_unavailable: "source unavailable",
-  out_of_licence: "out of licence",
-  unconfirmed_roster: "undecided roster difference",
-  setting_not_set: "test setting not set",
-  overlapping_settings: "overlapping test settings",
+  get missing_permission() { return translate("missingPermission"); },
+  get pagination_gap() { return translate("paginationGap"); },
+  get rate_limit() { return translate("rateLimit"); },
+  get source_unavailable() { return translate("sourceUnavailable"); },
+  get out_of_licence() { return translate("outOfLicence"); },
+  get unconfirmed_roster() { return translate("undecidedRosterDifference"); },
+  get setting_not_set() { return translate("testSettingNotSet"); },
+  get overlapping_settings() { return translate("overlappingTestSettings"); },
 };
 
-const settingListFormat = new Intl.ListFormat("en", { type: "conjunction" });
+
 
 function formatReason(
   reason: CheckSource["coverageReasons"][number],
   unsetSettings?: readonly string[],
   overlappingSettings?: readonly string[],
 ): string {
+  const settingListFormat = new Intl.ListFormat(i18n.language, { type: "conjunction" });
   if (reason === "setting_not_set" && unsetSettings && unsetSettings.length > 0) {
     return unsetSettings.length === 1
-      ? `${unsetSettings[0]} is not set`
-      : `${settingListFormat.format(unsetSettings)} are not set`;
+      ? translate("label1IsNotSet", { value: unsetSettings[0] })
+      : translate("label1AreNotSet", { value: settingListFormat.format(unsetSettings) });
   }
   if (reason === "overlapping_settings" && overlappingSettings && overlappingSettings.length > 0) {
     return overlappingSettings.length === 1
-      ? `${overlappingSettings[0]} has overlapping values`
-      : `${settingListFormat.format(overlappingSettings)} overlap`;
+      ? translate("label1HasOverlappingValues", { value: overlappingSettings[0] })
+      : translate("label1Overlap", { value: settingListFormat.format(overlappingSettings) });
   }
   return reasons[reason];
 }
@@ -52,7 +56,7 @@ const selfReportedCoverage: Record<string, Coverage> = {
 };
 
 /** What a list row says about a check a script reported, beside or in place of a repository. */
-export const SELF_REPORTED = "Self-reported";
+export const SELF_REPORTED = translate("selfReported");
 
 /**
  * What a list row shows where a connector check shows its repository: a self-reported check shows its
@@ -64,12 +68,13 @@ export function checkSubjectText(check: { repository: string; selfReported?: unk
 
 /** Where a connector check names its repository: the subject a script reported on, and the API token it used. */
 export function SelfReportedSubject({ subject, source }: { subject: string; source: SelfReportedSource }) {
+  const { t } = useTranslation("controls-frameworks");
   return (
-    <MetadataListItem label="Subject">
+    <MetadataListItem label={t("subject")}>
       <TightStack>
         <Text>{subject}</Text>
         <Text type="supporting" color="secondary">
-          Self-reported through the API token <bdi>{source.tokenName}</bdi>
+          {t("selfReportedThroughTheAPIToken")} <bdi>{source.tokenName}</bdi>
         </Text>
       </TightStack>
     </MetadataListItem>
@@ -78,51 +83,51 @@ export function SelfReportedSubject({ subject, source }: { subject: string; sour
 
 type SourceNoun = { label: string; identifier: boolean };
 
-const repositoryNoun: SourceNoun = { label: "Repository", identifier: true };
+const repositoryNoun: SourceNoun = { get label() { return translate("repository"); }, identifier: true };
 
 const sourceNouns: Record<CheckSource["provider"], SourceNoun> = {
   github: repositoryNoun,
   azure_devops: repositoryNoun,
   bitbucket: repositoryNoun,
   gitlab: repositoryNoun,
-  google_workspace: { label: "Google Workspace tenant", identifier: false },
-  google_cloud: { label: "Google Cloud project", identifier: false },
-  slack: { label: "Slack workspace", identifier: false },
-  email_domain: { label: "Email domain", identifier: false },
-  azure: { label: "Azure subscription", identifier: false },
-  aws: { label: "AWS account", identifier: false },
-  entra: { label: "Microsoft Entra tenant", identifier: false },
-  okta: { label: "Okta org", identifier: false },
-  rippling: { label: "Rippling company", identifier: false },
-  jumpcloud: { label: "JumpCloud organization", identifier: false },
-  supabase: { label: "Supabase organization", identifier: false },
-  vercel: { label: "Vercel team", identifier: false },
-  cloudflare: { label: "Cloudflare account", identifier: false },
-  netlify: { label: "Netlify team", identifier: false },
-  heroku: { label: "Heroku account", identifier: false },
-  render: { label: "Render workspace", identifier: false },
-  digitalocean: { label: "DigitalOcean team", identifier: false },
-  mongodb_atlas: { label: "MongoDB Atlas organization", identifier: false },
-  intune: { label: "Microsoft Intune tenant", identifier: false },
-  jamf_pro: { label: "Jamf Pro server", identifier: false },
-  kandji: { label: "Kandji (Iru) tenant", identifier: false },
-  crowdstrike_falcon: { label: "CrowdStrike Falcon tenant", identifier: false },
-  microsoft_defender_endpoint: { label: "Microsoft Defender for Endpoint tenant", identifier: false },
-  datadog: { label: "Datadog site", identifier: false },
-  knowbe4: { label: "KnowBe4 account", identifier: false },
-  onepassword: { label: "1Password account", identifier: false },
-  pagerduty: { label: "PagerDuty account", identifier: false },
-  bamboohr: { label: "BambooHR company", identifier: false },
-  deel: { label: "Deel organization", identifier: false },
-  jira: { label: "Jira Cloud site", identifier: false },
-  linear: { label: "Linear workspace", identifier: false },
-  snyk: { label: "Snyk organization", identifier: false },
-  sophos_central: { label: "Sophos Central tenant", identifier: false },
-  snowflake: { label: "Snowflake account", identifier: false },
-  tenable_vm: { label: "Tenable VM deployment", identifier: false },
-  qualys_vmdr: { label: "Qualys VMDR platform", identifier: false },
-  fleet: { label: "Fleet server", identifier: false },
-  people_joins: { label: "People joins", identifier: false },
+  google_workspace: { get label() { return translate("googleWorkspaceTenant"); }, identifier: false },
+  google_cloud: { get label() { return translate("googleCloudProject"); }, identifier: false },
+  slack: { get label() { return translate("slackWorkspace"); }, identifier: false },
+  email_domain: { get label() { return translate("emailDomain"); }, identifier: false },
+  azure: { get label() { return translate("azureSubscription"); }, identifier: false },
+  aws: { get label() { return translate("awsAccount"); }, identifier: false },
+  entra: { get label() { return translate("microsoftEntraTenant"); }, identifier: false },
+  okta: { get label() { return translate("oktaOrg"); }, identifier: false },
+  rippling: { get label() { return translate("ripplingCompany"); }, identifier: false },
+  jumpcloud: { get label() { return translate("jumpcloudOrganization"); }, identifier: false },
+  supabase: { get label() { return translate("supabaseOrganization"); }, identifier: false },
+  vercel: { get label() { return translate("vercelTeam"); }, identifier: false },
+  cloudflare: { get label() { return translate("cloudflareAccount"); }, identifier: false },
+  netlify: { get label() { return translate("netlifyTeam"); }, identifier: false },
+  heroku: { get label() { return translate("herokuAccount"); }, identifier: false },
+  render: { get label() { return translate("renderWorkspace"); }, identifier: false },
+  digitalocean: { get label() { return translate("digitaloceanTeam"); }, identifier: false },
+  mongodb_atlas: { get label() { return translate("mongodbAtlasOrganization"); }, identifier: false },
+  intune: { get label() { return translate("microsoftIntuneTenant"); }, identifier: false },
+  jamf_pro: { get label() { return translate("jamfProServer"); }, identifier: false },
+  kandji: { get label() { return translate("kandjiIruTenant"); }, identifier: false },
+  crowdstrike_falcon: { get label() { return translate("crowdstrikeFalconTenant"); }, identifier: false },
+  microsoft_defender_endpoint: { get label() { return translate("microsoftDefenderForEndpointTenant"); }, identifier: false },
+  datadog: { get label() { return translate("datadogSite"); }, identifier: false },
+  knowbe4: { get label() { return translate("knowbe4Account"); }, identifier: false },
+  onepassword: { get label() { return translate("label1passwordAccount"); }, identifier: false },
+  pagerduty: { get label() { return translate("pagerdutyAccount"); }, identifier: false },
+  bamboohr: { get label() { return translate("bamboohrCompany"); }, identifier: false },
+  deel: { get label() { return translate("deelOrganization"); }, identifier: false },
+  jira: { get label() { return translate("jiraCloudSite"); }, identifier: false },
+  linear: { get label() { return translate("linearWorkspace"); }, identifier: false },
+  snyk: { get label() { return translate("snykOrganization"); }, identifier: false },
+  sophos_central: { get label() { return translate("sophosCentralTenant"); }, identifier: false },
+  snowflake: { get label() { return translate("snowflakeAccount"); }, identifier: false },
+  tenable_vm: { get label() { return translate("tenableVMDeployment"); }, identifier: false },
+  qualys_vmdr: { get label() { return translate("qualysVMDRPlatform"); }, identifier: false },
+  fleet: { get label() { return translate("fleetServer"); }, identifier: false },
+  people_joins: { get label() { return translate("peopleJoins"); }, identifier: false },
 };
 
 /** The noun a source is known by, and whether its name is a machine identifier users copy. */
@@ -143,15 +148,16 @@ export function CheckSourceFacts({
   access?: WorkspaceAccess;
   omitSubject?: boolean;
 }) {
+  const { t } = useTranslation("controls-frameworks");
   const reported = check.selfReported;
   if (reported) {
     return (
       <>
-        {!omitSubject && <MetadataListItem label="Subject"><Text>{check.repository}</Text></MetadataListItem>}
-        <MetadataListItem label="Source">
-          <Text>Self-reported through the API token <bdi>{reported.tokenName}</bdi></Text>
+        {!omitSubject && <MetadataListItem label={t("subject")}><Text>{check.repository}</Text></MetadataListItem>}
+        <MetadataListItem label={t("source")}>
+          <Text>{t("selfReportedThroughTheAPIToken")} <bdi>{reported.tokenName}</bdi></Text>
         </MetadataListItem>
-        <MetadataListItem label="Coverage">
+        <MetadataListItem label={t("coverage")}>
           <CoverageText coverage={selfReportedCoverage[reported.coverage] ?? "not_assessed"} detail={reported.coverageReason ?? undefined} />
         </MetadataListItem>
       </>
@@ -180,15 +186,15 @@ export function CheckSourceFacts({
     <>
       {location}
       {source.health && (
-        <MetadataListItem label="Connection">
+        <MetadataListItem label={t("connection")}>
           <ConnectorHealthText state={source.health} />
         </MetadataListItem>
       )}
-      <MetadataListItem label="Coverage">
+      <MetadataListItem label={t("coverage")}>
         {settingsHref ? (
           <TightStack>
             <CoverageText coverage={coverage[source.coverage]} detail={gaps || undefined} />
-            <ActionLink isFlush href={settingsHref} label="Open test settings" />
+            <ActionLink isFlush href={settingsHref} label={t("openTestSettings")} />
           </TightStack>
         ) : (
           <CoverageText coverage={coverage[source.coverage]} detail={gaps || undefined} />

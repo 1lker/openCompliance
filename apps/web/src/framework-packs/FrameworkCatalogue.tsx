@@ -1,3 +1,6 @@
+import { useTranslation } from "react-i18next";
+import { translate } from "../i18n/controlsFrameworks";
+import { formatCount } from "../ui/format";
 import { Button } from "@astryxdesign/core/Button";
 import { Link } from "@astryxdesign/core/Link";
 import type { ReactNode } from "react";
@@ -15,33 +18,33 @@ const OTHER = "Other";
 type Listing = { description: string; categories: Category[] };
 
 const listings = new Map<string, Listing>([
-  ["aicpa-soc2-security", { description: "System access and safeguards", categories: ["Security"] }],
-  ["aicpa-soc2-availability", { description: "Service uptime and recovery", categories: ["Security"] }],
-  ["aicpa-soc2-confidentiality", { description: "Protecting confidential data", categories: ["Security", "Privacy"] }],
-  ["aicpa-soc2-privacy", { description: "Handling personal information", categories: ["Privacy"] }],
-  ["aicpa-soc2-processing-integrity", { description: "Accurate, complete processing", categories: ["Security"] }],
-  ["au-essential-eight", { description: "Australian cyber safeguards", categories: ["Security", "Regional"] }],
-  ["ccpa-cpra", { description: "California consumer privacy", categories: ["Privacy", "Regional"] }],
-  ["cmmc", { description: "US defense supplier security", categories: ["Security", "Sector", "Regional"] }],
-  ["eu-ai-act", { description: "EU rules for AI systems", categories: ["AI", "Regional"] }],
-  ["eu-cra", { description: "EU digital product security", categories: ["Security", "Regional"] }],
-  ["eu-dora", { description: "EU financial sector resilience", categories: ["Sector", "Regional"] }],
-  ["eu-gdpr", { description: "EU personal data protection", categories: ["Privacy", "Regional"] }],
-  ["eu-nis2", { description: "EU critical sector security", categories: ["Security", "Sector", "Regional"] }],
-  ["fedramp", { description: "US federal cloud security", categories: ["Security", "Sector", "Regional"] }],
-  ["ftc-safeguards", { description: "Financial customer data security", categories: ["Privacy", "Sector", "Regional"] }],
-  ["hipaa-security-rule", { description: "Electronic health data security", categories: ["Security", "Privacy", "Sector", "Regional"] }],
-  ["iso-iec-27001", { description: "Information security management", categories: ["Security"] }],
-  ["nist-ai-rmf", { description: "Managing AI risks", categories: ["AI"] }],
-  ["nist-csf", { description: "Cybersecurity risk management", categories: ["Security"] }],
-  ["nist-sp-800-171", { description: "Controlled unclassified data", categories: ["Security", "Sector"] }],
-  ["nist-sp-800-53", { description: "Security and privacy controls", categories: ["Security", "Privacy"] }],
-  ["nydfs-500", { description: "New York financial cybersecurity", categories: ["Security", "Sector", "Regional"] }],
-  ["pci-dss", { description: "Payment card data security", categories: ["Security", "Sector"] }],
-  ["tr-big-rehberi", { description: "Türkiye’s public sector security", categories: ["Security", "Regional", "Sector"] }],
-  ["tr-kvkk", { description: "Personal data protection in Türkiye", categories: ["Privacy", "Regional"] }],
-  ["uk-cyber-essentials", { description: "UK baseline cyber safeguards", categories: ["Security", "Regional"] }],
-  ["uk-gdpr", { description: "UK personal data protection", categories: ["Privacy", "Regional"] }],
+  ["aicpa-soc2-security", { get description() { return translate("systemAccessAndSafeguards"); }, categories: ["Security"] }],
+  ["aicpa-soc2-availability", { get description() { return translate("serviceUptimeAndRecovery"); }, categories: ["Security"] }],
+  ["aicpa-soc2-confidentiality", { get description() { return translate("protectingConfidentialData"); }, categories: ["Security", "Privacy"] }],
+  ["aicpa-soc2-privacy", { get description() { return translate("handlingPersonalInformation"); }, categories: ["Privacy"] }],
+  ["aicpa-soc2-processing-integrity", { get description() { return translate("accurateCompleteProcessing"); }, categories: ["Security"] }],
+  ["au-essential-eight", { get description() { return translate("australianCyberSafeguards"); }, categories: ["Security", "Regional"] }],
+  ["ccpa-cpra", { get description() { return translate("californiaConsumerPrivacy"); }, categories: ["Privacy", "Regional"] }],
+  ["cmmc", { get description() { return translate("usDefenseSupplierSecurity"); }, categories: ["Security", "Sector", "Regional"] }],
+  ["eu-ai-act", { get description() { return translate("euRulesForAISystems"); }, categories: ["AI", "Regional"] }],
+  ["eu-cra", { get description() { return translate("euDigitalProductSecurity"); }, categories: ["Security", "Regional"] }],
+  ["eu-dora", { get description() { return translate("euFinancialSectorResilience"); }, categories: ["Sector", "Regional"] }],
+  ["eu-gdpr", { get description() { return translate("euPersonalDataProtection"); }, categories: ["Privacy", "Regional"] }],
+  ["eu-nis2", { get description() { return translate("euCriticalSectorSecurity"); }, categories: ["Security", "Sector", "Regional"] }],
+  ["fedramp", { get description() { return translate("usFederalCloudSecurity"); }, categories: ["Security", "Sector", "Regional"] }],
+  ["ftc-safeguards", { get description() { return translate("financialCustomerDataSecurity"); }, categories: ["Privacy", "Sector", "Regional"] }],
+  ["hipaa-security-rule", { get description() { return translate("electronicHealthDataSecurity"); }, categories: ["Security", "Privacy", "Sector", "Regional"] }],
+  ["iso-iec-27001", { get description() { return translate("informationSecurityManagement"); }, categories: ["Security"] }],
+  ["nist-ai-rmf", { get description() { return translate("managingAIRisks"); }, categories: ["AI"] }],
+  ["nist-csf", { get description() { return translate("cybersecurityRiskManagement"); }, categories: ["Security"] }],
+  ["nist-sp-800-171", { get description() { return translate("controlledUnclassifiedData"); }, categories: ["Security", "Sector"] }],
+  ["nist-sp-800-53", { get description() { return translate("securityAndPrivacyControls"); }, categories: ["Security", "Privacy"] }],
+  ["nydfs-500", { get description() { return translate("newYorkFinancialCybersecurity"); }, categories: ["Security", "Sector", "Regional"] }],
+  ["pci-dss", { get description() { return translate("paymentCardDataSecurity"); }, categories: ["Security", "Sector"] }],
+  ["tr-big-rehberi", { get description() { return translate("tRkiyeSPublicSectorSecurity"); }, categories: ["Security", "Regional", "Sector"] }],
+  ["tr-kvkk", { get description() { return translate("personalDataProtectionInTRkiye"); }, categories: ["Privacy", "Regional"] }],
+  ["uk-cyber-essentials", { get description() { return translate("ukBaselineCyberSafeguards"); }, categories: ["Security", "Regional"] }],
+  ["uk-gdpr", { get description() { return translate("ukPersonalDataProtection"); }, categories: ["Privacy", "Regional"] }],
 ]);
 
 function listing(pack: PackSummary) {
@@ -75,15 +78,15 @@ function primaryCategory(entry: FrameworkEntry): Category | typeof OTHER {
 
 function description(entry: FrameworkEntry) {
   return entryListing(entry)?.description
-    ?? (entry.kind === "pack" && entry.pack.origin === "custom" ? "Workspace-defined requirements" : "Framework requirements");
+    ?? (entry.kind === "pack" && entry.pack.origin === "custom" ? translate("workspaceDefinedRequirements") : translate("frameworkRequirements"));
 }
 
 function meta(entry: FrameworkEntry) {
   const count = entryRequirementCount(entry);
   const mapped = entry.kind === "pack" ? entry.pack.mappedRequirementCount : 0;
-  const requirements = mapped > 0 ? `${mapped} of ${count} have a control` : `${count} ${count === 1 ? "requirement" : "requirements"}`;
-  if (entry.kind === "family") return `${entry.members.length} categories · ${requirements}`;
-  const origin = entry.pack.origin === "custom" ? "Custom pack" : entry.pack.assignedIdentifiers ? "Open Compliance identifiers" : undefined;
+  const requirements = mapped > 0 ? translate("label1Of2HaveAControl", { value: formatCount(mapped), second: formatCount(count) }) : translate("requirementCount", { count, value: formatCount(count) });
+  if (entry.kind === "family") return translate("label1Categories2", { value: entry.members.length, second: requirements });
+  const origin = entry.pack.origin === "custom" ? translate("customPack") : entry.pack.assignedIdentifiers ? translate("openComplianceIdentifiers") : undefined;
   return [formatPackEdition(entry.pack), requirements, origin].filter(Boolean).join(" · ");
 }
 
@@ -98,6 +101,7 @@ type Props = {
 };
 
 function EntryCard({ entry, onPreview, onAdd }: { entry: FrameworkEntry; onPreview: Props["onPreview"]; onAdd: Props["onAdd"] }) {
+  const { t } = useTranslation("controls-frameworks");
   const pack = entryPack(entry);
   const name = entry.kind === "family" ? entry.family.name : entry.pack.name;
   return (
@@ -109,24 +113,27 @@ function EntryCard({ entry, onPreview, onAdd }: { entry: FrameworkEntry; onPrevi
       ) : undefined}
       meta={meta(entry)}
       description={description(entry)}
-      action={<Button variant="secondary" label="Add" aria-label={`Add ${name}`} onClick={() => onAdd(entry)} />}
+      action={<Button variant="secondary" label={t("add")} aria-label={t("add1", { value: name })} onClick={() => onAdd(entry)} />}
     />
   );
 }
 
 /** The frameworks to add: a grid of cards under each category, each framework once, under its first category. */
 export function FrameworkCatalogue({ entries, search, onClear, isSearching, onPreview, onAdd }: Props) {
+  const { t } = useTranslation("controls-frameworks");
+  const labels = { Security: "categorySecurity", Privacy: "categoryPrivacy", AI: "categoryAI", Sector: "categorySector", Regional: "categoryRegional", Other: "categoryOther" } as const;
   const present = ([...categories, OTHER] as (Category | typeof OTHER)[])
     .filter((name) => entries.some((entry) => primaryCategory(entry) === name));
   return (
-    <Region title="Available" actions={search}>
+    <Region title={t("available")} actions={search}>
       {entries.length ? (
-        <ContentStack role="group" aria-label="Available frameworks">
+        <ContentStack role="group" aria-label={t("availableFrameworks")}>
           {present.map((name) => {
+            const label = t(labels[name]);
             const list = entries.filter((entry) => primaryCategory(entry) === name);
             return (
-              <Region key={name} level={3} title={`${name} · ${list.length}`}>
-                <TileGrid maxColumns={2} aria-label={`${name} frameworks`}>
+              <Region key={name} level={3} title={`${label} · ${formatCount(list.length)}`}>
+                <TileGrid maxColumns={2} aria-label={t("label1Frameworks", { value: label })}>
                   {list.map((entry) => <EntryCard key={entry.key} entry={entry} onPreview={onPreview} onAdd={onAdd} />)}
                 </TileGrid>
               </Region>
@@ -135,11 +142,11 @@ export function FrameworkCatalogue({ entries, search, onClear, isSearching, onPr
         </ContentStack>
       ) : isSearching ? (
         <EmptyState variant="no-results" placement="region"
-          action={<Button label="Clear filters" variant="secondary" onClick={onClear} />}>
-          No frameworks match
+          action={<Button label={t("clearFilters")} variant="secondary" onClick={onClear} />}>
+          {t("noFrameworksMatch")}
         </EmptyState>
       ) : (
-        <EmptyState variant="first-use" placement="region">No available frameworks</EmptyState>
+        <EmptyState variant="first-use" placement="region">{t("noAvailableFrameworks")}</EmptyState>
       )}
     </Region>
   );

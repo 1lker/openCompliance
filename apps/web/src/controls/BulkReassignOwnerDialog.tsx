@@ -1,3 +1,6 @@
+import { useTranslation } from "react-i18next";
+import { translate } from "../i18n/controlsFrameworks";
+import { formatCount } from "../ui/format";
 import { Text } from "@astryxdesign/core/Text";
 import { useEffect, useRef, useState, type RefObject } from "react";
 import { ApiError, type WorkspaceAccess } from "../api";
@@ -22,19 +25,19 @@ type OwnerField = "owner";
 function failureMessage(failure: unknown, { one, many }: RecordNoun): string {
   if (failure instanceof ControlApiError) {
     if (failure.status === 404) {
-      return `The selected owner or one of the ${many} is no longer available. Reload and try again.`;
+      return translate("theSelectedOwnerOrOneOfThe1", { value: many });
     }
     if (failure.status === 409 && failure.code === "request_id_reused") {
-      return "This request ID was already used for another reassignment. Close and try again.";
+      return translate("thisRequestIDWasAlreadyUsedForAnother");
     }
     if (failure.status === 409 && failure.code === "revision_limit_reached") {
-      return `One of the selected ${many} has reached its revision limit.`;
+      return translate("oneOfTheSelected1HasReachedIts", { value: many });
     }
     if (failure.status === 400) {
-      return `Select up to ${BULK_SELECTION_MAX} ${many} and an active owner.`;
+      return translate("selectUpTo12AndAnActive", { value: BULK_SELECTION_MAX, second: many });
     }
   }
-  return `Could not reassign ${one} owners. Nothing was changed; try again.`;
+  return translate("couldNotReassign1OwnersNothingWasChanged", { value: one });
 }
 
 export type BulkReassignOwnerDialogProps<Outcome> = {
@@ -58,11 +61,9 @@ export type OwnerBatchRegister<Outcome> = {
 };
 
 const controlOwnerBatch: OwnerBatchRegister<BulkControlOwnerOutcome> = {
-  noun: { one: "control", many: "controls" },
+  noun: { get one() { return translate("controlNoun"); }, get many() { return translate("controlsNoun"); } },
   requestPrefix: "ctrl-owner",
-  describe: (count) => count === 1
-    ? "Choose a new owner for 1 selected control."
-    : `Choose a new owner for ${count} selected controls.`,
+  describe: (count) => translate("chooseANewOwnerFor1SelectedControls", { count, value: formatCount(count) }),
   reassign: reassignControlOwners,
 };
 
@@ -85,6 +86,7 @@ export function OwnerBatchDialog<Outcome>({
   returnFocusFallbackRef,
   register,
 }: BulkReassignOwnerDialogProps<Outcome> & { register: OwnerBatchRegister<Outcome> }) {
+  const { t } = useTranslation("controls-frameworks");
   const { noun } = register;
   const [ownerMemberId, setOwnerMemberId] = useState("");
   const [problem, setProblem] = useState<FieldProblem<OwnerField> | null>(null);
@@ -131,7 +133,7 @@ export function OwnerBatchDialog<Outcome>({
   async function submit() {
     if (pending.current || selectedIds.length === 0) return;
     if (!isValidMemberId(ownerMemberId)) {
-      setProblem({ field: "owner", message: "Select an active operator as the new owner." });
+      setProblem({ field: "owner", message: t("selectAnActiveOperatorAsTheNewOwner") });
       return;
     }
     setProblem(null);
@@ -179,13 +181,13 @@ export function OwnerBatchDialog<Outcome>({
   return (
     <FormDialog
       isOpen={isOpen}
-      title={`Reassign ${noun.one} owner`}
+      title={t("reassign1Owner", { value: noun.one })}
       onClose={onClose}
       onSubmit={() => void submit()}
-      submitLabel={count === 1 ? `Reassign 1 ${noun.one}` : `Reassign ${count} ${noun.many}`}
+      submitLabel={count === 1 ? t("reassign11", { value: noun.one }) : t("reassign12", { value: count, second: noun.many })}
       isSubmitting={busy}
       isSubmitDisabled={count === 0 || !ownerPicked}
-      disabledReason={count > 0 && !ownerPicked ? "Choose a new owner." : undefined}
+      disabledReason={count > 0 && !ownerPicked ? t("chooseANewOwner") : undefined}
       error={error || undefined}
       formRef={formRef}
       returnFocusFallbackRef={returnFocusFallbackRef}
@@ -194,7 +196,7 @@ export function OwnerBatchDialog<Outcome>({
       <PersonPicker
         access={access}
         role="operator"
-        label="New owner"
+        label={t("newOwner")}
         value={ownerMemberId}
         onChange={(value) => {
           setOwnerMemberId(value);
