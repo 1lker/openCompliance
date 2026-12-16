@@ -908,7 +908,9 @@ pub(super) fn eval_leavers_removed(ctx: &EvalCtx<'_>) -> CheckResult {
             LeaverStanding::ActiveAfterGrace => 0,
             LeaverStanding::NotDue => 2,
             LeaverStanding::NoAccount => 3,
-            LeaverStanding::NoEndDate | LeaverStanding::NoWorkEmail | LeaverStanding::Ambiguous => 1,
+            LeaverStanding::NoEndDate | LeaverStanding::NoWorkEmail | LeaverStanding::Ambiguous => {
+                1
+            }
         };
         let key = leaver_key(order, &person.id);
         let label = format!("Leaver standing: {:?}", standing);
