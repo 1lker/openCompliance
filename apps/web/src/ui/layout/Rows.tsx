@@ -3,14 +3,16 @@ import { HStack } from "@astryxdesign/core/HStack";
 import { Icon } from "@astryxdesign/core/Icon";
 import { Link } from "@astryxdesign/core/Link";
 import { List } from "@astryxdesign/core/List";
+import { MoreMenu, type MoreMenuProps } from "@astryxdesign/core/MoreMenu";
 import { VisuallyHidden } from "@astryxdesign/core/VisuallyHidden";
 import { SizeProvider } from "@astryxdesign/core/SizeContext";
 import { Text } from "@astryxdesign/core/Text";
 import { VStack } from "@astryxdesign/core/VStack";
-import { Children, createContext, isValidElement, useContext, useEffect, useRef, type MouseEvent, type ReactNode, type Ref } from "react";
+import { Children, cloneElement, createContext, isValidElement, useContext, useEffect, useRef, type MouseEvent, type ReactElement, type ReactNode, type Ref } from "react";
 import { isPlainLinkClick } from "../plainLinkClick";
 import "../ui.css";
 import "./page.css";
+import { withDestructiveLast } from "./menuOrder";
 import { activateRowTarget, isSyntheticRowDelegation } from "./rowClick";
 
 export type RowsKind = "records" | "log" | "settings" | "links";
@@ -248,6 +250,9 @@ export function RowSection({ label, count, meta, defaultIsOpen = true, isOpen, o
  * flight) and shows its progress on the trigger: the controls stay revealed, whether or not the
  * pointer or focus is still on the row, until it settles, and the menu's trigger reads as busy to
  * assistive technology (`aria-busy`; Astryx's `MoreMenu` takes no ARIA props of its own).
+ *
+ * A `MoreMenu` passed here lists its destructive items last, after a divider (`withDestructiveLast`), so every row
+ * menu orders them the same way whatever order its screen wrote them in.
  */
 export function RowHoverActions({ isBusy = false, children }: { isBusy?: boolean; children?: ReactNode }) {
   const ref = useRef<HTMLDivElement>(null);
@@ -257,7 +262,12 @@ export function RowHoverActions({ isBusy = false, children }: { isBusy?: boolean
     trigger?.setAttribute("aria-busy", "true");
     return () => trigger?.removeAttribute("aria-busy");
   }, [isBusy]);
-  return <div ref={ref} className="oc-row-hover-actions" data-busy={isBusy ? "true" : undefined}>{children}</div>;
+  const ordered = Children.map(children, (child) => (
+    isValidElement(child) && child.type === MoreMenu
+      ? cloneElement(child as ReactElement<MoreMenuProps>, { items: withDestructiveLast((child as ReactElement<MoreMenuProps>).props.items) })
+      : child
+  ));
+  return <div ref={ref} className="oc-row-hover-actions" data-busy={isBusy ? "true" : undefined}>{ordered}</div>;
 }
 
 export type RowSummaryProps = {
