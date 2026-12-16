@@ -33560,6 +33560,9 @@ export interface components {
         RegisterFramework: {
             id: string;
             name: string;
+            origin: components["schemas"]["Origin"];
+            /** @description The pack's framework identifier and origin, as on a request's requirements. */
+            slug: string;
         };
         /** @description One person of the register. */
         RegisterPerson: {
@@ -33621,7 +33624,13 @@ export interface components {
             /** @description The framework's name, as its pack records it. */
             framework: string;
             identifier: string;
+            origin: components["schemas"]["Origin"];
             packId: string;
+            /**
+             * @description The pack's framework identifier and origin: the parts of a framework shipped in parts
+             *     (SOC 2) are shown as one framework.
+             */
+            slug: string;
         };
         /**
          * @description Where a request stands, by the evidence-freshness rule of its control (the rule readiness
@@ -39081,7 +39090,13 @@ export interface components {
         TrustCenterFramework: {
             /** @description Trust Center publication that proves the status; null when none is chosen. */
             certificateId: string | null;
+            framework: string;
             name: string;
+            /**
+             * @description Where the pack comes from, with `framework`: the page shows the parts of a framework
+             *     shipped in parts (SOC 2) as one framework.
+             */
+            origin: components["schemas"]["Origin"];
             packId: string;
             status: components["schemas"]["FrameworkStatus"] | null;
         };

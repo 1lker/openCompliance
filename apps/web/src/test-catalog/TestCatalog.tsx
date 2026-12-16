@@ -18,6 +18,7 @@ import DefineCustomRuleDrawer from "../custom-rules/DefineCustomRuleDrawer";
 import { useCustomCatalog } from "../custom-rules/queries";
 import { useDefineCustomRule } from "../custom-rules/useDefineCustomRule";
 import { useFrameworkResource } from "../framework-packs/useFrameworkPacks";
+import { frameworkGroup, groupFrameworks } from "../framework-packs/frameworkFamilies";
 import { viewSearchForLocation, workspaceHref } from "../routes/paths";
 import { useIsNarrow } from "../ui/breakpoints";
 import { DateText, RelativeTime } from "../ui/DateText";
@@ -304,9 +305,11 @@ function CatalogList({
     for (const entry of entries) {
       for (const requirement of entry.requirements) {
         const isActive = activeFrameworks?.has(frameworkEditionKey(requirement.framework, requirement.edition)) ?? false;
-        const existing = byId.get(requirement.framework);
+        // A framework shipped in parts (SOC 2) is one option: its key stands for every part.
+        const group = frameworkGroup(requirement.framework, requirement.frameworkName);
+        const existing = byId.get(group.key);
         if (!existing) {
-          byId.set(requirement.framework, { label: requirement.frameworkName, active: isActive });
+          byId.set(group.key, { label: group.name, active: isActive });
         } else if (isActive && !existing.active) {
           existing.active = true;
         }
@@ -324,7 +327,7 @@ function CatalogList({
     const needle = filters.q.trim().toLowerCase();
     return entries.filter((entry) => {
       if (filters.provider.length > 0 && !filters.provider.includes(entry.provider)) return false;
-      if (filters.framework.length > 0 && !entry.requirements.some((req) => filters.framework.includes(req.framework))) return false;
+      if (filters.framework.length > 0 && !entry.requirements.some((req) => filters.framework.some((key) => groupFrameworks(key).includes(req.framework)))) return false;
       if (filters.owner && entry.owner?.person.id !== filters.owner) return false;
       if (!needle) return true;
       const requirements = entry.requirements.map((req) => `${req.frameworkName} ${req.identifier}`).join(" ");

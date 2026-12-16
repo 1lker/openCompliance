@@ -22,7 +22,7 @@ function row(id: string, fields: Partial<Row>): Row {
     id, controlId: "41", controlRevision: 1, controlTitle: "Access reviews", prompt: `Provide access review export ${id}`,
     assigneeMemberId: operator.memberId, assigneeActive: true, assignee: person(operator.memberId, "Dana Lee"),
     dueOn: "2026-12-20", state: "never_provided", awaitingSubmission: true,
-    requirements: [{ packId: "7", framework: "SOC 2", identifier: "CC6.1" }], lastSubmittedAt: null,
+    requirements: [{ packId: "7", framework: "SOC 2", slug: "aicpa-soc2-security", origin: "shipped", identifier: "CC6.1" }], lastSubmittedAt: null,
     ...fields,
   };
 }
@@ -74,7 +74,7 @@ async function mockRegister(page: Page, list: () => Row[] = () => rows, options:
       requests: matching, nextAfter: options.nextAfter ?? null,
       owners: options.owners ?? [person(operator.memberId, "Dana Lee"), priya],
       controls: [{ id: "41", title: "Access reviews" }, { id: "42", title: "Backups" }],
-      frameworks: [{ id: "7", name: "SOC 2" }],
+      frameworks: [{ id: "7", name: "SOC 2", slug: "aicpa-soc2-security", origin: "shipped" }],
     } });
   });
   return queries;
@@ -414,7 +414,7 @@ async function mockPagedRegister(page: Page, options: { awaiting?: () => number 
       requests: shown,
       nextAfter: number * 30 < all.length && last ? { dueOn: last.dueOn, controlId: last.controlId, id: last.id } : null,
       owners: [person(operator.memberId, "Dana Lee"), priya],
-      controls: [{ id: "41", title: "Access reviews" }], frameworks: [{ id: "7", name: "SOC 2" }],
+      controls: [{ id: "41", title: "Access reviews" }], frameworks: [{ id: "7", name: "SOC 2", slug: "aicpa-soc2-security", origin: "shipped" }],
     } });
   });
   return queries;
@@ -778,8 +778,8 @@ test("searches for a request, opens it in place over the list, and reassigns it 
     prompt: "Export Okta production admin roster",
     dueOn: "2026-12-10",
     requirements: [
-      { packId: "7", framework: "SOC 2 Security (Common Criteria)", identifier: "CC5.2" },
-      { packId: "7", framework: "SOC 2 Security (Common Criteria)", identifier: "CC8.1" },
+      { packId: "7", framework: "SOC 2 Security (Common Criteria)", slug: "aicpa-soc2-security", origin: "shipped", identifier: "CC5.2" },
+      { packId: "7", framework: "SOC 2 Security (Common Criteria)", slug: "aicpa-soc2-security", origin: "shipped", identifier: "CC8.1" },
     ],
   });
   let backupRow = row("12", {
@@ -789,9 +789,9 @@ test("searches for a request, opens it in place over the list, and reassigns it 
     dueOn: "2026-12-12",
     state: "stale",
     requirements: [
-      { packId: "7", framework: "SOC 2 Security (Common Criteria)", identifier: "A1.2" },
-      { packId: "7", framework: "SOC 2 Security (Common Criteria)", identifier: "A1.3" },
-      { packId: "9", framework: "ISO/IEC 27001:2022", identifier: "A.8.13" },
+      { packId: "7", framework: "SOC 2 Security (Common Criteria)", slug: "aicpa-soc2-security", origin: "shipped", identifier: "A1.2" },
+      { packId: "7", framework: "SOC 2 Security (Common Criteria)", slug: "aicpa-soc2-security", origin: "shipped", identifier: "A1.3" },
+      { packId: "9", framework: "ISO/IEC 27001:2022", slug: "iso-iec-27001", origin: "shipped", identifier: "A.8.13" },
     ],
   });
   const queries = await mockRegister(page, () => [accessRow, backupRow]);
@@ -851,7 +851,7 @@ test("searches for a request, opens it in place over the list, and reassigns it 
   const peek = page.getByRole("dialog", { name: backupRow.prompt, exact: true });
   await expect(peek).toBeVisible();
   await expect(page).toHaveURL(/\/evidence\?.*section=requests.*peek=request%3A42%3A12/);
-  await expect(peek).toContainText("SOC 2 Security (Common Criteria) A1.2, A1.3");
+  await expect(peek).toContainText("SOC 2 A1.2, A1.3");
   await expect(peek).toContainText("ISO/IEC 27001:2022 A.8.13");
   await expect(page.getByRole("link", { name: "Requests", exact: true })).toHaveAttribute("aria-current", "page");
   await expect(list).toBeVisible();

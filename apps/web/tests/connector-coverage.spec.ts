@@ -35,7 +35,7 @@ test("an operator sees active framework counts and links to All connectors witho
   await expect(heading(page)).toBeVisible();
 
   const frameworks = page.getByRole("region", { name: "Frameworks" });
-  await expect(frameworks).toContainText("SOC 2 Security (Common Criteria)");
+  await expect(frameworks).toContainText("SOC 2");
   for (const count of ["3 of 33", "30 of 33", "2 of 33", "3 of 100", "97 of 100", "1 of 100", "1 of 43", "42 of 43", "0 of 43"]) {
     await expect(frameworks).toContainText(count);
   }
@@ -460,7 +460,7 @@ test("a failed read keeps the page with a retry, and the retry reads again", asy
   await expect(failureAlert.getByText("Could not load connector coverage", { exact: true })).toBeVisible();
   await expect(main.getByRole("button", { name: /dismiss|close/i })).toHaveCount(0);
   await main.getByRole("button", { name: "Retry", exact: true }).click();
-  await expect(page.getByRole("region", { name: "Frameworks" })).toContainText("SOC 2 Security (Common Criteria)");
+  await expect(page.getByRole("region", { name: "Frameworks" })).toContainText("SOC 2");
   expect(reads).toBe(2);
 });
 

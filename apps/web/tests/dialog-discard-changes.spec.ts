@@ -1001,7 +1001,7 @@ test(
       dueOn: "2026-12-20",
       state: "never_provided",
       awaitingSubmission: true,
-      requirements: [{ packId: "7", framework: "SOC 2", identifier: "CC6.1" }],
+      requirements: [{ packId: "7", framework: "SOC 2", slug: "aicpa-soc2-security", origin: "shipped", identifier: "CC6.1" }],
       lastSubmittedAt: null,
     };
     await page.route(/\/api\/workspace\/evidence-requests(?:\?|$)/, (route) =>
@@ -1015,7 +1015,7 @@ test(
           nextAfter: null,
           owners: [priyaPerson, omar],
           controls: [{ id: "41", title: "Access reviews" }],
-          frameworks: [{ id: "7", name: "SOC 2" }],
+          frameworks: [{ id: "7", name: "SOC 2", slug: "aicpa-soc2-security", origin: "shipped" }],
         },
       }));
 

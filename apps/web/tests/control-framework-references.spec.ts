@@ -337,7 +337,7 @@ test("lists every pack requirement across pages with its framework and shows a r
   }
   await expect(externalList.getByText("GV.OC-01", { exact: true })).toHaveCount(1);
   await expect(section.getByText("A.5.17", { exact: true })).toHaveCount(1);
-  await expect(mappedList).toContainText("SOC 2 Security (Common Criteria)");
+  await expect(mappedList).toContainText("SOC 2");
   await expect(externalList.getByRole("listitem").filter({ hasText: "NIST CSF" })).toContainText("GV.OC-01");
 
   const custom_ = mappedList.getByRole("listitem").filter({ hasText: "OPS-7" });

@@ -1,4 +1,5 @@
 import { BreadcrumbItem, Breadcrumbs } from "@astryxdesign/core/Breadcrumbs";
+import { packListName } from "./frameworkFamilies";
 import { Button } from "@astryxdesign/core/Button";
 import { EmptyState } from "@astryxdesign/core/EmptyState";
 import { Heading } from "@astryxdesign/core/Heading";
@@ -606,7 +607,7 @@ export default function GapView({ access, pack, requirement, missing, period, se
   }, [isSplitCollapsed, selectedId, detailShown]);
 
   const tree = useMemo(() => buildTree(requirements, keep, selectedId, open, narrow), [requirements, keep, selectedId, open, narrow]);
-  useRecordTitle(gaps.notFound ? "Framework not found" : view && [selected ? `${selected.identifier} ${selected.title}` : sectionTitle, view.pack.name]
+  useRecordTitle(gaps.notFound ? "Framework not found" : view && [selected ? `${selected.identifier} ${selected.title}` : sectionTitle, packListName(view.pack)]
     .filter(Boolean).join(" · "));
 
   const readinessFailure = readiness.error;
@@ -712,10 +713,10 @@ export default function GapView({ access, pack, requirement, missing, period, se
   // A framework with sections names its overview and its requirements section; one without sections lists its
   // requirements on its own page, so its name leads back to them.
   const packCrumbs = sectionTitle ? [
-    <BreadcrumbItem key="pack" href={overviewHref}>{view.pack.name}</BreadcrumbItem>,
+    <BreadcrumbItem key="pack" href={overviewHref}>{packListName(view.pack)}</BreadcrumbItem>,
     <BreadcrumbItem key="section" href={requirementsHref}>{sectionTitle}</BreadcrumbItem>,
   ] : [
-    <BreadcrumbItem key="pack" href={requirementsHref}>{view.pack.name}</BreadcrumbItem>,
+    <BreadcrumbItem key="pack" href={requirementsHref}>{packListName(view.pack)}</BreadcrumbItem>,
   ];
   const breadcrumbs = selected && !missingList ? (
     <Breadcrumbs label="Framework navigation">
@@ -730,7 +731,7 @@ export default function GapView({ access, pack, requirement, missing, period, se
   ) : (
     <Breadcrumbs label="Framework navigation">
       <BreadcrumbItem href={workspaceHref("frameworks")}>Frameworks</BreadcrumbItem>
-      <BreadcrumbItem isCurrent>{view.pack.name}</BreadcrumbItem>
+      <BreadcrumbItem isCurrent>{packListName(view.pack)}</BreadcrumbItem>
     </Breadcrumbs>
   );
 
@@ -940,7 +941,7 @@ export default function GapView({ access, pack, requirement, missing, period, se
             controlId={controlId}
             tab={peekTab}
             revision={peekRevision}
-            originLabel={selected ? `${selected.identifier} ${selected.title}` : view.pack.name}
+            originLabel={selected ? `${selected.identifier} ${selected.title}` : packListName(view.pack)}
             focusKey={controlId}
             onAccessChange={onAccessChange}
             onClose={closeControlPeek}
@@ -1010,7 +1011,7 @@ export default function GapView({ access, pack, requirement, missing, period, se
     <RowWithAction
       summary={(
         <Text color="secondary">
-          {packUpdates.length === 1 ? "1 control already in this workspace" : `${packUpdates.length} controls already in this workspace`} can be mapped to {view.pack.name}.
+          {packUpdates.length === 1 ? "1 control already in this workspace" : `${packUpdates.length} controls already in this workspace`} can be mapped to {packListName(view.pack)}.
         </Text>
       )}
       action={<Button label="Review mappings" variant="secondary" onClick={() => onAddStarter("mappings")} />}
@@ -1027,7 +1028,7 @@ export default function GapView({ access, pack, requirement, missing, period, se
     <Page
       type="overview"
       breadcrumbs={breadcrumbs}
-      title={view.pack.name}
+      title={packListName(view.pack)}
       mark={{ kind: "framework", id: view.pack.framework }}
       primaryAction={headerPrimary}
       secondaryActions={headerSecondary}

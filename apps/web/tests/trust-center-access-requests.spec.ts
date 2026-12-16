@@ -178,7 +178,7 @@ function overview(): TrustCenterOverview {
     publishedCount: 1,
     withdrawnCount: 0,
     subprocessors: [],
-    frameworks: [{ packId: "7", name: "SOC 2", status: null, certificateId: null }],
+    frameworks: [{ packId: "7", origin: "shipped", framework: "aicpa-soc2-security", name: "SOC 2", status: null, certificateId: null }],
     pendingRequestCount: 1,
     emailAvailable: false,
   };

@@ -13,6 +13,7 @@ use super::{TrustCenterDocumentAccess, public_download_path};
 use crate::{
     AppError,
     errors::{self, invalid},
+    framework_packs::Origin,
     limits::TITLE_MAX,
     validation::{parse_positive_id, single_line_text, valid_email},
     vendors::catalog::is_https_link,
@@ -43,6 +44,10 @@ pub enum FrameworkStatus {
 #[serde(rename_all = "camelCase")]
 pub(crate) struct TrustCenterFramework {
     pack_id: String,
+    /// Where the pack comes from, with `framework`: the page shows the parts of a framework
+    /// shipped in parts (SOC 2) as one framework.
+    origin: Origin,
+    framework: String,
     name: String,
     #[schema(required = true)]
     status: Option<FrameworkStatus>,
@@ -194,7 +199,7 @@ pub(crate) async fn load_frameworks(
     workspace_id: &str,
 ) -> Result<Vec<TrustCenterFramework>, AppError> {
     let statement = format!(
-        "SELECT p.id::text AS pack_id, p.name, f.status, t.id AS certificate_id
+        "SELECT p.id::text AS pack_id, p.origin, p.framework, p.name, f.status, t.id AS certificate_id
          FROM {ACTIVE_FRAMEWORKS}
          LEFT JOIN trust_center_documents t
            ON (t.workspace_id, t.id) = (f.workspace_id, f.certificate_publication_id)
@@ -216,6 +221,8 @@ pub(crate) async fn load_public_frameworks(
 ) -> Result<Vec<PublicFramework>, AppError> {
     #[derive(FromRow)]
     struct Row {
+        origin: Origin,
+        framework: String,
         name: String,
         status: Option<FrameworkStatus>,
         certificate_id: Option<String>,
@@ -223,7 +230,7 @@ pub(crate) async fn load_public_frameworks(
         certificate_access: Option<TrustCenterDocumentAccess>,
     }
     let statement = format!(
-        "SELECT p.name, f.status, t.id AS certificate_id, t.public_title AS certificate_title,
+        "SELECT p.origin, p.framework, p.name, f.status, t.id AS certificate_id, t.public_title AS certificate_title,
                 t.access AS certificate_access
          FROM {ACTIVE_FRAMEWORKS}
          LEFT JOIN trust_center_documents t
@@ -237,9 +244,12 @@ pub(crate) async fn load_public_frameworks(
         .fetch_all(connection)
         .await
         .map_err(errors::database_unavailable)?;
-    Ok(rows
-        .into_iter()
-        .map(|row| {
+    let mut frameworks: Vec<(Option<&'static str>, PublicFramework)> = Vec::new();
+    for row in rows {
+        let family = (row.origin == Origin::Shipped)
+            .then(|| shipped_family(&row.framework))
+            .flatten();
+        let framework = {
             let certificate = match (
                 row.certificate_id,
                 row.certificate_title,
@@ -255,12 +265,61 @@ pub(crate) async fn load_public_frameworks(
                 _ => None,
             };
             PublicFramework {
-                name: row.name,
+                name: family.map_or(row.name, str::to_owned),
                 status: row.status,
                 certificate,
             }
-        })
+        };
+        match frameworks
+            .iter_mut()
+            .find(|(listed, _)| listed.is_some() && *listed == family)
+        {
+            Some((_, listed)) => merge_part(listed, framework),
+            None => frameworks.push((family, framework)),
+        }
+    }
+    Ok(frameworks
+        .into_iter()
+        .map(|(_, framework)| framework)
         .collect())
+}
+
+/// The frameworks shipped in parts, each part its own pack: SOC 2's Trust Services Categories.
+/// Visitors see such a framework once, under the name here, as the app shows it.
+const SHIPPED_FAMILIES: &[(&str, &[&str])] = &[(
+    "SOC 2",
+    &[
+        "aicpa-soc2-security",
+        "aicpa-soc2-availability",
+        "aicpa-soc2-confidentiality",
+        "aicpa-soc2-processing-integrity",
+        "aicpa-soc2-privacy",
+    ],
+)];
+
+fn shipped_family(framework: &str) -> Option<&'static str> {
+    SHIPPED_FAMILIES
+        .iter()
+        .find(|(_, parts)| parts.contains(&framework))
+        .map(|(name, _)| *name)
+}
+
+/// Folds one more active part into its framework's entry. The operator page states one status
+/// for the whole framework; parts stated apart read as in progress while any part is, and the
+/// first published proof stands.
+fn merge_part(listed: &mut PublicFramework, part: PublicFramework) {
+    listed.status = match (listed.status, part.status) {
+        (Some(FrameworkStatus::InProgress), _) | (_, Some(FrameworkStatus::InProgress)) => {
+            Some(FrameworkStatus::InProgress)
+        }
+        (status, None) | (None, status) => status,
+        (Some(FrameworkStatus::Compliant), Some(FrameworkStatus::Compliant)) => {
+            Some(FrameworkStatus::Compliant)
+        }
+    };
+    if listed.certificate.is_none() {
+        listed.certificate = part.certificate;
+    }
 }
 
 /// Replaces what the public page says about the workspace's frameworks. Each entry names an
