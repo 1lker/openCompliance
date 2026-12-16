@@ -1,0 +1,183 @@
+{{- $origin := .Values.origin }}
+{{- if .Values.ingress.enabled }}
+  {{- $origin = printf "https://%s" (required "Set ingress.host" .Values.ingress.host) }}
+{{- end }}
+{{- $mode := .Values.auth.mode }}
+{{- if and (hasPrefix "https://" $origin) (not $mode) }}
+  {{- fail "Set auth.mode to oidc or preview for HTTPS" }}
+{{- end }}
+{{- if and $mode (not (has $mode (list "oidc" "preview"))) }}
+  {{- fail "auth.mode must be oidc or preview" }}
+{{- end }}
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: oc-{{ .Release.Name }}
+spec:
+  replicas: 1
+  strategy:
+    type: Recreate
+  selector:
+    matchLabels:
+      {{- include "oc.labels" . | nindent 6 }}
+      app.kubernetes.io/component: app
+  template:
+    metadata:
+      labels:
+        {{- include "oc.labels" . | nindent 8 }}
+        app.kubernetes.io/component: app
+    spec:
+      automountServiceAccountToken: false
+      {{- with .Values.imagePullSecrets }}
+      imagePullSecrets:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 10001
+        runAsGroup: 10001
+        fsGroup: 10001
+        # Recursive permission changes would invalidate private evidence on remount.
+        fsGroupChangePolicy: OnRootMismatch
+        seccompProfile:
+          type: RuntimeDefault
+      initContainers:
+        - name: prepare-evidence
+          image: {{ include "oc.image" . | quote }}
+          command: ["mkdir", "-p", "-m", "0700", "/data/evidence"]
+          securityContext:
+            {{- include "oc.security" . | nindent 12 }}
+          resources:
+            {{- toYaml .Values.resources | nindent 12 }}
+          volumeMounts:
+            - name: evidence
+              mountPath: /data
+        {{- if .Values.postgresql.enabled }}
+        - name: prepare-database-url
+          image: {{ include "oc.image" . | quote }}
+          command:
+            - /bin/sh
+            - -ec
+            - |
+              umask 077
+              password=$(cat /credentials/postgres-password)
+              case "$password" in
+                ''|*[!a-zA-Z0-9._~-]*) echo "Expected a URL-safe postgres-password" >&2; exit 1 ;;
+              esac
+              printf 'postgres://portable:%s@oc-{{ .Release.Name }}-db:5432/portable' "$password" > /database/url
+          securityContext:
+            {{- include "oc.security" . | nindent 12 }}
+          resources:
+            {{- toYaml .Values.resources | nindent 12 }}
+          volumeMounts:
+            - name: postgres-password
+              mountPath: /credentials
+              readOnly: true
+            - name: database
+              mountPath: /database
+        {{- end }}
+      containers:
+        - name: app
+          image: {{ include "oc.image" . | quote }}
+          securityContext:
+            {{- include "oc.security" . | nindent 12 }}
+          ports:
+            - name: http
+              containerPort: 3000
+          {{- with .Values.extraEnvFrom }}
+          envFrom:
+            {{- toYaml . | nindent 12 }}
+          {{- end }}
+          env:
+            - name: APP_ORIGIN
+              value: {{ $origin | quote }}
+            {{- with $mode }}
+            - name: OPEN_COMPLIANCE_AUTH_MODE
+              value: {{ . | quote }}
+            {{- end }}
+            {{- if eq $mode "oidc" }}
+            - name: OPEN_COMPLIANCE_OIDC_ISSUER
+              value: {{ required "Set auth.oidc.issuer" .Values.auth.oidc.issuer | quote }}
+            - name: OPEN_COMPLIANCE_OIDC_CLIENT_ID
+              value: {{ required "Set auth.oidc.clientId" .Values.auth.oidc.clientId | quote }}
+            - name: OPEN_COMPLIANCE_OIDC_REQUIRED_ACR
+              value: {{ required "Set auth.oidc.requiredAcr" .Values.auth.oidc.requiredAcr | quote }}
+            - name: OPEN_COMPLIANCE_OIDC_CLIENT_SECRET_FILE
+              value: /run/secrets/oidc-client-secret
+            {{- end }}
+            - name: OPEN_COMPLIANCE_EVIDENCE_DIRECTORY
+              value: /data/evidence
+            - name: OPEN_COMPLIANCE_ENCRYPTION_SECRET_FILE
+              value: /run/secrets/encryption-secret
+            - name: DATABASE_URL_FILE
+              value: {{ ternary "/database/url" "/run/secrets/database-url" .Values.postgresql.enabled }}
+            {{- with .Values.extraEnv }}
+            {{- toYaml . | nindent 12 }}
+            {{- end }}
+          resources:
+            {{- toYaml .Values.resources | nindent 12 }}
+          startupProbe:
+            httpGet:
+              path: /api/health/live
+              port: http
+            periodSeconds: 5
+            failureThreshold: 120
+          livenessProbe:
+            httpGet:
+              path: /api/health/live
+              port: http
+            timeoutSeconds: 5
+          readinessProbe:
+            httpGet:
+              path: /api/health/ready
+              port: http
+            timeoutSeconds: 5
+          volumeMounts:
+            - name: evidence
+              mountPath: /data
+            - name: tmp
+              mountPath: /tmp
+            - name: secrets
+              mountPath: /run/secrets
+              readOnly: true
+            {{- if .Values.postgresql.enabled }}
+            - name: database
+              mountPath: /database
+              readOnly: true
+            {{- end }}
+      volumes:
+        {{- if .Values.postgresql.enabled }}
+        - name: database
+          emptyDir:
+            medium: Memory
+        - name: postgres-password
+          secret:
+            secretName: {{ .Values.existingSecret | quote }}
+            defaultMode: 0440
+            items:
+              - key: postgres-password
+                path: postgres-password
+        {{- end }}
+        - name: evidence
+          persistentVolumeClaim:
+            claimName: {{ default (printf "oc-%s-files" .Release.Name) .Values.evidence.existingClaim | quote }}
+        - name: tmp
+          emptyDir: {}
+        - name: secrets
+          secret:
+            secretName: {{ required "Set existingSecret" .Values.existingSecret | quote }}
+            defaultMode: 0440
+            items:
+              - key: encryption-secret
+                path: encryption-secret
+              {{- if not .Values.postgresql.enabled }}
+              - key: database-url
+                path: database-url
+              {{- end }}
+              {{- if eq $mode "oidc" }}
+              - key: {{ required "Set auth.oidc.clientSecretKey" .Values.auth.oidc.clientSecretKey | quote }}
+                path: oidc-client-secret
+              {{- end }}
+              {{- with .Values.extraSecretItems }}
+              {{- toYaml . | nindent 14 }}
+              {{- end }}

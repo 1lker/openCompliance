@@ -115,6 +115,7 @@ Details, costs and updates: [deploy/cloud](deploy/cloud/README.md).
 
 ## Documentation
 
+- [Kubernetes with Helm](docs/helm.md)
 - [Self-hosting](docs/self-hosting.md): install, HTTPS, external PostgreSQL, Trust Center domain, settings
 - [Sign-in and access](docs/sign-in-and-access.md): members, roles, invitations, single sign-on
 - [Connector setup](docs/connector-setup.md): credentials and permissions for each integration
