@@ -84,7 +84,9 @@ impl SourceKind {
         match self {
             Self::GithubScheduledCheck | Self::ConnectorCheck => ClosedBy::Run,
             Self::ReviewDisposition | Self::ExternalFinding => ClosedBy::Evidence,
-            Self::VendorFinding | Self::DataSubjectRequest => ClosedBy::Decision,
+            Self::VendorFinding | Self::ControlReview | Self::DataSubjectRequest => {
+                ClosedBy::Decision
+            }
             Self::Nonconformity => ClosedBy::EffectivenessReview,
         }
     }
@@ -119,10 +121,7 @@ impl SourceKind {
     /// decision and are not a check, so a failing check never stops failing by that closure. A
     /// control review is not one: its needs-work outcome clears by the work or a new review.
     pub(crate) const fn may_be_not_relevant(self) -> bool {
-        matches!(
-            self,
-            Self::VendorFinding | Self::ControlReview | Self::DataSubjectRequest
-        )
+        matches!(self, Self::VendorFinding | Self::DataSubjectRequest)
     }
 
     /// Whether this specific task supports closing by a recorded operator decision with a note
