@@ -1896,10 +1896,8 @@ mod tests {
             "https://cloudsecurityalliance.org/star/registry/microsoft/services/microsoft-azure"
         );
         assert_eq!(azure_csa.access, Some(CertificationAccess::Public));
-    }
 
-    #[test]
-    fn digitalocean_global_prp_preserves_the_registry_term_and_renewal_caveat() {
+        // DigitalOcean's Global PRP keeps the registry's term and says its renewal is unconfirmed.
         let digitalocean = shipped_vendor(shipped().unwrap(), "digitalocean");
         let prp_review_date = NaiveDate::from_ymd_opt(2026, 12, 16).unwrap();
         assert!(digitalocean.last_checked >= prp_review_date);
