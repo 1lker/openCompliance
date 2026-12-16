@@ -541,7 +541,14 @@
     "verifyCommand": "doğrulama komutu",
     "sha256": "SHA-256",
     "thisCheckHasNoConnectorRecord": "Bu testin entegrasyon kaydı yok.",
-    "thisConnectorRecordCannotBeReplayed": "Bu entegrasyon kaydı yeniden çalıştırılamadığı için indirilmedi."
+    "thisConnectorRecordCannotBeReplayed": "Bu entegrasyon kaydı yeniden çalıştırılamadığı için indirilmedi.",
+    "history": "Geçmiş",
+    "basics": "Temel bilgiler",
+    "collection": "Toplama",
+    "answers": "Yanıtlar",
+    "revisions": "Sürümler",
+    "documentVersionReference": "{{documentTitle}} · Sürüm {{version}}",
+    "theOriginalStaysUnchanged": "Asıl sürüm değişmez."
   },
   "connectors": {
     "checked": "Kontrol edildi",

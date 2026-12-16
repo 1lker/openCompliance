@@ -3,6 +3,7 @@ import { CheckboxList, CheckboxListItem } from "@astryxdesign/core/CheckboxList"
 import { Text } from "@astryxdesign/core/Text";
 import { useEffect, useState } from "react";
 import { EmptyState, InlineFacts, TightStack } from "../ui/layout";
+import { FormSection } from "../ui/forms/FormSection";
 import { FormDrawer } from "../ui/overlay/FormDrawer";
 import {
   cadenceText, ITEM_NEED_LABELS, ITEM_TYPE_LABELS, type EvidenceItemLibraryChange,
@@ -39,7 +40,6 @@ export function LibraryItemsDrawer({ isOpen, changes, busy, error, onApply, onCl
   return (
     <FormDrawer
       title={t("evidence.starterLibraryItems")}
-      subtitle={hasOffers ? t("evidence.chooseTheItemsThisControlShouldList") : undefined}
       size="wide"
       isOpen={isOpen}
       onClose={onClose}
@@ -53,12 +53,13 @@ export function LibraryItemsDrawer({ isOpen, changes, busy, error, onApply, onCl
       error={error}
       disabledReason={hasOffers && chosen.length === 0 ? t("evidence.chooseAtLeastOneItem") : undefined}
     >
-      {hasUpdates && (
-        <Text as="p" color="secondary">
-          {t("evidence.updatedInTheLibraryApplyingItRecords")}
-        </Text>
-      )}
       {hasOffers ? (
+        <FormSection title={t("evidence.evidenceItems")} description={t("evidence.chooseTheItemsThisControlShouldList")}>
+        {hasUpdates && (
+          <Text as="p" color="secondary">
+            {t("evidence.updatedInTheLibraryApplyingItRecords")}
+          </Text>
+        )}
         <CheckboxList label={t("evidence.evidenceItems")} isLabelHidden value={chosen} hasDividers isDisabled={busy}
           onChange={(next) => setSkipped(changes.map((change) => change.libraryItemId).filter((id) => !next.includes(id)))}>
           {changes.map((change) => (
@@ -80,6 +81,7 @@ export function LibraryItemsDrawer({ isOpen, changes, busy, error, onApply, onCl
               )} />
           ))}
         </CheckboxList>
+        </FormSection>
       ) : (
         <EmptyState
           variant="first-use"

@@ -1,6 +1,7 @@
 import { Button } from "@astryxdesign/core/Button";
 import { TextArea } from "@astryxdesign/core/TextArea";
 import { useEffect, useState } from "react";
+import { FormSection } from "../ui/forms/FormSection";
 import { FormDrawer } from "../ui/overlay/FormDrawer";
 import { CitationWarning, DraftSources } from "./DraftSources";
 import type { CheckDraft, DraftDecision } from "./transport";
@@ -45,7 +46,6 @@ export function ReviewDraftDrawer({
 
   return (
     <FormDrawer isOpen={isOpen} title="Review follow-up request" size="wide"
-      subtitle="Edit the request, then approve or dismiss it. The check result and the auditor's review do not change."
       onClose={close} onSubmit={() => onDecide("approve", changed ? trimmed : undefined)} submitLabel="Approve"
       isSubmitting={busy === "approve"} isSecondarySubmitting={busy === "edit" || busy === "dismiss"}
       isDirty={text !== draft.text} isSubmitDisabled={working} disabledReason={missing || undefined}
@@ -58,10 +58,12 @@ export function ReviewDraftDrawer({
             onClick={() => onDecide("dismiss")} />
         </>
       )}>
-      <TextArea label="Request" value={text} onChange={setText} rows={6} isDisabled={working}
-        description="The text the evidence owner receives. Saving keeps every earlier version." />
-      <CitationWarning draft={draft} />
-      <DraftSources draft={draft} />
+      <FormSection title="Follow-up request" description="The check result and the auditor's review do not change.">
+        <TextArea label="Request" value={text} onChange={setText} rows={6} isDisabled={working}
+          description="The text the evidence owner receives. Saving keeps every earlier version." />
+        <CitationWarning draft={draft} />
+        <DraftSources draft={draft} />
+      </FormSection>
     </FormDrawer>
   );
 }

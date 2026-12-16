@@ -14,7 +14,6 @@ import { peopleJoinsQuery } from "../people-joins/queries";
 import { viewForPath } from "../routes/paths";
 import { DateText } from "../ui/DateText";
 import {
-  ContentStack,
   Facts,
   FoldedRows,
   InlineFact,
@@ -224,6 +223,7 @@ export default function TestPeek({
       title={entry.title}
       mark={{ kind: "connector", id: entry.provider }}
       subtitle={`${provider.label} · ${versionLabel(entry.version)}`}
+      status={!reviewer ? <LifecycleText kind="test" state={entry.state === "disabled" ? "disabled" : "enabled"} /> : undefined}
       size="wide"
       isOpen
       onClose={onClose}
@@ -233,8 +233,6 @@ export default function TestPeek({
       focusKey={entry.ruleId}
       footer={<Button label="Open full record" variant="secondary" href={fullRecordHref} />}
     >
-      <ContentStack>
-        {!reviewer && <LifecycleText kind="test" state={entry.state === "disabled" ? "disabled" : "enabled"} />}
         <Facts placement="peek">
           {!reviewer && entry.state === "disabled" ? (
             <MetadataListItem label="Connection">
@@ -280,8 +278,11 @@ export default function TestPeek({
             </MetadataListItem>
           )}
         </Facts>
-        {summary && <Text color="secondary">{summary}</Text>}
-      </ContentStack>
+      {summary && (
+        <PeekBlock title="Summary">
+          <Text color="secondary">{summary}</Text>
+        </PeekBlock>
+      )}
       <PeekBlock title="Latest runs">
         {!loaded && detail.status === "loading" && (
           <RegionSkeleton label="Loading latest runs" rows={2} />

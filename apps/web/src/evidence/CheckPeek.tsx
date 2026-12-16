@@ -15,7 +15,7 @@ import { sameMemberScope, sessionScopeKey } from "../shared/access";
 import { isAuthError, isNotFoundError } from "../shared/apiError";
 import { withRequestTimeout } from "../shared/timeouts";
 import { DateText } from "../ui/DateText";
-import { ContentStack, Facts, InlineRow, PageFailure, Rows, TightStack } from "../ui/layout";
+import { ContentStack, Facts, PageFailure, Rows, TightStack } from "../ui/layout";
 import { OriginScope } from "../ui/layout/OriginScope";
 import { PeekBlock } from "../ui/overlay/PeekBlock";
 import { PeekPanel } from "../ui/overlay/PeekPanel";
@@ -162,6 +162,7 @@ export default function CheckPeek({
       <PeekPanel
         title={title}
         subtitle={subtitle}
+        status={check ? <CheckResultBadge result={check.status} /> : undefined}
         isOpen={!assignOpen}
         wholeTimes
         onClose={onClose}
@@ -207,10 +208,6 @@ export default function CheckPeek({
                 onRetry={() => void query.refetch()}
               />
             )}
-            <InlineRow>
-              <CheckResultBadge result={check.status} />
-            </InlineRow>
-            {check.description && <WrittenText>{check.description}</WrittenText>}
             <OriginScope origin={originLabel}>
               <Facts placement="peek">
                 <CheckSourceFacts check={check} access={access} omitSubject />
@@ -220,6 +217,12 @@ export default function CheckPeek({
               </Facts>
             </OriginScope>
           </ContentStack>
+
+          {check.description && (
+            <PeekBlock title={t("evidence.summary")}>
+              <WrittenText>{check.description}</WrittenText>
+            </PeekBlock>
+          )}
 
           <PeekBlock title={t("evidence.rule")}>
             <WrittenText>{check.rule}</WrittenText>

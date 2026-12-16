@@ -7,6 +7,7 @@ import { clearFieldProblem, fieldStatus, hasFieldProblems, useServerError, type 
 import { toDateValue } from "../ui/DateField";
 import { DateTimeField, emptyDateTimeDraft, parseUtcDateTime, type UtcDateTimeDraft } from "../ui/DateTimeField";
 import { formatDateTime } from "../ui/format";
+import { FormSection } from "../ui/forms/FormSection";
 import { FormDrawer } from "../ui/overlay/FormDrawer";
 import { PersonPicker } from "../ui/pickers/PersonPicker";
 import CompensatingControlPicker from "./CompensatingControlPicker";
@@ -117,9 +118,7 @@ export default function ExceptionForm({
   return (
     <FormDrawer
       title={renewsExceptionId ? "Renew exception" : "Propose exception"}
-      subtitle={renewsExceptionId
-        ? (checkTitle ? `Renews the earlier exception for ${checkTitle}.` : "Renews the earlier exception on this check.")
-        : (checkTitle ? `Accepts the failed check ${checkTitle} until expiry.` : "Accepts this failed check until expiry.")}
+      subtitle={checkTitle}
       size="wide"
       submitLabel={renewsExceptionId ? "Renew exception" : "Propose exception"}
       isSubmitting={busy}
@@ -130,10 +129,30 @@ export default function ExceptionForm({
       onSubmit={submit}
       onClose={cancel}
     >
+      <FormSection title="Basics" description={renewsExceptionId
+        ? "Renews the earlier exception on this check."
+        : "Accepts this failed check until expiry."}>
       <PersonPicker access={access} role="operator" label="Exception owner" value={ownerMemberId}
         onChange={(value) => { setOwner(value); clear("owner"); }}
         onReturnedIdsChange={setMembers} onAuthFailure={onOwnerAccessError} isDisabled={busy}
         status={fieldStatus(problems, "owner")} />
+      <DateTimeField label="Expiry" value={expiry} isDisabled={busy}
+        max={latest ? toDateValue(latest.slice(0, 10)) : undefined}
+        onChange={(next) => {
+          // One refusal covers the whole expiry, so a change to the date or the time takes it back.
+          if (next.date !== expiry.date || next.time !== expiry.time) {
+            setProblems((current) => clearFieldProblem(current, "expiryDate", "expiryTime"));
+          }
+          setExpiry(next);
+        }}
+        error={problems.expiryDate ? { part: "date", message: problems.expiryDate }
+          : problems.expiryTime ? { part: "time", message: problems.expiryTime } : null}
+        description={latestExpiresAt
+          ? `${maximumMonths ? `At most ${maximumMonths} ${maximumMonths === 1 ? "month" : "months"}, until` : "Until"} ${
+            formatDateTime(latestExpiresAt)}. Renew with a new decision after that.`
+          : undefined} />
+      </FormSection>
+      <FormSection title="Justification">
       <RadioList label="Reason" value={reasonCode ?? ""} isDisabled={busy}
         status={fieldStatus(problems, "reasonCode")}
         onChange={(value) => {
@@ -155,24 +174,12 @@ export default function ExceptionForm({
           }
         }}
         rows={3} isDisabled={busy} status={fieldStatus(problems, "rationale")} />
-      <DateTimeField label="Expiry" value={expiry} isDisabled={busy}
-        max={latest ? toDateValue(latest.slice(0, 10)) : undefined}
-        onChange={(next) => {
-          // One refusal covers the whole expiry, so a change to the date or the time takes it back.
-          if (next.date !== expiry.date || next.time !== expiry.time) {
-            setProblems((current) => clearFieldProblem(current, "expiryDate", "expiryTime"));
-          }
-          setExpiry(next);
-        }}
-        error={problems.expiryDate ? { part: "date", message: problems.expiryDate }
-          : problems.expiryTime ? { part: "time", message: problems.expiryTime } : null}
-        description={latestExpiresAt
-          ? `${maximumMonths ? `At most ${maximumMonths} ${maximumMonths === 1 ? "month" : "months"}, until` : "Until"} ${
-            formatDateTime(latestExpiresAt)}. Renew with a new decision after that.`
-          : undefined} />
+      </FormSection>
+      <FormSection title="Links">
       <CompensatingControlPicker access={access} pinned={control} disabled={busy}
         onPin={setControl} onRemove={() => setControl(undefined)} onAccessError={onOwnerAccessError} />
       <RiskPicker access={access} value={risk} disabled={busy} onChange={setRisk} onAccessError={onOwnerAccessError} />
+      </FormSection>
     </FormDrawer>
   );
 }

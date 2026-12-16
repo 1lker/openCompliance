@@ -1877,5 +1877,8 @@
   "skippedEnded_other": "All {{value}} selected {{second}} have ended",
   "basics": "Basics",
   "ownership": "Ownership",
-  "reviewSchedule": "Review schedule"
+  "reviewSchedule": "Review schedule",
+  "followUpRequest": "Follow-up request",
+  "request": "Request",
+  "remediation": "Remediation"
 }

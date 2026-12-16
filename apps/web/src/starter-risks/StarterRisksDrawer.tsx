@@ -12,6 +12,7 @@ import { createRequestId } from "../shared/requestId";
 import { withRequestTimeout } from "../shared/timeouts";
 import { useActionToast } from "../ui/feedback";
 import { ContentStack, EmptyState, InlineFacts, InlineRow, PageFailure, TightStack } from "../ui/layout";
+import { FormSection } from "../ui/forms/FormSection";
 import { FormDrawer } from "../ui/overlay/FormDrawer";
 import { PersonPicker } from "../ui/pickers/PersonPicker";
 import { RegionSkeleton } from "../ui/states/PageSkeleton";
@@ -121,7 +122,8 @@ export default function StarterRisksDrawer({ access, isOpen, onClose, onAccessCh
       Nothing left to add
     </EmptyState>
   ) : (
-    <ContentStack>
+    <FormSection title="Risks"
+      description="Each risk starts as a draft with a suggested likelihood, impact and treatment, linked to the controls already in your register. Reassess a draft to make it yours.">
       <PersonPicker access={access} role="operator" label="Owner" value={owner}
         description="Owns every added risk. You can change the owner of each risk later."
         onChange={(value) => { setOwner(value); changed(); }} onAuthFailure={onAccessChange} isRequired isDisabled={busy} />
@@ -162,12 +164,11 @@ export default function StarterRisksDrawer({ access, isOpen, onClose, onAccessCh
           </ContentStack>
         );
       })}
-    </ContentStack>
+    </FormSection>
   );
 
   return (
     <FormDrawer isOpen={isOpen} title="Add common risks" size="wide"
-      subtitle="Each risk starts as a draft with a suggested likelihood, impact and treatment, linked to the controls already in your register. Reassess a draft to make it yours."
       isDirty={selected.length > 0} onClose={onClose} onSubmit={offered.length > 0 ? submit : undefined}
       submitLabel={selected.length > 0 ? `Add ${riskCount(selected.length)}` : "Add risks"}
       cancelLabel={offered.length === 0 && library ? "Close" : "Cancel"}

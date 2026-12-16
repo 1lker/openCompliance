@@ -17,6 +17,7 @@ import { apiErrorCode, isAuthError, type ApiError } from "../shared/apiError";
 import { codePointLength } from "../shared/decoders";
 import { TEXT_MAX } from "../shared/limits";
 import { useActionToast } from "../ui/feedback";
+import { FormSection } from "../ui/forms/FormSection";
 import { FormDrawer } from "../ui/overlay/FormDrawer";
 import { allowedTypesText, uploadFailureMessages } from "./DocumentUploadDrawer";
 import {
@@ -248,7 +249,7 @@ export function CreateDocumentRedactionDrawer({
     <FormDrawer
       isOpen={isOpen && activeVersion !== null}
       title={t("evidence.createRedactedCopy")}
-      subtitle={activeVersion ? t("evidence.versionTheOriginalStaysUnchanged", { documentTitle, version: activeVersion.version }) : undefined}
+      subtitle={activeVersion ? t("evidence.documentVersionReference", { documentTitle, version: activeVersion.version }) : undefined}
       onClose={onClose}
       onSubmit={() => void submit()}
       submitLabel={t("evidence.createRedactedCopy")}
@@ -257,6 +258,7 @@ export function CreateDocumentRedactionDrawer({
       disabledReason={submitted && missing ? missing : undefined}
       error={error ?? undefined}
     >
+      <FormSection title={t("evidence.copy")} description={t("evidence.theOriginalStaysUnchanged")}>
       {availableVersions.length > 1 && activeVersion && (
         <Selector
           label={t("evidence.documentVersion")}
@@ -309,6 +311,8 @@ export function CreateDocumentRedactionDrawer({
         />
       )}
 
+      </FormSection>
+      <FormSection title={t("evidence.details")}>
       <TextInput
         label={t("evidence.redactedFieldsLabel")}
         description={t("evidence.theLabelsOfTheFieldsThisCopy")}
@@ -329,6 +333,7 @@ export function CreateDocumentRedactionDrawer({
         status={submitted && reasonProblem ? { type: "error", message: reasonProblem } : undefined}
         isDisabled={busy}
       />
+      </FormSection>
     </FormDrawer>
   );
 }

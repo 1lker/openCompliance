@@ -541,7 +541,14 @@
     "verifyCommand": "verify command",
     "sha256": "SHA-256",
     "thisCheckHasNoConnectorRecord": "This check has no connector record.",
-    "thisConnectorRecordCannotBeReplayed": "This connector record cannot be replayed, so it was not downloaded."
+    "thisConnectorRecordCannotBeReplayed": "This connector record cannot be replayed, so it was not downloaded.",
+    "history": "History",
+    "basics": "Basics",
+    "collection": "Collection",
+    "answers": "Answers",
+    "revisions": "Revisions",
+    "documentVersionReference": "{{documentTitle}} · Version {{version}}",
+    "theOriginalStaysUnchanged": "The original stays unchanged."
   },
   "connectors": {
     "checked": "Checked",
