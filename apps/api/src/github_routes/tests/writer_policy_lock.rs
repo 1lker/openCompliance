@@ -42,7 +42,7 @@ fn register_body(workspace: &str, member: &str) -> Value {
     })
 }
 
-fn writers() -> [Writer; 187] {
+fn writers() -> [Writer; 188] {
     [
         Writer {
             name: "save a custom framework draft",
