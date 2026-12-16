@@ -1,5 +1,6 @@
 import { registerIcons } from "@astryxdesign/core/Icon";
 import {
+  Plus,
   Archive,
   ArchiveX,
   ArrowLeft,
@@ -132,6 +133,7 @@ const ocIcons = {
   "oc:sidebar": <PanelLeft {...iconProps} />,
   "oc:locked": <Lock {...iconProps} />,
   "oc:download": <Download {...iconProps} />,
+  "oc:add": <Plus {...iconProps} />,
 } as const;
 
 export type OcIconName = keyof typeof ocIcons;

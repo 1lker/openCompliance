@@ -69,7 +69,7 @@ test("the company profile saves each step, activates the suggested frameworks af
   expect(state.saves[0]).toMatchObject({ expectedRevision: 0, step: "company", answers: { headcount: "up_to_50", markets: ["eu", "us"], dataKinds: ["personal"] } });
 
   // The answers suggest SOC 2, ISO/IEC 27001 and GDPR; PCI DSS is offered but not chosen.
-  await expect(page.getByRole("checkbox", { name: "SOC 2 Security" })).toBeChecked();
+  await expect(page.getByRole("checkbox", { name: "SOC 2 · Security" })).toBeChecked();
   await expect(page.getByRole("checkbox", { name: "ISO/IEC 27001" })).toBeChecked();
   await expect(page.getByRole("checkbox", { name: "GDPR" })).toBeChecked();
   await expect(page.getByRole("checkbox", { name: "PCI DSS" })).not.toBeChecked();

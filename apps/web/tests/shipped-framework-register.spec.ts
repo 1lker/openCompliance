@@ -110,41 +110,37 @@ async function mockShipped(page: Page, files: ShippedFile[], writes: { framework
 
 const escape = (text: string) => text.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
 
+/** SOC 2's categories ship as five packs and are listed as the one framework SOC 2. */
+const isSoc2 = (framework: string) => framework.startsWith("aicpa-soc2-");
+const listedCount = (files: { framework: string }[]) => files.filter((file) => !isSoc2(file.framework)).length + 1;
+
 test("framework register identifies official vs Open Compliance identifiers and filters frameworks by search", async ({ page }) => {
   const files = shippedFiles();
   expect(files.some((file) => file.framework === assigned)).toBe(true);
   await mockSession(page);
   await mockShipped(page, files, []);
   await page.goto("/?view=frameworks");
-  await expect(page.getByRole("status").filter({ hasText: `${files.length} frameworks` })).toBeVisible();
+  const total = listedCount(files);
+  await expect(page.getByRole("status").filter({ hasText: `${total} frameworks` })).toBeVisible();
 
   const catalogue = page.getByRole("group", { name: "Available frameworks" });
-  for (const section of await catalogue.getByRole("button", { name: /^\S+ \d+$/ }).all()) {
-    if (await section.getAttribute("aria-expanded") !== "true") await section.click();
-  }
   await expect(catalogue.getByText("Official identifiers", { exact: true })).toHaveCount(0);
-  for (const file of files) {
-    await expect(catalogue.getByRole("button", { name: `View ${file.name}`, exact: true }).first()).toBeVisible();
+  for (const file of files.filter((item) => !isSoc2(item.framework))) {
+    await expect(catalogue.getByRole("link", { name: file.name, exact: true })).toBeVisible();
   }
-  // The one framework with assigned codes says so on each row that lists it: under Security and under Regional.
+  await expect(catalogue.getByRole("link", { name: "SOC 2", exact: true })).toHaveCount(1);
+  // The one framework with assigned codes says so on its card.
   const assignedPack = files.find((file) => file.framework === assigned)!;
-  const marked = catalogue.getByRole("listitem").filter({ hasText: "Open Compliance identifiers" });
-  await expect(marked).toHaveCount(2);
-  for (const row of await marked.all()) await expect(row).toContainText(assignedPack.name);
   await page.getByRole("textbox", { name: "Search frameworks" }).fill(assignedPack.name);
-  await expect(catalogue.getByRole("button", { name: /^View / })).toHaveCount(2);
-  await expect(catalogue.getByRole("button", { name: `View ${assignedPack.name}`, exact: true })).toHaveCount(2);
-  await expect(marked.first()).toBeVisible();
+  await expect(catalogue.getByRole("button", { name: /^Add / })).toHaveCount(1);
+  await expect(catalogue).toContainText("Open Compliance identifiers");
 
   await page.getByRole("textbox", { name: "Search frameworks" }).fill("UK");
   const wanted = files.filter((file) => file.framework.startsWith("uk-"));
   expect(wanted.length).toBe(2);
-  await expect(page.getByRole("status").filter({ hasText: `${wanted.length} of ${files.length} frameworks` })).toBeVisible();
-  for (const file of files) {
-    const view = page.getByRole("button", { name: `View ${file.name}`, exact: true });
-    if (wanted.includes(file)) await expect(view.first()).toBeVisible();
-    else await expect(view).toHaveCount(0);
-  }
+  await expect(page.getByRole("status").filter({ hasText: `${wanted.length} of ${total} frameworks` })).toBeVisible();
+  for (const file of wanted) await expect(catalogue.getByRole("link", { name: file.name, exact: true })).toBeVisible();
+  await expect(catalogue.getByRole("button", { name: /^Add / })).toHaveCount(2);
 });
 
 test("with text at 200%, the framework register keeps its header, search and count inside the screen", { tag: ["@narrow", "@tablet"] }, async ({ page }) => {
@@ -152,7 +148,7 @@ test("with text at 200%, the framework register keeps its header, search and cou
   await mockSession(page);
   await mockShipped(page, files, []);
   await page.goto("/frameworks");
-  const count = page.getByRole("status").filter({ hasText: `${files.length} frameworks` });
+  const count = page.getByRole("status").filter({ hasText: `${listedCount(files)} frameworks` });
   await expect(count).toBeVisible();
   await doubleTextSize(page);
 

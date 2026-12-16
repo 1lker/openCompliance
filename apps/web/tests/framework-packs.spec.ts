@@ -10,7 +10,7 @@ import { formatDate } from "../src/ui/format";
 import { NO_AUTOMATED_TEST } from "../src/connector-coverage/counting";
 import { mockConnectorCoverage } from "./support/connectorCoverage";
 import {
-  activeFramework, availableFrameworks, catalogueSection, expectFrameworkCounts, openCatalogueSection, previewFramework,
+  activeFramework, availableFrameworks, expectFrameworkCounts, previewFramework,
 } from "./support/frameworkCatalogue";
 import { expectChangedAsksFirst, expectUntouchedClosesAtOnce } from "./support/discard";
 import { closeOverflowFilters, openOverflowFilters, revealFilterCombobox } from "./support/filterBar";
@@ -30,7 +30,7 @@ const iso: Pack = {
   sourceNote: "Identifiers only.", licenceNote: "Titles are paraphrased.", requirementCount: 10, mappedRequirementCount: 0, active: false,
   activation: null, recorded: null,
 };
-const soc2: Pack = { ...iso, framework: "aicpa-soc2-security", edition: "2017", name: "SOC 2 Security", requirementCount: 33 };
+const pci: Pack = { ...iso, framework: "pci-dss", edition: "4.0.1", name: "PCI DSS", requirementCount: 33 };
 const gdpr: Pack = { ...iso, framework: "eu-gdpr", edition: "2016/679", name: "GDPR", requirementCount: 41 };
 const custom: Pack = {
   ...iso, origin: "custom", framework: "northwind-vendor-security", edition: "2026", name: "Northwind vendor security standard",
@@ -46,7 +46,7 @@ const control: Control = {
 const inventory: Control = { ...control, id: "7", title: "Asset inventory review" };
 
 function packs(isoActive: boolean) {
-  return [{ ...iso, active: isoActive }, { ...soc2 }, { ...gdpr }, custom];
+  return [{ ...iso, active: isoActive }, { ...pci }, { ...gdpr }, custom];
 }
 
 function requirement(identifier: string, title: string, parent: string | null, state: Requirement["state"]): Requirement {
@@ -775,7 +775,7 @@ test("mapped control owners, connector coverage, register coverage cells, and cu
     ];
   }
   const activePartial: Pack = { ...iso, active: true, mappedRequirementCount: 4, requirementCount: 10 };
-  const inactiveUnmapped: Pack = { ...soc2, active: false, mappedRequirementCount: 0, requirementCount: 33 };
+  const inactiveUnmapped: Pack = { ...pci, active: false, mappedRequirementCount: 0, requirementCount: 33 };
   const inactivePreserved: Pack = { ...gdpr, active: false, mappedRequirementCount: 3, requirementCount: 41 };
   const activeEmpty: Pack = { ...custom, active: true, mappedRequirementCount: 0, requirementCount: 0 };
   const vendorAccess = requirement("NV-1", "Vendor access reviews", null, "mapped");
@@ -830,13 +830,11 @@ test("mapped control owners, connector coverage, register coverage cells, and cu
   await expectFrameworkCounts(partialCard, { "Have a control": "4 of 10" });
   await expect(partialCard.getByRole("link", { name: "Map controls" })).toHaveAttribute("href", /state=no_control/);
   await expectFrameworkCounts(activeFramework(page, activeEmpty.name), { Requirements: "0" });
-  await expect(page.getByRole("group", { name: "Active frameworks", exact: true }).getByRole("group")).toHaveCount(2);
+  await expect(page.getByRole("list", { name: "Active frameworks", exact: true }).getByRole("group")).toHaveCount(2);
   const available = availableFrameworks(page);
-  await openCatalogueSection(page, "Security");
-  await openCatalogueSection(page, "Privacy");
-  await expect(available.getByRole("list", { name: "Security frameworks" })).toContainText(`${inactiveUnmapped.requirementCount} requirements`);
-  await expect(available.getByRole("list", { name: "Privacy frameworks" })).toContainText("3 of 41 have a control");
-  await expect(available.getByRole("button", { name: /^View / })).toHaveCount(2);
+  await expect(available.getByRole("group", { name: "Security frameworks" })).toContainText(`${inactiveUnmapped.requirementCount} requirements`);
+  await expect(available.getByRole("group", { name: "Privacy frameworks" })).toContainText("3 of 41 have a control");
+  await expect(available.getByRole("button", { name: /^Add / })).toHaveCount(2);
   await partialCard.getByRole("link", { name: activePartial.name, exact: true }).click();
   const peek = page.getByRole("dialog", { name: activePartial.name, exact: true });
   await expect(peek).toContainText("4 of 10 have a control");
@@ -875,63 +873,119 @@ test("on a phone an active framework's row opens its page, and one that is not a
   await expect(page).toHaveURL(/[?&]pack=custom%2Fnorthwind-vendor-security%2F2026/);
 });
 
-test("the catalogue lists frameworks by category, folded while one is active, and a search opens the sections it matches and persists on reload", { tag: "@matrix" }, async ({ page }) => {
+test("the catalogue lists each framework once under its first category, and a search keeps its matches and persists on reload", { tag: "@matrix" }, async ({ page }) => {
   await mockSession(page);
   await mockPackRoutes(page, { isoActive: false, mapped: false, writes: [] });
   await page.goto("/?view=frameworks");
   await expect(page.getByRole("status").filter({ hasText: "4 frameworks" })).toBeVisible();
-  await expect(page.getByRole("link", { name: "What each connector would test" })).toHaveCount(0);
   const active = page.getByRole("region", { name: "Active", exact: true });
   const available = availableFrameworks(page);
-  const sections = available.getByRole("button", { name: /^\S+ \d+$/ });
-  const views = available.getByRole("button", { name: /^View / });
+  const adds = available.getByRole("button", { name: /^Add / });
   await expect(active.getByRole("link", { name: custom.name })).toBeVisible();
+  await expect(adds).toHaveText(["Add", "Add", "Add"]);
+  await expect(available.getByRole("group", { name: "Security frameworks" }).getByRole("button", { name: /^Add / }))
+    .toHaveText(["Add", "Add"]);
+  await expect(available.getByRole("group", { name: "Privacy frameworks" }).getByRole("link", { name: "GDPR" })).toBeVisible();
 
-  // One section per category in the catalogue's order, a framework under each of its categories, and every section
-  // folded while a framework is active.
-  await expect(sections).toHaveText(["Security 2", "Privacy 1", "Regional 1"]);
-  for (const section of await sections.all()) await expect(section).toHaveAttribute("aria-expanded", "false");
-  await expect(views).toHaveCount(0);
-  await openCatalogueSection(page, "Privacy");
-  await expect(views).toHaveCount(1);
-  await expect(available.getByRole("button", { name: "View GDPR" })).toBeVisible();
-  await expect(catalogueSection(page, "Security")).toHaveAttribute("aria-expanded", "false");
-
-  // A search draws only the sections with a match, each open, and keeps the active frameworks in view.
   await page.getByRole("textbox", { name: "Search frameworks" }).fill("gdpr");
   await expect(page.getByRole("status").filter({ hasText: "1 of 4 frameworks" })).toBeVisible();
-  await expect(sections).toHaveText(["Privacy 1", "Regional 1"]);
-  await expect(available.getByRole("button", { name: "View GDPR" })).toHaveCount(2);
-  await expect(page.getByRole("button", { name: "Actions for Northwind vendor security standard" })).toBeAttached();
+  await expect(adds).toHaveCount(1);
   await expect(page).toHaveURL(/q=gdpr/);
   await page.reload();
   await expect(page.getByRole("textbox", { name: "Search frameworks" })).toHaveValue("gdpr");
-  await expect(sections).toHaveText(["Privacy 1", "Regional 1"]);
-  for (const section of await sections.all()) await expect(section).toHaveAttribute("aria-expanded", "true");
+  await expect(adds).toHaveCount(1);
   await page.getByRole("textbox", { name: "Search frameworks" }).fill("nothing like this");
   await expect(page.getByRole("heading", { name: "No frameworks match" })).toBeVisible();
-  await expect(sections).toHaveCount(0);
   await expect(active.getByRole("link", { name: custom.name })).toBeVisible();
   await page.getByRole("button", { name: "Clear filters" }).click();
   await expect(page.getByRole("status").filter({ hasText: "4 frameworks" })).toBeVisible();
-  await expect(sections).toHaveText(["Security 2", "Privacy 1", "Regional 1"]);
-  await expect(views).toHaveCount(0);
-
-  // With no framework active the first section opens, so the list starts with frameworks to choose from; a workspace's
-  // own framework is listed last, under Other.
-  await page.route(/\/api\/framework-packs(?:\?|$)/, (route) => route.fulfill({
-    json: { access: operator, packs: [iso, soc2, gdpr, { ...custom, active: false }], nextBefore: null },
-  }));
-  await page.goto("/?view=frameworks");
-  await expect(sections).toHaveText(["Security 2", "Privacy 1", "Regional 1", "Other 1"]);
-  expect(await Promise.all((await sections.all()).map((section) => section.getAttribute("aria-expanded"))))
-    .toEqual(["true", "false", "false", "false"]);
-  await expect(views).toHaveText([iso.name, soc2.name]);
 
   // A workspace that answers 404 for the register shows it unavailable.
   await page.route(/\/api\/framework-packs(?:\?|$)/, (route) => route.fulfill({ status: 404, json: { error: "not_found" } }));
   await page.goto("/?view=frameworks");
   await expect(page.getByRole("heading", { name: "View unavailable" })).toBeVisible();
+});
+
+test("SOC 2 is one framework: Security is always in scope, other categories are added and removed inside it, and its figure sums them", { tag: "@tablet" }, async ({ page }) => {
+  await mockSession(page);
+  const security: Pack = { ...iso, framework: "aicpa-soc2-security", edition: "2017", name: "SOC 2 Security (Common Criteria)", requirementCount: 33 };
+  const availability: Pack = { ...security, framework: "aicpa-soc2-availability", name: "SOC 2 Availability", requirementCount: 3 };
+  const privacy: Pack = { ...security, framework: "aicpa-soc2-privacy", name: "SOC 2 Privacy", requirementCount: 26 };
+  const list = [security, availability, privacy, gdpr];
+  const writes: string[] = [];
+  await page.route(/\/api\/framework-packs(?:\?|$)/, (route) => route.fulfill({ json: { access: operator, packs: list, nextBefore: null } }));
+  await page.route(/\/api\/framework-packs\/shipped\/aicpa-soc2-[a-z-]+\/2017\/activation$/, (route) => {
+    const framework = new URL(route.request().url()).pathname.split("/")[4];
+    const { active } = route.request().postDataJSON() as { active: boolean };
+    writes.push(`${framework}:${active}`);
+    const index = list.findIndex((pack) => pack.framework === framework);
+    const figure = framework === "aicpa-soc2-security"
+      ? { met: 3, applicable: 33, percent: 9, dueSoon: 0, notMet: 30, notApplicable: 0 }
+      : { met: 1, applicable: 3, percent: 33, dueSoon: 0, notMet: 2, notApplicable: 0 };
+    list[index] = { ...(list[index] as Pack), active, readiness: active ? figure : null,
+      activation: active ? { active, recordedByMemberId: operator.memberId, recordedAt } : null };
+    return route.fulfill({ json: { access: operator, pack: list[index] } });
+  });
+  await page.goto("/?view=frameworks");
+
+  // The catalogue lists SOC 2 once, not one entry per category.
+  const available = availableFrameworks(page);
+  await expect(available.getByRole("button", { name: "Add SOC 2" })).toHaveCount(1);
+  await expect(available.getByRole("link", { name: /SOC 2 (Availability|Privacy|Security)/ })).toHaveCount(0);
+  await available.getByRole("button", { name: "Add SOC 2" }).click();
+  const dialog = page.getByRole("dialog", { name: "Activate SOC 2?" });
+  await expect(dialog.getByRole("checkbox", { name: "Security" })).toBeChecked();
+  await expect(dialog.getByRole("checkbox", { name: "Security" })).toBeDisabled();
+  await dialog.getByRole("checkbox", { name: "Availability" }).check();
+  await dialog.getByRole("button", { name: "Activate SOC 2" }).click();
+  await expect(dialog).toHaveCount(0);
+  expect(writes).toEqual(["aicpa-soc2-security:true", "aicpa-soc2-availability:true"]);
+
+  // One active entry with one figure summed over its categories, and Privacy offered inside it.
+  const card = activeFramework(page, "SOC 2");
+  await expect(card).toContainText("11%");
+  await expect(card).toContainText("4 of 36");
+  await expect(card.getByRole("link", { name: "Availability" })).toBeVisible();
+  // The rows fit the list at every width: nothing scrolls sideways.
+  const rows = page.getByRole("list", { name: "Active frameworks" });
+  expect(await rows.evaluate((el) => el.scrollWidth - el.clientWidth)).toBeLessThanOrEqual(0);
+  await expect(available.getByRole("button", { name: "Add SOC 2" })).toHaveCount(0);
+  await card.getByRole("button", { name: "Add Privacy to SOC 2" }).click();
+  await page.getByRole("alertdialog", { name: "Activate SOC 2 Privacy?" }).getByRole("button", { name: "Activate SOC 2 Privacy" }).click();
+  await expect.poll(() => writes.at(-1)).toBe("aicpa-soc2-privacy:true");
+
+  // Removing a category leaves SOC 2 active; deactivating SOC 2 deactivates every category.
+  await card.getByRole("button", { name: "Actions for SOC 2" }).click();
+  await page.getByRole("menuitem", { name: "Remove Availability" }).click();
+  await page.getByRole("alertdialog", { name: "Deactivate SOC 2 Availability?" }).getByRole("button", { name: "Deactivate framework" }).click();
+  await expect.poll(() => writes.at(-1)).toBe("aicpa-soc2-availability:false");
+  await card.getByRole("button", { name: "Actions for SOC 2" }).click();
+  await page.getByRole("menuitem", { name: "Deactivate SOC 2" }).click();
+  await page.getByRole("alertdialog", { name: "Deactivate SOC 2?" }).getByRole("button", { name: "Deactivate framework" }).click();
+  await expect(activeFramework(page, "SOC 2")).toHaveCount(0);
+  expect(writes.slice(-2).sort()).toEqual(["aicpa-soc2-privacy:false", "aicpa-soc2-security:false"]);
+});
+
+test("a SOC 2 with only a category on opens that category, offers Security, and the catalogue finds SOC 2 by its criteria and edition", async ({ page }) => {
+  await mockSession(page);
+  const security: Pack = { ...iso, framework: "aicpa-soc2-security", edition: "2017", name: "SOC 2 Security (Common Criteria)", requirementCount: 33 };
+  const privacy: Pack = {
+    ...security, framework: "aicpa-soc2-privacy", name: "SOC 2 Privacy", requirementCount: 26, active: true,
+    activation: { active: true, recordedByMemberId: operator.memberId, recordedAt },
+  };
+  await page.route(/\/api\/framework-packs(?:\?|$)/, (route) => route.fulfill({ json: { access: operator, packs: [security, privacy, gdpr], nextBefore: null } }));
+  await page.goto("/?view=frameworks");
+  const card = activeFramework(page, "SOC 2");
+  await expect(card.getByRole("link", { name: "SOC 2", exact: true })).toHaveAttribute("href", /aicpa-soc2-privacy/);
+  await expect(card.getByRole("button", { name: "Add Security to SOC 2" })).toBeVisible();
+
+  await page.route(/\/api\/framework-packs(?:\?|$)/, (route) => route.fulfill({ json: { access: operator, packs: [security, { ...privacy, active: false, activation: null }, gdpr], nextBefore: null } }));
+  await page.goto("/?view=frameworks");
+  const search = page.getByRole("textbox", { name: "Search frameworks" });
+  for (const term of ["Common Criteria", "2017"]) {
+    await search.fill(term);
+    await expect(availableFrameworks(page).getByRole("button", { name: "Add SOC 2" })).toBeVisible();
+  }
 });
 
 const levelledEssentialEight: Pack = { ...iso, framework: "au-essential-eight", edition: "2023-11-ism-2026.09.4", name: "Essential Eight (ASD)" };
@@ -1654,8 +1708,7 @@ test("Deactivate sits behind a confirmation, a failed deactivation stays in it a
   expect(writes).toHaveLength(2);
   expect(writes[1]).toEqual(writes[0]);
   await expect(activeFramework(page, custom.name)).toHaveCount(0);
-  await openCatalogueSection(page, "Other");
-  await expect(region.getByRole("button", { name: `View ${custom.name}` })).toBeVisible();
+  await expect(region.getByRole("link", { name: custom.name, exact: true })).toBeVisible();
 
   // Undo activates it again in place and the person stays on the list.
   await notifications(page).getByRole("button", { name: "Undo" }).click();
@@ -3040,11 +3093,11 @@ test("previews an inactive framework's requirements without activating it", asyn
   await mockPackRoutes(page, state);
   const activationWrites: string[] = [];
   const previewReads: string[] = [];
-  await page.route("**/api/framework-packs/shipped/aicpa-soc2-security/2017/activation", (route) => {
+  await page.route("**/api/framework-packs/shipped/pci-dss/4.0.1/activation", (route) => {
     activationWrites.push(route.request().url());
-    return route.fulfill({ json: { access: operator, pack: { ...soc2, active: true } } });
+    return route.fulfill({ json: { access: operator, pack: { ...pci, active: true } } });
   });
-  await page.route("**/api/framework-packs/shipped/aicpa-soc2-security/2017/requirements*", (route) => {
+  await page.route("**/api/framework-packs/shipped/pci-dss/4.0.1/requirements*", (route) => {
     const url = new URL(route.request().url());
     previewReads.push(url.search);
     if (url.searchParams.get("preview") !== "true") {
@@ -3053,7 +3106,7 @@ test("previews an inactive framework's requirements without activating it", asyn
     return route.fulfill({
       json: {
         access: operator,
-        pack: soc2,
+        pack: pci,
         counts: { noControl: 2, mapped: 0 },
         requirements: [
           requirement("CC6", "Logical and physical access controls", null, "section"),
@@ -3067,22 +3120,20 @@ test("previews an inactive framework's requirements without activating it", asyn
 
   await page.goto("/frameworks");
   const catalogue = availableFrameworks(page);
-  await openCatalogueSection(page, "Security");
-  const view = catalogue.getByRole("button", { name: `View ${soc2.name}` });
+  const view = catalogue.getByRole("link", { name: pci.name, exact: true });
   await expect(view).toBeVisible();
-  await expect(catalogue.getByRole("link")).toHaveCount(0);
   await view.click();
 
-  const peek = page.getByRole("dialog", { name: soc2.name, exact: true });
-  await expect(peek.or(page.getByRole("heading", { level: 1, name: soc2.name, exact: true }))).toBeVisible();
+  const peek = page.getByRole("dialog", { name: pci.name, exact: true });
+  await expect(peek.or(page.getByRole("heading", { level: 1, name: pci.name, exact: true }))).toBeVisible();
   expect(new URL(page.url()).searchParams.get("pack")).toBeNull();
-  expect(new URL(page.url()).searchParams.get("peek")).toBe("pack:shipped/aicpa-soc2-security/2017");
+  expect(new URL(page.url()).searchParams.get("peek")).toBe("pack:shipped/pci-dss/4.0.1");
   await expect(peek).toBeVisible();
   expect(previewReads).toContain("?preview=true");
 
   await expect(peek.getByRole("treeitem", { name: /CC6\.1 Logical access security software and infrastructure/ })).toBeVisible();
   await expect(peek.getByRole("treeitem", { name: /CC6\.2 Register and authorise new users/ })).toBeVisible();
-  await expect(peek.getByRole("button", { name: `Activate ${soc2.name}`, exact: true })).toBeVisible();
+  await expect(peek.getByRole("button", { name: `Activate ${pci.name}`, exact: true })).toBeVisible();
 
   await peek.getByRole("textbox", { name: "Search requirements preview" }).fill("authorise");
   await expect(peek.getByRole("treeitem", { name: /CC6\.2 Register and authorise new users/ })).toBeVisible();
@@ -3110,19 +3161,19 @@ test("keeps Frameworks catalog mounted and focused across search, clear, section
     route.fulfill({
       json: {
         access: operator,
-        packs: [{ ...iso, active: false }, { ...soc2, active: soc2Active }, { ...gdpr }, custom],
+        packs: [{ ...iso, active: false }, { ...pci, active: soc2Active }, { ...gdpr }, custom],
       },
     }),
   );
-  await page.route("**/api/framework-packs/shipped/aicpa-soc2-security/2017/activation", (route) => {
+  await page.route("**/api/framework-packs/shipped/pci-dss/4.0.1/activation", (route) => {
     soc2Active = true;
-    return route.fulfill({ json: { access: operator, pack: { ...soc2, active: true } } });
+    return route.fulfill({ json: { access: operator, pack: { ...pci, active: true } } });
   });
-  await page.route("**/api/framework-packs/shipped/aicpa-soc2-security/2017/requirements*", (route) =>
+  await page.route("**/api/framework-packs/shipped/pci-dss/4.0.1/requirements*", (route) =>
     route.fulfill({
       json: {
         access: operator,
-        pack: soc2,
+        pack: pci,
         counts: { noControl: 1, mapped: 0 },
         requirements: [requirement("CC6.1", "Logical access protection", null, "no_control")],
         unmappedCitations: [],
@@ -3155,19 +3206,18 @@ test("keeps Frameworks catalog mounted and focused across search, clear, section
   await expect(page).toHaveURL(/q=zzz-no-match/);
   await page.getByRole("button", { name: "Clear filters", exact: true }).click();
   await expect(page).not.toHaveURL(/(?:^|[?&])q=/);
-  await openCatalogueSection(page, "Security");
   expect(await table.evaluate((el) => el.dataset.mountToken)).toBe("frameworks-catalog-mounted");
   expect(sessionReads).toBe(baselineSessions);
 
   // Opening and closing FrameworkPreviewPeek restores focus, keeps mount, and unwinds Back history cleanly.
-  const soc2View = table.getByRole("button", { name: `View ${soc2.name}`, exact: true });
-  await soc2View.press("Enter");
-  const peek = page.getByRole("dialog", { name: soc2.name, exact: true });
+  const pciView = table.getByRole("link", { name: pci.name, exact: true });
+  await pciView.press("Enter");
+  const peek = page.getByRole("dialog", { name: pci.name, exact: true });
   await expect(peek).toBeVisible();
   await page.keyboard.press("Escape");
   await expect(peek).toBeHidden();
   expect(await table.evaluate((el) => el.dataset.mountToken)).toBe("frameworks-catalog-mounted");
-  await expect(soc2View).toBeFocused();
+  await expect(pciView).toBeFocused();
   expect(sessionReads).toBe(baselineSessions);
 
   await page.goBack();
@@ -3176,28 +3226,26 @@ test("keeps Frameworks catalog mounted and focused across search, clear, section
   await expect(page).toHaveURL(/\/frameworks$/);
   await expect(table).toBeVisible();
   await table.evaluate((el) => { el.dataset.mountToken = "frameworks-catalog-mounted-2"; });
-  await openCatalogueSection(page, "Security");
 
   // Activating from inside FrameworkPreviewPeek dismisses the peek without remounting and delivers the toast.
-  await soc2View.press("Enter");
+  await pciView.press("Enter");
   await expect(peek).toBeVisible();
-  await peek.getByRole("button", { name: `Activate ${soc2.name}`, exact: true }).click();
-  const confirm = page.getByRole("alertdialog", { name: `Activate ${soc2.name}?` });
-  await confirm.getByRole("button", { name: `Activate ${soc2.name}`, exact: true }).click();
+  await peek.getByRole("button", { name: `Activate ${pci.name}`, exact: true }).click();
+  const confirm = page.getByRole("alertdialog", { name: `Activate ${pci.name}?` });
+  await confirm.getByRole("button", { name: `Activate ${pci.name}`, exact: true }).click();
   await expect(confirm).toBeHidden();
   await expect(peek).toBeHidden();
   expect(await table.evaluate((el) => el.dataset.mountToken)).toBe("frameworks-catalog-mounted-2");
-  await expect(activeFramework(page, soc2.name).getByRole("link", { name: soc2.name, exact: true })).toBeVisible();
-  await expect(soc2View).toHaveCount(0);
-  await expect(notifications(page).getByText(`${soc2.name} activated.`)).toBeVisible();
+  await expect(activeFramework(page, pci.name).getByRole("link", { name: pci.name, exact: true })).toBeVisible();
+  await expect(availableFrameworks(page).getByRole("link", { name: pci.name, exact: true })).toHaveCount(0);
+  await expect(notifications(page).getByText(`${pci.name} activated.`)).toBeVisible();
   await expect(notifications(page).getByRole("link", { name: "View", exact: true })).toHaveAttribute(
     "href",
-    "/frameworks?pack=shipped%2Faicpa-soc2-security%2F2017",
+    "/frameworks?pack=shipped%2Fpci-dss%2F4.0.1",
   );
 
   // A 404 from ?preview=true renders a non-retryable unavailable state without firing a workspace access failure.
-  await openCatalogueSection(page, "Privacy");
-  await table.getByRole("button", { name: `View ${gdpr.name}`, exact: true }).press("Enter");
+  await table.getByRole("link", { name: gdpr.name, exact: true }).press("Enter");
   const gdprPeek = page.getByRole("dialog", { name: gdpr.name, exact: true });
   await expect(gdprPeek).toBeVisible();
   await expect(gdprPeek.getByRole("heading", { name: "Framework unavailable" })).toBeVisible();

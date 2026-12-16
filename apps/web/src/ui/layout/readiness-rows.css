@@ -1,0 +1,85 @@
+/* ReadinessRows (ui/layout/ReadinessRows.tsx): the active frameworks as one list with a bar per framework. */
+
+.oc-readiness-row-mark {
+  flex: none;
+  display: inline-flex;
+}
+
+.oc-readiness-row-title {
+  display: flex;
+  flex-direction: column;
+  flex: 1 1 auto;
+  min-inline-size: 0;
+}
+
+
+.oc-readiness-rows {
+  /* The rows stack by the list's own width, so they fit beside the rail and in a narrow pane alike. */
+  container-type: inline-size;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-container);
+}
+
+.oc-readiness-rows > li {
+  padding: var(--spacing-4) var(--spacing-5);
+}
+
+.oc-readiness-rows > li + li {
+  border-block-start: 1px solid var(--color-border);
+}
+
+.oc-readiness-row {
+  display: grid;
+  grid-template-columns: minmax(16rem, 3fr) minmax(6rem, 2fr) 7.5rem 9rem var(--size-element-md);
+  align-items: center;
+  gap: var(--spacing-5);
+  min-block-size: var(--size-element-lg);
+}
+
+.oc-readiness-row[data-nested] .oc-readiness-row-name {
+  padding-inline-start: calc(var(--spacing-6) + var(--spacing-3));
+}
+
+.oc-readiness-row-name {
+  display: flex;
+  align-items: center;
+  gap: var(--spacing-3);
+  min-inline-size: 0;
+}
+
+.oc-readiness-row-figure {
+  text-align: end;
+}
+
+.oc-readiness-row-action,
+.oc-readiness-row-menu {
+  display: flex;
+  justify-content: flex-end;
+}
+
+.oc-readiness-row-footer {
+  padding-block-start: var(--spacing-2);
+  padding-inline-start: calc(var(--spacing-6) + var(--spacing-3));
+}
+
+@container (width < 50rem) {
+  .oc-readiness-rows > li { padding: var(--spacing-4); }
+  .oc-readiness-row {
+    grid-template-columns: 1fr auto;
+    grid-template-areas: "name menu" "bar bar" "figure action";
+    gap: var(--spacing-2);
+  }
+  .oc-readiness-row-name { grid-area: name; }
+  .oc-readiness-row-bar { grid-area: bar; }
+  .oc-readiness-row-figure { grid-area: figure; text-align: start; }
+  .oc-readiness-row-action { grid-area: action; }
+  .oc-readiness-row-menu { grid-area: menu; }
+  .oc-readiness-row[data-nested] { margin-block-start: var(--spacing-3); }
+  .oc-readiness-row[data-nested] .oc-readiness-row-name { padding-inline-start: var(--spacing-4); }
+  .oc-readiness-row-footer { padding-inline-start: var(--spacing-4); }
+}
+
+.oc-readiness-add { display: flex; flex-wrap: wrap; gap: var(--spacing-1); }
