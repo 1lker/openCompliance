@@ -183,51 +183,61 @@ const progressBarComponents = {
 } as const;
 
 /**
- * Status badges are soft tinted fills with strong text of the same hue, semibold supporting type, and the theme's
- * smallest corner (`--radius-inner`). Light mode takes Neutral's 90 lightness step across all five semantic tones
- * (`--color-warning-muted` is already yellow dark 90 and `--color-background-gray` is neutral light 90); dark mode
- * takes each hue's 25 stop so every badge lifts off the dark surface and selected/current rows (20 stop) while keeping
- * text and icon contrast well above WCAG AA (4.5:1) in every Appearance accent.
+ * Status chips (DESIGN.md 2.1, "Two weights"): a 20 px pill with 12 px medium text and a 12 px leading shape icon.
+ * - Quiet (`success`, `info`, `neutral`: On, Done, In progress, Plain): no fill, a hairline ring, primary text (secondary
+ *   for `neutral`); only the icon carries the hue (`StatusMark` colours it). A list of normal states reads calm, as in
+ *   shadcn's dashboard table and Linear's status column.
+ * - Loud (`warning`, `error`: Attention, Failure, a failed check): the hue's soft fill (light 95 / dark 25) with a ring
+ *   one step stronger and strong text of the hue, so the rows someone must act on are the only coloured ones.
+ * Fills never take the Appearance accent. Text keeps 4.5:1 and icons 3:1 on the surface, the muted fill and a current
+ * row, light and dark. The ring is an inset shadow, so the chip keeps its 20 px box.
  */
-const badgeLightFillStep = "90";
-const badgeDarkFillStep = "25";
+const chipRing = (light: string, dark: string) => `inset 0 0 0 1px light-dark(${light}, ${dark})`;
+const quietChipRing = chipRing("rgb(0 0 0 / 0.12)", "rgb(255 255 255 / 0.16)");
 const badgeComponents = {
   badge: {
     base: {
-      borderRadius: "var(--radius-inner)",
-      fontWeight: "var(--font-weight-semibold)",
+      borderRadius: "var(--radius-full)",
+      fontWeight: "var(--font-weight-medium)",
+      paddingInline: "var(--spacing-2)",
+      gap: "var(--spacing-1)",
     },
     "variant:success": {
-      backgroundColor: `light-dark(${neutralPalettes.green.light[badgeLightFillStep]}, ${neutralPalettes.green.dark[badgeDarkFillStep]})`,
-      color: "var(--color-on-success-muted)",
+      backgroundColor: "transparent",
+      boxShadow: quietChipRing,
+      color: "var(--color-text-primary)",
     },
     "variant:info": {
-      backgroundColor: `light-dark(${neutralPalettes.blue.light[badgeLightFillStep]}, ${neutralPalettes.blue.dark[badgeDarkFillStep]})`,
-      color: "var(--color-on-info-muted)",
+      backgroundColor: "transparent",
+      boxShadow: quietChipRing,
+      color: "var(--color-text-primary)",
+    },
+    "variant:neutral": {
+      backgroundColor: "transparent",
+      boxShadow: quietChipRing,
+      color: "var(--color-text-secondary)",
     },
     "variant:warning": {
-      backgroundColor: `light-dark(var(--color-warning-muted), ${neutralPalettes.yellow.dark[badgeDarkFillStep]})`,
+      backgroundColor: `light-dark(${neutralPalettes.yellow.light["95"]}, ${neutralPalettes.yellow.dark["25"]})`,
+      boxShadow: chipRing(neutralPalettes.yellow.light["85"], neutralPalettes.yellow.dark["35"]),
       color: "var(--color-on-warning-muted)",
     },
     "variant:error": {
-      backgroundColor: `light-dark(${neutralPalettes.red.light[badgeLightFillStep]}, ${neutralPalettes.red.dark[badgeDarkFillStep]})`,
+      backgroundColor: `light-dark(${neutralPalettes.red.light["95"]}, ${neutralPalettes.red.dark["25"]})`,
+      boxShadow: chipRing(neutralPalettes.red.light["85"], neutralPalettes.red.dark["35"]),
       color: "var(--color-on-error-muted)",
-    },
-    "variant:neutral": {
-      backgroundColor: `light-dark(var(--color-background-gray), ${neutralPalettes.neutral.dark[badgeDarkFillStep]})`,
-      color: "var(--color-text-gray)",
     },
   },
 } as const;
 
 /**
- * The in-progress dot uses the info badge's strong ink (`--color-on-info-muted`) so it matches the badge label in
- * both light and dark modes and never takes an Appearance accent hue (`StatusDot` is drawn only by `StatusMark`).
+ * The in-progress dot is the info icon's blue (`--color-icon-info`), the one hue in a quiet chip, and never takes an
+ * Appearance accent hue (`StatusDot` is drawn only by `StatusMark`).
  */
 const statusDotComponents = {
   "status-dot": {
     "variant:accent": {
-      backgroundColor: "var(--color-on-info-muted)",
+      backgroundColor: "var(--color-icon-info)",
       color: "inherit",
     },
   },
