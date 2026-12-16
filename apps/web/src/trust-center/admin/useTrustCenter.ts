@@ -1,3 +1,4 @@
+import { useTranslation } from "react-i18next";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useCallback, useLayoutEffect, useMemo, useRef, useState } from "react";
 import type { WorkspaceAccess } from "../../api";
@@ -24,6 +25,8 @@ import type {
   UpdatePublishedDocumentInput,
   UpdateSettingsInput,
 } from "../types";
+
+const translate = i18n.getFixedT(null, "trust-center");
 
 export type TrustCenterStatus = "loading" | "ready" | "error" | "unavailable";
 
@@ -64,11 +67,11 @@ function withDocuments(current: TrustCenterOverview, documents: TrustCenterDocum
 function unstampableMessage(code: string | undefined): string | undefined {
   switch (code) {
     case "pdf_encrypted":
-      return "This PDF is encrypted, so it can't carry the line that names each requester. Upload a copy that isn't encrypted to share it on request.";
+      return translate("failure.encrypted");
     case "pdf_unreadable":
-      return "This PDF couldn't be read to add the line that names each requester. Save it again as a PDF, upload it as a new version, and try again.";
+      return translate("failure.unreadable");
     case "pdf_too_large":
-      return "This PDF is too large to add the line that names each requester. Upload a smaller copy to share it on request.";
+      return translate("failure.large");
     default:
       return undefined;
   }
@@ -87,29 +90,29 @@ function publishFailureMessage(error: unknown): TrustCenterFailure {
       return { message: unstampable };
     }
     if (error.code === "disclosure_confirmation_required") {
-      return { message: "Confirm public disclosure of this non-public evidence document before publishing." };
+      return { message: translate("failure.disclosure") };
     }
     if (error.code === "document_already_published") {
-      return { message: "This document is already published on the Trust Center." };
+      return { message: translate("failure.duplicate") };
     }
     if (error.code === "request_id_reused") {
-      return { message: "This request conflicts with one already saved. Review the details and try again." };
+      return { message: translate("failure.conflict") };
     }
     if (error.status === 404) {
-      return { message: "The selected evidence document could not be found. Choose another document and try again." };
+      return { message: translate("failure.missing") };
     }
     if (error.code === "invalid_request") {
-      return { message: "Check the selected document and public details, then try again." };
+      return { message: translate("failure.details") };
     }
   }
-  return { message: "Could not publish the document. Try again." };
+  return { message: translate("failure.publish") };
 }
 
 function withdrawFailureMessage(error: unknown): TrustCenterFailure {
   if (error instanceof ApiError && error.status === 404) {
-    return { message: "This publication was already removed or changed. Showing the current list.", changed: true };
+    return { message: translate("failure.removed"), changed: true };
   }
-  return { message: "Could not withdraw the document. Try again." };
+  return { message: translate("failure.withdraw") };
 }
 
 function updateDocumentFailureMessage(error: unknown): TrustCenterFailure {
@@ -119,38 +122,38 @@ function updateDocumentFailureMessage(error: unknown): TrustCenterFailure {
       return { message: unstampable };
     }
     if (error.code === "disclosure_confirmation_required") {
-      return { message: "Confirm public disclosure of this non-public evidence document before publishing the new version." };
+      return { message: translate("failure.newDisclosure") };
     }
     if (error.code === "document_already_published") {
-      return { message: "This document version is already published on the Trust Center." };
+      return { message: translate("failure.duplicateVersion") };
     }
     if (error.code === "evidence_tombstoned") {
-      return { message: "The chosen document version was removed under retention and cannot be published." };
+      return { message: translate("failure.retention") };
     }
     if (error.code === "document_changed") {
-      return { message: "This publication changed while its PDF was checked. Showing the current list.", changed: true };
+      return { message: translate("failure.pdf"), changed: true };
     }
     if (error.code === "conflict") {
-      return { message: "This publication was withdrawn and can no longer be edited.", changed: true };
+      return { message: translate("failure.withdrawn"), changed: true };
     }
     if (error.status === 404) {
-      return { message: "This publication or document version could not be found.", changed: true };
+      return { message: translate("failure.version"), changed: true };
     }
     if (error.code === "invalid_request") {
-      return { message: "Check the title, summary, and version, then try again." };
+      return { message: translate("failure.review") };
     }
   }
-  return { message: "Could not update the published document. Try again." };
+  return { message: translate("failure.update") };
 }
 
 function settingsFailureMessage(error: unknown): TrustCenterFailure {
   if (error instanceof ApiError && error.code === "payload_too_large") {
-    return { message: "These settings are too large to save. Shorten the longest answers or the agreement and try again." };
+    return { message: translate("failure.size") };
   }
   if (error instanceof ApiError && error.code === "invalid_request") {
-    return { message: "The Trust Center settings could not be validated. Review your entries and try again." };
+    return { message: translate("failure.validate") };
   }
-  return { message: "Could not update the Trust Center settings. Try again." };
+  return { message: translate("failure.settings") };
 }
 
 /**
@@ -159,6 +162,7 @@ function settingsFailureMessage(error: unknown): TrustCenterFailure {
  * updates the exact overview query key on each mutation.
  */
 export function useTrustCenter(access: WorkspaceAccess) {
+  const { t } = useTranslation("trust-center");
   const queryClient = useQueryClient();
   const [unavailable, setUnavailable] = useState(false);
   const scopeSignature = JSON.stringify(trustCenterKeys.overview(access));
@@ -329,18 +333,18 @@ export function useTrustCenter(access: WorkspaceAccess) {
     } catch (error) {
       if (rejectScope(error)) return { message: "" };
       if (error instanceof ApiError && error.code === "resolver_unavailable") {
-        return { message: "DNS could not be read. Nothing changed. Try again in a minute." };
+        return { message: t("failure.dns") };
       }
       if (error instanceof ApiError && error.code === "not_found") {
         void queryClient.invalidateQueries({ queryKey: overviewKey, exact: true });
-        return { message: "No custom domain is set any more." };
+        return { message: t("failure.domain") };
       }
       if (error instanceof ApiError && error.code === "conflict") {
-        return { message: "Another workspace has already verified this domain." };
+        return { message: t("failure.verified") };
       }
-      return { message: "Could not check the domain. Try again." };
+      return { message: t("failure.check") };
     }
-  }, [domainCheckMutation, overviewKey, queryClient, rejectScope]);
+  }, [domainCheckMutation, overviewKey, queryClient, rejectScope, t]);
 
   const overview = unavailable ? undefined : query.data;
   const loadedAt = query.dataUpdatedAt > 0 ? new Date(query.dataUpdatedAt).toISOString() : undefined;
