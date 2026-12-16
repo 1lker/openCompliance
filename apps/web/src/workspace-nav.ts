@@ -121,6 +121,7 @@ export const views = {
   "connector-coverage": { label: "Connector coverage", href: workspaceHref("connector-coverage") },
   assets: { label: "Assets", href: workspaceHref("assets") },
   privacy: { label: "Privacy", href: workspaceHref("privacy") },
+  "cookie-banner": { get label() { return i18n.t("cookies.name"); }, href: workspaceHref("cookie-banner") },
   "processing-activities": { label: "Processing activities", href: workspaceHref("processing-activities") },
   "data-subject-requests": { label: "Data subject requests", href: workspaceHref("data-subject-requests") },
   vulnerabilities: { label: "Vulnerabilities", href: workspaceHref("vulnerabilities") },
@@ -225,6 +226,7 @@ export const roleViewKeys: Record<WorkspaceAccess["role"], readonly ViewKey[]> =
     "tests",
     "prowler-scans",
     "privacy",
+    "cookie-banner",
     "processing-activities",
     "data-subject-requests",
     "vulnerabilities",
@@ -399,6 +401,7 @@ const ACTIVE_RAIL_KEY_BY_VIEW: Record<View, RailNavKey> = {
   changes: "changes",
   privacy: "privacy",
   "data-subject-requests": "privacy",
+  "cookie-banner": "privacy",
   "processing-activities": "privacy",
   audits: "audits",
   engagements: "audits",
@@ -641,7 +644,7 @@ export function areaBreadcrumbsForView(
     ];
   }
 
-  if (view === "data-subject-requests" || view === "processing-activities") {
+  if (view === "data-subject-requests" || view === "cookie-banner" || view === "processing-activities") {
     return [
       { label: "Program" },
       { label: "Privacy", href: views.privacy.href },

@@ -760,6 +760,12 @@ export function createWorkspaceRouter(layout: RouteComponent) {
     validateSearch: searchParams("tab", "from"),
     ...screenOptions("assets", () => import("./screens/AssetRecordScreen")),
   });
+  const cookieBannerRoute = createRoute({
+    getParentRoute: () => rootRoute,
+    path: viewPaths["cookie-banner"],
+    validateSearch: searchParams("tab"),
+    ...screenOptions("cookie-banner", () => import("./screens/CookieBannerScreen")),
+  });
   const processingActivitiesRoute = createRoute({
     getParentRoute: () => rootRoute,
     path: viewPaths["processing-activities"],
@@ -1027,6 +1033,7 @@ export function createWorkspaceRouter(layout: RouteComponent) {
       connectorCoverageRoute,
       assetsRoute,
       assetRecordRoute,
+      cookieBannerRoute,
       processingActivitiesRoute,
       processingActivityRecordRoute,
       dataSubjectRequestsRoute,

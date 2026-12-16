@@ -499,6 +499,7 @@ export function actionLabel(event: ActivityEvent): string {
 }
 
 export function eventKindLabel(kind: string): string {
+  if (kind === "cookie_banner_published") return i18n.t("cookies.publicationEvent");
   const label = labels.get(kind);
   return typeof label === "function" ? label() : label ?? "Recorded activity";
 }
