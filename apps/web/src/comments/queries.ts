@@ -3,14 +3,17 @@ import type { WorkspaceAccess } from "../api";
 import { myWorkKeys } from "../my-work/queries";
 import { sessionScopeKey } from "../shared/access";
 import { withRequestTimeout } from "../shared/timeouts";
+import { createRequestId } from "../shared/requestId";
 import {
   addComment,
+  attachCommentFile,
   changeThreadResolution,
   deleteComment,
   editComment,
   loadComments,
   loadOpenThreadCounts,
   markMentionDone,
+  type CommentFile,
   type CommentThread,
   type RecordComment,
   type RecordComments,
@@ -199,6 +202,36 @@ export function useDeleteComment(access: WorkspaceAccess, kind: RecordKind, reco
       void queryClient.invalidateQueries({ queryKey: commentKeys.thread(access, kind, recordId), exact: true });
       void queryClient.invalidateQueries({ queryKey: commentKeys.openThreads(access, kind), exact: true });
       void queryClient.invalidateQueries({ queryKey: myWorkKeys.all(access) });
+    },
+  });
+}
+
+/**
+ * Attaches files to a comment the signed-in member just added, one after another. The comment is written back with
+ * every file that was attached; the names of those that were not are returned, with the first refusal's error code.
+ * No client timeout: the transfer time grows with the file and the uplink.
+ */
+export function useAttachCommentFiles(access: WorkspaceAccess, kind: RecordKind, recordId: string) {
+  const queryClient = useQueryClient();
+  const key = commentKeys.thread(access, kind, recordId);
+  return useMutation({
+    mutationFn: async (input: { comment: RecordComment; files: readonly File[]; signal: AbortSignal }) => {
+      const attached: CommentFile[] = [];
+      const failed: string[] = [];
+      let failure: unknown = null;
+      for (const file of input.files) {
+        try {
+          attached.push(await attachCommentFile(access, input.comment.id, file, createRequestId("file"), input.signal));
+        } catch (error: unknown) {
+          if (input.signal.aborted) throw error;
+          failed.push(file.name);
+          failure ??= error;
+        }
+      }
+      return { comment: { ...input.comment, files: [...input.comment.files, ...attached] }, failed, failure };
+    },
+    onSuccess: ({ comment }) => {
+      queryClient.setQueryData<ThreadData>(key, (data) => writeComment(data, comment));
     },
   });
 }

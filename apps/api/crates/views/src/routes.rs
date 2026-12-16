@@ -202,6 +202,20 @@ pub fn routes() -> ApiRoutes {
                 .layer(DefaultBodyLimit::max(limits::BODY_LIMIT_1K)),
         )
         .route(
+            "/comments/{id}/files",
+            route_guard::post(
+                Members(record_comments::COMMENTERS),
+                record_comments::attach_file,
+            ),
+        )
+        .route(
+            "/comments/{id}/files/{file}",
+            route_guard::get(
+                Members(record_comments::COMMENT_READERS),
+                record_comments::download_file,
+            ),
+        )
+        .route(
             "/comments/{id}/resolve",
             route_guard::post(
                 Members(record_comments::COMMENTERS),
