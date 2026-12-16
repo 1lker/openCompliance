@@ -78,7 +78,7 @@ export function FormDrawerFooterContent({ children }: { children: ReactNode }) {
  */
 export function FormDrawerHeaderContent({ children }: { children: ReactNode }) {
   const slot = useContext(HeaderSlot);
-  return slot ? createPortal(children, slot) : null;
+  return slot ? createPortal(<div className="oc-panel-stepper">{children}</div>, slot) : null;
 }
 
 /**

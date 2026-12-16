@@ -510,14 +510,12 @@ export default function StarterControlsDrawer({ access, search, openOn, entryId,
   ) : (
     <FormSection title={stepLabels[step]} headingRef={stepHeading}>
       <FormDrawerHeaderContent>
-        <div className="oc-panel-stepper">
-          <Stepper activeStep={stepIndex} label={t("addStarterControls")} orientation="horizontal"
-            onStepClick={(index) => { if (index < stepIndex && step !== "review") goTo(STARTER_STEPS[index]!); }}>
-            {STARTER_STEPS.map((name, index) => (
-              <Step key={name} step={index} label={stepLabels[name]} isDisabled={index > stepIndex} />
-            ))}
-          </Stepper>
-        </div>
+        <Stepper activeStep={stepIndex} label={t("addStarterControls")} orientation="horizontal"
+          onStepClick={(index) => { if (index < stepIndex && step !== "review") goTo(STARTER_STEPS[index]!); }}>
+          {STARTER_STEPS.map((name, index) => (
+            <Step key={name} step={index} label={stepLabels[name]} isDisabled={index > stepIndex} />
+          ))}
+        </Stepper>
       </FormDrawerHeaderContent>
       {step === "frameworks" && mappingUpdates.length > 0 && (
         <RowWithAction

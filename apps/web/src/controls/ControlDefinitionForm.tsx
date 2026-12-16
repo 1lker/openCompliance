@@ -365,7 +365,7 @@ export default function ControlDefinitionForm({
       isSubmitDisabled={unchangedEdit}
       disabledReason={unchangedEdit ? t("noChangesToSave") : undefined}
       error={error && !hasFieldProblems(problems) ? error : undefined} onFormChange={() => setError("")}>
-      <FormSection title="Basics">
+      <FormSection title={t("basics")}>
         <TextInput
           label={t("title")}
           value={title}
@@ -397,7 +397,7 @@ export default function ControlDefinitionForm({
           status={fieldStatus(problems, "scope")}
         />
       </FormSection>
-      <FormSection title="Ownership">
+      <FormSection title={t("ownership")}>
         <PersonPicker
           access={access}
           role="operator"
@@ -440,7 +440,7 @@ export default function ControlDefinitionForm({
           />
         )}
       </FormSection>
-      <FormSection title="Review schedule">
+      <FormSection title={t("reviewSchedule")}>
         <FieldPair>
           <DateField
             label={t("nextReviewDate")}
@@ -477,7 +477,7 @@ export default function ControlDefinitionForm({
           )}
         </FieldPair>
       </FormSection>
-      <FormSection title="Evidence">
+      <FormSection title={t("evidence")}>
         <Selector
           label={t("evidenceType")}
           value={cadence ?? NOT_SET}
