@@ -523,7 +523,9 @@ dialog.oc-command-menu {
  * whole rail in a bottom sheet. The page keeps room for the bar at its end, so the bar never covers content.
  */
 .signed-workspace[data-oc-tab-bar="true"] {
-  --oc-tab-bar-block-size: calc(var(--spacing-11) + 2 * var(--spacing-1) + var(--border-width) + env(safe-area-inset-bottom, 0px));
+  /* An item: its padding, the icon pill, the gap and one line of its word; then the bar's own padding and top edge. */
+  --oc-tab-bar-item-block-size: calc(2 * var(--spacing-1) + var(--spacing-7) + var(--spacing-1) + var(--text-supporting-leading));
+  --oc-tab-bar-block-size: calc(max(var(--spacing-11), var(--oc-tab-bar-item-block-size)) + 2 * var(--spacing-1) + var(--border-width) + env(safe-area-inset-bottom, 0px));
 }
 
 .signed-workspace[data-oc-tab-bar="true"] .astryx-layout-content[role="main"] {
