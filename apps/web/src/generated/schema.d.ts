@@ -1268,6 +1268,22 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/audit-programme": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["listAuditProgramme"];
+        put?: never;
+        post: operations["savePlannedAudit"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/audit-request-lists": {
         parameters: {
             query?: never;
@@ -14113,6 +14129,10 @@ export interface components {
              */
             startsOn: string | null;
             title: string;
+        };
+        AuditProgramme: {
+            access: components["schemas"]["Member"];
+            audits: components["schemas"]["PlannedAudit"][];
         };
         AuditReportEvidence: {
             access: components["schemas"]["Member"];
@@ -30926,6 +30946,22 @@ export interface components {
              */
             placeholders: string[];
         };
+        PlannedAudit: {
+            auditType: string;
+            engagementId?: string | null;
+            framework: string;
+            id: string;
+            /**
+             * Format: int32
+             * @description Zero creates a plan. Edits must supply the last revision read.
+             */
+            revision: number;
+            scope: string;
+            /** Format: date */
+            targetEnd: string;
+            /** Format: date */
+            targetStart: string;
+        };
         PolicyAcknowledgementAssignment: {
             /** Format: date-time */
             acknowledgedAt: string | null;
@@ -36013,6 +36049,11 @@ export interface components {
             model: string;
             /** Format: int64 */
             version: number;
+            workspaceId: string;
+        };
+        SavePlannedAudit: {
+            audit: components["schemas"]["PlannedAudit"];
+            memberId: string;
             workspaceId: string;
         };
         /** @description Request body for saving or replacing a vendor's in-progress review questionnaire draft. */
@@ -47781,6 +47822,131 @@ export interface operations {
                 };
             };
             /** @description Selection could not be removed */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
+    listAuditProgramme: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Workspace audits in target start order */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AuditProgramme"];
+                };
+            };
+            /** @description Sign-in required; or a current session is required */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Program management required; or the route does not admit the member's role */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Programme unavailable */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
+    savePlannedAudit: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SavePlannedAudit"];
+            };
+        };
+        responses: {
+            /** @description Saved audit and current revision */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PlannedAudit"];
+                };
+            };
+            /** @description Invalid audit or dates */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Sign-in required; or a current session is required */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Program management required; or the route does not admit the member's role */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Audit or engagement not found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Revision changed */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Programme unavailable */
             500: {
                 headers: {
                     [name: string]: unknown;
