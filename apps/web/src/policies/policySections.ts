@@ -30,6 +30,11 @@ export function policySection(policy: Policy): PolicySectionKey {
   return "needs_decision";
 }
 
+/** Whether the in-force PDF holds the policy: it has a revision in force and is not retired. */
+export function hasRevisionInForce(policy: Policy): boolean {
+  return policy.retiredAt === null && policy.inForceRevision !== null;
+}
+
 /**
  * The library's pages after the first, read one after another from the same list with the same filters, so the whole
  * library can be grouped by state: the API filters the list and pages it by id, but does not group or count it. Reads
