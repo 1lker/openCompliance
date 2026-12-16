@@ -733,30 +733,33 @@ test("coming back from a policy's record shows and focuses its row, past its gro
   await expect(drafted.getByRole("link", { name: draftPolicy.title, exact: true })).toBeFocused();
 });
 
-test("a bulk decision the server did not answer is reported as not confirmed, not as failed", async ({ page }) => {
+test("a bulk decision counts as not confirmed only the policies the server did not answer for", async ({ page }) => {
   const gateway: Policy = { ...draftPolicy, id: "63", title: "Remote work policy", currentState: "approved" };
   const offline: Policy = { ...draftPolicy, id: "62", title: "Clean desk policy", currentState: "approved" };
+  const refused: Policy = { ...draftPolicy, id: "58", title: "Mobile device policy", currentState: "approved" };
   const decided: string[] = [];
-  await page.route(/\/api\/program\/policies\/(62|63)\/revisions\/1\/publish$/, (route) => {
+  await page.route(/\/api\/program\/policies\/(58|62|63)\/revisions\/1\/publish$/, (route) => {
     const policyId = new URL(route.request().url()).pathname.split("/")[4]!;
     decided.push(policyId);
+    if (policyId === refused.id) return route.fulfill({ status: 409, json: { error: "policy_revision_changed" } });
     return policyId === gateway.id
       ? route.fulfill({ status: 504, json: { error: "gateway_timeout" } })
       : route.abort("failed");
   });
-  await fixture(page, [gateway, offline, inForcePolicy]);
+  await fixture(page, [gateway, offline, refused, inForcePolicy]);
 
   const list = policyList(page);
-  await list.getByRole("checkbox", { name: gateway.title }).check();
-  await list.getByRole("checkbox", { name: offline.title }).check();
+  for (const policy of [gateway, offline, refused]) await list.getByRole("checkbox", { name: policy.title }).check();
   await page.getByRole("region", { name: "Bulk policy actions", exact: true }).getByRole("button", { name: "Put in force", exact: true }).click();
-  await page.getByRole("alertdialog", { name: "Put 2 policies in force?", exact: true })
-    .getByRole("button", { name: "Put 2 policies in force", exact: true }).click();
+  await page.getByRole("alertdialog", { name: "Put 3 policies in force?", exact: true })
+    .getByRole("button", { name: "Put 3 policies in force", exact: true }).click();
 
   const notice = page.getByRole("status").filter({ hasText: gateway.title });
   await expect(notice).toContainText(offline.title);
-  await expect(notice).toContainText(/not confirmed/i);
-  expect(decided.sort()).toEqual([offline.id, gateway.id]);
+  await expect(notice).toContainText(refused.title);
+  // The two the server did not answer for may have been put in force; the one it refused was not.
+  await expect(notice).toContainText(/2 policies were not confirmed as put in force/i);
+  expect(decided.sort()).toEqual([refused.id, offline.id, gateway.id]);
 });
 
 test("the in-force PDF is not offered while no policy is in force on any page, and a retired policy does not count", async ({ page }) => {
