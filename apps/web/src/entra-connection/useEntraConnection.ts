@@ -38,7 +38,7 @@ export type EntraDataFailure = {
 };
 
 export function useEntraConnection(access: WorkspaceAccess) {
-  const { t: tProvider } = useTranslation("evidence-connectors");
+  const { t } = useTranslation("evidence-connectors");
   const queryClient = useQueryClient();
   const queryKey = entraConnectionKeys.connection(access);
   const keyRef = useRef(queryKey);
@@ -211,17 +211,17 @@ export function useEntraConnection(access: WorkspaceAccess) {
     try {
       await runMutation.mutateAsync();
       if (signal.aborted) return;
-      toast.done(tProvider("providers.entra.runStartedTheResultAppearsHereWhenIt"));
+      toast.done(t("providers.entra.runStartedTheResultAppearsHereWhenIt"));
       await refresh();
     } catch (failure) {
       if (signal.aborted || rejectScope(failure)) return;
       if (failure instanceof ApiError && failure.status === 409) {
         toast.failed(failure.code === "entra_run_in_progress"
-          ? tProvider("providers.common.aRunIsAlreadyInProgress")
-          : tProvider("providers.entra.microsoftEntraIDIsDisconnectedReconnectItOn"));
+          ? t("providers.common.aRunIsAlreadyInProgress")
+          : t("providers.entra.microsoftEntraIDIsDisconnectedReconnectItOn"));
         await refresh();
       } else {
-        toast.failed(tProvider("providers.common.theRunCouldNotStartTryAgain"), { retry: () => void runNow() });
+        toast.failed(t("providers.common.theRunCouldNotStartTryAgain"), { retry: () => void runNow() });
       }
     } finally {
       busy.current = false;
@@ -235,15 +235,15 @@ export function useEntraConnection(access: WorkspaceAccess) {
     busy.current = true;
     try {
       await scheduleMutation.mutateAsync({ schedule, signal });
-      if (!signal.aborted) toast.done(schedule.enabled ? tProvider("providers.common.scheduleSaved") : tProvider("providers.common.scheduleTurnedOff"));
+      if (!signal.aborted) toast.done(schedule.enabled ? t("providers.common.scheduleSaved") : t("providers.common.scheduleTurnedOff"));
       return undefined;
     } catch (failure) {
       if (signal.aborted || rejectScope(failure)) return undefined;
       if (failure instanceof ApiError && failure.status === 409) {
         await refresh();
-        return tProvider("providers.entra.microsoftEntraIDIsDisconnectedReconnectItOn2");
+        return t("providers.entra.microsoftEntraIDIsDisconnectedReconnectItOn2");
       }
-      return schedule.enabled ? tProvider("providers.common.theScheduleCouldNotBeSavedTryAgain") : tProvider("providers.entra.theScheduleCouldNotBeDisabledTryAgain");
+      return schedule.enabled ? t("providers.common.theScheduleCouldNotBeSavedTryAgain") : t("providers.entra.theScheduleCouldNotBeDisabledTryAgain");
     } finally {
       busy.current = false;
     }
@@ -257,14 +257,14 @@ export function useEntraConnection(access: WorkspaceAccess) {
     try {
       await connectionMutation.mutateAsync(connected);
       if (signal.aborted) return undefined;
-      toast.done(connected ? tProvider("providers.entra.microsoftEntraIDIsConnectedAgain") : tProvider("providers.entra.microsoftEntraIDIsDisconnected"));
+      toast.done(connected ? t("providers.entra.microsoftEntraIDIsConnectedAgain") : t("providers.entra.microsoftEntraIDIsDisconnected"));
       await refresh();
       return undefined;
     } catch (failure) {
       if (signal.aborted || rejectScope(failure)) return undefined;
       return connected
-        ? tProvider("providers.entra.microsoftEntraIDCouldNotBeReconnectedTry")
-        : tProvider("providers.entra.microsoftEntraIDCouldNotBeDisconnectedTry");
+        ? t("providers.entra.microsoftEntraIDCouldNotBeReconnectedTry")
+        : t("providers.entra.microsoftEntraIDCouldNotBeDisconnectedTry");
     } finally {
       busy.current = false;
     }

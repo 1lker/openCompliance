@@ -64,7 +64,7 @@ function emergencySettingsFrom(rule: TestRuleDetail | undefined): TestSetting[] 
  * `test_settings:workspace` to write). Capabilities are checked against both the session and server-returned member.
  */
 export function useBitbucketConnection(access: WorkspaceAccess) {
-  const { t: tProvider } = useTranslation("evidence-connectors");
+  const { t } = useTranslation("evidence-connectors");
   const queryClient = useQueryClient();
   const toast = useActionToast();
 
@@ -137,7 +137,7 @@ export function useBitbucketConnection(access: WorkspaceAccess) {
     mutationFn: (input: BitbucketConnectRequest) => connectBitbucketWorkspace(access, input),
     onSuccess: (next) => {
       setView(next);
-      toast.done(tProvider("providers.bitbucket.connectedTo", { v0: next.connection?.bbWorkspace ?? "Bitbucket Cloud" }));
+      toast.done(t("providers.bitbucket.connectedTo", { v0: next.connection?.bbWorkspace ?? "Bitbucket Cloud" }));
     },
   });
 
@@ -145,7 +145,7 @@ export function useBitbucketConnection(access: WorkspaceAccess) {
     mutationFn: () => disconnectBitbucketWorkspace(access),
     onSuccess: (next) => {
       setView(next);
-      toast.done(tProvider("providers.bitbucket.bitbucketCloudIsDisconnected"));
+      toast.done(t("providers.bitbucket.bitbucketCloudIsDisconnected"));
     },
   });
 
@@ -153,7 +153,7 @@ export function useBitbucketConnection(access: WorkspaceAccess) {
     mutationFn: () => runBitbucketCollection(access),
     onSuccess: (next) => {
       setView(next);
-      toast.done(tProvider("providers.bitbucket.bitbucketCloudCollectionRunCompleted"));
+      toast.done(t("providers.bitbucket.bitbucketCloudCollectionRunCompleted"));
     },
   });
 
@@ -186,7 +186,7 @@ export function useBitbucketConnection(access: WorkspaceAccess) {
         },
       );
       refreshConnection();
-      toast.done(tProvider("providers.common.retrospectiveApprovalRecorded"));
+      toast.done(t("providers.common.retrospectiveApprovalRecorded"));
     },
   });
 
@@ -202,7 +202,7 @@ export function useBitbucketConnection(access: WorkspaceAccess) {
         },
       );
       refreshConnection();
-      toast.done(tProvider("providers.bitbucket.manualEvidenceRecorded"));
+      toast.done(t("providers.bitbucket.manualEvidenceRecorded"));
     },
   });
 
@@ -236,7 +236,7 @@ export function useBitbucketConnection(access: WorkspaceAccess) {
     scheduleMutation.mutate(
       { scheduleEnabled: false, intervalHours },
       {
-        onSuccess: () => toast.done(tProvider("providers.common.scheduleTurnedOff")),
+        onSuccess: () => toast.done(t("providers.common.scheduleTurnedOff")),
         onError: (error) => {
           if (isAuthError(error)) return;
           toast.failed(scheduleErrorMessage(error));

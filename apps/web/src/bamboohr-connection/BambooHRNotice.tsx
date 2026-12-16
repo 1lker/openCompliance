@@ -66,7 +66,7 @@ export default function BambooHRNotice({ connection, dataFailure }: {
   connection: BamboohrConnection;
   dataFailure: DataFailure | null;
 }) {
-  const { t: tProvider } = useTranslation("evidence-connectors");
+  const { t } = useTranslation("evidence-connectors");
   if (dataFailure) {
     const { periodFailure } = dataFailure;
     const hasCoreFailure = dataFailure.connectionRefetchFailed || dataFailure.testsLoadFailed || dataFailure.testsRefetchFailed;
@@ -77,8 +77,8 @@ export default function BambooHRNotice({ connection, dataFailure }: {
           <Banner
             status="error"
             role="alert"
-            title={tProvider("providers.common.invalidDateRange")}
-            description={tProvider("providers.common.chooseValidStartAndEndDatesWhereThe")}
+            title={t("providers.common.invalidDateRange")}
+            description={t("providers.common.chooseValidStartAndEndDatesWhereThe")}
           />
         );
       }
@@ -86,9 +86,9 @@ export default function BambooHRNotice({ connection, dataFailure }: {
         return (
           <PageFailure
             kind="refresh"
-            title={tProvider("providers.common.joinersAndLeaversCouldNotBeRefreshed")}
+            title={t("providers.common.joinersAndLeaversCouldNotBeRefreshed")}
             loadedAt={periodFailure.loadedAt ?? undefined}
-            description={periodFailure.loadedAt ? undefined : tProvider("providers.common.tryAgain")}
+            description={periodFailure.loadedAt ? undefined : t("providers.common.tryAgain")}
             onRetry={dataFailure.retry}
           />
         );
@@ -96,8 +96,8 @@ export default function BambooHRNotice({ connection, dataFailure }: {
       return (
         <PageFailure
           kind="load"
-          title={tProvider("providers.common.joinersAndLeaversCouldNotBeListed")}
-          description={tProvider("providers.common.tryAgain")}
+          title={t("providers.common.joinersAndLeaversCouldNotBeListed")}
+          description={t("providers.common.tryAgain")}
           onRetry={dataFailure.retry}
         />
       );
@@ -105,9 +105,9 @@ export default function BambooHRNotice({ connection, dataFailure }: {
 
     if (periodFailure && hasCoreFailure) {
       const parts: string[] = [];
-      if (dataFailure.connectionRefetchFailed) parts.push(tProvider("providers.bamboohr.bamboohrData"));
-      if (dataFailure.testsLoadFailed || dataFailure.testsRefetchFailed) parts.push(tProvider("providers.common.theTestsCatalog"));
-      parts.push(tProvider("providers.common.joinersAndLeavers"));
+      if (dataFailure.connectionRefetchFailed) parts.push(t("providers.bamboohr.bamboohrData"));
+      if (dataFailure.testsLoadFailed || dataFailure.testsRefetchFailed) parts.push(t("providers.common.theTestsCatalog"));
+      parts.push(t("providers.common.joinersAndLeavers"));
       const joined = listFormat().format(parts);
       const subject = joined.charAt(0).toUpperCase() + joined.slice(1);
       const hasHardError = dataFailure.testsLoadFailed || periodFailure.kind !== "refetch_failed";
@@ -117,15 +117,15 @@ export default function BambooHRNotice({ connection, dataFailure }: {
       if (hasHardError) {
         const description = periodFailure.kind === "invalid_period"
           ? loadedAt
-            ? <>{tProvider("providers.common.chooseValidStartAndEndDatesWhereThe2")} <DateText value={loadedAt} withTime />.</>
-            : tProvider("providers.common.chooseValidStartAndEndDatesWhereThe3")
+            ? <>{t("providers.common.chooseValidStartAndEndDatesWhereThe2")} <DateText value={loadedAt} withTime />.</>
+            : t("providers.common.chooseValidStartAndEndDatesWhereThe3")
           : loadedAt
-            ? <>{tProvider("providers.common.showingResultsLoadedAt")} <DateText value={loadedAt} withTime />.</>
-            : tProvider("providers.common.tryAgain");
+            ? <>{t("providers.common.showingResultsLoadedAt")} <DateText value={loadedAt} withTime />.</>
+            : t("providers.common.tryAgain");
         return (
           <PageFailure
             kind="load"
-            title={tProvider("providers.common.couldNotBeUpdated", { v0: subject })}
+            title={t("providers.common.couldNotBeUpdated", { v0: subject })}
             description={description}
             onRetry={dataFailure.retry}
           />
@@ -134,9 +134,9 @@ export default function BambooHRNotice({ connection, dataFailure }: {
       return (
         <PageFailure
           kind="refresh"
-          title={tProvider("providers.common.couldNotBeRefreshed", { v0: subject })}
+          title={t("providers.common.couldNotBeRefreshed", { v0: subject })}
           loadedAt={loadedAt ?? undefined}
-          description={loadedAt ? undefined : tProvider("providers.common.tryAgain")}
+          description={loadedAt ? undefined : t("providers.common.tryAgain")}
           onRetry={dataFailure.retry}
         />
       );
@@ -146,10 +146,10 @@ export default function BambooHRNotice({ connection, dataFailure }: {
       return (
         <PageFailure
           kind="load"
-          title={tProvider("providers.bamboohr.bamboohrDataCouldNotBeRefreshedAndThe")}
+          title={t("providers.bamboohr.bamboohrDataCouldNotBeRefreshedAndThe")}
           description={dataFailure.connectionLoadedAt
-            ? <>{tProvider("providers.common.showingConnectionResultsLoadedAt")} <DateText value={dataFailure.connectionLoadedAt} withTime />.</>
-            : tProvider("providers.common.tryAgain")}
+            ? <>{t("providers.common.showingConnectionResultsLoadedAt")} <DateText value={dataFailure.connectionLoadedAt} withTime />.</>
+            : t("providers.common.tryAgain")}
           onRetry={dataFailure.retry}
         />
       );
@@ -159,9 +159,9 @@ export default function BambooHRNotice({ connection, dataFailure }: {
       return (
         <PageFailure
           kind="refresh"
-          title={tProvider("providers.bamboohr.bamboohrDataAndTheTestsCatalogCouldNot")}
+          title={t("providers.bamboohr.bamboohrDataAndTheTestsCatalogCouldNot")}
           loadedAt={loadedAt ?? undefined}
-          description={loadedAt ? undefined : tProvider("providers.common.tryAgain")}
+          description={loadedAt ? undefined : t("providers.common.tryAgain")}
           onRetry={dataFailure.retry}
         />
       );
@@ -170,9 +170,9 @@ export default function BambooHRNotice({ connection, dataFailure }: {
       return (
         <PageFailure
           kind="refresh"
-          title={tProvider("providers.bamboohr.bamboohrDataCouldNotBeRefreshed")}
+          title={t("providers.bamboohr.bamboohrDataCouldNotBeRefreshed")}
           loadedAt={dataFailure.connectionLoadedAt ?? undefined}
-          description={dataFailure.connectionLoadedAt ? undefined : tProvider("providers.common.tryAgain")}
+          description={dataFailure.connectionLoadedAt ? undefined : t("providers.common.tryAgain")}
           onRetry={dataFailure.retry}
         />
       );
@@ -181,9 +181,9 @@ export default function BambooHRNotice({ connection, dataFailure }: {
       return (
         <PageFailure
           kind="refresh"
-          title={tProvider("providers.common.theTestsCatalogCouldNotBeRefreshed")}
+          title={t("providers.common.theTestsCatalogCouldNotBeRefreshed")}
           loadedAt={dataFailure.testsLoadedAt ?? undefined}
-          description={dataFailure.testsLoadedAt ? undefined : tProvider("providers.common.tryAgain")}
+          description={dataFailure.testsLoadedAt ? undefined : t("providers.common.tryAgain")}
           onRetry={dataFailure.retry}
         />
       );
@@ -192,8 +192,8 @@ export default function BambooHRNotice({ connection, dataFailure }: {
       return (
         <PageFailure
           kind="load"
-          title={tProvider("providers.common.theTestsCatalogCouldNotBeLoaded")}
-          description={tProvider("providers.bamboohr.bamboohrConnectionDetailsAreShownBelowButDownstream")}
+          title={t("providers.common.theTestsCatalogCouldNotBeLoaded")}
+          description={t("providers.bamboohr.bamboohrConnectionDetailsAreShownBelowButDownstream")}
           onRetry={dataFailure.retry}
         />
       );
@@ -204,8 +204,8 @@ export default function BambooHRNotice({ connection, dataFailure }: {
     return (
       <Banner
         status="warning"
-        title={tProvider("providers.bamboohr.bamboohrIsDisconnected2")}
-        description={tProvider("providers.bamboohr.scheduledAndManualRunsAreStoppedAndBambooHR")}
+        title={t("providers.bamboohr.bamboohrIsDisconnected2")}
+        description={t("providers.bamboohr.scheduledAndManualRunsAreStoppedAndBambooHR")}
       />
     );
   }
@@ -229,8 +229,8 @@ export default function BambooHRNotice({ connection, dataFailure }: {
       <Banner
         status="warning"
         role="alert"
-        title={tProvider("providers.bamboohr.bamboohrRefusedAccess", { v0: listFormat().format(missingScopes) })}
-        description={tProvider("providers.bamboohr.grantReadAccessToTheEmployeeScopeAnd")}
+        title={t("providers.bamboohr.bamboohrRefusedAccess", { v0: listFormat().format(missingScopes) })}
+        description={t("providers.bamboohr.grantReadAccessToTheEmployeeScopeAnd")}
       />
     );
   }
@@ -239,7 +239,7 @@ export default function BambooHRNotice({ connection, dataFailure }: {
     <Banner
       status="error"
       role="alert"
-      title={tProvider("providers.bamboohr.bamboohrCredentialsWereRefused")}
+      title={t("providers.bamboohr.bamboohrCredentialsWereRefused")}
       description={(
         <>
           <Trans ns="evidence-connectors" i18nKey="providers.bamboohr.bamboohrReplace" components={{ part0: <>{credentialSettingNode(connection.credentialSource)}</> }} />
@@ -255,8 +255,8 @@ export default function BambooHRNotice({ connection, dataFailure }: {
         <Banner
           status="warning"
           role="alert"
-          title={tProvider("providers.bamboohr.bamboohrRestrictedRequiredEmployeeFields")}
-          description={tProvider("providers.bamboohr.oneOrMoreRequiredFieldsStatusHireDate")}
+          title={t("providers.bamboohr.bamboohrRestrictedRequiredEmployeeFields")}
+          description={t("providers.bamboohr.oneOrMoreRequiredFieldsStatusHireDate")}
         />
       );
     }
@@ -265,8 +265,8 @@ export default function BambooHRNotice({ connection, dataFailure }: {
         <Banner
           status="warning"
           role="status"
-          title={tProvider("providers.bamboohr.bamboohrRateLimitedTheEmployeeListing")}
-          description={tProvider("providers.bamboohr.theRunStoppedBeforeEveryEmployeeCouldBe")}
+          title={t("providers.bamboohr.bamboohrRateLimitedTheEmployeeListing")}
+          description={t("providers.bamboohr.theRunStoppedBeforeEveryEmployeeCouldBe")}
         />
       );
     }
@@ -275,8 +275,8 @@ export default function BambooHRNotice({ connection, dataFailure }: {
         <Banner
           status="warning"
           role="status"
-          title={tProvider("providers.bamboohr.theBambooHREmployeeListingEndedEarly")}
-          description={tProvider("providers.bamboohr.aPaginationGapOrTruncatedResponsePreventedReading")}
+          title={t("providers.bamboohr.theBambooHREmployeeListingEndedEarly")}
+          description={t("providers.bamboohr.aPaginationGapOrTruncatedResponsePreventedReading")}
         />
       );
     }
@@ -288,8 +288,8 @@ export default function BambooHRNotice({ connection, dataFailure }: {
         <Banner
           status="warning"
           role="status"
-          title={tProvider("providers.bamboohr.bamboohrEmployeesCouldNotBeReadCompletely")}
-          description={tProvider("providers.bamboohr.bamboohrDidNotReturnACompleteEmployeeListing")}
+          title={t("providers.bamboohr.bamboohrEmployeesCouldNotBeReadCompletely")}
+          description={t("providers.bamboohr.bamboohrDidNotReturnACompleteEmployeeListing")}
         />
       );
     }
@@ -300,10 +300,10 @@ export default function BambooHRNotice({ connection, dataFailure }: {
       <Banner
         status="warning"
         role="status"
-        title={tProvider("providers.bamboohr.theBambooHRPeopleRosterIsIncomplete")}
+        title={t("providers.bamboohr.theBambooHRPeopleRosterIsIncomplete")}
         description={assessment.coverage === "complete" && assessment.totalPeople === 0
-          ? tProvider("providers.bamboohr.bamboohrReturnedZeroEmployeesSoTheCheckRecorded")
-          : tProvider("providers.bamboohr.joinersAndLeaversAreWithheldUntilARun")}
+          ? t("providers.bamboohr.bamboohrReturnedZeroEmployeesSoTheCheckRecorded")
+          : t("providers.bamboohr.joinersAndLeaversAreWithheldUntilARun")}
       />
     );
   }
@@ -317,8 +317,8 @@ export default function BambooHRNotice({ connection, dataFailure }: {
       <Banner
         status="warning"
         role="status"
-        title={tProvider("providers.bamboohr.bamboohrNeedsAttention")}
-        description={tProvider("providers.common.theLatestAttemptDidNotCompleteCleanlyRun")}
+        title={t("providers.bamboohr.bamboohrNeedsAttention")}
+        description={t("providers.common.theLatestAttemptDidNotCompleteCleanlyRun")}
       />
     );
   }

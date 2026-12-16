@@ -1,5 +1,4 @@
-import { connectorText } from "../connectors/connectorText";
-import { formatCount } from "../ui/format";
+import { connectorCount, connectorText } from "../connectors/connectorText";
 import { useTranslation } from "react-i18next";
 import { Banner } from "@astryxdesign/core/Banner";
 import { Button } from "@astryxdesign/core/Button";
@@ -54,10 +53,10 @@ function currentTarget(
 function rosterSummary(roster: GoogleWorkspaceStatus["roster"]): string {
   const checked = roster.entries.filter((entry) => entry.state === "expected").length;
   if (roster.differences.length > 0) {
-    return connectorText("providers.googleWorkspace.openDifferences", { count: roster.differences.length, amount: formatCount(roster.differences.length) });
+    return connectorText("providers.googleWorkspace.openDifferences", { count: roster.differences.length, amount: connectorCount(roster.differences.length) });
   }
   if (checked === 0) return connectorText("providers.googleWorkspace.noneConfirmed");
-  return connectorText("providers.common.accountsCount", { count: checked, amount: formatCount(checked) });
+  return connectorText("providers.common.accountsCount", { count: checked, amount: connectorCount(checked) });
 }
 
 /** The one notice the page shows (DESIGN.md pattern 18), most pressing first. */
@@ -76,12 +75,12 @@ function PageNotice({
   status: GoogleWorkspaceStatus | null;
   onRefresh: () => void;
 }) {
-  const { t: tProvider } = useTranslation("evidence-connectors");
+  const { t } = useTranslation("evidence-connectors");
   if (refreshFailed) {
     return (
       <PageFailure
         kind="refresh"
-        title={tProvider("providers.googleWorkspace.googleWorkspaceDataCouldNotBeRefreshed")}
+        title={t("providers.googleWorkspace.googleWorkspaceDataCouldNotBeRefreshed")}
         loadedAt={loadedAt}
         onRetry={onRefresh}
       />
@@ -95,8 +94,8 @@ function PageNotice({
       <Banner
         status="error"
         role="alert"
-        title={tProvider("providers.googleWorkspace.googleNoLongerAcceptsTheStoredAccess")}
-        description={tProvider("providers.googleWorkspace.theScheduleStaysOnAndEachScheduledRun")}
+        title={t("providers.googleWorkspace.googleNoLongerAcceptsTheStoredAccess")}
+        description={t("providers.googleWorkspace.theScheduleStaysOnAndEachScheduledRun")}
       />
     );
   }
@@ -104,11 +103,11 @@ function PageNotice({
     return (
       <Banner
         status="warning"
-        title={tProvider("providers.googleWorkspace.googleDidNotGrantEveryRequestedScope")}
+        title={t("providers.googleWorkspace.googleDidNotGrantEveryRequestedScope")}
         description={(
           <TightStack>
             <Text as="p">
-              {tProvider("providers.googleWorkspace.coverageStaysPartialAndAffectedTestsCannotPass")}
+              {t("providers.googleWorkspace.coverageStaysPartialAndAffectedTestsCannotPass")}
             </Text>
             <GoogleScopeList scopes={status.missingScopes} />
           </TightStack>
@@ -126,7 +125,7 @@ export default function GoogleWorkspaceConnector({
   access: WorkspaceAccess;
   onAccessChange: (error?: ApiError) => void;
 }) {
-  const { t: tProvider } = useTranslation("evidence-connectors");
+  const { t } = useTranslation("evidence-connectors");
   const headingId = useId();
   const {
     viewState,
@@ -181,7 +180,7 @@ export default function GoogleWorkspaceConnector({
         <ConnectorNotSetUp
           provider="google_workspace"
           labelledBy={headingId}
-          consequence={tProvider("providers.googleWorkspace.googleWorkspaceCollectionsAndScheduledCollectionAreNot")}
+          consequence={t("providers.googleWorkspace.googleWorkspaceCollectionsAndScheduledCollectionAreNot")}
           access={access}
         />
       </Page>
@@ -202,8 +201,8 @@ export default function GoogleWorkspaceConnector({
         <PageFailure
           kind="load"
           headingLevel={2}
-          title={tProvider("providers.googleWorkspace.couldNotLoadGoogleWorkspace")}
-          description={tProvider("providers.googleWorkspace.theLatestCollectionCouldNotBeRetrievedTry")}
+          title={t("providers.googleWorkspace.couldNotLoadGoogleWorkspace")}
+          description={t("providers.googleWorkspace.theLatestCollectionCouldNotBeRetrievedTry")}
           onRetry={refresh}
         />
       </Page>
@@ -218,9 +217,9 @@ export default function GoogleWorkspaceConnector({
   if (notSetUp && !hasLatest) {
     const consequence = !viewState.oidc
       ? status === null
-        ? tProvider("providers.googleWorkspace.googleWorkspaceTestsCannotRunUntilThisServer")
-        : tProvider("providers.googleWorkspace.googleWorkspaceTestsCannotRunUntilThisServer2")
-      : tProvider("providers.googleWorkspace.googleWorkspaceTestsCannotRunUntilTheServer");
+        ? t("providers.googleWorkspace.googleWorkspaceTestsCannotRunUntilThisServer")
+        : t("providers.googleWorkspace.googleWorkspaceTestsCannotRunUntilThisServer2")
+      : t("providers.googleWorkspace.googleWorkspaceTestsCannotRunUntilTheServer");
     return (
       <Page
         type="connection"
@@ -230,7 +229,7 @@ export default function GoogleWorkspaceConnector({
         notice={viewState.refreshFailed ? (
           <PageFailure
             kind="refresh"
-            title={tProvider("providers.googleWorkspace.googleWorkspaceDataCouldNotBeRefreshed")}
+            title={t("providers.googleWorkspace.googleWorkspaceDataCouldNotBeRefreshed")}
             loadedAt={viewState.loadedAt}
             onRetry={refresh}
           />
@@ -266,21 +265,21 @@ export default function GoogleWorkspaceConnector({
   const runAction = canStartConsent ? (
     revoked ? (
       <Button
-        label={tProvider("providers.common.reconnect")}
+        label={t("providers.common.reconnect")}
         variant="primary"
         isDisabled={blocked || busy}
         onClick={openConsent}
       />
     ) : connected ? (
       <Button
-        label={hasLatest ? tProvider("providers.common.runAgain") : tProvider("providers.common.runNow")}
+        label={hasLatest ? t("providers.common.runAgain") : t("providers.common.runNow")}
         variant="secondary"
         isDisabled={blocked || busy}
         onClick={openConsent}
       />
     ) : (
       <Button
-        label={tProvider("providers.googleWorkspace.connectGoogleWorkspace")}
+        label={t("providers.googleWorkspace.connectGoogleWorkspace")}
         variant="primary"
         isDisabled={blocked || busy}
         onClick={openConsent}
@@ -292,7 +291,7 @@ export default function GoogleWorkspaceConnector({
     <>
       {canEnableSchedule && (
         <Button
-          label={tProvider("providers.common.enableSchedule")}
+          label={t("providers.common.enableSchedule")}
           variant="secondary"
           isDisabled={busy}
           onClick={openSchedule}
@@ -300,15 +299,15 @@ export default function GoogleWorkspaceConnector({
       )}
       {runAction}
       <PageHeaderMenu
-        label={tProvider("providers.googleWorkspace.moreGoogleWorkspaceActions")}
+        label={t("providers.googleWorkspace.moreGoogleWorkspaceActions")}
         items={[
-          ...(canEditSchedule ? [{ label: tProvider("providers.common.editSchedule"), isDisabled: busy, onClick: openSchedule }] : []),
-          ...(canDisableSchedule ? [{ label: tProvider("providers.common.disableSchedule"), isDisabled: busy, onClick: () => disableSchedule(intervalHours) }] : []),
+          ...(canEditSchedule ? [{ label: t("providers.common.editSchedule"), isDisabled: busy, onClick: openSchedule }] : []),
+          ...(canDisableSchedule ? [{ label: t("providers.common.disableSchedule"), isDisabled: busy, onClick: () => disableSchedule(intervalHours) }] : []),
           ...((canEditSchedule || canDisableSchedule) ? [{ type: "divider" as const }] : []),
           ...connectionHeaderLinks,
           ...(canDisconnect ? [
             { type: "divider" as const },
-            { label: tProvider("providers.common.disconnect"), variant: "destructive" as const, isDisabled: busy, onClick: openDisconnect },
+            { label: t("providers.common.disconnect"), variant: "destructive" as const, isDisabled: busy, onClick: openDisconnect },
           ] : []),
         ]}
       />
@@ -347,30 +346,30 @@ export default function GoogleWorkspaceConnector({
   const customerId = viewState.latest?.receipt.customerId ?? viewState.connector?.resources[0] ?? null;
 
   const facts = (
-    <ContentStack as="section" aria-label={tProvider("providers.common.connection")}>
+    <ContentStack as="section" aria-label={t("providers.common.connection")}>
       <Facts placement="page">
-        <MetadataListItem label={tProvider("providers.googleWorkspace.customer")}>
-          {customerId ? <Identifier value={customerId} label={tProvider("providers.googleWorkspace.googleCustomerID")} /> : tProvider("providers.googleWorkspace.notReadYet")}
+        <MetadataListItem label={t("providers.googleWorkspace.customer")}>
+          {customerId ? <Identifier value={customerId} label={t("providers.googleWorkspace.googleCustomerID")} /> : t("providers.googleWorkspace.notReadYet")}
         </MetadataListItem>
-        <MetadataListItem label={tProvider("providers.common.schedule")}>
-          {!status || !unattended ? tProvider("providers.googleWorkspace.notSetUp") : scheduleEnabled ? intervalText(intervalHours) : tProvider("providers.common.off")}
+        <MetadataListItem label={t("providers.common.schedule")}>
+          {!status || !unattended ? t("providers.googleWorkspace.notSetUp") : scheduleEnabled ? intervalText(intervalHours) : t("providers.common.off")}
         </MetadataListItem>
-        <MetadataListItem label={tProvider("providers.common.latestRun")}>
+        <MetadataListItem label={t("providers.common.latestRun")}>
           {viewState.latest
             ? <DateText value={viewState.latest.recordedAt} withTime />
             : viewState.connector?.lastCompleteRunAt
               ? <DateText value={viewState.connector.lastCompleteRunAt} withTime />
-              : tProvider("providers.common.noRunYet")}
+              : t("providers.common.noRunYet")}
         </MetadataListItem>
-        <MetadataListItem label={tProvider("providers.common.nextRun")}>
+        <MetadataListItem label={t("providers.common.nextRun")}>
           {blocked
-            ? tProvider("providers.common.stopped")
+            ? t("providers.common.stopped")
             : scheduleEnabled && schedule?.nextRunAt
               ? <DateText value={schedule.nextRunAt} withTime />
-              : tProvider("providers.common.notScheduled")}
+              : t("providers.common.notScheduled")}
         </MetadataListItem>
         {status && (
-          <MetadataListItem label={tProvider("providers.googleWorkspace.roster")}>{rosterSummary(status.roster)}</MetadataListItem>
+          <MetadataListItem label={t("providers.googleWorkspace.roster")}>{rosterSummary(status.roster)}</MetadataListItem>
         )}
       </Facts>
     </ContentStack>
@@ -384,7 +383,7 @@ export default function GoogleWorkspaceConnector({
         reconnecting={hasGrant || revoked}
         scopes={status?.requestedScopes ?? GOOGLE_SCOPES}
         busy={startingConsent}
-        error={consentState.kind === "error" ? tProvider("providers.googleWorkspace.googleCouldNotBeReachedToStartThe") : ""}
+        error={consentState.kind === "error" ? t("providers.googleWorkspace.googleCouldNotBeReachedToStartThe") : ""}
         onContinue={() => void startConsent()}
         onClose={() => setConsenting(false)}
       />
@@ -412,9 +411,9 @@ export default function GoogleWorkspaceConnector({
       <OverlayPresence value={confirmingDisconnect}>
         <ConfirmDialog
           onClose={() => setConfirmingDisconnect(false)}
-          title={tProvider("providers.googleWorkspace.disconnectGoogleWorkspace")}
-          description={tProvider("providers.googleWorkspace.openComplianceRevokesTheStoredTokenAtGoogle")}
-          actionLabel={tProvider("providers.common.disconnect")}
+          title={t("providers.googleWorkspace.disconnectGoogleWorkspace")}
+          description={t("providers.googleWorkspace.openComplianceRevokesTheStoredTokenAtGoogle")}
+          actionLabel={t("providers.common.disconnect")}
           isBusy={action === "disconnect"}
           error={disconnectError || undefined}
           onConfirm={() => void confirmDisconnect()}
@@ -445,13 +444,13 @@ export default function GoogleWorkspaceConnector({
       overlays={overlays}
     >
       {notSetUp && (
-        <ContentStack as="section" aria-label={!viewState.oidc ? tProvider("providers.googleWorkspace.sharedSignIn") : tProvider("providers.googleWorkspace.newCollections")}>
+        <ContentStack as="section" aria-label={!viewState.oidc ? t("providers.googleWorkspace.sharedSignIn") : t("providers.googleWorkspace.newCollections")}>
           <NotSetUp
-            capability={!viewState.oidc ? tProvider("providers.googleWorkspace.sharedSignIn") : tProvider("providers.googleWorkspace.newCollections")}
+            capability={!viewState.oidc ? t("providers.googleWorkspace.sharedSignIn") : t("providers.googleWorkspace.newCollections")}
             headingLevel={2}
             consequence={!viewState.oidc
-              ? tProvider("providers.googleWorkspace.newGoogleWorkspaceCollectionsCannotStartUntilThis")
-              : tProvider("providers.googleWorkspace.newGoogleWorkspaceCollectionsCannotStartUntilThe")}
+              ? t("providers.googleWorkspace.newGoogleWorkspaceCollectionsCannotStartUntilThis")
+              : t("providers.googleWorkspace.newGoogleWorkspaceCollectionsCannotStartUntilThe")}
             access={access}
           />
         </ContentStack>

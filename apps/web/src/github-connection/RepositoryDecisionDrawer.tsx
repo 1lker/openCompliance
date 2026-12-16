@@ -64,31 +64,31 @@ function initialDecision(repository: Repository): RepositoryDecision | "" {
 
 /** Recorded decision audit, last collection window and checkpoint for this repository. */
 function RepositoryDetails({ repository }: { repository: Repository }) {
-  const { t: tProvider } = useTranslation("evidence-connectors");
+  const { t } = useTranslation("evidence-connectors");
   const { decidedBy, decidedAt, decidedAtUpgrade, lastWindow, checkpoint } = repository;
   if (!decidedBy && !decidedAtUpgrade && !lastWindow && !checkpoint) return null;
   return (
     <Facts placement="peek">
       {(decidedBy || decidedAtUpgrade) && (
-        <MetadataListItem label={tProvider("providers.github.currentDecision")}>
+        <MetadataListItem label={t("providers.github.currentDecision")}>
           {decidedBy ? (
-            <>{tProvider("providers.github.by")} <bdi>{personInSentence(decidedBy)}</bdi>{decidedAt && <>, <DateText value={decidedAt} /></>}</>
-          ) : tProvider("providers.github.selectedWhenThisServerUpgraded")}
+            <>{t("providers.github.by")} <bdi>{personInSentence(decidedBy)}</bdi>{decidedAt && <>, <DateText value={decidedAt} /></>}</>
+          ) : t("providers.github.selectedWhenThisServerUpgraded")}
         </MetadataListItem>
       )}
       {lastWindow && (
-        <MetadataListItem label={tProvider("providers.github.lastWindow")}>
+        <MetadataListItem label={t("providers.github.lastWindow")}>
           <TightStack>
             <Text>
-              <DateText value={lastWindow.from} withTime /> {tProvider("providers.github.toDate")} <DateText value={lastWindow.until} withTime />
+              <DateText value={lastWindow.from} withTime /> {t("providers.github.toDate")} <DateText value={lastWindow.until} withTime />
             </Text>
-            <Text type="supporting">{tProvider("providers.common.recorded")} <DateText value={lastWindow.recordedAt} withTime /></Text>
+            <Text type="supporting">{t("providers.common.recorded")} <DateText value={lastWindow.recordedAt} withTime /></Text>
             {!lastWindow.complete && <Text type="supporting">{collectionFailureMessage(lastWindow.reason ?? "")}</Text>}
           </TightStack>
         </MetadataListItem>
       )}
       {checkpoint && (
-        <MetadataListItem label={tProvider("providers.github.checkpoint")}>
+        <MetadataListItem label={t("providers.github.checkpoint")}>
           <DateText value={checkpoint} withTime />
         </MetadataListItem>
       )}
@@ -106,7 +106,7 @@ export default function RepositoryDecisionDrawer({ repository, change, access, o
   onDecided: (decision: RepositoryDecision) => void;
   onClose: () => void;
 }) {
-  const { t: tProvider } = useTranslation("evidence-connectors");
+  const { t } = useTranslation("evidence-connectors");
   const initial = initialDecision(repository);
   const [decision, setDecision] = useState<RepositoryDecision | "">(initial);
   const [entryId, setEntryId] = useState(repository.scopeEntry?.id ?? "");
@@ -165,15 +165,15 @@ export default function RepositoryDecisionDrawer({ repository, change, access, o
   const reasonLength = codePointLength(trimmedReason);
 
   const noScopeEntries = entries.status === "ready" && items.length === 0;
-  const missing = decision === "" ? tProvider("providers.common.chooseADecision")
-    : decision === "selected" ? (chosen ? "" : noScopeEntries ? tProvider("providers.github.addAScopeEntryFirst") : tProvider("providers.github.chooseAScopeEntry"))
-    : reasonLength === 0 ? tProvider("providers.github.enterAReason")
-    : reasonLength > SHORT_REASON_MAX ? tProvider("providers.common.useUpToCharacters", { v0: formatNumber(SHORT_REASON_MAX) }) : "";
+  const missing = decision === "" ? t("providers.common.chooseADecision")
+    : decision === "selected" ? (chosen ? "" : noScopeEntries ? t("providers.github.addAScopeEntryFirst") : t("providers.github.chooseAScopeEntry"))
+    : reasonLength === 0 ? t("providers.github.enterAReason")
+    : reasonLength > SHORT_REASON_MAX ? t("providers.common.useUpToCharacters", { v0: formatNumber(SHORT_REASON_MAX) }) : "";
   const dirty = decision !== initial
     || (decision === "selected" && entryId !== (repository.scopeEntry?.id ?? ""))
     || (decision === "out_of_scope" && trimmedReason !== trimProgramText(repository.reason ?? ""));
   const scopeInput = normalizeScopeDefinition(scopeKind, scopeName, scopeDescription);
-  const scopeMissing = !scopeKind ? tProvider("providers.github.chooseAScopeType") : !scopeInput ? tProvider("providers.github.enterANameAndADescription") : "";
+  const scopeMissing = !scopeKind ? t("providers.github.chooseAScopeType") : !scopeInput ? t("providers.github.enterANameAndADescription") : "";
   const scopeDirty = scopeKind !== undefined || scopeName !== "" || scopeDescription !== "";
   const scopeEntryFailure = failure?.field === "scopeEntry" ? failure.message : undefined;
   const bannerFailure = failure && !failure.field ? failure.message : undefined;
@@ -222,7 +222,7 @@ export default function RepositoryDecisionDrawer({ repository, change, access, o
       setFailure(undefined);
       setSubmitted(false);
       pendingFocusRef.current = "scope-selector";
-      setScopeAnnouncement(tProvider("providers.github.scopeEntrySavedAndSelected", { v0: created.name }));
+      setScopeAnnouncement(t("providers.github.scopeEntrySavedAndSelected", { v0: created.name }));
       setCreatingScope(false);
       setScopeKind(undefined);
       setScopeName("");
@@ -249,8 +249,8 @@ export default function RepositoryDecisionDrawer({ repository, change, access, o
       if (conflictCode) scopeRequestIdRef.current = createRequestId();
       setScopeError(
         conflictCode === "request_id_reused"
-          ? tProvider("providers.github.thisRequestConflictsWithAnEarlierOneTry")
-          : tProvider("providers.github.couldNotSaveTheScopeEntryTryAgain"),
+          ? t("providers.github.thisRequestConflictsWithAnEarlierOneTry")
+          : t("providers.github.couldNotSaveTheScopeEntryTryAgain"),
       );
     } finally {
       if (!controller.signal.aborted) setSavingScope(false);
@@ -274,16 +274,16 @@ export default function RepositoryDecisionDrawer({ repository, change, access, o
 
   return (
     <FormDrawer
-      title={creatingScope ? tProvider("providers.github.addScopeEntry") : titleText()}
+      title={creatingScope ? t("providers.github.addScopeEntry") : titleText()}
       size="wide"
       stepKey={creatingScope ? "scope" : "decision"}
       formRef={formRef}
       onClose={onClose}
       onSubmit={() => void (creatingScope ? submitScope() : submit())}
       subtitle={creatingScope
-        ? tProvider("providers.github.startsInScopeTodayAndReturnsTo", { v0: repository.fullName })
-        : tProvider("providers.github.savesYourDecisionForItIsRecordedIn", { v0: repository.fullName })}
-      submitLabel={creatingScope ? tProvider("providers.github.saveScopeEntry") : submitLabels[decision || "none"]}
+        ? t("providers.github.startsInScopeTodayAndReturnsTo", { v0: repository.fullName })
+        : t("providers.github.savesYourDecisionForItIsRecordedIn", { v0: repository.fullName })}
+      submitLabel={creatingScope ? t("providers.github.saveScopeEntry") : submitLabels[decision || "none"]}
       isSubmitting={creatingScope ? savingScope : busy}
       isDirty={dirty || scopeDirty}
       disabledReason={(creatingScope ? scopeMissing : missing) || undefined}
@@ -309,57 +309,57 @@ export default function RepositoryDecisionDrawer({ repository, change, access, o
         <>
           {guide && <Text as="p" color="secondary">{guide}</Text>}
           <RepositoryDetails repository={repository} />
-          <RadioList label={tProvider("providers.common.decision")} value={decision} isDisabled={busy}
+          <RadioList label={t("providers.common.decision")} value={decision} isDisabled={busy}
             onChange={(value) => { setDecision(value as RepositoryDecision); setFailure(undefined); }}>
-            <RadioListItem value="selected" label={tProvider("providers.common.selectThisRepository")} isDisabled={!repository.accessible}
+            <RadioListItem value="selected" label={t("providers.common.selectThisRepository")} isDisabled={!repository.accessible}
               description={repository.accessible
-                ? tProvider("providers.github.collectItAsPartOfAProgramScope")
-                : tProvider("providers.github.githubNoLongerListsItSoItCannot")} />
-            <RadioListItem value="out_of_scope" label={tProvider("providers.common.markOutOfScope")}
-              description={tProvider("providers.github.doNotCollectItAndRecordWhy")} />
+                ? t("providers.github.collectItAsPartOfAProgramScope")
+                : t("providers.github.githubNoLongerListsItSoItCannot")} />
+            <RadioListItem value="out_of_scope" label={t("providers.common.markOutOfScope")}
+              description={t("providers.github.doNotCollectItAndRecordWhy")} />
           </RadioList>
           {decision === "selected" && (
             <>
               {items.length > 0 && (
-                <Selector label={tProvider("providers.github.programScopeEntry")} value={chosen?.id} isRequired isDisabled={busy}
-                  description={tProvider("providers.github.entriesThatAreInScopeToday")}
+                <Selector label={t("providers.github.programScopeEntry")} value={chosen?.id} isRequired isDisabled={busy}
+                  description={t("providers.github.entriesThatAreInScopeToday")}
                   options={items.map((entry) => ({
                     value: entry.id, label: entry.name, description: scopeKinds[entry.kind],
                   }))}
                   onChange={(value) => { setEntryId(value); setFailure(undefined); }}
                   status={scopeEntryFailure
                     ? { type: "error", message: scopeEntryFailure }
-                    : submitted && !chosen ? { type: "error", message: tProvider("providers.github.chooseAScopeEntry") } : undefined} />
+                    : submitted && !chosen ? { type: "error", message: t("providers.github.chooseAScopeEntry") } : undefined} />
               )}
               {noScopeEntries && (
                 <EmptyState
                   variant="first-use"
                   placement="region"
-                  hint={tProvider("providers.github.addOneHereToSelectThisRepository")}
+                  hint={t("providers.github.addOneHereToSelectThisRepository")}
                   action={(
                     <Button
                       ref={addScopeButtonRef}
-                      label={tProvider("providers.github.addScopeEntry")}
+                      label={t("providers.github.addScopeEntry")}
                       variant="secondary"
                       isDisabled={busy}
                       onClick={openAddScope}
                     />
                   )}
                 >
-                  {tProvider("providers.github.noScopeEntriesYet")}
+                  {t("providers.github.noScopeEntriesYet")}
                 </EmptyState>
               )}
               {entries.status === "unavailable" && !createdEntry && (
-                <Text as="p" color="secondary">{tProvider("providers.github.programScopeEntriesCouldNotBeRead")}</Text>
+                <Text as="p" color="secondary">{t("providers.github.programScopeEntriesCouldNotBeRead")}</Text>
               )}
-              <ScopePageActions label={tProvider("providers.github.scopeEntries")} status={entries.status}
+              <ScopePageActions label={t("providers.github.scopeEntries")} status={entries.status}
                 hasOlder={(entries.page?.nextBefore ?? null) !== null} disabled={busy}
                 load={() => void entries.load(entries.page?.nextBefore ?? null)} />
             </>
           )}
           {decision === "out_of_scope" && (
-            <TextArea label={tProvider("providers.common.reason")} value={reason} onChange={setReason} isRequired isDisabled={busy}
-              description={tProvider("providers.common.upToCharacters", { v0: formatNumber(SHORT_REASON_MAX) })}
+            <TextArea label={t("providers.common.reason")} value={reason} onChange={setReason} isRequired isDisabled={busy}
+              description={t("providers.common.upToCharacters", { v0: formatNumber(SHORT_REASON_MAX) })}
               status={submitted && missing ? { type: "error", message: missing } : undefined} />
           )}
         </>

@@ -1,5 +1,4 @@
-import { connectorText } from "../connectors/connectorText";
-import { formatCount } from "../ui/format";
+import { connectorCount, connectorText } from "../connectors/connectorText";
 import { useTranslation } from "react-i18next";
 import { MetadataListItem } from "@astryxdesign/core/MetadataList";
 import { proportional, type TableColumn } from "@astryxdesign/core/Table";
@@ -30,7 +29,7 @@ type ComputerIdentity = {
 
 function daysText(days: number | null): string {
   if (days === null) return connectorText("providers.common.notSet");
-  return connectorText("providers.common.days2", { count: days, amount: formatCount(days) });
+  return connectorText("providers.common.days2", { count: days, amount: connectorCount(days) });
 }
 
 function groupIdsText(groupIds: readonly string[]): string {
@@ -244,7 +243,7 @@ export default function JamfProManagedMacs({
           </MetadataListItem>
           {filevault && (
             <MetadataListItem label={t("providers.common.encrypted")}>
-              {t("providers.common.of2", { v0: formatCount(filevault.encrypted), v1: formatCount(filevault.inScope) })}
+              {t("providers.common.of2", { v0: connectorCount(filevault.encrypted), v1: connectorCount(filevault.inScope) })}
             </MetadataListItem>
           )}
         </Facts>
@@ -275,7 +274,7 @@ export default function JamfProManagedMacs({
           </MetadataListItem>
           {antimalware && (
             <MetadataListItem label={t("providers.jamfPro.installed")}>
-              {t("providers.common.of2", { v0: formatCount(antimalware.installed), v1: formatCount(antimalware.inScope) })}
+              {t("providers.common.of2", { v0: connectorCount(antimalware.installed), v1: connectorCount(antimalware.inScope) })}
             </MetadataListItem>
           )}
         </Facts>

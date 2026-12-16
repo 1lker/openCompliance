@@ -1,5 +1,4 @@
-import { connectorText } from "../connectors/connectorText";
-import { formatCount } from "../ui/format";
+import { connectorCount, connectorText } from "../connectors/connectorText";
 import { useTranslation } from "react-i18next";
 import { Button } from "@astryxdesign/core/Button";
 import { ListItem } from "@astryxdesign/core/List";
@@ -134,7 +133,7 @@ function buildTestRows(
     const summary = run && !run.failure && isFilevault
       && run.filevault.coverage !== "unknown"
       && (hasCompleteCollection(run.filevault) || run.filevault.inScope > 0)
-      ? connectorText("providers.common.ofEncrypted", { v0: formatCount(run.filevault.encrypted), v1: formatCount(run.filevault.inScope) })
+      ? connectorText("providers.common.ofEncrypted", { v0: connectorCount(run.filevault.encrypted), v1: connectorCount(run.filevault.inScope) })
       : null;
     const runFinishedAt = run ? timestampMs(run.finishedAt) : Number.NEGATIVE_INFINITY;
 
@@ -314,7 +313,7 @@ function AccessRegion({ permissions, description }: {
   return (
     <Region
       title={t("providers.common.access")}
-      meta={t("providers.common.permissions", { count: permissions.length, amount: formatCount(permissions.length) })}
+      meta={t("providers.common.permissions", { count: permissions.length, amount: connectorCount(permissions.length) })}
       description={description}
     >
       <Rows aria-label={t("providers.kandji.kandjiIruPermissions")}>

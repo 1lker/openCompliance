@@ -1,5 +1,4 @@
-import { connectorText } from "../connectors/connectorText";
-import { formatCount } from "../ui/format";
+import { connectorCount, connectorText } from "../connectors/connectorText";
 import { useTranslation } from "react-i18next";
 import { MetadataListItem } from "@astryxdesign/core/MetadataList";
 import { pixel, proportional, type TableColumn } from "@astryxdesign/core/Table";
@@ -26,7 +25,7 @@ const coverageKinds: Record<EntraResult["coverage"], Coverage> = {
 
 function partText({ satisfied, total }: EntraEvidence["capability"]) {
   if (total === 0) return connectorText("providers.entra.noAccountEvaluated");
-  return connectorText("providers.entra.accountCount", { count: total, amount: formatCount(total), satisfied: formatCount(satisfied) });
+  return connectorText("providers.entra.accountCount", { count: total, amount: connectorCount(total), satisfied: connectorCount(satisfied) });
 }
 
 function timestampMs(value: string): number {
@@ -102,11 +101,11 @@ function buildTestRows(
 
 /** Two-item summary strip for `Selected accounts`: MFA capability and MFA enforcement counts. */
 export function EntraAccountCounts({ evidence }: { evidence: EntraEvidence }) {
-  const { t: tProvider } = useTranslation("evidence-connectors");
+  const { t } = useTranslation("evidence-connectors");
   return (
     <Facts placement="page">
-      <MetadataListItem label={tProvider("providers.entra.mfaCapable")}>{partText(evidence.capability)}</MetadataListItem>
-      <MetadataListItem label={tProvider("providers.entra.mfaEnforced")}>{partText(evidence.enforcement)}</MetadataListItem>
+      <MetadataListItem label={t("providers.entra.mfaCapable")}>{partText(evidence.capability)}</MetadataListItem>
+      <MetadataListItem label={t("providers.entra.mfaEnforced")}>{partText(evidence.enforcement)}</MetadataListItem>
     </Facts>
   );
 }
@@ -121,7 +120,7 @@ export default function EntraResultRegion({
   catalogEntries?: readonly TestCatalogEntry[];
   catalogState?: EntraCatalogState;
 }) {
-  const { t: tProvider } = useTranslation("evidence-connectors");
+  const { t } = useTranslation("evidence-connectors");
   const running = connection.lastRun?.running ?? false;
   const rows = buildTestRows(connection, catalogEntries);
 
@@ -151,14 +150,14 @@ export default function EntraResultRegion({
     row.outcome ? (
       <TightStack>
         <DateText value={row.outcome.checkedAt} withTime />
-        {row.outcome.checkId && <ActionLink isFlush href={evidenceHref(row.outcome.checkId)} label={tProvider("providers.common.openCheck2")} />}
+        {row.outcome.checkId && <ActionLink isFlush href={evidenceHref(row.outcome.checkId)} label={t("providers.common.openCheck2")} />}
       </TightStack>
-    ) : checkedTime(row) ?? <Text color="secondary">{tProvider("providers.common.notRunYet")}</Text>
+    ) : checkedTime(row) ?? <Text color="secondary">{t("providers.common.notRunYet")}</Text>
   );
 
   const narrowColumns: TableColumn<TestRow>[] = [{
     key: "test",
-    header: tProvider("providers.common.test"),
+    header: t("providers.common.test"),
     width: proportional(1),
     renderCell: (row) => {
       const time = checkedTime(row);
@@ -168,7 +167,7 @@ export default function EntraResultRegion({
           {time && <Text type="supporting" color="secondary">{time}</Text>}
           <InlineRow>
             {resultCell(row)}
-            {row.outcome?.checkId && <ActionLink href={evidenceHref(row.outcome.checkId)} label={tProvider("providers.common.openCheck2")} />}
+            {row.outcome?.checkId && <ActionLink href={evidenceHref(row.outcome.checkId)} label={t("providers.common.openCheck2")} />}
           </InlineRow>
         </TightStack>
       );
@@ -178,38 +177,38 @@ export default function EntraResultRegion({
   const columns: TableColumn<TestRow>[] = [
     {
       key: "test",
-      header: tProvider("providers.common.test"),
+      header: t("providers.common.test"),
       width: proportional(2, { minWidth: 0 }),
       renderCell: (row) => <TextLink href={testHref(row.ruleId)}>{row.title}</TextLink>,
     },
-    { key: "result", header: tProvider("providers.common.result"), width: pixel(CHECK_RESULT_COLUMN_WIDTH), renderCell: resultCell },
-    { key: "checked", header: tProvider("providers.common.checked"), width: proportional(1.1, { minWidth: 0 }), renderCell: checkedCell },
+    { key: "result", header: t("providers.common.result"), width: pixel(CHECK_RESULT_COLUMN_WIDTH), renderCell: resultCell },
+    { key: "checked", header: t("providers.common.checked"), width: proportional(1.1, { minWidth: 0 }), renderCell: checkedCell },
   ];
 
   const scheduleOn = connection.schedule?.enabled ?? false;
   const anyOutcome = rows.some((row) => row.outcome !== null);
   return (
     <Region
-      title={tProvider("providers.common.tests")}
+      title={t("providers.common.tests")}
       meta={running ? <LifecycleText kind="connector_run" state="running" /> : undefined}
       description={!anyOutcome
         ? running
-          ? tProvider("providers.common.theFirstRunIsInProgressResultsAppear")
+          ? t("providers.common.theFirstRunIsInProgressResultsAppear")
           : scheduleOn
-            ? tProvider("providers.entra.noResultYetTheFirstScheduledRunRecords3")
-            : tProvider("providers.entra.noResultYetRunNowOrEnableThe3")
-        : tProvider("providers.entra.theLatestResultsForTheTenantOpenA")}
+            ? t("providers.entra.noResultYetTheFirstScheduledRunRecords3")
+            : t("providers.entra.noResultYetRunNowOrEnableThe3")
+        : t("providers.entra.theLatestResultsForTheTenantOpenA")}
     >
       <RegisterTable
         kind="log"
-        aria-label={tProvider("providers.entra.microsoftEntraIDTests")}
+        aria-label={t("providers.entra.microsoftEntraIDTests")}
         data={rows}
         idKey="ruleId"
         columns={columns}
         narrowColumns={narrowColumns}
       />
       {catalogState === "loading" && (
-        <RegionSkeleton label={tProvider("providers.entra.loadingAdditionalMicrosoftEntraIDAndMicrosoft365")} />
+        <RegionSkeleton label={t("providers.entra.loadingAdditionalMicrosoftEntraIDAndMicrosoft365")} />
       )}
     </Region>
   );

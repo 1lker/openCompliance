@@ -34,11 +34,11 @@ const DEFAULT_NAME = "Open Compliance";
  * before the key is downloaded or copied asks first, because the key cannot be shown again.
  */
 function CreatedAppDrawer({ app, workspaceId, onClose }: { app: CreatedApp; workspaceId: string; onClose: () => void }) {
-  const { t: tProvider } = useTranslation("evidence-connectors");
+  const { t } = useTranslation("evidence-connectors");
   const keyFile = `${app.slug}.private-key.pem`;
   const [saved, setSaved] = useState(false);
   const [confirming, setConfirming] = useState(false);
-  const { copy, isCopied } = useClipboard({ announce: tProvider("providers.github.copiedPrivateKey") });
+  const { copy, isCopied } = useClipboard({ announce: t("providers.github.copiedPrivateKey") });
   function download() {
     const url = URL.createObjectURL(new Blob([app.privateKey], { type: "application/x-pem-file" }));
     const link = document.createElement("a");
@@ -55,28 +55,28 @@ function CreatedAppDrawer({ app, workspaceId, onClose }: { app: CreatedApp; work
   return (
     <>
       <InfoDrawer
-        title={tProvider("providers.github.githubAppCreated")}
+        title={t("providers.github.githubAppCreated")}
         mark={{ kind: "connector", id: "github" }}
         subtitle={app.name}
         isOpen
         onClose={() => (saved ? onClose() : setConfirming(true))}
-        footer={<Button label={tProvider("providers.github.installTheApp")} variant="primary" href={installHref} />}
+        footer={<Button label={t("providers.github.installTheApp")} variant="primary" href={installHref} />}
       >
         <ContentStack>
           <Banner
             status="warning"
-            title={tProvider("providers.github.saveThePrivateKeyNow")}
-            description={tProvider("providers.github.openComplianceDoesNotKeepItAndThis")}
+            title={t("providers.github.saveThePrivateKeyNow")}
+            description={t("providers.github.openComplianceDoesNotKeepItAndThis")}
           />
           <SecretCard>
             <Facts placement="peek">
-              <MetadataListItem label={tProvider("providers.github.appID")}><Identifier value={app.appId} label={tProvider("providers.github.appID")} /></MetadataListItem>
-              {app.owner && <MetadataListItem label={tProvider("providers.github.owner")}><MachineText>{app.owner}</MachineText></MetadataListItem>}
-              <MetadataListItem label={tProvider("providers.github.privateKey")}>
+              <MetadataListItem label={t("providers.github.appID")}><Identifier value={app.appId} label={t("providers.github.appID")} /></MetadataListItem>
+              {app.owner && <MetadataListItem label={t("providers.github.owner")}><MachineText>{app.owner}</MachineText></MetadataListItem>}
+              <MetadataListItem label={t("providers.github.privateKey")}>
                 <Actions>
-                  <Button label={tProvider("providers.github.downloadKey")} variant="secondary" onClick={download} />
+                  <Button label={t("providers.github.downloadKey")} variant="secondary" onClick={download} />
                   <Button
-                    label={isCopied ? tProvider("providers.github.keyCopied") : tProvider("providers.github.copyKey")}
+                    label={isCopied ? t("providers.github.keyCopied") : t("providers.github.copyKey")}
                     variant="secondary"
                     onClick={copyKey}
                     icon={<Icon icon={isCopied ? "check" : "copy"} size="sm" />}
@@ -86,23 +86,23 @@ function CreatedAppDrawer({ app, workspaceId, onClose }: { app: CreatedApp; work
             </Facts>
           </SecretCard>
         </ContentStack>
-        <PeekBlock title={tProvider("providers.github.nextSteps")}>
+        <PeekBlock title={t("providers.github.nextSteps")}>
           <TightStack>
-            <Text as="p">{tProvider("providers.github.value1PutTheKeyFileOnTheServer")}</Text>
-            <Text as="p"><Code size="inherit">{tProvider("providers.github.appEnvironment", { id: app.appId })}</Code></Text>
-            <Text as="p"><Code size="inherit">{tProvider("providers.github.keyEnvironment", { file: keyFile })}</Code></Text>
-            <Text as="p">{tProvider("providers.github.value2InstallTheAppOnTheRepositoriesIn")} <SettingCode value="OPEN_COMPLIANCE_GITHUB_INSTALLATION_ID" /> {tProvider("providers.github.toTheNumberAtTheEndOfThe")} <SettingCode value="OPEN_COMPLIANCE_GITHUB_WORKSPACE" /> {tProvider("providers.github.toThisWorkspace")}</Text>
-            <Identifier value={workspaceId} label={tProvider("providers.github.workspaceID")} />
-            <Text as="p">{tProvider("providers.github.value3RestartTheAppThenVerifyAndSelect")}</Text>
+            <Text as="p">{t("providers.github.value1PutTheKeyFileOnTheServer")}</Text>
+            <Text as="p"><Code size="inherit">{t("providers.github.appEnvironment", { id: app.appId })}</Code></Text>
+            <Text as="p"><Code size="inherit">{t("providers.github.keyEnvironment", { file: keyFile })}</Code></Text>
+            <Text as="p">{t("providers.github.value2InstallTheAppOnTheRepositoriesIn")} <SettingCode value="OPEN_COMPLIANCE_GITHUB_INSTALLATION_ID" /> {t("providers.github.toTheNumberAtTheEndOfThe")} <SettingCode value="OPEN_COMPLIANCE_GITHUB_WORKSPACE" /> {t("providers.github.toThisWorkspace")}</Text>
+            <Identifier value={workspaceId} label={t("providers.github.workspaceID")} />
+            <Text as="p">{t("providers.github.value3RestartTheAppThenVerifyAndSelect")}</Text>
           </TightStack>
         </PeekBlock>
       </InfoDrawer>
       <OverlayPresence value={confirming}>
         <ConfirmDialog
           onClose={() => setConfirming(false)}
-          title={tProvider("providers.github.closeWithoutTheKey")}
-          description={tProvider("providers.github.thePrivateKeyIsNotSavedAnywhereAnd")}
-          actionLabel={tProvider("providers.github.closeWithoutKey")}
+          title={t("providers.github.closeWithoutTheKey")}
+          description={t("providers.github.thePrivateKeyIsNotSavedAnywhereAnd")}
+          actionLabel={t("providers.github.closeWithoutKey")}
           onConfirm={() => {
             setConfirming(false);
             onClose();
@@ -121,7 +121,7 @@ export function useCreateGitHubApp(
   scope: RepositoryScope,
   onAccessFailure: (failure: unknown) => boolean,
 ) {
-  const { t: tProvider } = useTranslation("evidence-connectors");
+  const { t } = useTranslation("evidence-connectors");
   const [editing, setEditing] = useState(false);
   const [owner, setOwner] = useState("");
   const [name, setName] = useState(DEFAULT_NAME);
@@ -147,21 +147,21 @@ export function useCreateGitHubApp(
     if (!returned) return;
     navigate.current(rest, { replace: true, settled: true });
     if ("mismatch" in returned) {
-      setReturnFailure(tProvider("providers.github.githubReturnedToADifferentBrowserSessionCreate"));
+      setReturnFailure(t("providers.github.githubReturnedToADifferentBrowserSessionCreate"));
       return;
     }
     const controller = new AbortController();
     convertManifest(scope, returned.code, controller.signal).then(setCreated, (failure: unknown) => {
       if (controller.signal.aborted || accessFailure.current(failure)) return;
-      setReturnFailure(tProvider("providers.github.githubDidNotAcceptTheCodeItWorks"));
+      setReturnFailure(t("providers.github.githubDidNotAcceptTheCodeItWorks"));
     });
   }, [scope]);
 
   const trimmedOwner = owner.trim();
   const trimmedName = name.trim();
   const missing = !validOwner(trimmedOwner)
-    ? tProvider("providers.github.enterTheOrganizationAsItAppearsInIts")
-    : trimmedName === "" ? tProvider("providers.github.enterANameForTheApp") : undefined;
+    ? t("providers.github.enterTheOrganizationAsItAppearsInIts")
+    : trimmedName === "" ? t("providers.github.enterANameForTheApp") : undefined;
 
   /** Closing the drawer leaves nothing behind: it opens again as it did the first time. */
   function close() {
@@ -177,25 +177,25 @@ export function useCreateGitHubApp(
     try {
       await startAppCreation(trimmedOwner, trimmedName, withRequestTimeout());
     } catch (failure) {
-      if (!onAccessFailure(failure)) setError(tProvider("providers.github.couldNotReadTheAppManifestTryAgain"));
+      if (!onAccessFailure(failure)) setError(t("providers.github.couldNotReadTheAppManifestTryAgain"));
       setBusy(false);
     }
   }
 
-  const action = <Button label={tProvider("providers.github.createGitHubApp")} variant="primary" onClick={() => setEditing(true)} />;
+  const action = <Button label={t("providers.github.createGitHubApp")} variant="primary" onClick={() => setEditing(true)} />;
   const notice = returnFailure ? <Banner status="error" role="alert" title={returnFailure} /> : undefined;
   const overlays = (
     <>
       <OverlayPresence value={editing}>
-        <FormDrawer title={tProvider("providers.github.createGitHubApp")} subtitle={tProvider("providers.github.githubOpensWithThePermissionsFilledInReview")}
-          onClose={close} onSubmit={() => void submit()} submitLabel={tProvider("providers.github.continueToGitHub")}
+        <FormDrawer title={t("providers.github.createGitHubApp")} subtitle={t("providers.github.githubOpensWithThePermissionsFilledInReview")}
+          onClose={close} onSubmit={() => void submit()} submitLabel={t("providers.github.continueToGitHub")}
           isSubmitting={busy} isDirty={trimmedOwner !== "" || trimmedName !== DEFAULT_NAME} disabledReason={missing} error={error}>
-          <TextInput label={tProvider("providers.common.organization")} isOptional value={owner} onChange={setOwner} isDisabled={busy}
-            description={tProvider("providers.github.theOrganizationLoginFromGithubComOrganizationLeave")} />
-          <TextInput label={tProvider("providers.github.appName")} value={name} onChange={setName} isDisabled={busy}
-            description={tProvider("providers.github.namesAreUniqueOnGitHubSoAddYour")} />
-          <PeekBlock title={tProvider("providers.common.readOnlyPermissions")}>
-            <Text as="p" color="secondary">{tProvider("providers.github.metadataPullRequestsAdministrationContentsAndCodeScanning")}</Text>
+          <TextInput label={t("providers.common.organization")} isOptional value={owner} onChange={setOwner} isDisabled={busy}
+            description={t("providers.github.theOrganizationLoginFromGithubComOrganizationLeave")} />
+          <TextInput label={t("providers.github.appName")} value={name} onChange={setName} isDisabled={busy}
+            description={t("providers.github.namesAreUniqueOnGitHubSoAddYour")} />
+          <PeekBlock title={t("providers.common.readOnlyPermissions")}>
+            <Text as="p" color="secondary">{t("providers.github.metadataPullRequestsAdministrationContentsAndCodeScanning")}</Text>
           </PeekBlock>
         </FormDrawer>
       </OverlayPresence>

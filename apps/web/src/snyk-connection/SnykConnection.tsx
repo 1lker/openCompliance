@@ -1,5 +1,4 @@
-import { connectorText } from "../connectors/connectorText";
-import { formatCount } from "../ui/format";
+import { connectorCount, connectorText } from "../connectors/connectorText";
 import { useTranslation } from "react-i18next";
 import { Button } from "@astryxdesign/core/Button";
 import { MetadataListItem } from "@astryxdesign/core/MetadataList";
@@ -81,7 +80,7 @@ function orgScopeText(connection: Connection): string | null {
     return pinned ? pinned.name : connectorText("providers.snyk.pinnedOrganization");
   }
   if (orgs.length === 1) return orgs[0]!.name;
-  if (orgs.length > 1) return connectorText("providers.snyk.organizations", { v0: formatCount(orgs.length) });
+  if (orgs.length > 1) return connectorText("providers.snyk.organizations", { v0: connectorCount(orgs.length) });
   return null;
 }
 
@@ -98,25 +97,25 @@ function testSummaryText(ruleId: string, connection: Connection): string | null 
     ) {
       return null;
     }
-    return connectorText("providers.snyk.ofRecent", { v0: formatCount(run.monitored.monitoredRecent), v1: formatCount(run.monitored.inScopeRepositories) });
+    return connectorText("providers.snyk.ofRecent", { v0: connectorCount(run.monitored.monitoredRecent), v1: connectorCount(run.monitored.inScopeRepositories) });
   }
   if (ruleId === SLA_RULE_ID) {
     const overdue = run.sla.overdueCritical + run.sla.overdueHigh;
-    if (overdue > 0) return connectorText("providers.snyk.findingsPastDeadline", { count: overdue, amount: formatCount(overdue) });
+    if (overdue > 0) return connectorText("providers.snyk.findingsPastDeadline", { count: overdue, amount: connectorCount(overdue) });
     if (!hasCompleteCollection(run.sla)) return null;
     if (run.sla.inScopeRepositories === 0) return connectorText("providers.snyk.noRepositoriesInScope");
     const open = run.sla.openCritical + run.sla.openHigh;
     if (open > 0) {
       if (hasUnsetDeadlines(run.sla)) {
-        return connectorText("providers.snyk.openDeadlineNotSet", { count: open, amount: formatCount(open) });
+        return connectorText("providers.snyk.openDeadlineNotSet", { count: open, amount: connectorCount(open) });
       }
       if (hasUnsetScanWindow(run.sla)) {
-        return connectorText("providers.snyk.openScanWindowNotSet", { count: open, amount: formatCount(open) });
+        return connectorText("providers.snyk.openScanWindowNotSet", { count: open, amount: connectorCount(open) });
       }
       if (run.sla.outcome === "passed") {
-        return connectorText("providers.snyk.openWithinDeadline", { count: open, amount: formatCount(open) });
+        return connectorText("providers.snyk.openWithinDeadline", { count: open, amount: connectorCount(open) });
       }
-      return connectorText("providers.snyk.openScanCoverageIncomplete", { count: open, amount: formatCount(open) });
+      return connectorText("providers.snyk.openScanCoverageIncomplete", { count: open, amount: connectorCount(open) });
     }
     if (hasUnsetScanWindow(run.sla)) return connectorText("providers.snyk.scanWindowNotSet");
     if (isScanCoverageIncompleteForSla(run.sla) || run.sla.outcome !== "passed") {

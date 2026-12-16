@@ -1,5 +1,4 @@
-import { connectorText } from "../connectors/connectorText";
-import { formatCount } from "../ui/format";
+import { connectorCount, connectorText } from "../connectors/connectorText";
 import { useTranslation } from "react-i18next";
 import { ListItem } from "@astryxdesign/core/List";
 import { MetadataListItem } from "@astryxdesign/core/MetadataList";
@@ -31,25 +30,25 @@ export default function BambooHRAccessRegion({
   subdomain: string | null;
   credentialSource: BamboohrCredentialSource | null;
 }) {
-  const { t: tProvider } = useTranslation("evidence-connectors");
+  const { t } = useTranslation("evidence-connectors");
   const narrow = useIsNarrow();
 
   return (
     <Region
-      title={tProvider("providers.common.access")}
-      meta={tProvider("providers.common.scopesCount", { count: scopes.length, amount: formatCount(scopes.length) })}
-      description={tProvider("providers.bamboohr.theBambooHRScopesDocumentedForThisConnectorShowing")}
+      title={t("providers.common.access")}
+      meta={t("providers.common.scopesCount", { count: scopes.length, amount: connectorCount(scopes.length) })}
+      description={t("providers.bamboohr.theBambooHRScopesDocumentedForThisConnectorShowing")}
     >
       {configured && (
-        <Facts placement="page" aria-label={tProvider("providers.common.credentialModel")}>
-          <MetadataListItem label={tProvider("providers.common.signsInWith")}>{credentialSourceLabel(credentialSource)}</MetadataListItem>
-          <MetadataListItem label={tProvider("providers.bamboohr.companyHost")}>
-            <BreakAtSeparators value={subdomain ? `${subdomain}.bamboohr.com` : tProvider("providers.common.notAvailable")} />
+        <Facts placement="page" aria-label={t("providers.common.credentialModel")}>
+          <MetadataListItem label={t("providers.common.signsInWith")}>{credentialSourceLabel(credentialSource)}</MetadataListItem>
+          <MetadataListItem label={t("providers.bamboohr.companyHost")}>
+            <BreakAtSeparators value={subdomain ? `${subdomain}.bamboohr.com` : t("providers.common.notAvailable")} />
           </MetadataListItem>
         </Facts>
       )}
       {scopes.length > 0 && (
-        <Rows aria-label={tProvider("providers.bamboohr.bamboohrScopes")}>
+        <Rows aria-label={t("providers.bamboohr.bamboohrScopes")}>
           {scopes.map((item) => {
             const status = (
               <LifecycleText
@@ -75,13 +74,13 @@ export default function BambooHRAccessRegion({
       )}
       <ContentStack>
         <Text color="secondary">
-          {tProvider("providers.bamboohr.theServerAdministratorConfiguresOneCredentialFileOn")}
+          {t("providers.bamboohr.theServerAdministratorConfiguresOneCredentialFileOn")}
         </Text>
         <Text color="secondary">
-          {tProvider("providers.bamboohr.readOnlyVerificationCaveatBambooHRSAPIDocumentation")}
+          {t("providers.bamboohr.readOnlyVerificationCaveatBambooHRSAPIDocumentation")}
         </Text>
         <Text color="secondary">
-          {tProvider("providers.bamboohr.bamboohrOffersCoreProAndElitePlansBambooHR")}
+          {t("providers.bamboohr.bamboohrOffersCoreProAndElitePlansBambooHR")}
         </Text>
       </ContentStack>
     </Region>

@@ -1050,7 +1050,14 @@
     "fixedDueDate": "Son tarih {{item}} kaydedilirken belirlendi.",
     "utcTodayOrLaterFixedOnceThe": "UTC, bugün veya sonrası. Görev kaydedildikten sonra değiştirilemez.",
     "changeOwner": "Sorumluyu değiştir",
-    "severity": "Önem derecesi",
+    "severity": {
+      "critical": "Kritik",
+      "high": "Yüksek",
+      "medium": "Orta",
+      "low": "Düşük",
+      "info": "Bilgi",
+      "other": "Diğer"
+    },
     "dueDate": "Son tarih",
     "couldNotLoadTheDefaultDueDates": "Varsayılan son tarihler yüklenemedi.",
     "reasonForADifferentDate": "Farklı tarih gerekçesi",
@@ -2810,7 +2817,12 @@
       "useACustomRoleWithOnlyTheFour2": "Yalnızca aşağıdaki dört okuma iznine sahip özel bir rol kullanın veya uygulama anahtarını bunlarla sınırlayın. Yerleşik Datadog Read Only Role varsayılan olarak logs_read_data ve logs_read_index_data izinlerini içerir. Her çalıştırmada iki anahtar dosyası da sunucuda yeniden okunur ve asla ham günlük verisi istenmez.",
       "workingArchives": "Çalışan arşivler",
       "workingArchivesCount_one": "{{amount}} çalışan arşiv",
-      "workingArchivesCount_other": "{{amount}} çalışan arşiv"
+      "workingArchivesCount_other": "{{amount}} çalışan arşiv",
+      "rulesTotal_one": "{{amount}} kural",
+      "rulesTotal_other": "{{amount}} kural",
+      "archivesTotal_one": "{{amount}} arşiv",
+      "archivesTotal_other": "{{amount}} arşiv",
+      "severityCount": "{{amount}} {{severity}}"
     },
     "deel": {
       "aDeelRunIsAlreadyInProgress": "Bir Deel çalıştırması zaten sürüyor.",

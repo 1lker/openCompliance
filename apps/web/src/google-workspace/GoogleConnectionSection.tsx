@@ -32,7 +32,7 @@ export default function GoogleConnectionSection({
   access: WorkspaceAccess;
   showScheduledNotSetUp?: boolean;
 }) {
-  const { t: tProvider } = useTranslation("evidence-connectors");
+  const { t } = useTranslation("evidence-connectors");
   const { grant } = status;
   const unattended = status.unattended === "available";
   const grantedSet = new Set(grant?.grantedScopes ?? []);
@@ -41,33 +41,33 @@ export default function GoogleConnectionSection({
 
   return (
     <Region
-      title={tProvider("providers.common.access")}
+      title={t("providers.common.access")}
       description={unattended
-        ? tProvider("providers.googleWorkspace.openComplianceKeepsAnEncryptedRefreshTokenFrom")
-        : tProvider("providers.googleWorkspace.eachCollectionNeedsAnOperatorToApproveRead")}
+        ? t("providers.googleWorkspace.openComplianceKeepsAnEncryptedRefreshTokenFrom")
+        : t("providers.googleWorkspace.eachCollectionNeedsAnOperatorToApproveRead")}
     >
       <Facts placement="page">
-        <MetadataListItem label={tProvider("providers.googleWorkspace.storedAccess")}>
+        <MetadataListItem label={t("providers.googleWorkspace.storedAccess")}>
           {grant ? (
             <Person
               person={grant.consentedBy}
-              secondary={<>{tProvider("providers.googleWorkspace.consented")} <DateText value={grant.consentedAt} withTime /></>}
+              secondary={<>{t("providers.googleWorkspace.consented")} <DateText value={grant.consentedAt} withTime /></>}
             />
           ) : (
-            <Text as="span">{tProvider("providers.googleWorkspace.noTokenStored")}</Text>
+            <Text as="span">{t("providers.googleWorkspace.noTokenStored")}</Text>
           )}
         </MetadataListItem>
       </Facts>
       {showScheduledNotSetUp && (
         <NotSetUp
-          capability={tProvider("providers.googleWorkspace.scheduledCollection")}
-          consequence={tProvider("providers.googleWorkspace.scheduledCollectionsWithoutABrowserCannotRunYet")}
+          capability={t("providers.googleWorkspace.scheduledCollection")}
+          consequence={t("providers.googleWorkspace.scheduledCollectionsWithoutABrowserCannotRunYet")}
           access={access}
           inSetupCheck={false}
         />
       )}
       {scopes.length > 0 && (
-        <Rows aria-label={tProvider("providers.googleWorkspace.googleWorkspacePermissions")}>
+        <Rows aria-label={t("providers.googleWorkspace.googleWorkspacePermissions")}>
           {scopes.map((scope) => {
             const state = !grant
               ? "unchecked"
@@ -79,7 +79,7 @@ export default function GoogleConnectionSection({
             return (
               <ListItem
                 key={scope}
-                label={GOOGLE_SCOPE_NAMES[scope] ?? tProvider("providers.googleWorkspace.readOnlyAccess")}
+                label={GOOGLE_SCOPE_NAMES[scope] ?? t("providers.googleWorkspace.readOnlyAccess")}
                 description={<ScopeUrl scope={scope} />}
                 endContent={<LifecycleText kind="connector_scope" state={state} />}
               />

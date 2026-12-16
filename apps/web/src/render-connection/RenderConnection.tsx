@@ -1,5 +1,4 @@
-import { connectorText } from "../connectors/connectorText";
-import { formatCount } from "../ui/format";
+import { connectorCount, connectorText } from "../connectors/connectorText";
 import { useTranslation } from "react-i18next";
 import { Banner } from "@astryxdesign/core/Banner";
 import { Button } from "@astryxdesign/core/Button";
@@ -100,7 +99,7 @@ function PageNotice({
       <Banner
         status="warning"
         role="status"
-        title={t("providers.render.renderDidNotGrant", { count: missingScopes.length, amount: formatCount(missingScopes.length) })}
+        title={t("providers.render.renderDidNotGrant", { count: missingScopes.length, amount: connectorCount(missingScopes.length) })}
         description={t("providers.render.testsThatNeedRecordInsufficientEvidenceUntilThose", { v0: missingScopes.join(", ") })}
       />
     );
@@ -388,7 +387,7 @@ export default function RenderConnection({ access }: {
     >
       <Region
         title={t("providers.common.tests")}
-        meta={running ? <LifecycleText kind="connector_run" state="running" /> : t("providers.common.tests2", { v0: formatCount(testRows.length) })}
+        meta={running ? <LifecycleText kind="connector_run" state="running" /> : t("providers.common.tests2", { v0: connectorCount(testRows.length) })}
         description={testsDescription}
       >
         {!isConnected && latestRun === null ? (

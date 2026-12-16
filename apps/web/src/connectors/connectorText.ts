@@ -12,3 +12,19 @@ export function connectorCount(value: number) {
 export function searchText(value: string, language: string) {
   return language === "tr" ? value.replaceAll("İ", "i").toLowerCase() : value.toLowerCase();
 }
+
+/** Keep unknown provider-defined levels readable without interpreting them as a known severity. */
+export function severityName(value: string) {
+  const level = value.trim().toLowerCase();
+  switch (level) {
+    case "critical":
+    case "high":
+    case "medium":
+    case "low":
+    case "info":
+    case "other":
+      return connectorText(`connectors.severity.${level}`);
+    default:
+      return level.charAt(0).toUpperCase() + level.slice(1);
+  }
+}

@@ -1,5 +1,4 @@
-import { connectorText } from "../connectors/connectorText";
-import { formatCount } from "../ui/format";
+import { connectorCount, connectorText } from "../connectors/connectorText";
 import { Trans, useTranslation } from "react-i18next";
 import { Banner } from "@astryxdesign/core/Banner";
 import { Button } from "@astryxdesign/core/Button";
@@ -75,7 +74,7 @@ const CREDENTIAL_LABELS: Record<NonNullable<Connection["credentialSource"]>, str
 
 function scopeText(connection: Connection) {
   if (connection.scopeKind === "organization") return connectorText("providers.googleCloud.everyProjectInTheOrganization");
-  return connectorText("providers.googleCloud.projectsCount", { count: connection.scope.length, amount: formatCount(connection.scope.length) });
+  return connectorText("providers.googleCloud.projectsCount", { count: connection.scope.length, amount: connectorCount(connection.scope.length) });
 }
 
 function summarizeTest(ruleId: string, title: string, projects: readonly GoogleCloudProject[]): SummaryRow {
@@ -112,14 +111,14 @@ function summarizeTest(ruleId: string, title: string, projects: readonly GoogleC
 }
 
 function LastRun({ connection }: { connection: Connection }) {
-  const { t: tProvider } = useTranslation("evidence-connectors");
+  const { t } = useTranslation("evidence-connectors");
   const run = connection.lastRun;
-  if (!run) return <Text color="secondary">{tProvider("providers.common.noRunYet")}</Text>;
+  if (!run) return <Text color="secondary">{t("providers.common.noRunYet")}</Text>;
   if (!run.finishedAt) {
     return (
       <TightStack>
         <LifecycleText kind="connector_run" state="running" />
-        <Text type="supporting" color="secondary">{tProvider("providers.common.started")} <DateText value={run.startedAt} withTime /></Text>
+        <Text type="supporting" color="secondary">{t("providers.common.started")} <DateText value={run.startedAt} withTime /></Text>
       </TightStack>
     );
   }
@@ -147,12 +146,12 @@ function PageNotice({
   lastRun: Connection["lastRun"];
   onRetry: () => void;
 }) {
-  const { t: tProvider } = useTranslation("evidence-connectors");
+  const { t } = useTranslation("evidence-connectors");
   if (refreshFailed) {
     return (
       <PageFailure
         kind="refresh"
-        title={tProvider("providers.googleCloud.googleCloudCouldNotBeRefreshed")}
+        title={t("providers.googleCloud.googleCloudCouldNotBeRefreshed")}
         loadedAt={loadedAt}
         onRetry={onRetry}
       />
@@ -162,9 +161,9 @@ function PageNotice({
     return (
       <Banner
         status="warning"
-        title={tProvider("providers.googleCloud.googleCloudIsDisconnected")}
-        description={tProvider("providers.googleCloud.scheduledRunsAreStoppedAndEarlierResultsStay5")}
-        endContent={<ActionLink href={views.connectors.href} label={tProvider("providers.common.openConnectors")} />}
+        title={t("providers.googleCloud.googleCloudIsDisconnected")}
+        description={t("providers.googleCloud.scheduledRunsAreStoppedAndEarlierResultsStay5")}
+        endContent={<ActionLink href={views.connectors.href} label={t("providers.common.openConnectors")} />}
       />
     );
   }
@@ -174,7 +173,7 @@ function PageNotice({
         status="warning"
         role="status"
         title={CREDENTIAL_TITLES[verification.credential]}
-        description={<><Trans ns="evidence-connectors" i18nKey="providers.googleCloud.serverHealth" components={{ part0: <TextLink href={serverHealthHref}>{tProvider("providers.googleCloud.openWorkspaceSettings")}</TextLink> }} /></>}
+        description={<><Trans ns="evidence-connectors" i18nKey="providers.googleCloud.serverHealth" components={{ part0: <TextLink href={serverHealthHref}>{t("providers.googleCloud.openWorkspaceSettings")}</TextLink> }} /></>}
       />
     );
   }
@@ -186,8 +185,8 @@ function PageNotice({
       <Banner
         status="warning"
         role="status"
-        title={tProvider("providers.googleCloud.someProjectsAreMissingPermissions")}
-        description={tProvider("providers.googleCloud.seeAccessBelowForEachProjectThatNeeds")}
+        title={t("providers.googleCloud.someProjectsAreMissingPermissions")}
+        description={t("providers.googleCloud.seeAccessBelowForEachProjectThatNeeds")}
       />
     );
   }
@@ -196,8 +195,8 @@ function PageNotice({
       <Banner
         status="warning"
         role="status"
-        title={tProvider("providers.googleCloud.notEveryProjectOrTestCouldBeRead")}
-        description={tProvider("providers.googleCloud.someProjectsOrTestsCouldNotBeRead")}
+        title={t("providers.googleCloud.notEveryProjectOrTestCouldBeRead")}
+        description={t("providers.googleCloud.someProjectsOrTestsCouldNotBeRead")}
       />
     );
   }
@@ -223,11 +222,11 @@ function TestsSummaryTable({
   tests: Connection["tests"];
   projects: readonly GoogleCloudProject[];
 }) {
-  const { t: tProvider } = useTranslation("evidence-connectors");
+  const { t } = useTranslation("evidence-connectors");
   const rows = tests.map((test) => summarizeTest(test.ruleId, test.title, projects));
   const narrowColumns: TableColumn<SummaryRow>[] = [{
     key: "test",
-    header: tProvider("providers.common.test"),
+    header: t("providers.common.test"),
     width: proportional(1),
     renderCell: (row) => (
       <TightStack>
@@ -245,13 +244,13 @@ function TestsSummaryTable({
   const columns: TableColumn<SummaryRow>[] = [
     {
       key: "test",
-      header: tProvider("providers.common.test"),
+      header: t("providers.common.test"),
       width: proportional(2.2, { minWidth: 0 }),
       renderCell: (row) => <TextLink href={testHref(row.ruleId)}>{row.title}</TextLink>,
     },
     {
       key: "result",
-      header: tProvider("providers.common.result"),
+      header: t("providers.common.result"),
       width: pixel(CHECK_RESULT_COLUMN_WIDTH),
       renderCell: (row) => (
         <TightStack>
@@ -262,17 +261,17 @@ function TestsSummaryTable({
     },
     {
       key: "checked",
-      header: tProvider("providers.common.checked"),
+      header: t("providers.common.checked"),
       width: proportional(1, { minWidth: 0 }),
       renderCell: (row) => (
-        row.checkedAt ? <DateText value={row.checkedAt} withTime /> : <Text color="secondary">{tProvider("providers.common.notRunYet")}</Text>
+        row.checkedAt ? <DateText value={row.checkedAt} withTime /> : <Text color="secondary">{t("providers.common.notRunYet")}</Text>
       ),
     },
   ];
   return (
     <RegisterTable
       kind="log"
-      aria-label={tProvider("providers.googleCloud.googleCloudTests")}
+      aria-label={t("providers.googleCloud.googleCloudTests")}
       columns={columns}
       narrowColumns={narrowColumns}
       data={rows}
@@ -288,7 +287,7 @@ function ProjectResults({
   project: GoogleCloudProject;
   tests: Connection["tests"];
 }) {
-  const { t: tProvider } = useTranslation("evidence-connectors");
+  const { t } = useTranslation("evidence-connectors");
   const rows: ProjectRow[] = tests.map((test) => ({
     ruleId: test.ruleId,
     title: test.title,
@@ -296,7 +295,7 @@ function ProjectResults({
   }));
   const narrowColumns: TableColumn<ProjectRow>[] = [{
     key: "test",
-    header: tProvider("providers.common.test"),
+    header: t("providers.common.test"),
     width: proportional(1),
     renderCell: (row) => (
       <TightStack>
@@ -311,22 +310,22 @@ function ProjectResults({
   const columns: TableColumn<ProjectRow>[] = [
     {
       key: "test",
-      header: tProvider("providers.common.test"),
+      header: t("providers.common.test"),
       width: proportional(2.2, { minWidth: 0 }),
       renderCell: (row) => <TextLink href={testHref(row.ruleId)}>{row.title}</TextLink>,
     },
     {
       key: "result",
-      header: tProvider("providers.common.result"),
+      header: t("providers.common.result"),
       width: pixel(CHECK_RESULT_COLUMN_WIDTH),
       renderCell: (row) => <ResultCell result={row.result} />,
     },
     {
       key: "checked",
-      header: tProvider("providers.common.checked"),
+      header: t("providers.common.checked"),
       width: proportional(1, { minWidth: 0 }),
       renderCell: (row) => (
-        row.result ? <DateText value={row.result.checkedAt} withTime /> : <Text color="secondary">{tProvider("providers.common.notRunYet")}</Text>
+        row.result ? <DateText value={row.result.checkedAt} withTime /> : <Text color="secondary">{t("providers.common.notRunYet")}</Text>
       ),
     },
   ];
@@ -338,7 +337,7 @@ function ProjectResults({
     >
       <RegisterTable
         kind="log"
-        aria-label={tProvider("providers.googleCloud.googleCloudTestsFor", { v0: project.projectName })}
+        aria-label={t("providers.googleCloud.googleCloudTestsFor", { v0: project.projectName })}
         columns={columns}
         narrowColumns={narrowColumns}
         data={rows}
@@ -349,26 +348,26 @@ function ProjectResults({
 }
 
 function VerificationAccess({ verification }: { verification: GoogleCloudVerification }) {
-  const { t: tProvider } = useTranslation("evidence-connectors");
+  const { t } = useTranslation("evidence-connectors");
   if (verification.credential !== "accepted") return null;
   const missing = verification.projects.filter((project) => !project.reachable || project.missingPermissions.length > 0);
   if (missing.length === 0 && verification.projectsComplete) {
-    return <Text color="secondary">{tProvider("providers.googleCloud.everyProjectGrantsEachPermissionTheTestsNeed")}</Text>;
+    return <Text color="secondary">{t("providers.googleCloud.everyProjectGrantsEachPermissionTheTestsNeed")}</Text>;
   }
   return (
-    <DividerRows aria-label={tProvider("providers.googleCloud.projectsWithMissingAccess")}>
+    <DividerRows aria-label={t("providers.googleCloud.projectsWithMissingAccess")}>
       {missing.map((project) => (
         <TightStack key={project.projectId}>
           <Text weight="semibold">{project.projectName}</Text>
           <Text type="supporting" color="secondary">
             {project.reachable
-              ? tProvider("providers.googleCloud.missing2", { v0: project.missingPermissions.join(", ") })
-              : tProvider("providers.googleCloud.googleDidNotAnswerThePermissionCheckFor")}
+              ? t("providers.googleCloud.missing2", { v0: project.missingPermissions.join(", ") })
+              : t("providers.googleCloud.googleDidNotAnswerThePermissionCheckFor")}
           </Text>
         </TightStack>
       ))}
       {!verification.projectsComplete && (
-        <Text color="secondary">{tProvider("providers.googleCloud.notEveryProjectInTheOrganizationCouldBe")}</Text>
+        <Text color="secondary">{t("providers.googleCloud.notEveryProjectInTheOrganizationCouldBe")}</Text>
       )}
     </DividerRows>
   );
@@ -378,7 +377,7 @@ export default function GoogleCloudConnection({ access, onAccessChange }: {
   access: WorkspaceAccess;
   onAccessChange: (error?: ApiError) => void;
 }) {
-  const { t: tProvider } = useTranslation("evidence-connectors");
+  const { t } = useTranslation("evidence-connectors");
   const { state, action, verification, scheduleError, refresh, verify, run, changeSchedule } =
     useGoogleCloudConnection(access, onAccessChange);
   const headingId = useId();
@@ -397,8 +396,8 @@ export default function GoogleCloudConnection({ access, onAccessChange }: {
         <PageFailure
           kind="load"
           headingLevel={2}
-          title={tProvider("providers.googleCloud.couldNotLoadGoogleCloud")}
-          description={tProvider("providers.googleCloud.theConnectionCouldNotBeReadTryAgain")}
+          title={t("providers.googleCloud.couldNotLoadGoogleCloud")}
+          description={t("providers.googleCloud.theConnectionCouldNotBeReadTryAgain")}
           onRetry={() => void refresh()}
         />
       </Page>
@@ -423,12 +422,12 @@ export default function GoogleCloudConnection({ access, onAccessChange }: {
   const intervalHours = schedule?.intervalHours ?? DEFAULT_INTERVAL_HOURS;
   const busy = action !== "idle";
   const disconnected = connection.disconnected;
-  const runLabel = connection.lastRun ? tProvider("providers.common.runAgain") : tProvider("providers.common.runNow");
+  const runLabel = connection.lastRun ? t("providers.common.runAgain") : t("providers.common.runNow");
 
   const headerActions = (
     <>
       {!scheduleOn && (
-        <Button label={tProvider("providers.common.enableSchedule")} variant="secondary" isDisabled={busy || disconnected} onClick={openSchedule} />
+        <Button label={t("providers.common.enableSchedule")} variant="secondary" isDisabled={busy || disconnected} onClick={openSchedule} />
       )}
       <Button
         label={runLabel}
@@ -438,12 +437,12 @@ export default function GoogleCloudConnection({ access, onAccessChange }: {
         onClick={() => void run()}
       />
       <PageHeaderMenu
-        label={tProvider("providers.googleCloud.googleCloudActions")}
+        label={t("providers.googleCloud.googleCloudActions")}
         items={[
           ...(scheduleOn ? [
-            { label: tProvider("providers.common.editSchedule"), isDisabled: busy || disconnected, onClick: openSchedule },
+            { label: t("providers.common.editSchedule"), isDisabled: busy || disconnected, onClick: openSchedule },
             {
-              label: tProvider("providers.common.disableSchedule"),
+              label: t("providers.common.disableSchedule"),
               isDisabled: busy,
               onClick: () => void changeSchedule({ intervalHours, enabled: false }, false),
             },
@@ -457,7 +456,7 @@ export default function GoogleCloudConnection({ access, onAccessChange }: {
 
   const facts = (
     <Facts placement="page">
-      <MetadataListItem label={tProvider("providers.googleCloud.projects2")}>
+      <MetadataListItem label={t("providers.googleCloud.projects2")}>
         <TightStack>
           <Text>{scopeText(connection)}</Text>
           {connection.scopeKind === "organization" && connection.scope[0] && (
@@ -465,14 +464,14 @@ export default function GoogleCloudConnection({ access, onAccessChange }: {
           )}
         </TightStack>
       </MetadataListItem>
-      <MetadataListItem label={tProvider("providers.common.schedule")}>
-        {schedule?.enabled ? intervalText(schedule.intervalHours) : tProvider("providers.common.off")}
+      <MetadataListItem label={t("providers.common.schedule")}>
+        {schedule?.enabled ? intervalText(schedule.intervalHours) : t("providers.common.off")}
       </MetadataListItem>
-      <MetadataListItem label={tProvider("providers.common.latestRun")}><LastRun connection={connection} /></MetadataListItem>
-      <MetadataListItem label={tProvider("providers.common.nextRun")}>
+      <MetadataListItem label={t("providers.common.latestRun")}><LastRun connection={connection} /></MetadataListItem>
+      <MetadataListItem label={t("providers.common.nextRun")}>
         {schedule?.enabled && schedule.nextRunAt
           ? <DateText value={schedule.nextRunAt} withTime />
-          : disconnected ? tProvider("providers.common.stopped") : tProvider("providers.common.notScheduled")}
+          : disconnected ? t("providers.common.stopped") : t("providers.common.notScheduled")}
       </MetadataListItem>
     </Facts>
   );
@@ -511,22 +510,22 @@ export default function GoogleCloudConnection({ access, onAccessChange }: {
       overlays={overlays}
     >
       <Region
-        title={tProvider("providers.common.tests")}
+        title={t("providers.common.tests")}
         meta={connection.lastRun && !connection.lastRun.finishedAt
           ? <LifecycleText kind="connector_run" state="running" />
           : undefined}
-        description={tProvider("providers.googleCloud.eachTestAlsoAppearsInTestsWithIts")}
+        description={t("providers.googleCloud.eachTestAlsoAppearsInTestsWithIts")}
       >
         <TestsSummaryTable tests={connection.tests} projects={connection.projects} />
       </Region>
 
       <Region
-        title={tProvider("providers.googleCloud.projects2")}
-        meta={tProvider("providers.googleCloud.projectsCount", { count: connection.projects.length, amount: formatCount(connection.projects.length) })}
+        title={t("providers.googleCloud.projects2")}
+        meta={t("providers.googleCloud.projectsCount", { count: connection.projects.length, amount: connectorCount(connection.projects.length) })}
       >
         {connection.projects.length === 0 ? (
-          <EmptyState variant="first-use" placement="region" hint={tProvider("providers.googleCloud.chooseRunNowToReadEveryProject")}>
-            {tProvider("providers.common.noResultsYet")}
+          <EmptyState variant="first-use" placement="region" hint={t("providers.googleCloud.chooseRunNowToReadEveryProject")}>
+            {t("providers.common.noResultsYet")}
           </EmptyState>
         ) : (
           <ContentStack>
@@ -538,11 +537,11 @@ export default function GoogleCloudConnection({ access, onAccessChange }: {
       </Region>
 
       <Region
-        title={tProvider("providers.common.access")}
-        description={tProvider("providers.googleCloud.aReadOnlyServiceAccountReadsEachProject")}
+        title={t("providers.common.access")}
+        description={t("providers.googleCloud.aReadOnlyServiceAccountReadsEachProject")}
         actions={(
           <Button
-            label={tProvider("providers.common.verifyConnection")}
+            label={t("providers.common.verifyConnection")}
             variant="secondary"
             isLoading={action === "verifying"}
             isDisabled={busy || disconnected}
@@ -551,26 +550,26 @@ export default function GoogleCloudConnection({ access, onAccessChange }: {
         )}
       >
         <Facts placement="page">
-          <MetadataListItem label={tProvider("providers.googleCloud.serviceAccount")}>
+          <MetadataListItem label={t("providers.googleCloud.serviceAccount")}>
             {connection.serviceAccount
-              ? <Identifier value={connection.serviceAccount} label={tProvider("providers.googleCloud.serviceAccount2")} isWhole />
+              ? <Identifier value={connection.serviceAccount} label={t("providers.googleCloud.serviceAccount2")} isWhole />
               : connection.credentialSource === "host_identity"
-                ? tProvider("providers.googleCloud.hostMetadataIdentity")
-                : tProvider("providers.googleCloud.keyFileOnTheServer")}
+                ? t("providers.googleCloud.hostMetadataIdentity")
+                : t("providers.googleCloud.keyFileOnTheServer")}
           </MetadataListItem>
           {connection.credentialSource && (
-            <MetadataListItem label={tProvider("providers.googleCloud.credential")}>
+            <MetadataListItem label={t("providers.googleCloud.credential")}>
               {CREDENTIAL_LABELS[connection.credentialSource]}
             </MetadataListItem>
           )}
           {verification?.identity && !sameAddress(verification.identity, connection.serviceAccount) && (
-            <MetadataListItem label={tProvider("providers.common.identityUsed")}>
-              <Identifier value={verification.identity} label={tProvider("providers.common.identity")} isWhole />
+            <MetadataListItem label={t("providers.common.identityUsed")}>
+              <Identifier value={verification.identity} label={t("providers.common.identity")} isWhole />
             </MetadataListItem>
           )}
           {verification?.sourceIdentity && (
-            <MetadataListItem label={tProvider("providers.googleCloud.sourceIdentity")}>
-              <Identifier value={verification.sourceIdentity} label={tProvider("providers.googleCloud.sourceIdentity2")} isWhole />
+            <MetadataListItem label={t("providers.googleCloud.sourceIdentity")}>
+              <Identifier value={verification.sourceIdentity} label={t("providers.googleCloud.sourceIdentity2")} isWhole />
             </MetadataListItem>
           )}
         </Facts>

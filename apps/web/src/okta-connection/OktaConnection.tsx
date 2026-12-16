@@ -1,5 +1,4 @@
-import { connectorText } from "../connectors/connectorText";
-import { formatCount } from "../ui/format";
+import { connectorCount, connectorText } from "../connectors/connectorText";
 import { useTranslation } from "react-i18next";
 import { Banner } from "@astryxdesign/core/Banner";
 import { Button } from "@astryxdesign/core/Button";
@@ -249,7 +248,7 @@ function decisionItems(entry: OktaRosterEntry | undefined, decide: (change: Okta
 }
 
 function partText(part: { satisfied: number; total: number }, word: string): string {
-  return connectorText("providers.common.of", { v0: formatCount(part.satisfied), v1: formatCount(part.total), v2: word });
+  return connectorText("providers.common.of", { v0: connectorCount(part.satisfied), v1: connectorCount(part.total), v2: word });
 }
 
 function OktaTestsTable({ run, running }: { run: OktaRun | null; running: boolean }) {
@@ -424,7 +423,7 @@ function PageNotice({ connection, failure, missing, differences, refreshFailure 
   if (differences > 0) {
     return (
       <Banner status="warning" role="status"
-        title={t("providers.okta.administratorFromTheRoster", { count: differences, amount: formatCount(differences) })}
+        title={t("providers.okta.administratorFromTheRoster", { count: differences, amount: connectorCount(differences) })}
         description={t("providers.okta.aRunNeverPassesWhileADifferenceIs")} />
     );
   }

@@ -43,13 +43,13 @@ export default function ConnectDialog({
   onSave: (plan: DigitaloceanPlan) => void;
   onClose: () => void;
 }) {
-  const { t: tProvider } = useTranslation("evidence-connectors");
+  const { t } = useTranslation("evidence-connectors");
   const [plan, setPlan] = useState<DigitaloceanPlan>(initialPlan);
 
   return (
     <FormDialog
       title={TITLES[mode]}
-      subtitle={tProvider("providers.digitalocean.openComplianceReadsTheCustomScopedReadOnly")}
+      subtitle={t("providers.digitalocean.openComplianceReadsTheCustomScopedReadOnly")}
       submitLabel={SUBMIT_LABELS[mode]}
       isSubmitting={busy}
       error={error || undefined}
@@ -57,8 +57,8 @@ export default function ConnectDialog({
       onSubmit={() => { if (!busy) onSave(plan); }}
     >
       <Selector
-        label={tProvider("providers.digitalocean.plan")}
-        description={tProvider("providers.digitalocean.selectCSPMBasicIfThisTeamSubscribesTo")}
+        label={t("providers.digitalocean.plan")}
+        description={t("providers.digitalocean.selectCSPMBasicIfThisTeamSubscribesTo")}
         value={plan}
         options={[...PLAN_OPTIONS]}
         isDisabled={busy}
@@ -66,7 +66,7 @@ export default function ConnectDialog({
       />
       {secretReference && (
         <Text color="secondary">
-          {tProvider("providers.digitalocean.tokenFileOnServer")} <MachineText as="span">{secretReference}</MachineText>
+          {t("providers.digitalocean.tokenFileOnServer")} <MachineText as="span">{secretReference}</MachineText>
         </Text>
       )}
     </FormDialog>

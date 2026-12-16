@@ -1,5 +1,4 @@
-import { connectorText } from "../connectors/connectorText";
-import { formatCount } from "../ui/format";
+import { connectorCount, connectorText } from "../connectors/connectorText";
 import { useTranslation } from "react-i18next";
 import { Button } from "@astryxdesign/core/Button";
 import { ListItem } from "@astryxdesign/core/List";
@@ -133,9 +132,9 @@ function buildTestRows(
     const assessment = run ? (isFilevault ? run.filevault : isAntimalware ? run.antimalware : null) : null;
     const summary = run && !run.failure
       ? isFilevault
-        ? connectorText("providers.common.ofEncrypted", { v0: formatCount(run.filevault.encrypted), v1: formatCount(run.filevault.inScope) })
+        ? connectorText("providers.common.ofEncrypted", { v0: connectorCount(run.filevault.encrypted), v1: connectorCount(run.filevault.inScope) })
         : isAntimalware
-          ? connectorText("providers.jamfPro.ofInstalled", { v0: formatCount(run.antimalware.installed), v1: formatCount(run.antimalware.inScope) })
+          ? connectorText("providers.jamfPro.ofInstalled", { v0: connectorCount(run.antimalware.installed), v1: connectorCount(run.antimalware.inScope) })
           : null
       : null;
     const runFinishedAt = run ? timestampMs(run.finishedAt) : Number.NEGATIVE_INFINITY;
@@ -323,7 +322,7 @@ function AccessRegion({ privileges, description }: {
   return (
     <Region
       title={t("providers.common.access")}
-      meta={t("providers.jamfPro.privileges", { count: privileges.length, amount: formatCount(privileges.length) })}
+      meta={t("providers.jamfPro.privileges", { count: privileges.length, amount: connectorCount(privileges.length) })}
       description={description}
     >
       <Rows aria-label={t("providers.jamfPro.jamfProPrivileges")}>

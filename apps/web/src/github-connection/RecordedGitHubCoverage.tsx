@@ -1,5 +1,4 @@
-import { connectorText } from "../connectors/connectorText";
-import { formatCount } from "../ui/format";
+import { connectorCount, connectorText } from "../connectors/connectorText";
 import { useTranslation } from "react-i18next";
 import { Banner } from "@astryxdesign/core/Banner";
 import { Button } from "@astryxdesign/core/Button";
@@ -57,41 +56,41 @@ function matchesScope(loaded: LoadedCoverage | undefined, access: WorkspaceAcces
 }
 
 function CoverageFacts({ result }: { result: RecordedCoverage }) {
-  const { t: tProvider } = useTranslation("evidence-connectors");
+  const { t } = useTranslation("evidence-connectors");
   const { cadence, coverage, lastVerifiedAt, freshness, repository, scopeStatus } = result;
   return (
     <Facts>
-      <MetadataListItem label={tProvider("providers.github.connectionScope")}>
+      <MetadataListItem label={t("providers.github.connectionScope")}>
         <TightStack>
           <Text>{scopeLabels[scopeStatus]}</Text>
           {scopeStatus !== "not_configured" && (
             <Text type="supporting" color="secondary">
               {lastVerifiedAt ? (
                 <>
-                  {tProvider("providers.common.verified")} <CheckTimestamp value={lastVerifiedAt} />
+                  {t("providers.common.verified")} <CheckTimestamp value={lastVerifiedAt} />
                 </>
               ) : (
-                tProvider("providers.github.noVerificationRecorded")
+                t("providers.github.noVerificationRecorded")
               )}
             </Text>
           )}
         </TightStack>
       </MetadataListItem>
       {repository && (
-        <MetadataListItem label={tProvider("providers.common.repository")}>
+        <MetadataListItem label={t("providers.common.repository")}>
           <MachineText>{repository}</MachineText>
         </MetadataListItem>
       )}
       {coverage && (
         <>
-          <MetadataListItem label={tProvider("providers.github.coverageFreshness")}>{freshnessLabels[freshness]}</MetadataListItem>
-          <MetadataListItem label={tProvider("providers.github.collectionCadence")}>
+          <MetadataListItem label={t("providers.github.coverageFreshness")}>{freshnessLabels[freshness]}</MetadataListItem>
+          <MetadataListItem label={t("providers.github.collectionCadence")}>
             {cadence
-              ? tProvider("providers.github.everyHour", { count: cadence.intervalHours, amount: formatCount(cadence.intervalHours) })
-              : tProvider("providers.github.noEnabledScheduleForThisScope")}
+              ? t("providers.github.everyHour", { count: cadence.intervalHours, amount: connectorCount(cadence.intervalHours) })
+              : t("providers.github.noEnabledScheduleForThisScope")}
           </MetadataListItem>
           {cadence && (
-            <MetadataListItem label={tProvider("providers.github.nextScheduledDelivery")}>
+            <MetadataListItem label={t("providers.github.nextScheduledDelivery")}>
               <CheckTimestamp value={cadence.nextDueAt} />
             </MetadataListItem>
           )}
@@ -106,42 +105,42 @@ function CollectionWindowSection({
 }: {
   coverage: NonNullable<RecordedCoverage["coverage"]>;
 }) {
-  const { t: tProvider } = useTranslation("evidence-connectors");
+  const { t } = useTranslation("evidence-connectors");
   const last = coverage.lastWindow;
   return (
-    <Region level={3} title={tProvider("providers.github.latestCollectionWindow")} headingId={WINDOW_HEADING_ID}>
+    <Region level={3} title={t("providers.github.latestCollectionWindow")} headingId={WINDOW_HEADING_ID}>
       <Facts>
-        <MetadataListItem label={tProvider("providers.github.windowStatus")}>
+        <MetadataListItem label={t("providers.github.windowStatus")}>
           {last ? (
             <TightStack>
-              <Text>{last.complete ? tProvider("providers.github.complete") : tProvider("providers.github.incomplete2")}</Text>
+              <Text>{last.complete ? t("providers.github.complete") : t("providers.github.incomplete2")}</Text>
               <Text type="supporting" color="secondary">
                 {last.captured !== null
-                  ? tProvider("providers.github.capturedPulls", { count: last.captured, amount: formatCount(last.captured) })
+                  ? t("providers.github.capturedPulls", { count: last.captured, amount: connectorCount(last.captured) })
                   : collectionFailureMessage(last.reason)}
               </Text>
             </TightStack>
           ) : (
-            tProvider("providers.github.noCollectionWindowRecorded")
+            t("providers.github.noCollectionWindowRecorded")
           )}
         </MetadataListItem>
         {last && (
-          <MetadataListItem label={tProvider("providers.github.windowRange")}>
-            {tProvider("providers.github.from")} <CheckTimestamp value={last.from} /> {tProvider("providers.github.untilTime")} <CheckTimestamp value={last.until} /> {tProvider("providers.github.exclusive")}
+          <MetadataListItem label={t("providers.github.windowRange")}>
+            {t("providers.github.from")} <CheckTimestamp value={last.from} /> {t("providers.github.untilTime")} <CheckTimestamp value={last.until} /> {t("providers.github.exclusive")}
           </MetadataListItem>
         )}
         {last && (
-          <MetadataListItem label={tProvider("providers.common.recorded")}>
+          <MetadataListItem label={t("providers.common.recorded")}>
             <CheckTimestamp value={last.recordedAt} />
           </MetadataListItem>
         )}
-        <MetadataListItem label={tProvider("providers.github.lastCompleteHorizon")}>
+        <MetadataListItem label={t("providers.github.lastCompleteHorizon")}>
           {coverage.checkpoint ? (
             <>
-              <CheckTimestamp value={coverage.checkpoint} /> {tProvider("providers.github.exclusive")}
+              <CheckTimestamp value={coverage.checkpoint} /> {t("providers.github.exclusive")}
             </>
           ) : (
-            tProvider("providers.github.noCompleteHorizonRecorded")
+            t("providers.github.noCompleteHorizonRecorded")
           )}
         </MetadataListItem>
       </Facts>
@@ -162,7 +161,7 @@ export default function RecordedGitHubCoverage({
   onAccessChange: (error?: ApiError) => void;
   placement?: "home" | "connector";
 }) {
-  const { t: tProvider } = useTranslation("evidence-connectors");
+  const { t } = useTranslation("evidence-connectors");
   const [state, setState] = useState<State>({ kind: "loading" });
   const pending = useRef<AbortController | null>(null);
   const current: LoadedCoverage | undefined =
@@ -249,23 +248,23 @@ export default function RecordedGitHubCoverage({
     <>
       {placement === "home" && !lacksViewCapability(access, "github") && (
         <TextLink href={workspaceHref("github")}>
-          {tProvider("providers.github.githubConnection")}
+          {t("providers.github.githubConnection")}
         </TextLink>
       )}
       {placement === "home" ? (
         <TextLink href="#github-schedule-heading">
-          {tProvider("providers.github.githubSchedule")}
+          {t("providers.github.githubSchedule")}
         </TextLink>
       ) : (
         <TextLink href="#github-runs-heading">
-          {tProvider("providers.github.runHistory")}
+          {t("providers.github.runHistory")}
         </TextLink>
       )}
     </>
   );
   const refreshAction = (
     <Button
-      label={tProvider("providers.github.refreshRecordedCoverage")}
+      label={t("providers.github.refreshRecordedCoverage")}
       variant="secondary"
       isLoading={state.kind === "loading" && Boolean(coverage)}
       isDisabled={state.kind === "loading"}
@@ -275,18 +274,18 @@ export default function RecordedGitHubCoverage({
 
   return (
     <Region
-      title={tProvider("providers.github.recordedGitHubCoverage")}
+      title={t("providers.github.recordedGitHubCoverage")}
       mark={placement === "home" ? { kind: "connector", id: "github" } : undefined}
       headingId="recorded-github-coverage-heading"
       isFocusTarget
       meta={coverage && metaLine([
-        <>{tProvider("providers.github.asOf")} <CheckTimestamp value={coverage.asOf} /></>,
+        <>{t("providers.github.asOf")} <CheckTimestamp value={coverage.asOf} /></>,
         placement === "home" && failedRead && loadedAt && <LoadedAt value={loadedAt} />,
       ])}
       actions={<>{links}{refreshAction}</>}
     >
       {state.kind === "loading" && !coverage && (
-        <PendingBox label={tProvider("providers.github.loadingRecordedGitHubCoverage")}>
+        <PendingBox label={t("providers.github.loadingRecordedGitHubCoverage")}>
           <ConnectionSkeletonBody />
         </PendingBox>
       )}
@@ -294,18 +293,18 @@ export default function RecordedGitHubCoverage({
         <Banner
           status="warning"
           role="alert"
-          title={<Heading level={3}>{tProvider("providers.github.recordedGitHubCoverageUnavailable")}</Heading>}
+          title={<Heading level={3}>{t("providers.github.recordedGitHubCoverageUnavailable")}</Heading>}
         />
       )}
       {failedRead && !coverage && (
         placement === "connector"
-          ? <PageFailure kind="load" title={tProvider("providers.github.couldNotLoadTheRecordedGitHubCoverage")} onRetry={retryRead} />
-          : <Text color="secondary">{tProvider("providers.common.notAvailable")}</Text>
+          ? <PageFailure kind="load" title={t("providers.github.couldNotLoadTheRecordedGitHubCoverage")} onRetry={retryRead} />
+          : <Text color="secondary">{t("providers.common.notAvailable")}</Text>
       )}
       {failedRead && coverage && placement === "connector" && (
         <PageFailure
           kind="refresh"
-          title={tProvider("providers.github.couldNotRefreshTheRecordedGitHubCoverage")}
+          title={t("providers.github.couldNotRefreshTheRecordedGitHubCoverage")}
           loadedAt={loadedAt}
           onRetry={retryRead}
         />

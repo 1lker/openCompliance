@@ -77,7 +77,7 @@ export default function AddDomainDrawer({ isOpen, initial, busy, error, onSave, 
   onSave: (domain: { name: string; sendsMail: boolean; selectors: string[] }) => void;
   onClose: () => void;
 }) {
-  const { t: tProvider } = useTranslation("evidence-connectors");
+  const { t } = useTranslation("evidence-connectors");
   const editing = initial !== undefined;
   const initialParked = initial ? !initial.sendsMail : false;
   const initialSelectors = initial ? initial.selectors.join("\n") : "";
@@ -131,11 +131,11 @@ export default function AddDomainDrawer({ isOpen, initial, busy, error, onSave, 
   return (
     <FormDrawer
       isOpen={isOpen}
-      title={editing ? tProvider("providers.emailDomains.editDomain") : tProvider("providers.emailDomains.addDomain")}
-      subtitle={editing ? initial.name : tProvider("providers.emailDomains.readsPublicDNSRecordsOnlyNoCredentialsNeeded")}
+      title={editing ? t("providers.emailDomains.editDomain") : t("providers.emailDomains.addDomain")}
+      subtitle={editing ? initial.name : t("providers.emailDomains.readsPublicDNSRecordsOnlyNoCredentialsNeeded")}
       onClose={onClose}
       onSubmit={submit}
-      submitLabel={editing ? tProvider("providers.emailDomains.saveChanges") : tProvider("providers.emailDomains.addDomain")}
+      submitLabel={editing ? t("providers.emailDomains.saveChanges") : t("providers.emailDomains.addDomain")}
       isSubmitting={busy}
       isDirty={isDirty}
       error={serverError.shown || undefined}
@@ -144,7 +144,7 @@ export default function AddDomainDrawer({ isOpen, initial, busy, error, onSave, 
     >
       {!editing && (
         <TextInput
-          label={tProvider("providers.emailDomains.domain")}
+          label={t("providers.emailDomains.domain")}
           description={domainRuleText()}
           value={name}
           onChange={(value) => { setName(value); setProblem(null); }}
@@ -156,8 +156,8 @@ export default function AddDomainDrawer({ isOpen, initial, busy, error, onSave, 
         />
       )}
       <CheckboxInput
-        label={tProvider("providers.emailDomains.thisDomainNeverSendsMail")}
-        description={tProvider("providers.emailDomains.checksThatAnUnusedParkedDomainAllowsNo")}
+        label={t("providers.emailDomains.thisDomainNeverSendsMail")}
+        description={t("providers.emailDomains.checksThatAnUnusedParkedDomainAllowsNo")}
         value={parked}
         onChange={(checked) => {
           setParked(checked);
@@ -167,7 +167,7 @@ export default function AddDomainDrawer({ isOpen, initial, busy, error, onSave, 
       />
       {!parked && (
         <TextArea
-          label={tProvider("providers.emailDomains.signingKeyNames")}
+          label={t("providers.emailDomains.signingKeyNames")}
           isOptional
           description={selectorRuleText()}
           value={selectors}

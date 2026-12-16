@@ -1,4 +1,4 @@
-import { formatCount } from "../ui/format";
+import { connectorCount } from "../connectors/connectorText";
 import { Trans, useTranslation } from "react-i18next";
 import { ListItem } from "@astryxdesign/core/List";
 import { MetadataListItem } from "@astryxdesign/core/MetadataList";
@@ -21,23 +21,23 @@ export default function DeelAccessRegion({
   scopes: readonly DeelScope[];
   configured: boolean;
 }) {
-  const { t: tProvider } = useTranslation("evidence-connectors");
+  const { t } = useTranslation("evidence-connectors");
   const narrow = useIsNarrow();
 
   return (
     <Region
-      title={tProvider("providers.common.access")}
-      meta={tProvider("providers.common.scopesCount", { count: scopes.length, amount: formatCount(scopes.length) })}
-      description={tProvider("providers.deel.theDeelOrganizationAPITokenReadOnlyPreset")}
+      title={t("providers.common.access")}
+      meta={t("providers.common.scopesCount", { count: scopes.length, amount: connectorCount(scopes.length) })}
+      description={t("providers.deel.theDeelOrganizationAPITokenReadOnlyPreset")}
     >
       {configured && (
-        <Facts placement="page" aria-label={tProvider("providers.common.credentialModel")}>
-          <MetadataListItem label={tProvider("providers.common.signsInWith")}>{tProvider("providers.deel.organizationAPITokenFileOnTheServer")}</MetadataListItem>
-          <MetadataListItem label={tProvider("providers.deel.tokenPreset")}>{tProvider("providers.common.readOnly")}</MetadataListItem>
+        <Facts placement="page" aria-label={t("providers.common.credentialModel")}>
+          <MetadataListItem label={t("providers.common.signsInWith")}>{t("providers.deel.organizationAPITokenFileOnTheServer")}</MetadataListItem>
+          <MetadataListItem label={t("providers.deel.tokenPreset")}>{t("providers.common.readOnly")}</MetadataListItem>
         </Facts>
       )}
       {scopes.length > 0 && (
-        <Rows aria-label={tProvider("providers.deel.deelScopes")}>
+        <Rows aria-label={t("providers.deel.deelScopes")}>
           {scopes.map((item) => {
             const status = (
               <LifecycleText
@@ -63,13 +63,13 @@ export default function DeelAccessRegion({
       )}
       <ContentStack>
         <Text color="secondary">
-          {tProvider("providers.deel.createADeelOrganizationTokenWithTheRead")}
+          {t("providers.deel.createADeelOrganizationTokenWithTheRead")}
         </Text>
         <Text color="secondary">
-          <Trans ns="evidence-connectors" i18nKey="providers.deel.dueDiligence" components={{ part0: <MachineText>{tProvider("providers.deel.developerCenter")}</MachineText> }} />
+          <Trans ns="evidence-connectors" i18nKey="providers.deel.dueDiligence" components={{ part0: <MachineText>{t("providers.deel.developerCenter")}</MachineText> }} />
         </Text>
         <Text color="secondary">
-          {tProvider("providers.deel.privacyAndExpiryEnableHideCompensationDataWhen")}
+          {t("providers.deel.privacyAndExpiryEnableHideCompensationDataWhen")}
         </Text>
       </ContentStack>
     </Region>

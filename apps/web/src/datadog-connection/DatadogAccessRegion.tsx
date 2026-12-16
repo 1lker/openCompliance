@@ -1,5 +1,4 @@
-import { connectorText } from "../connectors/connectorText";
-import { formatCount } from "../ui/format";
+import { connectorCount, connectorText } from "../connectors/connectorText";
 import { useTranslation } from "react-i18next";
 import { ListItem } from "@astryxdesign/core/List";
 import { MetadataListItem } from "@astryxdesign/core/MetadataList";
@@ -65,27 +64,27 @@ export default function DatadogAccessRegion({ permissions, description, configur
   description: string;
   configured: boolean;
 }) {
-  const { t: tProvider } = useTranslation("evidence-connectors");
+  const { t } = useTranslation("evidence-connectors");
   const narrow = useIsNarrow();
   const rows = !configured && permissions.length === 0 ? DEFAULT_DATADOG_PERMISSIONS : permissions;
 
   return (
     <Region
-      title={tProvider("providers.common.access")}
-      meta={tProvider("providers.common.permissionsCount", { count: rows.length, amount: formatCount(rows.length) })}
+      title={t("providers.common.access")}
+      meta={t("providers.common.permissionsCount", { count: rows.length, amount: connectorCount(rows.length) })}
       description={description}
     >
-      <Facts placement="page" aria-label={tProvider("providers.common.credentialModel")}>
-        <MetadataListItem label={tProvider("providers.common.signsInWith")}>{tProvider("providers.datadog.apiKeyAndApplicationKeyFilesOnThe")}</MetadataListItem>
-        <MetadataListItem label={tProvider("providers.common.role")}>{tProvider("providers.datadog.customRoleWithFourReadPermissionsOrScoped")}</MetadataListItem>
+      <Facts placement="page" aria-label={t("providers.common.credentialModel")}>
+        <MetadataListItem label={t("providers.common.signsInWith")}>{t("providers.datadog.apiKeyAndApplicationKeyFilesOnThe")}</MetadataListItem>
+        <MetadataListItem label={t("providers.common.role")}>{t("providers.datadog.customRoleWithFourReadPermissionsOrScoped")}</MetadataListItem>
         {configured && (
-          <MetadataListItem label={tProvider("providers.datadog.supportedSites")}>
-            {tProvider("providers.datadog.datadogSites")}
+          <MetadataListItem label={t("providers.datadog.supportedSites")}>
+            {t("providers.datadog.datadogSites")}
           </MetadataListItem>
         )}
       </Facts>
       {rows.length > 0 && (
-        <Rows aria-label={tProvider("providers.datadog.datadogPermissions")}>
+        <Rows aria-label={t("providers.datadog.datadogPermissions")}>
           {rows.map((item) => {
             const status = (
               <LifecycleText

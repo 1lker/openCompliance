@@ -41,7 +41,7 @@ export function useRepositories(
   onHealthChanged?: () => void,
   onDecisionSaved?: () => void,
 ): Repositories {
-  const { t: tProvider } = useTranslation("evidence-connectors");
+  const { t } = useTranslation("evidence-connectors");
   const [state, setState] = useState<RepositoriesState>({ kind: "loading" });
   const [verifying, setVerifying] = useState(false);
   const [attempt, setAttempt] = useState(0);
@@ -86,7 +86,7 @@ export function useRepositories(
       );
       if (signal.aborted) return;
       setState({ kind: "ready", report });
-      toast.done(tProvider("providers.github.repositoriesVerified"));
+      toast.done(t("providers.github.repositoriesVerified"));
       healthChanged.current?.();
     } catch (failure) {
       if (!signal.aborted && !accessFailure.current(failure)) {

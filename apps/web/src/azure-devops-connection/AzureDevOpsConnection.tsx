@@ -80,7 +80,7 @@ function isSessionFailure(error: unknown): boolean {
 export default function AzureDevOpsConnection({ access }: {
   access: WorkspaceAccess;
 }) {
-  const { t: tProvider } = useTranslation("evidence-connectors");
+  const { t } = useTranslation("evidence-connectors");
   const headingId = useId();
   const toast = useActionToast();
 
@@ -138,7 +138,7 @@ export default function AzureDevOpsConnection({ access }: {
     connectMutation.mutate(request, {
       onSuccess: () => {
         setConnecting(false);
-        toast.done(tProvider("providers.azureDevops.azureDevOpsConnected"));
+        toast.done(t("providers.azureDevops.azureDevOpsConnected"));
       },
       onError: (error) => {
         if (isSessionFailure(error)) {
@@ -153,7 +153,7 @@ export default function AzureDevOpsConnection({ access }: {
 
   const handleRunNow = useCallback(() => {
     runNowMutation.mutate(undefined, {
-      onSuccess: () => toast.done(tProvider("providers.common.runStarted")),
+      onSuccess: () => toast.done(t("providers.common.runStarted")),
       onError: (error) => {
         if (isSessionFailure(error)) return;
         const message = runNowErrorMessage(error);
@@ -176,7 +176,7 @@ export default function AzureDevOpsConnection({ access }: {
     scheduleMutation.mutate({ intervalHours, enabled }, {
       onSuccess: () => {
         setEditingSchedule(false);
-        toast.done(enabled ? tProvider("providers.common.scheduleSaved") : tProvider("providers.common.scheduleTurnedOff"));
+        toast.done(enabled ? t("providers.common.scheduleSaved") : t("providers.common.scheduleTurnedOff"));
       },
       onError: (error) => {
         if (isSessionFailure(error)) {
@@ -213,7 +213,7 @@ export default function AzureDevOpsConnection({ access }: {
       {
         onSuccess: () => {
           setEditingAuditing(false);
-          toast.done(confirmedOff ? tProvider("providers.azureDevops.auditingConfirmationSaved") : tProvider("providers.azureDevops.auditingConfirmationCleared"));
+          toast.done(confirmedOff ? t("providers.azureDevops.auditingConfirmationSaved") : t("providers.azureDevops.auditingConfirmationCleared"));
         },
         onError: (error) => {
           if (isSessionFailure(error)) {
@@ -233,7 +233,7 @@ export default function AzureDevOpsConnection({ access }: {
     disconnectMutation.mutate(undefined, {
       onSuccess: () => {
         setConfirmingDisconnect(false);
-        toast.done(tProvider("providers.azureDevops.azureDevOpsDisconnected"));
+        toast.done(t("providers.azureDevops.azureDevOpsDisconnected"));
       },
       onError: (error) => {
         if (isSessionFailure(error)) {
@@ -255,7 +255,7 @@ export default function AzureDevOpsConnection({ access }: {
     repositoryDecisionMutation.mutate({ repositoryId: repository.repositoryId, request }, {
       onSuccess: () => {
         setDecidingRepo(null);
-        toast.done(request.decision === "selected" ? tProvider("providers.common.repositorySelected") : tProvider("providers.common.repositoryMarkedOutOfScope"));
+        toast.done(request.decision === "selected" ? t("providers.common.repositorySelected") : t("providers.common.repositoryMarkedOutOfScope"));
       },
       onError: (error) => {
         if (isSessionFailure(error)) {
@@ -274,7 +274,7 @@ export default function AzureDevOpsConnection({ access }: {
     retrospectiveApprovalMutation.mutate(request, {
       onSuccess: () => {
         setRecordingApproval(null);
-        toast.done(tProvider("providers.common.retrospectiveApprovalRecorded"));
+        toast.done(t("providers.common.retrospectiveApprovalRecorded"));
       },
       onError: (error) => {
         if (isSessionFailure(error)) {
@@ -307,8 +307,8 @@ export default function AzureDevOpsConnection({ access }: {
           return;
         }
         const message = error instanceof ApiError && error.status === 400
-          ? tProvider("providers.common.thisValueDoesNotFitTheSetting")
-          : tProvider("providers.azureDevops.couldNotSaveTheSetting");
+          ? t("providers.common.thisValueDoesNotFitTheSetting")
+          : t("providers.azureDevops.couldNotSaveTheSetting");
         if (fromDialog) setSettingError(message);
         else toast.failed(message);
       },
@@ -331,11 +331,11 @@ export default function AzureDevOpsConnection({ access }: {
         <PageFailure
           kind="load"
           headingLevel={2}
-          title={tProvider("providers.azureDevops.couldNotLoadTheAzureDevOpsConnection")}
+          title={t("providers.azureDevops.couldNotLoadTheAzureDevOpsConnection")}
           description={
             load.status === 404
-              ? tProvider("providers.azureDevops.azureDevOpsIsUnavailableInThisWorkspace")
-              : tProvider("providers.common.theConnectionAndTheLatestResultCouldNot2")
+              ? t("providers.azureDevops.azureDevOpsIsUnavailableInThisWorkspace")
+              : t("providers.common.theConnectionAndTheLatestResultCouldNot2")
           }
           onRetry={load.status === 404 ? undefined : refreshConnection}
         />
@@ -352,7 +352,7 @@ export default function AzureDevOpsConnection({ access }: {
           provider="azure_devops"
           labelledBy={headingId}
           access={access}
-          consequence={tProvider("providers.azureDevops.azureDevOpsChecksCannotRunUntilAnAdministrator")}
+          consequence={t("providers.azureDevops.azureDevOpsChecksCannotRunUntilAnAdministrator")}
         />
       </Page>
     );
@@ -365,21 +365,21 @@ export default function AzureDevOpsConnection({ access }: {
     const testRows = buildAzureDevOpsTestRows(view.tests, null);
     const unconnectedActions = (
       <>
-        <Button label={tProvider("providers.azureDevops.connectAzureDevOps")} variant="primary" onClick={openConnect} />
+        <Button label={t("providers.azureDevops.connectAzureDevOps")} variant="primary" onClick={openConnect} />
         <PageHeaderMenu
-          label={tProvider("providers.azureDevops.azureDevOpsConnectionActions")}
+          label={t("providers.azureDevops.azureDevOpsConnectionActions")}
           items={connectionHeaderLinks}
         />
       </>
     );
 
     const unconnectedFacts = (
-      <ContentStack as="section" aria-label={tProvider("providers.common.connection")}>
+      <ContentStack as="section" aria-label={t("providers.common.connection")}>
         <Facts placement="page">
-          <MetadataListItem label={tProvider("providers.azureDevops.organisation")}>{tProvider("providers.azureDevops.notConnectedYet")}</MetadataListItem>
-          <MetadataListItem label={tProvider("providers.common.schedule")}>{tProvider("providers.common.off")}</MetadataListItem>
-          <MetadataListItem label={tProvider("providers.azureDevops.authentication")}>
-            {view.configuredAuthKind ? AUTH_KIND_LABELS[view.configuredAuthKind] : tProvider("providers.azureDevops.serverConfigured")}
+          <MetadataListItem label={t("providers.azureDevops.organisation")}>{t("providers.azureDevops.notConnectedYet")}</MetadataListItem>
+          <MetadataListItem label={t("providers.common.schedule")}>{t("providers.common.off")}</MetadataListItem>
+          <MetadataListItem label={t("providers.azureDevops.authentication")}>
+            {view.configuredAuthKind ? AUTH_KIND_LABELS[view.configuredAuthKind] : t("providers.azureDevops.serverConfigured")}
           </MetadataListItem>
         </Facts>
       </ContentStack>
@@ -409,8 +409,8 @@ export default function AzureDevOpsConnection({ access }: {
         overlays={connectOverlay}
       >
         <Region
-          title={tProvider("providers.common.tests")}
-          description={tProvider("providers.azureDevops.connectAnAzureDevOpsOrganisationToRunThese")}
+          title={t("providers.common.tests")}
+          description={t("providers.azureDevops.connectAnAzureDevOpsOrganisationToRunThese")}
         >
           <TestsTable rows={testRows} running={false} />
         </Region>
@@ -423,7 +423,7 @@ export default function AzureDevOpsConnection({ access }: {
   const { running, disconnected, schedule } = details;
   const scheduleOn = schedule?.enabled ?? false;
   const intervalHours = schedule?.intervalHours ?? DEFAULT_INTERVAL_HOURS;
-  const runLabel = view.latestRun ? tProvider("providers.common.runAgain") : tProvider("providers.common.runNow");
+  const runLabel = view.latestRun ? t("providers.common.runAgain") : t("providers.common.runNow");
   const testRows = buildAzureDevOpsTestRows(view.tests, view.latestRun);
   const emergencyPrs = filterEmergencyPullRequests(view.latestRun);
   const emergencySettings = pickEmergencySettings(emergencyRuleQuery.data?.settings ?? []);
@@ -437,7 +437,7 @@ export default function AzureDevOpsConnection({ access }: {
     <>
       {!scheduleOn && (
         <Button
-          label={tProvider("providers.common.enableSchedule")}
+          label={t("providers.common.enableSchedule")}
           variant="secondary"
           isDisabled={scheduleMutation.isPending || disconnected}
           onClick={openSchedule}
@@ -451,32 +451,32 @@ export default function AzureDevOpsConnection({ access }: {
         onClick={handleRunNow}
       />
       <PageHeaderMenu
-        label={tProvider("providers.azureDevops.azureDevOpsConnectionActions")}
+        label={t("providers.azureDevops.azureDevOpsConnectionActions")}
         items={[
           ...(scheduleOn ? [
             {
-              label: tProvider("providers.common.editSchedule"),
+              label: t("providers.common.editSchedule"),
               isDisabled: scheduleMutation.isPending || disconnected,
               onClick: openSchedule,
             },
             {
-              label: tProvider("providers.common.disableSchedule"),
+              label: t("providers.common.disableSchedule"),
               isDisabled: scheduleMutation.isPending,
               onClick: () => handleScheduleChange(intervalHours, false, false),
             },
             { type: "divider" as const },
           ] : []),
           ...(!disconnected ? [
-            { label: tProvider("providers.azureDevops.verifyOrChangeConnection"), onClick: openConnect },
-            { label: tProvider("providers.azureDevops.auditingPolicyConfirmation"), onClick: openAuditing },
+            { label: t("providers.azureDevops.verifyOrChangeConnection"), onClick: openConnect },
+            { label: t("providers.azureDevops.auditingPolicyConfirmation"), onClick: openAuditing },
             { type: "divider" as const },
           ] : []),
           ...connectionHeaderLinks,
           { type: "divider" as const },
           ...(disconnected
-            ? [{ label: tProvider("providers.common.reconnect"), onClick: openConnect }]
+            ? [{ label: t("providers.common.reconnect"), onClick: openConnect }]
             : [{
-              label: tProvider("providers.common.disconnect"),
+              label: t("providers.common.disconnect"),
               variant: "destructive" as const,
               isDisabled: disconnectMutation.isPending,
               onClick: () => {
@@ -506,29 +506,29 @@ export default function AzureDevOpsConnection({ access }: {
   );
 
   const facts = (
-    <ContentStack as="section" aria-label={tProvider("providers.common.connection")}>
+    <ContentStack as="section" aria-label={t("providers.common.connection")}>
       <Facts placement="page">
-        <MetadataListItem label={tProvider("providers.azureDevops.organisation")}>
+        <MetadataListItem label={t("providers.azureDevops.organisation")}>
           <MachineText>{details.organization}</MachineText>
         </MetadataListItem>
-        <MetadataListItem label={tProvider("providers.common.schedule")}>
-          {scheduleOn ? intervalText(intervalHours) : tProvider("providers.common.off")}
+        <MetadataListItem label={t("providers.common.schedule")}>
+          {scheduleOn ? intervalText(intervalHours) : t("providers.common.off")}
         </MetadataListItem>
-        <MetadataListItem label={tProvider("providers.common.latestRun")}>
+        <MetadataListItem label={t("providers.common.latestRun")}>
           {running
             ? <LifecycleText kind="connector_run" state="running" />
             : view.latestRun
               ? <DateText value={view.latestRun.finishedAt} withTime />
-              : tProvider("providers.common.noRunYet")}
+              : t("providers.common.noRunYet")}
         </MetadataListItem>
-        <MetadataListItem label={tProvider("providers.common.nextRun")}>
+        <MetadataListItem label={t("providers.common.nextRun")}>
           {details.nextRunAt
             ? <DateText value={details.nextRunAt} withTime />
             : disconnected
-              ? tProvider("providers.common.stopped")
-              : tProvider("providers.common.notScheduled")}
+              ? t("providers.common.stopped")
+              : t("providers.common.notScheduled")}
         </MetadataListItem>
-        <MetadataListItem label={tProvider("providers.azureDevops.authentication")}>
+        <MetadataListItem label={t("providers.azureDevops.authentication")}>
           {AUTH_KIND_LABELS[details.authKind]}
         </MetadataListItem>
       </Facts>
@@ -557,7 +557,7 @@ export default function AzureDevOpsConnection({ access }: {
           intervalHours={intervalHours}
           busy={scheduleMutation.isPending}
           error={scheduleError}
-          subtitle={tProvider("providers.azureDevops.scheduledRunsReadTheAzureDevOpsOrganisationAt")}
+          subtitle={t("providers.azureDevops.scheduledRunsReadTheAzureDevOpsOrganisationAt")}
           onSave={(hours) => handleScheduleChange(hours, true, true)}
           onClose={() => setEditingSchedule(false)}
         />
@@ -576,9 +576,9 @@ export default function AzureDevOpsConnection({ access }: {
       <OverlayPresence value={confirmingDisconnect}>
         <ConfirmDialog
           onClose={() => setConfirmingDisconnect(false)}
-          title={tProvider("providers.azureDevops.disconnectAzureDevOps")}
-          description={tProvider("providers.azureDevops.theSealedCredentialIsWipedAndScheduledRuns")}
-          actionLabel={tProvider("providers.common.disconnect")}
+          title={t("providers.azureDevops.disconnectAzureDevOps")}
+          description={t("providers.azureDevops.theSealedCredentialIsWipedAndScheduledRuns")}
+          actionLabel={t("providers.common.disconnect")}
           actionVariant="destructive"
           isBusy={disconnectMutation.isPending}
           error={disconnectError || undefined}
@@ -622,7 +622,7 @@ export default function AzureDevOpsConnection({ access }: {
             busy={emergencySettingMutation.isPending}
             error={settingError}
             onSave={(value: ParameterValue) =>
-              applyEmergencySetting(activeSetting, { state: "operator", value }, tProvider("providers.common.saved", { v0: activeSetting.label }), true)}
+              applyEmergencySetting(activeSetting, { state: "operator", value }, t("providers.common.saved", { v0: activeSetting.label }), true)}
             onClose={() => setEditingSetting(null)}
           />
         )}
@@ -641,16 +641,16 @@ export default function AzureDevOpsConnection({ access }: {
       overlays={overlays}
     >
       <Region
-        title={tProvider("providers.common.tests")}
+        title={t("providers.common.tests")}
         meta={running ? <LifecycleText kind="connector_run" state="running" /> : undefined}
         description={
           view.latestRun === null
             ? running
-              ? tProvider("providers.common.theFirstRunIsInProgressResultsAppear")
+              ? t("providers.common.theFirstRunIsInProgressResultsAppear")
               : scheduleOn
-                ? tProvider("providers.azureDevops.noResultYetTheFirstScheduledRunRecords")
-                : tProvider("providers.azureDevops.noResultYetRunNowOrEnableThe")
-            : tProvider("providers.azureDevops.latestResultsForTheOrganisationAndSelectedRepositories")
+                ? t("providers.azureDevops.noResultYetTheFirstScheduledRunRecords")
+                : t("providers.azureDevops.noResultYetRunNowOrEnableThe")
+            : t("providers.azureDevops.latestResultsForTheOrganisationAndSelectedRepositories")
         }
       >
         <TestsTable rows={testRows} running={running} />
@@ -682,7 +682,7 @@ export default function AzureDevOpsConnection({ access }: {
         }}
         onClearSetting={(setting) => {
           toast.clearFailures();
-          applyEmergencySetting(setting, { state: "cleared" }, tProvider("providers.common.cleared", { v0: setting.label }), false);
+          applyEmergencySetting(setting, { state: "cleared" }, t("providers.common.cleared", { v0: setting.label }), false);
         }}
         emergencyPrs={emergencyPrs}
         canRecordApproval={!disconnected}

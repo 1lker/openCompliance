@@ -86,16 +86,16 @@ export function BitbucketTestsSection({
   connected: boolean;
   scheduleEnabled: boolean;
 }) {
-  const { t: tProvider } = useTranslation("evidence-connectors");
+  const { t } = useTranslation("evidence-connectors");
   const rows = buildRows(latestRun);
 
   const description = !connected
-    ? tProvider("providers.bitbucket.theNineTestsBitbucketCloudRunsOnceA")
+    ? t("providers.bitbucket.theNineTestsBitbucketCloudRunsOnceA")
     : latestRun === null
       ? scheduleEnabled
-        ? tProvider("providers.bitbucket.noResultYetTheFirstScheduledRunRecords2")
-        : tProvider("providers.bitbucket.noResultYetRunNowOrEnableThe2")
-      : tProvider("providers.bitbucket.latestResultsFromTheMostRecentBitbucketCloud");
+        ? t("providers.bitbucket.noResultYetTheFirstScheduledRunRecords2")
+        : t("providers.bitbucket.noResultYetRunNowOrEnableThe2")
+      : t("providers.bitbucket.latestResultsFromTheMostRecentBitbucketCloud");
 
   const testCell = (row: TestRow) => {
     const summary = targetSummary(row.checks);
@@ -114,13 +114,13 @@ export function BitbucketTestsSection({
   const resultCell = (row: TestRow) => <CheckResultBadge result={row.outcome} />;
 
   const checkedCell = (row: TestRow) => {
-    if (!row.checkedAt) return <Text color="secondary">{tProvider("providers.common.notRunYet")}</Text>;
+    if (!row.checkedAt) return <Text color="secondary">{t("providers.common.notRunYet")}</Text>;
     const singleCheck = row.checks.length === 1 ? row.checks[0] : null;
     return (
       <TightStack>
         <DateText value={row.checkedAt} withTime />
         {singleCheck && (
-          <ActionLink isFlush href={evidenceHref(singleCheck.checkId)} label={tProvider("providers.common.openCheck2")} />
+          <ActionLink isFlush href={evidenceHref(singleCheck.checkId)} label={t("providers.common.openCheck2")} />
         )}
       </TightStack>
     );
@@ -129,7 +129,7 @@ export function BitbucketTestsSection({
   const narrowColumns: TableColumn<TestRow>[] = [
     {
       key: "test",
-      header: tProvider("providers.common.test"),
+      header: t("providers.common.test"),
       width: proportional(1),
       renderCell: (row) => {
         const singleCheck = row.checks.length === 1 ? row.checks[0] : null;
@@ -144,7 +144,7 @@ export function BitbucketTestsSection({
             <InlineRow>
               {resultCell(row)}
               {singleCheck && (
-                <ActionLink href={evidenceHref(singleCheck.checkId)} label={tProvider("providers.common.openCheck2")} />
+                <ActionLink href={evidenceHref(singleCheck.checkId)} label={t("providers.common.openCheck2")} />
               )}
             </InlineRow>
           </TightStack>
@@ -156,29 +156,29 @@ export function BitbucketTestsSection({
   const columns: TableColumn<TestRow>[] = [
     {
       key: "test",
-      header: tProvider("providers.common.test"),
+      header: t("providers.common.test"),
       width: proportional(2, { minWidth: 0 }),
       renderCell: testCell,
     },
     {
       key: "result",
-      header: tProvider("providers.common.result"),
+      header: t("providers.common.result"),
       width: pixel(CHECK_RESULT_COLUMN_WIDTH),
       renderCell: resultCell,
     },
     {
       key: "checked",
-      header: tProvider("providers.common.checked"),
+      header: t("providers.common.checked"),
       width: proportional(1.1, { minWidth: 0 }),
       renderCell: checkedCell,
     },
   ];
 
   return (
-    <Region title={tProvider("providers.common.tests")} description={description}>
+    <Region title={t("providers.common.tests")} description={description}>
       <RegisterTable
         kind="log"
-        aria-label={tProvider("providers.bitbucket.bitbucketCloudTests")}
+        aria-label={t("providers.bitbucket.bitbucketCloudTests")}
         data={rows}
         idKey="ruleId"
         columns={columns}

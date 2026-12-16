@@ -1,5 +1,4 @@
-import { connectorText } from "../connectors/connectorText";
-import { formatCount } from "../ui/format";
+import { connectorCount, connectorText } from "../connectors/connectorText";
 import { hasCompleteCollection, resolveRunUnsetSettings } from "../connectors/runCoverage";
 import type { CoverageReason, TestCatalogEntry, TestScopeState } from "../test-catalog/transport";
 import type { CheckResult } from "../ui/status/CheckResultBadge";
@@ -105,7 +104,7 @@ export function parameterLabel(researchName: string): string {
 }
 
 export function formatLastSeenWindow(days: number): string {
-  return connectorText("providers.common.days2", { count: days, amount: formatCount(days) });
+  return connectorText("providers.common.days2", { count: days, amount: connectorCount(days) });
 }
 
 export function formatExcludedDeviceNames(names: readonly string[] | null): string {
@@ -200,10 +199,10 @@ function formatAssessmentScope(connection: MicrosoftDefenderEndpointConnection):
   if (assessment.notOnboarded > 0) parts.push(connectorText("providers.microsoftDefenderEndpoint.notOnboarded", { v0: assessment.notOnboarded }));
   if (assessment.stale > 0) parts.push(connectorText("providers.microsoftDefenderEndpoint.stale", { v0: assessment.stale }));
   if (assessment.unmatched > 0) parts.push(connectorText("providers.microsoftDefenderEndpoint.unmatched", { v0: assessment.unmatched }));
-  if (assessment.undecided > 0) parts.push(connectorText("providers.common.undecided", { v0: formatCount(assessment.undecided) }));
-  if (assessment.excluded > 0) parts.push(connectorText("providers.common.excluded", { v0: formatCount(assessment.excluded) }));
+  if (assessment.undecided > 0) parts.push(connectorText("providers.common.undecided", { v0: connectorCount(assessment.undecided) }));
+  if (assessment.excluded > 0) parts.push(connectorText("providers.common.excluded", { v0: connectorCount(assessment.excluded) }));
   return {
-    summary: connectorText("providers.microsoftDefenderEndpoint.ofOnboarded", { v0: formatCount(assessment.onboarded), v1: formatCount(assessment.inScope) }),
+    summary: connectorText("providers.microsoftDefenderEndpoint.ofOnboarded", { v0: connectorCount(assessment.onboarded), v1: connectorCount(assessment.inScope) }),
     detail: parts.length > 0 ? parts.join(" · ") : assessment.rosterSource,
   };
 }

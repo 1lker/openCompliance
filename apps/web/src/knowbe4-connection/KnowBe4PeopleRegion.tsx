@@ -1,5 +1,4 @@
-import { connectorText } from "../connectors/connectorText";
-import { formatCount } from "../ui/format";
+import { connectorCount, connectorText } from "../connectors/connectorText";
 import { useTranslation } from "react-i18next";
 import { MetadataListItem } from "@astryxdesign/core/MetadataList";
 import { proportional, type TableColumn } from "@astryxdesign/core/Table";
@@ -297,7 +296,7 @@ export default function KnowBe4PeopleRegion({
         </MetadataListItem>
         {completedAssessment && (
           <MetadataListItem label={t("providers.knowbe4.completed")}>
-            {t("providers.common.of2", { v0: formatCount(completedAssessment.completed), v1: formatCount(completedAssessment.inScope) })}
+            {t("providers.common.of2", { v0: connectorCount(completedAssessment.completed), v1: connectorCount(completedAssessment.inScope) })}
           </MetadataListItem>
         )}
         {completedAssessment && (
@@ -319,7 +318,7 @@ export default function KnowBe4PeopleRegion({
         <Region
           level={3}
           title={t("providers.knowbe4.unmatchedHRRosterPeople")}
-          meta={t("providers.common.people2", { count: unmatchedRosterPeople.length, amount: formatCount(unmatchedRosterPeople.length) })}
+          meta={t("providers.common.people2", { count: unmatchedRosterPeople.length, amount: connectorCount(unmatchedRosterPeople.length) })}
           description={t("providers.knowbe4.activeNonExcludedHRRosterPeopleWhoDid")}
         >
           <UnmatchedRosterPeopleTable people={unmatchedRosterPeople} />
@@ -330,7 +329,7 @@ export default function KnowBe4PeopleRegion({
         <Region
           level={3}
           title={t("providers.knowbe4.unmatchedKnowBe4Users")}
-          meta={t("providers.knowbe4.users", { count: unmatchedKnowbe4Users.length, amount: formatCount(unmatchedKnowbe4Users.length) })}
+          meta={t("providers.knowbe4.users", { count: unmatchedKnowbe4Users.length, amount: connectorCount(unmatchedKnowbe4Users.length) })}
           description={t("providers.knowbe4.activeKnowBe4UsersWhoseEmailAddressesAndAliases")}
         >
           <UnmatchedKnowBe4UsersTable users={unmatchedKnowbe4Users} />

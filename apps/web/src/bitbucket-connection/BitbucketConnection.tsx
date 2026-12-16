@@ -1,4 +1,4 @@
-import { formatCount } from "../ui/format";
+import { connectorCount } from "../connectors/connectorText";
 import { useTranslation } from "react-i18next";
 import { Banner } from "@astryxdesign/core/Banner";
 import { Button } from "@astryxdesign/core/Button";
@@ -75,12 +75,12 @@ function PageNotice({
   view: BitbucketConnectionView;
   refreshFailure: { loadedAt: string; retry: () => void } | null;
 }) {
-  const { t: tProvider } = useTranslation("evidence-connectors");
+  const { t } = useTranslation("evidence-connectors");
   if (refreshFailure) {
     return (
       <PageFailure
         kind="refresh"
-        title={tProvider("providers.bitbucket.bitbucketCloudDataCouldNotBeRefreshed")}
+        title={t("providers.bitbucket.bitbucketCloudDataCouldNotBeRefreshed")}
         loadedAt={refreshFailure.loadedAt}
         onRetry={refreshFailure.retry}
       />
@@ -91,8 +91,8 @@ function PageNotice({
       <Banner
         status="warning"
         role="status"
-        title={tProvider("providers.bitbucket.bitbucketCloudIsDisconnected2")}
-        description={tProvider("providers.bitbucket.scheduledRunsAreStoppedAndTheStoredToken")}
+        title={t("providers.bitbucket.bitbucketCloudIsDisconnected2")}
+        description={t("providers.bitbucket.scheduledRunsAreStoppedAndTheStoredToken")}
       />
     );
   }
@@ -106,8 +106,8 @@ function PageNotice({
       <Banner
         status="warning"
         role="status"
-        title={tProvider("providers.bitbucket.needsScope", { count: count, amount: formatCount(count) })}
-        description={tProvider("providers.bitbucket.decideEveryUndecidedRenamedOrUnlistedRepositorySo")}
+        title={t("providers.bitbucket.needsScope", { count, amount: connectorCount(count) })}
+        description={t("providers.bitbucket.decideEveryUndecidedRenamedOrUnlistedRepositorySo")}
       />
     );
   }
@@ -121,7 +121,7 @@ function PageNotice({
  * evidence, tests, and required API scopes.
  */
 export default function BitbucketConnection({ access }: { access: WorkspaceAccess }) {
-  const { t: tProvider } = useTranslation("evidence-connectors");
+  const { t } = useTranslation("evidence-connectors");
   const headingId = useId();
   const toast = useActionToast();
   const narrow = useIsNarrow();
@@ -224,7 +224,7 @@ export default function BitbucketConnection({ access }: { access: WorkspaceAcces
       {
         onSuccess: () => {
           setEditingSchedule(false);
-          toast.done(tProvider("providers.common.scheduleSaved"));
+          toast.done(t("providers.common.scheduleSaved"));
         },
         onError: (error) => {
           if (isAuthError(error)) return;
@@ -242,7 +242,7 @@ export default function BitbucketConnection({ access }: { access: WorkspaceAcces
       {
         onSuccess: () => {
           setDecidingRepo(null);
-          toast.done(input.decision === "selected" ? tProvider("providers.common.repositorySelected") : tProvider("providers.common.repositoryMarkedOutOfScope"));
+          toast.done(input.decision === "selected" ? t("providers.common.repositorySelected") : t("providers.common.repositoryMarkedOutOfScope"));
         },
         onError: (error) => {
           if (isAuthError(error)) return;
@@ -296,8 +296,8 @@ export default function BitbucketConnection({ access }: { access: WorkspaceAcces
         return null;
       }
       const message = error instanceof ApiError && error.status === 400
-        ? tProvider("providers.common.thisValueDoesNotFitTheSetting")
-        : tProvider("providers.common.couldNotSaveTheSettingTryAgain");
+        ? t("providers.common.thisValueDoesNotFitTheSetting")
+        : t("providers.common.couldNotSaveTheSettingTryAgain");
       if (fromDialog) return message;
       toast.failed(message);
       return null;
@@ -312,8 +312,8 @@ export default function BitbucketConnection({ access }: { access: WorkspaceAcces
         <Banner
           status="warning"
           role="status"
-          title={<Heading level={2}>{tProvider("providers.bitbucket.bitbucketCloudIsNotAvailable")}</Heading>}
-          description={tProvider("providers.bitbucket.theBitbucketCloudConnectorIsUnavailableInPublic")}
+          title={<Heading level={2}>{t("providers.bitbucket.bitbucketCloudIsNotAvailable")}</Heading>}
+          description={t("providers.bitbucket.theBitbucketCloudConnectorIsUnavailableInPublic")}
         />
       </Page>
     );
@@ -325,8 +325,8 @@ export default function BitbucketConnection({ access }: { access: WorkspaceAcces
         <PageFailure
           kind="load"
           headingLevel={2}
-          title={tProvider("providers.bitbucket.couldNotLoadTheBitbucketCloudConnection")}
-          description={tProvider("providers.common.theConnectionAndTheLatestResultCouldNot2")}
+          title={t("providers.bitbucket.couldNotLoadTheBitbucketCloudConnection")}
+          description={t("providers.common.theConnectionAndTheLatestResultCouldNot2")}
           onRetry={refreshAll}
         />
       </Page>
@@ -342,7 +342,7 @@ export default function BitbucketConnection({ access }: { access: WorkspaceAcces
           provider="bitbucket"
           labelledBy={headingId}
           access={access}
-          consequence={tProvider("providers.bitbucket.bitbucketCloudChecksCannotRunUntilAnAdministrator")}
+          consequence={t("providers.bitbucket.bitbucketCloudChecksCannotRunUntilAnAdministrator")}
         />
       </Page>
     );
@@ -353,13 +353,13 @@ export default function BitbucketConnection({ access }: { access: WorkspaceAcces
   const isDisconnected = details !== null && !details.connected;
   const scheduleOn = isConnected && (details?.scheduleEnabled ?? false);
   const intervalHours = details?.intervalHours ?? DEFAULT_INTERVAL_HOURS;
-  const runLabel = view.latestRun ? tProvider("providers.common.runAgain") : tProvider("providers.common.runNow");
+  const runLabel = view.latestRun ? t("providers.common.runAgain") : t("providers.common.runNow");
 
   const headerActions = canAdminister ? (
     <>
       {!isConnected ? (
         <Button
-          label={isDisconnected ? tProvider("providers.bitbucket.reconnectWorkspace") : tProvider("providers.bitbucket.connectWorkspace")}
+          label={isDisconnected ? t("providers.bitbucket.reconnectWorkspace") : t("providers.bitbucket.connectWorkspace")}
           variant="primary"
           isDisabled={connectMutation.isPending}
           onClick={openConnect}
@@ -368,7 +368,7 @@ export default function BitbucketConnection({ access }: { access: WorkspaceAcces
         <>
           {!scheduleOn && (
             <Button
-              label={tProvider("providers.common.enableSchedule")}
+              label={t("providers.common.enableSchedule")}
               variant="secondary"
               isDisabled={scheduleMutation.isPending}
               onClick={openSchedule}
@@ -384,24 +384,24 @@ export default function BitbucketConnection({ access }: { access: WorkspaceAcces
         </>
       )}
       <PageHeaderMenu
-        label={tProvider("providers.bitbucket.bitbucketCloudConnectionActions")}
+        label={t("providers.bitbucket.bitbucketCloudConnectionActions")}
         items={[
           ...(isConnected && scheduleOn
             ? [
-              { label: tProvider("providers.common.editSchedule"), isDisabled: scheduleMutation.isPending, onClick: openSchedule },
-              { label: tProvider("providers.common.disableSchedule"), isDisabled: scheduleMutation.isPending, onClick: disableSchedule },
+              { label: t("providers.common.editSchedule"), isDisabled: scheduleMutation.isPending, onClick: openSchedule },
+              { label: t("providers.common.disableSchedule"), isDisabled: scheduleMutation.isPending, onClick: disableSchedule },
               { type: "divider" as const },
             ]
             : []),
           ...(isConnected
-            ? [{ label: tProvider("providers.bitbucket.editConnection"), isDisabled: connectMutation.isPending, onClick: openConnect }]
+            ? [{ label: t("providers.bitbucket.editConnection"), isDisabled: connectMutation.isPending, onClick: openConnect }]
             : []),
           ...connectionHeaderLinks,
           ...(isConnected
             ? [
               { type: "divider" as const },
               {
-                label: tProvider("providers.common.disconnect"),
+                label: t("providers.common.disconnect"),
                 variant: "destructive" as const,
                 isDisabled: disconnectMutation.isPending,
                 onClick: () => {
@@ -417,23 +417,23 @@ export default function BitbucketConnection({ access }: { access: WorkspaceAcces
   ) : null;
 
   const facts = (
-    <ContentStack as="section" aria-label={tProvider("providers.common.connection")}>
+    <ContentStack as="section" aria-label={t("providers.common.connection")}>
       <Facts placement="page">
-        <MetadataListItem label={tProvider("providers.bitbucket.workspace")}>
-          {details ? <MachineText>{details.bbWorkspace}</MachineText> : tProvider("providers.bitbucket.notConnected")}
+        <MetadataListItem label={t("providers.bitbucket.workspace")}>
+          {details ? <MachineText>{details.bbWorkspace}</MachineText> : t("providers.bitbucket.notConnected")}
         </MetadataListItem>
-        <MetadataListItem label={tProvider("providers.common.schedule")}>
-          {scheduleOn && details?.intervalHours ? intervalText(details.intervalHours) : tProvider("providers.common.off")}
+        <MetadataListItem label={t("providers.common.schedule")}>
+          {scheduleOn && details?.intervalHours ? intervalText(details.intervalHours) : t("providers.common.off")}
         </MetadataListItem>
-        <MetadataListItem label={tProvider("providers.common.latestRun")}>
-          {view.latestRun ? <DateText value={view.latestRun.finishedAt} withTime /> : tProvider("providers.common.noRunYet")}
+        <MetadataListItem label={t("providers.common.latestRun")}>
+          {view.latestRun ? <DateText value={view.latestRun.finishedAt} withTime /> : t("providers.common.noRunYet")}
         </MetadataListItem>
-        <MetadataListItem label={tProvider("providers.common.nextRun")}>
+        <MetadataListItem label={t("providers.common.nextRun")}>
           {isConnected && details?.nextDueAt
             ? <DateText value={details.nextDueAt} withTime />
             : isDisconnected
-              ? tProvider("providers.common.stopped")
-              : tProvider("providers.common.notScheduled")}
+              ? t("providers.common.stopped")
+              : t("providers.common.notScheduled")}
         </MetadataListItem>
       </Facts>
     </ContentStack>
@@ -457,7 +457,7 @@ export default function BitbucketConnection({ access }: { access: WorkspaceAcces
           intervalHours={intervalHours}
           busy={scheduleMutation.isPending}
           error={scheduleError}
-          subtitle={tProvider("providers.bitbucket.scheduledRunsCollectBitbucketCloudWorkspaceAndRepository")}
+          subtitle={t("providers.bitbucket.scheduledRunsCollectBitbucketCloudWorkspaceAndRepository")}
           onSave={handleSaveSchedule}
           onClose={() => setEditingSchedule(false)}
         />
@@ -466,9 +466,9 @@ export default function BitbucketConnection({ access }: { access: WorkspaceAcces
       <OverlayPresence value={confirmingDisconnect && canAdminister && isConnected}>
         <ConfirmDialog
           onClose={() => setConfirmingDisconnect(false)}
-          title={tProvider("providers.bitbucket.disconnectBitbucketCloud")}
-          description={tProvider("providers.bitbucket.theStoredAPITokenIsWipedAndScheduled")}
-          actionLabel={tProvider("providers.common.disconnect")}
+          title={t("providers.bitbucket.disconnectBitbucketCloud")}
+          description={t("providers.bitbucket.theStoredAPITokenIsWipedAndScheduled")}
+          actionLabel={t("providers.common.disconnect")}
           actionVariant="destructive"
           isBusy={disconnectMutation.isPending}
           error={disconnectError || undefined}
@@ -532,19 +532,19 @@ export default function BitbucketConnection({ access }: { access: WorkspaceAcces
     >
       {!details && (
         <Region
-          title={tProvider("providers.bitbucket.workspace")}
-          description={tProvider("providers.bitbucket.connectABitbucketCloudWorkspaceToDiscoverRepositories")}
+          title={t("providers.bitbucket.workspace")}
+          description={t("providers.bitbucket.connectABitbucketCloudWorkspaceToDiscoverRepositories")}
         >
           <EmptyState
             variant="first-use"
             placement="region"
             hint={
               canAdminister
-                ? tProvider("providers.bitbucket.chooseConnectWorkspaceAboveToVerifyTheServer")
-                : tProvider("providers.bitbucket.askAWorkspaceAdministratorToConnectABitbucket")
+                ? t("providers.bitbucket.chooseConnectWorkspaceAboveToVerifyTheServer")
+                : t("providers.bitbucket.askAWorkspaceAdministratorToConnectABitbucket")
             }
           >
-            {tProvider("providers.bitbucket.noBitbucketCloudWorkspaceConnected")}
+            {t("providers.bitbucket.noBitbucketCloudWorkspaceConnected")}
           </EmptyState>
         </Region>
       )}
@@ -593,23 +593,23 @@ export default function BitbucketConnection({ access }: { access: WorkspaceAcces
       )}
 
       <Region
-        title={tProvider("providers.common.access")}
-        description={tProvider("providers.bitbucket.theNarrowestBitbucketCloudAPIScopesTheConnector")}
+        title={t("providers.common.access")}
+        description={t("providers.bitbucket.theNarrowestBitbucketCloudAPIScopesTheConnector")}
       >
         {details?.accountEmail && (
           <Facts placement="page">
-            <MetadataListItem label={tProvider("providers.common.account")}>
+            <MetadataListItem label={t("providers.common.account")}>
               <MachineText>{details.accountEmail}</MachineText>
             </MetadataListItem>
           </Facts>
         )}
-        <Rows aria-label={tProvider("providers.bitbucket.bitbucketCloudAccess")}>
+        <Rows aria-label={t("providers.bitbucket.bitbucketCloudAccess")}>
           {view.requiredScopes.map((scope) => {
             const accessMode = (
               <Text type="supporting" color="secondary">
                 {scope.scope === "read:pullrequest:bitbucket"
-                  ? tProvider("providers.bitbucket.getOnlyScopePermitsPRComments")
-                  : tProvider("providers.common.readOnly")}
+                  ? t("providers.bitbucket.getOnlyScopePermitsPRComments")
+                  : t("providers.common.readOnly")}
               </Text>
             );
             return (

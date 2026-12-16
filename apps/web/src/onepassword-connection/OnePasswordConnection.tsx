@@ -1,5 +1,4 @@
-import { connectorText } from "../connectors/connectorText";
-import { formatCount } from "../ui/format";
+import { connectorCount, connectorText } from "../connectors/connectorText";
 import { useTranslation } from "react-i18next";
 import { Button } from "@astryxdesign/core/Button";
 import { MetadataListItem } from "@astryxdesign/core/MetadataList";
@@ -139,14 +138,14 @@ function buildTestRows(
     const summaryParts: string[] = [];
     if (isEnrolmentRule && run && run.failure === null && hasCompleteCollection(run.assessment)) {
       if (run.assessment.activePeople > 0) {
-        summaryParts.push(connectorText("providers.onepassword.ofActiveEnrolled", { v0: formatCount(run.assessment.activeEnrolled), v1: formatCount(run.assessment.activePeople) }));
+        summaryParts.push(connectorText("providers.onepassword.ofActiveEnrolled", { v0: connectorCount(run.assessment.activeEnrolled), v1: connectorCount(run.assessment.activePeople) }));
       }
       if (run.assessment.leaversTotal > 0) {
-        summaryParts.push(connectorText("providers.onepassword.ofLeaversSuspendedOrAbsent", { v0: formatCount(run.assessment.leaversSatisfied), v1: formatCount(run.assessment.leaversTotal) }));
+        summaryParts.push(connectorText("providers.onepassword.ofLeaversSuspendedOrAbsent", { v0: connectorCount(run.assessment.leaversSatisfied), v1: connectorCount(run.assessment.leaversTotal) }));
       }
       if ((run.assessment.unmatchedActiveUnapproved ?? 0) > 0) {
         const count = run.assessment.unmatchedActiveUnapproved ?? 0;
-        summaryParts.push(connectorText("providers.onepassword.unapprovedUnmatchedAccounts", { count, amount: formatCount(count) }));
+        summaryParts.push(connectorText("providers.onepassword.unapprovedUnmatchedAccounts", { count, amount: connectorCount(count) }));
       }
     }
     if (isMfaRule && run && run.failure === null && run.mfaAssessment && hasCompleteCollection(run.mfaAssessment)) {
@@ -155,14 +154,14 @@ function buildTestRows(
         summaryParts.push(connectorText("providers.onepassword.unlockWithSSOEnforced"));
       } else if (mfa.activeMfaDisabled > 0) {
         summaryParts.push(
-          connectorText("providers.onepassword.activeAccountsWithMFAStillDisabled", { count: mfa.activeMfaDisabled, amount: formatCount(mfa.activeMfaDisabled) }),
+          connectorText("providers.onepassword.activeAccountsWithMFAStillDisabled", { count: mfa.activeMfaDisabled, amount: connectorCount(mfa.activeMfaDisabled) }),
         );
       } else if (mfa.unattributedUserMfaDisableEvents > 0) {
         summaryParts.push(
-          connectorText("providers.onepassword.unmatchedMFADisableEvents", { count: mfa.unattributedUserMfaDisableEvents, amount: formatCount(mfa.unattributedUserMfaDisableEvents) }),
+          connectorText("providers.onepassword.unmatchedMFADisableEvents", { count: mfa.unattributedUserMfaDisableEvents, amount: connectorCount(mfa.unattributedUserMfaDisableEvents) }),
         );
       } else if (mfa.undecided === 0 && mfa.activeAccounts > 0) {
-        summaryParts.push(connectorText("providers.onepassword.ofActiveClean", { v0: formatCount(mfa.activeClean) + mfa.activeReenrolled, v1: formatCount(mfa.activeAccounts) }));
+        summaryParts.push(connectorText("providers.onepassword.ofActiveClean", { v0: connectorCount(mfa.activeClean) + mfa.activeReenrolled, v1: connectorCount(mfa.activeAccounts) }));
       }
     }
     const runFinishedAt = run ? timestampMs(run.finishedAt) : Number.NEGATIVE_INFINITY;

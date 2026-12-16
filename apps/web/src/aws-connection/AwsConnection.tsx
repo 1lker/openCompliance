@@ -1,5 +1,4 @@
-import { connectorText } from "../connectors/connectorText";
-import { formatCount } from "../ui/format";
+import { connectorCount, connectorText } from "../connectors/connectorText";
 import { Trans, useTranslation } from "react-i18next";
 import { Banner } from "@astryxdesign/core/Banner";
 import { Button } from "@astryxdesign/core/Button";
@@ -147,7 +146,7 @@ function pageNotice({
       <Banner
         status="warning"
         role="status"
-        title={tProvider("providers.aws.missingPermissions", { count: verification.missing.length, amount: formatCount(verification.missing.length) })}
+        title={connectorText("providers.aws.missingPermissions", { count: verification.missing.length, amount: connectorCount(verification.missing.length) })}
         description={connectorText("providers.aws.theTestsThatNeedRecordInsufficientEvidenceUntil", { v0: verification.missing.join(", ") })}
       />
     );
@@ -172,11 +171,11 @@ function TestsTable({
   tests: readonly AwsTest[];
   finishedAt: string | null;
 }) {
-  const { t: tProvider } = useTranslation("evidence-connectors");
+  const { t } = useTranslation("evidence-connectors");
   const narrowColumns: TableColumn<AwsTest>[] = [
     {
       key: "test",
-      header: tProvider("providers.common.test"),
+      header: t("providers.common.test"),
       width: proportional(1),
       renderCell: (test) => (
         <ItemLines
@@ -184,14 +183,14 @@ function TestsTable({
           body={<Text color="secondary">{test.statement}</Text>}
         >
           {test.latest && test.latest.unreadRegions.length > 0 && (
-            <Text type="supporting" color="secondary">{tProvider("providers.aws.notRead")} {test.latest.unreadRegions.join(", ")}</Text>
+            <Text type="supporting" color="secondary">{t("providers.aws.notRead")} {test.latest.unreadRegions.join(", ")}</Text>
           )}
           <InlineRow>
             <CheckResultBadge result={(test.latest?.outcome ?? "not_run") as CheckResult} />
             {test.latest && finishedAt && (
               <Text type="supporting" color="secondary"><DateText value={finishedAt} withTime /></Text>
             )}
-            {test.latest && <ActionLink href={evidenceHref(test.latest.checkId)} label={tProvider("providers.common.openCheck2")} />}
+            {test.latest && <ActionLink href={evidenceHref(test.latest.checkId)} label={t("providers.common.openCheck2")} />}
           </InlineRow>
         </ItemLines>
       ),
@@ -200,7 +199,7 @@ function TestsTable({
   const columns: TableColumn<AwsTest>[] = [
     {
       key: "test",
-      header: tProvider("providers.common.test"),
+      header: t("providers.common.test"),
       width: proportional(2.1, { minWidth: 0 }),
       renderCell: (test) => (
         <ItemLines
@@ -208,29 +207,29 @@ function TestsTable({
           body={<Text color="secondary">{test.statement}</Text>}
         >
           {test.latest && test.latest.unreadRegions.length > 0 && (
-            <Text type="supporting" color="secondary">{tProvider("providers.aws.notRead")} {test.latest.unreadRegions.join(", ")}</Text>
+            <Text type="supporting" color="secondary">{t("providers.aws.notRead")} {test.latest.unreadRegions.join(", ")}</Text>
           )}
         </ItemLines>
       ),
     },
     {
       key: "result",
-      header: tProvider("providers.common.result"),
+      header: t("providers.common.result"),
       width: pixel(CHECK_RESULT_COLUMN_WIDTH),
       renderCell: (test) => <CheckResultBadge result={(test.latest?.outcome ?? "not_run") as CheckResult} />,
     },
     {
       key: "checked",
-      header: tProvider("providers.common.checked"),
+      header: t("providers.common.checked"),
       width: proportional(1.1, { minWidth: 0 }),
       renderCell: (test) => (
         test.latest ? (
           <TightStack>
             {finishedAt && <DateText value={finishedAt} withTime />}
-            <ActionLink isFlush href={evidenceHref(test.latest.checkId)} label={tProvider("providers.common.openCheck2")} />
+            <ActionLink isFlush href={evidenceHref(test.latest.checkId)} label={t("providers.common.openCheck2")} />
           </TightStack>
         ) : (
-          <Text color="secondary">{tProvider("providers.common.notRunYet")}</Text>
+          <Text color="secondary">{t("providers.common.notRunYet")}</Text>
         )
       ),
     },
@@ -238,7 +237,7 @@ function TestsTable({
   return (
     <RegisterTable
       kind="log"
-      aria-label={tProvider("providers.aws.awsTests")}
+      aria-label={t("providers.aws.awsTests")}
       data={tests}
       idKey="ruleId"
       columns={columns}
@@ -266,14 +265,14 @@ const IDENTITY_CENTER_SETTINGS = [
 ] as const;
 
 function IdentityCenterScopeRegion() {
-  const { t: tProvider } = useTranslation("evidence-connectors");
+  const { t } = useTranslation("evidence-connectors");
   return (
     <Region
       level={2}
-      title={tProvider("providers.aws.iamIdentity")}
-      description={tProvider("providers.aws.connectTheAWSOrganizationsManagementAccountOrA")}
+      title={t("providers.aws.iamIdentity")}
+      description={t("providers.aws.connectTheAWSOrganizationsManagementAccountOrA")}
     >
-      <Rows aria-label={tProvider("providers.aws.awsIAMIdentityCenterTestSettings")}>
+      <Rows aria-label={t("providers.aws.awsIAMIdentityCenterTestSettings")}>
         {IDENTITY_CENTER_SETTINGS.map((item) => (
           <ListItem
             key={item.ruleId}
@@ -292,12 +291,12 @@ function IdentityCenterScopeRegion() {
 }
 
 function OptionalAppControlPolicyRegion({ roleName }: { roleName: string | null }) {
-  const { t: tProvider } = useTranslation("evidence-connectors");
+  const { t } = useTranslation("evidence-connectors");
   const targetRole = roleName ?? "OpenComplianceReadOnly";
   return (
     <Region
       level={2}
-      title={tProvider("providers.aws.optionalISM1660ApplicationControlLoggingPolicy")}
+      title={t("providers.aws.optionalISM1660ApplicationControlLoggingPolicy")}
       description={(
         <>
           <Trans ns="evidence-connectors" i18nKey="providers.aws.loggingPolicy" components={{ code: <MachineText color="secondary">{null}</MachineText>, policy: <MachineText color="secondary">{ISM_1660_POLICY_NAME}</MachineText>, role: <MachineText color="secondary">{targetRole}</MachineText> }} />
@@ -306,9 +305,9 @@ function OptionalAppControlPolicyRegion({ roleName }: { roleName: string | null 
     >
       <ContentStack>
         <Text as="p" color="secondary">
-          <Trans ns="evidence-connectors" i18nKey="providers.aws.loggingSetup" components={{ code: <MachineText color="secondary">{null}</MachineText>, region: <MachineText color="secondary">{tProvider("providers.aws.regionPlaceholder")}</MachineText>, account: <MachineText color="secondary">{tProvider("providers.aws.accountPlaceholder")}</MachineText>, parameter: <MachineText color="secondary">{tProvider("providers.aws.parameterPlaceholder")}</MachineText>, log: <MachineText color="secondary">{tProvider("providers.aws.logPlaceholder")}</MachineText> }} />
+          <Trans ns="evidence-connectors" i18nKey="providers.aws.loggingSetup" components={{ code: <MachineText color="secondary">{null}</MachineText>, region: <MachineText color="secondary">{t("providers.aws.regionPlaceholder")}</MachineText>, account: <MachineText color="secondary">{t("providers.aws.accountPlaceholder")}</MachineText>, parameter: <MachineText color="secondary">{t("providers.aws.parameterPlaceholder")}</MachineText>, log: <MachineText color="secondary">{t("providers.aws.logPlaceholder")}</MachineText> }} />
         </Text>
-        <ActionLink isFlush href={testRecordHref(ISM_1660_RULE_ID, "settings")} label={tProvider("providers.aws.openISM1660CloudWatchLoggingSettings")} />
+        <ActionLink isFlush href={testRecordHref(ISM_1660_RULE_ID, "settings")} label={t("providers.aws.openISM1660CloudWatchLoggingSettings")} />
       </ContentStack>
       <CodeBlock
         title={ISM_1660_POLICY_NAME}
@@ -324,7 +323,7 @@ function OptionalAppControlPolicyRegion({ roleName }: { roleName: string | null 
 export default function AwsConnection({ access }: {
   access: WorkspaceAccess;
 }) {
-  const { t: tProvider } = useTranslation("evidence-connectors");
+  const { t } = useTranslation("evidence-connectors");
   const exampleHeader = useExampleConnectorHeader("aws", access);
   const toast = useActionToast();
   const headingId = useId();
@@ -360,7 +359,7 @@ export default function AwsConnection({ access }: {
     mutationFn: () => runAwsTests(access),
     onSuccess: (connection) => {
       setConnection(connection);
-      toast.done(tProvider("providers.common.runStarted"));
+      toast.done(t("providers.common.runStarted"));
     },
   });
   const runNow = useCallback(function runNow() {
@@ -369,13 +368,13 @@ export default function AwsConnection({ access }: {
         if (isAuthError(error)) return;
         const code = apiErrorCode(error);
         if (code === "aws_run_in_progress") {
-          toast.failed(tProvider("providers.common.aRunIsAlreadyInProgress2"));
+          toast.failed(t("providers.common.aRunIsAlreadyInProgress2"));
           refresh();
         } else if (code === "connector_disconnected") {
-          toast.failed(tProvider("providers.aws.awsIsDisconnected"));
+          toast.failed(t("providers.aws.awsIsDisconnected"));
           refresh();
         } else {
-          toast.failed(tProvider("providers.aws.theAWSTestsCouldNotRun"), { retry: runNow });
+          toast.failed(t("providers.aws.theAWSTestsCouldNotRun"), { retry: runNow });
         }
       },
     });
@@ -408,14 +407,14 @@ export default function AwsConnection({ access }: {
       onSuccess: (connection) => {
         setConnection(connection);
         setScheduleOpen(false);
-        toast.done(enabled ? tProvider("providers.common.scheduleSaved") : tProvider("providers.common.scheduleTurnedOff"));
+        toast.done(enabled ? t("providers.common.scheduleSaved") : t("providers.common.scheduleTurnedOff"));
       },
       onError: (error) => {
         if (isAuthError(error)) return;
         const disconnectedError = apiErrorCode(error) === "connector_disconnected";
         const message = disconnectedError
-          ? tProvider("providers.aws.awsIsDisconnected")
-          : tProvider("providers.common.theScheduleCouldNotBeSavedTryAgain");
+          ? t("providers.aws.awsIsDisconnected")
+          : t("providers.common.theScheduleCouldNotBeSavedTryAgain");
         if (disconnectedError) refresh();
         if (fromDialog) setScheduleError(message);
         else toast.failed(message);
@@ -425,10 +424,10 @@ export default function AwsConnection({ access }: {
 
   const reconnect = useCallback(() => {
     mutateConnection(true, {
-      onSuccess: () => toast.done(tProvider("providers.aws.awsIsConnectedAgain")),
+      onSuccess: () => toast.done(t("providers.aws.awsIsConnectedAgain")),
       onError: (error) => {
         if (isAuthError(error)) return;
-        toast.failed(tProvider("providers.aws.awsCouldNotBeReconnectedTryAgain"));
+        toast.failed(t("providers.aws.awsCouldNotBeReconnectedTryAgain"));
       },
     });
   }, [mutateConnection, toast]);
@@ -454,11 +453,11 @@ export default function AwsConnection({ access }: {
     mutateConnection(false, {
       onSuccess: () => {
         setConfirmingDisconnect(false);
-        toast.done(tProvider("providers.aws.awsIsDisconnected2"));
+        toast.done(t("providers.aws.awsIsDisconnected2"));
       },
       onError: (error) => {
         if (isAuthError(error)) return;
-        setDisconnectError(tProvider("providers.aws.awsCouldNotBeDisconnectedTryAgain"));
+        setDisconnectError(t("providers.aws.awsCouldNotBeDisconnectedTryAgain"));
       },
     });
   }
@@ -470,8 +469,8 @@ export default function AwsConnection({ access }: {
         <PageFailure
           kind="load"
           headingLevel={2}
-          title={tProvider("providers.aws.couldNotLoadTheAWSAccount")}
-          description={tProvider("providers.common.theConnectionAndTheLatestResultsCouldNot2")}
+          title={t("providers.aws.couldNotLoadTheAWSAccount")}
+          description={t("providers.common.theConnectionAndTheLatestResultsCouldNot2")}
           onRetry={() => refresh()}
         />
       </Page>
@@ -488,7 +487,7 @@ export default function AwsConnection({ access }: {
           labelledBy={headingId}
           access={access}
           exampleInHeader
-          consequence={tProvider("providers.aws.awsTestsCannotRunUntilAnAccountIs")}
+          consequence={t("providers.aws.awsTestsCannotRunUntilAnAccountIs")}
           permissions={(
             <>
               <IdentityCenterScopeRegion />
@@ -499,10 +498,10 @@ export default function AwsConnection({ access }: {
         {canOpenProwler && (
           <Region
             level={2}
-            title={tProvider("providers.aws.prowlerAWSReportImport")}
-            description={tProvider("providers.aws.importAWSSecurityScanReportsFromProwlerOpen")}
+            title={t("providers.aws.prowlerAWSReportImport")}
+            description={t("providers.aws.importAWSSecurityScanReportsFromProwlerOpen")}
           >
-            <ActionLink isFlush href={views["prowler-scans"].href} label={tProvider("providers.aws.openProwlerScans")} />
+            <ActionLink isFlush href={views["prowler-scans"].href} label={t("providers.aws.openProwlerScans")} />
           </Region>
         )}
       </Page>
@@ -512,13 +511,13 @@ export default function AwsConnection({ access }: {
   const { disconnected, running, schedule, latestRun } = connection;
   const scheduleOn = schedule?.enabled ?? false;
   const intervalHours = schedule?.intervalHours ?? DEFAULT_INTERVAL_HOURS;
-  const runLabel = latestRun ? tProvider("providers.common.runAgain") : tProvider("providers.common.runNow");
+  const runLabel = latestRun ? t("providers.common.runAgain") : t("providers.common.runNow");
 
   const headerActions = (
     <>
       {!scheduleOn && (
         <Button
-          label={tProvider("providers.common.enableSchedule")}
+          label={t("providers.common.enableSchedule")}
           variant="secondary"
           isDisabled={scheduleBusy || disconnected}
           onClick={openSchedule}
@@ -532,12 +531,12 @@ export default function AwsConnection({ access }: {
         onClick={runNow}
       />
       <PageHeaderMenu
-        label={tProvider("providers.aws.awsConnectionActions")}
+        label={t("providers.aws.awsConnectionActions")}
         items={[
           ...(scheduleOn ? [
-            { label: tProvider("providers.common.editSchedule"), isDisabled: scheduleBusy || disconnected, onClick: openSchedule },
+            { label: t("providers.common.editSchedule"), isDisabled: scheduleBusy || disconnected, onClick: openSchedule },
             {
-              label: tProvider("providers.common.disableSchedule"),
+              label: t("providers.common.disableSchedule"),
               isDisabled: scheduleBusy,
               onClick: () => saveSchedule(intervalHours, false, false),
             },
@@ -546,8 +545,8 @@ export default function AwsConnection({ access }: {
           ...connectionHeaderLinks,
           { type: "divider" as const },
           ...(disconnected
-            ? [{ label: tProvider("providers.common.reconnect"), isDisabled: togglingConnection, onClick: reconnect }]
-            : [{ label: tProvider("providers.common.disconnect"), variant: "destructive" as const, isDisabled: togglingConnection, onClick: openDisconnect }]),
+            ? [{ label: t("providers.common.reconnect"), isDisabled: togglingConnection, onClick: reconnect }]
+            : [{ label: t("providers.common.disconnect"), variant: "destructive" as const, isDisabled: togglingConnection, onClick: openDisconnect }]),
         ]}
       />
     </>
@@ -555,50 +554,50 @@ export default function AwsConnection({ access }: {
 
   const connectionFacts: FactItem[] = [
     {
-      label: tProvider("providers.common.account"),
+      label: t("providers.common.account"),
       value: connection.accountId
         ? <MachineText>{connection.accountId}</MachineText>
-        : tProvider("providers.common.notAvailable"),
+        : t("providers.common.notAvailable"),
     },
     {
-      label: tProvider("providers.common.schedule"),
-      value: schedule?.enabled ? intervalText(schedule.intervalHours) : tProvider("providers.common.off"),
+      label: t("providers.common.schedule"),
+      value: schedule?.enabled ? intervalText(schedule.intervalHours) : t("providers.common.off"),
     },
     {
-      label: tProvider("providers.common.latestRun"),
+      label: t("providers.common.latestRun"),
       value: running
         ? <LifecycleText kind="connector_run" state="running" />
-        : latestRun ? <DateText value={latestRun.finishedAt} withTime /> : tProvider("providers.common.noRunYet"),
+        : latestRun ? <DateText value={latestRun.finishedAt} withTime /> : t("providers.common.noRunYet"),
     },
     {
-      label: tProvider("providers.common.nextRun"),
+      label: t("providers.common.nextRun"),
       value: disconnected
-        ? tProvider("providers.common.stopped")
+        ? t("providers.common.stopped")
         : schedule?.enabled && schedule.nextRunAt
           ? <DateText value={schedule.nextRunAt} withTime />
-          : tProvider("providers.common.notScheduled"),
+          : t("providers.common.notScheduled"),
     },
     {
-      label: tProvider("providers.aws.regions"),
+      label: t("providers.aws.regions"),
       value: regionList(connection.regions),
     },
   ];
 
   const accessFacts: FactItem[] = [
     {
-      label: tProvider("providers.common.role"),
-      value: connection.roleName ?? tProvider("providers.aws.theServerSOwnCredentials"),
+      label: t("providers.common.role"),
+      value: connection.roleName ?? t("providers.aws.theServerSOwnCredentials"),
     },
     ...(verification && verification.missing.length === 0
       ? [{
-        label: tProvider("providers.aws.verifiedRegions"),
+        label: t("providers.aws.verifiedRegions"),
         value: `${verification.regions.length} Region${verification.regions.length === 1 ? "" : "s"}: ${verification.regions.join(", ")}`,
       }]
       : []),
     ...(verification && verification.notChecked.length > 0
       ? [{
-        label: tProvider("providers.aws.optInPermissions"),
-        value: tProvider("providers.aws.notCheckedYet", { v0: verification.notChecked.length }),
+        label: t("providers.aws.optInPermissions"),
+        value: t("providers.aws.notCheckedYet", { v0: verification.notChecked.length }),
       }]
       : []),
   ];
@@ -627,9 +626,9 @@ export default function AwsConnection({ access }: {
       <OverlayPresence value={confirmingDisconnect}>
         <ConfirmDialog
           onClose={() => setConfirmingDisconnect(false)}
-          title={tProvider("providers.aws.disconnectAWS")}
-          description={tProvider("providers.aws.noNewRunStartsIncludingScheduledRunsEvery")}
-          actionLabel={tProvider("providers.common.disconnect")}
+          title={t("providers.aws.disconnectAWS")}
+          description={t("providers.aws.noNewRunStartsIncludingScheduledRunsEvery")}
+          actionLabel={t("providers.common.disconnect")}
           isBusy={togglingConnection}
           error={disconnectError || undefined}
           onConfirm={confirmDisconnect}
@@ -649,9 +648,9 @@ export default function AwsConnection({ access }: {
       overlays={overlays}
     >
       <Region
-        title={tProvider("providers.common.tests")}
+        title={t("providers.common.tests")}
         meta={running ? <LifecycleText kind="connector_run" state="running" /> : undefined}
-        description={running ? tProvider("providers.aws.aRunIsInProgressResultsUpdateHere") : undefined}
+        description={running ? t("providers.aws.aRunIsInProgressResultsUpdateHere") : undefined}
       >
         <TestsTable
           tests={connection.tests}
@@ -660,11 +659,11 @@ export default function AwsConnection({ access }: {
       </Region>
 
       <Region
-        title={tProvider("providers.common.access")}
-        description={tProvider("providers.aws.openComplianceAssumesAReadOnlyRoleIn")}
+        title={t("providers.common.access")}
+        description={t("providers.aws.openComplianceAssumesAReadOnlyRoleIn")}
         actions={(
           <Button
-            label={tProvider("providers.common.verifyConnection")}
+            label={t("providers.common.verifyConnection")}
             variant="secondary"
             isLoading={verifying}
             isDisabled={verifying || disconnected}
@@ -674,7 +673,7 @@ export default function AwsConnection({ access }: {
       >
         <Facts placement="page" items={accessFacts} />
         {verification && verification.permissions.length > 0 && (
-          <Rows aria-label={tProvider("providers.aws.awsPermissions")}>
+          <Rows aria-label={t("providers.aws.awsPermissions")}>
             {verification.permissions.map((permission) => (
               <ListItem
                 key={permission.action}
@@ -692,10 +691,10 @@ export default function AwsConnection({ access }: {
         {verification && verification.notChecked.length > 0 && (
           <Region
             level={3}
-            title={tProvider("providers.aws.optInPermissions")}
-            description={tProvider("providers.aws.notCheckedUntilTheirSettingsAreConfiguredOn")}
+            title={t("providers.aws.optInPermissions")}
+            description={t("providers.aws.notCheckedUntilTheirSettingsAreConfiguredOn")}
           >
-            <Rows aria-label={tProvider("providers.aws.optInAWSPermissions")}>
+            <Rows aria-label={t("providers.aws.optInAWSPermissions")}>
               {verification.notChecked.map((permission, index) => (
                 <ListItem
                   key={`${permission.action}:${index}`}

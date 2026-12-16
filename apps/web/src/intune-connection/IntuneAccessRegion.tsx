@@ -1,4 +1,4 @@
-import { formatCount } from "../ui/format";
+import { connectorCount } from "../connectors/connectorText";
 import { useTranslation } from "react-i18next";
 import { Code } from "@astryxdesign/core/Code";
 import { ListItem } from "@astryxdesign/core/List";
@@ -29,7 +29,7 @@ export default function IntuneAccessRegion({ permissions, description, clientId,
   return (
     <Region
       title={t("providers.common.access")}
-      meta={t("providers.common.permissions", { count: permissions.length, amount: formatCount(permissions.length) })}
+      meta={t("providers.common.permissions", { count: permissions.length, amount: connectorCount(permissions.length) })}
       description={description}
     >
       {hasAppFacts && (

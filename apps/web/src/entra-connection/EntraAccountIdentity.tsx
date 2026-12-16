@@ -70,7 +70,7 @@ export function EntraAccountIdentity({
   compact?: boolean;
   supporting?: ReactNode;
 }) {
-  const { t: tProvider } = useTranslation("evidence-connectors");
+  const { t } = useTranslation("evidence-connectors");
   const trimmedDisplay = displayName?.trim() || "";
   const trimmedUpn = userPrincipalName?.trim() || "";
   const name = trimmedDisplay || trimmedUpn;
@@ -95,7 +95,7 @@ export function EntraAccountIdentity({
       ) : (
         <Text color="secondary">{NAME_NOT_READ_LABEL}</Text>
       )}
-      {showIdLine && <Text type="supporting" color="secondary">{tProvider("providers.entra.id")} {truncateMiddle(objectId)}</Text>}
+      {showIdLine && <Text type="supporting" color="secondary">{t("providers.entra.id")} {truncateMiddle(objectId)}</Text>}
       {supporting}
     </TightStack>
   );

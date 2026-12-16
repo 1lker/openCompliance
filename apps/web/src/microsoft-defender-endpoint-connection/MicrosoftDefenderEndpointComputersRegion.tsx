@@ -1,5 +1,4 @@
-import { connectorText } from "../connectors/connectorText";
-import { formatCount } from "../ui/format";
+import { connectorCount, connectorText } from "../connectors/connectorText";
 import { useTranslation } from "react-i18next";
 import { MetadataListItem } from "@astryxdesign/core/MetadataList";
 import { proportional, type TableColumn } from "@astryxdesign/core/Table";
@@ -265,7 +264,7 @@ export default function MicrosoftDefenderEndpointComputersRegion({
         </MetadataListItem>
         {completedAssessment && (
           <MetadataListItem label={t("providers.microsoftDefenderEndpoint.onboarded")}>
-            {t("providers.common.of2", { v0: formatCount(completedAssessment.onboarded), v1: formatCount(completedAssessment.inScope) })}
+            {t("providers.common.of2", { v0: connectorCount(completedAssessment.onboarded), v1: connectorCount(completedAssessment.inScope) })}
           </MetadataListItem>
         )}
       </Facts>
@@ -300,7 +299,7 @@ export default function MicrosoftDefenderEndpointComputersRegion({
         <Region
           level={3}
           title={t("providers.microsoftDefenderEndpoint.unmatchedDefenderMachines")}
-          meta={t("providers.microsoftDefenderEndpoint.machines", { count: unmatchedMachines.length, amount: formatCount(unmatchedMachines.length) })}
+          meta={t("providers.microsoftDefenderEndpoint.machines", { count: unmatchedMachines.length, amount: connectorCount(unmatchedMachines.length) })}
           description={t("providers.microsoftDefenderEndpoint.notUniquelyMatchedToADeviceRosterComputer")}
         >
           <UnmatchedMachinesTable machines={unmatchedMachines} />

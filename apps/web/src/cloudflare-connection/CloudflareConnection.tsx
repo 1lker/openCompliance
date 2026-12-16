@@ -154,7 +154,7 @@ function PageNotice({ connection, refreshFailure }: {
   connection: Connection;
   refreshFailure: { loadedAt: string | null; retry: () => void } | null;
 }) {
-  const { t: tProvider } = useTranslation("evidence-connectors");
+  const { t } = useTranslation("evidence-connectors");
   const run = connection.latestRun;
   const missingPermissions = connection.permissions
     .filter((permission) => permission.granted === false)
@@ -164,16 +164,16 @@ function PageNotice({ connection, refreshFailure }: {
     return (
       <PageFailure
         kind="refresh"
-        title={tProvider("providers.cloudflare.cloudflareDataCouldNotBeRefreshed")}
+        title={t("providers.cloudflare.cloudflareDataCouldNotBeRefreshed")}
         loadedAt={refreshFailure.loadedAt ?? undefined}
-        description={refreshFailure.loadedAt ? undefined : tProvider("providers.common.tryAgain")}
+        description={refreshFailure.loadedAt ? undefined : t("providers.common.tryAgain")}
         onRetry={refreshFailure.retry}
       />
     );
   }
   if (connection.disconnected) {
     return (
-      <Banner status="warning" role="status" title={tProvider("providers.cloudflare.cloudflareIsDisconnected")}
+      <Banner status="warning" role="status" title={t("providers.cloudflare.cloudflareIsDisconnected")}
         description={<><Trans ns="evidence-connectors" i18nKey="providers.cloudflare.cloudflareReconnect" components={{ part0: <TextLink href={views.connectors.href}>{views.connectors.label}</TextLink> }} /></>} />
     );
   }
@@ -183,15 +183,15 @@ function PageNotice({ connection, refreshFailure }: {
   }
   if (missingPermissions.length > 0) {
     return (
-      <Banner status="warning" role="status" title={tProvider("providers.cloudflare.cloudflareDidNotGrant", { v0: missingPermissions.join(", ") })}
-        description={tProvider("providers.cloudflare.checksThatNeedItRecordInsufficientEvidenceUntil")} />
+      <Banner status="warning" role="status" title={t("providers.cloudflare.cloudflareDidNotGrant", { v0: missingPermissions.join(", ") })}
+        description={t("providers.cloudflare.checksThatNeedItRecordInsufficientEvidenceUntil")} />
     );
   }
   return null;
 }
 
 function CloudflareTestsTable({ rows, running }: { rows: readonly CloudflareTestRow[]; running: boolean }) {
-  const { t: tProvider } = useTranslation("evidence-connectors");
+  const { t } = useTranslation("evidence-connectors");
   const resultCell = (row: CloudflareTestRow) => (
     <TightStack>
       <CheckResultBadge result={row.result} />
@@ -214,13 +214,13 @@ function CloudflareTestsTable({ rows, running }: { rows: readonly CloudflareTest
     row.checkedAt ? (
       <TightStack>
         <DateText value={row.checkedAt} withTime />
-        {row.checkId && <ActionLink isFlush href={evidenceHref(row.checkId)} label={tProvider("providers.common.openCheck2")} />}
+        {row.checkId && <ActionLink isFlush href={evidenceHref(row.checkId)} label={t("providers.common.openCheck2")} />}
       </TightStack>
-    ) : checkedTime(row) ?? <Text color="secondary">{tProvider("providers.common.notRunYet")}</Text>
+    ) : checkedTime(row) ?? <Text color="secondary">{t("providers.common.notRunYet")}</Text>
   );
   const narrowColumns: TableColumn<CloudflareTestRow>[] = [{
     key: "test",
-    header: tProvider("providers.common.test"),
+    header: t("providers.common.test"),
     width: proportional(1),
     renderCell: (row) => {
       const time = checkedTime(row);
@@ -230,7 +230,7 @@ function CloudflareTestsTable({ rows, running }: { rows: readonly CloudflareTest
           {time && <Text type="supporting" color="secondary">{time}</Text>}
           <InlineRow>
             {resultCell(row)}
-            {row.checkId && <ActionLink href={evidenceHref(row.checkId)} label={tProvider("providers.common.openCheck2")} />}
+            {row.checkId && <ActionLink href={evidenceHref(row.checkId)} label={t("providers.common.openCheck2")} />}
           </InlineRow>
         </TightStack>
       );
@@ -239,17 +239,17 @@ function CloudflareTestsTable({ rows, running }: { rows: readonly CloudflareTest
   const columns: TableColumn<CloudflareTestRow>[] = [
     {
       key: "test",
-      header: tProvider("providers.common.test"),
+      header: t("providers.common.test"),
       width: proportional(2, { minWidth: 0 }),
       renderCell: (row) => <TextLink href={testHref(row.ruleId)}>{row.title}</TextLink>,
     },
-    { key: "result", header: tProvider("providers.common.result"), width: pixel(CHECK_RESULT_COLUMN_WIDTH), renderCell: resultCell },
-    { key: "checked", header: tProvider("providers.common.checked"), width: proportional(1.1, { minWidth: 0 }), renderCell: checkedCell },
+    { key: "result", header: t("providers.common.result"), width: pixel(CHECK_RESULT_COLUMN_WIDTH), renderCell: resultCell },
+    { key: "checked", header: t("providers.common.checked"), width: proportional(1.1, { minWidth: 0 }), renderCell: checkedCell },
   ];
   return (
     <RegisterTable
       kind="log"
-      aria-label={tProvider("providers.cloudflare.cloudflareTests")}
+      aria-label={t("providers.cloudflare.cloudflareTests")}
       data={rows}
       idKey="ruleId"
       columns={columns}
@@ -262,7 +262,7 @@ function CloudflareTestsTable({ rows, running }: { rows: readonly CloudflareTest
 export default function CloudflareConnection({ access }: {
   access: WorkspaceAccess;
 }) {
-  const { t: tProvider } = useTranslation("evidence-connectors");
+  const { t } = useTranslation("evidence-connectors");
   const headingId = useId();
   const toast = useActionToast();
   const [editingSchedule, setEditingSchedule] = useState(false);
@@ -304,24 +304,24 @@ export default function CloudflareConnection({ access }: {
 
   const runNow = useCallback(() => {
     startRun(undefined, {
-      onSuccess: () => toast.done(tProvider("providers.common.runStarted")),
+      onSuccess: () => toast.done(t("providers.common.runStarted")),
       onError: (error) => {
         // An ended session or a refusal goes to the sign-in or the refusal through the query client's session scope.
         if (isAuthError(error)) return;
         if (error instanceof ApiError && error.code === "cloudflare_run_in_progress") {
-          toast.failed(tProvider("providers.common.aRunIsAlreadyInProgress2"));
+          toast.failed(t("providers.common.aRunIsAlreadyInProgress2"));
           refresh();
         } else if (error instanceof ApiError && error.code === "connector_disconnected") {
-          toast.failed(tProvider("providers.cloudflare.cloudflareIsDisconnected"));
+          toast.failed(t("providers.cloudflare.cloudflareIsDisconnected"));
           refresh();
         } else if (error instanceof ApiError && error.code === "collection_paused") {
           toast.failed(collectionPausedMessageText());
           refresh();
         } else if (error instanceof ApiError && error.status === 404) {
-          toast.failed(tProvider("providers.cloudflare.cloudflareIsNotConfiguredForThisWorkspace"));
+          toast.failed(t("providers.cloudflare.cloudflareIsNotConfiguredForThisWorkspace"));
           refresh();
         } else {
-          toast.failed(tProvider("providers.cloudflare.theCloudflareChecksCouldNotRun"), { retry: runNow });
+          toast.failed(t("providers.cloudflare.theCloudflareChecksCouldNotRun"), { retry: runNow });
         }
       },
     });
@@ -339,17 +339,17 @@ export default function CloudflareConnection({ access }: {
     saveSchedule(change, {
       onSuccess: () => {
         setEditingSchedule(false);
-        toast.done(change.enabled ? tProvider("providers.common.scheduleSaved") : tProvider("providers.common.scheduleTurnedOff"));
+        toast.done(change.enabled ? t("providers.common.scheduleSaved") : t("providers.common.scheduleTurnedOff"));
       },
       onError: (error) => {
         if (isAuthError(error)) return;
         const message = error instanceof ApiError && error.code === "connector_disconnected"
-          ? tProvider("providers.cloudflare.cloudflareIsDisconnected")
+          ? t("providers.cloudflare.cloudflareIsDisconnected")
           : error instanceof ApiError && error.code === "collection_paused"
             ? collectionPausedMessageText()
             : error instanceof ApiError && error.status === 404
-              ? tProvider("providers.cloudflare.cloudflareIsNotConfiguredForThisWorkspace")
-              : tProvider("providers.common.theScheduleCouldNotBeSavedTryAgain");
+              ? t("providers.cloudflare.cloudflareIsNotConfiguredForThisWorkspace")
+              : t("providers.common.theScheduleCouldNotBeSavedTryAgain");
         if (fromDialog) setScheduleError(message);
         else toast.failed(message);
         refresh();
@@ -362,14 +362,14 @@ export default function CloudflareConnection({ access }: {
     mutateConnection(false, {
       onSuccess: () => {
         setConfirmingDisconnect(false);
-        toast.done(tProvider("providers.cloudflare.cloudflareIsDisconnected2"));
+        toast.done(t("providers.cloudflare.cloudflareIsDisconnected2"));
       },
       onError: (error) => {
         if (isAuthError(error)) return;
         setDisconnectError(
           error instanceof ApiError && error.code === "collection_paused"
             ? collectionPausedMessageText()
-            : tProvider("providers.cloudflare.cloudflareCouldNotBeDisconnectedTryAgain"),
+            : t("providers.cloudflare.cloudflareCouldNotBeDisconnectedTryAgain"),
         );
       },
     });
@@ -377,13 +377,13 @@ export default function CloudflareConnection({ access }: {
 
   const reconnect = useCallback(() => {
     mutateConnection(true, {
-      onSuccess: () => toast.done(tProvider("providers.cloudflare.cloudflareIsConnectedAgain")),
+      onSuccess: () => toast.done(t("providers.cloudflare.cloudflareIsConnectedAgain")),
       onError: (error) => {
         if (isAuthError(error)) return;
         toast.failed(
           error instanceof ApiError && error.code === "collection_paused"
             ? collectionPausedMessageText()
-            : tProvider("providers.cloudflare.cloudflareCouldNotBeReconnectedTryAgain"),
+            : t("providers.cloudflare.cloudflareCouldNotBeReconnectedTryAgain"),
         );
       },
     });
@@ -403,8 +403,8 @@ export default function CloudflareConnection({ access }: {
         <PageFailure
           kind="load"
           headingLevel={2}
-          title={tProvider("providers.cloudflare.couldNotLoadTheCloudflareConnection")}
-          description={tProvider("providers.common.theConnectionAndTheLatestResultCouldNot2")}
+          title={t("providers.cloudflare.couldNotLoadTheCloudflareConnection")}
+          description={t("providers.common.theConnectionAndTheLatestResultCouldNot2")}
           onRetry={() => refresh()}
         />
       </Page>
@@ -419,7 +419,7 @@ export default function CloudflareConnection({ access }: {
           provider="cloudflare"
           labelledBy={headingId}
           access={access}
-          consequence={tProvider("providers.cloudflare.cloudflareSecurityChecksCannotRunUntilAnAdministrator")}
+          consequence={t("providers.cloudflare.cloudflareSecurityChecksCannotRunUntilAnAdministrator")}
         />
       </Page>
     );
@@ -429,20 +429,20 @@ export default function CloudflareConnection({ access }: {
   const scheduleOn = schedule?.enabled ?? false;
   const intervalHours = schedule?.intervalHours ?? DEFAULT_INTERVAL_HOURS;
   // DESIGN.md pattern 18: Run now before the first run, Run again after it.
-  const runLabel = connection.latestRun ? tProvider("providers.common.runAgain") : tProvider("providers.common.runNow");
+  const runLabel = connection.latestRun ? t("providers.common.runAgain") : t("providers.common.runNow");
 
   const headerActions = (
     <>
       {!scheduleOn && (
-        <Button label={tProvider("providers.common.enableSchedule")} variant="secondary" isDisabled={savingSchedule || disconnected} onClick={openSchedule} />
+        <Button label={t("providers.common.enableSchedule")} variant="secondary" isDisabled={savingSchedule || disconnected} onClick={openSchedule} />
       )}
       <Button label={runLabel} variant="secondary" isLoading={starting || running}
         isDisabled={starting || running || disconnected} onClick={runNow} />
-      <PageHeaderMenu label={tProvider("providers.cloudflare.cloudflareConnectionActions")} items={[
+      <PageHeaderMenu label={t("providers.cloudflare.cloudflareConnectionActions")} items={[
         ...(scheduleOn ? [
-          { label: tProvider("providers.common.editSchedule"), isDisabled: savingSchedule || disconnected, onClick: openSchedule },
+          { label: t("providers.common.editSchedule"), isDisabled: savingSchedule || disconnected, onClick: openSchedule },
           {
-            label: tProvider("providers.common.disableSchedule"), isDisabled: savingSchedule,
+            label: t("providers.common.disableSchedule"), isDisabled: savingSchedule,
             onClick: () => changeSchedule({ intervalHours, enabled: false }, false),
           },
           { type: "divider" as const },
@@ -450,9 +450,9 @@ export default function CloudflareConnection({ access }: {
         ...connectionHeaderLinks,
         { type: "divider" as const },
         ...(disconnected
-          ? [{ label: tProvider("providers.common.reconnect"), isDisabled: togglingConnection, onClick: reconnect }]
+          ? [{ label: t("providers.common.reconnect"), isDisabled: togglingConnection, onClick: reconnect }]
           : [{
-            label: tProvider("providers.common.disconnect"), variant: "destructive" as const, isDisabled: togglingConnection,
+            label: t("providers.common.disconnect"), variant: "destructive" as const, isDisabled: togglingConnection,
             onClick: () => {
               setDisconnectError("");
               setConfirmingDisconnect(true);
@@ -470,21 +470,21 @@ export default function CloudflareConnection({ access }: {
     : null;
 
   const facts = (
-    <ContentStack as="section" aria-label={tProvider("providers.common.connection")}>
+    <ContentStack as="section" aria-label={t("providers.common.connection")}>
       <Facts placement="page">
-        <MetadataListItem label={tProvider("providers.common.account")}>
-          {connection.target ? <MachineText>{connection.target}</MachineText> : tProvider("providers.common.notAvailable")}
+        <MetadataListItem label={t("providers.common.account")}>
+          {connection.target ? <MachineText>{connection.target}</MachineText> : t("providers.common.notAvailable")}
         </MetadataListItem>
-        <MetadataListItem label={tProvider("providers.common.schedule")}>
-          {connection.schedule?.enabled ? intervalText(connection.schedule.intervalHours) : tProvider("providers.common.off")}
+        <MetadataListItem label={t("providers.common.schedule")}>
+          {connection.schedule?.enabled ? intervalText(connection.schedule.intervalHours) : t("providers.common.off")}
         </MetadataListItem>
-        <MetadataListItem label={tProvider("providers.common.latestRun")}>
+        <MetadataListItem label={t("providers.common.latestRun")}>
           {connection.running ? <LifecycleText kind="connector_run" state="running" />
-            : connection.latestRun ? <DateText value={connection.latestRun.finishedAt} withTime /> : tProvider("providers.common.noRunYet")}
+            : connection.latestRun ? <DateText value={connection.latestRun.finishedAt} withTime /> : t("providers.common.noRunYet")}
         </MetadataListItem>
-        <MetadataListItem label={tProvider("providers.common.nextRun")}>
+        <MetadataListItem label={t("providers.common.nextRun")}>
           {connection.nextRunAt ? <DateText value={connection.nextRunAt} withTime />
-            : connection.disconnected ? tProvider("providers.common.stopped") : tProvider("providers.common.notScheduled")}
+            : connection.disconnected ? t("providers.common.stopped") : t("providers.common.notScheduled")}
         </MetadataListItem>
       </Facts>
     </ContentStack>
@@ -494,7 +494,7 @@ export default function CloudflareConnection({ access }: {
     <>
       <OverlayPresence value={editingSchedule}>
         <ScheduleDialog enabled={scheduleOn} intervalHours={intervalHours} busy={savingSchedule} error={scheduleError}
-          subtitle={tProvider("providers.cloudflare.scheduledRunsReadTheCloudflareAccountAtThis")}
+          subtitle={t("providers.cloudflare.scheduledRunsReadTheCloudflareAccountAtThis")}
           onSave={(hours) => changeSchedule({ intervalHours: hours, enabled: true }, true)}
           onClose={() => setEditingSchedule(false)} />
       </OverlayPresence>
@@ -502,9 +502,9 @@ export default function CloudflareConnection({ access }: {
       <OverlayPresence value={confirmingDisconnect}>
         <ConfirmDialog
           onClose={() => setConfirmingDisconnect(false)}
-          title={tProvider("providers.cloudflare.disconnectCloudflare")}
-          description={tProvider("providers.common.noNewRunStartsIncludingScheduledRunsEvery2")}
-          actionLabel={tProvider("providers.common.disconnect")}
+          title={t("providers.cloudflare.disconnectCloudflare")}
+          description={t("providers.common.noNewRunStartsIncludingScheduledRunsEvery2")}
+          actionLabel={t("providers.common.disconnect")}
           isBusy={togglingConnection}
           error={disconnectError || undefined}
           onConfirm={confirmDisconnect}
@@ -523,14 +523,14 @@ export default function CloudflareConnection({ access }: {
       facts={facts}
       overlays={overlays}
     >
-      <Region title={tProvider("providers.common.tests")}
+      <Region title={t("providers.common.tests")}
         meta={running ? <LifecycleText kind="connector_run" state="running" /> : undefined}
-        description={tProvider("providers.cloudflare.automatedSecurityChecksForTheConnectedCloudflareAccount")}>
+        description={t("providers.cloudflare.automatedSecurityChecksForTheConnectedCloudflareAccount")}>
         <CloudflareTestsTable rows={testRows} running={running} />
       </Region>
 
-      <Region title={tProvider("providers.common.access")} description={tProvider("providers.cloudflare.theReadOnlyPermissionsTheAccountAPIToken")}>
-        <Rows aria-label={tProvider("providers.cloudflare.cloudflareAccess")}>
+      <Region title={t("providers.common.access")} description={t("providers.cloudflare.theReadOnlyPermissionsTheAccountAPIToken")}>
+        <Rows aria-label={t("providers.cloudflare.cloudflareAccess")}>
           {connection.permissions.map((permission) => (
             <ListItem
               key={permission.permission}

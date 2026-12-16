@@ -1,5 +1,4 @@
-import { connectorText } from "../connectors/connectorText";
-import { formatCount } from "../ui/format";
+import { connectorCount, connectorText } from "../connectors/connectorText";
 import { useTranslation } from "react-i18next";
 import { Banner } from "@astryxdesign/core/Banner";
 import { Button } from "@astryxdesign/core/Button";
@@ -371,7 +370,7 @@ export default function HerokuConnection({ access }: { access: WorkspaceAccess }
         <>
           <Region
             title={t("providers.common.tests")}
-            meta={running ? <LifecycleText kind="connector_run" state="running" /> : t("providers.common.tests2", { v0: formatCount(testCount) })}
+            meta={running ? <LifecycleText kind="connector_run" state="running" /> : t("providers.common.tests2", { v0: connectorCount(testCount) })}
             description={latestRun === null
               ? running
                 ? t("providers.common.theFirstRunIsInProgressResultsAppear")
@@ -421,7 +420,7 @@ export default function HerokuConnection({ access }: { access: WorkspaceAccess }
           {latestRun ? (
             <Region
               title={t("providers.common.tests")}
-              meta={t("providers.common.tests2", { v0: formatCount(testCount) })}
+              meta={t("providers.common.tests2", { v0: connectorCount(testCount) })}
               description={t("providers.heroku.earlierResultsRecordedBeforeHerokuWasDisconnectedReconnect")}
             >
               <HerokuTestsTable
@@ -433,7 +432,7 @@ export default function HerokuConnection({ access }: { access: WorkspaceAccess }
           ) : (
             <Region
               title={t("providers.common.tests")}
-              meta={t("providers.common.tests2", { v0: formatCount(testCount) })}
+              meta={t("providers.common.tests2", { v0: connectorCount(testCount) })}
               description={t("providers.heroku.connectHerokuToVerifyTheServerTokenFile")}
             >
               <EmptyState

@@ -1050,7 +1050,14 @@
     "fixedDueDate": "Due date was fixed when the {{item}} was recorded.",
     "utcTodayOrLaterFixedOnceThe": "UTC, today or later. Fixed once the task is recorded.",
     "changeOwner": "Change owner",
-    "severity": "Severity",
+    "severity": {
+      "critical": "Critical",
+      "high": "High",
+      "medium": "Medium",
+      "low": "Low",
+      "info": "Info",
+      "other": "Other"
+    },
     "dueDate": "Due date",
     "couldNotLoadTheDefaultDueDates": "Could not load the default due dates.",
     "reasonForADifferentDate": "Reason for a different date",
@@ -2810,7 +2817,12 @@
       "useACustomRoleWithOnlyTheFour2": "Use a custom role with only the four read permissions below, or scope the Application Key to them (the built-in Datadog Read Only Role includes logs_read_data and logs_read_index_data by default). Each run reads both key files fresh on the server and never requests raw log data.",
       "workingArchives": "Working archives",
       "workingArchivesCount_one": "{{amount}} working archive",
-      "workingArchivesCount_other": "{{amount}} working archives"
+      "workingArchivesCount_other": "{{amount}} working archives",
+      "rulesTotal_one": "{{amount}} rule",
+      "rulesTotal_other": "{{amount}} rules",
+      "archivesTotal_one": "{{amount}} archive",
+      "archivesTotal_other": "{{amount}} archives",
+      "severityCount": "{{amount}} {{severity}}"
     },
     "deel": {
       "aDeelRunIsAlreadyInProgress": "A Deel run is already in progress.",

@@ -31,7 +31,7 @@ export function ConnectWorkspaceDrawer({
   onConnect: (input: BitbucketConnectRequest) => void;
   onClose: () => void;
 }) {
-  const { t: tProvider } = useTranslation("evidence-connectors");
+  const { t } = useTranslation("evidence-connectors");
   const initialWorkspace = existing?.bbWorkspace ?? "";
   const initialEmail = existing?.accountEmail ?? "";
   const initialScheduleEnabled = existing?.scheduleEnabled ?? false;
@@ -52,13 +52,13 @@ export function ConnectWorkspaceDrawer({
   const intervalValid = !scheduleEnabled || (/^[0-9]+$/.test(intervalText.trim()) && isInterval(parsedInterval));
 
   const workspaceError = trimmedWorkspace.length === 0
-    ? tProvider("providers.bitbucket.enterTheBitbucketCloudWorkspaceSlugOrUUID")
+    ? t("providers.bitbucket.enterTheBitbucketCloudWorkspaceSlugOrUUID")
     : !isValidWorkspaceSlug(trimmedWorkspace)
-      ? tProvider("providers.bitbucket.useLowercaseLettersDigitsHyphensUnderscoresOrA")
+      ? t("providers.bitbucket.useLowercaseLettersDigitsHyphensUnderscoresOrA")
       : undefined;
 
   const emailError = trimmedEmail.length > 0 && !isValidEmail(trimmedEmail)
-    ? tProvider("providers.bitbucket.enterAValidAtlassianAccountEmailAddress")
+    ? t("providers.bitbucket.enterAValidAtlassianAccountEmailAddress")
     : undefined;
 
   const intervalError = !intervalValid ? intervalRuleText() : undefined;
@@ -70,16 +70,16 @@ export function ConnectWorkspaceDrawer({
     || (scheduleEnabled && intervalText.trim() !== initialInterval.trim());
 
   const title = existing?.connected
-    ? tProvider("providers.bitbucket.editBitbucketCloudConnection")
+    ? t("providers.bitbucket.editBitbucketCloudConnection")
     : existing
-      ? tProvider("providers.bitbucket.reconnectBitbucketCloudWorkspace")
-      : tProvider("providers.bitbucket.connectBitbucketCloudWorkspace");
+      ? t("providers.bitbucket.reconnectBitbucketCloudWorkspace")
+      : t("providers.bitbucket.connectBitbucketCloudWorkspace");
 
   const submitLabel = existing?.connected
-    ? tProvider("providers.bitbucket.saveConnection")
+    ? t("providers.bitbucket.saveConnection")
     : existing
-      ? tProvider("providers.bitbucket.reconnectWorkspace")
-      : tProvider("providers.bitbucket.connectWorkspace");
+      ? t("providers.bitbucket.reconnectWorkspace")
+      : t("providers.bitbucket.connectWorkspace");
 
   function handleSubmit() {
     setSubmitted(true);
@@ -97,7 +97,7 @@ export function ConnectWorkspaceDrawer({
     <FormDrawer
       isOpen
       title={title}
-      subtitle={tProvider("providers.bitbucket.verifiesYourServerCredentialAndConnectsThisBitbucket")}
+      subtitle={t("providers.bitbucket.verifiesYourServerCredentialAndConnectsThisBitbucket")}
       submitLabel={submitLabel}
       isSubmitting={busy}
       isDirty={dirty}
@@ -106,8 +106,8 @@ export function ConnectWorkspaceDrawer({
       onClose={onClose}
     >
       <TextInput
-        label={tProvider("providers.bitbucket.bitbucketWorkspace")}
-        description={tProvider("providers.bitbucket.workspaceSlugLowercaseLettersDigitsHyphensOrUnderscores")}
+        label={t("providers.bitbucket.bitbucketWorkspace")}
+        description={t("providers.bitbucket.workspaceSlugLowercaseLettersDigitsHyphensOrUnderscores")}
         value={bbWorkspace}
         onChange={setBbWorkspace}
         onBlur={() => setTouchedWorkspace(true)}
@@ -115,9 +115,9 @@ export function ConnectWorkspaceDrawer({
         status={(submitted || touchedWorkspace) && workspaceError ? { type: "error", message: workspaceError } : undefined}
       />
       <TextInput
-        label={tProvider("providers.bitbucket.atlassianAccountEmail")}
+        label={t("providers.bitbucket.atlassianAccountEmail")}
         isOptional
-        description={tProvider("providers.bitbucket.emailForBasicAuthenticationWithAScopedAtlassian")}
+        description={t("providers.bitbucket.emailForBasicAuthenticationWithAScopedAtlassian")}
         value={accountEmail}
         onChange={setAccountEmail}
         onBlur={() => setTouchedEmail(true)}
@@ -125,15 +125,15 @@ export function ConnectWorkspaceDrawer({
         status={(submitted || touchedEmail) && emailError ? { type: "error", message: emailError } : undefined}
       />
       <CheckboxInput
-        label={tProvider("providers.common.enableScheduledCollection")}
-        description={tProvider("providers.bitbucket.automaticallyCollectBitbucketCloudEvidenceOnAFixed")}
+        label={t("providers.common.enableScheduledCollection")}
+        description={t("providers.bitbucket.automaticallyCollectBitbucketCloudEvidenceOnAFixed")}
         value={scheduleEnabled}
         onChange={setScheduleEnabled}
         isDisabled={busy}
       />
       {scheduleEnabled && (
         <TextInput
-          label={tProvider("providers.common.intervalHours")}
+          label={t("providers.common.intervalHours")}
           type="text"
           inputMode="numeric"
           description={intervalRuleText()}

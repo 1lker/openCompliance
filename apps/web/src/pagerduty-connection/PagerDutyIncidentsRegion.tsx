@@ -1,5 +1,4 @@
-import { connectorText } from "../connectors/connectorText";
-import { formatCount } from "../ui/format";
+import { connectorCount, connectorText } from "../connectors/connectorText";
 import { useTranslation } from "react-i18next";
 import { MetadataListItem } from "@astryxdesign/core/MetadataList";
 import { proportional, type TableColumn } from "@astryxdesign/core/Table";
@@ -20,7 +19,7 @@ import { ActionLink } from "../ui/layout/ActionLink";
 const DEFAULT_LOOKBACK_DAYS = 30;
 
 function daysText(days: number): string {
-  return connectorText("providers.common.days2", { count: days, amount: formatCount(days) });
+  return connectorText("providers.common.days2", { count: days, amount: connectorCount(days) });
 }
 
 function majorRuleText(priorities: readonly string[] | null): string {
@@ -63,7 +62,7 @@ function followUpsText(
   if (!reviewsComplete || row.reviewStatus === null) return connectorText("providers.common.notEvaluated");
   if (row.reviewStatus === "missing_review") return connectorText("providers.pagerduty.noReview");
   if (row.actionItemsTotal === 0) return connectorText("providers.pagerduty.noFollowUps");
-  return connectorText("providers.common.ofCompleted", { v0: formatCount(row.actionItemsCompleted), v1: formatCount(row.actionItemsTotal) });
+  return connectorText("providers.common.ofCompleted", { v0: connectorCount(row.actionItemsCompleted), v1: connectorCount(row.actionItemsTotal) });
 }
 
 function notEvaluatedReason(connection: PagerdutyConnection): string {
@@ -122,7 +121,7 @@ function IncidentsTable({
         && row.reviewStatus !== "missing_review";
       const narrowFollowUps = row.actionItemsTotal === 0
         ? t("providers.pagerduty.noFollowUps")
-        : t("providers.pagerduty.followUpsOfCompleted", { v0: formatCount(row.actionItemsCompleted), v1: formatCount(row.actionItemsTotal) });
+        : t("providers.pagerduty.followUpsOfCompleted", { v0: connectorCount(row.actionItemsCompleted), v1: connectorCount(row.actionItemsTotal) });
       return (
         <TightStack>
           <Text weight="semibold"><BreakAtSeparators value={incidentHeading(row)} /></Text>
@@ -252,8 +251,8 @@ export default function PagerDutyIncidentsRegion({ connection }: { connection: P
 
   const meta = timingsComplete
     ? lookbacksDiffer
-      ? t("providers.pagerduty.inReviews", { count: run.incidentTimings.totalIncidents, amount: formatCount(run.incidentTimings.totalIncidents), v2: daysText(timingLookbackDays), v3: daysText(reviewLookbackDays) })
-      : t("providers.pagerduty.in", { count: run.incidentTimings.totalIncidents, amount: formatCount(run.incidentTimings.totalIncidents), v2: daysText(timingLookbackDays) })
+      ? t("providers.pagerduty.inReviews", { count: run.incidentTimings.totalIncidents, amount: connectorCount(run.incidentTimings.totalIncidents), v2: daysText(timingLookbackDays), v3: daysText(reviewLookbackDays) })
+      : t("providers.pagerduty.in", { count: run.incidentTimings.totalIncidents, amount: connectorCount(run.incidentTimings.totalIncidents), v2: daysText(timingLookbackDays) })
     : undefined;
 
   return (
@@ -288,7 +287,7 @@ export default function PagerDutyIncidentsRegion({ connection }: { connection: P
           {planGated
             ? t("providers.pagerduty.notOnThisPlan")
             : reviewsComplete
-              ? t("providers.common.ofCompleted", { v0: formatCount(run.postIncidentReviews.completedReviews), v1: formatCount(run.postIncidentReviews.majorIncidents) })
+              ? t("providers.common.ofCompleted", { v0: connectorCount(run.postIncidentReviews.completedReviews), v1: connectorCount(run.postIncidentReviews.majorIncidents) })
               : t("providers.common.notEvaluated")}
         </MetadataListItem>
       </Facts>

@@ -1,5 +1,4 @@
-import { connectorText } from "../connectors/connectorText";
-import { formatCount } from "../ui/format";
+import { connectorCount, connectorText, severityName } from "../connectors/connectorText";
 import { useTranslation } from "react-i18next";
 import { ListItem } from "@astryxdesign/core/List";
 import { MetadataListItem } from "@astryxdesign/core/MetadataList";
@@ -80,13 +79,13 @@ const SEVERITY_ORDER: Record<string, number> = {
 
 function daysText(days: number | null): string {
   if (days === null) return connectorText("providers.common.notSet");
-  return connectorText("providers.common.days2", { count: days, amount: formatCount(days) });
+  return connectorText("providers.common.days2", { count: days, amount: connectorCount(days) });
 }
 
 function severityLabel(severity: string): string {
   const lower = severity.trim().toLowerCase();
   if (!lower) return connectorText("providers.common.unknown");
-  return lower.charAt(0).toUpperCase() + lower.slice(1);
+  return severityName(lower);
 }
 
 function scopeSourceText(source: SnykScopeSource): string {
@@ -115,11 +114,11 @@ function formatProjectLabel(repository: string, projectName: string): string | n
 
 function projectCountItems(repo: SnykRepositoryStatus, listingUnavailable: boolean): string[] {
   if (repo.activeProjects > 0) {
-    const active = connectorText("providers.snyk.activeProjects", { count: repo.activeProjects, amount: formatCount(repo.activeProjects) });
+    const active = connectorText("providers.snyk.activeProjects", { count: repo.activeProjects, amount: connectorCount(repo.activeProjects) });
     return repo.inactiveProjects > 0 ? [active, connectorText("providers.snyk.inactive", { v0: repo.inactiveProjects })] : [active];
   }
   if (repo.inactiveProjects > 0) {
-    return [connectorText("providers.snyk.inactiveProjects", { count: repo.inactiveProjects, amount: formatCount(repo.inactiveProjects) })];
+    return [connectorText("providers.snyk.inactiveProjects", { count: repo.inactiveProjects, amount: connectorCount(repo.inactiveProjects) })];
   }
   return [listingUnavailable ? connectorText("providers.snyk.projectStatusNotAvailable") : connectorText("providers.snyk.noActiveProjects")];
 }
@@ -135,11 +134,11 @@ function staleProjectsText(repo: SnykRepositoryStatus): string | null {
 
 function repositoryFindingsItems(repo: SnykRepositoryStatus): string[] {
   const parts: string[] = [];
-  if (repo.openCritical > 0) parts.push(connectorText("providers.snyk.critical2", { v0: formatCount(repo.openCritical) }));
-  if (repo.openHigh > 0) parts.push(connectorText("providers.snyk.high", { v0: formatCount(repo.openHigh) }));
-  if (repo.openMedium > 0) parts.push(connectorText("providers.snyk.medium", { v0: formatCount(repo.openMedium) }));
-  if (repo.openLow > 0) parts.push(connectorText("providers.snyk.low", { v0: formatCount(repo.openLow) }));
-  if (repo.ignoredCount > 0) parts.push(connectorText("providers.snyk.ignored", { v0: formatCount(repo.ignoredCount) }));
+  if (repo.openCritical > 0) parts.push(connectorText("providers.snyk.critical2", { v0: connectorCount(repo.openCritical) }));
+  if (repo.openHigh > 0) parts.push(connectorText("providers.snyk.high", { v0: connectorCount(repo.openHigh) }));
+  if (repo.openMedium > 0) parts.push(connectorText("providers.snyk.medium", { v0: connectorCount(repo.openMedium) }));
+  if (repo.openLow > 0) parts.push(connectorText("providers.snyk.low", { v0: connectorCount(repo.openLow) }));
+  if (repo.ignoredCount > 0) parts.push(connectorText("providers.snyk.ignored", { v0: connectorCount(repo.ignoredCount) }));
   return parts;
 }
 
@@ -150,10 +149,10 @@ function repositoryFindingsText(repo: SnykRepositoryStatus): string | null {
 
 export function syncSummaryText(sync: VulnerabilityFeedSyncSummary): string {
   const parts: string[] = [];
-  if (sync.createdCount > 0) parts.push(connectorText("providers.snyk.added", { v0: formatCount(sync.createdCount) }));
-  if (sync.updatedCount > 0) parts.push(connectorText("providers.snyk.updated", { v0: formatCount(sync.updatedCount) }));
-  if (sync.closedAsFixedCount > 0) parts.push(connectorText("providers.snyk.closed", { v0: formatCount(sync.closedAsFixedCount) }));
-  if (parts.length === 0) return sync.unchangedCount > 0 ? connectorText("providers.snyk.unchanged", { v0: formatCount(sync.unchangedCount) }) : connectorText("providers.snyk.upToDate");
+  if (sync.createdCount > 0) parts.push(connectorText("providers.snyk.added", { v0: connectorCount(sync.createdCount) }));
+  if (sync.updatedCount > 0) parts.push(connectorText("providers.snyk.updated", { v0: connectorCount(sync.updatedCount) }));
+  if (sync.closedAsFixedCount > 0) parts.push(connectorText("providers.snyk.closed", { v0: connectorCount(sync.closedAsFixedCount) }));
+  if (parts.length === 0) return sync.unchangedCount > 0 ? connectorText("providers.snyk.unchanged", { v0: connectorCount(sync.unchangedCount) }) : connectorText("providers.snyk.upToDate");
   return parts.join(" · ");
 }
 
@@ -418,7 +417,7 @@ export function SnykRepositoriesRegion({
           {monitored && !unreadable
             ? scopeSourceText(monitored.scopeSource)
             : overrideCount > 0
-              ? t("providers.snyk.configured", { v0: formatCount(overrideCount) })
+              ? t("providers.snyk.configured", { v0: connectorCount(overrideCount) })
               : t("providers.snyk.automatic")}
         </MetadataListItem>
         {monitored && !unreadable && monitored.neverScanned > 0 && (
@@ -639,8 +638,8 @@ export function SnykFindingsRegion({
   const overdueSummary = sla && !unreadable
     ? overdueCount > 0
       ? [
-        sla.overdueCritical > 0 ? t("providers.snyk.critical2", { v0: formatCount(sla.overdueCritical) }) : null,
-        sla.overdueHigh > 0 ? t("providers.snyk.high", { v0: formatCount(sla.overdueHigh) }) : null,
+        sla.overdueCritical > 0 ? t("providers.snyk.critical2", { v0: connectorCount(sla.overdueCritical) }) : null,
+        sla.overdueHigh > 0 ? t("providers.snyk.high", { v0: connectorCount(sla.overdueHigh) }) : null,
       ].filter(Boolean).join(" · ")
       : sla.inScopeRepositories === 0
         ? null
@@ -773,7 +772,7 @@ export function SnykAccessRegion({ permissions }: {
   return (
     <Region
       title={t("providers.common.access")}
-      meta={t("providers.common.permissions", { count: permissions.length, amount: formatCount(permissions.length) })}
+      meta={t("providers.common.permissions", { count: permissions.length, amount: connectorCount(permissions.length) })}
       description={accessDescriptionText()}
     >
       <Rows kind="settings" aria-label={t("providers.snyk.snykPermissions")}>

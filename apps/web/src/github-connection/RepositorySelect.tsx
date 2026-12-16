@@ -28,11 +28,11 @@ export function RepositorySelect({ selected, value, onChange, isDisabled }: {
   onChange: (repositoryId: string) => void;
   isDisabled?: boolean;
 }) {
-  const { t: tProvider } = useTranslation("evidence-connectors");
+  const { t } = useTranslation("evidence-connectors");
   if (selected.length < 2) return null;
   return (
     <Selector
-      label={tProvider("providers.common.repository")}
+      label={t("providers.common.repository")}
       value={selected.some((repository) => repository.repositoryId === value) ? value : undefined}
       options={selected.map((repository) => ({ value: repository.repositoryId, label: repository.fullName }))}
       onChange={onChange}

@@ -1,5 +1,4 @@
-import { connectorText } from "../connectors/connectorText";
-import { formatCount } from "../ui/format";
+import { connectorCount, connectorText } from "../connectors/connectorText";
 import { useTranslation } from "react-i18next";
 import { MetadataListItem } from "@astryxdesign/core/MetadataList";
 import { proportional, type TableColumn } from "@astryxdesign/core/Table";
@@ -30,7 +29,7 @@ export function approvalSummary(
 ): string {
   const retrospective = assessment.retrospectivelyApproved ?? 0;
   const totalApproved = assessment.approved + retrospective;
-  const base = connectorText("providers.common.ofApproved", { v0: formatCount(totalApproved), v1: formatCount(assessment.sampledTickets) });
+  const base = connectorText("providers.common.ofApproved", { v0: connectorCount(totalApproved), v1: connectorCount(assessment.sampledTickets) });
   return retrospective > 0 ? connectorText("providers.common.retrospective", { v0: base, v1: retrospective }) : base;
 }
 
@@ -50,7 +49,7 @@ function emergencyPolicyText(
 
 function daysText(days: number | null): string {
   if (days === null) return connectorText("providers.common.notSet");
-  return connectorText("providers.common.days2", { count: days, amount: formatCount(days) });
+  return connectorText("providers.common.days2", { count: days, amount: connectorCount(days) });
 }
 
 function listText(values: readonly string[] | null, pluralLabel: string): string {
@@ -64,7 +63,7 @@ function labelsText(values: readonly string[] | null): string {
   if (values === null) return connectorText("providers.common.notSet");
   if (values.length === 0) return connectorText("providers.linear.allIssues");
   if (values.length <= 2) return values.join(", ");
-  return connectorText("providers.linear.labels", { v0: formatCount(values.length) });
+  return connectorText("providers.linear.labels", { v0: connectorCount(values.length) });
 }
 
 function actorText(actor: LinearActor | null): string | null {

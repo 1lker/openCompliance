@@ -47,14 +47,14 @@ export function ConsentDrawer({
   onContinue: () => void;
   onClose: () => void;
 }) {
-  const { t: tProvider } = useTranslation("evidence-connectors");
+  const { t } = useTranslation("evidence-connectors");
   return (
     <FormDrawer
       isOpen={isOpen}
-      title={reconnecting ? tProvider("providers.googleWorkspace.reconnectGoogleWorkspace") : tProvider("providers.googleWorkspace.connectGoogleWorkspace")}
-      subtitle={tProvider("providers.googleWorkspace.googleAsksYouToApproveReadOnlyAccess")}
+      title={reconnecting ? t("providers.googleWorkspace.reconnectGoogleWorkspace") : t("providers.googleWorkspace.connectGoogleWorkspace")}
+      subtitle={t("providers.googleWorkspace.googleAsksYouToApproveReadOnlyAccess")}
       size="wide"
-      submitLabel={tProvider("providers.googleWorkspace.continueToGoogle")}
+      submitLabel={t("providers.googleWorkspace.continueToGoogle")}
       isSubmitting={busy}
       isDirty={false}
       error={error || undefined}
@@ -64,13 +64,13 @@ export function ConsentDrawer({
       <ContentStack>
         <Text as="p">
           {unattended
-            ? tProvider("providers.googleWorkspace.openComplianceKeepsAnEncryptedRefreshTokenFrom2")
-            : tProvider("providers.googleWorkspace.scheduledCollectionIsNotSetUpOnThis")}
+            ? t("providers.googleWorkspace.openComplianceKeepsAnEncryptedRefreshTokenFrom2")
+            : t("providers.googleWorkspace.scheduledCollectionIsNotSetUpOnThis")}
         </Text>
         <Text as="p" color="secondary">
-          {tProvider("providers.googleWorkspace.signInWithAGoogleWorkspaceAdministratorAccount")}
+          {t("providers.googleWorkspace.signInWithAGoogleWorkspaceAdministratorAccount")}
         </Text>
-        <ContentStack as="section" role="region" tabIndex={0} aria-label={tProvider("providers.common.readOnlyPermissions")}>
+        <ContentStack as="section" role="region" tabIndex={0} aria-label={t("providers.common.readOnlyPermissions")}>
           <GoogleScopeList scopes={scopes} />
         </ContentStack>
       </ContentStack>
@@ -83,11 +83,11 @@ const reasonRuleText = () => connectorText("providers.googleWorkspace.enterWhyAs
 
 /** Every decision kept for the account, newest first: what was decided, why, who decided and when. */
 function EarlierDecisions({ decisions }: { decisions: readonly GoogleRosterDecisionEntry[] }) {
-  const { t: tProvider } = useTranslation("evidence-connectors");
+  const { t } = useTranslation("evidence-connectors");
   const headingId = useId();
   if (decisions.length === 0) return null;
   return (
-    <Region level={3} title={tProvider("providers.googleWorkspace.earlierDecisions")} headingId={headingId}>
+    <Region level={3} title={t("providers.googleWorkspace.earlierDecisions")} headingId={headingId}>
       <Rows aria-labelledby={headingId}>
         {decisions.map((record) => (
           <ListItem
@@ -128,7 +128,7 @@ export function RosterDecisionDrawer({
   onSave: (decision: GoogleRosterDecision, reason: string) => void;
   onClose: () => void;
 }) {
-  const { t: tProvider } = useTranslation("evidence-connectors");
+  const { t } = useTranslation("evidence-connectors");
   const returning = target?.kind === "excluded";
   const [decision, setDecision] = useState<GoogleRosterDecision | "">("");
   const [reason, setReason] = useState("");
@@ -144,10 +144,10 @@ export function RosterDecisionDrawer({
 
   const difference = target?.kind === "difference" ? target.difference : null;
   const removed = difference?.kind === "removed";
-  const acceptLabel = removed ? tProvider("providers.googleWorkspace.removeFromTheRoster2") : tProvider("providers.googleWorkspace.addToTheRoster");
+  const acceptLabel = removed ? t("providers.googleWorkspace.removeFromTheRoster2") : t("providers.googleWorkspace.addToTheRoster");
   const acceptDescription = removed
-    ? tProvider("providers.googleWorkspace.thisAccountNoLongerHoldsAnAdministratorRole")
-    : tProvider("providers.googleWorkspace.laterCollectionsCheckThisAdministratorS2Step");
+    ? t("providers.googleWorkspace.thisAccountNoLongerHoldsAnAdministratorRole")
+    : t("providers.googleWorkspace.laterCollectionsCheckThisAdministratorS2Step");
   const chosen = returning ? "accept" : decision;
 
   function save() {
@@ -172,12 +172,12 @@ export function RosterDecisionDrawer({
   return (
     <FormDrawer
       isOpen={target !== null}
-      title={returning ? tProvider("providers.googleWorkspace.returnToRoster") : tProvider("providers.googleWorkspace.reviewAdministratorDifference")}
+      title={returning ? t("providers.googleWorkspace.returnToRoster") : t("providers.googleWorkspace.reviewAdministratorDifference")}
       subtitle={returning
-        ? tProvider("providers.googleWorkspace.laterCollectionsCheckThisAdministratorAgainTheDecision")
-        : tProvider("providers.googleWorkspace.savesARosterDecisionKeepsItAndRecords")}
+        ? t("providers.googleWorkspace.laterCollectionsCheckThisAdministratorAgainTheDecision")
+        : t("providers.googleWorkspace.savesARosterDecisionKeepsItAndRecords")}
       size="wide"
-      submitLabel={returning ? tProvider("providers.googleWorkspace.returnToRoster") : tProvider("providers.common.saveDecision")}
+      submitLabel={returning ? t("providers.googleWorkspace.returnToRoster") : t("providers.common.saveDecision")}
       isSubmitting={busy}
       error={error || undefined}
       isDirty={decision !== "" || reason !== ""}
@@ -203,7 +203,7 @@ export function RosterDecisionDrawer({
       )}
       {!returning && (
         <RadioList
-          label={tProvider("providers.common.decision")}
+          label={t("providers.common.decision")}
           value={decision}
           isDisabled={busy}
           status={fieldStatus(problem, "decision")}
@@ -215,13 +215,13 @@ export function RosterDecisionDrawer({
           <RadioListItem value="accept" label={acceptLabel} description={acceptDescription} />
           <RadioListItem
             value="exclude"
-            label={tProvider("providers.googleWorkspace.excludeFromTheCheckedPopulation")}
-            description={tProvider("providers.googleWorkspace.theAccountStaysListedAsExcludedWithYour")}
+            label={t("providers.googleWorkspace.excludeFromTheCheckedPopulation")}
+            description={t("providers.googleWorkspace.theAccountStaysListedAsExcludedWithYour")}
           />
         </RadioList>
       )}
       <TextArea
-        label={tProvider("providers.common.reason")}
+        label={t("providers.common.reason")}
         value={reason}
         onChange={(value) => {
           setReason(value);

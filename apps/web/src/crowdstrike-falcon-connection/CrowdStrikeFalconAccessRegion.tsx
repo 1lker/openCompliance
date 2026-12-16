@@ -1,5 +1,4 @@
-import { connectorText } from "../connectors/connectorText";
-import { formatCount } from "../ui/format";
+import { connectorCount, connectorText } from "../connectors/connectorText";
 import { useTranslation } from "react-i18next";
 import { ListItem } from "@astryxdesign/core/List";
 import { MetadataListItem } from "@astryxdesign/core/MetadataList";
@@ -32,23 +31,23 @@ export default function CrowdStrikeFalconAccessRegion({ scopes, description, con
   description: string;
   configured: boolean;
 }) {
-  const { t: tProvider } = useTranslation("evidence-connectors");
+  const { t } = useTranslation("evidence-connectors");
   const narrow = useIsNarrow();
 
   return (
     <Region
-      title={tProvider("providers.common.access")}
-      meta={tProvider("providers.common.scopesCount", { count: scopes.length, amount: formatCount(scopes.length) })}
+      title={t("providers.common.access")}
+      meta={t("providers.common.scopesCount", { count: scopes.length, amount: connectorCount(scopes.length) })}
       description={description}
     >
       {configured && (
-        <Facts placement="page" aria-label={tProvider("providers.common.credentialModel")}>
-          <MetadataListItem label={tProvider("providers.common.signsInWith")}>{tProvider("providers.crowdstrikeFalcon.clientSecretFileOnTheServer")}</MetadataListItem>
-          <MetadataListItem label={tProvider("providers.crowdstrikeFalcon.supportedClouds")}>{tProvider("providers.crowdstrikeFalcon.usClouds")}</MetadataListItem>
+        <Facts placement="page" aria-label={t("providers.common.credentialModel")}>
+          <MetadataListItem label={t("providers.common.signsInWith")}>{t("providers.crowdstrikeFalcon.clientSecretFileOnTheServer")}</MetadataListItem>
+          <MetadataListItem label={t("providers.crowdstrikeFalcon.supportedClouds")}>{t("providers.crowdstrikeFalcon.usClouds")}</MetadataListItem>
         </Facts>
       )}
       {scopes.length > 0 && (
-        <Rows aria-label={tProvider("providers.crowdstrikeFalcon.crowdstrikeFalconScopes")}>
+        <Rows aria-label={t("providers.crowdstrikeFalcon.crowdstrikeFalconScopes")}>
           {scopes.map((item) => {
             const status = (
               <LifecycleText

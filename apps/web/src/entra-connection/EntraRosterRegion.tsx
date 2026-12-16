@@ -1,5 +1,4 @@
-import { connectorText } from "../connectors/connectorText";
-import { formatCount } from "../ui/format";
+import { connectorCount, connectorText } from "../connectors/connectorText";
 import { useTranslation } from "react-i18next";
 import { Button } from "@astryxdesign/core/Button";
 import { MoreMenu, type MoreMenuProps } from "@astryxdesign/core/MoreMenu";
@@ -121,7 +120,7 @@ function rosterSummaryMeta(
     checked > 0 ? connectorText("providers.entra.checked2", { v0: checked }) : null,
     activeExcluded > 0 ? connectorText("providers.common.excluded2", { v0: activeExcluded }) : null,
     expiredExcluded > 0
-      ? connectorText("providers.entra.expiredExclusions", { count: expiredExcluded, amount: formatCount(expiredExcluded) })
+      ? connectorText("providers.entra.expiredExclusions", { count: expiredExcluded, amount: connectorCount(expiredExcluded) })
       : null,
     notEvaluated > 0 ? connectorText("providers.entra.notEvaluated", { v0: notEvaluated }) : null,
   ].filter(Boolean).join(" · ");
@@ -248,7 +247,7 @@ function DifferencesRegion({
   onExclude: (target: AccountTarget) => void;
   onRequestRemove: (target: AccountTarget, action: RemovalAction) => void;
 }) {
-  const { t: tProvider } = useTranslation("evidence-connectors");
+  const { t } = useTranslation("evidence-connectors");
   const targetFor = (row: DifferenceRow): AccountTarget => ({
     objectId: row.userId,
     displayName: row.displayName,
@@ -264,12 +263,12 @@ function DifferencesRegion({
       return [
         entry.decision === "excluded"
           ? {
-            label: tProvider("providers.entra.endExclusion"),
+            label: t("providers.entra.endExclusion"),
             variant: "destructive" as const,
             onClick: () => onRequestRemove(target, "end_exclusion"),
           }
           : {
-            label: tProvider("providers.entra.removeFromRoster"),
+            label: t("providers.entra.removeFromRoster"),
             variant: "destructive" as const,
             onClick: () => onRequestRemove(target, "remove"),
           },
@@ -279,19 +278,19 @@ function DifferencesRegion({
       return [
         ...(entry?.decision !== "expected"
           ? [{
-            label: tProvider("providers.entra.addToRoster"),
-            onClick: () => onQuickDecide(row.userId, { change: "expected" }, tProvider("providers.common.addedToTheRoster")),
+            label: t("providers.entra.addToRoster"),
+            onClick: () => onQuickDecide(row.userId, { change: "expected" }, t("providers.common.addedToTheRoster")),
           }]
           : []),
         {
-          label: entry?.decision === "excluded" ? tProvider("providers.entra.changeExclusion") : tProvider("providers.entra.exclude"),
+          label: entry?.decision === "excluded" ? t("providers.entra.changeExclusion") : t("providers.entra.exclude"),
           onClick: () => onExclude(target),
         },
         ...(entry?.decision === "expected"
           ? [
             { type: "divider" as const },
             {
-              label: tProvider("providers.entra.removeFromRoster"),
+              label: t("providers.entra.removeFromRoster"),
               variant: "destructive" as const,
               onClick: () => onRequestRemove(target, "remove"),
             },
@@ -301,7 +300,7 @@ function DifferencesRegion({
           ? [
             { type: "divider" as const },
             {
-              label: tProvider("providers.entra.endExclusion"),
+              label: t("providers.entra.endExclusion"),
               variant: "destructive" as const,
               onClick: () => onRequestRemove(target, "end_exclusion"),
             },
@@ -311,19 +310,19 @@ function DifferencesRegion({
     }
     if (!entry) {
       return [{
-        label: tProvider("providers.entra.addToRoster"),
-        onClick: () => onQuickDecide(row.userId, { change: "expected" }, tProvider("providers.common.addedToTheRoster")),
+        label: t("providers.entra.addToRoster"),
+        onClick: () => onQuickDecide(row.userId, { change: "expected" }, t("providers.common.addedToTheRoster")),
       }];
     }
     if (entry.decision === "excluded") {
       return [{
-        label: tProvider("providers.entra.endExclusion"),
+        label: t("providers.entra.endExclusion"),
         variant: "destructive" as const,
         onClick: () => onRequestRemove(target, "end_exclusion"),
       }];
     }
     return [{
-      label: tProvider("providers.entra.removeFromRoster"),
+      label: t("providers.entra.removeFromRoster"),
       variant: "destructive" as const,
       onClick: () => onRequestRemove(target, "remove"),
     }];
@@ -367,7 +366,7 @@ function DifferencesRegion({
     if (items.length === 0) return null;
     return (
       <MoreMenu
-        label={tProvider("providers.entra.rosterActionsFor", { v0: entraAccountLabel(targetFor(row)) })}
+        label={t("providers.entra.rosterActionsFor", { v0: entraAccountLabel(targetFor(row)) })}
         alignment="end"
         isDisabled={busy}
         items={items}
@@ -377,7 +376,7 @@ function DifferencesRegion({
 
   const narrowColumns: TableColumn<DifferenceRow>[] = [{
     key: "difference",
-    header: tProvider("providers.common.difference"),
+    header: t("providers.common.difference"),
     width: proportional(1),
     renderCell: (row) => {
       const rolesText = formatEntraRoles(row.roles);
@@ -400,16 +399,16 @@ function DifferencesRegion({
   }];
 
   const columns: TableColumn<DifferenceRow>[] = [
-    { key: "account", header: tProvider("providers.common.account"), width: proportional(1.6, { minWidth: 0 }), renderCell: accountCell },
-    { key: "difference", header: tProvider("providers.common.difference"), width: proportional(1.2, { minWidth: 0 }), renderCell: differenceCell },
-    { key: "actions", header: tProvider("providers.common.actions"), width: pixel(96), align: "end", renderCell: menuCell },
+    { key: "account", header: t("providers.common.account"), width: proportional(1.6, { minWidth: 0 }), renderCell: accountCell },
+    { key: "difference", header: t("providers.common.difference"), width: proportional(1.2, { minWidth: 0 }), renderCell: differenceCell },
+    { key: "actions", header: t("providers.common.actions"), width: pixel(96), align: "end", renderCell: menuCell },
   ];
 
   return (
-    <Region level={3} title={tProvider("providers.common.differences")} meta={tProvider("providers.common.open", { v0: differences.length })}>
+    <Region level={3} title={t("providers.common.differences")} meta={t("providers.common.open", { v0: differences.length })}>
       <RegisterTable
         kind="log"
-        aria-label={tProvider("providers.entra.rosterDifferences")}
+        aria-label={t("providers.entra.rosterDifferences")}
         data={differences}
         idKey="id"
         verticalAlign="top"
@@ -435,7 +434,7 @@ function RosterTable({
   onExclude: (target: AccountTarget) => void;
   onRequestRemove: (target: AccountTarget, action: RemovalAction) => void;
 }) {
-  const { t: tProvider } = useTranslation("evidence-connectors");
+  const { t } = useTranslation("evidence-connectors");
   const targetFor = (row: RosterRow): AccountTarget => ({
     objectId: row.objectId,
     displayName: row.resolvedDisplayName,
@@ -449,12 +448,12 @@ function RosterTable({
       return [
         row.decision === "excluded"
           ? {
-            label: tProvider("providers.entra.endExclusion"),
+            label: t("providers.entra.endExclusion"),
             variant: "destructive" as const,
             onClick: () => onRequestRemove(target, "end_exclusion"),
           }
           : {
-            label: tProvider("providers.entra.removeFromRoster"),
+            label: t("providers.entra.removeFromRoster"),
             variant: "destructive" as const,
             onClick: () => onRequestRemove(target, "remove"),
           },
@@ -462,10 +461,10 @@ function RosterTable({
     }
     if (row.decision === "expected") {
       return [
-        { label: tProvider("providers.entra.exclude"), onClick: () => onExclude(target) },
+        { label: t("providers.entra.exclude"), onClick: () => onExclude(target) },
         { type: "divider" as const },
         {
-          label: tProvider("providers.entra.removeFromRoster"),
+          label: t("providers.entra.removeFromRoster"),
           variant: "destructive" as const,
           onClick: () => onRequestRemove(target, "remove"),
         },
@@ -473,13 +472,13 @@ function RosterTable({
     }
     return [
       {
-        label: tProvider("providers.entra.addToRoster"),
-        onClick: () => onQuickDecide(row.objectId, { change: "expected" }, tProvider("providers.common.addedToTheRoster")),
+        label: t("providers.entra.addToRoster"),
+        onClick: () => onQuickDecide(row.objectId, { change: "expected" }, t("providers.common.addedToTheRoster")),
       },
-      { label: tProvider("providers.entra.changeExclusion"), onClick: () => onExclude(target) },
+      { label: t("providers.entra.changeExclusion"), onClick: () => onExclude(target) },
       { type: "divider" as const },
       {
-        label: tProvider("providers.entra.endExclusion"),
+        label: t("providers.entra.endExclusion"),
         variant: "destructive" as const,
         onClick: () => onRequestRemove(target, "end_exclusion"),
       },
@@ -517,7 +516,7 @@ function RosterTable({
         <LifecycleText
           kind="entra_roster"
           state="exclusion_expired"
-          detail={row.expiresOn ? <>{tProvider("providers.entra.ended")} <DateText value={row.expiresOn} /></> : undefined}
+          detail={row.expiresOn ? <>{t("providers.entra.ended")} <DateText value={row.expiresOn} /></> : undefined}
         />
       );
     }
@@ -525,7 +524,7 @@ function RosterTable({
       <LifecycleText
         kind="entra_roster"
         state="excluded"
-        detail={row.expiresOn ? <>{tProvider("providers.entra.until")} <DateText value={row.expiresOn} /></> : undefined}
+        detail={row.expiresOn ? <>{t("providers.entra.until")} <DateText value={row.expiresOn} /></> : undefined}
       />
     );
   };
@@ -577,7 +576,7 @@ function RosterTable({
           kind="entra_roster"
           state="exclusion_expired"
           detail={joinSupportingParts([
-            row.expiresOn && <>{tProvider("providers.entra.ended")} <DateText value={row.expiresOn} /></>,
+            row.expiresOn && <>{t("providers.entra.ended")} <DateText value={row.expiresOn} /></>,
             actorName,
             decidedAtNode,
           ])}
@@ -590,7 +589,7 @@ function RosterTable({
         kind="entra_roster"
         state="excluded"
         detail={joinSupportingParts([
-          row.expiresOn && <>{tProvider("providers.entra.until")} <DateText value={row.expiresOn} /></>,
+          row.expiresOn && <>{t("providers.entra.until")} <DateText value={row.expiresOn} /></>,
           actorName,
           decidedAtNode,
         ])}
@@ -600,7 +599,7 @@ function RosterTable({
 
   const menuCell = (row: RosterRow) => (
     <MoreMenu
-      label={tProvider("providers.entra.rosterActionsFor", { v0: entraAccountLabel(targetFor(row)) })}
+      label={t("providers.entra.rosterActionsFor", { v0: entraAccountLabel(targetFor(row)) })}
       alignment="end"
       isDisabled={busy}
       items={menuItemsFor(row)}
@@ -609,7 +608,7 @@ function RosterTable({
 
   const narrowColumns: TableColumn<RosterRow>[] = [{
     key: "objectId",
-    header: tProvider("providers.common.account"),
+    header: t("providers.common.account"),
     width: proportional(1),
     renderCell: (row) => {
       const rolesText = formatEntraRoles(row.roles);
@@ -640,16 +639,16 @@ function RosterTable({
   }];
 
   const columns: TableColumn<RosterRow>[] = [
-    { key: "account", header: tProvider("providers.common.account"), width: proportional(1.5, { minWidth: 0 }), renderCell: accountCell },
-    { key: "status", header: tProvider("providers.common.status"), width: proportional(1.2, { minWidth: 0 }), renderCell: statusCell },
-    { key: "decision", header: tProvider("providers.common.decision"), width: proportional(1.6, { minWidth: 0 }), renderCell: decisionCell },
-    { key: "actions", header: tProvider("providers.common.actions"), width: pixel(96), align: "end", renderCell: menuCell },
+    { key: "account", header: t("providers.common.account"), width: proportional(1.5, { minWidth: 0 }), renderCell: accountCell },
+    { key: "status", header: t("providers.common.status"), width: proportional(1.2, { minWidth: 0 }), renderCell: statusCell },
+    { key: "decision", header: t("providers.common.decision"), width: proportional(1.6, { minWidth: 0 }), renderCell: decisionCell },
+    { key: "actions", header: t("providers.common.actions"), width: pixel(96), align: "end", renderCell: menuCell },
   ];
 
   return (
     <RegisterTable
       kind="log"
-      aria-label={tProvider("providers.common.administratorRoster")}
+      aria-label={t("providers.common.administratorRoster")}
       data={rows}
       idKey="objectId"
       verticalAlign="top"
@@ -674,7 +673,7 @@ function AddAccountDrawer({
   onSave: (objectId: string, reason: string | null) => void;
   onClose: () => void;
 }) {
-  const { t: tProvider } = useTranslation("evidence-connectors");
+  const { t } = useTranslation("evidence-connectors");
   const [selectedId, setSelectedId] = useState("");
   const [reason, setReason] = useState("");
 
@@ -682,18 +681,18 @@ function AddAccountDrawer({
   const validSelection = candidates.some((candidate) => candidate.objectId === selectedId);
   const effectiveSelectedId = validSelection ? selectedId : "";
   const disabledReason = candidates.length === 0
-    ? tProvider("providers.entra.noEligibleAdministratorToAdd")
+    ? t("providers.entra.noEligibleAdministratorToAdd")
     : !validSelection
-      ? tProvider("providers.entra.chooseAnAdministrator")
+      ? t("providers.entra.chooseAnAdministrator")
       : undefined;
 
   return (
     <FormDrawer
       size="wide"
       isOpen={isOpen}
-      title={tProvider("providers.entra.addAdministratorToRoster")}
-      subtitle={tProvider("providers.entra.evaluatedOnTheNextRun")}
-      submitLabel={tProvider("providers.entra.addToRoster")}
+      title={t("providers.entra.addAdministratorToRoster")}
+      subtitle={t("providers.entra.evaluatedOnTheNextRun")}
+      submitLabel={t("providers.entra.addToRoster")}
       isSubmitting={busy}
       isDirty={effectiveSelectedId.length > 0 || trimmedReason.length > 0}
       error={error || undefined}
@@ -705,7 +704,7 @@ function AddAccountDrawer({
     >
       {candidates.length > 0 ? (
         <RadioList
-          label={tProvider("providers.common.administrator")}
+          label={t("providers.common.administrator")}
           value={effectiveSelectedId}
           onChange={setSelectedId}
           isDisabled={busy}
@@ -718,7 +717,7 @@ function AddAccountDrawer({
             const description = [
               trimmedDisplay && trimmedUpn ? trimmedUpn : null,
               rolesText || null,
-              tProvider("providers.common.id2", { v0: truncateMiddle(candidate.objectId) }),
+              t("providers.common.id2", { v0: truncateMiddle(candidate.objectId) }),
             ].filter(Boolean).join(" · ");
             return (
               <RadioListItem
@@ -731,10 +730,10 @@ function AddAccountDrawer({
           })}
         </RadioList>
       ) : (
-        <Text color="secondary">{tProvider("providers.entra.noEligibleRoleHoldersRemainFromTheLatest")}</Text>
+        <Text color="secondary">{t("providers.entra.noEligibleRoleHoldersRemainFromTheLatest")}</Text>
       )}
       <TextArea
-        label={tProvider("providers.common.reason")}
+        label={t("providers.common.reason")}
         isOptional
         value={reason}
         onChange={setReason}
@@ -756,7 +755,7 @@ export function useEntraRosterPanel(
   connection: EntraConnection | null,
   rejectScope: (failure: unknown) => boolean,
 ): { region: ReactNode; overlays: ReactNode } {
-  const { t: tProvider } = useTranslation("evidence-connectors");
+  const { t } = useTranslation("evidence-connectors");
   const { busy, decide, clearFailures } = useEntraRoster(access, rejectScope);
   const [addOpen, setAddOpen] = useState(false);
   const [addError, setAddError] = useState("");
@@ -841,7 +840,7 @@ export function useEntraRosterPanel(
     const result = await decide(
       objectId,
       reason ? { change: "expected", reason } : { change: "expected" },
-      { mode: "drawer", successMessage: tProvider("providers.common.addedToTheRoster") },
+      { mode: "drawer", successMessage: t("providers.common.addedToTheRoster") },
     );
     if (result.status === "ok") setAddOpen(false);
     else if (result.status === "error") setAddError(result.message);
@@ -854,7 +853,7 @@ export function useEntraRosterPanel(
     const result = await decide(
       excluding.objectId,
       { change: "excluded", reason, expiresOn },
-      { mode: "drawer", successMessage: editing ? tProvider("providers.entra.exclusionSaved") : tProvider("providers.entra.excludedFromTheCheck") },
+      { mode: "drawer", successMessage: editing ? t("providers.entra.exclusionSaved") : t("providers.entra.excludedFromTheCheck") },
     );
     if (result.status === "ok") setExcluding(null);
     else if (result.status === "error") setExcludeError(result.message);
@@ -863,7 +862,7 @@ export function useEntraRosterPanel(
   async function confirmRemove() {
     if (busy || !removing) return;
     setRemoveError("");
-    const successMessage = removing.action === "end_exclusion" ? tProvider("providers.entra.exclusionEnded") : tProvider("providers.common.removedFromTheRoster");
+    const successMessage = removing.action === "end_exclusion" ? t("providers.entra.exclusionEnded") : t("providers.common.removedFromTheRoster");
     const result = await decide(
       removing.target.objectId,
       { change: "removed" },
@@ -878,11 +877,11 @@ export function useEntraRosterPanel(
   const region = (
     <Region
       level={2}
-      title={tProvider("providers.common.administratorRoster")}
+      title={t("providers.common.administratorRoster")}
       meta={rosterSummaryMeta(roster, today, nonMemberIds)}
       actions={candidates.length > 0 ? (
         <Button
-          label={tProvider("providers.entra.addAccount")}
+          label={t("providers.entra.addAccount")}
           variant="secondary"
           isDisabled={busy}
           onClick={openAddDrawer}
@@ -893,9 +892,9 @@ export function useEntraRosterPanel(
         <EmptyState
           variant="first-use"
           placement="region"
-          hint={tProvider("providers.entra.runTheCheckToListDirectoryRoleHolders")}
+          hint={t("providers.entra.runTheCheckToListDirectoryRoleHolders")}
         >
-          {tProvider("providers.entra.noAccountsInTheRosterYet")}
+          {t("providers.entra.noAccountsInTheRosterYet")}
         </EmptyState>
       ) : (
         <>
@@ -912,7 +911,7 @@ export function useEntraRosterPanel(
           )}
           {rosterRows.length > 0 && (
             differenceRows.length > 0 ? (
-              <Region level={3} title={tProvider("providers.common.confirmedRoster")}>
+              <Region level={3} title={t("providers.common.confirmedRoster")}>
                 <RosterTable
                   rows={rosterRows}
                   today={today}
@@ -990,12 +989,12 @@ export function useEntraRosterPanel(
           <ConfirmDialog
             isOpen
             title={activeRemoval.action === "end_exclusion"
-              ? tProvider("providers.entra.endExclusionFor", { v0: entraAccountLabel(activeRemoval.target) })
-              : tProvider("providers.entra.removeFromTheRoster", { v0: entraAccountLabel(activeRemoval.target) })}
+              ? t("providers.entra.endExclusionFor", { v0: entraAccountLabel(activeRemoval.target) })
+              : t("providers.entra.removeFromTheRoster", { v0: entraAccountLabel(activeRemoval.target) })}
             description={activeRemoval.action === "end_exclusion"
-              ? tProvider("providers.entra.theExclusionEndsNowAndItsRecordedReason")
-              : tProvider("providers.entra.thisAccountWillNotBeEvaluatedOnThe")}
-            actionLabel={activeRemoval.action === "end_exclusion" ? tProvider("providers.entra.endExclusion") : tProvider("providers.entra.removeFromRoster")}
+              ? t("providers.entra.theExclusionEndsNowAndItsRecordedReason")
+              : t("providers.entra.thisAccountWillNotBeEvaluatedOnThe")}
+            actionLabel={activeRemoval.action === "end_exclusion" ? t("providers.entra.endExclusion") : t("providers.entra.removeFromRoster")}
             actionVariant="destructive"
             isBusy={busy}
             error={removeError || undefined}

@@ -36,7 +36,7 @@ export function useSettingsTests(
   onAccessFailure: (failure: unknown) => boolean,
   onHealthChanged?: () => void,
 ): SettingsTests {
-  const { t: tProvider } = useTranslation("evidence-connectors");
+  const { t } = useTranslation("evidence-connectors");
   const { workspaceId, memberId } = scope;
   const access: WorkspaceAccess = { workspaceId, memberId, role: "operator" };
   const queryClient = useQueryClient();
@@ -79,12 +79,12 @@ export function useSettingsTests(
     try {
       await runMutation.mutateAsync();
       if (signal.aborted) return;
-      toast.done(tProvider("providers.github.testsRan"));
+      toast.done(t("providers.github.testsRan"));
       healthChanged.current?.();
     } catch (failure) {
       if (signal.aborted || accessFailure.current(failure)) return;
       const code = apiErrorCode(failure);
-      toast.failed((code && runRefusals().get(code)) || tProvider("providers.github.couldNotRunTheTestsTryAgain"));
+      toast.failed((code && runRefusals().get(code)) || t("providers.github.couldNotRunTheTestsTryAgain"));
       healthChanged.current?.();
     } finally {
       pending.current = false;

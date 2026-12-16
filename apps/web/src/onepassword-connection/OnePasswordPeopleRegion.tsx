@@ -1,5 +1,4 @@
-import { connectorText } from "../connectors/connectorText";
-import { formatCount } from "../ui/format";
+import { connectorCount, connectorText } from "../connectors/connectorText";
 import { useTranslation } from "react-i18next";
 import { MetadataListItem } from "@astryxdesign/core/MetadataList";
 import { proportional, type TableColumn } from "@astryxdesign/core/Table";
@@ -38,7 +37,7 @@ const VAULT_STATE_LABELS: Readonly<Record<OnepasswordVaultState, string>> = {
 
 function daysText(days: number | null): string {
   if (days === null) return connectorText("providers.common.notSet");
-  return connectorText("providers.common.days2", { count: days, amount: formatCount(days) });
+  return connectorText("providers.common.days2", { count: days, amount: connectorCount(days) });
 }
 
 function rosterFactText(run: OnepasswordRun | null): string {
@@ -80,7 +79,7 @@ function accountTitle(person: OnepasswordPersonResult): string {
 function eventSummaryLine(events: OnepasswordUserEventMetadata): string | null {
   const parts: string[] = [];
   if (events.signInCount > 0) {
-    parts.push(connectorText("providers.onepassword.signIns", { count: events.signInCount, amount: formatCount(events.signInCount) }));
+    parts.push(connectorText("providers.onepassword.signIns", { count: events.signInCount, amount: connectorCount(events.signInCount) }));
   }
   if (events.mfaSignInCount > 0) {
     parts.push(connectorText("providers.onepassword.mfa2", { v0: events.mfaSignInCount }));
@@ -89,7 +88,7 @@ function eventSummaryLine(events: OnepasswordUserEventMetadata): string | null {
     parts.push(connectorText("providers.onepassword.failedMFA", { v0: events.failedMfaSignInCount }));
   }
   if (events.mfaEventCount > 0) {
-    parts.push(connectorText("providers.onepassword.mfaEvents", { count: events.mfaEventCount, amount: formatCount(events.mfaEventCount) }));
+    parts.push(connectorText("providers.onepassword.mfaEvents", { count: events.mfaEventCount, amount: connectorCount(events.mfaEventCount) }));
   }
   return parts.length > 0 ? parts.join(" · ") : null;
 }
@@ -256,7 +255,7 @@ function unmatchedStandingCell(standing: OnepasswordUnmatchedStanding | undefine
 function approvedFactText(approved: readonly string[] | null): string {
   if (approved === null) return connectorText("providers.common.notSet");
   if (approved.length === 0) return connectorText("providers.common.none");
-  return connectorText("providers.onepassword.accounts", { count: approved.length, amount: formatCount(approved.length) });
+  return connectorText("providers.onepassword.accounts", { count: approved.length, amount: connectorCount(approved.length) });
 }
 
 function UnmatchedAccountsTable({ accounts }: { accounts: readonly OnepasswordUnmatchedAccount[] }) {
@@ -364,12 +363,12 @@ export default function OnePasswordPeopleRegion({
         </MetadataListItem>
         {completedAssessment && (
           <MetadataListItem label={t("providers.onepassword.activeEnrolled")}>
-            {t("providers.common.of2", { v0: formatCount(completedAssessment.activeEnrolled), v1: formatCount(completedAssessment.activePeople) })}
+            {t("providers.common.of2", { v0: connectorCount(completedAssessment.activeEnrolled), v1: connectorCount(completedAssessment.activePeople) })}
           </MetadataListItem>
         )}
         {completedAssessment && (
           <MetadataListItem label={t("providers.onepassword.leaversSuspendedOrAbsent")}>
-            {t("providers.common.of2", { v0: formatCount(completedAssessment.leaversSatisfied), v1: formatCount(completedAssessment.leaversTotal) })}
+            {t("providers.common.of2", { v0: connectorCount(completedAssessment.leaversSatisfied), v1: connectorCount(completedAssessment.leaversTotal) })}
           </MetadataListItem>
         )}
       </Facts>
@@ -386,7 +385,7 @@ export default function OnePasswordPeopleRegion({
         <Region
           level={3}
           title={t("providers.onepassword.accountsWithNoHRRosterMatch")}
-          meta={t("providers.onepassword.accounts", { count: unmatchedAccounts.length, amount: formatCount(unmatchedAccounts.length) })}
+          meta={t("providers.onepassword.accounts", { count: unmatchedAccounts.length, amount: connectorCount(unmatchedAccounts.length) })}
           description={t("providers.onepassword.activeAccountsWithNoHRMatchFailUnless")}
         >
           <UnmatchedAccountsTable accounts={unmatchedAccounts} />

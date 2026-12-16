@@ -56,19 +56,19 @@ function emergencyValueText(setting: TestSetting): string {
 }
 
 function EmergencyOrigin({ setting }: { setting: TestSetting }) {
-  const { t: tProvider } = useTranslation("evidence-connectors");
+  const { t } = useTranslation("evidence-connectors");
   const { current, setBy, setAt } = setting;
   if (current.state === "unset") {
     return (
       <Text color="secondary">
-        {tProvider("providers.bitbucket.noDefaultSetAValueSoEmergencyPull")}
+        {t("providers.bitbucket.noDefaultSetAValueSoEmergencyPull")}
       </Text>
     );
   }
   if ((current.state === "operator" || current.state === "none") && setBy) {
     return (
       <InlineRow>
-        <Text type="supporting" color="secondary">{tProvider("providers.bitbucket.setByOperator")}</Text>
+        <Text type="supporting" color="secondary">{t("providers.bitbucket.setByOperator")}</Text>
         <Person person={setBy} inline size="supporting" secondary={setAt ? <DateText value={setAt} /> : undefined} />
       </InlineRow>
     );
@@ -76,11 +76,11 @@ function EmergencyOrigin({ setting }: { setting: TestSetting }) {
   if (current.state === "default") {
     return (
       <Text type="supporting" color="secondary">
-        {tProvider("providers.bitbucket.default")}{current.source}, {current.version})
+        {t("providers.bitbucket.default")}{current.source}, {current.version})
       </Text>
     );
   }
-  return <Text type="supporting" color="secondary">{tProvider("providers.bitbucket.setByOperator2")}</Text>;
+  return <Text type="supporting" color="secondary">{t("providers.bitbucket.setByOperator2")}</Text>;
 }
 
 function EmergencySettingDialog({
@@ -96,7 +96,7 @@ function EmergencySettingDialog({
   onSave: (value: ParameterValue) => void;
   onClose: () => void;
 }) {
-  const { t: tProvider } = useTranslation("evidence-connectors");
+  const { t } = useTranslation("evidence-connectors");
   const existingValue = setting.current.state === "operator" || setting.current.state === "default"
     ? setting.current.value
     : null;
@@ -113,7 +113,7 @@ function EmergencySettingDialog({
   if (setting.kind === "label") {
     const trimmed = labelText.trim();
     if (trimmed.length === 0) {
-      disabledReason = tProvider("providers.bitbucket.enterAnEmergencyTitleMarker");
+      disabledReason = t("providers.bitbucket.enterAnEmergencyTitleMarker");
     } else {
       nextValue = { kind: "label", label: trimmed };
     }
@@ -130,10 +130,10 @@ function EmergencySettingDialog({
     <FormDialog
       isOpen
       onClose={onClose}
-      title={tProvider("providers.common.change", { v0: setting.label.toLowerCase() })}
+      title={t("providers.common.change", { v0: setting.label.toLowerCase() })}
       subtitle={setting.description}
       onSubmit={() => { if (nextValue && !busy) onSave(nextValue); }}
-      submitLabel={tProvider("providers.common.saveSetting")}
+      submitLabel={t("providers.common.saveSetting")}
       isSubmitting={busy}
       isSubmitDisabled={nextValue === null}
       disabledReason={disabledReason}
@@ -143,7 +143,7 @@ function EmergencySettingDialog({
         <TextInput
           label={setting.label}
           type="text"
-          description={setting.nameHint || tProvider("providers.bitbucket.pullRequestTitleMarkerThatIdentifiesAnEmergency")}
+          description={setting.nameHint || t("providers.bitbucket.pullRequestTitleMarkerThatIdentifiesAnEmergency")}
           value={labelText}
           onChange={setLabelText}
           isDisabled={busy}
@@ -151,7 +151,7 @@ function EmergencySettingDialog({
       )}
       {setting.kind === "days" && (
         <TextInput
-          label={tProvider("providers.common.days")}
+          label={t("providers.common.days")}
           type="text"
           inputMode="numeric"
           description={daysRuleText()}
@@ -161,7 +161,7 @@ function EmergencySettingDialog({
         />
       )}
       <Text color="secondary">
-        {tProvider("providers.bitbucket.theNextCollectionRunJudgesWithTheNew")}
+        {t("providers.bitbucket.theNextCollectionRunJudgesWithTheNew")}
       </Text>
     </FormDialog>
   );
@@ -186,7 +186,7 @@ export function BitbucketEmergencySettingsSection({
     fromDialog: boolean,
   ) => Promise<string | null>;
 }) {
-  const { t: tProvider } = useTranslation("evidence-connectors");
+  const { t } = useTranslation("evidence-connectors");
   const toast = useActionToast();
   const [editing, setEditing] = useState<TestSetting | null>(null);
   const [dialogError, setDialogError] = useState("");
@@ -211,10 +211,10 @@ export function BitbucketEmergencySettingsSection({
   if (state.kind === "loading") {
     return (
       <Region
-        title={tProvider("providers.common.emergencyChangeSettings2")}
-        description={tProvider("providers.bitbucket.emergencyPullRequestTitleMarkerAndRetrospectiveApproval")}
+        title={t("providers.common.emergencyChangeSettings2")}
+        description={t("providers.bitbucket.emergencyPullRequestTitleMarkerAndRetrospectiveApproval")}
       >
-        <RegionSkeleton label={tProvider("providers.common.loadingEmergencyChangeSettings")} rows={2} />
+        <RegionSkeleton label={t("providers.common.loadingEmergencyChangeSettings")} rows={2} />
       </Region>
     );
   }
@@ -222,13 +222,13 @@ export function BitbucketEmergencySettingsSection({
   if (state.kind === "error") {
     return (
       <Region
-        title={tProvider("providers.common.emergencyChangeSettings2")}
-        description={tProvider("providers.bitbucket.emergencyPullRequestTitleMarkerAndRetrospectiveApproval")}
+        title={t("providers.common.emergencyChangeSettings2")}
+        description={t("providers.bitbucket.emergencyPullRequestTitleMarkerAndRetrospectiveApproval")}
       >
         <PageFailure
           kind="load"
-          title={tProvider("providers.bitbucket.couldNotLoadEmergencyChangeSettings")}
-          description={tProvider("providers.bitbucket.theMergedPullRequestRuleSettingsCouldNot")}
+          title={t("providers.bitbucket.couldNotLoadEmergencyChangeSettings")}
+          description={t("providers.bitbucket.theMergedPullRequestRuleSettingsCouldNot")}
           onRetry={state.retry}
         />
       </Region>
@@ -254,7 +254,7 @@ export function BitbucketEmergencySettingsSection({
   const rowMenu = (setting: TestSetting) => {
     const items: DropdownMenuOption[] = [
       {
-        label: tProvider("providers.common.change", { v0: setting.label.toLowerCase() }),
+        label: t("providers.common.change", { v0: setting.label.toLowerCase() }),
         isDisabled: busy,
         onClick: () => {
           toast.clearFailures();
@@ -265,14 +265,14 @@ export function BitbucketEmergencySettingsSection({
     ];
     if (setting.current.state === "operator" || setting.current.state === "none") {
       items.push({
-        label: tProvider("providers.common.clearSetting"),
+        label: t("providers.common.clearSetting"),
         isDisabled: busy,
-        onClick: () => void save(setting, { state: "cleared" }, tProvider("providers.common.cleared", { v0: setting.label }), false),
+        onClick: () => void save(setting, { state: "cleared" }, t("providers.common.cleared", { v0: setting.label }), false),
       });
     }
     return (
       <MoreMenu
-        label={tProvider("providers.common.actionsFor", { v0: setting.label.toLowerCase() })}
+        label={t("providers.common.actionsFor", { v0: setting.label.toLowerCase() })}
         alignment="end"
         isDisabled={busy}
         items={items}
@@ -282,7 +282,7 @@ export function BitbucketEmergencySettingsSection({
 
   const actionsColumn: TableColumn<TestSetting> = {
     key: "actions",
-    header: tProvider("providers.common.actions"),
+    header: t("providers.common.actions"),
     width: pixel(96),
     align: "end",
     renderCell: (setting) => <Actions align="end">{rowMenu(setting)}</Actions>,
@@ -291,7 +291,7 @@ export function BitbucketEmergencySettingsSection({
   const narrowColumns: TableColumn<TestSetting>[] = [
     {
       key: "setting",
-      header: tProvider("providers.common.setting"),
+      header: t("providers.common.setting"),
       width: proportional(1, { minWidth: 0 }),
       renderCell: (setting) => (
         <TightStack>
@@ -304,23 +304,23 @@ export function BitbucketEmergencySettingsSection({
   ];
 
   const columns: TableColumn<TestSetting>[] = [
-    { key: "setting", header: tProvider("providers.common.setting"), width: proportional(1.5, { minWidth: 0 }), renderCell: aboutCell },
-    { key: "value", header: tProvider("providers.common.value"), width: proportional(1.5, { minWidth: 0 }), renderCell: valueCell },
+    { key: "setting", header: t("providers.common.setting"), width: proportional(1.5, { minWidth: 0 }), renderCell: aboutCell },
+    { key: "value", header: t("providers.common.value"), width: proportional(1.5, { minWidth: 0 }), renderCell: valueCell },
     ...(canEdit ? [actionsColumn] : []),
   ];
 
   return (
     <Region
-      title={tProvider("providers.common.emergencyChangeSettings2")}
+      title={t("providers.common.emergencyChangeSettings2")}
       description={
         canEdit
-          ? tProvider("providers.bitbucket.emergencyPullRequestTitleMarkerAndRetrospectiveApproval2")
-          : tProvider("providers.bitbucket.emergencyPullRequestTitleMarkerAndRetrospectiveApproval3")
+          ? t("providers.bitbucket.emergencyPullRequestTitleMarkerAndRetrospectiveApproval2")
+          : t("providers.bitbucket.emergencyPullRequestTitleMarkerAndRetrospectiveApproval3")
       }
     >
       <RegisterTable
         kind="records"
-        aria-label={tProvider("providers.common.emergencyChangeSettings2")}
+        aria-label={t("providers.common.emergencyChangeSettings2")}
         data={settings}
         idKey="key"
         verticalAlign="top"
@@ -334,7 +334,7 @@ export function BitbucketEmergencySettingsSection({
             setting={activeSetting}
             busy={busy}
             error={dialogError}
-            onSave={(value) => void save(activeSetting, { state: "operator", value }, tProvider("providers.common.saved", { v0: activeSetting.label }), true)}
+            onSave={(value) => void save(activeSetting, { state: "operator", value }, t("providers.common.saved", { v0: activeSetting.label }), true)}
             onClose={() => setEditing(null)}
           />
         )}
@@ -361,7 +361,7 @@ export function BitbucketRetrospectiveApprovalsSection({
   connected: boolean;
   onOpenRecord: () => void;
 }) {
-  const { t: tProvider } = useTranslation("evidence-connectors");
+  const { t } = useTranslation("evidence-connectors");
   const repoNames = new Map(repositories.map((repo) => [repo.repositoryUuid, repo.fullName]));
   const rows: RetrospectiveApprovalRow[] = approvals.map((record) => ({
     ...record,
@@ -381,20 +381,20 @@ export function BitbucketRetrospectiveApprovalsSection({
   const approverCell = (row: RetrospectiveApprovalRow) => (
     row.approverBitbucketUuid
       ? <MachineText>{truncateMiddle(row.approverBitbucketUuid)}</MachineText>
-      : <Text color="secondary">{tProvider("providers.bitbucket.notRecorded")}</Text>
+      : <Text color="secondary">{t("providers.bitbucket.notRecorded")}</Text>
   );
 
   const narrowColumns: TableColumn<RetrospectiveApprovalRow>[] = [
     {
       key: "pullRequest",
-      header: tProvider("providers.common.pullRequest2"),
+      header: t("providers.common.pullRequest2"),
       width: proportional(1),
       renderCell: (row) => (
         <TightStack>
           {targetCell(row)}
           {approverCell(row)}
           <Text type="supporting" color="secondary">
-            {tProvider("providers.bitbucket.approved")} <DateText value={row.approvedAt} withTime />
+            {t("providers.bitbucket.approved")} <DateText value={row.approvedAt} withTime />
           </Text>
         </TightStack>
       ),
@@ -402,11 +402,11 @@ export function BitbucketRetrospectiveApprovalsSection({
   ];
 
   const columns: TableColumn<RetrospectiveApprovalRow>[] = [
-    { key: "pullRequest", header: tProvider("providers.common.pullRequest2"), width: proportional(1.8, { minWidth: 0 }), renderCell: targetCell },
-    { key: "approver", header: tProvider("providers.common.approver"), width: proportional(1.1, { minWidth: 0 }), renderCell: approverCell },
+    { key: "pullRequest", header: t("providers.common.pullRequest2"), width: proportional(1.8, { minWidth: 0 }), renderCell: targetCell },
+    { key: "approver", header: t("providers.common.approver"), width: proportional(1.1, { minWidth: 0 }), renderCell: approverCell },
     {
       key: "approvedAt",
-      header: tProvider("providers.bitbucket.approved"),
+      header: t("providers.bitbucket.approved"),
       width: proportional(1, { minWidth: 0 }),
       renderCell: (row) => <DateText value={row.approvedAt} withTime />,
     },
@@ -414,10 +414,10 @@ export function BitbucketRetrospectiveApprovalsSection({
 
   return (
     <Region
-      title={tProvider("providers.common.retrospectiveApprovals")}
-      description={tProvider("providers.bitbucket.independentPostMergeApprovalsRecordedForEmergencyPull")}
+      title={t("providers.common.retrospectiveApprovals")}
+      description={t("providers.bitbucket.independentPostMergeApprovalsRecordedForEmergencyPull")}
       actions={canRecord && connected && repositories.length > 0 ? (
-        <Button label={tProvider("providers.common.recordApproval")} variant="secondary" onClick={onOpenRecord} />
+        <Button label={t("providers.common.recordApproval")} variant="secondary" onClick={onOpenRecord} />
       ) : undefined}
     >
       {rows.length === 0 ? (
@@ -426,16 +426,16 @@ export function BitbucketRetrospectiveApprovalsSection({
           placement="region"
           hint={
             connected
-              ? tProvider("providers.bitbucket.recordAnIndependentRetrospectiveApprovalAfterAnEmergency")
-              : tProvider("providers.bitbucket.connectABitbucketCloudWorkspaceToRecordRetrospective")
+              ? t("providers.bitbucket.recordAnIndependentRetrospectiveApprovalAfterAnEmergency")
+              : t("providers.bitbucket.connectABitbucketCloudWorkspaceToRecordRetrospective")
           }
         >
-          {tProvider("providers.bitbucket.noRetrospectiveApprovalsRecorded")}
+          {t("providers.bitbucket.noRetrospectiveApprovalsRecorded")}
         </EmptyState>
       ) : (
         <RegisterTable
           kind="log"
-          aria-label={tProvider("providers.common.retrospectiveApprovals")}
+          aria-label={t("providers.common.retrospectiveApprovals")}
           data={rows}
           idKey="rowId"
           verticalAlign="top"
@@ -467,7 +467,7 @@ export function RetrospectiveApprovalDrawer({
   onSave: (input: BitbucketRetrospectiveApprovalRequest) => void;
   onClose: () => void;
 }) {
-  const { t: tProvider } = useTranslation("evidence-connectors");
+  const { t } = useTranslation("evidence-connectors");
   const defaultRepoUuid = initialRepositoryUuid ?? repositories[0]?.repositoryUuid ?? "";
   const [repositoryUuid, setRepositoryUuid] = useState(defaultRepoUuid);
   const [prNumberText, setPrNumberText] = useState("");
@@ -481,19 +481,19 @@ export function RetrospectiveApprovalDrawer({
   const trimmedReason = reason.trim();
   const reasonChars = codePointLength(trimmedReason);
 
-  const repoError = !repositoryUuid ? tProvider("providers.common.chooseARepository") : undefined;
+  const repoError = !repositoryUuid ? t("providers.common.chooseARepository") : undefined;
   const prError = parsedPr === null || !Number.isSafeInteger(parsedPr)
-    ? tProvider("providers.common.enterAPositivePullRequestNumber")
+    ? t("providers.common.enterAPositivePullRequestNumber")
     : undefined;
   const approverError = trimmedApprover.length === 0
-    ? tProvider("providers.bitbucket.enterTheApproverSBitbucketBracedUserUUID")
+    ? t("providers.bitbucket.enterTheApproverSBitbucketBracedUserUUID")
     : !isValidBracedUuid(trimmedApprover)
-      ? tProvider("providers.bitbucket.useABitbucketBracedUUIDXxxxxxxxXxxxXxxx")
+      ? t("providers.bitbucket.useABitbucketBracedUUIDXxxxxxxxXxxxXxxx")
       : undefined;
   const reasonError = reasonChars === 0
-    ? tProvider("providers.bitbucket.enterTheReasonForTheRetrospectiveApproval")
+    ? t("providers.bitbucket.enterTheReasonForTheRetrospectiveApproval")
     : reasonChars > SHORT_REASON_MAX
-      ? tProvider("providers.common.useUpToCharacters", { v0: formatNumber(SHORT_REASON_MAX) })
+      ? t("providers.common.useUpToCharacters", { v0: formatNumber(SHORT_REASON_MAX) })
       : undefined;
 
   const disabledReason = repoError ?? prError ?? approverError ?? reasonError;
@@ -516,10 +516,10 @@ export function RetrospectiveApprovalDrawer({
   return (
     <FormDrawer
       isOpen
-      title={tProvider("providers.common.recordRetrospectiveApproval")}
-      subtitle={tProvider("providers.bitbucket.recordsOrReplacesAnIndependentRetrospectiveApprovalApproval")}
+      title={t("providers.common.recordRetrospectiveApproval")}
+      subtitle={t("providers.bitbucket.recordsOrReplacesAnIndependentRetrospectiveApprovalApproval")}
       size="wide"
-      submitLabel={tProvider("providers.common.recordApproval")}
+      submitLabel={t("providers.common.recordApproval")}
       isSubmitting={busy}
       isDirty={dirty}
       disabledReason={disabledReason}
@@ -528,31 +528,31 @@ export function RetrospectiveApprovalDrawer({
       onClose={onClose}
     >
       <Selector
-        label={tProvider("providers.common.repository")}
+        label={t("providers.common.repository")}
         value={repositoryUuid || undefined}
         isDisabled={busy}
         options={repositories.map((repo) => ({
           value: repo.repositoryUuid,
           label: repo.fullName,
-          description: repo.productionBranch ? tProvider("providers.bitbucket.productionBranch2", { v0: repo.productionBranch }) : undefined,
+          description: repo.productionBranch ? t("providers.bitbucket.productionBranch2", { v0: repo.productionBranch }) : undefined,
         }))}
         onChange={setRepositoryUuid}
         status={submitted && repoError ? { type: "error", message: repoError } : undefined}
       />
       <TextInput
-        label={tProvider("providers.common.pullRequestNumber")}
+        label={t("providers.common.pullRequestNumber")}
         type="text"
         inputMode="numeric"
-        description={tProvider("providers.bitbucket.numericPullRequestIDInBitbucketCloud")}
+        description={t("providers.bitbucket.numericPullRequestIDInBitbucketCloud")}
         value={prNumberText}
         onChange={setPrNumberText}
         isDisabled={busy}
         status={submitted && prError ? { type: "error", message: prError } : undefined}
       />
       <TextInput
-        label={tProvider("providers.bitbucket.bitbucketUserUUID")}
+        label={t("providers.bitbucket.bitbucketUserUUID")}
         type="text"
-        description={tProvider("providers.bitbucket.bracedBitbucketUserUUIDXxxxxxxxXxxxXxxxXxxx")}
+        description={t("providers.bitbucket.bracedBitbucketUserUUIDXxxxxxxxXxxxXxxxXxxx")}
         value={approverUuid}
         onChange={setApproverUuid}
         isDisabled={busy}
@@ -565,8 +565,8 @@ export function RetrospectiveApprovalDrawer({
         }
       />
       <TextArea
-        label={tProvider("providers.common.reason")}
-        description={tProvider("providers.common.whyThisEmergencyChangeWasApprovedRetrospectivelyUp", { v0: formatNumber(SHORT_REASON_MAX) })}
+        label={t("providers.common.reason")}
+        description={t("providers.common.whyThisEmergencyChangeWasApprovedRetrospectivelyUp", { v0: formatNumber(SHORT_REASON_MAX) })}
         value={reason}
         onChange={setReason}
         rows={3}

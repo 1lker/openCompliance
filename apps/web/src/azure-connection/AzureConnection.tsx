@@ -1,5 +1,4 @@
-import { connectorText } from "../connectors/connectorText";
-import { formatCount } from "../ui/format";
+import { connectorCount, connectorText } from "../connectors/connectorText";
 import { useTranslation } from "react-i18next";
 import { Banner } from "@astryxdesign/core/Banner";
 import { Button } from "@astryxdesign/core/Button";
@@ -80,15 +79,15 @@ const accessStates: Record<AzureSubscriptionAccess, { state: ConnectionHealthSta
 };
 
 function LatestRun({ connection }: { connection: Connection }) {
-  const { t: tProvider } = useTranslation("evidence-connectors");
+  const { t } = useTranslation("evidence-connectors");
   const run = connection.lastRun;
-  if (!run) return <Text>{tProvider("providers.common.noRunYet")}</Text>;
-  if (run.running) return <Text>{tProvider("providers.common.runningSince")} <DateText value={run.startedAt} withTime /></Text>;
+  if (!run) return <Text>{t("providers.common.noRunYet")}</Text>;
+  if (run.running) return <Text>{t("providers.common.runningSince")} <DateText value={run.startedAt} withTime /></Text>;
   if (!run.finishedAt) {
     return (
       <TightStack>
-        <Text>{tProvider("providers.common.started")} <DateText value={run.startedAt} withTime /></Text>
-        <CoverageText coverage="not_assessed" detail={tProvider("providers.common.theRunStoppedBeforeItFinishedRunIt")} />
+        <Text>{t("providers.common.started")} <DateText value={run.startedAt} withTime /></Text>
+        <CoverageText coverage="not_assessed" detail={t("providers.common.theRunStoppedBeforeItFinishedRunIt")} />
       </TightStack>
     );
   }
@@ -96,32 +95,32 @@ function LatestRun({ connection }: { connection: Connection }) {
     <TightStack>
       <Text><DateText value={run.finishedAt} withTime /></Text>
       <CoverageText coverage={run.complete ? "covered" : "partial"}
-        detail={run.complete ? undefined : tProvider("providers.azure.notEverySubscriptionOrTestCouldBeRead")} />
+        detail={run.complete ? undefined : t("providers.azure.notEverySubscriptionOrTestCouldBeRead")} />
     </TightStack>
   );
 }
 
 function AzureFacts({ connection }: { connection: Connection }) {
-  const { t: tProvider } = useTranslation("evidence-connectors");
+  const { t } = useTranslation("evidence-connectors");
   const { schedule } = connection;
   const count = connection.subscriptions.length;
   return (
-    <ContentStack as="section" aria-label={tProvider("providers.common.connection")}>
+    <ContentStack as="section" aria-label={t("providers.common.connection")}>
       <Facts placement="page">
-        <MetadataListItem label={tProvider("providers.azure.subscriptions")}>
-          {tProvider("providers.azure.subscriptions2Count", { count: count, amount: formatCount(count) })}
+        <MetadataListItem label={t("providers.azure.subscriptions")}>
+          {t("providers.azure.subscriptions2Count", { count, amount: connectorCount(count) })}
         </MetadataListItem>
-        <MetadataListItem label={tProvider("providers.common.schedule")}>
-          {schedule?.enabled ? intervalText(schedule.intervalHours) : tProvider("providers.common.off")}
+        <MetadataListItem label={t("providers.common.schedule")}>
+          {schedule?.enabled ? intervalText(schedule.intervalHours) : t("providers.common.off")}
         </MetadataListItem>
-        <MetadataListItem label={tProvider("providers.common.latestRun")}><LatestRun connection={connection} /></MetadataListItem>
-        <MetadataListItem label={tProvider("providers.common.nextRun")}>
+        <MetadataListItem label={t("providers.common.latestRun")}><LatestRun connection={connection} /></MetadataListItem>
+        <MetadataListItem label={t("providers.common.nextRun")}>
           {connection.nextRunAt ? <DateText value={connection.nextRunAt} withTime />
-            : connection.disconnected ? tProvider("providers.common.stopped") : tProvider("providers.common.notScheduled")}
+            : connection.disconnected ? t("providers.common.stopped") : t("providers.common.notScheduled")}
         </MetadataListItem>
         {connection.tenantId && (
-          <MetadataListItem label={tProvider("providers.common.tenant")}>
-            <Identifier value={connection.tenantId} label={tProvider("providers.common.tenantID")} />
+          <MetadataListItem label={t("providers.common.tenant")}>
+            <Identifier value={connection.tenantId} label={t("providers.common.tenantID")} />
           </MetadataListItem>
         )}
       </Facts>
@@ -130,18 +129,18 @@ function AzureFacts({ connection }: { connection: Connection }) {
 }
 
 function VerificationResult({ result }: { result: AzureVerification }) {
-  const { t: tProvider } = useTranslation("evidence-connectors");
+  const { t } = useTranslation("evidence-connectors");
   const credential = credentialStates[result.credential];
   return (
     <ContentStack>
       <TightStack>
         <Text type="supporting" color="secondary">
-          {tProvider("providers.common.verified")} <DateText value={result.checkedAt} withTime /> {tProvider("providers.azure.withCredential")} {credentialLabels[result.credentialSource].toLowerCase()}
+          {t("providers.common.verified")} <DateText value={result.checkedAt} withTime /> {t("providers.azure.withCredential")} {credentialLabels[result.credentialSource].toLowerCase()}
         </Text>
         <ConnectorHealthText state={credential.state} reason={credential.reason} />
       </TightStack>
       {result.subscriptions.length > 0 && (
-        <Rows aria-label={tProvider("providers.azure.subscriptionsVerified")}>
+        <Rows aria-label={t("providers.azure.subscriptionsVerified")}>
           {result.subscriptions.map((subscription) => {
             const access = accessStates[subscription.access];
             const missing = subscription.missingPermissions;
@@ -153,10 +152,10 @@ function VerificationResult({ result }: { result: AzureVerification }) {
                   <TightStack>
                     <ConnectorHealthText
                       state={missing.length > 0 ? "degraded" : access.state}
-                      reason={missing.length > 0 ? tProvider("providers.azure.missing", { v0: missing.join(", ") }) : access.reason}
+                      reason={missing.length > 0 ? t("providers.azure.missing", { v0: missing.join(", ") }) : access.reason}
                     />
                     {subscription.access === "readable" && !subscription.permissionsRead && (
-                      <Text color="secondary">{tProvider("providers.azure.itsPermissionsCouldNotBeReadSoThey")}</Text>
+                      <Text color="secondary">{t("providers.azure.itsPermissionsCouldNotBeReadSoThey")}</Text>
                     )}
                   </TightStack>
                 }
@@ -170,14 +169,14 @@ function VerificationResult({ result }: { result: AzureVerification }) {
 }
 
 function VerificationPanel({ verification }: { verification: AzureVerificationState }) {
-  const { t: tProvider } = useTranslation("evidence-connectors");
+  const { t } = useTranslation("evidence-connectors");
   if (verification.kind === "error") {
     return (
       <Banner
         status="warning"
         role="alert"
-        title={tProvider("providers.azure.theAzureConnectionCouldNotBeVerified")}
-        description={tProvider("providers.azure.azureCouldNotBeReachedTryAgain")}
+        title={t("providers.azure.theAzureConnectionCouldNotBeVerified")}
+        description={t("providers.azure.azureCouldNotBeReachedTryAgain")}
       />
     );
   }
@@ -205,10 +204,10 @@ function CheckedCell({ test }: { test: AzureTestResult }) {
 }
 
 function SubscriptionResults({ subscription }: { subscription: AzureSubscriptionResults }) {
-  const { t: tProvider } = useTranslation("evidence-connectors");
+  const { t } = useTranslation("evidence-connectors");
   const narrowColumns: TableColumn<AzureTestResult>[] = [{
     key: "test",
-    header: tProvider("providers.common.test"),
+    header: t("providers.common.test"),
     width: proportional(1),
     renderCell: (test) => (
       <TightStack>
@@ -220,10 +219,10 @@ function SubscriptionResults({ subscription }: { subscription: AzureSubscription
     ),
   }];
   const columns: TableColumn<AzureTestResult>[] = [
-    { key: "test", header: tProvider("providers.common.test"), width: proportional(2, { minWidth: 0 }), renderCell: (test) => <TestTitle test={test} /> },
-    { key: "result", header: tProvider("providers.common.result"), width: pixel(CHECK_RESULT_COLUMN_WIDTH), renderCell: (test) => <ResultCell test={test} /> },
-    { key: "coverage", header: tProvider("providers.common.coverage"), width: proportional(1.1, { minWidth: 0 }), renderCell: (test) => <CoverageCell test={test} /> },
-    { key: "checked", header: tProvider("providers.common.checked"), width: proportional(1, { minWidth: 0 }), renderCell: (test) => <CheckedCell test={test} /> },
+    { key: "test", header: t("providers.common.test"), width: proportional(2, { minWidth: 0 }), renderCell: (test) => <TestTitle test={test} /> },
+    { key: "result", header: t("providers.common.result"), width: pixel(CHECK_RESULT_COLUMN_WIDTH), renderCell: (test) => <ResultCell test={test} /> },
+    { key: "coverage", header: t("providers.common.coverage"), width: proportional(1.1, { minWidth: 0 }), renderCell: (test) => <CoverageCell test={test} /> },
+    { key: "checked", header: t("providers.common.checked"), width: proportional(1, { minWidth: 0 }), renderCell: (test) => <CheckedCell test={test} /> },
   ];
   return (
     <Region
@@ -233,7 +232,7 @@ function SubscriptionResults({ subscription }: { subscription: AzureSubscription
     >
       <RegisterTable
         kind="log"
-        aria-label={tProvider("providers.azure.testsIn", { v0: subscription.subscriptionName })}
+        aria-label={t("providers.azure.testsIn", { v0: subscription.subscriptionName })}
         data={subscription.tests}
         idKey="ruleId"
         columns={columns}
@@ -248,17 +247,17 @@ function NotConfigured({ connection, access, headingId }: {
   access: WorkspaceAccess;
   headingId: string;
 }) {
-  const { t: tProvider } = useTranslation("evidence-connectors");
+  const { t } = useTranslation("evidence-connectors");
   return (
     <Page type="connection" mark={AZURE_MARK} headingId={headingId} actions={null}>
       <ConnectorNotSetUp
         provider="azure"
         labelledBy={headingId}
-        consequence={tProvider("providers.azure.theAzureSecurityTestsDoNotRunUntil")}
+        consequence={t("providers.azure.theAzureSecurityTestsDoNotRunUntil")}
         access={access}
       />
-      <Region title={tProvider("providers.azure.testsThatRunOnceAzureIsConnected")} meta={tProvider("providers.common.tests22", { v0: connection.tests.length })}>
-        <Rows aria-label={tProvider("providers.azure.azureTests")}>
+      <Region title={t("providers.azure.testsThatRunOnceAzureIsConnected")} meta={t("providers.common.tests22", { v0: connection.tests.length })}>
+        <Rows aria-label={t("providers.azure.azureTests")}>
           {connection.tests.map((test) => <ListItem key={test.ruleId} label={<Text>{test.title}</Text>} />)}
         </Rows>
       </Region>
@@ -270,7 +269,7 @@ export default function AzureConnection({ access }: {
   access: WorkspaceAccess;
   onAccessChange?: (error?: ApiError) => void;
 }) {
-  const { t: tProvider } = useTranslation("evidence-connectors");
+  const { t } = useTranslation("evidence-connectors");
   const headingId = useId();
   const {
     viewState, verification, starting, savingSchedule, togglingConnection,
@@ -297,8 +296,8 @@ export default function AzureConnection({ access }: {
       <Page type="connection" mark={AZURE_MARK} actions={null}>
         <PageFailure
           kind="load"
-          title={tProvider("providers.azure.couldNotLoadTheAzureConnection")}
-          description={tProvider("providers.common.tryAgain")}
+          title={t("providers.azure.couldNotLoadTheAzureConnection")}
+          description={t("providers.common.tryAgain")}
           onRetry={retry}
         />
       </Page>
@@ -341,23 +340,23 @@ export default function AzureConnection({ access }: {
   const headerActions = (
     <>
       {!scheduleOn && (
-        <Button label={tProvider("providers.common.enableSchedule")} variant="secondary"
+        <Button label={t("providers.common.enableSchedule")} variant="secondary"
           isDisabled={savingSchedule || connection.disconnected} onClick={openSchedule} />
       )}
-      <Button label={connection.lastRun ? tProvider("providers.common.runAgain") : tProvider("providers.common.runNow")} variant="secondary" isLoading={starting || running}
+      <Button label={connection.lastRun ? t("providers.common.runAgain") : t("providers.common.runNow")} variant="secondary" isLoading={starting || running}
         isDisabled={connection.disconnected || running || starting} onClick={() => void runNow()} />
-      <PageHeaderMenu label={tProvider("providers.azure.azureConnectionActions")} items={[
+      <PageHeaderMenu label={t("providers.azure.azureConnectionActions")} items={[
         ...(scheduleOn ? [
-          { label: tProvider("providers.common.editSchedule"), isDisabled: savingSchedule || connection.disconnected, onClick: openSchedule },
-          { label: tProvider("providers.common.disableSchedule"), isDisabled: savingSchedule, onClick: () => void submitSchedule(false, intervalHours) },
+          { label: t("providers.common.editSchedule"), isDisabled: savingSchedule || connection.disconnected, onClick: openSchedule },
+          { label: t("providers.common.disableSchedule"), isDisabled: savingSchedule, onClick: () => void submitSchedule(false, intervalHours) },
           { type: "divider" as const },
         ] : []),
         ...connectionHeaderLinks,
         { type: "divider" as const },
         ...(connection.disconnected
-          ? [{ label: tProvider("providers.common.reconnect"), isDisabled: togglingConnection, onClick: () => void reconnect() }]
+          ? [{ label: t("providers.common.reconnect"), isDisabled: togglingConnection, onClick: () => void reconnect() }]
           : [{
-            label: tProvider("providers.common.disconnect"), variant: "destructive" as const, isDisabled: togglingConnection,
+            label: t("providers.common.disconnect"), variant: "destructive" as const, isDisabled: togglingConnection,
             onClick: () => {
               setDisconnectError("");
               setConfirmingDisconnect(true);
@@ -370,9 +369,9 @@ export default function AzureConnection({ access }: {
   const notice = connection.disconnected ? (
     <Banner
       status="warning"
-      title={tProvider("providers.azure.azureIsDisconnected2")}
-      description={tProvider("providers.azure.scheduledRunsAreStoppedAndEarlierResultsStay")}
-      endContent={<ActionLink href={views.connectors.href} label={tProvider("providers.common.openConnectors")} />}
+      title={t("providers.azure.azureIsDisconnected2")}
+      description={t("providers.azure.scheduledRunsAreStoppedAndEarlierResultsStay")}
+      endContent={<ActionLink href={views.connectors.href} label={t("providers.common.openConnectors")} />}
     />
   ) : undefined;
 
@@ -384,7 +383,7 @@ export default function AzureConnection({ access }: {
           intervalHours={intervalHours}
           busy={savingSchedule}
           error={scheduleError}
-          subtitle={tProvider("providers.azure.scheduledRunsReadEveryConfiguredSubscriptionAtThis")}
+          subtitle={t("providers.azure.scheduledRunsReadEveryConfiguredSubscriptionAtThis")}
           onSave={(hours) => void submitSchedule(true, hours)}
           onClose={() => setEditingSchedule(false)}
         />
@@ -393,9 +392,9 @@ export default function AzureConnection({ access }: {
       <OverlayPresence value={confirmingDisconnect}>
         <ConfirmDialog
           onClose={() => setConfirmingDisconnect(false)}
-          title={tProvider("providers.azure.disconnectAzure")}
-          description={tProvider("providers.common.noNewRunStartsIncludingScheduledRunsEvery2")}
-          actionLabel={tProvider("providers.common.disconnect")}
+          title={t("providers.azure.disconnectAzure")}
+          description={t("providers.common.noNewRunStartsIncludingScheduledRunsEvery2")}
+          actionLabel={t("providers.common.disconnect")}
           isBusy={togglingConnection}
           error={disconnectError || undefined}
           onConfirm={() => void confirmDisconnect()}
@@ -415,21 +414,21 @@ export default function AzureConnection({ access }: {
       overlays={overlays}
     >
       <Region
-        title={tProvider("providers.common.tests")}
-        meta={tProvider("providers.azure.subscriptionTests", { count: connection.subscriptions.length, amount: formatCount(connection.subscriptions.length), tests: formatCount(connection.tests.length) })}
-        description={tProvider("providers.azure.eachTestSLatestResultPerSubscriptionA")}
+        title={t("providers.common.tests")}
+        meta={t("providers.azure.subscriptionTests", { count: connection.subscriptions.length, amount: connectorCount(connection.subscriptions.length), tests: connectorCount(connection.tests.length) })}
+        description={t("providers.azure.eachTestSLatestResultPerSubscriptionA")}
       >
         {connection.results.length === 0 ? (
           <EmptyState
             variant="first-use"
             placement="region"
             hint={running
-              ? tProvider("providers.azure.resultsAppearHereWhenTheRunFinishes")
+              ? t("providers.azure.resultsAppearHereWhenTheRunFinishes")
               : scheduleOn
-                ? tProvider("providers.azure.theFirstScheduledRunRecordsAResultFor")
-                : tProvider("providers.azure.runNowOrEnableTheScheduleToRecord")}
+                ? t("providers.azure.theFirstScheduledRunRecordsAResultFor")
+                : t("providers.azure.runNowOrEnableTheScheduleToRecord")}
           >
-            {running ? tProvider("providers.azure.theFirstRunIsInProgress") : tProvider("providers.common.noResultsYet")}
+            {running ? t("providers.azure.theFirstRunIsInProgress") : t("providers.common.noResultsYet")}
           </EmptyState>
         ) : (
           <ContentStack>
@@ -441,25 +440,25 @@ export default function AzureConnection({ access }: {
       </Region>
 
       <Region
-        title={tProvider("providers.common.access")}
-        description={tProvider("providers.azure.aReadOnlyIdentityReadsEachConfiguredSubscription")}
+        title={t("providers.common.access")}
+        description={t("providers.azure.aReadOnlyIdentityReadsEachConfiguredSubscription")}
         actions={
-          <Button label={tProvider("providers.common.verifyConnection")} variant="secondary" isLoading={verification.kind === "checking"}
+          <Button label={t("providers.common.verifyConnection")} variant="secondary" isLoading={verification.kind === "checking"}
             onClick={() => void verify()} />
         }
       >
         <Facts placement="page">
           {connection.credentialSource && (
-            <MetadataListItem label={tProvider("providers.common.signsInWith")}>{credentialLabels[connection.credentialSource]}</MetadataListItem>
+            <MetadataListItem label={t("providers.common.signsInWith")}>{credentialLabels[connection.credentialSource]}</MetadataListItem>
           )}
           {connection.clientId && (
-            <MetadataListItem label={tProvider("providers.common.application")}>
-              <Identifier value={connection.clientId} label={tProvider("providers.common.applicationClientID")} />
+            <MetadataListItem label={t("providers.common.application")}>
+              <Identifier value={connection.clientId} label={t("providers.common.applicationClientID")} />
             </MetadataListItem>
           )}
           {verification.kind === "ready" && verification.result.identity && (
-            <MetadataListItem label={tProvider("providers.common.identityUsed")}>
-              <Identifier value={verification.result.identity} label={tProvider("providers.common.identity")} isWhole />
+            <MetadataListItem label={t("providers.common.identityUsed")}>
+              <Identifier value={verification.result.identity} label={t("providers.common.identity")} isWhole />
             </MetadataListItem>
           )}
         </Facts>

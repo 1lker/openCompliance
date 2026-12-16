@@ -1,5 +1,4 @@
-import { connectorText } from "../connectors/connectorText";
-import { formatCount } from "../ui/format";
+import { connectorCount, connectorText } from "../connectors/connectorText";
 import { useTranslation } from "react-i18next";
 import { ListItem } from "@astryxdesign/core/List";
 import { MetadataListItem } from "@astryxdesign/core/MetadataList";
@@ -70,7 +69,7 @@ export default function JiraAccessRegion({
   return (
     <Region
       title={t("providers.common.access")}
-      meta={t("providers.common.scopes", { count: displayedScopes.length, amount: formatCount(displayedScopes.length) })}
+      meta={t("providers.common.scopes", { count: displayedScopes.length, amount: connectorCount(displayedScopes.length) })}
       description={description}
     >
       {configured && (

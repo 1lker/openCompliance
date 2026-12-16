@@ -1,5 +1,4 @@
-import { connectorText } from "../connectors/connectorText";
-import { formatCount } from "../ui/format";
+import { connectorCount, connectorText } from "../connectors/connectorText";
 import { useTranslation } from "react-i18next";
 import { Banner } from "@astryxdesign/core/Banner";
 import { Button } from "@astryxdesign/core/Button";
@@ -505,7 +504,7 @@ export default function JumpcloudConnection({ access }: { access: WorkspaceAcces
           permissions={connection.scopes.length > 0 && (
             <Region
               title={t("providers.common.access")}
-              meta={t("providers.common.scopes", { count: connection.scopes.length, amount: formatCount(connection.scopes.length) })}
+              meta={t("providers.common.scopes", { count: connection.scopes.length, amount: connectorCount(connection.scopes.length) })}
               description={t("providers.jumpcloud.jumpcloudOpenAPIReadOnlyScopesCheckedByThe")}
             >
               <Rows aria-label={t("providers.jumpcloud.jumpcloudAccess")}>
@@ -781,7 +780,7 @@ export default function JumpcloudConnection({ access }: { access: WorkspaceAcces
               <Facts placement="page" aria-label={t("providers.jumpcloud.diskEncryptionSummary")}>
                 <MetadataListItem label={t("providers.jumpcloud.inScope")}>{String(diskEncryptionDetail.inScope)}</MetadataListItem>
                 <MetadataListItem label={t("providers.common.encrypted")}>
-                  {t("providers.common.of2", { v0: formatCount(diskEncryptionDetail.encrypted), v1: formatCount(diskEncryptionDetail.inScope) })}
+                  {t("providers.common.of2", { v0: connectorCount(diskEncryptionDetail.encrypted), v1: connectorCount(diskEncryptionDetail.inScope) })}
                 </MetadataListItem>
                 <MetadataListItem label={t("providers.jumpcloud.failing")}>{String(diskEncryptionFailing)}</MetadataListItem>
                 <MetadataListItem label={t("providers.jumpcloud.undecided2")}>{String(diskEncryptionDetail.undecided)}</MetadataListItem>

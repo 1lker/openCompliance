@@ -1,5 +1,4 @@
-import { connectorText } from "../connectors/connectorText";
-import { formatCount } from "../ui/format";
+import { connectorCount, connectorText } from "../connectors/connectorText";
 import { useTranslation } from "react-i18next";
 import { ListItem } from "@astryxdesign/core/List";
 import { MetadataListItem } from "@astryxdesign/core/MetadataList";
@@ -40,7 +39,7 @@ export default function PagerDutyAccessRegion({
   return (
     <Region
       title={t("providers.common.access")}
-      meta={t("providers.common.scopes", { count: scopes.length, amount: formatCount(scopes.length) })}
+      meta={t("providers.common.scopes", { count: scopes.length, amount: connectorCount(scopes.length) })}
       description={configured
         ? t("providers.pagerduty.readOnlyPagerDutyRESTAPIV2ScopesChecked")
         : t("providers.pagerduty.configureEitherAReadOnlyGeneralAccessREST")}

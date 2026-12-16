@@ -1,5 +1,4 @@
-import { connectorText } from "./connectors/connectorText";
-import { formatCount } from "./ui/format";
+import { connectorCount, connectorText } from "./connectors/connectorText";
 import { useTranslation } from "react-i18next";
 import { Banner } from "@astryxdesign/core/Banner";
 import { Button } from "@astryxdesign/core/Button";
@@ -153,7 +152,7 @@ function CapturePullRequest({
   onAccessFailure: (error: unknown) => boolean;
   onHealthChanged: () => void;
 }) {
-  const { t: tProvider } = useTranslation("evidence-connectors");
+  const { t } = useTranslation("evidence-connectors");
   const [number, setNumber] = useState("");
   const [chosen, setChosen] = useState("");
   const [error, setError] = useState("");
@@ -199,12 +198,12 @@ function CapturePullRequest({
   }
 
   return (
-    <Region title={tProvider("providers.github.singlePullRequest")}>
+    <Region title={t("providers.github.singlePullRequest")}>
       <form onSubmit={(event) => void submit(event)}>
         <ContentStack>
           <RepositorySelect selected={selected} value={chosen} onChange={setChosen} isDisabled={busy} />
           <TextInput
-            label={tProvider("providers.common.pullRequestNumber")}
+            label={t("providers.common.pullRequestNumber")}
             type="text"
             inputMode="numeric"
             enterKeyHint="go"
@@ -217,7 +216,7 @@ function CapturePullRequest({
           <Actions stretchBelow="narrow">
             <Button
               type="submit"
-              label={tProvider("providers.github.recordPullRequest")}
+              label={t("providers.github.recordPullRequest")}
               variant="secondary"
               isLoading={busy}
               isDisabled={!valid || blocked}
@@ -231,7 +230,7 @@ function CapturePullRequest({
 
 function selectedCountText(count: number): string {
   if (count === 0) return connectorText("providers.github.noneSelected");
-  return connectorText("providers.github.selectedCount", { count: count, amount: formatCount(count) });
+  return connectorText("providers.github.selectedCount", { count, amount: connectorCount(count) });
 }
 
 function ConfiguredView({
@@ -254,7 +253,7 @@ function ConfiguredView({
   onHealthChanged: () => void;
   onConnectorChange: (next: Connector) => void;
 }) {
-  const { t: tProvider } = useTranslation("evidence-connectors");
+  const { t } = useTranslation("evidence-connectors");
   const { onAccessChange } = useWorkspaceRoute();
   const schedule = useGitHubSchedule(access, onAccessChange);
   const settingsTests = useSettingsTests(connection, signal, onAccessFailure, onHealthChanged);
@@ -287,10 +286,10 @@ function ConfiguredView({
       if (signal.aborted) return;
       onConnectorChange(updated);
       setConfirmingDisconnect(false);
-      toast.done(tProvider("providers.github.githubIsDisconnected"));
+      toast.done(t("providers.github.githubIsDisconnected"));
     } catch (failure) {
       if (signal.aborted || onAccessFailure(failure)) return;
-      setDisconnectError(tProvider("providers.github.couldNotDisconnectGitHubTryAgain"));
+      setDisconnectError(t("providers.github.couldNotDisconnectGitHubTryAgain"));
     } finally {
       if (!signal.aborted) setDisconnecting(false);
     }
@@ -300,21 +299,21 @@ function ConfiguredView({
     <>
       <EnableGitHubSchedule state={schedule} />
       <Button
-        label={hasRan ? tProvider("providers.common.runAgain") : tProvider("providers.common.runNow")}
+        label={hasRan ? t("providers.common.runAgain") : t("providers.common.runNow")}
         variant="secondary"
         isLoading={settingsTests.running}
         isDisabled={!canRunTests}
         onClick={() => void settingsTests.run()}
       />
       <PageHeaderMenu
-        label={tProvider("providers.github.moreGitHubConnectionActions")}
+        label={t("providers.github.moreGitHubConnectionActions")}
         items={[
           ...connectionHeaderLinks,
           ...(connector && connector.collection !== "disconnected"
             ? [
               { type: "divider" as const },
               {
-                label: tProvider("providers.common.disconnect"),
+                label: t("providers.common.disconnect"),
                 variant: "destructive" as const,
                 isDisabled: disconnecting,
                 onClick: () => {
@@ -334,37 +333,37 @@ function ConfiguredView({
   const fromSchedule = scheduleNextRun(schedule);
   const nextRunAt = fromSchedule !== undefined ? fromSchedule : connector?.nextRunAt ?? null;
   const facts = showFacts || scheduleShown ? (
-    <ContentStack as="section" aria-label={tProvider("providers.common.connection")}>
+    <ContentStack as="section" aria-label={t("providers.common.connection")}>
       <Facts placement="page">
         {connected && connector && (
           <>
-            <MetadataListItem label={tProvider("providers.common.connection")}>
+            <MetadataListItem label={t("providers.common.connection")}>
               <ConnectionStateText connector={connector} />
             </MetadataListItem>
             {repositories.state.kind === "ready" && (
-              <MetadataListItem label={tProvider("providers.common.repositories")}>
+              <MetadataListItem label={t("providers.common.repositories")}>
                 {selectedCountText(repositories.state.report.rollUp.selected)}
               </MetadataListItem>
             )}
           </>
         )}
         {scheduleShown && (
-          <MetadataListItem label={tProvider("providers.common.schedule")}>
+          <MetadataListItem label={t("providers.common.schedule")}>
             <GitHubScheduleFact state={schedule} />
           </MetadataListItem>
         )}
         {connected && connector && (
-          <MetadataListItem label={tProvider("providers.github.lastCompleteRun")}>
-            {connector.lastCompleteRunAt ? <DateText value={connector.lastCompleteRunAt} withTime /> : tProvider("providers.github.noneYet")}
+          <MetadataListItem label={t("providers.github.lastCompleteRun")}>
+            {connector.lastCompleteRunAt ? <DateText value={connector.lastCompleteRunAt} withTime /> : t("providers.github.noneYet")}
           </MetadataListItem>
         )}
         {(connected || nextRunAt) && (
-          <MetadataListItem label={tProvider("providers.common.nextRun")}>
-            {nextRunAt ? <DateText value={nextRunAt} withTime /> : tProvider("providers.common.notScheduled")}
+          <MetadataListItem label={t("providers.common.nextRun")}>
+            {nextRunAt ? <DateText value={nextRunAt} withTime /> : t("providers.common.notScheduled")}
           </MetadataListItem>
         )}
         {connection.repository && bootstrapRead && (
-          <MetadataListItem label={tProvider("providers.common.repository")}>
+          <MetadataListItem label={t("providers.common.repository")}>
             <MachineText>{connection.repository}</MachineText>
           </MetadataListItem>
         )}
@@ -377,9 +376,9 @@ function ConfiguredView({
       <OverlayPresence value={confirmingDisconnect}>
         <ConfirmDialog
           onClose={() => setConfirmingDisconnect(false)}
-          title={tProvider("providers.github.disconnectGitHub")}
-          description={tProvider("providers.common.noNewRunStartsIncludingScheduledRunsEvery2")}
-          actionLabel={tProvider("providers.common.disconnect")}
+          title={t("providers.github.disconnectGitHub")}
+          description={t("providers.common.noNewRunStartsIncludingScheduledRunsEvery2")}
+          actionLabel={t("providers.common.disconnect")}
           isBusy={disconnecting}
           error={disconnectError || undefined}
           onConfirm={() => void disconnect()}
@@ -461,7 +460,7 @@ function NotConfiguredView({
   refreshNotice?: ReactNode;
   onAccessFailure: (error: unknown) => boolean;
 }) {
-  const { t: tProvider } = useTranslation("evidence-connectors");
+  const { t } = useTranslation("evidence-connectors");
   const headingId = useId();
   const createApp = useCreateGitHubApp(scope, onAccessFailure);
   // The example workspace cannot connect a real account (the page says so), so it offers no App to create.
@@ -486,7 +485,7 @@ function NotConfiguredView({
     >
       <GitHubNotSetUp
         headingId={headingId}
-        consequence={tProvider("providers.github.pullRequestApprovalsAndRepositorySettingsCannotBe")}
+        consequence={t("providers.github.pullRequestApprovalsAndRepositorySettingsCannotBe")}
         access={operator}
         exampleInHeader
       />
@@ -495,7 +494,7 @@ function NotConfiguredView({
 }
 
 export default function GitHubConnection() {
-  const { t: tProvider } = useTranslation("evidence-connectors");
+  const { t } = useTranslation("evidence-connectors");
   const { access, onAccessChange } = useWorkspaceRoute();
   const onAccessChangeRef = useRef(onAccessChange);
   onAccessChangeRef.current = onAccessChange;
@@ -673,7 +672,7 @@ export default function GitHubConnection() {
           <PageFailure
             kind="load"
             headingLevel={2}
-            title={tProvider("providers.github.couldNotLoadGitHubConnection")}
+            title={t("providers.github.couldNotLoadGitHubConnection")}
             onRetry={refresh}
           />
         </Page>
@@ -682,7 +681,7 @@ export default function GitHubConnection() {
       const refreshNotice = state.refreshError ? (
         <PageFailure
           kind="refresh"
-          title={tProvider("providers.github.couldNotRefreshGitHubConnection")}
+          title={t("providers.github.couldNotRefreshGitHubConnection")}
           loadedAt={state.loadedAt}
           isRetrying={retryingRefresh}
           onRetry={handleRetryRefresh}

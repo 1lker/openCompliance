@@ -1,5 +1,4 @@
-import { connectorText } from "../connectors/connectorText";
-import { formatCount } from "../ui/format";
+import { connectorCount, connectorText } from "../connectors/connectorText";
 import { useTranslation } from "react-i18next";
 import { i18n } from "../i18n";
 import { Banner } from "@astryxdesign/core/Banner";
@@ -77,16 +76,16 @@ export default function EntraNotice({
   connection: EntraConnection;
   dataFailure: EntraDataFailure | null;
 }) {
-  const { t: tProvider } = useTranslation("evidence-connectors");
+  const { t } = useTranslation("evidence-connectors");
   if (dataFailure) {
     if (dataFailure.connectionRefetchFailed && dataFailure.testsLoadFailed) {
       return (
         <PageFailure
           kind="load"
-          title={tProvider("providers.entra.microsoftEntraIDDataCouldNotBeRefreshed")}
+          title={t("providers.entra.microsoftEntraIDDataCouldNotBeRefreshed")}
           description={dataFailure.connectionLoadedAt
-            ? <>{tProvider("providers.common.showingConnectionResultsLoadedAt")} <DateText value={dataFailure.connectionLoadedAt} withTime />.</>
-            : tProvider("providers.common.tryAgain")}
+            ? <>{t("providers.common.showingConnectionResultsLoadedAt")} <DateText value={dataFailure.connectionLoadedAt} withTime />.</>
+            : t("providers.common.tryAgain")}
           isRetrying={dataFailure.retrying}
           onRetry={dataFailure.retry}
         />
@@ -97,9 +96,9 @@ export default function EntraNotice({
       return (
         <PageFailure
           kind="refresh"
-          title={tProvider("providers.entra.microsoftEntraIDDataAndTheTestsCatalog")}
+          title={t("providers.entra.microsoftEntraIDDataAndTheTestsCatalog")}
           loadedAt={loadedAt ?? undefined}
-          description={loadedAt ? undefined : tProvider("providers.common.tryAgain")}
+          description={loadedAt ? undefined : t("providers.common.tryAgain")}
           isRetrying={dataFailure.retrying}
           onRetry={dataFailure.retry}
         />
@@ -109,9 +108,9 @@ export default function EntraNotice({
       return (
         <PageFailure
           kind="refresh"
-          title={tProvider("providers.entra.microsoftEntraIDDataCouldNotBeRefreshed2")}
+          title={t("providers.entra.microsoftEntraIDDataCouldNotBeRefreshed2")}
           loadedAt={dataFailure.connectionLoadedAt ?? undefined}
-          description={dataFailure.connectionLoadedAt ? undefined : tProvider("providers.common.tryAgain")}
+          description={dataFailure.connectionLoadedAt ? undefined : t("providers.common.tryAgain")}
           isRetrying={dataFailure.retrying}
           onRetry={dataFailure.retry}
         />
@@ -121,9 +120,9 @@ export default function EntraNotice({
       return (
         <PageFailure
           kind="refresh"
-          title={tProvider("providers.common.theTestsCatalogCouldNotBeRefreshed")}
+          title={t("providers.common.theTestsCatalogCouldNotBeRefreshed")}
           loadedAt={dataFailure.testsLoadedAt ?? undefined}
-          description={dataFailure.testsLoadedAt ? undefined : tProvider("providers.common.tryAgain")}
+          description={dataFailure.testsLoadedAt ? undefined : t("providers.common.tryAgain")}
           isRetrying={dataFailure.retrying}
           onRetry={dataFailure.retry}
         />
@@ -133,8 +132,8 @@ export default function EntraNotice({
       return (
         <PageFailure
           kind="load"
-          title={tProvider("providers.common.theTestsCatalogCouldNotBeLoaded")}
-          description={tProvider("providers.entra.additionalMicrosoftEntraIDAndMicrosoft365Tests")}
+          title={t("providers.common.theTestsCatalogCouldNotBeLoaded")}
+          description={t("providers.entra.additionalMicrosoftEntraIDAndMicrosoft365Tests")}
           isRetrying={dataFailure.retrying}
           onRetry={dataFailure.retry}
         />
@@ -146,9 +145,9 @@ export default function EntraNotice({
     return (
       <Banner
         status="warning"
-        title={tProvider("providers.entra.microsoftEntraIDIsDisconnected2")}
-        description={tProvider("providers.entra.scheduledRunsAreStoppedAndEarlierResultsStay4")}
-        endContent={<ActionLink href={views.connectors.href} label={tProvider("providers.common.openConnectors")} />}
+        title={t("providers.entra.microsoftEntraIDIsDisconnected2")}
+        description={t("providers.entra.scheduledRunsAreStoppedAndEarlierResultsStay4")}
+        endContent={<ActionLink href={views.connectors.href} label={t("providers.common.openConnectors")} />}
       />
     );
   }
@@ -167,8 +166,8 @@ export default function EntraNotice({
   return (
     <Banner
       status="warning"
-      title={tProvider("providers.entra.administratorsDifferFromTheRosterCount", { count: differences, amount: formatCount(differences) })}
-      description={tProvider("providers.entra.coverageStaysPartialUntilEachDifferenceIsDecided")}
+      title={t("providers.entra.administratorsDifferFromTheRosterCount", { count: differences, amount: connectorCount(differences) })}
+      description={t("providers.entra.coverageStaysPartialUntilEachDifferenceIsDecided")}
     />
   );
 }

@@ -1,5 +1,4 @@
-import { connectorText } from "../connectors/connectorText";
-import { formatCount } from "../ui/format";
+import { connectorCount, connectorText } from "../connectors/connectorText";
 import { useTranslation } from "react-i18next";
 import { Code } from "@astryxdesign/core/Code";
 import { ListItem } from "@astryxdesign/core/List";
@@ -19,10 +18,10 @@ const credentialLabels: Record<EntraCredentialSource, string> = {
 };
 
 function NotObservedState({ state }: { state: NotObservedRead["state"] }) {
-  const { t: tProvider } = useTranslation("evidence-connectors");
+  const { t } = useTranslation("evidence-connectors");
   return state === "refused"
-    ? <CoverageText coverage="not_collected" detail={tProvider("providers.entra.microsoftRefusedTheReadThePermissionOrThe")} />
-    : <CoverageText coverage="partly_collected" detail={tProvider("providers.entra.microsoftGraphDidNotAnswerInFull")} />;
+    ? <CoverageText coverage="not_collected" detail={t("providers.entra.microsoftRefusedTheReadThePermissionOrThe")} />
+    : <CoverageText coverage="partly_collected" detail={t("providers.entra.microsoftGraphDidNotAnswerInFull")} />;
 }
 
 /**
@@ -36,31 +35,31 @@ export default function EntraPermissions({ permissions, description, notObserved
   clientId?: string | null;
   credentialSource?: EntraCredentialSource | null;
 }) {
-  const { t: tProvider } = useTranslation("evidence-connectors");
+  const { t } = useTranslation("evidence-connectors");
   const narrow = useIsNarrow();
   const hasAppFacts = Boolean(clientId || credentialSource);
   return (
     <Region
-      title={tProvider("providers.common.access")}
-      meta={tProvider("providers.common.permissionsCount", { count: permissions.length, amount: formatCount(permissions.length) })}
+      title={t("providers.common.access")}
+      meta={t("providers.common.permissionsCount", { count: permissions.length, amount: connectorCount(permissions.length) })}
       description={description}
     >
       {hasAppFacts && (
         <Facts placement="page">
           {clientId && (
-            <MetadataListItem label={tProvider("providers.common.application")}>
-              <Identifier value={clientId} label={tProvider("providers.common.applicationClientID")} />
+            <MetadataListItem label={t("providers.common.application")}>
+              <Identifier value={clientId} label={t("providers.common.applicationClientID")} />
             </MetadataListItem>
           )}
           {credentialSource && (
-            <MetadataListItem label={tProvider("providers.common.signsInWith")}>{credentialLabels[credentialSource]}</MetadataListItem>
+            <MetadataListItem label={t("providers.common.signsInWith")}>{credentialLabels[credentialSource]}</MetadataListItem>
           )}
         </Facts>
       )}
-      <Rows aria-label={tProvider("providers.entra.microsoftEntraIDPermissions")}>
+      <Rows aria-label={t("providers.entra.microsoftEntraIDPermissions")}>
         {permissions.map((item) => {
           const missed = notObserved.find((read) => read.permission === item.permission);
-          const licence = <Text type="supporting" color="secondary">{item.licence ?? tProvider("providers.entra.noLicenceNeeded")}</Text>;
+          const licence = <Text type="supporting" color="secondary">{item.licence ?? t("providers.entra.noLicenceNeeded")}</Text>;
           return (
             <ListItem
               key={item.permission}

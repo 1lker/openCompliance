@@ -49,7 +49,7 @@ export default function DeelNotice({ connection, dataFailure }: {
   connection: DeelConnection;
   dataFailure: DataFailure | null;
 }) {
-  const { t: tProvider } = useTranslation("evidence-connectors");
+  const { t } = useTranslation("evidence-connectors");
   if (dataFailure) {
     const { periodFailure } = dataFailure;
     const hasCoreFailure = dataFailure.connectionRefetchFailed || dataFailure.testsLoadFailed || dataFailure.testsRefetchFailed;
@@ -60,8 +60,8 @@ export default function DeelNotice({ connection, dataFailure }: {
           <Banner
             status="error"
             role="alert"
-            title={tProvider("providers.common.invalidDateRange")}
-            description={tProvider("providers.common.chooseValidStartAndEndDatesWhereThe")}
+            title={t("providers.common.invalidDateRange")}
+            description={t("providers.common.chooseValidStartAndEndDatesWhereThe")}
           />
         );
       }
@@ -69,9 +69,9 @@ export default function DeelNotice({ connection, dataFailure }: {
         return (
           <PageFailure
             kind="refresh"
-            title={tProvider("providers.common.joinersAndLeaversCouldNotBeRefreshed")}
+            title={t("providers.common.joinersAndLeaversCouldNotBeRefreshed")}
             loadedAt={periodFailure.loadedAt ?? undefined}
-            description={periodFailure.loadedAt ? undefined : tProvider("providers.common.tryAgain")}
+            description={periodFailure.loadedAt ? undefined : t("providers.common.tryAgain")}
             onRetry={dataFailure.retry}
           />
         );
@@ -79,8 +79,8 @@ export default function DeelNotice({ connection, dataFailure }: {
       return (
         <PageFailure
           kind="load"
-          title={tProvider("providers.common.joinersAndLeaversCouldNotBeListed")}
-          description={tProvider("providers.common.tryAgain")}
+          title={t("providers.common.joinersAndLeaversCouldNotBeListed")}
+          description={t("providers.common.tryAgain")}
           onRetry={dataFailure.retry}
         />
       );
@@ -88,9 +88,9 @@ export default function DeelNotice({ connection, dataFailure }: {
 
     if (periodFailure && hasCoreFailure) {
       const parts: string[] = [];
-      if (dataFailure.connectionRefetchFailed) parts.push(tProvider("providers.deel.deelData"));
-      if (dataFailure.testsLoadFailed || dataFailure.testsRefetchFailed) parts.push(tProvider("providers.common.theTestsCatalog"));
-      parts.push(tProvider("providers.common.joinersAndLeavers"));
+      if (dataFailure.connectionRefetchFailed) parts.push(t("providers.deel.deelData"));
+      if (dataFailure.testsLoadFailed || dataFailure.testsRefetchFailed) parts.push(t("providers.common.theTestsCatalog"));
+      parts.push(t("providers.common.joinersAndLeavers"));
       const joined = listFormat().format(parts);
       const subject = joined.charAt(0).toUpperCase() + joined.slice(1);
       const hasHardError = dataFailure.testsLoadFailed || periodFailure.kind !== "refetch_failed";
@@ -100,15 +100,15 @@ export default function DeelNotice({ connection, dataFailure }: {
       if (hasHardError) {
         const description = periodFailure.kind === "invalid_period"
           ? loadedAt
-            ? <>{tProvider("providers.common.chooseValidStartAndEndDatesWhereThe2")} <DateText value={loadedAt} withTime />.</>
-            : tProvider("providers.common.chooseValidStartAndEndDatesWhereThe3")
+            ? <>{t("providers.common.chooseValidStartAndEndDatesWhereThe2")} <DateText value={loadedAt} withTime />.</>
+            : t("providers.common.chooseValidStartAndEndDatesWhereThe3")
           : loadedAt
-            ? <>{tProvider("providers.common.showingResultsLoadedAt")} <DateText value={loadedAt} withTime />.</>
-            : tProvider("providers.common.tryAgain");
+            ? <>{t("providers.common.showingResultsLoadedAt")} <DateText value={loadedAt} withTime />.</>
+            : t("providers.common.tryAgain");
         return (
           <PageFailure
             kind="load"
-            title={tProvider("providers.common.couldNotBeUpdated", { v0: subject })}
+            title={t("providers.common.couldNotBeUpdated", { v0: subject })}
             description={description}
             onRetry={dataFailure.retry}
           />
@@ -117,9 +117,9 @@ export default function DeelNotice({ connection, dataFailure }: {
       return (
         <PageFailure
           kind="refresh"
-          title={tProvider("providers.common.couldNotBeRefreshed", { v0: subject })}
+          title={t("providers.common.couldNotBeRefreshed", { v0: subject })}
           loadedAt={loadedAt ?? undefined}
-          description={loadedAt ? undefined : tProvider("providers.common.tryAgain")}
+          description={loadedAt ? undefined : t("providers.common.tryAgain")}
           onRetry={dataFailure.retry}
         />
       );
@@ -129,10 +129,10 @@ export default function DeelNotice({ connection, dataFailure }: {
       return (
         <PageFailure
           kind="load"
-          title={tProvider("providers.deel.deelDataCouldNotBeRefreshedAndThe")}
+          title={t("providers.deel.deelDataCouldNotBeRefreshedAndThe")}
           description={dataFailure.connectionLoadedAt
-            ? <>{tProvider("providers.common.showingConnectionResultsLoadedAt")} <DateText value={dataFailure.connectionLoadedAt} withTime />.</>
-            : tProvider("providers.common.tryAgain")}
+            ? <>{t("providers.common.showingConnectionResultsLoadedAt")} <DateText value={dataFailure.connectionLoadedAt} withTime />.</>
+            : t("providers.common.tryAgain")}
           onRetry={dataFailure.retry}
         />
       );
@@ -142,9 +142,9 @@ export default function DeelNotice({ connection, dataFailure }: {
       return (
         <PageFailure
           kind="refresh"
-          title={tProvider("providers.deel.deelDataAndTheTestsCatalogCouldNot")}
+          title={t("providers.deel.deelDataAndTheTestsCatalogCouldNot")}
           loadedAt={loadedAt ?? undefined}
-          description={loadedAt ? undefined : tProvider("providers.common.tryAgain")}
+          description={loadedAt ? undefined : t("providers.common.tryAgain")}
           onRetry={dataFailure.retry}
         />
       );
@@ -153,9 +153,9 @@ export default function DeelNotice({ connection, dataFailure }: {
       return (
         <PageFailure
           kind="refresh"
-          title={tProvider("providers.deel.deelDataCouldNotBeRefreshed")}
+          title={t("providers.deel.deelDataCouldNotBeRefreshed")}
           loadedAt={dataFailure.connectionLoadedAt ?? undefined}
-          description={dataFailure.connectionLoadedAt ? undefined : tProvider("providers.common.tryAgain")}
+          description={dataFailure.connectionLoadedAt ? undefined : t("providers.common.tryAgain")}
           onRetry={dataFailure.retry}
         />
       );
@@ -164,9 +164,9 @@ export default function DeelNotice({ connection, dataFailure }: {
       return (
         <PageFailure
           kind="refresh"
-          title={tProvider("providers.common.theTestsCatalogCouldNotBeRefreshed")}
+          title={t("providers.common.theTestsCatalogCouldNotBeRefreshed")}
           loadedAt={dataFailure.testsLoadedAt ?? undefined}
-          description={dataFailure.testsLoadedAt ? undefined : tProvider("providers.common.tryAgain")}
+          description={dataFailure.testsLoadedAt ? undefined : t("providers.common.tryAgain")}
           onRetry={dataFailure.retry}
         />
       );
@@ -175,8 +175,8 @@ export default function DeelNotice({ connection, dataFailure }: {
       return (
         <PageFailure
           kind="load"
-          title={tProvider("providers.common.theTestsCatalogCouldNotBeLoaded")}
-          description={tProvider("providers.deel.deelConnectionDetailsAreShownBelowButDownstream")}
+          title={t("providers.common.theTestsCatalogCouldNotBeLoaded")}
+          description={t("providers.deel.deelConnectionDetailsAreShownBelowButDownstream")}
           onRetry={dataFailure.retry}
         />
       );
@@ -187,8 +187,8 @@ export default function DeelNotice({ connection, dataFailure }: {
     return (
       <Banner
         status="warning"
-        title={tProvider("providers.deel.deelIsDisconnected2")}
-        description={tProvider("providers.deel.scheduledAndManualRunsAreStoppedAndDeel")}
+        title={t("providers.deel.deelIsDisconnected2")}
+        description={t("providers.deel.scheduledAndManualRunsAreStoppedAndDeel")}
       />
     );
   }
@@ -212,8 +212,8 @@ export default function DeelNotice({ connection, dataFailure }: {
       <Banner
         status="warning"
         role="alert"
-        title={tProvider("providers.deel.deelRefusedAccess", { v0: listFormat().format(missingScopes) })}
-        description={tProvider("providers.deel.useADeelOrganizationTokenWithTheRead")}
+        title={t("providers.deel.deelRefusedAccess", { v0: listFormat().format(missingScopes) })}
+        description={t("providers.deel.useADeelOrganizationTokenWithTheRead")}
       />
     );
   }
@@ -222,7 +222,7 @@ export default function DeelNotice({ connection, dataFailure }: {
     <Banner
       status="error"
       role="alert"
-      title={tProvider("providers.deel.deelAPITokenWasRefused")}
+      title={t("providers.deel.deelAPITokenWasRefused")}
       description={(
         <>
           <Trans ns="evidence-connectors" i18nKey="providers.deel.deelReplace" components={{ part0: <SettingCode value={TOKEN_FILE_SETTING} /> }} />
@@ -238,8 +238,8 @@ export default function DeelNotice({ connection, dataFailure }: {
         <Banner
           status="warning"
           role="alert"
-          title={tProvider("providers.deel.deelRedactedOrHidRequiredPeopleFields")}
-          description={tProvider("providers.deel.ensureTheOrganizationTokenUsesTheReadOnly")}
+          title={t("providers.deel.deelRedactedOrHidRequiredPeopleFields")}
+          description={t("providers.deel.ensureTheOrganizationTokenUsesTheReadOnly")}
         />
       );
     }
@@ -248,8 +248,8 @@ export default function DeelNotice({ connection, dataFailure }: {
         <Banner
           status="warning"
           role="status"
-          title={tProvider("providers.deel.deelRateLimitedThePeopleListing")}
-          description={tProvider("providers.deel.theRunStoppedBeforeEveryPersonCouldBe")}
+          title={t("providers.deel.deelRateLimitedThePeopleListing")}
+          description={t("providers.deel.theRunStoppedBeforeEveryPersonCouldBe")}
         />
       );
     }
@@ -258,8 +258,8 @@ export default function DeelNotice({ connection, dataFailure }: {
         <Banner
           status="warning"
           role="status"
-          title={tProvider("providers.deel.theDeelPeopleListingEndedEarly")}
-          description={tProvider("providers.deel.aPaginationGapOrTruncatedResponsePreventedReading2")}
+          title={t("providers.deel.theDeelPeopleListingEndedEarly")}
+          description={t("providers.deel.aPaginationGapOrTruncatedResponsePreventedReading2")}
         />
       );
     }
@@ -271,8 +271,8 @@ export default function DeelNotice({ connection, dataFailure }: {
         <Banner
           status="warning"
           role="status"
-          title={tProvider("providers.deel.deelPeopleCouldNotBeReadCompletely")}
-          description={tProvider("providers.deel.deelDidNotReturnACompletePeopleListing")}
+          title={t("providers.deel.deelPeopleCouldNotBeReadCompletely")}
+          description={t("providers.deel.deelDidNotReturnACompletePeopleListing")}
         />
       );
     }
@@ -283,10 +283,10 @@ export default function DeelNotice({ connection, dataFailure }: {
       <Banner
         status="warning"
         role="status"
-        title={tProvider("providers.deel.theDeelPeopleRosterIsIncomplete")}
+        title={t("providers.deel.theDeelPeopleRosterIsIncomplete")}
         description={assessment.coverage === "complete" && assessment.totalPeople === 0
-          ? tProvider("providers.deel.deelReturnedZeroPeopleSoTheCheckRecorded")
-          : tProvider("providers.deel.joinersAndLeaversAreWithheldUntilARun2")}
+          ? t("providers.deel.deelReturnedZeroPeopleSoTheCheckRecorded")
+          : t("providers.deel.joinersAndLeaversAreWithheldUntilARun2")}
       />
     );
   }
@@ -300,8 +300,8 @@ export default function DeelNotice({ connection, dataFailure }: {
       <Banner
         status="warning"
         role="status"
-        title={tProvider("providers.deel.deelNeedsAttention")}
-        description={tProvider("providers.common.theLatestAttemptDidNotCompleteCleanlyRun")}
+        title={t("providers.deel.deelNeedsAttention")}
+        description={t("providers.common.theLatestAttemptDidNotCompleteCleanlyRun")}
       />
     );
   }

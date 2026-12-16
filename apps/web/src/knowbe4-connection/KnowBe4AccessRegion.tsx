@@ -1,4 +1,4 @@
-import { formatCount } from "../ui/format";
+import { connectorCount } from "../connectors/connectorText";
 import { useTranslation } from "react-i18next";
 import { ListItem } from "@astryxdesign/core/List";
 import { Text } from "@astryxdesign/core/Text";
@@ -24,7 +24,7 @@ export default function KnowBe4AccessRegion({
   return (
     <Region
       title={t("providers.common.access")}
-      meta={scopes.length > 0 ? (t("providers.knowbe4.endpoints", { count: scopes.length, amount: formatCount(scopes.length) })) : undefined}
+      meta={scopes.length > 0 ? (t("providers.knowbe4.endpoints", { count: scopes.length, amount: connectorCount(scopes.length) })) : undefined}
       description={description}
     >
       {scopes.length > 0 && (

@@ -1,5 +1,4 @@
-import { connectorText } from "../connectors/connectorText";
-import { formatCount } from "../ui/format";
+import { connectorCount, connectorText } from "../connectors/connectorText";
 import { resolveRunUnsetSettings } from "../connectors/runCoverage";
 import type { CoverageReason, TestCatalogEntry, TestScopeState } from "../test-catalog/transport";
 import type { CheckResult } from "../ui/status/CheckResultBadge";
@@ -108,7 +107,7 @@ export function parameterLabel(researchName: string): string {
 
 export function formatSyncWindow(days: number | null): string {
   if (days === null) return connectorText("providers.common.notSet");
-  return connectorText("providers.common.days2", { count: days, amount: formatCount(days) });
+  return connectorText("providers.common.days2", { count: days, amount: connectorCount(days) });
 }
 
 export function formatPlatforms(platforms: readonly IntunePlatform[] | null): string {
@@ -132,7 +131,7 @@ export function formatPolicyIds(policyIds: readonly string[] | null): string {
 
 export function formatExcludedDevices(ids: readonly string[]): string | null {
   if (ids.length === 0) return null;
-  return connectorText("providers.intune.excludedDevices", { count: ids.length, amount: formatCount(ids.length) });
+  return connectorText("providers.intune.excludedDevices", { count: ids.length, amount: connectorCount(ids.length) });
 }
 
 export function deviceDisplayName(device: {
@@ -180,12 +179,12 @@ type RuleRunSnapshot = {
 function countDetail(failing: number, failingLabel: string, undecided: number): string | null {
   const parts: string[] = [];
   if (failing > 0) parts.push(`${failing} ${failingLabel}`);
-  if (undecided > 0) parts.push(connectorText("providers.common.undecided", { v0: formatCount(undecided) }));
+  if (undecided > 0) parts.push(connectorText("providers.common.undecided", { v0: connectorCount(undecided) }));
   return parts.length > 0 ? parts.join(" · ") : null;
 }
 
 function formatScopeCount(passing: number, inScope: number, word: string): string {
-  return inScope === 0 ? connectorText("providers.intune.0DevicesInScope") : connectorText("providers.common.of", { v0: formatCount(passing), v1: formatCount(inScope), v2: word });
+  return inScope === 0 ? connectorText("providers.intune.0DevicesInScope") : connectorText("providers.common.of", { v0: connectorCount(passing), v1: connectorCount(inScope), v2: word });
 }
 
 function ruleRunSnapshot(run: IntuneRun, ruleId: string): RuleRunSnapshot | null {

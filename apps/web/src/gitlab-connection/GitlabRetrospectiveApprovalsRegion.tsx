@@ -43,16 +43,16 @@ export function GitlabRetrospectiveApprovalsRegion({
   busy: boolean;
   onOpenDrawer: () => void;
 }) {
-  const { t: tProvider } = useTranslation("evidence-connectors");
+  const { t } = useTranslation("evidence-connectors");
   const narrowColumns: TableColumn<SessionRetrospectiveApproval>[] = [{
     key: "approval",
-    header: tProvider("providers.common.retrospectiveApproval"),
+    header: t("providers.common.retrospectiveApproval"),
     width: proportional(1),
     renderCell: (item) => (
       <TightStack>
         <MachineText>{`${item.projectPath} !${item.mergeRequestIid}`}</MachineText>
         <Text type="supporting" color="secondary">
-          {item.receipt.approverGitlabUsername ? `@${item.receipt.approverGitlabUsername}` : tProvider("providers.gitlab.verifiedApprover")}
+          {item.receipt.approverGitlabUsername ? `@${item.receipt.approverGitlabUsername}` : t("providers.gitlab.verifiedApprover")}
           {" · "}
           <DateText value={item.receipt.approvedAt} withTime />
         </Text>
@@ -64,7 +64,7 @@ export function GitlabRetrospectiveApprovalsRegion({
   const columns: TableColumn<SessionRetrospectiveApproval>[] = [
     {
       key: "mergeRequest",
-      header: tProvider("providers.gitlab.mergeRequest"),
+      header: t("providers.gitlab.mergeRequest"),
       width: proportional(1.4, { minWidth: 0 }),
       renderCell: (item) => (
         <MachineText><BreakAtSeparators value={`${item.projectPath} !${item.mergeRequestIid}`} /></MachineText>
@@ -72,14 +72,14 @@ export function GitlabRetrospectiveApprovalsRegion({
     },
     {
       key: "approver",
-      header: tProvider("providers.common.approver"),
+      header: t("providers.common.approver"),
       width: proportional(1.1, { minWidth: 0 }),
       renderCell: (item) => (
         <TightStack>
           <MachineText>
             {item.receipt.approverGitlabUsername
               ? <BreakAtSeparators value={`@${item.receipt.approverGitlabUsername}`} />
-              : tProvider("providers.gitlab.verifiedApprover")}
+              : t("providers.gitlab.verifiedApprover")}
           </MachineText>
           {item.receipt.approverEmail && (
             <Text type="supporting" color="secondary"><BreakAtSeparators value={item.receipt.approverEmail} /></Text>
@@ -89,13 +89,13 @@ export function GitlabRetrospectiveApprovalsRegion({
     },
     {
       key: "approvedAt",
-      header: tProvider("providers.gitlab.approvedAt"),
+      header: t("providers.gitlab.approvedAt"),
       width: proportional(1, { minWidth: 0 }),
       renderCell: (item) => <DateText value={item.receipt.approvedAt} withTime />,
     },
     {
       key: "reason",
-      header: tProvider("providers.common.reason"),
+      header: t("providers.common.reason"),
       width: proportional(1.5, { minWidth: 0 }),
       renderCell: (item) => <Text>{item.receipt.reason}</Text>,
     },
@@ -103,11 +103,11 @@ export function GitlabRetrospectiveApprovalsRegion({
 
   return (
     <Region
-      title={tProvider("providers.common.retrospectiveApprovals")}
-      description={tProvider("providers.gitlab.recordIndependentPostMergeApprovalForAnEmergency")}
+      title={t("providers.common.retrospectiveApprovals")}
+      description={t("providers.gitlab.recordIndependentPostMergeApprovalForAnEmergency")}
       actions={canRecord && connected ? (
         <Button
-          label={tProvider("providers.common.recordRetrospectiveApproval")}
+          label={t("providers.common.recordRetrospectiveApproval")}
           variant="secondary"
           isDisabled={busy || projects.length === 0}
           onClick={onOpenDrawer}
@@ -115,17 +115,17 @@ export function GitlabRetrospectiveApprovalsRegion({
       ) : undefined}
     >
       {!connected ? (
-        <Text color="secondary">{tProvider("providers.gitlab.connectGitLabToRecordRetrospectiveApprovalsForEmergency")}</Text>
+        <Text color="secondary">{t("providers.gitlab.connectGitLabToRecordRetrospectiveApprovalsForEmergency")}</Text>
       ) : projects.length === 0 ? (
-        <Text color="secondary">{tProvider("providers.gitlab.discoverAndSelectAGitLabProjectAboveBefore")}</Text>
+        <Text color="secondary">{t("providers.gitlab.discoverAndSelectAGitLabProjectAboveBefore")}</Text>
       ) : approvals.length === 0 ? (
         <Text color="secondary">
-          {tProvider("providers.gitlab.noRetrospectiveApprovalsRecordedInThisSessionYet")}
+          {t("providers.gitlab.noRetrospectiveApprovalsRecordedInThisSessionYet")}
         </Text>
       ) : (
         <RegisterTable
           kind="log"
-          aria-label={tProvider("providers.gitlab.recordedRetrospectiveApprovals")}
+          aria-label={t("providers.gitlab.recordedRetrospectiveApprovals")}
           data={approvals}
           idKey="key"
           columns={columns}
@@ -153,7 +153,7 @@ function GitlabRetrospectiveApprovalDrawerInner({
   onSubmit: (request: GitlabRetrospectiveApprovalRequest, projectPath: string) => void;
   onClose: () => void;
 }) {
-  const { t: tProvider } = useTranslation("evidence-connectors");
+  const { t } = useTranslation("evidence-connectors");
   const orderedProjects = [...projects].sort((a, b) => {
     const aSelected = a.decision === "selected" ? 0 : 1;
     const bSelected = b.decision === "selected" ? 0 : 1;
@@ -176,32 +176,32 @@ function GitlabRetrospectiveApprovalDrawerInner({
   const reasonLength = codePointLength(trimmedReason);
 
   const mrError = submitted && parsedMrIid === null
-    ? tProvider("providers.gitlab.enterAPositiveWholeMergeRequestIID")
+    ? t("providers.gitlab.enterAPositiveWholeMergeRequestIID")
     : undefined;
   const usernameFieldError = approverError
     || (submitted && trimmedApprover.length === 0
-      ? tProvider("providers.gitlab.enterTheApproverSGitLabUsername")
+      ? t("providers.gitlab.enterTheApproverSGitLabUsername")
       : submitted && !approverValid
-        ? tProvider("providers.gitlab.enterAValidGitLabUsernameLettersDigitsOr")
+        ? t("providers.gitlab.enterAValidGitLabUsernameLettersDigitsOr")
         : undefined);
   const reasonFieldError = submitted && reasonLength === 0
-    ? tProvider("providers.gitlab.enterAReasonForTheRetrospectiveApproval")
+    ? t("providers.gitlab.enterAReasonForTheRetrospectiveApproval")
     : submitted && reasonLength > TEXT_MAX
-      ? tProvider("providers.gitlab.useCharactersOrFewer", { v0: formatNumber(TEXT_MAX) })
+      ? t("providers.gitlab.useCharactersOrFewer", { v0: formatNumber(TEXT_MAX) })
       : undefined;
 
   const disabledReason = !selectedProject
-    ? tProvider("providers.gitlab.chooseAGitLabProject")
+    ? t("providers.gitlab.chooseAGitLabProject")
     : parsedMrIid === null
-      ? tProvider("providers.gitlab.enterTheMergeRequestIID")
+      ? t("providers.gitlab.enterTheMergeRequestIID")
       : trimmedApprover.length === 0
-        ? tProvider("providers.gitlab.enterTheApproverSGitLabUsername")
+        ? t("providers.gitlab.enterTheApproverSGitLabUsername")
         : !approverValid
-          ? tProvider("providers.gitlab.enterAWellFormedGitLabUsername")
+          ? t("providers.gitlab.enterAWellFormedGitLabUsername")
           : reasonLength === 0
-            ? tProvider("providers.gitlab.enterAReasonForTheRetrospectiveApproval")
+            ? t("providers.gitlab.enterAReasonForTheRetrospectiveApproval")
             : reasonLength > TEXT_MAX
-              ? tProvider("providers.gitlab.useCharactersOrFewer", { v0: formatNumber(TEXT_MAX) })
+              ? t("providers.gitlab.useCharactersOrFewer", { v0: formatNumber(TEXT_MAX) })
               : undefined;
 
   const isDirty = projectIdText !== defaultProjectId
@@ -228,10 +228,10 @@ function GitlabRetrospectiveApprovalDrawerInner({
   return (
     <FormDrawer
       isOpen
-      title={tProvider("providers.common.recordRetrospectiveApproval")}
-      subtitle={tProvider("providers.gitlab.theServerStampsTheApprovalTimestampInUTC")}
+      title={t("providers.common.recordRetrospectiveApproval")}
+      subtitle={t("providers.gitlab.theServerStampsTheApprovalTimestampInUTC")}
       size="wide"
-      submitLabel={tProvider("providers.common.recordApproval")}
+      submitLabel={t("providers.common.recordApproval")}
       isSubmitting={busy}
       isDirty={isDirty}
       disabledReason={disabledReason}
@@ -240,29 +240,29 @@ function GitlabRetrospectiveApprovalDrawerInner({
       onClose={onClose}
     >
       <Selector
-        label={tProvider("providers.gitlab.gitlabProject")}
+        label={t("providers.gitlab.gitlabProject")}
         value={projectIdText}
         isRequired
         isDisabled={busy}
-        description={tProvider("providers.gitlab.projectsDiscoveredOnThisGitLabConnection")}
+        description={t("providers.gitlab.projectsDiscoveredOnThisGitLabConnection")}
         options={orderedProjects.map((project) => ({
           value: String(project.projectId),
           label: project.pathWithNamespace,
           description: project.decision === "selected"
-            ? tProvider("providers.gitlab.selected2")
+            ? t("providers.gitlab.selected2")
             : project.decision === "out_of_scope"
-              ? tProvider("providers.common.outOfScope")
-              : tProvider("providers.common.notDecided"),
+              ? t("providers.common.outOfScope")
+              : t("providers.common.notDecided"),
         }))}
         onChange={(value) => { if (value) setProjectIdText(value); }}
       />
 
       <TextInput
-        label={tProvider("providers.gitlab.mergeRequestIID")}
+        label={t("providers.gitlab.mergeRequestIID")}
         type="text"
         inputMode="numeric"
         placeholder="42"
-        description={tProvider("providers.gitlab.numericMergeRequestIIDShownAs42In")}
+        description={t("providers.gitlab.numericMergeRequestIIDShownAs42In")}
         value={mrIidText}
         onChange={setMrIidText}
         isDisabled={busy}
@@ -270,10 +270,10 @@ function GitlabRetrospectiveApprovalDrawerInner({
       />
 
       <TextInput
-        label={tProvider("providers.gitlab.gitlabUsername")}
+        label={t("providers.gitlab.gitlabUsername")}
         type="text"
-        placeholder={tProvider("providers.gitlab.reviewerHandle")}
-        description={tProvider("providers.gitlab.gitlabUsernameOfTheProjectMemberWhoApproved")}
+        placeholder={t("providers.gitlab.reviewerHandle")}
+        description={t("providers.gitlab.gitlabUsernameOfTheProjectMemberWhoApproved")}
         value={approverUsername}
         onChange={(value) => {
           setApproverUsername(value);
@@ -284,8 +284,8 @@ function GitlabRetrospectiveApprovalDrawerInner({
       />
 
       <TextArea
-        label={tProvider("providers.common.reason")}
-        description={tProvider("providers.gitlab.explainTheEmergencyChangeReviewUpToCharacters", { v0: formatNumber(TEXT_MAX) })}
+        label={t("providers.common.reason")}
+        description={t("providers.gitlab.explainTheEmergencyChangeReviewUpToCharacters", { v0: formatNumber(TEXT_MAX) })}
         value={reason}
         onChange={setReason}
         rows={3}

@@ -73,17 +73,17 @@ function TestGap({ test }: { test: SettingsTest }) {
 }
 
 function TestRow({ test }: { test: SettingsTest }) {
-  const { t: tProvider } = useTranslation("evidence-connectors");
+  const { t } = useTranslation("evidence-connectors");
   return (
     <TightStack>
       <Text weight="semibold">{test.title}</Text>
       <InlineRow>
         <CheckResultBadge result={test.outcome} />
-        <Text type="supporting">{tProvider("providers.common.checked")} <DateText value={test.checkedAt} withTime /></Text>
+        <Text type="supporting">{t("providers.common.checked")} <DateText value={test.checkedAt} withTime /></Text>
       </InlineRow>
       <TestGap test={test} />
       <InlineRow>
-        <ActionLink isFlush href={evidenceHref(test.checkId)} label={tProvider("providers.common.openCheck2")} aria-label={tProvider("providers.github.openTheCheck", { v0: test.title })} />
+        <ActionLink isFlush href={evidenceHref(test.checkId)} label={t("providers.common.openCheck2")} aria-label={t("providers.github.openTheCheck", { v0: test.title })} />
       </InlineRow>
     </TightStack>
   );
@@ -91,8 +91,8 @@ function TestRow({ test }: { test: SettingsTest }) {
 
 /** The outcome counts of one repository, most urgent first; never a percentage. */
 function Summary({ tests }: { tests: SettingsTest[] }) {
-  const { t: tProvider } = useTranslation("evidence-connectors");
-  if (tests.length === 0) return <Text type="supporting">{tProvider("providers.common.notRunYet")}</Text>;
+  const { t } = useTranslation("evidence-connectors");
+  if (tests.length === 0) return <Text type="supporting">{t("providers.common.notRunYet")}</Text>;
   return (
     <InlineRow>
       {tally(tests).map(({ outcome, count }) => (
@@ -106,20 +106,20 @@ function Summary({ tests }: { tests: SettingsTest[] }) {
 }
 
 function RepositoryTests({ repositories, onOpen }: { repositories: TestTarget[]; onOpen: (target: TestTarget) => void }) {
-  const { t: tProvider } = useTranslation("evidence-connectors");
+  const { t } = useTranslation("evidence-connectors");
   const name = (target: TestTarget) => <MachineText>{target.name}</MachineText>;
   const open = (target: TestTarget) => (
-    <Button label={tProvider("providers.github.viewTests")} aria-label={tProvider("providers.github.viewTestsFor", { v0: target.name })} variant="ghost"
+    <Button label={t("providers.github.viewTests")} aria-label={t("providers.github.viewTestsFor", { v0: target.name })} variant="ghost"
       isDisabled={target.tests.length === 0} onClick={() => onOpen(target)} />
   );
   const latest = (target: TestTarget) => {
     const times = target.tests.map((test) => test.checkedAt).sort();
     const last = times[times.length - 1];
-    return last ? <DateText value={last} withTime /> : <Text type="supporting">{tProvider("providers.common.notRunYet")}</Text>;
+    return last ? <DateText value={last} withTime /> : <Text type="supporting">{t("providers.common.notRunYet")}</Text>;
   };
   const narrowColumns: TableColumn<TestTarget>[] = [{
     key: "repository",
-    header: tProvider("providers.common.repository"),
+    header: t("providers.common.repository"),
     width: proportional(1),
     renderCell: (target) => (
       <TightStack>
@@ -130,16 +130,16 @@ function RepositoryTests({ repositories, onOpen }: { repositories: TestTarget[];
     ),
   }];
   const columns: TableColumn<TestTarget>[] = [
-    { key: "repository", header: tProvider("providers.common.repository"), width: proportional(1.2), renderCell: name },
-    { key: "results", header: tProvider("providers.github.results"), width: proportional(1.5),
+    { key: "repository", header: t("providers.common.repository"), width: proportional(1.2), renderCell: name },
+    { key: "results", header: t("providers.github.results"), width: proportional(1.5),
       renderCell: (target) => <Summary tests={target.tests} /> },
-    { key: "checked", header: tProvider("providers.github.lastChecked"), width: proportional(1), renderCell: latest },
-    { key: "actions", header: tProvider("providers.common.actions"), width: proportional(0.75), align: "end", renderCell: (target) => open(target) },
+    { key: "checked", header: t("providers.github.lastChecked"), width: proportional(1), renderCell: latest },
+    { key: "actions", header: t("providers.common.actions"), width: proportional(0.75), align: "end", renderCell: (target) => open(target) },
   ];
   return (
     <RegisterTable
       kind="log"
-      aria-label={tProvider("providers.github.repositoryTests")}
+      aria-label={t("providers.github.repositoryTests")}
       data={repositories}
       idKey="targetId"
       columns={columns}
@@ -149,12 +149,12 @@ function RepositoryTests({ repositories, onOpen }: { repositories: TestTarget[];
 }
 
 function PermissionsBanner({ report, missing }: { report: SettingsReport; missing: MissingPermission[] }) {
-  const { t: tProvider } = useTranslation("evidence-connectors");
+  const { t } = useTranslation("evidence-connectors");
   // On a narrow screen the action goes under the text at full width, so the text keeps the banner's width.
   const isNarrow = useIsNarrow();
   const action = (
     <Button
-      label={tProvider("providers.github.openGitHub")}
+      label={t("providers.github.openGitHub")}
       variant="secondary"
       href={installationUrl(report)}
     />
@@ -162,7 +162,7 @@ function PermissionsBanner({ report, missing }: { report: SettingsReport; missin
   return (
     <Banner
       status="warning"
-      title={tProvider("providers.github.updateAndAcceptTheNewPermissionsInGitHub")}
+      title={t("providers.github.updateAndAcceptTheNewPermissionsInGitHub")}
       description={
         <TightStack>
           {missing.map((item) => (
@@ -171,12 +171,12 @@ function PermissionsBanner({ report, missing }: { report: SettingsReport; missin
             </Text>
           ))}
           <Text as="p">
-            {tProvider("providers.github.value1ForASelfHostedGitHubAppUpdate")}
+            {t("providers.github.value1ForASelfHostedGitHubAppUpdate")}
           </Text>
           <Text as="p">
-            {tProvider("providers.github.value2ThenHaveAnOrganizationOwnerOpenThe")}{" "}
+            {t("providers.github.value2ThenHaveAnOrganizationOwnerOpenThe")}{" "}
             <TextLink href={GITHUB_PERMISSIONS_GUIDE_URL} isExternalLink color="inherit">
-              {tProvider("providers.github.setupGuide")}
+              {t("providers.github.setupGuide")}
             </TextLink>
           </Text>
           {isNarrow && <Actions stretchBelow="narrow">{action}</Actions>}
@@ -189,7 +189,7 @@ function PermissionsBanner({ report, missing }: { report: SettingsReport; missin
 
 /** The side panel for one repository's settings tests, mounted in the page's `overlays` slot. */
 export function SettingsTestsDrawer({ tests }: { tests: SettingsTestsHook }) {
-  const { t: tProvider } = useTranslation("evidence-connectors");
+  const { t } = useTranslation("evidence-connectors");
   const { search, onNavigateSearch } = useWorkspaceRoute();
   const open = new URLSearchParams(search).get(OPEN_TESTS_PARAM) ?? undefined;
   const setOpen = (targetId: string | undefined) => onNavigateSearch(withOpenTests(search, targetId));
@@ -197,7 +197,7 @@ export function SettingsTestsDrawer({ tests }: { tests: SettingsTestsHook }) {
   const target = report?.repositories.find((item) => item.targetId === open);
   if (!target) return null;
   return (
-    <InfoDrawer title={target.name} subtitle={tProvider("providers.github.repositorySettingsTests")} isOpen onClose={() => setOpen(undefined)}>
+    <InfoDrawer title={target.name} subtitle={t("providers.github.repositorySettingsTests")} isOpen onClose={() => setOpen(undefined)}>
       {target.tests.map((test) => <TestRow key={test.ruleId} test={test} />)}
     </InfoDrawer>
   );
@@ -209,7 +209,7 @@ export function SettingsTestsDrawer({ tests }: { tests: SettingsTestsHook }) {
  * tests open in a side panel; a permission the installation has not accepted is named with the step to take.
  */
 export default function SettingsTests({ tests, blocked = false }: { tests: SettingsTestsHook; blocked?: boolean }) {
-  const { t: tProvider } = useTranslation("evidence-connectors");
+  const { t } = useTranslation("evidence-connectors");
   const { search, onNavigateSearch } = useWorkspaceRoute();
   const setOpen = (targetId: string | undefined) => onNavigateSearch(withOpenTests(search, targetId));
   const { state, running, reload, run } = tests;
@@ -217,12 +217,12 @@ export default function SettingsTests({ tests, blocked = false }: { tests: Setti
   return (
     <>
       <Region
-        title={tProvider("providers.github.repositorySettingsTests")}
-        meta={report?.lastRunAt ? <>{tProvider("providers.github.lastRun")} <DateText value={report.lastRunAt} withTime /></> : undefined}
-        description={tProvider("providers.github.branchProtectionRequiredReviewsAndStatusChecksCode")}
+        title={t("providers.github.repositorySettingsTests")}
+        meta={report?.lastRunAt ? <>{t("providers.github.lastRun")} <DateText value={report.lastRunAt} withTime /></> : undefined}
+        description={t("providers.github.branchProtectionRequiredReviewsAndStatusChecksCode")}
         actions={(
           <Button
-            label={tProvider("providers.github.runTests")}
+            label={t("providers.github.runTests")}
             variant="secondary"
             isLoading={running}
             isDisabled={blocked || state.kind !== "ready" || report?.repositories.length === 0}
@@ -230,13 +230,13 @@ export default function SettingsTests({ tests, blocked = false }: { tests: Setti
           />
         )}
       >
-        {state.kind === "loading" && <RegionSkeleton label={tProvider("providers.github.loadingRepositorySettingsTests")} />}
+        {state.kind === "loading" && <RegionSkeleton label={t("providers.github.loadingRepositorySettingsTests")} />}
         {state.kind === "error" && (
-          <PageFailure kind="load" title={tProvider("providers.github.couldNotLoadTheTestResults")} onRetry={reload} />
+          <PageFailure kind="load" title={t("providers.github.couldNotLoadTheTestResults")} onRetry={reload} />
         )}
         {state.kind === "unavailable" && (
-          <AstryxEmptyState isCompact headingLevel={3} title={tProvider("providers.github.githubConnectionRequired")}
-            description={tProvider("providers.github.configureAGitHubAppInstallationOnThisServer2")} />
+          <AstryxEmptyState isCompact headingLevel={3} title={t("providers.github.githubConnectionRequired")}
+            description={t("providers.github.configureAGitHubAppInstallationOnThisServer2")} />
         )}
         {report && report.missingPermissions.length > 0 && (
           <PermissionsBanner report={report} missing={report.missingPermissions} />
@@ -249,17 +249,17 @@ export default function SettingsTests({ tests, blocked = false }: { tests: Setti
             <EmptyState
               variant="first-use"
               placement="region"
-              hint={tProvider("providers.github.selectRepositoriesAboveTheirSettingsAreTestedOn")}
+              hint={t("providers.github.selectRepositoriesAboveTheirSettingsAreTestedOn")}
             >
-              {tProvider("providers.github.noRepositorySelected")}
+              {t("providers.github.noRepositorySelected")}
             </EmptyState>
           ))}
       </Region>
       {report && (
         <Region
-          title={tProvider("providers.github.organizationTests")}
+          title={t("providers.github.organizationTests")}
           meta={report.organization ? <MachineText as="span" type="supporting" color="secondary">{report.organization.name}</MachineText> : undefined}
-          description={tProvider("providers.github.settingsOfTheGitHubOrganizationTheAppIs")}
+          description={t("providers.github.settingsOfTheGitHubOrganizationTheAppIs")}
         >
           {report.organization && report.organization.tests.length > 0
             ? (
@@ -269,7 +269,7 @@ export default function SettingsTests({ tests, blocked = false }: { tests: Setti
             )
             : (
               <Text as="p" color="secondary">
-                {tProvider("providers.github.notRunYetOrganizationTestsRunForAn")}
+                {t("providers.github.notRunYetOrganizationTestsRunForAn")}
               </Text>
             )}
         </Region>

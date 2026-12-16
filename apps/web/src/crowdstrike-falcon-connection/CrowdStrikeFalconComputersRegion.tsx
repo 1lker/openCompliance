@@ -1,5 +1,4 @@
-import { connectorText } from "../connectors/connectorText";
-import { formatCount } from "../ui/format";
+import { connectorCount, connectorText } from "../connectors/connectorText";
 import { useTranslation } from "react-i18next";
 import { MetadataListItem } from "@astryxdesign/core/MetadataList";
 import { proportional, type TableColumn } from "@astryxdesign/core/Table";
@@ -33,7 +32,7 @@ const PLATFORM_LABELS: Readonly<Record<CrowdstrikeFalconComputerResult["platform
 
 function daysText(days: number | null): string {
   if (days === null) return connectorText("providers.common.notSet");
-  return connectorText("providers.common.days2Count", { count: days, amount: formatCount(days) });
+  return connectorText("providers.common.days2Count", { count: days, amount: connectorCount(days) });
 }
 
 function excludedSerialsText(serials: readonly string[] | null): string {
@@ -100,7 +99,7 @@ function matchSummary(computer: CrowdstrikeFalconComputerResult): string {
 }
 
 function ComputersTable({ computers }: { computers: readonly CrowdstrikeFalconComputerResult[] }) {
-  const { t: tProvider } = useTranslation("evidence-connectors");
+  const { t } = useTranslation("evidence-connectors");
   const computerCell = (item: CrowdstrikeFalconComputerResult) => {
     const serial = computerSerial(item);
     return (
@@ -121,14 +120,14 @@ function ComputersTable({ computers }: { computers: readonly CrowdstrikeFalconCo
       <Text color={item.matchedFalconDeviceId ? undefined : "secondary"}>{matchSummary(item)}</Text>
       {item.agentVersion && (
         <MachineText type="supporting" color="secondary">
-          <BreakAtSeparators value={tProvider("providers.crowdstrikeFalcon.sensor", { v0: item.agentVersion })} />
+          <BreakAtSeparators value={t("providers.crowdstrikeFalcon.sensor", { v0: item.agentVersion })} />
         </MachineText>
       )}
     </TightStack>
   );
 
   const lastSeenCell = (item: CrowdstrikeFalconComputerResult) => (
-    item.lastSeen ? <DateText value={item.lastSeen} withTime /> : <Text color="secondary">{tProvider("providers.common.notReported")}</Text>
+    item.lastSeen ? <DateText value={item.lastSeen} withTime /> : <Text color="secondary">{t("providers.common.notReported")}</Text>
   );
 
   const standingCell = (item: CrowdstrikeFalconComputerResult) => (
@@ -137,7 +136,7 @@ function ComputersTable({ computers }: { computers: readonly CrowdstrikeFalconCo
 
   const narrowColumns: TableColumn<CrowdstrikeFalconComputerResult>[] = [{
     key: "computer",
-    header: tProvider("providers.crowdstrikeFalcon.computer"),
+    header: t("providers.crowdstrikeFalcon.computer"),
     width: proportional(1),
     renderCell: (item) => {
       const serial = computerSerial(item);
@@ -149,7 +148,7 @@ function ComputersTable({ computers }: { computers: readonly CrowdstrikeFalconCo
               PLATFORM_LABELS[item.platform],
               serial ? <MachineText type="supporting" color="secondary"><BreakAtSeparators value={serial} /></MachineText> : null,
               matchSummary(item),
-              item.lastSeen ? <>{tProvider("providers.crowdstrikeFalcon.seen")} <DateText value={item.lastSeen} withTime /></> : null,
+              item.lastSeen ? <>{t("providers.crowdstrikeFalcon.seen")} <DateText value={item.lastSeen} withTime /></> : null,
             ]}
           />
           {standingCell(item)}
@@ -159,16 +158,16 @@ function ComputersTable({ computers }: { computers: readonly CrowdstrikeFalconCo
   }];
 
   const columns: TableColumn<CrowdstrikeFalconComputerResult>[] = [
-    { key: "computer", header: tProvider("providers.crowdstrikeFalcon.computer"), width: proportional(1.4, { minWidth: 0 }), renderCell: computerCell },
-    { key: "sensor", header: tProvider("providers.crowdstrikeFalcon.falconSensor"), width: proportional(1.1, { minWidth: 0 }), renderCell: sensorCell },
-    { key: "lastSeen", header: tProvider("providers.common.lastSeen"), width: proportional(1.1, { minWidth: 0 }), renderCell: lastSeenCell },
-    { key: "standing", header: tProvider("providers.common.status"), width: proportional(1.0, { minWidth: 0 }), renderCell: standingCell },
+    { key: "computer", header: t("providers.crowdstrikeFalcon.computer"), width: proportional(1.4, { minWidth: 0 }), renderCell: computerCell },
+    { key: "sensor", header: t("providers.crowdstrikeFalcon.falconSensor"), width: proportional(1.1, { minWidth: 0 }), renderCell: sensorCell },
+    { key: "lastSeen", header: t("providers.common.lastSeen"), width: proportional(1.1, { minWidth: 0 }), renderCell: lastSeenCell },
+    { key: "standing", header: t("providers.common.status"), width: proportional(1.0, { minWidth: 0 }), renderCell: standingCell },
   ];
 
   return (
     <RegisterTable
       kind="log"
-      aria-label={tProvider("providers.crowdstrikeFalcon.crowdstrikeFalconManagedComputers")}
+      aria-label={t("providers.crowdstrikeFalcon.crowdstrikeFalconManagedComputers")}
       data={computers}
       idKey="deviceId"
       columns={columns}
@@ -178,13 +177,13 @@ function ComputersTable({ computers }: { computers: readonly CrowdstrikeFalconCo
 }
 
 function UnmatchedHostsTable({ hosts }: { hosts: readonly CrowdstrikeFalconUnmatchedHost[] }) {
-  const { t: tProvider } = useTranslation("evidence-connectors");
+  const { t } = useTranslation("evidence-connectors");
   const hostTitle = (host: CrowdstrikeFalconUnmatchedHost) => host.hostname?.trim() || host.deviceId;
   const hostSerial = (host: CrowdstrikeFalconUnmatchedHost) => host.serialNumber?.trim() || null;
 
   const narrowColumns: TableColumn<CrowdstrikeFalconUnmatchedHost>[] = [{
     key: "host",
-    header: tProvider("providers.crowdstrikeFalcon.falconHost"),
+    header: t("providers.crowdstrikeFalcon.falconHost"),
     width: proportional(1),
     renderCell: (host) => {
       const serial = hostSerial(host);
@@ -195,8 +194,8 @@ function UnmatchedHostsTable({ hosts }: { hosts: readonly CrowdstrikeFalconUnmat
             items={[
               host.platformName,
               serial ? <MachineText type="supporting" color="secondary"><BreakAtSeparators value={serial} /></MachineText> : null,
-              host.agentVersion ? <MachineText type="supporting" color="secondary"><BreakAtSeparators value={tProvider("providers.crowdstrikeFalcon.sensor", { v0: host.agentVersion })} /></MachineText> : null,
-              host.lastSeen ? <>{tProvider("providers.crowdstrikeFalcon.seen")} <DateText value={host.lastSeen} withTime /></> : tProvider("providers.crowdstrikeFalcon.lastSeenNotReported"),
+              host.agentVersion ? <MachineText type="supporting" color="secondary"><BreakAtSeparators value={t("providers.crowdstrikeFalcon.sensor", { v0: host.agentVersion })} /></MachineText> : null,
+              host.lastSeen ? <>{t("providers.crowdstrikeFalcon.seen")} <DateText value={host.lastSeen} withTime /></> : t("providers.crowdstrikeFalcon.lastSeenNotReported"),
             ]}
           />
         </TightStack>
@@ -207,7 +206,7 @@ function UnmatchedHostsTable({ hosts }: { hosts: readonly CrowdstrikeFalconUnmat
   const columns: TableColumn<CrowdstrikeFalconUnmatchedHost>[] = [
     {
       key: "host",
-      header: tProvider("providers.crowdstrikeFalcon.falconHost"),
+      header: t("providers.crowdstrikeFalcon.falconHost"),
       width: proportional(1.4, { minWidth: 0 }),
       renderCell: (host) => {
         const serial = hostSerial(host);
@@ -226,20 +225,20 @@ function UnmatchedHostsTable({ hosts }: { hosts: readonly CrowdstrikeFalconUnmat
     },
     {
       key: "agentVersion",
-      header: tProvider("providers.crowdstrikeFalcon.sensor2"),
+      header: t("providers.crowdstrikeFalcon.sensor2"),
       width: proportional(0.9, { minWidth: 0 }),
       renderCell: (host) => (
         host.agentVersion
           ? <MachineText><BreakAtSeparators value={host.agentVersion} /></MachineText>
-          : <Text color="secondary">{tProvider("providers.common.notReported")}</Text>
+          : <Text color="secondary">{t("providers.common.notReported")}</Text>
       ),
     },
     {
       key: "lastSeen",
-      header: tProvider("providers.common.lastSeen"),
+      header: t("providers.common.lastSeen"),
       width: proportional(1.1, { minWidth: 0 }),
       renderCell: (host) => (
-        host.lastSeen ? <DateText value={host.lastSeen} withTime /> : <Text color="secondary">{tProvider("providers.common.notReported")}</Text>
+        host.lastSeen ? <DateText value={host.lastSeen} withTime /> : <Text color="secondary">{t("providers.common.notReported")}</Text>
       ),
     },
   ];
@@ -247,7 +246,7 @@ function UnmatchedHostsTable({ hosts }: { hosts: readonly CrowdstrikeFalconUnmat
   return (
     <RegisterTable
       kind="log"
-      aria-label={tProvider("providers.crowdstrikeFalcon.unmatchedFalconHosts")}
+      aria-label={t("providers.crowdstrikeFalcon.unmatchedFalconHosts")}
       data={hosts}
       idKey="deviceId"
       columns={columns}
@@ -265,7 +264,7 @@ export default function CrowdStrikeFalconComputersRegion({
 }: {
   connection: CrowdstrikeFalconConnection;
 }) {
-  const { t: tProvider } = useTranslation("evidence-connectors");
+  const { t } = useTranslation("evidence-connectors");
   const { parameters, latestRun: run } = connection;
   const completedAssessment = run && run.failure === null && hasCompleteCollection(run.assessment)
     ? run.assessment
@@ -277,21 +276,21 @@ export default function CrowdStrikeFalconComputersRegion({
 
   return (
     <Region
-      title={tProvider("providers.crowdstrikeFalcon.managedComputers")}
-      description={tProvider("providers.crowdstrikeFalcon.latestDeviceRosterJoinedToFalconHostsBy")}
-      actions={<ActionLink href={testHref(SENSOR_COVERAGE_RULE_ID)} label={tProvider("providers.common.testSettings")} />}
+      title={t("providers.crowdstrikeFalcon.managedComputers")}
+      description={t("providers.crowdstrikeFalcon.latestDeviceRosterJoinedToFalconHostsBy")}
+      actions={<ActionLink href={testHref(SENSOR_COVERAGE_RULE_ID)} label={t("providers.common.testSettings")} />}
     >
-      <Facts placement="page" aria-label={tProvider("providers.crowdstrikeFalcon.sensorCoverageParameters")}>
-        <MetadataListItem label={tProvider("providers.crowdstrikeFalcon.deviceRoster")}>{rosterFactText(run)}</MetadataListItem>
-        <MetadataListItem label={tProvider("providers.crowdstrikeFalcon.lastSeenWindow")}>{daysText(parameters.maxDaysSinceLastSeen)}</MetadataListItem>
-        <MetadataListItem label={tProvider("providers.crowdstrikeFalcon.withoutSerialAllowed")}>
-          {parameters.maxComputersWithoutSerial === null ? tProvider("providers.common.notSet") : String(parameters.maxComputersWithoutSerial)}
+      <Facts placement="page" aria-label={t("providers.crowdstrikeFalcon.sensorCoverageParameters")}>
+        <MetadataListItem label={t("providers.crowdstrikeFalcon.deviceRoster")}>{rosterFactText(run)}</MetadataListItem>
+        <MetadataListItem label={t("providers.crowdstrikeFalcon.lastSeenWindow")}>{daysText(parameters.maxDaysSinceLastSeen)}</MetadataListItem>
+        <MetadataListItem label={t("providers.crowdstrikeFalcon.withoutSerialAllowed")}>
+          {parameters.maxComputersWithoutSerial === null ? t("providers.common.notSet") : String(parameters.maxComputersWithoutSerial)}
         </MetadataListItem>
-        <MetadataListItem label={tProvider("providers.crowdstrikeFalcon.excludedSerials")}>
+        <MetadataListItem label={t("providers.crowdstrikeFalcon.excludedSerials")}>
           <BreakAtSeparators value={excludedSerialsText(parameters.excludedSerialNumbers)} />
         </MetadataListItem>
         {completedAssessment && (
-          <MetadataListItem label={tProvider("providers.crowdstrikeFalcon.covered")}>{tProvider("providers.crowdstrikeFalcon.of", { v0: completedAssessment.covered, v1: completedAssessment.inScope })}</MetadataListItem>
+          <MetadataListItem label={t("providers.crowdstrikeFalcon.covered")}>{t("providers.crowdstrikeFalcon.of", { v0: completedAssessment.covered, v1: completedAssessment.inScope })}</MetadataListItem>
         )}
       </Facts>
 
@@ -300,15 +299,15 @@ export default function CrowdStrikeFalconComputersRegion({
       ) : computers.length > 0 ? (
         <ComputersTable computers={computers} />
       ) : (
-        <Text color="secondary">{tProvider("providers.crowdstrikeFalcon.noManagedComputersInScopeInTheLatest")}</Text>
+        <Text color="secondary">{t("providers.crowdstrikeFalcon.noManagedComputersInScopeInTheLatest")}</Text>
       )}
 
       {unmatchedHosts.length > 0 && (
         <Region
           level={3}
-          title={tProvider("providers.crowdstrikeFalcon.unmatchedFalconHosts")}
-          meta={tProvider("providers.crowdstrikeFalcon.hostsCount", { count: unmatchedHosts.length, amount: formatCount(unmatchedHosts.length) })}
-          description={tProvider("providers.crowdstrikeFalcon.crowdstrikeFalconHostsThatDidNotMatchAn")}
+          title={t("providers.crowdstrikeFalcon.unmatchedFalconHosts")}
+          meta={t("providers.crowdstrikeFalcon.hostsCount", { count: unmatchedHosts.length, amount: connectorCount(unmatchedHosts.length) })}
+          description={t("providers.crowdstrikeFalcon.crowdstrikeFalconHostsThatDidNotMatchAn")}
         >
           <UnmatchedHostsTable hosts={unmatchedHosts} />
         </Region>

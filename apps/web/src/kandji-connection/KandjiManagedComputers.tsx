@@ -1,5 +1,4 @@
-import { connectorText } from "../connectors/connectorText";
-import { formatCount } from "../ui/format";
+import { connectorCount, connectorText } from "../connectors/connectorText";
 import { useTranslation } from "react-i18next";
 import { MetadataListItem } from "@astryxdesign/core/MetadataList";
 import { proportional, type TableColumn } from "@astryxdesign/core/Table";
@@ -19,7 +18,7 @@ import { ActionLink } from "../ui/layout/ActionLink";
 
 function daysText(days: number | null): string {
   if (days === null) return connectorText("providers.common.notSet");
-  return connectorText("providers.common.days2", { count: days, amount: formatCount(days) });
+  return connectorText("providers.common.days2", { count: days, amount: connectorCount(days) });
 }
 
 function blueprintIdsText(blueprintIds: readonly string[]): string {
@@ -204,7 +203,7 @@ export default function KandjiManagedComputers({
         </MetadataListItem>
         {filevault && !unreadable && (
           <MetadataListItem label={t("providers.common.encrypted")}>
-            {t("providers.common.of2", { v0: formatCount(filevault.encrypted), v1: formatCount(filevault.inScope) })}
+            {t("providers.common.of2", { v0: connectorCount(filevault.encrypted), v1: connectorCount(filevault.inScope) })}
           </MetadataListItem>
         )}
       </Facts>

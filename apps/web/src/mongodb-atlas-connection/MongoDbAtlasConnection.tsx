@@ -1,5 +1,4 @@
-import { connectorText } from "../connectors/connectorText";
-import { formatCount } from "../ui/format";
+import { connectorCount, connectorText } from "../connectors/connectorText";
 import { useTranslation } from "react-i18next";
 import { Banner } from "@astryxdesign/core/Banner";
 import { Button } from "@astryxdesign/core/Button";
@@ -517,7 +516,7 @@ export default function MongoDbAtlasConnection({ access }: { access: WorkspaceAc
     >
       <Region
         title={t("providers.common.tests")}
-        meta={running ? <LifecycleText kind="connector_run" state="running" /> : t("providers.common.tests2", { v0: formatCount(testCount) })}
+        meta={running ? <LifecycleText kind="connector_run" state="running" /> : t("providers.common.tests2", { v0: connectorCount(testCount) })}
         description={active || latestRun !== null
           ? testsDescription
           : t("providers.mongodbAtlas.connectAMongoDBAtlasOrganizationToRunAutomated")}

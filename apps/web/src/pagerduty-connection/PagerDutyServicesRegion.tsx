@@ -1,5 +1,4 @@
-import { connectorText } from "../connectors/connectorText";
-import { formatCount } from "../ui/format";
+import { connectorCount, connectorText } from "../connectors/connectorText";
 import { useTranslation } from "react-i18next";
 import { pixel, proportional, type TableColumn } from "@astryxdesign/core/Table";
 import { Text } from "@astryxdesign/core/Text";
@@ -161,7 +160,7 @@ export default function PagerDutyServicesRegion({ connection }: { connection: Pa
     ? run.serviceCoverage
     : null;
   const meta = completed
-    ? t("providers.pagerduty.ofCovered", { v0: formatCount(completed.coveredServices), v1: formatCount(completed.enabledServices) })
+    ? t("providers.pagerduty.ofCovered", { v0: connectorCount(completed.coveredServices), v1: connectorCount(completed.enabledServices) })
     : undefined;
 
   return (

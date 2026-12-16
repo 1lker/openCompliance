@@ -1,5 +1,4 @@
-import { connectorText } from "../connectors/connectorText";
-import { formatCount } from "../ui/format";
+import { connectorCount, connectorText } from "../connectors/connectorText";
 import { useTranslation } from "react-i18next";
 import { Button } from "@astryxdesign/core/Button";
 import { MetadataListItem } from "@astryxdesign/core/MetadataList";
@@ -141,7 +140,7 @@ function buildTestRows(
     const scope = latestScope(entry, isOwnRule ? connection.subdomain : null);
     const run = isOwnRule ? connection.latestRun : null;
     const summary = isOwnRule && run && run.failure === null && run.assessment.rosterComplete
-      ? connectorText("providers.common.peopleMissing", { count: run.assessment.totalPeople, amount: formatCount(run.assessment.totalPeople), missing: formatCount(run.assessment.peopleWithMissingFields) })
+      ? connectorText("providers.common.peopleMissing", { count: run.assessment.totalPeople, amount: connectorCount(run.assessment.totalPeople), missing: connectorCount(run.assessment.peopleWithMissingFields) })
       : null;
     const runFinishedAt = run ? timestampMs(run.finishedAt) : Number.NEGATIVE_INFINITY;
 
@@ -234,10 +233,10 @@ function buildTestRows(
 }
 
 function BambooHRTestsTable({ rows, running }: { rows: readonly BamboohrTestRow[]; running: boolean }) {
-  const { t: tProvider } = useTranslation("evidence-connectors");
+  const { t } = useTranslation("evidence-connectors");
   const resultCell = (row: BamboohrTestRow) => {
     if (row.status === "loading") return <CellPendingSkeleton />;
-    if (row.status === "unavailable" || row.result === null) return <Text color="secondary">{tProvider("providers.common.notAvailable")}</Text>;
+    if (row.status === "unavailable" || row.result === null) return <Text color="secondary">{t("providers.common.notAvailable")}</Text>;
     return (
       <TightStack>
         <CheckResultBadge result={row.result} />
@@ -263,18 +262,18 @@ function BambooHRTestsTable({ rows, running }: { rows: readonly BamboohrTestRow[
 
   const checkedCell = (row: BamboohrTestRow) => {
     if (row.status === "loading") return <CellPendingSkeleton />;
-    if (row.status === "unavailable") return <Text color="secondary">{tProvider("providers.common.notAvailable")}</Text>;
+    if (row.status === "unavailable") return <Text color="secondary">{t("providers.common.notAvailable")}</Text>;
     return row.checkedAt ? (
       <TightStack>
         <DateText value={row.checkedAt} withTime />
-        {row.checkId && <ActionLink isFlush href={evidenceHref(row.checkId)} label={tProvider("providers.common.openCheck2")} />}
+        {row.checkId && <ActionLink isFlush href={evidenceHref(row.checkId)} label={t("providers.common.openCheck2")} />}
       </TightStack>
-    ) : checkedTime(row) ?? <Text color="secondary">{tProvider("providers.common.notRunYet")}</Text>;
+    ) : checkedTime(row) ?? <Text color="secondary">{t("providers.common.notRunYet")}</Text>;
   };
 
   const narrowColumns: TableColumn<BamboohrTestRow>[] = [{
     key: "test",
-    header: tProvider("providers.common.test"),
+    header: t("providers.common.test"),
     width: proportional(1),
     renderCell: (row) => {
       const time = checkedTime(row);
@@ -284,7 +283,7 @@ function BambooHRTestsTable({ rows, running }: { rows: readonly BamboohrTestRow[
           <InlineFacts items={[row.relation, row.summary, time]} />
           <InlineRow>
             {resultCell(row)}
-            {row.checkId && <ActionLink href={evidenceHref(row.checkId)} label={tProvider("providers.common.openCheck2")} />}
+            {row.checkId && <ActionLink href={evidenceHref(row.checkId)} label={t("providers.common.openCheck2")} />}
           </InlineRow>
         </TightStack>
       );
@@ -294,7 +293,7 @@ function BambooHRTestsTable({ rows, running }: { rows: readonly BamboohrTestRow[
   const columns: TableColumn<BamboohrTestRow>[] = [
     {
       key: "test",
-      header: tProvider("providers.common.test"),
+      header: t("providers.common.test"),
       width: proportional(2, { minWidth: 0 }),
       renderCell: (row) => (
         <TightStack>
@@ -303,14 +302,14 @@ function BambooHRTestsTable({ rows, running }: { rows: readonly BamboohrTestRow[
         </TightStack>
       ),
     },
-    { key: "result", header: tProvider("providers.common.result"), width: pixel(CHECK_RESULT_COLUMN_WIDTH), renderCell: resultCell },
-    { key: "checked", header: tProvider("providers.common.checked"), width: proportional(1.1, { minWidth: 0 }), renderCell: checkedCell },
+    { key: "result", header: t("providers.common.result"), width: pixel(CHECK_RESULT_COLUMN_WIDTH), renderCell: resultCell },
+    { key: "checked", header: t("providers.common.checked"), width: proportional(1.1, { minWidth: 0 }), renderCell: checkedCell },
   ];
 
   return (
     <RegisterTable
       kind="log"
-      aria-label={tProvider("providers.bamboohr.bamboohrTests")}
+      aria-label={t("providers.bamboohr.bamboohrTests")}
       data={rows}
       idKey="ruleId"
       columns={columns}
@@ -335,14 +334,14 @@ function peopleFactValue(connection: Connection): string {
   if (!run) return connectorText("providers.common.noRosterYet");
   if (run.failure !== null || !run.assessment.rosterComplete) return connectorText("providers.common.rosterIncomplete");
   const { active, leavers } = run.assessment;
-  return connectorText("providers.common.activeLeavers", { count: leavers, amount: formatCount(leavers), active: formatCount(active) });
+  return connectorText("providers.common.activeLeavers", { count: leavers, amount: connectorCount(leavers), active: connectorCount(active) });
 }
 
 /** The BambooHR company this workspace reads: its roster check, people roster, joiners/leavers, and scopes. */
 export default function BambooHRConnection({ access }: {
   access: WorkspaceAccess;
 }) {
-  const { t: tProvider } = useTranslation("evidence-connectors");
+  const { t } = useTranslation("evidence-connectors");
   const headingId = useId();
   const toast = useActionToast();
   const [editingSchedule, setEditingSchedule] = useState(false);
@@ -432,24 +431,24 @@ export default function BambooHRConnection({ access }: {
   const runNow = useCallback(() => {
     toast.clearFailures();
     startRun(undefined, {
-      onSuccess: () => toast.done(tProvider("providers.bamboohr.bamboohrCheckStarted")),
+      onSuccess: () => toast.done(t("providers.bamboohr.bamboohrCheckStarted")),
       onError: (error) => {
         if (isAuthError(error)) return;
         if (error instanceof ApiError && error.status === 409) {
           const message = error.code === "bamboohr_run_in_progress"
-            ? tProvider("providers.bamboohr.aBambooHRRunIsAlreadyInProgress")
+            ? t("providers.bamboohr.aBambooHRRunIsAlreadyInProgress")
             : error.code === "connector_disconnected"
-              ? tProvider("providers.bamboohr.bamboohrIsDisconnected")
+              ? t("providers.bamboohr.bamboohrIsDisconnected")
               : error.code === "collection_paused"
-                ? tProvider("providers.common.collectionIsPausedUntilAnAdministratorConfirmsThis2")
-                : tProvider("providers.bamboohr.theBambooHRCheckCouldNotStartRightNow");
+                ? t("providers.common.collectionIsPausedUntilAnAdministratorConfirmsThis2")
+                : t("providers.bamboohr.theBambooHRCheckCouldNotStartRightNow");
           toast.failed(message);
           refresh();
         } else if (error instanceof ApiError && (error.status === 404 || error.code === "not_found")) {
-          toast.failed(tProvider("providers.bamboohr.bamboohrIsNotConfiguredForThisWorkspace"));
+          toast.failed(t("providers.bamboohr.bamboohrIsNotConfiguredForThisWorkspace"));
           refresh();
         } else {
-          toast.failed(tProvider("providers.bamboohr.theBambooHRCheckCouldNotRun"), { retry: runNow });
+          toast.failed(t("providers.bamboohr.theBambooHRCheckCouldNotRun"), { retry: runNow });
         }
       },
     });
@@ -466,7 +465,7 @@ export default function BambooHRConnection({ access }: {
     saveSchedule(change, {
       onSuccess: () => {
         setEditingSchedule(false);
-        toast.done(change.enabled ? tProvider("providers.common.scheduleSaved") : tProvider("providers.common.scheduleTurnedOff"));
+        toast.done(change.enabled ? t("providers.common.scheduleSaved") : t("providers.common.scheduleTurnedOff"));
       },
       onError: (error) => {
         if (isAuthError(error)) return;
@@ -483,21 +482,21 @@ export default function BambooHRConnection({ access }: {
     mutateConnection(false, {
       onSuccess: () => {
         setConfirmingDisconnect(false);
-        toast.done(tProvider("providers.bamboohr.bamboohrIsDisconnected"));
+        toast.done(t("providers.bamboohr.bamboohrIsDisconnected"));
       },
       onError: (error) => {
         if (isAuthError(error)) return;
-        setDisconnectError(tProvider("providers.bamboohr.bamboohrCouldNotBeDisconnectedTryAgain"));
+        setDisconnectError(t("providers.bamboohr.bamboohrCouldNotBeDisconnectedTryAgain"));
       },
     });
   }, [mutateConnection, toast]);
 
   const reconnect = useCallback(() => {
     mutateConnection(true, {
-      onSuccess: () => toast.done(tProvider("providers.bamboohr.bamboohrIsConnectedAgain")),
+      onSuccess: () => toast.done(t("providers.bamboohr.bamboohrIsConnectedAgain")),
       onError: (error) => {
         if (isAuthError(error)) return;
-        toast.failed(tProvider("providers.bamboohr.bamboohrCouldNotBeReconnectedTryAgain"));
+        toast.failed(t("providers.bamboohr.bamboohrCouldNotBeReconnectedTryAgain"));
       },
     });
   }, [mutateConnection, toast]);
@@ -525,8 +524,8 @@ export default function BambooHRConnection({ access }: {
         <PageFailure
           kind="load"
           headingLevel={2}
-          title={tProvider("providers.bamboohr.couldNotLoadTheBambooHRConnection")}
-          description={tProvider("providers.common.theConnectionAndTheLatestResultsCouldNot2")}
+          title={t("providers.bamboohr.couldNotLoadTheBambooHRConnection")}
+          description={t("providers.common.theConnectionAndTheLatestResultsCouldNot2")}
           onRetry={() => void query.refetch()}
         />
       </Page>
@@ -541,7 +540,7 @@ export default function BambooHRConnection({ access }: {
           provider="bamboohr"
           labelledBy={headingId}
           access={access}
-          consequence={tProvider("providers.bamboohr.theBambooHRPeopleRosterCheckAndDownstreamOffboarding")}
+          consequence={t("providers.bamboohr.theBambooHRPeopleRosterCheckAndDownstreamOffboarding")}
           permissions={(
             <BambooHRAccessRegion
               scopes={connection.scopes}
@@ -558,13 +557,13 @@ export default function BambooHRConnection({ access }: {
   const { running, disconnected, schedule } = connection;
   const scheduleOn = schedule?.enabled ?? false;
   const intervalHours = schedule?.intervalHours ?? DEFAULT_INTERVAL_HOURS;
-  const runLabel = connection.latestRun ? tProvider("providers.common.runAgain") : tProvider("providers.common.runNow");
+  const runLabel = connection.latestRun ? t("providers.common.runAgain") : t("providers.common.runNow");
 
   const headerActions = (
     <>
       {!scheduleOn && (
         <Button
-          label={tProvider("providers.common.enableSchedule")}
+          label={t("providers.common.enableSchedule")}
           variant="secondary"
           isDisabled={savingSchedule || disconnected}
           onClick={openSchedule}
@@ -578,12 +577,12 @@ export default function BambooHRConnection({ access }: {
         onClick={runNow}
       />
       <PageHeaderMenu
-        label={tProvider("providers.bamboohr.bamboohrConnectionActions")}
+        label={t("providers.bamboohr.bamboohrConnectionActions")}
         items={[
           ...(scheduleOn ? [
-            { label: tProvider("providers.common.editSchedule"), isDisabled: savingSchedule || disconnected, onClick: openSchedule },
+            { label: t("providers.common.editSchedule"), isDisabled: savingSchedule || disconnected, onClick: openSchedule },
             {
-              label: tProvider("providers.common.disableSchedule"),
+              label: t("providers.common.disableSchedule"),
               isDisabled: savingSchedule,
               onClick: () => changeSchedule({ intervalHours, enabled: false }, false),
             },
@@ -592,9 +591,9 @@ export default function BambooHRConnection({ access }: {
           ...connectionHeaderLinks,
           { type: "divider" as const },
           ...(disconnected
-            ? [{ label: tProvider("providers.common.reconnect"), isDisabled: togglingConnection, onClick: reconnect }]
+            ? [{ label: t("providers.common.reconnect"), isDisabled: togglingConnection, onClick: reconnect }]
             : [{
-              label: tProvider("providers.common.disconnect"),
+              label: t("providers.common.disconnect"),
               variant: "destructive" as const,
               isDisabled: togglingConnection,
               onClick: () => {
@@ -623,27 +622,27 @@ export default function BambooHRConnection({ access }: {
     : null;
 
   const facts = (
-    <ContentStack as="section" aria-label={tProvider("providers.common.connection")}>
+    <ContentStack as="section" aria-label={t("providers.common.connection")}>
       <Facts placement="page">
-        <MetadataListItem label={tProvider("providers.bamboohr.companySubdomain")}>
-          <BreakAtSeparators value={connection.subdomain ? `${connection.subdomain}.bamboohr.com` : tProvider("providers.common.notAvailable")} />
+        <MetadataListItem label={t("providers.bamboohr.companySubdomain")}>
+          <BreakAtSeparators value={connection.subdomain ? `${connection.subdomain}.bamboohr.com` : t("providers.common.notAvailable")} />
         </MetadataListItem>
-        <MetadataListItem label={tProvider("providers.common.schedule")}>
-          {schedule?.enabled ? intervalText(schedule.intervalHours) : tProvider("providers.common.off")}
+        <MetadataListItem label={t("providers.common.schedule")}>
+          {schedule?.enabled ? intervalText(schedule.intervalHours) : t("providers.common.off")}
         </MetadataListItem>
-        <MetadataListItem label={tProvider("providers.common.latestRun")}>
+        <MetadataListItem label={t("providers.common.latestRun")}>
           {running
             ? <LifecycleText kind="connector_run" state="running" />
             : connection.latestRun
               ? <DateText value={connection.latestRun.finishedAt} withTime />
-              : tProvider("providers.common.noRunYet")}
+              : t("providers.common.noRunYet")}
         </MetadataListItem>
-        <MetadataListItem label={tProvider("providers.common.nextRun")}>
+        <MetadataListItem label={t("providers.common.nextRun")}>
           {connection.nextRunAt
             ? <DateText value={connection.nextRunAt} withTime />
-            : disconnected ? tProvider("providers.common.stopped") : tProvider("providers.common.notScheduled")}
+            : disconnected ? t("providers.common.stopped") : t("providers.common.notScheduled")}
         </MetadataListItem>
-        <MetadataListItem label={tProvider("providers.common.people")}>
+        <MetadataListItem label={t("providers.common.people")}>
           {peopleFactValue(connection)}
         </MetadataListItem>
       </Facts>
@@ -658,7 +657,7 @@ export default function BambooHRConnection({ access }: {
           intervalHours={intervalHours}
           busy={savingSchedule}
           error={scheduleError}
-          subtitle={tProvider("providers.bamboohr.scheduledRunsReadBambooHRAtThisIntervalIn")}
+          subtitle={t("providers.bamboohr.scheduledRunsReadBambooHRAtThisIntervalIn")}
           onSave={(hours) => changeSchedule({ intervalHours: hours, enabled: true }, true)}
           onClose={() => setEditingSchedule(false)}
         />
@@ -667,9 +666,9 @@ export default function BambooHRConnection({ access }: {
       <OverlayPresence value={confirmingDisconnect}>
         <ConfirmDialog
           onClose={() => setConfirmingDisconnect(false)}
-          title={tProvider("providers.bamboohr.disconnectBambooHR")}
-          description={tProvider("providers.bamboohr.noNewRunStartsIncludingScheduledRunsAnd")}
-          actionLabel={tProvider("providers.common.disconnect")}
+          title={t("providers.bamboohr.disconnectBambooHR")}
+          description={t("providers.bamboohr.noNewRunStartsIncludingScheduledRunsAnd")}
+          actionLabel={t("providers.common.disconnect")}
           isBusy={togglingConnection}
           error={disconnectError || undefined}
           onConfirm={confirmDisconnect}
@@ -689,9 +688,9 @@ export default function BambooHRConnection({ access }: {
       overlays={overlays}
     >
       <Region
-        title={tProvider("providers.common.tests")}
+        title={t("providers.common.tests")}
         meta={running ? <LifecycleText kind="connector_run" state="running" /> : undefined}
-        description={tProvider("providers.bamboohr.theBambooHRRosterTestAndRelatedOffboardingTests")}
+        description={t("providers.bamboohr.theBambooHRRosterTestAndRelatedOffboardingTests")}
       >
         <BambooHRTestsTable rows={testRows} running={running} />
       </Region>
@@ -699,7 +698,7 @@ export default function BambooHRConnection({ access }: {
       <HrRosterRegion
         providerName="BambooHR"
         peopleNoun="employees"
-        rosterDescription={tProvider("providers.bamboohr.eachPersonSStatusHireAndTerminationDates")}
+        rosterDescription={t("providers.bamboohr.eachPersonSStatusHireAndTerminationDates")}
         roster={connection.roster}
         latestRun={connection.latestRun}
         runLabel={runLabel}

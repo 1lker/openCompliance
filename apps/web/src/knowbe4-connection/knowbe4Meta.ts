@@ -1,5 +1,4 @@
-import { connectorText } from "../connectors/connectorText";
-import { formatCount } from "../ui/format";
+import { connectorCount, connectorText } from "../connectors/connectorText";
 import { hasCompleteCollection, resolveRunUnsetSettings } from "../connectors/runCoverage";
 import type { CoverageReason, TestCatalogEntry, TestScopeState } from "../test-catalog/transport";
 import type { CheckResult } from "../ui/status/CheckResultBadge";
@@ -83,14 +82,14 @@ export function knowBe4RegionLabel(baseUrl: string | null, regionLabel: string |
 
 export function formatDays(days: number | null): string {
   if (days === null) return connectorText("providers.common.notSet");
-  return connectorText("providers.common.days2", { count: days, amount: formatCount(days) });
+  return connectorText("providers.common.days2", { count: days, amount: connectorCount(days) });
 }
 
 export function formatExcludedEmails(emails: readonly string[] | null): string {
   if (emails === null) return connectorText("providers.common.notSet");
   if (emails.length === 0) return connectorText("providers.common.none");
   if (emails.length <= 2) return emails.join(", ");
-  return connectorText("providers.common.excluded", { v0: formatCount(emails.length) });
+  return connectorText("providers.common.excluded", { v0: connectorCount(emails.length) });
 }
 
 export function rosterFactText(run: Knowbe4Run | null): string {
@@ -189,8 +188,8 @@ export function buildKnowBe4TestRows(
       && hasCompleteCollection(run.assessment)
       && run.assessment.inScope > 0
       ? run.assessment.withinOnboardingGrace > 0
-        ? connectorText("providers.knowbe4.ofCompletedWithinOnboardingGrace", { v0: formatCount(run.assessment.completed), v1: formatCount(run.assessment.inScope), v2: run.assessment.withinOnboardingGrace })
-        : connectorText("providers.common.ofCompleted", { v0: formatCount(run.assessment.completed), v1: formatCount(run.assessment.inScope) })
+        ? connectorText("providers.knowbe4.ofCompletedWithinOnboardingGrace", { v0: connectorCount(run.assessment.completed), v1: connectorCount(run.assessment.inScope), v2: run.assessment.withinOnboardingGrace })
+        : connectorText("providers.common.ofCompleted", { v0: connectorCount(run.assessment.completed), v1: connectorCount(run.assessment.inScope) })
       : null;
     const runFinishedAt = run ? timestampMs(run.finishedAt) : Number.NEGATIVE_INFINITY;
 

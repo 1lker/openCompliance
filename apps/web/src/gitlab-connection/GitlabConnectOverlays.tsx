@@ -65,7 +65,7 @@ function GitlabConnectDrawerInner({
   onSubmit: (request: GitlabConnectRequest) => void;
   onClose: () => void;
 }) {
-  const { t: tProvider } = useTranslation("evidence-connectors");
+  const { t } = useTranslation("evidence-connectors");
   const initialBaseUrl = connection?.baseUrl ?? "";
   const initialWarning = connection?.tokenExpiryWarningDays != null ? String(connection.tokenExpiryWarningDays) : "";
   const initialScheduleEnabled = connection?.scheduleEnabled ?? false;
@@ -85,9 +85,9 @@ function GitlabConnectDrawerInner({
   const parsedInterval = parseIntervalHours(intervalText);
 
   const disabledReason = !urlValid
-    ? tProvider("providers.gitlab.enterAValidGitLabOriginURLSuchAs")
+    ? t("providers.gitlab.enterAValidGitLabOriginURLSuchAs")
     : !parsedWarning.ok
-      ? tProvider("providers.gitlab.tokenExpiryWarningMustBeAWholeNumber2", { v0: MAX_TOKEN_EXPIRY_WARNING_DAYS })
+      ? t("providers.gitlab.tokenExpiryWarningMustBeAWholeNumber2", { v0: MAX_TOKEN_EXPIRY_WARNING_DAYS })
       : scheduleEnabled && parsedInterval === null
         ? intervalRuleText()
         : undefined;
@@ -99,18 +99,18 @@ function GitlabConnectDrawerInner({
     || (scheduleEnabled && intervalText.trim() !== initialInterval);
 
   const title = mode === "verify"
-    ? tProvider("providers.gitlab.verifyGitLabConnection")
+    ? t("providers.gitlab.verifyGitLabConnection")
     : mode === "reconnect"
-      ? tProvider("providers.gitlab.reconnectGitLab")
-      : tProvider("providers.gitlab.connectGitLab");
+      ? t("providers.gitlab.reconnectGitLab")
+      : t("providers.gitlab.connectGitLab");
 
   const submitLabel = mode === "verify"
-    ? tProvider("providers.common.verifyConnection")
+    ? t("providers.common.verifyConnection")
     : mode === "reconnect"
-      ? tProvider("providers.gitlab.reconnectGitLab")
-      : tProvider("providers.gitlab.connectGitLab");
+      ? t("providers.gitlab.reconnectGitLab")
+      : t("providers.gitlab.connectGitLab");
 
-  const subtitle = tProvider("providers.gitlab.verifiesTheServerManagedReadApiTokenAnd");
+  const subtitle = t("providers.gitlab.verifiesTheServerManagedReadApiTokenAnd");
 
   function handleSubmit() {
     setSubmitted(true);
@@ -140,50 +140,50 @@ function GitlabConnectDrawerInner({
       onClose={onClose}
     >
       <TextInput
-        label={tProvider("providers.gitlab.gitlabBaseURL")}
+        label={t("providers.gitlab.gitlabBaseURL")}
         isOptional
         placeholder={DEFAULT_GITLAB_BASE_URL}
         description={mode === "verify"
-          ? tProvider("providers.gitlab.leaveAsTheActiveInstanceURLToVerify")
-          : tProvider("providers.gitlab.leaveEmptyForOrEnterASelfManaged", { v0: DEFAULT_GITLAB_BASE_URL })}
+          ? t("providers.gitlab.leaveAsTheActiveInstanceURLToVerify")
+          : t("providers.gitlab.leaveEmptyForOrEnterASelfManaged", { v0: DEFAULT_GITLAB_BASE_URL })}
         value={baseUrl}
         onChange={setBaseUrl}
         isDisabled={busy}
         status={submitted && !urlValid
-          ? { type: "error", message: tProvider("providers.gitlab.enterAValidGitLabOriginURLSuchAs") }
+          ? { type: "error", message: t("providers.gitlab.enterAValidGitLabOriginURLSuchAs") }
           : undefined}
       />
 
       <TextArea
-        label={tProvider("providers.gitlab.privateCACertificatePEM")}
+        label={t("providers.gitlab.privateCACertificatePEM")}
         isOptional
         rows={4}
-        placeholder={tProvider("providers.gitlab.certificateHeader")}
+        placeholder={t("providers.gitlab.certificateHeader")}
         description={connection?.hasPrivateCa
-          ? tProvider("providers.gitlab.aPrivateCABundleIsCurrentlyStoredOn")
-          : tProvider("providers.gitlab.optionalPEMEncodedCABundleForSelfManaged")}
+          ? t("providers.gitlab.aPrivateCABundleIsCurrentlyStoredOn")
+          : t("providers.gitlab.optionalPEMEncodedCABundleForSelfManaged")}
         value={caCertPem}
         onChange={setCaCertPem}
         isDisabled={busy}
       />
 
       <TextInput
-        label={tProvider("providers.gitlab.tokenExpiryWarningDays")}
+        label={t("providers.gitlab.tokenExpiryWarningDays")}
         isOptional
         type="text"
         inputMode="numeric"
-        description={tProvider("providers.gitlab.optionalDaysBeforeTokenExpiry0ToTo", { v0: MAX_TOKEN_EXPIRY_WARNING_DAYS })}
+        description={t("providers.gitlab.optionalDaysBeforeTokenExpiry0ToTo", { v0: MAX_TOKEN_EXPIRY_WARNING_DAYS })}
         value={warningDays}
         onChange={setWarningDays}
         isDisabled={busy}
         status={submitted && !parsedWarning.ok
-          ? { type: "error", message: tProvider("providers.gitlab.enterAWholeNumberFrom0To", { v0: MAX_TOKEN_EXPIRY_WARNING_DAYS }) }
+          ? { type: "error", message: t("providers.gitlab.enterAWholeNumberFrom0To", { v0: MAX_TOKEN_EXPIRY_WARNING_DAYS }) }
           : undefined}
       />
 
       <CheckboxInput
-        label={tProvider("providers.common.enableScheduledCollection")}
-        description={tProvider("providers.gitlab.automaticallyCollectMergeRequestsAndProjectApprovalSettings")}
+        label={t("providers.common.enableScheduledCollection")}
+        description={t("providers.gitlab.automaticallyCollectMergeRequestsAndProjectApprovalSettings")}
         value={scheduleEnabled}
         onChange={setScheduleEnabled}
         isDisabled={busy}
@@ -191,7 +191,7 @@ function GitlabConnectDrawerInner({
 
       {scheduleEnabled && (
         <TextInput
-          label={tProvider("providers.common.intervalHours")}
+          label={t("providers.common.intervalHours")}
           type="text"
           inputMode="numeric"
           description={intervalRuleText()}
@@ -257,16 +257,16 @@ export function TokenExpiryWarningDialog({
   onSave: (days: number | null) => void;
   onClose: () => void;
 }) {
-  const { t: tProvider } = useTranslation("evidence-connectors");
+  const { t } = useTranslation("evidence-connectors");
   const [value, setValue] = useState(currentDays !== null ? String(currentDays) : "");
   const parsed = parseOptionalWarningDays(value);
 
   return (
     <FormDialog
       isOpen
-      title={tProvider("providers.gitlab.tokenExpiryWarning")}
-      subtitle={tProvider("providers.gitlab.surfaceAConnectionHealthWarningWhenTheGitLab")}
-      submitLabel={tProvider("providers.gitlab.saveThreshold")}
+      title={t("providers.gitlab.tokenExpiryWarning")}
+      subtitle={t("providers.gitlab.surfaceAConnectionHealthWarningWhenTheGitLab")}
+      submitLabel={t("providers.gitlab.saveThreshold")}
       isSubmitting={busy}
       isSubmitDisabled={!parsed.ok}
       disabledReason={!parsed.ok ? warningRuleText() : undefined}
@@ -277,7 +277,7 @@ export function TokenExpiryWarningDialog({
       onClose={onClose}
     >
       <TextInput
-        label={tProvider("providers.gitlab.warningThresholdDays")}
+        label={t("providers.gitlab.warningThresholdDays")}
         isOptional
         type="text"
         inputMode="numeric"
@@ -287,7 +287,7 @@ export function TokenExpiryWarningDialog({
         isDisabled={busy}
       />
       <Text color="secondary">
-        {tProvider("providers.gitlab.leaveEmptyToClearTheThreshold")}
+        {t("providers.gitlab.leaveEmptyToClearTheThreshold")}
       </Text>
     </FormDialog>
   );

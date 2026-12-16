@@ -29,7 +29,7 @@ export type AzureVerificationState =
   | { kind: "ready"; result: AzureVerification };
 
 export function useAzureConnection(access: WorkspaceAccess) {
-  const { t: tProvider } = useTranslation("evidence-connectors");
+  const { t } = useTranslation("evidence-connectors");
   const queryClient = useQueryClient();
   const queryKey = azureConnectionKeys.connection(access);
   const keyRef = useRef(queryKey);
@@ -119,15 +119,15 @@ export function useAzureConnection(access: WorkspaceAccess) {
     try {
       await runMutation.mutateAsync();
       if (signal.aborted) return;
-      toast.done(tProvider("providers.azure.runStartedResultsAppearHereWhenItFinishes"));
+      toast.done(t("providers.azure.runStartedResultsAppearHereWhenItFinishes"));
       await refresh();
     } catch (failure) {
       if (signal.aborted || rejectScope(failure)) return;
       if (failure instanceof ApiError && failure.status === 409) {
-        toast.failed(tProvider("providers.azure.aRunIsAlreadyInProgressOrThe"));
+        toast.failed(t("providers.azure.aRunIsAlreadyInProgressOrThe"));
         await refresh();
       } else {
-        toast.failed(tProvider("providers.common.theRunCouldNotStartTryAgain"));
+        toast.failed(t("providers.common.theRunCouldNotStartTryAgain"));
       }
     } finally {
       busy.current = false;
@@ -141,15 +141,15 @@ export function useAzureConnection(access: WorkspaceAccess) {
     busy.current = true;
     try {
       await scheduleMutation.mutateAsync({ schedule, signal });
-      if (!signal.aborted) toast.done(schedule.enabled ? tProvider("providers.common.scheduleSaved") : tProvider("providers.common.scheduleTurnedOff"));
+      if (!signal.aborted) toast.done(schedule.enabled ? t("providers.common.scheduleSaved") : t("providers.common.scheduleTurnedOff"));
       return undefined;
     } catch (failure) {
       if (signal.aborted || rejectScope(failure)) return undefined;
       if (failure instanceof ApiError && failure.status === 409) {
         await refresh();
-        return tProvider("providers.azure.azureIsDisconnectedReconnectItOnConnectorsTo");
+        return t("providers.azure.azureIsDisconnectedReconnectItOnConnectorsTo");
       }
-      return tProvider("providers.common.theScheduleCouldNotBeSavedTryAgain");
+      return t("providers.common.theScheduleCouldNotBeSavedTryAgain");
     } finally {
       busy.current = false;
     }
@@ -163,14 +163,14 @@ export function useAzureConnection(access: WorkspaceAccess) {
     try {
       await connectionMutation.mutateAsync(connected);
       if (signal.aborted) return undefined;
-      toast.done(connected ? tProvider("providers.azure.azureIsConnectedAgain") : tProvider("providers.azure.azureIsDisconnected"));
+      toast.done(connected ? t("providers.azure.azureIsConnectedAgain") : t("providers.azure.azureIsDisconnected"));
       await refresh();
       return undefined;
     } catch (failure) {
       if (signal.aborted || rejectScope(failure)) return undefined;
       return connected
-        ? tProvider("providers.azure.azureCouldNotBeReconnectedTryAgain")
-        : tProvider("providers.azure.azureCouldNotBeDisconnectedTryAgain");
+        ? t("providers.azure.azureCouldNotBeReconnectedTryAgain")
+        : t("providers.azure.azureCouldNotBeDisconnectedTryAgain");
     } finally {
       busy.current = false;
     }

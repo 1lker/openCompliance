@@ -1,5 +1,4 @@
-import { connectorText } from "../connectors/connectorText";
-import { formatCount } from "../ui/format";
+import { connectorCount, connectorText } from "../connectors/connectorText";
 import { useTranslation } from "react-i18next";
 import { Banner } from "@astryxdesign/core/Banner";
 import { Button } from "@astryxdesign/core/Button";
@@ -838,7 +837,7 @@ export default function RipplingConnection({ access }: {
       : platforms.map((platform) => platformName(platform)).join(", ");
   const syncWindowText = maxDaysSinceMdmSync === null
     ? t("providers.common.notSet")
-    : t("providers.common.days2", { count: maxDaysSinceMdmSync, amount: formatCount(maxDaysSinceMdmSync) });
+    : t("providers.common.days2", { count: maxDaysSinceMdmSync, amount: connectorCount(maxDaysSinceMdmSync) });
 
   const connectionRefetchFailed = query.isRefetchError;
   const testsRefetchFailed = testsQuery.isRefetchError;
@@ -922,7 +921,7 @@ export default function RipplingConnection({ access }: {
           <MetadataListItem label={t("providers.common.platformsInScope")}>{platformsText}</MetadataListItem>
           <MetadataListItem label={t("providers.rippling.syncWindow")}>{syncWindowText}</MetadataListItem>
           {assessment && (
-            <MetadataListItem label={t("providers.common.encrypted")}>{t("providers.common.of2", { v0: formatCount(assessment.encrypted), v1: formatCount(assessment.inScope) })}</MetadataListItem>
+            <MetadataListItem label={t("providers.common.encrypted")}>{t("providers.common.of2", { v0: connectorCount(assessment.encrypted), v1: connectorCount(assessment.inScope) })}</MetadataListItem>
           )}
         </Facts>
         {!run ? (

@@ -109,16 +109,16 @@ export default function CrowdStrikeFalconNotice({ connection, dataFailure }: {
   connection: CrowdstrikeFalconConnection;
   dataFailure: DataFailure | null;
 }) {
-  const { t: tProvider } = useTranslation("evidence-connectors");
+  const { t } = useTranslation("evidence-connectors");
   if (dataFailure) {
     if (dataFailure.connectionRefetchFailed && dataFailure.testsLoadFailed) {
       return (
         <PageFailure
           kind="load"
-          title={tProvider("providers.crowdstrikeFalcon.crowdstrikeFalconDataCouldNotBeRefreshedAnd")}
+          title={t("providers.crowdstrikeFalcon.crowdstrikeFalconDataCouldNotBeRefreshedAnd")}
           description={dataFailure.connectionLoadedAt
-            ? <>{tProvider("providers.common.showingConnectionResultsLoadedAt")} <DateText value={dataFailure.connectionLoadedAt} withTime />.</>
-            : tProvider("providers.common.tryAgain")}
+            ? <>{t("providers.common.showingConnectionResultsLoadedAt")} <DateText value={dataFailure.connectionLoadedAt} withTime />.</>
+            : t("providers.common.tryAgain")}
           onRetry={dataFailure.retry}
         />
       );
@@ -128,9 +128,9 @@ export default function CrowdStrikeFalconNotice({ connection, dataFailure }: {
       return (
         <PageFailure
           kind="refresh"
-          title={tProvider("providers.crowdstrikeFalcon.crowdstrikeFalconDataAndTheTestsCatalogCould")}
+          title={t("providers.crowdstrikeFalcon.crowdstrikeFalconDataAndTheTestsCatalogCould")}
           loadedAt={loadedAt ?? undefined}
-          description={loadedAt ? undefined : tProvider("providers.common.tryAgain")}
+          description={loadedAt ? undefined : t("providers.common.tryAgain")}
           onRetry={dataFailure.retry}
         />
       );
@@ -139,9 +139,9 @@ export default function CrowdStrikeFalconNotice({ connection, dataFailure }: {
       return (
         <PageFailure
           kind="refresh"
-          title={tProvider("providers.crowdstrikeFalcon.crowdstrikeFalconDataCouldNotBeRefreshed")}
+          title={t("providers.crowdstrikeFalcon.crowdstrikeFalconDataCouldNotBeRefreshed")}
           loadedAt={dataFailure.connectionLoadedAt ?? undefined}
-          description={dataFailure.connectionLoadedAt ? undefined : tProvider("providers.common.tryAgain")}
+          description={dataFailure.connectionLoadedAt ? undefined : t("providers.common.tryAgain")}
           onRetry={dataFailure.retry}
         />
       );
@@ -150,9 +150,9 @@ export default function CrowdStrikeFalconNotice({ connection, dataFailure }: {
       return (
         <PageFailure
           kind="refresh"
-          title={tProvider("providers.common.theTestsCatalogCouldNotBeRefreshed")}
+          title={t("providers.common.theTestsCatalogCouldNotBeRefreshed")}
           loadedAt={dataFailure.testsLoadedAt ?? undefined}
-          description={dataFailure.testsLoadedAt ? undefined : tProvider("providers.common.tryAgain")}
+          description={dataFailure.testsLoadedAt ? undefined : t("providers.common.tryAgain")}
           onRetry={dataFailure.retry}
         />
       );
@@ -161,8 +161,8 @@ export default function CrowdStrikeFalconNotice({ connection, dataFailure }: {
       return (
         <PageFailure
           kind="load"
-          title={tProvider("providers.common.theTestsCatalogCouldNotBeLoaded")}
-          description={tProvider("providers.crowdstrikeFalcon.crowdstrikeFalconConnectionDetailsAreShownBelowBut")}
+          title={t("providers.common.theTestsCatalogCouldNotBeLoaded")}
+          description={t("providers.crowdstrikeFalcon.crowdstrikeFalconConnectionDetailsAreShownBelowBut")}
           onRetry={dataFailure.retry}
         />
       );
@@ -173,8 +173,8 @@ export default function CrowdStrikeFalconNotice({ connection, dataFailure }: {
     return (
       <Banner
         status="warning"
-        title={tProvider("providers.crowdstrikeFalcon.crowdstrikeFalconIsDisconnected2")}
-        description={tProvider("providers.common.scheduledAndManualRunsAreStoppedEveryEarlier")}
+        title={t("providers.crowdstrikeFalcon.crowdstrikeFalconIsDisconnected2")}
+        description={t("providers.common.scheduledAndManualRunsAreStoppedEveryEarlier")}
       />
     );
   }
@@ -199,9 +199,9 @@ export default function CrowdStrikeFalconNotice({ connection, dataFailure }: {
         status="warning"
         role="alert"
         title={missingScopes.length === 1
-          ? tProvider("providers.crowdstrikeFalcon.crowdstrikeFalconRefusedARequiredReadScope")
-          : tProvider("providers.crowdstrikeFalcon.crowdstrikeFalconRefusedRequiredReadScopes")}
-        description={tProvider("providers.crowdstrikeFalcon.grantToTheFalconAPIClientNoWrite", { v0: listFormat().format(missingScopes) })}
+          ? t("providers.crowdstrikeFalcon.crowdstrikeFalconRefusedARequiredReadScope")
+          : t("providers.crowdstrikeFalcon.crowdstrikeFalconRefusedRequiredReadScopes")}
+        description={t("providers.crowdstrikeFalcon.grantToTheFalconAPIClientNoWrite", { v0: listFormat().format(missingScopes) })}
       />
     );
   }
@@ -210,7 +210,7 @@ export default function CrowdStrikeFalconNotice({ connection, dataFailure }: {
     <Banner
       status="error"
       role="alert"
-      title={tProvider("providers.crowdstrikeFalcon.crowdstrikeFalconCredentialsWereRefused")}
+      title={t("providers.crowdstrikeFalcon.crowdstrikeFalconCredentialsWereRefused")}
       description={(
         <>
           <Trans ns="evidence-connectors" i18nKey="providers.crowdstrikeFalcon.crowdstrikefalconReplace" components={{ part0: <SettingCode value={SECRET_FILE_SETTING} /> }} />
@@ -226,8 +226,8 @@ export default function CrowdStrikeFalconNotice({ connection, dataFailure }: {
         <Banner
           status="warning"
           role="status"
-          title={tProvider("providers.crowdstrikeFalcon.crowdstrikeFalconRateLimitedTheHostListing")}
-          description={tProvider("providers.crowdstrikeFalcon.theRunStoppedBeforeEveryHostCouldBe")}
+          title={t("providers.crowdstrikeFalcon.crowdstrikeFalconRateLimitedTheHostListing")}
+          description={t("providers.crowdstrikeFalcon.theRunStoppedBeforeEveryHostCouldBe")}
         />
       );
     }
@@ -236,8 +236,8 @@ export default function CrowdStrikeFalconNotice({ connection, dataFailure }: {
         <Banner
           status="warning"
           role="status"
-          title={tProvider("providers.crowdstrikeFalcon.theCrowdStrikeFalconHostListingEndedEarly")}
-          description={tProvider("providers.crowdstrikeFalcon.aPaginationErrorPreventedReadingTheCompleteHost")}
+          title={t("providers.crowdstrikeFalcon.theCrowdStrikeFalconHostListingEndedEarly")}
+          description={t("providers.crowdstrikeFalcon.aPaginationErrorPreventedReadingTheCompleteHost")}
         />
       );
     }
@@ -250,10 +250,10 @@ export default function CrowdStrikeFalconNotice({ connection, dataFailure }: {
           <Banner
             status="warning"
             role="status"
-            title={tProvider("providers.crowdstrikeFalcon.noDeviceRosterIsRecordedYet")}
+            title={t("providers.crowdstrikeFalcon.noDeviceRosterIsRecordedYet")}
             description={(
               <>
-                <Trans ns="evidence-connectors" i18nKey="providers.crowdstrikeFalcon.compareHosts" components={{ part0: <TextLink href={views.connectors.href}>{tProvider("providers.crowdstrikeFalcon.connectors")}</TextLink> }} />
+                <Trans ns="evidence-connectors" i18nKey="providers.crowdstrikeFalcon.compareHosts" components={{ part0: <TextLink href={views.connectors.href}>{t("providers.crowdstrikeFalcon.connectors")}</TextLink> }} />
               </>
             )}
           />
@@ -263,10 +263,10 @@ export default function CrowdStrikeFalconNotice({ connection, dataFailure }: {
         <Banner
           status="warning"
           role="status"
-          title={tProvider("providers.crowdstrikeFalcon.theLatestDeviceRosterFromIsIncomplete", { v0: assessment.rosterSource })}
+          title={t("providers.crowdstrikeFalcon.theLatestDeviceRosterFromIsIncomplete", { v0: assessment.rosterSource })}
           description={(
             <>
-              <Trans ns="evidence-connectors" i18nKey="providers.crowdstrikeFalcon.sensorCoverageHelp" components={{ part0: <TextLink href={views.connectors.href}>{tProvider("providers.crowdstrikeFalcon.connectors")}</TextLink> }} />
+              <Trans ns="evidence-connectors" i18nKey="providers.crowdstrikeFalcon.sensorCoverageHelp" components={{ part0: <TextLink href={views.connectors.href}>{t("providers.crowdstrikeFalcon.connectors")}</TextLink> }} />
             </>
           )}
         />
@@ -277,8 +277,8 @@ export default function CrowdStrikeFalconNotice({ connection, dataFailure }: {
         <Banner
           status="warning"
           role="status"
-          title={tProvider("providers.crowdstrikeFalcon.crowdstrikeFalconHostsCouldNotBeReadCompletely")}
-          description={tProvider("providers.crowdstrikeFalcon.crowdstrikeFalconDidNotReturnACompleteHost")}
+          title={t("providers.crowdstrikeFalcon.crowdstrikeFalconHostsCouldNotBeReadCompletely")}
+          description={t("providers.crowdstrikeFalcon.crowdstrikeFalconDidNotReturnACompleteHost")}
         />
       );
     }
@@ -289,10 +289,10 @@ export default function CrowdStrikeFalconNotice({ connection, dataFailure }: {
       <Banner
         status="warning"
         role="status"
-        title={tProvider("providers.crowdstrikeFalcon.setBeforeDecidingCoverage", { v0: missingParameterNames(assessment.missingParameters) })}
+        title={t("providers.crowdstrikeFalcon.setBeforeDecidingCoverage", { v0: missingParameterNames(assessment.missingParameters) })}
         description={(
           <>
-            <Trans ns="evidence-connectors" i18nKey="providers.crowdstrikeFalcon.crowdStrikeThresholds" components={{ part0: <TextLink href={testHref(SENSOR_COVERAGE_RULE_ID)}>{tProvider("providers.common.theTestSSettingsPage")}</TextLink> }} />
+            <Trans ns="evidence-connectors" i18nKey="providers.crowdstrikeFalcon.crowdStrikeThresholds" components={{ part0: <TextLink href={testHref(SENSOR_COVERAGE_RULE_ID)}>{t("providers.common.theTestSSettingsPage")}</TextLink> }} />
           </>
         )}
       />
@@ -308,8 +308,8 @@ export default function CrowdStrikeFalconNotice({ connection, dataFailure }: {
       <Banner
         status="warning"
         role="status"
-        title={tProvider("providers.crowdstrikeFalcon.crowdstrikeFalconNeedsAttention")}
-        description={tProvider("providers.common.theLatestAttemptDidNotCompleteCleanlyRun")}
+        title={t("providers.crowdstrikeFalcon.crowdstrikeFalconNeedsAttention")}
+        description={t("providers.common.theLatestAttemptDidNotCompleteCleanlyRun")}
       />
     );
   }

@@ -1,5 +1,4 @@
-import { connectorText } from "../connectors/connectorText";
-import { formatCount } from "../ui/format";
+import { connectorCount, connectorText } from "../connectors/connectorText";
 import { useTranslation } from "react-i18next";
 import { MetadataListItem } from "@astryxdesign/core/MetadataList";
 import { proportional, type TableColumn } from "@astryxdesign/core/Table";
@@ -45,10 +44,10 @@ function standingCell(standing: OnepasswordMfaAccountStanding) {
 function mfaEventSummary(account: OnepasswordMfaAccountResult): string | null {
   const parts: string[] = [];
   if (account.mfaDisableCount > 0) {
-    parts.push(connectorText("providers.onepassword.mfaDisables", { count: account.mfaDisableCount, amount: formatCount(account.mfaDisableCount) }));
+    parts.push(connectorText("providers.onepassword.mfaDisables", { count: account.mfaDisableCount, amount: connectorCount(account.mfaDisableCount) }));
   }
   if (account.mfaCreateCount > 0) {
-    parts.push(connectorText("providers.onepassword.mfaReenrollments", { count: account.mfaCreateCount, amount: formatCount(account.mfaCreateCount) }));
+    parts.push(connectorText("providers.onepassword.mfaReenrollments", { count: account.mfaCreateCount, amount: connectorCount(account.mfaCreateCount) }));
   }
   return parts.length > 0 ? parts.join(" · ") : null;
 }
@@ -140,7 +139,7 @@ function MfaAccountsTable({ accounts }: { accounts: readonly OnepasswordMfaAccou
 function unattributedDisableText(mfa: OnepasswordMfaAssessment): string | null {
   const count = mfa.unattributedUserMfaDisableEvents;
   if (count <= 0 || mfa.outcome === "not_applicable") return null;
-  const subject = connectorText("providers.onepassword.mfaDisableEvents", { count, amount: formatCount(count) });
+  const subject = connectorText("providers.onepassword.mfaDisableEvents", { count, amount: connectorCount(count) });
   if (mfa.outcome === "insufficient_evidence" && mfa.missingParameters.length === 0) {
     return connectorText("providers.onepassword.couldNotBeMatchedToA1PasswordAccount", { v0: subject });
   }
@@ -194,7 +193,7 @@ export default function OnePasswordMfaRegion({ connection }: { connection: Onepa
     >
       <Facts placement="page" aria-label={t("providers.onepassword.mfaDisableCheckParameters")}>
         <MetadataListItem label={t("providers.onepassword.unlockWithSSO")}>{ssoText(ssoEnforced)}</MetadataListItem>
-        <MetadataListItem label={t("providers.onepassword.auditLookback")}>{t("providers.common.days2", { count: lookbackDays, amount: formatCount(lookbackDays) })}</MetadataListItem>
+        <MetadataListItem label={t("providers.onepassword.auditLookback")}>{t("providers.common.days2", { count: lookbackDays, amount: connectorCount(lookbackDays) })}</MetadataListItem>
         {mfa && <MetadataListItem label={t("providers.onepassword.activeAccounts")}>{String(mfa.activeAccounts)}</MetadataListItem>}
         {mfa && !notApplicable && (
           <MetadataListItem label={t("providers.onepassword.mfaStillDisabled")}>{String(mfa.activeMfaDisabled)}</MetadataListItem>
@@ -208,7 +207,7 @@ export default function OnePasswordMfaRegion({ connection }: { connection: Onepa
         <Region
           level={3}
           title={t("providers.onepassword.accountWideMFADisabled")}
-          meta={t("providers.onepassword.events", { count: accountDisables, amount: formatCount(accountDisables) })}
+          meta={t("providers.onepassword.events", { count: accountDisables, amount: connectorCount(accountDisables) })}
         >
           <Text>
             {accountDisables === 1

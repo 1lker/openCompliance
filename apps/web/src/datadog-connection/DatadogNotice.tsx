@@ -78,16 +78,16 @@ export default function DatadogNotice({ connection, dataFailure }: {
   connection: DatadogConnection;
   dataFailure: DataFailure | null;
 }) {
-  const { t: tProvider } = useTranslation("evidence-connectors");
+  const { t } = useTranslation("evidence-connectors");
   if (dataFailure) {
     if (dataFailure.connectionRefetchFailed && dataFailure.testsLoadFailed) {
       return (
         <PageFailure
           kind="load"
-          title={tProvider("providers.datadog.datadogDataCouldNotBeRefreshedAndThe")}
+          title={t("providers.datadog.datadogDataCouldNotBeRefreshedAndThe")}
           description={dataFailure.connectionLoadedAt
-            ? <>{tProvider("providers.common.showingConnectionResultsLoadedAt")} <DateText value={dataFailure.connectionLoadedAt} withTime />.</>
-            : tProvider("providers.common.tryAgain")}
+            ? <>{t("providers.common.showingConnectionResultsLoadedAt")} <DateText value={dataFailure.connectionLoadedAt} withTime />.</>
+            : t("providers.common.tryAgain")}
           onRetry={dataFailure.retry}
         />
       );
@@ -97,9 +97,9 @@ export default function DatadogNotice({ connection, dataFailure }: {
       return (
         <PageFailure
           kind="refresh"
-          title={tProvider("providers.datadog.datadogDataAndTheTestsCatalogCouldNot")}
+          title={t("providers.datadog.datadogDataAndTheTestsCatalogCouldNot")}
           loadedAt={loadedAt ?? undefined}
-          description={loadedAt ? undefined : tProvider("providers.common.tryAgain")}
+          description={loadedAt ? undefined : t("providers.common.tryAgain")}
           onRetry={dataFailure.retry}
         />
       );
@@ -108,9 +108,9 @@ export default function DatadogNotice({ connection, dataFailure }: {
       return (
         <PageFailure
           kind="refresh"
-          title={tProvider("providers.datadog.datadogDataCouldNotBeRefreshed")}
+          title={t("providers.datadog.datadogDataCouldNotBeRefreshed")}
           loadedAt={dataFailure.connectionLoadedAt ?? undefined}
-          description={dataFailure.connectionLoadedAt ? undefined : tProvider("providers.common.tryAgain")}
+          description={dataFailure.connectionLoadedAt ? undefined : t("providers.common.tryAgain")}
           onRetry={dataFailure.retry}
         />
       );
@@ -119,9 +119,9 @@ export default function DatadogNotice({ connection, dataFailure }: {
       return (
         <PageFailure
           kind="refresh"
-          title={tProvider("providers.common.theTestsCatalogCouldNotBeRefreshed")}
+          title={t("providers.common.theTestsCatalogCouldNotBeRefreshed")}
           loadedAt={dataFailure.testsLoadedAt ?? undefined}
-          description={dataFailure.testsLoadedAt ? undefined : tProvider("providers.common.tryAgain")}
+          description={dataFailure.testsLoadedAt ? undefined : t("providers.common.tryAgain")}
           onRetry={dataFailure.retry}
         />
       );
@@ -130,8 +130,8 @@ export default function DatadogNotice({ connection, dataFailure }: {
       return (
         <PageFailure
           kind="load"
-          title={tProvider("providers.common.theTestsCatalogCouldNotBeLoaded")}
-          description={tProvider("providers.datadog.datadogConnectionDetailsAreShownBelowButTest")}
+          title={t("providers.common.theTestsCatalogCouldNotBeLoaded")}
+          description={t("providers.datadog.datadogConnectionDetailsAreShownBelowButTest")}
           onRetry={dataFailure.retry}
         />
       );
@@ -142,8 +142,8 @@ export default function DatadogNotice({ connection, dataFailure }: {
     return (
       <Banner
         status="warning"
-        title={tProvider("providers.datadog.datadogIsDisconnected2")}
-        description={tProvider("providers.common.scheduledAndManualRunsAreStoppedEveryEarlier")}
+        title={t("providers.datadog.datadogIsDisconnected2")}
+        description={t("providers.common.scheduledAndManualRunsAreStoppedEveryEarlier")}
       />
     );
   }
@@ -174,8 +174,8 @@ export default function DatadogNotice({ connection, dataFailure }: {
       <Banner
         status="warning"
         role="alert"
-        title={tProvider("providers.datadog.datadogRefusedARequiredReadPermission")}
-        description={tProvider("providers.datadog.grantToTheDatadogServiceAccountRoleAnd", { v0: listFormat().format(missingPermissions) })}
+        title={t("providers.datadog.datadogRefusedARequiredReadPermission")}
+        description={t("providers.datadog.grantToTheDatadogServiceAccountRoleAnd", { v0: listFormat().format(missingPermissions) })}
       />
     );
   }
@@ -184,7 +184,7 @@ export default function DatadogNotice({ connection, dataFailure }: {
     <Banner
       status="error"
       role="alert"
-      title={tProvider("providers.datadog.datadogCredentialsWereRefused")}
+      title={t("providers.datadog.datadogCredentialsWereRefused")}
       description={(
         <>
           <Trans ns="evidence-connectors" i18nKey="providers.datadog.datadogReplace" components={{ part0: <SettingCode value={API_KEY_FILE_SETTING} />, part1: <SettingCode value={APP_KEY_FILE_SETTING} /> }} />
@@ -203,8 +203,8 @@ export default function DatadogNotice({ connection, dataFailure }: {
         <Banner
           status="warning"
           role="status"
-          title={tProvider("providers.datadog.aDatadogProductIsNotEnabledOnThis")}
-          description={tProvider("providers.datadog.datadogReportedThatLogManagementIndexesOrArchives")}
+          title={t("providers.datadog.aDatadogProductIsNotEnabledOnThis")}
+          description={t("providers.datadog.datadogReportedThatLogManagementIndexesOrArchives")}
         />
       );
     }
@@ -213,8 +213,8 @@ export default function DatadogNotice({ connection, dataFailure }: {
         <Banner
           status="warning"
           role="status"
-          title={tProvider("providers.datadog.datadogRateLimitedTheLatestRun")}
-          description={tProvider("providers.datadog.theRunStoppedBeforeEveryLogConfigurationSecurity")}
+          title={t("providers.datadog.datadogRateLimitedTheLatestRun")}
+          description={t("providers.datadog.theRunStoppedBeforeEveryLogConfigurationSecurity")}
         />
       );
     }
@@ -223,8 +223,8 @@ export default function DatadogNotice({ connection, dataFailure }: {
         <Banner
           status="warning"
           role="status"
-          title={tProvider("providers.datadog.aDatadogListingEndedEarly")}
-          description={tProvider("providers.datadog.aPaginationErrorPreventedReadingTheFullList")}
+          title={t("providers.datadog.aDatadogListingEndedEarly")}
+          description={t("providers.datadog.aPaginationErrorPreventedReadingTheFullList")}
         />
       );
     }
@@ -233,8 +233,8 @@ export default function DatadogNotice({ connection, dataFailure }: {
         <Banner
           status="warning"
           role="status"
-          title={tProvider("providers.datadog.datadogDataCouldNotBeReadCompletely")}
-          description={tProvider("providers.datadog.oneOrMoreDatadogEndpointsWereUnavailableOr")}
+          title={t("providers.datadog.datadogDataCouldNotBeReadCompletely")}
+          description={t("providers.datadog.oneOrMoreDatadogEndpointsWereUnavailableOr")}
         />
       );
     }
@@ -248,10 +248,10 @@ export default function DatadogNotice({ connection, dataFailure }: {
       <Banner
         status="warning"
         role="status"
-        title={tProvider("providers.datadog.setToEvaluateLogRetention", { v0: names })}
+        title={t("providers.datadog.setToEvaluateLogRetention", { v0: names })}
         description={(
           <>
-            <Trans ns="evidence-connectors" i18nKey="providers.datadog.datadogThresholds" components={{ part0: <TextLink href={testHref(DATADOG_RULE_ID)}>{tProvider("providers.common.theTestSSettingsPage")}</TextLink> }} />
+            <Trans ns="evidence-connectors" i18nKey="providers.datadog.datadogThresholds" components={{ part0: <TextLink href={testHref(DATADOG_RULE_ID)}>{t("providers.common.theTestSSettingsPage")}</TextLink> }} />
           </>
         )}
       />
@@ -263,8 +263,8 @@ export default function DatadogNotice({ connection, dataFailure }: {
       <Banner
         status="warning"
         role="status"
-        title={tProvider("providers.datadog.datadogNeedsAttention")}
-        description={tProvider("providers.common.theLatestAttemptDidNotCompleteCleanlyRun")}
+        title={t("providers.datadog.datadogNeedsAttention")}
+        description={t("providers.common.theLatestAttemptDidNotCompleteCleanlyRun")}
       />
     );
   }

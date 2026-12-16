@@ -1,5 +1,4 @@
-import { connectorText } from "../connectors/connectorText";
-import { formatCount } from "../ui/format";
+import { connectorCount, connectorText } from "../connectors/connectorText";
 import type { ConnectionHealthState } from "../ui/status/ConnectorHealthText";
 import type { EmailDomains } from "./transport";
 
@@ -31,7 +30,7 @@ export function emailDomainsSummary(state: EmailDomains): string {
   const results = state.domains.flatMap((domain) => domain.results);
   const failed = results.filter((result) => result.outcome === "failed").length;
   const insufficient = results.filter((result) => result.outcome === "insufficient_evidence").length;
-  const domains = connectorText("providers.emailDomains.domainsCount", { count: state.domains.length, amount: formatCount(state.domains.length) });
+  const domains = connectorText("providers.emailDomains.domainsCount", { count: state.domains.length, amount: connectorCount(state.domains.length) });
   if (results.length === 0) return connectorText("providers.emailDomains.notCheckedYet3", { v0: domains });
-  return connectorText("providers.emailDomains.failedInsufficientEvidence", { v0: domains, v1: formatCount(failed), v2: formatCount(insufficient) });
+  return connectorText("providers.emailDomains.failedInsufficientEvidence", { v0: domains, v1: connectorCount(failed), v2: connectorCount(insufficient) });
 }

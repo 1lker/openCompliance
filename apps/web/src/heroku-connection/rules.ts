@@ -1,5 +1,4 @@
-import { connectorText } from "../connectors/connectorText";
-import { formatCount } from "../ui/format";
+import { connectorCount, connectorText } from "../connectors/connectorText";
 import { ApiError, apiErrorCode, isAuthError } from "../shared/apiError";
 import type { HerokuParameters, HerokuPlan, HerokuRunFailure } from "./transport";
 
@@ -257,11 +256,11 @@ export type ParameterSummaryRow = {
 };
 
 function formatDays(value: number): string {
-  return connectorText("providers.common.days2", { count: value, amount: formatCount(value) });
+  return connectorText("providers.common.days2", { count: value, amount: connectorCount(value) });
 }
 
 function formatMonths(value: number): string {
-  return connectorText("providers.heroku.months", { count: value, amount: formatCount(value) });
+  return connectorText("providers.heroku.months", { count: value, amount: connectorCount(value) });
 }
 
 function formatList(values: readonly string[] | null | undefined): string | null {

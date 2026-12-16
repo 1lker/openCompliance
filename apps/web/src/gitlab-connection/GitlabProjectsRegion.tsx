@@ -1,5 +1,4 @@
-import { connectorText } from "../connectors/connectorText";
-import { formatCount } from "../ui/format";
+import { connectorCount, connectorText } from "../connectors/connectorText";
 import { useTranslation } from "react-i18next";
 import { formatNumber } from "../i18n";
 import { MetadataListItem } from "@astryxdesign/core/MetadataList";
@@ -55,25 +54,25 @@ export function GitlabProjectsRegion({
   busy: boolean;
   onDecide: (project: GitlabProjectRecord) => void;
 }) {
-  const { t: tProvider } = useTranslation("evidence-connectors");
+  const { t } = useTranslation("evidence-connectors");
   const groups = new Set(projects.map((project) => projectGroupPath(project.pathWithNamespace)));
   const selectedCount = projects.filter((project) => project.decision === "selected").length;
   const outOfScopeCount = projects.filter((project) => project.decision === "out_of_scope").length;
   const undecidedCount = projects.length - selectedCount - outOfScopeCount;
 
   const meta = projects.length > 0
-    ? tProvider("providers.gitlab.selectedGroups", { count: groups.size, amount: formatCount(groups.size), selected: formatCount(selectedCount), total: formatCount(projects.length) })
+    ? t("providers.gitlab.selectedGroups", { count: groups.size, amount: connectorCount(groups.size), selected: connectorCount(selectedCount), total: connectorCount(projects.length) })
     : undefined;
 
   const rowMenu = (project: GitlabProjectRecord) => {
     const decided = normalizeProjectDecision(project.decision) !== "undecided";
     return (
       <MoreMenu
-        label={tProvider("providers.common.actionsFor", { v0: project.pathWithNamespace })}
+        label={t("providers.common.actionsFor", { v0: project.pathWithNamespace })}
         alignment="end"
         isDisabled={busy}
         items={[{
-          label: decided ? tProvider("providers.common.changeDecision") : tProvider("providers.gitlab.decideProject"),
+          label: decided ? t("providers.common.changeDecision") : t("providers.gitlab.decideProject"),
           isDisabled: busy,
           onClick: () => onDecide(project),
         }]}
@@ -88,9 +87,9 @@ export function GitlabProjectsRegion({
         <MachineText>{project.pathWithNamespace}</MachineText>
         <InlineFacts
           items={[
-            tProvider("providers.gitlab.group", { v0: group }),
-            !project.accessible && tProvider("providers.gitlab.notReachableByCurrentToken"),
-            project.decidedAt && <>{tProvider("providers.gitlab.decided")} <DateText value={project.decidedAt} /></>,
+            t("providers.gitlab.group", { v0: group }),
+            !project.accessible && t("providers.gitlab.notReachableByCurrentToken"),
+            project.decidedAt && <>{t("providers.gitlab.decided")} <DateText value={project.decidedAt} /></>,
           ]}
         />
       </TightStack>
@@ -101,7 +100,7 @@ export function GitlabProjectsRegion({
     const branch = branchLabel(project);
     return (
       <TightStack>
-        {branch.name ? <MachineText>{branch.name}</MachineText> : <Text color="secondary">{tProvider("providers.common.notSet")}</Text>}
+        {branch.name ? <MachineText>{branch.name}</MachineText> : <Text color="secondary">{t("providers.common.notSet")}</Text>}
         <Text type="supporting" color="secondary">{branch.note}</Text>
       </TightStack>
     );
@@ -120,7 +119,7 @@ export function GitlabProjectsRegion({
 
   const actionsColumn: TableColumn<GitlabProjectRecord> = {
     key: "actions",
-    header: tProvider("providers.common.actions"),
+    header: t("providers.common.actions"),
     width: pixel(96),
     align: "end",
     renderCell: (project) => <Actions align="end">{rowMenu(project)}</Actions>,
@@ -129,7 +128,7 @@ export function GitlabProjectsRegion({
   const narrowColumns: TableColumn<GitlabProjectRecord>[] = [
     {
       key: "project",
-      header: tProvider("providers.common.project"),
+      header: t("providers.common.project"),
       width: proportional(1, { minWidth: 0 }),
       renderCell: (project) => {
         const branch = branchLabel(project);
@@ -138,9 +137,9 @@ export function GitlabProjectsRegion({
             <MachineText>{project.pathWithNamespace}</MachineText>
             <InlineFacts
               items={[
-                tProvider("providers.gitlab.group", { v0: projectGroupPath(project.pathWithNamespace) }),
-                branch.name ? tProvider("providers.gitlab.branch3", { v0: branch.name }) : tProvider("providers.common.noProductionBranch"),
-                !project.accessible && tProvider("providers.gitlab.notReachable"),
+                t("providers.gitlab.group", { v0: projectGroupPath(project.pathWithNamespace) }),
+                branch.name ? t("providers.gitlab.branch3", { v0: branch.name }) : t("providers.common.noProductionBranch"),
+                !project.accessible && t("providers.gitlab.notReachable"),
               ]}
             />
             {scopeCell(project)}
@@ -152,39 +151,39 @@ export function GitlabProjectsRegion({
   ];
 
   const columns: TableColumn<GitlabProjectRecord>[] = [
-    { key: "project", header: tProvider("providers.common.project"), width: proportional(1.8, { minWidth: 0 }), renderCell: projectCell },
-    { key: "branch", header: tProvider("providers.common.productionBranch"), width: proportional(1.2, { minWidth: 0 }), renderCell: branchCell },
-    { key: "scope", header: tProvider("providers.gitlab.scope"), width: proportional(1.2, { minWidth: 0 }), renderCell: scopeCell },
+    { key: "project", header: t("providers.common.project"), width: proportional(1.8, { minWidth: 0 }), renderCell: projectCell },
+    { key: "branch", header: t("providers.common.productionBranch"), width: proportional(1.2, { minWidth: 0 }), renderCell: branchCell },
+    { key: "scope", header: t("providers.gitlab.scope"), width: proportional(1.2, { minWidth: 0 }), renderCell: scopeCell },
     ...(canDecide ? [actionsColumn] : []),
   ];
 
   return (
     <Region
-      title={tProvider("providers.gitlab.groupsAndProjects")}
+      title={t("providers.gitlab.groupsAndProjects")}
       meta={meta}
-      description={tProvider("providers.gitlab.chooseWhichDiscoveredGitLabProjectsAreInScope")}
+      description={t("providers.gitlab.chooseWhichDiscoveredGitLabProjectsAreInScope")}
     >
       {projects.length === 0 ? (
         <EmptyState
           variant="first-use"
           placement="region"
           hint={connected
-            ? tProvider("providers.gitlab.verifyTheGitLabConnectionFromTheConnectionMenu")
-            : tProvider("providers.gitlab.connectGitLabToDiscoverGroupsAndProjectsVisible")}
+            ? t("providers.gitlab.verifyTheGitLabConnectionFromTheConnectionMenu")
+            : t("providers.gitlab.connectGitLabToDiscoverGroupsAndProjectsVisible")}
         >
-          {tProvider("providers.gitlab.noProjectsDiscoveredYet")}
+          {t("providers.gitlab.noProjectsDiscoveredYet")}
         </EmptyState>
       ) : (
         <>
-          <Facts placement="page" aria-label={tProvider("providers.gitlab.projectScopeSummary")}>
-            <MetadataListItem label={tProvider("providers.gitlab.groups")}>{groups.size}</MetadataListItem>
-            <MetadataListItem label={tProvider("providers.gitlab.selected2")}>{selectedCount}</MetadataListItem>
-            <MetadataListItem label={tProvider("providers.common.outOfScope")}>{outOfScopeCount}</MetadataListItem>
-            <MetadataListItem label={tProvider("providers.common.notDecided")}>{undecidedCount}</MetadataListItem>
+          <Facts placement="page" aria-label={t("providers.gitlab.projectScopeSummary")}>
+            <MetadataListItem label={t("providers.gitlab.groups")}>{groups.size}</MetadataListItem>
+            <MetadataListItem label={t("providers.gitlab.selected2")}>{selectedCount}</MetadataListItem>
+            <MetadataListItem label={t("providers.common.outOfScope")}>{outOfScopeCount}</MetadataListItem>
+            <MetadataListItem label={t("providers.common.notDecided")}>{undecidedCount}</MetadataListItem>
           </Facts>
           <RegisterTable
             kind="records"
-            aria-label={tProvider("providers.gitlab.gitlabProjects")}
+            aria-label={t("providers.gitlab.gitlabProjects")}
             data={projects}
             idKey="projectId"
             verticalAlign="top"
@@ -210,7 +209,7 @@ function GitlabProjectDecisionDrawerInner({
   onSave: (projectId: number, request: GitlabDecideProjectRequest) => void;
   onClose: () => void;
 }) {
-  const { t: tProvider } = useTranslation("evidence-connectors");
+  const { t } = useTranslation("evidence-connectors");
   const initialChoice = initialDecision(project);
   const initialBranch = project.productionBranch ?? "";
   const initialReason = project.outOfScopeReason ?? "";
@@ -225,11 +224,11 @@ function GitlabProjectDecisionDrawerInner({
   const reasonLength = codePointLength(trimmedReason);
 
   const disabledReason = decision === ""
-    ? tProvider("providers.gitlab.chooseWhetherThisProjectIsSelectedOrOut")
+    ? t("providers.gitlab.chooseWhetherThisProjectIsSelectedOrOut")
     : decision === "out_of_scope" && reasonLength === 0
-      ? tProvider("providers.gitlab.enterAReasonForMarkingThisProjectOut")
+      ? t("providers.gitlab.enterAReasonForMarkingThisProjectOut")
       : decision === "out_of_scope" && reasonLength > TEXT_MAX
-        ? tProvider("providers.gitlab.useCharactersOrFewer", { v0: formatNumber(TEXT_MAX) })
+        ? t("providers.gitlab.useCharactersOrFewer", { v0: formatNumber(TEXT_MAX) })
         : undefined;
 
   const isDirty = decision !== initialChoice
@@ -237,10 +236,10 @@ function GitlabProjectDecisionDrawerInner({
     || (decision === "out_of_scope" && trimmedReason !== initialReason.trim());
 
   const submitLabel = decision === "selected"
-    ? tProvider("providers.gitlab.selectProject")
+    ? t("providers.gitlab.selectProject")
     : decision === "out_of_scope"
-      ? tProvider("providers.common.markOutOfScope")
-      : tProvider("providers.common.saveDecision");
+      ? t("providers.common.markOutOfScope")
+      : t("providers.common.saveDecision");
 
   function handleSubmit() {
     setSubmitted(true);
@@ -260,8 +259,8 @@ function GitlabProjectDecisionDrawerInner({
   return (
     <FormDrawer
       isOpen
-      title={tProvider("providers.gitlab.decideGitLabProject")}
-      subtitle={tProvider("providers.gitlab.verifiesLiveTokenReachabilityAndSavesYourDecision", { v0: project.pathWithNamespace })}
+      title={t("providers.gitlab.decideGitLabProject")}
+      subtitle={t("providers.gitlab.verifiesLiveTokenReachabilityAndSavesYourDecision", { v0: project.pathWithNamespace })}
       size="wide"
       submitLabel={submitLabel}
       isSubmitting={busy}
@@ -272,44 +271,44 @@ function GitlabProjectDecisionDrawerInner({
       onClose={onClose}
     >
       <Facts placement="stack">
-        <MetadataListItem label={tProvider("providers.common.project")}>
+        <MetadataListItem label={t("providers.common.project")}>
           <MachineText>{project.pathWithNamespace}</MachineText>
         </MetadataListItem>
-        <MetadataListItem label={tProvider("providers.gitlab.group2")}>
+        <MetadataListItem label={t("providers.gitlab.group2")}>
           <MachineText>{projectGroupPath(project.pathWithNamespace)}</MachineText>
         </MetadataListItem>
-        <MetadataListItem label={tProvider("providers.common.defaultBranch")}>
-          {project.defaultBranch ? <MachineText>{project.defaultBranch}</MachineText> : tProvider("providers.common.notReported")}
+        <MetadataListItem label={t("providers.common.defaultBranch")}>
+          {project.defaultBranch ? <MachineText>{project.defaultBranch}</MachineText> : t("providers.common.notReported")}
         </MetadataListItem>
-        <MetadataListItem label={tProvider("providers.common.lastSeen")}>
+        <MetadataListItem label={t("providers.common.lastSeen")}>
           <DateText value={project.lastSeenAt} withTime />
         </MetadataListItem>
       </Facts>
 
       <RadioList
-        label={tProvider("providers.common.decision")}
+        label={t("providers.common.decision")}
         value={decision}
         isDisabled={busy}
         onChange={(value) => setDecision(value as DecisionChoice)}
       >
         <RadioListItem
           value="selected"
-          label={tProvider("providers.gitlab.selectThisProject")}
-          description={tProvider("providers.gitlab.collectMergeRequestApprovalAndBranchRuleEvidence")}
+          label={t("providers.gitlab.selectThisProject")}
+          description={t("providers.gitlab.collectMergeRequestApprovalAndBranchRuleEvidence")}
         />
         <RadioListItem
           value="out_of_scope"
-          label={tProvider("providers.common.markOutOfScope")}
-          description={tProvider("providers.gitlab.skipThisProjectDuringCollectionAndRecordThe")}
+          label={t("providers.common.markOutOfScope")}
+          description={t("providers.gitlab.skipThisProjectDuringCollectionAndRecordThe")}
         />
       </RadioList>
 
       {decision === "selected" && (
         <TextInput
-          label={tProvider("providers.common.productionBranch")}
+          label={t("providers.common.productionBranch")}
           isOptional
           placeholder={project.defaultBranch ?? "main"}
-          description={tProvider("providers.gitlab.leaveEmptyToUseGitLabSDefaultBranch")}
+          description={t("providers.gitlab.leaveEmptyToUseGitLabSDefaultBranch")}
           value={productionBranch}
           onChange={setProductionBranch}
           isDisabled={busy}
@@ -318,8 +317,8 @@ function GitlabProjectDecisionDrawerInner({
 
       {decision === "out_of_scope" && (
         <TextArea
-          label={tProvider("providers.gitlab.outOfScopeReason")}
-          description={tProvider("providers.common.upToCharacters", { v0: formatNumber(TEXT_MAX) })}
+          label={t("providers.gitlab.outOfScopeReason")}
+          description={t("providers.common.upToCharacters", { v0: formatNumber(TEXT_MAX) })}
           value={reason}
           onChange={setReason}
           rows={3}

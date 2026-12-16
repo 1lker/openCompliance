@@ -1,5 +1,4 @@
-import { connectorText } from "../connectors/connectorText";
-import { formatCount } from "../ui/format";
+import { connectorCount, connectorText } from "../connectors/connectorText";
 import { useTranslation } from "react-i18next";
 import { Banner } from "@astryxdesign/core/Banner";
 import { Button } from "@astryxdesign/core/Button";
@@ -70,7 +69,7 @@ type DataFailure = {
 function formatWarningDays(days: number | null): string {
   if (days === null) return connectorText("providers.common.notSet");
   if (days === 0) return connectorText("providers.gitlab.onExpiryDay");
-  return connectorText("providers.gitlab.daysBeforeExpiryCount", { count: days, amount: formatCount(days) });
+  return connectorText("providers.gitlab.daysBeforeExpiryCount", { count: days, amount: connectorCount(days) });
 }
 
 function describeSettingSaveError(error: unknown): string {
@@ -99,15 +98,15 @@ function PageNotice({
   undecidedCount: number;
   unsetEmergencyLabels: readonly string[];
 }) {
-  const { t: tProvider } = useTranslation("evidence-connectors");
+  const { t } = useTranslation("evidence-connectors");
   if (dataFailure) {
     if (dataFailure.connectionRefetchFailed) {
       return (
         <PageFailure
           kind="refresh"
-          title={tProvider("providers.gitlab.gitlabDataCouldNotBeRefreshed")}
+          title={t("providers.gitlab.gitlabDataCouldNotBeRefreshed")}
           loadedAt={dataFailure.connectionLoadedAt ?? undefined}
-          description={dataFailure.connectionLoadedAt ? undefined : tProvider("providers.common.tryAgain")}
+          description={dataFailure.connectionLoadedAt ? undefined : t("providers.common.tryAgain")}
           onRetry={dataFailure.retry}
         />
       );
@@ -116,9 +115,9 @@ function PageNotice({
       return (
         <PageFailure
           kind="refresh"
-          title={tProvider("providers.common.theTestsCatalogCouldNotBeRefreshed")}
+          title={t("providers.common.theTestsCatalogCouldNotBeRefreshed")}
           loadedAt={dataFailure.catalogLoadedAt ?? undefined}
-          description={dataFailure.catalogLoadedAt ? undefined : tProvider("providers.common.tryAgain")}
+          description={dataFailure.catalogLoadedAt ? undefined : t("providers.common.tryAgain")}
           onRetry={dataFailure.retry}
         />
       );
@@ -127,8 +126,8 @@ function PageNotice({
       return (
         <PageFailure
           kind="load"
-          title={tProvider("providers.common.theTestsCatalogCouldNotBeLoaded")}
-          description={tProvider("providers.gitlab.catalogHistoryForGitLabTestsCouldNotBe")}
+          title={t("providers.common.theTestsCatalogCouldNotBeLoaded")}
+          description={t("providers.gitlab.catalogHistoryForGitLabTestsCouldNotBe")}
           onRetry={dataFailure.retry}
         />
       );
@@ -140,8 +139,8 @@ function PageNotice({
       <Banner
         status="warning"
         role="status"
-        title={tProvider("providers.gitlab.gitlabIsDisconnected")}
-        description={tProvider("providers.gitlab.theSealedTokenWasWipedAndScheduledRuns")}
+        title={t("providers.gitlab.gitlabIsDisconnected")}
+        description={t("providers.gitlab.theSealedTokenWasWipedAndScheduledRuns")}
       />
     );
   }
@@ -165,8 +164,8 @@ function PageNotice({
         status="warning"
         role="status"
         title={expiryWarning.expiresBeforeNextRun
-          ? tProvider("providers.gitlab.gitlabAccessTokenExpiresBeforeTheNextScheduled")
-          : tProvider("providers.gitlab.gitlabAccessTokenIsApproachingExpiry")}
+          ? t("providers.gitlab.gitlabAccessTokenExpiresBeforeTheNextScheduled")
+          : t("providers.gitlab.gitlabAccessTokenIsApproachingExpiry")}
         description={expiryWarning.message}
       />
     );
@@ -178,11 +177,11 @@ function PageNotice({
         status="warning"
         role="status"
         title={status.health === "revoked"
-          ? tProvider("providers.gitlab.gitlabRefusedTheAccessToken")
-          : tProvider("providers.gitlab.gitlabConnectionNeedsAttention")}
+          ? t("providers.gitlab.gitlabRefusedTheAccessToken")
+          : t("providers.gitlab.gitlabConnectionNeedsAttention")}
         description={status.healthReason
-          ? tProvider("providers.gitlab.verifyTheServerTokenAndProjectPermissionsThen", { v0: reasonText([status.healthReason]) })
-          : tProvider("providers.gitlab.verifyTheServerTokenAndRunAgain")}
+          ? t("providers.gitlab.verifyTheServerTokenAndProjectPermissionsThen", { v0: reasonText([status.healthReason]) })
+          : t("providers.gitlab.verifyTheServerTokenAndRunAgain")}
       />
     );
   }
@@ -192,8 +191,8 @@ function PageNotice({
       <Banner
         status="warning"
         role="status"
-        title={tProvider("providers.gitlab.undecidedProjects", { count: undecidedCount, amount: formatCount(undecidedCount) })}
-        description={tProvider("providers.gitlab.selectWhichProjectsAreInScopeAndWhich")}
+        title={t("providers.gitlab.undecidedProjects", { count: undecidedCount, amount: connectorCount(undecidedCount) })}
+        description={t("providers.gitlab.selectWhichProjectsAreInScopeAndWhich")}
       />
     );
   }
@@ -203,8 +202,8 @@ function PageNotice({
       <Banner
         status="warning"
         role="status"
-        title={tProvider("providers.gitlab.notSetYet2", { v0: unsetEmergencyLabels.join(" and ") })}
-        description={tProvider("providers.gitlab.emergencyMergeRequestsStayInsufficientEvidenceUntilThese")}
+        title={t("providers.gitlab.notSetYet2", { v0: unsetEmergencyLabels.join(" and ") })}
+        description={t("providers.gitlab.emergencyMergeRequestsStayInsufficientEvidenceUntilThese")}
       />
     );
   }
@@ -214,7 +213,7 @@ function PageNotice({
 
 /** GitLab connection page: server-file token connection, project scope, emergency settings, retrospective approvals, schedule, and access. */
 export default function GitLabConnection({ access }: { access: WorkspaceAccess }) {
-  const { t: tProvider } = useTranslation("evidence-connectors");
+  const { t } = useTranslation("evidence-connectors");
   const headingId = useId();
   const toast = useActionToast();
 
@@ -271,7 +270,7 @@ export default function GitLabConnection({ access }: { access: WorkspaceAccess }
     connectMutation.mutate(request, {
       onSuccess: () => {
         setConnectMode(null);
-        toast.done(wasVerify ? tProvider("providers.gitlab.gitlabConnectionVerified") : tProvider("providers.gitlab.gitlabConnected"));
+        toast.done(wasVerify ? t("providers.gitlab.gitlabConnectionVerified") : t("providers.gitlab.gitlabConnected"));
       },
       onError: (error) => {
         if (isAccessFailure(error)) {
@@ -289,7 +288,7 @@ export default function GitLabConnection({ access }: { access: WorkspaceAccess }
     disconnectMutation.mutate(undefined, {
       onSuccess: () => {
         setConfirmingDisconnect(false);
-        toast.done(tProvider("providers.gitlab.gitlabDisconnected"));
+        toast.done(t("providers.gitlab.gitlabDisconnected"));
       },
       onError: (error) => {
         if (isAccessFailure(error)) {
@@ -300,10 +299,10 @@ export default function GitLabConnection({ access }: { access: WorkspaceAccess }
         if (error instanceof ApiError && error.status === 404) {
           setConfirmingDisconnect(false);
           refreshConnection();
-          toast.failed(tProvider("providers.gitlab.gitlabIsAlreadyDisconnected"));
+          toast.failed(t("providers.gitlab.gitlabIsAlreadyDisconnected"));
           return;
         }
-        setDisconnectError(tProvider("providers.gitlab.gitlabCouldNotBeDisconnectedTryAgain"));
+        setDisconnectError(t("providers.gitlab.gitlabCouldNotBeDisconnectedTryAgain"));
       },
     });
   }, [disconnectMutation, refreshConnection, toast]);
@@ -315,7 +314,7 @@ export default function GitLabConnection({ access }: { access: WorkspaceAccess }
         if (summary.failure) {
           toast.failed(runFailureToast(summary.failure));
         } else {
-          toast.done(summary.complete ? tProvider("providers.gitlab.gitlabCollectionCompleted") : tProvider("providers.gitlab.gitlabCollectionFinishedWithGaps"));
+          toast.done(summary.complete ? t("providers.gitlab.gitlabCollectionCompleted") : t("providers.gitlab.gitlabCollectionFinishedWithGaps"));
         }
       },
       onError: (error) => {
@@ -340,7 +339,7 @@ export default function GitLabConnection({ access }: { access: WorkspaceAccess }
     scheduleMutation.mutate({ intervalHours, enabled }, {
       onSuccess: () => {
         setEditingSchedule(false);
-        toast.done(enabled ? tProvider("providers.common.scheduleSaved") : tProvider("providers.common.scheduleTurnedOff"));
+        toast.done(enabled ? t("providers.common.scheduleSaved") : t("providers.common.scheduleTurnedOff"));
       },
       onError: (error) => {
         if (isAccessFailure(error)) {
@@ -372,7 +371,7 @@ export default function GitLabConnection({ access }: { access: WorkspaceAccess }
     }, {
       onSuccess: () => {
         setEditingWarning(false);
-        toast.done(days === null ? tProvider("providers.gitlab.tokenExpiryWarningCleared") : tProvider("providers.gitlab.tokenExpiryWarningSaved"));
+        toast.done(days === null ? t("providers.gitlab.tokenExpiryWarningCleared") : t("providers.gitlab.tokenExpiryWarningSaved"));
       },
       onError: (error) => {
         if (isAccessFailure(error)) {
@@ -400,11 +399,11 @@ export default function GitLabConnection({ access }: { access: WorkspaceAccess }
         if (!response.reachable) {
           toast.failed(
             response.unreachableReason
-              ? tProvider("providers.gitlab.projectDecisionSavedButGitLabCouldNotReach", { v0: response.unreachableReason })
-              : tProvider("providers.gitlab.projectDecisionSavedButTheConfiguredTokenCould"),
+              ? t("providers.gitlab.projectDecisionSavedButGitLabCouldNotReach", { v0: response.unreachableReason })
+              : t("providers.gitlab.projectDecisionSavedButTheConfiguredTokenCould"),
           );
         } else {
-          toast.done(request.decision === "selected" ? tProvider("providers.gitlab.projectSelected") : tProvider("providers.gitlab.projectMarkedOutOfScope"));
+          toast.done(request.decision === "selected" ? t("providers.gitlab.projectSelected") : t("providers.gitlab.projectMarkedOutOfScope"));
         }
       },
       onError: (error) => {
@@ -432,7 +431,7 @@ export default function GitLabConnection({ access }: { access: WorkspaceAccess }
     retroApprovalMutation.mutate({ request, projectPath }, {
       onSuccess: () => {
         setRetroOpen(false);
-        toast.done(tProvider("providers.gitlab.retrospectiveApprovalRecordedFor", { v0: request.mergeRequestIid }));
+        toast.done(t("providers.gitlab.retrospectiveApprovalRecordedFor", { v0: request.mergeRequestIid }));
       },
       onError: (error) => {
         if (isAccessFailure(error)) {
@@ -456,7 +455,7 @@ export default function GitLabConnection({ access }: { access: WorkspaceAccess }
     changeSettingMutation.mutate({ ruleId, key, change }, {
       onSuccess: () => {
         setEditingSetting(null);
-        toast.done(change.state === "cleared" ? tProvider("providers.common.cleared", { v0: label }) : tProvider("providers.common.saved", { v0: label }));
+        toast.done(change.state === "cleared" ? t("providers.common.cleared", { v0: label }) : t("providers.common.saved", { v0: label }));
       },
       onError: (error) => {
         if (isAccessFailure(error)) {
@@ -489,8 +488,8 @@ export default function GitLabConnection({ access }: { access: WorkspaceAccess }
         <PageFailure
           kind="load"
           headingLevel={2}
-          title={tProvider("providers.gitlab.couldNotLoadTheGitLabConnection")}
-          description={tProvider("providers.gitlab.theConnectionAndLatestResultsCouldNotBe")}
+          title={t("providers.gitlab.couldNotLoadTheGitLabConnection")}
+          description={t("providers.gitlab.theConnectionAndLatestResultsCouldNotBe")}
           onRetry={() => void connectionQuery.refetch()}
         />
       </Page>
@@ -504,7 +503,7 @@ export default function GitLabConnection({ access }: { access: WorkspaceAccess }
           provider="gitlab"
           labelledBy={headingId}
           access={effectiveAccess}
-          consequence={tProvider("providers.gitlab.gitlabMergeRequestAndApprovalTestsCannotRun")}
+          consequence={t("providers.gitlab.gitlabMergeRequestAndApprovalTestsCannotRun")}
         />
       </Page>
     );
@@ -514,7 +513,7 @@ export default function GitLabConnection({ access }: { access: WorkspaceAccess }
   const connected = status.connected;
   const scheduleEnabled = connection?.scheduleEnabled ?? false;
   const intervalHours = connection?.intervalHours ?? DEFAULT_INTERVAL_HOURS;
-  const runLabel = status.latestRun ? tProvider("providers.common.runAgain") : tProvider("providers.common.runNow");
+  const runLabel = status.latestRun ? t("providers.common.runAgain") : t("providers.common.runNow");
   const undecidedCount = status.projects.filter(
     (project) => project.decision !== "selected" && project.decision !== "out_of_scope",
   ).length;
@@ -546,18 +545,18 @@ export default function GitLabConnection({ access }: { access: WorkspaceAccess }
   const headerActions = !canAdminister ? null : !connected ? (
     <>
       <Button
-        label={connection ? tProvider("providers.gitlab.reconnectGitLab") : tProvider("providers.gitlab.connectGitLab")}
+        label={connection ? t("providers.gitlab.reconnectGitLab") : t("providers.gitlab.connectGitLab")}
         variant="primary"
         isDisabled={anyMutating}
         onClick={() => openConnectDrawer(connection ? "reconnect" : "connect")}
       />
-      <PageHeaderMenu label={tProvider("providers.gitlab.gitlabConnectionActions")} items={connectionHeaderLinks} />
+      <PageHeaderMenu label={t("providers.gitlab.gitlabConnectionActions")} items={connectionHeaderLinks} />
     </>
   ) : (
     <>
       {!scheduleEnabled && (
         <Button
-          label={tProvider("providers.common.enableSchedule")}
+          label={t("providers.common.enableSchedule")}
           variant="secondary"
           isDisabled={anyMutating}
           onClick={openScheduleDialog}
@@ -571,23 +570,23 @@ export default function GitLabConnection({ access }: { access: WorkspaceAccess }
         onClick={handleRunNow}
       />
       <PageHeaderMenu
-        label={tProvider("providers.gitlab.gitlabConnectionActions")}
+        label={t("providers.gitlab.gitlabConnectionActions")}
         items={[
           {
-            label: tProvider("providers.common.verifyConnection"),
+            label: t("providers.common.verifyConnection"),
             isDisabled: anyMutating,
             onClick: () => openConnectDrawer("verify"),
           },
           ...(scheduleEnabled ? [
-            { label: tProvider("providers.common.editSchedule"), isDisabled: anyMutating, onClick: openScheduleDialog },
+            { label: t("providers.common.editSchedule"), isDisabled: anyMutating, onClick: openScheduleDialog },
             {
-              label: tProvider("providers.common.disableSchedule"),
+              label: t("providers.common.disableSchedule"),
               isDisabled: anyMutating,
               onClick: () => handleScheduleChange(intervalHours, false, false),
             },
           ] : []),
           {
-            label: tProvider("providers.gitlab.tokenExpiryWarning"),
+            label: t("providers.gitlab.tokenExpiryWarning"),
             isDisabled: anyMutating,
             onClick: openWarningDialog,
           },
@@ -595,7 +594,7 @@ export default function GitLabConnection({ access }: { access: WorkspaceAccess }
           ...connectionHeaderLinks,
           { type: "divider" as const },
           {
-            label: tProvider("providers.common.disconnect"),
+            label: t("providers.common.disconnect"),
             variant: "destructive" as const,
             isDisabled: anyMutating,
             onClick: () => {
@@ -609,29 +608,29 @@ export default function GitLabConnection({ access }: { access: WorkspaceAccess }
   );
 
   const facts = connection ? (
-    <ContentStack as="section" aria-label={tProvider("providers.common.connection")}>
+    <ContentStack as="section" aria-label={t("providers.common.connection")}>
       <Facts placement="page">
-        <MetadataListItem label={tProvider("providers.gitlab.instance")}>
+        <MetadataListItem label={t("providers.gitlab.instance")}>
           <MachineText>{connection.baseUrl}</MachineText>
         </MetadataListItem>
-        <MetadataListItem label={tProvider("providers.common.schedule")}>
-          {scheduleEnabled && connection.intervalHours ? intervalText(connection.intervalHours) : tProvider("providers.common.off")}
+        <MetadataListItem label={t("providers.common.schedule")}>
+          {scheduleEnabled && connection.intervalHours ? intervalText(connection.intervalHours) : t("providers.common.off")}
         </MetadataListItem>
-        <MetadataListItem label={tProvider("providers.common.latestRun")}>
+        <MetadataListItem label={t("providers.common.latestRun")}>
           {runMutation.isPending
             ? <LifecycleText kind="connector_run" state="running" />
             : status.latestRun
               ? <DateText value={status.latestRun.finishedAt} withTime />
-              : tProvider("providers.common.noRunYet")}
+              : t("providers.common.noRunYet")}
         </MetadataListItem>
-        <MetadataListItem label={tProvider("providers.common.nextRun")}>
+        <MetadataListItem label={t("providers.common.nextRun")}>
           {connection.nextRunAt
             ? <DateText value={connection.nextRunAt} withTime />
             : !connected
-              ? tProvider("providers.common.stopped")
-              : tProvider("providers.common.notScheduled")}
+              ? t("providers.common.stopped")
+              : t("providers.common.notScheduled")}
         </MetadataListItem>
-        <MetadataListItem label={tProvider("providers.gitlab.tokenExpiryWarning")}>
+        <MetadataListItem label={t("providers.gitlab.tokenExpiryWarning")}>
           {formatWarningDays(connection.tokenExpiryWarningDays)}
         </MetadataListItem>
       </Facts>
@@ -680,9 +679,9 @@ export default function GitLabConnection({ access }: { access: WorkspaceAccess }
       <OverlayPresence value={confirmingDisconnect}>
         <ConfirmDialog
           onClose={() => setConfirmingDisconnect(false)}
-          title={tProvider("providers.gitlab.disconnectGitLab")}
-          description={tProvider("providers.gitlab.theSealedGitLabTokenIsDeletedAndScheduled")}
-          actionLabel={tProvider("providers.common.disconnect")}
+          title={t("providers.gitlab.disconnectGitLab")}
+          description={t("providers.gitlab.theSealedGitLabTokenIsDeletedAndScheduled")}
+          actionLabel={t("providers.common.disconnect")}
           actionVariant="destructive"
           isBusy={disconnectMutation.isPending}
           error={disconnectError || undefined}
@@ -742,32 +741,32 @@ export default function GitLabConnection({ access }: { access: WorkspaceAccess }
       {connection === null ? (
         <>
           <Region
-            title={tProvider("providers.gitlab.instance")}
-            description={tProvider("providers.gitlab.connectAGitLabInstanceToDiscoverGroupsAnd")}
+            title={t("providers.gitlab.instance")}
+            description={t("providers.gitlab.connectAGitLabInstanceToDiscoverGroupsAnd")}
           >
             <EmptyState
               variant="first-use"
               placement="region"
               hint={canAdminister
-                ? tProvider("providers.gitlab.chooseConnectGitLabAboveToVerifyTheServer")
-                : tProvider("providers.gitlab.askAWorkspaceAdministratorToConnectAGitLab")}
+                ? t("providers.gitlab.chooseConnectGitLabAboveToVerifyTheServer")
+                : t("providers.gitlab.askAWorkspaceAdministratorToConnectAGitLab")}
             >
-              {tProvider("providers.gitlab.noGitLabInstanceConnected")}
+              {t("providers.gitlab.noGitLabInstanceConnected")}
             </EmptyState>
           </Region>
 
           <Region
-            title={tProvider("providers.common.access")}
-            description={tProvider("providers.gitlab.openComplianceReadsGitLabUsingTheServerManaged")}
+            title={t("providers.common.access")}
+            description={t("providers.gitlab.openComplianceReadsGitLabUsingTheServerManaged")}
           >
-            <Rows aria-label={tProvider("providers.gitlab.gitlabAccess")}>
+            <Rows aria-label={t("providers.gitlab.gitlabAccess")}>
               {scopes.map((scope) => (
                 <ListItem
                   key={scope}
                   label={<MachineText>{scope}</MachineText>}
                   description={scope === "read_api"
-                    ? tProvider("providers.gitlab.readProjectsProtectedBranchesApprovalRulesAndMerge")
-                    : tProvider("providers.gitlab.scopeReportedOnTheGitLabToken")}
+                    ? t("providers.gitlab.readProjectsProtectedBranchesApprovalRulesAndMerge")
+                    : t("providers.gitlab.scopeReportedOnTheGitLabToken")}
                   endContent={<LifecycleText kind="connector_scope" state="unchecked" />}
                 />
               ))}
@@ -825,32 +824,32 @@ export default function GitLabConnection({ access }: { access: WorkspaceAccess }
           />
 
           <Region
-            title={tProvider("providers.common.access")}
-            description={tProvider("providers.gitlab.openComplianceReadsGitLabUsingTheServerManaged")}
+            title={t("providers.common.access")}
+            description={t("providers.gitlab.openComplianceReadsGitLabUsingTheServerManaged")}
           >
-            <Facts placement="page" aria-label={tProvider("providers.gitlab.gitlabAccessDetails")}>
-              <MetadataListItem label={tProvider("providers.common.connectedBy")}>
+            <Facts placement="page" aria-label={t("providers.gitlab.gitlabAccessDetails")}>
+              <MetadataListItem label={t("providers.common.connectedBy")}>
                 <Person person={connection.connectedBy} secondary={<DateText value={connection.connectedAt} />} />
               </MetadataListItem>
-              <MetadataListItem label={tProvider("providers.gitlab.token")}>
-                {connection.tokenName ? <MachineText>{connection.tokenName}</MachineText> : tProvider("providers.gitlab.unnamedToken")}
+              <MetadataListItem label={t("providers.gitlab.token")}>
+                {connection.tokenName ? <MachineText>{connection.tokenName}</MachineText> : t("providers.gitlab.unnamedToken")}
               </MetadataListItem>
-              <MetadataListItem label={tProvider("providers.gitlab.tokenExpires")}>
-                {connection.tokenExpiresAt ? <DateText value={connection.tokenExpiresAt} /> : tProvider("providers.gitlab.noExpiryReported")}
+              <MetadataListItem label={t("providers.gitlab.tokenExpires")}>
+                {connection.tokenExpiresAt ? <DateText value={connection.tokenExpiresAt} /> : t("providers.gitlab.noExpiryReported")}
               </MetadataListItem>
-              <MetadataListItem label={tProvider("providers.gitlab.tlsTrust")}>
-                {connection.hasPrivateCa ? tProvider("providers.gitlab.privateCABundleConfigured") : tProvider("providers.gitlab.systemRootCertificates")}
+              <MetadataListItem label={t("providers.gitlab.tlsTrust")}>
+                {connection.hasPrivateCa ? t("providers.gitlab.privateCABundleConfigured") : t("providers.gitlab.systemRootCertificates")}
               </MetadataListItem>
             </Facts>
             {scopes.length > 0 && (
-              <Rows aria-label={tProvider("providers.gitlab.gitlabAccess")}>
+              <Rows aria-label={t("providers.gitlab.gitlabAccess")}>
                 {scopes.map((scope) => (
                   <ListItem
                     key={scope}
                     label={<MachineText>{scope}</MachineText>}
                     description={scope === "read_api"
-                      ? tProvider("providers.gitlab.readProjectsProtectedBranchesApprovalRulesAndMerge")
-                      : tProvider("providers.gitlab.scopeReportedOnTheGitLabToken")}
+                      ? t("providers.gitlab.readProjectsProtectedBranchesApprovalRulesAndMerge")
+                      : t("providers.gitlab.scopeReportedOnTheGitLabToken")}
                     endContent={(
                       <LifecycleText
                         kind="connector_scope"

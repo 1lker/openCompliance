@@ -48,12 +48,12 @@ export function settingDisplayValue(state: SettingState): string {
 }
 
 function SettingOrigin({ setting }: { setting: TestSetting }) {
-  const { t: tProvider } = useTranslation("evidence-connectors");
+  const { t } = useTranslation("evidence-connectors");
   const { current, setBy, setAt } = setting;
   if (current.state === "unset") {
     return (
       <Text color="secondary">
-        {tProvider("providers.gitlab.noDefaultSetExplicitlyBeforeChecksCanRely")}
+        {t("providers.gitlab.noDefaultSetExplicitlyBeforeChecksCanRely")}
       </Text>
     );
   }
@@ -82,7 +82,7 @@ function GitlabSettingDialogInner({
   onSave: (ruleId: string, key: string, change: SettingChange, label: string) => void;
   onClose: () => void;
 }) {
-  const { t: tProvider } = useTranslation("evidence-connectors");
+  const { t } = useTranslation("evidence-connectors");
   const { setting } = entry;
   const currentValue = setting.current.state === "operator" || setting.current.state === "default"
     ? setting.current.value
@@ -96,14 +96,14 @@ function GitlabSettingDialogInner({
   const isRequiredApprovals = setting.key === REQUIRED_APPROVALS_KEY;
   const rangeMinBound = isRequiredApprovals ? 1 : 0;
   const rangeMaxBound = isRequiredApprovals ? MAX_GITLAB_APPROVALS : MAX_WHOLE_NUMBER;
-  const rangeRule = tProvider("providers.gitlab.wholeNumbersFromToWithFewestNoMore", { v0: rangeMinBound, v1: rangeMaxBound });
+  const rangeRule = t("providers.gitlab.wholeNumbersFromToWithFewestNoMore", { v0: rangeMinBound, v1: rangeMaxBound });
 
   let parsedValue: ParameterValue | null = null;
   let disabledReason: string | undefined;
 
   if (setting.kind === "label") {
     const trimmed = labelText.trim();
-    if (trimmed.length === 0) disabledReason = tProvider("providers.gitlab.enterALabel");
+    if (trimmed.length === 0) disabledReason = t("providers.gitlab.enterALabel");
     else parsedValue = { kind: "label", label: trimmed };
   } else if (setting.kind === "days") {
     const days = parseWhole(daysText, 0, MAX_WHOLE_NUMBER);
@@ -125,10 +125,10 @@ function GitlabSettingDialogInner({
     <FormDialog
       isOpen
       onClose={onClose}
-      title={tProvider("providers.common.change", { v0: setting.label.toLowerCase() })}
+      title={t("providers.common.change", { v0: setting.label.toLowerCase() })}
       subtitle={setting.description}
       onSubmit={submit}
-      submitLabel={tProvider("providers.common.saveSetting")}
+      submitLabel={t("providers.common.saveSetting")}
       isSubmitting={busy}
       isSubmitDisabled={parsedValue === null}
       disabledReason={disabledReason}
@@ -136,9 +136,9 @@ function GitlabSettingDialogInner({
     >
       {setting.kind === "label" && (
         <TextInput
-          label={tProvider("providers.common.label")}
+          label={t("providers.common.label")}
           type="text"
-          description={tProvider("providers.gitlab.exactGitLabMergeRequestLabelNameMatchedCase")}
+          description={t("providers.gitlab.exactGitLabMergeRequestLabelNameMatchedCase")}
           value={labelText}
           onChange={setLabelText}
           isDisabled={busy}
@@ -146,7 +146,7 @@ function GitlabSettingDialogInner({
       )}
       {setting.kind === "days" && (
         <TextInput
-          label={tProvider("providers.common.days")}
+          label={t("providers.common.days")}
           type="text"
           inputMode="numeric"
           description={daysRuleText()}
@@ -158,7 +158,7 @@ function GitlabSettingDialogInner({
       {setting.kind === "range" && (
         <>
           <TextInput
-            label={tProvider("providers.gitlab.fewest")}
+            label={t("providers.gitlab.fewest")}
             type="text"
             inputMode="numeric"
             value={minText}
@@ -166,7 +166,7 @@ function GitlabSettingDialogInner({
             isDisabled={busy}
           />
           <TextInput
-            label={tProvider("providers.gitlab.most")}
+            label={t("providers.gitlab.most")}
             type="text"
             inputMode="numeric"
             description={rangeRule}
@@ -177,7 +177,7 @@ function GitlabSettingDialogInner({
         </>
       )}
       <Text color="secondary">
-        {tProvider("providers.gitlab.theNextCollectionRunEvaluatesWithTheNew")}
+        {t("providers.gitlab.theNextCollectionRunEvaluatesWithTheNew")}
       </Text>
     </FormDialog>
   );
@@ -236,7 +236,7 @@ export function GitlabEmergencySettingsRegion({
   onClear: (entry: GitlabSettingEntry) => void;
   onRetry: () => void;
 }) {
-  const { t: tProvider } = useTranslation("evidence-connectors");
+  const { t } = useTranslation("evidence-connectors");
   const rows: SettingRow[] = entries.map((entry) => ({
     ...entry,
     rowId: `${entry.ruleId}:${entry.setting.key}`,
@@ -244,13 +244,13 @@ export function GitlabEmergencySettingsRegion({
 
   function menuItems(row: SettingRow): DropdownMenuOption[] {
     const options: DropdownMenuOption[] = [{
-      label: tProvider("providers.common.change", { v0: row.setting.label.toLowerCase() }),
+      label: t("providers.common.change", { v0: row.setting.label.toLowerCase() }),
       isDisabled: busy,
       onClick: () => onEdit(row),
     }];
     if (row.setting.current.state === "operator" || row.setting.current.state === "none") {
       options.push({
-        label: tProvider("providers.common.clearSetting"),
+        label: t("providers.common.clearSetting"),
         isDisabled: busy,
         onClick: () => onClear(row),
       });
@@ -274,7 +274,7 @@ export function GitlabEmergencySettingsRegion({
 
   const menuCell = (row: SettingRow) => (
     <MoreMenu
-      label={tProvider("providers.common.actionsFor", { v0: row.setting.label.toLowerCase() })}
+      label={t("providers.common.actionsFor", { v0: row.setting.label.toLowerCase() })}
       alignment="end"
       items={menuItems(row)}
     />
@@ -282,7 +282,7 @@ export function GitlabEmergencySettingsRegion({
 
   const actionsColumn: TableColumn<SettingRow> = {
     key: "actions",
-    header: tProvider("providers.common.actions"),
+    header: t("providers.common.actions"),
     width: pixel(96),
     align: "end",
     renderCell: (row) => <Actions align="end">{menuCell(row)}</Actions>,
@@ -291,7 +291,7 @@ export function GitlabEmergencySettingsRegion({
   const narrowColumns: TableColumn<SettingRow>[] = [
     {
       key: "setting",
-      header: tProvider("providers.common.setting"),
+      header: t("providers.common.setting"),
       width: proportional(1, { minWidth: 0 }),
       renderCell: (row) => (
         <TightStack>
@@ -304,35 +304,35 @@ export function GitlabEmergencySettingsRegion({
   ];
 
   const columns: TableColumn<SettingRow>[] = [
-    { key: "setting", header: tProvider("providers.common.setting"), width: proportional(1.6, { minWidth: 0 }), renderCell: aboutCell },
-    { key: "value", header: tProvider("providers.common.value"), width: proportional(1.4, { minWidth: 0 }), renderCell: valueCell },
+    { key: "setting", header: t("providers.common.setting"), width: proportional(1.6, { minWidth: 0 }), renderCell: aboutCell },
+    { key: "value", header: t("providers.common.value"), width: proportional(1.4, { minWidth: 0 }), renderCell: valueCell },
     ...(canChangeSettings ? [actionsColumn] : []),
   ];
 
   return (
     <Region
-      title={tProvider("providers.common.emergencyChangeSettings2")}
+      title={t("providers.common.emergencyChangeSettings2")}
       description={canChangeSettings
-        ? tProvider("providers.gitlab.emergencyMergeRequestAndProductionBranchApprovalParameters")
-        : tProvider("providers.gitlab.emergencyMergeRequestAndProductionBranchApprovalParameters2")}
+        ? t("providers.gitlab.emergencyMergeRequestAndProductionBranchApprovalParameters")
+        : t("providers.gitlab.emergencyMergeRequestAndProductionBranchApprovalParameters2")}
     >
       {!canReadTests ? (
         <Text color="secondary">
-          {tProvider("providers.gitlab.testSettingsAreAvailableToMembersWithTest")}
+          {t("providers.gitlab.testSettingsAreAvailableToMembersWithTest")}
         </Text>
       ) : loading && rows.length === 0 ? (
-        <RegionSkeleton label={tProvider("providers.common.loadingEmergencyChangeSettings")} rows={3} />
+        <RegionSkeleton label={t("providers.common.loadingEmergencyChangeSettings")} rows={3} />
       ) : error && rows.length === 0 ? (
         <PageFailure
           kind="load"
-          title={tProvider("providers.common.emergencyChangeSettingsCouldNotBeLoaded")}
-          description={tProvider("providers.gitlab.tryAgainOrReviewEachSettingOnIts")}
+          title={t("providers.common.emergencyChangeSettingsCouldNotBeLoaded")}
+          description={t("providers.gitlab.tryAgainOrReviewEachSettingOnIts")}
           onRetry={onRetry}
         />
       ) : (
         <RegisterTable
           kind="records"
-          aria-label={tProvider("providers.common.emergencyChangeSettings2")}
+          aria-label={t("providers.common.emergencyChangeSettings2")}
           data={rows}
           idKey="rowId"
           verticalAlign="top"
