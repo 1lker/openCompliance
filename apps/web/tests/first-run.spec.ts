@@ -143,9 +143,9 @@ test("an empty Controls page leads to owned starter controls without visiting Fr
 
   await click(frameworks.getByRole("checkbox", { name: "SOC 2 · Security" }));
   await click(drawer.getByRole("button", { name: "Continue" }));
-  const confirm = page.getByRole("alertdialog", { name: "Activate SOC 2 Security (Common Criteria)?" });
+  const confirm = page.getByRole("alertdialog", { name: "Activate SOC 2 · Security?" });
   expect(state.writes).toEqual([]);
-  await click(confirm.getByRole("button", { name: "Activate SOC 2 Security (Common Criteria)" }));
+  await click(confirm.getByRole("button", { name: "Activate SOC 2 · Security" }));
 
   await expect(drawer.getByText("3 of 3 selected")).toBeVisible();
   expect(state.writes.map((write) => write.path)).toEqual(["activation:aicpa-soc2-security"]);
@@ -389,7 +389,7 @@ test("each step is a heading that takes focus when the flow moves to it", async 
   await expect(heading).toHaveCount(1);
   await drawer.getByRole("checkbox", { name: "SOC 2 · Security" }).check();
   await drawer.getByRole("button", { name: "Continue" }).click();
-  await page.getByRole("alertdialog").getByRole("button", { name: "Activate SOC 2 Security (Common Criteria)" }).click();
+  await page.getByRole("alertdialog").getByRole("button", { name: "Activate SOC 2 · Security" }).click();
   await expect(drawer.getByText("3 of 3 selected")).toBeVisible();
   await expect(heading).toBeFocused();
   await drawer.getByRole("button", { name: "Continue" }).click();

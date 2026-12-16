@@ -906,7 +906,7 @@ test("the catalogue lists each framework once under its first category, and a se
   await expect(page.getByRole("heading", { name: "View unavailable" })).toBeVisible();
 });
 
-test("SOC 2 is one framework: Security is always in scope, other categories are added and removed inside it, and its figure sums them", async ({ page }) => {
+test("SOC 2 is one framework: Security is always in scope, other categories are added and removed inside it, and its figure sums them", { tag: "@tablet" }, async ({ page }) => {
   await mockSession(page);
   const security: Pack = { ...iso, framework: "aicpa-soc2-security", edition: "2017", name: "SOC 2 Security (Common Criteria)", requirementCount: 33 };
   const availability: Pack = { ...security, framework: "aicpa-soc2-availability", name: "SOC 2 Availability", requirementCount: 3 };
@@ -946,6 +946,9 @@ test("SOC 2 is one framework: Security is always in scope, other categories are 
   await expect(card).toContainText("11%");
   await expect(card).toContainText("4 of 36");
   await expect(card.getByRole("link", { name: "Availability" })).toBeVisible();
+  // The rows fit the list at every width: nothing scrolls sideways.
+  const rows = page.getByRole("list", { name: "Active frameworks" });
+  expect(await rows.evaluate((el) => el.scrollWidth - el.clientWidth)).toBeLessThanOrEqual(0);
   await expect(available.getByRole("button", { name: "Add SOC 2" })).toHaveCount(0);
   await card.getByRole("button", { name: "Add Privacy to SOC 2" }).click();
   await page.getByRole("alertdialog", { name: "Activate SOC 2 Privacy?" }).getByRole("button", { name: "Activate SOC 2 Privacy" }).click();
@@ -961,6 +964,28 @@ test("SOC 2 is one framework: Security is always in scope, other categories are 
   await page.getByRole("alertdialog", { name: "Deactivate SOC 2?" }).getByRole("button", { name: "Deactivate framework" }).click();
   await expect(activeFramework(page, "SOC 2")).toHaveCount(0);
   expect(writes.slice(-2).sort()).toEqual(["aicpa-soc2-privacy:false", "aicpa-soc2-security:false"]);
+});
+
+test("a SOC 2 with only a category on opens that category, offers Security, and the catalogue finds SOC 2 by its criteria and edition", async ({ page }) => {
+  await mockSession(page);
+  const security: Pack = { ...iso, framework: "aicpa-soc2-security", edition: "2017", name: "SOC 2 Security (Common Criteria)", requirementCount: 33 };
+  const privacy: Pack = {
+    ...security, framework: "aicpa-soc2-privacy", name: "SOC 2 Privacy", requirementCount: 26, active: true,
+    activation: { active: true, recordedByMemberId: operator.memberId, recordedAt },
+  };
+  await page.route(/\/api\/framework-packs(?:\?|$)/, (route) => route.fulfill({ json: { access: operator, packs: [security, privacy, gdpr], nextBefore: null } }));
+  await page.goto("/?view=frameworks");
+  const card = activeFramework(page, "SOC 2");
+  await expect(card.getByRole("link", { name: "SOC 2", exact: true })).toHaveAttribute("href", /aicpa-soc2-privacy/);
+  await expect(card.getByRole("button", { name: "Add Security to SOC 2" })).toBeVisible();
+
+  await page.route(/\/api\/framework-packs(?:\?|$)/, (route) => route.fulfill({ json: { access: operator, packs: [security, { ...privacy, active: false, activation: null }, gdpr], nextBefore: null } }));
+  await page.goto("/?view=frameworks");
+  const search = page.getByRole("textbox", { name: "Search frameworks" });
+  for (const term of ["Common Criteria", "2017"]) {
+    await search.fill(term);
+    await expect(availableFrameworks(page).getByRole("button", { name: "Add SOC 2" })).toBeVisible();
+  }
 });
 
 const levelledEssentialEight: Pack = { ...iso, framework: "au-essential-eight", edition: "2023-11-ism-2026.09.4", name: "Essential Eight (ASD)" };

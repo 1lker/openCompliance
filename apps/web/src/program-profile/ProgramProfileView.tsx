@@ -363,7 +363,7 @@ function ProfileSteps({ access, profile, reloaded, onStale, packs, packsFailed, 
       )}
       {confirming && (
         <ActivateFrameworksDialog
-          names={selectedPacks.map((pack) => pack.name)}
+          names={selectedPacks.map(packListName)}
           requirementCount={selectedPacks.length === 1 ? selectedPacks[0]?.requirementCount : undefined}
           isIso={selectedPacks.length === 1 && selectedPacks[0]?.framework === "iso-iec-27001"}
           isBusy={busy}

@@ -1,34 +1,21 @@
 import { Button } from "@astryxdesign/core/Button";
 import { Icon } from "@astryxdesign/core/Icon";
 import { Text } from "@astryxdesign/core/Text";
+import { VisuallyHidden } from "@astryxdesign/core/VisuallyHidden";
 import type { ReactNode } from "react";
 import { SegmentedBar, type BarSegment } from "../SegmentedBar";
 import "../icons";
 import "./readiness-rows.css";
 
-/**
- * A part of the framework, shown under the figure: a pill that links to the part when it is on (with its own figure
- * and the figure's words for a screen reader), or a quiet add button when it is not.
- */
-export type ReadinessPart =
-  | { key: string; label: string; href: string; figure?: string; accessibleLabel?: string }
-  | { key: string; label: string; onAdd: () => void; addLabel: string; isDisabled?: boolean };
+/** A part of the framework left out of its scope, offered as a quiet add button under its rows. */
+export type ReadinessPart = { key: string; label: string; onAdd: () => void; addLabel: string; isDisabled?: boolean };
 
-export function PartAction({ part }: { part: ReadinessPart }) {
-  if ("onAdd" in part) {
-    return (
-      <Button variant="ghost" size="sm" label={part.label} icon={<Icon icon="oc:add" />} aria-label={part.addLabel}
-        isDisabled={part.isDisabled} onClick={part.onAdd} />
-    );
-  }
+function AddPart({ part }: { part: ReadinessPart }) {
   return (
-    <a className="oc-readiness-pill" href={part.href} aria-label={part.accessibleLabel}>
-      <Text>{part.label}</Text>
-      {part.figure && <Text type="supporting" color="secondary" hasTabularNumbers>{part.figure}</Text>}
-    </a>
+    <Button variant="ghost" size="sm" label={part.label} icon={<Icon icon="oc:add" />} aria-label={part.addLabel}
+      isDisabled={part.isDisabled} onClick={part.onAdd} />
   );
 }
-
 
 export type ReadinessRow = {
   key: string;
@@ -42,6 +29,8 @@ export type ReadinessRow = {
   segments: readonly BarSegment[];
   /** The figure at the end of the bar ("6% · 3 of 43"), or words when nothing applies. */
   figure: ReactNode;
+  /** The figure in words, read in its place by a screen reader (`19%, 9 of 47 requirements met`). */
+  figureLabel?: string;
   action?: ReactNode;
   menu?: ReactNode;
   /** Rows of the framework's parts, drawn indented under it. */
@@ -63,7 +52,14 @@ function Row({ row, nested }: { row: ReadinessRow; nested?: boolean }) {
       <div className="oc-readiness-row-bar">
         <SegmentedBar total={Math.max(row.total, 1)} segments={row.segments} tone="muted" hasLegend={false} />
       </div>
-      <div className="oc-readiness-row-figure">{row.figure}</div>
+      <div className="oc-readiness-row-figure">
+        {row.figureLabel ? (
+          <>
+            <span aria-hidden>{row.figure}</span>
+            <VisuallyHidden>{row.figureLabel}</VisuallyHidden>
+          </>
+        ) : row.figure}
+      </div>
       <div className="oc-readiness-row-action">{row.action}</div>
       <div className="oc-readiness-row-menu">{row.menu}</div>
     </div>
@@ -78,14 +74,16 @@ export function ReadinessRows({ rows, label }: { rows: readonly ReadinessRow[]; 
   return (
     <ul className="oc-readiness-rows" aria-label={label}>
       {rows.map((row) => (
-        <li key={row.key} role="group" aria-label={row.label}>
+        <li key={row.key}>
+          <div role="group" aria-label={row.label}>
           <Row row={row} />
           {row.children?.map((child) => <Row key={child.key} row={child} nested />)}
           {row.addable && row.addable.length > 0 && (
             <div className="oc-readiness-row-footer oc-readiness-add">
-              {row.addable.map((part) => <PartAction key={part.key} part={part} />)}
+              {row.addable.map((part) => <AddPart key={part.key} part={part} />)}
             </div>
           )}
+          </div>
         </li>
       ))}
     </ul>

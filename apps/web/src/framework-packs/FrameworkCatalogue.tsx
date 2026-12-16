@@ -55,7 +55,10 @@ function entryListing(entry: FrameworkEntry): Listing | undefined {
 
 function entryText(entry: FrameworkEntry) {
   if (entry.kind === "family") {
-    return [entry.family.name, entry.family.description, entry.family.partsLabel, ...entry.members.map((member) => member.label)];
+    return [
+      entry.family.name, entry.family.description, entry.family.partsLabel,
+      ...entry.members.flatMap((member) => [member.label, member.description, member.pack?.name, member.pack?.edition]),
+    ];
   }
   const { pack } = entry;
   return [pack.name, pack.edition, formatPackEdition(pack), listing(pack)?.description];

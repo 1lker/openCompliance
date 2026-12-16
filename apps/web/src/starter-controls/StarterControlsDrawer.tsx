@@ -643,7 +643,7 @@ export default function StarterControlsDrawer({ access, search, openOn, entryId,
   const action: { label: string; run: () => void } | undefined = mode === "import"
     ? { label: "Import controls", run: () => runImport.mutate() }
     : reviewingMappings ? { label: "Add mappings", run: () => addMappings.mutate() }
-      : step === "frameworks" ? { label: "Continue", run: () => (toActivate.length > 0 ? setConfirming(toActivate.map((pack) => pack.name)) : goTo("controls")) }
+      : step === "frameworks" ? { label: "Continue", run: () => (toActivate.length > 0 ? setConfirming(toActivate.map((pack) => packListName({ ...pack, origin: "shipped" }))) : goTo("controls")) }
         : step === "controls"
           ? (emptyCanChooseMore ? { label: "Choose frameworks", run: () => goTo("frameworks") }
             : emptyCloseOnly ? undefined

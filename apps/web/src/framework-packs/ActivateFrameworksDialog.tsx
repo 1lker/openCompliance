@@ -53,8 +53,10 @@ export function ActivateFrameworksDialog({ names, requirementCount, isIso, isBus
 }
 
 /** The destructive confirmation before a framework is deactivated (DESIGN.md 1.8 and pattern 11). */
-export function DeactivateFrameworkDialog({ name, isBusy, error, onConfirm, onCancel }: {
+export function DeactivateFrameworkDialog({ name, description, isBusy, error, onConfirm, onCancel }: {
   name: string;
+  /** In place of the general sentence, such as one that names the parts a family turns off. */
+  description?: string;
   isBusy: boolean;
   /** Why the last attempt failed; the dialog stays open so the person can try again. */
   error?: string;
@@ -66,7 +68,7 @@ export function DeactivateFrameworkDialog({ name, isBusy, error, onConfirm, onCa
       isOpen
       onClose={onCancel}
       title={`Deactivate ${name}?`}
-      description={DEACTIVATION_EXPLAINED}
+      description={description ?? DEACTIVATION_EXPLAINED}
       error={error}
       actionLabel={error ? "Try again" : "Deactivate framework"}
       actionVariant="destructive"

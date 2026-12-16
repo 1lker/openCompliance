@@ -465,6 +465,7 @@ function PackCatalogue({ access, search, onNavigateSearch, onAccessChange, onAdd
       <OverlayPresence value={deactivatingFamily ?? null}>
         {(entry) => (
           <DeactivateFrameworkDialog name={entry.family.name} isBusy={setFamily.isPending}
+            description={`Turns off ${formatNameList(entry.active.map((member) => member.label))}. Your controls and mappings stay, and you can activate ${entry.family.name} again later.`}
             error={setFamily.isError && !isScopeFailure(setFamily.error) ? `Could not deactivate ${entry.family.name}.` : undefined}
             onConfirm={() => deactivateFamily(entry)} onCancel={() => { setDeactivatingFamily(undefined); setFamily.reset(); }} />
         )}

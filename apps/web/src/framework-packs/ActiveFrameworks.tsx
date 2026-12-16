@@ -71,18 +71,11 @@ function percentText(figure?: ReadinessFigure | null) {
   return `${figure.percent}%`;
 }
 
-function partOf(entry: FamilyEntry, member: FamilyMember, props: Props): ReadinessPart {
-  const pack = member.pack as PackSummary;
-  if (!pack.active) {
-    return {
-      key: member.framework, label: member.label, addLabel: `Add ${member.label} to ${entry.family.name}`,
-      isDisabled: props.isBusy, onAdd: () => props.onAddPart(member),
-    };
-  }
-  const percent = percentText(pack.readiness);
+/** A category left out of a family's scope, offered as an add button under its rows. */
+function addPart(entry: FamilyEntry, member: FamilyMember, props: Props): ReadinessPart {
   return {
-    key: member.framework, label: member.label, href: packHref(pack), figure: percent,
-    accessibleLabel: percent ? `${member.label}, ${percent} ready, ${pack.readiness?.met} of ${pack.readiness?.applicable} met` : undefined,
+    key: member.framework, label: member.label, addLabel: `Add ${member.label} to ${entry.family.name}`,
+    isDisabled: props.isBusy, onAdd: () => props.onAddPart(member),
   };
 }
 
@@ -99,6 +92,12 @@ function segments(figure?: ReadinessFigure | null) {
     { label: "Due soon", count: figure.dueSoon, variant: "warning" as const },
     { label: "Not met", count: figure.notMet, variant: "error" as const },
   ];
+}
+
+/** The figure in words for a screen reader: `19%, 9 of 47 requirements met`. */
+function figureLabel(figure?: ReadinessFigure | null) {
+  const percent = percentText(figure);
+  return figure && percent ? `${percent}, ${figure.met} of ${figure.applicable} requirements met` : undefined;
 }
 
 function figureText(figure?: ReadinessFigure | null) {
@@ -124,6 +123,7 @@ function row(entry: FrameworkEntry, props: Props): ReadinessRow {
     total: figure?.applicable ?? 0,
     segments: segments(figure),
     figure: figureText(figure),
+    figureLabel: figureLabel(figure),
     action: nextStep(entry, figure),
     menu: menu(entry, props),
   };
@@ -140,9 +140,10 @@ function row(entry: FrameworkEntry, props: Props): ReadinessRow {
         total: part.readiness?.applicable ?? 0,
         segments: segments(part.readiness),
         figure: figureText(part.readiness),
+        figureLabel: figureLabel(part.readiness),
       };
     }),
-    addable: addable.map((member) => partOf(entry, member, props)),
+    addable: addable.map((member) => addPart(entry, member, props)),
   };
 }
 

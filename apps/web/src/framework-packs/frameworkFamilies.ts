@@ -151,7 +151,9 @@ export function entryName(entry: FrameworkEntry) {
 
 /** The pack whose mark and page stand for the entry. */
 export function entryPack(entry: FrameworkEntry) {
-  return entry.kind === "pack" ? entry.pack : entry.base ?? entry.members.find((member) => member.pack)?.pack;
+  if (entry.kind === "pack") return entry.pack;
+  // An active family opens its first active part: Security, or the category that is on when Security is not.
+  return entry.active[0]?.pack ?? entry.base ?? entry.members.find((member) => member.pack)?.pack;
 }
 
 /** A pack's name where packs are listed one by one: a family's part as `SOC 2 · Availability`, any other pack by its name. */
