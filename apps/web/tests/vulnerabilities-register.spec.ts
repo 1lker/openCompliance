@@ -193,9 +193,12 @@ test("persists URL search, facet, and period filters in API requests and clears 
   expect(queries[0]?.get("foundTo")).toBe("2026-11-30");
   expect(queries[0]?.get("q")).toBe("openssl");
 
+  // Without a status filter the register is in sections: the past-due one open, the fixed one folded.
   await page.getByRole("button", { name: "Clear filters", exact: true }).click();
   await expect(page).toHaveURL(/\/vulnerabilities$/);
-  await expect(table).toContainText(fixedLateFinding.title);
+  const pastDue = page.getByRole("table", { name: "Past due" });
+  await expect(pastDue).toContainText(openPastDueFinding.title);
+  await expect(page.getByRole("button", { name: "Fixed 1", exact: true })).toHaveAttribute("aria-expanded", "false");
 
   // The open-past-due count beside the list's count filters the register via the URL.
   await page.getByRole("link", { name: "1 open past due", exact: true }).click();
@@ -207,15 +210,15 @@ test("persists URL search, facet, and period filters in API requests and clears 
   // Interactive filter controls narrow the populated register.
   await page.getByRole("button", { name: "Clear filters", exact: true }).click();
   await expect(page).toHaveURL(/\/vulnerabilities$/);
-  await expect(table).toContainText(openPastDueFinding.title);
-  await expect(table).toContainText(fixedLateFinding.title);
+  await expect(pastDue).toContainText(openPastDueFinding.title);
+  await expect(page.getByRole("button", { name: "Fixed 1", exact: true })).toBeVisible();
 
   const severityCombo = await revealFilterCombobox(page, "Severity");
   await severityCombo.click();
   await page.getByRole("option", { name: "High", exact: true }).click();
   await expect(page).toHaveURL(/\/vulnerabilities\?severity=high$/);
-  await expect(table).toContainText(openPastDueFinding.title);
-  await expect(table).not.toContainText(fixedLateFinding.title);
+  await expect(pastDue).toContainText(openPastDueFinding.title);
+  await expect(page.getByRole("button", { name: /^Fixed/ })).toHaveCount(0);
 });
 
 test("counts a set Found date on the Filters button and shows both date fields in the Filters popover", async ({ page }) => {
@@ -227,7 +230,7 @@ test("counts a set Found date on the Filters button and shows both date fields i
   );
 
   await page.goto("/vulnerabilities?foundFrom=2026-12-01");
-  await expect(page.getByRole("table", { name: "Vulnerabilities" })).toContainText(openPastDueFinding.title);
+  await expect(page.getByRole("table", { name: "Past due" })).toContainText(openPastDueFinding.title);
 
   const toolbar = page.getByRole("search", { name: "Filter vulnerabilities" });
   const filters = toolbar.getByRole("button", { name: "Filters (1)", exact: true });
@@ -429,12 +432,12 @@ test(
 
     phase = "populated_ready";
     await retryButton.click();
-    await expect(page.getByRole("table", { name: "Vulnerabilities" })).toContainText(openPastDueFinding.title);
+    await expect(page.getByRole("table", { name: "Past due" })).toContainText(openPastDueFinding.title);
     await expect(retryButton).toHaveCount(0);
   },
 );
 
-test("pages forward and backward with URL cursors and keeps loaded rows visible on Retry failure", async ({ page }) => {
+test("pages a status-filtered list forward and backward with URL cursors and keeps loaded rows visible on Retry failure", async ({ page }) => {
   await mockSession(page, () => operator);
   let failPageTwo = true;
   let pageTwoMissing = false;
@@ -479,15 +482,16 @@ test("pages forward and backward with URL cursors and keeps loaded rows visible 
     });
   });
 
-  await page.goto("/vulnerabilities");
+  // A status filter shows one list, which pages; without one, each section shows its first rows.
+  await page.goto("/vulnerabilities?status=open");
   const table = page.getByRole("table", { name: "Vulnerabilities" });
   await expect(table).toContainText(openPastDueFinding.title);
   await expect(table).toContainText(fixedLateFinding.title);
 
   const nextLink = page.getByRole("link", { name: "Next page" });
-  await expect(nextLink).toHaveAttribute("href", `/vulnerabilities?before=${fixedLateFinding.id}&page=2`);
+  await expect(nextLink).toHaveAttribute("href", `/vulnerabilities?status=open&before=${fixedLateFinding.id}&page=2`);
   await nextLink.click();
-  await expect(page).toHaveURL(`/vulnerabilities?before=${fixedLateFinding.id}&page=2`);
+  await expect(page).toHaveURL(`/vulnerabilities?status=open&before=${fixedLateFinding.id}&page=2`);
 
   // Loaded rows stay visible under the warning banner while Retry recovers the failed page.
   const retry = page.getByRole("button", { name: "Retry", exact: true });
@@ -501,33 +505,38 @@ test("pages forward and backward with URL cursors and keeps loaded rows visible 
   await expect(retry).toHaveCount(0);
 
   const previousLink = page.getByRole("link", { name: "Previous page" });
-  await expect(previousLink).toHaveAttribute("href", "/vulnerabilities");
+  await expect(previousLink).toHaveAttribute("href", "/vulnerabilities?status=open");
   await previousLink.click();
-  await expect(page).toHaveURL("/vulnerabilities");
+  await expect(page).toHaveURL("/vulnerabilities?status=open");
   await expect(table).toContainText(openPastDueFinding.title);
 
-  // An empty unfiltered page-2 cursor keeps list chrome, avoids empty-register or Clear filters states, and returns to page 1.
+  // An empty page-2 cursor keeps list chrome, avoids the empty-register state, and returns to page 1.
   const emptyPageTwo = page.waitForResponse((res) =>
     /\/api\/vulnerabilities(?:\?|$)/.test(res.url()) && new URL(res.url()).searchParams.get("before") === "1",
   );
-  await page.goto("/vulnerabilities?before=1&page=2");
+  await page.goto("/vulnerabilities?status=open&before=1&page=2");
   await emptyPageTwo;
   await expect(page.getByRole("status").filter({ hasText: "Loading vulnerabilities" })).toHaveCount(0);
   await expect(page.getByRole("search", { name: "Filter vulnerabilities" })).toBeVisible();
   await expect(page.getByRole("searchbox")).toBeVisible();
   await expect(page.getByRole("button", { name: "Deadline policy", exact: true })).toHaveCount(0);
-  await expect(page.getByRole("button", { name: "Clear filters", exact: true })).toHaveCount(0);
+  await expect(page.getByRole("heading", { name: "No vulnerabilities recorded" })).toHaveCount(0);
 
   const firstPageButton = page.getByRole("button", { name: "Go to the first page", exact: true });
   await expect(firstPageButton).toBeVisible();
   await firstPageButton.click();
-  await expect(page).toHaveURL(/\/vulnerabilities$/);
+  await expect(page).toHaveURL(/\/vulnerabilities\?status=open$/);
   await expect(table).toContainText(openPastDueFinding.title);
+
+  // An unfiltered address with a page cursor shows the sections from their first rows, with no pager.
+  await page.goto("/vulnerabilities?before=1&page=2");
+  await expect(page.getByRole("table", { name: "Past due" })).toContainText(openPastDueFinding.title);
+  await expect(page.getByRole("navigation", { name: "Vulnerability pages" })).toHaveCount(0);
 
   // A later page out of the member's scope withdraws the register, and no page is read again.
   pageTwoMissing = true;
   reads = [];
-  await page.goto("/vulnerabilities");
+  await page.goto("/vulnerabilities?status=open");
   await nextLink.click();
   await expect(page.getByRole("heading", { name: "View unavailable" })).toBeVisible();
   await settleReads(page);
@@ -555,6 +564,8 @@ test("opens the peek on desktop with Escape close and Open full record href, and
   await page.goto("/vulnerabilities?severity=high");
   const titleLink = page.getByRole("link", { name: openPastDueFinding.title, exact: true });
   await expect(titleLink).toBeVisible();
+  // The peek steps through the rows of the open sections: open the folded Fixed one too.
+  await page.getByRole("button", { name: "Fixed 1", exact: true }).click();
 
   await expect(titleLink).toHaveAttribute("href", `/vulnerabilities?severity=high&peek=vulnerability%3A${openPastDueFinding.id}`);
   await titleLink.click();
@@ -686,9 +697,10 @@ test("enforces role boundaries: participant and tester are blocked without API c
   currentAccess = reviewer;
   await page.goto("/vulnerabilities");
   await expect(page.getByRole("heading", { name: "Vulnerabilities", level: 1 })).toBeVisible();
-  await expect(page.getByRole("table", { name: "Vulnerabilities" })).toContainText(openPastDueFinding.title);
-  await expect(page.getByRole("table", { name: "Vulnerabilities" })).toContainText("Priya Shah");
-  await expect(page.getByRole("table", { name: "Vulnerabilities" })).not.toContainText("No longer an operator");
+  const reviewerPastDue = page.getByRole("table", { name: "Past due" });
+  await expect(reviewerPastDue).toContainText(openPastDueFinding.title);
+  await expect(reviewerPastDue).toContainText("Priya Shah");
+  await expect(reviewerPastDue).not.toContainText("No longer an operator");
   await expect(page.getByRole("button", { name: "Add vulnerability" })).toHaveCount(0);
   await expect(page.getByRole("button", { name: "Import CSV" })).toHaveCount(0);
 
@@ -738,7 +750,7 @@ test("returns to sign-in when the session expires during a vulnerability registe
     });
   });
 
-  await page.goto("/vulnerabilities");
+  await page.goto("/vulnerabilities?status=open");
   await expect(page.getByRole("table", { name: "Vulnerabilities" })).toContainText(openPastDueFinding.title);
 
   await page.getByRole("link", { name: "Next page" }).click();
@@ -1001,32 +1013,55 @@ test("orders vulnerabilities on the server from the sort menu, keeps the order i
     });
   });
 
-  await page.goto("/vulnerabilities?severity=high");
+  await page.goto("/vulnerabilities?status=fixed");
   const table = page.getByRole("table", { name: "Vulnerabilities" });
   await expect(table).toContainText(fixedLateFinding.title);
 
   await page.getByRole("button", { name: /^Sort: / }).click();
   await page.getByRole("menuitemradio", { name: "Due first", exact: true }).click();
-  await expect(page).toHaveURL(/\/vulnerabilities\?severity=high&sort=due_asc$/);
+  await expect(page).toHaveURL(/\/vulnerabilities\?status=fixed&sort=due_asc$/);
   await expect(table).toContainText(openPastDueFinding.title);
   expect(queries.at(-1)?.get("sort")).toBe("due_asc");
-  expect(queries.at(-1)?.get("severity")).toBe("high");
+  expect(queries.at(-1)?.get("status")).toBe("fixed");
 
   const next = page.getByRole("navigation", { name: "Vulnerability pages" }).getByRole("link", { name: /next/i });
-  await expect(next).toHaveAttribute("href", "/vulnerabilities?severity=high&sort=due_asc&page=2");
+  await expect(next).toHaveAttribute("href", "/vulnerabilities?status=fixed&sort=due_asc&page=2");
   await next.click();
   await expect(table).toContainText(fixedLateFinding.title);
   expect(queries.at(-1)?.get("page")).toBe("2");
   expect(queries.at(-1)?.get("before")).toBeNull();
 
-  // Clearing filters keeps the order; newest first leaves the address without an order or page.
+  // Clearing filters keeps the order, and every section reads its first page in it.
+  queries.length = 0;
   await page.getByRole("button", { name: "Clear filters", exact: true }).click();
   await expect(page).toHaveURL(/\/vulnerabilities\?sort=due_asc$/);
+  await expect(page.getByRole("table", { name: "Past due" })).toContainText(openPastDueFinding.title);
+  expect(queries.map((query) => [query.get("status") ?? query.get("timeliness"), query.get("sort"), query.get("page")]).sort())
+    .toEqual([
+      ["accepted", "due_asc", null],
+      ["due_soon", "due_asc", null],
+      ["false_positive", "due_asc", null],
+      ["fixed", "due_asc", null],
+      ["open_past_due", "due_asc", null],
+      ["within_deadline", "due_asc", null],
+    ]);
+
+  // Newest first leaves the address without an order or page; the sections that need action then read their most
+  // severe rows first, and the closed ones their newest.
+  queries.length = 0;
   await page.getByRole("button", { name: /^Sort: / }).click();
   await page.getByRole("menuitemradio", { name: "Newest first", exact: true }).click();
   await expect(page).toHaveURL(/\/vulnerabilities$/);
-  expect(queries.at(-1)?.get("sort")).toBeNull();
-  expect(queries.at(-1)?.get("page")).toBeNull();
+  await expect.poll(() => queries.length).toBe(6);
+  expect(queries.map((query) => [query.get("status") ?? query.get("timeliness"), query.get("sort"), query.get("page")]).sort())
+    .toEqual([
+      ["accepted", null, null],
+      ["due_soon", "severity_desc", null],
+      ["false_positive", null, null],
+      ["fixed", null, null],
+      ["open_past_due", "severity_desc", null],
+      ["within_deadline", "severity_desc", null],
+    ]);
 });
 
 test("the open past due link keeps the chosen order in its address, so opening it in a new tab stays in that order", async ({ page }) => {
@@ -1060,4 +1095,211 @@ test("the open past due link keeps the chosen order in its address, so opening i
     && url.searchParams.get("timeliness") === "open_past_due");
   expect(queries.at(-1)?.get("sort")).toBe("due_asc");
   expect(queries.at(-1)?.get("timeliness")).toBe("open_past_due");
+});
+
+const pastDueCritical = makeVulnerability({
+  id: "120",
+  title: "Remote code execution in the image resizer",
+  severity: "critical",
+  dueDate: "2026-12-05",
+});
+const dueSoonCritical = makeVulnerability({
+  id: "121",
+  title: "Unauthenticated admin endpoint on the reporting service",
+  severity: "critical",
+  dueDate: "2026-12-20",
+  timeliness: "due_soon",
+});
+// An acceptance that expired returns the vulnerability to open: the register reads it as open, within its deadline.
+const expiredAcceptance = makeVulnerability({
+  id: "122",
+  title: "Outdated jQuery on the marketing site",
+  dueDate: "2027-01-10",
+  timeliness: "within_deadline",
+  acceptanceExpired: true,
+});
+const acceptedFinding = makeVulnerability({
+  id: "123",
+  title: "Self-signed certificate on the lab printer",
+  severity: "low",
+  status: "accepted",
+  timeliness: "accepted",
+});
+const falsePositiveFinding = makeVulnerability({
+  id: "124",
+  title: "Scanner flagged a test key in the fixtures",
+  severity: "medium",
+  status: "false_positive",
+  timeliness: "false_positive",
+});
+const sectionedItems = [
+  openPastDueFinding,
+  pastDueCritical,
+  dueSoonCritical,
+  expiredAcceptance,
+  pageTwoFinding,
+  fixedLateFinding,
+  acceptedFinding,
+  falsePositiveFinding,
+];
+const sectionedSummary: VulnerabilitySummary = {
+  total: 8,
+  open: 4,
+  inProgress: 1,
+  openPastDue: 2,
+  fixedOnTime: 0,
+  fixedLate: 1,
+  accepted: 1,
+  falsePositive: 1,
+};
+
+/** Answers each read with the vulnerabilities its status and timeliness filters name, as the server does. */
+async function routeRegister(page: Page, items: readonly Vulnerability[], summary: VulnerabilitySummary) {
+  await page.route(/\/api\/vulnerabilities\/(\d+)(?:\?|$)/, (route) => {
+    const id = /\/api\/vulnerabilities\/(\d+)/.exec(route.request().url())?.[1];
+    const record = items.find((item) => item.id === id);
+    return record ? route.fulfill({ json: makeDetail(operator, record) }) : route.fulfill({ status: 404, json: { error: "not_found" } });
+  });
+  await page.route(/\/api\/vulnerabilities(?:\?|$)/, (route) => {
+    const params = new URL(route.request().url()).searchParams;
+    const status = params.get("status");
+    const timeliness = params.get("timeliness");
+    const listed = items.filter((item) => (!status || item.status === status) && (!timeliness || item.timeliness === timeliness));
+    return route.fulfill({ json: { access: operator, vulnerabilities: listed, nextBefore: null, hasMore: false, summary } });
+  });
+}
+
+const sectionTriggers = (page: Page) =>
+  page.getByRole("main").getByRole("button", { name: /^(Past due|Open|Fixed|Accepted|False positive) \d+$/ });
+
+test("lists past due, then open vulnerabilities, most severe first, folds the closed ones, and counts each section by the rows it lists", { tag: "@narrow" }, async ({ page }) => {
+  await mockSession(page, () => operator);
+  await routeRegister(page, sectionedItems, sectionedSummary);
+
+  await page.goto("/vulnerabilities");
+  await expect(sectionTriggers(page)).toHaveText([/^Past due\s*2$/, /^Open\s*3$/, /^Fixed\s*1$/, /^Accepted\s*1$/, /^False positive\s*1$/]);
+  for (const [name, expanded] of [["Past due 2", "true"], ["Open 3", "true"], ["Fixed 1", "false"], ["Accepted 1", "false"], ["False positive 1", "false"]]) {
+    await expect(page.getByRole("button", { name: name!, exact: true })).toHaveAttribute("aria-expanded", expanded!);
+  }
+
+  // Inside the sections that need action: the most severe first, then the nearest deadline. The vulnerability whose
+  // acceptance expired is open again, so it is listed and counted under Open, not Accepted.
+  await expect(page.getByRole("table", { name: "Past due" }).getByRole("link")).toHaveText([pastDueCritical.title, openPastDueFinding.title]);
+  await expect(page.getByRole("table", { name: "Open" }).getByRole("link")).toHaveText([
+    dueSoonCritical.title,
+    expiredAcceptance.title,
+    pageTwoFinding.title,
+  ]);
+  await expect(page.getByRole("table", { name: "Accepted" })).toHaveCount(0);
+
+  // A folded section opens on its trigger and lists its rows, each with its status.
+  await page.getByRole("button", { name: "Accepted 1", exact: true }).click();
+  const accepted = page.getByRole("table", { name: "Accepted" });
+  await expect(accepted.getByRole("link")).toHaveText([acceptedFinding.title]);
+  await expect(accepted.getByRole("row", { name: new RegExp(acceptedFinding.title) })).toContainText("Accepted");
+
+  // A status or timeliness filter lists one plain list instead.
+  const statusCombo = await revealFilterCombobox(page, "Status");
+  await statusCombo.click();
+  await page.getByRole("option", { name: "Open", exact: true }).click();
+  await expect(page).toHaveURL(/\/vulnerabilities\?status=open$/);
+  await expect(page.getByRole("table", { name: "Vulnerabilities" })).toContainText(expiredAcceptance.title);
+  await expect(sectionTriggers(page)).toHaveCount(0);
+});
+
+test("a section cut short at its first page counts all its rows and links to the filter that lists them", async ({ page }) => {
+  await mockSession(page, () => operator);
+  const pastDue = Array.from({ length: 30 }, (_, index) => makeVulnerability({
+    id: String(500 - index),
+    title: `Past due finding ${index + 1}`,
+    severity: index < 5 ? "critical" : "high",
+    dueDate: `2026-11-${String(index % 28 + 1).padStart(2, "0")}`,
+  }));
+  const withinDeadline = Array.from({ length: 30 }, (_, index) => makeVulnerability({
+    id: String(400 - index),
+    title: `Open finding ${index + 1}`,
+    dueDate: "2027-02-01",
+    timeliness: "within_deadline",
+  }));
+  const summary: VulnerabilitySummary = { ...emptySummary, total: 87, open: 87, openPastDue: 45 };
+  await page.route(/\/api\/vulnerabilities(?:\?|$)/, (route) => {
+    const params = new URL(route.request().url()).searchParams;
+    const timeliness = params.get("timeliness");
+    const listed = timeliness === "open_past_due" ? pastDue
+      : timeliness === "within_deadline" ? withinDeadline
+        : timeliness === "due_soon" ? [dueSoonCritical]
+          : [];
+    return route.fulfill({
+      json: {
+        access: operator,
+        vulnerabilities: listed,
+        nextBefore: listed.length === 30 ? listed.at(-1)!.id : null,
+        hasMore: listed.length === 30,
+        summary,
+      },
+    });
+  });
+
+  await page.goto("/vulnerabilities");
+  await expect(sectionTriggers(page)).toHaveText([/^Past due\s*45$/, /^Open\s*42$/]);
+  await expect(page.getByRole("table", { name: "Past due" }).getByRole("link")).toHaveCount(30);
+  await expect(page.getByRole("table", { name: "Open" }).getByRole("link")).toHaveCount(31);
+
+  // Open is due soon and within deadline together: the part cut short names itself.
+  const openRest = page.getByRole("link", { name: "Show all 41 within deadline", exact: true });
+  await expect(openRest).toHaveAttribute("href", "/vulnerabilities?timeliness=within_deadline");
+
+  const pastDueRest = page.getByRole("link", { name: "Show all 45", exact: true });
+  await expect(pastDueRest).toHaveAttribute("href", "/vulnerabilities?timeliness=open_past_due");
+  await pastDueRest.click();
+  await expect(page).toHaveURL(/\/vulnerabilities\?timeliness=open_past_due$/);
+  await expect(page.getByRole("table", { name: "Vulnerabilities" }).getByRole("link")).toHaveCount(30);
+  await expect(page.getByRole("navigation", { name: "Vulnerability pages" })).toBeVisible();
+});
+
+test("the list has one select-all, which selects the rows of the open sections and none of a folded one", async ({ page }) => {
+  await mockSession(page, () => operator);
+  await routeRegister(page, sectionedItems, sectionedSummary);
+
+  await page.goto("/vulnerabilities");
+  await expect(page.getByRole("table", { name: "Open" })).toContainText(pageTwoFinding.title);
+  const selectAll = page.getByRole("checkbox", { name: "Select all rows" });
+  await expect(selectAll).toHaveCount(1);
+  await selectAll.check();
+  const toolbar = page.getByRole("toolbar", { name: "Selected vulnerabilities" });
+  await expect(toolbar.getByText("5 selected")).toBeVisible();
+
+  // The folded Fixed section's row was not selected.
+  await page.getByRole("button", { name: "Fixed 1", exact: true }).click();
+  await expect(page.getByRole("checkbox", { name: fixedLateFinding.title })).not.toBeChecked();
+  await expect(selectAll).not.toBeChecked();
+  await page.getByRole("button", { name: "Unselect all", exact: true }).click();
+
+  // Folding the first section moves the one select-all to the next open section; it selects only what is open.
+  await page.getByRole("button", { name: "Past due 2", exact: true }).click();
+  await expect(page.getByRole("table", { name: "Past due" })).toHaveCount(0);
+  await expect(selectAll).toHaveCount(1);
+  await expect(page.getByRole("table", { name: "Open" }).getByRole("checkbox", { name: "Select all rows" })).toBeVisible();
+  await selectAll.check();
+  await expect(toolbar.getByText("4 selected")).toBeVisible();
+  await expect(page.getByRole("checkbox", { name: fixedLateFinding.title })).toBeChecked();
+});
+
+test("the peek steps through the rows of the open sections, and a peek on a folded row opens its section", async ({ page }) => {
+  await mockSession(page, () => operator);
+  await routeRegister(page, sectionedItems, sectionedSummary);
+
+  await page.goto("/vulnerabilities");
+  await page.getByRole("link", { name: openPastDueFinding.title, exact: true }).click();
+  const peek = page.getByRole("dialog", { name: openPastDueFinding.title });
+  await expect(peek).toBeVisible();
+  // From the last past-due row, Next goes on to the first open row.
+  await peek.getByRole("button", { name: "Next", exact: true }).click();
+  await expect(page.getByRole("dialog", { name: dueSoonCritical.title })).toBeVisible();
+  await page.keyboard.press("Escape");
+
+  await page.goto(`/vulnerabilities?peek=vulnerability%3A${acceptedFinding.id}`);
+  await expect(page.getByRole("dialog", { name: acceptedFinding.title })).toBeVisible();
+  await expect(page.getByRole("button", { name: "Accepted 1", exact: true })).toHaveAttribute("aria-expanded", "true");
+  await expect(page.getByRole("table", { name: "Accepted" })).toContainText(acceptedFinding.title);
 });

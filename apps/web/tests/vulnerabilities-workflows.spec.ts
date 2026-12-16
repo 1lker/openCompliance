@@ -337,7 +337,7 @@ test("creating a penetration-test finding sets its due date from policy and late
   await expect(firstPeek).toHaveCount(0);
 
   // First finding carries due date 2026-12-31 in the register table.
-  const firstRow = page.getByRole("table", { name: "Vulnerabilities" }).getByRole("row", { name: /IDOR on invoice download/ });
+  const firstRow = page.getByRole("table", { name: "Open" }).getByRole("row", { name: /IDOR on invoice download/ });
   await expect(firstRow.locator('time[datetime="2026-12-31"]')).toBeVisible();
 
   // Change workspace deadline policy for High from 30 days to 14 days.
@@ -377,7 +377,7 @@ test("creating a penetration-test finding sets its due date from policy and late
   await page.keyboard.press("Escape");
   await expect(secondPeek).toHaveCount(0);
 
-  const secondRow = page.getByRole("table", { name: "Vulnerabilities" }).getByRole("row", { name: /Weak JWT signing key/ });
+  const secondRow = page.getByRole("table", { name: "Open" }).getByRole("row", { name: /Weak JWT signing key/ });
   await expect(secondRow.locator('time[datetime="2026-12-15"]')).toBeVisible();
   await expect(firstRow.locator('time[datetime="2026-12-31"]')).toBeVisible();
 });
@@ -1009,7 +1009,7 @@ test("CSV import previews errors, applies idempotently without duplicates, and i
   await page.getByRole("dialog", { name: "Import complete" }).getByRole("button", { name: "Close", exact: true }).last().click();
 
   // Register shows exactly 3 unique rows (1 pre-existing still open + 2 imported, zero duplicates).
-  const table = page.getByRole("table", { name: "Vulnerabilities" });
+  const table = page.getByRole("table", { name: "Open" });
   await expect(table.getByRole("row")).toHaveCount(4); // header + 3 records
   await expect(table.getByRole("row", { name: /Previously open scanner finding/ }).getByText("Open", { exact: true })).toBeVisible();
   expect(previewBodies).toHaveLength(3);
@@ -1707,7 +1707,7 @@ test("toggles work status between Open and In progress immediately with an Undo 
 
   // 1. From the register peek, Mark in progress runs immediately with no confirm dialog and offers Undo.
   await page.goto("/vulnerabilities");
-  const table = page.getByRole("table", { name: "Vulnerabilities" });
+  const table = page.getByRole("table", { name: "Open" });
   await table.getByRole("link", { name: current.title, exact: true }).click();
   const peek = page.getByRole("dialog", { name: current.title });
   await expect(peek).toBeVisible();
@@ -1832,7 +1832,7 @@ test("rechecks access when status toggle or Undo receives a mismatched workspace
 
   // 1. From the register peek, a ControlScopeError on status toggle triggers session recheck instead of silent drop.
   await page.goto("/vulnerabilities");
-  const table = page.getByRole("table", { name: "Vulnerabilities" });
+  const table = page.getByRole("table", { name: "Open" });
   await table.getByRole("link", { name: current.title, exact: true }).click();
   const peek = page.getByRole("dialog", { name: current.title });
   await expect(peek).toBeVisible();
@@ -1932,7 +1932,7 @@ test("starts status toggle and Undo from a fresher list entry instead of a stale
   try {
     // 1. Populate the detail cache at T1, then close the peek so detail stays cached while inactive.
     await page.goto("/vulnerabilities");
-    const table = page.getByRole("table", { name: "Vulnerabilities" });
+    const table = page.getByRole("table", { name: "Open" });
     await table.getByRole("link", { name: initialRecord.title, exact: true }).click();
     const initialPeek = page.getByRole("dialog", { name: initialRecord.title });
     await expect(initialPeek).toBeVisible();
