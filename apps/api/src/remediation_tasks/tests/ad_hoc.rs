@@ -196,6 +196,27 @@ async fn edits_name_the_version_they_read_and_contributors_reach_only_their_own_
         (StatusCode::NOT_FOUND, StatusCode::NOT_FOUND)
     );
     assert_eq!(foreign_body, missing_body);
+    let dismiss =
+        json!({"workspaceId": elsewhere, "memberId": "operator", "justification": "Not ours."});
+    let (status, foreign_body) = f
+        .call(
+            &format!("{path}/not-relevant"),
+            &foreign,
+            Some(dismiss.clone()),
+        )
+        .await;
+    let (status_missing, missing_body) = f
+        .call(
+            "/api/work-items/ad-hoc/999999999/not-relevant",
+            &foreign,
+            Some(dismiss),
+        )
+        .await;
+    assert_eq!(
+        (status, status_missing),
+        (StatusCode::NOT_FOUND, StatusCode::NOT_FOUND)
+    );
+    assert_eq!(foreign_body, missing_body);
 }
 
 #[tokio::test]
@@ -266,42 +287,62 @@ async fn only_tasks_that_close_by_decision_and_are_not_checks_may_be_not_relevan
     let operator = f.login(&w, "operator", Role::Operator, None).await;
     f.login(&w, "owner", Role::Operator, None).await;
 
-    let (status, control) = f
+    let (status, vendor) = f
         .call(
-            "/api/controls",
+            "/api/vendors",
             &operator,
             Some(json!({
-                "workspaceId": w, "memberId": "operator", "requestId": "ctrl-nr-1",
-                "title": "Quarterly access review",
-                "objective": "Review all privileged access every quarter.",
-                "scope": "Production systems", "ownerMemberId": "owner",
-                "applicability": "applicable", "nextReviewOn": "2027-03-01",
+                "workspaceId": w, "memberId": "operator", "requestId": "vendor-nr-1",
+                "name": "Analytics", "service": "Synthetic hosted service",
+                "ownerMemberId": "owner", "dataShared": "none", "processingRole": "processor",
+                "country": "Ireland",
             })),
         )
         .await;
-    assert_eq!(status, StatusCode::CREATED, "{control}");
-    let control_id = control["control"]["id"].as_str().unwrap().to_owned();
-    let (status, review) = f
+    assert_eq!(status, StatusCode::CREATED, "{vendor}");
+    let vendor_id = vendor["vendor"]["id"].as_str().unwrap().to_owned();
+    let (status, tiered) = f
         .call(
-            &format!("/api/controls/{control_id}/reviews"),
+            &format!("/api/vendors/{vendor_id}/tier"),
             &operator,
             Some(json!({
-                "workspaceId": w, "memberId": "operator", "requestId": "rev-nr-1",
-                "expectedRevision": 1, "outcome": "needs_work",
-                "note": "Two dormant admin accounts still active.",
-                "remediation": {"ownerMemberId": "owner", "severity": "high"}
+                "workspaceId": w, "memberId": "operator", "requestId": "tier-nr-1",
+                "expectedRevision": vendor["vendor"]["revision"],
+                "answers": {"system_access": "no", "service_dependency": "no"},
             })),
         )
         .await;
-    assert_eq!(status, StatusCode::CREATED, "{review}");
-    let review_task: String = sqlx::query_scalar(
-        "SELECT id::text FROM remediation_tasks
-         WHERE workspace_id = $1 AND source_kind::text = 'control_review'",
-    )
-    .bind(&w)
-    .fetch_one(&f.pool)
-    .await
-    .unwrap();
+    assert_eq!(status, StatusCode::CREATED, "{tiered}");
+    let (status, reviewed) = f
+        .call(
+            &format!("/api/vendors/{vendor_id}/reviews"),
+            &operator,
+            Some(json!({
+                "workspaceId": w, "memberId": "operator", "requestId": "review-nr-1",
+                "expectedRevision": tiered["vendor"]["revision"],
+                "reviewedOn": Utc::now().date_naive().to_string(), "decision": "continue",
+                "findings": [{"title": "No breach notice window", "description": "The contract sets none."}],
+            })),
+        )
+        .await;
+    assert_eq!(status, StatusCode::CREATED, "{reviewed}");
+    let finding = reviewed["review"]["findings"][0]["id"]
+        .as_str()
+        .unwrap()
+        .to_owned();
+    let (status, finding_task) = f
+        .call(
+            "/api/remediations",
+            &operator,
+            Some(json!({
+                "workspaceId": w, "memberId": "operator", "requestId": "nr-finding",
+                "sourceKind": "vendor_finding", "sourceId": finding,
+                "ownerMemberId": "owner", "severity": "high",
+            })),
+        )
+        .await;
+    assert!(status.is_success(), "{finding_task}");
+    let finding_task = finding_task["id"].as_str().unwrap().to_owned();
 
     let failed = f
         .google_run(
@@ -334,7 +375,7 @@ async fn only_tasks_that_close_by_decision_and_are_not_checks_may_be_not_relevan
 
     let (status, closed) = f
         .call(
-            &format!("/api/remediations/{review_task}/close"),
+            &format!("/api/remediations/{finding_task}/close"),
             &operator,
             Some(not_relevant.clone()),
         )
@@ -348,7 +389,7 @@ async fn only_tasks_that_close_by_decision_and_are_not_checks_may_be_not_relevan
     plain["notRelevant"] = json!(false);
     let (status, _) = f
         .call(
-            &format!("/api/remediations/{review_task}/close"),
+            &format!("/api/remediations/{finding_task}/close"),
             &operator,
             Some(plain),
         )

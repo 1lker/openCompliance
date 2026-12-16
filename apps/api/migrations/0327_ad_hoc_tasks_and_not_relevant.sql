@@ -44,7 +44,7 @@ ALTER TABLE remediation_tasks
     ADD CONSTRAINT remediation_tasks_not_relevant CHECK (
         NOT closed_not_relevant
         OR (closure_note IS NOT NULL
-            AND source_kind IN ('vendor_finding', 'control_review', 'data_subject_request'))
+            AND source_kind IN ('vendor_finding', 'data_subject_request'))
     );
 
 -- Preserve all previously admitted event kinds, including concurrent feature migrations, and admit the

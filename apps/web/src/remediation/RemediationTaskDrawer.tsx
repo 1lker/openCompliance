@@ -419,9 +419,7 @@ export default function RemediationTaskDrawer({
     && reachesSection(access, "assignRemediation");
   // Only sources that close by decision and are not a check may be closed as not relevant.
   const canMarkNotRelevant = open && !task.fixDocument && reachesSection(access, "verifyRemediation")
-    && (task.sourceKind === "vendor_finding"
-      || task.sourceKind === "control_review"
-      || task.sourceKind === "data_subject_request");
+    && (task.sourceKind === "vendor_finding" || task.sourceKind === "data_subject_request");
   const mayManageFix = byFix && task.status === "fixed" && reachesSection(access, "verifyRemediation");
   // Another member verifies a fix, unless no one else in the workspace holds program management.
   const verifies = mayManageFix && (task.fixedBy?.id !== access.memberId || task.fixerMayVerify);

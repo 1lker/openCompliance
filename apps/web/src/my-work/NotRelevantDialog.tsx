@@ -52,7 +52,7 @@ export function NotRelevantDialog({ taskTitle, busy, error, onSubmit, onClose }:
     >
       <TextArea
         label="Justification"
-        description="Auditors read this with the task. It stays in the task's record."
+        description="Why this task does not apply. It stays in the task's record."
         value={justification}
         onChange={setJustification}
         maxLength={TEXT_MAX}

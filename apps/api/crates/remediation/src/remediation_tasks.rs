@@ -139,7 +139,7 @@ pub struct CloseRemediationTask {
     #[schema(max_length = 2000)]
     note: String,
     /// Close the task as not relevant, with the note as its justification. Allowed on vendor
-    /// finding, control review and data subject request tasks only, and not by the task's own
+    /// finding and data subject request tasks only, and not by the task's own
     /// assignee while another member manages the program.
     #[serde(default)]
     not_relevant: bool,
