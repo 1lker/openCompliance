@@ -127,11 +127,37 @@ test("uses the server day for the inclusive end and keeps the milestone beside m
     json: { access: operator, engagements: [{ ...audit, id: "other", reviewedItems: 0 }, audit], nextAfter: null },
   }));
   await page.goto("/");
+  const nextAudit = page.getByRole("region", { name: "Next audit", exact: true });
+  await expect(nextAudit).toContainText("2 of 3 reviewed");
+  await expect(nextAudit).toContainText("1 flagged");
+  await expect(nextAudit.getByText("1 day left", { exact: true })).toBeVisible();
+  await expect(nextAudit.getByText("Period ends 31 Dec 2026", { exact: true })).toBeVisible();
+  await expect(nextAudit).not.toContainText("1 Dec 2026 –");
+});
+
+test("states the next audit before the work on a phone and beside it from 1024 px", { tag: "@narrow" }, async ({ page }) => {
+  const milestone = {
+    engagementId: "eng-dec", engagementTitle: "December review", kind: "period_ends", date: "2027-01-01",
+  } as const;
+  await routeHome(page, operator, milestone);
+  await page.goto("/");
+  const nextAudit = page.getByRole("region", { name: "Next audit", exact: true });
+  const queue = page.getByRole("region", { name: "Needs attention", exact: true });
   const coverage = page.getByRole("region", { name: "Coverage", exact: true });
-  await expect(coverage).toContainText("2 of 3 reviewed");
-  await expect(coverage).toContainText("1 flagged");
-  await expect(coverage).toContainText("Period ends 31 Dec 2026 (1 day left)");
-  await expect(coverage).not.toContainText("1 Dec 2026 –");
+  await expect(nextAudit).toBeVisible();
+  await expect(queue).toBeVisible();
+  const [audit, work, facts] = await Promise.all([nextAudit, queue, coverage].map((region) => region.boundingBox()));
+  const wide = (page.viewportSize()?.width ?? 0) >= 1024;
+  if (wide) {
+    // The facts column sits beside the work: the next audit heads it, the checks follow under it.
+    expect(audit!.x).toBeGreaterThan(work!.x + work!.width - 1);
+    expect(facts!.x).toBe(audit!.x);
+    expect(facts!.y).toBeGreaterThan(audit!.y);
+  } else {
+    // One column: the next audit, then the work, then the checks and frameworks.
+    expect(audit!.y).toBeLessThan(work!.y);
+    expect(work!.y).toBeLessThan(facts!.y);
+  }
 });
 
 test("formats a point-in-time audit milestone and updates when access end is nearest", async ({ page }) => {
@@ -162,7 +188,7 @@ test("formats a point-in-time audit milestone and updates when access end is nea
   await expect(main).not.toContainText("SOC 2 Type 1 readiness");
 });
 
-test("opens the engagement from the Next audit tile for a member who can open engagements, and only names it for one who cannot", async ({ page }) => {
+test("opens the engagement from its title under Next audit for a member who can open engagements, and only names it for one who cannot", async ({ page }) => {
   const milestone: NextAuditMilestone = {
     engagementId: "eng-2026-soc2",
     engagementTitle: "2026 SOC 2 Type 2",
@@ -171,11 +197,9 @@ test("opens the engagement from the Next audit tile for a member who can open en
   };
   await routeHome(page, operator, milestone);
   await page.goto("/");
-  const coverage = page.getByRole("region", { name: "Coverage", exact: true });
-  await expect(coverage.getByRole("link", { name: /^Next audit: 2026 SOC 2 Type 2, Period ends 31 Dec 2026/ }))
-    .toHaveAttribute("href", "/audits/engagements?engagement=eng-2026-soc2");
-  // A click anywhere on the tile opens the engagement.
-  await coverage.getByText("2026 SOC 2 Type 2", { exact: true }).click();
+  const nextAudit = page.getByRole("region", { name: "Next audit", exact: true });
+  await expect(nextAudit.getByText("Period ends 31 Dec 2026", { exact: true })).toBeVisible();
+  await nextAudit.getByRole("link", { name: "2026 SOC 2 Type 2", exact: true }).click();
   await expect(page).toHaveURL(/\/audits\/engagements\?engagement=eng-2026-soc2$/);
 
   // A control owner cannot open engagements: the tile still names the audit and its date, with no link.
@@ -192,10 +216,10 @@ test("opens the engagement from the Next audit tile for a member who can open en
     if (new URL(request.url()).pathname === "/api/audit-engagements") summaryReads += 1;
   });
   await page.goto("/");
-  const ownerCoverage = page.getByRole("region", { name: "Coverage", exact: true });
-  await expect(ownerCoverage).toContainText("2026 SOC 2 Type 2");
-  await expect(ownerCoverage).toContainText("31 Dec 2026");
-  await expect(ownerCoverage.getByRole("link", { name: /^Next audit:/ })).toHaveCount(0);
+  const ownerAudit = page.getByRole("region", { name: "Next audit", exact: true });
+  await expect(ownerAudit).toContainText("2026 SOC 2 Type 2");
+  await expect(ownerAudit).toContainText("31 Dec 2026");
+  await expect(ownerAudit.getByRole("link")).toHaveCount(0);
   expect(summaryReads).toBe(0);
 });
 

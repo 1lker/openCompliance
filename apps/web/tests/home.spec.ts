@@ -173,12 +173,12 @@ async function routeWorkspace(page: Page, access: WorkspaceAccess) {
   }));
 }
 
-/** Coverage's tiles for the active frameworks (and the next audit): the group they sit in. */
+/** The active frameworks in Home's facts column: the group they sit in. */
 function readinessTiles(page: Page) {
   return page.getByRole("region", { name: "Coverage", exact: true }).getByRole("group", { name: "Readiness", exact: true });
 }
 
-/** One framework's tile: the card that holds the link it is named by. */
+/** One framework's lines: the block that holds the link it is named by. */
 function frameworkTile(page: Page, name: string) {
   return readinessTiles(page).locator(":scope > *").filter({ has: page.getByRole("link", { name, exact: true }) });
 }
@@ -189,9 +189,21 @@ function queue(page: Page) {
   return page.getByRole("region", { name: "Needs attention", exact: true });
 }
 
-/** The queue's rows: one list item each. */
+/** The queue's rows that show: one list item each. A folded section's rows do not show. */
 function queueRows(page: Page) {
   return queue(page).getByRole("listitem");
+}
+
+/** The queue's section triggers in order, each its label and count ("Overdue 1"). */
+function sectionTriggers(page: Page) {
+  return queue(page).locator("button[aria-expanded]");
+}
+
+/** Opens every folded section of the queue. */
+async function openSections(page: Page) {
+  const folded = queue(page).locator('button[aria-expanded="false"]');
+  await expect(sectionTriggers(page).first()).toBeVisible();
+  while (await folded.count() > 0) await folded.first().click();
 }
 
 /** The queue's list rows in order, by the title link each shows. */
@@ -199,7 +211,7 @@ async function listRowTitles(rows: Locator) {
   return rows.evaluateAll((elements) => elements.map((row) => row.querySelector<HTMLElement>("a[href]")?.innerText.trim() ?? ""));
 }
 
-test("lists a failed check in the queue first on Home, with Coverage next", async ({ page }) => {
+test("lists overdue work open first and folds waiting and later work, with Coverage next", async ({ page }) => {
   await routeWorkspace(page, operator);
   await page.goto("/");
 
@@ -207,22 +219,30 @@ test("lists a failed check in the queue first on Home, with Coverage next", asyn
   const headings = page.getByRole("main").getByRole("heading", { level: 2 });
   await expect(headings.nth(0)).toHaveText("Needs attention");
   await expect(headings.nth(1)).toHaveText("Coverage");
+  await expect(sectionTriggers(page)).toHaveText(["Overdue 1", "Waiting 1", "Later 1"]);
+  expect(await sectionTriggers(page).evaluateAll((buttons) => buttons.map((button) => button.getAttribute("aria-expanded"))))
+    .toEqual(["true", "false", "false"]);
+  expect(await listRowTitles(queueRows(page))).toEqual([requestPrompt]);
+  await expect(queueRows(page).filter({ hasText: checks[0]!.title })).toHaveCount(0);
+
+  await queue(page).getByRole("button", { name: "Waiting 1", exact: true }).click();
   const row = queueRows(page).filter({ hasText: checks[0]!.title });
   await expect(row.getByRole("link", { name: checks[0]!.title, exact: true })).toHaveAttribute("href", `/evidence?check=${checks[0]!.id}`);
   await expect(row.getByText("Failed", { exact: true })).toBeVisible();
   await expect(row.getByText("checked 3 Dec 2026")).toBeVisible();
 
+  await queue(page).getByRole("button", { name: "Later 1", exact: true }).click();
   const reviews = queueRows(page).filter({ hasText: "Review 3 controls" });
   await expect(reviews.getByRole("link", { name: "Review 3 controls", exact: true }))
     .toHaveAttribute("href", "/controls?owner=example-operator&review=upcoming");
-  await expect(queue(page).getByText("3 open · most urgent first", { exact: true })).toBeVisible();
+  await expect(queue(page).getByText("Everyone · 3 open", { exact: true })).toBeVisible();
   await expect(queue(page).getByRole("link", { name: "View all", exact: true })).toHaveAttribute("href", "/my-work?scope=everyone");
 });
 
 test("shows no setup card and no all-clear next to a failure", async ({ page }) => {
   await routeWorkspace(page, operator);
   await page.goto("/");
-  await expect(queueRows(page).filter({ hasText: checks[0]!.title })).toBeVisible();
+  await expect(queueRows(page).filter({ hasText: requestPrompt })).toBeVisible();
 
   const main = page.getByRole("main");
   await expect(main.getByText(/Not configured|Scope needed|Not set up|connection unavailable/i)).toHaveCount(0);
@@ -251,11 +271,18 @@ test("keeps program issues visible alongside a large overdue backlog and links p
     ...myWork, scope: "mine", groups: { ...myWork.groups, waiting: { ...myWork.groups.waiting, total: 83, nextCursor: "more" } },
   } }));
   await page.goto("/");
+  // The open sections share five rows, each keeping a place: overdue work, the due certificate and the connection.
+  await expect(sectionTriggers(page)).toHaveText(["Overdue 6", "Due soon 1", "Connections 1", "Waiting 1", "Later 1"]);
   await expect(queueRows(page)).toHaveCount(5);
-  expect(await listRowTitles(queueRows(page))).toEqual(["Team request 1", "Team request 2", "GitHub", "Audit sample", "Example certificate"]);
-  await expect(queue(page).getByRole("link", { name: "Overdue 1" })).toHaveAttribute("href", "/my-work?urgency=overdue");
-  await expect(queue(page).getByRole("link", { name: "Due soon 0" })).toHaveAttribute("href", "/my-work?urgency=due_soon%2Cdue_today");
-  await queue(page).getByRole("link", { name: "Waiting 83" }).click();
+  expect(await listRowTitles(queueRows(page))).toEqual(["Team request 1", "Team request 2", "Team request 3", "Example certificate", "GitHub"]);
+  await expect(queue(page).getByRole("link", { name: "3 more", exact: true })).toHaveAttribute("href", "/my-work?scope=everyone&urgency=overdue");
+  await queue(page).getByRole("button", { name: "Waiting 1", exact: true }).click();
+  expect(await listRowTitles(queueRows(page))).toContain("Audit sample");
+  const yours = queue(page).getByRole("list", { name: "Assigned to you", exact: true });
+  await expect(yours.getByRole("link", { name: "Overdue 1" })).toHaveAttribute("href", "/my-work?urgency=overdue");
+  await expect(yours.getByRole("listitem").filter({ hasText: "Due soon" })).toContainText("0");
+  await expect(yours.getByRole("link", { name: /^Due soon/ })).toHaveCount(0);
+  await yours.getByRole("link", { name: "Waiting 83" }).click();
   await expect(page).toHaveURL("/my-work?urgency=waiting");
   await expect(page.getByRole("region", { name: "Waiting for you" })).toBeVisible();
   await expect(page.getByRole("region", { name: "Overdue" })).toHaveCount(0);
@@ -294,20 +321,23 @@ test("links the waiting audit count to the open requests, excluding sent and clo
     await expect(personalCounts).toBeVisible();
     await expect(queue(page).getByRole("status", { name: "Loading your work" })).toHaveCount(1);
     await expect(queueRows(page).getByRole("link")).toHaveCount(0);
-    await expect(queue(page).getByText("Your work", { exact: true })).toHaveCount(0);
+    await expect(queue(page).getByText("Assigned to you", { exact: true })).toHaveCount(0);
   } finally {
     release();
   }
-  await expect(queue(page).getByRole("link", { name: "3 audit requests waiting" }))
+  await expect(queue(page).getByRole("button", { name: "Audit requests 3", exact: true })).toHaveAttribute("aria-expanded", "true");
+  await expect(queue(page).getByRole("link", { name: "Annual review", exact: true }))
     .toHaveAttribute("href", "/audits/engagements?engagement=eng-1&section=requests");
-  await expect(queueRows(page).filter({ hasText: "Annual review" })).toContainText("1 overdue");
-  await expect(queue(page).getByText("Your work", { exact: true })).toBeVisible();
+  const requestRow = queueRows(page).filter({ hasText: "Annual review" });
+  await expect(requestRow).toContainText("3 requests waiting");
+  await expect(requestRow).toContainText("1 overdue");
+  await expect(queue(page).getByText("Assigned to you", { exact: true })).toBeVisible();
   await expect(personalCounts).toHaveCount(0);
 
   await page.route("**/api/audit-engagements/eng-1/requests", (route) => route.fulfill({ status: 500, json: { error: "unavailable" } }));
   await page.reload();
-  await expect(queue(page).getByText("Your work", { exact: true })).toBeVisible();
-  await expect(queue(page).getByRole("link", { name: checks[0]!.title, exact: true })).toBeVisible();
+  await expect(queue(page).getByText("Assigned to you", { exact: true })).toBeVisible();
+  await expect(queue(page).getByRole("link", { name: requestPrompt, exact: true })).toBeVisible();
   await expect(queue(page).getByRole("list", { name: "Audit requests" })).toHaveCount(0);
   await expect(page.getByRole("button", { name: "Retry", exact: true })).toHaveCount(0);
 });
@@ -317,16 +347,18 @@ test("counts every open item when a group holds more than its first page", async
   const more = { ...myWork.groups.overdue, total: 4, nextCursor: "2026-11-28|evidence_request|301" };
   await page.route("**/api/my-work*", (route) => route.fulfill({ json: { ...myWork, groups: { ...myWork.groups, overdue: more } } }));
   await page.goto("/");
-  await expect(queueRows(page)).toHaveCount(3);
-  await expect(queue(page).getByText("3 of 6 open · most urgent first", { exact: true })).toBeVisible();
+  await expect(queue(page).getByRole("button", { name: "Overdue 4", exact: true })).toBeVisible();
+  await expect(queueRows(page)).toHaveCount(1);
+  await expect(queue(page).getByRole("link", { name: "3 more", exact: true })).toHaveAttribute("href", "/my-work?scope=everyone&urgency=overdue");
+  await expect(queue(page).getByText("Everyone · 6 open", { exact: true })).toBeVisible();
 });
 
 test("shows every count with its total, each link named for what it counts", async ({ page }) => {
   await routeWorkspace(page, operator);
   await page.goto("/");
   const coverage = page.getByRole("region", { name: "Coverage", exact: true });
-  const results = readinessTiles(page).getByRole("group", { name: "Check results" });
-  await expect(results.getByRole("img", { name: "Checks passing: 2 of 3" })).toBeVisible();
+  const results = coverage.getByRole("group", { name: "Check results" });
+  await expect(results.getByRole("img", { name: "Checks by result: 1 failed, 0 insufficient evidence, 2 passed" })).toBeVisible();
   await expect(results.getByText(/^\d+ of 3 checks$/)).toHaveText(["1 of 3 checks", "0 of 3 checks", "2 of 3 checks"]);
   await expect(results.getByRole("link", { name: "Failed: 1 of 3 checks", exact: true }))
     .toHaveAttribute("href", "/evidence?result=failed");
@@ -428,6 +460,7 @@ test("asks the demo workspace for no framework counts", async ({ page }) => {
 test("gives each row a clickable title link with no redundant row menus or buttons", { tag: "@narrow" }, async ({ page }) => {
   await routeWorkspace(page, operator);
   await page.goto("/");
+  await openSections(page);
   const rows = queueRows(page);
   await expect(rows).toHaveCount(3);
   for (let index = 0; index < 3; index += 1) {
@@ -438,6 +471,7 @@ test("gives each row a clickable title link with no redundant row menus or butto
 test("lines each row's title up with the facts under it, on narrow screens too", { tag: "@narrow" }, async ({ page }) => {
   await routeWorkspace(page, operator);
   await page.goto("/");
+  await openSections(page);
   await expect(queueRows(page)).toHaveCount(3);
   /** Where the text itself starts, not the box around it: a centred title starts right of its box's edge. */
   const textLeft = (target: Locator) => target.evaluate((element) => {
@@ -520,7 +554,7 @@ test("a request answered from the queue's own row leaves the queue", async ({ pa
 
   await answerFromQueue(page);
   await expect(queueRows(page).filter({ hasText: requestPrompt })).toHaveCount(0);
-  await expect(queueRows(page)).toHaveCount(2);
+  await expect(sectionTriggers(page)).toHaveText(["Waiting 1", "Later 1"]);
 });
 
 test("opens an overdue request's peek from anywhere on its row", async ({ page }) => {
@@ -590,7 +624,7 @@ test("keeps the whole Home when framework counts are not offered in this scope",
   await page.goto("/");
   const coverage = page.getByRole("region", { name: "Coverage", exact: true });
   await expect(coverage.getByLabel("Check results")).toBeVisible();
-  await expect(queueRows(page).filter({ hasText: checks[0]!.title })).toBeVisible();
+  await expect(queueRows(page).filter({ hasText: requestPrompt })).toBeVisible();
   await expect.poll(() => reads.filter((path) => path === "/api/framework-packs").length).toBe(1);
   await expect(page.locator('[aria-busy="true"]').filter({ visible: true })).toHaveCount(0);
   await page.evaluate(() => new Promise<void>((resolve) => requestAnimationFrame(() => requestAnimationFrame(() => resolve()))));
@@ -764,7 +798,7 @@ test("shows the shared failure state when the queue cannot be read, and reads it
   fail = false;
   await page.getByRole("button", { name: "Retry", exact: true }).click();
   await expect(failure).toHaveCount(0);
-  await expect(queueRows(page).filter({ hasText: checks[0]!.title })).toBeVisible();
+  await expect(queueRows(page).filter({ hasText: requestPrompt })).toBeVisible();
 });
 
 test("keeps the queue under a refresh warning with its load time when a refresh fails", async ({ page }) => {
@@ -774,7 +808,7 @@ test("keeps the queue under a refresh warning with its load time when a refresh 
     ? route.fulfill({ status: 503, json: { error: "unavailable" } })
     : route.fulfill({ json: myWork })));
   await page.goto("/");
-  const row = queueRows(page).filter({ hasText: checks[0]!.title });
+  const row = queueRows(page).filter({ hasText: requestPrompt });
   await expect(row).toBeVisible();
 
   fail = true;
@@ -817,7 +851,7 @@ test("shows one banner for the page when several parts cannot be refreshed, name
   });
   await routeActivity(page, reads, () => failActivity);
   await page.goto("/");
-  await expect(queueRows(page).filter({ hasText: checks[0]!.title })).toBeVisible();
+  await expect(queueRows(page).filter({ hasText: requestPrompt })).toBeVisible();
   await expect(readinessTiles(page)).toBeVisible();
   await expect(page.getByRole("region", { name: "Recent activity", exact: true })).toBeVisible();
 
@@ -845,7 +879,7 @@ test("shows one banner for the page when several parts cannot be refreshed, name
   await page.getByRole("button", { name: "Retry", exact: true }).click();
   await expect(banner).toHaveCount(0);
   await expect(page.getByRole("status").filter({ hasText: "could not be refreshed" })).toHaveCount(0);
-  await expect(queueRows(page).filter({ hasText: checks[0]!.title })).toBeVisible();
+  await expect(queueRows(page).filter({ hasText: requestPrompt })).toBeVisible();
   // Each part that failed is read once more, and no other.
   expect({ queue: reads.queue - before.queue, counts: reads.counts - before.counts, activity: reads.activity - before.activity })
     .toEqual({ queue: 1, counts: 1, activity: 1 });
@@ -876,7 +910,7 @@ test("shows one error banner for the page when its parts cannot be read, says No
   fail = false;
   await page.getByRole("button", { name: "Retry", exact: true }).click();
   await expect(failure).toHaveCount(0);
-  await expect(queueRows(page).filter({ hasText: checks[0]!.title })).toBeVisible();
+  await expect(queueRows(page).filter({ hasText: requestPrompt })).toBeVisible();
   await expect(readinessTiles(page)).toBeVisible();
   await expect(page.getByRole("region", { name: "Recent activity", exact: true }).getByText("No recent activity yet.")).toBeVisible();
 });
@@ -897,7 +931,7 @@ test("shows the error banner, naming every failed part, when one part has nothin
   await routeActivity(page, reads, () => false);
   await routeAnswer(page, () => undefined);
   await page.goto("/");
-  const row = queueRows(page).filter({ hasText: checks[0]!.title });
+  const row = queueRows(page).filter({ hasText: requestPrompt });
   await expect(row).toBeVisible();
   const coverage = page.getByRole("region", { name: "Coverage", exact: true });
   await expect(page.getByRole("alert").filter({ hasText: /framework counts/ })).toBeVisible({ timeout: 20_000 });
@@ -1088,7 +1122,9 @@ test("omits setup work items from Needs attention for program management while k
     },
   }));
   await page.goto("/");
-  await expect(queue(page).getByText(/^1 open · most urgent first/)).toBeVisible();
+  await expect(queue(page).getByText(/\b1 open$/)).toBeVisible();
+  await expect(sectionTriggers(page)).toHaveText(["Waiting 1"]);
+  await queue(page).getByRole("button", { name: "Waiting 1", exact: true }).click();
   await expect(queueRows(page).filter({ hasText: failedCheck.title })).toBeVisible();
   await expect(queueRows(page).filter({ hasText: setupStep.title })).toHaveCount(0);
   await expect(queueRows(page).filter({ hasText: setupPolicy.title })).toHaveCount(0);
@@ -1140,9 +1176,10 @@ test("omits setup work items from Needs attention for program management while k
     },
   }));
   await page.goto("/");
-  await expect(queue(page).getByText(/^1 open · most urgent first/)).toBeVisible();
+  await expect(queue(page).getByText(/\b1 open$/)).toBeVisible();
   expect(teamReads).toEqual([]);
   await expect(queue(page).getByRole("link", { name: "View all" })).toHaveAttribute("href", "/my-work");
+  await queue(page).getByRole("button", { name: "Later 1", exact: true }).click();
   const evidenceRow = queueRows(page).filter({ hasText: setupEvidence.title });
   await expect(evidenceRow.getByRole("link", { name: setupEvidence.title, exact: true }))
     .toHaveAttribute("href", "/controls/701?tab=evidence");
@@ -1165,7 +1202,8 @@ test("omits setup work items from Needs attention for program management while k
     },
   }));
   await page.goto("/");
-  await expect(queue(page).getByText(/^1 open · most urgent first/)).toBeVisible();
+  await expect(queue(page).getByText(/\b1 open$/)).toBeVisible();
+  await queue(page).getByRole("button", { name: "Later 1", exact: true }).click();
   const connectorRow = queueRows(page).filter({ hasText: connectorStep.title });
   await expect(connectorRow.getByRole("link", { name: connectorStep.title, exact: true }))
     .toHaveAttribute("href", "/connectors");
@@ -1187,24 +1225,26 @@ test("opens the peek of an open item that the Home preview does not list, instea
       ...myWork,
       groups: {
         ...myWork.groups,
-        overdue: group(listed),
-        upcoming: emptyGroup,
-        waiting: group([item({
+        overdue: group([...listed, item({
           kind: "failed_check",
           primaryAction: "open_check",
           id: unlisted.id,
           checkId: unlisted.id,
           title: unlisted.title,
           detail: unlisted.repository,
-          waitingSince: "2026-12-03",
+          dueOn: "2026-11-30",
         })]),
+        upcoming: emptyGroup,
+        waiting: emptyGroup,
       },
     },
   }));
   await page.route(`**/api/checks/${unlisted.id}`, (route) => route.fulfill({ json: { access: operator, check: unlisted } }));
   await page.goto(`/?peek=failed_check:${unlisted.id}`);
 
-  await expect(queue(page).getByText("5 of 6 open · most urgent first", { exact: true })).toBeVisible();
+  await expect(queue(page).getByRole("button", { name: "Overdue 6", exact: true })).toBeVisible();
+  await expect(queueRows(page)).toHaveCount(5);
+  await expect(queue(page).getByRole("link", { name: "1 more", exact: true })).toBeVisible();
   await expect(queue(page).getByRole("link", { name: unlisted.title, exact: true })).toHaveCount(0);
   const peek = page.getByRole("dialog", { name: unlisted.title });
   await expect(peek.getByRole("link", { name: "Open full record", exact: true })).toHaveAttribute("href", `/evidence?check=${unlisted.id}`);
@@ -1246,10 +1286,16 @@ test("does not claim a false total in Needs attention when program management ha
   }));
   await page.goto("/");
 
-  await expect(queue(page).getByText("5 open · most urgent first", { exact: true })).toBeVisible();
-  await expect(queue(page).getByText(/of 35/)).toHaveCount(0);
+  // Later folds and shows no count, since the setup work left out of its total cannot be told apart.
+  await expect(sectionTriggers(page)).toHaveText(["Later"]);
+  await expect(queue(page).locator(".oc-region-title-row")).not.toContainText(/open/);
+  await expect(queue(page).getByText(/35/)).toHaveCount(0);
+  await queue(page).getByRole("button", { name: "Later", exact: true }).click();
+  await expect(queueRows(page)).toHaveCount(5);
   await expect(queueRows(page).filter({ hasText: "Unowned control 1" }).first()).toBeVisible();
   await expect(queueRows(page).filter({ hasText: "Unowned control 5" })).toBeVisible();
+  await expect(queue(page).getByRole("link", { name: "More in My work", exact: true }))
+    .toHaveAttribute("href", "/my-work?scope=everyone&urgency=no_date%2Cupcoming");
 });
 
 test("Home and My work show the same count of open work, a row of many reviews counting every review", async ({ page }) => {
@@ -1268,8 +1314,8 @@ test("Home and My work show the same count of open work, a row of many reviews c
   await page.route("**/api/my-work*", (route) => route.fulfill({ json: { ...counted, access: operator } }));
 
   await page.goto("/");
-  await expect(queueRows(page)).toHaveCount(3);
-  await expect(queue(page).getByText(/open · most urgent first$/)).toHaveText("5 open · most urgent first");
+  await expect(sectionTriggers(page)).toHaveText(["Overdue 1", "Waiting 1", "Later 3"]);
+  await expect(queue(page).getByText(/\bopen$/)).toHaveText("Everyone · 5 open");
 
   await page.goto("/my-work");
   await expect(page.getByRole("button", { name: "Overdue 1" })).toBeVisible();
@@ -1282,7 +1328,8 @@ test("Home and My work count rows alike when the queue does not report records",
   await routeWorkspace(page, operator);
 
   await page.goto("/");
-  await expect(queue(page).getByText(/open · most urgent first$/)).toHaveText("3 open · most urgent first");
+  await expect(sectionTriggers(page)).toHaveText(["Overdue 1", "Waiting 1", "Later 1"]);
+  await expect(queue(page).getByText(/\bopen$/)).toHaveText("Everyone · 3 open");
 
   await page.goto("/my-work");
   await expect(page.getByRole("button", { name: "Overdue 1" })).toBeVisible();
