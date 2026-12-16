@@ -193,15 +193,11 @@ export function Why({ item, asOf, showOwner = false }: {
       return <CheckWhy item={item} />;
     case "connector_attention":
       return <ConnectorHealthText state="degraded" reason={<>since <DateText value={item.waitingSince ?? ""} /></>} />;
-    case "control_owner":
-    case "risk_owner":
-      if (!showOwner) return <Person person={null} />;
-      break;
     default:
       break;
   }
   // When no Owner column is present, a record whose owner can no longer act shows "No owner" here.
-  if (!showOwner && item.primaryAction === "assign_owner") return <Person person={null} />;
+  if (!showOwner && needsOwner(item)) return <Person person={null} />;
   // A finding whose remediation owner may not open its task waits on the members who may, naming that owner.
   if (!showOwner && namesOtherOwner(item)) return <Person person={item.owner ?? null} markers="Owner" />;
   switch (item.group) {
@@ -226,8 +222,11 @@ export function hasReason(item: WorkItem, showOwner = false): boolean {
     return true;
   }
   if (showOwner) return false;
-  return item.kind === "control_owner" || item.kind === "risk_owner" || item.primaryAction === "assign_owner"
-    || namesOtherOwner(item);
+  return needsOwner(item) || namesOtherOwner(item);
+}
+
+function needsOwner(item: WorkItem): boolean {
+  return item.kind === "control_owner" || item.kind === "risk_owner" || item.primaryAction === "assign_owner";
 }
 
 /** A remediation to assign that waits on this member because its owner may not open the task. */
@@ -360,9 +359,9 @@ export function WorkRows({
             <WorkListRow
               key={item.rowKey}
               titleId={workTitleId(item.rowKey)}
-              title={`${connector} · ${accountLabel(account)}`}
+              title={`${account.checks.length} checks · ${connector} · ${accountLabel(account)}`}
               mark={account.provider}
-              kind={`${account.checks.length} failed checks`}
+              kind={<CheckResultBadge result="failed" />}
               ownerLabel="Workspace"
               isCurrent={account === opened || account.checks.some((row) => row.rowKey === activePeekKey)}
               onActivate={() => {
@@ -393,9 +392,9 @@ export function WorkRows({
             && item.owner?.id === access.memberId && item.ownerActive !== false && !isGroupedRow(item);
           const selectable = selection && isBulkSelectable(item);
           const selected = selection?.selectedKeys.has(item.rowKey) ?? false;
-          const kind = item.kind === "failed_check" ? "Failed check"
-            : item.kind === "insufficient_evidence" ? "Insufficient evidence"
-            : item.kind === "connector_attention" ? "Connection issue"
+          const kind = item.kind === "failed_check" || item.kind === "insufficient_evidence"
+            ? <CheckResultBadge result={item.kind === "failed_check" ? "failed" : "insufficient_evidence"} />
+            : item.kind === "connector_attention" ? <ConnectorHealthText state="degraded" />
             : step ?? kindLabels[item.kind];
           return (
             <WorkListRow
@@ -411,6 +410,7 @@ export function WorkRows({
               due={item.dueOn}
               since={item.group === "waiting" ? item.waitingSince : null}
               late={item.group === "overdue"}
+              needsOwner={needsOwner(item)}
               ownerLabel={isGroupedRow(item) ? "Multiple records" : ownerFact(item)}
               owner={isGroupedRow(item) ? null : item.owner}
               onComplete={canComplete ? onActivate : undefined}

@@ -55,7 +55,7 @@
 
 .work-list .oc-list-row-head {
   display: grid;
-  grid-template-columns: minmax(0, 1fr) 21% 9rem var(--size-element-sm) var(--size-element-md);
+  grid-template-columns: minmax(0, 1fr) max(21%, 11.5rem) 8rem 6rem var(--size-element-md);
   gap: var(--spacing-3);
   align-items: center;
   color: var(--color-text-secondary);
@@ -137,7 +137,8 @@
     grid-area: title;
   }
 
-  .work-kind {
+  .work-kind,
+  .work-status {
     grid-area: kind;
   }
 
@@ -147,7 +148,8 @@
     font-size: var(--text-supporting-size);
   }
 
-  .work-owner {
+  .work-owner,
+  .work-unassigned {
     grid-area: owner;
     justify-self: end;
     max-inline-size: 6rem;
@@ -155,6 +157,11 @@
 
   .work-owner > span:last-child {
     display: block;
+  }
+
+  /* Leave the badge whole beside the avatar on phones. */
+  .work-status ~ .work-owner > span:last-child {
+    display: none;
   }
 
   .work-list .oc-row-hover-actions {

@@ -9,7 +9,7 @@ import { DateText } from "./DateText";
 import { formatCount } from "./format";
 import { ListRow, RowHoverActions, Rows, UrgencyText } from "./layout";
 import { Mark } from "./marks/Mark";
-import { personName, type PersonRecord } from "./Person";
+import { Person, personName, type PersonRecord } from "./Person";
 import "../my-work/work.css";
 
 export function WorkToolbar({ children }: { children: ReactNode }) {
@@ -42,12 +42,13 @@ type WorkListRowProps = {
   href?: string;
   isCurrent: boolean;
   onActivate?: () => void;
-  kind: string;
+  kind: ReactNode;
   due?: string | null;
   since?: string | null;
   late?: boolean;
   owner?: PersonRecord | null;
   ownerLabel: string;
+  needsOwner?: boolean;
   onComplete?: () => void;
   onSelect?: () => void;
   selected?: boolean;
@@ -56,7 +57,7 @@ type WorkListRowProps = {
 
 export function WorkListRow({
   titleId, title, detail, mark, href, isCurrent, onActivate, kind, due, since, late,
-  owner, ownerLabel, onComplete, onSelect, selected = false, bulk,
+  owner, ownerLabel, needsOwner, onComplete, onSelect, selected = false, bulk,
 }: WorkListRowProps) {
   // Reuse the title trigger so the menu follows the same link, peek or drawer and focus path.
   const open = () => document.getElementById(titleId)?.click();
@@ -84,7 +85,11 @@ export function WorkListRow({
       ) : null}
       status={(
         <>
-          <span className="work-kind" title={kind}>{kind}</span>
+          {typeof kind === "string" ? (
+            <span className="work-kind" title={kind}>{kind}</span>
+          ) : (
+            <span className="work-status">{kind}</span>
+          )}
           <span className="work-date" title={late ? "Overdue" : due ? "Due" : since ? "Waiting since" : undefined}>
             {due ? (
               <UrgencyText tone={late ? "danger" : "neutral"}>
@@ -93,11 +98,15 @@ export function WorkListRow({
               </UrgencyText>
             ) : since ? <>Since <DateText value={since} /></> : null}
           </span>
-          <span className="work-owner" title={ownerLabel} role="img" aria-label={ownerLabel}>
-            {owner ? <Avatar name={personName(owner)} size="xsm" tooltip={false} aria-hidden />
-              : <Icon icon="oc:members" size="sm" />}
-            <span>{ownerLabel}</span>
-          </span>
+          {needsOwner ? (
+            <span className="work-unassigned"><Person person={null} size="supporting" /></span>
+          ) : (
+            <span className="work-owner" title={ownerLabel} role="img" aria-label={ownerLabel}>
+              {owner ? <Avatar name={personName(owner)} size="xsm" tooltip={false} aria-hidden />
+                : <Icon icon="oc:members" size="sm" />}
+              <span>{ownerLabel}</span>
+            </span>
+          )}
           <RowHoverActions>
             <MoreMenu
               label={`Actions for ${title}`}
