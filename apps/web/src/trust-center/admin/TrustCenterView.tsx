@@ -61,6 +61,13 @@ export const EDIT_TRUST_CENTER_SETTINGS_BUTTON_ID = "edit-trust-center-settings"
 export const EDIT_ACCESS_SETTINGS_BUTTON_ID = "edit-trust-center-access";
 export const EDIT_CONTACT_BUTTON_ID = "edit-trust-center-contact";
 export const EDIT_FAQS_BUTTON_ID = "edit-trust-center-faqs";
+/** Whether the server will skip the agreement for this address: the address itself or its domain is listed. */
+function onSkipList(email: string, exempt: readonly string[]): boolean {
+  const address = email.trim().toLowerCase();
+  const domain = address.slice(address.lastIndexOf("@") + 1);
+  return exempt.some((entry) => entry.includes("@") ? entry === address : entry === domain);
+}
+
 export const EDIT_CUSTOM_DOMAIN_BUTTON_ID = "edit-trust-center-custom-domain";
 
 type AccessTask =
@@ -751,7 +758,7 @@ export default function TrustCenterView({
               <ApproveAccessDialog
                 request={activeTask.request}
                 defaultDays={overview.settings.accessDays ?? 30}
-                ndaSet={Boolean(overview.settings.ndaText)}
+                ndaSet={Boolean(overview.settings.ndaText) && !onSkipList(activeTask.request.requesterEmail, overview.settings.ndaExempt)}
                 busy={requestsVm.isDeciding}
                 error={activeTask.error ?? ""}
                 onClose={() => { if (!requestsVm.isDeciding) setAccessTask(undefined); }}
