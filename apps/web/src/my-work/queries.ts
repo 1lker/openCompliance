@@ -52,16 +52,16 @@ export function assignedPolicyProgressQuery(access: WorkspaceAccess) {
     queryKey: [...myWorkKeys.all(access), "assigned-policy-progress"] as const,
     queryFn: async ({ signal }) => {
       const { listAssignedPolicies } = await import("../policy-acknowledgements/transport");
-      let done = 0;
+      const pending: Assignment[] = [];
       let total = 0;
       let before: string | null = null;
       do {
         const page: ScopePage<Assignment> = await listAssignedPolicies(access, before, withRequestTimeout(signal));
+        pending.push(...page.items.filter((assignment) => assignment.acknowledgedAt === null));
         total += page.items.length;
-        done += page.items.filter((assignment) => assignment.acknowledgedAt !== null).length;
         before = page.nextBefore;
       } while (before !== null);
-      return { done, total };
+      return { done: total - pending.length, total, pending };
     },
     retry: false,
     meta: { shellBackground: true },

@@ -24,7 +24,6 @@ use crate::{
 
 pub mod files;
 mod queries;
-pub mod readiness;
 pub mod reassign;
 pub mod register;
 pub mod review;

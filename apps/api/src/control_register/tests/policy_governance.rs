@@ -6,7 +6,8 @@ use super::*;
 
 const POLICIES: &str = "/api/program/policies";
 const MINE: &str = "/api/policy-acknowledgements";
-const DUE: &str = "/api/program/policies/review-due";
+/// The policy list narrowed to in-force policies past their next review date.
+const DUE: &str = "/api/program/policies?review=overdue";
 
 async fn database() -> PgPool {
     crate::test_support::connect_and_migrate_env("OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL")

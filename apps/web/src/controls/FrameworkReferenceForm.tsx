@@ -1,11 +1,10 @@
+import { useTranslation } from "react-i18next";
 import { Selector } from "@astryxdesign/core/Selector";
 import { TextInput } from "@astryxdesign/core/TextInput";
 import { useEffect, useRef, useState } from "react";
 import { fieldStatus, useServerError, type FieldProblem } from "../ui/feedback";
 import { FormDrawer } from "../ui/overlay/FormDrawer";
 import { checkFrameworkCitation, frameworkLabels, type FrameworkCitation, type FrameworkCitationField } from "./frameworkReferenceTransport";
-
-const frameworks = Object.entries(frameworkLabels).map(([value, label]) => ({ value, label }));
 
 export default function FrameworkReferenceForm({
   controlTitle, busy, error, onSave, onCancel,
@@ -16,6 +15,7 @@ export default function FrameworkReferenceForm({
   onSave: (citation: FrameworkCitation) => void;
   onCancel: () => void;
 }) {
+  const { t } = useTranslation("controls-frameworks");
   const [framework, setFramework] = useState<string>();
   const [edition, setEdition] = useState("");
   const [referenceCode, setReferenceCode] = useState("");
@@ -40,20 +40,20 @@ export default function FrameworkReferenceForm({
 
   const isDirty = Boolean(framework || edition || referenceCode);
   const missing = !framework
-    ? "Choose a framework."
+    ? t("chooseAFramework")
     : !edition.trim()
-      ? "Enter an edition."
+      ? t("enterAnEdition")
       : !referenceCode.trim()
-        ? "Enter a reference code."
+        ? t("enterAReferenceCode")
         : undefined;
   return (
     <FormDrawer
-      title="Add external reference"
+      title={t("addExternalReference")}
       subtitle={controlTitle}
       formRef={formRef}
       onClose={onCancel}
       onSubmit={submit}
-      submitLabel="Save external reference"
+      submitLabel={t("saveExternalReference")}
       isSubmitting={busy}
       disabledReason={missing}
       isDirty={isDirty}
@@ -61,18 +61,18 @@ export default function FrameworkReferenceForm({
       onFormChange={serverError.edited}
     >
       <Selector
-        label="Framework"
-        options={frameworks}
+        label={t("framework")}
+        options={Object.entries(frameworkLabels).map(([value, label]) => ({ value, label }))}
         value={framework}
         onChange={setFramework}
-        placeholder="Select a framework"
+        placeholder={t("selectAFramework")}
         isRequired
         isDisabled={busy}
         status={fieldStatus(problem, "framework")}
       />
       <TextInput
-        label="Edition"
-        placeholder="e.g. 2.0"
+        label={t("edition")}
+        placeholder={t("eG20")}
         value={edition}
         onChange={setEdition}
         isRequired
@@ -81,8 +81,8 @@ export default function FrameworkReferenceForm({
         status={fieldStatus(problem, "edition")}
       />
       <TextInput
-        label="Reference code"
-        placeholder="e.g. PR.AA-01"
+        label={t("referenceCode")}
+        placeholder={t("eGPRAA01")}
         value={referenceCode}
         onChange={setReferenceCode}
         isRequired

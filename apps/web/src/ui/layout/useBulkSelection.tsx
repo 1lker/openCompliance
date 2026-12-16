@@ -1,3 +1,5 @@
+import { translate } from "../../i18n/controlsFrameworks";
+import { formatCount } from "../format";
 import { CheckboxInput } from "@astryxdesign/core/CheckboxInput";
 import { useTableSelection, type TablePlugin, type TableSelectionState } from "@astryxdesign/core/Table";
 import { cloneElement, isValidElement, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
@@ -140,7 +142,7 @@ export function useBulkSelection<T extends Record<string, unknown>>({
         if (column.key !== SELECTION_COLUMN_KEY || !isValidElement<{ children?: ReactNode }>(column.header)) return column;
         const checkbox = (
           <CheckboxInput
-            label="Select all rows"
+            label={translate("allRows")}
             isLabelHidden
             value={allSelected ? true : someSelected ? "indeterminate" : false}
             isDisabled={headerDisabled}
@@ -175,7 +177,7 @@ export function useBulkSelection<T extends Record<string, unknown>>({
     plugin,
     state,
     items,
-    countLabel: (count) => (count >= limit ? `${count} selected, the most at once` : `${count} selected`),
+    countLabel: (count) => (count >= limit ? translate("selectionLimit", { value: formatCount(count) }) : translate("selectionTotal", { value: formatCount(count) })),
     clear: state.clearSelection,
     selectAll,
   };

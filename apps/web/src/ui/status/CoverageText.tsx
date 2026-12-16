@@ -1,3 +1,4 @@
+import { translate } from "../../i18n/controlsFrameworks";
 import type { ReactNode } from "react";
 import { formOf, StatusMark } from "./StatusMark";
 
@@ -25,20 +26,20 @@ export type Coverage =
 type CoverageForm = { label: string; form: "done" | "attention" | "plain" };
 
 export const COVERAGE_FORMS: Record<Coverage, CoverageForm> = {
-  covered: { label: "Covered", form: "done" },
-  current: { label: "Current", form: "done" },
-  partial: { label: "Partly covered", form: "attention" },
-  not_covered: { label: "Not covered", form: "attention" },
-  assessed: { label: "Assessed", form: "done" },
-  not_assessed: { label: "Not assessed", form: "attention" },
-  no_control: { label: "No control", form: "attention" },
-  behind: { label: "Behind", form: "attention" },
-  not_started: { label: "Not collected yet", form: "attention" },
-  history_incomplete: { label: "History scan incomplete", form: "attention" },
-  lookup_incomplete: { label: "Run lookup incomplete", form: "attention" },
-  collected: { label: "Collected", form: "done" },
-  partly_collected: { label: "Partly collected", form: "attention" },
-  not_collected: { label: "Not collected", form: "attention" },
+  covered: { get label() { return translate("covered"); }, form: "done" },
+  current: { get label() { return translate("current"); }, form: "done" },
+  partial: { get label() { return translate("partlyCovered"); }, form: "attention" },
+  not_covered: { get label() { return translate("notCovered"); }, form: "attention" },
+  assessed: { get label() { return translate("assessed"); }, form: "done" },
+  not_assessed: { get label() { return translate("notAssessed"); }, form: "attention" },
+  no_control: { get label() { return translate("noControl"); }, form: "attention" },
+  behind: { get label() { return translate("behind"); }, form: "attention" },
+  not_started: { get label() { return translate("notCollectedYet"); }, form: "attention" },
+  history_incomplete: { get label() { return translate("historyScanIncomplete"); }, form: "attention" },
+  lookup_incomplete: { get label() { return translate("runLookupIncomplete"); }, form: "attention" },
+  collected: { get label() { return translate("collectedText"); }, form: "done" },
+  partly_collected: { get label() { return translate("partlyCollected"); }, form: "attention" },
+  not_collected: { get label() { return translate("notCollected"); }, form: "attention" },
 };
 
 export function CoverageText({ coverage, detail }: { coverage: Coverage; detail?: ReactNode }) {

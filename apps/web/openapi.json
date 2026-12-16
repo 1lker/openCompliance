@@ -28209,7 +28209,7 @@
           {
             "name": "framework",
             "in": "query",
-            "description": "Only controls mapped to a requirement in this active framework pack ID",
+            "description": "Only controls mapped to a requirement in this active framework pack ID, or in any active part of the framework it is a part of (SOC 2)",
             "required": false,
             "schema": {
               "type": "string"
@@ -56994,88 +56994,6 @@
         "x-required-capability": "program_management:workspace"
       }
     },
-    "/api/program/policies/review-due": {
-      "get": {
-        "tags": [
-          "control_register::policies::governance"
-        ],
-        "operationId": "listProgramPoliciesDueForReview",
-        "parameters": [
-          {
-            "name": "before",
-            "in": "query",
-            "description": "Use nextBefore from the preceding page",
-            "required": false,
-            "schema": {
-              "type": "string"
-            }
-          }
-        ],
-        "responses": {
-          "200": {
-            "description": "Up to 30 in-force policies past their next review date (UTC)",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/PolicyPage"
-                }
-              }
-            }
-          },
-          "400": {
-            "description": "Invalid cursor",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ApiError"
-                }
-              }
-            }
-          },
-          "401": {
-            "description": "Sign-in required; or a current session is required",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ApiError"
-                }
-              }
-            }
-          },
-          "403": {
-            "description": "The route does not admit the member's role",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ApiError"
-                }
-              }
-            }
-          },
-          "404": {
-            "description": "Policies unavailable in this scope",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ApiError"
-                }
-              }
-            }
-          },
-          "500": {
-            "description": "Policies could not be read",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ApiError"
-                }
-              }
-            }
-          }
-        },
-        "x-required-capability": "program_management:workspace"
-      }
-    },
     "/api/program/policies/templates": {
       "get": {
         "tags": [
@@ -77338,6 +77256,174 @@
         "x-required-capability": "program_management:workspace"
       }
     },
+    "/api/vendors/{id}/transfer-assessments": {
+      "get": {
+        "tags": [
+          "vendors::transfers"
+        ],
+        "operationId": "listTransferAssessments",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "before",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Transfer decisions, newest first",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TransferAssessments"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid cursor or ID",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sign-in required; or a current session is required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Access denied; or the route does not admit the member's role",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Vendor unavailable",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        },
+        "x-required-capability": "program_management:workspace"
+      },
+      "post": {
+        "tags": [
+          "vendors::transfers"
+        ],
+        "operationId": "recordTransferAssessment",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RecordTransferAssessment"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "ID of the recorded or replayed decision",
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid transfer assessment",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sign-in required; or a current session is required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Access denied; or the route does not admit the member's role",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Vendor unavailable",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Vendor changed or request ID reused",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        },
+        "x-required-capability": "program_management:workspace"
+      }
+    },
     "/api/vendors/{id}/use": {
       "post": {
         "tags": [
@@ -81299,115 +81385,6 @@
         "x-required-capability": "program_management:workspace"
       }
     },
-    "/api/workspace/readiness/evidence-requests": {
-      "get": {
-        "tags": [
-          "control_register::evidence_requests::readiness"
-        ],
-        "operationId": "listOverdueEvidenceRequests",
-        "parameters": [
-          {
-            "name": "scope",
-            "in": "query",
-            "description": "Mine (default) or all assigned operators in this workspace",
-            "required": false,
-            "schema": {
-              "$ref": "#/components/schemas/OverdueScope"
-            }
-          },
-          {
-            "name": "afterDueOn",
-            "in": "query",
-            "description": "Due date from nextAfter",
-            "required": false,
-            "schema": {
-              "type": "string"
-            }
-          },
-          {
-            "name": "afterId",
-            "in": "query",
-            "description": "Request ID from nextAfter",
-            "required": false,
-            "schema": {
-              "type": "string"
-            }
-          },
-          {
-            "name": "afterControlId",
-            "in": "query",
-            "description": "Control ID from nextAfter",
-            "required": false,
-            "schema": {
-              "type": "string"
-            }
-          }
-        ],
-        "responses": {
-          "200": {
-            "description": "UTC snapshot of open, overdue evidence work and up to 30 pinned requests",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/OverdueEvidenceRequests"
-                }
-              }
-            }
-          },
-          "400": {
-            "description": "Invalid scope or cursor",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ApiError"
-                }
-              }
-            }
-          },
-          "401": {
-            "description": "Sign-in required; or a current session is required",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ApiError"
-                }
-              }
-            }
-          },
-          "403": {
-            "description": "The route does not admit the member's role",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ApiError"
-                }
-              }
-            }
-          },
-          "404": {
-            "description": "Overdue evidence work unavailable in this scope",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ApiError"
-                }
-              }
-            }
-          },
-          "500": {
-            "description": "Overdue evidence work could not be read",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ApiError"
-                }
-              }
-            }
-          }
-        },
-        "x-required-capability": "program_management:workspace"
-      }
-    },
     "/api/workspace/readiness/exceptions": {
       "get": {
         "tags": [
@@ -84765,6 +84742,10 @@
           "allowsChanges": {
             "type": "boolean",
             "description": "Whether an AI assistant token may also change the workspace through the MCP server, as its\nmember allowed when it was made; false for every other token."
+          },
+          "allowsRecordChanges": {
+            "type": "boolean",
+            "description": "Present and true when the member explicitly allowed MCP record changes."
           },
           "controls": {
             "type": "array",
@@ -88400,6 +88381,10 @@
           "allowChanges": {
             "type": "boolean",
             "description": "With `allow`, the member also allows the client to change the workspace, as it asked\n(`requestsChanges`). False unless set: the connection only reads. Refused as an invalid\nrequest unless `requestsChanges` is true."
+          },
+          "allowRecordChanges": {
+            "type": "boolean",
+            "description": "Also allow record creation, edits and status changes. Requires allowChanges and fresh consent."
           },
           "request": {
             "$ref": "#/components/schemas/AuthorizationRequest",
@@ -97634,7 +97619,9 @@
         "description": "An active framework pack mapped to a control or offered by the controls register filter.",
         "required": [
           "id",
-          "name"
+          "name",
+          "slug",
+          "origin"
         ],
         "properties": {
           "id": {
@@ -97642,6 +97629,13 @@
           },
           "name": {
             "type": "string"
+          },
+          "origin": {
+            "$ref": "#/components/schemas/Origin"
+          },
+          "slug": {
+            "type": "string",
+            "description": "The pack's framework identifier and origin: the parts of a framework shipped in parts\n(SOC 2) are shown as one framework."
           }
         }
       },
@@ -98992,6 +98986,10 @@
           "allowChanges": {
             "type": "boolean",
             "description": "Whether the assistant may also call the MCP server's tools that change the workspace, as\nthe member and only where the member's role may. False unless set: the token only reads.\nRefused as an invalid request when the member's role may make no change through them (a\nreviewer's or a tester's)."
+          },
+          "allowRecordChanges": {
+            "type": "boolean",
+            "description": "Also allow record creation, edits and status changes. Requires allowChanges and fresh consent."
           },
           "expiresOn": {
             "type": "string",
@@ -108731,6 +108729,7 @@
           "necessityAndProportionality",
           "risks",
           "measures",
+          "residualRisk",
           "dpoAdvice",
           "decision",
           "approverMemberId",
@@ -108785,6 +108784,13 @@
           },
           "recordedByMemberId": {
             "type": "string"
+          },
+          "residualRisk": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Null only for assessments recorded before residual risk was collected."
           },
           "risks": {
             "type": "array",
@@ -143537,132 +143543,6 @@
           "insufficient_evidence"
         ]
       },
-      "OverdueCursor": {
-        "type": "object",
-        "required": [
-          "dueOn",
-          "id",
-          "controlId"
-        ],
-        "properties": {
-          "controlId": {
-            "type": "string"
-          },
-          "dueOn": {
-            "type": "string",
-            "format": "date"
-          },
-          "id": {
-            "type": "string"
-          }
-        }
-      },
-      "OverdueEvidenceRequest": {
-        "type": "object",
-        "required": [
-          "id",
-          "controlId",
-          "controlRevision",
-          "controlTitle",
-          "prompt",
-          "assigneeMemberId",
-          "assigneeActive",
-          "assignee",
-          "dueOn",
-          "requestedAt",
-          "requestedByMemberId"
-        ],
-        "properties": {
-          "assignee": {
-            "$ref": "#/components/schemas/PersonRef",
-            "description": "The assignee; `active` is whether they still belong to the workspace."
-          },
-          "assigneeActive": {
-            "type": "boolean"
-          },
-          "assigneeMemberId": {
-            "type": "string"
-          },
-          "controlId": {
-            "type": "string"
-          },
-          "controlRevision": {
-            "type": "integer",
-            "format": "int32"
-          },
-          "controlTitle": {
-            "type": "string"
-          },
-          "dueOn": {
-            "type": "string",
-            "format": "date"
-          },
-          "id": {
-            "type": "string"
-          },
-          "prompt": {
-            "type": "string"
-          },
-          "requestedAt": {
-            "type": "string",
-            "format": "date-time"
-          },
-          "requestedByMemberId": {
-            "type": "string"
-          }
-        }
-      },
-      "OverdueEvidenceRequests": {
-        "type": "object",
-        "required": [
-          "access",
-          "scope",
-          "asOf",
-          "totalOverdue",
-          "requests",
-          "nextAfter"
-        ],
-        "properties": {
-          "access": {
-            "$ref": "#/components/schemas/Member"
-          },
-          "asOf": {
-            "type": "string",
-            "format": "date"
-          },
-          "nextAfter": {
-            "oneOf": [
-              {
-                "$ref": "#/components/schemas/OverdueCursor"
-              },
-              {
-                "type": "null"
-              }
-            ]
-          },
-          "requests": {
-            "type": "array",
-            "items": {
-              "$ref": "#/components/schemas/OverdueEvidenceRequest"
-            }
-          },
-          "scope": {
-            "$ref": "#/components/schemas/OverdueScope"
-          },
-          "totalOverdue": {
-            "type": "integer",
-            "format": "int64",
-            "description": "Total open and overdue requests in the selected scope, independent of paging."
-          }
-        }
-      },
-      "OverdueScope": {
-        "type": "string",
-        "enum": [
-          "mine",
-          "all"
-        ]
-      },
       "Overview": {
         "type": "object",
         "required": [
@@ -155678,6 +155558,7 @@
           "description",
           "necessityAndProportionality",
           "measures",
+          "residualRisk",
           "decision",
           "approverMemberId"
         ],
@@ -155718,6 +155599,11 @@
             "maxLength": 64,
             "minLength": 1,
             "pattern": "^[a-z0-9_-]+$"
+          },
+          "residualRisk": {
+            "type": "string",
+            "maxLength": 16000,
+            "minLength": 1
           },
           "riskIds": {
             "type": "array",
@@ -156234,6 +156120,48 @@
           }
         },
         "additionalProperties": false
+      },
+      "RecordTransferAssessment": {
+        "allOf": [
+          {
+            "$ref": "#/components/schemas/VendorRevisionBinding"
+          },
+          {
+            "type": "object",
+            "required": [
+              "destination",
+              "description",
+              "mechanism",
+              "risks",
+              "safeguards",
+              "residualRisk",
+              "decision"
+            ],
+            "properties": {
+              "decision": {
+                "$ref": "#/components/schemas/TransferDecision"
+              },
+              "description": {
+                "type": "string"
+              },
+              "destination": {
+                "type": "string"
+              },
+              "mechanism": {
+                "type": "string"
+              },
+              "residualRisk": {
+                "type": "string"
+              },
+              "risks": {
+                "type": "string"
+              },
+              "safeguards": {
+                "type": "string"
+              }
+            }
+          }
+        ]
       },
       "RecordVendorReview": {
         "allOf": [
@@ -156821,7 +156749,9 @@
         "type": "object",
         "required": [
           "id",
-          "name"
+          "name",
+          "slug",
+          "origin"
         ],
         "properties": {
           "id": {
@@ -156829,6 +156759,13 @@
           },
           "name": {
             "type": "string"
+          },
+          "origin": {
+            "$ref": "#/components/schemas/Origin"
+          },
+          "slug": {
+            "type": "string",
+            "description": "The pack's framework identifier and origin, as on a request's requirements."
           }
         }
       },
@@ -157034,6 +156971,8 @@
         "required": [
           "packId",
           "framework",
+          "slug",
+          "origin",
           "identifier"
         ],
         "properties": {
@@ -157044,8 +156983,15 @@
           "identifier": {
             "type": "string"
           },
+          "origin": {
+            "$ref": "#/components/schemas/Origin"
+          },
           "packId": {
             "type": "string"
+          },
+          "slug": {
+            "type": "string",
+            "description": "The pack's framework identifier and origin: the parts of a framework shipped in parts\n(SOC 2) are shown as one framework."
           }
         }
       },
@@ -175381,6 +175327,93 @@
           "excluded"
         ]
       },
+      "TransferAssessment": {
+        "type": "object",
+        "required": [
+          "id",
+          "vendorRevision",
+          "destination",
+          "description",
+          "mechanism",
+          "risks",
+          "safeguards",
+          "residualRisk",
+          "decision",
+          "recordedBy",
+          "recordedAt"
+        ],
+        "properties": {
+          "decision": {
+            "type": "string"
+          },
+          "description": {
+            "type": "string"
+          },
+          "destination": {
+            "type": "string"
+          },
+          "id": {
+            "type": "string"
+          },
+          "mechanism": {
+            "type": "string"
+          },
+          "recordedAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "recordedBy": {
+            "$ref": "#/components/schemas/PersonRef"
+          },
+          "residualRisk": {
+            "type": "string"
+          },
+          "risks": {
+            "type": "string"
+          },
+          "safeguards": {
+            "type": "string"
+          },
+          "vendorRevision": {
+            "type": "integer",
+            "format": "int32"
+          }
+        }
+      },
+      "TransferAssessments": {
+        "type": "object",
+        "required": [
+          "records",
+          "destinations"
+        ],
+        "properties": {
+          "destinations": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "nextBefore": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "records": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/TransferAssessment"
+            }
+          }
+        }
+      },
+      "TransferDecision": {
+        "type": "string",
+        "enum": [
+          "proceed",
+          "suspend"
+        ]
+      },
       "TreatmentControlLink": {
         "type": "object",
         "required": [
@@ -175891,6 +175924,8 @@
         "description": "An active framework with what the public page says about it, as operators see it.",
         "required": [
           "packId",
+          "origin",
+          "framework",
           "name",
           "status",
           "certificateId"
@@ -175903,8 +175938,15 @@
             ],
             "description": "Trust Center publication that proves the status; null when none is chosen."
           },
+          "framework": {
+            "type": "string"
+          },
           "name": {
             "type": "string"
+          },
+          "origin": {
+            "$ref": "#/components/schemas/Origin",
+            "description": "Where the pack comes from, with `framework`: the page shows the parts of a framework\nshipped in parts (SOC 2) as one framework."
           },
           "packId": {
             "type": "string"
@@ -176011,6 +176053,8 @@
           "publicUrl",
           "title",
           "summary",
+          "publicVisible",
+          "indexingEnabled",
           "subprocessorsEnabled",
           "frameworksEnabled",
           "ndaText",
@@ -176088,6 +176132,9 @@
             "type": "boolean",
             "description": "Whether the public page lists the workspace's active frameworks."
           },
+          "indexingEnabled": {
+            "type": "boolean"
+          },
           "links": {
             "type": "array",
             "items": {
@@ -176127,6 +176174,9 @@
           "publicUrl": {
             "type": "string",
             "description": "The public page's address: the Trust Center site's origin when this workspace is the one\n`OPEN_COMPLIANCE_TRUST_CENTER_ORIGIN` serves, otherwise `<APP_ORIGIN>/trust/<slug>`."
+          },
+          "publicVisible": {
+            "type": "boolean"
           },
           "slug": {
             "type": "string"
@@ -177628,6 +177678,12 @@
             ],
             "description": "Whether the public page lists active frameworks; omitted preserves the current choice."
           },
+          "indexingEnabled": {
+            "type": [
+              "boolean",
+              "null"
+            ]
+          },
           "links": {
             "type": [
               "array",
@@ -177664,6 +177720,12 @@
               "null"
             ],
             "description": "An `https://` privacy notice; null or blank removes it, omitted preserves it."
+          },
+          "publicVisible": {
+            "type": [
+              "boolean",
+              "null"
+            ]
           },
           "subprocessorsEnabled": {
             "type": "boolean"

@@ -1,3 +1,4 @@
+import { translate } from "../i18n/controlsFrameworks";
 import type { WorkspaceAccess } from "../api";
 import { isValidMemberId } from "../assignment-members/transport";
 import type { paths } from "../generated/schema";
@@ -15,14 +16,13 @@ export type FrameworkReference = Page["references"][number];
 export type FrameworkCitation = Pick<AttachReference, "framework" | "edition" | "referenceCode">;
 
 export const frameworkLabels: Record<FrameworkCitation["framework"], string> = {
-  soc2: "SOC 2",
-  iso27001: "ISO/IEC 27001",
-  nist_csf: "NIST CSF",
-  cis_controls: "CIS Controls",
+  get soc2() { return translate("soc2"); },
+  get iso27001() { return translate("isoIEC27001"); },
+  get nist_csf() { return translate("nistCSF"); },
+  get cis_controls() { return translate("cisControls"); },
 };
 
 const identifier = /^[A-Za-z0-9]+(?:[._-][A-Za-z0-9]+)*$/;
-const identifierRule = "Use letters or numbers separated by single periods, underscores, or hyphens.";
 
 export type FrameworkCitationField = "framework" | "edition" | "referenceCode";
 
@@ -33,13 +33,13 @@ export function checkFrameworkCitation(
   const editionValue = edition.trim();
   const codeValue = referenceCode.trim();
   if (typeof framework !== "string" || !Object.hasOwn(frameworkLabels, framework)) {
-    return { error: { field: "framework", message: "Select a framework." } };
+    return { error: { field: "framework", message: translate("selectAFrameworkText") } };
   }
   if (editionValue.length > FRAMEWORK_EDITION_MAX || !identifier.test(editionValue)) {
-    return { error: { field: "edition", message: `Enter an edition of up to ${FRAMEWORK_EDITION_MAX} characters. ${identifierRule}` } };
+    return { error: { field: "edition", message: translate("enterAnEditionOfUpTo1Characters", { value: FRAMEWORK_EDITION_MAX, second: translate("useLettersOrNumbersSeparatedBySinglePeriods") }) } };
   }
   if (codeValue.length > EXTERNAL_CODE_MAX || !identifier.test(codeValue)) {
-    return { error: { field: "referenceCode", message: `Enter a code of up to ${EXTERNAL_CODE_MAX} characters. ${identifierRule}` } };
+    return { error: { field: "referenceCode", message: translate("enterACodeOfUpTo1Characters", { value: EXTERNAL_CODE_MAX, second: translate("useLettersOrNumbersSeparatedBySinglePeriods") }) } };
   }
   return {
     value: {

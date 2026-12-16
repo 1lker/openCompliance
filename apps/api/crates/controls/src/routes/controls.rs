@@ -208,13 +208,6 @@ pub(super) fn routes() -> ApiRoutes {
             .layer(DefaultBodyLimit::max(limits::BODY_LIMIT_16K)),
         )
         .route(
-            "/workspace/readiness/evidence-requests",
-            route_guard::get(
-                Members(MANAGE_PROGRAM),
-                control_register::evidence_requests::readiness::list,
-            ),
-        )
-        .route(
             "/workspace/readiness/control-evidence",
             route_guard::get(Members(MANAGE_PROGRAM), control_register::readiness::list),
         )
