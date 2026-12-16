@@ -245,10 +245,30 @@
 /* The section's heading is the card's own header row, with the card's one hairline under it. */
 .oc-form-section-heading {
   display: flex;
-  flex-direction: column;
-  gap: var(--spacing-0-5);
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--spacing-2) var(--spacing-3);
   padding: var(--spacing-3) var(--oc-panel-card-inset);
   border-block-end: 1px solid var(--color-border);
+}
+
+.oc-form-section-heading-text {
+  flex: 1 1 auto;
+  display: flex;
+  flex-direction: column;
+  gap: var(--spacing-0-5);
+  min-inline-size: 0;
+}
+
+/* The section's action sits at the end of the heading row; it takes its own line under the title when it does not fit. */
+.oc-form-section-actions {
+  flex: none;
+}
+
+/* A 32 px action must not grow the heading row: it borrows the row's block padding. */
+.oc-form-section-heading:has(.oc-form-section-actions) {
+  padding-block: var(--spacing-2);
 }
 
 .oc-form-section-fields {

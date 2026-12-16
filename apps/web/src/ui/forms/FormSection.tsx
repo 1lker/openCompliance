@@ -7,8 +7,10 @@ import "../overlay/panel.css";
  * ("Basics", "Ownership", "Review schedule"). A form that uses sections puts every field in one; a form without
  * sections is drawn as a single card by the drawer. Without a `title` it is a plain card (a stepped drawer's list).
  */
-export function FormSection({ title, description, headingRef, children }: {
+export function FormSection({ title, description, actions, headingRef, children }: {
   title?: string;
+  /** The section's one action ("Add attendee"), at the end of the heading row. Needs a `title`. */
+  actions?: ReactNode;
   /** For a stepped drawer that moves focus to the step's heading: the heading takes `tabIndex={-1}`. */
   headingRef?: Ref<HTMLHeadingElement>;
   /** One short line of help under the heading, in secondary ink. */
@@ -20,9 +22,12 @@ export function FormSection({ title, description, headingRef, children }: {
     <section className="oc-form-section" aria-labelledby={title ? headingId : undefined}>
       {title && (
         <div className="oc-form-section-heading">
-          <Text as="h3" aria-level={2} type="label" weight="semibold" display="block" id={headingId}
-            ref={headingRef as Ref<HTMLElement>} tabIndex={headingRef ? -1 : undefined}>{title}</Text>
-          {description && <Text type="supporting" color="secondary" display="block">{description}</Text>}
+          <div className="oc-form-section-heading-text">
+            <Text as="h3" aria-level={2} type="label" weight="semibold" display="block" id={headingId}
+              ref={headingRef as Ref<HTMLElement>} tabIndex={headingRef ? -1 : undefined}>{title}</Text>
+            {description && <Text type="supporting" color="secondary" display="block">{description}</Text>}
+          </div>
+          {actions && <div className="oc-form-section-actions">{actions}</div>}
         </div>
       )}
       <div className="oc-form-section-fields">{children}</div>

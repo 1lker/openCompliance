@@ -386,7 +386,17 @@ export function ManagementReviewFormDrawer({
           isDisabled={busy}
         />
       </FormSection>
-      <FormSection title={t("attendees")}>
+      <FormSection
+        title={t("attendees")}
+        actions={(
+          <Button
+            label={t("addAttendee")}
+            variant="secondary"
+            isDisabled={busy}
+            onClick={() => setAttendees((prev) => [...prev, { name: "", roleTitle: "" }])}
+          />
+        )}
+      >
         <ContentStack>
           {attendeesTooMany && (
             <Notice
@@ -435,14 +445,6 @@ export function ManagementReviewFormDrawer({
               </TightStack>
             );
           })}
-          <Actions>
-            <Button
-              label={t("addAttendee")}
-              variant="secondary"
-              isDisabled={busy}
-              onClick={() => setAttendees((prev) => [...prev, { name: "", roleTitle: "" }])}
-            />
-          </Actions>
         </ContentStack>
       </FormSection>
 
@@ -531,7 +533,17 @@ export function ManagementReviewFormDrawer({
             </ContentStack>
           </FormSection>
 
-          <FormSection title={t("decisions")}>
+          <FormSection
+            title={t("decisions")}
+            actions={(
+              <Button
+                label={t("addDecision")}
+                variant="secondary"
+                isDisabled={busy}
+                onClick={() => setDecisions((prev) => [...prev, { category: "continual_improvement", summary: "" }])}
+              />
+            )}
+          >
             <ContentStack>
               {decisionsTooMany && (
                 <Notice
@@ -575,14 +587,6 @@ export function ManagementReviewFormDrawer({
                   </Actions>
                 </TightStack>
               ))}
-              <Actions>
-                <Button
-                  label={t("addDecision")}
-                  variant="secondary"
-                  isDisabled={busy}
-                  onClick={() => setDecisions((prev) => [...prev, { category: "continual_improvement", summary: "" }])}
-                />
-              </Actions>
             </ContentStack>
           </FormSection>
         </>
