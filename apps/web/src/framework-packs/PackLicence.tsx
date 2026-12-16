@@ -1,4 +1,5 @@
 import { useTranslation } from "react-i18next";
+import { packListName } from "./frameworkFamilies";
 import { Link } from "@astryxdesign/core/Link";
 import { Text } from "@astryxdesign/core/Text";
 import { useState } from "react";
@@ -27,7 +28,7 @@ export function PackLicenceTrigger({ pack, onOpen }: { pack: PackSummary; onOpen
 export function PackLicenceDrawer({ pack, isOpen, onClose }: { pack: PackSummary; isOpen: boolean; onClose: () => void }) {
   const { t } = useTranslation("controls-frameworks");
   return (
-    <InfoDrawer title={t("licenceNote")} mark={{ kind: "framework", id: pack.framework }} subtitle={pack.name} isOpen={isOpen}
+    <InfoDrawer title={t("licenceNote")} mark={{ kind: "framework", id: pack.framework }} subtitle={packListName(pack)} isOpen={isOpen}
       onClose={onClose}>
       <Facts
         placement="peek"

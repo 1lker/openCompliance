@@ -1,6 +1,7 @@
 import { useTranslation } from "react-i18next";
 import { translate } from "../i18n/controlsFrameworks";
 import { formatCount } from "../ui/format";
+import { frameworkGroup } from "../framework-packs/frameworkFamilies";
 import { Button } from "@astryxdesign/core/Button";
 import { CheckboxList, CheckboxListItem } from "@astryxdesign/core/CheckboxList";
 import { Heading } from "@astryxdesign/core/Heading";
@@ -79,7 +80,9 @@ function groupCodes(library: StarterLibrary, requirements: { framework: string; 
   const groups: CodeGroup[] = [];
   for (const requirement of requirements) {
     const key = libraryPackKey(requirement);
-    const name = library.packs.find((pack) => libraryPackKey(pack) === key)?.name ?? requirement.framework;
+    const pack = library.packs.find((candidate) => libraryPackKey(candidate) === key);
+    // A framework shipped in parts (SOC 2) is one group under its name.
+    const name = pack ? frameworkGroup(pack.framework, pack.name).name : requirement.framework;
     const group = groups.find((item) => item.name === name);
     if (group) group.codes.push(requirement.identifier);
     else groups.push({ name, codes: [requirement.identifier] });
@@ -241,7 +244,7 @@ export default function StarterControlsDrawer({ access, search, openOn, entryId,
   const hasUnchosenFrameworks = library !== undefined && library.packs.some((pack) => !packs.includes(libraryPackKey(pack)));
   const toActivate = chosenPacks.filter((pack) => !pack.active);
   const adoptedCount = library?.entries.filter((entry) => entry.status === "adopted").length ?? 0;
-  const packNames = chosenPacks.map((pack) => pack.name);
+  const packNames = [...new Set(chosenPacks.map((pack) => frameworkGroup(pack.framework, pack.name).name))];
   const mappingUpdates = library?.mappingUpdates ?? [];
   const updateFrameworks = library
     ? [...new Set(mappingUpdates.flatMap((update) => groupCodes(library, update.requirements).map((group) => group.name)))]

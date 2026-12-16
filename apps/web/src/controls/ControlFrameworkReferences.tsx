@@ -1,5 +1,6 @@
 import { useTranslation } from "react-i18next";
 import { Banner } from "@astryxdesign/core/Banner";
+import { frameworkGroup } from "../framework-packs/frameworkFamilies";
 import { Button } from "@astryxdesign/core/Button";
 import { DropdownMenu, DropdownMenuItem } from "@astryxdesign/core/DropdownMenu";
 import { MetadataListItem } from "@astryxdesign/core/MetadataList";
@@ -65,7 +66,11 @@ type RequirementGroup = {
 function groupRequirements(requirements: readonly ControlRequirement[]): RequirementGroup[] {
   const groups = new Map<string, RequirementGroup>();
   for (const requirement of requirements) {
-    const key = `${requirement.origin}:${requirement.framework}:${requirement.edition}`;
+    // A framework shipped in parts (SOC 2) is one group under its family's name.
+    const framework = requirement.origin === "shipped"
+      ? frameworkGroup(requirement.framework, requirement.packName)
+      : { key: requirement.framework, name: requirement.packName };
+    const key = `${requirement.origin}:${framework.key}:${requirement.edition}`;
     const existing = groups.get(key);
     if (existing) {
       existing.items.push(requirement);
@@ -73,7 +78,7 @@ function groupRequirements(requirements: readonly ControlRequirement[]): Require
       groups.set(key, {
         key,
         framework: requirement.framework,
-        packName: requirement.packName,
+        packName: framework.name,
         edition: requirement.edition,
         origin: requirement.origin,
         items: [requirement],

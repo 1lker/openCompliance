@@ -17,6 +17,7 @@ use crate::{
     checks::CheckStatus,
     config::DueSoonWindow,
     errors::{self, conflict, forbidden, invalid_code},
+    framework_packs::{Origin, families::same_family_sql},
     people::{PersonRef, person_json, person_sql},
     route_guard::{Admits, OWN_CONTROLS},
     valid_id,
@@ -174,7 +175,8 @@ fn control_derived_joins() -> String {
          ) current_latest_check ON TRUE
          CROSS JOIN LATERAL (
              SELECT COALESCE(jsonb_agg(
-                        jsonb_build_object('id', mapped.id::text, 'name', mapped.name)
+                        jsonb_build_object('id', mapped.id::text, 'name', mapped.name,
+                                           'slug', mapped.framework, 'origin', mapped.origin)
                         ORDER BY mapped.name, mapped.id
                     ) FILTER (WHERE mapped.pack_row = 1), '[]'::jsonb) AS frameworks,
                     COALESCE(jsonb_agg(
@@ -182,7 +184,7 @@ fn control_derived_joins() -> String {
                     ), '[]'::jsonb) AS requirement_refs,
                     count(*) AS requirement_count
              FROM (
-                 SELECT pack.id, pack.name, requirement.identifier, requirement.position,
+                 SELECT pack.id, pack.name, pack.framework, pack.origin, requirement.identifier, requirement.position,
                         row_number() OVER (PARTITION BY pack.id ORDER BY requirement.position) AS pack_row
                  FROM framework_requirement_mappings mapping
                  JOIN framework_pack_requirements requirement
@@ -639,6 +641,10 @@ impl CreateControl {
 pub struct ControlFramework {
     pub id: String,
     pub name: String,
+    /// The pack's framework identifier and origin: the parts of a framework shipped in parts
+    /// (SOC 2) are shown as one framework.
+    pub slug: String,
+    pub origin: Origin,
 }
 
 /// The newest non-tombstoned check receipt pinned to a control's current revision.
@@ -797,7 +803,7 @@ pub struct ControlPage {
         ("applicability" = inline(Option<Applicability>), Query, description = "Only controls whose current definition has this applicability"),
         ("evidenceCadence" = inline(Option<evidence_schedule::CadenceFilter>), Query, description = "Only controls whose current definition has this evidence type; not_set for controls without one"),
         ("freshness" = inline(Option<evidence_schedule::FreshnessState>), Query, description = "Only controls whose evidence on the current revision is in this state, the one each control reports as freshness"),
-        ("framework" = Option<String>, Query, description = "Only controls mapped to a requirement in this active framework pack ID"),
+        ("framework" = Option<String>, Query, description = "Only controls mapped to a requirement in this active framework pack ID, or in any active part of the framework it is a part of (SOC 2)"),
         ("owner" = Option<String>, Query, description = "Only controls whose current definition names this owner"),
         ("review" = inline(Option<ReviewFilter>), Query, description = "Only controls whose next review is in this time state, by the rule My work uses"),
         ("sort" = inline(Option<ControlSort>), Query, description = "Order of the page: newest (default), title_asc, title_desc, next_review_asc or next_review_desc"),
@@ -896,9 +902,14 @@ pub async fn list(
                        = (requirement.workspace_id, requirement.pack_id)
                  WHERE (mapping.workspace_id, mapping.control_id) = (c.workspace_id, c.id)
                    AND mapping.unmapped_at IS NULL
-                   AND pack.id = {param}
+                   AND (pack.id = {param} OR EXISTS (
+                        SELECT 1 FROM framework_packs chosen
+                        WHERE (chosen.workspace_id, chosen.id) = (pack.workspace_id, {param})
+                          AND {same_family}
+                   ))
                    AND {PACK_ACTIVE}
-             ))"
+             ))",
+            same_family = same_family_sql("chosen", "pack"),
         )
     };
     let review_state = work_date_state("current_review.due_on", "$7::int");
@@ -1015,19 +1026,25 @@ pub async fn list(
     .into_iter()
     .map(|DbJson(person)| person)
     .collect();
-    let frameworks = sqlx::query_as::<_, (String, String)>(sqlx::AssertSqlSafe(format!(
-        "SELECT pack.id::text, pack.name
+    let frameworks =
+        sqlx::query_as::<_, (String, String, String, Origin)>(sqlx::AssertSqlSafe(format!(
+            "SELECT pack.id::text, pack.name, pack.framework, pack.origin
          FROM framework_packs pack
          WHERE pack.workspace_id = $1 AND {PACK_ACTIVE}
          ORDER BY pack.name ASC, pack.id ASC"
-    )))
-    .bind(&member.workspace_id)
-    .fetch_all(&mut *tx)
-    .await
-    .map_err(errors::database_unavailable)?
-    .into_iter()
-    .map(|(id, name)| ControlFramework { id, name })
-    .collect();
+        )))
+        .bind(&member.workspace_id)
+        .fetch_all(&mut *tx)
+        .await
+        .map_err(errors::database_unavailable)?
+        .into_iter()
+        .map(|(id, name, slug, origin)| ControlFramework {
+            id,
+            name,
+            slug,
+            origin,
+        })
+        .collect();
     tx.commit().await.map_err(errors::database_unavailable)?;
     Ok(Json(ControlPage {
         access: member,

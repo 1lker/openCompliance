@@ -1,6 +1,7 @@
 import { useTranslation } from "react-i18next";
 import { translate } from "../i18n/controlsFrameworks";
 import { BreadcrumbItem, Breadcrumbs } from "@astryxdesign/core/Breadcrumbs";
+import { packListName } from "./frameworkFamilies";
 import { Button } from "@astryxdesign/core/Button";
 import { Text } from "@astryxdesign/core/Text";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
@@ -206,7 +207,7 @@ export default function FrameworkPageShell({
     packs.data && !packSummary
       ? t("frameworkUnavailable")
       : packSummary && !packSummary.active
-        ? packSummary.name
+        ? packListName(packSummary)
         : undefined,
   );
 
@@ -230,7 +231,7 @@ export default function FrameworkPageShell({
         void queryClient.invalidateQueries({ queryKey: gdprKeys.readiness(access, updated.framework), exact: true });
       }
       setActivateOpen(false);
-      showToastAfterDialogClose(() => toast.done(t("label1Activated", { value: updated.name })));
+      showToastAfterDialogClose(() => toast.done(t("label1Activated", { value: packListName(updated) })));
     },
     onError: (failure) => {
       if (!isScopeFailure(failure)) return;
@@ -364,17 +365,17 @@ export default function FrameworkPageShell({
         areaBreadcrumbs={[
           { label: t("program") },
           { label: t("frameworks"), href: workspaceHref("frameworks") },
-          { label: packSummary.name },
+          { label: packListName(packSummary) },
         ]}
       >
         <Page
           type="record"
-          title={packSummary.name}
+          title={packListName(packSummary)}
           mark={{ kind: "framework", id: packSummary.framework }}
           breadcrumbs={(
             <Breadcrumbs label={t("frameworkNavigation")}>
               <BreadcrumbItem href={workspaceHref("frameworks")}>{t("frameworks")}</BreadcrumbItem>
-              <BreadcrumbItem isCurrent>{packSummary.name}</BreadcrumbItem>
+              <BreadcrumbItem isCurrent>{packListName(packSummary)}</BreadcrumbItem>
             </Breadcrumbs>
           )}
           notice={packs.isError ? (
@@ -400,7 +401,7 @@ export default function FrameworkPageShell({
           )}
           primaryAction={canActivate ? (
             <Button
-              label={t("activate1Text", { value: packSummary.name })}
+              label={t("activate1Text", { value: packListName(packSummary) })}
               variant="primary"
               isLoading={activateMutation.isPending}
               onClick={() => {
@@ -414,12 +415,12 @@ export default function FrameworkPageShell({
             <OverlayPresence value={activateOpen ? packSummary : null}>
               {(activePack) => (
                 <ActivateFrameworksDialog
-                  names={[activePack.name]}
+                  names={[packListName(activePack)]}
                   requirementCount={activePack.requirementCount}
                   isIso={isIso}
                   isBusy={activateMutation.isPending}
                   error={activateMutation.isError && !isScopeFailure(activateMutation.error)
-                    ? t("couldNotActivate1NothingWasChanged", { value: activePack.name })
+                    ? t("couldNotActivate1NothingWasChanged", { value: packListName(activePack) })
                     : undefined}
                   onConfirm={() => activateMutation.mutate(activePack)}
                   onCancel={() => {
@@ -453,7 +454,7 @@ export default function FrameworkPageShell({
     const showIsoGapsCount = isoGapsCount !== undefined && (isoHasSoa || isoGapsCount > 0);
     const isoTabs = (
       <AreaNav
-        label={t("label1Sections", { value: packSummary.name })}
+        label={t("label1Sections", { value: packListName(packSummary) })}
         currentId={activeIsoSection}
         hasDivider={false}
         items={ISO_FRAMEWORK_SECTIONS.map((section) => ({
@@ -470,12 +471,12 @@ export default function FrameworkPageShell({
     return (
       <ShellActionsContext.Provider value={childShellActions}>
         <PageHostProvider
-          fallbackTitle={packSummary.name}
+          fallbackTitle={packListName(packSummary)}
           fallbackMark={{ kind: "framework", id: "iso-iec-27001" }}
           areaBreadcrumbs={[
             { label: t("program") },
             { label: t("frameworks"), href: workspaceHref("frameworks") },
-            { label: packSummary.name, href: isoSectionHref("overview") },
+            { label: packListName(packSummary), href: isoSectionHref("overview") },
           ]}
           areaTabs={isoTabs}
         >
@@ -530,18 +531,18 @@ export default function FrameworkPageShell({
       : []),
   ];
   const frameworkTabs = (
-    <AreaNav label={t("label1Sections", { value: packSummary.name })} currentId={activeTab} hasDivider={false} items={frameworkSections} />
+    <AreaNav label={t("label1Sections", { value: packListName(packSummary) })} currentId={activeTab} hasDivider={false} items={frameworkSections} />
   );
 
   return (
     <ShellActionsContext.Provider value={childShellActions}>
       <PageHostProvider
-        fallbackTitle={viewingStatement ? undefined : packSummary.name}
+        fallbackTitle={viewingStatement ? undefined : packListName(packSummary)}
         fallbackMark={viewingStatement ? undefined : { kind: "framework", id: packSummary.framework }}
         areaBreadcrumbs={[
           { label: t("program") },
           { label: t("frameworks"), href: workspaceHref("frameworks") },
-          { label: packSummary.name, href: packHref(pack) },
+          { label: packListName(packSummary), href: packHref(pack) },
         ]}
         areaTabs={activeTab === "applicability" ? undefined : frameworkTabs}
       >
@@ -549,7 +550,7 @@ export default function FrameworkPageShell({
           <FrameworkApplicabilitySection
             access={access}
             pack={packSummary}
-            tabs={{ label: t("label1Sections", { value: packSummary.name }), items: frameworkSections, currentId: "applicability" }}
+            tabs={{ label: t("label1Sections", { value: packListName(packSummary) }), items: frameworkSections, currentId: "applicability" }}
             search={search}
             onNavigateSearch={onNavigateSearch}
             onAccessChange={onAccessChange}

@@ -1,5 +1,6 @@
 import { useTranslation } from "react-i18next";
 import { formatCount } from "../ui/format";
+import { packListName } from "./frameworkFamilies";
 import { Button } from "@astryxdesign/core/Button";
 import { EmptyState as AstryxEmptyState } from "@astryxdesign/core/EmptyState";
 import { Text } from "@astryxdesign/core/Text";
@@ -216,7 +217,7 @@ export function InactivePackPreviewBody({
                 actions={<Button label={t("clearSearch")} variant="secondary" onClick={() => setQuery("")} />}
               />
             ) : (
-              <TreeList items={items} aria-label={t("label1RequirementsPreview", { value: pack.name })} />
+              <TreeList items={items} aria-label={t("label1RequirementsPreview", { value: packListName(pack) })} />
             )}
           </ContentStack>
         )}
@@ -252,7 +253,7 @@ export function FrameworkPreviewPeek({
     <PeekPanel
       isOpen={isOpen}
       onClose={onClose}
-      title={pack.name}
+      title={packListName(pack)}
       mark={{ kind: "framework", id: pack.framework }}
       focusKey={`${pack.origin}/${pack.framework}/${pack.edition}`}
       footer={(
@@ -260,7 +261,7 @@ export function FrameworkPreviewPeek({
           <Button label={t("openFullPage")} variant="secondary" href={packHref(pack)} />
           {canActivate && !pack.active && (
             <Button
-              label={t("activate1Text", { value: pack.name })}
+              label={t("activate1Text", { value: packListName(pack) })}
               variant="primary"
               isLoading={isActivating}
               onClick={() => onActivate(pack)}
@@ -302,7 +303,7 @@ export function ActiveFrameworkPeek({
     <PeekPanel
       isOpen={isOpen}
       onClose={onClose}
-      title={pack.name}
+      title={packListName(pack)}
       mark={{ kind: "framework", id: pack.framework }}
       focusKey={`${pack.origin}/${pack.framework}/${pack.edition}`}
       footer={<Button label={t("openFullPage")} variant="secondary" href={packHref(pack)} />}
@@ -331,7 +332,7 @@ export function ActiveFrameworkPeek({
         </PeekBlock>
         {!isIso && (
           <RecordSections
-            label={t("label1Sections", { value: pack.name })}
+            label={t("label1Sections", { value: packListName(pack) })}
             sections={[
               { label: t("requirements"), href: packHref(pack), count: pack.requirementCount },
               { label: t("applicabilityStatements"), href: frameworkApplicabilityHref(pack) },

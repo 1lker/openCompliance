@@ -1,5 +1,6 @@
 import { useTranslation } from "react-i18next";
 import { formatCount } from "../ui/format";
+import { frameworkNames } from "../framework-packs/frameworkFamilies";
 import { Button } from "@astryxdesign/core/Button";
 import { EmptyState } from "@astryxdesign/core/EmptyState";
 import { MetadataListItem } from "@astryxdesign/core/MetadataList";
@@ -87,7 +88,7 @@ export default function ControlPeek({
   const externalCode = control?.externalCode?.trim();
   const mappedFrameworks = control?.frameworks ?? [];
   const subtitle = control
-    ? (externalCode || (mappedFrameworks.length > 0 ? mappedFrameworks.map((item) => item.name).join(", ") : undefined))
+    ? (externalCode || (mappedFrameworks.length > 0 ? frameworkNames(mappedFrameworks).join(", ") : undefined))
     : undefined;
   const canEdit = control && !control.retirement ? changesControl(access, control) : false;
   const canRequest = canEdit;

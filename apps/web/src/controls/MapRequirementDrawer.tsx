@@ -2,6 +2,7 @@ import { useTranslation } from "react-i18next";
 import { translate } from "../i18n/controlsFrameworks";
 import { formatCount } from "../ui/format";
 import { Selector } from "@astryxdesign/core/Selector";
+import { FAMILIES, familyPart, familyParts, packListName } from "../framework-packs/frameworkFamilies";
 import { Text } from "@astryxdesign/core/Text";
 import { skipToken, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
@@ -34,6 +35,22 @@ const COVERAGE_OPTIONS: readonly { value: CoverageFilter; label: string }[] = [
 
 function isCoverageFilter(value: string): value is CoverageFilter {
   return value === "no_control" || value === "mapped";
+}
+
+function familyValue(familyId: string) {
+  return `family:${familyId}`;
+}
+
+/** The pack a framework option opens: the pack itself, or a family's first active part in the family's order. */
+function firstPackKey(activePacks: readonly PackSummary[], value: string | undefined): string | undefined {
+  if (!value?.startsWith("family:")) return value;
+  const family = FAMILIES.find((candidate) => familyValue(candidate.id) === value);
+  if (!family) return undefined;
+  for (const part of familyParts(family)) {
+    const pack = activePacks.find((candidate) => familyPart(candidate)?.part.framework === part.framework);
+    if (pack) return packKey(pack);
+  }
+  return undefined;
 }
 
 function packOptionLabel(pack: PackSummary, duplicateNames: ReadonlySet<string>): string {
@@ -94,15 +111,32 @@ export default function MapRequirementDrawer({
     return new Set([...counts.entries()].filter(([, n]) => n > 1).map(([name]) => name));
   }, [activePacks]);
 
-  const packOptions = useMemo(
-    () => activePacks.map((pack) => ({ value: packKey(pack), label: packOptionLabel(pack, duplicateNames) })),
-    [activePacks, duplicateNames],
-  );
+  // A framework shipped in parts (SOC 2) is one option; its active parts are chosen in a second field.
+  const packOptions = useMemo(() => {
+    const options: { value: string; label: string }[] = [];
+    for (const pack of activePacks) {
+      const found = familyPart(pack);
+      if (!found) {
+        options.push({ value: packKey(pack), label: packOptionLabel(pack, duplicateNames) });
+      } else if (!options.some((option) => option.value === familyValue(found.family.id))) {
+        options.push({ value: familyValue(found.family.id), label: found.family.name });
+      }
+    }
+    return options;
+  }, [activePacks, duplicateNames]);
 
   const chosenPack = useMemo(
     () => activePacks.find((pack) => packKey(pack) === selectedPackKey),
     [activePacks, selectedPackKey],
   );
+  const chosenFamily = chosenPack ? familyPart(chosenPack)?.family : undefined;
+  const partOptions = useMemo(() => {
+    if (!chosenFamily) return [];
+    return familyParts(chosenFamily).flatMap((part) => {
+      const pack = activePacks.find((candidate) => familyPart(candidate)?.part.framework === part.framework);
+      return pack ? [{ value: packKey(pack), label: part.label, description: part.description }] : [];
+    });
+  }, [activePacks, chosenFamily]);
 
   const gaps = useQuery(
     isOpen && chosenPack
@@ -137,9 +171,9 @@ export default function MapRequirementDrawer({
     if (!isOpen || activePacks.length === 0) return;
     setSelectedPackKey((current) => {
       if (current && activePacks.some((pack) => packKey(pack) === current)) return current;
-      return packKey(activePacks[0]!);
+      return firstPackKey(activePacks, packOptions[0]?.value) ?? packKey(activePacks[0]!);
     });
-  }, [isOpen, activePacks]);
+  }, [isOpen, activePacks, packOptions]);
 
   const requirements = gaps.data?.requirements;
   const loadingReqs = Boolean(chosenPack) && gaps.isPending;
@@ -199,14 +233,14 @@ export default function MapRequirementDrawer({
     return {
       key: requirement.identifier,
       title: `${requirement.identifier} ${requirement.title}`,
-      kind: parent ? `${parent.identifier} ${parent.title}` : (chosenPack?.name ?? t("requirement")),
+      kind: parent ? `${parent.identifier} ${parent.title}` : (chosenPack ? packListName(chosenPack) : t("requirement")),
       result: requirement.state === "no_control"
         ? <CoverageText coverage="no_control" />
         : requirement.readiness
           ? <ReadinessText state={requirement.readiness} />
           : <Text color="secondary">{t("controlCount", { count, value: formatCount(count) })}</Text>,
     };
-  }), [byIdentifier, chosenPack?.name, visibleRequirements]);
+  }), [byIdentifier, chosenPack, visibleRequirements]);
 
   const trayItems: TrayItem[] = useMemo(() => selectedIds.map((identifier) => {
     const requirement = byIdentifier.get(identifier);
@@ -216,6 +250,10 @@ export default function MapRequirementDrawer({
       onRemove: () => removeKey(identifier),
     };
   }), [byIdentifier, removeKey, selectedIds]);
+
+  function handleFrameworkChange(next: string | undefined) {
+    handlePackChange(next ? firstPackKey(activePacks, next) : undefined);
+  }
 
   function handlePackChange(next: string | undefined) {
     setSelectedPackKey(next);
@@ -351,13 +389,22 @@ export default function MapRequirementDrawer({
           <Selector
             label={t("framework")}
             options={packOptions}
-            value={selectedPackKey}
-            onChange={handlePackChange}
+            value={chosenFamily ? familyValue(chosenFamily.id) : selectedPackKey}
+            onChange={handleFrameworkChange}
             hasSearch={packOptions.length > 6}
             isDisabled={busy || packs.isPending || packOptions.length === 0}
             isLoading={packs.isPending}
             placeholder={packs.isPending ? t("loadingFrameworks") : t("chooseAnActiveFrameworkText")}
           />
+          {chosenFamily && partOptions.length > 1 && (
+            <Selector
+              label={chosenFamily.partLabel}
+              options={partOptions}
+              value={selectedPackKey}
+              onChange={handlePackChange}
+              isDisabled={busy}
+            />
+          )}
           {chosenPack && (
             <RecordPicker
               label={t("requirements")}

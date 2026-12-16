@@ -1,4 +1,5 @@
 {
+  "trustServicesCategory": "Trust Services Category",
   "critical": "Critical", "medium": "Medium", "scopeSystem": "System", "scopeEntity": "Organizational entity", "scopeEnvironment": "Environment",
   "controlCount_one": "{{value}} control",
   "controlCount_other": "{{value}} controls",

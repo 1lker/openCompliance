@@ -1,6 +1,7 @@
 import { useTranslation } from "react-i18next";
 import { translate } from "../i18n/controlsFrameworks";
 import { formatCount } from "../ui/format";
+import { frameworkGroup } from "./frameworkFamilies";
 import { Link } from "@astryxdesign/core/Link";
 import { Text } from "@astryxdesign/core/Text";
 import { useQuery } from "@tanstack/react-query";
@@ -27,7 +28,12 @@ function byFramework(linked: Linked[]) {
     const key = `${item.framework}/${item.edition}`;
     const group = groups.find((existing) => existing.key === key);
     if (group) group.items.push(item);
-    else groups.push({ key, framework: item.framework, name: item.name, active: item.active, items: [item] });
+    else {
+      // One part of a framework shipped in parts reads as `SOC 2 · Availability`.
+      const named = frameworkGroup(item.framework, item.name);
+      const name = named.part ? `${named.name} · ${named.part}` : item.name;
+      groups.push({ key, framework: item.framework, name, active: item.active, items: [item] });
+    }
   }
   return [...groups.filter((group) => group.active), ...groups.filter((group) => !group.active)];
 }

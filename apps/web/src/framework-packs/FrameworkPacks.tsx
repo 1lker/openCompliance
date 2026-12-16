@@ -21,7 +21,9 @@ import { ADOPT_STARTER_CONTROLS_REQUIRES, meets } from "../workspace-session/cap
 import type { NavigateSearchOptions } from "../workspace-session/useWorkspaceNavigation";
 import { ActivateFamilyDialog, ActivateFrameworksDialog, DeactivateFrameworkDialog } from "./ActivateFrameworksDialog";
 import { ActiveFrameworks } from "./ActiveFrameworks";
-import { frameworkEntries, isEntryActive, type FamilyEntry, type FrameworkEntry } from "./frameworkFamilies";
+import {
+  frameworkEntries, frameworkGroup, isEntryActive, packListName, type FamilyEntry, type FrameworkEntry,
+} from "./frameworkFamilies";
 import { frameworkApplicabilityHref, WorkspaceApplicabilitySection } from "./FrameworkApplicabilitySection";
 import { FrameworkCatalogue, matchesCatalogue } from "./FrameworkCatalogue";
 import { FrameworkEditor } from "./FrameworkEditor";
@@ -256,7 +258,7 @@ function PackCatalogue({ access, search, onNavigateSearch, onAccessChange, onAdd
         if (peekedPackKey === packKey(updated)) {
           onNavigateSearch(catalogueSearch(searchField.takeCommittedDraft()), { unwindPeek: true, settled: true });
         }
-        showToastAfterDialogClose(() => toast.done(t("label1Activated", { value: updated.name }), { href: packHref(updated) }));
+        showToastAfterDialogClose(() => toast.done(t("label1Activated", { value: packListName(updated) }), { href: packHref(updated) }));
       },
     });
   }
@@ -265,10 +267,10 @@ function PackCatalogue({ access, search, onNavigateSearch, onAccessChange, onAdd
   function reactivate(pack: PackSummary) {
     setActive.mutate({ pack, active: true }, {
       onSuccess: (updated) => {
-        toast.done(t("label1Activated", { value: updated.name }), { href: packHref(updated) });
+        toast.done(t("label1Activated", { value: packListName(updated) }), { href: packHref(updated) });
       },
       onError: (failure) => {
-        if (!isScopeFailure(failure)) toast.failed(t("couldNotActivate1", { value: pack.name }), { retry: () => reactivate(pack) });
+        if (!isScopeFailure(failure)) toast.failed(t("couldNotActivate1", { value: packListName(pack) }), { retry: () => reactivate(pack) });
       },
     });
   }
@@ -299,7 +301,7 @@ function PackCatalogue({ access, search, onNavigateSearch, onAccessChange, onAdd
     setActive.mutate({ pack, active: false }, {
       onSuccess: (updated) => {
         setDeactivating(undefined);
-        showToastAfterDialogClose(() => toast.done(t("label1Deactivated", { value: updated.name }), { undo: () => reactivate(updated) }));
+        showToastAfterDialogClose(() => toast.done(t("label1Deactivated", { value: packListName(updated) }), { undo: () => reactivate(updated) }));
       },
     });
   }
@@ -382,7 +384,8 @@ function PackCatalogue({ access, search, onNavigateSearch, onAccessChange, onAdd
   const mappableFrameworkNames = starterLibrary.data
     ? [...new Set(mappingUpdates.flatMap((update) => update.requirements.map((req) => {
       const key = libraryPackKey(req);
-      return starterLibrary.data.packs.find((pack) => libraryPackKey(pack) === key)?.name ?? req.framework;
+      const pack = starterLibrary.data.packs.find((candidate) => libraryPackKey(candidate) === key);
+      return pack ? frameworkGroup(pack.framework, pack.name).name : req.framework;
     })))]
     : [];
   const mappingsNotice = mappingUpdates.length > 0 ? (
@@ -444,11 +447,11 @@ function PackCatalogue({ access, search, onNavigateSearch, onAccessChange, onAdd
       <OverlayPresence value={activating ?? null}>
         {(activePack) => (
           <ActivateFrameworksDialog
-            names={[activePack.name]}
+            names={[packListName(activePack)]}
             requirementCount={activePack.requirementCount}
             isIso={isIso27001Pack(activePack)}
             isBusy={setActive.isPending}
-            error={setActive.isError && !isScopeFailure(setActive.error) ? t("couldNotActivate1NothingWasChanged", { value: activePack.name }) : undefined}
+            error={setActive.isError && !isScopeFailure(setActive.error) ? t("couldNotActivate1NothingWasChanged", { value: packListName(activePack) }) : undefined}
             onConfirm={() => activate(activePack)}
             onCancel={() => { setActivating(undefined); setActive.reset(); }}
           />
@@ -476,8 +479,8 @@ function PackCatalogue({ access, search, onNavigateSearch, onAccessChange, onAdd
       </OverlayPresence>
       <OverlayPresence value={deactivating ?? null}>
         {(activePack) => (
-          <DeactivateFrameworkDialog name={activePack.name} isBusy={setActive.isPending}
-            error={setActive.isError && !isScopeFailure(setActive.error) ? t("couldNotDeactivate1NothingWasChanged", { value: activePack.name }) : undefined}
+          <DeactivateFrameworkDialog name={packListName(activePack)} isBusy={setActive.isPending}
+            error={setActive.isError && !isScopeFailure(setActive.error) ? t("couldNotDeactivate1NothingWasChanged", { value: packListName(activePack) }) : undefined}
             onConfirm={() => deactivate(activePack)} onCancel={() => { setDeactivating(undefined); setActive.reset(); }} />
         )}
       </OverlayPresence>

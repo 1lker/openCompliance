@@ -1,4 +1,5 @@
 {
+  "trustServicesCategory": "Güven Hizmetleri Kategorisi",
   "critical": "Kritik", "medium": "Orta", "scopeSystem": "Sistem", "scopeEntity": "Kurumsal birim", "scopeEnvironment": "Ortam",
   "controlCount_one": "{{value}} kontrol",
   "controlCount_other": "{{value}} kontrol",

@@ -1,6 +1,7 @@
 import { useTranslation } from "react-i18next";
 import { translate } from "../i18n/controlsFrameworks";
 import { BreadcrumbItem, Breadcrumbs } from "@astryxdesign/core/Breadcrumbs";
+import { packListName } from "./frameworkFamilies";
 import { useMemo } from "react";
 import type { WorkspaceAccess } from "../api";
 import ApplicabilityStatements, {
@@ -61,16 +62,16 @@ export default function FrameworkApplicabilitySection({
   const { t } = useTranslation("controls-frameworks");
   const host = useMemo<ApplicabilityStatementsHost>(
     () => ({
-      title: pack.name,
+      title: packListName(pack),
       mark: { kind: "framework", id: pack.framework },
       emptyDescription: APPLICABILITY_EMPTY_DESCRIPTION,
       breadcrumbs: (
         <Breadcrumbs label={t("frameworkNavigation")}>
           <BreadcrumbItem href={workspaceHref("frameworks")}>{t("frameworks")}</BreadcrumbItem>
-          <BreadcrumbItem isCurrent>{pack.name}</BreadcrumbItem>
+          <BreadcrumbItem isCurrent>{packListName(pack)}</BreadcrumbItem>
         </Breadcrumbs>
       ),
-      listDocumentTitle: t("applicabilityStatements1", { value: pack.name }),
+      listDocumentTitle: t("applicabilityStatements1", { value: packListName(pack) }),
       detailListLabel: t("applicabilityStatements"),
       routes: applicabilityRoutes(pack),
       tabs,
