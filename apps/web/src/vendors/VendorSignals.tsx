@@ -301,16 +301,14 @@ function SignalFacts({ signals }: { signals: DomainSignals }) {
       ),
     },
   ];
-  if (signals.website) {
-    items.push({
-      label: t("references"),
-      value: signals.website.length ? (
-        <TightStack>
-          {signals.website.map((item) => <WebsiteSource key={item.kind} item={item} />)}
-        </TightStack>
-      ) : <Text color="secondary">{t("none")}</Text>,
-    });
-  }
+  items.push({
+    label: t("references"),
+    value: signals.website?.length ? (
+      <TightStack>
+        {signals.website.map((item) => <WebsiteSource key={item.kind} item={item} />)}
+      </TightStack>
+    ) : <Text color="secondary">{t(signals.website ? "none" : "unavailable")}</Text>,
+  });
   return <Facts placement="stack" items={items} />;
 }
 

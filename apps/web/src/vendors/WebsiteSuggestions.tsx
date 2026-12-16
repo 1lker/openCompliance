@@ -29,12 +29,15 @@ const targets: Record<WebsiteFinding["kind"], { id: string; option?: string }> =
 
 export function WebsiteSource({ item }: { item: WebsiteFinding }) {
   const { t } = useTranslation("vendor-vetting");
+  const source = new URL(item.sourceUrl);
+  const path = source.pathname;
+  const label = path.length > 1 && path.length <= 24 ? source.hostname + path : source.hostname;
   return (
     <ItemLines
       lead={<TextLink href={item.url} isExternalLink>{t(`kinds.${item.kind}`)}</TextLink>}
       supporting={(
         <Text type="supporting" color="secondary">
-          {t("source")} <TextLink href={item.sourceUrl} isExternalLink>{new URL(item.sourceUrl).hostname}</TextLink>
+          {t("source")} <TextLink href={item.sourceUrl} isExternalLink>{label}</TextLink>
         </Text>
       )}
     />
@@ -96,6 +99,7 @@ export function WebsiteSuggestions({ access, vendor, questions, answers, onConfi
   const description = full ? t("limit", { domain })
     : items.length ? t("review")
     : read?.website ? t("none")
+    : unavailable ? undefined
     : t(listed ? "start" : "list", { domain });
   return (
     <Region
