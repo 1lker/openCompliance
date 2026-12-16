@@ -1,3 +1,5 @@
+import { connectorText } from "../connectors/connectorText";
+import { useTranslation } from "react-i18next";
 import { CheckboxInput } from "@astryxdesign/core/CheckboxInput";
 import { TextArea } from "@astryxdesign/core/TextArea";
 import { TextInput } from "@astryxdesign/core/TextInput";
@@ -15,8 +17,8 @@ const DOMAIN = new RegExp(`^(?=.{3,${DOMAIN_MAX}}$)([a-z0-9]([a-z0-9-]{0,61}[a-z
 const SELECTOR = /^[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?(\.[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?)*$/;
 const ASCII = /^[\x20-\x7e]*$/;
 const HOST_ONLY = /^[^\s/:?#@[\]]+$/;
-const DOMAIN_RULE = "Enter the domain name only, such as example.com.";
-const SELECTOR_RULE = "DKIM selectors your domain signs mail with, such as google or selector1 (one per line or comma-separated).";
+const domainRuleText = () => connectorText("providers.emailDomains.enterTheDomainNameOnlySuchAsExample");
+const selectorRuleText = () => connectorText("providers.emailDomains.dkimSelectorsYourDomainSignsMailWithSuch");
 
 function normalized(text: string) {
   return text.trim().replace(/\.$/, "").toLowerCase();
@@ -42,7 +44,7 @@ function internationalHint(text: string): string | undefined {
   const name = normalized(text);
   if (ASCII.test(name)) return undefined;
   const form = internationalForm(name);
-  return form === null ? "International names go in their xn-- form." : `International names go in their xn-- form: enter ${form}.`;
+  return form === null ? connectorText("providers.emailDomains.internationalNamesGoInTheirXnForm") : connectorText("providers.emailDomains.internationalNamesGoInTheirXnFormEnter", { v0: form });
 }
 
 export function parseSelectors(text: string, domain: string | null): string[] | null {
@@ -53,16 +55,16 @@ export function parseSelectors(text: string, domain: string | null): string[] | 
 }
 
 function domainProblem(text: string): FieldProblem<Field> | null {
-  if (text.trim() === "") return { field: "domain", message: "Enter a domain." };
+  if (text.trim() === "") return { field: "domain", message: connectorText("providers.emailDomains.enterADomain") };
   const international = internationalHint(text);
   if (international) return { field: "domain", message: international };
-  if (parseDomain(text) === null) return { field: "domain", message: "Enter a valid domain." };
+  if (parseDomain(text) === null) return { field: "domain", message: connectorText("providers.emailDomains.enterAValidDomain") };
   return null;
 }
 
 function selectorsProblem(text: string, domain: string | null): FieldProblem<Field> | null {
   return parseSelectors(text, domain) === null
-    ? { field: "selectors", message: "Enter valid signing key names (DKIM selectors)." }
+    ? { field: "selectors", message: connectorText("providers.emailDomains.enterValidSigningKeyNamesDKIMSelectors") }
     : null;
 }
 
@@ -75,6 +77,7 @@ export default function AddDomainDrawer({ isOpen, initial, busy, error, onSave, 
   onSave: (domain: { name: string; sendsMail: boolean; selectors: string[] }) => void;
   onClose: () => void;
 }) {
+  const { t } = useTranslation("evidence-connectors");
   const editing = initial !== undefined;
   const initialParked = initial ? !initial.sendsMail : false;
   const initialSelectors = initial ? initial.selectors.join("\n") : "";
@@ -128,11 +131,11 @@ export default function AddDomainDrawer({ isOpen, initial, busy, error, onSave, 
   return (
     <FormDrawer
       isOpen={isOpen}
-      title={editing ? "Edit domain" : "Add domain"}
-      subtitle={editing ? initial.name : "Reads public DNS records only. No credentials needed."}
+      title={editing ? t("providers.emailDomains.editDomain") : t("providers.emailDomains.addDomain")}
+      subtitle={editing ? initial.name : t("providers.emailDomains.readsPublicDNSRecordsOnlyNoCredentialsNeeded")}
       onClose={onClose}
       onSubmit={submit}
-      submitLabel={editing ? "Save changes" : "Add domain"}
+      submitLabel={editing ? t("providers.emailDomains.saveChanges") : t("providers.emailDomains.addDomain")}
       isSubmitting={busy}
       isDirty={isDirty}
       error={serverError.shown || undefined}
@@ -141,8 +144,8 @@ export default function AddDomainDrawer({ isOpen, initial, busy, error, onSave, 
     >
       {!editing && (
         <TextInput
-          label="Domain"
-          description={DOMAIN_RULE}
+          label={t("providers.emailDomains.domain")}
+          description={domainRuleText()}
           value={name}
           onChange={(value) => { setName(value); setProblem(null); }}
           onBlur={() => { if (name.trim()) setProblem((current) => current ?? domainProblem(name)); }}
@@ -153,8 +156,8 @@ export default function AddDomainDrawer({ isOpen, initial, busy, error, onSave, 
         />
       )}
       <CheckboxInput
-        label="This domain never sends mail"
-        description="Checks that an unused (parked) domain allows no senders (SPF) and rejects spoofed mail (DMARC)."
+        label={t("providers.emailDomains.thisDomainNeverSendsMail")}
+        description={t("providers.emailDomains.checksThatAnUnusedParkedDomainAllowsNo")}
         value={parked}
         onChange={(checked) => {
           setParked(checked);
@@ -164,9 +167,9 @@ export default function AddDomainDrawer({ isOpen, initial, busy, error, onSave, 
       />
       {!parked && (
         <TextArea
-          label="Signing key names"
+          label={t("providers.emailDomains.signingKeyNames")}
           isOptional
-          description={SELECTOR_RULE}
+          description={selectorRuleText()}
           value={selectors}
           onChange={(value) => { setSelectors(value); clearField("selectors"); }}
           onBlur={() => { if (selectors.trim()) setProblem((current) => current ?? selectorsProblem(selectors, domain)); }}

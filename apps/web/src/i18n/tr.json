@@ -254,6 +254,17 @@
       "activity": "Etkinlik kaydı"
     }
   },
+  "awsInventory": {
+    "service": "AWS {{service}}",
+    "cluster": "RDS kümesi",
+    "owner": "Sahip etiketi “{{owner}}”",
+    "unassigned": "Üye atanmadı",
+    "unreadable": "Sahip etiketi okunamadı",
+    "untagged": "Sahip etiketi yok",
+    "partial": "Bazı AWS listeleri eksik.",
+    "retry": "Bağlayıcının okuma izinlerini kontrol edip tekrar çalıştırın. Etkilenen kaynaklar için son tam liste gösteriliyor.",
+    "empty": "Varlıkları keşfetmek için bir kaynak bağlayın veya elle bir sistem ekleyin."
+  },
   "cookies": {
     "publicationEvent": "Çerez bildirimi yayımlandı",
     "published": "Bildirim yayımlandı",

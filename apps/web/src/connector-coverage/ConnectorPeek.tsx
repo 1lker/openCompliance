@@ -1,3 +1,5 @@
+import { Trans, useTranslation } from "react-i18next";
+import { connectorCount, connectorText } from "../connectors/connectorText";
 import { Button } from "@astryxdesign/core/Button";
 import { Link } from "@astryxdesign/core/Link";
 import { MetadataListItem } from "@astryxdesign/core/MetadataList";
@@ -15,12 +17,13 @@ import { PeekBlock } from "../ui/overlay/PeekBlock";
 import { PeekPanel } from "../ui/overlay/PeekPanel";
 import { ConnectorHealthText } from "../ui/status/ConnectorHealthText";
 import { lacksViewCapability } from "../workspace-session/capabilities";
-import { COUNTED_TEST } from "./counting";
+import { countedTest } from "./counting";
 import { CONNECTOR_STATES, notCountedReason, RequirementCodes, setupGuideHref, UnreadScopes } from "./display";
 import type { CoverageConnector, CoverageTest } from "./transport";
 import { TextLink } from "../ui/layout/TextLink";
 
 function TestControls({ test }: { test: CoverageTest }) {
+  const { t } = useTranslation("evidence-connectors");
   if (test.intendedControls.length > 0) {
     return (
       <CommaList>
@@ -30,32 +33,35 @@ function TestControls({ test }: { test: CoverageTest }) {
       </CommaList>
     );
   }
-  if (test.starterControls.length === 0) return <>No control names this test.</>;
+  if (test.starterControls.length === 0) return <>{t("connectors.noControlNamesThisTest")}</>;
   return (
     <>
-      No control names this test yet. Adopt {test.starterControls.map((control) => control.title).join(", ")} on{" "}
-      <TextLink href={workspaceHref("frameworks")} type="inherit">Frameworks</TextLink>.
+      <Trans ns="evidence-connectors" i18nKey="connectors.adoptControls"
+        values={{ controls: test.starterControls.map((control) => control.title).join(", ") }}
+        components={{ frameworks: <TextLink href={workspaceHref("frameworks")} type="inherit">{t("connectors.frameworks")}</TextLink> }} />
     </>
   );
 }
 
 function TestCoverage({ connector, test }: { connector: CoverageConnector; test: CoverageTest }) {
+  const { t } = useTranslation("evidence-connectors");
   const reason = notCountedReason(connector, test);
   if (reason) return <>{reason}</>;
   return (
     <>
-      {COUNTED_TEST} Last complete run {test.lastCompleteRunAt && <DateText value={test.lastCompleteRunAt} withTime />}.
+      {countedTest()} {t("connectors.lastCompleteRun")} {test.lastCompleteRunAt && <DateText value={test.lastCompleteRunAt} withTime />}.
     </>
   );
 }
 
 function TestRequirements({ test, hasFrameworks }: { test: CoverageTest; hasFrameworks: boolean }) {
+  const { t } = useTranslation("evidence-connectors");
   if (test.requirements.length > 0) {
     return <RequirementCodes requirements={test.requirements} />;
   }
   return (
     <Text type="supporting" color="secondary">
-      {hasFrameworks ? "No requirement of an active framework." : "No framework is active."}
+      {hasFrameworks ? t("connectors.noRequirementOfAnActiveFramework") : t("connectors.noFrameworkIsActive")}
     </Text>
   );
 }
@@ -86,8 +92,8 @@ function noControlSummary(connector: CoverageConnector): string | undefined {
   if (count < 2) return undefined;
   const total = connector.tests.length;
   return count === total
-    ? "No control names these tests."
-    : `No control names ${count} of these ${total} tests; the others list theirs.`;
+    ? connectorText("connectors.noControlNamesTheseTests")
+    : connectorText("connectors.noControlNamesOfTheseTestsThe", { unmapped: connectorCount(count), total: connectorCount(total) });
 }
 
 /**
@@ -156,6 +162,7 @@ export default function ConnectorPeek({ access, connector, hasFrameworks, onClos
   /** Facts the opener knows besides coverage (Connectors: the next run and the secret reference), after the last complete run. */
   runFacts?: ReactNode;
 }) {
+  const { t } = useTranslation("evidence-connectors");
   const { label, resources, setup } = providerDisplay[connector.provider];
   const { health, detail } = CONNECTOR_STATES[connector.state];
   // Program management reads coverage too; only workspace administration opens a connector's
@@ -167,42 +174,42 @@ export default function ConnectorPeek({ access, connector, hasFrameworks, onClos
     <PeekPanel
       title={label}
       mark={{ kind: "connector", id: connector.provider }}
-      subtitle="Connector"
+      subtitle={t("connectors.connector")}
       isOpen
       onClose={onClose}
       onPrevious={onPrevious}
       onNext={onNext}
       hasNavigation={hasNavigation}
       focusKey={connector.provider}
-      footer={administers && setup.href !== null ? <Button label="Open connection" variant="secondary" href={setup.href} /> : undefined}
+      footer={administers && setup.href !== null ? <Button label={t("connectors.openConnection")} variant="secondary" href={setup.href} /> : undefined}
     >
       <Facts placement="peek">
-        <MetadataListItem label="Connection">
+        <MetadataListItem label={t("connectors.connection")}>
           <ConnectorHealthText state={health} reason={detail} />
         </MetadataListItem>
-        <MetadataListItem label="Reads">
+        <MetadataListItem label={t("connectors.reads")}>
           <Text>{resources}</Text>
         </MetadataListItem>
-        <MetadataListItem label="Last complete run">
+        <MetadataListItem label={t("connectors.lastCompleteRun")}>
           {connector.lastCompleteRunAt
             ? <Text><DateText value={connector.lastCompleteRunAt} withTime /></Text>
-            : <Text color="secondary">No runs</Text>}
+            : <Text color="secondary">{t("connectors.noRuns")}</Text>}
         </MetadataListItem>
         {runFacts}
-        <MetadataListItem label="Setup">
+        <MetadataListItem label={t("connectors.setup")}>
           <InlineRow>
-            <Link href={setupGuideHref(connector.provider)} isExternalLink>Setup guide</Link>
+            <Link href={setupGuideHref(connector.provider)} isExternalLink>{t("connectors.setupGuide")}</Link>
             {!lacksViewCapability(access, "setup-check") && (
-              <Link href={serverHealthHref}>Open Workspace settings</Link>
+              <Link href={serverHealthHref}>{t("connectors.openWorkspaceSettings")}</Link>
             )}
           </InlineRow>
         </MetadataListItem>
       </Facts>
       <PeekBlock
-        title="Tests"
+        title={t("connectors.testsDetail")}
         actions={(
           <Text type="supporting" color="secondary" hasTabularNumbers>
-            {connector.tests.length === 1 ? "1 test" : `${connector.tests.length} tests`}
+            {connectorText("connectors.testsTotal", { count: connector.tests.length, number: connectorCount(connector.tests.length) })}
           </Text>
         )}
       >
@@ -222,10 +229,10 @@ export default function ConnectorPeek({ access, connector, hasFrameworks, onClos
         </DividerRows>
       </PeekBlock>
       {hasFrameworks && (
-        <PeekBlock title="Stays manual without this connector">
+        <PeekBlock title={t("connectors.staysManualWithoutThisConnector")}>
           {connector.manualWithout.length > 0
             ? <RequirementCodes requirements={connector.manualWithout} />
-            : <Text color="secondary">No requirement depends on this connector alone.</Text>}
+            : <Text color="secondary">{t("connectors.noRequirementDependsOnThisConnectorAlone")}</Text>}
         </PeekBlock>
       )}
     </PeekPanel>

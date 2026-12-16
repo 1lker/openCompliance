@@ -1,3 +1,4 @@
+import { connectorText } from "../connectors/connectorText";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useCallback, useState } from "react";
 import type { WorkspaceAccess } from "../api";
@@ -118,7 +119,7 @@ export function useHerokuConnection(access: WorkspaceAccess) {
           setConnection(next);
           setVerifyFailed(null);
           setConnectOpen(false);
-          toast.done(mode === "plan" ? "Plan saved" : mode === "reconnect" ? "Heroku reconnected" : "Heroku connected");
+          toast.done(mode === "plan" ? connectorText("providers.heroku.planSaved") : mode === "reconnect" ? connectorText("providers.heroku.herokuReconnected") : connectorText("providers.heroku.herokuConnected"));
         },
         onError: (error) => {
           if (isAccessFailure(error)) return;
@@ -134,7 +135,7 @@ export function useHerokuConnection(access: WorkspaceAccess) {
     verifyMutation.mutate(undefined, {
       onSuccess: (next) => {
         setConnection(next);
-        toast.done("Heroku connection verified");
+        toast.done(connectorText("providers.heroku.herokuConnectionVerified"));
       },
       onError: (error) => {
         if (isAccessFailure(error)) return;
@@ -149,7 +150,7 @@ export function useHerokuConnection(access: WorkspaceAccess) {
       onSuccess: (next) => {
         setConnection(next);
         setVerifyFailed(null);
-        toast.done("Heroku tests ran");
+        toast.done(connectorText("providers.heroku.herokuTestsRan"));
       },
       onError: (error) => {
         if (isAccessFailure(error)) return;
@@ -180,7 +181,7 @@ export function useHerokuConnection(access: WorkspaceAccess) {
           onSuccess: (next) => {
             setConnection(next);
             setScheduleOpen(false);
-            toast.done(enabled ? "Schedule saved" : "Schedule turned off");
+            toast.done(enabled ? connectorText("providers.common.scheduleSaved") : connectorText("providers.common.scheduleTurnedOff"));
           },
           onError: (error) => {
             if (isAccessFailure(error)) return;
@@ -215,7 +216,7 @@ export function useHerokuConnection(access: WorkspaceAccess) {
           onSuccess: (next) => {
             setConnection(next);
             setParametersOpen(false);
-            toast.done("Parameters saved");
+            toast.done(connectorText("providers.heroku.parametersSaved"));
           },
           onError: (error) => {
             if (isAccessFailure(error)) return;
@@ -247,7 +248,7 @@ export function useHerokuConnection(access: WorkspaceAccess) {
         setConnection(next);
         setVerifyFailed(null);
         setDisconnectOpen(false);
-        toast.done("Heroku is disconnected.");
+        toast.done(connectorText("providers.heroku.herokuIsDisconnected2"));
       },
       onError: (error) => {
         if (isAccessFailure(error)) return;

@@ -1,3 +1,4 @@
+import { connectorText } from "../connectors/connectorText";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { useCallback, useLayoutEffect, useRef } from "react";
 import type { WorkspaceAccess } from "../api";
@@ -25,28 +26,28 @@ export type EntraRosterDecideResult =
 function defaultSuccessMessage(change: EntraRosterChange): string {
   switch (change) {
     case "expected":
-      return "Added to the roster";
+      return connectorText("providers.common.addedToTheRoster");
     case "excluded":
-      return "Excluded from the check";
+      return connectorText("providers.entra.excludedFromTheCheck");
     case "removed":
-      return "Removed from the roster";
+      return connectorText("providers.common.removedFromTheRoster");
   }
 }
 
 function failureMessage(failure: unknown, change: EntraRosterChange): string {
   if (failure instanceof ApiError) {
     if (failure.status === 409 && failure.code === "roster_entry_not_found") {
-      return "That account is no longer in the roster.";
+      return connectorText("providers.entra.thatAccountIsNoLongerInTheRoster");
     }
     if (failure.status === 400) {
       return change === "excluded"
-        ? "The exclusion could not be saved. Check the reason and date."
-        : "Check the account details and try again.";
+        ? connectorText("providers.entra.theExclusionCouldNotBeSavedCheckThe")
+        : connectorText("providers.entra.checkTheAccountDetailsAndTryAgain");
     }
   }
   return change === "excluded"
-    ? "The exclusion could not be saved. Try again."
-    : "The roster could not be changed. Try again.";
+    ? connectorText("providers.entra.theExclusionCouldNotBeSavedTryAgain")
+    : connectorText("providers.entra.theRosterCouldNotBeChangedTryAgain");
 }
 
 /**

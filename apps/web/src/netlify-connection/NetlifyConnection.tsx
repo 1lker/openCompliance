@@ -1,3 +1,5 @@
+import { connectorText } from "../connectors/connectorText";
+import { useTranslation } from "react-i18next";
 import { Banner } from "@astryxdesign/core/Banner";
 import { Button } from "@astryxdesign/core/Button";
 import { ListItem } from "@astryxdesign/core/List";
@@ -5,7 +7,7 @@ import { MetadataListItem } from "@astryxdesign/core/MetadataList";
 import { pixel, proportional, type TableColumn } from "@astryxdesign/core/Table";
 import { Text } from "@astryxdesign/core/Text";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { useCallback, useId, useMemo, useState } from "react";
+import { useCallback, useId, useState } from "react";
 import type { WorkspaceAccess } from "../api";
 import ScheduleDialog, { intervalText } from "../connectors/ScheduleDialog";
 import { connectionHeaderLinks } from "../connectors/connectionMenu";
@@ -57,16 +59,16 @@ type ScheduleChange = { intervalHours: number; enabled: boolean };
 
 /** Every Netlify rule in display order, shown before the first run records results. */
 const NETLIFY_TESTS = [
-  { ruleId: "netlify-owner-count", title: "Netlify team Owner count within allowed range" },
-  { ruleId: "netlify-owner-roster-approved", title: "Only approved accounts hold the Netlify Owner role" },
-  { ruleId: "netlify-leavers-removed", title: "People who left are removed from Netlify teams" },
-  { ruleId: "netlify-account-audit-log-active", title: "Netlify team audit log is active" },
-  { ruleId: "netlify-site-https-enforced", title: "Every active Netlify site enforces HTTPS" },
-  { ruleId: "netlify-site-tls-certificate-valid", title: "Every Netlify custom-domain site has a valid TLS certificate" },
-  { ruleId: "netlify-env-sensitive-vars-marked-secret", title: "Sensitive Netlify environment variables are marked secret" },
-  { ruleId: "netlify-env-production-secrets-isolated", title: "Production Netlify secrets are isolated from non-production contexts" },
-  { ruleId: "netlify-secrets-scanning-not-disabled", title: "Netlify build-time secret scanning is not disabled" },
-  { ruleId: "netlify-database-backups-current", title: "Netlify Database backups are current" },
+  { ruleId: "netlify-owner-count", get title() { return connectorText("providers.netlify.netlifyTeamOwnerCountWithinAllowedRange"); } },
+  { ruleId: "netlify-owner-roster-approved", get title() { return connectorText("providers.netlify.onlyApprovedAccountsHoldTheNetlifyOwnerRole"); } },
+  { ruleId: "netlify-leavers-removed", get title() { return connectorText("providers.netlify.peopleWhoLeftAreRemovedFromNetlifyTeams"); } },
+  { ruleId: "netlify-account-audit-log-active", get title() { return connectorText("providers.netlify.netlifyTeamAuditLogIsActive"); } },
+  { ruleId: "netlify-site-https-enforced", get title() { return connectorText("providers.netlify.everyActiveNetlifySiteEnforcesHTTPS"); } },
+  { ruleId: "netlify-site-tls-certificate-valid", get title() { return connectorText("providers.netlify.everyNetlifyCustomDomainSiteHasAValid"); } },
+  { ruleId: "netlify-env-sensitive-vars-marked-secret", get title() { return connectorText("providers.netlify.sensitiveNetlifyEnvironmentVariablesAreMarkedSecret"); } },
+  { ruleId: "netlify-env-production-secrets-isolated", get title() { return connectorText("providers.netlify.productionNetlifySecretsAreIsolatedFromNonProduction"); } },
+  { ruleId: "netlify-secrets-scanning-not-disabled", get title() { return connectorText("providers.netlify.netlifyBuildTimeSecretScanningIsNotDisabled"); } },
+  { ruleId: "netlify-database-backups-current", get title() { return connectorText("providers.netlify.netlifyDatabaseBackupsAreCurrent"); } },
 ] as const;
 
 type NetlifyTestRow = {
@@ -82,12 +84,12 @@ type NetlifyTestRow = {
 /** Why a run read nothing, in the words the setup guide uses. */
 const FAILURES: Record<NonNullable<NetlifyRun["failure"]>, { title: string; description: string }> = {
   token_unreadable: {
-    title: "The API token could not be read",
-    description: "Nothing was read. Check that OPEN_COMPLIANCE_NETLIFY_TOKEN_FILE names a readable file that holds the token, then run again.",
+    get title() { return connectorText("providers.common.theAPITokenCouldNotBeRead"); },
+    get description() { return connectorText("providers.netlify.nothingWasReadCheckThatOPENCOMPLIANCENETLIFY"); },
   },
   token_refused: {
-    title: "Netlify refused the API token",
-    description: "Nothing was read. The token may have expired or been revoked: create a new Personal Access Token as the setup guide describes, replace the token file, then run again.",
+    get title() { return connectorText("providers.netlify.netlifyRefusedTheAPIToken"); },
+    get description() { return connectorText("providers.netlify.nothingWasReadTheTokenMayHaveExpired"); },
   },
 };
 
@@ -98,7 +100,7 @@ const COVERAGE_KINDS: Record<NetlifyCheckSummary["coverage"], Coverage> = {
   unknown: "not_assessed",
 };
 
-const COLLECTION_PAUSED_MESSAGE = "Collection is paused until an administrator confirms this restored installation.";
+const collectionPausedMessageText = () => connectorText("providers.common.collectionIsPausedUntilAnAdministratorConfirmsThis");
 
 function buildTestRows(run: NetlifyRun | null): NetlifyTestRow[] {
   if (!run || run.checks.length === 0) {
@@ -162,11 +164,12 @@ function PageNotice({ connection, missingPermissions, refreshFailure }: {
   missingPermissions: readonly string[];
   refreshFailure: { loadedAt: string; retry: () => void } | null;
 }) {
+  const { t } = useTranslation("evidence-connectors");
   if (refreshFailure) {
     return (
       <PageFailure
         kind="refresh"
-        title="Netlify data could not be refreshed"
+        title={t("providers.netlify.netlifyDataCouldNotBeRefreshed")}
         loadedAt={refreshFailure.loadedAt}
         onRetry={refreshFailure.retry}
       />
@@ -174,8 +177,8 @@ function PageNotice({ connection, missingPermissions, refreshFailure }: {
   }
   if (connection.disconnected) {
     return (
-      <Banner status="warning" role="status" title="Netlify is disconnected"
-        description={<>Scheduled runs are stopped and earlier results stay. Reconnect Netlify on <TextLink href={views.connectors.href}>{views.connectors.label}</TextLink> to run checks again.</>} />
+      <Banner status="warning" role="status" title={t("providers.netlify.netlifyIsDisconnected")}
+        description={<>{t("providers.netlify.scheduledRunsAreStoppedAndEarlierResultsStay7")} <TextLink href={views.connectors.href}>{views.connectors.label}</TextLink> {t("providers.common.toRunChecksAgain")}</>} />
     );
   }
   const run = connection.latestRun;
@@ -185,13 +188,13 @@ function PageNotice({ connection, missingPermissions, refreshFailure }: {
   }
   if (missingPermissions.length > 0) {
     return (
-      <Banner status="warning" role="status" title={`Netlify did not allow ${missingPermissions.join(", ")}`}
-        description="Checks that need missing role permissions record insufficient evidence until a Team Owner token is configured." />
+      <Banner status="warning" role="status" title={t("providers.netlify.netlifyDidNotAllow", { v0: missingPermissions.join(", ") })}
+        description={t("providers.netlify.checksThatNeedMissingRolePermissionsRecordInsufficient")} />
     );
   }
   if (connection.readOnlyWarning.trim().length > 0) {
     return (
-      <Banner status="warning" role="status" title="Netlify tokens are not read-only"
+      <Banner status="warning" role="status" title={t("providers.netlify.netlifyTokensAreNotReadOnly")}
         description={connection.readOnlyWarning} />
     );
   }
@@ -199,6 +202,7 @@ function PageNotice({ connection, missingPermissions, refreshFailure }: {
 }
 
 function NetlifyTestsTable({ rows, running }: { rows: readonly NetlifyTestRow[]; running: boolean }) {
+  const { t } = useTranslation("evidence-connectors");
   const resultCell = (row: NetlifyTestRow) => (
     <TightStack>
       <CheckResultBadge result={row.result} />
@@ -221,13 +225,13 @@ function NetlifyTestsTable({ rows, running }: { rows: readonly NetlifyTestRow[];
     row.checkedAt ? (
       <TightStack>
         <DateText value={row.checkedAt} withTime />
-        {row.checkId && <ActionLink isFlush href={evidenceHref(row.checkId)} label="Open check" />}
+        {row.checkId && <ActionLink isFlush href={evidenceHref(row.checkId)} label={t("providers.common.openCheck")} />}
       </TightStack>
-    ) : checkedTime(row) ?? <Text color="secondary">Not run yet</Text>
+    ) : checkedTime(row) ?? <Text color="secondary">{t("providers.common.notRunYet")}</Text>
   );
   const narrowColumns: TableColumn<NetlifyTestRow>[] = [{
     key: "test",
-    header: "Test",
+    header: t("providers.common.test"),
     width: proportional(1),
     renderCell: (row) => {
       const time = checkedTime(row);
@@ -237,7 +241,7 @@ function NetlifyTestsTable({ rows, running }: { rows: readonly NetlifyTestRow[];
           {time && <Text type="supporting" color="secondary">{time}</Text>}
           <InlineRow>
             {resultCell(row)}
-            {row.checkId && <ActionLink href={evidenceHref(row.checkId)} label="Open check" />}
+            {row.checkId && <ActionLink href={evidenceHref(row.checkId)} label={t("providers.common.openCheck")} />}
           </InlineRow>
         </TightStack>
       );
@@ -246,17 +250,17 @@ function NetlifyTestsTable({ rows, running }: { rows: readonly NetlifyTestRow[];
   const columns: TableColumn<NetlifyTestRow>[] = [
     {
       key: "test",
-      header: "Test",
+      header: t("providers.common.test"),
       width: proportional(2, { minWidth: 0 }),
       renderCell: (row) => <TextLink href={testHref(row.ruleId)}>{row.title}</TextLink>,
     },
-    { key: "result", header: "Result", width: pixel(CHECK_RESULT_COLUMN_WIDTH), renderCell: resultCell },
-    { key: "checked", header: "Checked", width: proportional(1.1, { minWidth: 0 }), renderCell: checkedCell },
+    { key: "result", header: t("providers.common.result"), width: pixel(CHECK_RESULT_COLUMN_WIDTH), renderCell: resultCell },
+    { key: "checked", header: t("providers.common.checked"), width: proportional(1.1, { minWidth: 0 }), renderCell: checkedCell },
   ];
   return (
     <RegisterTable
       kind="log"
-      aria-label="Netlify tests"
+      aria-label={t("providers.netlify.netlifyTests")}
       data={rows}
       idKey="ruleId"
       columns={columns}
@@ -267,6 +271,7 @@ function NetlifyTestsTable({ rows, running }: { rows: readonly NetlifyTestRow[];
 
 /** The Netlify team this workspace reads with a Personal Access Token: its tests, schedule and access. */
 export default function NetlifyConnection({ access }: { access: WorkspaceAccess }) {
+  const { t } = useTranslation("evidence-connectors");
   const headingId = useId();
   const toast = useActionToast();
   const [editingSchedule, setEditingSchedule] = useState(false);
@@ -304,24 +309,24 @@ export default function NetlifyConnection({ access }: { access: WorkspaceAccess 
 
   const runNow = useCallback(() => {
     startRun(undefined, {
-      onSuccess: () => toast.done("Run started"),
+      onSuccess: () => toast.done(t("providers.common.runStarted")),
       onError: (error) => {
         // An ended session or a refusal goes to sign-in or refusal through the query client's session scope.
         if (isAuthError(error)) return;
         if (error instanceof ApiError && error.code === "netlify_run_in_progress") {
-          toast.failed("A run is already in progress");
+          toast.failed(t("providers.common.aRunIsAlreadyInProgress2"));
           refresh();
         } else if (error instanceof ApiError && error.code === "connector_disconnected") {
-          toast.failed("Netlify is disconnected");
+          toast.failed(t("providers.netlify.netlifyIsDisconnected"));
           refresh();
         } else if (error instanceof ApiError && error.code === "collection_paused") {
-          toast.failed(COLLECTION_PAUSED_MESSAGE);
+          toast.failed(collectionPausedMessageText());
           refresh();
         } else if (error instanceof ApiError && error.status === 404) {
-          toast.failed("Netlify is not set up on this server.");
+          toast.failed(t("providers.netlify.netlifyIsNotSetUpOnThisServer"));
           refresh();
         } else {
-          toast.failed("The Netlify checks could not run.", { retry: runNow });
+          toast.failed(t("providers.netlify.theNetlifyChecksCouldNotRun"), { retry: runNow });
         }
       },
     });
@@ -339,17 +344,17 @@ export default function NetlifyConnection({ access }: { access: WorkspaceAccess 
     saveSchedule(change, {
       onSuccess: () => {
         setEditingSchedule(false);
-        toast.done(change.enabled ? "Schedule saved" : "Schedule turned off");
+        toast.done(change.enabled ? t("providers.common.scheduleSaved") : t("providers.common.scheduleTurnedOff"));
       },
       onError: (error) => {
         if (isAuthError(error)) return;
         const message = error instanceof ApiError && error.code === "connector_disconnected"
-          ? "Netlify is disconnected"
+          ? t("providers.netlify.netlifyIsDisconnected")
           : error instanceof ApiError && error.code === "collection_paused"
-            ? COLLECTION_PAUSED_MESSAGE
+            ? collectionPausedMessageText()
             : error instanceof ApiError && error.status === 404
-              ? "Netlify is not set up on this server."
-              : "The schedule could not be saved. Try again.";
+              ? t("providers.netlify.netlifyIsNotSetUpOnThisServer")
+              : t("providers.common.theScheduleCouldNotBeSavedTryAgain");
         if (fromDialog) setScheduleError(message);
         else toast.failed(message);
         refresh();
@@ -362,15 +367,15 @@ export default function NetlifyConnection({ access }: { access: WorkspaceAccess 
     mutateConnection(false, {
       onSuccess: () => {
         setConfirmingDisconnect(false);
-        toast.done("Netlify is disconnected.");
+        toast.done(t("providers.netlify.netlifyIsDisconnected2"));
       },
       onError: (error) => {
         if (isAuthError(error)) return;
         if (error instanceof ApiError && error.code === "collection_paused") {
-          setDisconnectError(COLLECTION_PAUSED_MESSAGE);
+          setDisconnectError(collectionPausedMessageText());
           refresh();
         } else {
-          setDisconnectError("Netlify could not be disconnected. Try again.");
+          setDisconnectError(t("providers.netlify.netlifyCouldNotBeDisconnectedTryAgain"));
         }
       },
     });
@@ -378,23 +383,20 @@ export default function NetlifyConnection({ access }: { access: WorkspaceAccess 
 
   const reconnect = useCallback(() => {
     mutateConnection(true, {
-      onSuccess: () => toast.done("Netlify is connected again."),
+      onSuccess: () => toast.done(t("providers.netlify.netlifyIsConnectedAgain")),
       onError: (error) => {
         if (isAuthError(error)) return;
         if (error instanceof ApiError && error.code === "collection_paused") {
-          toast.failed(COLLECTION_PAUSED_MESSAGE);
+          toast.failed(collectionPausedMessageText());
           refresh();
         } else {
-          toast.failed("Netlify could not be reconnected. Try again.");
+          toast.failed(t("providers.netlify.netlifyCouldNotBeReconnectedTryAgain"));
         }
       },
     });
   }, [mutateConnection, refresh, toast]);
 
-  const testRows = useMemo(
-    () => (load.kind === "ready" && load.connection.configured ? buildTestRows(load.connection.latestRun) : []),
-    [load],
-  );
+  const testRows = load.kind === "ready" && load.connection.configured ? buildTestRows(load.connection.latestRun) : [];
 
   if (load.kind === "loading") return <WorkspacePending view="netlify" />;
   if (load.kind === "error") {
@@ -403,8 +405,8 @@ export default function NetlifyConnection({ access }: { access: WorkspaceAccess 
         <PageFailure
           kind="load"
           headingLevel={2}
-          title="Could not load the Netlify connection"
-          description="The connection and the latest result could not be read. Try again."
+          title={t("providers.netlify.couldNotLoadTheNetlifyConnection")}
+          description={t("providers.common.theConnectionAndTheLatestResultCouldNot")}
           onRetry={() => refresh()}
         />
       </Page>
@@ -419,7 +421,7 @@ export default function NetlifyConnection({ access }: { access: WorkspaceAccess 
           provider="netlify"
           labelledBy={headingId}
           access={access}
-          consequence="Netlify security checks cannot run until an administrator connects a Netlify team with a Personal Access Token."
+          consequence={t("providers.netlify.netlifySecurityChecksCannotRunUntilAnAdministrator")}
         />
       </Page>
     );
@@ -429,20 +431,20 @@ export default function NetlifyConnection({ access }: { access: WorkspaceAccess 
   const scheduleOn = schedule?.enabled ?? false;
   const intervalHours = schedule?.intervalHours ?? DEFAULT_INTERVAL_HOURS;
   // DESIGN.md pattern 18: Run now before the first run, Run again after it.
-  const runLabel = connection.latestRun ? "Run again" : "Run now";
+  const runLabel = connection.latestRun ? t("providers.common.runAgain2") : t("providers.common.runNow");
 
   const headerActions = (
     <>
       {!scheduleOn && (
-        <Button label="Enable schedule" variant="secondary" isDisabled={savingSchedule || disconnected} onClick={openSchedule} />
+        <Button label={t("providers.common.enableSchedule")} variant="secondary" isDisabled={savingSchedule || disconnected} onClick={openSchedule} />
       )}
       <Button label={runLabel} variant="secondary" isLoading={starting || running}
         isDisabled={starting || running || disconnected} onClick={runNow} />
-      <PageHeaderMenu label="Netlify connection actions" items={[
+      <PageHeaderMenu label={t("providers.netlify.netlifyConnectionActions")} items={[
         ...(scheduleOn ? [
-          { label: "Edit schedule", isDisabled: savingSchedule || disconnected, onClick: openSchedule },
+          { label: t("providers.common.editSchedule"), isDisabled: savingSchedule || disconnected, onClick: openSchedule },
           {
-            label: "Disable schedule", isDisabled: savingSchedule,
+            label: t("providers.common.disableSchedule"), isDisabled: savingSchedule,
             onClick: () => changeSchedule({ intervalHours, enabled: false }, false),
           },
           { type: "divider" as const },
@@ -450,9 +452,9 @@ export default function NetlifyConnection({ access }: { access: WorkspaceAccess 
         ...connectionHeaderLinks,
         { type: "divider" as const },
         ...(disconnected
-          ? [{ label: "Reconnect", isDisabled: togglingConnection, onClick: reconnect }]
+          ? [{ label: t("providers.common.reconnect"), isDisabled: togglingConnection, onClick: reconnect }]
           : [{
-            label: "Disconnect", variant: "destructive" as const, isDisabled: togglingConnection,
+            label: t("providers.common.disconnect"), variant: "destructive" as const, isDisabled: togglingConnection,
             onClick: () => {
               setDisconnectError("");
               setConfirmingDisconnect(true);
@@ -472,7 +474,7 @@ export default function NetlifyConnection({ access }: { access: WorkspaceAccess 
   const higherNoticeShown = Boolean(refreshFailure || connection.disconnected || run?.failure || missingPermissions.length > 0);
   const accessDescription = higherNoticeShown && connection.readOnlyWarning.trim().length > 0
     ? connection.readOnlyWarning
-    : "The Netlify team role permissions each read needs, and whether the latest run was allowed each one.";
+    : t("providers.netlify.theNetlifyTeamRolePermissionsEachReadNeeds");
 
   const notice = (
     <PageNotice
@@ -483,21 +485,21 @@ export default function NetlifyConnection({ access }: { access: WorkspaceAccess 
   );
 
   const facts = (
-    <ContentStack as="section" aria-label="Connection">
+    <ContentStack as="section" aria-label={t("providers.common.connection")}>
       <Facts placement="page">
-        <MetadataListItem label="Team">
-          {connection.target ? <MachineText>{connection.target}</MachineText> : "Not available"}
+        <MetadataListItem label={t("providers.common.team")}>
+          {connection.target ? <MachineText>{connection.target}</MachineText> : t("providers.common.notAvailable")}
         </MetadataListItem>
-        <MetadataListItem label="Schedule">
-          {connection.schedule?.enabled ? intervalText(connection.schedule.intervalHours) : "Off"}
+        <MetadataListItem label={t("providers.common.schedule")}>
+          {connection.schedule?.enabled ? intervalText(connection.schedule.intervalHours) : t("providers.common.off")}
         </MetadataListItem>
-        <MetadataListItem label="Latest run">
+        <MetadataListItem label={t("providers.common.latestRun")}>
           {connection.running ? <LifecycleText kind="connector_run" state="running" />
-            : connection.latestRun ? <DateText value={connection.latestRun.finishedAt} withTime /> : "No run yet"}
+            : connection.latestRun ? <DateText value={connection.latestRun.finishedAt} withTime /> : t("providers.common.noRunYet")}
         </MetadataListItem>
-        <MetadataListItem label="Next run">
+        <MetadataListItem label={t("providers.common.nextRun")}>
           {connection.nextRunAt ? <DateText value={connection.nextRunAt} withTime />
-            : connection.disconnected ? "Stopped" : "Not scheduled"}
+            : connection.disconnected ? t("providers.common.stopped") : t("providers.common.notScheduled")}
         </MetadataListItem>
       </Facts>
     </ContentStack>
@@ -507,7 +509,7 @@ export default function NetlifyConnection({ access }: { access: WorkspaceAccess 
     <>
       <OverlayPresence value={editingSchedule}>
         <ScheduleDialog enabled={scheduleOn} intervalHours={intervalHours} busy={savingSchedule} error={scheduleError}
-          subtitle="Scheduled runs read the team at this interval, in UTC, until you turn the schedule off."
+          subtitle={t("providers.common.scheduledRunsReadTheTeamAtThisInterval")}
           onSave={(hours) => changeSchedule({ intervalHours: hours, enabled: true }, true)}
           onClose={() => setEditingSchedule(false)} />
       </OverlayPresence>
@@ -515,9 +517,9 @@ export default function NetlifyConnection({ access }: { access: WorkspaceAccess 
       <OverlayPresence value={confirmingDisconnect}>
         <ConfirmDialog
           onClose={() => setConfirmingDisconnect(false)}
-          title="Disconnect Netlify?"
-          description="No new run starts, including scheduled runs. Every earlier run, check and receipt stays readable and exportable. You can reconnect later."
-          actionLabel="Disconnect"
+          title={t("providers.netlify.disconnectNetlify")}
+          description={t("providers.common.noNewRunStartsIncludingScheduledRunsEvery")}
+          actionLabel={t("providers.common.disconnect")}
           isBusy={togglingConnection}
           error={disconnectError || undefined}
           onConfirm={confirmDisconnect}
@@ -536,20 +538,20 @@ export default function NetlifyConnection({ access }: { access: WorkspaceAccess 
       facts={facts}
       overlays={overlays}
     >
-      <Region title="Tests"
+      <Region title={t("providers.common.tests")}
         meta={running ? <LifecycleText kind="connector_run" state="running" /> : undefined}
         description={run === null
           ? running
-            ? "The first run is in progress. Results appear here when it finishes."
+            ? t("providers.common.theFirstRunIsInProgressResultsAppear")
             : scheduleOn
-              ? "No results yet. The first scheduled run records results for the team."
-              : "No results yet. Run now, or enable the schedule, to record results for the team."
-          : "Latest results for the team. Open a test to inspect its history and settings."}>
+              ? t("providers.netlify.noResultsYetTheFirstScheduledRunRecords")
+              : t("providers.netlify.noResultsYetRunNowOrEnableThe")
+          : t("providers.netlify.latestResultsForTheTeamOpenATest")}>
         <NetlifyTestsTable rows={testRows} running={running} />
       </Region>
 
-      <Region title="Access" description={accessDescription}>
-        <Rows aria-label="Netlify access">
+      <Region title={t("providers.common.access")} description={accessDescription}>
+        <Rows aria-label={t("providers.netlify.netlifyAccess")}>
           {connection.permissions.map((permission) => (
             <ListItem
               key={permission.permission}

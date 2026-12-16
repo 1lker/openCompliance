@@ -1,3 +1,5 @@
+import { connectorCount, connectorText, severityName } from "../connectors/connectorText";
+import { useTranslation } from "react-i18next";
 import { ListItem } from "@astryxdesign/core/List";
 import { MetadataListItem } from "@astryxdesign/core/MetadataList";
 import { proportional, type TableColumn } from "@astryxdesign/core/Table";
@@ -25,30 +27,21 @@ const DESTINATION_LABELS: Readonly<Record<string, string>> = {
 
 const SOURCE_LABELS: Readonly<Record<DatadogDetectionRuleSummary["source"], string>> = {
   security_monitoring: "Cloud SIEM",
-  monitor: "Monitor",
+  get monitor() { return connectorText("providers.datadog.monitor"); },
 };
 
-const SEVERITY_ORDER: ReadonlyArray<{ key: keyof DatadogSeverityCounts; label: string }> = [
-  { key: "critical", label: "critical" },
-  { key: "high", label: "high" },
-  { key: "medium", label: "medium" },
-  { key: "low", label: "low" },
-  { key: "info", label: "info" },
-  { key: "other", label: "other" },
+const SEVERITY_ORDER: readonly (keyof DatadogSeverityCounts)[] = [
+  "critical", "high", "medium", "low", "info", "other",
 ];
 
 export function retentionDaysText(days: number | null): string {
-  if (days === null) return "Not set";
-  return days === 1 ? "1 day" : `${days} days`;
+  if (days === null) return connectorText("providers.common.notSet");
+  return connectorText("providers.common.days2Count", { count: days, amount: connectorCount(days) });
 }
 
 function tierDaysText(days: number | null): string {
-  if (days === null) return "None";
-  return days === 1 ? "1 day" : `${days} days`;
-}
-
-function countLabel(total: number, one: string, many: string): string {
-  return total === 1 ? `1 ${one}` : `${total} ${many}`;
+  if (days === null) return connectorText("providers.common.none");
+  return connectorText("providers.common.days2Count", { count: days, amount: connectorCount(days) });
 }
 
 function destinationLabel(type: string): string {
@@ -56,48 +49,52 @@ function destinationLabel(type: string): string {
 }
 
 function severityLabel(value: string | null): string {
-  if (!value) return "Not specified";
+  if (!value) return connectorText("providers.common.notSpecified");
   const trimmed = value.trim();
-  if (!trimmed) return "Not specified";
-  return trimmed.charAt(0).toUpperCase() + trimmed.slice(1).toLowerCase();
+  if (!trimmed) return connectorText("providers.common.notSpecified");
+  return severityName(trimmed);
 }
 
 function severitySummary(counts: DatadogSeverityCounts): string {
   const parts = SEVERITY_ORDER
-    .filter(({ key }) => counts[key] > 0)
-    .map(({ key, label }) => `${counts[key]} ${label}`);
-  return parts.length > 0 ? parts.join(" · ") : "None reported";
+    .filter((key) => counts[key] > 0)
+    .map((key) => connectorText("providers.datadog.severityCount", {
+      amount: connectorCount(counts[key]),
+      severity: severityName(key).toLowerCase(),
+    }));
+  return parts.length > 0 ? parts.join(" · ") : connectorText("providers.datadog.noneReported");
 }
 
 function notEvaluatedReason(connection: DatadogConnection): string {
   const run = connection.latestRun;
   if (!run) {
     return connection.disconnected
-      ? "No run yet. Reconnect Datadog to inspect log indexes, archives, and detection rules."
-      : "No run yet. Choose Run now to read log indexes, archives, Cloud SIEM detection rules, and alert monitors from Datadog.";
+      ? connectorText("providers.datadog.noRunYetReconnectDatadogToInspectLog")
+      : connectorText("providers.datadog.noRunYetChooseRunNowToRead2");
   }
   if (run.failure !== null) {
-    return "The latest run could not read Datadog configuration, so no log posture findings were recorded.";
+    return connectorText("providers.datadog.theLatestRunCouldNotReadDatadogConfiguration");
   }
   if (connection.permissions.some((item) => item.granted === false) || run.assessment.missingPermissions.length > 0) {
-    return "Datadog refused one or more required read permissions, so log posture could not be evaluated completely.";
+    return connectorText("providers.datadog.datadogRefusedOneOrMoreRequiredReadPermissions");
   }
   if (connection.health === "revoked") {
-    return "Datadog refused the API or application key, so no log posture findings were recorded.";
+    return connectorText("providers.datadog.datadogRefusedTheAPIOrApplicationKeySo");
   }
   if (run.assessment.coverageReasons.includes("out_of_licence")) {
-    return "Log Management indexes or archives are not enabled on this organization, so log posture could not be evaluated completely.";
+    return connectorText("providers.datadog.logManagementIndexesOrArchivesAreNotEnabled");
   }
   if (run.assessment.coverageReasons.includes("rate_limit")) {
-    return "Datadog rate-limited the latest run, so log posture could not be evaluated completely.";
+    return connectorText("providers.datadog.datadogRateLimitedTheLatestRunSoLog");
   }
   if (run.assessment.coverageReasons.includes("pagination_gap")) {
-    return "A Datadog listing ended early during pagination, so log posture could not be evaluated completely.";
+    return connectorText("providers.datadog.aDatadogListingEndedEarlyDuringPaginationSo");
   }
-  return "The latest run did not read Datadog in full, so log posture could not be evaluated completely.";
+  return connectorText("providers.datadog.theLatestRunDidNotReadDatadogIn");
 }
 
 function LogIndexesTable({ indexes }: { indexes: readonly DatadogIndexFinding[] }) {
+  const { t } = useTranslation("evidence-connectors");
   const indexCell = (item: DatadogIndexFinding) => (
     <TightStack>
       <Text weight="semibold"><BreakAtSeparators value={item.name} /></Text>
@@ -107,7 +104,7 @@ function LogIndexesTable({ indexes }: { indexes: readonly DatadogIndexFinding[] 
             item.filterQuery
               ? <MachineText type="supporting" color="secondary"><BreakAtSeparators value={item.filterQuery} /></MachineText>
               : null,
-            item.isRateLimited ? "Rate limited" : null,
+            item.isRateLimited ? t("providers.datadog.rateLimited") : null,
           ]}
         />
       )}
@@ -116,17 +113,17 @@ function LogIndexesTable({ indexes }: { indexes: readonly DatadogIndexFinding[] 
 
   const narrowColumns: TableColumn<DatadogIndexFinding>[] = [{
     key: "index",
-    header: "Log index",
+    header: t("providers.datadog.logIndex"),
     width: proportional(1),
     renderCell: (item) => (
       <TightStack>
         <Text weight="semibold"><BreakAtSeparators value={item.name} /></Text>
         <InlineFacts
           items={[
-            `Effective: ${tierDaysText(item.effectiveRetentionDays)}`,
-            item.standardRetentionDays !== null ? `Standard: ${tierDaysText(item.standardRetentionDays)}` : null,
-            item.flexRetentionDays !== null ? `Flex: ${tierDaysText(item.flexRetentionDays)}` : null,
-            item.isRateLimited ? "Rate limited" : null,
+            t("providers.datadog.effective", { v0: tierDaysText(item.effectiveRetentionDays) }),
+            item.standardRetentionDays !== null ? t("providers.datadog.standard", { v0: tierDaysText(item.standardRetentionDays) }) : null,
+            item.flexRetentionDays !== null ? t("providers.datadog.flex", { v0: tierDaysText(item.flexRetentionDays) }) : null,
+            item.isRateLimited ? t("providers.datadog.rateLimited") : null,
           ]}
         />
         <LifecycleText kind="datadog_index" state={item.standing} />
@@ -135,10 +132,10 @@ function LogIndexesTable({ indexes }: { indexes: readonly DatadogIndexFinding[] 
   }];
 
   const columns: TableColumn<DatadogIndexFinding>[] = [
-    { key: "index", header: "Index", width: proportional(1.5, { minWidth: 0 }), renderCell: indexCell },
+    { key: "index", header: t("providers.datadog.index"), width: proportional(1.5, { minWidth: 0 }), renderCell: indexCell },
     {
       key: "standard",
-      header: "Standard",
+      header: t("providers.datadog.standard2"),
       width: proportional(0.75, { minWidth: 0 }),
       renderCell: (item) => (
         <Text color={item.standardRetentionDays === null ? "secondary" : undefined}>
@@ -148,7 +145,7 @@ function LogIndexesTable({ indexes }: { indexes: readonly DatadogIndexFinding[] 
     },
     {
       key: "flex",
-      header: "Flex Logs",
+      header: t("providers.datadog.flexLogs"),
       width: proportional(0.75, { minWidth: 0 }),
       renderCell: (item) => (
         <Text color={item.flexRetentionDays === null ? "secondary" : undefined}>
@@ -158,7 +155,7 @@ function LogIndexesTable({ indexes }: { indexes: readonly DatadogIndexFinding[] 
     },
     {
       key: "effective",
-      header: "Effective",
+      header: t("providers.datadog.effective2"),
       width: proportional(0.75, { minWidth: 0 }),
       renderCell: (item) => (
         <Text color={item.effectiveRetentionDays === null ? "secondary" : undefined}>
@@ -168,7 +165,7 @@ function LogIndexesTable({ indexes }: { indexes: readonly DatadogIndexFinding[] 
     },
     {
       key: "standing",
-      header: "Status",
+      header: t("providers.common.status"),
       width: proportional(1.1, { minWidth: 0 }),
       renderCell: (item) => <LifecycleText kind="datadog_index" state={item.standing} />,
     },
@@ -177,7 +174,7 @@ function LogIndexesTable({ indexes }: { indexes: readonly DatadogIndexFinding[] 
   return (
     <RegisterTable
       kind="records"
-      aria-label="Datadog log indexes"
+      aria-label={t("providers.datadog.datadogLogIndexes")}
       data={indexes}
       idKey="name"
       columns={columns}
@@ -187,11 +184,12 @@ function LogIndexesTable({ indexes }: { indexes: readonly DatadogIndexFinding[] 
 }
 
 function LogArchivesTable({ archives }: { archives: readonly DatadogArchiveFinding[] }) {
+  const { t } = useTranslation("evidence-connectors");
   const archiveCell = (item: DatadogArchiveFinding) => (
     <TightStack>
       <Text weight="semibold"><BreakAtSeparators value={item.name} /></Text>
       <MachineText type="supporting" color="secondary">
-        <BreakAtSeparators value={`Query: ${item.query || "*"}`} />
+        <BreakAtSeparators value={t("providers.datadog.query", { v0: item.query || "*" })} />
       </MachineText>
     </TightStack>
   );
@@ -209,7 +207,7 @@ function LogArchivesTable({ archives }: { archives: readonly DatadogArchiveFindi
 
   const narrowColumns: TableColumn<DatadogArchiveFinding>[] = [{
     key: "archive",
-    header: "Log archive",
+    header: t("providers.datadog.logArchive"),
     width: proportional(1),
     renderCell: (item) => (
       <TightStack>
@@ -220,7 +218,7 @@ function LogArchivesTable({ archives }: { archives: readonly DatadogArchiveFindi
             item.destinationTarget
               ? <MachineText type="supporting" color="secondary"><BreakAtSeparators value={item.destinationTarget} /></MachineText>
               : null,
-            `Query: ${item.query || "*"}`,
+            t("providers.datadog.query", { v0: item.query || "*" }),
           ]}
         />
         <LifecycleText kind="datadog_archive" state={item.state} />
@@ -229,11 +227,11 @@ function LogArchivesTable({ archives }: { archives: readonly DatadogArchiveFindi
   }];
 
   const columns: TableColumn<DatadogArchiveFinding>[] = [
-    { key: "archive", header: "Archive", width: proportional(1.5, { minWidth: 0 }), renderCell: archiveCell },
-    { key: "destination", header: "Destination", width: proportional(1.5, { minWidth: 0 }), renderCell: destinationCell },
+    { key: "archive", header: t("providers.datadog.archive"), width: proportional(1.5, { minWidth: 0 }), renderCell: archiveCell },
+    { key: "destination", header: t("providers.datadog.destination"), width: proportional(1.5, { minWidth: 0 }), renderCell: destinationCell },
     {
       key: "state",
-      header: "State",
+      header: t("providers.datadog.state"),
       width: proportional(1.0, { minWidth: 0 }),
       renderCell: (item) => <LifecycleText kind="datadog_archive" state={item.state} />,
     },
@@ -242,7 +240,7 @@ function LogArchivesTable({ archives }: { archives: readonly DatadogArchiveFindi
   return (
     <RegisterTable
       kind="records"
-      aria-label="Datadog log archives"
+      aria-label={t("providers.datadog.datadogLogArchives")}
       data={archives}
       idKey="id"
       columns={columns}
@@ -252,9 +250,10 @@ function LogArchivesTable({ archives }: { archives: readonly DatadogArchiveFindi
 }
 
 function DetectionRulesTable({ rules }: { rules: readonly DatadogDetectionRuleSummary[] }) {
+  const { t } = useTranslation("evidence-connectors");
   const narrowColumns: TableColumn<DatadogDetectionRuleSummary>[] = [{
     key: "rule",
-    header: "Detection rule",
+    header: t("providers.datadog.detectionRule"),
     width: proportional(1),
     renderCell: (item) => (
       <TightStack>
@@ -273,13 +272,13 @@ function DetectionRulesTable({ rules }: { rules: readonly DatadogDetectionRuleSu
   const columns: TableColumn<DatadogDetectionRuleSummary>[] = [
     {
       key: "name",
-      header: "Rule",
+      header: t("providers.datadog.rule"),
       width: proportional(1.8, { minWidth: 0 }),
       renderCell: (item) => <Text weight="semibold"><BreakAtSeparators value={item.name} /></Text>,
     },
     {
       key: "source",
-      header: "Source",
+      header: t("providers.datadog.source"),
       width: proportional(1.1, { minWidth: 0 }),
       renderCell: (item) => (
         <TightStack>
@@ -290,7 +289,7 @@ function DetectionRulesTable({ rules }: { rules: readonly DatadogDetectionRuleSu
     },
     {
       key: "severity",
-      header: "Highest severity",
+      header: t("providers.datadog.highestSeverity"),
       width: proportional(0.9, { minWidth: 0 }),
       renderCell: (item) => (
         <Text color={item.highestSeverity ? undefined : "secondary"}>
@@ -303,7 +302,7 @@ function DetectionRulesTable({ rules }: { rules: readonly DatadogDetectionRuleSu
   return (
     <RegisterTable
       kind="records"
-      aria-label="Datadog detection rules"
+      aria-label={t("providers.datadog.datadogDetectionRules")}
       data={rules}
       idKey={(item) => `${item.source}:${item.id}`}
       columns={columns}
@@ -319,6 +318,7 @@ function DetectionRulesTable({ rules }: { rules: readonly DatadogDetectionRuleSu
 export default function DatadogPostureRegion({ connection }: {
   connection: DatadogConnection;
 }) {
+  const { t } = useTranslation("evidence-connectors");
   const { latestRun: run } = connection;
   const assessment = run && run.failure === null ? run.assessment : null;
   const completeRead = assessment !== null && hasCompleteCollection(assessment);
@@ -340,38 +340,40 @@ export default function DatadogPostureRegion({ connection }: {
   const showDetails = completeRead || anyEndpointReadable || hasPartialObservations;
 
   const indexRetentionSummary = !assessment || !indexesReadable
-    ? "Not read"
+    ? t("providers.common.notRead2")
     : assessment.requiredRetentionDays !== null
-      ? `${assessment.indexesMeetingRetention} of ${assessment.indexesTotal} meeting retention`
-      : countLabel(assessment.indexesTotal, "index observed", "indexes observed");
+      ? t("providers.datadog.ofMeetingRetention", { v0: assessment.indexesMeetingRetention, v1: assessment.indexesTotal })
+      : t("providers.datadog.indexesSeen", { count: assessment.indexesTotal, amount: connectorCount(assessment.indexesTotal) });
 
   const archiveCountTotal = assessment
     ? assessment.workingArchives + assessment.failingArchives + assessment.unknownArchives
     : 0;
 
   const archiveSummary = !assessment || !archivesReadable
-    ? "Not read"
+    ? t("providers.common.notRead2")
     : archiveCountTotal === 0
-      ? "None configured"
-      : `${assessment.workingArchives} of ${archiveCountTotal} working`;
+      ? t("providers.datadog.noneConfigured")
+      : t("providers.datadog.ofWorking", { v0: assessment.workingArchives, v1: archiveCountTotal });
 
+  const ruleCount = assessment?.enabledDetectionRulesTotal ?? 0;
+  const ruleSummary = t("providers.datadog.rulesTotal", { count: ruleCount, amount: connectorCount(ruleCount) });
   const detectionSummary = !assessment || (!securityRulesReadable && !monitorsReadable)
-    ? "Not read"
+    ? t("providers.common.notRead2")
     : securityRulesDecided && monitorsReadable
-      ? countLabel(assessment.enabledDetectionRulesTotal, "rule", "rules")
-      : `${countLabel(assessment.enabledDetectionRulesTotal, "rule", "rules")} (partial)`;
+      ? ruleSummary
+      : t("providers.datadog.partial", { v0: ruleSummary });
 
   return (
     <Region
-      title="Observed log posture"
-      description="Log index retention, archive destinations, and active detection rules observed from Datadog in the latest run."
-      actions={<ActionLink href={testHref(DATADOG_RULE_ID)} label="Test settings" />}
+      title={t("providers.datadog.observedLogPosture")}
+      description={t("providers.datadog.logIndexRetentionArchiveDestinationsAndActiveDetection")}
+      actions={<ActionLink href={testHref(DATADOG_RULE_ID)} label={t("providers.common.testSettings")} />}
     >
       {showDetails && assessment && (
-        <Facts placement="page" aria-label="Observed log posture summary">
-          <MetadataListItem label="Log indexes">{indexRetentionSummary}</MetadataListItem>
-          <MetadataListItem label="Working archives">{archiveSummary}</MetadataListItem>
-          <MetadataListItem label="Active detection rules">{detectionSummary}</MetadataListItem>
+        <Facts placement="page" aria-label={t("providers.datadog.observedLogPostureSummary")}>
+          <MetadataListItem label={t("providers.datadog.logIndexes")}>{indexRetentionSummary}</MetadataListItem>
+          <MetadataListItem label={t("providers.datadog.workingArchives")}>{archiveSummary}</MetadataListItem>
+          <MetadataListItem label={t("providers.datadog.activeDetectionRules")}>{detectionSummary}</MetadataListItem>
         </Facts>
       )}
 
@@ -381,62 +383,62 @@ export default function DatadogPostureRegion({ connection }: {
         <>
           <Region
             level={3}
-            title="Log indexes"
+            title={t("providers.datadog.logIndexes")}
             meta={assessment.indexes.length > 0
-              ? countLabel(assessment.indexes.length, "index", "indexes")
+              ? t("providers.datadog.indexesTotal", { count: assessment.indexes.length, amount: connectorCount(assessment.indexes.length) })
               : undefined}
-            description="Effective retention is the greater of Standard Tier and Flex Logs total retention days."
+            description={t("providers.datadog.effectiveRetentionIsTheGreaterOfStandardTier")}
           >
             {assessment.indexes.length > 0 ? (
               <LogIndexesTable indexes={assessment.indexes} />
             ) : !indexesReadable ? (
-              <Text color="secondary">Log indexes could not be read in the latest run.</Text>
+              <Text color="secondary">{t("providers.datadog.logIndexesCouldNotBeReadInThe")}</Text>
             ) : (
-              <Text color="secondary">No Datadog log indexes were returned by the latest run.</Text>
+              <Text color="secondary">{t("providers.datadog.noDatadogLogIndexesWereReturnedByThe")}</Text>
             )}
           </Region>
 
           <Region
             level={3}
-            title="Log archives"
+            title={t("providers.datadog.logArchives")}
             meta={assessment.archives.length > 0
-              ? countLabel(assessment.archives.length, "archive", "archives")
+              ? t("providers.datadog.archivesTotal", { count: assessment.archives.length, amount: connectorCount(assessment.archives.length) })
               : undefined}
-            description="Configured external archive destinations and their reported delivery health state."
+            description={t("providers.datadog.configuredExternalArchiveDestinationsAndTheirReportedDelivery")}
           >
             {assessment.archives.length > 0 ? (
               <LogArchivesTable archives={assessment.archives} />
             ) : !archivesReadable ? (
-              <Text color="secondary">Log archives could not be read in the latest run.</Text>
+              <Text color="secondary">{t("providers.datadog.logArchivesCouldNotBeReadInThe")}</Text>
             ) : (
-              <Text color="secondary">No Datadog log archives are configured.</Text>
+              <Text color="secondary">{t("providers.datadog.noDatadogLogArchivesAreConfigured")}</Text>
             )}
           </Region>
 
           <Region
             level={3}
-            title="Detection rules and alert monitors"
+            title={t("providers.datadog.detectionRulesAndAlertMonitors")}
             meta={securityRulesDecided && monitorsReadable
-              ? countLabel(assessment.enabledDetectionRulesTotal, "active rule", "active rules")
+              ? t("providers.datadog.enabledRules", { count: assessment.enabledDetectionRulesTotal, amount: connectorCount(assessment.enabledDetectionRulesTotal) })
               : undefined}
-            description="Enabled Cloud SIEM security detection rules and active log, audit, or event alert monitors."
+            description={t("providers.datadog.enabledCloudSIEMSecurityDetectionRulesAndActive")}
           >
             {(securityRulesDecided || monitorsReadable || assessment.detectionRules.length > 0) && (
-              <Facts placement="page" aria-label="Detection rule breakdown">
-                <MetadataListItem label="Cloud SIEM rules">
+              <Facts placement="page" aria-label={t("providers.datadog.detectionRuleBreakdown")}>
+                <MetadataListItem label={t("providers.datadog.cloudSIEMRules")}>
                   {securityRulesNotLicensed
-                    ? "Not enabled on plan"
+                    ? t("providers.datadog.notEnabledOnPlan")
                     : securityRulesReadable
-                      ? `${assessment.enabledSecurityRules} enabled`
-                      : "Not read"}
+                      ? t("providers.datadog.enabled", { v0: assessment.enabledSecurityRules })
+                      : t("providers.common.notRead2")}
                 </MetadataListItem>
-                <MetadataListItem label="Log, audit, and event monitors">
-                  {monitorsReadable ? `${assessment.activeLogMonitors} active` : "Not read"}
+                <MetadataListItem label={t("providers.datadog.logAuditAndEventMonitors")}>
+                  {monitorsReadable ? t("providers.datadog.active3", { v0: assessment.activeLogMonitors }) : t("providers.common.notRead2")}
                 </MetadataListItem>
-                <MetadataListItem label="All active monitors">
-                  {monitorsReadable ? String(assessment.activeMonitorsTotal) : "Not read"}
+                <MetadataListItem label={t("providers.datadog.allActiveMonitors")}>
+                  {monitorsReadable ? connectorCount(assessment.activeMonitorsTotal) : t("providers.common.notRead2")}
                 </MetadataListItem>
-                <MetadataListItem label="Severities">
+                <MetadataListItem label={t("providers.datadog.severities")}>
                   {severitySummary(assessment.severityCounts)}
                 </MetadataListItem>
               </Facts>
@@ -444,24 +446,22 @@ export default function DatadogPostureRegion({ connection }: {
             {assessment.detectionRules.length > 0 ? (
               <DetectionRulesTable rules={assessment.detectionRules} />
             ) : !securityRulesDecided && !monitorsReadable ? (
-              <Text color="secondary">Detection rules and monitors could not be read in the latest run.</Text>
+              <Text color="secondary">{t("providers.datadog.detectionRulesAndMonitorsCouldNotBeRead")}</Text>
             ) : securityRulesNotLicensed && !monitorsReadable ? (
               <Text color="secondary">
-                Cloud SIEM is not enabled on this Datadog plan, and monitors could not be read in the latest run.
+                {t("providers.datadog.cloudSIEMIsNotEnabledOnThisDatadog")}
               </Text>
             ) : !securityRulesDecided || !monitorsReadable ? (
               <Text color="secondary">
-                No enabled detection rules were read from the available endpoint; the other detection endpoint could not
-                be read in the latest run.
+                {t("providers.datadog.noEnabledDetectionRulesWereReadFromThe")}
               </Text>
             ) : securityRulesNotLicensed ? (
               <Text color="secondary">
-                Cloud SIEM is not enabled on this Datadog plan, and no active log, audit, or event alert monitors were
-                found.
+                {t("providers.datadog.cloudSIEMIsNotEnabledOnThisDatadog2")}
               </Text>
             ) : (
               <Text color="secondary">
-                No enabled Cloud SIEM detection rules or active log, audit, or event alert monitors were found.
+                {t("providers.datadog.noEnabledCloudSIEMDetectionRulesOrActive")}
               </Text>
             )}
           </Region>
@@ -469,22 +469,22 @@ export default function DatadogPostureRegion({ connection }: {
           {(assessment.sourcesWithoutRetention.length > 0 || assessment.sourcesWithoutArchive.length > 0) && (
             <Region
               level={3}
-              title="Sources without retention or archive"
-              description="Datadog log sources that lacked configured retention or a working log archive in the latest run."
+              title={t("providers.datadog.sourcesWithoutRetentionOrArchive")}
+              description={t("providers.datadog.datadogLogSourcesThatLackedConfiguredRetentionOr")}
             >
-              <Rows aria-label="Sources without retention or archive">
+              <Rows aria-label={t("providers.datadog.sourcesWithoutRetentionOrArchive")}>
                 {assessment.sourcesWithoutRetention.map((source) => (
                   <ListItem
                     key={`retention:${source}`}
                     label={<BreakAtSeparators value={source} />}
-                    description={<Text color="secondary">No log retention configured</Text>}
+                    description={<Text color="secondary">{t("providers.datadog.noLogRetentionConfigured")}</Text>}
                   />
                 ))}
                 {assessment.sourcesWithoutArchive.map((source) => (
                   <ListItem
                     key={`archive:${source}`}
                     label={<BreakAtSeparators value={source} />}
-                    description={<Text color="secondary">No working log archive covers this source</Text>}
+                    description={<Text color="secondary">{t("providers.datadog.noWorkingLogArchiveCoversThisSource")}</Text>}
                   />
                 ))}
               </Rows>

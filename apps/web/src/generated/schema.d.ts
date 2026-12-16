@@ -80882,6 +80882,8 @@ export interface operations {
                 scope?: components["schemas"]["WorkScope"];
                 /** @description Comma-separated WorkKind values to include */
                 kind?: string;
+                /** @description Case-insensitive substring of the work title */
+                q?: string;
             };
             header?: never;
             path?: never;
@@ -81137,6 +81139,8 @@ export interface operations {
                 scope?: components["schemas"]["WorkScope"];
                 /** @description Comma-separated WorkKind values to include */
                 kind?: string;
+                /** @description Case-insensitive substring of the work title */
+                q?: string;
             };
             header?: never;
             path: {

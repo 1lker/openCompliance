@@ -1,3 +1,6 @@
+import { connectorText } from "../connectors/connectorText";
+import { Trans, useTranslation } from "react-i18next";
+import { i18n } from "../i18n";
 import { Banner } from "@astryxdesign/core/Banner";
 import type { ReactNode } from "react";
 import type { PeriodFailure } from "../hr-roster/HrRosterRegion";
@@ -16,24 +19,22 @@ export type DataFailure = {
 };
 
 const TOKEN_FILE_SETTING = "OPEN_COMPLIANCE_DEEL_TOKEN_FILE";
-const listFormat = new Intl.ListFormat("en", { type: "conjunction" });
+const listFormat = () => new Intl.ListFormat(i18n.language, { type: "conjunction" });
 
 const FAILURES: Record<DeelRunFailure, { title: string; description: ReactNode }> = {
   token_unreadable: {
-    title: "The Deel API token file could not be read",
+    get title() { return connectorText("providers.deel.theDeelAPITokenFileCouldNotBe"); },
     description: (
       <>
-        Nothing was read from Deel. Check that <SettingCode value={TOKEN_FILE_SETTING} /> names a readable file on the
-        server holding the Organization API token, then run again.
+        <Trans ns="evidence-connectors" i18nKey="providers.deel.deelUnreadable" components={{ part0: <SettingCode value={TOKEN_FILE_SETTING} /> }} />
       </>
     ),
   },
   token_refused: {
-    title: "Deel refused the Organization API token",
+    get title() { return connectorText("providers.deel.deelRefusedTheOrganizationAPIToken"); },
     description: (
       <>
-        Nothing was read from Deel. Organization API tokens default to 90-day expiry or may have been revoked: replace
-        the token file at <SettingCode value={TOKEN_FILE_SETTING} /> and run again.
+        <Trans ns="evidence-connectors" i18nKey="providers.deel.deelRefused" components={{ part0: <SettingCode value={TOKEN_FILE_SETTING} /> }} />
       </>
     ),
   },
@@ -48,6 +49,7 @@ export default function DeelNotice({ connection, dataFailure }: {
   connection: DeelConnection;
   dataFailure: DataFailure | null;
 }) {
+  const { t } = useTranslation("evidence-connectors");
   if (dataFailure) {
     const { periodFailure } = dataFailure;
     const hasCoreFailure = dataFailure.connectionRefetchFailed || dataFailure.testsLoadFailed || dataFailure.testsRefetchFailed;
@@ -58,8 +60,8 @@ export default function DeelNotice({ connection, dataFailure }: {
           <Banner
             status="error"
             role="alert"
-            title="Invalid date range"
-            description="Choose valid start and end dates where the last day is on or after the first."
+            title={t("providers.common.invalidDateRange")}
+            description={t("providers.common.chooseValidStartAndEndDatesWhereThe")}
           />
         );
       }
@@ -67,9 +69,9 @@ export default function DeelNotice({ connection, dataFailure }: {
         return (
           <PageFailure
             kind="refresh"
-            title="Joiners and leavers could not be refreshed"
+            title={t("providers.common.joinersAndLeaversCouldNotBeRefreshed")}
             loadedAt={periodFailure.loadedAt ?? undefined}
-            description={periodFailure.loadedAt ? undefined : "Try again."}
+            description={periodFailure.loadedAt ? undefined : t("providers.common.tryAgain")}
             onRetry={dataFailure.retry}
           />
         );
@@ -77,8 +79,8 @@ export default function DeelNotice({ connection, dataFailure }: {
       return (
         <PageFailure
           kind="load"
-          title="Joiners and leavers could not be listed"
-          description="Try again."
+          title={t("providers.common.joinersAndLeaversCouldNotBeListed")}
+          description={t("providers.common.tryAgain")}
           onRetry={dataFailure.retry}
         />
       );
@@ -86,10 +88,10 @@ export default function DeelNotice({ connection, dataFailure }: {
 
     if (periodFailure && hasCoreFailure) {
       const parts: string[] = [];
-      if (dataFailure.connectionRefetchFailed) parts.push("Deel data");
-      if (dataFailure.testsLoadFailed || dataFailure.testsRefetchFailed) parts.push("the tests catalog");
-      parts.push("joiners and leavers");
-      const joined = listFormat.format(parts);
+      if (dataFailure.connectionRefetchFailed) parts.push(t("providers.deel.deelData"));
+      if (dataFailure.testsLoadFailed || dataFailure.testsRefetchFailed) parts.push(t("providers.common.theTestsCatalog"));
+      parts.push(t("providers.common.joinersAndLeavers"));
+      const joined = listFormat().format(parts);
       const subject = joined.charAt(0).toUpperCase() + joined.slice(1);
       const hasHardError = dataFailure.testsLoadFailed || periodFailure.kind !== "refetch_failed";
       const loadedAt = (dataFailure.connectionRefetchFailed ? dataFailure.connectionLoadedAt : null)
@@ -98,15 +100,15 @@ export default function DeelNotice({ connection, dataFailure }: {
       if (hasHardError) {
         const description = periodFailure.kind === "invalid_period"
           ? loadedAt
-            ? <>Choose valid start and end dates where the last day is on or after the first. Showing results loaded at <DateText value={loadedAt} withTime />.</>
-            : "Choose valid start and end dates where the last day is on or after the first, then try again."
+            ? <>{t("providers.common.chooseValidStartAndEndDatesWhereThe2")} <DateText value={loadedAt} withTime />.</>
+            : t("providers.common.chooseValidStartAndEndDatesWhereThe3")
           : loadedAt
-            ? <>Showing results loaded at <DateText value={loadedAt} withTime />.</>
-            : "Try again.";
+            ? <>{t("providers.common.showingResultsLoadedAt")} <DateText value={loadedAt} withTime />.</>
+            : t("providers.common.tryAgain");
         return (
           <PageFailure
             kind="load"
-            title={`${subject} could not be updated`}
+            title={t("providers.common.couldNotBeUpdated", { v0: subject })}
             description={description}
             onRetry={dataFailure.retry}
           />
@@ -115,9 +117,9 @@ export default function DeelNotice({ connection, dataFailure }: {
       return (
         <PageFailure
           kind="refresh"
-          title={`${subject} could not be refreshed`}
+          title={t("providers.common.couldNotBeRefreshed", { v0: subject })}
           loadedAt={loadedAt ?? undefined}
-          description={loadedAt ? undefined : "Try again."}
+          description={loadedAt ? undefined : t("providers.common.tryAgain")}
           onRetry={dataFailure.retry}
         />
       );
@@ -127,10 +129,10 @@ export default function DeelNotice({ connection, dataFailure }: {
       return (
         <PageFailure
           kind="load"
-          title="Deel data could not be refreshed and the tests catalog could not be loaded"
+          title={t("providers.deel.deelDataCouldNotBeRefreshedAndThe")}
           description={dataFailure.connectionLoadedAt
-            ? <>Showing connection results loaded at <DateText value={dataFailure.connectionLoadedAt} withTime />.</>
-            : "Try again."}
+            ? <>{t("providers.common.showingConnectionResultsLoadedAt")} <DateText value={dataFailure.connectionLoadedAt} withTime />.</>
+            : t("providers.common.tryAgain")}
           onRetry={dataFailure.retry}
         />
       );
@@ -140,9 +142,9 @@ export default function DeelNotice({ connection, dataFailure }: {
       return (
         <PageFailure
           kind="refresh"
-          title="Deel data and the tests catalog could not be refreshed"
+          title={t("providers.deel.deelDataAndTheTestsCatalogCouldNot")}
           loadedAt={loadedAt ?? undefined}
-          description={loadedAt ? undefined : "Try again."}
+          description={loadedAt ? undefined : t("providers.common.tryAgain")}
           onRetry={dataFailure.retry}
         />
       );
@@ -151,9 +153,9 @@ export default function DeelNotice({ connection, dataFailure }: {
       return (
         <PageFailure
           kind="refresh"
-          title="Deel data could not be refreshed"
+          title={t("providers.deel.deelDataCouldNotBeRefreshed")}
           loadedAt={dataFailure.connectionLoadedAt ?? undefined}
-          description={dataFailure.connectionLoadedAt ? undefined : "Try again."}
+          description={dataFailure.connectionLoadedAt ? undefined : t("providers.common.tryAgain")}
           onRetry={dataFailure.retry}
         />
       );
@@ -162,9 +164,9 @@ export default function DeelNotice({ connection, dataFailure }: {
       return (
         <PageFailure
           kind="refresh"
-          title="The tests catalog could not be refreshed"
+          title={t("providers.common.theTestsCatalogCouldNotBeRefreshed")}
           loadedAt={dataFailure.testsLoadedAt ?? undefined}
-          description={dataFailure.testsLoadedAt ? undefined : "Try again."}
+          description={dataFailure.testsLoadedAt ? undefined : t("providers.common.tryAgain")}
           onRetry={dataFailure.retry}
         />
       );
@@ -173,8 +175,8 @@ export default function DeelNotice({ connection, dataFailure }: {
       return (
         <PageFailure
           kind="load"
-          title="The tests catalog could not be loaded"
-          description="Deel connection details are shown below, but downstream test catalog links could not be read. Try again."
+          title={t("providers.common.theTestsCatalogCouldNotBeLoaded")}
+          description={t("providers.deel.deelConnectionDetailsAreShownBelowButDownstream")}
           onRetry={dataFailure.retry}
         />
       );
@@ -185,8 +187,8 @@ export default function DeelNotice({ connection, dataFailure }: {
     return (
       <Banner
         status="warning"
-        title="Deel is disconnected"
-        description="Scheduled and manual runs are stopped, and Deel no longer supplies the active people roster. Earlier runs, checks and receipts stay readable and exportable. Reconnect from this page's action menu or Connectors when ready."
+        title={t("providers.deel.deelIsDisconnected2")}
+        description={t("providers.deel.scheduledAndManualRunsAreStoppedAndDeel")}
       />
     );
   }
@@ -210,8 +212,8 @@ export default function DeelNotice({ connection, dataFailure }: {
       <Banner
         status="warning"
         role="alert"
-        title={`Deel refused ${listFormat.format(missingScopes)} access`}
-        description="Use a Deel Organization token with the Read-only preset (people:read and worker:read), then run again."
+        title={t("providers.deel.deelRefusedAccess", { v0: listFormat().format(missingScopes) })}
+        description={t("providers.deel.useADeelOrganizationTokenWithTheRead")}
       />
     );
   }
@@ -220,11 +222,10 @@ export default function DeelNotice({ connection, dataFailure }: {
     <Banner
       status="error"
       role="alert"
-      title="Deel API token was refused"
+      title={t("providers.deel.deelAPITokenWasRefused")}
       description={(
         <>
-          Replace the Organization API token in <SettingCode value={TOKEN_FILE_SETTING} /> on the server, then run
-          again.
+          <Trans ns="evidence-connectors" i18nKey="providers.deel.deelReplace" components={{ part0: <SettingCode value={TOKEN_FILE_SETTING} /> }} />
         </>
       )}
     />
@@ -237,8 +238,8 @@ export default function DeelNotice({ connection, dataFailure }: {
         <Banner
           status="warning"
           role="alert"
-          title="Deel redacted or hid required people fields"
-          description="Ensure the Organization token uses the Read-only preset (people:read and worker:read) and keep Hide personally identifiable information turned off so work emails, statuses, and start dates remain visible, then run again."
+          title={t("providers.deel.deelRedactedOrHidRequiredPeopleFields")}
+          description={t("providers.deel.ensureTheOrganizationTokenUsesTheReadOnly")}
         />
       );
     }
@@ -247,8 +248,8 @@ export default function DeelNotice({ connection, dataFailure }: {
         <Banner
           status="warning"
           role="status"
-          title="Deel rate-limited the people listing"
-          description="The run stopped before every person could be listed and recorded insufficient evidence. Run again later."
+          title={t("providers.deel.deelRateLimitedThePeopleListing")}
+          description={t("providers.deel.theRunStoppedBeforeEveryPersonCouldBe")}
         />
       );
     }
@@ -257,8 +258,8 @@ export default function DeelNotice({ connection, dataFailure }: {
         <Banner
           status="warning"
           role="status"
-          title="The Deel people listing ended early"
-          description="A pagination gap or truncated response prevented reading every person, so the check recorded insufficient evidence and withheld the roster. Run again."
+          title={t("providers.deel.theDeelPeopleListingEndedEarly")}
+          description={t("providers.deel.aPaginationGapOrTruncatedResponsePreventedReading2")}
         />
       );
     }
@@ -270,8 +271,8 @@ export default function DeelNotice({ connection, dataFailure }: {
         <Banner
           status="warning"
           role="status"
-          title="Deel people could not be read completely"
-          description="Deel did not return a complete people listing in the latest run, so the check recorded insufficient evidence. Run again."
+          title={t("providers.deel.deelPeopleCouldNotBeReadCompletely")}
+          description={t("providers.deel.deelDidNotReturnACompletePeopleListing")}
         />
       );
     }
@@ -282,10 +283,10 @@ export default function DeelNotice({ connection, dataFailure }: {
       <Banner
         status="warning"
         role="status"
-        title="The Deel people roster is incomplete"
+        title={t("providers.deel.theDeelPeopleRosterIsIncomplete")}
         description={assessment.coverage === "complete" && assessment.totalPeople === 0
-          ? "Deel returned zero people, so the check recorded insufficient evidence and withheld the roster. Confirm the Organization token has visibility into workers in the organization, then run again."
-          : "Joiners and leavers are withheld until a run reads every person in full."}
+          ? t("providers.deel.deelReturnedZeroPeopleSoTheCheckRecorded")
+          : t("providers.deel.joinersAndLeaversAreWithheldUntilARun2")}
       />
     );
   }
@@ -299,8 +300,8 @@ export default function DeelNotice({ connection, dataFailure }: {
       <Banner
         status="warning"
         role="status"
-        title="Deel needs attention"
-        description="The latest attempt did not complete cleanly. Run again or inspect the latest check for details."
+        title={t("providers.deel.deelNeedsAttention")}
+        description={t("providers.common.theLatestAttemptDidNotCompleteCleanlyRun")}
       />
     );
   }

@@ -1,3 +1,4 @@
+import { useTranslation } from "react-i18next";
 import { Button } from "@astryxdesign/core/Button";
 import { Heading } from "@astryxdesign/core/Heading";
 import { MetadataListItem } from "@astryxdesign/core/MetadataList";
@@ -30,10 +31,11 @@ import { TextLink } from "../ui/layout/TextLink";
 
 /** How the task closed: the later complete passing run (linked), or the member who verified the recorded fix. */
 function Closure({ task }: { task: RemediationTask }) {
+  const { t } = useTranslation("evidence-connectors");
   if (task.closedBy === "run" && task.proofCheckId) {
     return (
       <TightStack>
-        <TextLink href={evidenceHref(task.proofCheckId)} color="inherit">Later complete run passed</TextLink>
+        <TextLink href={evidenceHref(task.proofCheckId)} color="inherit">{t("connectors.laterCompleteRunPassed")}</TextLink>
         {task.proofCheckedAt && <Text type="supporting" color="secondary"><DateText value={task.proofCheckedAt} withTime /></Text>}
       </TightStack>
     );
@@ -41,7 +43,7 @@ function Closure({ task }: { task: RemediationTask }) {
   if (task.closedBy === "evidence") {
     return <TaskActor person={task.verifiedBy} at={task.verifiedAt} selfVerified={task.selfVerified} />;
   }
-  return <Text color="secondary">Not available</Text>;
+  return <Text color="secondary">{t("connectors.notAvailable")}</Text>;
 }
 
 /** True for a PR-scoped `github.change-approval` task, which supports fix document, decision, and same-PR pass closure. */
@@ -69,6 +71,7 @@ export default function ConnectorRemediation({ check, access, controller, onAcce
   controller?: ConnectorRemediationController;
   onAccessChange: (error?: ApiError) => void;
 }) {
+  const { t } = useTranslation("evidence-connectors");
   const internalController = useConnectorRemediation({
     access, checkId: check.id, onAccessChange, enabled: controller === undefined && access.role === "operator",
   });
@@ -146,7 +149,7 @@ export default function ConnectorRemediation({ check, access, controller, onAcce
     setSendBackError("");
     const result = await sendBack(task.id, reason);
     if (result === "failed") {
-      setSendBackError("Could not send the fix back. Try again.");
+      setSendBackError(t("connectors.couldNotSendTheFixBackTry"));
       return;
     }
     setSendBackOpen(false);
@@ -164,7 +167,7 @@ export default function ConnectorRemediation({ check, access, controller, onAcce
     setCloseDecisionError("");
     const result = await closeByDecision(task.id, note);
     if (result === "failed") {
-      setCloseDecisionError("Could not close the task. Try again.");
+      setCloseDecisionError(t("connectors.couldNotCloseTheTaskTryAgain"));
       return;
     }
     setCloseDecisionOpen(false);
@@ -174,10 +177,10 @@ export default function ConnectorRemediation({ check, access, controller, onAcce
   const canInlineOwner = Boolean(mayAssign && open);
   const showAssign = Boolean(mayAssign && tasks !== undefined && (task === null || failedAgain));
   const openRetrospectiveActions = [
-    ...(canRecordFix ? [{ id: "record-fix", label: "Record fix", onClick: () => setFixDrawerOpen(true) }] : []),
+    ...(canRecordFix ? [{ id: "record-fix", label: t("connectors.recordFix"), onClick: () => setFixDrawerOpen(true) }] : []),
     ...(canCloseByDecision ? [{
       id: "close-decision",
-      label: "Close by decision",
+      label: t("connectors.closeByDecision"),
       onClick: () => { setCloseDecisionError(""); setCloseDecisionOpen(true); },
     }] : []),
   ];
@@ -187,7 +190,7 @@ export default function ConnectorRemediation({ check, access, controller, onAcce
   const actionControls = (
     <>
       {showAssign && (
-        <Button ref={opener} label={open ? "Change owner" : "Assign owner"} variant="secondary"
+        <Button ref={opener} label={open ? t("connectors.changeOwner") : t("connectors.assignOwner")} variant="secondary"
           onClick={() => setDrawerOpen(true)} />
       )}
       {soleOpenAction && (
@@ -200,18 +203,18 @@ export default function ConnectorRemediation({ check, access, controller, onAcce
       )}
       {openRetrospectiveActions.length >= 2 && (
         <MoreMenu
-          label="More remediation actions"
+          label={t("connectors.moreRemediationActions")}
           alignment="end"
           isDisabled={closing}
           items={openRetrospectiveActions}
         />
       )}
       {mayVerify && task && (
-        <Button label="Verify fix" variant="secondary"
+        <Button label={t("connectors.verifyFix")} variant="secondary"
           isLoading={verifying} isDisabled={verifying || sendingBack} onClick={() => void verify(task.id)} />
       )}
       {maySendBack && task && (
-        <Button label="Send back" variant="secondary"
+        <Button label={t("connectors.sendBack")} variant="secondary"
           isDisabled={verifying || sendingBack}
           onClick={() => { setSendBackError(""); setSendBackOpen(true); }} />
       )}
@@ -222,10 +225,10 @@ export default function ConnectorRemediation({ check, access, controller, onAcce
     return (
       <ContentStack as="section" aria-labelledby="connector-remediation-heading">
         <InlineRow>
-          <Heading level={3} id="connector-remediation-heading">Remediation</Heading>
-          <Text type="supporting" color="secondary">Read-only</Text>
+          <Heading level={3} id="connector-remediation-heading">{t("connectors.remediation")}</Heading>
+          <Text type="supporting" color="secondary">{t("connectors.readOnly")}</Text>
         </InlineRow>
-        <Text as="p" color="secondary">Managed by workspace operators.</Text>
+        <Text as="p" color="secondary">{t("connectors.managedByWorkspaceOperators")}</Text>
       </ContentStack>
     );
   }
@@ -233,7 +236,7 @@ export default function ConnectorRemediation({ check, access, controller, onAcce
   return (
     <ContentStack as="section" aria-labelledby="connector-remediation-heading">
       <InlineRow justify="between" wrap={onlyMenuAction ? "nowrap" : "wrap"}>
-        <Heading level={3} id="connector-remediation-heading" tabIndex={-1} ref={headingRef}>Remediation</Heading>
+        <Heading level={3} id="connector-remediation-heading" tabIndex={-1} ref={headingRef}>{t("connectors.remediation")}</Heading>
         {hasActions && (
           <Actions align="end" stretchBelow={onlyMenuAction ? undefined : "narrow"}>
             {actionControls}
@@ -244,37 +247,37 @@ export default function ConnectorRemediation({ check, access, controller, onAcce
       {state.phase === "error" && (
         <PageFailure
           kind="load"
-          title="Could not load the remediation task."
+          title={t("connectors.couldNotLoadTheRemediationTask")}
           onRetry={() => void reload()}
         />
       )}
 
       {state.phase === "loading" && (
-        <RegionSkeleton label="Loading remediation" rows={2} />
+        <RegionSkeleton label={t("connectors.loadingRemediation")} rows={2} />
       )}
 
       {(task === null || failedAgain) && (
         <Text as="p" color="secondary">
           {mayAssign
-            ? "No one owns the fix yet. Assign an owner and a due date."
-            : "No one owns the fix yet. Operators assign remediation."}
+            ? t("connectors.noOneOwnsTheFixYetAssign")
+            : t("connectors.noOneOwnsTheFixYetOperators")}
         </Text>
       )}
 
       {task && !failedAgain && (
         <Facts placement="peek">
-          <MetadataListItem label="Status">
+          <MetadataListItem label={t("connectors.status")}>
             <TightStack>
               <RemediationStatusText status={task.status} closedByDecision={task.closedBy === "decision"} />
               {open && retrospective && (
                 <Text type="supporting" color="secondary">
-                  Closes with a verified fix document, a recorded decision with a note, or a later passing capture of this pull request.
+                  {t("connectors.closesWithAVerifiedFixDocumentA")}
                 </Text>
               )}
             </TightStack>
           </MetadataListItem>
           {!fixFacts && (
-            <MetadataListItem label="Owner">
+            <MetadataListItem label={t("connectors.owner")}>
               {canInlineOwner ? (
                 <OwnerField
                   access={access}
@@ -290,50 +293,50 @@ export default function ConnectorRemediation({ check, access, controller, onAcce
             </MetadataListItem>
           )}
           {task.severity && (
-            <MetadataListItem label="Severity"><Text>{SEVERITY_LABEL[task.severity]}</Text></MetadataListItem>
+            <MetadataListItem label={t("connectors.severity")}><Text>{SEVERITY_LABEL[task.severity]}</Text></MetadataListItem>
           )}
           {!closed && (
-            <MetadataListItem label="Due">
+            <MetadataListItem label={t("connectors.due")}>
               <TightStack>
                 <DueText date={task.dueOn} state={task.overdue ? "overdue" : "none"} />
                 {task.dueReason && task.defaultDueOn && (
                   <Text type="supporting" color="secondary">
-                    Default <DateText value={task.defaultDueOn} />. {task.dueReason}
+                    {t("connectors.default")} <DateText value={task.defaultDueOn} />. {task.dueReason}
                   </Text>
                 )}
               </TightStack>
             </MetadataListItem>
           )}
           {!fixFacts && (
-            <MetadataListItem label="First failed run"><DateText value={task.failedAt} withTime /></MetadataListItem>
+            <MetadataListItem label={t("connectors.firstFailedRun")}><DateText value={task.failedAt} withTime /></MetadataListItem>
           )}
           {fixFacts && (
-            <MetadataListItem label="Fixed by"><TaskActor person={task.fixedBy} at={task.fixedAt} /></MetadataListItem>
+            <MetadataListItem label={t("connectors.fixedBy")}><TaskActor person={task.fixedBy} at={task.fixedAt} /></MetadataListItem>
           )}
           {fixFacts && task.fixDocument && (
-            <MetadataListItem label="Fix document"><FixDocumentFact document={task.fixDocument} access={access} /></MetadataListItem>
+            <MetadataListItem label={t("connectors.fixDocument")}><FixDocumentFact document={task.fixDocument} access={access} /></MetadataListItem>
           )}
           {task.status === "verified" && task.closedBy === "decision" && (
             <>
-              <MetadataListItem label="Closed by">
+              <MetadataListItem label={t("connectors.closedBy")}>
                 <TaskActor person={task.verifiedBy} at={task.verifiedAt} />
               </MetadataListItem>
               {task.closureNote && (
-                <MetadataListItem label="Closure note">
+                <MetadataListItem label={t("connectors.closureNote")}>
                   <WrittenText>{task.closureNote}</WrittenText>
                 </MetadataListItem>
               )}
             </>
           )}
           {task.status === "verified" && task.closedBy !== "decision" && (
-            <MetadataListItem label="Verified by"><Closure task={task} /></MetadataListItem>
+            <MetadataListItem label={t("connectors.verifiedBy")}><Closure task={task} /></MetadataListItem>
           )}
         </Facts>
       )}
 
       {history.length > 0 && (
         <ContentStack as="section" aria-labelledby="connector-remediation-history-heading">
-          <Text type="label" id="connector-remediation-history-heading">Task history</Text>
+          <Text type="label" id="connector-remediation-history-heading">{t("connectors.taskHistory")}</Text>
           <RemediationHistoryList
             history={history}
             access={access}

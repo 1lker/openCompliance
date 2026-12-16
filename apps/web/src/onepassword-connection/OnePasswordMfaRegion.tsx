@@ -1,3 +1,5 @@
+import { connectorCount, connectorText } from "../connectors/connectorText";
+import { useTranslation } from "react-i18next";
 import { MetadataListItem } from "@astryxdesign/core/MetadataList";
 import { proportional, type TableColumn } from "@astryxdesign/core/Table";
 import { Text } from "@astryxdesign/core/Text";
@@ -20,18 +22,18 @@ import { ActionLink } from "../ui/layout/ActionLink";
 const DEFAULT_LOOKBACK_DAYS = 120;
 
 const VAULT_STATE_LABELS: Readonly<Record<OnepasswordVaultState, string>> = {
-  active: "Active vault",
-  suspended: "Suspended vault",
-  unknown: "Vault state unknown",
+  get active() { return connectorText("providers.onepassword.activeVault"); },
+  get suspended() { return connectorText("providers.onepassword.suspendedVault"); },
+  get unknown() { return connectorText("providers.onepassword.vaultStateUnknown"); },
 };
 
 function ssoText(ssoEnforced: boolean | null): string {
-  if (ssoEnforced === null) return "Not set";
-  return ssoEnforced ? "Enforced" : "Not enforced";
+  if (ssoEnforced === null) return connectorText("providers.common.notSet");
+  return ssoEnforced ? connectorText("providers.onepassword.enforced") : connectorText("providers.onepassword.notEnforced");
 }
 
 function vaultStateText(state: OnepasswordVaultState, rawState: string | null): string {
-  if (state === "unknown" && rawState) return `Unknown (${rawState})`;
+  if (state === "unknown" && rawState) return connectorText("providers.onepassword.unknown2", { v0: rawState });
   return VAULT_STATE_LABELS[state];
 }
 
@@ -42,10 +44,10 @@ function standingCell(standing: OnepasswordMfaAccountStanding) {
 function mfaEventSummary(account: OnepasswordMfaAccountResult): string | null {
   const parts: string[] = [];
   if (account.mfaDisableCount > 0) {
-    parts.push(`${account.mfaDisableCount} ${account.mfaDisableCount === 1 ? "disable" : "disables"}`);
+    parts.push(connectorText("providers.onepassword.mfaDisables", { count: account.mfaDisableCount, amount: connectorCount(account.mfaDisableCount) }));
   }
   if (account.mfaCreateCount > 0) {
-    parts.push(`${account.mfaCreateCount} ${account.mfaCreateCount === 1 ? "re-enrollment" : "re-enrollments"}`);
+    parts.push(connectorText("providers.onepassword.mfaReenrollments", { count: account.mfaCreateCount, amount: connectorCount(account.mfaCreateCount) }));
   }
   return parts.length > 0 ? parts.join(" · ") : null;
 }
@@ -53,12 +55,12 @@ function mfaEventSummary(account: OnepasswordMfaAccountResult): string | null {
 function mfaEventsCell(account: OnepasswordMfaAccountResult) {
   const summary = mfaEventSummary(account);
   if (!summary) {
-    return <Text color="secondary">No disable or re-enrollment events</Text>;
+    return <Text color="secondary">{connectorText("providers.onepassword.noDisableOrReEnrollmentEvents")}</Text>;
   }
   const detailItems = [
-    account.lastMfaDisableAt ? <>Disabled <DateText value={account.lastMfaDisableAt} withTime /></> : null,
-    account.lastMfaCreateAt ? <>Re-enrolled <DateText value={account.lastMfaCreateAt} withTime /></> : null,
-    account.accountMfaDisableApplied ? "Includes account-wide MFA disable" : null,
+    account.lastMfaDisableAt ? <>{connectorText("providers.common.disabled")} <DateText value={account.lastMfaDisableAt} withTime /></> : null,
+    account.lastMfaCreateAt ? <>{connectorText("providers.onepassword.reEnrolled")} <DateText value={account.lastMfaCreateAt} withTime /></> : null,
+    account.accountMfaDisableApplied ? connectorText("providers.onepassword.includesAccountWideMFADisable") : null,
   ];
   return (
     <TightStack>
@@ -69,11 +71,12 @@ function mfaEventsCell(account: OnepasswordMfaAccountResult) {
 }
 
 function MfaAccountsTable({ accounts }: { accounts: readonly OnepasswordMfaAccountResult[] }) {
+  const { t } = useTranslation("evidence-connectors");
   const titleOf = (account: OnepasswordMfaAccountResult) => account.displayName?.trim() || account.email;
 
   const narrowColumns: TableColumn<OnepasswordMfaAccountResult>[] = [{
     key: "account",
-    header: "1Password account",
+    header: t("providers.onepassword.1passwordAccount"),
     width: proportional(1),
     renderCell: (account) => (
       <TightStack>
@@ -93,7 +96,7 @@ function MfaAccountsTable({ accounts }: { accounts: readonly OnepasswordMfaAccou
   const columns: TableColumn<OnepasswordMfaAccountResult>[] = [
     {
       key: "account",
-      header: "1Password account",
+      header: t("providers.onepassword.1passwordAccount"),
       width: proportional(1.4, { minWidth: 0 }),
       renderCell: (account) => (
         <TightStack>
@@ -109,13 +112,13 @@ function MfaAccountsTable({ accounts }: { accounts: readonly OnepasswordMfaAccou
     },
     {
       key: "events",
-      header: "120-day MFA events",
+      header: t("providers.onepassword.120DayMFAEvents"),
       width: proportional(1.4, { minWidth: 0 }),
       renderCell: mfaEventsCell,
     },
     {
       key: "standing",
-      header: "Status",
+      header: t("providers.common.status"),
       width: proportional(1.0, { minWidth: 0 }),
       renderCell: (account) => standingCell(account.standing),
     },
@@ -124,7 +127,7 @@ function MfaAccountsTable({ accounts }: { accounts: readonly OnepasswordMfaAccou
   return (
     <RegisterTable
       kind="log"
-      aria-label="1Password active-account MFA events"
+      aria-label={t("providers.onepassword.1passwordActiveAccountMFAEvents")}
       data={accounts}
       idKey="userId"
       columns={columns}
@@ -136,30 +139,30 @@ function MfaAccountsTable({ accounts }: { accounts: readonly OnepasswordMfaAccou
 function unattributedDisableText(mfa: OnepasswordMfaAssessment): string | null {
   const count = mfa.unattributedUserMfaDisableEvents;
   if (count <= 0 || mfa.outcome === "not_applicable") return null;
-  const subject = count === 1 ? "1 MFA-disable event" : `${count} MFA-disable events`;
+  const subject = connectorText("providers.onepassword.mfaDisableEvents", { count, amount: connectorCount(count) });
   if (mfa.outcome === "insufficient_evidence" && mfa.missingParameters.length === 0) {
-    return `${subject} could not be matched to a 1Password account and left this check undecided.`;
+    return connectorText("providers.onepassword.couldNotBeMatchedToA1PasswordAccount", { v0: subject });
   }
-  return `${subject} could not be matched to a 1Password account.`;
+  return connectorText("providers.onepassword.couldNotBeMatchedToA1PasswordAccount2", { v0: subject });
 }
 
 function notEvaluatedText(connection: OnepasswordConnection): string {
   const run = connection.latestRun;
   if (!run) {
     return connection.disconnected
-      ? "No run yet. Reconnect 1Password to inspect 120-day MFA-disable events."
-      : "No run yet. Choose Run now to inspect 120-day MFA-disable events.";
+      ? connectorText("providers.onepassword.noRunYetReconnect1PasswordToInspect120")
+      : connectorText("providers.onepassword.noRunYetChooseRunNowToInspect");
   }
   if (run.failure !== null || connection.health === "revoked") {
-    return "The latest run could not authenticate with 1Password, so MFA-disable events were not evaluated.";
+    return connectorText("providers.onepassword.theLatestRunCouldNotAuthenticateWith1Password");
   }
   if (!run.mfaAssessment) {
-    return "Run again to evaluate active accounts against 120-day MFA-disable events.";
+    return connectorText("providers.onepassword.runAgainToEvaluateActiveAccountsAgainst120");
   }
   if (run.mfaAssessment.scimUnsupported) {
-    return "Automated account provisioning from your identity provider (SCIM) is active, so 1Password cannot list active accounts to evaluate MFA-disable events.";
+    return connectorText("providers.onepassword.automatedAccountProvisioningFromYourIdentityProviderSCIM");
   }
-  return "The latest run did not read 1Password users and audit events in full, so MFA-disable events were not evaluated.";
+  return connectorText("providers.onepassword.theLatestRunDidNotRead1PasswordUsers");
 }
 
 /**
@@ -167,6 +170,7 @@ function notEvaluatedText(connection: OnepasswordConnection): string {
  * `onepassword-mfa-not-disabled@1`.
  */
 export default function OnePasswordMfaRegion({ connection }: { connection: OnepasswordConnection }) {
+  const { t } = useTranslation("evidence-connectors");
   const run = connection.latestRun;
   const mfa = run
     && run.failure === null
@@ -183,32 +187,32 @@ export default function OnePasswordMfaRegion({ connection }: { connection: Onepa
 
   return (
     <Region
-      title="MFA disable events"
-      description="Active accounts checked for MFA disables not set up again."
-      actions={<ActionLink href={testRecordHref(ONEPASSWORD_MFA_RULE_ID, "settings")} label="Test settings" />}
+      title={t("providers.onepassword.mfaDisableEvents")}
+      description={t("providers.onepassword.activeAccountsCheckedForMFADisablesNotSet")}
+      actions={<ActionLink href={testRecordHref(ONEPASSWORD_MFA_RULE_ID, "settings")} label={t("providers.common.testSettings2")} />}
     >
-      <Facts placement="page" aria-label="MFA disable check parameters">
-        <MetadataListItem label="Unlock with SSO">{ssoText(ssoEnforced)}</MetadataListItem>
-        <MetadataListItem label="Audit lookback">{`${lookbackDays} days`}</MetadataListItem>
-        {mfa && <MetadataListItem label="Active accounts">{String(mfa.activeAccounts)}</MetadataListItem>}
+      <Facts placement="page" aria-label={t("providers.onepassword.mfaDisableCheckParameters")}>
+        <MetadataListItem label={t("providers.onepassword.unlockWithSSO")}>{ssoText(ssoEnforced)}</MetadataListItem>
+        <MetadataListItem label={t("providers.onepassword.auditLookback")}>{t("providers.common.days2", { count: lookbackDays, amount: connectorCount(lookbackDays) })}</MetadataListItem>
+        {mfa && <MetadataListItem label={t("providers.onepassword.activeAccounts")}>{String(mfa.activeAccounts)}</MetadataListItem>}
         {mfa && !notApplicable && (
-          <MetadataListItem label="MFA still disabled">{String(mfa.activeMfaDisabled)}</MetadataListItem>
+          <MetadataListItem label={t("providers.onepassword.mfaStillDisabled")}>{String(mfa.activeMfaDisabled)}</MetadataListItem>
         )}
         {mfa && !notApplicable && (
-          <MetadataListItem label="Re-enrolled">{String(mfa.activeReenrolled)}</MetadataListItem>
+          <MetadataListItem label={t("providers.onepassword.reEnrolled")}>{String(mfa.activeReenrolled)}</MetadataListItem>
         )}
       </Facts>
 
       {accountDisables > 0 && (
         <Region
           level={3}
-          title="Account-wide MFA disabled"
-          meta={accountDisables === 1 ? "1 event" : `${accountDisables} events`}
+          title={t("providers.onepassword.accountWideMFADisabled")}
+          meta={t("providers.onepassword.events", { count: accountDisables, amount: connectorCount(accountDisables) })}
         >
           <Text>
             {accountDisables === 1
-              ? `Account-wide MFA was disabled once in the last ${lookbackDays} days.`
-              : `Account-wide MFA was disabled ${accountDisables} times in the last ${lookbackDays} days.`}
+              ? t("providers.onepassword.accountWideMFAWasDisabledOnceInThe", { v0: lookbackDays })
+              : t("providers.onepassword.accountWideMFAWasDisabledTimesInThe", { v0: accountDisables, v1: lookbackDays })}
           </Text>
         </Region>
       )}
@@ -219,12 +223,12 @@ export default function OnePasswordMfaRegion({ connection }: { connection: Onepa
         <Text color="secondary">{notEvaluatedText(connection)}</Text>
       ) : notApplicable ? (
         <Text color="secondary">
-          Unlock with SSO is enforced. Verify MFA on your identity provider connector.
+          {t("providers.onepassword.unlockWithSSOIsEnforcedVerifyMFAOn")}
         </Text>
       ) : mfa.accounts.length > 0 ? (
         <MfaAccountsTable accounts={mfa.accounts} />
       ) : (
-        <Text color="secondary">No 1Password accounts in scope in the latest run.</Text>
+        <Text color="secondary">{t("providers.onepassword.no1PasswordAccountsInScopeInTheLatest")}</Text>
       )}
     </Region>
   );

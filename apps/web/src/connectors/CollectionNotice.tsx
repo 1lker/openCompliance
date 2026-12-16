@@ -1,3 +1,5 @@
+import { useTranslation } from "react-i18next";
+import { connectorText } from "./connectorText";
 import { Banner } from "@astryxdesign/core/Banner";
 import { personInSentence } from "../program-scope/ScopeRecords";
 import { DateText } from "../ui/DateText";
@@ -7,13 +9,20 @@ import type { Connector } from "./transport";
 import { MachineText } from "../ui/layout";
 import { TextLink } from "../ui/layout/TextLink";
 
-export const collectionRefusals = new Map([
-  ["connector_disconnected", "This connector is disconnected. Reconnect it on Connectors to collect."],
-  ["connector_repository_not_selected", "This repository is not selected for collection. Select it under Repositories, or on Connectors."],
-  ["repository_required", "More than one repository is selected. Choose which one to use."],
-  ["repository_not_accessible", "GitHub no longer lists this repository. Verify repositories again, or choose another."],
-  ["invalid_scope_entry", "The Program scope entry is not in scope today. Choose another entry."],
+const refusalKeys = new Map([
+  ["connector_disconnected", "connectors.thisConnectorIsDisconnectedReconnectItOn"],
+  ["connector_repository_not_selected", "connectors.repositoryNotSelected"],
+  ["repository_required", "connectors.moreThanOneRepositoryIsSelectedChoose"],
+  ["repository_not_accessible", "connectors.githubNoLongerListsThisRepositoryVerify"],
+  ["invalid_scope_entry", "connectors.theProgramScopeEntryIsNotIn"],
 ]);
+export const collectionRefusals = {
+  has: (code: string) => refusalKeys.has(code),
+  get(code: string) {
+    const key = refusalKeys.get(code);
+    return key ? connectorText(key) : undefined;
+  },
+};
 
 /** Why a connector refuses a new collection, from the inventory. */
 export function collectionBlock(connector: Connector | undefined): "disconnected" | "not_selected" | undefined {
@@ -23,28 +32,30 @@ export function collectionBlock(connector: Connector | undefined): "disconnected
 }
 
 export function DisconnectedBy({ connector }: { connector: Connector }) {
+  const { t } = useTranslation("evidence-connectors");
   if (!connector.disconnected) return null;
   return (
-    <>By <bdi>{personInSentence(connector.disconnected.by)}</bdi>, <DateText value={connector.disconnected.at} withTime /></>
+    <>{t("connectors.by")} <bdi>{personInSentence(connector.disconnected.by)}</bdi>, <DateText value={connector.disconnected.at} withTime /></>
   );
 }
 
 /** Tells an operator on a collection screen why its collection controls are off. */
 export function CollectionNotice({ connector }: { connector: Connector }) {
+  const { t } = useTranslation("evidence-connectors");
   const block = collectionBlock(connector);
   if (!block) return null;
   const label = providerDisplay[connector.provider].label;
-  const connectorsLink = <TextLink href={views.connectors.href} type="supporting" color="inherit">Open Connectors</TextLink>;
+  const connectorsLink = <TextLink href={views.connectors.href} type="supporting" color="inherit">{t("connectors.openConnectors")}</TextLink>;
   if (block === "disconnected") {
     return (
       <Banner
         status="warning"
         role="status"
-        title={`${label} is disconnected`}
+        title={t("connectors.isDisconnected", { name: label })}
         description={(
           <>
             {connector.disconnected && <><DisconnectedBy connector={connector} />. </>}
-            No run starts until an operator reconnects it. {connectorsLink}
+            {t("connectors.noRunStartsUntilAnOperatorReconnects")} {connectorsLink}
           </>
         )}
       />
@@ -54,11 +65,10 @@ export function CollectionNotice({ connector }: { connector: Connector }) {
     <Banner
       status="warning"
       role="status"
-      title="The configured repository is not selected"
+      title={t("connectors.configuredNotSelected")}
       description={(
         <>
-          <MachineText as="span">{connector.collectedResource?.resource}</MachineText> is left out of the
-          selection on Connectors. No run is scheduled and manual collection is refused. {connectorsLink}
+          <MachineText as="span">{connector.collectedResource?.resource}</MachineText> {t("connectors.leftOut")} {connectorsLink}
         </>
       )}
     />

@@ -1,3 +1,5 @@
+import { Trans, useTranslation } from "react-i18next";
+import { connectorText } from "../connectors/connectorText";
 import type { DateInputProps } from "@astryxdesign/core/DateInput";
 import { MetadataListItem } from "@astryxdesign/core/MetadataList";
 import { RadioList, RadioListItem } from "@astryxdesign/core/RadioList";
@@ -13,6 +15,7 @@ import { TEXT_MAX } from "../shared/limits";
 import type { PersonRecord } from "../ui/Person";
 import { DateField } from "../ui/DateField";
 import { DateText } from "../ui/DateText";
+import { formatNumber } from "../i18n";
 import { formatDate } from "../ui/format";
 import { Facts, PageFailure, TightStack } from "../ui/layout";
 import { FormDrawer } from "../ui/overlay/FormDrawer";
@@ -21,20 +24,20 @@ import { severities, type DueDateDefaults, type RemediationTask, type Severity }
 import type { Assignment, WriteFailure } from "./useConnectorRemediation";
 
 const FAILURE_TEXT: Record<WriteFailure, string> = {
-  conflict: "The task changed since you opened it. Close and open it again.",
-  due_date_fixed: "The due date was fixed when the task was recorded and cannot change.",
-  severity_fixed: "The severity was fixed when the task was recorded and cannot change.",
-  invalid_due_date: "Choose today or a later date.",
-  due_reason_required: "Give a reason for a due date other than the default.",
-  invalid_owner: "Choose an operator who is still in this workspace.",
-  failed: "The task could not be saved. Try again.",
+  get conflict() { return connectorText("connectors.theTaskChangedSinceYouOpenedIt"); },
+  get due_date_fixed() { return connectorText("connectors.theDueDateWasFixedWhenThe"); },
+  get severity_fixed() { return connectorText("connectors.theSeverityWasFixedWhenTheTask"); },
+  get invalid_due_date() { return connectorText("connectors.chooseTodayOrALaterDate"); },
+  get due_reason_required() { return connectorText("connectors.giveAReasonForADueDate"); },
+  get invalid_owner() { return connectorText("connectors.chooseAnOperatorWhoIsStillIn"); },
+  get failed() { return connectorText("connectors.theTaskCouldNotBeSavedTry"); },
 };
 
 export const SEVERITY_LABEL: Record<Severity, string> = {
-  critical: "Critical",
-  high: "High",
-  medium: "Medium",
-  low: "Low",
+  get critical() { return connectorText("connectors.critical"); },
+  get high() { return connectorText("connectors.high"); },
+  get medium() { return connectorText("connectors.medium"); },
+  get low() { return connectorText("connectors.low"); },
 };
 
 /** What the drawer needs of a recorded task: who owns it now and what was fixed when it was recorded. */
@@ -50,9 +53,9 @@ export type AssignCopy = {
 };
 
 const CHECK_COPY: AssignCopy = {
-  openTitle: "Assign owner",
-  subtitle: "The owner fixes the failed check by the due date.",
-  severityDescription: "Sets the default due date, counted from the failed run.",
+  get openTitle() { return connectorText("connectors.assignOwner"); },
+  get subtitle() { return connectorText("connectors.theOwnerFixesTheFailedCheckBy"); },
+  get severityDescription() { return connectorText("connectors.defaultDueDateHint"); },
 };
 
 type Defaults = { phase: "loading" } | { phase: "error" } | { phase: "ready"; value: DueDateDefaults };
@@ -116,6 +119,7 @@ export default function AssignTaskDrawer({
   /** What the drawer says about the record the task is opened from. */
   copy?: AssignCopy;
 }) {
+  const { t } = useTranslation("evidence-connectors");
   const [owner, setOwner] = useState("");
   const [severity, setSeverity] = useState<Severity>();
   const [due, setDue] = useState<DateInputProps["value"]>();
@@ -179,18 +183,18 @@ export default function AssignTaskDrawer({
     setReasonProblem("");
   }
 
-  const missing = !owner ? "Choose an owner."
-    : existingTask && owner === initialOwner ? "Choose a different owner."
-    : !existingTask && !severity ? "Choose a severity."
-      : !existingTask && !due ? "Choose a due date."
-        : differs && !reason.trim() ? "Give a reason for the different date."
+  const missing = !owner ? t("connectors.chooseAnOwner")
+    : existingTask && owner === initialOwner ? t("connectors.chooseADifferentOwner")
+    : !existingTask && !severity ? t("connectors.chooseASeverity")
+      : !existingTask && !due ? t("connectors.chooseADueDate")
+        : differs && !reason.trim() ? t("connectors.giveAReasonForTheDifferentDate")
           : "";
 
   async function submit() {
     if (missing || busy || (!existingTask && !severity)) return;
     // Astryx's `maxLength` counts the characters and lets a longer text through, so the limit is checked here.
     if (differs && !isValidText(reason.trim(), TEXT_MAX)) {
-      setReasonProblem(`Use up to ${TEXT_MAX.toLocaleString("en")} characters for the reason.`);
+      setReasonProblem(t("connectors.useUpToCharactersForTheReason", { limit: formatNumber(TEXT_MAX) }));
       return;
     }
     setBusy(true);
@@ -203,21 +207,21 @@ export default function AssignTaskDrawer({
     else onClose();
   }
 
-  const itemNoun = copy.itemNoun ?? "task";
+  const itemNoun = copy.itemNoun ?? t("connectors.task");
   const fixedNote = task?.severity && fixedDue
-    ? `Severity and due date were fixed when the ${itemNoun} was recorded.`
+    ? t("connectors.fixedBoth", { item: itemNoun })
     : task?.severity
-      ? `Severity was fixed when the ${itemNoun} was recorded.`
-      : `Due date was fixed when the ${itemNoun} was recorded.`;
-  const dueDescription = copy.dueDescription ?? "UTC, today or later. Fixed once the task is recorded.";
+      ? t("connectors.fixedSeverity", { item: itemNoun })
+      : t("connectors.fixedDueDate", { item: itemNoun });
+  const dueDescription = copy.dueDescription ?? t("connectors.utcTodayOrLaterFixedOnceThe");
   const isDirty = owner !== initialOwner || severity !== (task?.severity ?? undefined)
     || due !== undefined || reason !== "";
-  const title = recorded ? "Change owner" : copy.openTitle;
+  const title = recorded ? t("connectors.changeOwner") : copy.openTitle;
   return (
     <FormDrawer isOpen={isOpen} title={title} subtitle={copy.subtitle} onClose={onClose} onSubmit={() => void submit()}
       submitLabel={title} isSubmitting={busy} isDirty={isDirty} disabledReason={missing || undefined}
       error={failure ? FAILURE_TEXT[failure] : undefined}>
-      <PersonPicker access={access} role="operator" {...OWNER_CAPABILITY} label="Owner" value={owner}
+      <PersonPicker access={access} role="operator" {...OWNER_CAPABILITY} label={t("connectors.owner")} value={owner}
         onChange={setOwner} onAuthFailure={onAccessChange} isRequired isDisabled={busy}
         knownPeople={task?.owner ? [task.owner] : suggested ? [suggested] : undefined} />
       {existingTask ? (
@@ -225,12 +229,12 @@ export default function AssignTaskDrawer({
           <TightStack>
             <Facts placement="stack">
               {task?.severity && (
-                <MetadataListItem label="Severity">
+                <MetadataListItem label={t("connectors.severity")}>
                   <Text>{SEVERITY_LABEL[task.severity]}</Text>
                 </MetadataListItem>
               )}
               {fixedDue && (
-                <MetadataListItem label="Due date">
+                <MetadataListItem label={t("connectors.dueDate")}>
                   <Text><DateText value={fixedDue} /></Text>
                 </MetadataListItem>
               )}
@@ -243,36 +247,36 @@ export default function AssignTaskDrawer({
           {defaults.phase === "error" && (
             <PageFailure
               kind="load"
-              title="Could not load the default due dates."
+              title={t("connectors.couldNotLoadTheDefaultDueDates")}
               onRetry={() => readDefaults(new AbortController().signal)}
             />
           )}
-          <RadioList label="Severity" value={severity ?? ""} isRequired isDisabled={busy || !ready}
+          <RadioList label={t("connectors.severity")} value={severity ?? ""} isRequired isDisabled={busy || !ready}
             description={copy.severityDescription}
             onChange={(value) => { if ((severities as readonly string[]).includes(value)) chooseSeverity(value as Severity); }}>
             {severities.map((item) => {
               const itemDue = ready?.defaults.find((entry) => entry.severity === item)?.dueOn;
               return (
                 <RadioListItem key={item} value={item} label={SEVERITY_LABEL[item]}
-                  description={itemDue ? <>Due <DateText value={itemDue} /></> : undefined} />
+                  description={itemDue ? <>{t("connectors.due")} <DateText value={itemDue} /></> : undefined} />
               );
             })}
           </RadioList>
           {defaultPassed && defaultDue && (
             <Text as="p" color="secondary">
-              The default due date, <DateText value={defaultDue} />, has passed. Choose today or later and give a reason.
+              <Trans ns="evidence-connectors" i18nKey="connectors.defaultExpired" components={{ date: <DateText value={defaultDue} /> }} />
             </Text>
           )}
-          <DateField label="Due date" description={dueDescription}
+          <DateField label={t("connectors.dueDate")} description={dueDescription}
             value={due} onChange={setDue}
             min={(ready?.today ?? new Date().toISOString().slice(0, 10)) as DateInputProps["min"]}
             isDisabled={busy || !severity} />
           {differs && (
-            <TextArea label="Reason for a different date" value={reason}
+            <TextArea label={t("connectors.reasonForADifferentDate")} value={reason}
               onChange={(value) => { setReason(value); setReasonProblem(""); }} rows={2}
               maxLength={TEXT_MAX} isRequired isDisabled={busy}
               status={reasonProblem ? { type: "error", message: reasonProblem } : undefined}
-              description={defaultDue ? `The default for this severity is ${formatDate(defaultDue)}.` : undefined} />
+              description={defaultDue ? t("connectors.theDefaultForThisSeverityIs", { date: formatDate(defaultDue) }) : undefined} />
           )}
         </>
       )}

@@ -1,3 +1,5 @@
+import { formatNumber } from "../i18n";
+import { evidenceText } from "../evidence/messages";
 import { decodeWorkspaceAccess, type WorkspaceAccess } from "../api";
 import type { components } from "../generated/schema";
 import {
@@ -54,9 +56,9 @@ export const documentRedactionKeys = {
 };
 
 export const classificationLabels: Record<Classification, string> = {
-  internal: "Internal",
-  confidential: "Confidential",
-  restricted: "Restricted",
+  get internal() { return evidenceText("evidence.internal"); },
+  get confidential() { return evidenceText("evidence.confidential"); },
+  get restricted() { return evidenceText("evidence.restricted"); },
 };
 
 const VALID_CLASSIFICATIONS: readonly Classification[] = ["internal", "confidential", "restricted"];
@@ -384,7 +386,7 @@ export async function uploadDocument(
 const KIB = 1024;
 
 export function formatBytes(bytes: number): string {
-  if (bytes < KIB) return `${bytes} B`;
-  if (bytes < KIB * KIB) return `${(bytes / KIB).toFixed(1)} KiB`;
-  return `${(bytes / (KIB * KIB)).toFixed(1)} MiB`;
+  if (bytes < KIB) return evidenceText("evidence.bytes", { amount: formatNumber(bytes) });
+  if (bytes < KIB * KIB) return evidenceText("evidence.kiB", { value: formatNumber(bytes / KIB, { minimumFractionDigits: 1, maximumFractionDigits: 1, useGrouping: false }) });
+  return evidenceText("evidence.miB", { value: formatNumber(bytes / (KIB * KIB), { minimumFractionDigits: 1, maximumFractionDigits: 1, useGrouping: false }) });
 }
