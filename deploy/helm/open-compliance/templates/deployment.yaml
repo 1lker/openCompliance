@@ -1,0 +1,117 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: oc-{{ .Release.Name }}
+spec:
+  replicas: 1
+  strategy:
+    type: Recreate
+  selector:
+    matchLabels:
+      {{- include "oc.labels" . | nindent 6 }}
+      app.kubernetes.io/component: app
+  template:
+    metadata:
+      labels:
+        {{- include "oc.labels" . | nindent 8 }}
+        app.kubernetes.io/component: app
+    spec:
+      automountServiceAccountToken: false
+      {{- with .Values.imagePullSecrets }}
+      imagePullSecrets:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 10001
+        runAsGroup: 10001
+        fsGroup: 10001
+        # Recursive permission changes would invalidate private evidence on remount.
+        fsGroupChangePolicy: OnRootMismatch
+        seccompProfile:
+          type: RuntimeDefault
+      initContainers:
+        - name: prepare-evidence
+          image: {{ include "oc.image" . | quote }}
+          command: ["mkdir", "-p", "-m", "0700", "/data/evidence"]
+          securityContext:
+            {{- include "oc.security" . | nindent 12 }}
+          resources:
+            {{- toYaml .Values.resources | nindent 12 }}
+          volumeMounts:
+            - name: evidence
+              mountPath: /data
+      containers:
+        - name: app
+          image: {{ include "oc.image" . | quote }}
+          securityContext:
+            {{- include "oc.security" . | nindent 12 }}
+          ports:
+            - name: http
+              containerPort: 3000
+          env:
+            - name: APP_ORIGIN
+              {{- if .Values.ingress.enabled }}
+              value: {{ printf "https://%s" (required "Set ingress.host" .Values.ingress.host) | quote }}
+              {{- else }}
+              value: {{ .Values.origin | quote }}
+              {{- end }}
+            - name: OPEN_COMPLIANCE_EVIDENCE_DIRECTORY
+              value: /data/evidence
+            - name: OPEN_COMPLIANCE_ENCRYPTION_SECRET_FILE
+              value: /run/secrets/encryption-secret
+            {{- if .Values.postgresql.enabled }}
+            - name: POSTGRES_PASSWORD
+              valueFrom:
+                secretKeyRef:
+                  name: {{ .Values.existingSecret | quote }}
+                  key: postgres-password
+            - name: DATABASE_URL
+              value: "postgres://portable:$(POSTGRES_PASSWORD)@oc-{{ .Release.Name }}-db:5432/portable"
+            {{- else }}
+            - name: DATABASE_URL_FILE
+              value: /run/secrets/database-url
+            {{- end }}
+          resources:
+            {{- toYaml .Values.resources | nindent 12 }}
+          startupProbe:
+            httpGet:
+              path: /api/health/live
+              port: http
+            periodSeconds: 5
+            failureThreshold: 120
+          livenessProbe:
+            httpGet:
+              path: /api/health/live
+              port: http
+            timeoutSeconds: 5
+          readinessProbe:
+            httpGet:
+              path: /api/health/ready
+              port: http
+            timeoutSeconds: 5
+          volumeMounts:
+            - name: evidence
+              mountPath: /data
+            - name: tmp
+              mountPath: /tmp
+            - name: secrets
+              mountPath: /run/secrets
+              readOnly: true
+      volumes:
+        - name: evidence
+          persistentVolumeClaim:
+            claimName: {{ default (printf "oc-%s-files" .Release.Name) .Values.evidence.existingClaim | quote }}
+        - name: tmp
+          emptyDir: {}
+        - name: secrets
+          secret:
+            secretName: {{ required "Set existingSecret" .Values.existingSecret | quote }}
+            defaultMode: 0440
+            items:
+              - key: encryption-secret
+                path: encryption-secret
+              {{- if not .Values.postgresql.enabled }}
+              - key: database-url
+                path: database-url
+              {{- end }}

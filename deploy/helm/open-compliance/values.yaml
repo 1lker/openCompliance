@@ -1,0 +1,43 @@
+image:
+  repository: ghcr.io/1lker/opencompliance
+  # Defaults to Chart.appVersion.
+  tag: ""
+imagePullSecrets: []
+
+# Keys: encryption-secret and either database-url (external) or postgres-password (trial).
+existingSecret: open-compliance
+# Used without ingress, e.g. with kubectl port-forward.
+origin: http://127.0.0.1:3000
+ingress:
+  enabled: false
+  className: ""
+  annotations: {}
+  host: ""
+  tlsSecretName: ""
+
+resources:
+  requests:
+    cpu: 250m
+    memory: 256Mi
+  limits:
+    cpu: "2"
+    memory: 1Gi
+
+evidence:
+  existingClaim: ""
+  storageClassName: ""
+  size: 10Gi
+
+# Single-node trial database. Use external PostgreSQL for production.
+postgresql:
+  enabled: false
+  image: postgres:16-alpine@sha256:a0aa83bb6b608d6d3471e79745b6be0fd25f09d1ae6a2ad87bb4b0074816ffbf
+  storageClassName: ""
+  size: 8Gi
+  resources:
+    requests:
+      cpu: 100m
+      memory: 128Mi
+    limits:
+      cpu: "1"
+      memory: 512Mi
