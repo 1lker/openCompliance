@@ -50,22 +50,40 @@ const FONT_NAME: &str = "Watermark";
 
 mod process;
 
+#[cfg(all(target_os = "linux", any(test, feature = "test-support")))]
+pub use process::memory_budget;
 pub use process::{STAMP_COMMAND, stamp_command};
 #[cfg(any(test, feature = "test-support"))]
 pub use process::{STAMP_MEMORY, STAMP_TIME, stamp_with_program};
 
-/// Stamps that run at once, one for each processor, so that downloads of large PDFs cannot take
-/// every processor, nor every thread of the blocking pool that file reads also use.
-static STAMPS: LazyLock<Arc<Semaphore>> = LazyLock::new(|| Arc::new(Semaphore::new(stamp_slots())));
+/// Stamps that run at once: no more than one for each processor, so that downloads of large PDFs
+/// cannot take every processor, nor every thread of the blocking pool that file reads also use;
+/// and on Linux no more than the memory budget holds at `STAMP_MEMORY` each, so that stamps do
+/// not push the server into swap. Counted once, at the first stamp.
+static STAMP_SLOTS: LazyLock<usize> = LazyLock::new(stamp_slots);
+static STAMPS: LazyLock<Arc<Semaphore>> = LazyLock::new(|| Arc::new(Semaphore::new(*STAMP_SLOTS)));
 
+/// A budget that cannot be read leaves one slot, as a budget below one stamp does.
+#[cfg(target_os = "linux")]
 fn stamp_slots() -> usize {
+    let per_stamp = u64::try_from(process::STAMP_MEMORY).unwrap_or(u64::MAX);
+    process::memory_budget().map_or(1, |budget| process::slots(processors(), budget, per_stamp))
+}
+
+/// Elsewhere no address space limit applies, so only the processors bound the stamps.
+#[cfg(not(target_os = "linux"))]
+fn stamp_slots() -> usize {
+    processors()
+}
+
+fn processors() -> usize {
     std::thread::available_parallelism().map_or(1, NonZeroUsize::get)
 }
 
 /// Takes every stamp slot until the permit is dropped, for tests of what waits for one.
 #[cfg(any(test, feature = "test-support"))]
 pub async fn hold_every_stamp_slot() -> tokio::sync::OwnedSemaphorePermit {
-    let slots = u32::try_from(stamp_slots()).expect("stamp slots fit a semaphore");
+    let slots = u32::try_from(*STAMP_SLOTS).expect("stamp slots fit a semaphore");
     Arc::clone(&STAMPS)
         .acquire_many_owned(slots)
         .await

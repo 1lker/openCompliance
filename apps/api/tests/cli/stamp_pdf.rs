@@ -1,11 +1,13 @@
 //! The stamp command, which stamps each PDF a grant downloads in a child process of the API.
 
+#[cfg(target_os = "linux")]
+use std::io::Write as _;
 use std::{
-    io::Write as _,
     path::Path,
     time::{Duration, Instant},
 };
 
+#[cfg(target_os = "linux")]
 use flate2::{Compression, write::ZlibEncoder};
 use open_compliance_audit::trust_center::access_requests::watermark::{
     STAMP_TIME, Unstampable, stamp_with_program,
@@ -18,6 +20,7 @@ fn program() -> &'static Path {
 
 const CONTENT: &[u8] = b"BT /F1 12 Tf 72 720 Td (Probe) Tj ET";
 
+#[cfg(target_os = "linux")]
 fn zlib(raw: &[u8]) -> Vec<u8> {
     let mut encoder = ZlibEncoder::new(Vec::new(), Compression::best());
     encoder.write_all(raw).unwrap();
@@ -29,10 +32,12 @@ fn object(number: usize, body: &[u8]) -> Vec<u8> {
 }
 
 /// One cross-reference stream entry of widths 1, 4 and 2.
+#[cfg(target_os = "linux")]
 fn entry(kind: u8, second: u32, third: u16) -> Vec<u8> {
     [&[kind][..], &second.to_be_bytes(), &third.to_be_bytes()].concat()
 }
 
+#[cfg(target_os = "linux")]
 fn xref_stream(
     number: usize,
     compressed: &[u8],
@@ -80,6 +85,7 @@ fn page_objects(content_length: &[u8]) -> (Vec<u8>, Vec<usize>) {
     (pdf, offsets)
 }
 
+#[cfg(target_os = "linux")]
 fn offset(at: usize) -> u32 {
     u32::try_from(at).unwrap()
 }
@@ -87,6 +93,7 @@ fn offset(at: usize) -> u32 {
 /// The page's content stream has `/Length 100 0 R`, and object 100 is a member of object stream
 /// 6. To read that length, lopdf parses every member of stream 6 before the load filter sees it:
 /// `members` members all at one array of `integers` integers.
+#[cfg(target_os = "linux")]
 fn indirect_length(members: usize, integers: usize) -> Vec<u8> {
     let length_member = format!("{} ", CONTENT.len());
     let mut index = String::from("100 0");
@@ -140,6 +147,7 @@ fn indirect_length(members: usize, integers: usize) -> Vec<u8> {
 
 /// `sections` cross-reference streams chained by `/Prev`, each with as many free entries as fit
 /// the store's limit inflated. lopdf keeps every entry of every one.
+#[cfg(target_os = "linux")]
 fn chained_xref_streams(sections: usize) -> Vec<u8> {
     let per_section = MAX_OBJECT_BYTES / 3;
     let free = zlib(&vec![0; per_section * 3]);
@@ -183,8 +191,8 @@ fn stamp(pdf: &[u8]) -> (Result<Vec<u8>, Unstampable>, Duration) {
     (stamped, started.elapsed())
 }
 
-#[test]
-fn the_stamp_command_stamps_a_pdf_and_says_why_it_refuses_one() {
+/// A one-page PDF with a cross-reference table.
+fn one_page_pdf() -> Vec<u8> {
     let (mut pdf, offsets) = page_objects(CONTENT.len().to_string().as_bytes());
     let xref_at = pdf.len();
     pdf.extend(format!("xref\n0 {}\n0000000000 65535 f \n", offsets.len() + 1).as_bytes());
@@ -194,7 +202,12 @@ fn the_stamp_command_stamps_a_pdf_and_says_why_it_refuses_one() {
     pdf.extend(
         format!("trailer\n<< /Size 6 /Root 1 0 R >>\nstartxref\n{xref_at}\n%%EOF\n").as_bytes(),
     );
+    pdf
+}
 
+#[test]
+fn the_stamp_command_stamps_a_pdf_and_says_why_it_refuses_one() {
+    let pdf = one_page_pdf();
     let (stamped, _) = stamp(&pdf);
     let stamped = stamped.unwrap();
     assert!(stamped.starts_with(&pdf) && stamped.len() > pdf.len());
@@ -214,7 +227,9 @@ fn the_stamp_command_stamps_a_pdf_and_says_why_it_refuses_one() {
 }
 
 /// A file of a few kilobytes that makes lopdf take gigabytes, or as long as it likes, stops the
-/// child at its limits, and the server only refuses the file.
+/// child at its limits, and the server only refuses the file. Only on Linux does the child limit
+/// its address space; elsewhere the probe would take that memory until its time runs out.
+#[cfg(target_os = "linux")]
 #[test]
 fn a_pdf_that_takes_unbounded_memory_stops_its_child_and_is_refused() {
     for (name, pdf) in [
@@ -230,15 +245,17 @@ fn a_pdf_that_takes_unbounded_memory_stops_its_child_and_is_refused() {
     }
 }
 
-/// The child sets its limits before it reads a byte of the request.
+/// The child sets its limits before it reads a byte of the request: its address space is what it
+/// holds and one stamp's memory, or the memory budget where that is less.
 #[cfg(target_os = "linux")]
 #[test]
 fn the_stamp_command_limits_its_own_process() {
     use open_compliance_audit::trust_center::access_requests::watermark::{
-        STAMP_COMMAND, STAMP_MEMORY,
+        STAMP_COMMAND, STAMP_MEMORY, memory_budget,
     };
     use std::process::{Command, Stdio};
 
+    let budget_before = memory_budget().unwrap();
     let mut child = Command::new(program())
         .arg(STAMP_COMMAND)
         .env_clear()
@@ -267,6 +284,7 @@ fn the_stamp_command_limits_its_own_process() {
         std::fs::read_to_string(format!("/proc/{}/status", child.id())).unwrap_or_default();
     let _ = child.kill();
     let _ = child.wait();
+    let budget_after = memory_budget().unwrap();
 
     let address_space: u64 = limit(&read, "Max address space")
         .and_then(|soft| soft.parse().ok())
@@ -278,9 +296,12 @@ fn the_stamp_command_limits_its_own_process() {
         .and_then(|kilobytes| kilobytes.trim().parse::<u64>().ok())
         .unwrap()
         * 1024;
+    // The child read the budget between the two reads here.
     let memory = u64::try_from(STAMP_MEMORY).unwrap();
+    let least = memory.min(budget_before.min(budget_after));
+    let most = memory.min(budget_before.max(budget_after));
     assert!(
-        address_space > memory && address_space <= held + memory,
+        address_space >= least && address_space <= held + most,
         "{read}"
     );
     assert_eq!(
@@ -288,4 +309,57 @@ fn the_stamp_command_limits_its_own_process() {
         Some(STAMP_TIME.as_secs().to_string())
     );
     assert_eq!(limit(&read, "Max core file size"), Some("0".to_owned()));
+}
+
+/// A hard limit the server inherits holds: the child takes it where it is lower than its own,
+/// since it may not raise it, and still stamps.
+#[cfg(target_os = "linux")]
+#[test]
+fn the_stamp_command_keeps_a_lower_hard_limit_it_inherits() {
+    use std::{
+        io::{Read as _, Write as _},
+        process::{Command, Stdio},
+    };
+
+    use open_compliance_audit::trust_center::access_requests::watermark::{
+        STAMP_COMMAND, STAMP_MEMORY,
+    };
+
+    // Below the child's own limits: a second less processor time, and the address space of one
+    // stamp's memory, which leaves out what the program holds before it reads the request.
+    let processor = STAMP_TIME.as_secs() - 1;
+    let address_space = u64::try_from(STAMP_MEMORY).unwrap() / 1024;
+    let mut child = Command::new("/bin/sh")
+        .arg("-c")
+        .arg(format!(
+            "ulimit -t {processor} && ulimit -v {address_space} && exec \"$0\" {STAMP_COMMAND}"
+        ))
+        .arg(program())
+        .env_clear()
+        .stdin(Stdio::piped())
+        .stdout(Stdio::piped())
+        .stderr(Stdio::null())
+        .spawn()
+        .unwrap();
+    // The request: the line's length in four big-endian bytes, the line, then the PDF. A child
+    // that could not set its limits has ended without reading it.
+    let line = b"Shared with Ana Lopez";
+    let pdf = one_page_pdf();
+    let length = u32::try_from(line.len()).unwrap().to_be_bytes();
+    let request = [&length[..], &line[..], &pdf[..]].concat();
+    let mut input = child.stdin.take().unwrap();
+    let _ = input.write_all(&request);
+    drop(input);
+    let mut reply = Vec::new();
+    child
+        .stdout
+        .take()
+        .unwrap()
+        .read_to_end(&mut reply)
+        .unwrap();
+    let status = child.wait().unwrap();
+    assert!(status.success(), "{status}");
+    // The outcome byte of a stamped copy, then the copy.
+    assert_eq!(reply.first(), Some(&0));
+    assert!(reply[1..].starts_with(&pdf) && reply.len() > pdf.len() + 1);
 }

@@ -81,3 +81,58 @@ fn a_stamp_runs_as_long_as_the_web_client_waits_for_the_check() {
         .collect();
     assert_eq!(milliseconds, [STAMP_TIME.as_millis()]);
 }
+
+#[test]
+fn as_many_stamps_run_at_once_as_the_memory_budget_holds() {
+    let per_stamp = 6 << 30;
+    // Less than one stamp still leaves one, whose own limit drops to the budget.
+    assert_eq!(slots(4, 0, per_stamp), 1);
+    assert_eq!(slots(4, per_stamp - 1, per_stamp), 1);
+    assert_eq!(slots(4, 3 * per_stamp + per_stamp / 2, per_stamp), 3);
+    // Never more than one for each processor.
+    assert_eq!(slots(4, 10 * per_stamp, per_stamp), 4);
+    assert_eq!(slots(1, u64::MAX, per_stamp), 1);
+}
+
+#[test]
+fn the_memory_budget_is_what_the_cgroup_limit_leaves_of_the_memory_available() {
+    let stat = "anon 104857600\nfile 314572800\nactive_file 209715200\ninactive_file 104857600\n";
+    // A 2 GiB limit with 400 MiB in use, of which 100 MiB is file cache the kernel reclaims first.
+    assert_eq!(
+        room("2147483648\n", "419430400\n", stat),
+        Some((2048 - 300) << 20)
+    );
+    // Use past the limit leaves nothing.
+    assert_eq!(room("1048576\n", "2097152\n", ""), Some(0));
+    // No limit, or one that cannot be read, leaves the machine's figure alone.
+    assert_eq!(room("max\n", "419430400\n", stat), None);
+    assert_eq!(room("", "419430400\n", stat), None);
+    assert_eq!(budget(8 << 30, None), 8 << 30);
+    // The lower of the two holds: a limit past what the machine has does not add memory.
+    assert_eq!(budget(8 << 30, Some(1 << 30)), 1 << 30);
+    assert_eq!(budget(1 << 30, Some(8 << 30)), 1 << 30);
+    assert_eq!(
+        kilobytes(
+            "MemTotal:       16384000 kB\nMemAvailable:    2048000 kB\n",
+            "MemAvailable:"
+        ),
+        Some(2_048_000 * 1024)
+    );
+    assert_eq!(kilobytes("MemTotal: 16384000 kB\n", "MemAvailable:"), None);
+}
+
+#[test]
+fn a_stamps_address_space_is_one_stamps_memory_or_the_budget_whichever_is_less() {
+    let memory = u64::try_from(STAMP_MEMORY).unwrap();
+    let held = 50 << 20;
+    assert_eq!(address_space_limit(held, u64::MAX), Some(held + memory));
+    assert_eq!(address_space_limit(held, 1 << 30), Some(held + (1 << 30)));
+    assert_eq!(address_space_limit(u64::MAX, 1), None);
+}
+
+#[test]
+fn a_limit_never_rises_above_the_hard_limit_the_process_inherited() {
+    assert_eq!(within(None, 10), 10);
+    assert_eq!(within(Some(5), 10), 5);
+    assert_eq!(within(Some(20), 10), 10);
+}

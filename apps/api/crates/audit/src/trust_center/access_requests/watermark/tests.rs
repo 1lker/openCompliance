@@ -481,3 +481,21 @@ fn the_check_dates_its_line_on_the_day_whose_line_is_longest() {
         }
     }
 }
+
+/// Stamps run at once only as many as the memory budget holds, and one at least.
+#[cfg(target_os = "linux")]
+#[test]
+fn no_more_stamps_run_at_once_than_the_memory_budget_holds() {
+    let per_stamp = u64::try_from(process::STAMP_MEMORY).unwrap();
+    // The slots read the budget between the two reads here.
+    let before = process::memory_budget().unwrap();
+    let slots = stamp_slots();
+    let after = process::memory_budget().unwrap();
+    let fewest = process::slots(processors(), before.min(after), per_stamp);
+    let most = process::slots(processors(), before.max(after), per_stamp);
+    assert!(
+        (fewest..=most).contains(&slots),
+        "{slots}, {before}, {after}"
+    );
+    assert!((1..=processors()).contains(&*STAMP_SLOTS));
+}

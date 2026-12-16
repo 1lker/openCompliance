@@ -23,7 +23,7 @@ use std::{
 };
 
 use lopdf::Object;
-use rustix::process::{Resource, Rlimit, setrlimit};
+use rustix::process::{Resource, Rlimit, getrlimit, setrlimit};
 
 use super::{MAX_WATERMARK_BYTES, Unstampable, stamp};
 
@@ -48,6 +48,11 @@ pub const STAMP_TIME: Duration = Duration::from_secs(10);
 ///   length, and its old buffer while it moves), and a name or a string also holds a block for its
 ///   bytes, smaller than an `Object`: four `Object`s at most. The update copies each object it
 ///   changes once, at its length, with its block: two more. Room for `6 M` `Object`s in all.
+///
+/// It leaves out lopdf's cross-reference map (about 16 to 24 bytes an entry) and the index and
+/// hash of each dictionary (about 17 bytes an entry). Both are smaller than one `Object` an
+/// object, and the three slots of a growing vector hold that much room: its capacity is at most
+/// twice its length, and only one vector moves at a time.
 pub const STAMP_MEMORY: usize =
     3 * MAX_WATERMARK_BYTES + 6 * MAX_WATERMARK_BYTES * size_of::<Object>();
 
@@ -212,24 +217,20 @@ pub fn stamp_command() -> i32 {
 }
 
 /// Sets this process's limits: no core file, which would write the document to disk;
-/// `STAMP_TIME` on the processor; and on Linux, which the server ships on, `STAMP_MEMORY` more
-/// address space than the process holds now, and first pick of the kernel's out-of-memory killer,
-/// before the server. A limit that cannot be set refuses the stamp.
+/// `STAMP_TIME` on the processor; and on Linux, which the server ships on, as much more address
+/// space than the process holds now as one stamp needs or the memory budget leaves, whichever is
+/// less, and first pick of the kernel's out-of-memory killer, before the server. A limit that
+/// cannot be set refuses the stamp.
 fn limit_this_process() -> io::Result<()> {
-    let exactly = |limit: u64| Rlimit {
-        current: Some(limit),
-        maximum: Some(limit),
-    };
-    setrlimit(Resource::Core, exactly(0))?;
-    setrlimit(Resource::Cpu, exactly(STAMP_TIME.as_secs()))?;
+    lower(Resource::Core, 0)?;
+    lower(Resource::Cpu, STAMP_TIME.as_secs())?;
     #[cfg(target_os = "linux")]
     {
+        let budget = memory_budget()?;
         let held = address_space()?;
-        let limit = u64::try_from(STAMP_MEMORY)
-            .ok()
-            .and_then(|memory| held.checked_add(memory))
+        let limit = address_space_limit(held, budget)
             .ok_or_else(|| io::Error::other("address space limit out of range"))?;
-        setrlimit(Resource::As, exactly(limit))?;
+        lower(Resource::As, limit)?;
         // The highest score the kernel takes (OOM_SCORE_ADJ_MAX). Raising one's own score needs
         // no privilege; a kernel without it still has the limit above.
         let _ = std::fs::write("/proc/self/oom_score_adj", "1000");
@@ -237,15 +238,112 @@ fn limit_this_process() -> io::Result<()> {
     Ok(())
 }
 
-/// The address space this process holds, in bytes (`VmSize` in `/proc/self/status`).
+/// Sets `resource` to `limit`, soft and hard, or to the hard limit this process inherited where
+/// that is lower: a process without privilege may lower its hard limit but never raise it, so the
+/// operator's own limit (`ulimit`, systemd's `LimitAS=` or `LimitCPU=`) still holds.
+fn lower(resource: Resource, limit: u64) -> io::Result<()> {
+    let limit = within(getrlimit(resource).maximum, limit);
+    setrlimit(
+        resource,
+        Rlimit {
+            current: Some(limit),
+            maximum: Some(limit),
+        },
+    )?;
+    Ok(())
+}
+
+/// `limit`, or the inherited hard limit where that is lower; `None` is no limit.
+fn within(inherited: Option<u64>, limit: u64) -> u64 {
+    inherited.map_or(limit, |hard| hard.min(limit))
+}
+
+/// The address space a stamp may reach: what its process holds, `held`, and one stamp's memory,
+/// or the memory budget where that is less, so that the kernel refuses the stamp's allocation
+/// before the server has to swap.
+#[cfg(any(target_os = "linux", test))]
+fn address_space_limit(held: u64, budget: u64) -> Option<u64> {
+    let memory = u64::try_from(STAMP_MEMORY).ok()?;
+    held.checked_add(memory.min(budget))
+}
+
+/// How many stamps run at once: as many as the memory budget holds at `per_stamp` each, and one
+/// at least, so that a PDF can still be stamped where the budget holds less than one stamp (that
+/// stamp's own limit then drops to the budget), and one for each of the `processors` at most.
+#[cfg(any(target_os = "linux", test))]
+pub(super) fn slots(processors: usize, budget: u64, per_stamp: u64) -> usize {
+    let fit = budget.checked_div(per_stamp).unwrap_or(u64::MAX);
+    usize::try_from(fit)
+        .unwrap_or(usize::MAX)
+        .clamp(1, processors.max(1))
+}
+
+/// The memory, in bytes, that new work may take now without swapping: what the kernel estimates
+/// it can give (`MemAvailable` in `/proc/meminfo`), and no more than the limit of this process's
+/// cgroup leaves (cgroup v2 `memory.max`, which compose's `mem_limit` sets) where it has one.
+/// Swap is not counted, so that stamps do not push the server into it.
 #[cfg(target_os = "linux")]
-fn address_space() -> io::Result<u64> {
-    std::fs::read_to_string("/proc/self/status")?
+pub fn memory_budget() -> io::Result<u64> {
+    let available = std::fs::read_to_string("/proc/meminfo")
+        .ok()
+        .and_then(|meminfo| kilobytes(&meminfo, "MemAvailable:"))
+        .ok_or_else(|| io::Error::other("MemAvailable missing from /proc/meminfo"))?;
+    Ok(budget(available, cgroup_room()))
+}
+
+/// The memory budget from the machine's `available` memory and what the cgroup's limit leaves.
+#[cfg(any(target_os = "linux", test))]
+fn budget(available: u64, cgroup_room: Option<u64>) -> u64 {
+    cgroup_room.map_or(available, |room| room.min(available))
+}
+
+/// What the memory limit of this process's cgroup leaves, in bytes, or `None` where it has none.
+#[cfg(target_os = "linux")]
+fn cgroup_room() -> Option<u64> {
+    let cgroups = std::fs::read_to_string("/proc/self/cgroup").ok()?;
+    // The cgroup v2 line; inside a container it names the container's own cgroup, `/`.
+    let path = cgroups.lines().find_map(|line| line.strip_prefix("0::"))?;
+    let directory = Path::new("/sys/fs/cgroup").join(path.trim_start_matches('/'));
+    let read = |name: &str| std::fs::read_to_string(directory.join(name)).ok();
+    room(
+        &read("memory.max")?,
+        &read("memory.current")?,
+        &read("memory.stat").unwrap_or_default(),
+    )
+}
+
+/// What a cgroup's limit, `max`, leaves once its use, `current`, is taken, or `None` where `max`
+/// reads `max`, no limit. The file cache the kernel reclaims first (`inactive_file` in `stat`)
+/// counts as free, as `MemAvailable` counts it for the whole machine: a server that has read many
+/// files would otherwise seem to have no room left.
+#[cfg(any(target_os = "linux", test))]
+fn room(max: &str, current: &str, stat: &str) -> Option<u64> {
+    let max: u64 = max.trim().parse().ok()?;
+    let current: u64 = current.trim().parse().ok()?;
+    let reclaimable = stat
         .lines()
-        .find_map(|line| line.strip_prefix("VmSize:"))
+        .find_map(|line| line.strip_prefix("inactive_file "))
+        .and_then(|bytes| bytes.trim().parse::<u64>().ok())
+        .unwrap_or(0);
+    Some(max.saturating_sub(current.saturating_sub(reclaimable)))
+}
+
+/// The value of a `key:   1234 kB` line of `/proc/self/status` or `/proc/meminfo`, in bytes.
+#[cfg(any(target_os = "linux", test))]
+fn kilobytes(text: &str, key: &str) -> Option<u64> {
+    text.lines()
+        .find_map(|line| line.strip_prefix(key))
         .and_then(|size| size.trim().strip_suffix("kB"))
         .and_then(|kilobytes| kilobytes.trim().parse::<u64>().ok())
         .and_then(|kilobytes| kilobytes.checked_mul(1024))
+}
+
+/// The address space this process holds, in bytes (`VmSize` in `/proc/self/status`).
+#[cfg(target_os = "linux")]
+fn address_space() -> io::Result<u64> {
+    std::fs::read_to_string("/proc/self/status")
+        .ok()
+        .and_then(|status| kilobytes(&status, "VmSize:"))
         .ok_or_else(|| io::Error::other("VmSize missing from /proc/self/status"))
 }
 
