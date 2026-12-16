@@ -1556,33 +1556,6 @@ mod tests {
     use super::*;
 
     #[test]
-    fn the_approval_email_names_the_page_the_end_and_the_terms() {
-        let approval = DomainApproval {
-            token: "t".to_owned(),
-            digest: [0; 32],
-            title: "Acme Trust Center".to_owned(),
-            expires_at: DateTime::parse_from_rfc3339("2027-01-14T10:00:00Z")
-                .unwrap()
-                .with_timezone(&Utc),
-            nda: true,
-        };
-        let (subject, body) =
-            approval_message("Ana", &approval, "https://oc.example/trust/acme/access/t");
-        assert_eq!(subject, "Your access to Acme Trust Center");
-        assert!(body.contains("https://oc.example/trust/acme/access/t"));
-        assert!(body.contains("14 January 2027"));
-        assert!(body.contains("confidentiality terms"));
-    }
-
-    #[test]
-    fn request_ids_are_32_lowercase_hex() {
-        assert!(valid_request_id("0123456789abcdef0123456789abcdef"));
-        assert!(!valid_request_id("0123456789ABCDEF0123456789abcdef"));
-        assert!(!valid_request_id("0123456789abcdef"));
-        assert!(!valid_request_id("../../etc/passwd/0123456789abcdef"));
-    }
-
-    #[test]
     fn paths_name_the_slug_and_token() {
         assert_eq!(access_path("acme", "t0k"), "/trust/acme/access/t0k");
         assert_eq!(

@@ -257,22 +257,6 @@ impl CollectScope {
     }
 }
 
-/// Decodes one Microsoft Graph v1.0 GET response with Intune's HTTP `204 No Content` handling
-/// (OData v4.01 Part 1 §11.2.6 for null single-valued navigation properties such as
-/// `windowsProtectionState`).
-#[cfg(test)]
-pub(crate) fn decode_graph_response(
-    status: reqwest::StatusCode,
-    bytes: &[u8],
-) -> Result<Value, GraphError> {
-    open_compliance_connectors::microsoft_graph::decode_response(
-        status,
-        bytes,
-        true,
-        open_compliance_connectors::microsoft_graph::RefusalPolicy::PermissionAndLicence,
-    )
-}
-
 pub fn managed_devices_url() -> String {
     format!(
         "{GRAPH}/deviceManagement/managedDevices?$select=id,deviceName,serialNumber,azureADDeviceId,operatingSystem,osVersion,isEncrypted,userPrincipalName,lastSyncDateTime,managedDeviceOwnerType,managementAgent"

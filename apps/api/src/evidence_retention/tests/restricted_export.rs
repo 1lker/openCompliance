@@ -3,7 +3,7 @@ use super::*;
 #[tokio::test]
 #[ignore = "requires OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL for disposable PostgreSQL"]
 async fn ac5_restricted_export_enforces_fail_closed_across_all_reviewer_and_bypass_routes() {
-    let _job_guard = JOB_RUN_ONCE_GUARD.read().await;
+    let _job_guard = job_run_once_turn(false).await;
     let pool = test_pool().await;
     let (_dir, _store, app) = build_signed_app(pool.clone());
     let workspace = access::random_token().unwrap();
@@ -356,7 +356,7 @@ async fn ac5_restricted_export_enforces_fail_closed_across_all_reviewer_and_bypa
 #[tokio::test]
 #[ignore = "requires OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL for disposable PostgreSQL"]
 async fn challenger_p0_2_draft_and_expired_engagements_never_bypass_guard_or_leak_drafts() {
-    let _job_guard = JOB_RUN_ONCE_GUARD.read().await;
+    let _job_guard = job_run_once_turn(false).await;
     let pool = test_pool().await;
     let (_dir, _store, app) = build_signed_app(pool.clone());
     let workspace = access::random_token().unwrap();
@@ -598,7 +598,7 @@ async fn challenger_p0_2_draft_and_expired_engagements_never_bypass_guard_or_lea
 #[tokio::test]
 #[ignore = "requires OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL for disposable PostgreSQL"]
 async fn ended_or_removed_engagement_never_fails_open_via_review_grants() {
-    let _job_guard = JOB_RUN_ONCE_GUARD.read().await;
+    let _job_guard = job_run_once_turn(false).await;
     let pool = test_pool().await;
     let (_dir, _store, app) = build_signed_app(pool.clone());
     let workspace = access::random_token().unwrap();

@@ -403,7 +403,7 @@ export const ALL_ACTIVITY_EVENT_KINDS: ReadonlySet<string> = new Set(labels.keys
 
 /**
  * Read/"viewed" event kinds hidden by default (`reads=exclude`) and matched by `reads=include`/`only`.
- * Kept in exact 20/20 parity with `apps/api/crates/views/src/workspace_activity/labels.rs::VIEWED_EVENT_KINDS`.
+ * Kept in parity with `apps/api/crates/views/src/workspace_activity/labels.rs::VIEWED_EVENT_KINDS`.
  */
 export const VIEWED_EVENT_KIND_SET: ReadonlySet<string> = new Set([
   "api_token_status_read",
@@ -418,6 +418,7 @@ export const VIEWED_EVENT_KIND_SET: ReadonlySet<string> = new Set([
   "audit_feedback_read",
   "audit_manual_evidence_read",
   "audit_applicability_statement_read",
+  "policy_signature_viewed",
   "audit_policy_read",
   "audit_policy_roster_read",
   "audit_vendor_read",
