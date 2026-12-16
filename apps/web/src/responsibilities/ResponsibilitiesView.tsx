@@ -400,7 +400,6 @@ function EditDrawer({ responsibility, busy, error, onClose, onSubmit }: {
   return (
     <FormDrawer
       title={`Edit ${responsibility.name}`}
-      subtitle="The holder stays the same"
       isOpen
       onClose={onClose}
       onSubmit={() => {
@@ -416,6 +415,7 @@ function EditDrawer({ responsibility, busy, error, onClose, onSubmit }: {
     >
       <TextInput
         label="Name"
+        description="The holder stays the same."
         value={name}
         onChange={setName}
         isDisabled={busy}

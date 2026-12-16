@@ -51,7 +51,8 @@
     "reasonHint": "Kaydın neden yeniden kapsama alındığını açıklayın.",
     "reasonError": "Bir gerekçe girin.",
     "length": "En fazla {{limit}} karakter kullanın.",
-    "saved": "{{name}} için yeni dönem kaydedildi."
+    "saved": "{{name}} için yeni dönem kaydedildi.",
+    "descriptionTitle": "Açıklama"
   },
   "setupCheck": {
     "result": "Sunucu ve bağlayıcı kontrolleri",

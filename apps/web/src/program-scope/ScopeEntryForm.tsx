@@ -1,3 +1,4 @@
+import { Text } from "@astryxdesign/core/Text";
 import { Selector } from "@astryxdesign/core/Selector";
 import { TextArea } from "@astryxdesign/core/TextArea";
 import { TextInput } from "@astryxdesign/core/TextInput";
@@ -95,7 +96,7 @@ export default function ScopeEntryForm({ editing, busy, error, save, close }: {
     <FormDrawer
       title={title}
       subtitle={editing
-        ? `${scopeKinds[editing.kind]} · Saves revision ${editing.revision + 1}. Earlier revisions stay in history.`
+        ? `${scopeKinds[editing.kind]} · Saves revision ${editing.revision + 1}`
         : undefined}
       size="default"
       onClose={close}
@@ -121,6 +122,7 @@ export default function ScopeEntryForm({ editing, busy, error, save, close }: {
         onDescriptionChange={setDescription}
         onInScopeFromChange={setInScopeFrom}
       />
+      {editing && <Text color="secondary">Earlier revisions stay in history.</Text>}
     </FormDrawer>
   );
 }

@@ -13,8 +13,8 @@ import type { StarterLibrary } from "../starter-controls/transport";
 import { ContentStack, Facts, PageFailure, Rows, TightStack } from "../ui/layout";
 import { Mark } from "../ui/marks/Mark";
 import { MarkdownEditor } from "../ui/forms/MarkdownEditor";
+import { FormSection } from "../ui/forms/FormSection";
 import { FormDrawer } from "../ui/overlay/FormDrawer";
-import { PeekBlock } from "../ui/overlay/PeekBlock";
 import { linkPolicyControls } from "./linksTransport";
 import { invalidateLinkReads, invalidatePolicyData } from "./queries";
 import {
@@ -237,6 +237,7 @@ export default function TemplateDrawer({ access, isOpen, initialId, templates, l
     <FormDrawer isOpen={isOpen} title="Start from a template" size="wide" isDirty={chosen !== initialId || hasEdits}
       onClose={onClose} onSubmit={() => void submit()} submitLabel="Create draft" isSubmitting={create.isPending}
       disabledReason={missing || undefined} error={error || undefined}>
+      <FormSection title="Template">
       {loadFailure && (
         <PageFailure
           kind="load"
@@ -251,12 +252,15 @@ export default function TemplateDrawer({ access, isOpen, initialId, templates, l
         isLoading={!templates.data && !failed(templates)}
         placeholder={templates.data ? "Choose a template" : failed(templates) ? "Templates could not be loaded" : "Loading templates"} emptyText="No templates match." />
       {template && plan && (
+        <TemplateFacts template={template} plan={plan} remainingCount={remainingPlaceholders.length} />
+      )}
+      </FormSection>
+      {template && plan && (
         <TemplateSummary
           template={template}
           plan={plan}
           placeholderFields={placeholderFields}
           placeholderValues={placeholderValues}
-          remainingCount={remainingPlaceholders.length}
           title={resolvedTitle}
           content={resolvedContent}
           busy={create.isPending}
@@ -269,33 +273,13 @@ export default function TemplateDrawer({ access, isOpen, initialId, templates, l
   );
 }
 
-function TemplateSummary({
-  template,
-  plan,
-  placeholderFields,
-  placeholderValues,
-  remainingCount,
-  title,
-  content,
-  busy,
-  onPlaceholderChange,
-  onTitleChange,
-  onContentChange,
-}: {
+function TemplateFacts({ template, plan, remainingCount }: {
   template: PolicyTemplate;
   plan: ReturnType<typeof planTemplate>;
-  placeholderFields: readonly PlaceholderField[];
-  placeholderValues: Record<string, string>;
   remainingCount: number;
-  title: string;
-  content: string;
-  busy: boolean;
-  onPlaceholderChange: (tokens: readonly string[], value: string) => void;
-  onTitleChange: (value: string) => void;
-  onContentChange: (value: string) => void;
 }) {
   return (
-    <ContentStack>
+    <>
       <Text as="p" dir="auto">{template.purpose}</Text>
       <Facts
         placement="stack"
@@ -322,17 +306,44 @@ function TemplateSummary({
           },
         ]}
       />
+    </>
+  );
+}
+
+function TemplateSummary({
+  template,
+  plan,
+  placeholderFields,
+  placeholderValues,
+  title,
+  content,
+  busy,
+  onPlaceholderChange,
+  onTitleChange,
+  onContentChange,
+}: {
+  template: PolicyTemplate;
+  plan: ReturnType<typeof planTemplate>;
+  placeholderFields: readonly PlaceholderField[];
+  placeholderValues: Record<string, string>;
+  title: string;
+  content: string;
+  busy: boolean;
+  onPlaceholderChange: (tokens: readonly string[], value: string) => void;
+  onTitleChange: (value: string) => void;
+  onContentChange: (value: string) => void;
+}) {
+  return (
+    <>
       {template.guidance.length > 0 && (
-        <PeekBlock title="Guidance">
-          <Text as="p" type="supporting" color="secondary">For you while you adapt the template. Not added to the policy.</Text>
+        <FormSection title="Guidance" description="For you while you adapt the template. Not added to the policy.">
           <Rows aria-label="Guidance for this template">
             {template.guidance.map((note) => <ListItem key={note} label={<Text dir="auto">{note}</Text>} />)}
           </Rows>
-        </PeekBlock>
+        </FormSection>
       )}
       {placeholderFields.length > 0 && (
-        <PeekBlock title="Placeholders">
-          <ContentStack>
+        <FormSection title="Placeholders">
             {placeholderFields.map((field) => (
               <TextInput
                 key={field.id}
@@ -344,9 +355,9 @@ function TemplateSummary({
                 onChange={(value) => onPlaceholderChange(field.tokens, value)}
               />
             ))}
-          </ContentStack>
-        </PeekBlock>
+        </FormSection>
       )}
+      <FormSection title="Draft text">
       <Collapsible defaultIsOpen={false} trigger={<Text as="span" weight="semibold">Review and edit draft text</Text>}>
         <ContentStack>
           <TextInput
@@ -366,7 +377,8 @@ function TemplateSummary({
           />
         </ContentStack>
       </Collapsible>
-      <PeekBlock title="Linked to">
+      </FormSection>
+      <FormSection title="Linked to">
         {plan.links.length === 0 ? (
           <Text as="p" color="secondary">The draft is linked to no control.</Text>
         ) : (
@@ -374,9 +386,9 @@ function TemplateSummary({
             {plan.links.map((link) => <ListItem key={link.controlId} label={<Text dir="auto">{link.title}</Text>} />)}
           </Rows>
         )}
-      </PeekBlock>
+      </FormSection>
       {plan.skipped.length > 0 && (
-        <PeekBlock title="Not linked">
+        <FormSection title="Not linked">
           <Text as="p" color="secondary">
             {plan.skipped.length === 1 ? "This control is not added yet. Add it, then link the policy to it."
               : "These controls are not added yet. Add them, then link the policy to them."}
@@ -384,8 +396,8 @@ function TemplateSummary({
           <Rows aria-label="Controls the draft is not linked to">
             {plan.skipped.map((skipped) => <ListItem key={skipped.entryId} label={<Text dir="auto">{skipped.title}</Text>} />)}
           </Rows>
-        </PeekBlock>
+        </FormSection>
       )}
-    </ContentStack>
+    </>
   );
 }

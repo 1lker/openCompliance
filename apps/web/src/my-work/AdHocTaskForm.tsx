@@ -13,6 +13,7 @@ import { TEXT_MAX, TITLE_MAX } from "../shared/limits";
 import { createRequestId } from "../shared/requestId";
 import { withRequestTimeout } from "../shared/timeouts";
 import { DateField, toDateValue } from "../ui/DateField";
+import { FieldPair, FormSection } from "../ui/forms/FormSection";
 import { FormDrawer } from "../ui/overlay/FormDrawer";
 import { PersonPicker } from "../ui/pickers/PersonPicker";
 import {
@@ -135,6 +136,7 @@ export function AdHocTaskForm({ access, task, today, onClose, onSaved, onAccessE
       error={error || undefined}
       formRef={formRef}
     >
+      <FormSection title="Basics">
       <TextInput
         label="Task"
         value={title}
@@ -155,6 +157,8 @@ export function AdHocTaskForm({ access, task, today, onClose, onSaved, onAccessE
         isDisabled={busy}
         status={submitted && detailsError ? { type: "error", message: detailsError } : undefined}
       />
+      </FormSection>
+      <FormSection title="Ownership and schedule">
       <PersonPicker
         access={access}
         role="operator"
@@ -170,6 +174,7 @@ export function AdHocTaskForm({ access, task, today, onClose, onSaved, onAccessE
         isDisabled={busy}
         status={submitted && ownerError ? { type: "error", message: ownerError } : undefined}
       />
+      <FieldPair>
       <DateField
         label="Due date (UTC)"
         value={dueOn}
@@ -191,6 +196,8 @@ export function AdHocTaskForm({ access, task, today, onClose, onSaved, onAccessE
         }}
         options={adHocRepeats.map((value) => ({ value, label: repeatLabels[value] }))}
       />
+      </FieldPair>
+      </FormSection>
     </FormDrawer>
   );
 }

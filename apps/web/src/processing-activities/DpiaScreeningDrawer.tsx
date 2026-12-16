@@ -1,7 +1,6 @@
 import { Banner } from "@astryxdesign/core/Banner";
 import { CheckboxInput } from "@astryxdesign/core/CheckboxInput";
 import { EmptyState } from "@astryxdesign/core/EmptyState";
-import { Heading } from "@astryxdesign/core/Heading";
 import { RadioList, RadioListItem } from "@astryxdesign/core/RadioList";
 import { Text } from "@astryxdesign/core/Text";
 import { TextArea } from "@astryxdesign/core/TextArea";
@@ -15,6 +14,7 @@ import { ApiError } from "../shared/apiError";
 import { createRequestId } from "../shared/requestId";
 import { useActionToast } from "../ui/feedback";
 import { ContentStack, PageFailure } from "../ui/layout";
+import { FormSection } from "../ui/forms/FormSection";
 import { FormDrawer } from "../ui/overlay/FormDrawer";
 import { RegionSkeleton } from "../ui/states/PageSkeleton";
 import { lacksViewCapability } from "../workspace-session/capabilities";
@@ -401,17 +401,17 @@ export function DpiaScreeningDrawer({
             />
           )}
 
-          <Text as="p" color="secondary">
-            {t("processing.screeningHint")}
-            {requiresOverride && !singleOperatorWorkspace
-              ? <>{" "}{t("processing.flaggedHint")}</>
-              : ""}
-          </Text>
-
-          <ContentStack as="section" aria-labelledby="dpia-screening-criteria-heading">
-            <Heading id="dpia-screening-criteria-heading" level={3} accessibilityLevel={2}>
-              {t("processing.criteria")}
-            </Heading>
+          <FormSection
+            title={t("processing.criteria")}
+            description={(
+              <>
+                {t("processing.screeningHint")}
+                {requiresOverride && !singleOperatorWorkspace
+                  ? <>{" "}{t("processing.flaggedHint")}</>
+                  : ""}
+              </>
+            )}
+          >
             <Text type="supporting" color="secondary" role="status">
               {t("processing.screeningCount", {
                 selected: formatInlineCount(selectedCriteriaCount),
@@ -432,8 +432,9 @@ export function DpiaScreeningDrawer({
                 }}
               />
             ))}
-          </ContentStack>
+          </FormSection>
 
+          <FormSection title={t("processing.outcome")}>
           <RadioList
             label={t("processing.screeningOutcome")}
             value={draft.outcome}
@@ -543,6 +544,7 @@ export function DpiaScreeningDrawer({
               status={errorStatus(errors.approverMemberId)}
             />
           ) : null}
+          </FormSection>
         </>
       )}
     </FormDrawer>

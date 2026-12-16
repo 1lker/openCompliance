@@ -62,7 +62,6 @@ export default function GdprRoleDrawer({
   return (
     <FormDrawer
       title={t("gdpr.role")}
-      subtitle={t("gdpr.roleHelp")}
       onClose={onClose}
       onSubmit={submit}
       submitLabel={t("gdpr.save")}
@@ -72,7 +71,7 @@ export default function GdprRoleDrawer({
       disabledReason={disabledReason}
       error={error}
     >
-      <RadioList label={t("gdpr.yourRole")} value={role} onChange={(value) => setRole(value as GdprWorkspaceRole)} isDisabled={busy}>
+      <RadioList label={t("gdpr.yourRole")} description={t("gdpr.roleHelp")} value={role} onChange={(value) => setRole(value as GdprWorkspaceRole)} isDisabled={busy}>
         {GDPR_ROLES.map((value) => (
           <RadioListItem
             key={value}

@@ -102,7 +102,6 @@ export default function ImportDrawer({ kind, isOpen, isSubmitting, onClose, onIm
     <FormDrawer
       isOpen={isOpen}
       title={copy.title}
-      subtitle={`CSV with a header row, UTF-8, up to ${IMPORT_MAX_LABEL}.`}
       onClose={onClose}
       onSubmit={() => void submit()}
       submitLabel={copy.submitLabel}
@@ -116,7 +115,7 @@ export default function ImportDrawer({ kind, isOpen, isSubmitting, onClose, onIm
         label={copy.fileLabel}
         value={file}
         accept=".csv,text/csv"
-        description={IMPORT_COLUMNS_HINT[kind]}
+        description={`CSV with a header row, UTF-8, up to ${IMPORT_MAX_LABEL}. ${IMPORT_COLUMNS_HINT[kind]}`}
         isDisabled={isSubmitting}
         status={fieldStatus(problem, "file")}
         onChange={(next) => {
