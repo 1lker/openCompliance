@@ -14,7 +14,8 @@ import {
   type UtcDateTimeDraft,
 } from "../../ui/DateTimeField";
 import { fieldStatus, type FieldProblem } from "../../ui/feedback";
-import { FieldPair, FormSection } from "../../ui/forms/FormSection";
+import { FormRow } from "../../ui/layout";
+import { FormSection } from "../../ui/forms/FormSection";
 import { FormDrawer } from "../../ui/overlay/FormDrawer";
 import { EXERCISE_TYPE_LABELS } from "../exercise";
 import { useIncidentCacheSync } from "../queries";
@@ -231,7 +232,7 @@ export function ExerciseRecordDrawer({ access, isOpen, incident, onClose, onSave
     const set = (next: Partial<ResultDraft>) => patch({ [key]: { ...result, ...next } }, reasonField);
     return (
       <>
-        <FieldPair>
+        <FormRow>
           <NumberInput
             label={t("targetLabel")}
             units={t("minutes")}
@@ -256,7 +257,7 @@ export function ExerciseRecordDrawer({ access, isOpen, incident, onClose, onSave
             isDisabled={write.busy}
             onChange={(value) => set({ measured: value ?? undefined })}
           />
-        </FieldPair>
+        </FormRow>
         <TextArea
           label={t("reasonNotMeasured")}
           description={t("neededToCloseWhenATargetHasNoResult")}

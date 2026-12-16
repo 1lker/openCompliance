@@ -1331,6 +1331,7 @@ export default function IncidentDetailPage({
             incident={incident}
             memberId={access.memberId}
             canManage={canManage}
+            redacted={recordRedacted}
             onEditRecord={() => openDrawer("exercise")}
             onApprove={() => { setLinkedPeek(null); setApprovingExercise(true); }}
             onEditLinks={() => openDrawer("links")}

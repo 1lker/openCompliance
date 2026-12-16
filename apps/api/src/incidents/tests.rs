@@ -1115,6 +1115,61 @@ async fn exercise_records_do_not_mix_into_real_incident_totals_or_default_lists(
         "morgan"
     );
 
+    // Reopening withdraws the approval, and the corrective action the exercise already has
+    // still answers the missed target when it closes again.
+    let (st, reopened) = send_json(
+        &f.app,
+        Method::POST,
+        &format!("{INCIDENTS}/{id}/state"),
+        Some(&f.operator),
+        Some(json!({
+            "workspaceId": f.workspace, "memberId": "priya", "requestId": "ex-reopen-1",
+            "state": "investigating", "reason": "The restore is run once more."
+        })),
+    )
+    .await;
+    assert_eq!(st, StatusCode::OK, "{reopened}");
+    assert_eq!(reopened["incident"]["exercise"]["approval"], Value::Null);
+    let (st, closed) = close("ex-close-5", json!([])).await;
+    assert_eq!(st, StatusCode::OK, "{closed}");
+
+    // Another workspace's exercise answers both writes exactly like a missing record.
+    let other_ws = access::random_token().unwrap();
+    let other_op = sign_in(&f.pool, &f.app, &other_ws, "other", Role::Operator).await;
+    for (method, suffix) in [
+        (Method::PUT, "exercise"),
+        (Method::POST, "exercise/approval"),
+    ] {
+        let envelope = json!({
+            "workspaceId": other_ws, "memberId": "other", "requestId": format!("ex-cross-{}", suffix.replace('/', "-"))
+        });
+        let mut body = envelope.clone();
+        if suffix == "exercise" {
+            body["exerciseType"] = json!("tabletop");
+            body["scenario"] = json!("Not theirs.");
+            body["startedAt"] = json!("2026-12-02T09:00:00Z");
+        }
+        let (st_cross, bytes_cross) = send(
+            &f.app,
+            method.clone(),
+            &format!("{INCIDENTS}/{id}/{suffix}"),
+            Some(&other_op),
+            Some(body.clone()),
+        )
+        .await;
+        let (st_missing, bytes_missing) = send(
+            &f.app,
+            method,
+            &format!("{INCIDENTS}/999999999/{suffix}"),
+            Some(&other_op),
+            Some(body),
+        )
+        .await;
+        assert_eq!(st_cross, StatusCode::NOT_FOUND, "{suffix}");
+        assert_eq!(st_missing, StatusCode::NOT_FOUND, "{suffix}");
+        assert_eq!(bytes_cross, bytes_missing, "{suffix}");
+    }
+
     // The closed exercises still stay out of the incident counts.
     let (st, after) = send_json(&f.app, Method::GET, INCIDENTS, Some(&f.operator), None).await;
     assert_eq!(st, StatusCode::OK, "{after}");

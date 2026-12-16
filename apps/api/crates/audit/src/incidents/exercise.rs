@@ -411,7 +411,8 @@ pub async fn load_exercise(
 }
 
 /// Refuses to close an exercise that lacks its evidence: the exercise record, a measured result
-/// or a reason for every target, and at least one corrective action when a target was missed.
+/// or a reason for every target, and at least one corrective action when a target was missed:
+/// one sent with this close (`corrective_actions`) or one the exercise already has.
 pub async fn require_closable(
     conn: &mut PgConnection,
     workspace_id: &str,
@@ -426,7 +427,19 @@ pub async fn require_closable(
         return Err(invalid_code(ErrorCode::ExerciseResultsRequired));
     }
     if corrective_actions == 0 && results.iter().any(|result| result.met == Some(false)) {
-        return Err(invalid_code(ErrorCode::CorrectiveActionRequired));
+        // A reopened exercise keeps the follow-up items of its earlier closing review.
+        let existing: i64 = sqlx::query_scalar(
+            "SELECT count(*) FROM incident_follow_ups
+             WHERE workspace_id = $1 AND incident_id = $2",
+        )
+        .bind(workspace_id)
+        .bind(incident_id)
+        .fetch_one(&mut *conn)
+        .await
+        .map_err(errors::database_unavailable)?;
+        if existing == 0 {
+            return Err(invalid_code(ErrorCode::CorrectiveActionRequired));
+        }
     }
     Ok(())
 }

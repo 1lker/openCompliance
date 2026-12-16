@@ -74,6 +74,7 @@ export function ExerciseTab({
   incident,
   memberId,
   canManage,
+  redacted,
   onEditRecord,
   onApprove,
   onEditLinks,
@@ -81,6 +82,8 @@ export function ExerciseTab({
   incident: IncidentDetail;
   memberId: string;
   canManage: boolean;
+  /** The reader sees a redacted record: the restore output and what was restored are withheld. */
+  redacted: boolean;
   onEditRecord: () => void;
   onApprove: () => void;
   onEditLinks: () => void;
@@ -209,7 +212,7 @@ export function ExerciseTab({
             />
           </ProseMeasure>
         ) : (
-          <Text color="secondary">{t("noRestoreProofYet")}</Text>
+          <Text color="secondary">{redacted ? t("redactedForAuditReview") : t("noRestoreProofYet")}</Text>
         )}
       </Region>
 

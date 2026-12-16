@@ -1741,7 +1741,17 @@ pub async fn load_incident_detail(
     };
 
     let exercise = if core.is_exercise {
-        load_exercise(&mut *conn, &member.workspace_id, incident_id).await?
+        // A reviewer of a redacted record sees what was rehearsed and its results, not the raw
+        // restore output or the description of what was restored, which can name hosts and paths.
+        load_exercise(&mut *conn, &member.workspace_id, incident_id)
+            .await?
+            .map(|mut record| {
+                if redact {
+                    record.restored_summary = None;
+                    record.restore_verification_output = None;
+                }
+                record
+            })
     } else {
         None
     };
