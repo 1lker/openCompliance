@@ -1,3 +1,4 @@
+import { useTranslation } from "react-i18next";
 import type { ISODateString } from "@astryxdesign/core/Calendar";
 import { MetadataListItem } from "@astryxdesign/core/MetadataList";
 import { RadioList, RadioListItem } from "@astryxdesign/core/RadioList";
@@ -56,6 +57,7 @@ function useWrite() {
 
 /** DESIGN.md pattern 11 sibling: a decision dialog with the account’s frozen access details. */
 export function DecideAccountDialog({ access, reviewId, account, label, onClose, onSaved, onAuthFailure, onStale }: DialogProps) {
+  const { t } = useTranslation("access-reviews");
   const [decision, setDecision] = useState<AccessDecision | "">(account.decision ?? "");
   const [reason, setReason] = useState(account.reason ?? "");
   const [busy, setBusy] = useState(false);
@@ -68,9 +70,9 @@ export function DecideAccountDialog({ access, reviewId, account, label, onClose,
     if (write.busy()) return;
     const text = trimProgramText(reason);
     const next: typeof problem = {};
-    if (decision === "") next.decision = "Choose what to do with this access.";
-    if (decision === "change" && !isValidText(text, TEXT_MAX)) next.reason = "Describe the access change.";
-    if (decision === "revoke" && !isValidText(text, TEXT_MAX)) next.reason = "Say why the access is revoked.";
+    if (decision === "") next.decision = t("decisionRequired");
+    if (decision === "change" && !isValidText(text, TEXT_MAX)) next.reason = t("changeRequired");
+    if (decision === "revoke" && !isValidText(text, TEXT_MAX)) next.reason = t("reasonRequired");
     setProblem(next);
     if (next.decision || next.reason || decision === "") return;
     const controller = write.start();
@@ -82,18 +84,18 @@ export function DecideAccountDialog({ access, reviewId, account, label, onClose,
     void recordAccessDecision(access, reviewId, input, withRequestTimeout(controller.signal)).then(
       (detail) => {
         if (controller.signal.aborted) return;
-        toast.done(decision === "keep" ? "Access kept." : decision === "change" ? "Change requested. Record completion once applied." : "Access revoked. Record the removal once it is done.");
+        toast.done(decision === "keep" ? t("keptToast") : decision === "change" ? t("changeToast") : t("revokeToast"));
         onSaved(detail);
       },
       (failure: unknown) => {
         if (controller.signal.aborted) return;
         const code = apiErrorCode(failure);
-        if (code === "access_review_own_account") setError("Another member decides on your own account.");
+        if (code === "access_review_own_account") setError(t("ownDecision"));
         else if (code === "access_review_completed" || code === "access_review_removal_recorded") onStale();
         else if (failure instanceof ApiError && (failure.status === 401 || failure.status === 403)) onAuthFailure(failure);
         else if (failure instanceof ControlScopeError) onAuthFailure();
         else if (failure instanceof ApiError && failure.status === 404) onStale();
-        else setError("Could not save the decision. Try again.");
+        else setError(t("decisionFailed"));
       },
     ).finally(() => {
       write.end(controller);
@@ -103,43 +105,43 @@ export function DecideAccountDialog({ access, reviewId, account, label, onClose,
 
   return (
     <FormDialog
-      title="Decide access"
+      title={t("decide")}
       subtitle={label}
       onClose={() => { if (!write.busy()) onClose(); }}
       onSubmit={submit}
-      submitLabel="Save decision"
+      submitLabel={t("save")}
       isSubmitting={busy}
       error={error}
     >
       {account.provider && (
         <Facts placement="peek">
-          <MetadataListItem label="System">
+          <MetadataListItem label={t("system")}>
             <Mark kind="connector" id={account.provider} inline>{systemLabel(account.provider)}</Mark>
           </MetadataListItem>
           {account.email && account.email !== account.account && (
-            <MetadataListItem label="Email"><bdi>{account.email}</bdi></MetadataListItem>
+            <MetadataListItem label={t("email")}><bdi>{account.email}</bdi></MetadataListItem>
           )}
-          <MetadataListItem label="Roles or groups">
-            <bdi>{account.groups?.join(", ") || "None reported"}</bdi>
+          <MetadataListItem label={t("groups")}>
+            <bdi>{account.groups?.join(", ") || t("none")}</bdi>
           </MetadataListItem>
-          <MetadataListItem label="MFA">{account.mfa == null ? "Unknown" : account.mfa ? "Enabled" : "Disabled"}</MetadataListItem>
-          {account.lastActivity && <MetadataListItem label="Last active"><DateText value={account.lastActivity} withTime /></MetadataListItem>}
-          {account.fetchedAt && <MetadataListItem label="Fetched"><DateText value={account.fetchedAt} withTime /></MetadataListItem>}
+          <MetadataListItem label={t("mfa")}>{account.mfa == null ? t("unknown") : account.mfa ? t("enabled") : t("disabled")}</MetadataListItem>
+          {account.lastActivity && <MetadataListItem label={t("lastActive")}><DateText value={account.lastActivity} withTime /></MetadataListItem>}
+          {account.fetchedAt && <MetadataListItem label={t("fetched")}><DateText value={account.fetchedAt} withTime /></MetadataListItem>}
         </Facts>
       )}
       <RadioList
-        label="Decision"
+        label={t("decision")}
         value={decision}
         isDisabled={busy}
         status={problem.decision ? { type: "error", message: problem.decision } : undefined}
         onChange={(value) => setDecision(value === "keep" || value === "change" || value === "revoke" ? value : "")}
       >
-        <RadioListItem value="keep" label="Keep access" />
-        <RadioListItem value="change" label="Change access" />
-        <RadioListItem value="revoke" label="Remove access" />
+        <RadioListItem value="keep" label={t("keep")} />
+        <RadioListItem value="change" label={t("change")} />
+        <RadioListItem value="revoke" label={t("remove")} />
       </RadioList>
       <TextArea
-        label={decision === "change" ? "What should change?" : "Reason"}
+        label={decision === "change" ? t("changePrompt") : t("reason")}
         isOptional={decision !== "revoke" && decision !== "change"}
         value={reason}
         onChange={setReason}
@@ -152,8 +154,9 @@ export function DecideAccountDialog({ access, reviewId, account, label, onClose,
 
 /** Record the date and ticket for an applied change or removal. */
 export function RecordCompletionDialog({ access, reviewId, account, label, onClose, onSaved, onAuthFailure, onStale }: DialogProps) {
+  const { t } = useTranslation("access-reviews");
   const change = account.decision === "change";
-  const action = change ? "Record change" : "Record removal";
+  const action = change ? t("recordChange") : t("recordRemoval");
   const [completedOn, setCompletedOn] = useState<ISODateString>();
   const [reference, setReference] = useState("");
   const [busy, setBusy] = useState(false);
@@ -166,8 +169,8 @@ export function RecordCompletionDialog({ access, reviewId, account, label, onClo
     if (write.busy()) return;
     const text = trimProgramText(reference);
     const next: typeof problem = {};
-    if (!isControlDate(completedOn)) next.completedOn = "Enter the completion date.";
-    if (!isValidText(text, TITLE_MAX) || text.includes("\n")) next.reference = "Enter the ticket or reference.";
+    if (!isControlDate(completedOn)) next.completedOn = t("dateRequired");
+    if (!isValidText(text, TITLE_MAX) || text.includes("\n")) next.reference = t("referenceRequired");
     setProblem(next);
     if (next.completedOn || next.reference || !completedOn) return;
     const controller = write.start();
@@ -180,21 +183,21 @@ export function RecordCompletionDialog({ access, reviewId, account, label, onClo
     void result.then(
       (detail) => {
         if (controller.signal.aborted) return;
-        toast.done(change ? "Change completed." : "Removal recorded.");
+        toast.done(change ? t("completedToast") : t("removedToast"));
         onSaved(detail);
       },
       (failure: unknown) => {
         if (controller.signal.aborted) return;
         const code = apiErrorCode(failure);
-        if (code === "access_review_own_account") setError("Another member must confirm completion for your account.");
+        if (code === "access_review_own_account") setError(t("ownCompletion"));
         else if (code === "access_review_completed" || code === "access_review_account_not_revoked"
           || code === "access_review_removal_recorded") onStale();
         else if (failure instanceof ApiError && (failure.status === 401 || failure.status === 403)) onAuthFailure(failure);
         else if (failure instanceof ControlScopeError) onAuthFailure();
         else if (failure instanceof ApiError && failure.status === 404) onStale();
         else if (failure instanceof ApiError && failure.status === 400) {
-          setProblem({ completedOn: "Choose a date between the day the review started and today (UTC)." });
-        } else setError("Could not record completion. Try again.");
+          setProblem({ completedOn: t("dateRange") });
+        } else setError(t("completionFailed"));
       },
     ).finally(() => {
       write.end(controller);
@@ -212,16 +215,16 @@ export function RecordCompletionDialog({ access, reviewId, account, label, onClo
       isSubmitting={busy}
       error={error}
     >
-      {change && <TextArea label="Requested change" value={account.reason ?? ""} isDisabled />}
+      {change && <TextArea label={t("requestedChange")} value={account.reason ?? ""} isDisabled />}
       <DateField
-        label={change ? "Changed on (UTC)" : "Removed on (UTC)"}
+        label={change ? t("changedOn") : t("removedOn")}
         value={completedOn}
         onChange={setCompletedOn}
         isDisabled={busy}
         status={problem.completedOn ? { type: "error", message: problem.completedOn } : undefined}
       />
       <TextInput
-        label="Ticket or change"
+        label={t("ticket")}
         value={reference}
         onChange={setReference}
         isDisabled={busy}

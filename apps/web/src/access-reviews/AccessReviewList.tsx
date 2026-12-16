@@ -1,3 +1,5 @@
+import { useTranslation } from "react-i18next";
+import { translate } from "../i18n/accessReviews";
 import { Button } from "@astryxdesign/core/Button";
 import { Link } from "@astryxdesign/core/Link";
 import { proportional, type TableColumn } from "@astryxdesign/core/Table";
@@ -21,11 +23,6 @@ import { accessReviewsHref, accessReviewsSearch, type AccessReviewRoute } from "
 import StartAccessReviewDrawer from "./StartAccessReviewDrawer";
 import { listAccessReviews, type AccessReview, type AccessReviewStatus } from "./transport";
 
-const TABS: readonly { id: AccessReviewStatus; label: string }[] = [
-  { id: "in_review", label: "Open" },
-  { id: "completed", label: "Signed off" },
-];
-
 export function reviewState(review: AccessReview): "in_review" | "overdue" | "completed" {
   if (review.status === "completed") return "completed";
   return review.overdue ? "overdue" : "in_review";
@@ -33,10 +30,10 @@ export function reviewState(review: AccessReview): "in_review" | "overdue" | "co
 
 function progress(review: AccessReview): string {
   if (review.status === "completed") {
-    return review.revokedCount === 1 ? "1 revoked" : `${review.revokedCount} revoked`;
+    return translate("revokedCount", { count: review.revokedCount });
   }
-  if (review.openChangeCount) return review.openChangeCount === 1 ? "1 change pending" : `${review.openChangeCount} changes pending`;
-  return `${review.decidedCount} of ${review.accountCount} decided`;
+  if (review.openChangeCount) return translate("pending", { count: review.openChangeCount });
+  return translate("progress", { decided: review.decidedCount, total: review.accountCount });
 }
 
 /**
@@ -55,6 +52,11 @@ export default function AccessReviewList({
   onNavigateSearch: (search: string, options?: NavigateSearchOptions) => void;
   onAccessChange: (error?: ApiError) => void;
 }) {
+  const { t } = useTranslation("access-reviews");
+  const tabs: readonly { id: AccessReviewStatus; label: string }[] = [
+    { id: "in_review", label: t("open") },
+    { id: "completed", label: t("signed") },
+  ];
   const queryClient = useQueryClient();
   const [starting, setStarting] = useState(false);
   const canStart = meets(access, MANAGE_ACCESS_REVIEWS_REQUIRES);
@@ -74,7 +76,7 @@ export default function AccessReviewList({
 
   const columns: TableColumn<AccessReview>[] = [{
     key: "review",
-    header: "Access review",
+    header: t("review"),
     width: proportional(1, { minWidth: 0 }),
     renderCell: (review) => (
       <RowSummary
@@ -91,11 +93,11 @@ export default function AccessReviewList({
           </Link>
         )}
         status={<LifecycleText kind="access_review" state={reviewState(review)} />}
-        meta={<InlineFacts items={[`Reviewer ${personFact(review.reviewer)}`, progress(review)]} />}
+        meta={<InlineFacts items={[t("reviewerName", { name: personFact(review.reviewer) }), progress(review)]} />}
         metaTitle={personFact(review.reviewer)}
         date={review.status === "completed" && review.signedOffAt
-          ? <>Signed off <DateText value={review.signedOffAt} /></>
-          : <>Due <DateText value={review.dueOn} /></>}
+          ? <>{t("signed")} <DateText value={review.signedOffAt} /></>
+          : <>{t("due")} <DateText value={review.dueOn} /></>}
       />
     ),
   }];
@@ -103,15 +105,15 @@ export default function AccessReviewList({
   return (
     <Page
       type="register"
-      title="Access reviews"
+      title={t("reviews")}
       primaryAction={canStart ? (
-        <Button label="Start review" variant="primary" onClick={() => setStarting(true)} />
+        <Button label={t("start")} variant="primary" onClick={() => setStarting(true)} />
       ) : undefined}
       toolbar={(
         <ViewTabs
-          label="Review status"
+          label={t("status")}
           level="secondary"
-          tabs={TABS.map((tab) => ({ ...tab, href: accessReviewsHref({ status: tab.id }) }))}
+          tabs={tabs.map((tab) => ({ ...tab, href: accessReviewsHref({ status: tab.id }) }))}
           currentId={route.status}
           onSelect={(id) => onNavigateSearch(
             accessReviewsSearch({ status: id === "completed" ? "completed" : "in_review" }),
@@ -140,25 +142,25 @@ export default function AccessReviewList({
             headingLevel={2}
             variant="first-use"
             hint={route.status === "completed"
-              ? "A review appears here once every account is decided, every change and removal is recorded and it is signed off."
-              : "Start a review to have someone confirm who should keep access to a system."}
+              ? t("signedHint")
+              : t("startHint")}
           >
-            {route.status === "completed" ? "No signed-off reviews yet" : "No open access reviews"}
+            {route.status === "completed" ? t("noSigned") : t("noOpen")}
           </EmptyState>
         ) : reviews.length > 0 ? (
           <RegisterTable
             kind="records"
-            aria-label="Access reviews"
+            aria-label={t("reviews")}
             data={reviews}
             idKey="id"
             columns={columns}
             isOneColumnList
             pagination={(
-              <RecordPages label="Access review pages" page={records.pageNumber} hasMore={records.hasNext}
+              <RecordPages label={t("pages")} page={records.pageNumber} hasMore={records.hasNext}
                 pageSize={REGISTER_PAGE_SIZE} itemCount={reviews.length}
                 isDisabled={records.busy} onChange={records.goTo}
                 failure={records.pageFailed
-                  ? { title: "Could not load this page of access reviews.", onRetry: records.retryPage, isRetrying: records.busy }
+                  ? { title: t("pageFailed"), onRetry: records.retryPage, isRetrying: records.busy }
                   : undefined} />
             )}
           />

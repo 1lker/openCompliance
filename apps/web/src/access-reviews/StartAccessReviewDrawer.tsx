@@ -1,8 +1,11 @@
+import { useTranslation } from "react-i18next";
+import { formatNumber } from "../i18n";
+import { translate } from "../i18n/accessReviews";
 import { Button } from "@astryxdesign/core/Button";
 import type { ISODateString } from "@astryxdesign/core/Calendar";
 import { CheckboxList, CheckboxListItem } from "@astryxdesign/core/CheckboxList";
 import { FileInput } from "@astryxdesign/core/FileInput";
-import { Link } from "@astryxdesign/core/Link";
+import { ActionLink } from "../ui/layout/ActionLink";
 import { SegmentedControl, SegmentedControlItem } from "@astryxdesign/core/SegmentedControl";
 import { Text } from "@astryxdesign/core/Text";
 import { TextArea } from "@astryxdesign/core/TextArea";
@@ -39,15 +42,15 @@ type Field = "system" | "accounts" | "sourceNote" | "reviewer" | "dueOn";
 /** The first pasted row with a part longer than the server keeps, named by its row and the limit; else undefined. */
 function longPastedRow({ accounts, lines }: ReturnType<typeof parsePastedAccounts>): string | undefined {
   const parts = [
-    { key: "account", label: "account", max: TEXT_MAX },
-    { key: "displayName", label: "name", max: EMAIL_MAX },
-    { key: "role", label: "role", max: TITLE_MAX },
+    { key: "account", label: translate("fieldAccount"), max: TEXT_MAX },
+    { key: "displayName", label: translate("fieldName"), max: EMAIL_MAX },
+    { key: "role", label: translate("fieldRole"), max: TITLE_MAX },
   ] as const;
   for (const [index, row] of accounts.entries()) {
     for (const { key, label, max } of parts) {
       const value = row[key];
       if (value != null && codePointLength(value) > max) {
-        return `Row ${lines[index]}: the ${label} is longer than ${max.toLocaleString("en-US")} characters.`;
+        return translate("rowLimit", { row: lines[index], field: label, limit: formatNumber(max) });
       }
     }
   }
@@ -64,6 +67,7 @@ export default function StartAccessReviewDrawer({
   onStarted: (detail: AccessReviewDetail) => void;
   onAuthFailure: (error?: ApiError) => void;
 }) {
+  const { t } = useTranslation("access-reviews");
   const [systemName, setSystemName] = useState("");
   const [source, setSource] = useState<AccessReviewSource>("connected");
   const [providers, setProviders] = useState<string[]>([]);
@@ -112,26 +116,26 @@ export default function StartAccessReviewDrawer({
     const note = trimProgramText(sourceNote);
     const parsed = parsePastedAccounts(pasted);
     const next: Partial<Record<Field, string>> = {};
-    if (!isValidText(system, TITLE_MAX) || system.includes("\n")) next.system = "Enter a review name on one line.";
-    if (source === "connected" && !selected.length) next.accounts = "Choose at least one system.";
+    if (!isValidText(system, TITLE_MAX) || system.includes("\n")) next.system = t("nameRequired");
+    if (source === "connected" && !selected.length) next.accounts = t("systemRequired");
     if (source === "connected" && selected.some((id) => !inventory.data?.includes(id))) {
       setProviders(selected.filter((id) => inventory.data?.includes(id)));
       setFailed([]);
-      next.accounts = "A connection changed. Confirm the systems to include.";
+      next.accounts = t("connectionChanged");
     }
     if (source === "csv") {
-      if (!file || file.size === 0) next.accounts = "Choose a CSV file with at least one account.";
-      else if (file.size > 240_000) next.accounts = "Choose a CSV file smaller than 240 KB.";
+      if (!file || file.size === 0) next.accounts = t("csvRequired");
+      else if (file.size > 240_000) next.accounts = t("csvLimit");
     }
     if (source === "pasted_list") {
       const tooLong = longPastedRow(parsed);
-      if (parsed.repeated) next.accounts = `${parsed.repeated} is listed more than once.`;
-      else if (parsed.accounts.length === 0) next.accounts = "Paste at least one account.";
+      if (parsed.repeated) next.accounts = t("duplicate", { account: parsed.repeated });
+      else if (parsed.accounts.length === 0) next.accounts = t("pasteRequired");
       else if (tooLong) next.accounts = tooLong;
-      if (!isValidText(note, TEXT_MAX) || note.includes("\n")) next.sourceNote = "Say where the list came from.";
+      if (!isValidText(note, TEXT_MAX) || note.includes("\n")) next.sourceNote = t("sourceRequired");
     }
-    if (!returned.has(reviewer)) next.reviewer = "Choose a reviewer.";
-    if (!isControlDate(dueOn)) next.dueOn = "Enter a valid UTC due date.";
+    if (!returned.has(reviewer)) next.reviewer = t("reviewerRequired");
+    if (!isControlDate(dueOn)) next.dueOn = t("dueRequired");
     setProblems(next);
     if (Object.keys(next).length || !dueOn) return;
 
@@ -159,7 +163,7 @@ export default function StartAccessReviewDrawer({
       (detail) => {
         if (controller.signal.aborted) return;
         requestKey.current = undefined;
-        toast.done("Access review started.");
+        toast.done(t("started"));
         onStarted(detail);
       },
       (failure: unknown) => {
@@ -172,20 +176,20 @@ export default function StartAccessReviewDrawer({
           const unavailable = failure.payload.failedSources.filter((id): id is string => selected.includes(id));
           setProviders(selected);
           setFailed(unavailable);
-          setError(`Could not read ${unavailable.map(systemLabel).join(", ")}. Check the connection and permissions, then retry. No review was started.`);
+          setError(t("failedSystems", { systems: unavailable.map(systemLabel).join(", ") }));
         } else if (code === "collection_paused") {
-          setError("Collection is paused. Ask an administrator to confirm the installation or import a CSV.");
+          setError(t("paused"));
         } else if (code === "access_review_reviewer_not_eligible") {
-          setProblems({ reviewer: "Choose an active member of your team." });
+          setProblems({ reviewer: t("activeReviewer") });
         } else if (code === "request_id_reused") {
           requestKey.current = undefined;
-          setError("A review was already started with these details changed. Check them and start again.");
+          setError(t("requestReused"));
         } else if (source === "csv" && failure instanceof ApiError && [400, 413].includes(failure.status)) {
-          setProblems({ accounts: "Check the header, file size and account rows. Each account must be unique." });
+          setProblems({ accounts: t("invalidCsv") });
         } else if (failure instanceof ApiError && failure.status === 400) {
-          setError("Check the system, the accounts and the due date, then start again.");
+          setError(t("invalidReview"));
         } else {
-          setError("Could not start the review. Try again.");
+          setError(t("startFailed"));
         }
       },
     ).finally(() => {
@@ -197,7 +201,7 @@ export default function StartAccessReviewDrawer({
   const status = (field: Field) => problems[field] ? { type: "error" as const, message: problems[field] } : undefined;
   return (
     <FormDrawer
-      title="Start access review"
+      title={t("startTitle")}
       size="wide"
       onClose={() => { if (!mutation.current) onClose(); }}
       onSubmit={() => {
@@ -206,9 +210,9 @@ export default function StartAccessReviewDrawer({
         else submit();
       }}
       isSubmitDisabled={source === "connected" && inventory.isPending}
-      submitLabel={retryInventory ? "Retry" : empty ? "Import accounts" : failed.length ? "Retry" : "Start review"}
+      submitLabel={retryInventory ? t("retry") : empty ? t("importAccounts") : failed.length ? t("retry") : t("start")}
       secondaryActions={failed.length > 0 && remaining.length > 0 ? (
-        <Button label={`Start with ${remaining.length} ${remaining.length === 1 ? "system" : "systems"}`}
+        <Button label={t("startWith", { count: remaining.length })}
           variant="secondary" isDisabled={busy} onClick={() => submit(remaining)} />
       ) : undefined}
       isSubmitting={busy}
@@ -217,67 +221,67 @@ export default function StartAccessReviewDrawer({
       onFormChange={serverError.edited}
     >
       <TextInput
-        label="Review name"
-        placeholder="Quarterly access review"
+        label={t("reviewName")}
+        placeholder={t("nameExample")}
         value={systemName}
         onChange={setSystemName}
         status={status("system")}
         isDisabled={busy}
       />
       <SegmentedControl
-        label="Account source" layout="fill" isDisabled={busy}
+        label={t("accountSource")} layout="fill" isDisabled={busy}
         value={source === "pasted_list" ? "csv" : source} onChange={selectSource}
       >
-        <SegmentedControlItem value="connected" label="Systems" />
-        <SegmentedControlItem value="workspace_members" label="Members" />
-        <SegmentedControlItem value="csv" label="Import" />
+        <SegmentedControlItem value="connected" label={t("systems")} />
+        <SegmentedControlItem value="workspace_members" label={t("members")} />
+        <SegmentedControlItem value="csv" label={t("import")} />
       </SegmentedControl>
       {source === "workspace_members" && (
-        <Text color="secondary">Include everyone who can sign in to this workspace.</Text>
+        <Text color="secondary">{t("memberHint")}</Text>
       )}
       {empty || retryInventory ? (
         <Tile>
           <ContentStack>
             <InlineRow>
-              {systems.map(([id]) => (
+              {systems.map((id) => (
                 <Mark key={id} kind="connector" id={id} size="lg" inline>{null}</Mark>
               ))}
             </InlineRow>
             <TightStack>
-              <Text weight="medium">{retryInventory ? "Could not load systems" : "No systems connected"}</Text>
+              <Text weight="medium">{retryInventory ? t("systemsFailed") : t("noSystems")}</Text>
               <Text color="secondary">
-                {retryInventory ? "Try again or import an account list." : "Connect Google Workspace, Okta, Microsoft Entra ID, GitHub or AWS to capture access when the review starts."}
+                {retryInventory ? t("retryImport") : t("connectHint")}
               </Text>
             </TightStack>
             {empty && !isRoleRestricted(access, "connectors") && (
-              <Link href={workspaceHref("connectors")} hasUnderline>Set up a connector</Link>
+              <ActionLink href={workspaceHref("connectors")} label={t("setup")} isFlush />
             )}
           </ContentStack>
         </Tile>
       ) : source === "connected" && (
         <CheckboxList
-          label="Connected systems" hasDividers value={providers} isDisabled={busy}
-          description="Choose one or more systems. Access is captured when the review starts."
+          label={t("connected")} hasDividers value={providers} isDisabled={busy}
+          description={t("systemsHint")}
           status={status("accounts")}
           onChange={(ids) => { setProviders(ids); setFailed([]); setError(""); setProblems({}); }}
         >
-          {systems.filter(([id]) => inventory.isPending || inventory.data?.includes(id)).map(([id, name]) => (
-            <CheckboxListItem key={id} value={id} aria-label={name} isLoading={inventory.isPending}
-              label={<Mark kind="connector" id={id} inline>{name}</Mark>}
-              description={failed.includes(id) ? "Could not read accounts" : undefined} />
+          {systems.filter((id) => inventory.isPending || inventory.data?.includes(id)).map((id) => (
+            <CheckboxListItem key={id} value={id} aria-label={systemLabel(id)} isLoading={inventory.isPending}
+              label={<Mark kind="connector" id={id} inline>{systemLabel(id)}</Mark>}
+              description={failed.includes(id) ? t("accountsFailed") : undefined} />
           ))}
         </CheckboxList>
       )}
       {(source === "csv" || source === "pasted_list") && (
-        <SegmentedControl label="Import method" size="sm" value={source} onChange={selectSource} isDisabled={busy}>
-          <SegmentedControlItem value="csv" label="Upload CSV" />
-          <SegmentedControlItem value="pasted_list" label="Paste list" />
+        <SegmentedControl label={t("importMethod")} size="sm" value={source} onChange={selectSource} isDisabled={busy}>
+          <SegmentedControlItem value="csv" label={t("upload")} />
+          <SegmentedControlItem value="pasted_list" label={t("paste")} />
         </SegmentedControl>
       )}
       {source === "csv" && (
         <FileInput
-          label="Account list" accept=".csv,text/csv" value={file} isDisabled={busy}
-          description="Use account as the first column. Add displayName and role if available."
+          label={t("accountList")} accept=".csv,text/csv" value={file} isDisabled={busy}
+          description={t("csvHint")}
           status={status("accounts")}
           onChange={(next) => { setFile(Array.isArray(next) ? next[0] ?? null : next); setProblems({}); }}
         />
@@ -285,16 +289,16 @@ export default function StartAccessReviewDrawer({
       {source === "pasted_list" && (
         <>
           <TextArea
-            label="Accounts list"
-            description="One account per line: account, name, role. The name and role are optional."
+            label={t("pastedList")}
+            description={t("pasteHint")}
             value={pasted}
             onChange={setPasted}
             status={status("accounts")}
             isDisabled={busy}
           />
           <TextInput
-            label="Where the list came from"
-            description="The export and when it was taken, so an auditor can trace it."
+            label={t("sourceNote")}
+            description={t("sourceHint")}
             value={sourceNote}
             onChange={setSourceNote}
             status={status("sourceNote")}
@@ -305,8 +309,8 @@ export default function StartAccessReviewDrawer({
       <PersonPicker
         access={access}
         role="operator"
-        label="Reviewer"
-        description="Nobody can decide on their own account."
+        label={t("reviewer")}
+        description={t("noSelf")}
         value={reviewer}
         onChange={setReviewer}
         onReturnedIdsChange={setReturned}
@@ -314,7 +318,7 @@ export default function StartAccessReviewDrawer({
         status={status("reviewer")}
         isDisabled={busy}
       />
-      <DateField label="Due date (UTC)" value={dueOn} onChange={setDueOn} status={status("dueOn")} isDisabled={busy} />
+      <DateField label={t("dueDate")} value={dueOn} onChange={setDueOn} status={status("dueOn")} isDisabled={busy} />
     </FormDrawer>
   );
 }

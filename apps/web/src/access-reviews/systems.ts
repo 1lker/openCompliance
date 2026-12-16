@@ -1,11 +1,14 @@
-export const systems = [
-  ["google_workspace", "Google Workspace"],
-  ["okta", "Okta"],
-  ["entra", "Microsoft Entra ID"],
-  ["github", "GitHub"],
-  ["aws", "AWS IAM users (groups only)"],
-] as const;
+import { translate } from "../i18n/accessReviews";
+
+export const systems = ["google_workspace", "okta", "entra", "github", "aws"] as const;
 
 export function systemLabel(key: string) {
-  return systems.find(([id]) => id === key)?.[1] ?? key;
+  switch (key) {
+    case "google_workspace": return "Google Workspace";
+    case "okta": return "Okta";
+    case "entra": return "Microsoft Entra ID";
+    case "github": return "GitHub";
+    case "aws": return translate("iam");
+    default: return key;
+  }
 }
