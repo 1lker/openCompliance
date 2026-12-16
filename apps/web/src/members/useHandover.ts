@@ -16,16 +16,18 @@ import {
   handOverWork, listOwnedWork, type HandedOverItem, type HandoverAssignment, type HandoverOutcome,
   type MemberChangeAfterHandover, type OwnedWork, type RoleChange,
 } from "./transport";
-import { memberRefusals, type MutationFailure } from "./useMembers";
+import { memberRefusalKeys, type MutationFailure } from "./useMembers";
 
-const HANDOVER_FAILED = "Could not hand over the work. Try again.";
-const READ_FAILED = "Could not read the work this member owns. Try again.";
-const refusals: Record<string, string> = {
-  ...memberRefusals,
-  example_roster_member: "Members of the example roster keep the role and access the example gives them.",
-  request_id_reused: "This handover conflicts with one already saved. Review the new owners and try again.",
-  member_busy: "This member's work was being changed. Nothing was handed over. Try again.",
-};
+function refusalKey(code: string) {
+  switch (code) {
+    case "example_roster_member":
+    case "request_id_reused":
+    case "member_busy":
+      return `members.handover.${code}`;
+    default:
+      return memberRefusalKeys[code];
+  }
+}
 
 export type HandoverRequest = {
   reason: string;
@@ -93,13 +95,13 @@ export function useHandover(access: WorkspaceAccess) {
       });
     } catch (error) {
       if (lifetime.current?.signal.aborted || isAuthError(error)) return null;
-      return { message: READ_FAILED };
+      return { messageKey: "members.handover.readFailed" };
     }
   }, [access, queryClient]);
 
   const handOver = useCallback(async (memberId: string, request: HandoverRequest): Promise<HandoverOutcome | MutationFailure> => {
     const signal = lifetime.current?.signal;
-    if (!signal || signal.aborted) return { message: "" };
+    if (!signal || signal.aborted) return { messageKey: "" };
     const key = JSON.stringify([memberId, request]);
     const attempt = pending.current?.key === key ? pending.current : { key, id: createRequestId() };
     pending.current = attempt;
@@ -110,10 +112,10 @@ export function useHandover(access: WorkspaceAccess) {
       invalidateHandedOver(queryClient, access, outcome.handedOver);
       return outcome;
     } catch (error) {
-      if (signal.aborted || isAuthError(error)) return { message: "" };
+      if (signal.aborted || isAuthError(error)) return { messageKey: "" };
       const code = apiErrorCode(error);
       if (code === "request_id_reused") pending.current = undefined;
-      return { code, message: (code && refusals[code]) || HANDOVER_FAILED };
+      return { code, messageKey: (code && refusalKey(code)) || "members.handover.failed" };
     }
   }, [access, mutation, queryClient]);
 

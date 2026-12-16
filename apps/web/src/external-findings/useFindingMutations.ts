@@ -77,6 +77,7 @@ export function useFindingMutations({
   refreshDetail,
   resetDetailToFirstPage,
 }: UseFindingMutationsOptions) {
+  const { t: auditT } = useTranslation("audit-review");
   const { t } = useTranslation("incidents-actions-registers");
   const toast = useActionToast();
   const [createOpen, setCreateOpen] = useState(false);
@@ -189,7 +190,7 @@ export function useFindingMutations({
         return;
       }
       resetCreateForm(true);
-      toast.done(`Finding "${created.title}" assigned to ${personInSentence(created.tester ?? created.testerMemberId)}.`);
+      toast.done(auditT("findingAssigned", { title: created.title, tester: personInSentence(created.tester ?? created.testerMemberId) }));
       setListState((current) => {
         if (current.kind !== "ready") {
           return {

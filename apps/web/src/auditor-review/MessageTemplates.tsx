@@ -1,3 +1,4 @@
+import { useTranslation } from "react-i18next";
 import { Selector } from "@astryxdesign/core/Selector";
 import { useQuery } from "@tanstack/react-query";
 import { useWorkspaceRoute } from "../routes/workspaceRouteContext";
@@ -10,6 +11,7 @@ export function MessagePicker({ value, onChange, busy, limit }: {
   busy: boolean;
   limit: number;
 }) {
+  const { t } = useTranslation("audit-review");
   const { access } = useWorkspaceRoute();
   const custom = useQuery({
     queryKey: access ? templateKey(access) : ["finding-message-templates", "signed-out"],
@@ -21,13 +23,13 @@ export function MessagePicker({ value, onChange, busy, limit }: {
   return (
     <>
       <Selector
-        label="Message template"
+        label={t("messageTemplate")}
         isOptional
-        description={custom.isLoading ? "Loading workspace templates…" : undefined}
+        description={custom.isLoading ? t("loadingWorkspaceTemplates") : undefined}
         value=""
         options={choices.map(({ title, message }, index) => ({
           value: String(index),
-          label: index < standardTemplates.length ? title : `Workspace · ${title}`,
+          label: index < standardTemplates.length ? title : t("workspaceTemplate", { title }),
           disabled: (prefix + message).length > limit,
         }))}
         onChange={(key) => {
@@ -40,7 +42,7 @@ export function MessagePicker({ value, onChange, busy, limit }: {
         <PageFailure
           kind={custom.data ? "refresh" : "load"}
           loadedAt={custom.data ? new Date(custom.dataUpdatedAt).toISOString() : undefined}
-          title="Could not load workspace templates"
+          title={t("couldNotLoadWorkspaceTemplates")}
           isRetrying={custom.isFetching}
           onRetry={() => void custom.refetch()}
         />
