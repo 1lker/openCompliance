@@ -13,6 +13,7 @@ use super::{TrustCenterDocumentAccess, public_download_path};
 use crate::{
     AppError,
     errors::{self, invalid},
+    framework_packs::{Origin, families::family_of},
     limits::TITLE_MAX,
     validation::{parse_positive_id, single_line_text, valid_email},
     vendors::catalog::is_https_link,
@@ -43,6 +44,10 @@ pub enum FrameworkStatus {
 #[serde(rename_all = "camelCase")]
 pub(crate) struct TrustCenterFramework {
     pack_id: String,
+    /// Where the pack comes from, with `framework`: the page shows the parts of a framework
+    /// shipped in parts (SOC 2) as one framework.
+    origin: Origin,
+    framework: String,
     name: String,
     #[schema(required = true)]
     status: Option<FrameworkStatus>,
@@ -194,7 +199,7 @@ pub(crate) async fn load_frameworks(
     workspace_id: &str,
 ) -> Result<Vec<TrustCenterFramework>, AppError> {
     let statement = format!(
-        "SELECT p.id::text AS pack_id, p.name, f.status, t.id AS certificate_id
+        "SELECT p.id::text AS pack_id, p.origin, p.framework, p.name, f.status, t.id AS certificate_id
          FROM {ACTIVE_FRAMEWORKS}
          LEFT JOIN trust_center_documents t
            ON (t.workspace_id, t.id) = (f.workspace_id, f.certificate_publication_id)
@@ -216,6 +221,8 @@ pub(crate) async fn load_public_frameworks(
 ) -> Result<Vec<PublicFramework>, AppError> {
     #[derive(FromRow)]
     struct Row {
+        origin: Origin,
+        framework: String,
         name: String,
         status: Option<FrameworkStatus>,
         certificate_id: Option<String>,
@@ -223,7 +230,7 @@ pub(crate) async fn load_public_frameworks(
         certificate_access: Option<TrustCenterDocumentAccess>,
     }
     let statement = format!(
-        "SELECT p.name, f.status, t.id AS certificate_id, t.public_title AS certificate_title,
+        "SELECT p.origin, p.framework, p.name, f.status, t.id AS certificate_id, t.public_title AS certificate_title,
                 t.access AS certificate_access
          FROM {ACTIVE_FRAMEWORKS}
          LEFT JOIN trust_center_documents t
@@ -237,7 +244,7 @@ pub(crate) async fn load_public_frameworks(
         .fetch_all(connection)
         .await
         .map_err(errors::database_unavailable)?;
-    Ok(rows
+    let frameworks = rows
         .into_iter()
         .map(|row| {
             let certificate = match (
@@ -254,13 +261,59 @@ pub(crate) async fn load_public_frameworks(
                 }),
                 _ => None,
             };
-            PublicFramework {
-                name: row.name,
-                status: row.status,
-                certificate,
-            }
+            (
+                family_of(row.origin, &row.framework).map(|family| family.name),
+                PublicFramework {
+                    name: row.name,
+                    status: row.status,
+                    certificate,
+                },
+            )
         })
-        .collect())
+        .collect();
+    Ok(fold_families(frameworks))
+}
+
+/// The active frameworks as visitors see them: the parts of a framework shipped in parts (SOC 2)
+/// as one entry under its name, at the place of its first part.
+fn fold_families(packs: Vec<(Option<&'static str>, PublicFramework)>) -> Vec<PublicFramework> {
+    let mut frameworks: Vec<(Option<&'static str>, PublicFramework)> = Vec::new();
+    for (family, mut framework) in packs {
+        match frameworks
+            .iter_mut()
+            .find(|(listed, _)| listed.is_some() && *listed == family)
+        {
+            Some((_, listed)) => merge_part(listed, framework),
+            None => {
+                if let Some(name) = family {
+                    name.clone_into(&mut framework.name);
+                }
+                frameworks.push((family, framework));
+            }
+        }
+    }
+    frameworks
+        .into_iter()
+        .map(|(_, framework)| framework)
+        .collect()
+}
+
+/// Folds one more active part into its framework's entry. The operator page states one status
+/// for the whole framework; parts stated apart read as in progress while any part is, and the
+/// first published proof stands.
+fn merge_part(listed: &mut PublicFramework, part: PublicFramework) {
+    listed.status = match (listed.status, part.status) {
+        (Some(FrameworkStatus::InProgress), _) | (_, Some(FrameworkStatus::InProgress)) => {
+            Some(FrameworkStatus::InProgress)
+        }
+        (status, None) | (None, status) => status,
+        (Some(FrameworkStatus::Compliant), Some(FrameworkStatus::Compliant)) => {
+            Some(FrameworkStatus::Compliant)
+        }
+    };
+    if listed.certificate.is_none() {
+        listed.certificate = part.certificate;
+    }
 }
 
 /// Replaces what the public page says about the workspace's frameworks. Each entry names an
@@ -381,5 +434,87 @@ mod tests {
         );
         assert_eq!(contact_email(Some("")).unwrap(), None);
         assert!(contact_email(Some("not an email")).is_err());
+    }
+
+    fn listed(
+        family: Option<&'static str>,
+        name: &str,
+        status: Option<FrameworkStatus>,
+        certificate: Option<&str>,
+    ) -> (Option<&'static str>, PublicFramework) {
+        (
+            family,
+            PublicFramework {
+                name: name.to_owned(),
+                status,
+                certificate: certificate.map(|id| PublicCertificate {
+                    id: id.to_owned(),
+                    title: format!("Report {id}"),
+                    access: TrustCenterDocumentAccess::OnRequest,
+                    download_path: None,
+                }),
+            },
+        )
+    }
+
+    #[test]
+    fn a_framework_shipped_in_parts_is_listed_once_under_its_name() {
+        let soc2 = Some("SOC 2");
+        let shown = fold_families(vec![
+            listed(None, "ISO/IEC 27001", None, None),
+            listed(
+                soc2,
+                "SOC 2 Availability",
+                Some(FrameworkStatus::Compliant),
+                None,
+            ),
+            listed(
+                soc2,
+                "SOC 2 Security (Common Criteria)",
+                Some(FrameworkStatus::Compliant),
+                Some("7"),
+            ),
+        ]);
+        assert_eq!(shown.len(), 2);
+        assert_eq!(shown[0].name, "ISO/IEC 27001");
+        assert_eq!(shown[1].name, "SOC 2");
+        assert_eq!(shown[1].status, Some(FrameworkStatus::Compliant));
+        assert_eq!(
+            shown[1].certificate.as_ref().map(|proof| proof.id.as_str()),
+            Some("7")
+        );
+    }
+
+    #[test]
+    fn a_part_in_progress_keeps_the_framework_in_progress() {
+        let soc2 = Some("SOC 2");
+        for parts in [
+            [
+                Some(FrameworkStatus::Compliant),
+                Some(FrameworkStatus::InProgress),
+            ],
+            [
+                Some(FrameworkStatus::InProgress),
+                Some(FrameworkStatus::Compliant),
+            ],
+            [None, Some(FrameworkStatus::InProgress)],
+        ] {
+            let shown = fold_families(
+                parts
+                    .iter()
+                    .map(|status| listed(soc2, "SOC 2 part", *status, None))
+                    .collect(),
+            );
+            assert_eq!(
+                shown[0].status,
+                Some(FrameworkStatus::InProgress),
+                "{parts:?}"
+            );
+        }
+        let unstated = fold_families(vec![
+            listed(soc2, "a", None, None),
+            listed(soc2, "b", None, None),
+        ]);
+        assert_eq!(unstated[0].status, None);
     }
 }

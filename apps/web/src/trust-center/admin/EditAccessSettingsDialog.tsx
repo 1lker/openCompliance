@@ -16,7 +16,9 @@ export interface EditAccessSettingsInput {
   ndaExempt: string[];
 }
 
-const EMAIL = /^[^\s@]+@([a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z0-9-]*[a-z-][a-z0-9-]*$/;
+// The last label must not be all digits. Checking that with a lookahead keeps the match linear; the
+// earlier `[a-z0-9-]*[a-z-][a-z0-9-]*` backtracked quadratically on a long pasted entry.
+const EMAIL = /^[^\s@]+@([a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?\.)+(?![0-9]+$)[a-z0-9-]+$/;
 
 /** Addresses and work domains typed one per line or separated by commas, lowercased, each once. */
 export function parseExempt(value: string): { entries: string[]; invalid: string[] } {
@@ -30,7 +32,7 @@ export function parseExempt(value: string): { entries: string[]; invalid: string
   return { entries: unique.filter(valid), invalid: unique.filter((entry) => !valid(entry)) };
 }
 
-const DOMAIN = /^([a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z0-9-]*[a-z-][a-z0-9-]*$/;
+const DOMAIN = /^([a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?\.)+(?![0-9]+$)[a-z0-9-]+$/;
 
 /** Domains typed one per line or separated by commas, lowercased, each once. */
 export function parseDomains(value: string): { domains: string[]; invalid: string[] } {

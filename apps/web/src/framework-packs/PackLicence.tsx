@@ -1,3 +1,4 @@
+import { packListName } from "./frameworkFamilies";
 import { Link } from "@astryxdesign/core/Link";
 import { Text } from "@astryxdesign/core/Text";
 import { useState } from "react";
@@ -24,7 +25,7 @@ export function PackLicenceTrigger({ pack, onOpen }: { pack: PackSummary; onOpen
 /** Side drawer showing the full licence, source and edition notes for a framework pack. */
 export function PackLicenceDrawer({ pack, isOpen, onClose }: { pack: PackSummary; isOpen: boolean; onClose: () => void }) {
   return (
-    <InfoDrawer title="Licence note" mark={{ kind: "framework", id: pack.framework }} subtitle={pack.name} isOpen={isOpen}
+    <InfoDrawer title="Licence note" mark={{ kind: "framework", id: pack.framework }} subtitle={packListName(pack)} isOpen={isOpen}
       onClose={onClose}>
       <Facts
         placement="peek"

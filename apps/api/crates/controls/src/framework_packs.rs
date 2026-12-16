@@ -15,6 +15,7 @@ pub mod catalogue;
 pub mod control_tests;
 pub mod crosswalks;
 pub mod editor;
+pub mod families;
 pub mod format;
 pub mod gaps;
 pub mod packs;

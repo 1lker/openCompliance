@@ -1,3 +1,4 @@
+import { TabCount } from "../ui/layout/TabCount";
 import { Banner } from "@astryxdesign/core/Banner";
 import { BreadcrumbItem, Breadcrumbs } from "@astryxdesign/core/Breadcrumbs";
 import { Button } from "@astryxdesign/core/Button";
@@ -347,8 +348,8 @@ export default function InternalAuditRecord({
       aria-label="Internal audit sections"
     >
       <Tab id={tabId("overview")} panelId={panelId("overview")} value="overview" label="Overview" />
-      <Tab id={tabId("findings")} panelId={panelId("findings")} value="findings" label="Findings" endContent={<Text type="supporting">{detail.findings.length}</Text>} />
-      <Tab id={tabId("history")} panelId={panelId("history")} value="history" label="History" endContent={<Text type="supporting">{detail.revisionCount}</Text>} />
+      <Tab id={tabId("findings")} panelId={panelId("findings")} value="findings" label="Findings" endContent={<TabCount value={detail.findings.length} />} />
+      <Tab id={tabId("history")} panelId={panelId("history")} value="history" label="History" />
     </TabList>
   );
 

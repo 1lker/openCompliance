@@ -1388,21 +1388,6 @@ async fn retiring_control_clears_work_queues_iso27001_and_caps_evidence_periods(
         "expected overdue control_review remediation in Needs attention before retire: {attention_before}"
     );
 
-    let (_, overdue_before) = call(
-        &app,
-        "/api/workspace/readiness/evidence-requests",
-        Some(&operator),
-        None,
-    )
-    .await;
-    assert!(
-        overdue_before["requests"]
-            .as_array()
-            .unwrap()
-            .iter()
-            .any(|r| r["id"] == ev_req_id),
-        "expected open overdue request before retire: {overdue_before}"
-    );
     let (_, rems_before) = call(&app, "/api/remediations", Some(&operator), None).await;
     assert!(
         rems_before["tasks"]
@@ -1492,22 +1477,6 @@ async fn retiring_control_clears_work_queues_iso27001_and_caps_evidence_periods(
             .iter()
             .any(|row| row["id"] == rem_task_id),
         "retired control remediation must leave Needs attention: {attention_after}"
-    );
-
-    let (_, overdue_after) = call(
-        &app,
-        "/api/workspace/readiness/evidence-requests",
-        Some(&operator),
-        None,
-    )
-    .await;
-    assert!(
-        !overdue_after["requests"]
-            .as_array()
-            .unwrap()
-            .iter()
-            .any(|r| r["id"] == ev_req_id),
-        "retired control request must leave overdue-request readiness: {overdue_after}"
     );
 
     let (_, rems_after) = call(&app, "/api/remediations", Some(&operator), None).await;

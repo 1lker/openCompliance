@@ -117,9 +117,16 @@ const emphasizedBorder: [string, string] = [
  * - Focus: the 2 px accent ring sits 2 px off the control instead of 3 px, so it hugs the control.
  * - Type: section headings (`h3`, `h4`) are semibold, as in every reference system, not bold; supporting text (12 px)
  *   sits on a 16 px line instead of 20 px, so metadata lines bind to what they describe.
- * - Elevation: shadows are short and soft (one tight contact shadow and one wide, faint ambient shadow) instead of a
- *   dark 4–8 px drop; a popover, whose shadow is its only edge in light mode, adds a hairline ring (`overlayComponents`).
+ * - Elevation (Vercel Geist "no ornamental shadows", shadcn, Linear, Radix): only a layer that floats above the page
+ *   casts a shadow, and the three tokens are its three heights. `--shadow-low` is a popover, menu, combobox list,
+ *   tooltip or hint (and the selection toolbar while it floats); `--shadow-med` a toast; `--shadow-high` a dialog,
+ *   drawer, sheet or the command menu. Each is a hairline ring (7 % black in light mode; dark mode's edge is the 1 px
+ *   white inner ring), one tight contact shadow and one wide, faint ambient shadow, so every floating surface has an
+ *   edge in both modes. What sits in the page (the page panel, cards, tiles, region cards, Properties, notices, rows,
+ *   the rail) casts none: its edge is a hairline or a surface step (`ui/shell.css`).
  */
+/** A floating surface's light-mode edge: a 7 % hairline ring under its shadow (shadcn's `border` with `shadow-md`). */
+const floatingEdge = "0 0 0 1px light-dark(oklch(0 0 0 / 7%), transparent)";
 const foundationTokens = {
   "--color-text-primary": [neutralPalettes.neutral.light["10"], neutralPalettes.neutral.dark["95"]],
   "--color-icon-primary": [neutralPalettes.neutral.light["10"], neutralPalettes.neutral.dark["95"]],
@@ -135,15 +142,18 @@ const foundationTokens = {
   "--text-heading-4-weight": "var(--font-weight-semibold)",
   "--text-supporting-leading": "1.3333",
   "--shadow-low":
-    "0 1px 2px light-dark(oklch(0 0 0 / 5%), oklch(0 0 0 / 30%)), "
-    + "0 4px 12px light-dark(oklch(0 0 0 / 6%), oklch(0 0 0 / 35%)), "
-    + "inset 0 0 0 1px light-dark(transparent, oklch(1 0 0 / 8%))",
-  "--shadow-med":
-    "0 2px 4px light-dark(oklch(0 0 0 / 5%), oklch(0 0 0 / 35%)), "
+    `${floatingEdge}, `
+    + "0 2px 4px light-dark(oklch(0 0 0 / 5%), oklch(0 0 0 / 35%)), "
     + "0 8px 24px light-dark(oklch(0 0 0 / 8%), oklch(0 0 0 / 45%)), "
     + "inset 0 0 0 1px light-dark(transparent, oklch(1 0 0 / 10%))",
+  "--shadow-med":
+    `${floatingEdge}, `
+    + "0 4px 8px light-dark(oklch(0 0 0 / 6%), oklch(0 0 0 / 40%)), "
+    + "0 12px 32px light-dark(oklch(0 0 0 / 10%), oklch(0 0 0 / 50%)), "
+    + "inset 0 0 0 1px light-dark(transparent, oklch(1 0 0 / 10%))",
   "--shadow-high":
-    "0 4px 8px light-dark(oklch(0 0 0 / 6%), oklch(0 0 0 / 45%)), "
+    `${floatingEdge}, `
+    + "0 4px 8px light-dark(oklch(0 0 0 / 6%), oklch(0 0 0 / 45%)), "
     + "0 16px 40px light-dark(oklch(0 0 0 / 12%), oklch(0 0 0 / 60%)), "
     + "inset 0 0 0 1px light-dark(transparent, oklch(1 0 0 / 12%))",
 } satisfies Record<string, string | [string, string]>;
@@ -379,14 +389,25 @@ const overlayComponents = {
   "dropdown-menu-item": {
     "size:md": { paddingBlock: "var(--spacing-1)" },
   },
-  /**
-   * A popover's shadow is its only edge in light mode, so it carries a hairline ring under the theme's medium shadow
-   * (shadcn's `border` + `shadow-md`); dark mode's ring is already in the shadow token.
-   */
+  /** Popovers, menus and combobox lists float at the lowest height; the token carries their hairline edge. */
   popover: {
     base: {
       borderRadius: "var(--oc-radius-menu)",
-      boxShadow: "0 0 0 1px light-dark(oklch(0 0 0 / 7%), transparent), var(--shadow-med)",
+      boxShadow: "var(--shadow-low)",
+    },
+  },
+  /** A tooltip floats like a popover, so it takes the same low elevation on its inverted surface. */
+  tooltip: {
+    base: { boxShadow: "var(--shadow-low)" },
+  },
+  /**
+   * A tab row's scroll arrow sits in the page over the tabs it scrolls, so it casts no shadow: it is an outlined round
+   * button on the page's own surface (opaque, so the tabs under it stay hidden), as the outlined `⋯` beside it.
+   */
+  "tab-scroll-button": {
+    base: {
+      backgroundColor: "var(--color-background-surface)",
+      boxShadow: "inset 0 0 0 1px var(--color-border)",
     },
   },
   dialog: {

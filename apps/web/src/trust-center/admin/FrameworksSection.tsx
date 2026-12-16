@@ -4,6 +4,7 @@ import { Text } from "@astryxdesign/core/Text";
 import { DividerRows, InlineFact, InlineFacts, ItemLines } from "../../ui/layout";
 import { Region } from "../../ui/Region";
 import { TrustFrameworkStatusText } from "../../ui/status/TrustFrameworkStatusText";
+import { groupTrustFrameworks } from "./frameworkGroups";
 import type { TrustCenterDocument, TrustCenterFramework } from "../types";
 
 /**
@@ -40,14 +41,16 @@ export default function FrameworksSection({
         />
       ) : (
         <DividerRows as="ul" aria-label="Active frameworks">
-          {frameworks.map((framework) => {
+          {groupTrustFrameworks(frameworks).map((framework) => {
             const certificate = titleOf(framework.certificateId);
+            const parts = framework.parts.length > 0 ? framework.parts.join(", ") : undefined;
             return (
               <ItemLines
-                key={framework.packId}
+                key={framework.key}
                 lead={<Text><bdi>{framework.name}</bdi></Text>}
-                supporting={framework.status || certificate ? (
+                supporting={framework.status || certificate || parts ? (
                   <InlineFacts>
+                    {parts && <InlineFact>{parts}</InlineFact>}
                     {framework.status && <InlineFact><TrustFrameworkStatusText state={framework.status} /></InlineFact>}
                     {certificate && <InlineFact><bdi>{certificate}</bdi></InlineFact>}
                   </InlineFacts>

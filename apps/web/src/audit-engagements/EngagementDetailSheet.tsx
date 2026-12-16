@@ -1,4 +1,9 @@
+import { listPopulations } from "./populationsTransport";
+import { listRequests } from "./requestsTransport";
+import { auditEngagementKeys } from "./queries";
+import { TabCount } from "../ui/layout/TabCount";
 import { Banner } from "@astryxdesign/core/Banner";
+import { frameworkName } from "../framework-packs/frameworkFamilies";
 import { BreadcrumbItem, Breadcrumbs } from "@astryxdesign/core/Breadcrumbs";
 import { Button } from "@astryxdesign/core/Button";
 import { EmptyState } from "@astryxdesign/core/EmptyState";
@@ -12,7 +17,7 @@ import { MoreMenu } from "@astryxdesign/core/MoreMenu";
 import { Tab, TabList } from "@astryxdesign/core/TabList";
 import { Text } from "@astryxdesign/core/Text";
 import { TextArea } from "@astryxdesign/core/TextArea";
-import { useQueryClient } from "@tanstack/react-query";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { Fragment, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode, type RefObject } from "react";
 import type { WorkspaceAccess } from "../api";
 import { SELF_REPORTED } from "../evidence/CheckSourceFacts";
@@ -173,6 +178,22 @@ function hasAnyOpenDialog(): boolean {
 
 /** Section tabs are links that navigate on their own click, so the strip's change callback has nothing to do. */
 function followSectionLink(): void {}
+
+function RequestCount({ access, id }: { access: WorkspaceAccess; id: string }) {
+  const list = useQuery({
+    queryKey: auditEngagementKeys.requests(access, id),
+    queryFn: ({ signal }) => listRequests(id, withRequestTimeout(signal)),
+  });
+  return <TabCount value={list.data?.requests.length} />;
+}
+
+function SampleCount({ access, id }: { access: WorkspaceAccess; id: string }) {
+  const list = useQuery({
+    queryKey: auditEngagementKeys.populations(access, id),
+    queryFn: ({ signal }) => listPopulations(id, withRequestTimeout(signal)),
+  });
+  return <TabCount value={list.data?.populations.reduce((total, item) => total + item.sampleCount, 0)} />;
+}
 
 function pluralCount(count: number, singular: string, plural = `${singular}s`): string {
   return `${count} ${count === 1 ? singular : plural}`;
@@ -1176,7 +1197,7 @@ export function EngagementDetailSheet({
         <MetadataListItem label="Framework">
           <TightStack>
             <Mark kind="framework" id={engagement.frameworkPack.framework} inline>
-              <Text>{engagement.frameworkPack.name}, edition {engagement.frameworkPack.edition}</Text>
+              <Text>{frameworkName(engagement.frameworkPack)}, edition {engagement.frameworkPack.edition}</Text>
             </Mark>
             {detail.frameworkReadiness && (
               <Text type="supporting" color="secondary" hasTabularNumbers>
@@ -1608,12 +1629,12 @@ export function EngagementDetailSheet({
 
   const availableSections: { id: EngagementSectionId; label: string; endContent?: ReactNode }[] = [
     { id: "overview", label: "Overview" },
-    ...(hasTeamSection ? [{ id: "team" as const, label: "Audit team" }] : []),
+    ...(hasTeamSection ? [{ id: "team" as const, label: "Audit team", endContent: <TabCount value={detail.reviewers.length} /> }] : []),
     ...(hasEvidenceSection
       ? [{
         id: "evidence" as const,
         label: "Selected evidence",
-        endContent: <Text type="supporting" hasTabularNumbers>{selectedEvidenceCount}</Text>,
+        endContent: <TabCount value={selectedEvidenceCount} />,
       }]
       : []),
     ...(hasGovernanceSection ? [{ id: "governance" as const, label: "Policies & scope" }] : []),
@@ -1621,19 +1642,17 @@ export function EngagementDetailSheet({
       ? [{
         id: "records" as const,
         label: "Governance records",
-        endContent: <Text type="supporting" hasTabularNumbers>{govRecordCount}</Text>,
+        endContent: <TabCount value={govRecordCount} />,
       }]
       : []),
-    ...(hasRequestsSection ? [{ id: "requests" as const, label: "Requests" }] : []),
-    ...(hasSamplesSection ? [{ id: "samples" as const, label: "Samples" }] : []),
+    ...(hasRequestsSection ? [{ id: "requests" as const, label: "Requests", endContent: <RequestCount access={access} id={engagement.id} /> }] : []),
+    ...(hasSamplesSection ? [{ id: "samples" as const, label: "Samples", endContent: <SampleCount access={access} id={engagement.id} /> }] : []),
     ...(hasFeedbackSection
       ? [{
         id: "feedback" as const,
         label: "Feedback",
-        // None when the ledger is empty, or while it loads without a total.
-        endContent: feedbackTabCount !== 0
-          ? <Text type="supporting" hasTabularNumbers>{feedbackTabCount}</Text>
-          : undefined,
+        endContent: <TabCount value={detail.feedbackCount === undefined && (feedbackLoading || feedbackError)
+          ? undefined : feedbackTabCount} />,
       }]
       : []),
     { id: "details", label: "Details" },

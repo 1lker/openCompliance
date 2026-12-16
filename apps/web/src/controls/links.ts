@@ -1,3 +1,4 @@
+import { type Control } from "./transport";
 import { hrefForViewSearch, workspaceHref } from "../routes/paths";
 
 /** Tabs on a control record page, in Pattern 1 order (DESIGN.md 1.9). */
@@ -12,6 +13,16 @@ export const CONTROL_TAB_LABELS: Record<ControlTab, string> = {
   activity: "Activity",
   comments: "Comments",
 };
+
+/** What a record tab holds, from the control's live section counts; tabs without a count show none. */
+export function sectionCount(control: Control, tab: ControlTab): number | undefined {
+  const counts = control.sectionCounts;
+  if (!counts) return undefined;
+  if (tab === "evidence") return counts.evidenceItems;
+  if (tab === "mappings") return counts.frameworkRequirements + counts.policies + counts.scopeEntries;
+  if (tab === "activity") return counts.activityEvents;
+  return undefined;
+}
 
 export function isControlTab(value: string | null | undefined): value is ControlTab {
   return value != null && (CONTROL_TABS as readonly string[]).includes(value);

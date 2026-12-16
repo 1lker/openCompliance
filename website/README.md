@@ -27,6 +27,8 @@ Preview `website/dist` with any static server that maps `/soc-2` to `soc-2.html`
 
 The build also writes `sitemap.xml`, `robots.txt` and `.well-known/security.txt`.
 
+Build markup with the `markup` template tag from `lib/html.mjs`. It escapes every value it interpolates, so a name, label or number can never become a tag; the result of another `markup` template, an icon or a screenshot goes in as it is. A field written as HTML on purpose (a guide's `lead`, `sections[].html`, a FAQ answer) passes through `raw()` in `lib/`, and only text written in this repository may.
+
 ## Documentation
 
 Edit Markdown in `docs/` with one level-one heading per file. Register each page in the ordered groups in `website/lib/docs.mjs`. The build renders the sidebar, section links, search index, Markdown downloads and sitemap from these sources. Relative links to registered documents stay on the site. Other repository paths open on GitHub.
