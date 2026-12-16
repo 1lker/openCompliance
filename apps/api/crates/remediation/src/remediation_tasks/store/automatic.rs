@@ -7,9 +7,8 @@ use super::{
     open::open,
     types::{Error, Opening, Severity, SourceKind},
 };
-use open_compliance_core::capabilities::Preset;
 
-use crate::access::{Member, Role};
+use crate::access::Member;
 
 /// The severity of a task the job opens: a test does not say how severe its failure is, so the
 /// owner starts from the middle and the due date that goes with it.
@@ -33,8 +32,8 @@ pub async fn open_for_failed_check(
 ) -> Result<Option<String>, sqlx::Error> {
     for late in [false, true] {
         let mut tx = pool.begin().await?;
-        let Some((role, presets)) = sqlx::query_as::<_, (Role, Vec<Preset>)>(
-            "SELECT role, presets FROM workspace_members WHERE workspace_id = $1 AND member_id = $2",
+        let Some(member) = sqlx::query_as::<_, Member>(
+            "SELECT * FROM effective_workspace_members WHERE workspace_id = $1 AND member_id = $2",
         )
         .bind(workspace)
         .bind(owner)
@@ -43,7 +42,6 @@ pub async fn open_for_failed_check(
         else {
             return Ok(None);
         };
-        let member = Member::new(workspace, owner, role, &presets);
         let due_on = if late {
             Some(
                 sqlx::query_scalar::<_, chrono::NaiveDate>(

@@ -3,6 +3,15 @@
 use serde::Serialize;
 use utoipa::ToSchema;
 
+/// Bounds for the model configuration and the workspace context sent per request.
+pub const DRAFT_MODEL_BYTES: usize = 200;
+pub const DRAFT_KEY_BYTES: usize = 4096;
+pub const DRAFT_BASE_URL_BYTES: usize = 2048;
+pub const DRAFT_QUESTION_BYTES: usize = 4000;
+pub const DRAFT_OUTPUT_CHARS: usize = 16_000;
+pub const DRAFT_SCOPE_ENTRIES: i64 = 16;
+pub const DRAFT_MATCHES_PER_COLLECTION: i64 = 3;
+
 /// Longest identifier accepted by [`crate::valid_id`] (workspace, member, or request ID), in bytes.
 pub const ID_MAX: usize = 64;
 /// Longest short record title or display name, in characters.

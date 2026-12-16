@@ -194,7 +194,7 @@ function MemberPeekBody({
           </MetadataListItem>
           {member.role === "operator" && member.presets?.length ? (
             <MetadataListItem label="Permissions">
-              <Text>{presetLabels(member.presets)}</Text>
+              <Text>{presetLabels(member.presets, member.customRoleName)}</Text>
             </MetadataListItem>
           ) : null}
           {member.contactEmail && (

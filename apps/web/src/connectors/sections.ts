@@ -4,12 +4,13 @@ import { isRoleRestricted } from "../workspace-session/selectors";
 import type { WorkspaceView } from "../workspace-session/types";
 import type { ConnectorProvider } from "./transport";
 
-export type ConnectorTabView = "connectors" | "connector-coverage" | "prowler-scans";
+export type ConnectorTabView = "connectors" | "connector-coverage" | "prowler-scans" | "assets";
 
 export const CONNECTOR_OVERVIEW_ITEMS: readonly { view: ConnectorTabView; label: string }[] = [
   { view: "connectors", label: "All connectors" },
   { view: "connector-coverage", label: "Connector coverage" },
   { view: "prowler-scans", label: "Prowler scans" },
+  { view: "assets", label: "Assets" },
 ];
 
 /** Connectors that have no standalone screen (reached via Connectors, Connector coverage, or Tests). */
@@ -75,15 +76,18 @@ export const CONNECTOR_TAB_VIEWS: ReadonlySet<string> = new Set<ConnectorTabView
   "connectors",
   "connector-coverage",
   "prowler-scans",
+  "assets",
 ]);
 
 export const CONNECTOR_AREA_TAB_ORDER: readonly ConnectorTabView[] = [
   "connectors",
   "connector-coverage",
   "prowler-scans",
+  "assets",
 ];
 
 export const PROWLER_RECORD_PATH = /\/prowler-scans\/[^/]+/;
+export const ASSET_RECORD_PATH = /\/connectors\/assets\/[^/]+/;
 
 export function isConnectorAreaView(view: WorkspaceView | undefined): view is ConnectorAreaView {
   return view !== undefined && (CONNECTOR_TAB_VIEWS.has(view) || VIEW_TO_PROVIDER.has(view));
@@ -104,9 +108,16 @@ export function isProwlerRecordPath(view: ConnectorAreaView, locationHref: strin
   return view === "prowler-scans" && PROWLER_RECORD_PATH.test(pathname);
 }
 
+/** True on one asset's record page, which keeps its own title and none of the area's tabs. */
+export function isAssetRecordPath(view: ConnectorAreaView, locationHref: string): boolean {
+  const pathname = locationHref.split(/[?#]/, 1)[0] ?? "";
+  return view === "assets" && ASSET_RECORD_PATH.test(pathname);
+}
+
 /** The title of the Connectors page while its views are tabs under it; a connector's page or a scan record keeps its own. */
 export function connectorsAreaTitle(view: ConnectorAreaView, access: WorkspaceAccess | undefined, locationHref: string): string | undefined {
-  return CONNECTOR_TAB_VIEWS.has(view) && !isProwlerRecordPath(view, locationHref) && visibleConnectorOverviewItems(access).length > 1
+  return CONNECTOR_TAB_VIEWS.has(view) && !isProwlerRecordPath(view, locationHref) && !isAssetRecordPath(view, locationHref)
+    && visibleConnectorOverviewItems(access).length > 1
     ? "Connectors"
     : undefined;
 }

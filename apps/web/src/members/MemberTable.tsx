@@ -111,7 +111,7 @@ function MemberIdentity({ member, method, isSelf, showId, showExampleTag, isNarr
 /** The role under the name: an operator's presets name what they do. */
 function narrowRole(member: MemberRow) {
   if (!member.role) return "No role";
-  return member.role === "operator" && member.presets?.length ? presetLabels(member.presets) : memberRoles[member.role];
+  return member.role === "operator" && member.presets?.length ? presetLabels(member.presets, member.customRoleName) : memberRoles[member.role];
 }
 
 /** Invited until the first sign-in, then active; an ended membership is a plain word. */

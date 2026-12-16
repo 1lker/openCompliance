@@ -401,7 +401,7 @@ export default function WorkspaceShell({
   })) : undefined;
   const roleLabel = access
     ? (access.role === "operator" && access.presets?.length
-      ? presetLabels(access.presets)
+      ? presetLabels(access.presets, access.customRoleName)
       : roleLabels[access.role])
     : undefined;
   const headingHref = access ? startHref(access) : "/";

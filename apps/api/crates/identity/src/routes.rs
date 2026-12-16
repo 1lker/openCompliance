@@ -13,6 +13,12 @@ use crate::{
 pub fn routes() -> ApiRoutes {
     ApiRoutes::new()
         .route(
+            "/workspace/roles",
+            route_guard::get(Members(ADMINISTER), crate::roles::list)
+                .post(Members(ADMINISTER), crate::roles::change)
+                .layer(DefaultBodyLimit::max(limits::BODY_LIMIT_2K)),
+        )
+        .route(
             "/workspace/members",
             route_guard::get(Members(OWN_CONTROLS), assignment_members::list),
         )

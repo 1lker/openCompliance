@@ -42,8 +42,50 @@ fn register_body(workspace: &str, member: &str) -> Value {
     })
 }
 
-fn writers() -> [Writer; 182] {
+fn writers() -> [Writer; 192] {
     [
+        Writer {
+            name: "save a custom framework draft",
+            method: Method::POST,
+            path: "/api/framework-packs/editor",
+            body: |workspace, member| {
+                json!({
+                    "workspaceId": workspace, "memberId": member, "requestId": "save-draft",
+                    "revision": 0, "publish": false,
+                    "document": {"framework":"sample", "name":"Sample", "edition":"",
+                        "sourceNote":"", "licenceNote":"", "items":[]}
+                })
+            },
+            event: Some("framework_draft_saved"),
+        },
+        Writer {
+            name: "drafting settings",
+            method: Method::PUT,
+            path: "/api/ai-drafting/settings",
+            body: |workspace, member| json!({"workspaceId":workspace,"memberId":member,"version":0,"enabled":false,"baseUrl":"https://example.test","model":"sample"}),
+            event: Some("ai_drafting_settings_saved"),
+        },
+        Writer {
+            name: "drafting test",
+            method: Method::POST,
+            path: "/api/ai-drafting/test",
+            body: |_, _| json!({}),
+            event: Some("ai_drafting_test_requested"),
+        },
+        Writer {
+            name: "drafting answer",
+            method: Method::POST,
+            path: "/api/ai-drafting/answer",
+            body: |_, _| json!({"question":"Sample"}),
+            event: Some("ai_answer_requested"),
+        },
+        Writer {
+            name: "drafting policy",
+            method: Method::POST,
+            path: "/api/ai-drafting/policy",
+            body: |_, _| json!({"templateId":"sample"}),
+            event: Some("ai_policy_draft_requested"),
+        },
         Writer {
             name: "save an evidence form",
             method: Method::POST,
@@ -306,6 +348,17 @@ fn writers() -> [Writer; 182] {
             path: "/api/workspace/name",
             body: |_, _| json!({"displayName": "Northwind Compliance"}),
             event: Some("workspace_name_changed"),
+        },
+        Writer {
+            name: "create a custom role",
+            method: Method::POST,
+            path: "/api/workspace/roles",
+            body: |workspace, member| {
+                json!({"workspaceId":workspace,"memberId":member,"requestId":"custom-role",
+                "change":{"action":"create", "name":"Policy decisions",
+                "grants":[{"capability":"approval", "reach":"workspace"}]}})
+            },
+            event: Some("custom_role_created"),
         },
         Writer {
             name: "add a member",
@@ -892,6 +945,46 @@ fn writers() -> [Writer; 182] {
             path: "/api/assets/1/retire",
             body: |_, _| json!({}),
             event: Some("asset_retired"),
+        },
+        Writer {
+            name: "create a free-form task",
+            method: Method::POST,
+            path: "/api/work-items/ad-hoc",
+            body: |workspace, member| {
+                json!({
+                    "workspaceId": workspace, "memberId": member, "requestId": "ad-hoc-lock-1",
+                    "title": "Policy lock task", "ownerMemberId": member,
+                    "dueOn": "2099-01-10", "repeat": "none",
+                })
+            },
+            event: Some("ad_hoc_task_recorded"),
+        },
+        Writer {
+            name: "edit a free-form task",
+            method: Method::PUT,
+            path: "/api/work-items/ad-hoc/1",
+            body: |workspace, member| {
+                json!({
+                    "workspaceId": workspace, "memberId": member, "expectedVersion": 1,
+                    "title": "Policy lock task", "ownerMemberId": member,
+                    "dueOn": "2099-01-10", "repeat": "none",
+                })
+            },
+            event: Some("ad_hoc_task_recorded"),
+        },
+        Writer {
+            name: "complete a free-form task",
+            method: Method::POST,
+            path: "/api/work-items/ad-hoc/1/complete",
+            body: |workspace, member| json!({"workspaceId": workspace, "memberId": member}),
+            event: Some("ad_hoc_task_recorded"),
+        },
+        Writer {
+            name: "mark a free-form task not relevant",
+            method: Method::POST,
+            path: "/api/work-items/ad-hoc/1/not-relevant",
+            body: |workspace, member| json!({"workspaceId": workspace, "memberId": member, "justification": "Lock test"}),
+            event: Some("work_marked_not_relevant"),
         },
         Writer {
             name: "create a vulnerability",

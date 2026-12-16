@@ -267,6 +267,12 @@ pub(super) fn routes() -> ApiRoutes {
             route_guard::get(Members(MANAGE_PROGRAM), framework_packs::packs::list),
         )
         .route(
+            "/framework-packs/editor",
+            route_guard::get(Members(MANAGE_PROGRAM), framework_packs::editor::read)
+                .post(Members(MANAGE_PROGRAM), framework_packs::editor::write)
+                .layer(DefaultBodyLimit::max(limits::BODY_LIMIT_2M)),
+        )
+        .route(
             "/framework-packs/imports/preview",
             route_guard::post(Members(MANAGE_PROGRAM), framework_packs::packs::preview)
                 .layer(DefaultBodyLimit::max(limits::BODY_LIMIT_2M)),

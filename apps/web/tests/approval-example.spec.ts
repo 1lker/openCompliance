@@ -1,6 +1,7 @@
 import { execFileSync } from "node:child_process";
 import { readFile } from "node:fs/promises";
 import { expect, test } from "@playwright/test";
+import { truncateMiddle } from "../src/ui/truncate";
 
 const project = process.env.OPEN_COMPLIANCE_EXAMPLE_TEST_PROJECT;
 const origin = process.env.OPEN_COMPLIANCE_BASE_URL;
@@ -76,10 +77,11 @@ test("reads the bundled approval outcomes and exact evidence", async ({ page }, 
       has: page.getByText(label, { exact: true }),
     });
     await expect(observation("Pull request merged")).toContainText(
-      `The bundled snapshot records the merge of pull request #${number}. Final head commit ${headSha}.`,
+      `The bundled snapshot records the merge of pull request #${number}. Final head commit ${truncateMiddle(headSha)}.`,
     );
+    await expect(observation("Pull request merged").getByRole("button", { name: "Copy commit", exact: true })).toBeVisible();
     if (reviewedSha) {
-      await expect(observation("Pull request review").last()).toContainText(`Reviewed commit ${reviewedSha}.`);
+      await expect(observation("Pull request review").last()).toContainText(`Reviewed commit ${truncateMiddle(reviewedSha)}.`);
     } else {
       await expect(observation("Pull request review")).toHaveCount(0);
     }

@@ -3306,3 +3306,96 @@ test("readiness missing controls menu opens Evidence directly, missing documents
   await expect(page).toHaveURL(new RegExp(`/controls/${control.id}$`));
   await expect(page.getByRole("dialog", { name: control.title, exact: true })).toHaveCount(0);
 });
+
+test("saves a custom draft, resumes it and publishes from the drawer", async ({ page }) => {
+  await mockSession(page);
+  await mockPackRoutes(page, { isoActive: false, mapped: false, writes: [] });
+  let draft: unknown;
+  let failed = true;
+  await page.route("**/api/framework-packs/editor*", async (route) => {
+    if (failed) {
+      failed = false;
+      return route.fulfill({ status: 500, json: { error: "access_unavailable" } });
+    }
+    if (route.request().method() === "POST") {
+      const input = route.request().postDataJSON();
+      draft = input.publish ? undefined : input.document;
+      return route.fulfill({ json: { access: operator, revision: input.revision + 1 } });
+    }
+    return route.fulfill({ json: {
+      access: operator, choices: draft ? [{ name: "Log review", framework: "logs", draft: true }] : [],
+      revision: draft ? 1 : 0, baseEdition: null, document: draft ?? null,
+    } });
+  });
+  await page.goto("/frameworks");
+  const open = page.getByRole("button", { name: "Custom frameworks", exact: true });
+  const drawer = page.getByRole("dialog");
+  await open.click();
+  await drawer.getByRole("button", { name: "Retry" }).click();
+  await drawer.getByRole("button", { name: "Continue" }).click();
+  await drawer.getByRole("textbox", { name: /^Framework name/ }).fill("Log review");
+  await drawer.getByRole("textbox", { name: /^Framework ID/ }).fill("logs");
+  await drawer.getByRole("textbox", { name: /^Edition/ }).fill("v1");
+  await drawer.getByRole("button", { name: "Add requirement" }).click();
+  await drawer.getByRole("textbox", { name: /^Requirement ID/ }).fill("A.1");
+  await drawer.getByRole("textbox", { name: /^Title/ }).fill("Read the daily log");
+  await drawer.getByRole("button", { name: "Save draft" }).click();
+  await expect(drawer).toHaveCount(0);
+  await open.click();
+  await drawer.getByRole("button", { name: /^Framework Create custom/ }).click();
+  await page.getByRole("option", { name: /Log review/ }).click();
+  await drawer.getByRole("button", { name: "Continue" }).click();
+  await expect(drawer.getByRole("textbox", { name: /^Title/ })).toHaveValue("Read the daily log");
+  await drawer.getByRole("button", { name: "Publish version" }).click();
+  await expect(drawer).toHaveCount(0);
+  await expect(notifications(page)).toContainText("Log review published");
+});
+
+test("an earlier custom edition can be consulted without mapping actions", async ({ page }) => {
+  await mockSession(page);
+  const previous = { ...custom, superseded: true };
+  await page.route(/\/api\/framework-packs(?:\?|$)/, (route) =>
+    route.fulfill({ json: { access: operator, packs: [previous], nextBefore: null } }));
+  await page.route("**/api/framework-packs/custom/*/*/requirements", (route) =>
+    route.fulfill({ json: { access: operator, pack: previous, superseded: true, counts: { mapped: 0, noControl: 1 },
+      requirements: [requirement("A.1", "Read the daily log", null, "no_control")], unmappedCitations: [] } }));
+  await page.goto("/frameworks");
+  const active = page.getByRole("region", { name: "Active", exact: true });
+  await expect(active.getByRole("link", { name: "Map controls" })).toHaveCount(0);
+  await active.getByRole("link", { name: "Review requirements" }).click();
+  await expect(page.getByRole("treeitem", { name: /Read the daily log/ })).toBeVisible();
+  await expect(page.getByRole("button", { name: "Map control" })).toHaveCount(0);
+  await expect(page.getByRole("button", { name: "Add starter controls" })).toHaveCount(0);
+});
+
+test("operators can cancel or confirm a request to discard a shared draft", async ({ page }) => {
+  await mockSession(page);
+  await mockPackRoutes(page, { isoActive: false, mapped: false, writes: [] });
+  const document = { framework: "sample", name: "Shared sample", edition: "", licenceNote: "", sourceNote: "", items: [] };
+  let discarded = false;
+  await page.route("**/api/framework-packs/editor*", (route) => {
+    if (route.request().method() === "POST") {
+      discarded = route.request().postDataJSON().discard === true;
+      return route.fulfill({ json: { access: operator, revision: 2 } });
+    }
+    return route.fulfill({ json: {
+      access: operator, choices: discarded ? [] : [{ framework: "sample", name: document.name, draft: true }],
+      revision: 1, baseEdition: null, document,
+    } });
+  });
+  await page.goto("/frameworks");
+  const open = page.getByRole("button", { name: "Custom frameworks" });
+  const dialog = page.getByRole("dialog");
+  const discard = dialog.getByRole("button", { name: "Discard draft" });
+  await open.click();
+  await dialog.getByRole("button", { name: /^Framework Create custom/ }).click();
+  await page.getByRole("option", { name: /Shared sample/ }).click();
+  await discard.click();
+  await dialog.getByRole("button", { name: "Back" }).click();
+  await expect(dialog.getByRole("button", { name: "Continue" })).toBeEnabled();
+  await discard.click();
+  await discard.click();
+  await expect(dialog).toHaveCount(0);
+  await open.click();
+  await expect(dialog.getByText("No custom frameworks yet.")).toBeVisible();
+});
