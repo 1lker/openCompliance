@@ -720,6 +720,7 @@ pub const EVENT_LABELS: &[(&str, &str)] = &[
         "Risk assessment snapshot exported",
     ),
     ("isms_objective_recorded", "ISMS objective recorded"),
+    ("governance_recorded", "Governance record saved"),
     ("isms_register_recorded", "ISMS register recorded"),
     (
         "isms_register_suggestion_dismissed",
