@@ -25,7 +25,7 @@ export const SECTION_PREVIEW_ROWS = 6;
  * the group is the coarse rank. A control whose health cannot be read is never counted as current.
  */
 export function controlSection(control: Control): ControlSectionKey {
-  const state = control.health?.state ?? control.freshness?.state;
+  const state = control.health?.state;
   if (control.retirement || control.applicability === "excluded" || state === "excluded" || state === "retired") {
     return "excluded";
   }
