@@ -1,3 +1,5 @@
+import { useTranslation } from "react-i18next";
+import { connectorText } from "./connectorText";
 import { Banner } from "@astryxdesign/core/Banner";
 import { Button } from "@astryxdesign/core/Button";
 import { TextArea } from "@astryxdesign/core/TextArea";
@@ -29,13 +31,13 @@ type Draft = Record<string, string>;
 function failureMessage(failure: unknown, fallback: string): string {
   switch (apiErrorCode(failure)) {
     case "connector_setting_set_by_environment":
-      return "The server sets one of these settings, so it is changed on the server.";
+      return connectorText("connectors.theServerSetsOneOfTheseSettings");
     case "encryption_not_configured":
-      return "The server has no encryption secret, so it cannot keep keys. Set one on the server first.";
+      return connectorText("connectors.theServerHasNoEncryptionSecretSo");
     case "connector_unavailable":
-      return "This server does not connect real accounts.";
+      return connectorText("connectors.thisServerDoesNotConnectRealAccounts");
     case "invalid_request":
-      return "A value is empty, too long, or not on one line.";
+      return connectorText("connectors.aValueIsEmptyTooLongOr");
     default:
       return fallback;
   }
@@ -46,10 +48,10 @@ function draftOf(fields: readonly ConnectorSettingField[]): Draft {
 }
 
 /** What a field says under it: its hint, and where its value comes from when the app cannot change it or keeps it hidden. */
-function fieldDescription(field: ConnectorSettingField): string {
-  const notes = [field.hint];
-  if (field.source === "environment") notes.push("Set on the server, so it is changed there.");
-  else if (field.secret && field.source === "app") notes.push("Saved. Leave empty to keep it, or enter a new one to replace it.");
+function fieldDescription(field: ConnectorSettingField, name: string): string {
+  const notes = [field.hint ? connectorText(`connectors.fields.${name}.hint`, { defaultValue: field.hint }) : ""];
+  if (field.source === "environment") notes.push(connectorText("connectors.setOnTheServerSoItIs"));
+  else if (field.secret && field.source === "app") notes.push(connectorText("connectors.savedLeaveEmptyToKeepItOr"));
   return notes.filter((note) => note.length > 0).join(" ");
 }
 
@@ -90,10 +92,11 @@ export function ConnectorConnect({
   access: WorkspaceAccess;
   /**
    * Given, only the form drawer shows, open from the start, and closing or saving it calls this: the Connect of a
-   * connector without its own page, opened from its row on Connectors.
+   * row-connect connector, opened from its row on Connectors.
    */
   onClose?: () => void;
 }) {
+  const { t, i18n } = useTranslation("evidence-connectors");
   const asDrawer = onClose !== undefined;
   const label = providerDisplay[provider].label;
   const queryClient = useQueryClient();
@@ -134,18 +137,18 @@ export function ConnectorConnect({
     onSuccess: (next) => {
       setIsOpen(false);
       readAgainAfterReload(next);
-      toast.done(`${label} settings saved. The server is connecting it.`);
+      toast.done(t("connectors.settingsSavedTheServerIsConnectingIt", { name: label }));
     },
-    onError: (failure) => setError(failureMessage(failure, `${label} settings could not be saved.`)),
+    onError: (failure) => setError(failureMessage(failure, t("connectors.settingsCouldNotBeSaved", { name: label }))),
   });
 
   const turn = useMutation({
     mutationFn: (on: boolean) => switchConnector(access, provider, on),
     onSuccess: (next, on) => {
       readAgainAfterReload(next);
-      toast.done(on ? `${label} turned on.` : `${label} turned off. Its tests stop running.`);
+      toast.done(on ? t("connectors.turnedOn", { name: label }) : t("connectors.turnedOffItsTestsStopRunning", { name: label }));
     },
-    onError: (failure, on) => toast.failed(failureMessage(failure, `${label} could not be turned ${on ? "on" : "off"}.`)),
+    onError: (failure, on) => toast.failed(failureMessage(failure, on ? t("connectors.turnOnFailed", { name: label }) : t("connectors.couldNotBeTurnedOff", { name: label }))),
   });
 
   if (settings.status !== "success") {
@@ -153,12 +156,12 @@ export function ConnectorConnect({
     return (
       <FormDrawer
         isOpen
-        title={`Connect ${label}`}
-        submitLabel="Save and connect"
+        title={t("connectors.connect", { name: label })}
+        submitLabel={t("connectors.saveAndConnect")}
         isSubmitting={false}
         isSubmitDisabled
         isDirty={false}
-        error={settings.status === "error" ? `${label} settings could not be read.` : undefined}
+        error={settings.status === "error" ? t("connectors.settingsCouldNotBeRead", { name: label }) : undefined}
         onSubmit={() => undefined}
         onClose={() => setIsOpen(false)}
       >
@@ -184,7 +187,7 @@ export function ConnectorConnect({
       return;
     }
     if (!current.canSaveSecrets && changes.some((change) => current.fields.find((field) => field.key === change.key)?.secret)) {
-      setError("The server has no encryption secret, so it cannot keep keys. Set one on the server first.");
+      setError(t("connectors.theServerHasNoEncryptionSecretSo"));
       return;
     }
     setError("");
@@ -195,8 +198,8 @@ export function ConnectorConnect({
     return (
       <FormDrawer
         isOpen={isOpen}
-        title={`Connect ${label}`}
-        submitLabel={`Turn on ${label}`}
+        title={t("connectors.connect", { name: label })}
+        submitLabel={t("connectors.turnOn", { name: label })}
         isSubmitting={turn.isPending}
         isDirty={false}
         onSubmit={() => turn.mutate(true)}
@@ -205,8 +208,8 @@ export function ConnectorConnect({
         <Banner
           status="info"
           role="status"
-          title={`${label} is turned off`}
-          description="Its tests do not run, even if the server sets it up. Turn it on to connect it."
+          title={t("connectors.isTurnedOff", { name: label })}
+          description={t("connectors.itsTestsDoNotRunEvenIf")}
         />
       </FormDrawer>
     );
@@ -218,11 +221,11 @@ export function ConnectorConnect({
         <Banner
           status="info"
           role="status"
-          title={`${label} is turned off`}
-          description="Its tests do not run, even if the server sets it up. Turn it on to connect it."
+          title={t("connectors.isTurnedOff", { name: label })}
+          description={t("connectors.itsTestsDoNotRunEvenIf")}
         />
         <Actions>
-          <Button label={`Turn on ${label}`} variant="primary" isLoading={turn.isPending} onClick={() => turn.mutate(true)} />
+          <Button label={t("connectors.turnOn", { name: label })} variant="primary" isLoading={turn.isPending} onClick={() => turn.mutate(true)} />
         </Actions>
       </ContentStack>
     );
@@ -237,7 +240,7 @@ export function ConnectorConnect({
         <Banner
           status="error"
           role="status"
-          title={`The server could not start ${label}`}
+          title={t("connectors.theServerCouldNotStart", { name: label })}
           description={current.refusal}
         />
       )}
@@ -245,8 +248,8 @@ export function ConnectorConnect({
         <Banner
           status="error"
           role="status"
-          title="A saved key cannot be read"
-          description="The server's encryption secret changed since it was saved. Enter the key again."
+          title={t("connectors.aSavedKeyCannotBeRead")}
+          description={t("connectors.secretChanged")}
         />
       )}
     </>
@@ -255,9 +258,9 @@ export function ConnectorConnect({
   const drawer = (
       <FormDrawer
         isOpen={isOpen}
-        title={`Connect ${label}`}
-        subtitle="Keys are encrypted on the server and never shown again."
-        submitLabel="Save and connect"
+        title={t("connectors.connect", { name: label })}
+        subtitle={t("connectors.keysAreEncryptedOnTheServerAnd")}
+        submitLabel={t("connectors.saveAndConnect")}
         isSubmitting={save.isPending}
         isDirty={isDirty}
         error={error || undefined}
@@ -266,14 +269,16 @@ export function ConnectorConnect({
       >
         {asDrawer && problems}
         {current.fields.map((field) => {
+          const name = field.key.slice("OPEN_COMPLIANCE_".length);
+          const label = t(`connectors.fields.${name}.label`, { defaultValue: field.label });
           const shared = {
-            label: field.label,
-            description: fieldDescription(field),
+            label,
+            description: fieldDescription(field, name),
             value: draft[field.key] ?? "",
             onChange: (value: string) => setDraft((before) => ({ ...before, [field.key]: value })),
             isOptional: field.optional || (field.secret && field.source === "app"),
             isDisabled: save.isPending || field.source === "environment",
-            status: missing.has(field.key) ? { type: "error" as const, message: `Enter the ${field.label.toLowerCase()}.` } : undefined,
+            status: missing.has(field.key) ? { type: "error" as const, message: t("connectors.enterThe", { name: i18n.language === "en" ? label.toLowerCase() : label }) } : undefined,
           };
           return isMultilineSecret(field)
             ? <TextArea key={field.key} {...shared} />
@@ -288,8 +293,8 @@ export function ConnectorConnect({
     <ContentStack>
       {problems}
       <Actions>
-        <Button label={`Connect ${label}`} variant="primary" onClick={open} />
-        <Button label="Turn off" variant="secondary" isLoading={turn.isPending} onClick={() => turn.mutate(false)} />
+        <Button label={t("connectors.connect", { name: label })} variant="primary" onClick={open} />
+        <Button label={t("connectors.turnOff")} variant="secondary" isLoading={turn.isPending} onClick={() => turn.mutate(false)} />
       </Actions>
       {drawer}
     </ContentStack>

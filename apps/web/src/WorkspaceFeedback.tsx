@@ -1,3 +1,4 @@
+import { i18n } from "./i18n";
 import { providerDisplay } from "./connectors/providerDisplay";
 import { isSettingsView } from "./settings/sections";
 import { EntryPendingFrame, type PageType } from "./ui/layout";
@@ -6,7 +7,10 @@ import {
   EntryPendingSkeleton,
   PageSkeleton,
   PendingBox,
+  type OverviewSkeletonLayout,
   type PageSkeletonKind,
+  type RegisterToolbarSkeleton,
+  type SettingsSkeletonLayout,
 } from "./ui/states/PageSkeleton";
 import type { WorkspaceView } from "./workspace-session/types";
 
@@ -23,6 +27,7 @@ const labels: Record<WorkspaceView, string> = {
   "program-scope": "Loading program scope",
   responsibilities: "Loading responsibilities",
   "program-profile": "Loading the company profile",
+  get governance() { return i18n.t("governance.loading"); },
   "risk-register": "Loading risk register",
   people: "Loading people",
   incidents: "Loading incidents",
@@ -78,6 +83,11 @@ const labels: Record<WorkspaceView, string> = {
   jira: "Loading Jira Cloud",
   linear: "Loading Linear",
   snyk: "Loading Snyk",
+  fleet: "Loading Fleet",
+  "sophos-central": "Loading Sophos Central",
+  snowflake: "Loading Snowflake",
+  "tenable-vm": "Loading Tenable VM",
+  "qualys-vmdr": "Loading Qualys VMDR",
   "people-joins": "Loading People joins",
   "setup-check": "Running the setup check",
   migrations: "Loading imports",
@@ -85,6 +95,7 @@ const labels: Record<WorkspaceView, string> = {
   notifications: "Loading notifications",
   "connector-coverage": "Loading connector coverage",
   assets: "Loading assets",
+  get "cookie-banner"() { return i18n.t("cookies.loading"); },
   "processing-activities": "Loading processing activities",
   "data-subject-requests": "Loading data subject requests",
   vulnerabilities: "Loading vulnerabilities",
@@ -94,40 +105,57 @@ const labels: Record<WorkspaceView, string> = {
   audits: "Loading audits",
 };
 
-/** `filters` is set only for a register whose own page puts a `FilterBar` in the header, sized to that bar. */
-const skeletonKind: Record<WorkspaceView, { kind: PageSkeletonKind; rows?: number; filters?: number; hasSearch?: boolean }> = {
-  overview: { kind: "overview" },
+type SkeletonLayout = {
+  kind: PageSkeletonKind;
+  /** A list whose length is known (a fixed set of settings rows, every connector); otherwise rows fill the window. */
+  rows?: number;
+  /**
+   * The register's filter row: view tabs with search and filters on one line (the default), view tabs only, filters
+   * only, or none. A view inside an area shell (Connectors, Audits, Privacy) has its tab row from the shell already.
+   */
+  toolbar?: RegisterToolbarSkeleton;
+  filters?: number;
+  overview?: OverviewSkeletonLayout;
+  settings?: SettingsSkeletonLayout;
+  /** Its records open with a summary line (a control's objective, an incident's summary). */
+  recordSummary?: boolean;
+};
+
+/** Each view's companion skeleton: its page type, and the filter row and rows its loaded page draws (DESIGN.md 4.5). */
+const skeletonKind: Record<WorkspaceView, SkeletonLayout> = {
+  overview: { kind: "dashboard" },
   evidence: { kind: "split" },
-  "evidence-retention": { kind: "register", rows: 4 },
-  engagements: { kind: "register", rows: 5 },
-  findings: { kind: "register", rows: 5, filters: 1 },
-  "internal-audits": { kind: "register", rows: 5 },
-  "access-reviews": { kind: "register", rows: 5 },
-  questionnaires: { kind: "register", rows: 5 },
-  controls: { kind: "register", rows: 5, filters: 5 },
-  "program-scope": { kind: "register", rows: 5, filters: 1, hasSearch: false },
-  responsibilities: { kind: "register", rows: 5, filters: 0, hasSearch: false },
-  "program-profile": { kind: "settings", rows: 6 },
-  "risk-register": { kind: "register", rows: 5 },
-  people: { kind: "register", rows: 5 },
-  incidents: { kind: "register", rows: 5 },
-  vendors: { kind: "register", rows: 5 },
-  changes: { kind: "register", rows: 5 },
-  "applicability-statements": { kind: "register", rows: 5 },
-  policies: { kind: "register", rows: 5 },
-  "assigned-policies": { kind: "register", rows: 5 },
-  members: { kind: "register", rows: 5 },
-  "api-tokens": { kind: "register", rows: 3 },
-  "ai-assistants": { kind: "register", rows: 2 },
-  "my-work": { kind: "overview" },
-  inbox: { kind: "register", rows: 6 },
-  activity: { kind: "register", rows: 5, filters: 3 },
+  "evidence-retention": { kind: "register", rows: 4, toolbar: "none" },
+  engagements: { kind: "register" },
+  findings: { kind: "register" },
+  "internal-audits": { kind: "register" },
+  "access-reviews": { kind: "register", toolbar: "tabs" },
+  questionnaires: { kind: "register" },
+  controls: { kind: "register", filters: 3, recordSummary: true },
+  "program-scope": { kind: "register", filters: 1, toolbar: "filters" },
+  responsibilities: { kind: "register", toolbar: "none" },
+  "program-profile": { kind: "settings", settings: "steps" },
+  governance: { kind: "register" },
+  "risk-register": { kind: "register", filters: 4 },
+  people: { kind: "register", toolbar: "tabs" },
+  incidents: { kind: "register", recordSummary: true },
+  vendors: { kind: "register" },
+  changes: { kind: "register", toolbar: "filters" },
+  "applicability-statements": { kind: "register" },
+  policies: { kind: "register" },
+  "assigned-policies": { kind: "register" },
+  members: { kind: "register" },
+  "api-tokens": { kind: "register", rows: 3, toolbar: "none" },
+  "ai-assistants": { kind: "register", rows: 2, toolbar: "none" },
+  "my-work": { kind: "register" },
+  inbox: { kind: "register", toolbar: "none" },
+  activity: { kind: "register", filters: 2, toolbar: "filters" },
   github: { kind: "connection" },
-  frameworks: { kind: "register", rows: 5 },
+  frameworks: { kind: "overview", overview: "catalogue" },
   "iso27001-isms": { kind: "overview" },
   "hipaa-risk-assessment": { kind: "register", rows: 3 },
-  tests: { kind: "register", rows: 3, filters: 3 },
-  "prowler-scans": { kind: "register", rows: 5 },
+  tests: { kind: "register" },
+  "prowler-scans": { kind: "register", toolbar: "tabs" },
   "google-workspace": { kind: "connection" },
   "google-cloud": { kind: "connection" },
   slack: { kind: "connection" },
@@ -163,20 +191,26 @@ const skeletonKind: Record<WorkspaceView, { kind: PageSkeletonKind; rows?: numbe
   jira: { kind: "connection" },
   linear: { kind: "connection" },
   snyk: { kind: "connection" },
+  fleet: { kind: "connection" },
+  "sophos-central": { kind: "connection" },
+  snowflake: { kind: "connection" },
+  "tenable-vm": { kind: "connection" },
+  "qualys-vmdr": { kind: "connection" },
   "people-joins": { kind: "connection" },
   "setup-check": { kind: "settings", rows: 6 },
   migrations: { kind: "settings", rows: 5 },
   connectors: { kind: "register", rows: Object.keys(providerDisplay).length },
   notifications: { kind: "settings", rows: 6 },
-  "connector-coverage": { kind: "overview" },
-  assets: { kind: "register", rows: 5, filters: 3 },
-  "processing-activities": { kind: "register", rows: 5, filters: 4 },
-  "data-subject-requests": { kind: "register", rows: 5 },
-  vulnerabilities: { kind: "register", rows: 5, filters: 3 },
-  "trust-center": { kind: "register", rows: 4 },
+  "connector-coverage": { kind: "register", toolbar: "none" },
+  assets: { kind: "register" },
+  "cookie-banner": { kind: "settings", rows: 5 },
+  "processing-activities": { kind: "register", recordSummary: true },
+  "data-subject-requests": { kind: "register" },
+  vulnerabilities: { kind: "register", toolbar: "filters" },
+  "trust-center": { kind: "register", rows: 4, toolbar: "none" },
   settings: { kind: "settings", rows: 6 },
-  privacy: { kind: "register", rows: 5 },
-  audits: { kind: "register", rows: 5 },
+  privacy: { kind: "register" },
+  audits: { kind: "register" },
 };
 
 /** Page layout frame for a workspace view, matching its Settings or skeleton page type. */
@@ -195,10 +229,25 @@ export function CheckDetailPending() {
   );
 }
 
-export function WorkspacePending({ view }: { view?: WorkspaceView }) {
+/**
+ * The pending state of a workspace view: its companion skeleton in its page type's frame. `record` is a record of the
+ * view (`/controls/12`), which loads as a record page, not as the list it belongs to.
+ */
+export function WorkspacePending({ view, record = false }: { view?: WorkspaceView; record?: boolean }) {
   if (!view) return <PageSkeleton kind="record" label="Loading page" />;
-  const { kind, rows, filters, hasSearch } = skeletonKind[view];
-  return <PageSkeleton kind={kind} label={labels[view]} rows={rows} filters={filters} hasSearch={hasSearch} />;
+  const { kind, rows, toolbar, filters, overview, settings, recordSummary = false } = skeletonKind[view];
+  if (record) return <PageSkeleton kind="record" label={labels[view]} hasSummary={recordSummary} />;
+  return (
+    <PageSkeleton
+      kind={kind}
+      label={labels[view]}
+      rows={rows}
+      toolbar={toolbar}
+      filters={filters}
+      overview={overview}
+      settings={settings}
+    />
+  );
 }
 
 export function WorkspaceEntryPending() {

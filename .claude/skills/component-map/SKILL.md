@@ -41,7 +41,7 @@ component you picked for its rules and its "Use instead / never" column.
 
 - Astryx `Badge`, `StatusDot` (only `src/ui/status`), `Drawer`, `Dialog`, `AlertDialog`, `Card`, `Table`, `Pagination`,
   `Skeleton`, `MetadataList`, `ResizeHandle`, `useToast`, layout primitives (`VStack`, `HStack`, `Grid`, …).
-- `Link hasUnderline`, a ghost `Button` with `href`, `Button variant="destructive"`, `RingStatCard`.
+- `hasUnderline` or a stylesheet underline, a ghost `Button` with `href`, `Button variant="destructive"`, `RingStatCard`.
 - New uses of Astryx `EmptyState` or a bare `Banner` for a page condition: use `ui/states`.
 
 Lint refuses most of these (component map, "What lint enforces"). The rest are in the map's "Follow-ups"; do not add new

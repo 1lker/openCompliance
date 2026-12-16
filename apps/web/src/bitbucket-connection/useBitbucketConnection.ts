@@ -1,3 +1,4 @@
+import { useTranslation } from "react-i18next";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useCallback, useMemo } from "react";
 import type { WorkspaceAccess } from "../api";
@@ -63,6 +64,7 @@ function emergencySettingsFrom(rule: TestRuleDetail | undefined): TestSetting[] 
  * `test_settings:workspace` to write). Capabilities are checked against both the session and server-returned member.
  */
 export function useBitbucketConnection(access: WorkspaceAccess) {
+  const { t } = useTranslation("evidence-connectors");
   const queryClient = useQueryClient();
   const toast = useActionToast();
 
@@ -135,7 +137,7 @@ export function useBitbucketConnection(access: WorkspaceAccess) {
     mutationFn: (input: BitbucketConnectRequest) => connectBitbucketWorkspace(access, input),
     onSuccess: (next) => {
       setView(next);
-      toast.done(`Connected to ${next.connection?.bbWorkspace ?? "Bitbucket Cloud"}`);
+      toast.done(t("providers.bitbucket.connectedTo", { v0: next.connection?.bbWorkspace ?? "Bitbucket Cloud" }));
     },
   });
 
@@ -143,7 +145,7 @@ export function useBitbucketConnection(access: WorkspaceAccess) {
     mutationFn: () => disconnectBitbucketWorkspace(access),
     onSuccess: (next) => {
       setView(next);
-      toast.done("Bitbucket Cloud is disconnected.");
+      toast.done(t("providers.bitbucket.bitbucketCloudIsDisconnected"));
     },
   });
 
@@ -151,7 +153,7 @@ export function useBitbucketConnection(access: WorkspaceAccess) {
     mutationFn: () => runBitbucketCollection(access),
     onSuccess: (next) => {
       setView(next);
-      toast.done("Bitbucket Cloud collection run completed");
+      toast.done(t("providers.bitbucket.bitbucketCloudCollectionRunCompleted"));
     },
   });
 
@@ -184,7 +186,7 @@ export function useBitbucketConnection(access: WorkspaceAccess) {
         },
       );
       refreshConnection();
-      toast.done("Retrospective approval recorded");
+      toast.done(t("providers.common.retrospectiveApprovalRecorded"));
     },
   });
 
@@ -200,7 +202,7 @@ export function useBitbucketConnection(access: WorkspaceAccess) {
         },
       );
       refreshConnection();
-      toast.done("Manual evidence recorded");
+      toast.done(t("providers.bitbucket.manualEvidenceRecorded"));
     },
   });
 
@@ -234,7 +236,7 @@ export function useBitbucketConnection(access: WorkspaceAccess) {
     scheduleMutation.mutate(
       { scheduleEnabled: false, intervalHours },
       {
-        onSuccess: () => toast.done("Schedule turned off"),
+        onSuccess: () => toast.done(t("providers.common.scheduleTurnedOff")),
         onError: (error) => {
           if (isAuthError(error)) return;
           toast.failed(scheduleErrorMessage(error));

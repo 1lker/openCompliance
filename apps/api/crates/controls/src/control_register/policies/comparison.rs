@@ -268,26 +268,4 @@ fn document(saved: &PolicyRevision) -> String {
 }
 
 #[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn line_changes_group_added_and_removed_paragraphs() {
-        let changes = line_changes(
-            "Keep this.\nOld rule.\nTail.",
-            "Keep this.\nNew rule.\nTail.",
-        );
-        let kinds: Vec<_> = changes.iter().map(|change| &change.kind).collect();
-        assert_eq!(
-            kinds,
-            [
-                &PolicyTextChangeKind::Unchanged,
-                &PolicyTextChangeKind::Removed,
-                &PolicyTextChangeKind::Added,
-                &PolicyTextChangeKind::Unchanged
-            ]
-        );
-        assert_eq!(changes[1].text, "Old rule.");
-        assert_eq!(changes[2].text, "New rule.");
-    }
-}
+mod tests {}

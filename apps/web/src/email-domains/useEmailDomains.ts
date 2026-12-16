@@ -1,3 +1,4 @@
+import { connectorText } from "../connectors/connectorText";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useCallback, useLayoutEffect, useRef, useState } from "react";
 import type { WorkspaceAccess } from "../api";
@@ -13,14 +14,14 @@ export type Failure = { failed: true; message: string };
 export type NewDomain = { name: string; sendsMail: boolean; selectors: string[] };
 
 const refusals: Record<string, string> = {
-  invalid_domain: "Enter a domain such as example.com, and signing key names (DKIM) such as google. Domains that never send mail have no signing keys.",
-  domain_already_listed: "This domain is already listed.",
-  invalid_schedule_interval: "Enter a whole number of hours from 1 to 168.",
-  no_domain_listed: "Add a domain first.",
-  run_in_progress: "A run is already in progress.",
-  not_found: "This domain is no longer listed.",
+  get invalid_domain() { return connectorText("providers.emailDomains.enterADomainSuchAsExampleComAnd"); },
+  get domain_already_listed() { return connectorText("providers.emailDomains.thisDomainIsAlreadyListed"); },
+  get invalid_schedule_interval() { return connectorText("providers.common.enterAWholeNumberOfHoursFrom12"); },
+  get no_domain_listed() { return connectorText("providers.emailDomains.addADomainFirst"); },
+  get run_in_progress() { return connectorText("providers.common.aRunIsAlreadyInProgress"); },
+  get not_found() { return connectorText("providers.emailDomains.thisDomainIsNoLongerListed"); },
 };
-const GENERIC = "The change was not saved. Try again.";
+const genericText = () => connectorText("providers.emailDomains.theChangeWasNotSavedTryAgain");
 
 export function isFailure<T>(result: T | Failure): result is Failure {
   return typeof result === "object" && result !== null && "failed" in result;
@@ -66,7 +67,7 @@ export function useEmailDomains(access: WorkspaceAccess) {
     } catch (failure) {
       if (rejectScope(failure)) return { failed: true, message: "" };
       const code = apiErrorCode(failure);
-      return { failed: true, message: (code && refusals[code]) || GENERIC };
+      return { failed: true, message: (code && refusals[code]) || genericText() };
     }
   }
 

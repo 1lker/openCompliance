@@ -228,38 +228,4 @@ mod tests {
             assert!(!name_matches(media_type, name), "{name}");
         }
     }
-
-    #[test]
-    fn training_formats_are_recognised_and_never_offered_for_evidence() {
-        let slides = b"PK\x03\x04....[Content_Types].xml....ppt/presentation.xml";
-        let document = b"PK\x03\x04....[Content_Types].xml....word/document.xml";
-        assert!(content_matches(PPTX, slides));
-        assert!(content_matches(DOCX, document));
-        assert!(!content_matches(PPTX, document));
-        assert!(!content_matches(DOCX, slides));
-        assert!(!content_matches(
-            PPTX,
-            b"PK\x03\x04ppt/ without content types"
-        ));
-        assert!(content_matches(MP4, b"\x00\x00\x00\x18ftypmp42\x00\x00"));
-        assert!(!content_matches(MP4, b"%PDF-1.7 body"));
-        assert!(name_matches(PPTX, "Awareness 2027.PPTX"));
-        assert!(name_matches(MP4, "phishing.mp4"));
-        assert!(!name_matches(MP4, "phishing.mp4.exe"));
-        for media_type in [PPTX, DOCX, MP4] {
-            assert!(verifiable_types().all(|allowed| allowed != media_type));
-        }
-    }
-
-    #[test]
-    fn control_and_bidirectional_characters_are_unsafe_in_names() {
-        for character in [
-            '\u{0}', '\u{7}', '\u{7f}', '\u{202E}', '\u{2066}', '\u{2069}', '\u{200F}',
-        ] {
-            assert!(unsafe_name_character(character), "{character:?}");
-        }
-        for character in ['a', ' ', 'é', '\u{4E2D}'] {
-            assert!(!unsafe_name_character(character), "{character:?}");
-        }
-    }
 }

@@ -1,7 +1,9 @@
+import { connectorText } from "../connectors/connectorText";
+import { useTranslation } from "react-i18next";
 import { Button } from "@astryxdesign/core/Button";
 import { MetadataListItem } from "@astryxdesign/core/MetadataList";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { useCallback, useEffect, useId, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useId, useRef, useState } from "react";
 import type { WorkspaceAccess } from "../api";
 import ScheduleDialog, { intervalText } from "../connectors/ScheduleDialog";
 import { connectionHeaderLinks } from "../connectors/connectionMenu";
@@ -52,19 +54,20 @@ type ScheduleChange = { intervalHours: number; enabled: boolean };
 
 function scheduleErrorMessage(error: unknown, enabled: boolean): string {
   if (error instanceof ApiError) {
-    if (error.code === "connector_disconnected") return "KnowBe4 is disconnected.";
-    if (error.code === "invalid_schedule_interval") return "Enter a whole number from 1 to 168 hours.";
+    if (error.code === "connector_disconnected") return connectorText("providers.knowbe4.knowbe4IsDisconnected");
+    if (error.code === "invalid_schedule_interval") return connectorText("providers.common.enterAWholeNumberFrom1To1682");
     if (error.status === 404 || error.code === "not_found") {
-      return "KnowBe4 is not configured for this workspace.";
+      return connectorText("providers.knowbe4.knowbe4IsNotConfiguredForThisWorkspace");
     }
   }
-  return enabled ? "The schedule could not be saved. Try again." : "The schedule could not be turned off. Try again.";
+  return enabled ? connectorText("providers.common.theScheduleCouldNotBeSavedTryAgain") : connectorText("providers.common.theScheduleCouldNotBeTurnedOffTry");
 }
 
 /** The KnowBe4 account this workspace reads: its training check, HR roster matching, and read-only Reporting API access. */
 export default function KnowBe4Connection({ access }: {
   access: WorkspaceAccess;
 }) {
+  const { t } = useTranslation("evidence-connectors");
   const headingId = useId();
   const toast = useActionToast();
   const [editingSchedule, setEditingSchedule] = useState(false);
@@ -134,24 +137,24 @@ export default function KnowBe4Connection({ access }: {
   const runNow = useCallback(() => {
     toast.clearFailures();
     startRun(undefined, {
-      onSuccess: () => toast.done("KnowBe4 check started"),
+      onSuccess: () => toast.done(t("providers.knowbe4.knowbe4CheckStarted")),
       onError: (error) => {
         if (isAuthError(error)) return;
         if (error instanceof ApiError && error.status === 409) {
           const message = error.code === "knowbe4_run_in_progress"
-            ? "A KnowBe4 run is already in progress."
+            ? t("providers.knowbe4.aKnowBe4RunIsAlreadyInProgress")
             : error.code === "connector_disconnected"
-              ? "KnowBe4 is disconnected."
+              ? t("providers.knowbe4.knowbe4IsDisconnected")
               : error.code === "collection_paused"
-                ? "Collection is paused until an administrator confirms this restored installation."
-                : "The KnowBe4 check could not start right now.";
+                ? t("providers.common.collectionIsPausedUntilAnAdministratorConfirmsThis")
+                : t("providers.knowbe4.theKnowBe4CheckCouldNotStartRightNow");
           toast.failed(message);
           refresh();
         } else if (error instanceof ApiError && (error.status === 404 || error.code === "not_found")) {
-          toast.failed("KnowBe4 is not configured for this workspace.");
+          toast.failed(t("providers.knowbe4.knowbe4IsNotConfiguredForThisWorkspace"));
           refresh();
         } else {
-          toast.failed("The KnowBe4 check could not run.", { retry: runNow });
+          toast.failed(t("providers.knowbe4.theKnowBe4CheckCouldNotRun"), { retry: runNow });
         }
       },
     });
@@ -168,7 +171,7 @@ export default function KnowBe4Connection({ access }: {
     saveSchedule(change, {
       onSuccess: () => {
         setEditingSchedule(false);
-        toast.done(change.enabled ? "Schedule saved" : "Schedule turned off");
+        toast.done(change.enabled ? t("providers.common.scheduleSaved") : t("providers.common.scheduleTurnedOff"));
       },
       onError: (error) => {
         if (isAuthError(error)) return;
@@ -185,31 +188,28 @@ export default function KnowBe4Connection({ access }: {
     mutateConnection(false, {
       onSuccess: () => {
         setConfirmingDisconnect(false);
-        toast.done("KnowBe4 is disconnected.");
+        toast.done(t("providers.knowbe4.knowbe4IsDisconnected"));
       },
       onError: (error) => {
         if (isAuthError(error)) return;
-        setDisconnectError("KnowBe4 could not be disconnected. Try again.");
+        setDisconnectError(t("providers.knowbe4.knowbe4CouldNotBeDisconnectedTryAgain"));
       },
     });
   }, [mutateConnection, toast]);
 
   const reconnect = useCallback(() => {
     mutateConnection(true, {
-      onSuccess: () => toast.done("KnowBe4 is connected again."),
+      onSuccess: () => toast.done(t("providers.knowbe4.knowbe4IsConnectedAgain")),
       onError: (error) => {
         if (isAuthError(error)) return;
-        toast.failed("KnowBe4 could not be reconnected. Try again.");
+        toast.failed(t("providers.knowbe4.knowbe4CouldNotBeReconnectedTryAgain"));
       },
     });
   }, [mutateConnection, toast]);
 
-  const testRows = useMemo(
-    () => (load.kind === "ready" && load.connection.configured
-      ? buildKnowBe4TestRows(load.connection, testsQuery.data?.entries, catalogState)
-      : []),
-    [load, testsQuery.data, catalogState],
-  );
+  const testRows = load.kind === "ready" && load.connection.configured
+    ? buildKnowBe4TestRows(load.connection, testsQuery.data?.entries, catalogState)
+    : [];
 
   if (load.kind === "loading") return <WorkspacePending view="knowbe4" />;
 
@@ -227,8 +227,8 @@ export default function KnowBe4Connection({ access }: {
         <PageFailure
           kind="load"
           headingLevel={2}
-          title="Could not load the KnowBe4 connection"
-          description="The connection and the latest results could not be read. Try again."
+          title={t("providers.knowbe4.couldNotLoadTheKnowBe4Connection")}
+          description={t("providers.common.theConnectionAndTheLatestResultsCouldNot")}
           onRetry={() => void query.refetch()}
         />
       </Page>
@@ -243,11 +243,11 @@ export default function KnowBe4Connection({ access }: {
           provider="knowbe4"
           labelledBy={headingId}
           access={access}
-          consequence="Security awareness training completion checks cannot run until an administrator connects a KnowBe4 account (Platinum, Diamond, SAT Foundation, or SAT Advanced plan) with a read-only Reporting API Bearer token file."
+          consequence={t("providers.knowbe4.securityAwarenessTrainingCompletionChecksCannotRunUntil")}
           permissions={(
             <KnowBe4AccessRegion
               scopes={connection.scopes}
-              description="Read-only GET endpoints called on the regional KnowBe4 Reporting API (never the write-capable User Event API)."
+              description={t("providers.knowbe4.readOnlyGETEndpointsCalledOnTheRegional")}
             />
           )}
         />
@@ -258,13 +258,13 @@ export default function KnowBe4Connection({ access }: {
   const { running, disconnected, schedule } = connection;
   const scheduleOn = schedule?.enabled ?? false;
   const intervalHours = schedule?.intervalHours ?? DEFAULT_INTERVAL_HOURS;
-  const runLabel = connection.latestRun ? "Run again" : "Run now";
+  const runLabel = connection.latestRun ? t("providers.common.runAgain2") : t("providers.common.runNow");
 
   const headerActions = (
     <>
       {!scheduleOn && (
         <Button
-          label="Enable schedule"
+          label={t("providers.common.enableSchedule")}
           variant="secondary"
           isDisabled={savingSchedule || disconnected}
           onClick={openSchedule}
@@ -278,12 +278,12 @@ export default function KnowBe4Connection({ access }: {
         onClick={runNow}
       />
       <PageHeaderMenu
-        label="KnowBe4 connection actions"
+        label={t("providers.knowbe4.knowbe4ConnectionActions")}
         items={[
           ...(scheduleOn ? [
-            { label: "Edit schedule", isDisabled: savingSchedule || disconnected, onClick: openSchedule },
+            { label: t("providers.common.editSchedule"), isDisabled: savingSchedule || disconnected, onClick: openSchedule },
             {
-              label: "Disable schedule",
+              label: t("providers.common.disableSchedule"),
               isDisabled: savingSchedule,
               onClick: () => changeSchedule({ intervalHours, enabled: false }, false),
             },
@@ -292,9 +292,9 @@ export default function KnowBe4Connection({ access }: {
           ...connectionHeaderLinks,
           { type: "divider" as const },
           ...(disconnected
-            ? [{ label: "Reconnect", isDisabled: togglingConnection, onClick: reconnect }]
+            ? [{ label: t("providers.common.reconnect"), isDisabled: togglingConnection, onClick: reconnect }]
             : [{
-              label: "Disconnect",
+              label: t("providers.common.disconnect"),
               variant: "destructive" as const,
               isDisabled: togglingConnection,
               onClick: () => {
@@ -322,27 +322,27 @@ export default function KnowBe4Connection({ access }: {
     : null;
 
   const facts = (
-    <ContentStack as="section" aria-label="Connection">
+    <ContentStack as="section" aria-label={t("providers.common.connection")}>
       <Facts placement="page">
-        <MetadataListItem label="Region">
+        <MetadataListItem label={t("providers.common.region")}>
           <BreakAtSeparators value={knowBe4RegionLabel(connection.baseUrl, connection.regionLabel)} />
         </MetadataListItem>
-        <MetadataListItem label="Schedule">
-          {schedule?.enabled ? intervalText(schedule.intervalHours) : "Off"}
+        <MetadataListItem label={t("providers.common.schedule")}>
+          {schedule?.enabled ? intervalText(schedule.intervalHours) : t("providers.common.off")}
         </MetadataListItem>
-        <MetadataListItem label="Latest run">
+        <MetadataListItem label={t("providers.common.latestRun")}>
           {running
             ? <LifecycleText kind="connector_run" state="running" />
             : connection.latestRun
               ? <DateText value={connection.latestRun.finishedAt} withTime />
-              : "No run yet"}
+              : t("providers.common.noRunYet")}
         </MetadataListItem>
-        <MetadataListItem label="Next run">
+        <MetadataListItem label={t("providers.common.nextRun")}>
           {connection.nextRunAt
             ? <DateText value={connection.nextRunAt} withTime />
-            : disconnected ? "Stopped" : "Not scheduled"}
+            : disconnected ? t("providers.common.stopped") : t("providers.common.notScheduled")}
         </MetadataListItem>
-        <MetadataListItem label="HR roster">
+        <MetadataListItem label={t("providers.knowbe4.hrRoster")}>
           {rosterFactText(connection.latestRun)}
         </MetadataListItem>
       </Facts>
@@ -357,7 +357,7 @@ export default function KnowBe4Connection({ access }: {
           intervalHours={intervalHours}
           busy={savingSchedule}
           error={scheduleError}
-          subtitle="Scheduled runs read KnowBe4 at this interval, in UTC, until you turn the schedule off."
+          subtitle={t("providers.knowbe4.scheduledRunsReadKnowBe4AtThisIntervalIn")}
           onSave={(hours) => changeSchedule({ intervalHours: hours, enabled: true }, true)}
           onClose={() => setEditingSchedule(false)}
         />
@@ -366,9 +366,9 @@ export default function KnowBe4Connection({ access }: {
       <OverlayPresence value={confirmingDisconnect}>
         <ConfirmDialog
           onClose={() => setConfirmingDisconnect(false)}
-          title="Disconnect KnowBe4?"
-          description="No new run starts, including scheduled runs. Every earlier run, check and receipt stays readable and exportable. You can reconnect later."
-          actionLabel="Disconnect"
+          title={t("providers.knowbe4.disconnectKnowBe4")}
+          description={t("providers.common.noNewRunStartsIncludingScheduledRunsEvery")}
+          actionLabel={t("providers.common.disconnect")}
           isBusy={togglingConnection}
           error={disconnectError || undefined}
           onConfirm={confirmDisconnect}
@@ -388,9 +388,9 @@ export default function KnowBe4Connection({ access }: {
       overlays={overlays}
     >
       <Region
-        title="Tests"
+        title={t("providers.common.tests")}
         meta={running ? <LifecycleText kind="connector_run" state="running" /> : undefined}
-        description="The KnowBe4 security awareness training check that runs on this account. Open the test to inspect its history and configure its settings."
+        description={t("providers.knowbe4.theKnowBe4SecurityAwarenessTrainingCheckThatRuns")}
       >
         <KnowBe4TestsTable rows={testRows} running={running} />
       </Region>
@@ -399,7 +399,7 @@ export default function KnowBe4Connection({ access }: {
 
       <KnowBe4AccessRegion
         scopes={connection.scopes}
-        description="Each run reads the server-managed Reporting API Bearer token file fresh and calls only these read-only GET endpoints."
+        description={t("providers.knowbe4.eachRunReadsTheServerManagedReportingAPI")}
       />
     </Page>
   );

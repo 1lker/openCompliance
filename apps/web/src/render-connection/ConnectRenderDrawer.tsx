@@ -1,3 +1,5 @@
+import { connectorText } from "../connectors/connectorText";
+import { useTranslation } from "react-i18next";
 import { Selector } from "@astryxdesign/core/Selector";
 import { TextInput } from "@astryxdesign/core/TextInput";
 import { useEffect, useRef, useState } from "react";
@@ -5,7 +7,7 @@ import { FormDrawer } from "../ui/overlay/FormDrawer";
 import { isRenderPlan, isValidRenderIdentifier, PLAN_OPTIONS } from "./rules";
 import type { RenderConnectionDetails, RenderConnectRequest, RenderPlan } from "./transport";
 
-const INVALID_ID_MESSAGE = "Use letters, numbers, or symbols with no spaces or slashes (up to 128 characters).";
+const invalidIdMessageText = () => connectorText("providers.render.useLettersNumbersOrSymbolsWithNoSpaces");
 
 type ConnectDraft = {
   plan: RenderPlan;
@@ -42,6 +44,7 @@ export function ConnectRenderDrawer({
   onSave: (request: RenderConnectRequest) => void;
   onClose: () => void;
 }) {
+  const { t } = useTranslation("evidence-connectors");
   const [baseline, setBaseline] = useState<ConnectDraft>(() => draftFromDetails(details));
   const [plan, setPlan] = useState<RenderPlan>(baseline.plan);
   const [ownerId, setOwnerId] = useState(baseline.ownerId);
@@ -90,9 +93,9 @@ export function ConnectRenderDrawer({
   return (
     <FormDrawer
       isOpen={isOpen}
-      title={details ? "Edit Render connection" : "Connect Render"}
-      subtitle="Verifies your server credential and connects this Render workspace."
-      submitLabel={details ? "Save connection" : "Connect Render"}
+      title={details ? t("providers.render.editRenderConnection") : t("providers.render.connectRender")}
+      subtitle={t("providers.render.verifiesYourServerCredentialAndConnectsThisRender")}
+      submitLabel={details ? t("providers.common.saveConnection") : t("providers.render.connectRender")}
       isSubmitting={busy}
       isDirty={isDirty}
       error={error || undefined}
@@ -100,8 +103,8 @@ export function ConnectRenderDrawer({
       onClose={onClose}
     >
       <Selector
-        label="Workspace plan"
-        description="Render's API does not report billing tiers. Declaring your plan lets plan-gated tests evaluate accurately."
+        label={t("providers.render.workspacePlan")}
+        description={t("providers.render.renderSAPIDoesNotReportBillingTiers")}
         value={plan}
         options={PLAN_OPTIONS}
         isOptional
@@ -109,24 +112,24 @@ export function ConnectRenderDrawer({
         onChange={(value) => { if (isRenderPlan(value)) setPlan(value); }}
       />
       <TextInput
-        label="Render workspace ID"
-        description="Leave empty to use the workspace returned by the API key. Set this only if the key sees more than one workspace."
+        label={t("providers.render.renderWorkspaceID")}
+        description={t("providers.render.leaveEmptyToUseTheWorkspaceReturnedBy")}
         value={ownerId}
         onChange={setOwnerId}
         onBlur={() => setTouchedOwnerId(true)}
         isOptional
         isDisabled={busy}
-        status={(submitted || touchedOwnerId) && ownerIdInvalid ? { type: "error", message: INVALID_ID_MESSAGE } : undefined}
+        status={(submitted || touchedOwnerId) && ownerIdInvalid ? { type: "error", message: invalidIdMessageText() } : undefined}
       />
       <TextInput
-        label="Render organization ID"
-        description="Scale or Enterprise organization ID for organization audit logs. Requires an organization audit key configured on the server."
+        label={t("providers.render.renderOrganizationID")}
+        description={t("providers.render.scaleOrEnterpriseOrganizationIDForOrganizationAudit")}
         value={orgId}
         onChange={setOrgId}
         onBlur={() => setTouchedOrgId(true)}
         isOptional
         isDisabled={busy}
-        status={(submitted || touchedOrgId) && orgIdInvalid ? { type: "error", message: INVALID_ID_MESSAGE } : undefined}
+        status={(submitted || touchedOrgId) && orgIdInvalid ? { type: "error", message: invalidIdMessageText() } : undefined}
       />
     </FormDrawer>
   );

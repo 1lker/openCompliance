@@ -42,18 +42,6 @@ fn escape(text: &str) -> String {
         .replace('>', "&gt;")
 }
 
-#[cfg(test)]
-pub(crate) fn column_name(mut index: u32) -> String {
-    let mut name = String::new();
-    loop {
-        name.insert(0, char::from(b'A' + (index % 26) as u8));
-        if index < 26 {
-            return name;
-        }
-        index = index / 26 - 1;
-    }
-}
-
 /// A workbook with one sheet per entry; each sheet is rows of (column letter, text).
 /// Text goes to the shared strings table, as Excel writes it.
 /// A sheet's rows: row number, then (column letter, text) cells.

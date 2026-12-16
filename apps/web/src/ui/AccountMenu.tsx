@@ -1,5 +1,3 @@
-import { Avatar } from "@astryxdesign/core/Avatar";
-import { Button } from "@astryxdesign/core/Button";
 import {
   DropdownMenu,
   DropdownMenuDivider,
@@ -13,10 +11,11 @@ import {
 } from "@astryxdesign/core/DropdownMenu";
 import { Tooltip } from "@astryxdesign/core/Tooltip";
 import { VStack } from "@astryxdesign/core/VStack";
-import { Bell, Contrast, LogOut } from "lucide-react";
-import { useState, type FocusEvent, type ReactNode, type SVGProps } from "react";
+import { Bell, ChevronsUpDown, Contrast, LogOut } from "lucide-react";
+import { use, useState, type FocusEvent, type ReactNode, type SVGProps } from "react";
 import { APPEARANCE_MENU_MAX_HEIGHT } from "./AppearanceAccentGrid";
 import { SubMenu } from "./overlay/SubMenu";
+import { DockModeContext } from "./layout/AppSidebar";
 import { Person, personName, type PersonRecord } from "./Person";
 import "./account-menu.css";
 
@@ -139,18 +138,39 @@ export function AccountMenu({
   const triggerLabel = [primaryName, ...supporting, exampleTag].filter(Boolean).join(" ");
   const collapsedLabel = [primaryName, supporting.join(" · "), exampleTag].filter(Boolean).join(" · ");
 
-  const { placement, alignment } = menuPlacements[layout];
+  const dockMode = use(DockModeContext);
+  // `NavUser`: on the desktop sidebar the menu opens beside the row, in the sheet above it.
+  const { placement, alignment } = layout === "rail" && dockMode === "sidebar"
+    ? ({ placement: "end", alignment: "end" } as const)
+    : menuPlacements[layout];
   const [menuOpen, setMenuOpen] = useState(false);
-  // The avatar alone in the icon rail: its name and facts are a tooltip beside the rail, like every rail icon's, so it
-  // never covers the Settings icon above it.
-  const renderCollapsedTrigger = (triggerProps: DropdownMenuTriggerProps) => (
-    <Tooltip content={collapsedLabel} placement="end" isEnabled={!menuOpen}>
-      <Button label={collapsedLabel} variant="ghost" size="md" className="oc-account-trigger-collapsed" {...triggerProps}>
-        <Avatar name={trimmedName || undefined} size="sm" tooltip={false} aria-hidden />
-      </Button>
+  const initials = trimmedName
+    ? trimmedName.split(/\s+/).filter(Boolean).map((part) => part[0]).filter((_, index, all) => index === 0 || index === all.length - 1).join("").toUpperCase()
+    : "?";
+  const avatar = <span className="oc-sb-avatar" aria-hidden="true">{initials}</span>;
+  // One trigger for the open sidebar and the icon column, so the row moves between them instead of being replaced.
+  // As an avatar alone its name and facts are a tooltip beside it, like every icon's.
+  const isIconDock = layout === "collapsed";
+  const renderDockTrigger = (triggerProps: DropdownMenuTriggerProps) => (
+    <Tooltip content={collapsedLabel} placement="end" isEnabled={isIconDock && !menuOpen}>
+      <button
+        type="button"
+        className="oc-sb-btn oc-sb-btn-lg"
+        aria-label={isIconDock ? collapsedLabel : triggerLabel}
+        {...triggerProps}
+      >
+        {avatar}
+        <span className="oc-sb-body">
+          <span className="oc-sb-lg-text">
+            <span className="oc-sb-lg-name">{primaryName}</span>
+            <span className="oc-sb-lg-note">{role}</span>
+          </span>
+          <ChevronsUpDown className="oc-sb-updown" size={16} strokeWidth={1.75} aria-hidden="true" />
+        </span>
+      </button>
     </Tooltip>
   );
-  const button: DropdownMenuButtonProps | undefined = layout === "collapsed"
+  const button: DropdownMenuButtonProps | undefined = layout === "collapsed" || layout === "rail"
     ? undefined
     : layout === "topbar"
       ? {
@@ -172,8 +192,8 @@ export function AccountMenu({
 
   const menu = (
     <DropdownMenu
-      {...(button ? { button } : { renderTrigger: renderCollapsedTrigger })}
-      hasChevron={layout !== "collapsed"}
+      {...(button ? { button } : { renderTrigger: renderDockTrigger })}
+      hasChevron={layout === "topbar"}
       alignment={alignment}
       placement={placement}
       menuMaxHeight={appearanceOpen ? APPEARANCE_MENU_MAX_HEIGHT : undefined}
@@ -241,7 +261,7 @@ export function AccountMenu({
     </DropdownMenu>
   );
 
-  if (layout !== "rail") return menu;
+  if (layout !== "rail" && layout !== "collapsed") return menu;
 
   return (
     <VStack gap={1} className="oc-account-menu">

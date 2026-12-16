@@ -1,3 +1,6 @@
+import { formatCount } from "../ui/format";
+import { useTranslation } from "react-i18next";
+import { translate } from "../i18n/controlsFrameworks";
 import { Button } from "@astryxdesign/core/Button";
 import { FileInput } from "@astryxdesign/core/FileInput";
 import { RadioList, RadioListItem } from "@astryxdesign/core/RadioList";
@@ -74,8 +77,7 @@ export function canUploadDocuments(access: WorkspaceAccess): boolean {
 
 /** How a version reads wherever one is chosen: its number, upload date and the API token that sent it. */
 export function documentVersionLabel(item: DocumentVersion): string {
-  return `Version ${item.version}, uploaded ${formatDate(item.uploadedAt)}${
-    item.uploadedThrough ? ` through the API token ${item.uploadedThrough}` : ""}`;
+  return translate("version1Uploaded23", { value: item.version, second: formatDate(item.uploadedAt), third: item.uploadedThrough ? translate("throughToken", { token: item.uploadedThrough }) : "" });
 }
 
 /**
@@ -99,17 +101,18 @@ export function DocumentVersionField({
   isDisabled?: boolean;
   onLoadOlder?: () => void;
 }) {
+  const { t } = useTranslation("controls-frameworks");
   const placeholder = !hasDocument
-    ? "Choose a document first"
+    ? t("chooseADocumentFirst")
     : isLoading && !versions
-      ? "Loading versions"
+      ? t("loadingVersions")
       : versions && versions.length === 0
-        ? "No versions available"
-        : "Choose a version";
+        ? t("noVersionsAvailable")
+        : t("chooseAVersion");
   return (
     <>
       <Selector
-        label="Version"
+        label={t("version")}
         placeholder={placeholder}
         value={value === undefined ? "" : String(value)}
         onChange={(next) => { if (next) onChange(Number(next)); }}
@@ -120,7 +123,7 @@ export function DocumentVersionField({
       />
       {onLoadOlder && (
         <Actions>
-          <Button label="Load older versions" variant="secondary" isDisabled={isDisabled}
+          <Button label={t("loadOlderVersions")} variant="secondary" isDisabled={isDisabled}
             isLoading={isLoading} onClick={onLoadOlder} />
         </Actions>
       )}
@@ -144,6 +147,7 @@ export function useDocumentVersionPicker(
     choosesOwner?: boolean;
   } = {},
 ) {
+  const { t } = useTranslation("controls-frameworks");
   const canUpload = canUploadDocuments(access);
   const resolvedInitialMode: DocumentPickerMode = canUpload ? initialMode : "existing";
   const [mode, setMode] = useState<DocumentPickerMode>(resolvedInitialMode);
@@ -212,7 +216,7 @@ export function useDocumentVersionPicker(
           onAccessChangeRef.current(failure);
           return;
         }
-        setLoadError({ kind: "documents", message: "Could not load documents.", before });
+        setLoadError({ kind: "documents", message: t("couldNotLoadDocuments"), before });
       },
     ).finally(() => {
       if (!controller.signal.aborted) setLoadingDocuments(false);
@@ -243,7 +247,7 @@ export function useDocumentVersionPicker(
           onAccessChangeRef.current(failure);
           return;
         }
-        setLoadError({ kind: "versions", message: "Could not load the document's versions.", documentId: id, before });
+        setLoadError({ kind: "versions", message: t("couldNotLoadTheDocumentSVersions"), documentId: id, before });
       },
     ).finally(() => {
       if (!controller.signal.aborted) setLoadingVersions(false);
@@ -343,7 +347,7 @@ export function useDocumentVersionPicker(
         onAccessChangeRef.current(failure);
         return [];
       }
-      setLoadError({ kind: "documents", message: "Could not load documents.", before: null });
+      setLoadError({ kind: "documents", message: t("couldNotLoadDocuments"), before: null });
       return [];
     } finally {
       if (!controller.signal.aborted) setLoadingDocuments(false);
@@ -385,31 +389,31 @@ export function useDocumentVersionPicker(
 
   const existingDisabledReason = !chosen
     ? documents !== undefined && documents.length === 0 && !search.trim() && !loadError
-      ? "No documents are available to choose."
-      : "Choose a document."
+      ? t("noDocumentsAreAvailableToChoose")
+      : t("chooseADocument")
     : waitingForVersions
-      ? "Loading document versions."
+      ? t("loadingDocumentVersions")
       : version === undefined
         ? versions !== undefined && versions.length === 0
-          ? "This document has no versions."
-          : "Choose a version."
+          ? t("thisDocumentHasNoVersions")
+          : t("chooseAVersionText")
         : undefined;
 
   const fileProblem = file === null
-    ? "Choose a file to upload."
+    ? t("chooseAFileToUpload")
     : file.size === 0
-      ? "This file is empty."
+      ? t("thisFileIsEmpty")
       : limits !== null && file.size > limits.maxBytes
-        ? `This file is ${formatBytes(file.size)}; the limit is ${formatBytes(limits.maxBytes)}.`
+        ? t("thisFileIs1TheLimitIs2", { value: formatBytes(file.size), second: formatBytes(limits.maxBytes) })
         : limits !== null && !limits.contentTypes.includes(declaredContentType(file))
-          ? `Upload ${allowedTypesText(limits)}.`
+          ? t("upload1", { value: allowedTypesText(limits) })
           : null;
   const titleProblem = !title.trim()
-    ? "Enter a document title."
+    ? t("enterADocumentTitle")
     : codePointLength(title.trim()) > TITLE_MAX
-      ? `Use ${TITLE_MAX} characters or fewer.`
+      ? t("use1CharactersOrFewer", { value: formatCount(TITLE_MAX) })
       : null;
-  const ownerProblem = !ownerMemberId ? "Choose the owner." : null;
+  const ownerProblem = !ownerMemberId ? t("chooseTheOwner") : null;
   const uploadMissing = fileProblem ?? titleProblem ?? ownerProblem;
 
   /**
@@ -459,7 +463,7 @@ export function useDocumentVersionPicker(
         setUploadError(null);
         return null;
       }
-      setUploadError((reason && uploadFailureMessages[reason]) ?? "The document could not be uploaded. Try again.");
+      setUploadError((reason && uploadFailureMessages[reason]) ?? t("theDocumentCouldNotBeUploadedTryAgain"));
       return null;
     } finally {
       if (!controller.signal.aborted) setUploading(false);
@@ -548,14 +552,15 @@ export function DocumentVersionPickerFields({ picker, containerRef, isDisabled =
   documentProblem?: string | null;
   children?: ReactNode;
 }) {
+  const { t } = useTranslation("controls-frameworks");
   const narrow = useIsNarrow();
   const locked = isDisabled || picker.uploading;
   const uploadLocked = locked || picker.uploadedChoice !== null;
   const documentPlaceholder = !picker.documents
-    ? "Loading documents"
+    ? t("loadingDocuments")
     : picker.documents.length === 0
-      ? picker.search.trim() ? "No documents match" : "No documents available"
-      : "Search or choose a document";
+      ? picker.search.trim() ? t("noDocumentsMatch") : t("noDocumentsAvailable")
+      : t("searchOrChooseADocument");
 
   const pickerRef = useRef(picker);
   pickerRef.current = picker;
@@ -583,21 +588,21 @@ export function DocumentVersionPickerFields({ picker, containerRef, isDisabled =
     <ContentStack containerRef={containerRef} tabIndex={-1}>
       {picker.canUpload && (
         <RadioList
-          label="Document source"
+          label={t("documentSource")}
           value={picker.mode}
           orientation={narrow ? "vertical" : "horizontal"}
           isDisabled={locked}
           onChange={(value) => picker.setMode(value as DocumentPickerMode)}
         >
-          <RadioListItem value="existing" label="Choose existing document" />
-          <RadioListItem value="upload" label="Upload a file" />
+          <RadioListItem value="existing" label={t("chooseExistingDocument")} />
+          <RadioListItem value="upload" label={t("uploadAFile")} />
         </RadioList>
       )}
       {picker.mode === "upload" ? (
         picker.storageSetUp === false ? (
           <NotSetUp
-            capability="Document storage"
-            consequence="Files cannot be uploaded or downloaded until private storage is set up."
+            capability={t("documentStorage")}
+            consequence={t("filesCannotBeUploadedOrDownloadedUntilPrivate")}
             access={picker.access}
           />
         ) : picker.storageSetUp === null && picker.loadError ? (
@@ -611,27 +616,27 @@ export function DocumentVersionPickerFields({ picker, containerRef, isDisabled =
             }}
           />
         ) : picker.storageSetUp === null ? (
-          <RegionSkeleton label="Checking document storage" rows={3} />
+          <RegionSkeleton label={t("checkingDocumentStorage")} rows={3} />
         ) : (
           <>
             <FileInput
-              label="File"
+              label={t("file")}
               value={picker.file}
               onChange={picker.selectFile}
               accept={picker.limits ? acceptedFiles(picker.limits) : undefined}
-              description={picker.limits ? `${allowedTypesText(picker.limits)}, up to ${formatBytes(picker.limits.maxBytes)}.` : undefined}
+              description={picker.limits ? t("uploadLimit", { value: allowedTypesText(picker.limits), second: formatBytes(picker.limits.maxBytes) }) : undefined}
               status={picker.fileProblem ? { type: "error", message: picker.fileProblem } : undefined}
               isDisabled={uploadLocked}
             />
             <TextInput
-              label="Title"
+              label={t("title")}
               value={picker.title}
               onChange={picker.setTitle}
               status={picker.titleProblem ? { type: "error", message: picker.titleProblem } : undefined}
               isDisabled={uploadLocked}
             />
             <Selector
-              label="Classification"
+              label={t("classification")}
               value={picker.classification}
               onChange={(value) => { if (value) picker.setClassification(value as Classification); }}
               options={(Object.keys(classificationLabels) as Classification[]).map((value) => ({
@@ -644,7 +649,7 @@ export function DocumentVersionPickerFields({ picker, containerRef, isDisabled =
               <PersonPicker
                 access={picker.access}
                 role="operator"
-                label="Owner"
+                label={t("owner")}
                 value={picker.ownerMemberId}
                 onChange={picker.setOwnerMemberId}
                 onAuthFailure={picker.onAccessChange}
@@ -669,9 +674,9 @@ export function DocumentVersionPickerFields({ picker, containerRef, isDisabled =
             />
           )}
           <Typeahead<SearchableItem>
-            label="Document"
+            label={t("document")}
             placeholder={documentPlaceholder}
-            description={picker.olderDocuments ? "Type part of the title to narrow the list." : undefined}
+            description={picker.olderDocuments ? t("typePartOfTheTitleToNarrowThe") : undefined}
             searchSource={searchSource}
             value={selectedDocItem}
             onChange={(item) => {
@@ -683,14 +688,14 @@ export function DocumentVersionPickerFields({ picker, containerRef, isDisabled =
             maxMenuItems={100}
             startIcon="search"
             status={documentProblem ? { type: "error", message: documentProblem } : undefined}
-            emptySearchText="No documents match."
+            emptySearchText={t("noDocumentsMatchText")}
             isDisabled={locked}
             renderItem={(item) => <TypeaheadItem item={item} />}
           />
           {picker.olderDocuments && (
             <Actions>
               <Button
-                label="Load more documents"
+                label={t("loadMoreDocuments")}
                 variant="secondary"
                 isDisabled={locked}
                 isLoading={picker.loadingDocuments}

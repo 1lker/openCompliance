@@ -30,6 +30,7 @@ pub mod import;
 pub mod links;
 pub mod pdf;
 pub mod roster;
+pub mod signatures;
 pub mod timeline;
 pub mod transitions;
 
@@ -48,6 +49,22 @@ const REVISION_SELECT_BODY: &str = concat!("draft.policy_id::text AS policy_id,d
         FROM program_policy_draft_edits edit
         WHERE (edit.workspace_id,edit.policy_id,edit.revision)=(draft.workspace_id,draft.policy_id,draft.revision)
     ), '[]'::jsonb) AS edited_by_member_ids,
+    COALESCE((
+        SELECT jsonb_agg(jsonb_build_object(
+            'person',", person_sql!("participant.workspace_id", "participant.member_id"), ",
+            'duty',participant.duty,'decision',vote.decision,'decidedAt',vote.voted_at,
+            'reason',vote.reason,'singleOperator',vote.single_operator,
+            'requestId',request.id::text,'signedAt',signature.signed_at
+        ) ORDER BY participant.assigned_at,participant.member_id)
+        FROM policy_participants participant
+        LEFT JOIN policy_votes vote USING (workspace_id,policy_id,revision,duty,member_id)
+        LEFT JOIN document_signature_requests request ON participant.duty='signatory'
+          AND request.document_kind='policy' AND request.document_id=participant.policy_id::text
+          AND (request.workspace_id,request.revision,request.member_id)=
+              (participant.workspace_id,participant.revision,participant.member_id)
+        LEFT JOIN document_signatures signature ON (signature.workspace_id,signature.request_id)=(request.workspace_id,request.id)
+        WHERE (participant.workspace_id,participant.policy_id,participant.revision)=(draft.workspace_id,draft.policy_id,draft.revision)
+    ), '[]'::jsonb) AS participants,
     CASE WHEN draft.change_class IS NULL THEN 'null'::jsonb ELSE jsonb_build_object(
         'class',draft.change_class,'reason',draft.change_reason
     ) END AS change,
@@ -298,6 +315,9 @@ struct PolicyRevision {
     #[sqlx(json)]
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     edited_by_member_ids: Vec<String>,
+    #[sqlx(json)]
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    participants: Vec<signatures::Participant>,
     state: PolicyLifecycleState,
     #[sqlx(json)]
     #[schema(required = true)]
@@ -423,7 +443,6 @@ pub struct PolicyListQuery {
     review: Option<String>,
 }
 
-#[derive(Default)]
 pub(crate) struct PolicyListFilters {
     states: Vec<String>,
     owners: Vec<String>,
@@ -504,7 +523,7 @@ pub async fn list(
             matches!(value, "overdue" | "scheduled" | "none")
         })?,
     };
-    let page = summaries(&mut tx, &member, before, false, search, &filters).await?;
+    let page = summaries(&mut tx, &member, before, search, &filters).await?;
     let acknowledgements = page.acknowledgements(&mut tx, &member).await?;
     tx.commit().await.map_err(errors::database_unavailable)?;
     Ok(Json(page.into_page(member, acknowledgements)))
@@ -561,37 +580,34 @@ impl PolicySummaries {
     }
 }
 
-/// Pages policy summaries newest first; `due_only` keeps policies due for review and `search` matches titles.
+/// Pages policy summaries newest first; `search` matches titles.
 pub(crate) async fn summaries(
     connection: &mut PgConnection,
     member: &Member,
     before: Option<i64>,
-    due_only: bool,
     search: Option<&str>,
     filters: &PolicyListFilters,
 ) -> Result<PolicySummaries, AppError> {
     let mut policies = sqlx::query_as::<_, PolicySummary>(sqlx::AssertSqlSafe(format!(
         "{SUMMARY_SELECT} AND ($2::bigint IS NULL OR policy.id<$2)
-         AND (NOT $4 OR COALESCE(schedule.review_due,false))
-         AND ($5::text IS NULL OR strpos(lower(head.title), lower($5)) > 0)
+         AND ($4::text IS NULL OR strpos(lower(head.title), lower($4)) > 0)
          AND (
-             cardinality($6::text[]) = 0
-             OR head_state.state::text = ANY($6::text[])
-             OR (schedule.in_force_revision IS NOT NULL AND 'in_force' = ANY($6::text[]))
+             cardinality($5::text[]) = 0
+             OR head_state.state::text = ANY($5::text[])
+             OR (schedule.in_force_revision IS NOT NULL AND 'in_force' = ANY($5::text[]))
          )
-         AND (cardinality($7::text[]) = 0 OR policy.owner_member_id = ANY($7::text[]))
+         AND (cardinality($6::text[]) = 0 OR policy.owner_member_id = ANY($6::text[]))
          AND (
-             cardinality($8::text[]) = 0
-             OR (schedule.next_review_on IS NOT NULL AND COALESCE(schedule.review_due, false) AND 'overdue' = ANY($8::text[]))
-             OR (schedule.next_review_on IS NOT NULL AND NOT COALESCE(schedule.review_due, false) AND 'scheduled' = ANY($8::text[]))
-             OR (schedule.next_review_on IS NULL AND 'none' = ANY($8::text[]))
+             cardinality($7::text[]) = 0
+             OR (schedule.next_review_on IS NOT NULL AND COALESCE(schedule.review_due, false) AND 'overdue' = ANY($7::text[]))
+             OR (schedule.next_review_on IS NOT NULL AND NOT COALESCE(schedule.review_due, false) AND 'scheduled' = ANY($7::text[]))
+             OR (schedule.next_review_on IS NULL AND 'none' = ANY($7::text[]))
          )
          ORDER BY policy.id DESC LIMIT $3"
     )))
     .bind(&member.workspace_id)
     .bind(before)
     .bind((PAGE_SIZE + 1) as i64)
-    .bind(due_only)
     .bind(search)
     .bind(&filters.states)
     .bind(&filters.owners)

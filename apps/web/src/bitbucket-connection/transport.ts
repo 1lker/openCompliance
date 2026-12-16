@@ -1,3 +1,4 @@
+import { connectorText } from "../connectors/connectorText";
 import { isConnectorHealth, type ConnectorHealth, type WorkspaceAccess } from "../api";
 import type { components } from "../generated/schema";
 import { sameMemberScope } from "../shared/access";
@@ -47,17 +48,17 @@ export const EMERGENCY_SETTING_KEYS = [
 export const MANUAL_RULES = [
   {
     id: "bitbucket-production-branch-restricted",
-    title: "Bitbucket production branch restricted",
+    get title() { return connectorText("providers.bitbucket.bitbucketProductionBranchRestricted"); },
     scope: "repository" as const,
   },
   {
     id: "bitbucket-approvals-required-to-merge",
-    title: "Bitbucket approvals required to merge",
+    get title() { return connectorText("providers.bitbucket.bitbucketApprovalsRequiredToMerge"); },
     scope: "repository" as const,
   },
   {
     id: "bitbucket-workspace-2fa-required",
-    title: "Bitbucket workspace two-step verification required",
+    get title() { return connectorText("providers.bitbucket.bitbucketWorkspaceTwoStepVerificationRequired"); },
     scope: "workspace" as const,
   },
 ] as const;
@@ -67,39 +68,39 @@ export type ManualRuleId = (typeof MANUAL_RULES)[number]["id"];
 export const BITBUCKET_RULES = [
   {
     ruleId: "bitbucket-merged-pr-approved",
-    title: "Bitbucket merged pull requests approved",
+    get title() { return connectorText("providers.bitbucket.bitbucketMergedPullRequestsApproved"); },
   },
   {
     ruleId: "bitbucket-production-branch-restricted",
-    title: "Bitbucket production branch restricted",
+    get title() { return connectorText("providers.bitbucket.bitbucketProductionBranchRestricted"); },
   },
   {
     ruleId: "bitbucket-approvals-required-to-merge",
-    title: "Bitbucket approvals required to merge",
+    get title() { return connectorText("providers.bitbucket.bitbucketApprovalsRequiredToMerge"); },
   },
   {
     ruleId: "bitbucket-workspace-2fa-required",
-    title: "Bitbucket workspace two-step verification required",
+    get title() { return connectorText("providers.bitbucket.bitbucketWorkspaceTwoStepVerificationRequired"); },
   },
   {
     ruleId: "bitbucket-members-2fa",
-    title: "Bitbucket workspace members have two-step verification",
+    get title() { return connectorText("providers.bitbucket.bitbucketWorkspaceMembersHaveTwoStepVerification"); },
   },
   {
     ruleId: "bitbucket-workspace-admins-approved",
-    title: "Bitbucket workspace administrators approved",
+    get title() { return connectorText("providers.bitbucket.bitbucketWorkspaceAdministratorsApproved"); },
   },
   {
     ruleId: "bitbucket-accounts-linked-to-current-people",
-    title: "Bitbucket accounts linked to current people",
+    get title() { return connectorText("providers.bitbucket.bitbucketAccountsLinkedToCurrentPeople"); },
   },
   {
     ruleId: "bitbucket-repository-visibility-approved",
-    title: "Bitbucket repository visibility approved",
+    get title() { return connectorText("providers.bitbucket.bitbucketRepositoryVisibilityApproved"); },
   },
   {
     ruleId: "bitbucket-in-scope-repositories-covered",
-    title: "Bitbucket in-scope repositories covered",
+    get title() { return connectorText("providers.bitbucket.bitbucketInScopeRepositoriesCovered"); },
   },
 ] as const;
 
@@ -461,140 +462,140 @@ export async function recordBitbucketManualEvidence(
 /** Human-readable titles and guidance for run-level failures, never exposing raw API codes. */
 export const RUN_FAILURES: Record<BitbucketRunFailure, { title: string; description: string }> = {
   token_unreadable: {
-    title: "The Bitbucket Cloud API token could not be read",
-    description: "Check that the server token file is readable and contains a valid scoped Bitbucket Cloud API token, then run again.",
+    get title() { return connectorText("providers.bitbucket.theBitbucketCloudAPITokenCouldNotBe"); },
+    get description() { return connectorText("providers.bitbucket.checkThatTheServerTokenFileIsReadable"); },
   },
   token_refused: {
-    title: "Bitbucket Cloud refused the API token",
-    description: "The API token may have been revoked or expired. Rotate the server token file and reconnect, then run again.",
+    get title() { return connectorText("providers.bitbucket.bitbucketCloudRefusedTheAPIToken"); },
+    get description() { return connectorText("providers.bitbucket.theAPITokenMayHaveBeenRevokedOr"); },
   },
   scope_denied: {
-    title: "Bitbucket Cloud refused a required scope",
-    description: "Ensure the API token grants pull request, repository, and workspace read scopes, then run again.",
+    get title() { return connectorText("providers.bitbucket.bitbucketCloudRefusedARequiredScope"); },
+    get description() { return connectorText("providers.bitbucket.ensureTheAPITokenGrantsPullRequestRepository"); },
   },
   rate_limited: {
-    title: "Bitbucket Cloud rate-limited the collection run",
-    description: "Wait for the rolling one-hour rate-limit window to clear, then run again.",
+    get title() { return connectorText("providers.bitbucket.bitbucketCloudRateLimitedTheCollectionRun"); },
+    get description() { return connectorText("providers.bitbucket.waitForTheRollingOneHourRateLimit"); },
   },
   unavailable: {
-    title: "Bitbucket Cloud could not be reached",
-    description: "The service was unreachable or did not return a complete response. Try running again.",
+    get title() { return connectorText("providers.bitbucket.bitbucketCloudCouldNotBeReached"); },
+    get description() { return connectorText("providers.bitbucket.theServiceWasUnreachableOrDidNotReturn"); },
   },
 };
 
 export function connectErrorMessage(error: unknown): string {
   if (!(error instanceof ApiError)) {
-    return "Could not connect to Bitbucket Cloud. Try again.";
+    return connectorText("providers.bitbucket.couldNotConnectToBitbucketCloudTryAgain");
   }
   if (error.status === 409) {
     if (isWorkspaceConflictPayload(error.payload)) {
-      return `Bitbucket Cloud is currently connected to workspace ${error.payload.currentWorkspace}. Disconnect it before connecting to ${error.payload.requestedWorkspace}.`;
+      return connectorText("providers.bitbucket.bitbucketCloudIsCurrentlyConnectedToWorkspaceDisconnect", { v0: error.payload.currentWorkspace, v1: error.payload.requestedWorkspace });
     }
     switch (error.code) {
       case "bitbucket_not_configured":
-        return "Bitbucket Cloud is not configured on this server. Check Setup check for missing server settings.";
+        return connectorText("providers.bitbucket.bitbucketCloudIsNotConfiguredOnThisServer");
       case "bitbucket_token_unreadable":
-        return "The server API token file could not be read or does not contain a valid scoped API token.";
+        return connectorText("providers.bitbucket.theServerAPITokenFileCouldNotBe");
       case "bitbucket_token_refused":
-        return "Bitbucket Cloud refused the server API token. Check the token file and optional account email, then try again.";
+        return connectorText("providers.bitbucket.bitbucketCloudRefusedTheServerAPITokenCheck");
       case "bitbucket_scope_denied":
-        return "The server API token is missing one of the required Bitbucket Cloud scopes.";
+        return connectorText("providers.bitbucket.theServerAPITokenIsMissingOneOf");
       case "bitbucket_workspace_not_found":
-        return "That Bitbucket Cloud workspace was not found or is not accessible to the configured API token.";
+        return connectorText("providers.bitbucket.thatBitbucketCloudWorkspaceWasNotFoundOr");
       case "connector_disconnected":
-        return "Bitbucket Cloud was disconnected while connecting. Refresh and try again.";
+        return connectorText("providers.bitbucket.bitbucketCloudWasDisconnectedWhileConnectingRefreshAnd");
       case "collection_paused":
-        return "Collection is paused until an administrator confirms this restored installation.";
+        return connectorText("providers.common.collectionIsPausedUntilAnAdministratorConfirmsThis2");
       default:
-        return "Bitbucket Cloud could not be connected because the connection state changed. Refresh and try again.";
+        return connectorText("providers.bitbucket.bitbucketCloudCouldNotBeConnectedBecauseThe");
     }
   }
   if (error.status === 502) {
     return error.code === "bitbucket_rate_limited"
-      ? "Bitbucket Cloud rate-limited the request. Wait and try again."
-      : "Bitbucket Cloud could not be reached or repository discovery did not complete. Try again.";
+      ? connectorText("providers.bitbucket.bitbucketCloudRateLimitedTheRequestWaitAnd")
+      : connectorText("providers.bitbucket.bitbucketCloudCouldNotBeReachedOrRepository");
   }
   if (error.status === 400) {
-    return "Check the Bitbucket workspace slug, account email, and schedule interval.";
+    return connectorText("providers.bitbucket.checkTheBitbucketWorkspaceSlugAccountEmailAnd");
   }
-  return "Could not connect to Bitbucket Cloud. Try again.";
+  return connectorText("providers.bitbucket.couldNotConnectToBitbucketCloudTryAgain");
 }
 
 export function runErrorMessage(error: unknown): string {
-  if (!(error instanceof ApiError)) return "The Bitbucket Cloud run could not start.";
-  if (error.status === 404) return "Bitbucket Cloud is not connected.";
+  if (!(error instanceof ApiError)) return connectorText("providers.bitbucket.theBitbucketCloudRunCouldNotStart");
+  if (error.status === 404) return connectorText("providers.bitbucket.bitbucketCloudIsNotConnected");
   if (error.status === 409) {
     switch (error.code) {
       case "bitbucket_run_in_progress":
-        return "A Bitbucket Cloud run is already in progress.";
+        return connectorText("providers.bitbucket.aBitbucketCloudRunIsAlreadyInProgress");
       case "bitbucket_not_configured":
-        return "Bitbucket Cloud is not configured on this server.";
+        return connectorText("providers.bitbucket.bitbucketCloudIsNotConfiguredOnThisServer2");
       case "collection_paused":
-        return "Collection is paused until an administrator confirms this restored installation.";
+        return connectorText("providers.common.collectionIsPausedUntilAnAdministratorConfirmsThis2");
       default:
-        return "The run could not start right now. Try again.";
+        return connectorText("providers.bitbucket.theRunCouldNotStartRightNowTry");
     }
   }
-  return "The Bitbucket Cloud run could not complete. Try again.";
+  return connectorText("providers.bitbucket.theBitbucketCloudRunCouldNotCompleteTry");
 }
 
 export function scheduleErrorMessage(error: unknown): string {
-  if (!(error instanceof ApiError)) return "The schedule could not be saved. Try again.";
-  if (error.status === 404) return "Bitbucket Cloud is not connected.";
-  if (error.status === 400) return "Enter a whole number of hours from 1 to 168.";
-  return "The schedule could not be saved. Try again.";
+  if (!(error instanceof ApiError)) return connectorText("providers.common.theScheduleCouldNotBeSavedTryAgain");
+  if (error.status === 404) return connectorText("providers.bitbucket.bitbucketCloudIsNotConnected");
+  if (error.status === 400) return connectorText("providers.common.enterAWholeNumberOfHoursFrom12");
+  return connectorText("providers.common.theScheduleCouldNotBeSavedTryAgain");
 }
 
 export function disconnectErrorMessage(error: unknown): string {
   if (error instanceof ApiError && error.status === 404) {
-    return "Bitbucket Cloud is already disconnected.";
+    return connectorText("providers.bitbucket.bitbucketCloudIsAlreadyDisconnected");
   }
-  return "Bitbucket Cloud could not be disconnected. Try again.";
+  return connectorText("providers.bitbucket.bitbucketCloudCouldNotBeDisconnectedTryAgain");
 }
 
 export function repositoryDecisionErrorMessage(error: unknown): string {
-  if (!(error instanceof ApiError)) return "The repository decision could not be saved. Try again.";
-  if (error.status === 404) return "That repository or connection is no longer available.";
-  if (error.status === 400) return "Check the production branch name or out-of-scope reason and try again.";
-  return "The repository decision could not be saved. Try again.";
+  if (!(error instanceof ApiError)) return connectorText("providers.common.theRepositoryDecisionCouldNotBeSavedTry");
+  if (error.status === 404) return connectorText("providers.bitbucket.thatRepositoryOrConnectionIsNoLongerAvailable");
+  if (error.status === 400) return connectorText("providers.bitbucket.checkTheProductionBranchNameOrOutOf");
+  return connectorText("providers.common.theRepositoryDecisionCouldNotBeSavedTry");
 }
 
 export function retrospectiveApprovalError(error: unknown): { field?: "approver"; message: string } {
   if (!(error instanceof ApiError)) {
-    return { message: "The retrospective approval could not be recorded. Try again." };
+    return { message: connectorText("providers.common.theRetrospectiveApprovalCouldNotBeRecordedTry") };
   }
   if (error.status === 404) {
-    return { message: "The Bitbucket Cloud connection or repository was not found." };
+    return { message: connectorText("providers.bitbucket.theBitbucketCloudConnectionOrRepositoryWasNot") };
   }
   if (error.status === 400) {
     if (isRetrospectiveApproverErrorPayload(error.payload)) {
       if (error.payload.error === "self_approval_not_allowed") {
         return {
           field: "approver",
-          message: `Approver ${error.payload.approverBitbucketUuid} authored this pull request and cannot approve their own change.`,
+          message: connectorText("providers.bitbucket.approverAuthoredThisPullRequestAndCannotApprove", { v0: error.payload.approverBitbucketUuid }),
         };
       }
       return {
         field: "approver",
-        message: `Approver ${error.payload.approverBitbucketUuid} is not a recognized Bitbucket user UUID for this workspace.`,
+        message: connectorText("providers.bitbucket.approverIsNotARecognizedBitbucketUserUUID", { v0: error.payload.approverBitbucketUuid }),
       };
     }
-    return { message: "Check the repository, pull request number, approver UUID, and reason." };
+    return { message: connectorText("providers.bitbucket.checkTheRepositoryPullRequestNumberApproverUUID") };
   }
-  return { message: "The retrospective approval could not be recorded. Try again." };
+  return { message: connectorText("providers.common.theRetrospectiveApprovalCouldNotBeRecordedTry") };
 }
 
 export function manualEvidenceErrorMessage(error: unknown): string {
   if (!(error instanceof ApiError)) {
-    return "The manual evidence could not be recorded. Try again.";
+    return connectorText("providers.bitbucket.theManualEvidenceCouldNotBeRecordedTry");
   }
   if (error.status === 404) {
-    return "The active Bitbucket Cloud connection, target, or evidence document version was not found.";
+    return connectorText("providers.bitbucket.theActiveBitbucketCloudConnectionTargetOrEvidence");
   }
   if (error.status === 400) {
-    return "Check the check target, production branch, date, evidence document or SHA-256 digest, and notes.";
+    return connectorText("providers.bitbucket.checkTheCheckTargetProductionBranchDateEvidence");
   }
-  return "The manual evidence could not be recorded. Try again.";
+  return connectorText("providers.bitbucket.theManualEvidenceCouldNotBeRecordedTry");
 }
 
 export function effectiveHealth(view: BitbucketConnectionView): ConnectorHealth {

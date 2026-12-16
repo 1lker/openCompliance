@@ -1,3 +1,4 @@
+import { translate } from "../../i18n/controlsFrameworks";
 import { CheckboxInput } from "@astryxdesign/core/CheckboxInput";
 import { GUTTER_SELECTION_QUERY, useMediaQuery } from "../breakpoints";
 import type { SelectAllState } from "./useBulkSelection";
@@ -20,7 +21,7 @@ export function SelectAllRow({ selectAll }: { selectAll: SelectAllState }) {
     >
       <div className="oc-selection-cell">
         <CheckboxInput
-          label="Select all rows"
+          label={translate("allRows")}
           isLabelHidden
           value={selectAll.value}
           isDisabled={selectAll.isDisabled}
@@ -33,7 +34,7 @@ export function SelectAllRow({ selectAll }: { selectAll: SelectAllState }) {
         aria-hidden="true"
         onClick={selectAll.isDisabled ? undefined : selectAll.toggle}
       >
-        Select all
+        {translate("selectAll")}
       </span>
     </div>
   );

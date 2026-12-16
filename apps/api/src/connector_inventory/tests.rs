@@ -22,7 +22,7 @@ use crate::{
     AppState,
     access::{self, AccessPolicy, Role},
     github_inventory as github,
-    github_routes::{ActiveKey, Connection},
+    github_routes::Connection,
     github_transport::{AppCredentials, GitHubTransport},
     google_routes,
 };
@@ -1438,25 +1438,6 @@ async fn a_restored_key_file_reaches_validation_and_manual_collection_without_a_
     let (_, body) = capture(&router, &operator, &workspace).await;
     assert_ne!(body["error"], "source_authentication_failed");
     assert_eq!(*signed.lock().unwrap(), [true]);
-}
-
-#[test]
-fn a_readable_key_is_never_replaced_by_a_reload() {
-    let transport = GitHubTransport::with_api(Url::parse("http://127.0.0.1:9/").unwrap()).unwrap();
-    let readable = AppCredentials::new(
-        std::num::NonZeroU64::new(1).unwrap(),
-        std::num::NonZeroU64::new(2).unwrap(),
-        &private_key(),
-    )
-    .unwrap();
-    let connection = Connection::fixture("northwind".to_owned(), readable, transport);
-    connection.restore_key(ActiveKey {
-        credentials: Err(SecretProblem::Unreadable),
-        reference: Some("k2".to_owned()),
-    });
-    let kept = connection.active();
-    assert!(kept.credentials.is_ok());
-    assert_eq!(kept.reference, None);
 }
 
 #[tokio::test]

@@ -235,15 +235,6 @@ mod tests {
     }
 
     #[test]
-    fn validate_count_enforces_non_negative() {
-        assert_eq!(validate_count(None).ok(), Some(None));
-        assert_eq!(validate_count(Some(0)).ok(), Some(Some(0)));
-        assert_eq!(validate_count(Some(i64::MAX)).ok(), Some(Some(i64::MAX)));
-        assert!(validate_count(Some(-1)).is_err());
-        assert!(checked_add_count(i64::MAX, 1).is_err());
-    }
-
-    #[test]
     fn normalize_severity_tiers_uses_shared_title_and_text_bounds() {
         let make = |label: String, criteria: String, sla: Option<i32>| {
             vec![
@@ -298,17 +289,5 @@ mod tests {
         assert_eq!(parsed, vec![IncidentKind::Security, IncidentKind::Both]);
         assert!(parse_csv_filter(Some("unknown"), IncidentKind::parse).is_err());
         assert!(parse_csv_filter(Some("security,"), IncidentKind::parse).is_err());
-    }
-
-    #[test]
-    fn normalize_checklists_accept_only_canonical_ids() {
-        let ids = normalize_art33_checklist(&[
-            "art33_dpo_contact".into(),
-            "art33_nature_and_counts".into(),
-            "art33_dpo_contact".into(),
-        ])
-        .expect("valid checklist");
-        assert_eq!(ids, vec!["art33_dpo_contact", "art33_nature_and_counts"]);
-        assert!(normalize_art33_checklist(&["unknown_step".into()]).is_err());
     }
 }

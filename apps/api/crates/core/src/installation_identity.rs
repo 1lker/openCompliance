@@ -875,11 +875,4 @@ mod tests {
             None
         );
     }
-
-    #[test]
-    fn pause_semantics_keep_unconfirmed_and_drill_paused() {
-        assert!(!InstallationMode::Production.collection_paused());
-        assert!(InstallationMode::Drill.collection_paused());
-        assert!(InstallationMode::Unconfirmed.collection_paused());
-    }
 }

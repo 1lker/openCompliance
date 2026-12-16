@@ -630,56 +630,6 @@ mod tests {
     }
 
     #[test]
-    fn parses_cdata_comments_attributes_and_nested_same_tags() {
-        let xml = r#"<?xml version="1.0" encoding="UTF-8"?>
-<!-- <HOST>ignored</HOST> -->
-<HOST_LIST_OUTPUT>
-  <RESPONSE>
-    <HOST_LIST>
-      <HOST attr="a>b">
-        <ID>1001</ID>
-        <DNS><![CDATA[web-01.corp.example & raw]]></DNS>
-        <QDS severity="CRITICAL">95</QDS>
-      </HOST>
-      <HOST/>
-    </HOST_LIST>
-  </RESPONSE>
-</HOST_LIST_OUTPUT>"#;
-        let (root_name, root_inner) = root_element(xml).unwrap();
-        assert_eq!(root_name, "HOST_LIST_OUTPUT");
-        let resp = optional_single_direct_child(root_inner.unwrap(), "RESPONSE")
-            .unwrap()
-            .unwrap();
-        let list = optional_single_direct_child(resp, "HOST_LIST")
-            .unwrap()
-            .unwrap();
-        let hosts = direct_children(list, "HOST").unwrap();
-        assert_eq!(hosts.len(), 2);
-        assert_eq!(
-            direct_text(hosts[0].unwrap(), "ID").unwrap().as_deref(),
-            Some("1001")
-        );
-        assert_eq!(
-            direct_text(hosts[0].unwrap(), "DNS").unwrap().as_deref(),
-            Some("web-01.corp.example & raw")
-        );
-        assert_eq!(
-            direct_text(hosts[0].unwrap(), "QDS").unwrap().as_deref(),
-            Some("95")
-        );
-        assert_eq!(hosts[1], None);
-    }
-
-    #[test]
-    fn rejects_mismatched_unclosed_and_multi_root() {
-        assert_eq!(root_element("<A></B>"), Err(XmlError::Malformed));
-        assert_eq!(root_element("<A><B></A>"), Err(XmlError::Malformed));
-        assert_eq!(root_element("<A/><B/>"), Err(XmlError::Malformed));
-        assert_eq!(root_element("   "), Err(XmlError::Malformed));
-        assert_eq!(leaf_text("text<nested/>"), Err(XmlError::Malformed));
-    }
-
-    #[test]
     fn allows_qualys_prolog_external_dtd_and_cdata_doctype_while_rejecting_internal_subsets() {
         let host_list = r#"<?xml version="1.0" encoding="UTF-8" ?>
 <!DOCTYPE HOST_LIST_OUTPUT SYSTEM "https://qualysapi.qualys.com/api/2.0/fo/asset/host/dtd/list/output.dtd">

@@ -44,6 +44,9 @@ pub struct ReviseProgramRisk {
     /// Up to 2,000 characters after trimming.
     #[schema(max_length = 2000)]
     risk_statement: String,
+    /// Omit to preserve the previous scenarios, send [] to remove them.
+    #[schema(max_items = 10)]
+    scenarios: Option<Vec<super::RiskScenario>>,
     owner_member_id: String,
     /// Up to 30 program scope entry IDs.
     #[serde(default)]
@@ -85,6 +88,7 @@ impl From<ReviseProgramRisk> for CreateProgramRisk {
             request_id: revision.request_id,
             title: revision.title,
             risk_statement: revision.risk_statement,
+            scenarios: revision.scenarios.unwrap_or_default(),
             owner_member_id: revision.owner_member_id,
             scope_entry_ids: revision.scope_entry_ids,
             likelihood: revision.likelihood,
@@ -238,6 +242,7 @@ pub async fn append(
     let id = positive_id(&id)?;
     let Json(request) = payload.map_err(|_| invalid())?;
     let expected_revision = request.expected_revision;
+    let preserve_scenarios = request.scenarios.is_none();
     let mut input = CreateProgramRisk::from(request);
     let scope_ids = input.normalize(&member)?;
     if expected_revision < 1 {
@@ -260,6 +265,21 @@ pub async fn append(
             (saved, eligibility)
         }
     };
+    if preserve_scenarios {
+        let previous = sqlx::query_scalar::<_, sqlx::types::Json<Vec<super::RiskScenario>>>(
+            "SELECT scenarios FROM program_risk_snapshots
+             WHERE workspace_id=$1 AND risk_id=$2 AND revision=$3",
+        )
+        .bind(&member.workspace_id)
+        .bind(id)
+        .bind(expected_revision)
+        .fetch_optional(&mut *tx)
+        .await
+        .map_err(errors::database_unavailable)?;
+        if let Some(previous) = previous {
+            input.scenarios = previous.0;
+        }
+    }
     let (status, mut risk) = if let Some(saved) = saved {
         if saved.revision - 1 != expected_revision || !saved.matches(&input, &scope_ids) {
             return Err(errors::conflict(ErrorCode::RequestIdReused));
@@ -278,6 +298,7 @@ pub async fn append(
         let fields = RiskRevisionFields {
             title: &input.title,
             risk_statement: &input.risk_statement,
+            scenarios: &input.scenarios,
             owner_member_id: &input.owner_member_id,
             likelihood: input.likelihood,
             impact: input.impact,
@@ -339,6 +360,7 @@ pub async fn append(
 struct RiskRevisionFields<'a> {
     title: &'a str,
     risk_statement: &'a str,
+    scenarios: &'a [super::RiskScenario],
     owner_member_id: &'a str,
     likelihood: Option<RiskLevel>,
     impact: Option<RiskLevel>,
@@ -365,8 +387,8 @@ async fn insert_revision(
         "INSERT INTO program_risk_revisions (workspace_id,risk_id,revision,title,risk_statement,
              owner_member_id,active_owner_member_id,likelihood,impact,residual_likelihood,residual_impact,
              treatment_strategy,treatment_rationale,annex_a_codes,revised_by_member_id,request_id,
-             likelihood_score,impact_score,residual_likelihood_score,residual_impact_score)
-         VALUES ($1,$2,$3,$4,$5,$6,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,$18,$19)",
+             likelihood_score,impact_score,residual_likelihood_score,residual_impact_score,scenarios)
+         VALUES ($1,$2,$3,$4,$5,$6,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,$18,$19,$20)",
     )
     .bind(&member.workspace_id)
     .bind(risk_id)
@@ -387,6 +409,7 @@ async fn insert_revision(
     .bind(fields.scores[1])
     .bind(fields.scores[2])
     .bind(fields.scores[3])
+    .bind(sqlx::types::Json(fields.scenarios))
     .execute(&mut *connection)
     .await
     .map_err(errors::database_input)?;
@@ -552,6 +575,8 @@ pub struct BulkRiskOwnerOutcome {
 
 #[derive(FromRow)]
 struct CurrentRiskSnapshot {
+    #[sqlx(json)]
+    scenarios: Vec<super::RiskScenario>,
     revision: i32,
     title: String,
     risk_statement: String,
@@ -575,7 +600,7 @@ async fn current_snapshot(
     risk_id: i64,
 ) -> Result<CurrentRiskSnapshot, AppError> {
     sqlx::query_as(
-        "SELECT revision, title, risk_statement, owner_member_id, likelihood, impact,
+        "SELECT revision, title, risk_statement, scenarios, owner_member_id, likelihood, impact,
                 residual_likelihood, residual_impact, likelihood_score, impact_score,
                 residual_likelihood_score, residual_impact_score, treatment_strategy,
                 treatment_rationale, annex_a_codes
@@ -688,6 +713,7 @@ pub async fn bulk_reassign_owner(
         let fields = RiskRevisionFields {
             title: &head.title,
             risk_statement: &head.risk_statement,
+            scenarios: &head.scenarios,
             owner_member_id: &input.owner_member_id,
             likelihood: head.likelihood,
             impact: head.impact,

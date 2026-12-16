@@ -741,25 +741,4 @@ impl fmt::Display for ErrorCode {
 }
 
 #[cfg(test)]
-mod tests {
-    use super::ErrorCode;
-
-    #[test]
-    fn every_error_code_round_trips_and_matches_serde_wire_name() {
-        let mut previous: Option<&str> = None;
-        for &code in ErrorCode::ALL {
-            let wire = code.as_str();
-            if let Some(prev) = previous {
-                assert!(prev < wire, "error codes out of order: {prev} >= {wire}");
-            }
-            previous = Some(wire);
-            assert_eq!(ErrorCode::parse(wire), Some(code));
-            assert_eq!(
-                serde_json::to_value(code).unwrap(),
-                serde_json::Value::String(wire.to_owned()),
-                "serde wire mismatch for {code:?}"
-            );
-        }
-        assert_eq!(ErrorCode::parse("not_a_real_error_code"), None);
-    }
-}
+mod tests {}

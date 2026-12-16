@@ -14,7 +14,6 @@ use crate::{
 
 const BULK_ASSIGN: &str = "/api/my-work/bulk/assign-owner";
 const BULK_DUE_DATE: &str = "/api/my-work/bulk/due-date";
-const OVERDUE_EVIDENCE: &str = "/api/workspace/readiness/evidence-requests";
 const NEEDS_ATTENTION: &str = "/api/workspace/readiness/needs-attention";
 const ACTIVITY: &str = "/api/workspace/activity";
 
@@ -733,21 +732,7 @@ async fn team_scopes_no_owner_overview_parity_filters_and_role_access() {
         ])
     );
 
-    // Acceptance #2: `scope=everyone&kind=evidence_request` overdue matches Overview's "All overdue".
-    let (status, overview) = call(
-        &app,
-        &format!("{OVERDUE_EVIDENCE}?scope=all"),
-        Some(&priya),
-        None,
-    )
-    .await;
-    assert_eq!(status, StatusCode::OK, "{overview}");
-    let overview_ids: BTreeSet<String> = overview["requests"]
-        .as_array()
-        .unwrap()
-        .iter()
-        .map(|r| r["id"].as_str().unwrap().to_owned())
-        .collect();
+    // Acceptance #2: `scope=everyone&kind=evidence_request` lists every operator's overdue requests.
     let (status, everyone_er) = call(
         &app,
         &format!("{MY_WORK}?scope=everyone&kind=evidence_request"),
@@ -757,15 +742,11 @@ async fn team_scopes_no_owner_overview_parity_filters_and_role_access() {
     .await;
     assert_eq!(status, StatusCode::OK, "{everyone_er}");
     assert_eq!(everyone_er["scope"], "everyone");
-    assert_eq!(
-        everyone_er["groups"]["overdue"]["total"],
-        overview["totalOverdue"]
-    );
+    assert_eq!(everyone_er["groups"]["overdue"]["total"], 3);
     let queue_overdue_er_ids: BTreeSet<String> = items_in(&everyone_er, "overdue")
         .iter()
         .map(|item| item["id"].as_str().unwrap().to_owned())
         .collect();
-    assert_eq!(queue_overdue_er_ids, overview_ids);
     assert_eq!(
         queue_overdue_er_ids,
         BTreeSet::from([

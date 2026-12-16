@@ -198,17 +198,6 @@ pub(crate) const SCOPE_AUDIT_LOG_READ: &str = "vso.auditlog and View audit log p
 pub(crate) const SCOPE_ADVSEC_ALERTS_READ: &str =
     "vso.advsec and Advanced Security: view alerts permission";
 
-/// Complete list of read-only scopes for the Azure DevOps tests (NEVER `vso.tokenadministration`).
-#[cfg(test)]
-pub(crate) const ALL_READ_ONLY_SCOPES: [&str; 6] = [
-    SCOPE_CODE,
-    SCOPE_PROJECT,
-    SCOPE_GRAPH,
-    SCOPE_MEMBER_ENTITLEMENT,
-    SCOPE_AUDIT_LOG,
-    SCOPE_ADVSEC,
-];
-
 /// Scope purposes shown in connection details and setup documentation.
 pub(crate) const SCOPE_PURPOSES: [(&str, &str); 8] = [
     (
