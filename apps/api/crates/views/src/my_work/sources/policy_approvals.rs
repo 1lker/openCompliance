@@ -1,9 +1,9 @@
 use super::super::{Source, WorkAction, WorkKind};
 use crate::route_guard::APPROVE;
 
-/// Policies in use whose current revision was submitted for review and that no one has approved or
-/// returned yet, waiting since the submission. One row per policy: an earlier revision can no longer
-/// be reviewed once a later one exists, and a retired policy is not reviewed at all. Unassigned reviews retain the workspace-wide queue.
+/// Show one open review per policy, keeping the workspace queue for unassigned reviews.
+/// Named reviewers see only their own pending votes. The everyone view groups pending
+/// voters into a single item so pagination by policy ID remains unambiguous.
 pub(super) const SOURCE: Source = Source {
     kind: WorkKind::PolicyApproval,
     action: WorkAction::ReviewPolicy,
@@ -16,7 +16,16 @@ pub(super) const SOURCE: Source = Source {
 
 fn items() -> String {
     format!(
-        "{} AND (assigned.member_id IS NULL OR assigned.member_id=$2)",
+        "{} AND NOT EXISTS (
+            SELECT FROM policy_participants a
+            WHERE (a.workspace_id,a.policy_id,a.revision)=(policy.workspace_id,policy.id,head.revision)
+              AND a.duty='approver'
+            GROUP BY a.workspace_id,a.policy_id,a.revision
+            HAVING NOT bool_or(a.member_id=$2)
+        ) AND NOT EXISTS (
+            SELECT FROM policy_votes v WHERE (v.workspace_id,v.policy_id,v.revision,v.member_id)
+                =(policy.workspace_id,policy.id,head.revision,$2)
+        )",
         everyone()
     )
 }
@@ -26,7 +35,7 @@ fn everyone() -> String {
             NULL::text AS check_id,NULL::text AS evidence_revision_digest,head.title AS title,
             NULL::text AS detail,NULL::date AS due_on,
             (submission.submitted_at AT TIME ZONE 'UTC')::date AS waiting_since,
-            assigned.member_id AS owner_member_id,NULL::boolean AS owner_active,
+            NULL::text AS owner_member_id,NULL::boolean AS owner_active,
             FALSE AS can_move_due_date
      FROM program_policies policy
      JOIN LATERAL (
@@ -36,12 +45,7 @@ fn everyone() -> String {
      JOIN program_policy_submissions submission
        ON (submission.workspace_id,submission.policy_id,submission.revision)
           =(policy.workspace_id,policy.id,head.revision)
-     LEFT JOIN policy_participants assigned
-       ON (assigned.workspace_id,assigned.policy_id,assigned.revision)=(policy.workspace_id,policy.id,head.revision)
-       AND assigned.duty='approver'
-     WHERE NOT EXISTS (SELECT FROM policy_votes v WHERE (v.workspace_id,v.policy_id,v.revision,v.member_id)
-          =(policy.workspace_id,policy.id,head.revision,assigned.member_id))
-       AND policy.workspace_id=$1 AND policy.retired_at IS NULL
+     WHERE policy.workspace_id=$1 AND policy.retired_at IS NULL
        AND NOT EXISTS (
            SELECT 1 FROM program_policy_reviews review
            WHERE (review.workspace_id,review.policy_id,review.revision)

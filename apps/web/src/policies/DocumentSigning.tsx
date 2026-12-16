@@ -64,8 +64,8 @@ export function SignatureActions({ access, id, signed, onRefresh }: {
   });
   if (signed) return (
     <InlineRow>
-      <Button variant="ghost" size="sm" label="Signed PDF" onClick={() => download.mutate("signed")} />
-      <Button variant="ghost" size="sm" label="Certificate" onClick={() => download.mutate("certificate")} />
+      <Button variant="ghost" label="Signed PDF" onClick={() => download.mutate("signed")} />
+      <Button variant="ghost" label="Certificate" onClick={() => download.mutate("certificate")} />
     </InlineRow>
   );
   const doc = view.data;
@@ -78,9 +78,10 @@ export function SignatureActions({ access, id, signed, onRefresh }: {
           submitLabel="Sign revision" isSubmitting={sign.isPending} onSubmit={() => sign.mutate()}
           isDirty={Boolean(name || consent)} onClose={() => view.reset()}
           error={sign.isError ? "Could not confirm the signature. Reload the request before trying again." : undefined}
-          disabledReason={!/\p{L}/u.test(name) ? "Enter your full name." : !consent ? "Confirm your consent to sign." : undefined}>
+          disabledReason={!/\p{L}/u.test(name) ? "Enter your full name." : Array.from(name.trim()).length > 160
+            ? "Use at most 160 characters." : !consent ? "Confirm your consent to sign." : undefined}>
           <MarkdownText text={doc.content} />
-          <TextInput label="Full name" value={name} onChange={setName} maxLength={160} isDisabled={sign.isPending} />
+          <TextInput label="Full name" value={name} onChange={setName} isDisabled={sign.isPending} />
           <CheckboxInput label="I agree to sign this revision electronically." value={consent} onChange={setConsent}
             description="Your name and the times you viewed, consented and signed will appear on the completion certificate."
             isDisabled={sign.isPending} />

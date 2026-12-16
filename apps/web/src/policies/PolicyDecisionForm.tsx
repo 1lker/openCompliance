@@ -1,3 +1,4 @@
+import { Text } from "@astryxdesign/core/Text";
 import type { ISODateString } from "@astryxdesign/core/Calendar";
 import { RadioList, RadioListItem } from "@astryxdesign/core/RadioList";
 import { TextArea } from "@astryxdesign/core/TextArea";
@@ -139,9 +140,9 @@ export function PolicyReviewForm({ revision, busy, error, errorCode, refusal, on
           onBlur={() => { if (!normalized) setErrors((current) => ({ ...current, reason: `Enter a review reason of up to ${TEXT_MAX.toLocaleString("en")} characters.` })); }}
           status={errors.reason ? { type: "error", message: errors.reason } : undefined} />
         {decision === "approved" && deferPublication && (
-          <p>{signers
+          <Text as="p" color="secondary">{signers
             ? "After all approvals, each signatory will receive a request. Publication waits for every signature."
-            : "The last approver sets the effective date."}</p>
+            : "The last approver sets the effective date."}</Text>
         )}
         {decision === "approved" && !deferPublication && (
           <>

@@ -181,7 +181,7 @@ function receiptPeople<K extends string>(value: Record<string, unknown>, fields:
   return people;
 }
 
-export function decodeRevision(value: unknown, expectedId?: string): PolicyRevision {
+function decodeRevision(value: unknown, expectedId?: string): PolicyRevision {
   const raw = record(value);
   const {
     policyId, revision, title, content, createdAt, createdByMemberId, editedByMemberIds, state, change, submission, review, publication,

@@ -56,7 +56,7 @@ export function ParticipantField({ duty, access, revision, editable, onRefresh, 
       {!editable && !participants.length && <Text color="secondary">None assigned</Text>}
       {editable && (
         <>
-          <Button variant="ghost" size="sm" icon={<Icon icon="oc:add" />}
+          <Button variant="ghost" icon={<Icon icon="oc:add" />}
             label={participants.length ? "Manage" : `Add ${duty}`}
             aria-label={participants.length ? `Manage ${duty}s` : `Add ${duty}`}
             onClick={() => { setTarget(""); change.reset(); setOpen(true); }} />
