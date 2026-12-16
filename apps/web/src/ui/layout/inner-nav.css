@@ -1,5 +1,5 @@
 /*
- * Shared styles for area tabs, the tabs row, the cross-area arrival back link,
+ * Shared styles for area tabs, the tabs row, the cross-area arrival back link, the page header's wayfinding line,
  * and portal-safe origin tagging.
  * Uses only defined Astryx CSS tokens, zero @import, and zero astryx-* selectors.
  */
@@ -14,6 +14,68 @@
   min-inline-size: 0;
 }
 
+/*
+ * The wayfinding line (design-system page-frame, 16 Dec 2026; the line PR #1048's `record-page.css` draws on a record
+ * page, here on every page type): the arrival back link and the breadcrumb share one quiet line above the title,
+ * `‹ My work | Program › Controls`. Secondary ink at the body size, never underlined (at rest or on hover: the ink
+ * turns primary instead), `›` between crumbs, a hairline between the back link and the trail. Narrow screens wrap the
+ * trail under the back link.
+ */
+.oc-page-header:has(> .oc-arrival-back) {
+  flex-direction: row;
+  flex-wrap: wrap;
+  align-items: center;
+  column-gap: var(--spacing-3);
+}
+
+.oc-page-header:has(> .oc-arrival-back) > :not(.oc-arrival-back):not(.oc-breadcrumbs) {
+  flex-basis: 100%;
+}
+
+.oc-page-header > .oc-arrival-back,
+.oc-page-header > .oc-breadcrumbs {
+  display: flex;
+  align-items: center;
+  min-block-size: var(--size-element-sm);
+}
+
+.oc-page-header > .oc-arrival-back:has(+ .oc-breadcrumbs) {
+  padding-inline-end: var(--spacing-3);
+  border-inline-end: var(--border-width) solid var(--color-border);
+}
+
+.oc-arrival-back a,
+.oc-page-header > .oc-breadcrumbs a {
+  color: var(--color-text-secondary);
+  text-decoration: none;
+  transition: color var(--duration-fast) var(--ease-standard);
+}
+
+.oc-arrival-back a:hover,
+.oc-page-header > .oc-breadcrumbs a:hover {
+  color: var(--color-text-primary);
+  text-decoration: none;
+}
+
+/* The breadcrumb's "/" becomes a quiet "›"; the first crumb has none. */
+.oc-page-header > .oc-breadcrumbs li > span[aria-hidden="true"] {
+  display: inline-flex;
+  align-items: center;
+  font-size: 0;
+}
+
+.oc-page-header > .oc-breadcrumbs li > span[aria-hidden="true"]::after {
+  content: "›";
+  font-size: calc(var(--text-body-size) + 1px);
+  line-height: 1;
+  color: var(--color-text-secondary);
+  padding-inline: var(--spacing-0-5);
+}
+
+.oc-page-header > .oc-breadcrumbs li:first-child > span[aria-hidden="true"] {
+  display: none;
+}
+
 .oc-area-nav {
   min-inline-size: 0;
   inline-size: 100%;
@@ -26,8 +88,8 @@
 .oc-area-nav-list {
   display: flex;
   flex-wrap: nowrap;
-  align-items: stretch;
-  column-gap: var(--spacing-0-5);
+  align-items: center;
+  column-gap: var(--spacing-1);
   margin: 0;
   margin-inline-start: calc(-1 * var(--spacing-3));
   padding: 0;
@@ -42,25 +104,30 @@
 }
 
 /*
- * Every tab sits in primary ink at one weight; the current one differs by a thin ink underline
- * alone. The row scrolls sideways inside itself instead of wrapping.
+ * One tab style (design-system page-frame, 16 Dec 2026; the pills PR #1048 gives a record page's tabs): every tab is a
+ * pill, 32 px high (the touch target's 44 below 40rem and on a coarse pointer), `--spacing-3` either side of its
+ * label, primary ink at the regular weight. Hover fills it with the hover overlay; the current tab is filled in primary
+ * ink with the surface colour for its label, at medium weight. The row scrolls sideways inside itself instead of
+ * wrapping; its first label sits on the title's left edge.
  */
 .oc-area-nav-link {
   position: relative;
   display: inline-flex;
   align-items: center;
   column-gap: var(--spacing-1);
-  min-block-size: var(--size-element-sm);
+  min-block-size: var(--spacing-8);
   padding-block: var(--spacing-1);
   padding-inline: var(--spacing-3);
-  border-radius: var(--radius-element);
+  border-radius: var(--radius-full);
   font-size: var(--text-label-size);
   line-height: var(--text-label-leading);
   font-weight: var(--font-weight-normal);
   white-space: nowrap;
   color: var(--color-text-primary);
   text-decoration: none;
-  transition: background-color var(--duration-fast) var(--ease-standard);
+  transition:
+    background-color var(--duration-fast) var(--ease-standard),
+    color var(--duration-fast) var(--ease-standard);
 }
 
 .oc-area-nav-link:hover {
@@ -76,19 +143,23 @@
   outline-offset: calc(-1 * var(--focus-outline-width));
 }
 
-.oc-area-nav-link[aria-current="page"]::after {
-  content: "";
-  position: absolute;
-  inset-inline: var(--spacing-3);
-  inset-block-end: 0;
-  block-size: var(--spacing-0-5);
-  border-radius: var(--radius-full);
+.oc-area-nav-link[aria-current="page"],
+.oc-area-nav-link[aria-current="page"]:is(:hover, :active) {
   background-color: var(--color-text-primary);
+  color: var(--color-background-surface);
+  font-weight: var(--font-weight-medium);
 }
 
-/* Forced colors drop the underline's fill, so the border draws it in the system text colour. */
+/*
+ * Forced colours paint every background in the system canvas, so the current pill would vanish: there the current
+ * tab keeps a thin underline, drawn as a border in the system text colour.
+ */
 @media (forced-colors: active) {
   .oc-area-nav-link[aria-current="page"]::after {
+    content: "";
+    position: absolute;
+    inset-inline: var(--spacing-3);
+    inset-block-end: 0;
     box-sizing: border-box;
     border-block-end: var(--spacing-0-5) solid CanvasText;
   }
@@ -225,32 +296,44 @@
 }
 
 /*
- * A list's views under an area's tabs (ViewTabs level="secondary"): quiet pills instead of a second row of underlined
- * tabs. The current view is a filled pill; the others are plain text that fills on hover.
+ * A page's tab row sits on a hairline (as a record page's tabs do): the row of an area's tabs or a list's views in the
+ * page header, 8 px under the pills. A row of tabs inside the content is a secondary row (below) and has none.
  */
-.oc-view-tabs[data-level="secondary"] .oc-area-nav-list {
-  margin-inline-start: 0;
-  column-gap: var(--spacing-1);
+.oc-layout-header .oc-view-tabs[data-has-tabs="true"]:not([data-level="secondary"]):not(.oc-page-tabs .oc-view-tabs) {
+  padding-block-end: var(--spacing-2);
+  border-block-end: var(--border-width) solid var(--color-border);
 }
 
-.oc-view-tabs[data-level="secondary"] .oc-area-nav-link {
-  min-block-size: var(--size-element-sm);
-  padding-inline: var(--spacing-3);
-  border-radius: var(--radius-full);
+/*
+ * A secondary row of tabs: a list's views under an area's tabs (ViewTabs level="secondary"), and any ViewTabs inside the
+ * page content (a record's "To decide / Revoked / Kept", Trust Center's document states), where the page's own tabs
+ * are already the filled pills above. The same pills, quieter: the current one is filled with the muted surface and
+ * keeps primary ink; the others are secondary ink until hovered. No hairline.
+ */
+.oc-view-tabs:is([data-level="secondary"], .oc-page-regions .oc-view-tabs) .oc-area-nav-list {
+  margin-inline-start: 0;
+}
+
+.oc-view-tabs:is([data-level="secondary"], .oc-page-regions .oc-view-tabs) .oc-area-nav-link {
   color: var(--color-text-secondary);
 }
 
-.oc-view-tabs[data-level="secondary"] .oc-area-nav-link[aria-current="page"] {
+.oc-view-tabs:is([data-level="secondary"], .oc-page-regions .oc-view-tabs) .oc-area-nav-link:hover {
+  color: var(--color-text-primary);
+}
+
+.oc-view-tabs:is([data-level="secondary"], .oc-page-regions .oc-view-tabs) .oc-area-nav-link[aria-current="page"],
+.oc-view-tabs:is([data-level="secondary"], .oc-page-regions .oc-view-tabs) .oc-area-nav-link[aria-current="page"]:is(:hover, :active) {
   background-color: var(--color-background-muted);
   color: var(--color-text-primary);
 }
 
-.oc-view-tabs[data-level="secondary"] .oc-area-nav-link[aria-current="page"]::after {
-  content: none;
-}
-
 @media (forced-colors: active) {
-  .oc-view-tabs[data-level="secondary"] .oc-area-nav-link[aria-current="page"] {
+  .oc-view-tabs:is([data-level="secondary"], .oc-page-regions .oc-view-tabs) .oc-area-nav-link[aria-current="page"] {
     outline: var(--border-width) solid CanvasText;
+  }
+
+  .oc-view-tabs:is([data-level="secondary"], .oc-page-regions .oc-view-tabs) .oc-area-nav-link[aria-current="page"]::after {
+    content: none;
   }
 }

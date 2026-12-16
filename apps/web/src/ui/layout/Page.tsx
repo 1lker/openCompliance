@@ -599,7 +599,8 @@ export function Page({
     <Layout
       height={isAutoHeight ? "auto" : "fill"}
       contentWidth={contentWidth}
-      className={contentWidth === 640 ? "oc-page-layout oc-page-layout-narrow" : "oc-page-layout"}
+      // The page type names the frame's section style (`page.css`): a connection page's regions are cards, as a record's.
+      className={`oc-page-layout oc-page-type-${effectiveType}${contentWidth === 640 ? " oc-page-layout-narrow" : ""}`}
       header={headerSlot}
       content={contentSlot}
     />
