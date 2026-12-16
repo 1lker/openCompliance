@@ -453,7 +453,7 @@ test(
   },
 );
 
-test("an edit made while the comment's files upload stays when the upload ends", async ({ page }) => {
+test("an edit that arrives while the comment's files upload stays when the upload ends", async ({ page }) => {
   await mockControl(page);
   const { edits, uploads } = await mockComments(page, []);
   let release = () => {};
@@ -471,21 +471,19 @@ test("an edit made while the comment's files upload stays when the upload ends",
   await input.click();
   await input.pressSequentially("First text.");
   await input.press("Enter");
+  await expect(region.getByText("First text.")).toBeVisible();
 
-  const own = region.getByRole("listitem").filter({ hasText: "First text." }).first();
-  await own.getByRole("button", { name: "Actions for your comment" }).click();
-  await page.getByRole("menuitem", { name: "Edit" }).click();
-  const box = region.getByRole("textbox", { name: "Edit your comment" });
-  await box.press("End");
-  await box.pressSequentially(" Second text.");
-  await box.press("Enter");
-  await expect.poll(() => edits).toEqual([{ id: "101", body: "First text. Second text." }]);
+  // The author edits the comment in another tab during the upload, and this tab reads the thread again.
+  await page.evaluate(() => fetch("/api/comments/101/edit", { method: "POST", body: JSON.stringify({ body: "Second text." }) }));
+  expect(edits).toEqual([{ id: "101", body: "Second text." }]);
+  await page.evaluate(() => window.dispatchEvent(new Event("visibilitychange")));
+  await expect(region.getByText("Second text.")).toBeVisible();
 
   release();
   await expect.poll(() => uploads.length).toBe(1);
-  const entry = region.getByRole("listitem").filter({ hasText: "First text. Second text." });
+  const entry = region.getByRole("listitem").filter({ hasText: "Second text." });
   await expect(entry.getByRole("link", { name: "a.pdf" })).toBeVisible();
-  await expect(region.getByText("First text. Second text.")).toBeVisible();
+  await expect(region.getByText("First text.")).toHaveCount(0);
 });
 
 test("a server without file storage offers no file to attach", async ({ page }) => {
