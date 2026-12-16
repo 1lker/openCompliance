@@ -15,6 +15,7 @@ import { firstAllowedAuditsHref } from "../audits/AuditsShell";
 import { CONNECTOR_RETURNS } from "../connector-return/connectorReturn";
 import { isEvidenceDocumentsRoute } from "../evidence-documents/route";
 import { isEvidenceRequestsRoute } from "../evidence-register/route";
+import { isEvidenceExceptionsRoute } from "../check-exceptions/readinessRoute";
 import { isFocusedExceptionRoute } from "../evidence/exceptionRoute";
 import { HIPAA_PACK_ID, RISK_ASSESSMENT_TAB } from "../hipaa-risk-assessment/route";
 import { firstAllowedPrivacyHref } from "../privacy/PrivacyShell";
@@ -56,9 +57,10 @@ function guardView(view: WorkspaceView) {
     const { access } = context.session;
     const requests = view === "evidence" && isEvidenceRequestsRoute(search);
     const documents = view === "evidence" && isEvidenceDocumentsRoute(search);
+    const exceptions = view === "evidence" && isEvidenceExceptionsRoute(search);
     const evidenceSessionRoute = view === "evidence"
-      && (isFocusedExceptionRoute(search) || documents || requests);
-    if (isRouteRestricted(access, view, evidenceSessionRoute, requests, documents)) {
+      && (isFocusedExceptionRoute(search) || documents || requests || exceptions);
+    if (isRouteRestricted(access, view, evidenceSessionRoute, requests, documents, exceptions)) {
       throw new ViewRestrictedError(view);
     }
   };
@@ -221,7 +223,8 @@ export function createWorkspaceRouter(layout: RouteComponent) {
     getParentRoute: () => rootRoute,
     path: viewPaths.evidence,
     validateSearch: searchParams("check", "revision", "exception", "afterCheckedAt", "afterId", "renew", "section", "document",
-      "state", "owner", "framework", "control", "page", "followUp", "result", "q", "provider", "repository", "peek", "classification"),
+      "state", "owner", "framework", "control", "page", "followUp", "result", "q", "provider", "repository", "peek", "classification",
+      "scope"),
     ...screenOptions("evidence", () => import("./screens/EvidenceScreen")),
   });
   const evidenceRetentionRoute = createRoute({

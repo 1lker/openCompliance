@@ -1,4 +1,5 @@
 import { EmptyState } from "@astryxdesign/core/EmptyState";
+import ExceptionList from "../../check-exceptions/ExceptionList";
 import EvidenceDocuments from "../../evidence-documents/EvidenceDocuments";
 import { EvidenceSections } from "../../evidence-documents/EvidenceSections";
 import EvidenceRegister from "../../evidence-register/EvidenceRegister";
@@ -39,6 +40,12 @@ export default function EvidenceScreen() {
   if (session.evidenceRequests && access?.role === "operator" && reachesSection(access, "evidenceRegister")) {
     return (
       <EvidenceRegister key={sessionKey} access={access} search={search}
+        onNavigateSearch={onNavigateSearch} onAccessChange={onAccessChange} />
+    );
+  }
+  if (session.evidenceExceptions && access?.role === "operator" && reachesSection(access, "exceptionReadiness")) {
+    return (
+      <ExceptionList key={sessionKey} access={access} search={search}
         onNavigateSearch={onNavigateSearch} onAccessChange={onAccessChange} />
     );
   }
