@@ -46,7 +46,7 @@ export function PolicyEditorStyles() {
 .pe-body :is(li,td,th) p { margin: 0; }
 .pe-body code { background: var(--oc-field-fill); padding-inline: var(--spacing-1); border-radius: var(--radius-inner); }
 .pe-body a { color: inherit; font-weight: var(--font-weight-semibold); text-decoration: none; }
-.pe-body a:hover { text-decoration: underline; }
+.pe-body a:hover { background-color: var(--color-overlay-hover); box-shadow: 0 0 0 2px var(--color-overlay-hover); border-radius: var(--radius-inner); }
 .pe-body table { border-collapse: collapse; table-layout: fixed; width: 100%; }
 .pe-body :is(td,th) { border: 1px solid var(--color-border); padding: var(--spacing-2); text-align: start; vertical-align: top; }
 .pe-body th, .pe-body .selectedCell { background: var(--oc-field-fill); }

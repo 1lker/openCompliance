@@ -1,6 +1,6 @@
 import { useTranslation } from "react-i18next";
 import { packListName } from "./frameworkFamilies";
-import { Link } from "@astryxdesign/core/Link";
+import { TextLink } from "../ui/layout/TextLink";
 import { Text } from "@astryxdesign/core/Text";
 import { useState } from "react";
 import { Facts, InlineActionText } from "../ui/layout";
@@ -19,7 +19,7 @@ export function PackLicenceTrigger({ pack, onOpen }: { pack: PackSummary; onOpen
   return (
     <InlineActionText as="p" type="supporting">
       {attribution && <>{t("packAttribution", { source: attribution.source, edition: attribution.edition, licence: attribution.licence })}{" "}</>}
-      <Link onClick={onOpen} color="inherit" type="inherit" hasUnderline>{t("licenceNote")}</Link>
+      <TextLink onClick={onOpen} color="inherit" type="inherit">{t("licenceNote")}</TextLink>
     </InlineActionText>
   );
 }
