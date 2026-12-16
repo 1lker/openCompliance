@@ -1,0 +1,31 @@
+import { expect, test } from "@playwright/test";
+import { getSchema } from "@tiptap/core";
+import { extensions, openMarkdown, writeMarkdown } from "../src/ui/forms/policyMarkdown";
+
+test("editing one paragraph preserves the rest of a Markdown policy and its template tokens", () => {
+  const schema = getSchema(extensions);
+  for (const body of [
+    "1. Purpose\n\n[Identity Provider Name] must be reviewed.\nRecord the result.",
+    "## Owners\n\n- **@Ada**\n- *Reviewer*\n\n[Runbook](https://example.org/ops) and `auth_id`.",
+    "| Scope | Owner |\n| --- | --- |\n| Accounts | Operations |",
+    "1. Review\n2. Record",
+  ]) {
+    const source = "Policy\n\n" + body;
+    const original = openMarkdown(source);
+    expect(original, source).not.toBeNull();
+    const doc = schema.nodeFromJSON(original!);
+    expect(writeMarkdown(doc, original!, source)).toBe(source);
+    const edited = doc.replaceWith(1, 7, schema.text("Revised"));
+    const saved = writeMarkdown(edited, original!, source);
+    expect(saved, source).not.toBeNull();
+    if (body.includes("[Identity Provider Name]")) expect(saved).toContain("[Identity Provider Name]");
+    expect(schema.nodeFromJSON(openMarkdown(saved!)!).eq(edited)).toBe(true);
+  }
+});
+
+test("unsupported Markdown stays in source mode instead of losing content on import", () => {
+  for (const source of ["![diagram](https://example.org/image.png)", "<details>Private</details>",
+    "- [x] Reviewed", "| A | B |\n| --- | --- |\n| 1 | 2 | hidden |"]) {
+    expect(openMarkdown(source)).toBeNull();
+  }
+});
