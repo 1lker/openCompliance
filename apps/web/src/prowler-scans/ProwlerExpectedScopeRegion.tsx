@@ -1,3 +1,5 @@
+import { useTranslation } from "react-i18next";
+import { formatInlineCount, translate } from "../i18n/securityOperations";
 import { Button } from "@astryxdesign/core/Button";
 import { Icon } from "@astryxdesign/core/Icon";
 import { EmptyState } from "@astryxdesign/core/EmptyState";
@@ -32,13 +34,6 @@ import {
 
 type ScopeStateFilter = "all" | "not_assessed" | "assessed";
 
-const DIMENSION_OPTIONS: { value: ProwlerScopeItemKind; label: string }[] = [
-  { value: "check", label: "Checks" },
-  { value: "region", label: "Regions" },
-  { value: "service", label: "Services" },
-  { value: "check_region", label: "Check × region" },
-];
-
 export type ProwlerExpectedScopeRegionProps = {
   assessments: readonly ProwlerScopeAssessmentView[];
   onFilterFindings: (filters: ProwlerFindingsFilters) => void;
@@ -46,7 +41,7 @@ export type ProwlerExpectedScopeRegionProps = {
 
 function renderScopeVerdict(item: ProwlerScopeAssessmentView) {
   if (item.assessmentState === "not_assessed" || item.effectiveVerdict === null) {
-    return <Text color="secondary">No verdict</Text>;
+    return <Text color="secondary">{translate("prowler.scope.noVerdict")}</Text>;
   }
   return renderEffectiveVerdict(item.effectiveVerdict);
 }
@@ -66,11 +61,11 @@ function renderEffectiveVerdict(verdict: ProwlerEffectiveVerdict) {
 
 function findingsBreakdown(item: ProwlerScopeAssessmentView): string | undefined {
   const parts: string[] = [];
-  if (item.passedCount > 0) parts.push(`${item.passedCount} passed`);
-  if (item.failedCount > 0) parts.push(`${item.failedCount} failed`);
-  if (item.mutedCount > 0) parts.push(`${item.mutedCount} suppressed`);
-  if (item.exceptedCount > 0) parts.push(`${item.exceptedCount} excepted`);
-  if (item.insufficientEvidenceCount > 0) parts.push(`${item.insufficientEvidenceCount} insufficient`);
+  if (item.passedCount > 0) parts.push(translate("prowler.passedCount", { value: formatInlineCount(item.passedCount) }));
+  if (item.failedCount > 0) parts.push(translate("prowler.failedCount", { value: formatInlineCount(item.failedCount) }));
+  if (item.mutedCount > 0) parts.push(translate("prowler.mutedCount", { value: formatInlineCount(item.mutedCount) }));
+  if (item.exceptedCount > 0) parts.push(translate("prowler.exceptedCount", { value: formatInlineCount(item.exceptedCount) }));
+  if (item.insufficientEvidenceCount > 0) parts.push(translate("prowler.insufficientEvidenceCount", { value: formatInlineCount(item.insufficientEvidenceCount) }));
   return parts.length > 0 ? parts.join(" · ") : undefined;
 }
 
@@ -100,6 +95,14 @@ export function ProwlerExpectedScopeRegion({
   assessments,
   onFilterFindings,
 }: ProwlerExpectedScopeRegionProps) {
+  const { t } = useTranslation("security-operations");
+  const dimensionOptions: { value: ProwlerScopeItemKind; label: string }[] = [
+    { value: "check", label: t("prowler.scope.checks") },
+    { value: "region", label: t("prowler.scope.regions") },
+    { value: "service", label: t("prowler.scope.services") },
+    { value: "check_region", label: t("prowler.checkRegion") },
+  ];
+
   const [stateFilter, setStateFilter] = useState<ScopeStateFilter>("all");
   const [kindFilter, setKindFilter] = useState<ProwlerScopeItemKind | null>(null);
 
@@ -121,8 +124,15 @@ export function ProwlerExpectedScopeRegion({
 
   const meta = assessments.length > 0
     ? notAssessedCount > 0
-      ? `${assessedCount} of ${assessments.length} assessed · ${notAssessedCount} not assessed`
-      : `${assessedCount} of ${assessments.length} assessed`
+      ? t("prowler.scope.partial", {
+        assessed: formatInlineCount(assessedCount),
+        total: formatInlineCount(assessments.length),
+        missing: formatInlineCount(notAssessedCount),
+      })
+      : t("prowler.assessedCount", {
+        assessed: formatInlineCount(assessedCount),
+        total: formatInlineCount(assessments.length),
+      })
     : undefined;
 
   const hasLocalFilter = stateFilter !== "all" || kindFilter !== null;
@@ -131,7 +141,7 @@ export function ProwlerExpectedScopeRegion({
     () => [
       {
         key: "item",
-        header: "Scope item",
+        header: t("prowler.scope.item"),
         width: proportional(2.4, { minWidth: 0 }),
         renderCell: (row) => (
           <ItemLines
@@ -157,7 +167,7 @@ export function ProwlerExpectedScopeRegion({
       },
       {
         key: "coverage",
-        header: "Coverage",
+        header: t("prowler.scope.coverage"),
         width: proportional(1.3, { minWidth: 0 }),
         renderCell: (row) =>
           row.assessmentState === "not_assessed"
@@ -166,22 +176,22 @@ export function ProwlerExpectedScopeRegion({
       },
       {
         key: "verdict",
-        header: "Verdict",
+        header: t("prowler.verdict"),
         width: proportional(1.4, { minWidth: 0 }),
         renderCell: (row) => renderScopeVerdict(row),
       },
       {
         key: "findings",
-        header: "Findings",
+        header: t("prowler.findings"),
         width: proportional(1.1, { minWidth: 0 }),
         renderCell: (row) =>
           row.assessmentState === "not_assessed" ? (
-            <Text color="secondary" hasTabularNumbers>0 findings</Text>
+            <Text color="secondary" hasTabularNumbers>{t("prowler.findingCount", { count: 0, value: formatInlineCount(0) })}</Text>
           ) : (
             <ItemLines
               lead={(
                 <Text hasTabularNumbers>
-                  {row.findingCount} {row.findingCount === 1 ? "finding" : "findings"}
+                  {t("prowler.findingCount", { count: row.findingCount, value: formatInlineCount(row.findingCount) })}
                 </Text>
               )}
               supporting={findingsBreakdown(row)}
@@ -190,27 +200,27 @@ export function ProwlerExpectedScopeRegion({
       },
       {
         key: "action",
-        header: <VisuallyHidden>Actions</VisuallyHidden>,
+        header: <VisuallyHidden>{t("prowler.actions")}</VisuallyHidden>,
         align: "end",
         width: pixel(168),
         renderCell: (row) =>
           row.assessmentState === "assessed" ? (
             <Button
-              label="View findings"
+              label={t("prowler.viewFindings")}
               variant="ghost"
               onClick={() => onFilterFindings(filtersForScopeItem(row))}
             />
           ) : null,
       },
     ],
-    [onFilterFindings],
+    [onFilterFindings, t],
   );
 
   const narrowColumns: TableColumn<ProwlerScopeAssessmentView>[] = useMemo(
     () => [
       {
         key: "summary",
-        header: "Expected scope",
+        header: t("prowler.expectedScope"),
         renderCell: (row) => (
           <ItemLines
             lead={(
@@ -223,7 +233,7 @@ export function ProwlerExpectedScopeRegion({
                 items={[
                   scopeItemKindLabel(row.itemKind),
                   row.catalogRuleId ? <BreakAtSeparators key="rule" value={row.catalogRuleId} /> : undefined,
-                  `${row.findingCount} ${row.findingCount === 1 ? "finding" : "findings"}`,
+                  t("prowler.findingCount", { count: row.findingCount, value: formatInlineCount(row.findingCount) }),
                 ]}
               />
             )}
@@ -237,7 +247,7 @@ export function ProwlerExpectedScopeRegion({
                 </InlineRow>
                 {row.assessmentState === "assessed" && (
                   <Button
-                    label="View findings"
+                    label={t("prowler.viewFindings")}
                     variant="ghost"
                     onClick={() => onFilterFindings(filtersForScopeItem(row))}
                   />
@@ -248,33 +258,37 @@ export function ProwlerExpectedScopeRegion({
         ),
       },
     ],
-    [onFilterFindings],
+    [onFilterFindings, t],
   );
 
-  const countText = `${visibleRows.length} of ${assessments.length} ${assessments.length === 1 ? "item" : "items"}`;
+  const countText = t("prowler.scope.visible", {
+    count: assessments.length,
+    visible: formatInlineCount(visibleRows.length),
+    value: formatInlineCount(assessments.length),
+  });
 
   return (
     <Region
-      title="Expected scope"
+      title={t("prowler.expectedScope")}
       headingId="prowler-expected-scope-heading"
       meta={meta}
-      description="Expected checks, regions, services, and regional check pairs evaluated against this scan. Items without observed findings stay not assessed and never count as passing."
+      description={t("prowler.scope.description")}
     >
       {assessments.length === 0 ? (
         <EmptyState
           isCompact
           headingLevel={3}
-          title="No expected scope was configured for this scan"
-          description="Set expected checks, AWS regions, or services in Prowler import settings to flag unscanned scope on future imports."
+          title={t("prowler.scope.empty")}
+          description={t("prowler.scope.setup")}
         />
       ) : (
         <ContentStack>
           <FilterBar
-            label="Filter expected scope"
+            label={t("prowler.scope.filter")}
             count={countText}
             endContent={hasLocalFilter ? (
               <Button
-                label="Clear filters"
+                label={t("prowler.clearFilters")}
                 variant="ghost"
                 icon={<Icon icon="close" />}
                 onClick={() => {
@@ -285,21 +299,21 @@ export function ProwlerExpectedScopeRegion({
             ) : undefined}
           >
             <SegmentedControl
-              label="Scope coverage state"
+              label={t("prowler.scope.state")}
               value={stateFilter}
               onChange={(value) => setStateFilter(value as ScopeStateFilter)}
             >
-              <SegmentedControlItem value="all" label="All" />
-              <SegmentedControlItem value="not_assessed" label="Not assessed" />
-              <SegmentedControlItem value="assessed" label="Assessed" />
+              <SegmentedControlItem value="all" label={t("prowler.scope.all")} />
+              <SegmentedControlItem value="not_assessed" label={t("prowler.scope.notAssessed")} />
+              <SegmentedControlItem value="assessed" label={t("prowler.scope.assessed")} />
             </SegmentedControl>
             <Selector
-              label="Scope dimension"
+              label={t("prowler.scope.dimension")}
               isLabelHidden
-              placeholder="Any dimension"
+              placeholder={t("prowler.scope.anyDimension")}
               hasClear
               value={kindFilter}
-              options={DIMENSION_OPTIONS}
+              options={dimensionOptions}
               onChange={(value) => setKindFilter((value as ProwlerScopeItemKind | null) ?? null)}
             />
           </FilterBar>
@@ -308,11 +322,11 @@ export function ProwlerExpectedScopeRegion({
             <EmptyState
               isCompact
               headingLevel={3}
-              title="No scope items match these filters"
-              description="Clear the coverage or dimension filter to view every expected scope item for this scan."
+              title={t("prowler.scope.noMatches")}
+              description={t("prowler.scope.clearHint")}
               actions={(
                 <Button
-                  label="Clear filters"
+                  label={t("prowler.clearFilters")}
                   variant="secondary"
                   onClick={() => {
                     setStateFilter("all");

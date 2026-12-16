@@ -2,6 +2,7 @@ import { Button } from "@astryxdesign/core/Button";
 import { Text } from "@astryxdesign/core/Text";
 import { TextInput } from "@astryxdesign/core/TextInput";
 import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import { useTranslation } from "react-i18next";
 import type { WorkspaceAccess } from "../api";
 import { ActivityScopeError } from "../activity/transport";
 import { sameAccess, sessionScopeKey } from "../shared/access";
@@ -25,7 +26,6 @@ export type PagedBrowseResult<Item, Cursor> = {
 };
 
 type PagedBrowseError<Cursor> = {
-  message: string;
   term: string;
   cursor: Cursor | null;
 };
@@ -86,16 +86,17 @@ function ManualRecordFallback({
   status?: { type: "error"; message: string };
   isDisabled: boolean;
 }) {
+  const { t } = useTranslation("privacy");
   return (
     <ContentStack>
       <Text color="secondary">
-        Could not load {noun} to browse right now. Retry browsing or enter the record ID manually.
+        {t("dsr.browseFailed", { noun })}
       </Text>
       <Actions>
-        <Button label="Retry" variant="secondary" isDisabled={isDisabled} onClick={onRetry} />
+        <Button label={t("actions.retry")} variant="secondary" isDisabled={isDisabled} onClick={onRetry} />
       </Actions>
       <TextInput
-        label="Record ID"
+        label={t("dsr.recordId")}
         description={description}
         placeholder={placeholder}
         value={value}
@@ -143,6 +144,7 @@ export function DsrSinglePagedTargetPicker<Item, Cursor>({
   manualDescription,
   manualPlaceholder,
 }: DsrSinglePagedTargetPickerProps<Item, Cursor>) {
+  const { t } = useTranslation("privacy");
   const scopeKey = sessionScopeKey(access).join("\0");
   const [searchState, setSearchState] = useState<{ scopeKey: string; term: string }>({
     scopeKey,
@@ -181,8 +183,6 @@ export function DsrSinglePagedTargetPicker<Item, Cursor>({
   onSelectItemRef.current = onSelectItem;
   const onResetRef = useRef(onReset);
   onResetRef.current = onReset;
-  const loadErrorMessageRef = useRef(loadErrorMessage);
-  loadErrorMessageRef.current = loadErrorMessage;
 
   function clearState() {
     listAbort.current?.abort();
@@ -248,17 +248,8 @@ export function DsrSinglePagedTargetPicker<Item, Cursor>({
           onAccessChangeRef.current(failure);
           return;
         }
-        const nextError: PagedBrowseError<Cursor> = {
-          message: loadErrorMessageRef.current,
-          term,
-          cursor,
-        };
-        if (cursor === null && itemsRef.current === undefined) {
-          setInitialError(true);
-          setLoadError(nextError);
-        } else {
-          setLoadError(nextError);
-        }
+        if (cursor === null && itemsRef.current === undefined) setInitialError(true);
+        setLoadError({ term, cursor });
       },
     ).finally(() => {
       if (!controller.signal.aborted) {
@@ -290,10 +281,7 @@ export function DsrSinglePagedTargetPicker<Item, Cursor>({
 
   useEffect(() => () => listAbort.current?.abort(), []);
 
-  const records = useMemo<PickerRecord[]>(
-    () => (items ?? []).map(toPickerRecord),
-    [items, toPickerRecord],
-  );
+  const records = (items ?? []).map(toPickerRecord);
 
   const selectedKeys = useMemo(
     () => new Set(selectedItem ? [getKey(selectedItem)] : []),
@@ -337,7 +325,7 @@ export function DsrSinglePagedTargetPicker<Item, Cursor>({
           description={deniedDescription}
         />
         <TextInput
-          label="Record ID"
+          label={t("dsr.recordId")}
           description={manualDescription}
           placeholder={manualPlaceholder}
           value={value}
@@ -398,7 +386,7 @@ export function DsrSinglePagedTargetPicker<Item, Cursor>({
         searchLabel={searchLabel}
         searchDescription={searchDescription}
         loading={loading}
-        error={loadError?.message}
+        error={loadError ? loadErrorMessage : undefined}
         onRetry={() => {
           if (loadError) fetchRows(loadError.term, loadError.cursor);
           else fetchRows(search, null);

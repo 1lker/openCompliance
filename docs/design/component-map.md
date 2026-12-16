@@ -78,7 +78,7 @@ Before a UI change, run the checklist in [`.claude/skills/design-rules/SKILL.md`
 | `DropdownMenu`, `DropdownMenuItem` (A) | `@astryxdesign/core/DropdownMenu` | Menus with a visible label (account, appearance). | 10 / 9 · 5 | — |
 | `SortMenu` | `ui/SortMenu.tsx` | Last in the `FilterBar`; outlined, current order as its label, icon-only below 640 px. | 6 · 6 registers | No separate sort row. |
 | `ToggleButton` (A) | `@astryxdesign/core/ToggleButton` | A button that stays on or off. | 3 · connector-coverage, risk-register | Never `Button aria-pressed`. |
-| `RowHoverActions` | `ui/layout/Rows.tsx` | Ghost `⋯` in secondary ink until hover, focus or an open menu; overlays the status at the end on wide hover-capable screens; `isBusy` keeps it shown. | 16 · 9 | No per-row visible buttons. |
+| `RowHoverActions` | `ui/layout/Rows.tsx` | Ghost `⋯`, always there, in secondary ink until hover, focus or an open menu, in its own place after the status (never over it); `isBusy` shows progress on it. | 16 · 9 | No per-row visible buttons. |
 | `SubMenu` | `ui/overlay/SubMenu.tsx` | Nested menu inside the shell menus only. | 2 · ui | — |
 
 ## 3. Badges and status
@@ -113,17 +113,17 @@ Before a UI change, run the checklist in [`.claude/skills/design-rules/SKILL.md`
 
 | Component | File | Rules | Used | Use instead / never |
 | --- | --- | --- | --- | --- |
-| `RegisterTable` | `ui/layout/RegisterTable.tsx` | Owns density, dividers, hover, control size, stacking below its fit, the current-row fill (square, between hairlines). Rows, hairlines and header rule on the content edge; only the hover fill reaches `--spacing-3` past it. Headers 13 px medium secondary; numbers right-aligned tabular. | 177 · 77 | Astryx `Table` in a screen (lint). |
+| `RegisterTable` | `ui/layout/RegisterTable.tsx` | Owns density, dividers, hover, control size, stacking below its fit, the row fill (rounded, never wider than what holds the list: content edge to content edge on the page with the text `--spacing-3` inside; `--spacing-3` past the text inside a card). Headers 13 px medium secondary; numbers right-aligned tabular. | 177 · 77 | Astryx `Table` in a screen (lint). |
 | `Rows`, `ListRow`, `RowSummary`, `DividerRows`, `DividerRow`, `FoldedRows` | `ui/layout/Rows.tsx` | One-line records: title line (medium) + one meta line; `⋯` on the title line; log rows `--spacing-3` block padding. | 212 / 70 / 42 / 76 / 7 / 20 · 74 | No raw lists. |
-| `RowSection`, `RowSections` | `ui/layout/Rows.tsx` | A group: plain header on a hairline (transparent, 1 px bottom border, medium label, tabular secondary count, subtle hover). Action group first and open. The label names the state, rows drop that chip. | 10 / 6 · connectors, controls, inbox, members | — |
+| `RowSection`, `RowSections` | `ui/layout/Rows.tsx` | A group: plain header on a hairline (transparent, 1 px bottom border, medium label, tabular secondary count, subtle rounded hover in the place a row's fill has). Action group first and open. The label names the state, rows drop that chip. | 10 / 6 · connectors, controls, inbox, members | — |
 | `ItemLines` | `ui/layout/ItemLines.tsx` | Lead (medium) + supporting + body, `gap={1}`. | 163 · 36 | — |
 | `IndentedRow`, `NestedWorkItemRow` | `ui/layout/TextHelpers.tsx`, `ui/layout/NestedWorkItemRow.tsx` | Indent `--spacing-4`, set once. | 6 / 2 | — |
 | `RowWithAction` | `ui/RowWithAction.tsx` | A summary with its one action; wraps below 640 px. | 24 · 13 | — |
 | `ListItem` (A) | `@astryxdesign/core/List` | Inside `Rows` only. | 146 · 60 | `ListRow`. |
 | `Pager` | `ui/states/Pager.tsx` | `26–50` / `1–25 of 143` (en dash), two outlined steps `Previous page` / `Next page`, never a guessed total. | 53 · 24 | Astryx `Pagination` in a screen (lint). |
 | `RecordPages`, `CursorPagination` | `ui/layout/RecordPages.tsx` | Cursor-paged lists; the same `Pager`, `Page 3` without a range. | 28 / 3 | No "Load more" outside newest-first logs. |
-| `FilterBar`, `FilterSelector`, `NarrowFilters` | `ui/layout/FilterBar.tsx` | Search (hairline box, no fill), then facet chips at `--radius-element` (dashed `+ Field` unapplied; solid `Field \| value ×` applied), `SegmentedControl` for a mode, count, `SortMenu` last; below 40rem facets fold into `NarrowFilters`. Pages pass no `variant`. | 61 / 30 / 11 · 36 | No custom filter rows. |
-| `SelectAllRow`, `SelectionTray`, `SelectionToolbarSlot`, `SelectionToolbarFrame`, `TableSelectionToolbar` (A) | `ui/layout/SelectAllRow.tsx`, `ui/pickers/RecordPicker.tsx`, `ui/layout/TextHelpers.tsx` | Gutter checkboxes on wide fine-pointer screens; select-all hidden until a row is selected (shows on focus); one select-all above sections. | 3 / 10 / 8 / 7 / 7 | — |
+| `FilterBar`, `FilterSelector`, `NarrowFilters` | `ui/layout/FilterBar.tsx` | Search (hairline box, no fill), then facet buttons at `--radius-element` with a solid hairline (`Field ⌄` unapplied, never dashed or with a plus; tinted `Field \| value ×` applied), `SegmentedControl` for a mode, count, `SortMenu` last; below 40rem facets fold into `NarrowFilters`. Pages pass no `variant`. | 61 / 30 / 11 · 36 | No custom filter rows. |
+| `SelectAllRow`, `SelectionTray`, `SelectionToolbarSlot`, `SelectionToolbarFrame`, `TableSelectionToolbar` (A) | `ui/layout/SelectAllRow.tsx`, `ui/pickers/RecordPicker.tsx`, `ui/layout/TextHelpers.tsx` | Checkboxes inside the row, shown on hover, on wide fine-pointer screens; select-all hidden until a row is selected (shows on focus); one select-all above sections. | 3 / 10 / 8 / 7 / 7 | — |
 
 ## 6. Tabs, headers and page frames
 
@@ -137,6 +137,7 @@ Before a UI change, run the checklist in [`.claude/skills/design-rules/SKILL.md`
 | `SegmentedControl` (A) | `@astryxdesign/core/SegmentedControl` | Two or three views of one list; never a form value, never steps. | 13 · 10 | `RadioList` in a form. |
 | `Heading` (A) | `@astryxdesign/core/Heading` | Level 1 from `PageHeader` only; levels 2–3 outside `Region`; never `weight`, `size`, `type` in a screen (lint); never level 4+ (lint). | 108 · 35 | `Region`, `PeekBlock`. |
 | `SplitView` | `ui/layout/SplitView.tsx` | Evidence inspector, audit evidence review, requirement tree only. | 3 · evidence, framework-packs | No `ResizeHandle` / `useResizable` in a screen (lint). |
+| `DetailPane`, `PaneHeader`, `PaneProperties` | `ui/layout/DetailPane.tsx` | The record a `SplitView` reading pane shows: header (title wraps, actions top right, status under the title), a failing record's reason as one `Notice`, the facts in a compact Properties card, every section a card with the tinted title bar, history as `TimelineEntry` rows. | 1 · evidence | No `Facts placement="strip"` under a pane title; no unframed `Heading` section in a pane. |
 | `OriginScope` | `ui/layout/OriginScope.tsx` | Records the origin for `ArrivalBackLink`. | 22 · 9 | — |
 | `ContentStack`, `TightStack`, `InlineRow`, `ProseMeasure` | `ui/layout/TextHelpers.tsx`, `ui/layout/InlineFacts.tsx` | The only stacks a screen uses; no spacing props. | 511 / 777 / 287 / 26 | No `VStack` / `HStack` in screens (layout lint). |
 

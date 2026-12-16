@@ -1,3 +1,5 @@
+import { formatCount } from "../i18n/incidents-actions-registers";
+import { useTranslation } from "react-i18next";
 import { Banner } from "@astryxdesign/core/Banner";
 import { Button } from "@astryxdesign/core/Button";
 import { CheckboxInput } from "@astryxdesign/core/CheckboxInput";
@@ -21,8 +23,6 @@ import {
 } from "./transport";
 import { Notice } from "../ui/states";
 
-const NO_DECISION_REASON =
-  "Record an exclusion or an implementation status for at least one Annex A control before approving.";
 
 export default function SoaApproveDialog({
   access,
@@ -39,6 +39,7 @@ export default function SoaApproveDialog({
   onClose: () => void;
   onAccessChange: (error?: ApiError) => void;
 }) {
+  const { t } = useTranslation("incidents-actions-registers");
   const isLastEditor = version.updatedByMemberId === access.memberId;
   const [approvalNote, setApprovalNote] = useState("");
   const [singleOperator, setSingleOperator] = useState(false);
@@ -95,7 +96,7 @@ export default function SoaApproveDialog({
         setNeedsSingleOperator(true);
         resetRequestId();
         setError(
-          "You made the latest edit to this draft. Ask another approver to approve it, or confirm a single-operator approval below.",
+          t("youMadeTheLatestEditToThis"),
         );
         return;
       }
@@ -108,30 +109,30 @@ export default function SoaApproveDialog({
         resetRequestId();
         const codes = annexACodesFromError(failure);
         const list = codes.length > 0 ? ` (${codes.join(", ")})` : "";
-        setError(`Every excluded Annex A control requires a justification before approval${list}.`);
+        setError(t("everyExcludedAnnexAControlRequiresA", { list }));
         return;
       }
       if (code === "iso27001_soa_no_decisions") {
         resetRequestId();
-        setError(NO_DECISION_REASON);
+        setError(t("recordAnExclusionOrAnImplementationStatus"));
         return;
       }
       if (code === "revision_changed") {
         resetRequestId();
         setRevisionConflict(true);
-        setError("This draft changed since you opened it. Reload the draft before approving.");
+        setError(t("thisDraftChangedSinceYouOpenedIt"));
         return;
       }
       if (code === "iso27001_soa_not_draft") {
-        setError("This Statement of Applicability version is already approved.");
+        setError(t("thisStatementOfApplicabilityVersionIsAlready"));
         return;
       }
       if (code === "request_id_reused") {
         resetRequestId();
-        setError("This approval request conflicted with a previous attempt. Review the details and try again.");
+        setError(t("thisApprovalRequestConflictedWithAPrevious"));
         return;
       }
-      setError("Could not approve this Statement of Applicability draft. Try again.");
+      setError(t("couldNotApproveThisStatementOfApplicability"));
     } finally {
       if (controllerRef.current === controller) {
         controllerRef.current = null;
@@ -142,30 +143,31 @@ export default function SoaApproveDialog({
 
   return (
     <FormDialog
-      title={`Approve Statement of Applicability v${version.versionNumber}`}
-      subtitle={`Freezes revision ${version.revision} and all 93 Annex A entries as an immutable version.`}
+      cancelLabel={t("cancel")}
+      title={t("approveStatementOfApplicabilityV", { versionNumber: formatCount(version.versionNumber) })}
+      subtitle={t("freezesRevisionAndAll93AnnexA", { revision: formatCount(version.revision) })}
       isOpen
       onClose={onClose}
       onSubmit={() => void handleSubmit()}
-      submitLabel="Approve version"
+      submitLabel={t("approveVersion")}
       isSubmitting={busy}
       error={revisionConflict ? undefined : error || undefined}
       disabledReason={
         noteTooLong
-          ? `Keep the approval note within ${TEXT_MAX} characters.`
+          ? t("keepTheApprovalNoteWithinCharacters", { limit: formatCount(TEXT_MAX) })
           : !hasDecision
-            ? NO_DECISION_REASON
+            ? t("recordAnExclusionOrAnImplementationStatus")
             : undefined
       }
     >
       {revisionConflict && (
         <Notice
           status="error"
-          title="Draft changed since you opened it"
+          title={t("draftChangedSinceYouOpenedIt")}
           description={error}
           action={(
             <Button
-              label="Reload draft"
+              label={t("reloadDraft")}
               variant="secondary"
               onClick={() => {
                 onReload();
@@ -179,30 +181,28 @@ export default function SoaApproveDialog({
       {version.missingJustificationCount > 0 && (
         <Banner
           status="warning"
-          title={`${version.missingJustificationCount} excluded ${version.missingJustificationCount === 1 ? "control lacks" : "controls lack"} a justification`}
-          description="Approval will be refused until every excluded Annex A control has a non-empty justification."
+          title={t("excludedControlLacksAJustification", { count: version.missingJustificationCount, missingJustificationCount: formatCount(version.missingJustificationCount) })}
+          description={t("approvalWillBeRefusedUntilEveryExcluded")}
         />
       )}
 
       <Facts placement="stack">
-        <MetadataListItem label="Title">{version.title}</MetadataListItem>
-        <MetadataListItem label="Controls">
+        <MetadataListItem label={t("title")}>{version.title}</MetadataListItem>
+        <MetadataListItem label={t("controls")}>
           <Text hasTabularNumbers>
-            {version.applicableCount} applicable · {version.excludedCount} excluded
-          </Text>
+            {t("applicabilityTotals", { included: formatCount(version.applicableCount), excluded: formatCount(version.excludedCount) })}</Text>
         </MetadataListItem>
-        <MetadataListItem label="Implementation status recorded">
+        <MetadataListItem label={t("implementationStatusRecorded")}>
           <Text hasTabularNumbers>
-            {statusRecordedCount} of {version.applicableCount} applicable
-          </Text>
+            {t("recordedTotal", { recorded: formatCount(statusRecordedCount), included: formatCount(version.applicableCount) })}</Text>
         </MetadataListItem>
-        <MetadataListItem label="Missing justifications">
-          <Text hasTabularNumbers>{version.missingJustificationCount}</Text>
+        <MetadataListItem label={t("missingJustifications")}>
+          <Text hasTabularNumbers>{formatCount(version.missingJustificationCount)}</Text>
         </MetadataListItem>
       </Facts>
 
       <TextArea
-        label="Approval note"
+        label={t("approvalNote")}
         value={approvalNote}
         onChange={(value) => {
           setApprovalNote(value);
@@ -213,13 +213,13 @@ export default function SoaApproveDialog({
         maxLength={TEXT_MAX}
         isOptional
         isDisabled={busy}
-        status={noteTooLong ? { type: "error", message: `Keep the note within ${TEXT_MAX} characters.` } : undefined}
+        status={noteTooLong ? { type: "error", message: t("keepTheNoteWithinCharacters", { limit: formatCount(TEXT_MAX) }) } : undefined}
       />
 
       {(isLastEditor || needsSingleOperator) && (
         <CheckboxInput
-          label="Approve without an independent approver"
-          description="Record a single-operator approval because you made the latest edit to this draft."
+          label={t("approveWithoutAnIndependentApprover")}
+          description={t("singleOperatorDraft")}
           value={singleOperator}
           onChange={(checked) => {
             setSingleOperator(checked);

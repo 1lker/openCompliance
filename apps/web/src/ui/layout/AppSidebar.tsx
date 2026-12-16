@@ -1,3 +1,5 @@
+import { formatCount } from "../format";
+import { useTranslation } from "react-i18next";
 import { useAppShellMobile } from "@astryxdesign/core/AppShell";
 import { DropdownMenu, DropdownMenuDivider, DropdownMenuGroup, DropdownMenuItem } from "@astryxdesign/core/DropdownMenu";
 import { useSideNavRenderMode } from "@astryxdesign/core/SideNav";
@@ -27,8 +29,9 @@ import type { ShellNavGroup, ShellNavItem } from "./WorkspaceShellFrame";
 export const DockModeContext = createContext<"rail" | "drawer" | "sidebar">("rail");
 
 /** The inbox's name with its unread count, as a screen reader hears it. */
-function inboxLabel(count: number | undefined): string {
-  return count !== undefined && count > 0 ? `Inbox, ${count} unread` : "Inbox";
+function useInboxLabel(count: number | undefined): string {
+  const { t } = useTranslation("shell-home");
+  return count !== undefined && count > 0 ? t("nav.unread", { value: formatCount(count) }) : t("nav.inbox");
 }
 
 /** One 16 px lucide glyph, as the shadcn sidebar draws its icons. */
@@ -65,7 +68,7 @@ function PanelMenuIcon(props: SVGProps<SVGSVGElement>) {
 /** `SidebarMenuBadge`: a plain tabular number at the row's end, no pill. */
 function MenuBadge({ count }: { count?: number }) {
   if (!count || count <= 0) return null;
-  return <span className="oc-sb-badge" aria-hidden="true">{count > 999 ? "999+" : count}</span>;
+  return <span className="oc-sb-badge" aria-hidden="true">{count > 999 ? "999+" : formatCount(count)}</span>;
 }
 
 /** A top-level page row (`SidebarMenuButton` as a link). */
@@ -115,12 +118,14 @@ function MenuLink({
  */
 function Section({
   group,
+  recordTarget,
   collapsed,
   isOpen,
   onToggle,
   onNavigate,
 }: {
   group: ShellNavGroup;
+  recordTarget?: (node: HTMLDivElement | null) => void;
   collapsed: boolean;
   isOpen: boolean;
   onToggle: () => void;
@@ -192,6 +197,7 @@ function Section({
                 >
                   <span>{item.label}</span>
                 </a>
+                {item.isSelected && showsSub && recordTarget && <div ref={recordTarget} />}
               </li>
             ))}
           </ul>
@@ -204,6 +210,7 @@ function Section({
 /** `TeamSwitcher`: the brand mark, the workspace's name over one short line, and the chevrons that say it opens. */
 function TeamSwitcher({
   workspaceName,
+  workspaceMark,
   workspaceNote,
   settings,
   collapsed,
@@ -212,6 +219,7 @@ function TeamSwitcher({
   onNavigate,
 }: {
   workspaceName: ReactNode;
+  workspaceMark: ReactNode;
   workspaceNote?: ReactNode;
   settings?: ShellNavItem;
   collapsed: boolean;
@@ -219,6 +227,7 @@ function TeamSwitcher({
   onToggleCollapsed?: () => void;
   onNavigate?: (event: MouseEvent) => void;
 }) {
+  const { t } = useTranslation("shell-home");
   const [isOpen, setOpen] = useState(false);
   return (
     <DropdownMenu
@@ -227,26 +236,26 @@ function TeamSwitcher({
       menuWidth={224}
       isMenuOpen={isOpen}
       onOpenChange={setOpen}
-      aria-label="Workspace"
+      aria-label={t("nav.workspace")}
       data-oc-nav="rail"
       className="oc-sb-team-menu"
       renderTrigger={(triggerProps) => (
-        <button type="button" className="oc-sb-btn oc-sb-btn-lg" aria-label="Workspace" {...triggerProps}>
-          <WorkspaceBrandMark />
+        <button type="button" className="oc-sb-btn oc-sb-btn-lg" aria-label={t("nav.workspace")} {...triggerProps}>
+          {workspaceMark}
           <span className="oc-sb-body">
             <span className="oc-sb-lg-text">
               <span className="oc-sb-lg-name">{workspaceName}</span>
-              <span className="oc-sb-lg-note">{workspaceNote ?? "Workspace"}</span>
+              <span className="oc-sb-lg-note">{workspaceNote ?? t("nav.workspace")}</span>
             </span>
             <ChevronsUpDown className="oc-sb-updown" size={16} strokeWidth={1.75} aria-hidden="true" />
           </span>
         </button>
       )}
     >
-      <DropdownMenuGroup title="Workspace">
+      <DropdownMenuGroup title={t("nav.workspace")}>
         <DropdownMenuItem
           label={workspaceName}
-          icon={<span className="oc-sb-team-mark"><WorkspaceBrandMark /></span>}
+          icon={<span className="oc-sb-team-mark">{workspaceMark}</span>}
           endContent={<Check size={16} strokeWidth={1.75} aria-hidden="true" />}
           aria-current="true"
           onClick={() => setOpen(false)}
@@ -254,11 +263,11 @@ function TeamSwitcher({
       </DropdownMenuGroup>
       {(settings || onToggleCollapsed) && <DropdownMenuDivider />}
       {settings && (
-        <DropdownMenuItem href={settings.href} label="Workspace settings" icon={SettingsMenuIcon} onClick={onNavigate} />
+        <DropdownMenuItem href={settings.href} label={t("shell.settings")} icon={SettingsMenuIcon} onClick={onNavigate} />
       )}
       {onToggleCollapsed && !inDrawer && (
         <DropdownMenuItem
-          label={collapsed ? "Expand sidebar" : "Collapse sidebar"}
+          label={collapsed ? t("shell.expandSidebar") : t("shell.collapseSidebar")}
           icon={PanelMenuIcon}
           endContent={<kbd className="oc-sb-kbd">{shortcutText().replace("K", "B")}</kbd>}
           onClick={onToggleCollapsed}
@@ -283,12 +292,14 @@ function Skeleton() {
  * content of a sheet that slides in from the start edge.
  */
 export function AppSidebar({
+  recordTarget,
   navGroups,
   publicLinks,
   inbox,
   settings,
   dock,
   workspaceName,
+  workspaceMark,
   workspaceNote,
   isCollapsed,
   onCollapsedChange,
@@ -296,12 +307,15 @@ export function AppSidebar({
   onNavigate,
   pending,
 }: {
+  recordTarget?: (node: HTMLDivElement | null) => void;
   navGroups: readonly ShellNavGroup[];
   publicLinks?: readonly ShellNavItem[];
   inbox?: ShellNavItem;
   settings?: ShellNavItem;
   dock: ReactNode;
   workspaceName: ReactNode;
+  /** The mark before the name: the workspace's logo. Without it, the product mark. */
+  workspaceMark?: ReactNode;
   workspaceNote?: ReactNode;
   isCollapsed: boolean;
   onCollapsedChange: (collapsed: boolean) => void;
@@ -309,6 +323,8 @@ export function AppSidebar({
   onNavigate?: (event: MouseEvent) => void;
   pending?: boolean;
 }) {
+  const { t } = useTranslation("shell-home");
+  const inboxText = useInboxLabel(inbox?.count);
   const renderMode = useSideNavRenderMode();
   const inDrawer = renderMode === "drawer" || renderMode === "drawer-content";
   const collapsed = isCollapsed && !inDrawer;
@@ -339,7 +355,7 @@ export function AppSidebar({
 
   return (
     <nav
-      aria-label="Workspace navigation"
+      aria-label={t("shell.workspaceNavigation")}
       className="oc-sb"
       data-oc-nav="rail"
       data-pending={pending ? "true" : undefined}
@@ -350,6 +366,7 @@ export function AppSidebar({
         <div className="oc-sb-header-row">
           <TeamSwitcher
             workspaceName={workspaceName}
+            workspaceMark={workspaceMark ?? <WorkspaceBrandMark />}
             workspaceNote={workspaceNote}
             settings={settings}
             collapsed={collapsed}
@@ -358,17 +375,17 @@ export function AppSidebar({
             onNavigate={follow}
           />
           {inDrawer && (
-            <button type="button" className="oc-sb-close" aria-label="Close navigation" onClick={closeMobileNav}>
+            <button type="button" className="oc-sb-close" aria-label={t("shell.closeNav")} onClick={closeMobileNav}>
               <X size={16} strokeWidth={1.75} aria-hidden="true" />
             </button>
           )}
         </div>
         {openSearch && (
-          <Tooltip content={`Search (${shortcutText()})`} placement="end" isEnabled={collapsed}>
+          <Tooltip content={t("nav.shortcut", { shortcut: shortcutText() })} placement="end" isEnabled={collapsed}>
             <button type="button" className="oc-sb-search" onClick={openSearch} aria-keyshortcuts={shortcutAria()}>
               <Glyph icon={Search} />
               <span className="oc-sb-body">
-                <span className="oc-sb-search-label">Search</span>
+                <span className="oc-sb-search-label">{t("shell.search")}</span>
                 <kbd className="oc-command-shortcut oc-sb-kbd" aria-hidden="true">{shortcutText()}</kbd>
               </span>
             </button>
@@ -381,7 +398,7 @@ export function AppSidebar({
           <>
             {(overviewItems.length > 0 || inbox) && (
               <div className="oc-sb-group" role="group" aria-labelledby="oc-sb-group-overview">
-                <div className="oc-sb-group-label" id="oc-sb-group-overview">Overview</div>
+                <div className="oc-sb-group-label" id="oc-sb-group-overview">{t("nav.overview")}</div>
                 <ul className="oc-sb-menu">
                   {overviewItems.map((item) => (
                     <MenuLink
@@ -393,19 +410,20 @@ export function AppSidebar({
                     />
                   ))}
                   {inbox && (
-                    <MenuLink item={inbox} icon={Inbox} label={inboxLabel(inbox.count)} collapsed={collapsed} onNavigate={follow} />
+                    <MenuLink item={inbox} icon={Inbox} label={inboxText} collapsed={collapsed} onNavigate={follow} />
                   )}
                 </ul>
               </div>
             )}
             {sections.length > 0 && (
               <div className="oc-sb-group" role="group" aria-labelledby="oc-sb-group-workspace">
-                <div className="oc-sb-group-label" id="oc-sb-group-workspace">Workspace</div>
+                <div className="oc-sb-group-label" id="oc-sb-group-workspace">{t("nav.workspace")}</div>
                 <ul className="oc-sb-menu">
                   {sections.map((group) => (
                     <Section
                       key={group.id}
                       group={group}
+                      recordTarget={inDrawer ? undefined : recordTarget}
                       collapsed={collapsed}
                       isOpen={isSectionOpen(group.id)}
                       onToggle={() => setToggled((current) => ({ ...current, [group.id]: !isSectionOpen(group.id) }))}
@@ -440,8 +458,8 @@ export function AppSidebar({
           type="button"
           className="oc-sb-rail"
           tabIndex={-1}
-          aria-label="Toggle sidebar"
-          title="Toggle sidebar"
+          aria-label={t("shell.toggle")}
+          title={t("shell.toggle")}
           onClick={() => onCollapsedChange(!isCollapsed)}
         />
       )}

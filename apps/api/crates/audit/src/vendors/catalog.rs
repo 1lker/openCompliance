@@ -1896,6 +1896,19 @@ mod tests {
             "https://cloudsecurityalliance.org/star/registry/microsoft/services/microsoft-azure"
         );
         assert_eq!(azure_csa.access, Some(CertificationAccess::Public));
+
+        // DigitalOcean's Global PRP keeps the registry's term and says its renewal is unconfirmed.
+        let digitalocean = shipped_vendor(shipped().unwrap(), "digitalocean");
+        let prp_review_date = NaiveDate::from_ymd_opt(2026, 12, 16).unwrap();
+        assert!(digitalocean.last_checked >= prp_review_date);
+        assert!(digitalocean.certifications.iter().any(|cert| {
+            cert.kind == "other"
+                && cert.source_url == "https://www.globalcbpr.org/privacy-certifications/directory/"
+                && cert.access == Some(CertificationAccess::Public)
+                && cert.date_read == prp_review_date
+                && cert.period_or_expiry.as_deref()
+                    == Some("Dec 2022 to Dec 2026 (renewal unconfirmed as of 2026-12-16)")
+        }));
     }
 
     /// Documented non-registry exception for deprecated CSA STAR rows: Auth0's docs link a 404

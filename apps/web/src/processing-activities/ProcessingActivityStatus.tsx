@@ -1,12 +1,13 @@
 import { Text } from "@astryxdesign/core/Text";
+import { Trans, useTranslation } from "react-i18next";
 import { DateText } from "../ui/DateText";
 import { DueText, type TimeState } from "../ui/status/DueText";
 import { LifecycleText } from "../ui/status/LifecycleText";
 import { StatusMark, type StatusTextSize } from "../ui/status/StatusMark";
 import {
-  dpiaDecisionLabels,
-  dpiaScreeningOutcomeLabels,
-  dpiaStatusLabels,
+  dpiaDecisionKeys,
+  dpiaScreeningOutcomeKeys,
+  dpiaStatusKeys,
   type DpiaDecision,
   type DpiaScreeningOutcome,
   type DpiaStatus,
@@ -17,7 +18,7 @@ import {
 
 /** Record lifecycle state using the shared `LifecycleText` family (Active / Retired). */
 export function ActivityLifecycleText({ status }: { status: ProcessingActivityStatus }) {
-  return <LifecycleText kind="record" state={status} />;
+  return <LifecycleText kind="processing_activity" state={status} />;
 }
 
 /**
@@ -27,18 +28,19 @@ export function ActivityLifecycleText({ status }: { status: ProcessingActivitySt
  * - `not_required` / `unscreened` -> Plain
  */
 export function DpiaStatusText({ status, stale = false }: { status: DpiaStatus; stale?: boolean }) {
+  const { t } = useTranslation("privacy");
   if (stale) {
-    return <StatusMark form="attention" label="Re-screening needed" detail={dpiaStatusLabels[status]} />;
+    return <StatusMark form="attention" label={t("processing.rescreen")} detail={t(dpiaStatusKeys[status])} />;
   }
   switch (status) {
     case "completed":
-      return <StatusMark form="done" label={dpiaStatusLabels.completed} />;
+      return <StatusMark form="done" label={t(dpiaStatusKeys.completed)} />;
     case "required":
-      return <StatusMark form="attention" label={dpiaStatusLabels.required} />;
+      return <StatusMark form="attention" label={t(dpiaStatusKeys.required)} />;
     case "not_required":
-      return <StatusMark form="plain" label={dpiaStatusLabels.not_required} />;
+      return <StatusMark form="plain" label={t(dpiaStatusKeys.not_required)} />;
     case "unscreened":
-      return <StatusMark form="plain" label={dpiaStatusLabels.unscreened} />;
+      return <StatusMark form="plain" label={t(dpiaStatusKeys.unscreened)} />;
   }
 }
 
@@ -57,30 +59,33 @@ export function DpiaScreeningOutcomeText({
   approved?: boolean;
   stale?: boolean;
 }) {
+  const { t } = useTranslation("privacy");
   if (stale) {
-    return <StatusMark form="attention" label="Re-screening needed" detail={dpiaScreeningOutcomeLabels[outcome]} />;
+    return <StatusMark form="attention" label={t("processing.rescreen")} detail={t(dpiaScreeningOutcomeKeys[outcome])} />;
   }
   if (outcome === "required" && !approved) {
-    return <StatusMark form="attention" label={dpiaScreeningOutcomeLabels.required} />;
+    return <StatusMark form="attention" label={t(dpiaScreeningOutcomeKeys.required)} />;
   }
-  return <StatusMark form="plain" label={dpiaScreeningOutcomeLabels[outcome]} />;
+  return <StatusMark form="plain" label={t(dpiaScreeningOutcomeKeys[outcome])} />;
 }
 
 /** Controller processing activity missing a legal basis (shown as an attention gap). */
 export function MissingLegalBasisText({ size = "body" }: { size?: StatusTextSize }) {
-  return <StatusMark form="attention" size={size} label="No legal basis" />;
+  const { t } = useTranslation("privacy");
+  return <StatusMark form="attention" size={size} label={t("processing.noLegalBasis")} />;
 }
 
 /** DPIA decision outcome using DESIGN.md 2.1 forms (no Badge). */
 export function DpiaDecisionText({ decision }: { decision: DpiaDecision }) {
+  const { t } = useTranslation("privacy");
   switch (decision) {
     case "approved":
     case "approved_with_measures":
-      return <StatusMark form="done" label={dpiaDecisionLabels[decision]} />;
+      return <StatusMark form="done" label={t(dpiaDecisionKeys[decision])} />;
     case "consult_authority":
-      return <StatusMark form="attention" label={dpiaDecisionLabels.consult_authority} />;
+      return <StatusMark form="attention" label={t(dpiaDecisionKeys.consult_authority)} />;
     case "rejected":
-      return <StatusMark form="plain" label={dpiaDecisionLabels.rejected} />;
+      return <StatusMark form="plain" label={t(dpiaDecisionKeys.rejected)} />;
   }
 }
 
@@ -104,21 +109,34 @@ export function ActivityReviewText({
   activity: Pick<ProcessingActivity, "nextReviewDueOn" | "reviewState" | "lastReviewedOn">;
   prefix?: string;
 }) {
+  const { t } = useTranslation("privacy");
   if (activity.lastReviewedOn === null && activity.nextReviewDueOn) {
     if (activity.reviewState === "overdue") {
       return (
         <StatusMark
           form="attention"
-          label="Overdue"
-          detail={<>never reviewed · due <DateText value={activity.nextReviewDueOn} /></>}
+          label={t("processing.review.overdue")}
+          detail={(
+            <Trans
+              ns="privacy"
+              i18nKey="processing.neverReviewedDue"
+              components={{ date: <DateText value={activity.nextReviewDueOn} /> }}
+            />
+          )}
         />
       );
     }
     return (
       <StatusMark
         form="plain"
-        label="Never reviewed"
-        detail={<>{prefix ? `${prefix} ` : "due "}<DateText value={activity.nextReviewDueOn} /></>}
+        label={t("processing.neverReviewed")}
+        detail={(
+          <Trans
+            ns="privacy"
+            i18nKey="processing.due"
+            components={{ date: <DateText value={activity.nextReviewDueOn} />, prefix: <>{prefix ?? t("processing.dueLabel")}</> }}
+          />
+        )}
       />
     );
   }
@@ -127,7 +145,7 @@ export function ActivityReviewText({
       date={activity.nextReviewDueOn}
       state={reviewTimeState(activity.reviewState)}
       prefix={prefix}
-      noDateText="No review date"
+      noDateText={t("processing.noReviewDate")}
     />
   );
 }
@@ -141,22 +159,15 @@ export function ActivityReviewFact({
 }: {
   activity: Pick<ProcessingActivity, "nextReviewDueOn" | "reviewState" | "lastReviewedOn">;
 }) {
+  const { t } = useTranslation("privacy");
   const date = activity.nextReviewDueOn;
-  if (!date) return <>No review date</>;
+  if (!date) return <>{t("processing.noReviewDate")}</>;
   const never = activity.lastReviewedOn === null;
-  if (activity.reviewState === "overdue") {
-    return (
-      <Text type="supporting" color="primary">
-        {never ? "Never reviewed, overdue " : "Review overdue, "}<DateText value={date} />
-      </Text>
-    );
-  }
-  if (activity.reviewState === "due_soon") {
-    return (
-      <Text type="supporting" color="primary">
-        {never ? "Never reviewed, due " : "Review due "}<DateText value={date} />
-      </Text>
-    );
-  }
-  return <>{never ? "Never reviewed, due " : "Review "}<DateText value={date} /></>;
+  const overdue = activity.reviewState === "overdue";
+  const dueSoon = activity.reviewState === "due_soon";
+  const key = overdue
+    ? (never ? "processing.neverOverdue" : "processing.reviewOverdue")
+    : never ? "processing.neverDue" : dueSoon ? "processing.reviewDue" : "processing.reviewLabel";
+  const fact = <Trans ns="privacy" i18nKey={key} components={{ date: <DateText value={date} /> }} />;
+  return overdue || dueSoon ? <Text type="supporting" color="primary">{fact}</Text> : fact;
 }

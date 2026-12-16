@@ -1,3 +1,6 @@
+import { withRegisterLocale } from "../i18n/RegisterLocale";
+import { formatCount } from "../i18n/incidents-actions-registers";
+import { useTranslation } from "react-i18next";
 import { Button } from "@astryxdesign/core/Button";
 import { Divider } from "@astryxdesign/core/Divider";
 import { MetadataListItem } from "@astryxdesign/core/MetadataList";
@@ -39,6 +42,7 @@ function StatementExportDialog({ access, statement, entries, onAccessError, onCl
   onAccessError: (failure: unknown) => void;
   onClose: () => void;
 }) {
+  const { t } = useTranslation("incidents-actions-registers");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const [ready, setReady] = useState<ReadyExport>();
@@ -78,14 +82,14 @@ function StatementExportDialog({ access, statement, entries, onAccessError, onCl
       link.download = filename;
       link.click();
       setReady({ filename, url, size, digest, exportedAt: new Date().toISOString() });
-      toast.done("Download started.");
+      toast.done(t("downloadStarted"));
     } catch (failure) {
       if (controller.signal.aborted) return;
       if (failure instanceof ControlScopeError || (failure instanceof ApiError && [401, 403, 404].includes(failure.status))) {
         onClose();
         onAccessError(failure);
       } else {
-        setError("Could not export the statement.");
+        setError(t("couldNotExportTheStatement"));
       }
     } finally {
       if (active.current === controller) {
@@ -100,19 +104,19 @@ function StatementExportDialog({ access, statement, entries, onAccessError, onCl
     onClose();
   }
 
-  return (
+  return withRegisterLocale(
     <InfoDialog
       isOpen
       onClose={close}
-      title="Export statement"
+      title={t("exportStatement")}
       subtitle={statement.title}
       hasHeaderClose={false}
       footer={ready ? (
-        <Button label="Close" variant="primary" onClick={close} />
+        <Button label={t("close")} variant="primary" onClick={close} />
       ) : (
         <>
-          <Button label="Cancel" variant="ghost" isDisabled={busy} onClick={close} />
-          <Button label="Download JSON" variant="primary" isLoading={busy} isDisabled={busy}
+          <Button label={t("cancel")} variant="ghost" isDisabled={busy} onClick={close} />
+          <Button label={t("downloadJSON")} variant="primary" isLoading={busy} isDisabled={busy}
             onClick={() => void download()} />
         </>
       )}
@@ -121,44 +125,39 @@ function StatementExportDialog({ access, statement, entries, onAccessError, onCl
         <Notice
           status="error"
           title={error}
-          action={<Button label="Retry" variant="secondary" isDisabled={busy} onClick={() => void download()} />}
+          action={<Button label={t("retry")} variant="secondary" isDisabled={busy} onClick={() => void download()} />}
         />
       )}
       <Facts placement="stack">
-        <MetadataListItem label="Format">JSON</MetadataListItem>
-        <MetadataListItem label="Controls">
+        <MetadataListItem label={t("format")}>{t("json")}</MetadataListItem>
+        <MetadataListItem label={t("controls")}>
           <Text hasTabularNumbers>
-            {statement.entryCount} {statement.entryCount === 1 ? "pinned control revision" : "pinned control revisions"}
+            {t("pinnedControlRevision", { count: statement.entryCount, entryCount: formatCount(statement.entryCount) })}
           </Text>
         </MetadataListItem>
-        <MetadataListItem label="Recorded">
+        <MetadataListItem label={t("recorded")}>
           <DateText value={statement.createdAt} withTime />
         </MetadataListItem>
-        <MetadataListItem label="File name">
+        <MetadataListItem label={t("fileName")}>
           <MachineText>{expectedFilename}</MachineText>
         </MetadataListItem>
       </Facts>
       <Text color="secondary">
-        Includes the statement header, each pinned control revision, its scope, applicability, framework citations,
-        rationale and implementation status. This export records your workspace's statement; any compliance or
-        certification decision belongs to the independent auditor.
-      </Text>
+        {t("includesTheStatementHeaderEachPinnedControl")}</Text>
       {ready && (
         <>
           <Divider />
           <Facts placement="stack">
-            <MetadataListItem label="Ready file">
-              <TextLink ref={downloadLink} href={ready.url} download={ready.filename}>
-                Download {ready.filename}
-              </TextLink>
+            <MetadataListItem label={t("readyFile")}>
+              <TextLink ref={downloadLink} href={ready.url} download={ready.filename}>{t("download", { filename: ready.filename })}</TextLink>
             </MetadataListItem>
-            <MetadataListItem label="Size">{formatBytes(ready.size)}</MetadataListItem>
-            <MetadataListItem label="Exported">
+            <MetadataListItem label={t("size")}>{formatBytes(ready.size)}</MetadataListItem>
+            <MetadataListItem label={t("exported")}>
               <DateText value={ready.exportedAt} withTime />
             </MetadataListItem>
             {ready.digest && (
-              <MetadataListItem label="Digest">
-                <Identifier value={ready.digest} label="export digest" />
+              <MetadataListItem label={t("digest")}>
+                <Identifier value={ready.digest} label={t("exportDigest")} />
               </MetadataListItem>
             )}
           </Facts>
@@ -180,6 +179,7 @@ export default function StatementExportAction({
   onAccessError: (failure: unknown) => void;
   variant?: "primary" | "secondary";
 }) {
+  const { t } = useTranslation("incidents-actions-registers");
   const [open, setOpen] = useState(false);
 
   useEffect(() => {
@@ -188,7 +188,7 @@ export default function StatementExportAction({
 
   return (
     <>
-      <Button label="Export statement" variant={variant} onClick={() => setOpen(true)} />
+      <Button label={t("exportStatement")} variant={variant} onClick={() => setOpen(true)} />
       <OverlayPresence value={open}>
         <StatementExportDialog
           access={access}

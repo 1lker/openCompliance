@@ -1,3 +1,5 @@
+import { i18n } from "../i18n";
+import { useTranslation } from "react-i18next";
 import { Heading } from "@astryxdesign/core/Heading";
 import { Icon } from "@astryxdesign/core/Icon";
 import { Text } from "@astryxdesign/core/Text";
@@ -10,14 +12,8 @@ import { useResolvedPageHeadingId } from "./PageHeader";
 import { ConnectorHealthText } from "./status/ConnectorHealthText";
 import { ActionLink } from "./layout/ActionLink";
 
-/** Who can set a capability up, and where an operator sees what is missing. */
-const OPERATOR_ADVICE = "Your server administrator sets this up. Server health lists what is missing.";
-const OPERATOR_ON_SETUP_CHECK_ADVICE = "Your server administrator sets this up.";
-const MEMBER_ADVICE = "Ask an operator of this workspace to have the server administrator set it up.";
-const DEMO_ADVICE = "Your server administrator sets this up in a private workspace.";
-
 /** The line under a settings group whose values the viewer cannot edit because the server sets them. */
-export const SET_BY_SERVER_NOTE = "Set by your server administrator.";
+export const SET_BY_SERVER_NOTE = i18n.t("shell-home:notifications.managed");
 
 function isOnSetupCheck(): boolean {
   if (typeof window === "undefined") return false;
@@ -101,6 +97,7 @@ export function NotSetUp({
   setupGuideHref,
   guideAdvice,
 }: NotSetUpProps) {
+  const { t } = useTranslation("shell-home");
   const nameId = useId();
   const externalHeadingId = useResolvedPageHeadingId(labelledBy);
   const isDemoWorkspace = access?.workspaceId === "demo";
@@ -109,16 +106,16 @@ export function NotSetUp({
   const offerGuide = setupGuideHref !== undefined && canOpenSetupCheck && !isDemoWorkspace;
   const offerSetupCheck = !offerGuide && inSetupCheck && canOpenSetupCheck && !onSetupCheck && operatorAdvice === undefined;
   const advice = isDemoWorkspace
-    ? DEMO_ADVICE
+    ? t("states.demoSetup")
     : !canOpenSetupCheck
-      ? MEMBER_ADVICE
+      ? t("states.memberAdvice")
       : offerGuide
         ? guideAdvice
         : operatorAdvice !== undefined
           ? operatorAdvice
           : !inSetupCheck || onSetupCheck
-            ? (onSetupCheckAdvice ?? OPERATOR_ON_SETUP_CHECK_ADVICE)
-            : OPERATOR_ADVICE;
+            ? (onSetupCheckAdvice ?? t("states.adminSetup"))
+            : t("states.operatorAdvice");
   const renderedTitle = !externalHeadingId ? (
     headingLevel === 2 || headingLevel === 3
       ? <Heading level={headingLevel} id={nameId}>{capability}</Heading>
@@ -136,8 +133,8 @@ export function NotSetUp({
         </div>
         <Text color="primary">{consequence}</Text>
         <Text color="secondary">{advice}</Text>
-        {offerGuide && <ActionLink isFlush href={setupGuideHref} label="Open setup guide" isExternal />}
-        {offerSetupCheck && <ActionLink isFlush href={serverHealthHref} label="Open Workspace settings" />}
+        {offerGuide && <ActionLink isFlush href={setupGuideHref} label={t("states.guide")} isExternal />}
+        {offerSetupCheck && <ActionLink isFlush href={serverHealthHref} label={t("states.workspaceSettings")} />}
       </div>
     </div>
   );
