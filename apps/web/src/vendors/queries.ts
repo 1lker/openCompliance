@@ -13,6 +13,8 @@ import {
 /** Query keys of the vendor register, all scoped to the signed-in session. */
 export const vendorKeys = {
   all: (access: WorkspaceAccess) => ["vendors", ...sessionScopeKey(access)] as const,
+  switcher: (access: WorkspaceAccess, search: string) =>
+    [...vendorKeys.all(access), "record-switcher", search] as const,
   catalog: (access: WorkspaceAccess) => [...vendorKeys.all(access), "catalog"] as const,
   /** Every conditional-answer reading of one vendor's review questions at a specific vendor revision. */
   reviewQuestionsForRevision: (access: WorkspaceAccess, vendorId: string, vendorRevision: number) =>
