@@ -1,3 +1,4 @@
+import { frameworkGroup } from "../framework-packs/frameworkFamilies";
 import type { CoverageConnector } from "./transport";
 
 const SHORT_FRAMEWORK_NAMES: Record<string, string> = {
@@ -59,10 +60,12 @@ export function summarizeConnectorCoverage(connector: CoverageConnector): Connec
   const byFramework = new Map<string, { framework: string; name: string; identifiers: Set<string> }>();
   for (const test of connector.tests) {
     for (const requirement of test.requirements) {
-      const key = `${requirement.framework}/${requirement.edition}`;
+      // A framework shipped in parts (SOC 2) counts once, its parts' requirements together.
+      const group = frameworkGroup(requirement.framework, requirement.frameworkName);
+      const key = `${group.key}/${requirement.edition}`;
       const existing = byFramework.get(key) ?? {
         framework: requirement.framework,
-        name: requirement.frameworkName,
+        name: group.name,
         identifiers: new Set<string>(),
       };
       existing.identifiers.add(requirement.identifier);

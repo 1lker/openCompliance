@@ -8764,22 +8764,6 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/api/program/policies/review-due": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get: operations["listProgramPoliciesDueForReview"];
-        put?: never;
-        post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
     "/api/program/policies/templates": {
         parameters: {
             query?: never;
@@ -12077,22 +12061,6 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/api/workspace/readiness/evidence-requests": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get: operations["listOverdueEvidenceRequests"];
-        put?: never;
-        post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
     "/api/workspace/readiness/exceptions": {
         parameters: {
             query?: never;
@@ -13145,6 +13113,8 @@ export interface components {
              *     member allowed when it was made; false for every other token.
              */
             allowsChanges: boolean;
+            /** @description Present and true when the member explicitly allowed MCP record changes. */
+            allowsRecordChanges?: boolean;
             /**
              * @description The controls a token with the upload scope may upload evidence files to; empty for a token
              *     without it.
@@ -14287,6 +14257,8 @@ export interface components {
              *     request unless `requestsChanges` is true.
              */
             allowChanges?: boolean;
+            /** @description Also allow record creation, edits and status changes. Requires allowChanges and fresh consent. */
+            allowRecordChanges?: boolean;
             /** @description The authorization request as the browser's address carried it. */
             request: components["schemas"]["AuthorizationRequest"];
         };
@@ -16877,6 +16849,12 @@ export interface components {
         ControlFramework: {
             id: string;
             name: string;
+            origin: components["schemas"]["Origin"];
+            /**
+             * @description The pack's framework identifier and origin: the parts of a framework shipped in parts
+             *     (SOC 2) are shown as one framework.
+             */
+            slug: string;
         };
         /** @description An applicable control without current evidence. */
         ControlGap: {
@@ -17401,6 +17379,8 @@ export interface components {
              *     reviewer's or a tester's).
              */
             allowChanges?: boolean;
+            /** @description Also allow record creation, edits and status changes. Requires allowChanges and fresh consent. */
+            allowRecordChanges?: boolean;
             /**
              * Format: date
              * @description The UTC date the token stops working, from its start: after today, and no later than the
@@ -29736,44 +29716,6 @@ export interface components {
         };
         /** @enum {string} */
         Outcome: "passed" | "failed" | "insufficient_evidence";
-        OverdueCursor: {
-            controlId: string;
-            /** Format: date */
-            dueOn: string;
-            id: string;
-        };
-        OverdueEvidenceRequest: {
-            /** @description The assignee; `active` is whether they still belong to the workspace. */
-            assignee: components["schemas"]["PersonRef"];
-            assigneeActive: boolean;
-            assigneeMemberId: string;
-            controlId: string;
-            /** Format: int32 */
-            controlRevision: number;
-            controlTitle: string;
-            /** Format: date */
-            dueOn: string;
-            id: string;
-            prompt: string;
-            /** Format: date-time */
-            requestedAt: string;
-            requestedByMemberId: string;
-        };
-        OverdueEvidenceRequests: {
-            access: components["schemas"]["Member"];
-            /** Format: date */
-            asOf: string;
-            nextAfter: components["schemas"]["OverdueCursor"] | null;
-            requests: components["schemas"]["OverdueEvidenceRequest"][];
-            scope: components["schemas"]["OverdueScope"];
-            /**
-             * Format: int64
-             * @description Total open and overdue requests in the selected scope, independent of paging.
-             */
-            totalOverdue: number;
-        };
-        /** @enum {string} */
-        OverdueScope: "mine" | "all";
         Overview: {
             access?: components["schemas"]["Member"] | null;
             collectionPause?: components["schemas"]["CollectionPauseNotice"] | null;
@@ -33560,6 +33502,9 @@ export interface components {
         RegisterFramework: {
             id: string;
             name: string;
+            origin: components["schemas"]["Origin"];
+            /** @description The pack's framework identifier and origin, as on a request's requirements. */
+            slug: string;
         };
         /** @description One person of the register. */
         RegisterPerson: {
@@ -33621,7 +33566,13 @@ export interface components {
             /** @description The framework's name, as its pack records it. */
             framework: string;
             identifier: string;
+            origin: components["schemas"]["Origin"];
             packId: string;
+            /**
+             * @description The pack's framework identifier and origin: the parts of a framework shipped in parts
+             *     (SOC 2) are shown as one framework.
+             */
+            slug: string;
         };
         /**
          * @description Where a request stands, by the evidence-freshness rule of its control (the rule readiness
@@ -39081,7 +39032,13 @@ export interface components {
         TrustCenterFramework: {
             /** @description Trust Center publication that proves the status; null when none is chosen. */
             certificateId: string | null;
+            framework: string;
             name: string;
+            /**
+             * @description Where the pack comes from, with `framework`: the page shows the parts of a framework
+             *     shipped in parts (SOC 2) as one framework.
+             */
+            origin: components["schemas"]["Origin"];
             packId: string;
             status: components["schemas"]["FrameworkStatus"] | null;
         };
@@ -64115,7 +64072,7 @@ export interface operations {
                 evidenceCadence?: components["schemas"]["EvidenceCadence"] | "not_set";
                 /** @description Only controls whose evidence on the current revision is in this state, the one each control reports as freshness */
                 freshness?: "current" | "due_soon" | "stale" | "never_provided";
-                /** @description Only controls mapped to a requirement in this active framework pack ID */
+                /** @description Only controls mapped to a requirement in this active framework pack ID, or in any active part of the framework it is a part of (SOC 2) */
                 framework?: string;
                 /** @description Only controls whose current definition names this owner */
                 owner?: string;
@@ -86564,74 +86521,6 @@ export interface operations {
             };
         };
     };
-    listProgramPoliciesDueForReview: {
-        parameters: {
-            query?: {
-                /** @description Use nextBefore from the preceding page */
-                before?: string;
-            };
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description Up to 30 in-force policies past their next review date (UTC) */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["PolicyPage"];
-                };
-            };
-            /** @description Invalid cursor */
-            400: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ApiError"];
-                };
-            };
-            /** @description Sign-in required; or a current session is required */
-            401: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ApiError"];
-                };
-            };
-            /** @description The route does not admit the member's role */
-            403: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ApiError"];
-                };
-            };
-            /** @description Policies unavailable in this scope */
-            404: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ApiError"];
-                };
-            };
-            /** @description Policies could not be read */
-            500: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ApiError"];
-                };
-            };
-        };
-    };
     listProgramPolicyTemplates: {
         parameters: {
             query?: never;
@@ -105508,80 +105397,6 @@ export interface operations {
                 };
             };
             /** @description Recorded evidence presence could not be read */
-            500: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ApiError"];
-                };
-            };
-        };
-    };
-    listOverdueEvidenceRequests: {
-        parameters: {
-            query?: {
-                /** @description Mine (default) or all assigned operators in this workspace */
-                scope?: components["schemas"]["OverdueScope"];
-                /** @description Due date from nextAfter */
-                afterDueOn?: string;
-                /** @description Request ID from nextAfter */
-                afterId?: string;
-                /** @description Control ID from nextAfter */
-                afterControlId?: string;
-            };
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description UTC snapshot of open, overdue evidence work and up to 30 pinned requests */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["OverdueEvidenceRequests"];
-                };
-            };
-            /** @description Invalid scope or cursor */
-            400: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ApiError"];
-                };
-            };
-            /** @description Sign-in required; or a current session is required */
-            401: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ApiError"];
-                };
-            };
-            /** @description The route does not admit the member's role */
-            403: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ApiError"];
-                };
-            };
-            /** @description Overdue evidence work unavailable in this scope */
-            404: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ApiError"];
-                };
-            };
-            /** @description Overdue evidence work could not be read */
             500: {
                 headers: {
                     [name: string]: unknown;

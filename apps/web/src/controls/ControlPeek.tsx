@@ -1,3 +1,4 @@
+import { frameworkNames } from "../framework-packs/frameworkFamilies";
 import { Button } from "@astryxdesign/core/Button";
 import { EmptyState } from "@astryxdesign/core/EmptyState";
 import { MetadataListItem } from "@astryxdesign/core/MetadataList";
@@ -18,19 +19,9 @@ import { WrittenText } from "../ui/WrittenText";
 import { changesControl } from "../workspace-session/capabilities";
 import { applicabilityLabel, ControlEvidenceState, NextReview, nextReviewDate } from "./ControlFields";
 import { evidenceLabelParts } from "./evidenceType";
-import { CONTROL_TAB_LABELS, CONTROL_TABS, controlRecordHref, type ControlTab } from "./links";
+import { sectionCount, CONTROL_TAB_LABELS, CONTROL_TABS, controlRecordHref, type ControlTab } from "./links";
 import type { Control } from "./transport";
 import type { PeekedControlState } from "./useControlRegister";
-
-/** What a record tab holds, from the control's live section counts; tabs without a count show none. */
-function sectionCount(control: Control, tab: ControlTab): number | undefined {
-  const counts = control.sectionCounts;
-  if (!counts) return undefined;
-  if (tab === "evidence") return counts.evidenceItems;
-  if (tab === "mappings") return counts.frameworkRequirements + counts.policies + counts.scopeEntries;
-  if (tab === "activity") return counts.activityEvents;
-  return undefined;
-}
 
 function PeekEvidenceHealth({ control }: { control: Control }) {
   const count = sectionCount(control, "evidence");
@@ -83,7 +74,7 @@ export default function ControlPeek({
   const externalCode = control?.externalCode?.trim();
   const mappedFrameworks = control?.frameworks ?? [];
   const subtitle = control
-    ? (externalCode || (mappedFrameworks.length > 0 ? mappedFrameworks.map((item) => item.name).join(", ") : undefined))
+    ? (externalCode || (mappedFrameworks.length > 0 ? frameworkNames(mappedFrameworks).join(", ") : undefined))
     : undefined;
   const canEdit = control && !control.retirement ? changesControl(access, control) : false;
   const canRequest = canEdit;
