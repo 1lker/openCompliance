@@ -1,3 +1,5 @@
+import { useTranslation } from "react-i18next";
+import { connectorCount, connectorText } from "./connectorText";
 import { Link } from "@astryxdesign/core/Link";
 import { ListItem } from "@astryxdesign/core/List";
 import { MetadataListItem } from "@astryxdesign/core/MetadataList";
@@ -35,7 +37,7 @@ function resourceFacts(provider: ConnectorProvider, resources: readonly string[]
   if (resources.length === 0) {
     return (
       <MetadataListItem label={label}>
-        <Text>Example account</Text>
+        <Text>{connectorText("connectors.exampleAccount")}</Text>
       </MetadataListItem>
     );
   }
@@ -51,12 +53,12 @@ function resourceFacts(provider: ConnectorProvider, resources: readonly string[]
   return (
     <>
       {accounts.map((account) => (
-        <MetadataListItem key={account} label="Account">
-          <Identifier value={account} label="account ID" />
+        <MetadataListItem key={account} label={connectorText("connectors.account")}>
+          <Identifier value={account} label={connectorText("connectors.accountID")} />
         </MetadataListItem>
       ))}
       {regions.length > 0 && (
-        <MetadataListItem label={regions.length === 1 ? "Region" : "Regions"}>
+        <MetadataListItem label={connectorText("connectors.region", { count: regions.length })}>
           <MachineText>{regions.join(", ")}</MachineText>
         </MetadataListItem>
       )}
@@ -65,6 +67,7 @@ function resourceFacts(provider: ConnectorProvider, resources: readonly string[]
 }
 
 function TestRow({ entry, narrow }: { entry: TestCatalogEntry; narrow: boolean }) {
+  const { t } = useTranslation("evidence-connectors");
   const result = testEntryResult(entry);
   const checkedAt = latestCheckedAt([entry]);
   const status = result ? <CheckResultBadge result={result} size="supporting" /> : undefined;
@@ -75,7 +78,7 @@ function TestRow({ entry, narrow }: { entry: TestCatalogEntry; narrow: boolean }
       description={(
         <TightStack>
           <Text type="supporting" color="secondary">
-            {checkedAt ? <>Checked <DateText value={checkedAt} withTime /></> : "No run yet"}
+            {checkedAt ? <>{t("connectors.checked")} <DateText value={checkedAt} withTime /></> : t("connectors.noRunYet")}
           </Text>
           {narrow && status}
         </TightStack>
@@ -87,11 +90,12 @@ function TestRow({ entry, narrow }: { entry: TestCatalogEntry; narrow: boolean }
 
 /** The page's one notice (DESIGN.md pattern 18): says once that nothing here came from a real account. */
 function ExampleNotice() {
+  const { t } = useTranslation("evidence-connectors");
   return (
     <Notice
       status="info"
-      title="Example data: this connection reads a synthetic account"
-      description="Every run and result below is example data. Connect your own account in your own workspace."
+      title={t("connectors.exampleDataThisConnectionReadsASynthetic")}
+      description={t("connectors.everyRunAndResultBelowIsExample")}
     />
   );
 }
@@ -138,6 +142,7 @@ export function ExampleConnectorSummary({ provider, access, inHeader = false }: 
   /** The page header already shows the connection's health and the example notice (`useExampleConnectorHeader`). */
   inHeader?: boolean;
 }) {
+  const { t } = useTranslation("evidence-connectors");
   const narrow = useIsNarrow();
   const inventory = useQuery(exampleInventoryQuery(access, true));
   const catalog = useQuery(exampleTestsQuery(access, true));
@@ -146,7 +151,7 @@ export function ExampleConnectorSummary({ provider, access, inHeader = false }: 
     return (
       <PageFailure
         kind="load"
-        title="Could not load this connector's tests"
+        title={t("connectors.couldNotLoadThisConnectorSTests")}
         onRetry={() => void catalog.refetch()}
         isRetrying={catalog.isFetching}
       />
@@ -165,46 +170,46 @@ export function ExampleConnectorSummary({ provider, access, inHeader = false }: 
   return (
     <ContentStack>
       {!inHeader && <ExampleNotice />}
-      <ContentStack as="section" aria-label="Connection">
+      <ContentStack as="section" aria-label={t("connectors.connection")}>
         <Facts placement="page">
           {!inHeader && (
-            <MetadataListItem label="Connection">
+            <MetadataListItem label={t("connectors.connection")}>
               <ExampleHealth connector={connector} />
             </MetadataListItem>
           )}
           {resourceFacts(provider, connector?.resources ?? [])}
-          <MetadataListItem label="Schedule">
-            {connector?.nextRunAt ? intervalText(24) : "On request"}
+          <MetadataListItem label={t("connectors.schedule")}>
+            {connector?.nextRunAt ? intervalText(24) : t("connectors.onRequest")}
           </MetadataListItem>
-          <MetadataListItem label="Latest run">
-            {latestRun ? <DateText value={latestRun} withTime /> : "No run yet"}
+          <MetadataListItem label={t("connectors.latestRun")}>
+            {latestRun ? <DateText value={latestRun} withTime /> : t("connectors.noRunYet")}
           </MetadataListItem>
           {connector?.nextRunAt && (
-            <MetadataListItem label="Next run">
+            <MetadataListItem label={t("connectors.nextRun")}>
               <DateText value={connector.nextRunAt} withTime />
             </MetadataListItem>
           )}
         </Facts>
       </ContentStack>
       <Region
-        title="Tests"
+        title={t("connectors.testsDetail")}
         meta={(
           <InlineRow as="span">
-            {entries.length === 1 ? "1 test" : `${entries.length} tests`}
+            {connectorText("connectors.testsTotal", { count: entries.length, number: connectorCount(entries.length) })}
             {failing > 0 && (
-              <StatusMark form="attention" label={`${failing} ${failing === 1 ? "needs" : "need"} attention`} size="supporting" />
+              <StatusMark form="attention" label={connectorText("connectors.attention", { count: failing, number: connectorCount(failing) })} size="supporting" />
             )}
           </InlineRow>
         )}
-        description={`The latest example result of each ${display.label} test. Open a test for its runs, settings and the controls it evidences.`}
-        actions={entries.length > 0 ? <ActionLink href={testsHref} label="Open on Tests" /> : undefined}
+        description={t("connectors.exampleResults", { name: display.label })}
+        actions={entries.length > 0 ? <ActionLink href={testsHref} label={t("connectors.openOnTests")} /> : undefined}
       >
         {entries.length > 0 ? (
-          <Rows aria-label={`${display.label} tests`}>
+          <Rows aria-label={t("connectors.providerTests", { provider: display.label })}>
             {entries.map((entry) => <TestRow key={entry.ruleId} entry={entry} narrow={narrow} />)}
           </Rows>
         ) : (
-          <Text color="secondary">This connector has no built-in test yet.</Text>
+          <Text color="secondary">{t("connectors.thisConnectorHasNoBuiltInTest")}</Text>
         )}
       </Region>
     </ContentStack>

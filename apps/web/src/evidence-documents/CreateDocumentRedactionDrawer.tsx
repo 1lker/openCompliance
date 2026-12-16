@@ -1,3 +1,6 @@
+import { formatNumber } from "../i18n";
+import { evidenceText } from "../evidence/messages";
+import { useTranslation } from "react-i18next";
 import { FileInput } from "@astryxdesign/core/FileInput";
 import { RadioList, RadioListItem } from "@astryxdesign/core/RadioList";
 import { Selector } from "@astryxdesign/core/Selector";
@@ -32,16 +35,13 @@ type RedactionMode = "file" | "text";
 
 const MAX_REASON_CHARS = TEXT_MAX;
 
-const TEXT_MEDIA_TYPE_MESSAGE = "Text values can be hidden on the server only in plain text and CSV documents.";
-
 const redactionFailureMessages: Record<string, string> = {
-  ...uploadFailureMessages,
-  redaction_unchanged: "The redacted copy matches the original version. Remove or mask at least one field before saving.",
-  evidence_tombstoned: "This document version was deleted under retention and cannot be redacted.",
-  unsupported_media_type: TEXT_MEDIA_TYPE_MESSAGE,
-  role_not_allowed: "Your role cannot create redacted document copies.",
-  request_id_reused: "This request conflicts with an earlier request for a redacted copy. Submit again to retry.",
-  conflict: "This request conflicts with an earlier request for a redacted copy. Try again.",
+  get redaction_unchanged() { return evidenceText("evidence.theRedactedCopyMatchesTheOriginalVersion"); },
+  get evidence_tombstoned() { return evidenceText("evidence.thisDocumentVersionWasDeletedUnderRetention"); },
+  get unsupported_media_type() { return evidenceText("evidence.textValuesCanBeHiddenOnThe"); },
+  get role_not_allowed() { return evidenceText("evidence.yourRoleCannotCreateRedactedDocumentCopies"); },
+  get request_id_reused() { return evidenceText("evidence.documentRedactionConflict"); },
+  get conflict() { return evidenceText("evidence.thisRequestConflictsWithAnEarlierRequest"); },
 };
 
 function parseListInput(raw: string): string[] {
@@ -83,6 +83,7 @@ export function CreateDocumentRedactionDrawer({
   onCreated: (redaction: RedactionRecord) => void;
   onAccessChange?: (error?: ApiError) => void;
 }) {
+  const { t } = useTranslation("evidence-connectors");
   const queryClient = useQueryClient();
   const toast = useActionToast();
   const versionNumber = version?.version ?? null;
@@ -137,29 +138,29 @@ export function CreateDocumentRedactionDrawer({
   const fileProblem = mode !== "file"
     ? null
     : file === null
-      ? "Choose a redacted file copy to upload."
+      ? t("evidence.chooseARedactedFileCopyToUpload")
       : file.size === 0
-        ? "This file is empty."
+        ? t("evidence.thisFileIsEmpty")
         : limits !== null && file.size > limits.maxBytes
-          ? `This file is ${formatBytes(file.size)}; the limit is ${formatBytes(limits.maxBytes)}.`
+          ? t("evidence.thisFileIsTheLimitIs", { value: formatBytes(file.size), second: formatBytes(limits.maxBytes) })
           : limits !== null && !limits.contentTypes.includes(declaredContentType(file))
-            ? `Upload ${allowedTypesText(limits)}.`
+            ? t("evidence.upload", { value: allowedTypesText(limits) })
             : null;
 
   const termsProblem = mode !== "text"
     ? null
     : redactTerms.length === 0
-      ? "Enter at least one literal value to mask."
+      ? t("evidence.enterAtLeastOneLiteralValueTo")
       : null;
 
   const fieldsProblem = redactedFields.length === 0
-    ? "Name at least one redacted field."
+    ? t("evidence.nameAtLeastOneRedactedField")
     : null;
 
   const reasonProblem = !trimmedReason
-    ? "Enter a reason for creating this redacted copy."
+    ? t("evidence.enterAReasonForCreatingThisRedacted")
     : codePointLength(trimmedReason) > MAX_REASON_CHARS
-      ? `Use up to ${MAX_REASON_CHARS.toLocaleString("en")} characters.`
+      ? t("evidence.useUpToCharacters", { value: formatNumber(MAX_REASON_CHARS) })
       : null;
 
   const missing = fileProblem ?? termsProblem ?? fieldsProblem ?? reasonProblem;
@@ -219,7 +220,7 @@ export function CreateDocumentRedactionDrawer({
           queryKey: activityKeys.all(access),
         }),
       ]);
-      toast.done("Redacted copy created");
+      toast.done(evidenceText("evidence.redactedCopyCreated"));
       onCreated(response.redaction);
     } catch (failure) {
       if (currentController.signal.aborted) return;
@@ -234,9 +235,9 @@ export function CreateDocumentRedactionDrawer({
       const code = apiErrorCode(failure);
       if (code === "request_id_reused" || code === "conflict") rotateRequestId();
       if (mode === "text" && code === "document_type_not_allowed") {
-        setError(TEXT_MEDIA_TYPE_MESSAGE);
+        setError(evidenceText("evidence.textValuesCanBeHiddenOnThe"));
       } else {
-        setError((code && redactionFailureMessages[code]) ?? "The redacted copy could not be created. Try again.");
+        setError((code && (redactionFailureMessages[code] ?? uploadFailureMessages[code])) ?? evidenceText("evidence.theRedactedCopyCouldNotBeCreated"));
       }
     } finally {
       if (!currentController.signal.aborted) setBusy(false);
@@ -246,11 +247,11 @@ export function CreateDocumentRedactionDrawer({
   return (
     <FormDrawer
       isOpen={isOpen && activeVersion !== null}
-      title="Create redacted copy"
-      subtitle={activeVersion ? `${documentTitle} · Version ${activeVersion.version}. The original stays unchanged.` : undefined}
+      title={t("evidence.createRedactedCopy")}
+      subtitle={activeVersion ? t("evidence.versionTheOriginalStaysUnchanged", { documentTitle, version: activeVersion.version }) : undefined}
       onClose={onClose}
       onSubmit={() => void submit()}
-      submitLabel="Create redacted copy"
+      submitLabel={t("evidence.createRedactedCopy")}
       isSubmitting={busy}
       isDirty={isDirty}
       disabledReason={submitted && missing ? missing : undefined}
@@ -258,11 +259,11 @@ export function CreateDocumentRedactionDrawer({
     >
       {availableVersions.length > 1 && activeVersion && (
         <Selector
-          label="Document version"
+          label={t("evidence.documentVersion")}
           value={String(activeVersion.version)}
           options={availableVersions.map((item) => ({
             value: String(item.version),
-            label: `Version ${item.version} — ${item.fileName}`,
+            label: t("evidence.versionLabel", { version: item.version, fileName: item.fileName }),
           }))}
           onChange={(next) => {
             if (!next) return;
@@ -275,31 +276,31 @@ export function CreateDocumentRedactionDrawer({
 
       {supportsTextRedaction && (
         <RadioList
-          label="How to make the copy"
+          label={t("evidence.howToMakeTheCopy")}
           value={mode}
           isDisabled={busy}
           onChange={(next) => setMode(next === "file" ? "file" : "text")}
         >
-          <RadioListItem value="text" label="Redact text values on the server" />
-          <RadioListItem value="file" label="Upload a prepared redacted file" />
+          <RadioListItem value="text" label={t("evidence.redactTextValuesOnTheServer")} />
+          <RadioListItem value="file" label={t("evidence.uploadAPreparedRedactedFile")} />
         </RadioList>
       )}
 
       {mode === "file" ? (
         <FileInput
-          label="Redacted file"
+          label={t("evidence.redactedFile")}
           value={file}
           onChange={(next) => setFile(Array.isArray(next) ? next[0] ?? null : next)}
           accept={limits ? acceptedFiles(limits) : undefined}
-          description={limits ? `${allowedTypesText(limits)}, up to ${formatBytes(limits.maxBytes)}.` : undefined}
+          description={limits ? t("evidence.upTo", { value: allowedTypesText(limits), second: formatBytes(limits.maxBytes) }) : undefined}
           status={submitted && fileProblem ? { type: "error", message: fileProblem } : undefined}
           isDisabled={busy}
         />
       ) : (
         <TextArea
-          label="Values to redact"
-          description="Enter one literal string per line (or comma-separated). Every case-insensitive match is replaced with [REDACTED]."
-          placeholder="alice@example.com"
+          label={t("evidence.valuesToRedact")}
+          description={t("evidence.enterOneLiteralStringPerLineOr")}
+          placeholder={t("evidence.aliceExampleCom")}
           value={termsRaw}
           onChange={setTermsRaw}
           rows={3}
@@ -309,9 +310,9 @@ export function CreateDocumentRedactionDrawer({
       )}
 
       <TextInput
-        label="Redacted fields"
-        description="The labels of the fields this copy hides, separated by commas."
-        placeholder="email, phone_number"
+        label={t("evidence.redactedFieldsLabel")}
+        description={t("evidence.theLabelsOfTheFieldsThisCopy")}
+        placeholder={t("evidence.emailPhoneNumber")}
         value={fieldsRaw}
         onChange={setFieldsRaw}
         status={submitted && fieldsProblem ? { type: "error", message: fieldsProblem } : undefined}
@@ -319,8 +320,8 @@ export function CreateDocumentRedactionDrawer({
       />
 
       <TextArea
-        label="Reason"
-        description="Recorded in Activity log alongside the copy fingerprint."
+        label={t("evidence.reason")}
+        description={t("evidence.recordedInActivityLogAlongsideTheCopy")}
         value={reason}
         onChange={setReason}
         rows={3}

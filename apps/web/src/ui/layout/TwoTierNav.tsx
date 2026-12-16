@@ -31,9 +31,9 @@ export type NavSection = { id: string; title: string; icon: NavIcon; groups: rea
 const PINNED_GROUP_TITLE = "Pinned";
 const PINNED_KEYS = ["controls", "policies", "risk-register", "audits"];
 
-/** Program's eleven places read as three short runs inside its panel. */
+/** Program's pages read as three short runs inside its panel. */
 const PROGRAM_SUBGROUPS: readonly { title: string; keys: readonly string[] }[] = [
-  { title: "Foundation", keys: ["controls", "frameworks", "policies", "assigned-policies"] },
+  { title: "Foundation", keys: ["controls", "frameworks", "policies", "assigned-policies", "governance"] },
   { title: "Risk", keys: ["risk-register", "vendors", "incidents", "changes"] },
   { title: "Assurance", keys: ["access-reviews", "internal-audits", "privacy"] },
 ];

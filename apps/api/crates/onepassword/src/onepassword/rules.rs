@@ -2516,13 +2516,4 @@ impl Receipt {
             None
         }
     }
-
-    /// Replays `onepassword-mfa-not-disabled@1` using the MFA parameters recorded on the receipt.
-    pub fn replay_recorded_mfa(&self) -> Option<Outcome> {
-        if self.mfa_rule_version.as_deref() != Some(MFA_RULE_VERSION) {
-            return None;
-        }
-        let params = self.mfa_parameters.as_ref()?;
-        Some(mfa::assess_mfa_parameters(&self.inputs, params).outcome)
-    }
 }

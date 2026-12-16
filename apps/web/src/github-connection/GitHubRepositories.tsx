@@ -1,3 +1,5 @@
+import { connectorCount, connectorText } from "../connectors/connectorText";
+import { useTranslation } from "react-i18next";
 import { Button } from "@astryxdesign/core/Button";
 import { EmptyState as AstryxEmptyState } from "@astryxdesign/core/EmptyState";
 import { Text } from "@astryxdesign/core/Text";
@@ -13,15 +15,16 @@ import { NotCoveredTable, RepositoryTable } from "./RepositoryTables";
 import type { Repositories } from "./useRepositories";
 
 const decisionToasts: Record<RepositoryDecision, string> = {
-  selected: "Repository selected.",
-  out_of_scope: "Repository marked out of scope.",
+  get selected() { return connectorText("providers.github.repositorySelected2"); },
+  get out_of_scope() { return connectorText("providers.github.repositoryMarkedOutOfScope2"); },
 };
 
 function plural(count: number) {
-  return `${count} ${count === 1 ? "repository" : "repositories"}`;
+  return connectorText("providers.common.repositoryCount", { count, amount: connectorCount(count) });
 }
 
 function Listing({ report, onDecide }: { report: RepositoryReport; onDecide: (repository: Repository) => void }) {
+  const { t } = useTranslation("evidence-connectors");
   const { repositories } = report;
   return repositories.length > 0
     ? <RepositoryTable repositories={repositories} onDecide={onDecide} />
@@ -29,9 +32,9 @@ function Listing({ report, onDecide }: { report: RepositoryReport; onDecide: (re
       <EmptyState
         variant="first-use"
         placement="region"
-        hint="Verify repositories to list what the GitHub App installation reaches."
+        hint={t("providers.github.verifyRepositoriesToListWhatTheGitHubApp")}
       >
-        No repositories listed
+        {t("providers.github.noRepositoriesListed")}
       </EmptyState>
     );
 }
@@ -103,12 +106,13 @@ export default function GitHubRepositories({
   disconnected?: boolean;
   onSelectRepository: (repositoryId: string) => void;
 }) {
+  const { t } = useTranslation("evidence-connectors");
   const { state, verifying, reload, verify } = repositories;
   const report = state.kind === "ready" ? state.report : undefined;
 
   const verifyButton = (
     <Button
-      label="Verify repositories"
+      label={t("providers.github.verifyRepositories")}
       variant="secondary"
       isLoading={verifying}
       isDisabled={disconnected || state.kind === "unavailable"}
@@ -119,36 +123,36 @@ export default function GitHubRepositories({
   return (
     <>
       <Region
-        title="Repositories"
+        title={t("providers.common.repositories")}
         headingId={headingId}
         isFocusTarget
         meta={report
           ? (report.lastVerifiedAt
-            ? <>Last verified <DateText value={report.lastVerifiedAt} withTime /></>
-            : "Not verified yet")
+            ? <>{t("providers.github.lastVerified")} <DateText value={report.lastVerifiedAt} withTime /></>
+            : t("providers.github.notVerifiedYet"))
           : undefined}
         description={report
-          ? `${report.rollUp.complete} of ${report.rollUp.selected} selected repositories complete`
+          ? t("providers.github.ofSelectedRepositoriesComplete", { v0: report.rollUp.complete, v1: report.rollUp.selected })
           : undefined}
         actions={verifyButton}
       >
-        {state.kind === "loading" && <RegionSkeleton label="Loading repositories" />}
+        {state.kind === "loading" && <RegionSkeleton label={t("providers.github.loadingRepositories")} />}
         {state.kind === "error" && (
-          <PageFailure kind="load" title="Could not load repositories" onRetry={reload} />
+          <PageFailure kind="load" title={t("providers.github.couldNotLoadRepositories")} onRetry={reload} />
         )}
         {state.kind === "unavailable" && (
-          <AstryxEmptyState isCompact headingLevel={3} title="GitHub connection required"
-            description="Configure a GitHub App installation on this server to list its repositories." />
+          <AstryxEmptyState isCompact headingLevel={3} title={t("providers.github.githubConnectionRequired")}
+            description={t("providers.github.configureAGitHubAppInstallationOnThisServer")} />
         )}
         {report && (
           <Listing report={report} onDecide={(repository) => onSelectRepository(repository.repositoryId)} />
         )}
       </Region>
       {report && (report.repositories.length > 0 || report.notCovered.length > 0) && (
-        <Region title="Not covered" meta={plural(report.notCovered.length)}>
+        <Region title={t("providers.github.notCovered")} meta={plural(report.notCovered.length)}>
           {report.notCovered.length > 0
             ? <NotCoveredTable items={report.notCovered} onDecide={(item: NotCovered) => onSelectRepository(item.repositoryId)} />
-            : <Text as="p" color="secondary">Every repository the installation reaches is selected or out of scope.</Text>}
+            : <Text as="p" color="secondary">{t("providers.github.everyRepositoryTheInstallationReachesIsSelectedOr")}</Text>}
         </Region>
       )}
     </>

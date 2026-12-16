@@ -37,6 +37,14 @@ struct Writer {
     event: Option<&'static str>,
 }
 
+fn governance_body(workspace: &str, member: &str) -> Value {
+    json!({
+        "workspaceId": workspace, "memberId": member, "requestId": "governance-lock",
+        "kind": "obligation", "title": "Access review", "source": "Contract",
+        "requirement": "Review access annually", "ownerMemberId": member, "linkedIds": [],
+    })
+}
+
 fn register_body(workspace: &str, member: &str) -> Value {
     json!({
         "workspaceId": workspace, "memberId": member, "requestId": "register-lock",
@@ -46,7 +54,7 @@ fn register_body(workspace: &str, member: &str) -> Value {
     })
 }
 
-fn writers() -> [Writer; 214] {
+fn writers() -> [Writer; 216] {
     [
         Writer {
             name: "record a vendor transfer assessment",
@@ -1747,6 +1755,24 @@ fn writers() -> [Writer; 214] {
                 })
             },
             event: Some("risk_snapshot_exported"),
+        },
+        Writer {
+            name: "create a governance record",
+            method: Method::POST,
+            path: "/api/governance",
+            body: governance_body,
+            event: Some("governance_recorded"),
+        },
+        Writer {
+            name: "revise a governance record",
+            method: Method::PUT,
+            path: "/api/governance/1",
+            body: |workspace, member| {
+                let mut input = governance_body(workspace, member);
+                input["expectedRevision"] = json!(1);
+                input
+            },
+            event: Some("governance_recorded"),
         },
         Writer {
             name: "create an ISMS register record",

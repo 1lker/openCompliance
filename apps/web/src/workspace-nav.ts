@@ -1,3 +1,4 @@
+import { i18n } from "./i18n";
 import { translate } from "./i18n/controlsFrameworks";
 import type { IconName } from "@astryxdesign/core/Icon";
 import type { ComponentType, SVGProps } from "react";
@@ -12,6 +13,7 @@ import {
   ChangesIcon,
   ConnectorsIcon,
   FrameworksIcon,
+  GovernanceIcon,
   HomeIcon,
   InboxIcon,
   PoliciesIcon,
@@ -94,6 +96,7 @@ export const views = {
   responsibilities: { label: "Responsibilities", href: workspaceHref("responsibilities") },
   "program-profile": { label: "Company profile", href: workspaceHref("program-profile") },
   "risk-register": { label: "Risks", href: workspaceHref("risk-register") },
+  "governance": { get label() { return i18n.t("governance.title"); }, href: workspaceHref("governance") },
   incidents: { label: "Incidents", href: workspaceHref("incidents") },
   vendors: { label: "Vendors", href: workspaceHref("vendors") },
   changes: { label: "Changes", href: workspaceHref("changes") },
@@ -198,6 +201,7 @@ export const roleViewKeys: Record<WorkspaceAccess["role"], readonly ViewKey[]> =
     "responsibilities",
     "program-profile",
     "risk-register",
+    "governance",
     "incidents",
     "vendors",
     "changes",
@@ -275,6 +279,7 @@ export const workflowNavGroups = [
       "policies",
       "assigned-policies",
       "risk-register",
+      "governance",
       "vendors",
       "incidents",
       "changes",
@@ -319,6 +324,7 @@ export const viewIcons: Record<RailNavKey, NavIcon> = {
   policies: PoliciesIcon,
   "assigned-policies": "checkDouble",
   "risk-register": "warning",
+  "governance": GovernanceIcon,
   vendors: VendorsIcon,
   incidents: IncidentsIcon,
   changes: ChangesIcon,
@@ -387,6 +393,7 @@ const ACTIVE_RAIL_KEY_BY_VIEW: Record<View, RailNavKey> = {
   "assigned-policies": "assigned-policies",
   people: "policies",
   "risk-register": "risk-register",
+  "governance": "governance",
   vendors: "vendors",
   incidents: "incidents",
   changes: "changes",
@@ -534,6 +541,7 @@ const PROGRAM_AREA_VIEWS: ReadonlySet<View> = new Set([
   "people",
   "assigned-policies",
   "risk-register",
+  "governance",
   "vendors",
   "incidents",
   "changes",
