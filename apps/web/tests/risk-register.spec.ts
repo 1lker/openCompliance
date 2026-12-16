@@ -1641,19 +1641,19 @@ test("filter risks by likelihood and impact across reloads", async ({ page }) =>
   await page.goto("/risk-register");
   const table = page.getByRole("table", { name: "Recorded risks" });
   // The matrix stays closed until asked for.
-  const inherentEmpty = page.getByRole("button", { name: "Inherent: Possible likelihood, Negligible impact, 1 risk", exact: true });
+  const inherentEmpty = page.getByRole("button", { name: "Inherent: Possible likelihood, Negligible impact, Medium risk, 1 risk", exact: true });
   await expect(inherentEmpty).toHaveCount(0);
   await page.getByRole("button", { name: /^Risk matrix/ }).click();
   // A risk from before scores existed reads at its band's score: medium 3, low 1.
   await inherentEmpty.click();
   await expect(table.getByRole("link")).toHaveCount(1);
   await expect(table).toContainText("Archive retention can lapse");
-  const residual = page.getByRole("button", { name: "Residual: Unlikely likelihood, Negligible impact, 1 risk", exact: true });
+  const residual = page.getByRole("button", { name: "Residual: Unlikely likelihood, Negligible impact, Low risk, 1 risk", exact: true });
   await residual.click();
   await expect(page).toHaveURL(/matrix=residual-2-1/);
   await expect(table.getByRole("link")).toHaveCount(1);
   await expect(table).toContainText(original.title);
-  const cell = page.getByRole("button", { name: "Inherent: Possible likelihood, Major impact, 1 risk", exact: true });
+  const cell = page.getByRole("button", { name: "Inherent: Possible likelihood, Major impact, High risk, 1 risk", exact: true });
   await cell.press("Enter");
   await expect(page).toHaveURL(/matrix=inherent-3-4/);
   await expect(table.getByRole("link")).toHaveCount(1);

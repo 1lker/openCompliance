@@ -2046,3 +2046,33 @@ a:has(.oc-break-at-separators) {
   inline-size: 100%;
   min-inline-size: 0;
 }
+
+.oc-severity-legend {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--spacing-3);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.oc-severity-legend li {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--spacing-1);
+}
+
+.oc-severity-swatch {
+  inline-size: var(--spacing-3);
+  block-size: var(--spacing-3);
+  border-radius: var(--radius-inner);
+  background-color: var(--color-background-muted);
+}
+
+.oc-severity-swatch[data-severity="medium"] {
+  background-color: var(--color-warning-muted);
+}
+
+.oc-severity-swatch[data-severity="high"] {
+  background-color: var(--color-error-muted);
+}

@@ -1,4 +1,5 @@
 import type { ReactNode } from "react";
+import { Text } from "@astryxdesign/core/Text";
 import { SeverityCell, type Severity } from "./SeverityCell";
 import "../ui.css";
 
@@ -44,5 +45,22 @@ export function SeverityGrid({ label, corner, columns, rows, isCompact = false }
         ))}
       </tbody>
     </table>
+  );
+}
+
+/**
+ * The key to a severity grid's colours, one swatch and word per step, so the colour is never the only thing that says
+ * a cell's band (DESIGN.md, "Severity colour"). One legend serves every grid it sits under.
+ */
+export function SeverityLegend({ label, steps }: { label: string; steps: { severity: Severity; label: string }[] }) {
+  return (
+    <ul className="oc-severity-legend" aria-label={label}>
+      {steps.map((step) => (
+        <li key={step.severity}>
+          <span className="oc-severity-swatch" data-severity={step.severity} aria-hidden="true" />
+          <Text type="supporting" color="secondary">{step.label}</Text>
+        </li>
+      ))}
+    </ul>
   );
 }

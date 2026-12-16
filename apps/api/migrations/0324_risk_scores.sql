@@ -48,8 +48,55 @@ UPDATE program_risk_revisions SET
     residual_likelihood_score = risk_level_score(residual_likelihood),
     residual_impact_score = risk_level_score(residual_impact);
 
+-- A writer may set a band, a score or both. On an update, whichever of the pair changed alone
+-- carries the other with it. A new revision that names only a band keeps the previous revision's
+-- score while the band is unchanged, so a writer that copies the bands (an owner change) never
+-- rewrites a score. Any score still unset takes its band's score, and any band its score's band.
 CREATE FUNCTION settle_program_risk_scores() RETURNS trigger LANGUAGE plpgsql AS $$
+DECLARE
+    previous record;
 BEGIN
+    IF TG_OP = 'UPDATE' THEN
+        IF NEW.likelihood IS DISTINCT FROM OLD.likelihood AND NEW.likelihood_score IS NOT DISTINCT FROM OLD.likelihood_score THEN
+            NEW.likelihood_score := risk_level_score(NEW.likelihood);
+        ELSIF NEW.likelihood_score IS DISTINCT FROM OLD.likelihood_score AND NEW.likelihood IS NOT DISTINCT FROM OLD.likelihood THEN
+            NEW.likelihood := risk_score_level(NEW.likelihood_score);
+        END IF;
+        IF NEW.impact IS DISTINCT FROM OLD.impact AND NEW.impact_score IS NOT DISTINCT FROM OLD.impact_score THEN
+            NEW.impact_score := risk_level_score(NEW.impact);
+        ELSIF NEW.impact_score IS DISTINCT FROM OLD.impact_score AND NEW.impact IS NOT DISTINCT FROM OLD.impact THEN
+            NEW.impact := risk_score_level(NEW.impact_score);
+        END IF;
+        IF NEW.residual_likelihood IS DISTINCT FROM OLD.residual_likelihood AND NEW.residual_likelihood_score IS NOT DISTINCT FROM OLD.residual_likelihood_score THEN
+            NEW.residual_likelihood_score := risk_level_score(NEW.residual_likelihood);
+        ELSIF NEW.residual_likelihood_score IS DISTINCT FROM OLD.residual_likelihood_score AND NEW.residual_likelihood IS NOT DISTINCT FROM OLD.residual_likelihood THEN
+            NEW.residual_likelihood := risk_score_level(NEW.residual_likelihood_score);
+        END IF;
+        IF NEW.residual_impact IS DISTINCT FROM OLD.residual_impact AND NEW.residual_impact_score IS NOT DISTINCT FROM OLD.residual_impact_score THEN
+            NEW.residual_impact_score := risk_level_score(NEW.residual_impact);
+        ELSIF NEW.residual_impact_score IS DISTINCT FROM OLD.residual_impact_score AND NEW.residual_impact IS NOT DISTINCT FROM OLD.residual_impact THEN
+            NEW.residual_impact := risk_score_level(NEW.residual_impact_score);
+        END IF;
+    ELSIF TG_TABLE_NAME = 'program_risk_revisions' THEN
+        SELECT likelihood, likelihood_score, impact, impact_score, residual_likelihood, residual_likelihood_score, residual_impact, residual_impact_score
+        INTO previous
+        FROM program_risk_revisions
+        WHERE workspace_id = NEW.workspace_id AND risk_id = NEW.risk_id AND revision = NEW.revision - 1;
+        IF FOUND THEN
+            IF NEW.likelihood_score IS NULL AND NEW.likelihood IS NOT NULL AND NEW.likelihood = previous.likelihood THEN
+                NEW.likelihood_score := previous.likelihood_score;
+            END IF;
+            IF NEW.impact_score IS NULL AND NEW.impact IS NOT NULL AND NEW.impact = previous.impact THEN
+                NEW.impact_score := previous.impact_score;
+            END IF;
+            IF NEW.residual_likelihood_score IS NULL AND NEW.residual_likelihood IS NOT NULL AND NEW.residual_likelihood = previous.residual_likelihood THEN
+                NEW.residual_likelihood_score := previous.residual_likelihood_score;
+            END IF;
+            IF NEW.residual_impact_score IS NULL AND NEW.residual_impact IS NOT NULL AND NEW.residual_impact = previous.residual_impact THEN
+                NEW.residual_impact_score := previous.residual_impact_score;
+            END IF;
+        END IF;
+    END IF;
     NEW.likelihood_score := COALESCE(NEW.likelihood_score, risk_level_score(NEW.likelihood));
     NEW.impact_score := COALESCE(NEW.impact_score, risk_level_score(NEW.impact));
     NEW.residual_likelihood_score :=

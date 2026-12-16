@@ -1435,6 +1435,18 @@ async fn bulk_assign_five_mixed_items_moves_them_to_new_owner_and_is_idempotent(
         (StatusCode::CONFLICT, json!({"error": "request_id_reused"}))
     );
 
+    // The risk is rated 2 x 4 before its owner changes; the new owner's revision keeps those scores.
+    sqlx::query(
+        "UPDATE program_risk_revisions
+         SET likelihood_score = 2, impact_score = 4, residual_likelihood_score = 1, residual_impact_score = 4
+         WHERE workspace_id = $1 AND risk_id = $2 AND revision = 1",
+    )
+    .bind(&workspace)
+    .bind(risk_id)
+    .execute(&pool)
+    .await
+    .unwrap();
+
     // Assigning a risk_owner WITHOUT `reason` succeeds, writes a risk revision, and writes 0 events.
     let events_before_risk = max_activity_event_id(&pool, &workspace).await;
     let (status, risk_assigned) = call(
@@ -1461,12 +1473,44 @@ async fn bulk_assign_five_mixed_items_moves_them_to_new_owner_and_is_idempotent(
         &pool,
         "SELECT COUNT(*) FROM program_risk_revisions
          WHERE workspace_id = $1 AND risk_id = $2 AND revision = 2
-           AND owner_member_id = 'priya-shah'",
+           AND owner_member_id = 'priya-shah'
+           AND likelihood_score = 2 AND impact_score = 4
+           AND residual_likelihood_score = 1 AND residual_impact_score = 4
+           AND likelihood = 'low' AND impact = 'high'",
         &workspace,
         risk_id,
     )
     .await;
-    assert_eq!(risk_revs, 1);
+    assert_eq!(risk_revs, 1, "an owner change keeps the risk's scores");
+
+    // A writer that copies only the bands into a new revision keeps the previous scores while the bands agree.
+    sqlx::query(
+        "INSERT INTO program_risk_revisions (
+             workspace_id, risk_id, revision, title, risk_statement, owner_member_id, active_owner_member_id,
+             likelihood, impact, residual_likelihood, residual_impact, treatment_strategy, treatment_rationale,
+             annex_a_codes, revised_by_member_id, request_id
+         )
+         SELECT workspace_id, risk_id, 3, title, risk_statement, owner_member_id, active_owner_member_id,
+                likelihood, impact, residual_likelihood, residual_impact, treatment_strategy, treatment_rationale,
+                annex_a_codes, revised_by_member_id, 'bands-only-writer'
+         FROM program_risk_revisions WHERE workspace_id = $1 AND risk_id = $2 AND revision = 2",
+    )
+    .bind(&workspace)
+    .bind(risk_id)
+    .execute(&pool)
+    .await
+    .unwrap();
+    let kept = count_where(
+        &pool,
+        "SELECT COUNT(*) FROM program_risk_revisions
+         WHERE workspace_id = $1 AND risk_id = $2 AND revision = 3
+           AND likelihood_score = 2 AND impact_score = 4
+           AND residual_likelihood_score = 1 AND residual_impact_score = 4",
+        &workspace,
+        risk_id,
+    )
+    .await;
+    assert_eq!(kept, 1, "a bands-only revision keeps the previous scores");
 
     // Every previously unowned item is now gone from `scope=no_owner`.
     let (status, no_owner_after) = call(

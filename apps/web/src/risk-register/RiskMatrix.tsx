@@ -4,7 +4,7 @@ import { SegmentedControl, SegmentedControlItem } from "@astryxdesign/core/Segme
 import { ToggleButton } from "@astryxdesign/core/ToggleButton";
 import { ContentStack, InlineFacts, InlineRow, TightStack } from "../ui/layout";
 import { TileGrid } from "../ui/layout/Grids";
-import { SeverityGrid, type SeverityGridRow } from "../ui/layout/SeverityGrid";
+import { SeverityGrid, SeverityLegend, type SeverityGridRow } from "../ui/layout/SeverityGrid";
 import { useIsNarrow } from "../ui/breakpoints";
 import { useState } from "react";
 import { VisuallyHidden } from "@astryxdesign/core/VisuallyHidden";
@@ -70,12 +70,13 @@ function Matrix({ assessment, counts, selected, onChange, isNarrow }: {
     cells: RISK_SCORES.map((impact) => {
       const cell = `${assessment}-${likelihood}-${impact}` as const;
       const count = counts.get(cell) ?? 0;
+      const band = cellLevel(likelihood, impact);
       return {
         key: String(impact),
-        severity: count > 0 ? cellLevel(likelihood, impact) : undefined,
+        severity: count > 0 ? band : undefined,
         content: (count > 0 || selected === cell) && (
           <ToggleButton
-            label={`${name}: ${likelihoodScores[likelihood]} likelihood, ${impactScores[impact]} impact, ${count} ${count === 1 ? "risk" : "risks"}`}
+            label={`${name}: ${likelihoodScores[likelihood]} likelihood, ${impactScores[impact]} impact, ${riskLevels[band]} risk, ${count} ${count === 1 ? "risk" : "risks"}`}
             isPressed={selected === cell}
             onPressedChange={(pressed) => onChange(pressed ? cell : null)}
           >
@@ -153,8 +154,12 @@ export default function RiskMatrix({ risks, selected, onChange }: {
               <Matrix assessment="residual" counts={counts} selected={selected} onChange={onChange} isNarrow={false} />
             </TileGrid>
           )}
-        {/* A risk without an inherent assessment is in neither grid: its count follows them. */}
-        {!isNarrow && <InlineRow justify="end">{unassessedToggle}</InlineRow>}
+        {/* The key to the colours; a risk without an inherent assessment is in neither grid, so its count follows them. */}
+        <InlineRow justify="between">
+          <SeverityLegend label="Risk matrix colours"
+            steps={(["low", "medium", "high"] as const).map((level) => ({ severity: level, label: `${riskLevels[level]} risk` }))} />
+          {!isNarrow && unassessedToggle}
+        </InlineRow>
       </ContentStack>
     </Collapsible>
   );
