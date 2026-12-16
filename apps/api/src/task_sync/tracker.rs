@@ -340,7 +340,9 @@ pub(super) async fn receive(
         {
             data.remove("webhookTimestamp");
         }
-        let key = format!("{:x}", Sha256::digest(format!("{p}{identity}")));
+        let key = open_compliance_core::canonical_json::hex_lower(Sha256::digest(format!(
+            "{p}{identity}"
+        )));
         let (id, change) = if p == "linear" {
             if e["action"] != "update"
                 || e["type"] != "Issue"

@@ -137,7 +137,7 @@ pub(super) async fn command(
                         &mut write,
                         &m,
                         assignment,
-                        &format!("{:x}", Sha256::digest(sig)),
+                        &open_compliance_core::canonical_json::hex_lower(Sha256::digest(sig)),
                         digest,
                     )
                     .await
