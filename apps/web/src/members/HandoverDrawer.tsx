@@ -11,7 +11,8 @@ import { memberLabel } from "./memberText";
 import type { ApiError } from "../shared/apiError";
 import { codePointLength, trimProgramText } from "../shared/decoders";
 import { TEXT_MAX } from "../shared/limits";
-import { FoldedRows, ListRow, Region, Rows } from "../ui/layout";
+import { FoldedRows, ListRow, Rows } from "../ui/layout";
+import { FormSection } from "../ui/forms/FormSection";
 import { FormDrawer } from "../ui/overlay/FormDrawer";
 import { PersonPicker } from "../ui/pickers/PersonPicker";
 import { Notice } from "../ui/states";
@@ -232,7 +233,7 @@ export default function HandoverDrawer({
       {plan.map(({ group, items, itemGone }) => {
         const more = group.total - group.items.length;
         return (
-          <Region key={group.kind} title={t(`members.handover.group.${group.kind}`)} level={3}>
+          <FormSection key={group.kind} title={t(`members.handover.group.${group.kind}`)}>
             {ownerPicker(group.kind, group.kind, t(`members.handover.owner.${group.kind}`))}
             <FoldedRows
               key={itemGone ? "open" : "folded"}
@@ -260,9 +261,11 @@ export default function HandoverDrawer({
                 {more > 0 && <ListRow title={t("members.handover.more", { items: itemCount(group.kind, more) })} />}
               </Rows>
             </FoldedRows>
-          </Region>
+          </FormSection>
         );
       })}
+      {(leftCount > 0 || handingOver) && (
+        <FormSection title={t("confirmation")}>
       {leftCount > 0 && (
         <CheckboxInput
           label={t("members.handover.leave", { count: leftCount, value: formatInlineCount(leftCount) })}
@@ -279,6 +282,8 @@ export default function HandoverDrawer({
           isDisabled={busy}
           status={submitted && reasonError ? { type: "error", message: reasonError } : undefined}
         />
+      )}
+        </FormSection>
       )}
     </FormDrawer>
   );

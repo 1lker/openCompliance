@@ -9,6 +9,7 @@ import { TextInput } from "@astryxdesign/core/TextInput";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { TITLE_MAX } from "../shared/limits";
 import { ItemLines } from "../ui/layout";
+import { FieldPair, FormSection } from "../ui/forms/FormSection";
 import { FormDrawer } from "../ui/overlay/FormDrawer";
 import { readInvitationList, type InvitedPerson } from "./bulkInvite";
 import PresetChoices from "./PresetChoices";
@@ -121,11 +122,6 @@ export default function AddMemberDialog({ isOpen = true, method, busy, error, pr
   return (
     <FormDrawer
       cancelLabel={t("cancel")} isOpen={isOpen} title={mode === "many" ? t("members.addMany") : t("members.add")} size={draft.role === "operator" ? "wide" : "default"}
-      subtitle={mode === "many"
-        ? t("members.manyHint")
-        : method === "accessCode"
-          ? t("members.linkHint")
-          : t("members.oidcHint")}
       onClose={onClose} onSubmit={submit}
       submitLabel={mode === "many" && progress
         ? t("members.progress", { current: formatInlineCount(progress.done + 1), total: formatInlineCount(progress.total) })
@@ -133,6 +129,12 @@ export default function AddMemberDialog({ isOpen = true, method, busy, error, pr
           ? t("members.addCount", { count: list.people.length, value: formatInlineCount(list.people.length) })
           : t("members.add")}
       isSubmitting={busy} isDirty={isDirty} error={error || undefined} formRef={form}>
+      <FormSection title={t("members.invitation")}
+        description={mode === "many"
+          ? t("members.manyHint")
+          : method === "accessCode"
+            ? t("members.linkHint")
+            : t("members.oidcHint")}>
       <SegmentedControl label={t("members.howMany")} value={mode} isDisabled={busy}
         onChange={(next) => { setMode(next === "many" ? "many" : "one"); setInvalidFields([]); setListErrorKey(""); }}>
         <SegmentedControlItem value="one" label={t("members.one")} />
@@ -140,10 +142,12 @@ export default function AddMemberDialog({ isOpen = true, method, busy, error, pr
       </SegmentedControl>
       {mode === "one" ? (
         <>
+          <FieldPair>
           <TextInput label={t("members.displayName")} value={draft.displayName} onChange={update("displayName")} onBlur={check("displayName")} isRequired
             hasAutoFocus isDisabled={busy} autoComplete="off" status={fieldStatus(fieldError("displayName"))} />
           <TextInput label={t("members.contactEmail")} type="email" value={draft.contactEmail} onChange={update("contactEmail")} onBlur={check("contactEmail")}
             isOptional isDisabled={busy} autoComplete="off" inputMode="email" status={fieldStatus(fieldError("contactEmail"))} />
+          </FieldPair>
         </>
       ) : (
         <>
@@ -170,17 +174,20 @@ export default function AddMemberDialog({ isOpen = true, method, busy, error, pr
           )}
         </>
       )}
-      <Selector label={t("members.role")} options={roleOptions} value={draft.role} onChange={update("role")} isRequired
-        isDisabled={busy} status={fieldStatus(fieldError("role"))} />
-      {draft.role === "operator" && (
-        <PresetChoices value={draft.presets} error={fieldError("presets")} busy={busy} onChange={choosePresets} />
-      )}
       {mode === "one" && method === "oidc" && (
         <TextInput label={t("members.oidcSubject")} value={draft.oidcSubject} onChange={update("oidcSubject")} onBlur={check("oidcSubject")}
           isOptional isDisabled={busy} autoComplete="off" autoCapitalize="none" hasSpellCheck={false}
           description={t("members.oidcSubjectHint")}
           status={fieldStatus(fieldError("oidcSubject"))} />
       )}
+      </FormSection>
+      <FormSection title={t("connections.access")}>
+      <Selector label={t("members.role")} options={roleOptions} value={draft.role} onChange={update("role")} isRequired
+        isDisabled={busy} status={fieldStatus(fieldError("role"))} />
+      {draft.role === "operator" && (
+        <PresetChoices value={draft.presets} error={fieldError("presets")} busy={busy} onChange={choosePresets} />
+      )}
+      </FormSection>
     </FormDrawer>
   );
 }

@@ -29,6 +29,7 @@ import { fieldStatus, useServerError, type FieldProblem } from "../../ui/feedbac
 import { formatDate } from "../../ui/format";
 import { PageFailure, TightStack } from "../../ui/layout";
 import { ConfirmDialog } from "../../ui/overlay/Dialogs";
+import { FormSection } from "../../ui/forms/FormSection";
 import { FormDrawer } from "../../ui/overlay/FormDrawer";
 import { OverlayPresence } from "../../ui/overlay/OverlayPresence";
 import { RegionSkeleton } from "../../ui/states/PageSkeleton";
@@ -417,7 +418,6 @@ export default function PublishDocumentDrawer({
         isOpen={isOpen}
         size="wide"
         title="Publish document"
-        subtitle="The chosen evidence document becomes downloadable on the public Trust Center."
         submitLabel="Publish document"
         isSubmitting={busy}
         isDirty={isDirty}
@@ -438,6 +438,8 @@ export default function PublishDocumentDrawer({
           />
         ) : (
           <>
+            <FormSection title="Document"
+              description="The chosen evidence document becomes downloadable on the public Trust Center.">
             {initialDocumentsQuery.isPending || initialScopeFailed ? (
               <RegionSkeleton label="Loading evidence documents" rows={2} />
             ) : initialLoadFailed ? (
@@ -533,6 +535,8 @@ export default function PublishDocumentDrawer({
                 )}
               </>
             )}
+            </FormSection>
+            <FormSection title="Public listing">
             <TextInput
               label="Public title"
               description="Shown instead of the evidence document title."
@@ -578,6 +582,7 @@ export default function PublishDocumentDrawer({
               isOptional
               isDisabled={busy}
             />
+            </FormSection>
           </>
         )}
       </FormDrawer>

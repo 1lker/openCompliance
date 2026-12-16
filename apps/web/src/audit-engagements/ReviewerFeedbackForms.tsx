@@ -255,13 +255,13 @@ export function ReviewerFeedbackDrawers({
       : auditT("boundToThisPinnedEvidenceRecord");
   const followUpSubtitle = selectionLabel
     ? auditT("askTheOperatorForClarificationOnSelectionLabel", { selectionLabel })
-    : auditT("askTheOperatorForClarificationOnThisSelectedItem");
+    : auditT("requestClarificationFromTheOperatorOnThisSelectedItem");
 
   return (
     <>
       <FormDrawer
         title={auditT("recordDisposition")}
-        subtitle={dispositionSubtitle}
+        subtitle={selectionLabel ? dispositionSubtitle : undefined}
         size="wide"
         isOpen={activeDrawer === "disposition"}
         onClose={closeDisposition}
@@ -276,6 +276,7 @@ export function ReviewerFeedbackDrawers({
       >
         <RadioList
           label={auditT("disposition")}
+          description={selectionLabel ? undefined : dispositionSubtitle}
           value={disposition ?? ""}
           onChange={(value) => {
             if (value === "accepted" || value === "follow_up_requested" || value === "exception_noted") {
@@ -302,7 +303,6 @@ export function ReviewerFeedbackDrawers({
 
       <FormDrawer
         title={auditT("openFollowUpQuestion")}
-        subtitle={followUpSubtitle}
         size="wide"
         isOpen={activeDrawer === "follow_up"}
         onClose={closeFollowUp}
@@ -315,7 +315,7 @@ export function ReviewerFeedbackDrawers({
       >
         <TextArea
           label={auditT("followUpPrompt")}
-          description={auditT("requestClarificationFromTheOperatorOnThisSelectedItem")}
+          description={followUpSubtitle}
           value={prompt}
           onChange={setPrompt}
           isRequired

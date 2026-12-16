@@ -86,11 +86,18 @@ function changesOf(request: EvidenceRequest): Change[] {
 }
 
 /** Earlier submissions that came back, each with who reviewed it, when and why, and every reassignment and due date change with its reason. */
-export function RequestHistory({ request, canDownload, level }: {
+/** True when the request has submissions or changes to list: a caller that draws its own heading checks it first. */
+export function hasRequestHistory(request: EvidenceRequest) {
+  return Boolean((request.history ?? []).length || changesOf(request).length);
+}
+
+export function RequestHistory({ request, canDownload, level, bare = false }: {
   request: EvidenceRequest;
   canDownload: boolean;
   /** Shared section heading level (2 on a record page, 3 inside a section or drawer); omits to follow the control outline. */
   level?: 2 | 3;
+  /** Only the list: the caller draws the heading (a peek's `PeekBlock`). */
+  bare?: boolean;
 }) {
   const { t } = useTranslation("controls-frameworks");
   const subsectionLevel = useControlSubsectionLevel();
@@ -132,6 +139,7 @@ export function RequestHistory({ request, canDownload, level }: {
       ))}
     </Rows>
   );
+  if (bare) return list;
   const effectiveLevel = level ?? subsectionLevel;
   if (effectiveLevel === 2 || effectiveLevel === 3) {
     return <Region title={t("history")} level={effectiveLevel}>{list}</Region>;

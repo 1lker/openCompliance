@@ -16,6 +16,7 @@ import { withRequestTimeout } from "../shared/timeouts";
 import { useActionToast } from "../ui/feedback";
 import { MarkdownText } from "../ui/forms/MarkdownEditorPreview";
 import { InlineRow, ListRow, Region, Rows, TightStack } from "../ui/layout";
+import { FormSection } from "../ui/forms/FormSection";
 import { FormDrawer } from "../ui/overlay/FormDrawer";
 import { triggerBlobDownload } from "./transport";
 
@@ -86,11 +87,15 @@ export function SignatureActions({ access, id, signed, onRefresh }: {
           error={sign.isError ? t("policies.signatureNotConfirmed") : undefined}
           disabledReason={!/\p{L}/u.test(name) ? t("policies.enterYourFullName") : Array.from(name.trim()).length > SIGNATURE_NAME_LIMIT
             ? t("policies.signatureLimit", { limit: formatInlineCount(SIGNATURE_NAME_LIMIT) }) : !consent ? t("policies.confirmYourConsentToSign") : undefined}>
-          <MarkdownText text={doc.content} />
+          <FormSection title={t("document")}>
+            <MarkdownText text={doc.content} />
+          </FormSection>
+          <FormSection title={t("signature")}>
           <TextInput label={t("policies.fullName")} value={name} onChange={setName} isDisabled={sign.isPending} />
           <CheckboxInput label={t("policies.iAgreeToSignThisRevisionElectronically")} value={consent} onChange={setConsent}
             description={t("policies.certificateHint")}
             isDisabled={sign.isPending} />
+          </FormSection>
         </FormDrawer>
       )}
     </>

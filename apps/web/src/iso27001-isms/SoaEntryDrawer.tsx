@@ -21,6 +21,7 @@ import {
   ItemLines,
   RequirementCode,
 } from "../ui/layout";
+import { FormSection } from "../ui/forms/FormSection";
 import { FormDrawer } from "../ui/overlay/FormDrawer";
 import { InfoDrawer } from "../ui/overlay/InfoDrawer";
 import { PeekBlock } from "../ui/overlay/PeekBlock";
@@ -361,18 +362,20 @@ function DraftEntryFormDrawer({
         />
       )}
 
-      <Facts placement="stack">
-        <MetadataListItem label={t("annexACode")}>
-          <Text><RequirementCode>{openedEntry.annexACode}</RequirementCode></Text>
-        </MetadataListItem>
-        <MetadataListItem label={t("domain")}>{domainLabel(openedEntry.domain)}</MetadataListItem>
-        <MetadataListItem label={t("currentLinkedControls")}>
-          <Text hasTabularNumbers>{formatCount(openedEntry.linkedControls.length)}</Text>
-        </MetadataListItem>
-      </Facts>
+      <FormSection title={t("controlLabel")}>
+        <Facts placement="stack">
+          <MetadataListItem label={t("annexACode")}>
+            <Text><RequirementCode>{openedEntry.annexACode}</RequirementCode></Text>
+          </MetadataListItem>
+          <MetadataListItem label={t("domain")}>{domainLabel(openedEntry.domain)}</MetadataListItem>
+          <MetadataListItem label={t("currentLinkedControls")}>
+            <Text hasTabularNumbers>{formatCount(openedEntry.linkedControls.length)}</Text>
+          </MetadataListItem>
+        </Facts>
+      </FormSection>
 
       {suggestion && (
-        <PeekBlock title={t("suggestedExclusionForReview")}>
+        <FormSection title={t("suggestedExclusionForReview")}>
           <Banner
             status="warning"
             title={t("currentlyApplicableNothingIsExcludedUntilYou")}
@@ -392,78 +395,80 @@ function DraftEntryFormDrawer({
               onClick={handleDismissSuggestion}
             />
           </Actions>
-        </PeekBlock>
+        </FormSection>
       )}
 
-      <Selector
-        label={t("applicability")}
-        description={t("excludedControlsRequireAWrittenJustificationBefore")}
-        options={APPLICABILITY_OPTIONS}
-        value={applicable ? "applicable" : "excluded"}
-        onChange={(value) => {
-          if (value === "applicable") setApplicable(true);
-          else if (value === "excluded") setApplicable(false);
-          setError("");
-        }}
-        isDisabled={busy}
-      />
+      <FormSection title={t("applicabilityAndControls")}>
+        <Selector
+          label={t("applicability")}
+          description={t("excludedControlsRequireAWrittenJustificationBefore")}
+          options={APPLICABILITY_OPTIONS}
+          value={applicable ? "applicable" : "excluded"}
+          onChange={(value) => {
+            if (value === "applicable") setApplicable(true);
+            else if (value === "excluded") setApplicable(false);
+            setError("");
+          }}
+          isDisabled={busy}
+        />
 
-      <TextArea
-        label={t("justification")}
-        description={applicable
-          ? t("optionalRationaleForWhyThisAnnexA")
-          : t("requiredExplanationForExcludingThisAnnexA", { limit: formatCount(SHORT_REASON_MAX) })}
-        value={justification}
-        onChange={(value) => {
-          setJustification(value);
-          setError("");
-        }}
-        rows={4}
-        maxLength={SHORT_REASON_MAX}
-        isOptional={applicable}
-        isDisabled={busy}
-        status={
-          (submitted && justificationMissing)
-            ? { type: "error", message: t("provideAJustificationWhenExcludingAnAnnex") }
-            : justificationTooLong
-              ? { type: "error", message: t("keepTheJustificationWithinCharacters", { limit: formatCount(SHORT_REASON_MAX) }) }
-              : undefined
-        }
-      />
-
-      <Selector
-        label={t("implementationStatus")}
-        options={IMPLEMENTATION_OPTIONS}
-        value={implementationStatus}
-        onChange={(value) => {
-          if (value === "" || value === "not_implemented" || value === "in_progress" || value === "implemented") {
-            setImplementationStatus(value);
+        <TextArea
+          label={t("justification")}
+          description={applicable
+            ? t("optionalRationaleForWhyThisAnnexA")
+            : t("requiredExplanationForExcludingThisAnnexA", { limit: formatCount(SHORT_REASON_MAX) })}
+          value={justification}
+          onChange={(value) => {
+            setJustification(value);
+            setError("");
+          }}
+          rows={4}
+          maxLength={SHORT_REASON_MAX}
+          isOptional={applicable}
+          isDisabled={busy}
+          status={
+            (submitted && justificationMissing)
+              ? { type: "error", message: t("provideAJustificationWhenExcludingAnAnnex") }
+              : justificationTooLong
+                ? { type: "error", message: t("keepTheJustificationWithinCharacters", { limit: formatCount(SHORT_REASON_MAX) }) }
+                : undefined
           }
-          setError("");
-        }}
-        isOptional
-        isDisabled={busy}
-      />
+        />
 
-      <MultiSelector
-        triggerDisplay="labels"
-        label={t("linkedWorkspaceControls")}
-        description={t("workspaceControlsImplementingThisAnnexAControl")}
-        placeholder={controlsQuery.isLoading ? t("loadingControls") : t("chooseControls")}
-        options={controlOptions}
-        value={linkedControlIds}
-        onChange={(next) => {
-          setLinkedControlIds(next);
-          setError("");
-        }}
-        isOptional
-        isLoading={controlsQuery.isLoading}
-        isDisabled={busy}
-        status={tooManyControls ? { type: "error", message: t("selectAtMostControls", { limit: formatCount(LINKED_ITEMS_MAX) }) } : undefined}
-      />
+        <Selector
+          label={t("implementationStatus")}
+          options={IMPLEMENTATION_OPTIONS}
+          value={implementationStatus}
+          onChange={(value) => {
+            if (value === "" || value === "not_implemented" || value === "in_progress" || value === "implemented") {
+              setImplementationStatus(value);
+            }
+            setError("");
+          }}
+          isOptional
+          isDisabled={busy}
+        />
+
+        <MultiSelector
+          triggerDisplay="labels"
+          label={t("linkedWorkspaceControls")}
+          description={t("workspaceControlsImplementingThisAnnexAControl")}
+          placeholder={controlsQuery.isLoading ? t("loadingControls") : t("chooseControls")}
+          options={controlOptions}
+          value={linkedControlIds}
+          onChange={(next) => {
+            setLinkedControlIds(next);
+            setError("");
+          }}
+          isOptional
+          isLoading={controlsQuery.isLoading}
+          isDisabled={busy}
+          status={tooManyControls ? { type: "error", message: t("selectAtMostControls", { limit: formatCount(LINKED_ITEMS_MAX) }) } : undefined}
+        />
+      </FormSection>
 
       {openedEntry.linkedControls.length > 0 && (
-        <PeekBlock title={t("openLinkedControls")}>
+        <FormSection title={t("openLinkedControls")}>
           <DividerRows aria-label={t("openLinkedControls")}>
             {openedEntry.linkedControls.map((ctrl) => (
               <ItemLines
@@ -481,7 +486,7 @@ function DraftEntryFormDrawer({
               />
             ))}
           </DividerRows>
-        </PeekBlock>
+        </FormSection>
       )}
     </FormDrawer>
   );

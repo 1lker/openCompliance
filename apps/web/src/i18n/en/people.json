@@ -842,5 +842,12 @@
       "partial_export": "Partial export",
       "records_conflict": "Records conflict"
     }
+  },
+  "panelSections": {
+    "basics": "Basics",
+    "material": "Material",
+    "schedule": "Schedule",
+    "audience": "Audience",
+    "lastSync": "Last sync"
   }
 }

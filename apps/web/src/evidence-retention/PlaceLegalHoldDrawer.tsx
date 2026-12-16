@@ -17,6 +17,7 @@ import { RETENTION_RECORD_ID_MAX } from "../shared/limits";
 import { useActionToast } from "../ui/feedback";
 import { Identifier } from "../ui/Identifier";
 import { Actions, ContentStack, Facts } from "../ui/layout";
+import { FormSection } from "../ui/forms/FormSection";
 import { FormDrawer } from "../ui/overlay/FormDrawer";
 import { EVIDENCE_RETENTION_CLASSES } from "./classScope";
 import { focusFirstInvalid } from "./formFocus";
@@ -192,7 +193,6 @@ export function PlaceLegalHoldDrawer({
     <FormDrawer
       cancelLabel={t("cancel")}
       title={t("retention.placeHold")}
-      subtitle={t("retention.place.subtitle")}
       isOpen={open}
       onClose={onClose}
       onSubmit={handleSubmit}
@@ -209,6 +209,7 @@ export function PlaceLegalHoldDrawer({
       onFormChange={() => { if (error) setError(""); }}
       formRef={formRef}
     >
+      <FormSection title={t("retention.place.scopeSection")} description={t("retention.place.subtitle")}>
       <Selector
         label={t("retention.evidenceClass")}
         value={evidenceClass}
@@ -305,6 +306,8 @@ export function PlaceLegalHoldDrawer({
         )
       )}
 
+      </FormSection>
+      <FormSection title={t("retention.deletions.details")}>
       <TextInput
         label={t("retention.place.title")}
         description={t("retention.place.titleHint")}
@@ -332,6 +335,7 @@ export function PlaceLegalHoldDrawer({
         status={(submitted || touched.reason) && reasonError ? { type: "error", message: reasonError } : undefined}
         isDisabled={mutation.isPending}
       />
+      </FormSection>
     </FormDrawer>
   );
 }

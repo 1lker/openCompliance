@@ -58,7 +58,7 @@ fn vendor_section_body(workspace: &str, member: &str) -> Value {
     json!({"workspaceId":workspace,"memberId":member,"requestId":"section-lock","expectedRevision":0,"items":[]})
 }
 
-fn writers() -> [Writer; 226] {
+fn writers() -> [Writer; 227] {
     [
         Writer {
             name: "replace vendor services",
@@ -87,6 +87,18 @@ fn writers() -> [Writer; 226] {
             path: "/api/vendors/1/stakeholders",
             body: vendor_section_body,
             event: None,
+        },
+        Writer {
+            name: "publish a Trust Center update",
+            method: Method::POST,
+            path: "/api/trust-center/updates",
+            body: |workspace, member| {
+                json!({
+                    "workspaceId": workspace, "memberId": member, "requestId": "publication",
+                    "title": "Privacy notice", "body": "The notice has changed."
+                })
+            },
+            event: Some("trust_center_update_published"),
         },
         Writer {
             name: "plan an audit",

@@ -9,6 +9,7 @@ import { clearFieldProblem, fieldStatus, hasFieldProblems, useServerError, type 
 import { toDateValue } from "../ui/DateField";
 import { DateTimeField, emptyDateTimeDraft, parseUtcDateTime, type UtcDateTimeDraft } from "../ui/DateTimeField";
 import { formatNumber } from "../i18n";
+import { FormSection } from "../ui/forms/FormSection";
 import { FormDrawer } from "../ui/overlay/FormDrawer";
 import { PersonPicker } from "../ui/pickers/PersonPicker";
 import CompensatingControlPicker from "./CompensatingControlPicker";
@@ -121,9 +122,7 @@ export default function ExceptionForm({
   return (
     <FormDrawer
       title={renewsExceptionId ? t("exceptions.renew") : t("exceptions.propose")}
-      subtitle={renewsExceptionId
-        ? (checkTitle ? t("exceptions.renewCheck", { title: checkTitle }) : t("exceptions.renewHint"))
-        : (checkTitle ? t("exceptions.acceptCheck", { title: checkTitle }) : t("exceptions.acceptHint"))}
+      subtitle={checkTitle}
       size="wide"
       submitLabel={renewsExceptionId ? t("exceptions.renew") : t("exceptions.propose")}
       isSubmitting={busy}
@@ -134,10 +133,32 @@ export default function ExceptionForm({
       onSubmit={submit}
       onClose={cancel}
     >
+      <FormSection title={t("risks.basics")} description={renewsExceptionId ? t("exceptions.renewHint") : t("exceptions.acceptHint")}>
       <PersonPicker access={access} role="operator" label={t("exceptions.exceptionOwner")} value={ownerMemberId}
         onChange={(value) => { setOwner(value); clear("owner"); }}
         onReturnedIdsChange={setMembers} onAuthFailure={onOwnerAccessError} isDisabled={busy}
         status={fieldStatus(problems, "owner")} />
+      <DateTimeField label={t("exceptions.expiry")} dateLabel={t("exceptions.expiryDate")} timeLabel={t("exceptions.expiryTime")}
+        value={expiry} isDisabled={busy}
+        max={latest ? toDateValue(latest.slice(0, 10)) : undefined}
+        onChange={(next) => {
+          // One refusal covers the whole expiry, so a change to the date or the time takes it back.
+          if (next.date !== expiry.date || next.time !== expiry.time) {
+            setProblems((current) => clearFieldProblem(current, "expiryDate", "expiryTime"));
+          }
+          setExpiry(next);
+        }}
+        error={problems.expiryDate ? { part: "date", message: problems.expiryDate }
+          : problems.expiryTime ? { part: "time", message: problems.expiryTime } : null}
+        description={latestExpiresAt
+          ? maximumMonths
+            ? t("exceptions.expiryLimit", {
+                count: maximumMonths, value: formatInlineCount(maximumMonths), date: formatInlineDate(latestExpiresAt, true),
+              })
+            : t("exceptions.until", { date: formatInlineDate(latestExpiresAt, true) })
+          : undefined} />
+      </FormSection>
+      <FormSection title={t("exceptions.justification")}>
       <RadioList label={t("exceptions.reason")} value={reasonCode ?? ""} isDisabled={busy}
         status={fieldStatus(problems, "reasonCode")}
         onChange={(value) => {
@@ -159,28 +180,12 @@ export default function ExceptionForm({
           }
         }}
         rows={3} isDisabled={busy} status={fieldStatus(problems, "rationale")} />
-      <DateTimeField label={t("exceptions.expiry")} dateLabel={t("exceptions.expiryDate")} timeLabel={t("exceptions.expiryTime")}
-        value={expiry} isDisabled={busy}
-        max={latest ? toDateValue(latest.slice(0, 10)) : undefined}
-        onChange={(next) => {
-          // One refusal covers the whole expiry, so a change to the date or the time takes it back.
-          if (next.date !== expiry.date || next.time !== expiry.time) {
-            setProblems((current) => clearFieldProblem(current, "expiryDate", "expiryTime"));
-          }
-          setExpiry(next);
-        }}
-        error={problems.expiryDate ? { part: "date", message: problems.expiryDate }
-          : problems.expiryTime ? { part: "time", message: problems.expiryTime } : null}
-        description={latestExpiresAt
-          ? maximumMonths
-            ? t("exceptions.expiryLimit", {
-                count: maximumMonths, value: formatInlineCount(maximumMonths), date: formatInlineDate(latestExpiresAt, true),
-              })
-            : t("exceptions.until", { date: formatInlineDate(latestExpiresAt, true) })
-          : undefined} />
+      </FormSection>
+      <FormSection title={t("exceptions.links")}>
       <CompensatingControlPicker access={access} pinned={control} disabled={busy}
         onPin={setControl} onRemove={() => setControl(undefined)} onAccessError={onOwnerAccessError} />
       <RiskPicker access={access} value={risk} disabled={busy} onChange={setRisk} onAccessError={onOwnerAccessError} />
+      </FormSection>
     </FormDrawer>
   );
 }

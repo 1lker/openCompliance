@@ -10476,6 +10476,70 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/public/trust-center/{slug}/privacy-requests": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["requestTrustCenterPrivacy"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/public/trust-center/{slug}/subscriptions": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["subscribeToTrustCenter"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/public/trust-center/{slug}/subscriptions/confirm": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["confirmTrustCenterSubscription"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/public/trust-center/{slug}/subscriptions/unsubscribe": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["unsubscribeFromTrustCenter"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/questionnaire-answers": {
         parameters: {
             query?: never;
@@ -11399,6 +11463,22 @@ export interface paths {
         get?: never;
         put: operations["updateTrustCenterSettings"];
         post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/trust-center/updates": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["listTrustCenterUpdates"];
+        put?: never;
+        post: operations["publishTrustCenterUpdate"];
         delete?: never;
         options?: never;
         head?: never;
@@ -18280,6 +18360,14 @@ export interface components {
             saveAsPolicyDefaults?: boolean | null;
             trigger: components["schemas"]["PolicyDistributionManualTrigger"];
             workspaceId: string;
+        };
+        CreatePrivacyRequest: {
+            /** @description Message for privacy staff, up to 2,000 characters. */
+            details: string;
+            email: string;
+            /** @description A new client-generated ID for this submission, reused only on retry. */
+            requestId: string;
+            requestType: components["schemas"]["DsrRightType"];
         };
         CreateProcessingActivity: {
             categoriesOfDataSubjects?: string[];
@@ -32992,6 +33080,7 @@ export interface components {
             /** @description Address visitors write to with security questions. */
             contactEmail: string | null;
             documents: components["schemas"]["PublicTrustCenterDocument"][];
+            emailEnabled: boolean;
             faqs: components["schemas"]["TrustCenterFaq"][];
             /** @description Where the organisation's favicon is served; null when none is set. */
             faviconUrl: string | null;
@@ -33002,6 +33091,7 @@ export interface components {
             logoUrl: string | null;
             /** @description Whether a visitor must accept confidentiality terms before opening documents shared on request. */
             ndaRequired: boolean;
+            privacyRequestsEnabled: boolean;
             /** @description The organisation's privacy notice. */
             privacyUrl: string | null;
             slug: string;
@@ -33011,6 +33101,7 @@ export interface components {
             title: string;
             /** Format: date-time */
             updatedAt: string | null;
+            updates: components["schemas"]["TrustCenterUpdate"][];
         };
         /** @description One currently published document as anonymous Trust Center visitors see it. */
         PublicTrustCenterDocument: {
@@ -33070,6 +33161,13 @@ export interface components {
              * @description Specific evidence document version to publish; defaults to the document's latest version.
              */
             version?: number | null;
+            workspaceId: string;
+        };
+        PublishTrustCenterUpdate: {
+            body: string;
+            memberId: string;
+            requestId: string;
+            title: string;
             workspaceId: string;
         };
         /**
@@ -38316,6 +38414,11 @@ export interface components {
             recordedAt: string;
             title: string;
         };
+        /** @enum {string} */
+        SubscriptionLanguage: "en" | "tr";
+        SubscriptionToken: {
+            token: string;
+        };
         /** @description Fills every question with no answer from the library and in-force policies. */
         SuggestSecurityAnswers: {
             memberId: string;
@@ -39697,6 +39800,7 @@ export interface components {
              * @description Version of `ndaText`; it goes up each time the text changes.
              */
             ndaVersion: number | null;
+            privacyRequestsEnabled: boolean;
             /** @description The organisation's privacy notice. */
             privacyUrl: string | null;
             /**
@@ -39717,6 +39821,29 @@ export interface components {
         TrustCenterSettingsResponse: {
             access: components["schemas"]["Member"];
             settings: components["schemas"]["TrustCenterSettings"];
+        };
+        TrustCenterSubscription: {
+            email: string;
+            language: components["schemas"]["SubscriptionLanguage"];
+        };
+        TrustCenterUpdate: {
+            body: string;
+            id: string;
+            /** Format: date-time */
+            publishedAt: string;
+            title: string;
+        };
+        TrustCenterUpdatePage: {
+            access: components["schemas"]["Member"];
+            emailEnabled: boolean;
+            nextBefore: string | null;
+            /** Format: int64 */
+            subscriberCount: number;
+            updates: components["schemas"]["TrustCenterUpdate"][];
+        };
+        TrustCenterUpdateResponse: {
+            access: components["schemas"]["Member"];
+            update: components["schemas"]["TrustCenterUpdate"];
         };
         /**
          * @description A policy an active framework's pack lists whose starter control the workspace has not
@@ -40134,6 +40261,8 @@ export interface components {
              *     preserves them. A changed text becomes a new version.
              */
             ndaText?: string | null;
+            /** @description Administrators can opt in to public privacy intake. Omit to keep the current choice. */
+            privacyRequestsEnabled?: boolean | null;
             /** @description An `https://` privacy notice; null or blank removes it, omitted preserves it. */
             privacyUrl?: string | null;
             publicVisible?: boolean | null;
@@ -96648,6 +96777,230 @@ export interface operations {
             };
         };
     };
+    requestTrustCenterPrivacy: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Trust Center workspace slug */
+                slug: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CreatePrivacyRequest"];
+            };
+        };
+        responses: {
+            /** @description This submission was already received */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Privacy request received, pending identity verification */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Invalid privacy request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Privacy intake unavailable */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Submission ID reused with different content */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Too many requests */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Privacy request could not be saved */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
+    subscribeToTrustCenter: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Trust Center workspace slug */
+                slug: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["TrustCenterSubscription"];
+            };
+        };
+        responses: {
+            /** @description Request accepted, including repeat requests */
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Invalid address or language */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Trust Center not found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Too many requests */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Outgoing email is not configured */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
+    confirmTrustCenterSubscription: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Trust Center workspace slug */
+                slug: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SubscriptionToken"];
+            };
+        };
+        responses: {
+            /** @description Email address confirmed */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Invalid request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Unknown, expired or used link */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
+    unsubscribeFromTrustCenter: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Trust Center workspace slug */
+                slug: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SubscriptionToken"];
+            };
+        };
+        responses: {
+            /** @description Address, tokens and queued mail removed */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Invalid request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Unknown link */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
     listQuestionnaireAnswers: {
         parameters: {
             query?: {
@@ -101573,7 +101926,7 @@ export interface operations {
                     "application/json": components["schemas"]["ApiError"];
                 };
             };
-            /** @description The route does not admit the member's role */
+            /** @description Changing public privacy intake requires workspace administration; or the route does not admit the member's role */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -101611,6 +101964,125 @@ export interface operations {
             };
             /** @description Trust Center settings could not be stored */
             500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
+    listTrustCenterUpdates: {
+        parameters: {
+            query?: {
+                /** @description nextBefore from the previous page */
+                before?: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Published updates and the number of confirmed subscribers */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TrustCenterUpdatePage"];
+                };
+            };
+            /** @description Invalid cursor */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description A current session is required */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description The route does not admit the member's role */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
+    publishTrustCenterUpdate: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["PublishTrustCenterUpdate"];
+            };
+        };
+        responses: {
+            /** @description Identical request already published */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TrustCenterUpdateResponse"];
+                };
+            };
+            /** @description Published to the public feed, with email queued when configured */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TrustCenterUpdateResponse"];
+                };
+            };
+            /** @description Invalid post */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description A current session is required */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description The route does not admit the member's role */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Trust Center hidden or request ID reused */
+            409: {
                 headers: {
                     [name: string]: unknown;
                 };

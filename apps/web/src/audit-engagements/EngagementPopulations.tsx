@@ -378,6 +378,8 @@ function PopulationPanel({ access, engagement, population, canRelease, onClose, 
               { label: auditT("digest"), value: <Identifier value={population.digest} label={auditT("populationDigest")} /> },
             ]}
           />
+        </PeekBlock>
+        <PeekBlock title={auditT("panelSections.rule")}>
           <Text as="p" color="secondary">{population.rule}</Text>
           {reviewer && population.rowCount === population.sampleCount && (
             <Text as="p" color="secondary">

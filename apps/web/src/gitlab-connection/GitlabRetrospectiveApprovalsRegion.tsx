@@ -12,6 +12,7 @@ import { TEXT_MAX } from "../shared/limits";
 import { BreakAtSeparators } from "../ui/BreakAtSeparators";
 import { DateText } from "../ui/DateText";
 import { MachineText, Region, RegisterTable, TightStack } from "../ui/layout";
+import { FormSection } from "../ui/forms/FormSection";
 import { FormDrawer } from "../ui/overlay/FormDrawer";
 import { OverlayPresence } from "../ui/overlay/OverlayPresence";
 import {
@@ -229,7 +230,6 @@ function GitlabRetrospectiveApprovalDrawerInner({
     <FormDrawer
       isOpen
       title={t("providers.common.recordRetrospectiveApproval")}
-      subtitle={t("providers.gitlab.theServerStampsTheApprovalTimestampInUTC")}
       size="wide"
       submitLabel={t("providers.common.recordApproval")}
       isSubmitting={busy}
@@ -239,6 +239,7 @@ function GitlabRetrospectiveApprovalDrawerInner({
       onSubmit={handleSubmit}
       onClose={onClose}
     >
+      <FormSection title={t("providers.common.mergeRequest")}>
       <Selector
         label={t("providers.gitlab.gitlabProject")}
         value={projectIdText}
@@ -269,6 +270,8 @@ function GitlabRetrospectiveApprovalDrawerInner({
         status={mrError ? { type: "error", message: mrError } : undefined}
       />
 
+      </FormSection>
+      <FormSection title={t("providers.common.approval")} description={t("providers.gitlab.theServerStampsTheApprovalTimestampInUTC")}>
       <TextInput
         label={t("providers.gitlab.gitlabUsername")}
         type="text"
@@ -293,6 +296,7 @@ function GitlabRetrospectiveApprovalDrawerInner({
         isDisabled={busy}
         status={reasonFieldError ? { type: "error", message: reasonFieldError } : undefined}
       />
+      </FormSection>
     </FormDrawer>
   );
 }

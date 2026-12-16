@@ -14,6 +14,7 @@ import { ApiError } from "../shared/apiError";
 import { createRequestId } from "../shared/requestId";
 import { useActionToast } from "../ui/feedback";
 import { PageFailure } from "../ui/layout";
+import { FormSection } from "../ui/forms/FormSection";
 import { FormDrawer } from "../ui/overlay/FormDrawer";
 import { RegionSkeleton } from "../ui/states/PageSkeleton";
 import { lacksViewCapability } from "../workspace-session/capabilities";
@@ -463,6 +464,7 @@ export function DpiaRecordDrawer({
             />
           )}
 
+          <FormSection title={t("hipaa.assessment")}>
           <TextArea
             label={t("processing.processingDescription")}
             value={draft.description}
@@ -491,6 +493,9 @@ export function DpiaRecordDrawer({
             status={errorStatus(errors.necessityAndProportionality)}
           />
 
+          </FormSection>
+
+          <FormSection title={t("processing.sectionRisksMeasures")}>
           <DpiaRisksPicker
             access={access}
             value={draft.riskIds}
@@ -534,6 +539,9 @@ export function DpiaRecordDrawer({
             status={errorStatus(errors.residualRisk)}
           />
 
+          </FormSection>
+
+          <FormSection title={t("processing.decision")}>
           <TextArea
             label={t("processing.dpoAdvice")}
             isOptional
@@ -598,6 +606,7 @@ export function DpiaRecordDrawer({
               status={errorStatus(errors.approverMemberId)}
             />
           )}
+          </FormSection>
         </>
       )}
     </FormDrawer>

@@ -58,6 +58,7 @@ export default function PolicyPeek({
     <PeekPanel
       title={policy.title}
       subtitle={t("policies.policySubtitle", { value: formatInlineCount(policy.currentRevision) })}
+      status={<PolicyStatus state={policy.currentState} />}
       isOpen={isOpen}
       onClose={onClose}
       onPrevious={onPrevious}
@@ -78,7 +79,6 @@ export default function PolicyPeek({
       )}
     >
       <ContentStack>
-        <PolicyStatus state={policy.currentState} />
         <Facts placement="peek">
           <MetadataListItem label={t("policies.owner")}>
             {policy.owner ? (

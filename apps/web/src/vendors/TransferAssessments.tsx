@@ -14,6 +14,7 @@ import { Person } from "../ui/Person";
 import { WrittenText } from "../ui/WrittenText";
 import { useActionToast } from "../ui/feedback";
 import { CursorPagination, Facts, ListRow, PageFailure, Region, Rows } from "../ui/layout";
+import { FormSection } from "../ui/forms/FormSection";
 import { FormDrawer } from "../ui/overlay/FormDrawer";
 import { PeekBlock } from "../ui/overlay/PeekBlock";
 import { PeekPanel } from "../ui/overlay/PeekPanel";
@@ -161,24 +162,32 @@ function TransferForm({ access, vendor, onAccessChange, destinations, onClose, o
     }
   }
 
+  const narrativeField = (field: typeof narratives[number]) => (
+    <TextArea key={field} label={t(`impact.${field}`)} description={t(`impact.${field}Hint`)}
+      value={draft[field] ?? ""} rows={3} maxLength={2000} isDisabled={busy}
+      onChange={value => change({ [field]: value })} status={status(draft[field])} />
+  );
+
   return (
     <FormDrawer isOpen title={t("impact.form")} subtitle={vendor.name} size="wide" onClose={onClose}
       isDirty={Object.keys(draft).length > 0} isSubmitting={busy} error={error || undefined}
       submitLabel={t("impact.save")} onSubmit={() => void submit()}>
+      <FormSection title={t("impact.sectionTransfer")}>
       <Selector label={t("impact.destination")} placeholder={t("impact.choose")} options={destinations}
         value={draft.destination ?? ""} onChange={value => change({ destination: value ?? "" })}
         status={status(draft.destination)} isDisabled={busy} />
-      {narratives.map(field => (
-        <TextArea key={field} label={t(`impact.${field}`)} description={t(`impact.${field}Hint`)}
-          value={draft[field] ?? ""} rows={3} maxLength={2000} isDisabled={busy}
-          onChange={value => change({ [field]: value })} status={status(draft[field])} />
-      ))}
+      {narratives.slice(0, 2).map(narrativeField)}
+      </FormSection>
+      <FormSection title={t("impact.sectionAssessment")}>
+      {narratives.slice(2).map(narrativeField)}
+      </FormSection>
+      <FormSection title={t("impact.sectionDecision")} description={t("impact.signHint")}>
       <RadioList label={t("impact.decision")} value={draft.decision ?? ""} isDisabled={busy}
         onChange={value => change({ decision: value as TransferInput["decision"] })} status={status(draft.decision)}>
         <RadioListItem value="proceed" label={t("impact.proceed")} />
         <RadioListItem value="suspend" label={t("impact.suspend")} />
       </RadioList>
-      <Text color="secondary">{t("impact.signHint")}</Text>
+      </FormSection>
     </FormDrawer>
   );
 }
