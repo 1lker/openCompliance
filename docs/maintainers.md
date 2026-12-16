@@ -50,6 +50,14 @@ Set these under **Settings** once the repository is public:
 3. The [Release workflow](../.github/workflows/release.yml) refuses the tag unless it is annotated and points at a commit on `main` whose signature GitHub verified (every squash merge made on github.com is), then publishes the GitHub release with generated notes.
 4. The image workflow builds the tagged image, pushes it to GitHub Container Registry and attaches a signed build provenance attestation.
 
+### Weekly cadence
+
+A patch release (`v0.y.z`) goes out about once a week, so each one stays small. Every Monday at 06:00 UTC the [Release draft workflow](../.github/workflows/release-draft.yml) reads what merged to `main` since the last release tag and posts the draft notes, with the new migrations, as a comment on the issue `Release vX.Y.Z`. It opens that issue when there is none, rewrites its own comment each week until the release is tagged, and posts nothing in a week without changes. It never tags and never publishes: a maintainer reads the draft, then follows the four steps above.
+
+- Read the same draft at any time with `scripts/release-draft.sh` (after `git fetch origin main --tags`), or start the workflow by hand from the Actions tab.
+- A security fix does not wait for Monday. Merge it, add its line to the changelog and tag the next patch version the same day.
+- A pull request that is not merged when the release is cut waits for the next week's release.
+
 ## Verify a release
 
 Every image built by this repository's workflows carries a build provenance attestation signed through GitHub's Sigstore instance. It records the repository, workflow, commit and tag the image was built from. To check an image before you run it, with the [GitHub CLI](https://cli.github.com):

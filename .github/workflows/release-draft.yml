@@ -1,0 +1,78 @@
+name: Release draft (weekly)
+# Every Monday: drafts the notes for the next release from what merged to main since the last
+# release tag, and posts them on the issue "Release vX.Y.Z" (opened here when it does not exist).
+# It never tags and never publishes: a maintainer reads the draft, writes the changelog and pushes
+# the tag by hand (docs/maintainers.md, "Make a release"). A week with no change posts nothing.
+on:
+  schedule:
+    - cron: "0 6 * * 1"
+  workflow_dispatch:
+
+permissions: {}
+
+concurrency:
+  group: release-draft
+  cancel-in-progress: true
+
+jobs:
+  draft:
+    name: Draft the next release notes
+    if: github.repository == '1lker/openCompliance'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    permissions:
+      contents: read
+      issues: write # open the release issue and post the draft notes on it
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: main
+          fetch-depth: 0
+          fetch-tags: true
+          persist-credentials: false
+      - name: Write the draft notes
+        id: notes
+        run: |
+          set -euo pipefail
+          version="$(scripts/release-draft.sh --next-version)"
+          last="$(git describe --tags --abbrev=0 --match 'v[0-9]*' --exclude '*-*' origin/main)"
+          {
+            echo '<!-- release-draft -->'
+            scripts/release-draft.sh origin/main | head -c 60000
+          } > "$RUNNER_TEMP/notes.md"
+          {
+            echo "version=$version"
+            echo "changes=$(git rev-list --count --no-merges "$last..origin/main")"
+          } >> "$GITHUB_OUTPUT"
+      - name: Post the draft on the release issue
+        if: steps.notes.outputs.changes != '0'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+          VERSION: ${{ steps.notes.outputs.version }}
+        run: |
+          set -euo pipefail
+          title="Release $VERSION"
+          issue="$(gh api -X GET search/issues -f q="repo:$REPO is:issue is:open in:title \"$title\"" \
+            --jq "[.items[] | select(.title == \"$title\")][0].number // empty")"
+          if [ -z "$issue" ]; then
+            cat > "$RUNNER_TEMP/issue.md" <<'BODY'
+          The weekly draft for the next release. The comment below lists what merged to `main` since the last release; it is rewritten every Monday until the release is tagged.
+
+          - [ ] Agree the cut-off commit on `main`
+          - [ ] Rename `## Unreleased` in `CHANGELOG.md` to the version and date, with every new migration in its upgrade notes
+          - [ ] Upgrade and restore drill is green for the cut-off commit
+          - [ ] Tag the release (annotated, on a verified commit of `main`)
+          - [ ] Release and image workflows finished; the image attestation verifies
+
+          Steps: [Make a release](https://github.com/1lker/openCompliance/blob/main/docs/maintainers.md#make-a-release).
+          BODY
+            issue="$(gh api "repos/$REPO/issues" -f title="$title" -F body=@"$RUNNER_TEMP/issue.md" --jq '.number')"
+          fi
+          comment="$(gh api "repos/$REPO/issues/$issue/comments?per_page=100" \
+            --jq '[.[] | select(.body | startswith("<!-- release-draft -->"))][0].id // empty')"
+          if [ -n "$comment" ]; then
+            gh api -X PATCH "repos/$REPO/issues/comments/$comment" -F body=@"$RUNNER_TEMP/notes.md" --jq '.html_url'
+          else
+            gh api "repos/$REPO/issues/$issue/comments" -F body=@"$RUNNER_TEMP/notes.md" --jq '.html_url'
+          fi
