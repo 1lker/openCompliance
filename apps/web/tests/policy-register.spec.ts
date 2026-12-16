@@ -503,7 +503,11 @@ test("bulk approve asks the record's own-revision confirmation and approves each
   await dialog.getByRole("button", { name: "Approve 2 policies", exact: true }).click();
 
   await expect(notifications(page).getByText("Approved 2 policies", { exact: true })).toBeVisible();
-  const today = new Date().toISOString().slice(0, 10);
+  // The approval takes effect on the browser's own date, so today is read in the browser's zone.
+  const today = await page.evaluate(() => {
+    const now = new Date();
+    return `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, "0")}-${String(now.getDate()).padStart(2, "0")}`;
+  });
   const sent = (policyId: string) => reviews.find((review) => review.policyId === policyId)?.body;
   expect(reviews).toHaveLength(2);
   expect(sent(mine.id)).toMatchObject({ decision: "approved", reason: "Quarterly policy review.", effectiveFrom: today, nextReviewOn: null, singleOperator: true });
