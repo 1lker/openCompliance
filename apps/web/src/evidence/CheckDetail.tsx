@@ -43,7 +43,7 @@ import { reachesSection } from "../workspace-session/capabilities";
 import { CheckSourceFacts } from "./CheckSourceFacts";
 import { CreateCheckRedactionDrawer } from "./CreateCheckRedactionDrawer";
 import { rememberReturnFocus } from "./returnFocus";
-import { observationDetail } from "./observationDetail";
+import { ObservationDetailText } from "./ObservationDetailText";
 import { observationIdentifierItems } from "./observationIdentifiers";
 import { downloadCheckRedactionFile, formatRedactedFieldList } from "./redactionTransport";
 import type { CheckDetailData } from "./useCheckDetailData";
@@ -476,9 +476,7 @@ export function CheckDetail({
                       <Text type="supporting" color="secondary" hasTabularNumbers>
                         <DateText value={observation.recordedAt} withTime />
                       </Text>
-                      <WrittenText>
-                        {observationDetail(observation.detail)}
-                      </WrittenText>
+                      <ObservationDetailText detail={observation.detail} />
                     </TightStack>
                   )}
                 />
