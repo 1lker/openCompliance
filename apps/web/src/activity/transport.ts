@@ -327,6 +327,13 @@ const recordCommentKinds: ReadonlySet<string> = new Set<RecordKind>([
 export const riskTreatmentItemCancelled = "risk_treatment_item_cancelled";
 export const policyEventLabels = new Map([
   ["policy_revision_recorded", "Policy revision recorded"],
+  ["policy_approver_added", "Policy approver added"],
+  ["policy_approver_removed", "Policy approver removed"],
+  ["policy_signatory_added", "Policy signatory added"],
+  ["policy_signatory_removed", "Policy signatory removed"],
+  ["policy_approval_recorded", "Policy approval recorded"],
+  ["policy_signature_viewed", "Policy viewed for signing"],
+  ["policy_revision_signed", "Policy revision signed"],
   ["policy_revision_reviewed", "Policy revision reviewed"],
   ["policy_revision_published", "Policy revision published"],
   ["policy_acknowledgement_assigned", "Policy acknowledgement assigned"],

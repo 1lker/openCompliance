@@ -1268,6 +1268,22 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/audit-programme": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["listAuditProgramme"];
+        put?: never;
+        post: operations["savePlannedAudit"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/audit-request-lists": {
         parameters: {
             query?: never;
@@ -1371,7 +1387,7 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        get: operations["getChangeSettings"];
+        get?: never;
         put: operations["updateChangeSettings"];
         post?: never;
         delete?: never;
@@ -5476,6 +5492,38 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/cookie-banner": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["cookieDashboard"];
+        put: operations["publishCookieBanner"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/cookie-banner/{site}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["publishedCookieNotice"];
+        put?: never;
+        post: operations["reportCookies"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/custom-rules": {
         parameters: {
             query?: never;
@@ -5869,6 +5917,54 @@ export interface paths {
             cookie?: never;
         };
         get: operations["listMyDevices"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/document-signatures": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["pending"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/document-signatures/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["act"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/document-signatures/{id}/{file}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["download"];
         put?: never;
         post?: never;
         delete?: never;
@@ -6453,6 +6549,22 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/governance": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["listGovernance"];
+        put?: never;
+        post: operations["createGovernanceRecord"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/governance/cadence": {
         parameters: {
             query?: never;
@@ -6462,6 +6574,22 @@ export interface paths {
         };
         get: operations["getGovernanceCadence"];
         put: operations["updateGovernanceCadence"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/governance/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put: operations["reviseGovernanceRecord"];
         post?: never;
         delete?: never;
         options?: never;
@@ -9116,6 +9244,22 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/program/policies/{id}/revisions/{revision}/participants": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["change"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/program/policies/{id}/revisions/{revision}/pdf": {
         parameters: {
             query?: never;
@@ -9461,6 +9605,22 @@ export interface paths {
         };
         get: operations["getRiskAssessmentMethod"];
         put: operations["upsertRiskAssessmentMethod"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/program/risks/ratings": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["listHistoricalRiskRatings"];
+        put?: never;
         post?: never;
         delete?: never;
         options?: never;
@@ -14034,6 +14194,10 @@ export interface components {
             startsOn: string | null;
             title: string;
         };
+        AuditProgramme: {
+            access: components["schemas"]["Member"];
+            audits: components["schemas"]["PlannedAudit"][];
+        };
         AuditReportEvidence: {
             access: components["schemas"]["Member"];
             report: components["schemas"]["Report"];
@@ -14887,6 +15051,16 @@ export interface components {
             purpose: string;
             scope: string;
         };
+        BannerSettings: {
+            categories: string[];
+            origin: string;
+            texts: components["schemas"]["BannerText"][];
+        };
+        BannerText: {
+            language: string;
+            message: string;
+            title: string;
+        };
         Binding: {
             evidenceRevisionDigest: string;
             memberId: string;
@@ -15589,6 +15763,13 @@ export interface components {
         };
         /** @enum {string} */
         ChangeOutcome: "successful" | "rolled_back" | "failed";
+        ChangeParticipant: {
+            add: boolean;
+            duty: string;
+            memberId: string;
+            target: string;
+            workspaceId: string;
+        };
         ChangePolicyOwner: {
             memberId: string;
             /** @description An active operator in the same workspace. */
@@ -17269,6 +17450,32 @@ export interface components {
             memberId: string;
             workspaceId: string;
         };
+        CookieDashboard: {
+            access: components["schemas"]["Member"];
+            decisions: components["schemas"]["CookieDecision"][];
+            notice?: components["schemas"]["CookieNotice"] | null;
+            observations: components["schemas"]["CookieObservation"][];
+        };
+        CookieDecision: {
+            accepted: string[];
+            language: string;
+            /** Format: date-time */
+            recorded_at: string;
+            /** Format: int32 */
+            version: number;
+            visitor: string;
+        };
+        CookieNotice: {
+            settings: components["schemas"]["BannerSettings"];
+            site_key: string;
+            /** Format: int32 */
+            version: number;
+        };
+        CookieObservation: {
+            name: string;
+            /** Format: date-time */
+            seen_at: string;
+        };
         CorrectScopeFirstDay: {
             /**
              * Format: date
@@ -17954,6 +18161,7 @@ export interface components {
             residualLikelihoodScore?: number | null;
             /** @description Up to 2,000 characters after trimming. */
             riskStatement: string;
+            scenarios?: components["schemas"]["RiskScenario"][];
             /** @description Up to 30 program scope entry IDs. */
             scopeEntryIds?: string[];
             /** @description Up to 160 characters after trimming. */
@@ -23512,6 +23720,41 @@ export interface components {
             access: components["schemas"]["Member"];
             cadence: components["schemas"]["GovernanceCadence"];
         };
+        /** @enum {string} */
+        GovernanceKind: "obligation" | "ai_system";
+        GovernanceLink: {
+            id: string;
+            title: string;
+        };
+        GovernancePage: {
+            access: components["schemas"]["Member"];
+            hasMore: boolean;
+            records: components["schemas"]["GovernanceRevision"][];
+        };
+        GovernanceReceipt: {
+            access: components["schemas"]["Member"];
+            id: string;
+            /** Format: int32 */
+            revision: number;
+        };
+        GovernanceRevision: {
+            actor: components["schemas"]["PersonRef"];
+            dataUsed?: string | null;
+            id: string;
+            kind: components["schemas"]["GovernanceKind"];
+            links: components["schemas"]["GovernanceLink"][];
+            owner: components["schemas"]["PersonRef"];
+            provider?: string | null;
+            purpose?: string | null;
+            /** Format: date-time */
+            recordedAt: string;
+            requirement?: string | null;
+            /** Format: int32 */
+            revision: number;
+            riskCategory?: string | null;
+            source?: string | null;
+            title: string;
+        };
         /**
          * @description The date a record is judged by and what that date means.
          * @enum {string}
@@ -24061,6 +24304,21 @@ export interface components {
         HipaaSraCatalogue: {
             safeguards: components["schemas"]["Safeguard"][];
             threats: components["schemas"]["Threat"][];
+        };
+        HistoricalRating: {
+            closed: boolean;
+            id: string;
+            /** Format: int32 */
+            impactScore: number | null;
+            /** Format: int32 */
+            likelihoodScore: number | null;
+            /** Format: int32 */
+            residualImpactScore: number | null;
+            /** Format: int32 */
+            residualLikelihoodScore: number | null;
+            /** Format: int32 */
+            revision: number;
+            title: string;
         };
         HistoryEntry: {
             actor: components["schemas"]["PersonRef"];
@@ -30178,6 +30436,18 @@ export interface components {
             ruleId: string;
             title: string;
         };
+        Participant: {
+            /** Format: date-time */
+            decidedAt?: string | null;
+            decision?: components["schemas"]["PolicyReviewDecision"] | null;
+            duty: string;
+            person: components["schemas"]["PersonRef"];
+            reason?: string | null;
+            requestId?: string | null;
+            /** Format: date-time */
+            signedAt?: string | null;
+            singleOperator?: boolean | null;
+        };
         /** @enum {string} */
         ParticipantAcknowledgementState: "pending" | "overdue" | "acknowledged";
         /** @description One account of a pasted list. */
@@ -30759,6 +31029,22 @@ export interface components {
              */
             placeholders: string[];
         };
+        PlannedAudit: {
+            auditType: string;
+            engagementId?: string | null;
+            framework: string;
+            id: string;
+            /**
+             * Format: int32
+             * @description Zero creates a plan. Edits must supply the last revision read.
+             */
+            revision: number;
+            scope: string;
+            /** Format: date */
+            targetEnd: string;
+            /** Format: date */
+            targetStart: string;
+        };
         PolicyAcknowledgementAssignment: {
             /** Format: date-time */
             acknowledgedAt: string | null;
@@ -31304,6 +31590,7 @@ export interface components {
             createdByMemberId: string;
             /** @description Members who edited this draft revision in place, in addition to the original author. */
             editedByMemberIds?: string[];
+            participants?: components["schemas"]["Participant"][];
             policyId: string;
             publication: components["schemas"]["PolicyPublication"] | null;
             review: components["schemas"]["PolicyReview"] | null;
@@ -32045,6 +32332,7 @@ export interface components {
             /** Format: int32 */
             revision: number;
             riskStatement: string;
+            scenarios: components["schemas"]["RiskScenario"][];
             scopeEntries: components["schemas"]["RiskScopeEntry"][];
             title: string;
             treatment: components["schemas"]["RiskTreatment"] | null;
@@ -32542,6 +32830,13 @@ export interface components {
             summary: string | null;
             title: string;
         };
+        PublishBanner: {
+            memberId: string;
+            settings: components["schemas"]["BannerSettings"];
+            /** Format: int32 */
+            version: number;
+            workspaceId: string;
+        };
         PublishPolicy: {
             /**
              * Format: date
@@ -32940,6 +33235,13 @@ export interface components {
             likelihood?: number | null;
             /** @description Up to 2,000 characters after trimming; may be empty. */
             note?: string;
+        };
+        RatingsPage: {
+            access: components["schemas"]["Member"];
+            /** Format: date */
+            asOf: string;
+            nextBefore: string | null;
+            ratings: components["schemas"]["HistoricalRating"][];
         };
         /**
          * @description How far a capability reaches. A wider reach admits every route a narrower one does.
@@ -35282,6 +35584,8 @@ export interface components {
             residualLikelihoodScore?: number | null;
             /** @description Up to 2,000 characters after trimming. */
             riskStatement: string;
+            /** @description Omit to preserve the previous scenarios, send [] to remove them. */
+            scenarios?: components["schemas"]["RiskScenario"][] | null;
             /** @description Up to 30 program scope entry IDs. */
             scopeEntryIds?: string[];
             /** @description Up to 160 characters after trimming. */
@@ -35660,6 +35964,11 @@ export interface components {
             low: string;
             medium: string;
         };
+        RiskScenario: {
+            asset: string;
+            threat: string;
+            vulnerability: string;
+        };
         RiskScopeEntry: {
             id: string;
             kind: components["schemas"]["ScopeKind"];
@@ -35824,6 +36133,11 @@ export interface components {
             model: string;
             /** Format: int64 */
             version: number;
+            workspaceId: string;
+        };
+        SavePlannedAudit: {
+            audit: components["schemas"]["PlannedAudit"];
+            memberId: string;
             workspaceId: string;
         };
         /** @description Request body for saving or replacing a vendor's in-progress review questionnaire draft. */
@@ -36788,6 +37102,28 @@ export interface components {
          * @enum {string}
          */
         SignalState: "met" | "not_met" | "unknown";
+        SignatureAction: {
+            consent?: boolean | null;
+            fullName?: string | null;
+            memberId: string;
+            workspaceId: string;
+        };
+        SignatureDocument: {
+            content: string;
+            /** Format: int32 */
+            revision: number;
+            /** Format: date-time */
+            signedAt?: string | null;
+            title: string;
+            /** Format: date-time */
+            viewedAt: string;
+        };
+        SignatureTask: {
+            id: string;
+            /** Format: int32 */
+            revision: number;
+            title: string;
+        };
         /** @description A signing key as operators see it: never the private part. */
         SigningKey: {
             /**
@@ -40234,6 +40570,21 @@ export interface components {
             /** Format: int32 */
             version: number;
         };
+        VisitorReport: {
+            /** @enum {string} */
+            kind: "scan";
+            names: string[];
+            /** Format: int32 */
+            version: number;
+        } | {
+            accepted: string[];
+            /** @enum {string} */
+            kind: "choice";
+            language: string;
+            /** Format: int32 */
+            version: number;
+            visitor: string;
+        };
         /** @description Vulnerability record returned by list, detail, and write routes. */
         Vulnerability: {
             acceptance: components["schemas"]["VulnerabilityAcceptance"] | null;
@@ -40853,6 +41204,27 @@ export interface components {
         WriteBinding: {
             memberId: string;
             requestId: string;
+            workspaceId: string;
+        };
+        WriteGovernance: {
+            dataUsed?: string | null;
+            /**
+             * Format: int32
+             * @description Omit for a new record. Required for every subsequent change.
+             */
+            expectedRevision?: number | null;
+            kind: components["schemas"]["GovernanceKind"];
+            linkedIds: string[];
+            memberId: string;
+            ownerMemberId: string;
+            provider?: string | null;
+            purpose?: string | null;
+            requestId: string;
+            requirement?: string | null;
+            riskCategory?: string | null;
+            /** @description Obligations require source and requirement. AI systems require provider, purpose, risk category and data used. */
+            source?: string | null;
+            title: string;
             workspaceId: string;
         };
         WriteIsmsRegister: {
@@ -47566,6 +47938,131 @@ export interface operations {
             };
         };
     };
+    listAuditProgramme: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Workspace audits in target start order */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AuditProgramme"];
+                };
+            };
+            /** @description Sign-in required; or a current session is required */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Program management required; or the route does not admit the member's role */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Programme unavailable */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
+    savePlannedAudit: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SavePlannedAudit"];
+            };
+        };
+        responses: {
+            /** @description Saved audit and current revision */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PlannedAudit"];
+                };
+            };
+            /** @description Invalid audit or dates */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Sign-in required; or a current session is required */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Program management required; or the route does not admit the member's role */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Audit or engagement not found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Revision changed */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Programme unavailable */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
     listAuditRequestLists: {
         parameters: {
             query?: never;
@@ -48037,62 +48534,6 @@ export interface operations {
                 };
             };
             /** @description CSV preview failed */
-            500: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ApiError"];
-                };
-            };
-        };
-    };
-    getChangeSettings: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description Workspace emergency post-implementation approval window setting */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ChangeSettingsResponse"];
-                };
-            };
-            /** @description A current session is required */
-            401: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ApiError"];
-                };
-            };
-            /** @description The route does not admit the member's role */
-            403: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ApiError"];
-                };
-            };
-            /** @description Unavailable in the public demo */
-            404: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ApiError"];
-                };
-            };
-            /** @description Settings could not be read */
             500: {
                 headers: {
                     [name: string]: unknown;
@@ -67904,6 +68345,141 @@ export interface operations {
             };
         };
     };
+    cookieDashboard: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Published notice, last 100 choices and current cookie names */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CookieDashboard"];
+                };
+            };
+            /** @description A current session is required */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description The route does not admit the member's role */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
+    publishCookieBanner: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["PublishBanner"];
+            };
+        };
+        responses: {
+            /** @description Updated cookie dashboard */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CookieDashboard"];
+                };
+            };
+            /** @description A current session is required */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description The route does not admit the member's role */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description A newer notice exists */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    publishedCookieNotice: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Public site key */
+                site: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Current notice for the configured origin */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CookieNotice"];
+                };
+            };
+        };
+    };
+    reportCookies: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Public site key */
+                site: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "text/plain": components["schemas"]["VisitorReport"];
+            };
+        };
+        responses: {
+            /** @description Recorded */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
     listCustomRules: {
         parameters: {
             query?: {
@@ -69982,6 +70558,150 @@ export interface operations {
             };
             /** @description Devices could not be read */
             500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
+    pending: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SignatureTask"][];
+                };
+            };
+            /** @description A current session is required */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description The route does not admit the member's role */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
+    act: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SignatureAction"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SignatureDocument"];
+                };
+            };
+            /** @description A current session is required */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description The route does not admit the member's role */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
+    download: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+                file: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/pdf": number[];
+                };
+            };
+            /** @description A current session is required */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description The route does not admit the member's role */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            404: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -73588,6 +74308,165 @@ export interface operations {
             };
         };
     };
+    listGovernance: {
+        parameters: {
+            query: {
+                kind: components["schemas"]["GovernanceKind"];
+                /** @description Record ID */
+                record?: string;
+                /** @description Zero-based page */
+                page?: number;
+                q?: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Current records */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["GovernancePage"];
+                };
+            };
+            /** @description Invalid filters */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Sign-in required; or a current session is required */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Access denied; or the route does not admit the member's role */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Record unavailable */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Register unavailable */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
+    createGovernanceRecord: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["WriteGovernance"];
+            };
+        };
+        responses: {
+            /** @description Request replayed */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["GovernanceReceipt"];
+                };
+            };
+            /** @description Record created */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["GovernanceReceipt"];
+                };
+            };
+            /** @description Invalid record */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Sign-in required; or a current session is required */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Access denied; or the route does not admit the member's role */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Owner or link unavailable */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Request ID reused */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Register unavailable */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
     getGovernanceCadence: {
         parameters: {
             query?: never;
@@ -73694,6 +74573,87 @@ export interface operations {
                 };
             };
             /** @description Governance cadence could not be updated */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
+    reviseGovernanceRecord: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Register record ID */
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["WriteGovernance"];
+            };
+        };
+        responses: {
+            /** @description Edit recorded */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["GovernanceReceipt"];
+                };
+            };
+            /** @description Invalid revision */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Sign-in required; or a current session is required */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Access denied; or the route does not admit the member's role */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Record, owner or link unavailable */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Revision changed or request ID reused */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Register unavailable */
             500: {
                 headers: {
                     [name: string]: unknown;
@@ -88561,6 +89521,58 @@ export interface operations {
             };
         };
     };
+    change: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+                revision: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ChangeParticipant"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PolicyRevisionResponse"];
+                };
+            };
+            /** @description A current session is required */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description The route does not admit the member's role */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
     downloadProgramPolicyRevisionPdf: {
         parameters: {
             query?: never;
@@ -90710,6 +91722,67 @@ export interface operations {
                 };
             };
             /** @description Risk assessment method could not be recorded */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
+    listHistoricalRiskRatings: {
+        parameters: {
+            query: {
+                /** @description Include revisions through this UTC day */
+                asOf: string;
+                /** @description Use nextBefore from the preceding page */
+                before?: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Risk ratings as of the requested day */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RatingsPage"];
+                };
+            };
+            /** @description Invalid date or cursor */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Sign-in required; or a current session is required */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Role not allowed; or the route does not admit the member's role */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Ratings unavailable */
             500: {
                 headers: {
                     [name: string]: unknown;

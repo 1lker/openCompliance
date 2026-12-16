@@ -40,7 +40,7 @@ import { connectorRowHealth, needsAttention } from "./connectionState";
 import { CONNECTOR_RELOAD_WAIT_MS, switchConnector } from "./connectorSettings";
 import { connectorsViewTabs } from "./ConnectorsShell";
 import { ConnectorConnect } from "./ConnectorConnect";
-import type { ScreenlessConnectorProvider } from "./sections";
+import type { RowConnectProvider } from "./sections";
 import ConnectorDrawer, { type DrawerTask } from "./ConnectorDrawer";
 import { movedRowFocusTarget } from "./rowFocus";
 import ConnectorTable, {
@@ -249,7 +249,7 @@ export default function ConnectorInventory({ access, search = "", onNavigateSear
   const toast = useActionToast();
   const queryClient = useQueryClient();
   const [task, setTask] = useState<Task>();
-  const [connecting, setConnecting] = useState<ScreenlessConnectorProvider | null>(null);
+  const [connecting, setConnecting] = useState<RowConnectProvider | null>(null);
   const [error, setError] = useState("");
   const [result, setResult] = useState<Result>();
   const [inspectedProvider, setInspectedProvider] = useState<ConnectorProvider | null>(null);

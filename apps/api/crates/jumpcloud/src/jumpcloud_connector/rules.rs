@@ -1692,11 +1692,6 @@ fn users_mfa_result(workspace: &str, inputs: &Inputs) -> CheckResult {
     users_mfa_result_for(workspace, inputs, USERS_MFA_CONFIGURED)
 }
 
-#[cfg(test)]
-pub(crate) fn users_mfa_result_v1(workspace: &str, inputs: &Inputs) -> CheckResult {
-    users_mfa_result_for(workspace, inputs, USERS_MFA_CONFIGURED_V1)
-}
-
 fn users_mfa_result_for(workspace: &str, inputs: &Inputs, rule: RuleIdentity) -> CheckResult {
     let is_v1 = rule.version == USERS_MFA_CONFIGURED_V1.version;
     let observed_at = inputs.observed_at;

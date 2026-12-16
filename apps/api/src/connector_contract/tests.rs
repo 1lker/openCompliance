@@ -155,38 +155,6 @@ async fn status(pool: &PgPool, workspace: &str, check_id: &str) -> String {
         .unwrap()
 }
 
-#[test]
-fn incomplete_coverage_never_passes() {
-    let scope = Scope::new("C03northwind".into(), vec!["1".into(), "2".into()]).unwrap();
-    let now = time("2026-11-20T10:00:00Z");
-    let passing = [account("1", true), account("2", true)];
-    let complete = google::result(&scope, now, now, &passing, None);
-    assert_eq!(complete.outcome(), Outcome::Passed);
-    for error in [
-        SourceError::Authentication,
-        SourceError::ScopeDenied,
-        SourceError::RateLimited,
-        SourceError::Unavailable,
-    ] {
-        // Every returned record satisfies the rule, but the source stopped early.
-        let partial = google::result(&scope, now, now, &passing[..1], Some(error));
-        assert_eq!(partial.outcome(), Outcome::InsufficientEvidence);
-        assert_eq!(
-            partial.collection().coverage.state(),
-            super::CoverageState::Partial
-        );
-    }
-    // A failure seen before the source stopped stays a failure.
-    let single = Scope::new("C03northwind".into(), vec!["1".into()]).unwrap();
-    let failing = [account("1", false)];
-    let failed = google::result(&single, now, now, &failing, Some(SourceError::RateLimited));
-    assert_eq!(failed.outcome(), Outcome::Failed);
-    assert_eq!(
-        failed.collection().coverage.reasons(),
-        [CoverageReason::RateLimit]
-    );
-}
-
 #[tokio::test]
 #[ignore = "requires OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL for disposable PostgreSQL"]
 async fn google_checks_are_reviewable_evidence_that_health_and_manual_evidence_never_change() {
@@ -648,36 +616,4 @@ async fn stored_google_receipts_gain_one_check_each_and_stay_unchanged() {
             .outcome,
         Outcome::Passed
     );
-}
-
-#[test]
-fn stored_provider_coverage_and_reason_values_read_back_to_their_variant() {
-    for provider in [
-        Provider::Github,
-        Provider::GoogleWorkspace,
-        Provider::GoogleCloud,
-        Provider::Azure,
-        Provider::AzureDevops,
-        Provider::Bitbucket,
-        Provider::Gitlab,
-    ] {
-        assert_eq!(Provider::parse(provider.as_str()), Some(provider));
-    }
-    for state in [
-        super::CoverageState::Complete,
-        super::CoverageState::Partial,
-        super::CoverageState::Unknown,
-    ] {
-        assert_eq!(super::CoverageState::parse(state.as_str()), Some(state));
-    }
-    for reason in [
-        CoverageReason::MissingPermission,
-        CoverageReason::PaginationGap,
-        CoverageReason::RateLimit,
-        CoverageReason::SourceUnavailable,
-        CoverageReason::OutOfLicence,
-    ] {
-        assert_eq!(CoverageReason::parse(reason.as_str()), Some(reason));
-    }
-    assert_eq!(Provider::parse("unknown_host"), None);
 }

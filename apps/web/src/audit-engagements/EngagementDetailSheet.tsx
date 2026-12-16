@@ -55,6 +55,7 @@ import { PageHeaderMenu } from "../ui/PageHeader";
 import { Person, personName, personStatus, type PersonRecord } from "../ui/Person";
 import { isPlainLinkClick } from "../ui/plainLinkClick";
 import { Region } from "../ui/Region";
+import { useEngagementProcessingExportsQuery } from "../processing-activities/queries";
 import { DispositionText } from "../ui/status/DispositionText";
 import { StatusMark } from "../ui/status/StatusMark";
 import { meets } from "../workspace-session/capabilities";
@@ -75,6 +76,7 @@ import EngagementPopulations from "./EngagementPopulations";
 import EngagementRequests from "./EngagementRequests";
 import { EngagementFeedbackSection } from "./EngagementFeedbackSection";
 import EngagementGitHubWindow from "./EngagementGitHubWindow";
+import EngagementProcessingExports from "./EngagementProcessingExports";
 import { AccessWindowText } from "./EngagementList";
 import { EngagementReviewSummary } from "./EngagementReviewSummary";
 import { EngagementRecordSkeleton } from "./EngagementsSkeleton";
@@ -286,6 +288,16 @@ export function EngagementDetailSheet({
     onEngagementMissing,
     onAuthFailure,
   });
+
+  // Saved records-of-processing exports attached to the engagement: readable by an operator who manages the program
+  // and by the engagement's audit team while their access lasts.
+  const processingExports = useEngagementProcessingExportsQuery(
+    access,
+    engagementId,
+    detail !== undefined && detail !== null && (access.role === "reviewer"
+      ? !detail.engagement.revokedAt
+      : access.role === "operator" && meets(access, "program_management:workspace")),
+  );
 
   const announce = useAnnounce();
   const { search: routeSearch, onNavigateSearch: navigateWorkspaceSearch } = useWorkspaceRoute();
@@ -1605,8 +1617,11 @@ export function EngagementDetailSheet({
     || pinnedStatement
     || Boolean(detail.githubWindowSample),
   );
+  // A failed read is shown inside the tab, but does not create the tab on its own.
+  const hasProcessingExports = canReadPinned && processingExports.exports.length > 0;
   const hasGovernanceSection = Boolean(
     hasPinnedPoliciesOrScope
+    || hasProcessingExports
     || hasContinuitySection
     || hasGitHubWindowSection,
   );
@@ -2374,6 +2389,16 @@ export function EngagementDetailSheet({
 
             {engagement.assuranceChanges && engagement.assuranceChanges.length > 0 && (
               <AssuranceChanges items={engagement.assuranceChanges} />
+            )}
+
+            {(hasProcessingExports || (canReadPinned && processingExports.isError)) && (
+              <EngagementProcessingExports
+                access={access}
+                engagementId={engagement.id}
+                list={processingExports}
+                canRemove={canManageProgram && !locked}
+                onAuthFailure={onAuthFailure}
+              />
             )}
 
             {hasContinuitySection && (

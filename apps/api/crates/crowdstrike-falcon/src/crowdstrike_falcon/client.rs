@@ -22,9 +22,6 @@ use super::rules::{
     SensorUpdatePolicy, SourceError, SpotlightAccumulator, SpotlightSummary,
 };
 
-#[cfg(test)]
-pub(crate) use open_compliance_connectors::http::retry_after;
-
 /// Official CrowdStrike Falcon cloud API origins and their region labels.
 pub(crate) const CLOUD_ORIGINS: [(&str, &str); 4] = [
     ("https://api.crowdstrike.com", "us-1"),

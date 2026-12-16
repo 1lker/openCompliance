@@ -61,7 +61,7 @@ jobs:
           files=$(git diff --name-only "$BASE_SHA" HEAD)
           printf '%s\n' "$files"
           has() { grep -Eq "$1" <<< "$files" && echo true || echo false; }
-          rust=$(has '^(apps/api/|Cargo\.(toml|lock)$|rust-toolchain\.toml$|scripts/test-database\.sh$|apps/web/openapi\.json$|apps/web/src/generated/|\.github/workflows/checks\.yml$)')
+          rust=$(has '^(apps/api/|Cargo\.(toml|lock)$|rust-toolchain\.toml$|scripts/test-database\.sh$|\.config/nextest\.toml$|apps/web/openapi\.json$|apps/web/src/generated/|\.github/workflows/checks\.yml$)')
           image=$(has '^(Dockerfile$|\.dockerignore$|compose[^/]*\.yaml$|deploy/docker/|scripts/test-evidence-access\.sh$|\.github/workflows/checks\.yml$)')
           {
             echo "rust=$rust"
@@ -142,6 +142,9 @@ jobs:
     if: needs.changes.outputs.rust == 'true'
     runs-on: ubuntu-24.04
     timeout-minutes: 60
+    env:
+      # The nextest profile in .config/nextest.toml that scripts/test-database.sh runs.
+      NEXTEST_PROFILE: ci
     services:
       postgres:
         image: postgres:16-alpine@sha256:a0aa83bb6b608d6d3471e79745b6be0fd25f09d1ae6a2ad87bb4b0074816ffbf
@@ -167,26 +170,41 @@ jobs:
       - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
         with:
           save-if: ${{ github.ref == 'refs/heads/main' }}
+      # cargo-nextest runs each test in its own process, across every test binary at once.
+      - uses: taiki-e/install-action@796b71f44efba433c90f3fb578eeb2fc2e0c364c # v2.91.2
+        with:
+          tool: cargo-nextest
       - run: pnpm --dir apps/web install --frozen-lockfile
       # The database tests run many scratch databases in parallel, and a
       # migration test holds a lock on every table it rewrites. With the image
       # default (64 locks x 100 connections) the shared lock table fills up and
-      # PostgreSQL answers "out of shared memory" (SQLSTATE 53200). A service
-      # container takes no server flags, so set it and restart the container.
-      - name: Give the test database a larger lock table
+      # PostgreSQL answers "out of shared memory" (SQLSTATE 53200). nextest runs
+      # more tests at once than there are cores, each with its own pool, so the
+      # server takes more connections. The test
+      # databases are thrown away with the container, so the server also skips
+      # flushing to disk, which every CREATE DATABASE and migration otherwise
+      # waits for. A service container takes no server flags, so set them and
+      # restart the container.
+      - name: Tune the test database
         env:
           PG_CONTAINER: ${{ job.services.postgres.id }}
           PG_URL: postgres://postgres:postgres@127.0.0.1:5432/postgres
         run: |
           psql "$PG_URL" -c "ALTER SYSTEM SET max_locks_per_transaction = 512"
+          psql "$PG_URL" -c "ALTER SYSTEM SET max_connections = 300"
+          psql "$PG_URL" -c "ALTER SYSTEM SET fsync = off"
+          psql "$PG_URL" -c "ALTER SYSTEM SET synchronous_commit = off"
+          psql "$PG_URL" -c "ALTER SYSTEM SET full_page_writes = off"
           docker restart "$PG_CONTAINER"
           for _ in $(seq 1 30); do
             pg_isready -h 127.0.0.1 -p 5432 -U postgres && break
             sleep 1
           done
           test "$(psql "$PG_URL" -tAc 'SHOW max_locks_per_transaction')" = 512
-      # The script runs `cargo test --workspace -- --include-ignored`: every Rust test, the
-      # database-backed ones included, so a separate plain `cargo test` would only repeat it.
+          test "$(psql "$PG_URL" -tAc 'SHOW fsync')" = off
+      # The script runs every Rust test, the database-backed ones included, with
+      # `cargo nextest run --workspace --run-ignored all`, so a separate plain run would only
+      # repeat it.
       - name: Test Rust, including database-backed permission boundaries
         run: scripts/test-database.sh postgres://postgres:postgres@127.0.0.1:5432/postgres
       - name: Check generated API contract

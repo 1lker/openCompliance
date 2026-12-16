@@ -3,7 +3,7 @@ use super::*;
 #[tokio::test]
 #[ignore = "requires OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL for disposable PostgreSQL"]
 async fn w2_356_12_code_host_identities_and_prowler_shared_scan_retention_erasure() {
-    let _job_guard = JOB_RUN_ONCE_GUARD.read().await;
+    let _job_guard = job_run_once_turn(false).await;
     let pool = test_pool().await;
     let (_dir, store, app) = build_signed_app(pool.clone());
     let workspace = access::random_token().unwrap();
@@ -556,7 +556,7 @@ async fn w2_356_12_code_host_identities_and_prowler_shared_scan_retention_erasur
 #[tokio::test]
 #[ignore = "requires OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL for disposable PostgreSQL"]
 async fn w2_356_14_and_16_cross_references_and_full_request_id_replay_matrix() {
-    let _job_guard = JOB_RUN_ONCE_GUARD.read().await;
+    let _job_guard = job_run_once_turn(false).await;
     let pool = test_pool().await;
     let (_dir, _store, app) = build_signed_app(pool.clone());
     let workspace = access::random_token().unwrap();

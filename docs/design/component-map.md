@@ -55,8 +55,8 @@ Before a UI change, run the checklist in [`.claude/skills/design-rules/SKILL.md`
 
 | Component | File | Rules | Used | Use instead / never |
 | --- | --- | --- | --- | --- |
-| `Link` (A) | `@astryxdesign/core/Link` | A row title in primary ink, no underline, `href` to the peek or record. Never `hasUnderline` (lint inside `src/ui`). | 551 · 92 areas | Inside a sentence: `TextLink`. Alone: `ActionLink`. |
-| `TextLink` | `ui/layout/TextLink.tsx` | Semibold, text colour, no underline at rest, underline on hover and focus (DESIGN 4.10). Pass no `weight` or `hasUnderline`. | new (replaces underlined `Link`) | Never on its own line; that is an `ActionLink`. |
+| `Link` (A) | `@astryxdesign/core/Link` | A row title in primary ink, `href` to the peek or record. Never underlined, at rest or on hover (`ui/ui.css` strips Astryx's hover underline; hover is the faint fill). Never `hasUnderline` (lint everywhere). | 551 · 92 areas | Inside a sentence: `TextLink`. Alone: `ActionLink`. |
+| `TextLink` | `ui/layout/TextLink.tsx` | Semibold, text colour, never underlined; hover fill, focus ring (DESIGN 4.10). Pass no `weight` or `hasUnderline`. | new (replaces underlined `Link`) | Never on its own line; that is an `ActionLink`. |
 | `ActionLink` | `ui/layout/ActionLink.tsx` | Ghost button whose mark names the move: `→` forward, `←` for `Back to …`, `↗` with `isExternal`, `⌄` with `onClick` and no `href`. `isFlush` aligns it with text above. One per row or region end. | 43 · 26 | Never a ghost `Button href` (lint), never underlined. |
 | `ArrivalBackLink` | `ui/layout/ArrivalBackLink.tsx` | Secondary-ink link with a chevron at the start of the wayfinding line, after a cross-area link only; primary ink on hover; never underlined. `Page` draws it. | 2 · internal-audits, ui | Never a `Back` button on a page. |
 | `WayfindingBreadcrumbs`, `Breadcrumbs`, `BreadcrumbItem` (A) | `ui/layout/WayfindingBreadcrumbs.tsx` | Ancestors only, joined by `›`, secondary ink, on the line above the title; never `separator` (lint). | 22 / 42 / 85 · registers and records | Pass `breadcrumbs` to `Page`. |
@@ -69,7 +69,7 @@ Before a UI change, run the checklist in [`.claude/skills/design-rules/SKILL.md`
 
 | Component | File | Rules | Used | Use instead / never |
 | --- | --- | --- | --- | --- |
-| `Button` (A) | `@astryxdesign/core/Button` | Four variants: `primary` (one per view; create primaries get a plus from `PageHeader`), `secondary` (every other text action, `Cancel`, `Back`), `ghost` (icon buttons, icon-plus-text like `✕ Clear filters`, in-row actions), `destructive` (only the `ConfirmDialog` confirm; lint in screens). A button never navigates except as `ActionLink`. No `aria-pressed`. | 953 · 108 | On/off: `ToggleButton`. 2–3 views: `SegmentedControl`. |
+| `Button` (A) | `@astryxdesign/core/Button` | Four variants: `primary` (one per view; create primaries get a plus from `PageHeader`), `secondary` (every other text action, `Cancel`, `Back`), `ghost` (icon buttons, icon-plus-text like `✕ Clear filters`, in-row actions), `destructive` (only the `ConfirmDialog` confirm; lint in screens). A button never navigates except as `ActionLink`. No `aria-pressed`. Default `md` size everywhere (32 px at a fine pointer, 44 px on touch and below 640 px; DESIGN.md §4.8 "Control sizes"); no `size` in a screen. | 953 · 108 | On/off: `ToggleButton`. 2–3 views: `SegmentedControl`. |
 | `IconButton` (A) | `@astryxdesign/core/IconButton` | Ghost, with an accessible name and tooltip. | 11 · 3 | — |
 | `PageHeaderMenu` | `ui/PageHeader.tsx` | The header's one outlined `⋯`; no `variant` (lint). Header order: `[one secondary] [⋯] [+ Primary]`. | 68 · 52 | Never a second header menu. |
 | `PageHeaderActions`, `withCreateIcon` | `ui/PageHeader.tsx`, `ui/pageHeaderActions.tsx` | Adds the plus to `New …`, `Add …`, `Create …`, `Record incident`, `Record exercise`, `Define custom rule`. | 3 · controls, risk-register | Never add the icon by hand. |
@@ -99,7 +99,7 @@ Before a UI change, run the checklist in [`.claude/skills/design-rules/SKILL.md`
 | `Card`, `ClickableCard` (A) | `@astryxdesign/core/Card` | Imported only in `ui/layout/Grids.tsx`, `CatalogueCard.tsx`, `RingStatCard.tsx` (the layout lint refuses `Card` in screens). | 4 / 2 · ui | Record and connection section cards and `HomeCard` are `src/ui` CSS. |
 | `TileGrid`, `Tile`, `StatTile`, `WideTile` | `ui/layout/Grids.tsx` | `Grid columns={{ minWidth: 240, max: 4 }} gap={4}`, two per row below 40rem. Stat tile order: plain label, figure + unit, at most a bar of a real max, at most two non-zero problem facts. Whole tile is the link (chevron) or nothing is. Figures through `formatCount` / `formatFigure`. | 8 / — / 26 / — · WorkspaceOverview, gdpr, iso27001-isms, my-work | No styled `Text` as label or value, no `0 …` facts, no percentage without its count. |
 | `ProgressFigure` | `ui/layout/Grids.tsx` | A bar with `77% · 24 of 31` under it, in list rows and peeks. | frameworks, peeks | — |
-| `CatalogueCard` | `ui/layout/CatalogueCard.tsx` | One anatomy (DESIGN 4.10): mark, title (one line, medium), meta, badge only if it differs, `⋯`; one action at the bottom right. | framework catalogue | — |
+| `CatalogueCard` | `ui/layout/CatalogueCard.tsx` | One anatomy (DESIGN 4.10): mark, title (one line, medium), meta, badge only if it differs, `⋯`; one action at the bottom right. With `onOpen` the whole card opens the preview (the name is the button, never underlined) and the action stays on top. | framework catalogue | — |
 | `SecretCard` | `ui/layout/Grids.tsx` | The one frame allowed inside an overlay: around a one-time secret. | 6 · ai-assistants, api-tokens, members | — |
 | `RingStatCard`, `ProgressRing` | `ui/layout/RingStatCard.tsx` | Legacy; lint refuses `RingStatCard` in screens. | gallery | `StatTile progress`. |
 | `HomeCard`, `HomeGroup`, `HomeFocus`, `StackedBar` | `ui/layout/HomeCards.tsx`, `home-cards.css` | Home only: the record page's section card (hairline, tinted title bar). One fact per line. | home | — |
@@ -149,7 +149,7 @@ Before a UI change, run the checklist in [`.claude/skills/design-rules/SKILL.md`
 | `PeekPanel`, `PeekBlock` | `ui/overlay/PeekPanel.tsx`, `ui/overlay/PeekBlock.tsx` | Every record peek. Untitled facts block first; each titled block starts with a hairline and `--spacing-5`, heading at the label step, semibold. No `Card` or `Section` inside. | 53 / 175 · 37 | — |
 | `InfoDrawer` | `ui/overlay/InfoDrawer.tsx` | Read-only panels that are not a register record. | 32 · 16 | — |
 | `OverlayFooterActions` | `ui/overlay/OverlayFooterActions.tsx` | Builds every footer; `outlinedFooterButtons` turns a ghost `Cancel` / `Back` into secondary. Stacks below 640 px. | all overlays | Never build a footer by hand. |
-| `TextInput`, `TextArea`, `Selector`, `RadioList`, `CheckboxInput`, `CheckboxList`, `FileInput`, `NumberInput` (A) | `@astryxdesign/core/*` | 28 px between fields, 12 px label to field; mark only optional fields; errors under the field; focus ring = 1 px ring border + 3 px halo at 30%; fields stop at 40rem; date and number fields at most 16rem outside a `FormRow`. | 322 / 222 / 196 / 79 / 60 / 23 / 23 / 12 | — |
+| `TextInput`, `TextArea`, `Selector`, `RadioList`, `CheckboxInput`, `CheckboxList`, `FileInput`, `NumberInput` (A) | `@astryxdesign/core/*` | 28 px between fields, 12 px label to field; mark only optional fields; errors under the field; focus ring = 1 px ring border + 3 px halo at 30%; single-line fields 40 px at every width (claude.ai's field); fields stop at 40rem; date and number fields at most 16rem outside a `FormRow`. | 322 / 222 / 196 / 79 / 60 / 23 / 23 / 12 | — |
 | `MultiSelector` (A) | `@astryxdesign/core/MultiSelector` | In a form `triggerDisplay="labels"`; `count` is for filter bars. | 50 · 20 | — |
 | `FormLayout` (A), `FormRow` | `@astryxdesign/core/FormLayout`, `ui/layout/TextHelpers.tsx` | `FormLayout` owns field spacing; `FormRow` for side-by-side pairs. | 28 / 12 | — |
 | `DateField`, `DateTimeField` | `ui/DateField.tsx`, `ui/DateTimeField.tsx` | The fixed date format; `(UTC)` suffix where the server compares with a UTC day. | 108 / 11 | Never a native date input. |
@@ -200,20 +200,19 @@ DESIGN.md §0:
 | Rule | Where | Message points to |
 | --- | --- | --- |
 | No `Badge` / `StatusDot` import (static or lazy) | everywhere but `src/ui/status` | a status family |
-| No `hasUnderline` on `Link` | `src/ui` | `TextLink` / `ActionLink` |
+| No `text-decoration: underline` in a stylesheet outside `@media (forced-colors: active)` | `src/**/*.css` and CSS in `.ts`/`.tsx` (`scripts/no-underline-check.mjs`, run by `pnpm lint`) | the hover fill (`ui/ui.css`) |
 | No `hasDivider` (except `={false}`) on `DialogHeader`, `DrawerHeader`, `LayoutHeader`, `LayoutFooter` | `src/ui/overlay` | DESIGN 1.6 Chrome |
 | No `Button variant="destructive"`; no ghost `Button` with `href`; no `Text as="h1"`–`"h3"`; no `weight` / `size` / `type` on `Heading`; no `variant` on `PageHeaderMenu`, `SortMenu`, `ActionLink`; no ghost `Button` in `cancelAction`; no `Token` without `onRemove` | screens | `ConfirmDialog`, `ActionLink`, `Region` / `PageHeader`, a status family |
 | No Astryx `Table`, `Pagination`, `Skeleton`, `MetadataList`, `ResizeHandle` / `useResizable`; no `RingStatCard` | screens | `RegisterTable`, `Pager`, `PageSkeleton`, `Facts`, `SplitView`, `StatTile` |
-| No `Breadcrumbs separator`, `weight="bold"`, colour literal on `color`, raw `role="tablist"`, icon-only `Button` without `label`, `hasUnderline` / `weight` on `TextLink`, vertical `Stepper`, `ProgressBar` without `max`, `SeverityGrid` without `columnAxis`, `SegmentedBar` with more than four parts | everywhere | DESIGN 4.2, 4.4, 4.9 |
+| No `Breadcrumbs separator`, `weight="bold"`, colour literal on `color`, raw `role="tablist"`, icon-only `Button` without `label`, `hasUnderline` (but `false`) on any element, an underline in a style object, `weight` on `TextLink`, vertical `Stepper`, `ProgressBar` without `max`, `SeverityGrid` without `columnAxis`, `SegmentedBar` with more than four parts | everywhere | DESIGN 4.2, 4.4, 4.9 |
 
 ## Follow-ups (rules not yet linted because screens still break them)
 
 | Rule | Sites today |
 | --- | --- |
-| No `Link hasUnderline` in screens | `WorkspaceOverview.tsx:132`, `framework-packs/GapView.tsx:350`, `framework-packs/PackLicence.tsx:19`, `home/HomeCounts.tsx:77,354`; `hasUnderline={false}` (a no-op) in `controls/FocusedEvidenceRequest.tsx:90,97`, `evidence-register/EvidenceRequestPeek.tsx:472` |
 | No `Button aria-pressed` (use `ToggleButton`) | `controls/ControlEvidenceSubmission.tsx:64` |
 | No `MoreMenu` in a header `actions` slot | `settings/AiDraftingSettings.tsx:69` |
-| No `Link onClick` without `href` | `email-domains/EmailDomains.tsx:284`, `framework-packs/PackLicence.tsx:19` |
+| No `Link onClick` without `href` | `email-domains/EmailDomains.tsx:284`, `framework-packs/PackLicence.tsx:22` (a `TextLink` with `onClick`) |
 | No `Heading level={1}` outside `PageHeader` | `WorkspaceSignIn.tsx:170,179`, `unsubscribe/UnsubscribePage.tsx:98` |
 | No ghost action in an `EmptyState` | `people-register/OrgChart.tsx:53,61` |
 | No `Spinner` outside a busy button | `example-roles/ExampleRoleChooser.tsx:50`, `iso27001-isms/RisksSection.tsx:351` |

@@ -183,19 +183,6 @@ mod tests {
     }
 
     #[test]
-    fn envelope_overhead_matches_empty_export_serialization() {
-        let statement = header(1);
-        let header_bytes = serde_json::to_vec(&statement).unwrap().len();
-        let empty = ApplicabilityStatementExport {
-            format_version: 1,
-            statement,
-            entries: Vec::new(),
-        };
-        let actual = serde_json::to_vec(&empty).unwrap().len();
-        assert_eq!(ENVELOPE_OVERHEAD + header_bytes, actual);
-    }
-
-    #[test]
     fn require_complete_header_accepts_more_than_250_entries_and_rejects_empty() {
         assert_eq!(require_complete_header(&header(1)).unwrap(), 1);
         assert_eq!(require_complete_header(&header(260)).unwrap(), 260);

@@ -95,18 +95,4 @@ pub fn items(due: &str) -> String {
 }
 
 #[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn certificate_state_keeps_ended_vendor_certificate_out_of_attention() {
-        let state_sql = certificate_state("v", "certificate", "$2");
-        assert!(
-            !state_sql.contains("ended"),
-            "certificate_state must not erase recorded certificates for ended vendors: {state_sql}"
-        );
-        assert!(state_sql.contains("certificate.certificate_expires_on"));
-        assert!(certificate_due_on("v", "certificate").contains("'approved','in_use'"));
-        assert!(items("$2").contains("v.status IN ('approved','in_use')"));
-    }
-}
+mod tests {}

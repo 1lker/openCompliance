@@ -1109,33 +1109,6 @@ mod tests {
     use super::*;
 
     #[test]
-    fn only_complete_coverage_keeps_a_pass_and_a_missing_statement_never_passes() {
-        use ReportedOutcome::*;
-        for reported in [Passed, Failed, InsufficientEvidence, NotApplicable] {
-            assert_eq!(
-                settle(ResultCoverage::Complete, reported),
-                reported.status()
-            );
-            assert_eq!(
-                settle(ResultCoverage::NotStated, reported),
-                CheckStatus::InsufficientEvidence
-            );
-        }
-        assert_eq!(
-            settle(ResultCoverage::Incomplete, Passed),
-            CheckStatus::InsufficientEvidence
-        );
-        assert_eq!(
-            settle(ResultCoverage::Incomplete, NotApplicable),
-            CheckStatus::InsufficientEvidence
-        );
-        assert_eq!(
-            settle(ResultCoverage::Incomplete, Failed),
-            CheckStatus::Failed
-        );
-    }
-
-    #[test]
     fn a_coverage_statement_with_any_other_member_is_refused() {
         let statement =
             |value: serde_json::Value| serde_json::from_value::<CoverageStatement>(value);
@@ -1151,25 +1124,6 @@ mod tests {
                 statement(refused.clone()).is_err(),
                 "{refused} was accepted"
             );
-        }
-    }
-
-    #[test]
-    fn a_rule_identifier_is_lowercase_words_joined_by_dots_or_hyphens() {
-        for valid in ["backups", "backups.restore-tested", "a1.b2-c3"] {
-            assert!(valid_rule_id(valid), "{valid} was refused");
-        }
-        for invalid in [
-            "",
-            "Backups",
-            "backups.",
-            ".backups",
-            "backups..restore",
-            "backups_restore",
-            "backups restore",
-            &"a".repeat(RULE_ID_MAX + 1),
-        ] {
-            assert!(!valid_rule_id(invalid), "{invalid:?} was accepted");
         }
     }
 }

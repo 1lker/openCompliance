@@ -11,7 +11,6 @@ import {
   ChangeApiError,
   ChangeScopeError,
   getChangeRecord,
-  getChangeSettings,
   listChanges,
   listChangeSystems,
 } from "./transport";
@@ -25,7 +24,6 @@ export const changeKeys = {
   details: (access: WorkspaceAccess, changeId: string) => [...changeKeys.all(access), "detail", changeId] as const,
   detail: (access: WorkspaceAccess, changeId: string, beforeHistory: string | null = null) =>
     [...changeKeys.all(access), "detail", changeId, beforeHistory] as const,
-  settings: (access: WorkspaceAccess) => [...changeKeys.all(access), "settings"] as const,
   systems: (access: WorkspaceAccess) => [...changeKeys.all(access), "systems"] as const,
   approversRoot: (access: WorkspaceAccess) => [...changeKeys.all(access), "approvers"] as const,
   approvers: (access: WorkspaceAccess, requesterMemberId: string) =>
@@ -187,17 +185,6 @@ export function useChangeRecordQuery(
   };
 }
 
-export function useChangeSettingsQuery(
-  access: WorkspaceAccess,
-  enabled: boolean,
-) {
-  return useQuery({
-    queryKey: changeKeys.settings(access),
-    queryFn: ({ signal }) => getChangeSettings(access, withRequestTimeout(signal)),
-    enabled,
-  });
-}
-
 export function useChangeSystemsQuery(
   access: WorkspaceAccess,
   enabled: boolean,
@@ -277,7 +264,6 @@ export function useChangeMutationsSync(access: WorkspaceAccess) {
   }, [access, queryClient]);
 
   const invalidateSettings = useCallback(() => {
-    void queryClient.invalidateQueries({ queryKey: changeKeys.settings(access), exact: true });
     void queryClient.invalidateQueries({ queryKey: changeKeys.lists(access) });
   }, [access, queryClient]);
 

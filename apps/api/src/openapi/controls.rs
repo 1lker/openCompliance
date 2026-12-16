@@ -7,6 +7,7 @@ use crate::{
     training, vulnerabilities,
 };
 use open_compliance_controls::evidence_forms;
+use open_compliance_controls::governance_registers;
 use open_compliance_controls::isms_registers;
 
 define_openapi! {
@@ -22,6 +23,10 @@ define_openapi! {
         evidence_upload::upload_to_control,
         evidence_upload::upload_to_evidence_request,
         control_register::list,
+        control_register::policies::signatures::change,
+        control_register::policies::signatures::pending,
+        control_register::policies::signatures::act,
+        control_register::policies::signatures::download,
         control_register::policies::list,
         control_register::policies::create,
         control_register::policies::import::import,
@@ -108,6 +113,7 @@ define_openapi! {
         control_register::program_scope::periods::coverage,
         control_register::program_scope::periods::open_work,
         control_register::program_risks::list,
+        control_register::program_risks::ratings::list,
         control_register::program_risks::read,
         control_register::program_risks::create,
         control_register::program_risks::closure::close,
@@ -216,7 +222,6 @@ define_openapi! {
         change_records::routes::list,
         change_records::routes::create,
         change_records::routes::systems,
-        change_records::routes::read_settings,
         change_records::routes::update_settings,
         change_records::routes::detail,
         change_records::routes::update,
@@ -284,6 +289,9 @@ define_openapi! {
         control_register::iso27001_soa::routes::update,
         control_register::iso27001_soa::routes::approve,
         control_register::iso27001_soa::export::download,
+        governance_registers::list,
+        governance_registers::create,
+        governance_registers::revise,
         isms_registers::list,
         isms_registers::create,
         isms_registers::revise,

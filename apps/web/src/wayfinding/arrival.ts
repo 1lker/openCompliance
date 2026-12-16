@@ -1,3 +1,4 @@
+import { i18n } from "../i18n";
 import type { WorkspaceAccess } from "../api";
 import type { SavedScrollPosition } from "../routes/scrollRestoration";
 import { isRecord } from "../shared/decoders";
@@ -18,6 +19,7 @@ export type NavAreaKey =
   | "policies"
   | "assigned-policies"
   | "risk-register"
+  | "governance"
   | "vendors"
   | "incidents"
   | "changes"
@@ -59,6 +61,7 @@ const NAV_AREA_KEYS: ReadonlySet<string> = new Set<NavAreaKey>([
   "policies",
   "assigned-policies",
   "risk-register",
+  "governance",
   "vendors",
   "incidents",
   "changes",
@@ -115,6 +118,11 @@ const AREA_BY_VIEW: Record<ArrivalView, NavAreaKey> = {
   jira: "connectors",
   linear: "connectors",
   snyk: "connectors",
+  fleet: "connectors",
+  "sophos-central": "connectors",
+  snowflake: "connectors",
+  "tenable-vm": "connectors",
+  "qualys-vmdr": "connectors",
   "people-joins": "connectors",
   controls: "controls",
   frameworks: "frameworks",
@@ -125,11 +133,13 @@ const AREA_BY_VIEW: Record<ArrivalView, NavAreaKey> = {
   people: "policies",
   "assigned-policies": "assigned-policies",
   "risk-register": "risk-register",
+  "governance": "governance",
   vendors: "vendors",
   incidents: "incidents",
   changes: "changes",
   privacy: "privacy",
   "data-subject-requests": "privacy",
+  "cookie-banner": "privacy",
   "processing-activities": "privacy",
   audits: "audits",
   engagements: "audits",
@@ -168,6 +178,7 @@ const ORIGIN_VIEW_LABELS: Partial<Record<ArrivalView, string>> = {
   privacy: "Privacy",
   audits: "Audits",
   "risk-register": "Risks",
+  get governance() { return i18n.t("governance.title"); },
   github: "GitHub",
   "iso27001-isms": "ISO/IEC 27001",
 };

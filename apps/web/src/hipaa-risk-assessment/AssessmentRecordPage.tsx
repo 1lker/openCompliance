@@ -229,7 +229,7 @@ function LoadedAssessment({
   /** The page at this version with one tab's filter set, so a header figure opens the rows it counts. */
   const filterHref = (next: Partial<RecordRoute>) => recordHref(assessment.id, { version: route.version, ...next });
   /**
-   * A figure that opens its rows, as words inside a fact (DESIGN.md 4.4): underlined, and on its text's line like a
+   * A figure that opens its rows, as words inside a fact (DESIGN.md 4.4): a semibold TextLink, on its text's line like a
    * link in running text, so it lines up with the plain figures beside it at every width.
    */
   const figureLink = (href: string, figure: string) => <Text><TextLink href={href}>{figure}</TextLink></Text>;

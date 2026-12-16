@@ -315,10 +315,16 @@ export function createWorkspaceRouter(layout: RouteComponent) {
     validateSearch: searchParams("tab", "q", "status", "overdue", "group", "page", "peek", "period", "state", "standing"),
     ...screenOptions("people", () => import("./screens/PeopleScreen")),
   });
+  const governanceRegistersRoute = createRoute({
+    getParentRoute: () => rootRoute,
+    path: viewPaths.governance,
+    validateSearch: searchParams("tab", "q", "page", "peek"),
+    ...screenOptions("governance", () => import("./screens/GovernanceScreen")),
+  });
   const riskRegisterRoute = createRoute({
     getParentRoute: () => rootRoute,
     path: viewPaths["risk-register"],
-    validateSearch: searchParams("q", "peek", "risk", "tab", "list", "owner", "treatment", "status", "rating", "matrix", "sort", "page"),
+    validateSearch: searchParams("q", "peek", "risk", "tab", "list", "owner", "treatment", "status", "rating", "matrix", "sort", "page", "asOf"),
     ...screenOptions("risk-register", () => import("./screens/RiskRegisterScreen")),
   });
   const incidentsRoute = createRoute({
@@ -675,6 +681,36 @@ export function createWorkspaceRouter(layout: RouteComponent) {
     validateSearch: searchParams(),
     ...screenOptions("snyk", () => import("./screens/SnykScreen")),
   });
+  const fleetRoute = createRoute({
+    getParentRoute: () => rootRoute,
+    path: viewPaths.fleet,
+    validateSearch: searchParams(),
+    ...screenOptions("fleet", () => import("./screens/FleetScreen")),
+  });
+  const sophosCentralRoute = createRoute({
+    getParentRoute: () => rootRoute,
+    path: viewPaths["sophos-central"],
+    validateSearch: searchParams(),
+    ...screenOptions("sophos-central", () => import("./screens/SophosCentralScreen")),
+  });
+  const snowflakeRoute = createRoute({
+    getParentRoute: () => rootRoute,
+    path: viewPaths.snowflake,
+    validateSearch: searchParams(),
+    ...screenOptions("snowflake", () => import("./screens/SnowflakeScreen")),
+  });
+  const tenableVmRoute = createRoute({
+    getParentRoute: () => rootRoute,
+    path: viewPaths["tenable-vm"],
+    validateSearch: searchParams(),
+    ...screenOptions("tenable-vm", () => import("./screens/TenableVmScreen")),
+  });
+  const qualysVmdrRoute = createRoute({
+    getParentRoute: () => rootRoute,
+    path: viewPaths["qualys-vmdr"],
+    validateSearch: searchParams(),
+    ...screenOptions("qualys-vmdr", () => import("./screens/QualysVmdrScreen")),
+  });
   const peopleJoinsRoute = createRoute({
     getParentRoute: () => rootRoute,
     path: viewPaths["people-joins"],
@@ -753,6 +789,12 @@ export function createWorkspaceRouter(layout: RouteComponent) {
     path: `${viewPaths.assets}/$assetId`,
     validateSearch: searchParams("tab", "from"),
     ...screenOptions("assets", () => import("./screens/AssetRecordScreen")),
+  });
+  const cookieBannerRoute = createRoute({
+    getParentRoute: () => rootRoute,
+    path: viewPaths["cookie-banner"],
+    validateSearch: searchParams("tab"),
+    ...screenOptions("cookie-banner", () => import("./screens/CookieBannerScreen")),
   });
   const processingActivitiesRoute = createRoute({
     getParentRoute: () => rootRoute,
@@ -953,6 +995,7 @@ export function createWorkspaceRouter(layout: RouteComponent) {
       programScopeRoute,
       responsibilitiesRoute,
       programProfileRoute,
+      governanceRegistersRoute,
       riskRegisterRoute,
       peopleRoute,
       incidentsRoute,
@@ -1009,6 +1052,11 @@ export function createWorkspaceRouter(layout: RouteComponent) {
       jiraRoute,
       linearRoute,
       snykRoute,
+      fleetRoute,
+      sophosCentralRoute,
+      snowflakeRoute,
+      tenableVmRoute,
+      qualysVmdrRoute,
       peopleJoinsRoute,
       setupCheckRoute,
       migrationsRoute,
@@ -1020,6 +1068,7 @@ export function createWorkspaceRouter(layout: RouteComponent) {
       connectorCoverageRoute,
       assetsRoute,
       assetRecordRoute,
+      cookieBannerRoute,
       processingActivitiesRoute,
       processingActivityRecordRoute,
       dataSubjectRequestsRoute,
