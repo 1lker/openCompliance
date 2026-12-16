@@ -239,6 +239,41 @@ test("publishes an existing evidence document via FormDrawer and opens its peek 
   );
 });
 
+test("closes the edit dialog and shows the current list when the publication changed while its PDF was checked", async ({ page }) => {
+  let overview = makeOverview({
+    documents: [{ ...publishedDoc, documentVersion: 1, fileName: "soc2-type-ii-2025.pdf" }],
+  });
+  const putRequests: unknown[] = [];
+  await signedInAs(page, operator);
+  await page.route(/\/api\/trust-center(?:\?|$)/, (route) => route.fulfill({ json: overview }));
+  await page.route(`**/api/trust-center/documents/${publishedDoc.id}`, (route) => {
+    if (route.request().method() !== "PUT") return route.fallback();
+    putRequests.push(route.request().postDataJSON());
+    // Another operator published version 2 while the server checked version 1's PDF.
+    overview = makeOverview({ documents: [publishedDoc] });
+    return route.fulfill({ status: 409, json: { error: "document_changed" } });
+  });
+
+  await page.goto("/trust-center");
+  await page.getByRole("button", { name: `Actions for ${publishedDoc.publicTitle}`, exact: true }).click();
+  await page.getByRole("menuitem", { name: "Edit details", exact: true }).click();
+  const editDialog = page.getByRole("dialog", { name: "Edit published document" });
+  await editDialog.getByRole("radio", { name: "On request" }).check();
+  await editDialog.getByRole("button", { name: "Save changes", exact: true }).click();
+
+  await expect(editDialog).toBeHidden();
+  await expect(page.getByRole("table", { name: "Trust Center documents" })).toContainText("soc2-type-ii-2026.pdf");
+  expect(putRequests).toEqual([
+    {
+      workspaceId: "northwind",
+      memberId: "priya-shah",
+      publicTitle: publishedDoc.publicTitle,
+      publicSummary: publishedDoc.publicSummary,
+      access: "on_request",
+    },
+  ]);
+});
+
 test("refuses non-operator roles and administrators without program management without calling the API", async ({ page }) => {
   for (const access of [reviewer, administratorOnly]) {
     await page.unrouteAll();
