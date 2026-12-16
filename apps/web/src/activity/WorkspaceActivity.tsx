@@ -1,5 +1,6 @@
 import { type DateInputProps } from "@astryxdesign/core/DateInput";
 import { Button } from "@astryxdesign/core/Button";
+import { Icon } from "@astryxdesign/core/Icon";
 import { EmptyState } from "@astryxdesign/core/EmptyState";
 import { Link } from "@astryxdesign/core/Link";
 import { MultiSelector } from "@astryxdesign/core/MultiSelector";
@@ -478,7 +479,7 @@ export default function WorkspaceActivity({
       <MultiSelector
         label="Actor"
         isLabelHidden
-        placeholder="All actors"
+        placeholder="Actor"
         hasClear
         hasSearch
         searchPlaceholder="Search actors"
@@ -490,7 +491,7 @@ export default function WorkspaceActivity({
       <Selector
         label="Record type"
         isLabelHidden
-        placeholder="All records"
+        placeholder="Record"
         hasClear
         isOptional
         value={parsed.recordType}
@@ -592,7 +593,7 @@ export default function WorkspaceActivity({
         </>
       )}
       {filtered && !showFilteredEmpty && (
-        <Button label="Clear filters" variant="ghost" onClick={clearFilters} />
+        <Button label="Clear filters" variant="ghost" icon={<Icon icon="close" />} onClick={clearFilters} />
       )}
     </FilterBar>
   );

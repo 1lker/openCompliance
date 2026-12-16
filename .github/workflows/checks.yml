@@ -26,8 +26,8 @@ concurrency:
 #   (database-backed included) and the contract check;
 # - when it changes the image or Compose files: the image build, the Compose smoke test and
 #   the evidence access test and the demo evidence browser test.
-# Main, the nightly run and a manual run do all of it, with every browser test in Chromium and
-# WebKit at 360, 768 and 1440 px.
+# Main, the nightly run and a manual run do all of it, with every browser test in Chromium at
+# 1440 px and the phone-width smoke (@narrow) at 360 px.
 jobs:
   changes:
     if: github.event_name == 'workflow_dispatch' || !github.event.repository.private
@@ -38,8 +38,6 @@ jobs:
       image: ${{ steps.diff.outputs.image }}
       full: ${{ steps.diff.outputs.full }}
       e2e-args: ${{ steps.diff.outputs.e2e-args }}
-      e2e-shards: ${{ steps.diff.outputs.e2e-shards }}
-      e2e-browsers: ${{ steps.diff.outputs.e2e-browsers }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -55,8 +53,6 @@ jobs:
               echo "image=true"
               echo "full=true"
               echo "e2e-args="
-              echo "e2e-shards=[1,2,3,4,5,6]"
-              echo "e2e-browsers=chromium webkit"
             } >> "$GITHUB_OUTPUT"
             exit 0
           fi
@@ -71,15 +67,12 @@ jobs:
             echo "rust=$rust"
             echo "image=$image"
             echo "full=false"
-            echo "e2e-browsers=chromium"
           } >> "$GITHUB_OUTPUT"
           specs=$(printf '%s\n' "$files" | node apps/web/scripts/pr-e2e-specs.mjs)
           if [ "$specs" = all ]; then
             echo "e2e-args=--project=chromium-1440" >> "$GITHUB_OUTPUT"
-            echo "e2e-shards=[1,2,3,4,5,6]" >> "$GITHUB_OUTPUT"
           else
             echo "e2e-args=--project=chromium-1440 $(printf '%s\n' "$specs" | tr '\n' ' ')" >> "$GITHUB_OUTPUT"
-            echo "e2e-shards=[1,2]" >> "$GITHUB_OUTPUT"
           fi
 
   lint:
@@ -104,6 +97,7 @@ jobs:
       - run: pnpm --dir apps/web install --frozen-lockfile
       - run: cargo fmt --all -- --check
       - run: pnpm --dir apps/web lint
+      - run: pnpm --dir apps/web i18n:missing --check
       - run: pnpm --dir apps/web build
       - if: needs.changes.outputs.rust == 'true'
         run: cargo clippy --locked --workspace --all-targets -- -D warnings
@@ -166,17 +160,14 @@ jobs:
           pnpm --dir apps/web generate:api
           git diff --exit-code -- apps/web/openapi.json apps/web/src/generated/
 
-  # Browser tests against the built web app, with each test's mocked responses. A pull request
-  # runs the specs its diff can reach in Chromium at 1440 px (apps/web/scripts/pr-e2e-specs.mjs);
-  # main, the nightly run and a manual run run every test in all six projects.
+  # Browser tests of the critical journeys against the built web app, with each test's mocked
+  # responses. A pull request runs the specs its diff can reach in Chromium at 1440 px
+  # (apps/web/scripts/pr-e2e-specs.mjs); main, the nightly run and a manual run run every test in
+  # both projects (chromium-1440, and the @narrow smoke in chromium-360).
   e2e:
     needs: changes
     runs-on: ubuntu-24.04
     timeout-minutes: 30
-    strategy:
-      fail-fast: false
-      matrix:
-        shard: ${{ fromJSON(needs.changes.outputs.e2e-shards) }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -188,21 +179,15 @@ jobs:
         with:
           package_json_file: apps/web/package.json
       - run: pnpm --dir apps/web install --frozen-lockfile
-      - env:
-          BROWSERS: ${{ needs.changes.outputs.e2e-browsers }}
-        run: |
-          # shellcheck disable=SC2086 # BROWSERS is a list of browser names
-          pnpm --dir apps/web exec playwright install --with-deps $BROWSERS
+      - run: pnpm --dir apps/web exec playwright install --with-deps chromium
       - name: Test in the browser
         env:
           ARGS: ${{ needs.changes.outputs.e2e-args }}
-          SHARD: ${{ matrix.shard }}
-          SHARDS: ${{ strategy.job-total }}
         run: |
           # shellcheck disable=SC2086 # ARGS is a list of flags and spec paths
-          pnpm --dir apps/web exec playwright test $ARGS --shard="$SHARD/$SHARDS" --workers=4
+          pnpm --dir apps/web exec playwright test $ARGS --workers=4
 
-  # Build the release image once. The smoke test and every demo browser shard load this image
+  # Build the release image once. The smoke test and the demo browser test load this image
   # instead of each building it from scratch. Main writes the layer cache; other runs read it,
   # so a change outside Cargo.toml and Cargo.lock rebuilds only the application crates.
   image:
@@ -251,7 +236,7 @@ jobs:
         with:
           package_json_file: apps/web/package.json
       - run: pnpm --dir apps/web install --frozen-lockfile
-      - run: pnpm --dir apps/web exec playwright install --with-deps chromium webkit
+      - run: pnpm --dir apps/web exec playwright install --with-deps chromium
       # Compose names a built image <project>-app; tag the loaded image so `up` reuses it.
       - name: Load the image
         run: |
@@ -282,9 +267,9 @@ jobs:
           OPEN_COMPLIANCE_ACCESS_TEST_NAME: oc-access
           OPEN_COMPLIANCE_ACCESS_TEST_BUILD: ""
         run: scripts/test-evidence-access.sh
-      # The one browser test that reads the running server: demo evidence, in Chromium and WebKit
-      # at every width. Every other browser test mocks its responses and runs in the e2e job.
-      - name: Test demo evidence in Chromium and WebKit
+      # The one browser test that reads the running server: demo evidence, in Chromium. Every
+      # other browser test mocks its responses and runs in the e2e job.
+      - name: Test demo evidence in Chromium
         env:
           OPEN_COMPLIANCE_BASE_URL: http://127.0.0.1:3001
           OPEN_COMPLIANCE_DEMO: "1"

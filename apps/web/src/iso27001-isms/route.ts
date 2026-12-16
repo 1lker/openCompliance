@@ -14,9 +14,6 @@ export const ISO27001_PACK_KEY: PackKey = {
   edition: "2022",
 };
 
-export const ISO27001_DESCRIPTION =
-  "ISO/IEC 27001:2022 Statement of Applicability, risk treatment, clauses 4–10 and gaps.";
-
 export const ISO27001_SECTIONS = [
   "overview",
   "soa",

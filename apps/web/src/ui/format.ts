@@ -1,5 +1,5 @@
 /**
- * The one date format of the product. Dates read "3 Dec 2026", times read
+ * The English date format. Dates read "3 Dec 2026", times read
  * "3 Dec 2026, 09:00 UTC". Always UTC, never seconds, never ISO. The month
  * names are fixed here so every browser prints the same text.
  *
@@ -13,6 +13,25 @@ const MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "
 const MS_PER_DAY = 86_400_000;
 const ZONELESS_DATE_TIME = /^\d{4}-\d{2}-\d{2}T[\d:.]+$/;
 const CALENDAR_DATE = /^\d{4}-\d{2}-\d{2}$/;
+
+export function isCalendarDate(value: string): boolean {
+  return CALENDAR_DATE.test(value);
+}
+
+const COUNT_FORMAT = new Intl.NumberFormat("en");
+
+/**
+ * A count as the product prints it: grouped in thousands ("1,329"), in one fixed locale so every browser prints the
+ * same text, as the dates above are.
+ */
+export function formatCount(value: number): string {
+  return COUNT_FORMAT.format(value);
+}
+
+/** A figure passed as a node: a number is printed as a count, anything else as it is. */
+export function formatFigure<T>(value: T): T | string {
+  return typeof value === "number" ? formatCount(value) : value;
+}
 
 /** Shown where a date cannot be read; never a guessed or raw value. */
 export const UNAVAILABLE_DATE_TEXT = "Not available";
@@ -45,7 +64,7 @@ export function formatDate(value: string): string {
 export function formatDateTime(value: string): string {
   const date = parseInstant(value);
   if (!date) return UNAVAILABLE_DATE_TEXT;
-  if (CALENDAR_DATE.test(value)) return dayText(date);
+  if (isCalendarDate(value)) return dayText(date);
   return `${dayText(date)}, ${twoDigits(date.getUTCHours())}:${twoDigits(date.getUTCMinutes())} UTC`;
 }
 
@@ -53,7 +72,7 @@ export function formatDateTime(value: string): string {
 export function formatTime(value: string): string {
   const date = parseInstant(value);
   if (!date) return UNAVAILABLE_DATE_TEXT;
-  if (CALENDAR_DATE.test(value)) return dayText(date);
+  if (isCalendarDate(value)) return dayText(date);
   return `${twoDigits(date.getUTCHours())}:${twoDigits(date.getUTCMinutes())} UTC`;
 }
 

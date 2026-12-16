@@ -783,7 +783,7 @@ async fn the_framework_filter_and_requirements_follow_only_active_frameworks() {
     let all = fixture.register("").await;
     assert_eq!(
         all["frameworks"],
-        json!([{"id":active,"name":"SOC 2 2017"}]),
+        json!([{"id":active,"name":"SOC 2 2017","slug":"soc2","origin":"custom"}]),
         "{all}"
     );
     let requirements = |key: &(String, String)| {
@@ -797,7 +797,7 @@ async fn the_framework_filter_and_requirements_follow_only_active_frameworks() {
     };
     assert_eq!(
         requirements(&in_active),
-        json!([{"packId":active,"framework":"SOC 2 2017","identifier":"CC6.1"}])
+        json!([{"packId":active,"framework":"SOC 2 2017","slug":"soc2","origin":"custom","identifier":"CC6.1"}])
     );
     assert_eq!(requirements(&in_retired), json!([]));
     let by_active = fixture.register(&format!("?framework={active}")).await;

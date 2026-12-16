@@ -18,16 +18,20 @@ import DefineCustomRuleDrawer from "../custom-rules/DefineCustomRuleDrawer";
 import { useCustomCatalog } from "../custom-rules/queries";
 import { useDefineCustomRule } from "../custom-rules/useDefineCustomRule";
 import { useFrameworkResource } from "../framework-packs/useFrameworkPacks";
+import { frameworkGroup, groupFrameworks } from "../framework-packs/frameworkFamilies";
 import { viewSearchForLocation, workspaceHref } from "../routes/paths";
 import { useIsNarrow } from "../ui/breakpoints";
 import { DateText, RelativeTime } from "../ui/DateText";
 import { useDebouncedSearch } from "../ui/forms/useDebouncedSearch";
 import {
+  ActionLink,
+  Actions,
   ContentStack,
   CountLinks,
   EmptyState as EmptyLine,
   FilterBar,
   FilterSelector,
+  NarrowFilters,
   InlineFacts,
   ItemLines,
   MachineText,
@@ -85,7 +89,6 @@ import {
 import TestPeek from "./TestPeek";
 import TestRecord from "./TestRecord";
 import { readCatalog, type TestCatalog as Catalog, type TestCatalogEntry, type UnknownTestRule } from "./transport";
-import { ActionLink } from "../ui/layout/ActionLink";
 
 type NavigateSearch = (nextSearch: string, options?: NavigateSearchOptions) => void;
 
@@ -304,9 +307,11 @@ function CatalogList({
     for (const entry of entries) {
       for (const requirement of entry.requirements) {
         const isActive = activeFrameworks?.has(frameworkEditionKey(requirement.framework, requirement.edition)) ?? false;
-        const existing = byId.get(requirement.framework);
+        // A framework shipped in parts (SOC 2) is one option: its key stands for every part.
+        const group = frameworkGroup(requirement.framework, requirement.frameworkName);
+        const existing = byId.get(group.key);
         if (!existing) {
-          byId.set(requirement.framework, { label: requirement.frameworkName, active: isActive });
+          byId.set(group.key, { label: group.name, active: isActive });
         } else if (isActive && !existing.active) {
           existing.active = true;
         }
@@ -324,7 +329,7 @@ function CatalogList({
     const needle = filters.q.trim().toLowerCase();
     return entries.filter((entry) => {
       if (filters.provider.length > 0 && !filters.provider.includes(entry.provider)) return false;
-      if (filters.framework.length > 0 && !entry.requirements.some((req) => filters.framework.includes(req.framework))) return false;
+      if (filters.framework.length > 0 && !entry.requirements.some((req) => filters.framework.some((key) => groupFrameworks(key).includes(req.framework)))) return false;
       if (filters.owner && entry.owner?.person.id !== filters.owner) return false;
       if (!needle) return true;
       const requirements = entry.requirements.map((req) => `${req.frameworkName} ${req.identifier}`).join(" ");
@@ -641,17 +646,17 @@ function CatalogList({
                 isOneColumnList
               />
               {rows.length > CATALOG_PAGE_SIZE ? (
-                <Link
-                  href={catalogHref({ ...filters, status: [section], page: 1 })}
-                  color="secondary"
-                  onClick={(event) => {
-                    if (!isPlainLinkClick(event)) return;
-                    event.preventDefault();
-                    updateFilters({ status: [section] });
-                  }}
-                >
-                  {`Show all ${rows.length}`}
-                </Link>
+                <Actions isFlush>
+                  <ActionLink
+                    href={catalogHref({ ...filters, status: [section], page: 1 })}
+                    label={`Show all ${rows.length}`}
+                    onClick={(event) => {
+                      if (!isPlainLinkClick(event)) return;
+                      event.preventDefault();
+                      updateFilters({ status: [section] });
+                    }}
+                  />
+                </Actions>
               ) : null}
             </RowSection>
           ))}
@@ -757,6 +762,85 @@ function CatalogList({
 
   const shownCount = (text: string | undefined) => narrow && text ? <VisuallyHidden role="status">{text}</VisuallyHidden> : text;
 
+  const builtInFilterCount = [
+    filters.provider.length > 0,
+    filters.status.length > 0,
+    filters.framework.length > 0,
+    filters.owner !== null,
+    waitsForSource && showAll,
+  ].filter(Boolean).length;
+  const builtInFilters = (
+    <>
+      <MultiSelector
+        label="Provider"
+        isLabelHidden
+        placeholder="Provider"
+        hasClear
+        value={filters.provider}
+        options={providerOptions}
+        onChange={(values) => updateFilters({ provider: values })}
+      />
+      <MultiSelector
+        label="Status"
+        isLabelHidden
+        placeholder="Status"
+        hasClear
+        value={filters.status}
+        options={statusOptions}
+        onChange={(values) => updateFilters({ status: values as TestStatusFilter[] })}
+      />
+      <MultiSelector
+        label="Framework"
+        isLabelHidden
+        placeholder="Framework"
+        hasClear
+        value={filters.framework}
+        options={frameworkOptions}
+        onChange={(values) => updateFilters({ framework: values })}
+      />
+      {ownerOptions.length > 0 && (
+        <Selector
+          label="Owner"
+          isLabelHidden
+          placeholder="Owner"
+          hasClear
+          value={filters.owner}
+          options={ownerOptions}
+          onChange={(value) => updateFilters({ owner: value ?? null })}
+        />
+      )}
+      {waitsForSource && (
+        <FilterSelector
+          label="Tests shown"
+          isLabelHidden
+          defaultValue={CAN_RUN}
+          value={showAll ? ALL_TESTS : CAN_RUN}
+          options={[
+            { value: CAN_RUN, label: "Tests that can run" },
+            { value: ALL_TESTS, label: "All tests" },
+          ]}
+          onChange={(value) => updateFilters(value === ALL_TESTS
+            ? { showAll: true }
+            : { showAll: false, status: filters.status.filter((status) => status !== "disabled") })}
+        />
+      )}
+      {hasActiveFrameworks && (
+        <FilterSelector
+          label="Frameworks shown"
+          isLabelHidden
+          isScope
+          defaultValue={ACTIVE_FRAMEWORKS}
+          value={frameworksShown}
+          options={[
+            { value: ACTIVE_FRAMEWORKS, label: "Active frameworks" },
+            { value: ALL_FRAMEWORKS, label: "All frameworks" },
+          ]}
+          onChange={(value) => updateFilters({ allFrameworks: value === ALL_FRAMEWORKS })}
+        />
+      )}
+    </>
+  );
+
   const builtInFilterBar = searchable ? (
     <FilterBar label="Filter tests" count={shownCount(entries.length > 0 ? countText : undefined)}>
       <TextInput
@@ -770,77 +854,10 @@ function CatalogList({
         onChange={searchBox.onChange}
         onKeyDown={searchBox.onKeyDown}
       />
-      {entries.length > 0 && (
-        <>
-          <MultiSelector
-            label="Provider"
-            isLabelHidden
-            placeholder="Provider"
-            hasClear
-            value={filters.provider}
-            options={providerOptions}
-            onChange={(values) => updateFilters({ provider: values })}
-          />
-          <MultiSelector
-            label="Status"
-            isLabelHidden
-            placeholder="Status"
-            hasClear
-            value={filters.status}
-            options={statusOptions}
-            onChange={(values) => updateFilters({ status: values as TestStatusFilter[] })}
-          />
-          <MultiSelector
-            label="Framework"
-            isLabelHidden
-            placeholder="Framework"
-            hasClear
-            value={filters.framework}
-            options={frameworkOptions}
-            onChange={(values) => updateFilters({ framework: values })}
-          />
-          {ownerOptions.length > 0 && (
-            <Selector
-              label="Owner"
-              isLabelHidden
-              placeholder="Owner"
-              hasClear
-              value={filters.owner}
-              options={ownerOptions}
-              onChange={(value) => updateFilters({ owner: value ?? null })}
-            />
-          )}
-          {waitsForSource && (
-            <FilterSelector
-              label="Tests shown"
-              isLabelHidden
-              defaultValue={CAN_RUN}
-              value={showAll ? ALL_TESTS : CAN_RUN}
-              options={[
-                { value: CAN_RUN, label: "Tests that can run" },
-                { value: ALL_TESTS, label: "All tests" },
-              ]}
-              onChange={(value) => updateFilters(value === ALL_TESTS
-                ? { showAll: true }
-                : { showAll: false, status: filters.status.filter((status) => status !== "disabled") })}
-            />
-          )}
-          {hasActiveFrameworks && (
-            <FilterSelector
-              label="Frameworks shown"
-              isLabelHidden
-              isScope
-              defaultValue={ACTIVE_FRAMEWORKS}
-              value={frameworksShown}
-              options={[
-                { value: ACTIVE_FRAMEWORKS, label: "Active frameworks" },
-                { value: ALL_FRAMEWORKS, label: "All frameworks" },
-              ]}
-              onChange={(value) => updateFilters({ allFrameworks: value === ALL_FRAMEWORKS })}
-            />
-          )}
-        </>
-      )}
+      {entries.length > 0 && (narrow ? (
+        // Below 40rem the facets sit behind one "Filters" button on the search's line, as the controls register's do.
+        <NarrowFilters activeCount={builtInFilterCount}>{builtInFilters}</NarrowFilters>
+      ) : builtInFilters)}
     </FilterBar>
   ) : undefined;
 
@@ -970,9 +987,6 @@ function CatalogList({
   return (
     <Page
       type="register"
-      description={reviewer
-        ? "Tests behind the records selected for your audit engagements."
-        : "What each connected source checks, which version runs and how it has run so far."}
       primaryAction={primaryAction}
       tabs={tabs}
       notice={notice}

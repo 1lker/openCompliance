@@ -120,7 +120,7 @@ async fn publish_on_request(fx: &Fixture) -> String {
         "up-soc2",
         "SOC 2 report",
         "soc2.pdf",
-        b"%PDF-1.7 synthetic SOC 2 report",
+        &one_page_pdf("SOC 2 report"),
     )
     .await;
     let (status, body) = call_json(

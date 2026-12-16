@@ -1,8 +1,8 @@
 import { BreadcrumbItem, Breadcrumbs } from "@astryxdesign/core/Breadcrumbs";
+import { packListName } from "./frameworkFamilies";
 import { useMemo } from "react";
 import type { WorkspaceAccess } from "../api";
 import ApplicabilityStatements, {
-  WORKSPACE_APPLICABILITY_DESCRIPTION,
   type ApplicabilityStatementsHost,
   type ApplicabilityStatementsRoutes,
 } from "../applicability-statements/ApplicabilityStatements";
@@ -59,17 +59,16 @@ export default function FrameworkApplicabilitySection({
 }) {
   const host = useMemo<ApplicabilityStatementsHost>(
     () => ({
-      title: pack.name,
+      title: packListName(pack),
       mark: { kind: "framework", id: pack.framework },
-      description: WORKSPACE_APPLICABILITY_DESCRIPTION,
       emptyDescription: APPLICABILITY_EMPTY_DESCRIPTION,
       breadcrumbs: (
         <Breadcrumbs label="Framework navigation">
           <BreadcrumbItem href={workspaceHref("frameworks")}>Frameworks</BreadcrumbItem>
-          <BreadcrumbItem isCurrent>{pack.name}</BreadcrumbItem>
+          <BreadcrumbItem isCurrent>{packListName(pack)}</BreadcrumbItem>
         </Breadcrumbs>
       ),
-      listDocumentTitle: `Applicability statements · ${pack.name}`,
+      listDocumentTitle: `Applicability statements · ${packListName(pack)}`,
       detailListLabel: "Applicability statements",
       routes: applicabilityRoutes(pack),
       tabs,
@@ -109,7 +108,6 @@ export function WorkspaceApplicabilitySection({
   const host = useMemo<ApplicabilityStatementsHost>(
     () => ({
       title: "Frameworks",
-      description: WORKSPACE_APPLICABILITY_DESCRIPTION,
       emptyDescription: APPLICABILITY_EMPTY_DESCRIPTION,
       listDocumentTitle: "Applicability statements · Frameworks",
       detailListLabel: "Applicability statements",

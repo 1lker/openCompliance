@@ -26,11 +26,6 @@ function parseListPeek(value: string): StatementListPeek | null {
   return null;
 }
 
-/** True when the URL targets a dedicated statement record page rather than the statements register. */
-export function isStatementRecordRoute(search: string): boolean {
-  return new URLSearchParams(search).has("statement");
-}
-
 /**
  * Parses applicability statements URL state (DESIGN.md 1.4):
  * - `?statement=<id>`: dedicated statement record page (optionally with `?peek=control:<id>`).

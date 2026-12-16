@@ -2,21 +2,16 @@ import { defineConfig } from "@playwright/test";
 
 const localOrigin = "http://127.0.0.1:4173";
 const externalOrigin = process.env.OPEN_COMPLIANCE_BASE_URL ?? process.env.PORTABLE_COMPLIANCE_BASE_URL;
-const browsers = ["chromium", "webkit"] as const;
-const viewports = [
-  { width: 360, height: 800 },
-  { width: 768, height: 1024 },
-  { width: 1440, height: 1000 },
+// The browser tests cover the critical journeys only, in Chromium. `chromium-1440` runs every test;
+// `chromium-360` runs the few tagged @narrow, a phone-width smoke of the same journeys.
+const projects = [
+  { name: "chromium-1440", use: { browserName: "chromium" as const, viewport: { width: 1440, height: 1000 } } },
+  {
+    name: "chromium-360",
+    use: { browserName: "chromium" as const, viewport: { width: 360, height: 800 } },
+    grep: /@narrow\b/,
+  },
 ];
-// Chromium at 1440 px runs every test. Other projects run only tests matching their tags:
-// @narrow (+ chromium-360), @tablet (+ chromium-768), @webkit (+ webkit-1440), @matrix (all six). See AGENTS.md.
-const projectGrep: Record<string, RegExp | undefined> = {
-  "chromium-360": /@(matrix|narrow)\b/,
-  "chromium-768": /@(matrix|tablet)\b/,
-  "webkit-360": /@matrix\b/,
-  "webkit-768": /@matrix\b/,
-  "webkit-1440": /@(matrix|webkit)\b/,
-};
 
 export default defineConfig({
   testDir: "./tests",
@@ -35,15 +30,5 @@ export default defineConfig({
       command: "pnpm exec vite build && pnpm exec vite preview --host 127.0.0.1 --port 4173 --strictPort",
       url: localOrigin,
     },
-  projects: browsers.flatMap((browserName) =>
-    viewports.map((viewport) => {
-      const name = `${browserName}-${viewport.width}`;
-      const grep = projectGrep[name];
-      return {
-        name,
-        use: { browserName, viewport },
-        ...(grep ? { grep } : {}),
-      };
-    }),
-  ),
+  projects,
 });

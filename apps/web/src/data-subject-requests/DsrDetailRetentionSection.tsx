@@ -440,7 +440,7 @@ export function DsrDetailRetentionSection({
           <ContentStack>
             {erasureTombstones.length > 0 && (
               <TightStack>
-                <Heading level={3} weight="semibold">Removed evidence receipts</Heading>
+                <Heading level={3}>Removed evidence receipts</Heading>
                 <Rows aria-label="Erasure tombstones">
                   {erasureTombstones.map((tombstone) => (
                     <ListItem
@@ -475,7 +475,7 @@ export function DsrDetailRetentionSection({
 
             {erasureRetainedItems.length > 0 && (
               <TightStack>
-                <Heading level={3} weight="semibold">Retained with recorded legal basis</Heading>
+                <Heading level={3}>Retained with recorded legal basis</Heading>
                 <Rows aria-label="Retained items with legal basis">
                   {erasureRetainedItems.map((item) => {
                     const hasLegalHold = item.holdBlockers.some((blocker) => blocker.kind === "legal_hold");
@@ -573,7 +573,7 @@ export function DsrDetailRetentionSection({
           </Facts>
 
           <TightStack>
-            <Heading level={3} weight="semibold">Audit timeline</Heading>
+            <Heading level={3}>Audit timeline</Heading>
             {pageFailed && (
               <PageFailure
                 kind="load"

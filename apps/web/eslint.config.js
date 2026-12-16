@@ -8,9 +8,8 @@ import { posix } from "node:path";
 // src/ui/layout and src/ui/overlay and own no layout of their own.
 //
 // `oc-layout/screen-owns-no-layout` runs in its own namespace so eslint-suppressions.json
-// cannot hide violations under `no-restricted-syntax`. `tests/layout-guard.spec.ts` asserts
-// zero violations across `src`, zero `oc-layout/*` suppressions, and zero CSS files outside
-// `src/ui`.
+// cannot hide violations under `no-restricted-syntax`. Do not add `oc-layout/*` suppressions or
+// CSS files outside `src/ui`.
 
 /** Module CSS allowlist: empty as of IAN-473 — zero stylesheets exist outside src/ui. */
 const moduleCss = {};
@@ -43,6 +42,139 @@ const drawerImports = [
 
 const lazyDrawerImport = "ImportExpression[source.value=/^@astryxdesign\\/core\\/Drawer$/]";
 const lazyDrawerOrRootImport = "ImportExpression[source.value=/^@astryxdesign\\/core(\\/Drawer)?$/]";
+
+// Design-system rules (DESIGN.md "Component rules", docs/design/component-map.md). Each selector had no match in
+// src when it was added; a rule that still has matches in screens waits in the component map's follow-ups.
+const statusMessage = "Astryx's Badge and StatusDot are drawn only by StatusMark in src/ui/status. Show a state "
+  + "through its family (LifecycleText, CheckResultBadge, DueText, …), DESIGN.md 2.1 and 2.6.";
+
+const statusImports = [
+  { name: "@astryxdesign/core/Badge", message: statusMessage },
+  { name: "@astryxdesign/core/StatusDot", message: statusMessage },
+  { name: "@astryxdesign/core", importNames: ["Badge", "StatusDot"], message: statusMessage },
+];
+
+const lazyStatusImport = { selector: "ImportExpression[source.value=/^@astryxdesign\\/core\\/(Badge|StatusDot)$/]", message: statusMessage };
+
+const hasUnderlineRule = {
+  selector: "JSXOpeningElement[name.name='Link'] > JSXAttribute[name.name='hasUnderline']",
+  message: "Nothing is underlined at rest (DESIGN.md 4.10). Words in a sentence or a fact are a TextLink; a step "
+    + "that stands on its own is an ActionLink (src/ui/layout).",
+};
+
+// Everywhere under src, the shared layer included.
+const designEverywhere = [
+  {
+    selector: "JSXOpeningElement[name.name='Breadcrumbs'] > JSXAttribute[name.name='separator']",
+    message: "Breadcrumbs keep the theme's `›` separator (DESIGN.md 4.4, wayfinding line).",
+  },
+  {
+    selector: "JSXAttribute[name.name='weight']:matches([value.value='bold'], [value.expression.value='bold'])",
+    message: "Weight 700 is not used: headings are semibold from the theme, a lead is medium (DESIGN.md 4.2).",
+  },
+  {
+    selector: "JSXAttribute[name.name='color']:matches([value.value=/^(#|rgb|hsl|oklch)/i], [value.expression.value=/^(#|rgb|hsl|oklch)/i])",
+    message: "No colour literal: use the ink tokens through a component's `color` (primary, secondary) (DESIGN.md 4.2 Foundations).",
+  },
+  {
+    selector: "JSXOpeningElement[name.name=/^(div|span|ul|ol|nav)$/] > JSXAttribute[name.name='role'][value.value='tablist']",
+    message: "Tabs come from TabList, AreaNav or ViewTabs, the one tab style (DESIGN.md \"Areas with section tabs\").",
+  },
+  {
+    selector: "JSXOpeningElement[name.name='Stepper'] > JSXAttribute[name.name='orientation'][value.value='vertical']",
+    message: "A Stepper is horizontal; below 40rem it reads `Step 2 of 4 · <name>` (DESIGN.md 4.9 Steppers).",
+  },
+  {
+    selector: "JSXOpeningElement[name.name='ProgressBar']:not(:has(JSXAttribute[name.name='max']))",
+    message: "A ProgressBar shows a ratio of a real maximum: pass `max` (DESIGN.md 4.9 Bars).",
+  },
+  {
+    selector: "JSXOpeningElement[name.name='SeverityGrid']:not(:has(JSXAttribute[name.name='columnAxis']))",
+    message: "A severity grid names both axes: pass `columnAxis` (DESIGN.md \"Severity colour\").",
+  },
+  {
+    selector: "JSXOpeningElement[name.name='SegmentedBar'] > JSXAttribute[name.name='segments'] > JSXExpressionContainer > ArrayExpression[elements.length>4]",
+    message: "A part-to-whole bar has at most four parts (DESIGN.md 4.9 Bars).",
+  },
+  {
+    selector: "JSXOpeningElement[name.name='Button']:has(JSXAttribute[name.name='isIconOnly']):not(:has(JSXAttribute[name.name='label']))",
+    message: "An icon-only button keeps its `label`: it is the accessible name and the tooltip (DESIGN.md 4.4).",
+  },
+  {
+    selector: "JSXOpeningElement[name.name='TextLink'] > JSXAttribute[name.name=/^(hasUnderline|weight)$/]",
+    message: "TextLink sets its own weight and underline (DESIGN.md 4.10).",
+  },
+];
+
+// Inside src/ui, where no screen-level replacement exists yet for a few of these, only the shared-layer rules.
+const designSharedLayer = [hasUnderlineRule];
+
+const overlayChromeRule = {
+  selector: "JSXOpeningElement[name.name=/^(DialogHeader|DrawerHeader|LayoutHeader|LayoutFooter)$/] > JSXAttribute[name.name='hasDivider']:not([value.expression.value=false])",
+  message: "Overlays draw no header or footer rule; useScrollEdges shows a hairline only while content scrolls under it (DESIGN.md 1.6 Chrome).",
+};
+
+const screenPrimitiveMessage = (what, use) => `${what} is used only inside src/ui. ${use} (docs/design/component-map.md).`;
+
+// Screens only (outside src/ui and src/main.tsx).
+const designScreens = [
+  {
+    selector: "JSXOpeningElement[name.name='Button'] > JSXAttribute[name.name='variant']:matches([value.value='destructive'], [value.expression.value='destructive'])",
+    message: "Destructive is only the confirm button of a ConfirmDialog; a destructive action is the last MoreMenu item (DESIGN.md 1.8, 4.4).",
+  },
+  {
+    selector: "JSXOpeningElement[name.name='Button']:has(JSXAttribute[name.name='variant'][value.value='ghost']):has(JSXAttribute[name.name='href'])",
+    message: "A step that goes somewhere is an ActionLink (src/ui/layout/ActionLink.tsx), not a ghost Button with href (DESIGN.md 4.4).",
+  },
+  {
+    selector: "JSXOpeningElement[name.name='Text'] > JSXAttribute[name.name='as'][value.value=/^h[1-3]$/]",
+    message: "Headings come from PageHeader, Region, PeekBlock or Heading level (DESIGN.md 4.2), not Text as h1-h3.",
+  },
+  {
+    selector: "JSXOpeningElement[name.name='Heading'] > JSXAttribute[name.name=/^(weight|size|type)$/]",
+    message: "Headings take their size and weight from the theme (DESIGN.md 4.2).",
+  },
+  {
+    selector: "JSXOpeningElement[name.name='PageHeaderMenu'] > JSXAttribute[name.name='variant']",
+    message: "The header's ⋯ is always the one outlined PageHeaderMenu (DESIGN.md 4.4).",
+  },
+  {
+    selector: "JSXOpeningElement[name.name=/^(SortMenu|ActionLink)$/] > JSXAttribute[name.name='variant']",
+    message: "SortMenu and ActionLink draw their own variant (DESIGN.md 4.3, 4.4).",
+  },
+  {
+    selector: "JSXAttribute[name.name='cancelAction'] JSXOpeningElement[name.name='Button'] > JSXAttribute[name.name='variant'][value.value='ghost']",
+    message: "Cancel is the outlined secondary button (DESIGN.md 1.6 Footer).",
+  },
+  {
+    selector: "JSXOpeningElement[name.name='Token']:not(:has(JSXAttribute[name.name='onRemove']))",
+    message: "A Token is a selection the reader can remove: pass onRemove; a state is a status family (DESIGN.md 2.2).",
+  },
+  {
+    selector: "ImportDeclaration[source.value=/^@astryxdesign\\/core(\\/Table)?$/] > ImportSpecifier[imported.name='Table']",
+    message: screenPrimitiveMessage("Astryx's Table", "Use RegisterTable"),
+  },
+  {
+    selector: "ImportDeclaration[source.value=/^@astryxdesign\\/core(\\/Pagination)?$/] > ImportSpecifier[imported.name='Pagination']",
+    message: screenPrimitiveMessage("Astryx's Pagination", "Use Pager or RecordPages"),
+  },
+  {
+    selector: "ImportDeclaration[source.value=/^@astryxdesign\\/core(\\/Skeleton)?$/] > ImportSpecifier[imported.name='Skeleton']",
+    message: screenPrimitiveMessage("Astryx's Skeleton", "Use PageSkeleton and its companions in src/ui/states"),
+  },
+  {
+    selector: "ImportDeclaration[source.value=/^@astryxdesign\\/core(\\/MetadataList)?$/] > ImportSpecifier[imported.name='MetadataList']",
+    message: screenPrimitiveMessage("Astryx's MetadataList", "Use Facts"),
+  },
+  {
+    selector: "ImportDeclaration[source.value=/^@astryxdesign\\/core(\\/ResizeHandle|\\/useResizable)?$/] > ImportSpecifier[imported.name=/^(ResizeHandle|useResizable)$/]",
+    message: screenPrimitiveMessage("A resizable split", "Use SplitView"),
+  },
+  {
+    selector: "ImportDeclaration[source.value=/\\/RingStatCard$/]",
+    message: screenPrimitiveMessage("RingStatCard (legacy)", "A single ratio is a StatTile with progress"),
+  },
+];
 
 // LAYOUT-SPEC §7: oc-layout/screen-owns-no-layout
 const LAYOUT_PROP_PATTERN = /^(gap|columnGap|rowGap|padding|paddingInline|paddingInlineStart|paddingInlineEnd|paddingBlock|paddingBlockStart|paddingBlockEnd|margin\w*|width|minWidth|maxWidth|height|contentWidth|density|className|xstyle)$/;
@@ -954,6 +1086,7 @@ function cssImports(allowed = []) {
       { name: "@astryxdesign/core/Toast", message: toastMessage },
       { name: "@astryxdesign/core", importNames: ["useToast", "Toast", "ToastViewport"], message: toastMessage },
       ...drawerImports,
+      ...statusImports,
     ],
     patterns: [{ group: [...stylesheetGroups, ...allowed.map((path) => `!${path}`)], message: cssMessage }],
   };
@@ -989,10 +1122,32 @@ export default [
   {
     // Only the drawers in src/ui/overlay may import Astryx's Drawer. The block below repeats this for the screens.
     files: scriptFiles,
-    ignores: ["src/ui/overlay/**"],
+    ignores: ["src/ui/overlay/**", "src/ui/status/**"],
+    rules: {
+      "no-restricted-imports": ["error", { paths: [...drawerImports, ...statusImports] }],
+      "no-restricted-syntax": [
+        "error",
+        { selector: lazyDrawerOrRootImport, message: drawerMessage },
+        lazyStatusImport,
+        ...designEverywhere,
+        ...designSharedLayer,
+      ],
+    },
+  },
+  {
+    // The status kit is the one place that draws Astryx's Badge and StatusDot.
+    files: ["src/ui/status/**"],
     rules: {
       "no-restricted-imports": ["error", { paths: drawerImports }],
-      "no-restricted-syntax": ["error", { selector: lazyDrawerOrRootImport, message: drawerMessage }],
+      "no-restricted-syntax": ["error", { selector: lazyDrawerOrRootImport, message: drawerMessage }, ...designEverywhere, ...designSharedLayer],
+    },
+  },
+  {
+    // The overlays may import Drawer, and draw no header or footer rule.
+    files: ["src/ui/overlay/**"],
+    rules: {
+      "no-restricted-imports": ["error", { paths: statusImports }],
+      "no-restricted-syntax": ["error", lazyStatusImport, ...designEverywhere, ...designSharedLayer, overlayChromeRule],
     },
   },
   {
@@ -1022,6 +1177,9 @@ export default [
             + `:has(Literal[value=/${stylesheetGlob}/], TemplateElement[value.raw=/${stylesheetGlob}/])`,
           message: cssMessage,
         },
+        lazyStatusImport,
+        ...designEverywhere,
+        ...designScreens,
       ],
     },
   },

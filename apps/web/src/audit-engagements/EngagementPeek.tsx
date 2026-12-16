@@ -1,4 +1,5 @@
 import { Button } from "@astryxdesign/core/Button";
+import { frameworkName } from "../framework-packs/frameworkFamilies";
 import { EmptyState } from "@astryxdesign/core/EmptyState";
 import { Link } from "@astryxdesign/core/Link";
 import { MetadataListItem } from "@astryxdesign/core/MetadataList";
@@ -310,7 +311,7 @@ export function EngagementPeek({
                     <MetadataListItem label="Framework">
                       <TightStack>
                         <Mark kind="framework" id={engagement.frameworkPack.framework} inline>
-                          <Text>{engagement.frameworkPack.name}, edition {engagement.frameworkPack.edition}</Text>
+                          <Text>{frameworkName(engagement.frameworkPack)}, edition {engagement.frameworkPack.edition}</Text>
                         </Mark>
                         {detail?.frameworkReadiness && (
                           <Text type="supporting" color="secondary" hasTabularNumbers>

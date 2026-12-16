@@ -14,7 +14,7 @@ import { fileURLToPath } from "node:url";
 
 const root = join(dirname(fileURLToPath(import.meta.url)), "..");
 
-/** Interface text and the code that writes exports, trust pages and the README. */
+/** Interface text, the code that writes exports and trust pages, the README and the published docs. */
 const SCANNED = [
   "apps/web/src",
   "apps/api/crates/audit/src/audit_engagement",
@@ -25,12 +25,25 @@ const SCANNED = [
   "apps/api/crates/controls/src/isms_registers",
   "apps/api/crates/core/src/trust_center_site.rs",
   "README.md",
+  "docs",
+  "website",
 ];
+/** Directories that hold dependencies or build output, never written text. */
+const SKIPPED_DIRECTORIES = new Set(["node_modules", "dist", "build", ".astro", ".next", ".docusaurus"]);
 const SKIPPED = [/\/generated\//, /\/tests?\//, /(^|\/)tests?\.rs$/, /\.test\.tsx?$/, /\.spec\.tsx?$/];
-const EXTENSIONS = /\.(tsx?|rs|md|html)$/;
+const EXTENSIONS = /\.(tsx?|rs|mdx?|html|astro)$/;
+const CATALOGUE = /^apps\/web\/src\/i18n\/.*\.json$/;
 
 /** Each rule names a verdict the product never gives. */
 export const RULES = [
+  {
+    name: "Turkish compliance or certification verdict",
+    pattern: /(?<!\p{L})(?:uyumlu|sertifikalı)(?:dur|dır|sunuz|sınız|yız|yuz)?(?!\p{L})/iu,
+  },
+  {
+    name: "Turkish readiness or score verdict",
+    pattern: /(?<!\p{L})(?:(?:denetime|sertifikasyona|belgelendirmeye)\s+hazır|(?:uyum|uygunluk|hazırlık)\s+(?:puanı|skoru))/iu,
+  },
   { name: "audit readiness verdict", pattern: /\baudit[- ]ready\b|\bready for (?:the |an |your )?audit\b/i },
   { name: "certification readiness verdict", pattern: /\bcertification[- ]ready\b|\bready for certification\b/i },
   { name: "single compliance or readiness score", pattern: /\b(?:compliance|readiness|audit) score\b/i },
@@ -68,7 +81,9 @@ function files(path) {
   const stats = statSync(absolute, { throwIfNoEntry: false });
   if (!stats) return [];
   if (stats.isFile()) return [path];
-  return readdirSync(absolute).flatMap((name) => files(join(path, name)));
+  return readdirSync(absolute)
+    .filter((name) => !SKIPPED_DIRECTORIES.has(name))
+    .flatMap((name) => files(join(path, name)));
 }
 
 function selfTest() {
@@ -80,12 +95,19 @@ function selfTest() {
     "You are fully compliant with SOC 2.",
     "<Heading>Auditor attestation</Heading>",
     "The organisation is certified.",
+    "Şirketiniz uyumlu.",
+    "Sertifikalısınız.",
+    "Denetime hazır",
+    "Uygunluk puanı",
+    "Uyum skoru",
   ];
   const accepted = [
     "The audit opinion or certification decision belongs to the independent auditor or certification body.",
     "77% · 24 of 31 requirements met",
     "Every Windows computer in scope is compliant with at least one selected policy.",
     "American Institute of Certified Public Accountants",
+    "Bağlantınız hazır.",
+    "Uyum süreçlerinizi otomatikleştirin.",
   ];
   const failures = [
     ...refused.filter((line) => findings("self-test", line).length === 0).map((line) => `not refused: ${line}`),
@@ -108,7 +130,7 @@ if (process.argv.includes("--self-test")) {
 
 const all = SCANNED.flatMap(files)
   .map((path) => path.split(sep).join("/"))
-  .filter((path) => EXTENSIONS.test(path) && !SKIPPED.some((pattern) => pattern.test(`/${path}`)))
+  .filter((path) => (EXTENSIONS.test(path) || CATALOGUE.test(path)) && !SKIPPED.some((pattern) => pattern.test(`/${path}`)))
   .flatMap((path) => findings(relative(root, join(root, path)).split(sep).join("/"), readFileSync(join(root, path), "utf8")));
 
 if (all.length > 0) {
