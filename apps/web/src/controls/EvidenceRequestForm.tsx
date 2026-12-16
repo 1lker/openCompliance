@@ -206,7 +206,7 @@ export default function EvidenceRequestForm({
 
   const status = (key: keyof typeof problems) => problems[key] ? { type: "error" as const, message: problems[key] } : undefined;
   return (
-    <FormDrawer title={t("requestEvidence")} subtitle={t("label1Revision2Text", { value: control.title, second: control.revision })} size="wide" onClose={onCancel}
+    <FormDrawer title={t("requestEvidence")} subtitle={t("itemWithRevision", { value: control.title, second: control.revision })} size="wide" onClose={onCancel}
       onSubmit={submit} submitLabel={t("sendRequest")} isSubmitting={busy} isSubmitDisabled={stale || reloading}
       isDirty={Boolean(assigneeMemberId || prompt || dueOn)}
       error={showStaleBanner ? undefined : serverError.shown} onFormChange={serverError.edited}>

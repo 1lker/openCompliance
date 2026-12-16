@@ -122,7 +122,7 @@ export function RecordReviewDrawer({ access, control, schedule, busy, error, onC
           <RadioList label={t("severity")} value={severity ?? ""} isRequired isDisabled={busy}
             onChange={(value) => { if ((severities as readonly string[]).includes(value)) setSeverity(value as Severity); }}>
             {severities.map((item) => (
-              <RadioListItem key={item} value={item} label={t("label12Days", { value: t(item), second: formatCount(SEVERITY_SLA_DAYS[item]) })} />
+              <RadioListItem key={item} value={item} label={t("reviewDays", { severity: t(item), days: formatCount(SEVERITY_SLA_DAYS[item]) })} />
             ))}
           </RadioList>
         </>

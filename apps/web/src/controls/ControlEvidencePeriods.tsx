@@ -53,9 +53,9 @@ function records(count: number) {
  * many of the counted records it holds, an earlier one never counts.
  */
 function otherRevisionNote(other: EvidencePeriod["otherRevisionEvidence"][number], counted: number) {
-  if (!other.counted) return translate("label1OnRevision2NotCountedAnEarlier", { value: records(other.evidenceCount), second: other.revision });
+  if (!other.counted) return translate("earlierEvidence", { value: records(other.evidenceCount), second: other.revision });
   if (other.evidenceCount === counted) return translate("recordedOnRevision1AfterThisPeriodEnded", { value: other.revision });
-  return translate("label1Of2OnRevision3RecordedAfter", { value: other.evidenceCount, second: records(counted), third: other.revision });
+  return translate("lateEvidenceCount", { value: formatCount(other.evidenceCount), second: records(counted), third: other.revision });
 }
 
 /**
@@ -70,9 +70,9 @@ function Coverage({ period, revision }: { period: EvidencePeriod; revision: numb
       <PeriodCoverageText state={period.state}
         detail={period.evidenceCount > 0 ? records(period.evidenceCount) : undefined} />
       {period.state === "not_required"
-        ? <Text type="supporting" color="secondary">{t("underRevision")} {period.revision}</Text>
+        ? <Text type="supporting" color="secondary">{t("underRevisionNumber", { revision: period.revision })}</Text>
         : period.revision !== revision && (
-          <Text type="supporting" color="secondary">{t("judgedUnderRevision")} {period.revision}</Text>
+          <Text type="supporting" color="secondary">{t("judgedUnderRevisionNumber", { revision: period.revision })}</Text>
         )}
       {period.otherRevisionEvidence.map((other) => (
         <Text key={other.revision} type="supporting" color="secondary">

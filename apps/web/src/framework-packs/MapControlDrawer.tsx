@@ -206,7 +206,7 @@ export default function MapControlDrawer({ access, pack, requirements, start, is
 
   const startIds = start.controlId ? [start.controlId] : [];
   const selectionChanged = selectedIds.length !== startIds.length || selectedIds.some((id, idx) => id !== startIds[idx]);
-  const submitLabel = loadedSelected.length > 1 ? t("map1Controls", { value: loadedSelected.length }) : t("mapControl");
+  const submitLabel = loadedSelected.length > 1 ? t("map1Controls", { value: formatCount(loadedSelected.length) }) : t("mapControl");
 
   return (
     <FormDrawer

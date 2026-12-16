@@ -1,3 +1,4 @@
+import { formatCount } from "../ui/format";
 import { useTranslation } from "react-i18next";
 import { Button } from "@astryxdesign/core/Button";
 import { Text } from "@astryxdesign/core/Text";
@@ -133,7 +134,7 @@ export default function ControlPolicies({ access, controlId, controlTitle, isRet
             setLinking(false);
             toast.done(created.length === 1
               ? t("linked1", { value: created[0]?.policy.title ?? t("policyFallback") })
-              : t("linked1Policies", { value: created.length }));
+              : t("linked1Policies", { value: formatCount(created.length) }));
           }}
         />
       </OverlayPresence>

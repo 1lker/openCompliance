@@ -1,3 +1,4 @@
+import { formatCount } from "../ui/format";
 import { translate } from "../i18n/controlsFrameworks";
 import type { components } from "../generated/schema";
 import type { WorkspaceAccess } from "../api";
@@ -85,7 +86,7 @@ export function itemProblems(items: Item[]) {
       /^[a-zA-Z0-9()&]+( [a-zA-Z0-9()&]+)*$/.test(part))
       ? translate("useUpTo1LettersDigitsSingleSpaces", { value: ID_MAX })
       : counts.get(identifier) !== 1 ? translate("useAUniqueID") : undefined,
-    title: !title.trim() || title.length > TITLE_MAX ? translate("enterATitleOfUpTo1Characters", { value: TITLE_MAX }) : undefined,
+    title: !title.trim() || title.length > TITLE_MAX ? translate("enterATitleOfUpTo1Characters", { value: formatCount(TITLE_MAX) }) : undefined,
     description: description && description.length > TEXT_MAX ? translate("useUpTo1Characters", { value: TEXT_MAX }) : undefined,
   }));
 }

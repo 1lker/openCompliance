@@ -501,7 +501,7 @@ export default function ControlRegister({
     }
     if (outcome.updated.length > 0) {
       toast.done(
-        t("label1ControlsReassigned", { count: outcome.updated.length, value: formatCount(outcome.updated.length) }),
+        t("recordControlsReassigned", { count: outcome.updated.length, value: formatCount(outcome.updated.length) }),
       );
     }
     refreshAfterBulk([
@@ -520,7 +520,7 @@ export default function ControlRegister({
       markSaved(created[0]!.controlId);
     }
     toast.done(
-      t("label1EvidenceRequestsSent", { count: created.length, value: formatCount(created.length) }),
+      t("recordEvidenceRequestsSent", { count: created.length, value: formatCount(created.length) }),
     );
     refreshAfterBulk(created.map((item) => item.controlId));
     void queryClient.invalidateQueries({ queryKey: myWorkKeys.all(access) });

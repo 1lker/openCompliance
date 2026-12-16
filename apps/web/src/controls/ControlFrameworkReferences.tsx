@@ -1,3 +1,4 @@
+import { formatCount } from "../ui/format";
 import { useTranslation } from "react-i18next";
 import { Banner } from "@astryxdesign/core/Banner";
 import { frameworkGroup } from "../framework-packs/frameworkFamilies";
@@ -310,7 +311,7 @@ export default function ControlFrameworkReferences({
         const outcome = await mapped.reload();
         if (signal.aborted || outcome === "access") return;
         await invalidatePackReads(queryClient, access, pack);
-        if (outcome === "ok") toast.done(t("label1WasAlreadyUnmapped", { value: identifier }));
+        if (outcome === "ok") toast.done(t("recordWasAlreadyUnmapped", { value: identifier }));
         return;
       }
       if (onAccessError(failure)) return;
@@ -368,7 +369,7 @@ export default function ControlFrameworkReferences({
               const first = added[0]!;
               toast.done(t("mapped1Text", { value: first.identifier }), { undo: () => void unmap(pack, first.identifier) });
             } else {
-              toast.done(t("mapped1Requirements", { value: added.length }));
+              toast.done(t("mapped1Requirements", { value: formatCount(added.length) }));
             }
           }}
         />
@@ -400,7 +401,7 @@ export default function ControlFrameworkReferences({
               <MetadataListItem label={t("framework")}>{target.packName}</MetadataListItem>
               <MetadataListItem label={t("edition")}>{target.edition}</MetadataListItem>
               <MetadataListItem label={t("mapped")}><DateText value={target.mappedAt} /></MetadataListItem>
-              <MetadataListItem label={t("controlRevision")}>{t("revision")} {target.controlRevision}</MetadataListItem>
+              <MetadataListItem label={t("controlRevision")}>{t("revisionNumber", { value: target.controlRevision })}</MetadataListItem>
             </Facts>
           </InfoDrawer>
         )}
@@ -420,7 +421,7 @@ export default function ControlFrameworkReferences({
               <Mark kind="framework" id={group.framework} inline>
                 <Text as="span" weight="medium">{group.packName}</Text>
               </Mark>
-              <Rows aria-label={t("label1Requirements", { value: group.packName })}>
+              <Rows aria-label={t("recordRequirements", { value: group.packName })}>
                 {group.items.map((requirement) => (
                   <RequirementRow
                     key={requirementKey(requirement)}

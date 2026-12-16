@@ -231,7 +231,7 @@ export default function FrameworkPageShell({
         void queryClient.invalidateQueries({ queryKey: gdprKeys.readiness(access, updated.framework), exact: true });
       }
       setActivateOpen(false);
-      showToastAfterDialogClose(() => toast.done(t("label1Activated", { value: packListName(updated) })));
+      showToastAfterDialogClose(() => toast.done(t("recordActivated", { value: packListName(updated) })));
     },
     onError: (failure) => {
       if (!isScopeFailure(failure)) return;
@@ -454,7 +454,7 @@ export default function FrameworkPageShell({
     const showIsoGapsCount = isoGapsCount !== undefined && (isoHasSoa || isoGapsCount > 0);
     const isoTabs = (
       <AreaNav
-        label={t("label1Sections", { value: packListName(packSummary) })}
+        label={t("recordSections", { value: packListName(packSummary) })}
         currentId={activeIsoSection}
         hasDivider={false}
         items={ISO_FRAMEWORK_SECTIONS.map((section) => ({
@@ -531,7 +531,7 @@ export default function FrameworkPageShell({
       : []),
   ];
   const frameworkTabs = (
-    <AreaNav label={t("label1Sections", { value: packListName(packSummary) })} currentId={activeTab} hasDivider={false} items={frameworkSections} />
+    <AreaNav label={t("recordSections", { value: packListName(packSummary) })} currentId={activeTab} hasDivider={false} items={frameworkSections} />
   );
 
   return (
@@ -550,7 +550,7 @@ export default function FrameworkPageShell({
           <FrameworkApplicabilitySection
             access={access}
             pack={packSummary}
-            tabs={{ label: t("label1Sections", { value: packListName(packSummary) }), items: frameworkSections, currentId: "applicability" }}
+            tabs={{ label: t("recordSections", { value: packListName(packSummary) }), items: frameworkSections, currentId: "applicability" }}
             search={search}
             onNavigateSearch={onNavigateSearch}
             onAccessChange={onAccessChange}

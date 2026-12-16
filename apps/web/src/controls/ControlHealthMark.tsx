@@ -1,3 +1,4 @@
+import { formatCount } from "../ui/format";
 import { useTranslation } from "react-i18next";
 import { translate } from "../i18n/controlsFrameworks";
 import { Text } from "@astryxdesign/core/Text";
@@ -121,7 +122,7 @@ export function HealthStateMark({
         ?? (health.latestCheckResult === "failed" ? health.latestCheckAt : null);
       const total = totalChecks(health);
       const detail = total > 1
-        ? t("label1Of2ChecksFailed", { value: health.failedChecks, second: total })
+        ? t("failedChecks", { value: health.failedChecks, second: formatCount(total) })
         : failedAt
           ? <DateText value={failedAt} />
           : undefined;
@@ -137,7 +138,7 @@ export function HealthStateMark({
         ? health.latestCheckAt
         : null;
       const detail = total > 1
-        ? t("label1Of2Checks3", { value: count, second: total, third: insufficient ? t("insufficientResult") : t("notReported") })
+        ? t("checksWithStatus", { value: count, second: formatCount(total), third: insufficient ? t("insufficientResult") : t("notReported") })
         : insufficientAt
           ? <DateText value={insufficientAt} />
           : undefined;
@@ -147,20 +148,20 @@ export function HealthStateMark({
       const detail = health.openRemediationDueOn
         ? <>{t("dueText")} <DateText value={health.openRemediationDueOn} /></>
         : health.openRemediationCount > 1
-          ? t("label1OpenItems", { value: health.openRemediationCount })
+          ? t("recordOpenItems", { value: formatCount(health.openRemediationCount) })
           : t("openRemediation");
       return renderMark((d) => <StatusMark form="attention" label={t("needsWork")} detail={d} size={size} />, detail);
     }
     case "source_disconnected": {
       const name = sourceLabel(health.sourceProvider);
-      const label = health.sourceExplicitlyDisconnected ? t("label1Disconnected", { value: name }) : t("label1NotConnected", { value: name });
+      const label = health.sourceExplicitlyDisconnected ? t("recordDisconnected", { value: name }) : t("recordNotConnected", { value: name });
       const detail = health.evidenceDate ? <DateText value={health.evidenceDate} /> : undefined;
       return renderMark((d) => <StatusMark form="attention" label={label} detail={d} size={size} />, detail);
     }
     case "required_items_missing": {
       const evidenced = Math.max(0, health.totalRequiredItems - health.missingRequiredItems);
       const detail = health.totalRequiredItems > 0
-        ? t("label1Of2Required", { value: evidenced, second: health.totalRequiredItems })
+        ? t("requiredItemsPresent", { value: evidenced, second: health.totalRequiredItems })
         : undefined;
       return renderMark((d) => <StatusMark form="attention" label={t("requiredEvidenceMissing")} detail={d} size={size} />, detail);
     }

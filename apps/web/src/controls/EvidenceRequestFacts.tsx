@@ -20,7 +20,7 @@ function RecordedBy({ label, person, member, timestamp }: {
   label: string; person: PersonRecord | undefined; member: string; timestamp: string;
 }) {
   const { t } = useTranslation("controls-frameworks");
-  if (!person) return <ScopeRecordTime label={t("label1By", { value: label })} member={member} timestamp={timestamp} />;
+  if (!person) return <ScopeRecordTime label={t("actionBy", { value: label })} member={member} timestamp={timestamp} />;
   return <Person person={person} secondary={`${label} ${formatDateTime(timestamp)}`} inline />;
 }
 

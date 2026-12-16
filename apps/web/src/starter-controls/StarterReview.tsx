@@ -36,7 +36,7 @@ export function StarterReview({ created, owner, packs, onLeave, isLoading, hasFa
     <ContentStack>
       {created && (
         <TightStack>
-          <Text type="label">{t("label1ControlsCreated", { count: created.count, value: formatCount(created.count) })}</Text>
+          <Text type="label">{t("recordControlsCreated", { count: created.count, value: formatCount(created.count) })}</Text>
           <Text type="supporting">{t("owner")}</Text>
           <MemberPerson person={owner} />
           <Text color="secondary">{t("youCanChangeTheOwnerOnEachControl")}</Text>

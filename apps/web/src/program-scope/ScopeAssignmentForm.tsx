@@ -1,3 +1,5 @@
+import { translate } from "../i18n/controlsFrameworks";
+import { formatCount } from "../ui/format";
 import { useState } from "react";
 import type { WorkspaceAccess } from "../api";
 import { FormDrawer } from "../ui/overlay/FormDrawer";
@@ -38,13 +40,13 @@ export default function ScopeAssignmentForm({ access, controlTitle, busy, error,
 
   return (
     <FormDrawer
-      title="Assign scope entry"
+      title={translate("assignScopeEntry")}
       subtitle={controlTitle}
       size="wide"
-      submitLabel={selectedEntries.length > 1 ? `Assign ${selectedEntries.length} scope entries` : "Save scope assignment"}
+      submitLabel={selectedEntries.length > 1 ? translate("assignEntries", { value: formatCount(selectedEntries.length) }) : translate("saveScope")}
       isSubmitting={busy}
       isSubmitDisabled={selectedEntries.length === 0}
-      disabledReason={selectedEntries.length === 0 ? "Choose at least one scope entry." : undefined}
+      disabledReason={selectedEntries.length === 0 ? translate("chooseScope") : undefined}
       isDirty={selectedEntries.length > 0}
       error={error || undefined}
       onSubmit={submit}
@@ -58,7 +60,7 @@ export default function ScopeAssignmentForm({ access, controlTitle, busy, error,
         limit={20}
         trayPlacement="drawer-footer"
         disabled={busy}
-        emptyText="No scope entries yet. Add an entry in Program scope."
+        emptyText={translate("scopeEmpty")}
         onAccessError={onAccessError}
       />
       {singleSelected && (

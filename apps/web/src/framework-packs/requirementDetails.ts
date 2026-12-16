@@ -211,7 +211,7 @@ export function formatAmendedBy(raw: string): string {
   const actType = EUR_LEX_ACT_TYPES[actCode];
   const actNumber = Number(actNumberText);
   if (year < 2015 || !actType || actNumber <= 0) return trimmed;
-  return translate("label1EU23", { value: actType, second: year, third: actNumber });
+  return translate("euInstrument", { value: actType, second: year, third: actNumber });
 }
 
 export function requirementAmendedBy(requirement: Pick<Requirement, "details">): string | null {

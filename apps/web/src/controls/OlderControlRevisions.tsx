@@ -72,7 +72,7 @@ export default function OlderControlRevisions({
       isOptional
       options={choices.map(({ revision }) => ({
         value: String(revision),
-        label: revision === control.revision ? t("revision1Current", { value: revision }) : t("revision1", { value: revision }),
+        label: revision === control.revision ? t("revision1Current", { value: revision }) : t("revisionNumber", { value: revision }),
       }))}
       value={String(selected.revision)}
       placeholder={status === "loading" ? t("loadingRevisions") : undefined}

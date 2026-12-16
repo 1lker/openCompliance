@@ -1,3 +1,4 @@
+import { formatCount } from "../ui/format";
 import { useTranslation } from "react-i18next";
 import { translate } from "../i18n/controlsFrameworks";
 import { Button } from "@astryxdesign/core/Button";
@@ -106,10 +107,9 @@ function newestEvidenceOn(item: EvidenceItem): string | null {
 
 function offerText(changes: EvidenceItemLibraryChange[]) {
   const count = changes.length;
-  const noun = count === 1 ? translate("evidenceItemText") : translate("evidenceItems");
   return changes.every((change) => change.change === "added")
-    ? translate("theStarterLibraryLists12ForThis", { value: count, second: noun })
-    : translate("theStarterLibraryHas1NewOrUpdated", { value: count, second: noun });
+    ? translate("missingLibraryItems", { count, value: formatCount(count) })
+    : translate("updatedLibraryItems", { count, value: formatCount(count) });
 }
 
 function ItemHealthState({ item }: { item: EvidenceItem }) {
@@ -124,7 +124,7 @@ function ItemHealthState({ item }: { item: EvidenceItem }) {
       const failedAt = item.latestFailedCheckAt
         ?? (item.latestCheck.result === "failed" ? item.latestCheck.checkedAt : null);
       const detail = failedCount > 1
-        ? t("label1Checks", { value: failedCount })
+        ? t("recordChecks", { value: failedCount })
         : failedAt
           ? <DateText value={failedAt} />
           : undefined;
@@ -135,7 +135,7 @@ function ItemHealthState({ item }: { item: EvidenceItem }) {
         ? item.latestCheck.checkedAt
         : null;
       const detail = insufficientCount > 1
-        ? t("label1Checks", { value: insufficientCount })
+        ? t("recordChecks", { value: insufficientCount })
         : insufficientAt
           ? <DateText value={insufficientAt} />
           : undefined;
@@ -160,11 +160,6 @@ function isNamedPolicyDocumentItem(item: EvidenceItem): boolean {
     && POLICY_ITEM_PATTERN.test(`${item.name} ${item.libraryItemId ?? ""}`);
 }
 
-/** "1 check", "3 checks". */
-function countText(count: number, one: string, many: string) {
-  return `${count} ${count === 1 ? one : many}`;
-}
-
 /**
  * What already stands behind an item, as facts for its meta line: why it is not applicable, or how many checks
  * cover it, its newest document, and the policy in force. The receipts themselves live under "Linked checks",
@@ -181,7 +176,7 @@ function proofFacts(item: EvidenceItem, linkedPolicies: readonly PolicyControlLi
     ];
   }
   return [
-    item.checkCount > 0 && countText(item.checkCount, "check", "checks"),
+    item.checkCount > 0 && translate("checkCount", { count: item.checkCount, value: formatCount(item.checkCount) }),
     item.latestDocument && (
       <Text as="span" type="inherit" color="inherit" dir="auto">
         {item.latestDocument.title}{translate("versionText")} {item.latestDocument.version}
@@ -191,7 +186,7 @@ function proofFacts(item: EvidenceItem, linkedPolicies: readonly PolicyControlLi
     linkedPolicies.length === 1 && (
       <Text as="span" type="inherit" color="inherit" dir="auto">{linkedPolicies[0]!.policy.title} {translate("inForce")}</Text>
     ),
-    linkedPolicies.length > 1 && translate("label1PoliciesInForce", { value: linkedPolicies.length }),
+    linkedPolicies.length > 1 && translate("recordPoliciesInForce", { value: formatCount(linkedPolicies.length) }),
   ];
 }
 
@@ -540,7 +535,6 @@ export default function ControlEvidenceItems({
             const taken = (offered.data?.changes ?? []).filter((change) => libraryItemIds.includes(change.libraryItemId));
             const updated = taken.every((change) => change.change === "changed");
             const added = taken.every((change) => change.change === "added");
-            const noun = libraryItemIds.length === 1 ? t("evidenceItem") : t("evidenceItemsText");
             void run({
               payload: { kind: "library", version, libraryItemIds: [...libraryItemIds].sort() },
               send: async (requestId) => {
@@ -548,7 +542,7 @@ export default function ControlEvidenceItems({
                 queryClient.setQueryData(changesKey, next);
                 return null;
               },
-              done: `${noun} ${added ? "added" : updated ? "updated" : "applied"}`,
+              done: t(added ? "addedLibraryItems" : updated ? "updatedLibraryItems" : "appliedLibraryItems", { count: libraryItemIds.length }),
               revises: taken.some((change) => change.change === "changed") ? "all" : undefined,
             });
           }}

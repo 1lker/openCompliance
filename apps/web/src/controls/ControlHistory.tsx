@@ -136,11 +136,11 @@ function RuleCatalogLoader({
 }
 
 function formatGraceDays(days: number): string {
-  return translate("label1Days", { count: days, value: formatCount(days) });
+  return translate("intervalDays", { count: days, value: formatCount(days) });
 }
 
 function formatReviewInterval(months: number): string {
-  return translate("every1Months", { count: months, value: formatCount(months) });
+  return translate("monthlyInterval", { count: months, value: formatCount(months) });
 }
 
 const CONTROL_HISTORY_FIELDS: readonly FieldRow[] = [
@@ -440,7 +440,7 @@ function RevisionEntry({
   const compared = revision.changes !== undefined || previous !== undefined;
   return (
     <TimelineEntry
-      title={t("revision1", { value: revision.revision })}
+      title={t("revisionNumber", { value: revision.revision })}
       meta={[
         revision.revision === 1 && t("created"),
         revision.handover && t("handedOver"),

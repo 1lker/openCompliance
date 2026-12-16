@@ -476,16 +476,16 @@ export default function ControlEvidenceRequests({
     }
 
     const assigneeText = request.assignee
-      ? t("label1Assignee", { value: personName(request.assignee) })
+      ? t("recordAssignee", { value: personName(request.assignee) })
       : request.assigneeActive ? t("unknownMemberAssignee") : t("noLongerAnOperatorAssignee");
     const requesterText = request.requestedBy
-      ? t("label1Requested2", { value: personName(request.requestedBy), second: formatDateTime(request.requestedAt) })
+      ? t("requestWithDate", { value: personName(request.requestedBy), second: formatDateTime(request.requestedAt) })
       : t("requested1", { value: formatDateTime(request.requestedAt) });
     const metaTitle = [
       assigneeText,
       requesterText,
       request.controlTitle !== control.title ? request.controlTitle : null,
-      request.controlRevision !== control.revision ? t("revision1", { value: request.controlRevision }) : null,
+      request.controlRevision !== control.revision ? t("revisionNumber", { value: request.controlRevision }) : null,
       request.period ? t("covers12", { value: formatDate(request.period.start), second: formatDate(request.period.end) }) : null,
       request.period?.reassignedFromMemberId
         ? t("askedOfTheControlOwnerBecauseTheNamed")
@@ -518,7 +518,7 @@ export default function ControlEvidenceRequests({
                 <ScopeRecordTime key="requester" label={t("requestedBy")} member={request.requestedByMemberId} timestamp={request.requestedAt} />
               ),
               request.controlTitle !== control.title && request.controlTitle,
-              request.controlRevision !== control.revision && t("revision1", { value: request.controlRevision }),
+              request.controlRevision !== control.revision && t("revisionNumber", { value: request.controlRevision }),
               request.period && (
                 <>{t("covers")} <DateText value={request.period.start} /> – <DateText value={request.period.end} /></>
               ),

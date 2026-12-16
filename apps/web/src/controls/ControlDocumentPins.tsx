@@ -40,7 +40,7 @@ export function PinnedDocumentFacts({ pin }: { pin: DocumentPin }) {
     <TightStack>
       <InlineFacts
         items={[
-          t("version1", { value: pin.version }),
+          t("versionNumber", { value: pin.version }),
           pin.fileName,
           <>{t("evidenceDate")} <DateText value={pin.evidenceOn} /></>,
         ]}
@@ -49,7 +49,7 @@ export function PinnedDocumentFacts({ pin }: { pin: DocumentPin }) {
         <InlineRow wrap="nowrap" fill="end">
           <Icon icon="info" size="sm" color="secondary" />
           <Text type="supporting" color="secondary">
-            {t("version")} {pin.latestVersion} {t("isNewerThisPinStaysOnVersion")} {pin.version}.
+            {t("pinNewer", { latest: pin.latestVersion, pinned: pin.version })}
           </Text>
         </InlineRow>
       )}
@@ -150,7 +150,7 @@ export default function ControlDocumentPins({
         {(pin) => (
           <InfoDrawer
             title={pin.documentTitle}
-            subtitle={t("version1", { value: pin.version })}
+            subtitle={t("versionNumber", { value: pin.version })}
             isOpen
             onClose={() => setInspected(null)}
           >
@@ -207,7 +207,7 @@ export default function ControlDocumentPins({
                 meta={(
                   <InlineFacts
                     items={[
-                      t("version1", { value: item.version }),
+                      t("versionNumber", { value: item.version }),
                       item.fileName,
                       <>{t("evidenceDate")} <DateText value={item.evidenceOn} /></>,
                     ]}
@@ -220,7 +220,7 @@ export default function ControlDocumentPins({
                   <InlineRow wrap="nowrap" fill="end">
                     <Icon icon="info" size="sm" color="secondary" />
                     <Text type="supporting" color="secondary">
-                      {t("version")} {item.latestVersion} {t("isNewerThisPinStaysOnVersion")} {item.version}.
+                      {t("pinNewer", { latest: item.latestVersion, pinned: item.version })}
                     </Text>
                   </InlineRow>
                 ) : undefined}

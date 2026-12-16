@@ -139,17 +139,17 @@ function frameworksSections() {
   ];
 }
 
-const APPLICABILITY_TABS = { get label() { return translate("frameworksSections"); }, items: frameworksSections(), currentId: "applicability" };
+const APPLICABILITY_TABS = { get label() { return translate("frameworksSections"); }, get items() { return frameworksSections(); }, currentId: "applicability" };
 
 function formatNameList(names: readonly string[]): string {
   if (names.length <= 1) return names[0] ?? "";
-  if (names.length === 2) return translate("label1And2", { value: names[0], second: names[1] });
-  return translate("label1And2", { value: names.slice(0, -1).join(", "), second: names[names.length - 1] });
+  if (names.length === 2) return translate("joinNames", { value: names[0], second: names[1] });
+  return translate("joinNames", { value: names.slice(0, -1).join(", "), second: names[names.length - 1] });
 }
 
 function resultCount(shown: number, total: number, active: number) {
   const base = shown === total ? translate("frameworkCount", { count: total, value: formatCount(total) }) : translate("filteredFrameworks", { count: total, value: formatCount(total), shown: formatCount(shown) });
-  return translate("label12Active", { value: base, second: active });
+  return translate("activeFrameworkCount", { value: base, second: active });
 }
 
 function PackCatalogue({ access, search, onNavigateSearch, onAccessChange, onAddStarter }: Pick<Props, "access" | "search" | "onNavigateSearch" | "onAccessChange" | "onAddStarter">) {
@@ -258,7 +258,7 @@ function PackCatalogue({ access, search, onNavigateSearch, onAccessChange, onAdd
         if (peekedPackKey === packKey(updated)) {
           onNavigateSearch(catalogueSearch(searchField.takeCommittedDraft()), { unwindPeek: true, settled: true });
         }
-        showToastAfterDialogClose(() => toast.done(t("label1Activated", { value: packListName(updated) }), { href: packHref(updated) }));
+        showToastAfterDialogClose(() => toast.done(t("recordActivated", { value: packListName(updated) }), { href: packHref(updated) }));
       },
     });
   }
@@ -267,7 +267,7 @@ function PackCatalogue({ access, search, onNavigateSearch, onAccessChange, onAdd
   function reactivate(pack: PackSummary) {
     setActive.mutate({ pack, active: true }, {
       onSuccess: (updated) => {
-        toast.done(t("label1Activated", { value: packListName(updated) }), { href: packHref(updated) });
+        toast.done(t("recordActivated", { value: packListName(updated) }), { href: packHref(updated) });
       },
       onError: (failure) => {
         if (!isScopeFailure(failure)) toast.failed(t("couldNotActivate1", { value: packListName(pack) }), { retry: () => reactivate(pack) });
@@ -282,7 +282,7 @@ function PackCatalogue({ access, search, onNavigateSearch, onAccessChange, onAdd
     setFamily.mutate({ packs: targets, active: true }, {
       onSuccess: () => {
         setActivatingFamily(undefined);
-        showToastAfterDialogClose(() => toast.done(t("label1Activated", { value: entry.family.name }), entry.base ? { href: packHref(entry.base) } : undefined));
+        showToastAfterDialogClose(() => toast.done(t("recordActivated", { value: entry.family.name }), entry.base ? { href: packHref(entry.base) } : undefined));
       },
     });
   }
@@ -292,7 +292,7 @@ function PackCatalogue({ access, search, onNavigateSearch, onAccessChange, onAdd
     setFamily.mutate({ packs: targets, active: false }, {
       onSuccess: () => {
         setDeactivatingFamily(undefined);
-        showToastAfterDialogClose(() => toast.done(t("label1Deactivated", { value: entry.family.name })));
+        showToastAfterDialogClose(() => toast.done(t("recordDeactivated", { value: entry.family.name })));
       },
     });
   }
@@ -301,7 +301,7 @@ function PackCatalogue({ access, search, onNavigateSearch, onAccessChange, onAdd
     setActive.mutate({ pack, active: false }, {
       onSuccess: (updated) => {
         setDeactivating(undefined);
-        showToastAfterDialogClose(() => toast.done(t("label1Deactivated", { value: packListName(updated) }), { undo: () => reactivate(updated) }));
+        showToastAfterDialogClose(() => toast.done(t("recordDeactivated", { value: packListName(updated) }), { undo: () => reactivate(updated) }));
       },
     });
   }
@@ -392,7 +392,7 @@ function PackCatalogue({ access, search, onNavigateSearch, onAccessChange, onAdd
     <RowWithAction
       summary={(
         <Text color="secondary">
-          {t("label1CanBeMappedTo2", { value: t("label1ControlsAlreadyInThisWorkspace", { count: mappingUpdates.length, value: formatCount(mappingUpdates.length) }), second: formatNameList(mappableFrameworkNames) })}
+          {t("availableMappings", { value: t("existingControls", { count: mappingUpdates.length, value: formatCount(mappingUpdates.length) }), second: formatNameList(mappableFrameworkNames) })}
         </Text>
       )}
       action={<Button label={t("reviewMappings")} variant="secondary" onClick={() => onAddStarter("mappings")} />}

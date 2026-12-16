@@ -106,10 +106,10 @@ export function ControlFactsStrip({ control }: { control: Control }) {
       )}
       <MetadataListItem label={t("revision")}>
         {narrow ? (
-          <InlineFacts tone="body" items={[t("revision1", { value: control.revision }), <DateText value={control.revisedAt} />]} />
+          <InlineFacts tone="body" items={[t("revisionNumber", { value: control.revision }), <DateText value={control.revisedAt} />]} />
         ) : (
           <TightStack>
-            <Text as="span" hasTabularNumbers>{t("revision")} {control.revision}</Text>
+            <Text as="span" hasTabularNumbers>{t("revisionNumber", { value: control.revision })}</Text>
             <Text type="supporting" color="secondary"><DateText value={control.revisedAt} /></Text>
           </TightStack>
         )}
@@ -461,7 +461,7 @@ export default function ControlDetailSection({
       {!titleInPageHeader && (
         <TightStack>
           <Heading level={2} id="control-detail-heading" tabIndex={-1} ref={headingRef}>{control.title}</Heading>
-          <Text as="p" color="secondary">{t("revision")} {control.revision}</Text>
+          <Text as="p" color="secondary">{t("revisionNumber", { value: control.revision })}</Text>
         </TightStack>
       )}
       {banner}

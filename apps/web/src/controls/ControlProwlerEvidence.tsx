@@ -114,11 +114,11 @@ function scopeCountFacts(item: ProwlerScopeAssessmentView): string[] {
     scopeKindLabel(item.itemKind),
     translate("findingCount", { count: item.findingCount, value: formatCount(item.findingCount) }),
   ];
-  if (item.passedCount > 0) facts.push(translate("label1Passed", { value: item.passedCount }));
-  if (item.failedCount > 0) facts.push(translate("label1Failed", { value: item.failedCount }));
-  if (item.mutedCount > 0) facts.push(translate("label1Muted", { value: item.mutedCount }));
-  if (item.exceptedCount > 0) facts.push(translate("label1Excepted", { value: item.exceptedCount }));
-  if (item.insufficientEvidenceCount > 0) facts.push(translate("label1Insufficient", { value: item.insufficientEvidenceCount }));
+  if (item.passedCount > 0) facts.push(translate("recordPassed", { value: formatCount(item.passedCount) }));
+  if (item.failedCount > 0) facts.push(translate("recordFailed", { value: formatCount(item.failedCount) }));
+  if (item.mutedCount > 0) facts.push(translate("recordMuted", { value: formatCount(item.mutedCount) }));
+  if (item.exceptedCount > 0) facts.push(translate("recordExcepted", { value: formatCount(item.exceptedCount) }));
+  if (item.insufficientEvidenceCount > 0) facts.push(translate("recordInsufficient", { value: formatCount(item.insufficientEvidenceCount) }));
   return facts;
 }
 
@@ -223,7 +223,7 @@ export default function ControlProwlerEvidence({
             label:
               rev < vm.effectiveCurrentRevision
                 ? t("revision1ReadOnlyHistory", { value: rev })
-                : t("revision1", { value: rev }),
+                : t("revisionNumber", { value: rev }),
           })),
       ]
     : [];

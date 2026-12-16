@@ -41,7 +41,7 @@ function bulkFailureMessage(failure: unknown): string {
     return translate("thisRequestConflictsWithASavedOperationReview");
   }
   if (failure instanceof ApiError && failure.status === 400) {
-    return translate("selectUpTo1ControlsAndCompleteEvery", { value: BULK_SELECTION_MAX });
+    return translate("selectUpTo1ControlsAndCompleteEvery", { value: formatCount(BULK_SELECTION_MAX) });
   }
   return translate("couldNotSendTheEvidenceRequestsNothingWas");
 }
@@ -97,7 +97,7 @@ export default function BulkRequestEvidenceDrawer({
     if (mutation.current || selectedIds.length === 0) return;
     const trimmedPrompt = trimProgramText(prompt);
     const next: FieldProblems<BulkEvidenceField> = {};
-    if (!returned.has(assigneeMemberId)) next.assignee = t("selectAnActive1", { value: role });
+    if (!returned.has(assigneeMemberId)) next.assignee = t("selectAnActive1", { value: t(role === "operator" ? "operatorNoun" : "participantNoun") });
     const promptIssue = validatePrompt(prompt);
     if (promptIssue) next.prompt = promptIssue;
     if (dueDateRejected || !isControlDate(dueOn)) {
@@ -145,7 +145,7 @@ export default function BulkRequestEvidenceDrawer({
   }
 
   const count = selectedIds.length;
-  const countLabel = t("label1SelectedControls", { count, value: formatCount(count) });
+  const countLabel = t("recordSelectedControls", { count, value: formatCount(count) });
 
   return (
     <FormDrawer

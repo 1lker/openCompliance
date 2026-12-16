@@ -40,7 +40,7 @@ function PeekEvidenceHealth({ control }: { control: Control }) {
   const count = sectionCount(control, "evidence");
   const state = control.health?.state ?? control.freshness?.state;
   if (state === "never_provided" && count !== undefined && count > 0) {
-    const label = t("label1ItemsNoneCurrent", { count, value: formatCount(count) });
+    const label = t("itemsNotCurrent", { count, value: formatCount(count) });
     return <StatusMark form="plain" label={label} />;
   }
   return <ControlEvidenceState control={control} stacked />;

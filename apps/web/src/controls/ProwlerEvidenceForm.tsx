@@ -82,7 +82,7 @@ export default function ProwlerEvidenceForm({
       />
       {prepared && !fileError && (
         <Text as="p" color="secondary" role="status">
-          {t("utf8FileReady")}{formatCount(prepared.byteLength)} {t("bytesOriginalFileBytesWillBeSubmittedUnchanged")}
+          {t("fileReady", { bytes: formatCount(prepared.byteLength) })}
         </Text>
       )}
       <RadioList

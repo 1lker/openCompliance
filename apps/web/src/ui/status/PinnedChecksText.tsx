@@ -31,5 +31,5 @@ export function PinnedChecksText({ passed, failed, insufficientEvidence, notRepo
     );
   }
   if (notReported > 0) return <LifecycleText kind="custom_rule" state="not_reported" detail={of(notReported)} />;
-  return <StatusMark form="done" label={t("checksPassed")} detail={t("label1Of2Text", { value: passed, second: pinned })} />;
+  return <StatusMark form="done" label={t("checksPassed")} detail={t("partOfTotal", { value: passed, second: pinned })} />;
 }

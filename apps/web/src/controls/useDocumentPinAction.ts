@@ -1,3 +1,4 @@
+import { formatCount } from "../ui/format";
 import { useTranslation } from "react-i18next";
 import { translate } from "../i18n/controlsFrameworks";
 import { useMutation, useQueryClient, type QueryClient } from "@tanstack/react-query";
@@ -116,14 +117,14 @@ export function useDocumentPinAction({ access, control, onAccessError, onPinned 
   }
 
   function confirmPinned(pinned: DocumentPin, controls: readonly DocumentPinTarget[] | undefined) {
-    const named = t("label1Version2Pinned", { value: pinned.documentTitle, second: pinned.version });
+    const named = t("pinnedVersion", { value: pinned.documentTitle, second: pinned.version });
     if (!controls) {
       toast.done(`${named}.`);
       return;
     }
     const only = controls.length === 1 ? controls[0] : undefined;
     const href = only ? recordLinkFor("control", only.id)?.href : undefined;
-    toast.done(only ? t("label1To2", { value: named, second: only.title }) : t("label1To2Controls", { value: named, second: controls.length }), href ? { href } : undefined);
+    toast.done(only ? t("pinTarget", { value: named, second: only.title }) : t("pinTargets", { value: named, second: formatCount(controls.length) }), href ? { href } : undefined);
   }
 
   async function pin(choice: PinChoice, { afterUpload = false, controls }: {

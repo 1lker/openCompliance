@@ -1,3 +1,4 @@
+import { formatCount } from "../ui/format";
 import { useTranslation } from "react-i18next";
 import { translate } from "../i18n/controlsFrameworks";
 import { Button } from "@astryxdesign/core/Button";
@@ -410,7 +411,7 @@ export function useDocumentVersionPicker(
   const titleProblem = !title.trim()
     ? t("enterADocumentTitle")
     : codePointLength(title.trim()) > TITLE_MAX
-      ? t("use1CharactersOrFewer", { value: TITLE_MAX })
+      ? t("use1CharactersOrFewer", { value: formatCount(TITLE_MAX) })
       : null;
   const ownerProblem = !ownerMemberId ? t("chooseTheOwner") : null;
   const uploadMissing = fileProblem ?? titleProblem ?? ownerProblem;
@@ -623,7 +624,7 @@ export function DocumentVersionPickerFields({ picker, containerRef, isDisabled =
               value={picker.file}
               onChange={picker.selectFile}
               accept={picker.limits ? acceptedFiles(picker.limits) : undefined}
-              description={picker.limits ? t("label1UpTo2", { value: allowedTypesText(picker.limits), second: formatBytes(picker.limits.maxBytes) }) : undefined}
+              description={picker.limits ? t("uploadLimit", { value: allowedTypesText(picker.limits), second: formatBytes(picker.limits.maxBytes) }) : undefined}
               status={picker.fileProblem ? { type: "error", message: picker.fileProblem } : undefined}
               isDisabled={uploadLocked}
             />

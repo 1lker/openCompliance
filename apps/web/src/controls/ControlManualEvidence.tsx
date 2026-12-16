@@ -89,7 +89,7 @@ export default function ControlManualEvidence({
     <>
       <OverlayPresence value={formVisible}>
         <ManualEvidenceForm
-          subtitle={t("label1Revision2Text", { value: control.title, second: control.revision })}
+          subtitle={t("itemWithRevision", { value: control.title, second: control.revision })}
           busy={vm.busy}
           error={vm.error}
           onRecord={vm.record}
@@ -124,7 +124,7 @@ export default function ControlManualEvidence({
               <MetadataListItem label={t("uploaded")}>
                 <DateText value={item.recordedAt} withTime />
               </MetadataListItem>
-              <MetadataListItem label={t("controlRevision")}>{t("revision")} {item.controlRevision}</MetadataListItem>
+              <MetadataListItem label={t("controlRevision")}>{t("revisionNumber", { value: item.controlRevision })}</MetadataListItem>
               <MetadataListItem label={t("documentReference")}>
                 <MachineText>
                   <BreakAtSeparators value={item.documentReference} />

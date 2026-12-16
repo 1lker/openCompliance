@@ -45,10 +45,10 @@ export function ActivateFrameworksDialog({ names, requirementCount, isIso, isBus
     <ConfirmDialog
       isOpen
       onClose={onCancel}
-      title={several ? t("activate1Frameworks", { value: names.length }) : t("activate1", { value: names[0] })}
+      title={several ? t("activate1Frameworks", { value: formatCount(names.length) }) : t("activate1", { value: names[0] })}
       description={activationDescription(names, requirementCount, isIso)}
       error={error}
-      actionLabel={error ? t("tryAgainText") : several ? t("activate1FrameworksText", { value: names.length }) : t("activate1Text", { value: names[0] })}
+      actionLabel={error ? t("tryAgainText") : several ? t("activate1FrameworksText", { value: formatCount(names.length) }) : t("activate1Text", { value: names[0] })}
       actionVariant="primary"
       isBusy={isBusy}
       onConfirm={onConfirm}
@@ -101,7 +101,7 @@ export function ActivateFamilyDialog({ family, available, isBusy, error, onConfi
   return (
     <FormDialog
       title={t("activate1", { value: family.name })}
-      subtitle={t("label1IsAlwaysInScopeAddTheOther", { value: family.base.label, second: family.partsLabel })}
+      subtitle={t("mandatoryCategory", { value: family.base.label, second: family.partsLabel })}
       submitLabel={error ? t("tryAgainText") : t("activate1Text", { value: family.name })}
       isSubmitting={isBusy}
       error={error}

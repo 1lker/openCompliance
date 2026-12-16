@@ -91,14 +91,14 @@ function RequestFacts({ control, request }: { control: Control; request: Evidenc
           ) : (
             <Link href={controlHref(control.id)} hasUnderline={false} color="primary">{request.controlTitle}</Link>
           )}
-          <Text type="supporting" color="secondary">{t("revision")} {request.controlRevision}</Text>
+          <Text type="supporting" color="secondary">{t("revisionNumber", { value: request.controlRevision })}</Text>
           {controlChanged && (
             <TightStack>
               <Text type="supporting" color="secondary">
                 {t("currentControl")}{" "}
                 <Link href={controlHref(control.id)} hasUnderline={false} color="primary">{control.title}</Link>
               </Text>
-              <Text type="supporting" color="secondary">{t("revision")} {control.revision}</Text>
+              <Text type="supporting" color="secondary">{t("revisionNumber", { value: control.revision })}</Text>
             </TightStack>
           )}
         </TightStack>

@@ -60,9 +60,9 @@ function ActionCell({ event }: { event: ActivityEvent }) {
   const { t } = useTranslation("controls-frameworks");
   const label = eventLabels.get(event.kind) ?? t("recordedActivity");
   const parts: string[] = [];
-  if (event.controlRevision !== null) parts.push(t("revision1", { value: event.controlRevision }));
+  if (event.controlRevision !== null) parts.push(t("revisionNumber", { value: event.controlRevision }));
   if (event.policyTitle !== null) {
-    parts.push(event.policyRevision !== null ? t("label1Revision2", { value: event.policyTitle, second: event.policyRevision }) : event.policyTitle);
+    parts.push(event.policyRevision !== null ? t("revisionOfItem", { value: event.policyTitle, second: event.policyRevision }) : event.policyTitle);
   }
   if (event.evidenceRequestPrompt !== null) parts.push(event.evidenceRequestPrompt);
   return (

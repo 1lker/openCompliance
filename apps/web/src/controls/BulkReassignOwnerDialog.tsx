@@ -34,7 +34,7 @@ function failureMessage(failure: unknown, { one, many }: RecordNoun): string {
       return translate("oneOfTheSelected1HasReachedIts", { value: many });
     }
     if (failure.status === 400) {
-      return translate("selectUpTo12AndAnActive", { value: BULK_SELECTION_MAX, second: many });
+      return translate("selectUpTo12AndAnActive", { value: formatCount(BULK_SELECTION_MAX), second: many });
     }
   }
   return translate("couldNotReassign1OwnersNothingWasChanged", { value: one });
@@ -184,7 +184,7 @@ export function OwnerBatchDialog<Outcome>({
       title={t("reassign1Owner", { value: noun.one })}
       onClose={onClose}
       onSubmit={() => void submit()}
-      submitLabel={count === 1 ? t("reassign11", { value: noun.one }) : t("reassign12", { value: count, second: noun.many })}
+      submitLabel={t("reassignSelected", { count, value: count === 1 ? noun.one : formatCount(count), second: noun.many })}
       isSubmitting={busy}
       isSubmitDisabled={count === 0 || !ownerPicked}
       disabledReason={count > 0 && !ownerPicked ? t("chooseANewOwner") : undefined}

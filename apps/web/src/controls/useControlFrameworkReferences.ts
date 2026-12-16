@@ -120,7 +120,7 @@ export function useControlFrameworkReferences(
     }, (failure) => {
       if (failure instanceof ApiError && failure.status === 404) {
         forget(reference);
-        toast.done(t("label1WasAlreadyRemoved", { value: reference.referenceCode }));
+        toast.done(t("recordWasAlreadyRemoved", { value: reference.referenceCode }));
       } else {
         toast.failed(t("couldNotRemove1", { value: reference.referenceCode }), { retry: () => remove(reference) });
       }

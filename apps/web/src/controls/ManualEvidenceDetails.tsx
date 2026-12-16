@@ -88,7 +88,7 @@ export default function ManualEvidenceDetails({
   return (
     <TightStack>
       {includeReceipt && !hideControlRevision && (
-        <Text type="supporting">{t("controlRevision")} {controlRevision}</Text>
+        <Text type="supporting">{t("controlRevisionNumber", { revision: controlRevision })}</Text>
       )}
       <InlineRow>
         <EvidenceFile file={file} canDownload={canDownload} />

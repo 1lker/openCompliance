@@ -1,3 +1,4 @@
+import { formatCount } from "../ui/format";
 import { useTranslation } from "react-i18next";
 import { Banner } from "@astryxdesign/core/Banner";
 import { Button } from "@astryxdesign/core/Button";
@@ -116,7 +117,7 @@ export default function ControlScopeAssignments({
       if (entries.length === 1) {
         toast.done(created.length === 0 ? t("scopeEntryAlreadyAssigned") : t("scopeEntryAssigned"));
       } else {
-        toast.done(t("assigned1ScopeEntries", { value: entries.length }));
+        toast.done(t("assigned1ScopeEntries", { value: formatCount(entries.length) }));
       }
     });
   }
@@ -135,7 +136,7 @@ export default function ControlScopeAssignments({
         if (failure instanceof ApiError && failure.status === 404) {
           records.forget(link.id);
           setInspected((current) => (current?.id === link.id ? null : current));
-          toast.done(t("label1WasAlreadyUnassigned", { value: link.scopeEntry.name }));
+          toast.done(t("recordWasAlreadyUnassigned", { value: link.scopeEntry.name }));
           return;
         }
         toast.failed(t("couldNotUnassign1", { value: link.scopeEntry.name }), { retry: () => unassign(link) });
@@ -188,7 +189,7 @@ export default function ControlScopeAssignments({
               <MetadataListItem label={t("kind")}>{scopeKinds[target.scopeEntry.kind]}</MetadataListItem>
               <MetadataListItem label={t("assignedBy")}>{personInSentence(target.linkedBy)}</MetadataListItem>
               <MetadataListItem label={t("assignedOn")}><DateText value={target.linkedAt} withTime /></MetadataListItem>
-              <MetadataListItem label={t("controlRevision")}>{t("revision")} {target.controlRevision}</MetadataListItem>
+              <MetadataListItem label={t("controlRevision")}>{t("revisionNumber", { value: target.controlRevision })}</MetadataListItem>
             </Facts>
           </InfoDrawer>
         )}
@@ -196,7 +197,7 @@ export default function ControlScopeAssignments({
       {records.page?.items.length ? (
         <Rows aria-label={t("controlScopeAssignments")}>
           {records.page.items.map((link) => {
-            const metaText = t("label1Assigned2", { value: scopeKinds[link.scopeEntry.kind], second: formatDate(link.linkedAt) });
+            const metaText = t("assignmentDate", { value: scopeKinds[link.scopeEntry.kind], second: formatDate(link.linkedAt) });
             return (
               <ListRow
                 key={link.id}

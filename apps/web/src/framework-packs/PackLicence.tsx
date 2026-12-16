@@ -18,7 +18,7 @@ export function PackLicenceTrigger({ pack, onOpen }: { pack: PackSummary; onOpen
   const attribution = pack.origin === "shipped" ? packAttributions[pack.framework] : undefined;
   return (
     <InlineActionText as="p" type="supporting">
-      {attribution && <>{t("adaptedFrom")} {attribution.source}, {attribution.edition} ({attribution.licence}).{" "}</>}
+      {attribution && <>{t("packAttribution", { source: attribution.source, edition: attribution.edition, licence: attribution.licence })}{" "}</>}
       <Link onClick={onOpen} color="inherit" type="inherit" hasUnderline>{t("licenceNote")}</Link>
     </InlineActionText>
   );

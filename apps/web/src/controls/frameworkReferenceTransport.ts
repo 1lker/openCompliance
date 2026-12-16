@@ -23,7 +23,6 @@ export const frameworkLabels: Record<FrameworkCitation["framework"], string> = {
 };
 
 const identifier = /^[A-Za-z0-9]+(?:[._-][A-Za-z0-9]+)*$/;
-const identifierRule = translate("useLettersOrNumbersSeparatedBySinglePeriods");
 
 export type FrameworkCitationField = "framework" | "edition" | "referenceCode";
 
@@ -37,10 +36,10 @@ export function checkFrameworkCitation(
     return { error: { field: "framework", message: translate("selectAFrameworkText") } };
   }
   if (editionValue.length > FRAMEWORK_EDITION_MAX || !identifier.test(editionValue)) {
-    return { error: { field: "edition", message: translate("enterAnEditionOfUpTo1Characters", { value: FRAMEWORK_EDITION_MAX, second: identifierRule }) } };
+    return { error: { field: "edition", message: translate("enterAnEditionOfUpTo1Characters", { value: FRAMEWORK_EDITION_MAX, second: translate("useLettersOrNumbersSeparatedBySinglePeriods") }) } };
   }
   if (codeValue.length > EXTERNAL_CODE_MAX || !identifier.test(codeValue)) {
-    return { error: { field: "referenceCode", message: translate("enterACodeOfUpTo1Characters", { value: EXTERNAL_CODE_MAX, second: identifierRule }) } };
+    return { error: { field: "referenceCode", message: translate("enterACodeOfUpTo1Characters", { value: EXTERNAL_CODE_MAX, second: translate("useLettersOrNumbersSeparatedBySinglePeriods") }) } };
   }
   return {
     value: {

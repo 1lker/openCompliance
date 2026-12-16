@@ -1,3 +1,4 @@
+import { formatCount } from "../ui/format";
 import { useTranslation } from "react-i18next";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { useEffect, useMemo, useRef, useState } from "react";
@@ -146,7 +147,7 @@ export default function LinkPolicyDrawer({
   const loading = policies.status === "loading" && !policies.data;
   const loadError = policies.status === "error" ? t("couldNotLoadPolicies") : undefined;
   const hasAnyActivePolicy = (policies.data ?? []).some((policy) => policy.retiredAt === null);
-  const submitLabel = selectedIds.length > 1 ? t("link1Policies", { value: selectedIds.length }) : t("linkPolicy");
+  const submitLabel = selectedIds.length > 1 ? t("link1Policies", { value: formatCount(selectedIds.length) }) : t("linkPolicy");
   const missing = selectedIds.length === 0
     ? !loading && !loadError && policies.data && availablePolicies.length === 0
       ? hasAnyActivePolicy

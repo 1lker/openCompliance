@@ -1,3 +1,4 @@
+import { formatCount } from "../ui/format";
 import { useTranslation } from "react-i18next";
 import { Button } from "@astryxdesign/core/Button";
 import type { ISODateString } from "@astryxdesign/core/Calendar";
@@ -116,7 +117,7 @@ export default function ControlEvidenceSubmission({ access, request, busy, error
     }
     const next: Record<string, string> = {};
     const name = trimProgramText(title);
-    if (!isValidText(name, TITLE_MAX)) next.title = t("enterATitleOfUpTo1Characters", { value: TITLE_MAX });
+    if (!isValidText(name, TITLE_MAX)) next.title = t("enterATitleOfUpTo1Characters", { value: formatCount(TITLE_MAX) });
     if (!isControlDate(evidenceOn)) next.evidenceOn = t("enterTheDateTheEvidenceIsAbout");
     const declared = period();
     if ((declared.coversFrom || declared.coversTo) && (!isControlDate(declared.coversFrom) || !isControlDate(declared.coversTo)
@@ -144,7 +145,7 @@ export default function ControlEvidenceSubmission({ access, request, busy, error
 
   const status = (key: string) => problems[key] ? { type: "error" as const, message: problems[key] } : undefined;
   return (
-    <FormDrawer title={t("submitEvidence")} subtitle={t("label1Revision2Text", { value: request.controlTitle, second: request.controlRevision })} size="wide"
+    <FormDrawer title={t("submitEvidence")} subtitle={t("itemWithRevision", { value: request.controlTitle, second: request.controlRevision })} size="wide"
       onClose={onCancel} onSubmit={submit} submitLabel={t("submitEvidence")} isSubmitting={busy}
       disabledReason={method === "existing" && !existing ? t("chooseTheEvidenceToSubmit") : undefined} isDirty={dirty}
       error={serverError.shown} onFormChange={serverError.edited}>

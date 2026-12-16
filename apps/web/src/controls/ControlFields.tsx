@@ -18,8 +18,8 @@ export function applicabilityLabel(control: Control) {
 
 export function formatReviewInterval(months: number | null | undefined): string | null {
   if (months == null) return null;
-  if (months % 12 === 0) return translate("every1Years", { count: months / 12, value: formatCount(months / 12) });
-  return translate("every1Months", { count: months, value: formatCount(months) });
+  if (months % 12 === 0) return translate("yearlyInterval", { count: months / 12, value: formatCount(months / 12) });
+  return translate("monthlyInterval", { count: months, value: formatCount(months) });
 }
 
 /**

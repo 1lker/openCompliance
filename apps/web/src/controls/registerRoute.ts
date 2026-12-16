@@ -180,7 +180,7 @@ export function controlsCountText(
   if (total > shown || page > 1 || hasMore) {
     const start = (page - 1) * pageSize + 1;
     const end = start + shown - 1;
-    return total >= end ? translate("label12Of3", { value: start, second: end, third: total }) : translate("controlCount", { count: shown, value: formatCount(shown) });
+    return total >= end ? translate("pageRange", { value: start, second: end, third: formatCount(total) }) : translate("controlCount", { count: shown, value: formatCount(shown) });
   }
   return translate("controlCount", { count: total, value: formatCount(total) });
 }

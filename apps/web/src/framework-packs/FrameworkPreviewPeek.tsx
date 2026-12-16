@@ -217,7 +217,7 @@ export function InactivePackPreviewBody({
                 actions={<Button label={t("clearSearch")} variant="secondary" onClick={() => setQuery("")} />}
               />
             ) : (
-              <TreeList items={items} aria-label={t("label1RequirementsPreview", { value: packListName(pack) })} />
+              <TreeList items={items} aria-label={t("recordRequirementsPreview", { value: packListName(pack) })} />
             )}
           </ContentStack>
         )}
@@ -332,7 +332,7 @@ export function ActiveFrameworkPeek({
         </PeekBlock>
         {!isIso && (
           <RecordSections
-            label={t("label1Sections", { value: packListName(pack) })}
+            label={t("recordSections", { value: packListName(pack) })}
             sections={[
               { label: t("requirements"), href: packHref(pack), count: pack.requirementCount },
               { label: t("applicabilityStatements"), href: frameworkApplicabilityHref(pack) },

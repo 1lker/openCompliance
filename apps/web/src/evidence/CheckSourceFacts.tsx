@@ -38,13 +38,13 @@ function formatReason(
   const settingListFormat = new Intl.ListFormat(i18n.language, { type: "conjunction" });
   if (reason === "setting_not_set" && unsetSettings && unsetSettings.length > 0) {
     return unsetSettings.length === 1
-      ? translate("label1IsNotSet", { value: unsetSettings[0] })
-      : translate("label1AreNotSet", { value: settingListFormat.format(unsetSettings) });
+      ? translate("unsetSetting", { value: unsetSettings[0] })
+      : translate("unsetSettings", { value: settingListFormat.format(unsetSettings) });
   }
   if (reason === "overlapping_settings" && overlappingSettings && overlappingSettings.length > 0) {
     return overlappingSettings.length === 1
-      ? translate("label1HasOverlappingValues", { value: overlappingSettings[0] })
-      : translate("label1Overlap", { value: settingListFormat.format(overlappingSettings) });
+      ? translate("overlappingValue", { value: overlappingSettings[0] })
+      : translate("overlappingSettings", { value: settingListFormat.format(overlappingSettings) });
   }
   return reasons[reason];
 }

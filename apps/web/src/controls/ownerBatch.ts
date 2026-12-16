@@ -1,3 +1,4 @@
+import { formatCount } from "../ui/format";
 import { translate } from "../i18n/controlsFrameworks";
 /** How a register names its records in owner-batch wording: `control` / `controls`. */
 export type RecordNoun = { one: string; many: string };
@@ -21,7 +22,7 @@ export const NAMED_SKIPPED_LIMIT = 5;
 export function namedList(items: readonly { title: string }[]): string {
   const shown = items.slice(0, NAMED_SKIPPED_LIMIT).map((item) => item.title);
   const remaining = items.length - shown.length;
-  return remaining > 0 ? translate("label1And2More", { value: shown.join(", "), second: remaining }) : shown.join(", ");
+  return remaining > 0 ? translate("moreRecords", { value: shown.join(", "), second: remaining }) : shown.join(", ");
 }
 
 export function skippedNoticeTitle(
@@ -30,18 +31,18 @@ export function skippedNoticeTitle(
   { already }: BatchChange = OWNER_CHANGE,
 ): string {
   const count = skipped.length;
-  if (updatedCount > 0) return translate("label12LeftUnchanged", { value: count, second: count === 1 ? one : many });
+  if (updatedCount > 0) return translate("unchangedRecords", { value: count, second: count === 1 ? one : many });
   if (skipped.every((item) => item.reason === "unchanged")) {
-    return count === 1 ? translate("label11AlreadyHas2", { value: one, second: already }) : translate("all1Selected2AlreadyHave3", { value: count, second: many, third: already });
+    return translate("alreadyChanged", { count, value: count === 1 ? one : formatCount(count), second: count === 1 ? already : many, third: already });
   }
   if (skipped.every((item) => item.reason === "retired")) {
-    return count === 1 ? translate("label1Retired1WasLeftUnchanged", { value: one }) : translate("all1Selected2AreRetired", { value: count, second: many });
+    return translate("skippedRetired", { count, value: count === 1 ? one : formatCount(count), second: many });
   }
   if (skipped.every((item) => item.reason === "closed")) {
-    return count === 1 ? translate("label1Closed1WasLeftUnchanged", { value: one }) : translate("all1Selected2AreClosed", { value: count, second: many });
+    return translate("skippedClosed", { count, value: count === 1 ? one : formatCount(count), second: many });
   }
   if (skipped.every((item) => item.reason === "ended")) {
-    return count === 1 ? translate("label1Ended1WasLeftUnchanged", { value: one }) : translate("all1Selected2HaveEnded", { value: count, second: many });
+    return translate("skippedEnded", { count, value: count === 1 ? one : formatCount(count), second: many });
   }
   return translate("all1Selected2WereLeftUnchanged", { value: count, second: many });
 }

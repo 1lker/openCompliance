@@ -30,8 +30,6 @@ import { Notice } from "../ui/states";
 /** The API refuses a grace window as long as the shortest period of the chosen interval. */
 const GRACE_TOO_LONG = "evidence_grace_too_long";
 const REVIEW_INTERVAL_TOO_LONG = "review_interval_too_long";
-const OWNER_UNAVAILABLE = translate("theSelectedOwnerIsUnavailableChooseAnActive");
-const ASSIGNEE_UNAVAILABLE = translate("theSelectedEvidenceAssigneeIsUnavailableChooseAn");
 
 type ControlField =
   | "title"
@@ -237,7 +235,7 @@ export default function ControlDefinitionForm({
       ...evidenceFields(cadence, rule, interval, graceDays, assigneeMemberId),
     } satisfies ControlDefinition;
     const next: FieldProblems<ControlField> = {};
-    const titleError = validateTextField(title, TITLE_MAX, t("enterATitle"), t("useUpTo1CharactersForTheTitle", { value: TITLE_MAX }));
+    const titleError = validateTextField(title, TITLE_MAX, t("enterATitle"), t("useUpTo1CharactersForTheTitle", { value: formatCount(TITLE_MAX) }));
     if (titleError) next.title = titleError;
     const objectiveError = validateTextField(objective, TEXT_MAX, t("enterAnObjective"), t("useUpTo1CharactersForTheObjective", { value: formatCount(TEXT_MAX) }));
     if (objectiveError) next.objective = objectiveError;
@@ -298,7 +296,7 @@ export default function ControlDefinitionForm({
       } else if (failure instanceof ApiError && failure.code === "exclusion_rationale_required") {
         setFieldProblem("rationale", t("enterARationaleForExcludingThisControl"));
       } else if (failure instanceof ApiError && failure.status === 404 && ownerChanged !== assigneeChanged) {
-        setFieldProblem(ownerChanged ? "owner" : "assignee", ownerChanged ? OWNER_UNAVAILABLE : ASSIGNEE_UNAVAILABLE);
+        setFieldProblem(ownerChanged ? "owner" : "assignee", ownerChanged ? translate("theSelectedOwnerIsUnavailableChooseAnActive") : translate("theSelectedEvidenceAssigneeIsUnavailableChooseAn"));
       } else {
         setError(createFailure(failure, rule));
       }
@@ -368,7 +366,7 @@ export default function ControlDefinitionForm({
         label={t("title")}
         value={title}
         onChange={(value) => { setTitle(value); clearProblem("title"); }}
-        onBlur={() => setFieldProblem("title", validateTextField(title, TITLE_MAX, t("enterATitle"), t("useUpTo1CharactersForTheTitle", { value: TITLE_MAX })))}
+        onBlur={() => setFieldProblem("title", validateTextField(title, TITLE_MAX, t("enterATitle"), t("useUpTo1CharactersForTheTitle", { value: formatCount(TITLE_MAX) })))}
         hasAutoFocus
         isRequired
         isDisabled={locked}

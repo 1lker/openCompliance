@@ -1,3 +1,4 @@
+import { formatCount } from "../ui/format";
 import { useTranslation } from "react-i18next";
 import { translate } from "../i18n/controlsFrameworks";
 import { Link } from "@astryxdesign/core/Link";
@@ -53,7 +54,7 @@ function entryMeta(entry: FrameworkEntry): ReactNode {
     const origin = (entry.pack.origin === "custom" || entry.pack.assignedIdentifiers) ? <OriginLabel pack={entry.pack} /> : null;
     return origin ? <>{formatPackEdition(entry.pack)} · {origin}</> : formatPackEdition(entry.pack);
   }
-  return translate("label1Of2Categories", { value: entry.active.length, second: entry.members.filter((member) => member.pack).length });
+  return translate("categoriesShown", { value: entry.active.length, second: entry.members.filter((member) => member.pack).length });
 }
 
 function menu(entry: FrameworkEntry, props: Props) {
@@ -84,7 +85,7 @@ function addPart(entry: FamilyEntry, member: FamilyMember, props: Props): Readin
 /** How many requirements have a control, out of all requirements (sections not counted). */
 function controlNote(entry: FrameworkEntry) {
   const total = entryRequirementCount(entry);
-  return total > 0 ? translate("label1Of2HaveAControl", { value: entryMappedCount(entry), second: total }) : translate("noRequirements");
+  return total > 0 ? translate("requirementsWithControls", { value: entryMappedCount(entry), second: formatCount(total) }) : translate("noRequirements");
 }
 
 function segments(figure?: ReadinessFigure | null) {
@@ -99,7 +100,7 @@ function segments(figure?: ReadinessFigure | null) {
 /** The figure in words for a screen reader: `19%, 9 of 47 requirements met`. */
 function figureLabel(figure?: ReadinessFigure | null) {
   const percent = percentText(figure);
-  return figure && percent ? translate("label12Of3RequirementsMet", { value: percent, second: figure.met, third: figure.applicable }) : undefined;
+  return figure && percent ? translate("metRequirements", { value: percent, second: figure.met, third: figure.applicable }) : undefined;
 }
 
 function figureText(figure?: ReadinessFigure | null) {
@@ -108,7 +109,7 @@ function figureText(figure?: ReadinessFigure | null) {
   return (
     <Text hasTabularNumbers>
       <Text weight="medium" hasTabularNumbers>{percent}</Text>
-      <Text type="supporting" color="secondary" hasTabularNumbers>{translate("label1Of2", { value: figure.met, second: figure.applicable })}</Text>
+      <Text type="supporting" color="secondary" hasTabularNumbers>{translate("partOfTotalSuffix", { value: figure.met, second: figure.applicable })}</Text>
     </Text>
   );
 }

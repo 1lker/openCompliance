@@ -269,7 +269,7 @@ export default function ImportPackDrawer({ access, isOpen, onClose, onImported, 
       {valid && (
         <Text as="p" role="status">
           {preview.unchanged ? t("thisWorkspaceAlreadyHoldsThisExactPackImporting")
-            : t("label1RequirementsReadyToImportAs23", { value: preview.requirements.length, second: preview.name, third: preview.edition })}
+            : t("importSummary", { value: preview.requirements.length, second: preview.name, third: preview.edition })}
         </Text>
       )}
     </FormDrawer>

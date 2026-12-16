@@ -16,7 +16,6 @@ import { Mark } from "../ui/marks/Mark";
 import { ConnectorHealthText } from "../ui/status/ConnectorHealthText";
 import { useControlSectionLevel } from "./outline";
 
-const NOT_AVAILABLE = translate("notAvailable");
 
 /** The shipped rule a control names, found by any version the release describes. */
 function entryOf(entries: TestCatalogEntry[], rule: string) {
@@ -71,7 +70,7 @@ export default function ControlAutomatedRule({ access, rule, hasLinkedChecks = f
         </MetadataListItem>
         <MetadataListItem label={t("source")}>
           <Text as="span" color={entry ? undefined : "secondary"}>
-            {loading ? t("loading") : entry ? providerDisplay[entry.provider].label : NOT_AVAILABLE}
+            {loading ? t("loading") : entry ? providerDisplay[entry.provider].label : translate("notAvailable")}
           </Text>
         </MetadataListItem>
         <MetadataListItem label={t("connection")}>
@@ -95,7 +94,7 @@ export default function ControlAutomatedRule({ access, rule, hasLinkedChecks = f
                   </Text>
                 )}
               </TightStack>
-            ) : <Text as="span" color="secondary">{NOT_AVAILABLE}</Text>}
+            ) : <Text as="span" color="secondary">{translate("notAvailable")}</Text>}
         </MetadataListItem>
       </Facts>
     </Region>

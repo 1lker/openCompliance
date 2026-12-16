@@ -84,8 +84,8 @@ function description(entry: FrameworkEntry) {
 function meta(entry: FrameworkEntry) {
   const count = entryRequirementCount(entry);
   const mapped = entry.kind === "pack" ? entry.pack.mappedRequirementCount : 0;
-  const requirements = mapped > 0 ? translate("label1Of2HaveAControl", { value: formatCount(mapped), second: formatCount(count) }) : translate("requirementCount", { count, value: formatCount(count) });
-  if (entry.kind === "family") return translate("label1Categories2", { value: entry.members.length, second: requirements });
+  const requirements = mapped > 0 ? translate("requirementsWithControls", { value: formatCount(mapped), second: formatCount(count) }) : translate("requirementCount", { count, value: formatCount(count) });
+  if (entry.kind === "family") return translate("categoriesAndRequirements", { value: entry.members.length, second: requirements });
   const origin = entry.pack.origin === "custom" ? translate("customPack") : entry.pack.assignedIdentifiers ? translate("openComplianceIdentifiers") : undefined;
   return [formatPackEdition(entry.pack), requirements, origin].filter(Boolean).join(" · ");
 }
@@ -132,8 +132,8 @@ export function FrameworkCatalogue({ entries, search, onClear, isSearching, onPr
             const label = t(labels[name]);
             const list = entries.filter((entry) => primaryCategory(entry) === name);
             return (
-              <Region key={name} level={3} title={`${label} · ${formatCount(list.length)}`}>
-                <TileGrid maxColumns={2} aria-label={t("label1Frameworks", { value: label })}>
+              <Region key={name} level={3} title={t("categoryCount", { category: label, total: formatCount(list.length) })}>
+                <TileGrid maxColumns={2} aria-label={t("frameworksInCategory", { value: label })}>
                   {list.map((entry) => <EntryCard key={entry.key} entry={entry} onPreview={onPreview} onAdd={onAdd} />)}
                 </TileGrid>
               </Region>

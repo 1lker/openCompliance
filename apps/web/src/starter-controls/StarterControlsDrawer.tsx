@@ -62,8 +62,8 @@ function controlCount(count: number): string {
 /** Joins one or more names as "A", "A and B", or "A, B and C". */
 function formatNameList(names: readonly string[]): string {
   if (names.length <= 1) return names[0] ?? "";
-  if (names.length === 2) return translate("label1And2", { value: names[0], second: names[1] });
-  return translate("label1And2", { value: names.slice(0, -1).join(", "), second: names[names.length - 1] });
+  if (names.length === 2) return translate("joinNames", { value: names[0], second: names[1] });
+  return translate("joinNames", { value: names.slice(0, -1).join(", "), second: names[names.length - 1] });
 }
 
 /** Conflicts that a retry with the same request cannot clear: the library or workspace moved on. */
@@ -316,7 +316,7 @@ export default function StarterControlsDrawer({ access, search, openOn, entryId,
   /** Leaves the flow. `viewedControls` is set when the person goes on to the controls themselves. */
   function close(options: { viewedControls?: boolean; added?: boolean } = {}) {
     if (created && !options.viewedControls) {
-      toast.done(t("label1CreatedFromTheStarterSet", { value: controlCount(created.count) }), { href: workspaceHref("controls") });
+      toast.done(t("createdFromStarterSet", { value: controlCount(created.count) }), { href: workspaceHref("controls") });
     }
     const addedControls = created !== undefined || options.added === true;
     const controlIds = created?.controlIds ?? [];
@@ -452,7 +452,7 @@ export default function StarterControlsDrawer({ access, search, openOn, entryId,
         requestId.current = createRequestId();
         return;
       }
-      toast.done(t("label1ControlsImported", { value: result.adoption.created.length }), { href: workspaceHref("controls") });
+      toast.done(t("recordControlsImported", { value: result.adoption.created.length }), { href: workspaceHref("controls") });
       refreshAfterCreating();
       close({ viewedControls: true, added: true });
     },
@@ -487,7 +487,7 @@ export default function StarterControlsDrawer({ access, search, openOn, entryId,
   ) : reviewingMappings ? (
     <ContentStack>
       <Text as="p">
-        {t("addsTheMappingsTheStarterSetHasFor")} {formatNameList(updateFrameworks)} {t("toControlsYouAdoptedEarlierEachControlGets")}
+        {t("starterMappings", { frameworks: formatNameList(updateFrameworks) })}
       </Text>
       <InlineRow>
         <Text role="status" hasTabularNumbers>{t("selectedCount", { selected: formatCount(updateIds.length), total: formatCount(mappingUpdates.length) })}</Text>
@@ -524,7 +524,7 @@ export default function StarterControlsDrawer({ access, search, openOn, entryId,
         <RowWithAction
           summary={(
             <Text color="secondary">
-              {t("label1CanBeMappedTo2", { value: t("label1ControlsAlreadyInThisWorkspace", { count: mappingUpdates.length, value: formatCount(mappingUpdates.length) }), second: formatNameList(updateFrameworks) })}
+              {t("availableMappings", { value: t("existingControls", { count: mappingUpdates.length, value: formatCount(mappingUpdates.length) }), second: formatNameList(updateFrameworks) })}
             </Text>
           )}
           action={(
@@ -579,7 +579,7 @@ export default function StarterControlsDrawer({ access, search, openOn, entryId,
               </InlineRow>
               {entryId === undefined && adoptedCount > 0 && (
                 <Text color="secondary">
-                  {t("label1StarterControlsAreAlreadyInThisWorkspace", { count: adoptedCount, value: formatCount(adoptedCount) })}
+                  {t("alreadyAdopted", { count: adoptedCount, value: formatCount(adoptedCount) })}
                 </Text>
               )}
               <CheckboxList label={t("starterControls")} isLabelHidden value={selectedIds} hasDividers isDisabled={busy}
@@ -609,12 +609,8 @@ export default function StarterControlsDrawer({ access, search, openOn, entryId,
         <ContentStack>
           {ownerPicker}
           <Text as="p">
-            {t("creates")} {controlCount(selectedIds.length)} {t("mappedTo")} {formatNameList(packNames)}.
-            {offered.length - selectedIds.length === 1
-              ? t("theOneYouDidNotSelectIsRecorded")
-              : offered.length > selectedIds.length
-                ? t("the1YouDidNotSelectAreRecorded", { value: offered.length - selectedIds.length })
-                : ""}
+            {t("starterCreates", { controls: controlCount(selectedIds.length), frameworks: formatNameList(packNames) })}
+            {offered.length > selectedIds.length && t("unselectedControls", { count: offered.length - selectedIds.length, value: formatCount(offered.length - selectedIds.length) })}
           </Text>
         </ContentStack>
       )}

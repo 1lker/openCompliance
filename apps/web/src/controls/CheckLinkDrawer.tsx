@@ -62,9 +62,9 @@ export function CheckLinkDrawer({
   const { t } = useTranslation("controls-frameworks");
   const isWorking = busy || Boolean(loading);
   const stepSubtitle = stage === "choose"
-    ? (subtitle ? t("label1Step1Of2", { value: subtitle }) : t("step1Of2ChooseACheck"))
+    ? (subtitle ? t("firstLinkStep", { value: subtitle }) : t("step1Of2ChooseACheck"))
     : stage === "confirm"
-      ? (subtitle ? t("label1Step2Of2", { value: subtitle }) : t("step2Of2ConfirmCheck"))
+      ? (subtitle ? t("secondLinkStep", { value: subtitle }) : t("step2Of2ConfirmCheck"))
       : stage === "stale-control"
         ? t("controlRevisionChanged")
         : t("checkRevisionChanged");

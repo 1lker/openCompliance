@@ -62,9 +62,9 @@ export function parseMissingPart(value: string | null): MissingPart | undefined 
  */
 export function readinessWords(figure: ReadinessFigure, length: "long" | "short") {
   if (figure.percent === null || figure.percent === undefined) return translate("noRequirementApplies");
-  if (length === "short") return translate("label12Of3Text", { value: figure.percent, second: figure.met, third: figure.applicable });
-  const dueSoon = figure.dueSoon > 0 ? translate("label1DueSoon", { value: figure.dueSoon }) : "";
-  return translate("label1Ready2Of3RequirementsMet4", { value: figure.percent, second: figure.met, third: figure.applicable, fourth: dueSoon });
+  if (length === "short") return translate("percentageOfTotal", { value: figure.percent, second: figure.met, third: figure.applicable });
+  const dueSoon = figure.dueSoon > 0 ? translate("dueSoonSuffix", { value: figure.dueSoon }) : "";
+  return translate("readinessSummary", { value: figure.percent, second: figure.met, third: figure.applicable, fourth: dueSoon });
 }
 
 /**
@@ -89,7 +89,7 @@ export function ReadinessFigure({ figure, isLabelHidden }: { figure: ReadinessFi
 export function readinessFigureFacts(figure: ReadinessFigure): readonly [ReactNode, ReactNode] {
   return [
     <Text key="percent" type="supporting" color="secondary" hasTabularNumbers>{`${figure.percent}%`}</Text>,
-    <Text key="count" type="supporting" color="secondary" hasTabularNumbers>{translate("label1Of2Text", { value: figure.met, second: figure.applicable })}</Text>,
+    <Text key="count" type="supporting" color="secondary" hasTabularNumbers>{translate("partOfTotal", { value: figure.met, second: figure.applicable })}</Text>,
   ];
 }
 
@@ -152,8 +152,8 @@ function PartLink({ pack, period, part, active, met, total, label }: {
 }) {
   const { t } = useTranslation("controls-frameworks");
   return (
-    <MissingLink pack={pack} period={period} part={part} active={active} label={t("label12Of3TextAlt", { value: label, second: met, third: total })}>
-      <Text hasTabularNumbers weight={part === active ? "semibold" : undefined}>{t("label1Of2Text", { value: met, second: total })}</Text>
+    <MissingLink pack={pack} period={period} part={part} active={active} label={t("namedRatio", { value: label, second: met, third: formatCount(total) })}>
+      <Text hasTabularNumbers weight={part === active ? "semibold" : undefined}>{t("partOfTotal", { value: met, second: formatCount(total) })}</Text>
     </MissingLink>
   );
 }
@@ -273,17 +273,17 @@ export function ReadinessSummary({ pack, reading, periods, period, periodUnavail
               items={[
                 figure.dueSoon > 0 && (
                   <Text key="due" as="span" type="supporting" color="secondary" hasTabularNumbers>
-                    {figure.dueSoon} {t("dueSoonText")}
+                    {t("dueSoonCount", { total: formatCount(figure.dueSoon) })}
                   </Text>
                 ),
                 figure.notApplicable > 0 && (
                   <Text key="na" as="span" type="supporting" color="secondary" hasTabularNumbers>
-                    {figure.notApplicable} {t("notApplicable")}
+                    {t("excludedCount", { total: formatCount(figure.notApplicable) })}
                   </Text>
                 ),
                 unmet > 0 && (
                   <MissingLink key="unmet" pack={pack} period={period} part="requirements" active={active} type="inherit">
-                    {t("requirementsNotMetText")}{unmet})
+                    {t("requirementsMissingCount", { total: formatCount(unmet) })}
                   </MissingLink>
                 ),
               ]}
@@ -441,7 +441,7 @@ function requirementBlockerReasons(
   const { identifier } = row;
   const retired = row.retiredControlCount ?? 0;
   const noControl = retired > 0
-    ? (translate("label1MappedControlsRetired", { count: retired, value: formatCount(retired) }))
+    ? (translate("recordMappedControlsRetired", { count: retired, value: formatCount(retired) }))
     : translate("noControlMapped");
   const req = requirementMap.get(identifier);
   if (req && req.state === "no_control") return [noControl];

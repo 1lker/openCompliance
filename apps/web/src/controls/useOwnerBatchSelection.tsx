@@ -1,3 +1,4 @@
+import { formatCount } from "../ui/format";
 import { useTranslation } from "react-i18next";
 import { Banner } from "@astryxdesign/core/Banner";
 import { Button } from "@astryxdesign/core/Button";
@@ -109,7 +110,7 @@ export function useOwnerBatchSelection<T extends Record<string, unknown>>({
       }
       : null);
     const count = outcome.updated.length;
-    if (count > 0) toast.done(count === 1 ? t("label11Reassigned", { value: one }) : t("label12Reassigned", { value: count, second: many }));
+    if (count > 0) toast.done(t("recordsReassigned", { count, value: count === 1 ? one : formatCount(count), second: many }));
     onReassigned(outcome.updated.map((item) => item.id));
     tableRef.current?.focus({ preventScroll: true });
   }

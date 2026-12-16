@@ -1,3 +1,4 @@
+import { formatCount } from "../ui/format";
 import { useTranslation } from "react-i18next";
 import { translate } from "../i18n/controlsFrameworks";
 import { Button } from "@astryxdesign/core/Button";
@@ -40,7 +41,6 @@ function failureMessage(error: unknown) {
   return translate("couldNotSaveTheFrameworkYourEditsAre");
 }
 
-const slugHelp = translate("useLowercaseLettersAndDigitsSeparatedByOr");
 const status = (message?: string) => message ? { type: "error" as const, message } : undefined;
 
 export function FrameworkEditor({ access, onClose, onAccessChange }: Props) {
@@ -90,7 +90,7 @@ export function FrameworkEditor({ access, onClose, onAccessChange }: Props) {
       }
       for (const queryKey of keys) void client.invalidateQueries({ queryKey, exact: true });
       onClose();
-      if (publish) toast.done(t("label1Published", { value: name }), { href: packHref({ origin: "custom", framework, edition }) });
+      if (publish) toast.done(t("recordPublished", { value: name }), { href: packHref({ origin: "custom", framework, edition }) });
       else if (discard) toast.done(t("draftDiscardedFor1", { value: name }));
       else toast.done(t("draftSavedFor1", { value: name }));
     },
@@ -144,7 +144,7 @@ export function FrameworkEditor({ access, onClose, onAccessChange }: Props) {
   const problems = itemProblems(doc.items);
   const basic = {
     framework: slug(doc.framework, ID_MAX) ? undefined : t("enterAFrameworkIDOfUpTo1", { value: ID_MAX }),
-    name: doc.name.trim() && doc.name.length <= TITLE_MAX ? undefined : t("enterANameOfUpTo1Characters", { value: TITLE_MAX }),
+    name: doc.name.trim() && doc.name.length <= TITLE_MAX ? undefined : t("enterANameOfUpTo1Characters", { value: formatCount(TITLE_MAX) }),
   };
   const fields = {
     ...basic,
@@ -217,9 +217,9 @@ export function FrameworkEditor({ access, onClose, onAccessChange }: Props) {
       onSubmit={() => submit(true)} submitLabel={t("publishVersion")}>
       <TextInput label={t("frameworkName")} value={doc.name} isDisabled={busy}
         {...check("name", fields.name)} onChange={(name) => change({ name })} />
-      <TextInput label={t("frameworkID")} value={doc.framework} description={slugHelp} isDisabled={busy || source !== "@new"}
+      <TextInput label={t("frameworkID")} value={doc.framework} description={translate("useLowercaseLettersAndDigitsSeparatedByOr")} isDisabled={busy || source !== "@new"}
         {...check("framework", fields.framework)} onChange={(framework) => change({ framework })} />
-      <TextInput label={t("edition")} value={doc.edition} description={slugHelp} isDisabled={busy}
+      <TextInput label={t("edition")} value={doc.edition} description={translate("useLowercaseLettersAndDigitsSeparatedByOr")} isDisabled={busy}
         {...check("edition", fields.edition)} onChange={(edition) => change({ edition })} />
       <TextArea label={t("sourceNote")} value={doc.sourceNote} isDisabled={busy}
         {...check("sourceNote", fields.sourceNote)} onChange={(sourceNote) => change({ sourceNote })} />
@@ -232,7 +232,7 @@ export function FrameworkEditor({ access, onClose, onAccessChange }: Props) {
       {item && <>
         <Selector label={t("sectionsAndRequirements")} hasSearch value={String(index)} isDisabled={busy}
           options={doc.items.map((row, i) => ({ value: String(i),
-            label: `${row.section ? t("section") : t("requirement")} ${row.identifier || i + 1} · ${row.title || t("untitled")}` }))}
+            label: t("titleOfEntry", { type: row.section ? t("section") : t("requirement"), id: row.identifier || formatCount(i + 1), title: row.title || t("untitled") }) }))}
           onChange={(value) => setIndex(Number(value))} />
         <TextInput label={item.section ? t("sectionID") : t("requirementID")} value={item.identifier} isDisabled={busy}
           {...check("id" + index, problems[index]?.identifier)} onChange={(identifier) => update({ identifier })} />

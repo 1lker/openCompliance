@@ -1,3 +1,4 @@
+import { formatCount } from "../ui/format";
 import { translate } from "../i18n/controlsFrameworks";
 import type { WorkspaceAccess } from "../api";
 import { isValidMemberId } from "../assignment-members/transport";
@@ -70,13 +71,13 @@ export type EvidenceMetadataField = keyof EvidenceMetadata;
 
 export function validateEvidenceMetadata(metadata: EvidenceMetadata): FieldProblem<EvidenceMetadataField> | undefined {
   if (!isValidText(metadata.title, TITLE_MAX)) {
-    return { field: "title", message: translate("enterATitleOfUpTo1Characters", { value: TITLE_MAX }) };
+    return { field: "title", message: translate("enterATitleOfUpTo1Characters", { value: formatCount(TITLE_MAX) }) };
   }
   if (!isControlDate(metadata.evidenceOn)) return { field: "evidenceOn", message: translate("enterAValidEvidenceDate") };
   if (!isValidDocumentReference(metadata.documentReference)) {
     return {
       field: "documentReference",
-      message: translate("enterADocumentReferenceOrLocationOfUp", { value: TITLE_MAX }),
+      message: translate("enterADocumentReferenceOrLocationOfUp", { value: formatCount(TITLE_MAX) }),
     };
   }
   if (metadata.documentDigest != null && !digest.test(metadata.documentDigest)) {

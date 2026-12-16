@@ -314,7 +314,7 @@ function MappedControls({ requirement, canOpenControls, narrow, peekedControlId,
           description={(requirement.retiredControlCount ?? 0) > 0
             ? ((requirement.retiredControlCount ?? 0) === 1
               ? t("thePreviouslyMappedControlWasRetiredMapAn")
-              : t("all1PreviouslyMappedControlsWereRetiredMap", { value: requirement.retiredControlCount }))
+              : t("all1PreviouslyMappedControlsWereRetiredMap", { value: formatCount(requirement.retiredControlCount ?? 0) }))
             : requirement.notAdopted.length > 0
               ? t("notAdoptedFromTheStarterSet1Map", { value: requirement.notAdopted.map((entry) => entry.title).join(", ") })
               : t("mapAControlToCoverThisRequirement")} />}
@@ -757,12 +757,12 @@ export default function GapView({ access, pack, requirement, missing, period, se
 
   const summaryFacts = [
     { label: t("edition"), value: <Text>{formatPackEdition(view.pack)}</Text> },
-    { label: t("requirementsWithAControl"), value: <Text hasTabularNumbers>{t("label1Of2Text", { value: view.counts.mapped, second: total })}</Text> },
+    { label: t("requirementsWithAControl"), value: <Text hasTabularNumbers>{t("partOfTotal", { value: view.counts.mapped, second: formatCount(total) })}</Text> },
   ];
 
   const requirementsContent = (
     <>
-      <FilterBar label={t("filterRequirements")} count={shown === total ? t("label1Requirements", { value: total }) : t("label1Of2Requirements", { value: shown, second: total })}>
+      <FilterBar label={t("filterRequirements")} count={shown === total ? t("recordRequirements", { value: formatCount(total) }) : t("requirementsShown", { value: formatCount(shown), second: formatCount(total) })}>
         <TextInput
           label={t("searchRequirements")}
           isLabelHidden
@@ -833,7 +833,7 @@ export default function GapView({ access, pack, requirement, missing, period, se
                 <Text><RequirementCode>{citation.referenceCode}</RequirementCode></Text>
                 <InlineFacts
                   items={[
-                    t("label1Edition", { value: citation.edition }),
+                    t("recordEdition", { value: citation.edition }),
                     !citation.requirementIdentifier && t("noMatchingRequirement"),
                   ]}
                 />
@@ -865,7 +865,7 @@ export default function GapView({ access, pack, requirement, missing, period, se
                 <InlineFacts
                   items={[
                     <RequirementCode key="code">{citation.referenceCode}</RequirementCode>,
-                    t("label1Edition", { value: citation.edition }),
+                    t("recordEdition", { value: citation.edition }),
                     !citation.requirementIdentifier && t("noMatchingRequirement"),
                   ]}
                 />
@@ -965,7 +965,7 @@ export default function GapView({ access, pack, requirement, missing, period, se
             onClose={() => setLinkingPolicyControlId(undefined)}
             onLinked={(links) => {
               setLinkingPolicyControlId(undefined);
-              toast.done(t("label1PoliciesLinked", { count: links.length, value: formatCount(links.length) }));
+              toast.done(t("recordPoliciesLinked", { count: links.length, value: formatCount(links.length) }));
               void gaps.load();
               readAgain();
             }}
@@ -981,7 +981,7 @@ export default function GapView({ access, pack, requirement, missing, period, se
           onClose={() => setMapOpen(false)}
           onMapped={(identifier, title) => {
             setMapOpen(false);
-            toast.done(t("label1MappedTo2", { value: title, second: identifier }));
+            toast.done(t("mappedRequirement", { value: title, second: identifier }));
             const nextRequirements = requirements.map((item) =>
               item.identifier === identifier ? { ...item, state: "mapped" as const } : item,
             );
@@ -1018,7 +1018,7 @@ export default function GapView({ access, pack, requirement, missing, period, se
     <RowWithAction
       summary={(
         <Text color="secondary">
-          {t("label1CanBeMappedTo2", { value: t("label1ControlsAlreadyInThisWorkspace", { count: packUpdates.length, value: formatCount(packUpdates.length) }), second: packListName(view.pack) })}
+          {t("availableMappings", { value: t("existingControls", { count: packUpdates.length, value: formatCount(packUpdates.length) }), second: packListName(view.pack) })}
         </Text>
       )}
       action={<Button label={t("reviewMappings")} variant="secondary" onClick={() => onAddStarter("mappings")} />}

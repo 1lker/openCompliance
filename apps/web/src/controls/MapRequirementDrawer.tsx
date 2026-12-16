@@ -55,7 +55,7 @@ function firstPackKey(activePacks: readonly PackSummary[], value: string | undef
 
 function packOptionLabel(pack: PackSummary, duplicateNames: ReadonlySet<string>): string {
   const base = duplicateNames.has(pack.name) ? `${pack.name} · ${pack.edition}` : pack.name;
-  return pack.origin === "custom" ? translate("label1Custom", { value: base }) : base;
+  return pack.origin === "custom" ? translate("recordCustom", { value: base }) : base;
 }
 
 export default function MapRequirementDrawer({
@@ -311,9 +311,9 @@ export default function MapRequirementDrawer({
         if (signal.aborted || outcome === "access") return;
         void invalidatePackReads(queryClient, access, chosenPack);
         if (completed.length > 0) {
-          const mappedText = t("label1RequirementsWereMapped", { count: completed.length, value: formatCount(completed.length) });
-          const remainText = t("label1Remain", { count: remaining.length, value: formatCount(remaining.length) });
-          setError(t("label1And2ThatRequirementOrFrameworkIs", { value: mappedText, second: remainText }));
+          const mappedText = t("mappedRequirementsCount", { count: completed.length, value: formatCount(completed.length) });
+          const remainText = t("recordRemain", { count: remaining.length, value: formatCount(remaining.length) });
+          setError(t("unavailableRequirementsRemaining", { value: mappedText, second: remainText }));
         } else {
           setError(t("thisRequirementOrFrameworkIsNoLongerAvailable"));
         }
@@ -321,12 +321,12 @@ export default function MapRequirementDrawer({
       }
       if (completed.length > 0) {
         void onSyncMappings();
-        const mappedText = t("label1RequirementsWereMapped", { count: completed.length, value: formatCount(completed.length) });
-        const remainText = t("label1Remain", { count: remaining.length, value: formatCount(remaining.length) });
+        const mappedText = t("mappedRequirementsCount", { count: completed.length, value: formatCount(completed.length) });
+        const remainText = t("recordRemain", { count: remaining.length, value: formatCount(remaining.length) });
         if (code === "pack_inactive") {
-          setError(t("label1And2ThisFrameworkPackIsNo", { value: mappedText, second: remainText }));
+          setError(t("inactivePackRemaining", { value: mappedText, second: remainText }));
         } else {
-          setError(t("label1And2TryAgain", { value: mappedText, second: remainText }));
+          setError(t("retryRemaining", { value: mappedText, second: remainText }));
         }
       } else if (code === "pack_inactive") {
         void queryClient.invalidateQueries({ queryKey: packKeys.list(access), exact: true });
@@ -341,7 +341,7 @@ export default function MapRequirementDrawer({
 
   const packsError = packs.isError && !isAuthError(packs.error);
   const noActivePacks = packs.data !== undefined && activePacks.length === 0;
-  const submitLabel = selectedIds.length > 1 ? t("map1Requirements", { value: selectedIds.length }) : t("mapRequirement");
+  const submitLabel = selectedIds.length > 1 ? t("map1Requirements", { value: formatCount(selectedIds.length) }) : t("mapRequirement");
   const missing = noActivePacks
     ? t("activateAFrameworkFirst")
     : !chosenPack
