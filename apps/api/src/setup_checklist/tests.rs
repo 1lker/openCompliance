@@ -26,7 +26,7 @@ use crate::{
         tests::{ORIGIN, call, sign_in},
     },
     evidence_store::EvidenceStore,
-    framework_packs::catalogue,
+    framework_packs::{Origin, catalogue, families},
     slack_connector::tests::contract::results_of_a_run,
     test_catalog::tests::{configure_google, record_google},
 };
@@ -938,6 +938,15 @@ fn workspace_count(checklist: &Value, key: &str) -> (i64, i64) {
     )
 }
 
+/// How many frameworks ship: SOC 2's five category packs count once.
+fn shipped_frameworks() -> i64 {
+    catalogue::all()
+        .iter()
+        .map(|pack| families::framework_key(Origin::Shipped, pack.framework(), pack.edition()))
+        .collect::<std::collections::BTreeSet<_>>()
+        .len() as i64
+}
+
 /// The SOC 2 count of a step a framework judges, as (done, total).
 fn soc2_count(checklist: &Value, key: &str) -> (i64, i64) {
     let counts = step(checklist, key)["counts"].as_array().unwrap();
@@ -1010,7 +1019,7 @@ async fn a_fresh_workspace_counts_every_stage_at_zero_and_soc2_with_its_starter_
             assert_eq!(count["done"], 0, "{key}: {step}");
         }
     }
-    let available = catalogue::all().len() as i64;
+    let available = shipped_frameworks();
     assert_eq!(workspace_count(&fresh, "frameworks_active"), (0, available));
     assert_eq!(workspace_count(&fresh, "scope_recorded"), (0, 3));
     assert_eq!(workspace_count(&fresh, "owners_assigned"), (0, 0));
@@ -1136,7 +1145,7 @@ async fn a_framework_with_nothing_to_count_yet_keeps_its_steps_to_do() {
     // reads 0 of what it holds and stays to do, and it counts among the packs to activate.
     f.import_custom_pack().await;
     let with_custom = f.checklist().await;
-    let available = catalogue::all().len() as i64;
+    let available = shipped_frameworks();
     assert_eq!(
         workspace_count(&with_custom, "frameworks_active"),
         (2, available + 1)
@@ -1932,7 +1941,7 @@ async fn another_workspaces_complete_records_never_count_here() {
 
     let mine = f.checklist().await;
     assert_eq!(mine["complete"], false);
-    let available = catalogue::all().len() as i64;
+    let available = shipped_frameworks();
     assert_eq!(workspace_count(&mine, "frameworks_active"), (0, available));
     assert_eq!(workspace_count(&mine, "scope_recorded"), (0, 3));
     for key in [

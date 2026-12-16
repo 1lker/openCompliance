@@ -1419,7 +1419,7 @@ async fn listing_controls_filters_by_framework_and_reports_totals_checks_and_cou
     assert_eq!(all["totalCount"], 3);
     assert_eq!(
         all["frameworks"],
-        json!([{"id": active_pack.to_string(), "name": "SOC 2"}])
+        json!([{"id": active_pack.to_string(), "name": "SOC 2", "slug": "soc2", "origin": "custom"}])
     );
     let ordered_ids: Vec<&str> = all["controls"]
         .as_array()
@@ -1435,7 +1435,7 @@ async fn listing_controls_filters_by_framework_and_reports_totals_checks_and_cou
     assert_eq!(first["latestCheck"]["result"], "passed");
     assert_eq!(
         first["frameworks"],
-        json!([{"id": active_pack.to_string(), "name": "SOC 2"}])
+        json!([{"id": active_pack.to_string(), "name": "SOC 2", "slug": "soc2", "origin": "custom"}])
     );
     assert_eq!(first["requirementRefs"], json!(["CC6.1", "CC6.2"]));
     // c3 is mapped only to the inactive pack, so it lists no requirement.
