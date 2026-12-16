@@ -1,3 +1,5 @@
+import { CommentCount } from "../comments/CommentCount";
+import { TabCount } from "../ui/layout/TabCount";
 import { Heading } from "@astryxdesign/core/Heading";
 import { MetadataListItem } from "@astryxdesign/core/MetadataList";
 import { Tab, TabList } from "@astryxdesign/core/TabList";
@@ -33,7 +35,7 @@ import ControlProwlerEvidence from "./ControlProwlerEvidence";
 import { ManualEvidenceCompactContext } from "./ManualEvidenceDetails";
 import { evidenceLabelParts, evidenceTypeLabel } from "./evidenceType";
 import { invalidateRequestsCoveredByEvidence } from "./invalidateCoveredRequests";
-import { CONTROL_TAB_LABELS, CONTROL_TABS, isControlTab, type ControlTab } from "./links";
+import { sectionCount, CONTROL_TAB_LABELS, CONTROL_TABS, isControlTab, type ControlTab } from "./links";
 import { useControlSectionLevel } from "./outline";
 import type { Control } from "./transport";
 
@@ -471,7 +473,16 @@ export default function ControlDetailSection({
           aria-label="Control sections"
         >
           {CONTROL_TABS.map((item) => (
-            <Tab key={item} id={tabId(item)} panelId={panelId(item)} value={item} label={CONTROL_TAB_LABELS[item]} />
+            <Tab
+              key={item}
+              id={tabId(item)}
+              panelId={panelId(item)}
+              value={item}
+              label={CONTROL_TAB_LABELS[item]}
+              endContent={item === "comments"
+                ? <CommentCount access={access} kind="control" recordId={control.id} />
+                : <TabCount value={sectionCount(control, item)} />}
+            />
           ))}
         </TabList>
       )}

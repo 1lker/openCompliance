@@ -1,3 +1,9 @@
+import { getPolicyDistribution } from "../policy-acknowledgements/transport";
+import { listPolicyControls } from "./linksTransport";
+import { lifecycleEntry } from "../ui/status/LifecycleText";
+import { CommentCount } from "../comments/CommentCount";
+import { RecordStatusSelect } from "../ui/status/RecordStatusSelect";
+import { TabCount } from "../ui/layout/TabCount";
 import { Banner } from "@astryxdesign/core/Banner";
 import { Button } from "@astryxdesign/core/Button";
 import type { DropdownMenuOption } from "@astryxdesign/core/DropdownMenu";
@@ -195,6 +201,15 @@ export default function PolicyRecord({
   const disabled = !vm.canChoose;
   const retired = policy.retiredAt !== null;
   const saveOwner = usePolicyOwnerSave(access);
+  const controls = useLinkQuery(
+    policyLinkKeys.policyControls(access, policy.id),
+    (signal) => listPolicyControls(access, policy.id, signal),
+  );
+  const distribution = useLinkQuery(
+    [...policyLinkKeys.all(access), "distribution", policy.id, distributionVersion],
+    (signal) => getPolicyDistribution(access, policy.id, signal),
+  ).data;
+  const recipients = distribution?.rounds[0]?.counts.requiredTotal ?? distribution?.legacyAssignmentsCount;
   const templates = useLinkQuery(policyLinkKeys.templates(access), (signal) => listPolicyTemplates(access, signal), undefined,
     reachesSection(access, "policyTemplates"));
   const placeholders = useMemo(() => shippedPlaceholders(templates.data), [templates.data]);
@@ -273,15 +288,16 @@ export default function PolicyRecord({
     openDialog();
   }
 
+  const transitions: Main[] = main && !retired ? [main] : [];
+  if (canManage && !isDraft && !retired && main?.action !== "revise") {
+    transitions.push({ label: "New draft revision", action: "revise" });
+  }
   const items: DropdownMenuOption[] = [];
   if (canManage && isDraft) {
     items.push({ label: "Edit draft", isDisabled: disabled || retired, onClick: () => run("edit_draft") });
   }
   if (canReview && main?.action !== "review" && isDraft) {
     items.push({ label: "Review revision", isDisabled: disabled, onClick: () => run("review") });
-  }
-  if (canManage && !isDraft && main?.action !== "revise") {
-    items.push({ label: "New draft revision", isDisabled: disabled || retired, onClick: () => run("revise") });
   }
   if (canPublish && scheduledFuture && !retired) {
     items.push({
@@ -336,7 +352,6 @@ export default function PolicyRecord({
       <Facts
         placement="page"
         items={[
-          { label: "Status", value: <PolicyStatus state={policy.currentState} /> },
           {
             label: "Owner",
             value: policy.owner ? (
@@ -392,10 +407,11 @@ export default function PolicyRecord({
         panelId={panelId("acknowledgements")}
         value="acknowledgements"
         label="Acknowledgements"
+        endContent={<TabCount value={recipients} />}
       />
-      <Tab id={tabId("controls")} panelId={panelId("controls")} value="controls" label="Controls" />
+      <Tab id={tabId("controls")} panelId={panelId("controls")} value="controls" label="Controls" endContent={<TabCount value={controls.data?.filter((link) => !link.unlinkedAt).length} />} />
       <Tab id={tabId("history")} panelId={panelId("history")} value="history" label="History" />
-      <Tab id={tabId("comments")} panelId={panelId("comments")} value="comments" label="Comments" />
+      <Tab id={tabId("comments")} panelId={panelId("comments")} value="comments" label="Comments" endContent={<CommentCount access={access} kind="policy" recordId={policy.id} />} />
     </TabList>
   );
 
@@ -555,16 +571,27 @@ export default function PolicyRecord({
       breadcrumbs={breadcrumbs}
       title={policy.title}
       headingRef={heading}
-      primaryAction={
-        main ? (
-          <Button
-            label={main.label}
-            variant="primary"
-            isDisabled={disabled || (main.action === "revise" && retired)}
-            onClick={(event) => run(main.action, event)}
-          />
-        ) : undefined
-      }
+      status={!transitions.length && <PolicyStatus state={policy.currentState} />}
+      primaryAction={(
+        <>
+          {transitions.length > 0 && (
+            <RecordStatusSelect
+              label="Policy status"
+              value={lifecycleEntry("policy", policy.currentState).label}
+              transitions={transitions.map(({ label, action }) => ({ label, onClick: () => run(action) }))}
+              isDisabled={disabled}
+            />
+          )}
+          {main && !retired && (
+            <Button
+              label={main.label}
+              variant="primary"
+              isDisabled={disabled}
+              onClick={(event) => run(main.action, event)}
+            />
+          )}
+        </>
+      )}
       secondaryActions={secondaryHeaderActions}
       tabs={tabs}
       tabPanel={{ id: panelId(tab), labelledBy: tabId(tab) }}

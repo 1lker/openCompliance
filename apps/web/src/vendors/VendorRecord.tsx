@@ -1,3 +1,8 @@
+import { lifecycleEntry } from "../ui/status/LifecycleText";
+import { vendorPublicSignalsQuery } from "./publicSignals";
+import { CommentCount } from "../comments/CommentCount";
+import { RecordStatusSelect } from "../ui/status/RecordStatusSelect";
+import { TabCount } from "../ui/layout/TabCount";
 import { BreadcrumbItem, Breadcrumbs } from "@astryxdesign/core/Breadcrumbs";
 import { Button } from "@astryxdesign/core/Button";
 import { EmptyState } from "@astryxdesign/core/EmptyState";
@@ -167,6 +172,10 @@ export function VendorRecord({
   const canApprove = reachesSection(access, "approveVendor");
   const detail = state.data;
   const vendorId = detail?.vendor.id;
+  const signals = useQuery({
+    ...vendorPublicSignalsQuery(access, vendorId ?? ""),
+    enabled: canManage && Boolean(vendorId),
+  });
   useRecordTitle(detail?.vendor.name);
   // A link to a remediation item brings that item into view; the heading takes focus otherwise.
   const itemShown = !!route.item && !!detail?.reviews.some((review) =>
@@ -214,6 +223,16 @@ export function VendorRecord({
   const vendor = detail.vendor;
   const mark = vendorMark(vendor.catalogVendorId) ?? undefined;
   const primary = primaryTask(vendor, { canManage, canApprove });
+  const transitions = [
+    ...(canApprove && vendor.status === "proposed" && (vendor.tier || primary === "approve")
+      ? [{ label: primaryLabels.approve, onClick: () => runTask("approve") }] : []),
+    ...(canManage && vendor.tier && vendor.status === "approved"
+      ? [{ label: primaryLabels.use, onClick: () => runTask("use") }] : []),
+    ...(canManage && vendor.status === "ended"
+      ? [{ label: "Reopen vendor", onClick: () => runTask("reopen") }] : []),
+    ...(canManage && vendor.status !== "ended"
+      ? [{ label: "Offboard", variant: "destructive" as const, onClick: () => runTask("offboard") }] : []),
+  ];
   const canOpenQuestionnaire = canReadReviewQuestions(access) && vendor.tier !== null && vendor.status !== "ended";
   // The first review starts at the questionnaire when the viewer can read it, and otherwise at the review form.
   const startsAtQuestionnaire = primary === "review" && awaitsFirstReview(vendor) && canOpenQuestionnaire;
@@ -244,7 +263,6 @@ export function VendorRecord({
       <Facts
         placement="page"
         items={[
-          { label: "Status", value: <VendorStatusText status={vendor.status} /> },
           {
             label: "Owner",
             value: (
@@ -279,11 +297,11 @@ export function VendorRecord({
   const tabs = (
     <TabList role="tablist" value={tab} onChange={(value) => onTab(value as VendorTab)} aria-label="Vendor sections">
       <Tab id={tabId("reviews")} panelId={panelId("reviews")} value="reviews" label="Reviews"
-        endContent={<Text type="supporting">{detail.reviews.length}</Text>} />
+        endContent={<TabCount value={detail.reviews.length} />} />
       <Tab id={tabId("details")} panelId={panelId("details")} value="details" label="Details" />
-      {canManage && <Tab id={tabId("signals")} panelId={panelId("signals")} value="signals" label="Public signals" />}
+      {canManage && <Tab id={tabId("signals")} panelId={panelId("signals")} value="signals" label="Public signals" endContent={<TabCount value={signals.data?.domains.length} />} />}
       <Tab id={tabId("history")} panelId={panelId("history")} value="history" label="History" />
-      <Tab id={tabId("comments")} panelId={panelId("comments")} value="comments" label="Comments" />
+      <Tab id={tabId("comments")} panelId={panelId("comments")} value="comments" label="Comments" endContent={<CommentCount access={access} kind="vendor" recordId={vendor.id} />} />
     </TabList>
   );
 
@@ -304,11 +322,19 @@ export function VendorRecord({
       title={vendor.name}
       mark={mark}
       headingRef={heading}
-      primaryAction={primary ? (
-        startsAtQuestionnaire
-          ? <Button label={primaryLabel(primary, vendor)} variant="primary" href={vendorQuestionnaireHref(route, vendor.id)} />
-          : <Button label={primaryLabel(primary, vendor)} variant="primary" onClick={() => runTask(primary)} />
-      ) : undefined}
+      status={!transitions.length && <VendorStatusText status={vendor.status} />}
+      primaryAction={(
+        <>
+          {transitions.length > 0 && (
+            <RecordStatusSelect label="Vendor status" value={lifecycleEntry("vendor", vendor.status).label} transitions={transitions} />
+          )}
+          {primary && (
+            startsAtQuestionnaire
+              ? <Button label={primaryLabel(primary, vendor)} variant="primary" href={vendorQuestionnaireHref(route, vendor.id)} />
+              : <Button label={primaryLabel(primary, vendor)} variant="primary" onClick={() => runTask(primary)} />
+          )}
+        </>
+      )}
       secondaryActions={secondaryActions}
       tabs={tabs}
       tabPanel={{ id: panelId(tab), labelledBy: tabId(tab) }}
