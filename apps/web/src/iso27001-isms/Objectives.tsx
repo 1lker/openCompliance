@@ -131,7 +131,7 @@ export default function Objectives({ access, canManageObjectives, onAccessChange
   const addObjectiveButton = canManageObjectives ? (
     <Button
       label="Add objective"
-      variant={objectives.length === 0 ? "primary" : "secondary"}
+      variant="secondary"
       onClick={(event) => {
         event.currentTarget.focus();
         setDrawerMode({ kind: "create" });
@@ -145,7 +145,7 @@ export default function Objectives({ access, canManageObjectives, onAccessChange
       title={OBJECTIVES_LABEL}
       headingId={OBJECTIVES_HEADING_ID}
       isFocusTarget
-      actions={objectives.length > 0 ? addObjectiveButton : undefined}
+      actions={addObjectiveButton}
     >
       {objectivesQuery.isLoading && !objectivesQuery.data ? (
         <RegionSkeleton label="Loading ISMS objectives" rows={3} />
@@ -163,16 +163,7 @@ export default function Objectives({ access, canManageObjectives, onAccessChange
           idKey="id"
           columns={objectiveColumns}
           narrowColumns={narrowObjectiveColumns}
-          emptyState={(
-            <EmptyState
-              variant="first-use"
-              placement="region"
-              hint="Add a Clause 6.2 objective with how it is measured, who owns it, and when it is targeted."
-              action={addObjectiveButton}
-            >
-              No ISMS objectives recorded yet
-            </EmptyState>
-          )}
+          emptyState={<EmptyState variant="first-use" placement="region">No objectives yet</EmptyState>}
         />
       )}
     </Region>

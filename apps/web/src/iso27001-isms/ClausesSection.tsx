@@ -1,5 +1,4 @@
 import { Link } from "@astryxdesign/core/Link";
-import { Text } from "@astryxdesign/core/Text";
 import { useQuery } from "@tanstack/react-query";
 import { useEffect, useRef, type MouseEvent } from "react";
 import type { WorkspaceAccess } from "../api";
@@ -7,7 +6,7 @@ import { packHref } from "../framework-packs/pack-display";
 import { workspaceHref } from "../routes/paths";
 import type { ApiError } from "../shared/apiError";
 import { isOneOf } from "../shared/decoders";
-import { ContentStack, Facts, FoldedRows, ListRow, Region, RowGoEnd, Rows } from "../ui/layout";
+import { ContentStack, Facts, FoldedRows, InlineRow, ListRow, Region, RowGoEnd, Rows } from "../ui/layout";
 import { ParentViewLink } from "../ui/layout/ArrivalBackLink";
 import { isPlainLinkClick } from "../ui/plainLinkClick";
 import { ReadinessText } from "../ui/status/ReadinessText";
@@ -209,32 +208,34 @@ export default function ClausesSection({
           <Region
             key={clause.clause}
             title={title}
-            meta={clause.readinessState ? <ReadinessText state={clause.readinessState} size="supporting" /> : undefined}
-            actions={clause.readinessState === "not_met" ? (
-              <Text type="supporting" color="secondary">
-                <Link
-                  href={packHref(ISO27001_PACK_KEY, clause.clause)}
-                  type="inherit"
-                  color="inherit"
-                  label={`View requirement of clause ${clause.clause}`}
-                >
-                  View requirement
-                </Link>
-              </Text>
+            meta={clause.readinessState ? (
+              <InlineRow as="span">
+                <ReadinessText state={clause.readinessState} size="supporting" />
+                {clause.readinessState === "not_met" && (
+                  <Link
+                    href={packHref(ISO27001_PACK_KEY, clause.clause)}
+                    type="inherit"
+                    color="inherit"
+                    label={`View requirement of clause ${clause.clause}`}
+                  >
+                    View requirement
+                  </Link>
+                )}
+              </InlineRow>
             ) : undefined}
           >
-            {rows.length > 0 && <Rows aria-label={`Clause ${clause.clause} records`}>{rows}</Rows>}
             {facts.length > 0 && (
               <FoldedRows label="Live metrics">
                 <Facts placement="peek" aria-label={`Clause ${clause.clause} live metrics`} items={facts} />
               </FoldedRows>
             )}
+            {rows.length > 0 && <Rows kind="links" aria-label={`Clause ${clause.clause} records`}>{rows}</Rows>}
           </Region>
         );
       })}
       {canManageObjectives && otherRegisters.length > 0 && (
         <Region title="Annex A registers">
-          <Rows aria-label="Annex A registers">{otherRegisters.map(kind => registerRow("annex", kind, []))}</Rows>
+          <Rows kind="links" aria-label="Annex A registers">{otherRegisters.map(kind => registerRow("annex", kind, []))}</Rows>
         </Region>
       )}
     </>

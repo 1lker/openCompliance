@@ -12,7 +12,7 @@ import "../ui.css";
 import "./page.css";
 import { activateRowTarget, isSyntheticRowDelegation } from "./rowClick";
 
-export type RowsKind = "records" | "log" | "settings";
+export type RowsKind = "records" | "log" | "settings" | "links";
 
 const RowsKindContext = createContext<RowsKind>("records");
 
@@ -20,6 +20,7 @@ const densityByKind = {
   records: "balanced",
   log: "compact",
   settings: "spacious",
+  links: "compact",
 } as const;
 
 export type RowsProps = {
@@ -28,6 +29,8 @@ export type RowsProps = {
    * - `"records"` (default): `balanced`
    * - `"log"`: `compact` with `sm` controls ([T:incident-console:369])
    * - `"settings"`: `spacious`
+   * - `"links"`: `compact`, for rows that only go somewhere (a name, then `RowGoEnd`): one line each, as close as
+   *   claude.ai's sidebar rows, so the groups they sit in read apart at the page's region gap
    */
   kind?: RowsKind;
   listStyle?: "none" | "disc" | "decimal" | "circle";
