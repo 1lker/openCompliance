@@ -1,3 +1,4 @@
+import { useTranslation } from "react-i18next";
 import { useParams } from "@tanstack/react-router";
 import { useEffect } from "react";
 import { AccessGrantPage } from "../../trust-center/public/AccessGrantPage";
@@ -14,10 +15,11 @@ export function PublicTrustCenterAccessView({ slug, token, trustCenterHref }: {
   token: string;
   trustCenterHref: string;
 }) {
+  const { t } = useTranslation("trust-center");
   const state = useAccessGrant(slug, token);
   const appearanceMenu = usePublicAppearanceMenu();
 
-  const pageTitle = state.kind === "ready" ? `${state.grant.title}: shared documents` : "Shared documents";
+  const pageTitle = state.kind === "ready" ? t("grant.pageTitle", { title: state.grant.title }) : t("grant.title");
   useEffect(() => {
     document.title = pageTitle;
   }, [pageTitle]);

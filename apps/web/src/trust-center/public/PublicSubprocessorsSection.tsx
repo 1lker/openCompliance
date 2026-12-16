@@ -1,9 +1,10 @@
+import { useTranslation } from "react-i18next";
 import { proportional, type TableColumn } from "@astryxdesign/core/Table";
 import { Text } from "@astryxdesign/core/Text";
 import { useMemo } from "react";
 import { ItemLines, RegisterTable } from "../../ui/layout";
 import { Region } from "../../ui/Region";
-import { LifecycleText } from "../../ui/status/LifecycleText";
+import { TrustStatus } from "../TrustStatus";
 import { WrittenText } from "../../ui/WrittenText";
 import { publicProcessingRoleLabels, type PublicSubprocessor } from "./types";
 
@@ -21,6 +22,7 @@ export function PublicSubprocessorsSection({
   enabled: boolean;
   subprocessors: readonly PublicSubprocessor[];
 }) {
+  const { t } = useTranslation("trust-center");
   const rows = useMemo<SubprocessorRow[]>(
     () => subprocessors.map((item, index) => ({ ...item, rowKey: `${index}:${item.name}` })),
     [subprocessors],
@@ -29,54 +31,54 @@ export function PublicSubprocessorsSection({
     () => [
       {
         key: "name",
-        header: "Vendor",
+        header: t("vendors.vendor"),
         width: proportional(2),
         renderCell: (row) => <WrittenText weight="semibold"><bdi>{row.name}</bdi></WrittenText>,
       },
       {
         key: "processingRole",
-        header: "Processing role",
+        header: t("vendors.role"),
         width: proportional(1),
-        renderCell: (row) => <Text>{publicProcessingRoleLabels[row.processingRole]}</Text>,
+        renderCell: (row) => <Text>{t(publicProcessingRoleLabels[row.processingRole])}</Text>,
       },
       {
         key: "status",
-        header: "Status",
+        header: t("vendors.status"),
         width: proportional(1),
-        renderCell: (row) => <LifecycleText kind="vendor" state={row.status} />,
+        renderCell: (row) => <TrustStatus kind="vendor" state={row.status} />,
       },
     ],
-    [],
+    [t],
   );
   const narrowColumns = useMemo<TableColumn<SubprocessorRow>[]>(
     () => [
       {
         key: "subprocessor",
-        header: "Subprocessor",
+        header: t("role.subprocessor"),
         width: proportional(1),
         renderCell: (row) => (
           <ItemLines
             lead={<WrittenText weight="semibold"><bdi>{row.name}</bdi></WrittenText>}
-            supporting={<Text type="supporting" color="secondary">{publicProcessingRoleLabels[row.processingRole]}</Text>}
-            body={<LifecycleText kind="vendor" state={row.status} />}
+            supporting={<Text type="supporting" color="secondary">{t(publicProcessingRoleLabels[row.processingRole])}</Text>}
+            body={<TrustStatus kind="vendor" state={row.status} />}
           />
         ),
       },
     ],
-    [],
+    [t],
   );
 
   if (!enabled || rows.length === 0) return null;
 
   return (
     <Region
-      title="Subprocessors"
+      title={t("vendors.title")}
       level={2}
-      description="Vendors that process data on this organization's behalf."
+      description={t("visitor.vendors")}
     >
       <RegisterTable
         kind="records"
-        aria-label="Subprocessors"
+        aria-label={t("vendors.title")}
         data={rows}
         idKey="rowKey"
         columns={columns}

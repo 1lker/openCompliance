@@ -1,3 +1,4 @@
+import { useTranslation } from "react-i18next";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useCallback, useState } from "react";
 import { isTransientFailure } from "../../data/queryClient";
@@ -30,6 +31,7 @@ function endedReason(error: unknown): "revoked" | "expired" | null {
 
 /** Loads what an access link opens and records the acceptance of its confidentiality terms. */
 export function useAccessGrant(slug: string, token: string): AccessGrantState {
+  const { t } = useTranslation("trust-center");
   const queryClient = useQueryClient();
   const key = accessGrantKeys.grant(slug, token);
   const [acceptError, setAcceptError] = useState("");
@@ -49,7 +51,7 @@ export function useAccessGrant(slug: string, token: string): AccessGrantState {
       if (endedReason(error) || (error instanceof ApiError && error.status === 409)) {
         void queryClient.invalidateQueries({ queryKey: key, exact: true });
       }
-      setAcceptError("Could not record your acceptance. Try again.");
+      setAcceptError(t("grant.error"));
     },
   });
   const { refetch } = query;
