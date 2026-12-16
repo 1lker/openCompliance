@@ -3,17 +3,30 @@ import { MoreMenu } from "@astryxdesign/core/MoreMenu";
 import { pixel, proportional, type TableColumn } from "@astryxdesign/core/Table";
 import { Text } from "@astryxdesign/core/Text";
 import { VisuallyHidden } from "@astryxdesign/core/VisuallyHidden";
-import type { ReactNode } from "react";
+import { useState, type ReactNode } from "react";
 import { distinctContactEmail, hasDisplayName, memberLabel } from "../people/personRecord";
 import { DateText } from "../ui/DateText";
-import { ItemLines, RegisterTable, RowHoverActions, TightStack } from "../ui/layout";
+import { ContentStack, ItemLines, RegisterTable, RowHoverActions, RowSection, RowSections, TightStack } from "../ui/layout";
 import { Person } from "../ui/Person";
 import { LifecycleText } from "../ui/status/LifecycleText";
 import { CheckTimestamp } from "../WorkspaceOverview";
 import { endMembershipLabel, memberState, newLinkLabel, signInLinkSummary, unusedLinkLabel } from "./signInLinkText";
-import { memberRoles, presetLabels, type MemberRow, type SignInMethod } from "./transport";
+import { memberRoles, memberStandings, presetLabels, type MemberRow, type MemberStanding, type MemberStandingTotals, type SignInMethod } from "./transport";
 
 export type MemberAction = "role" | "presets" | "code" | "deactivate";
+
+const standingLabels: Record<MemberStanding, string> = {
+  needsAction: "Needs action",
+  active: "Active",
+  deactivated: "Deactivated",
+};
+
+/** The loaded members by standing, in the list's order: those who need an action, the active, the deactivated. A standing nobody has is left out. */
+export function memberGroups(members: readonly MemberRow[]) {
+  return memberStandings
+    .map((standing) => ({ standing, label: standingLabels[standing], members: members.filter((member) => member.standing === standing) }))
+    .filter((group) => group.members.length > 0);
+}
 
 /** Accessible name of a row's action menu; the member ID is added only where people share a name. */
 export function memberActionsLabel(member: MemberRow, sharedNames: ReadonlySet<string>) {
@@ -199,6 +212,7 @@ function SignIn({ member, method }: { member: MemberRow; method: SignInMethod })
 
 export default function MemberTable({
   members,
+  totals,
   method,
   selfId,
   isFetching = false,
@@ -209,6 +223,8 @@ export default function MemberTable({
   onAction,
 }: {
   members: MemberRow[];
+  /** The members of each group across every page, which the group's label counts. */
+  totals: MemberStandingTotals;
   method: SignInMethod;
   selfId: string;
   isFetching?: boolean;
@@ -218,6 +234,17 @@ export default function MemberTable({
   onOpenPeek?: (member: MemberRow) => void;
   onAction: (member: MemberRow, action: MemberAction) => void;
 }) {
+  const peekStanding = members.find((member) => member.memberId === activePeekId)?.standing;
+  // Deactivated members need no decision, so their group starts folded; the group of the open record opens.
+  const [openGroups, setOpenGroups] = useState<Partial<Record<MemberStanding, boolean>>>(
+    () => (peekStanding ? { [peekStanding]: true } : {}),
+  );
+  const [shownPeek, setShownPeek] = useState(activePeekId);
+  const isGroupOpen = (standing: MemberStanding) => openGroups[standing] ?? standing !== "deactivated";
+  if (shownPeek !== activePeekId) {
+    setShownPeek(activePeekId);
+    if (peekStanding && !isGroupOpen(peekStanding)) setOpenGroups((open) => ({ ...open, [peekStanding]: true }));
+  }
   const sharedNames = sharedMemberNames(members);
   const hasActions = members.some((member) => Boolean(member.role && !member.exampleRoster));
   const hasMixedRoster = members.some((member) => member.exampleRoster)
@@ -336,18 +363,35 @@ export default function MemberTable({
     },
     ...(hasActions ? [actions] : []),
   ];
-  return (
+  const table = (label: string, rows: MemberRow[]) => (
     <RegisterTable
       kind="records"
-      aria-label="Workspace members"
+      aria-label={label}
       aria-busy={isFetching}
-      data={members}
+      data={rows}
       idKey="memberId"
       verticalAlign="top"
       textOverflow="wrap"
       columns={columns}
       narrowColumns={narrowColumns}
-      pagination={pagination}
     />
+  );
+  return (
+    <ContentStack>
+      <RowSections>
+        {memberGroups(members).map((group) => (
+          <RowSection
+            key={group.standing}
+            label={group.label}
+            count={totals[group.standing]}
+            isOpen={isGroupOpen(group.standing)}
+            onOpenChange={(isOpen) => setOpenGroups((open) => ({ ...open, [group.standing]: isOpen }))}
+          >
+            {table(group.label, group.members)}
+          </RowSection>
+        ))}
+      </RowSections>
+      {pagination}
+    </ContentStack>
   );
 }

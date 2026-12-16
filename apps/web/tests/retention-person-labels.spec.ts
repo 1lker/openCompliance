@@ -38,6 +38,7 @@ function member(overrides: Partial<MemberRow> & Pick<MemberRow, "memberId" | "di
     retentionDueAt: null,
     tombstonedAt: null,
     exampleRoster: false,
+    standing: "needsAction",
     ...overrides,
   };
 }
@@ -82,6 +83,7 @@ test("the Place legal hold member picker shows a contact email once, and not at 
     json: {
       access,
       signInMethod: "accessCode",
+      totals: { needsAction: 3, active: 0, deactivated: 0 },
       members: [
         member({ memberId: priya.id, displayName: priya.displayName, contactEmail: null }),
         member({ memberId: "daniel-okafor", displayName: "Daniel Okafor", contactEmail: NAMED_EMAIL }),

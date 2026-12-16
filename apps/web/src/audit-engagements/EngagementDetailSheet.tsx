@@ -1550,7 +1550,7 @@ export function EngagementDetailSheet({
             member={{
               memberId: activeCode.memberId, displayName: activeCode.name, contactEmail: activeCode.contactEmail, role: "reviewer",
               deactivatedAt: null, identityLinked: false, codeExpiresAt: activeCode.code.expiresAt, lastSignedInAt: null,
-              exampleRoster: false,
+              exampleRoster: false, standing: "needsAction",
             }}
             code={activeCode.code}
             onClose={() => {
