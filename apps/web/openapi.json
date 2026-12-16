@@ -71449,6 +71449,16 @@
               }
             }
           },
+          "409": {
+            "description": "Another workspace has already verified this domain",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
           "503": {
             "description": "DNS could not be read; nothing changed",
             "content": {
@@ -71817,6 +71827,26 @@
           },
           "404": {
             "description": "Workspace unavailable in this scope",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Another workspace already uses this custom domain",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "413": {
+            "description": "The settings update is larger than its limit",
             "content": {
               "application/json": {
                 "schema": {

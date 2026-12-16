@@ -96825,6 +96825,15 @@ export interface operations {
                     "application/json": components["schemas"]["ApiError"];
                 };
             };
+            /** @description Another workspace has already verified this domain */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
             /** @description DNS could not be read; nothing changed */
             503: {
                 headers: {
@@ -97127,6 +97136,24 @@ export interface operations {
             };
             /** @description Workspace unavailable in this scope */
             404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Another workspace already uses this custom domain */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description The settings update is larger than its limit */
+            413: {
                 headers: {
                     [name: string]: unknown;
                 };

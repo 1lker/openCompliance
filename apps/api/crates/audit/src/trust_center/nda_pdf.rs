@@ -420,7 +420,10 @@ mod tests {
     fn the_longest_terms_and_names_fit_the_stored_record() {
         use crate::limits::{EMAIL_MAX, TITLE_MAX};
         let long = "ü".repeat(TITLE_MAX);
-        let email = format!("{}@example.com", "a".repeat(EMAIL_MAX - "@example.com".len()));
+        let email = format!(
+            "{}@example.com",
+            "a".repeat(EMAIL_MAX - "@example.com".len())
+        );
         let max = crate::trust_center::NDA_TEXT_MAX;
         for text in [
             "ü".repeat(max),
