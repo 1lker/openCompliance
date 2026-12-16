@@ -33,8 +33,12 @@ pub mod access_requests;
 pub mod branding;
 pub mod custom_domain;
 pub mod extras;
+pub mod mail;
 pub mod nda_pdf;
 pub mod pages;
+pub mod privacy;
+pub mod subscriptions;
+pub mod updates;
 
 use branding::{BrandAccent, TrustCenterFaq};
 use extras::{FrameworkSetting, PublicFramework, TrustCenterFramework, TrustCenterLink};
@@ -407,6 +411,9 @@ pub struct PublicTrustCenter {
     #[schema(required = true)]
     updated_at: Option<DateTime<Utc>>,
     documents: Vec<PublicTrustCenterDocument>,
+    updates: Vec<updates::TrustCenterUpdate>,
+    email_enabled: bool,
+    privacy_requests_enabled: bool,
     subprocessors_enabled: bool,
     subprocessors: Vec<PublicSubprocessor>,
     /// Active frameworks, listed only when the workspace chose to show them.
@@ -540,6 +547,65 @@ fn bind_actor(member: &Member, workspace_id: &str, member_id: &str) -> Result<()
         return Err(forbidden(ErrorCode::SessionBindingMismatch));
     }
     Ok(())
+}
+
+/// Keep an existing visibility decision stable while accepting a public form or publishing.
+async fn is_visible(connection: &mut PgConnection, slug: &str) -> Result<bool, AppError> {
+    let present: Option<String> =
+        sqlx::query_scalar("SELECT id FROM workspaces WHERE id = $1 FOR KEY SHARE")
+            .bind(slug)
+            .fetch_optional(&mut *connection)
+            .await
+            .map_err(errors::database_unavailable)?;
+    if present.is_none() {
+        return Ok(false);
+    }
+    let visible: Option<bool> = sqlx::query_scalar(
+        "SELECT public_visible FROM trust_center_settings WHERE workspace_id = $1 FOR SHARE",
+    )
+    .bind(slug)
+    .fetch_optional(connection)
+    .await
+    .map_err(errors::database_unavailable)?;
+    Ok(visible.unwrap_or(true))
+}
+
+/// Serialize each public form's writes and cap them independently per workspace.
+async fn public_intake(
+    state: &AppState,
+    slug: &str,
+    kind: &str,
+) -> Result<Transaction<'static, Postgres>, AppError> {
+    state.access.require_private_mode()?;
+    if !valid_id(slug) || slug == access::DEMO_WORKSPACE {
+        return Err(not_found());
+    }
+    let mut tx = state
+        .pool
+        .begin()
+        .await
+        .map_err(errors::database_unavailable)?;
+    if !is_visible(&mut tx, slug).await? {
+        return Err(not_found());
+    }
+    let count: i32 = sqlx::query_scalar(
+        "INSERT INTO trust_center_intake_limits AS l (workspace_id, kind) VALUES ($1, $2)
+         ON CONFLICT (workspace_id, kind) DO UPDATE SET
+            started_at = CASE WHEN l.started_at <= statement_timestamp() - interval '1 hour'
+                              THEN statement_timestamp() ELSE l.started_at END,
+            submissions = CASE WHEN l.started_at <= statement_timestamp() - interval '1 hour'
+                               THEN 1 ELSE l.submissions + 1 END
+         RETURNING submissions",
+    )
+    .bind(slug)
+    .bind(kind)
+    .fetch_one(&mut *tx)
+    .await
+    .map_err(errors::database_unavailable)?;
+    if count > 100 {
+        return Err(AppError::too_many_requests(ErrorCode::RateLimited));
+    }
+    Ok(tx)
 }
 
 /// The public page's canonical address for `workspace_id`.
@@ -1850,9 +1916,10 @@ pub async fn withdraw_document(
 pub async fn public_view(
     State(state): State<AppState>,
     Path(slug): Path<String>,
+    mailer: Option<Extension<Mailer>>,
 ) -> Result<Json<PublicTrustCenter>, AppError> {
     state.access.require_private_mode()?;
-    load_public(&state, &slug)
+    load_public(&state, &slug, mailer.is_some())
         .await?
         .map(|page| Json(page.payload))
         .ok_or_else(not_found)
@@ -1865,20 +1932,21 @@ pub(crate) struct PublicPage {
     indexable: bool,
 }
 
-/// Whether a Trust Center has public content: a document that is published now (not withdrawn)
+/// Whether a Trust Center has public content: a published update, a document not withdrawn
 /// or a subprocessor list that is switched on and has a vendor to show
 /// ([`listed_subprocessor_condition`]). Saved settings alone are not content, and neither is an
 /// empty list, which the page does not show. The page asks crawlers to index itself, and the
 /// sitemaps list it, when this holds and indexing is enabled.
-pub(crate) fn has_public_content(
-    has_published_document: bool,
-    has_listed_subprocessor: bool,
-) -> bool {
-    has_published_document || has_listed_subprocessor
+pub(crate) fn has_public_content(has_publication: bool, has_listed_subprocessor: bool) -> bool {
+    has_publication || has_listed_subprocessor
 }
 
 /// The public Trust Center of `slug`, or `None` when no workspace of that ID serves one.
-async fn load_public(state: &AppState, slug: &str) -> Result<Option<PublicPage>, AppError> {
+async fn load_public(
+    state: &AppState,
+    slug: &str,
+    email_enabled: bool,
+) -> Result<Option<PublicPage>, AppError> {
     if !valid_id(slug) || slug == access::DEMO_WORKSPACE {
         return Ok(None);
     }
@@ -1985,10 +2053,11 @@ async fn load_public(state: &AppState, slug: &str) -> Result<Option<PublicPage>,
     .map_err(errors::database_unavailable)?;
 
     let latest_doc_published_at = stored_docs.iter().map(|doc| doc.published_at).max();
-    let updated_at = match (settings_updated_at, latest_doc_published_at) {
-        (Some(a), Some(b)) => Some(a.max(b)),
-        (a, b) => a.or(b),
-    };
+    let updates = updates::recent(&mut tx, &slug, None, 10).await?;
+    let privacy_requests_enabled = privacy::available(&mut tx, &slug).await?;
+    let updated_at = settings_updated_at
+        .max(latest_doc_published_at)
+        .max(updates.first().map(|post| post.published_at));
 
     let documents: Vec<PublicTrustCenterDocument> = stored_docs
         .into_iter()
@@ -2023,13 +2092,19 @@ async fn load_public(state: &AppState, slug: &str) -> Result<Option<PublicPage>,
     let faqs = branding::load_faqs(&mut tx, &slug).await?;
 
     tx.commit().await.map_err(errors::database_unavailable)?;
-    let has_content = has_public_content(!documents.is_empty(), !subprocessors.is_empty());
+    let has_content = has_public_content(
+        !documents.is_empty() || !updates.is_empty(),
+        !subprocessors.is_empty(),
+    );
     Ok(Some(PublicPage {
         payload: PublicTrustCenter {
             slug,
             title,
             summary,
             updated_at,
+            updates,
+            email_enabled,
+            privacy_requests_enabled,
             documents,
             subprocessors_enabled,
             subprocessors,

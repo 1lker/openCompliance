@@ -1,0 +1,141 @@
+//! One independent outbox entry per recipient. Claim a due message in a short transaction,
+//! commit the token digest before sending, and never hold a database lock while calling SMTP.
+use std::{sync::LazyLock, time::Duration};
+
+use super::*;
+
+#[derive(Deserialize)]
+pub(super) struct Copy {
+    pub(super) updates: String,
+    confirm: String,
+    instructions: String,
+    ignore: String,
+    unsubscribe: String,
+}
+
+pub(super) static ENGLISH: LazyLock<Copy> = LazyLock::new(|| {
+    serde_json::from_str(include_str!(
+        "../../../../../web/src/i18n/en/trust-mail.json"
+    ))
+    .expect("English Trust Center messages")
+});
+static TURKISH: LazyLock<Copy> = LazyLock::new(|| {
+    serde_json::from_str(include_str!(
+        "../../../../../web/src/i18n/tr/trust-mail.json"
+    ))
+    .expect("Turkish Trust Center messages")
+});
+
+#[derive(FromRow)]
+struct Delivery {
+    id: i64,
+    workspace_id: String,
+    language: String,
+    email: String,
+    site: String,
+    title: Option<String>,
+    body: Option<String>,
+}
+
+impl Delivery {
+    fn message(&self, policy: &access::AccessPolicy, token: &str) -> (String, String) {
+        let copy = if self.language == "tr" {
+            &TURKISH
+        } else {
+            &ENGLISH
+        };
+        let url = public_url(policy, &self.workspace_id);
+        let site = &self.site;
+        if let (Some(title), Some(body)) = (&self.title, &self.body) {
+            (
+                format!("{site} — {title}"),
+                format!(
+                    "{title}\n\n{body}\n\n{site}\n{url}\n\n{}\n{url}#unsubscribe={token}\n",
+                    copy.unsubscribe
+                ),
+            )
+        } else {
+            (
+                format!("{site} — {}", copy.confirm),
+                format!(
+                    "{site}\n\n{}\n\n{url}#confirm={token}\n\n{}\n",
+                    copy.instructions, copy.ignore
+                ),
+            )
+        }
+    }
+}
+
+/// Deliver one message. A stalled worker's lease expires and another process can retry.
+/// The digest comparison prevents an old completion from cancelling a newer request.
+pub async fn deliver_one(state: &AppState, mailer: &Mailer) -> Result<bool, AppError> {
+    let token =
+        access::random_token().map_err(|_| AppError::internal(ErrorCode::EntropyUnavailable))?;
+    let digest =
+        access::digest_token(&token).ok_or(AppError::internal(ErrorCode::EntropyUnavailable))?;
+    let delivery: Option<Delivery> = sqlx::query_as(
+        "WITH due AS (
+            SELECT m.id, s.email, s.language, COALESCE(t.title, $1) AS site, u.title, u.body
+            FROM trust_center_mail m
+            JOIN trust_center_subscribers s ON (s.workspace_id, s.id) = (m.workspace_id, m.subscriber_id)
+            LEFT JOIN trust_center_settings t ON t.workspace_id = m.workspace_id
+            LEFT JOIN trust_center_updates u ON (u.workspace_id, u.id) = (m.workspace_id, m.update_id)
+            WHERE m.next_attempt <= statement_timestamp() AND COALESCE(t.public_visible, true)
+              AND ((m.update_id IS NOT NULL AND s.confirmed_at IS NOT NULL)
+                OR (m.update_id IS NULL AND s.confirmed_at IS NULL
+                    AND s.requested_at > statement_timestamp() - interval '24 hours'))
+            ORDER BY m.next_attempt, m.id LIMIT 1 FOR UPDATE OF m SKIP LOCKED
+         )
+         UPDATE trust_center_mail m
+         SET attempts = attempts + 1, token_digest = $2,
+             next_attempt = CASE WHEN attempts < 6
+                 THEN statement_timestamp() + interval '1 minute' * (1 << attempts) END
+         FROM due WHERE m.id = due.id
+         RETURNING m.id, m.workspace_id, due.language, due.email, due.site, due.title, due.body",
+    )
+    .bind(DEFAULT_TITLE)
+    .bind(digest.as_slice())
+    .fetch_optional(&state.pool)
+    .await
+    .map_err(errors::database_unavailable)?;
+    let Some(delivery) = delivery else {
+        return Ok(false);
+    };
+    let (subject, body) = delivery.message(&state.access, &token);
+    if mailer.send(&delivery.email, subject, body).await.is_ok() {
+        sqlx::query(
+            "UPDATE trust_center_mail SET next_attempt = NULL WHERE id = $1 AND token_digest = $2",
+        )
+        .bind(delivery.id)
+        .bind(digest.as_slice())
+        .execute(&state.pool)
+        .await
+        .map_err(errors::database_unavailable)?;
+    }
+    Ok(true)
+}
+
+pub async fn run(state: AppState, mailer: Option<Mailer>) {
+    let mut cleanup = tokio::time::interval(Duration::from_secs(3600));
+    loop {
+        tokio::select! {
+            _ = cleanup.tick() => {
+                if sqlx::query(
+                    "DELETE FROM trust_center_subscribers
+                     WHERE confirmed_at IS NULL AND requested_at <= statement_timestamp() - interval '24 hours'",
+                ).execute(&state.pool).await.is_err() {
+                    tracing::warn!("Could not expire unconfirmed Trust Center subscriptions");
+                }
+            }
+            _ = tokio::time::sleep(Duration::from_secs(5)), if mailer.is_some() => {
+                if let Some(mailer) = &mailer {
+                    for _ in 0..50 {
+                        if !matches!(deliver_one(&state, mailer).await, Ok(true)) {
+                            break;
+                        }
+                    }
+                }
+            }
+        }
+    }
+}

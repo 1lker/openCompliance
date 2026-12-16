@@ -398,6 +398,12 @@ pub(super) async fn start_and_layer(
         .clone()
         .map(|config| tokio::spawn(qualys_vmdr::schedule(state.pool.clone(), config)));
     let notifier_config = notifications::config::configure_runtime(state.access.origin())?;
+    let trust_mail = (background && !state.access.public_demo).then(|| {
+        tokio::spawn(crate::trust_center::mail::run(
+            state.clone(),
+            notifications::mailer::mailer(&notifier_config),
+        ))
+    });
     let notifier = background.then(|| {
         tokio::spawn(notifications::worker::run(
             state.clone(),
@@ -577,6 +583,7 @@ pub(super) async fn start_and_layer(
         google_cloud_schedule,
         slack_schedule,
         notifier,
+        trust_mail,
         azure_schedule,
         aws_schedule,
         entra_schedule,

@@ -9,6 +9,7 @@ import {
 } from "../evidence-retention/types";
 import { isNonNegativeSafeInteger, isPositiveSafeInteger } from "../shared/decoders";
 import { stateValueText, type SettingState } from "../test-catalog/settings";
+import { TRUST_CENTER_ACTOR, trustCenterActor } from "../trust-center/privacyActor";
 import { controlEventLabels } from "./controlEventLabels";
 import {
   isDsrEventKind,
@@ -521,6 +522,7 @@ export { SYSTEM_RETENTION_ACTOR, SYSTEM_RETENTION_ACTOR_LABEL };
 export function systemActorLabel(id: string): string | null {
   if (id === "system") return "System";
   if (id === SYSTEM_RETENTION_ACTOR) return SYSTEM_RETENTION_ACTOR_LABEL;
+  if (id === TRUST_CENTER_ACTOR) return trustCenterActor().displayName;
   return null;
 }
 
@@ -532,6 +534,7 @@ export function eventActor(event: ActivityEvent) {
     }
     return eventPerson(event.actor, event.actorMemberId);
   }
+  if (event.memberId === TRUST_CENTER_ACTOR) return trustCenterActor();
   if (event.memberId === SYSTEM_RETENTION_ACTOR) {
     return { id: SYSTEM_RETENTION_ACTOR, displayName: SYSTEM_RETENTION_ACTOR_LABEL };
   }

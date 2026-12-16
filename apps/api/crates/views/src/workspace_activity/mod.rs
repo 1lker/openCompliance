@@ -5,6 +5,7 @@ use axum::{
     response::Response,
 };
 use chrono::{DateTime, NaiveDate, Utc};
+use open_compliance_audit::trust_center::privacy;
 use open_compliance_core::{
     ApiError, AppError, AppState,
     access::{self, Member, Role},
@@ -1069,6 +1070,7 @@ async fn fetch_activity_batch(
         .await
         .map_err(errors::database_unavailable)?;
     for event in &mut events {
+        privacy::identify_actor(&mut event.member);
         event.retain_target_ids();
         event.name_test_setting();
     }

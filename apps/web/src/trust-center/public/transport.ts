@@ -1,6 +1,8 @@
+import type { paths } from "../../generated/schema";
 import { readApiError } from "../../shared/apiError";
 import { isNonNegativeSafeInteger, isOptionalString, isRecord, isTimestamp } from "../../shared/decoders";
 import { withRequestTimeout } from "../../shared/timeouts";
+import { isTrustCenterUpdate, type TrustCenterUpdate } from "../types";
 import {
   BRAND_ACCENTS,
   type BrandAccent,
@@ -161,6 +163,11 @@ function decodePublicSubprocessor(value: unknown): PublicSubprocessor {
   };
 }
 
+function decodeTrustCenterUpdate(value: unknown): TrustCenterUpdate {
+  if (!isTrustCenterUpdate(value)) throw new Error("Invalid Trust Center update");
+  return { id: value.id, title: value.title, body: value.body, publishedAt: value.publishedAt };
+}
+
 /** Narrow untrusted JSON from `GET /api/public/trust-center/{slug}` to the contracted public shape. */
 export function decodePublicTrustCenter(value: unknown): PublicTrustCenter {
   if (
@@ -172,6 +179,9 @@ export function decodePublicTrustCenter(value: unknown): PublicTrustCenter {
     || !isOptionalString(value.summary)
     || (value.updatedAt !== undefined && value.updatedAt !== null && !isTimestamp(value.updatedAt))
     || !Array.isArray(value.documents)
+    || (value.updates !== undefined && !Array.isArray(value.updates))
+    || (value.emailEnabled !== undefined && typeof value.emailEnabled !== "boolean")
+    || (value.privacyRequestsEnabled !== undefined && typeof value.privacyRequestsEnabled !== "boolean")
     || typeof value.subprocessorsEnabled !== "boolean"
     || !Array.isArray(value.subprocessors)
     || (value.frameworks !== undefined && !Array.isArray(value.frameworks))
@@ -194,6 +204,9 @@ export function decodePublicTrustCenter(value: unknown): PublicTrustCenter {
     summary: value.summary ?? null,
     updatedAt: value.updatedAt ?? null,
     documents: value.documents.map((item) => decodePublicDocument(item, slug)),
+    updates: Array.isArray(value.updates) ? value.updates.map(decodeTrustCenterUpdate) : [],
+    emailEnabled: value.emailEnabled === true,
+    privacyRequestsEnabled: value.privacyRequestsEnabled === true,
     subprocessorsEnabled: value.subprocessorsEnabled,
     subprocessors: value.subprocessorsEnabled ? value.subprocessors.map(decodePublicSubprocessor) : [],
     frameworks: Array.isArray(value.frameworks) ? value.frameworks.map((item) => decodeFramework(item, slug)) : [],
@@ -218,34 +231,35 @@ export async function loadPublicTrustCenter(slug: string, signal?: AbortSignal):
     signal: withRequestTimeout(signal),
   });
   if (!response.ok) throw await readApiError(response);
-  return decodePublicTrustCenter(await response.json());
+  const data = decodePublicTrustCenter(await response.json());
+  if (data.slug !== slug) throw new Error("Invalid public Trust Center workspace");
+  return data;
 }
 
-export interface AccessRequestInput {
-  name: string;
-  email: string;
-  organisation: string;
-  purpose?: string;
-  documentIds: string[];
-}
+type VisitorEndpoint = "access-requests" | "privacy-requests" | "subscriptions" | "subscriptions/confirm" | "subscriptions/unsubscribe";
+type VisitorInput<E extends VisitorEndpoint> =
+  paths[`/api/public/trust-center/{slug}/${E}`]["post"]["requestBody"]["content"]["application/json"];
 
-/** Sends a visitor's request for documents shared on request. */
-export async function requestTrustCenterAccess(slug: string, input: AccessRequestInput): Promise<void> {
-  const response = await fetch(`${publicTrustCenterPath(slug)}/access-requests`, {
+/** Visitor forms and email links never use a signed-in session or put private input in a URL. */
+export async function postVisitorRequest<E extends VisitorEndpoint>(
+  slug: string,
+  endpoint: E,
+  input: VisitorInput<E>,
+): Promise<void> {
+  const response = await fetch(`${publicTrustCenterPath(slug)}/${endpoint}`, {
     method: "POST",
     cache: "no-store",
     credentials: "omit",
+    redirect: "error",
     headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({
-      name: input.name,
-      email: input.email,
-      organisation: input.organisation,
-      ...(input.purpose ? { purpose: input.purpose } : {}),
-      documentIds: input.documentIds,
-    }),
+    body: JSON.stringify(input),
     signal: withRequestTimeout(undefined),
   });
   if (!response.ok) throw await readApiError(response);
+}
+
+export function requestTrustCenterAccess(slug: string, input: VisitorInput<"access-requests">): Promise<void> {
+  return postVisitorRequest(slug, "access-requests", input);
 }
 
 function grantPath(slug: string, token: string): string {

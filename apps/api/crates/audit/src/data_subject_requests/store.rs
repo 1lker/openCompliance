@@ -52,7 +52,8 @@ use crate::{
             open_dsr_system_task, reassign_dsr_system_task, sync_dsr_task_due_dates,
         },
     },
-    route_guard::{Admits, Internal},
+    route_guard::{Admits, Internal, PRIVACY},
+    trust_center::privacy,
     validation::positive_id,
 };
 
@@ -738,8 +739,9 @@ async fn load_event_page(
 
     let mut events = raw_events
         .into_iter()
-        .map(|row| {
+        .map(|mut row| {
             let kind = DsrEventKind::parse(&row.kind).ok_or_else(internal_corrupt)?;
+            privacy::identify_actor(&mut row.actor);
             Ok(DsrAuditEvent {
                 id: row.id.to_string(),
                 kind,
@@ -876,8 +878,10 @@ pub async fn load_detail(
     let accepted_at = raw.accepted_at;
     let accepted_by = raw.accepted_by.clone();
     let anonymised_by = raw.anonymised_by.clone();
-    let created_by = raw.created_by.clone();
-    let updated_by = raw.updated_by.clone();
+    let mut created_by = raw.created_by.clone();
+    let mut updated_by = raw.updated_by.clone();
+    privacy::identify_actor(&mut created_by);
+    privacy::identify_actor(&mut updated_by);
     let completed_pause_days_for_notice = raw.completed_pause_days;
 
     let base = raw.into_summary(today, settings.due_soon_days)?;
@@ -1055,18 +1059,31 @@ pub struct CreateParams {
     pub requester_details: Option<RequesterDetailsInput>,
 }
 
-pub async fn create(
+pub(crate) enum Intake<'a> {
+    Member(&'a Member),
+    TrustCenter(&'a str),
+}
+
+pub(crate) async fn create(
     connection: &mut PgConnection,
-    member: &Member,
+    intake: Intake<'_>,
     params: CreateParams,
 ) -> Result<(StatusCode, i64), AppError> {
+    let (workspace_id, actor_id, owners) = match intake {
+        Intake::Member(member) => (
+            member.workspace_id.as_str(),
+            member.member_id.as_str(),
+            DSR_OWNERS,
+        ),
+        Intake::TrustCenter(slug) => (slug, privacy::TRUST_CENTER_ACTOR, PRIVACY),
+    };
     if let Some((existing_id, existing_digest)) = sqlx::query_as::<_, (i64, Vec<u8>)>(
         "SELECT id, request_digest
          FROM data_subject_requests
          WHERE workspace_id = $1 AND created_by_member_id = $2 AND request_id = $3",
     )
-    .bind(&member.workspace_id)
-    .bind(&member.member_id)
+    .bind(workspace_id)
+    .bind(actor_id)
     .bind(&params.request_id)
     .fetch_optional(&mut *connection)
     .await
@@ -1078,20 +1095,10 @@ pub async fn create(
         return Err(conflict(ErrorCode::RequestIdReused));
     }
 
-    access::require_admitted_member(
-        connection,
-        &member.workspace_id,
-        &params.owner_member_id,
-        &DSR_OWNERS,
-    )
-    .await?;
+    access::require_admitted_member(connection, workspace_id, &params.owner_member_id, &owners)
+        .await?;
 
-    verify_scope_entries(
-        connection,
-        &member.workspace_id,
-        &params.affected_system_ids,
-    )
-    .await?;
+    verify_scope_entries(connection, workspace_id, &params.affected_system_ids).await?;
 
     let initial_due_on = compute_initial_due_on(params.received_on).map_err(deadline_error)?;
     let requester_ref = match params.requester_ref {
@@ -1148,7 +1155,7 @@ pub async fn create(
          ON CONFLICT DO NOTHING
          RETURNING id",
     )
-    .bind(&member.workspace_id)
+    .bind(workspace_id)
     .bind(&requester_ref)
     .bind(params.received_on)
     .bind(params.intake_channel.as_str())
@@ -1164,7 +1171,7 @@ pub async fn create(
     .bind(step_verification_done)
     .bind(art19_applicable)
     .bind(art19_notice_status.as_str())
-    .bind(&member.member_id)
+    .bind(actor_id)
     .bind(&params.request_id)
     .bind(params.request_digest.as_slice())
     .fetch_optional(&mut *connection)
@@ -1178,8 +1185,8 @@ pub async fn create(
          FROM data_subject_requests
          WHERE workspace_id = $1 AND created_by_member_id = $2 AND request_id = $3",
     )
-    .bind(&member.workspace_id)
-    .bind(&member.member_id)
+    .bind(workspace_id)
+    .bind(actor_id)
     .bind(&params.request_id)
     .fetch_optional(&mut *connection)
     .await
@@ -1194,12 +1201,12 @@ pub async fn create(
     };
 
     if let Some(details) = params.requester_details {
-        upsert_requester_details(connection, member, dsr_id, Some(details)).await?;
+        upsert_requester_details(connection, workspace_id, actor_id, dsr_id, Some(details)).await?;
     }
 
     replace_affected_systems(
         connection,
-        &member.workspace_id,
+        workspace_id,
         dsr_id,
         &params.affected_system_ids,
     )
@@ -1207,10 +1214,10 @@ pub async fn create(
 
     record_dsr_event(
         connection,
-        &member.workspace_id,
+        workspace_id,
         dsr_id,
         DsrEventKind::Created,
-        &member.member_id,
+        actor_id,
         json!({
             "requesterRef": requester_ref,
             "receivedOn": params.received_on,
@@ -1221,8 +1228,8 @@ pub async fn create(
     .await?;
     record_activity(
         connection,
-        &member.workspace_id,
-        &member.member_id,
+        workspace_id,
+        actor_id,
         "dsr_created",
         Some(dsr_id),
     )
@@ -1290,7 +1297,8 @@ async fn replace_affected_systems(
 
 async fn upsert_requester_details(
     connection: &mut PgConnection,
-    member: &Member,
+    workspace_id: &str,
+    actor_id: &str,
     dsr_id: i64,
     details: Option<RequesterDetailsInput>,
 ) -> Result<(), AppError> {
@@ -1309,13 +1317,13 @@ async fn upsert_requester_details(
                      updated_by_member_id = EXCLUDED.updated_by_member_id,
                      updated_at = statement_timestamp()",
             )
-            .bind(&member.workspace_id)
+            .bind(workspace_id)
             .bind(dsr_id)
             .bind(details.full_name.as_deref())
             .bind(details.contact_email.as_deref())
             .bind(details.contact_details.as_deref())
             .bind(details.identifying_notes.as_deref())
-            .bind(&member.member_id)
+            .bind(actor_id)
             .execute(connection)
             .await
             .map_err(errors::database_input)?;
@@ -1325,7 +1333,7 @@ async fn upsert_requester_details(
                 "DELETE FROM data_subject_request_requesters
                  WHERE workspace_id = $1 AND dsr_id = $2",
             )
-            .bind(&member.workspace_id)
+            .bind(workspace_id)
             .bind(dsr_id)
             .execute(connection)
             .await
@@ -1526,7 +1534,14 @@ pub async fn update(
     .map_err(errors::database_input)?;
 
     if let Some(details) = params.update_requester_details {
-        upsert_requester_details(connection, member, dsr_id, details).await?;
+        upsert_requester_details(
+            connection,
+            &member.workspace_id,
+            &member.member_id,
+            dsr_id,
+            details,
+        )
+        .await?;
     }
     replace_affected_systems(
         connection,

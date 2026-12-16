@@ -5,6 +5,7 @@ import { Link } from "@astryxdesign/core/Link";
 import { MetadataListItem } from "@astryxdesign/core/MetadataList";
 import { Text } from "@astryxdesign/core/Text";
 import { useEffect, useRef, useState } from "react";
+import { useTranslation } from "react-i18next";
 import { publicAccentSwatch } from "../../appearance";
 import type { ApiError, WorkspaceAccess } from "../../api";
 import { useActionToast } from "../../ui/feedback";
@@ -53,7 +54,7 @@ import PublishedDocumentPeek, { TRUST_CENTER_PEEK_ID } from "./PublishedDocument
 import PublishedDocumentsSection from "./PublishedDocumentsSection";
 import { AreaNav } from "../../ui/layout";
 import { ToggleCard } from "../../ui/layout/SettingRow";
-import { EmptyState } from "../../ui/states/EmptyState";
+import UpdatesPage from "./UpdatesPage";
 import { parseTrustCenterSearch, sections, trustCenterHref, trustCenterSearch } from "./route";
 import SubprocessorsSection from "./SubprocessorsSection";
 import { isTrustCenterFailure, useTrustCenter } from "./useTrustCenter";
@@ -174,6 +175,7 @@ export default function TrustCenterView({
   onAccessChange: (error?: ApiError) => void;
 }) {
   const vm = useTrustCenter(access);
+  const { t } = useTranslation("trust-updates");
   const toast = useActionToast();
   const route = parseTrustCenterSearch(search);
   const requestsVm = useAccessRequests(access, route.section === "access");
@@ -627,19 +629,35 @@ export default function TrustCenterView({
     />
   );
 
+  const tabs = (
+    <AreaNav
+      label="Trust Center sections"
+      currentId={route.section}
+      items={sections.map(({ id, label }) => ({
+        id, label: id === "updates" ? t("tab") : label, href: trustCenterHref({ section: id }),
+        endContent: id === "access" && overview.pendingRequestCount > 0 ? overview.pendingRequestCount : undefined,
+      }))}
+    />
+  );
+  const notice = vm.status === "error" ? (
+    <PageFailure
+      kind="refresh"
+      headingLevel={2}
+      title="Trust Center could not be refreshed"
+      description={vm.loadedAt ? undefined : "Showing the last loaded Trust Center state."}
+      loadedAt={vm.loadedAt || undefined}
+      onRetry={vm.retry}
+    />
+  ) : undefined;
+
+  if (route.section === "updates") {
+    return <UpdatesPage access={access} settings={overview.settings} tabs={tabs} notice={notice} />;
+  }
+
   return (
     <Page
       type="register"
-      tabs={(
-        <AreaNav
-          label="Trust Center sections"
-          currentId={route.section}
-          items={sections.map(({ id, label }) => ({
-            id, label, href: trustCenterHref({ section: id }),
-            endContent: id === "access" && overview.pendingRequestCount > 0 ? overview.pendingRequestCount : undefined,
-          }))}
-        />
-      )}
+      tabs={tabs}
       primaryAction={route.section === "documents" && overview.documentStorageAvailable ? (
         <Button
           id={PUBLISH_DOCUMENT_BUTTON_ID}
@@ -648,16 +666,7 @@ export default function TrustCenterView({
           onClick={openPublish}
         />
       ) : undefined}
-      notice={vm.status === "error" ? (
-        <PageFailure
-          kind="refresh"
-          headingLevel={2}
-          title="Trust Center could not be refreshed"
-          description={vm.loadedAt ? undefined : "Showing the last loaded Trust Center state."}
-          loadedAt={vm.loadedAt || undefined}
-          onRetry={vm.retry}
-        />
-      ) : undefined}
+      notice={notice}
       facts={route.section === "overview" && overview.settings.publicVisible && (
         <Facts placement="page">
           <MetadataListItem label="Public page">
@@ -1324,10 +1333,6 @@ export default function TrustCenterView({
             ) : <Text color="secondary">No questions yet. Answer the ones buyers ask most, so they find them before they write.</Text>}
           </Region>
         </>
-      )}
-
-      {route.section === "updates" && (
-        <EmptyState variant="first-use" headingLevel={2}>No updates published yet</EmptyState>
       )}
     </Page>
   );

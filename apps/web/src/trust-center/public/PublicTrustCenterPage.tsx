@@ -1,8 +1,9 @@
-import { EmptyState } from "@astryxdesign/core/EmptyState";
+import { Button } from "@astryxdesign/core/Button";
 import { useState, type ReactNode } from "react";
+import { useTranslation } from "react-i18next";
 import { useActionToast } from "../../ui/feedback";
 import { OverlayPresence } from "../../ui/overlay/OverlayPresence";
-import { ContentStack, PageFailure, ProseMeasure } from "../../ui/layout";
+import { ContentStack, EmptyState, PageFailure, ProseMeasure } from "../../ui/layout";
 import { PageHeader } from "../../ui/PageHeader";
 import { WrittenText } from "../../ui/WrittenText";
 import { PublicContactSection } from "./PublicContactSection";
@@ -13,9 +14,11 @@ import { PublicSubprocessorsSection } from "./PublicSubprocessorsSection";
 import { PublicTrustCenterFacts } from "./PublicTrustCenterFacts";
 import { PublicTrustCenterShell } from "./PublicTrustCenterShell";
 import { PublicTrustCenterSkeleton } from "./PublicTrustCenterSkeleton";
+import { PublicUpdatesSection } from "./PublicUpdatesSection";
 import { RequestAccessDialog } from "./RequestAccessDialog";
 import type { PublicTrustCenterState } from "./types";
 import { usePublicBranding } from "./usePublicBranding";
+import { VisitorRequestForm, type VisitorRequest } from "./VisitorRequestForm";
 
 /** Anonymous public Trust Center page presenting published documents and optional subprocessor list. */
 export function PublicTrustCenterPage({
@@ -25,6 +28,8 @@ export function PublicTrustCenterPage({
   state: PublicTrustCenterState;
   appearanceMenu: ReactNode;
 }) {
+  const { t } = useTranslation("trust-visitor");
+  const [form, setForm] = useState<VisitorRequest | null>(null);
   const [requesting, setRequesting] = useState<readonly string[] | null>(null);
   const toast = useActionToast();
   const ready = state.kind === "ready" ? state.data : null;
@@ -41,11 +46,9 @@ export function PublicTrustCenterPage({
   if (state.kind === "not_found") {
     return (
       <PublicTrustCenterShell appearanceMenu={appearanceMenu}>
-        <EmptyState
-          headingLevel={1}
-          title="Trust Center not found"
-          description="Check the link with the organization that shared it."
-        />
+        <EmptyState variant="first-use" headingLevel={1} hint={t("notFoundHint")}>
+          {t("notFound")}
+        </EmptyState>
       </PublicTrustCenterShell>
     );
   }
@@ -54,13 +57,13 @@ export function PublicTrustCenterPage({
     return (
       <PublicTrustCenterShell
         appearanceMenu={appearanceMenu}
-        pageHeader={<PageHeader title="Trust Center" />}
+        pageHeader={<PageHeader title={t("trustCenter")} />}
         notice={(
           <PageFailure
             kind="load"
             headingLevel={2}
-            title="Could not load the Trust Center"
-            description="The Trust Center could not be retrieved. Try again."
+            title={t("loadError")}
+            description={t("loadHint")}
             isRetrying={state.isFetching}
             onRetry={state.retry}
           />
@@ -75,33 +78,49 @@ export function PublicTrustCenterPage({
   return (
     <PublicTrustCenterShell
       appearanceMenu={appearanceMenu}
-      pageHeader={summary ? (
-        <ContentStack>
-          <PageHeader title={data.title} />
-          <ProseMeasure>
-            <WrittenText color="secondary">{summary}</WrittenText>
-          </ProseMeasure>
-        </ContentStack>
-      ) : (
-        <PageHeader title={data.title} />
+      pageHeader={(
+        <PageHeader
+          title={data.title}
+          secondaryActions={data.privacyRequestsEnabled && (
+            <Button label={t("privacy.title")} variant="secondary" onClick={() => setForm("privacy")} />
+          )}
+        />
       )}
       notice={state.refreshFailed ? (
         <PageFailure
           kind="refresh"
           headingLevel={2}
-          title="Could not refresh the Trust Center"
-          description={state.loadedAt ? undefined : "Showing the last loaded results."}
+          title={t("refreshError")}
+          description={state.loadedAt ? undefined : t("refreshHint")}
           loadedAt={state.loadedAt || undefined}
           isRetrying={state.isFetching}
           onRetry={state.retry}
         />
       ) : undefined}
     >
-      {data.updatedAt && <PublicTrustCenterFacts data={data} />}
+      {(data.updatedAt || summary) && (
+        <ContentStack>
+          {data.updatedAt && <PublicTrustCenterFacts data={data} />}
+          {summary && (
+            <ProseMeasure>
+              <WrittenText color="secondary">{summary}</WrittenText>
+            </ProseMeasure>
+          )}
+        </ContentStack>
+      )}
 
       {data.frameworks.length > 0 && <PublicFrameworksSection frameworks={data.frameworks} />}
 
       <PublicDocumentsSection documents={data.documents} onRequestAccess={setRequesting} />
+
+      <PublicUpdatesSection
+        updates={data.updates}
+        onSubscribe={data.emailEnabled ? () => setForm("subscribe") : undefined}
+      />
+
+      <OverlayPresence value={form}>
+        {(kind) => <VisitorRequestForm kind={kind} slug={data.slug} onClose={() => setForm(null)} />}
+      </OverlayPresence>
 
       <OverlayPresence value={requesting}>
         {(selection) => (
@@ -114,7 +133,7 @@ export function PublicTrustCenterPage({
             onClose={() => setRequesting(null)}
             onSent={() => {
               setRequesting(null);
-              toast.done("Request sent");
+              toast.done(t("requestSent"));
             }}
           />
         )}

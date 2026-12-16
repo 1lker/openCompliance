@@ -98,6 +98,8 @@ RUN mkdir -p apps/api/src && printf 'fn main() {}\n' > apps/api/src/main.rs \
         -p open-compliance-tenable-vm -p open-compliance-qualys-vmdr \
     && rm -r apps/api/src apps/api/crates/*/src
 COPY apps/api/ apps/api/
+COPY apps/web/src/i18n/en/trust-mail.json apps/web/src/i18n/en/
+COPY apps/web/src/i18n/tr/trust-mail.json apps/web/src/i18n/tr/
 COPY deploy/github/app-manifest.json deploy/github/
 RUN cargo build --locked --release -p open-compliance-api
 
