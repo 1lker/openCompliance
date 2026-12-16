@@ -107,13 +107,15 @@ pub async fn save(
         if !valid_id(id) {
             return Err(AppError::invalid());
         }
-        sqlx::query("SELECT 1 FROM audit_engagements WHERE workspace_id = $1 AND id = $2 FOR KEY SHARE")
-            .bind(&member.workspace_id)
-            .bind(id)
-            .fetch_optional(&mut *tx)
-            .await
-            .map_err(errors::database_unavailable)?
-            .ok_or_else(AppError::not_found)?;
+        sqlx::query(
+            "SELECT 1 FROM audit_engagements WHERE workspace_id = $1 AND id = $2 FOR KEY SHARE",
+        )
+        .bind(&member.workspace_id)
+        .bind(id)
+        .fetch_optional(&mut *tx)
+        .await
+        .map_err(errors::database_unavailable)?
+        .ok_or_else(AppError::not_found)?;
     }
     let statement = if plan.revision == 0 {
         "INSERT INTO audit_programme
