@@ -292,6 +292,7 @@ export default function PolicyRecord({
   if (canManage && !isDraft && !retired && main?.action !== "revise") {
     transitions.push({ label: "New draft revision", action: "revise" });
   }
+  if (canReview && isDraft && !retired) transitions.push({ label: "Review revision", action: "review" });
   const items: DropdownMenuOption[] = [];
   if (canManage && isDraft) {
     items.push({ label: "Edit draft", isDisabled: disabled || retired, onClick: () => run("edit_draft") });

@@ -352,30 +352,34 @@ export default function NonconformityRecord({
         ? `NC-${nc.id} · Pinned revision ${nc.revision}`
         : `NC-${nc.id} · Revision ${nc.revision}`}
       headingRef={headingRef}
-      primaryAction={promoteEffectiveness ? (
-        <Button
-          label="Record effectiveness review"
-          variant="primary"
-          onClick={() => onReviewEffectiveness(detail)}
-        />
-      ) : canEdit ? (
-        <Button label="Edit details" variant="primary" onClick={() => onEdit(detail)} />
-      ) : canReviewEffectiveness ? (
-        <Button
-          label="Record effectiveness review"
-          variant="primary"
-          onClick={() => onReviewEffectiveness(detail)}
-        />
-      ) : undefined}
-      actions={canEdit && (
-        <RecordStatusSelect
-          label="Corrective action status"
-          value={NONCONFORMITY_STATUS_LABELS[nc.status]}
-          transitions={[{
-            label: nc.status === "open" ? "Mark action completed" : "Return to open",
-            onClick: () => onEdit(detail, nc.status === "open" ? "action_completed" : "open"),
-          }]}
-        />
+      primaryAction={(
+        <>
+          {canEdit && (
+            <RecordStatusSelect
+              label="Corrective action status"
+              value={NONCONFORMITY_STATUS_LABELS[nc.status]}
+              transitions={[{
+                label: nc.status === "open" ? "Mark action completed" : "Return to open",
+                onClick: () => onEdit(detail, nc.status === "open" ? "action_completed" : "open"),
+              }]}
+            />
+          )}
+          {promoteEffectiveness ? (
+            <Button
+              label="Record effectiveness review"
+              variant="primary"
+              onClick={() => onReviewEffectiveness(detail)}
+            />
+          ) : canEdit ? (
+            <Button label="Edit details" variant="primary" onClick={() => onEdit(detail)} />
+          ) : canReviewEffectiveness ? (
+            <Button
+              label="Record effectiveness review"
+              variant="primary"
+              onClick={() => onReviewEffectiveness(detail)}
+            />
+          ) : undefined}
+        </>
       )}
       secondaryActions={promoteEffectiveness && canEdit ? (
         <Button label="Edit details" variant="secondary" onClick={() => onEdit(detail)} />

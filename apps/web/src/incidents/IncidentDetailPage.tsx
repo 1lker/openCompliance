@@ -1000,6 +1000,7 @@ export default function IncidentDetailPage({
   const detail = useIncidentDetail(access, incidentId, onAccessChange);
   const incident = detail.data?.incident ?? null;
   const settings = detail.data?.settings;
+  const activity = useIncidentActivityPage(access, incidentId, null, Boolean(incident), onAccessChange).data;
 
   const [drawer, setDrawer] = useState<DetailDrawer>(null);
   const [linkedPeek, setLinkedPeek] = useState<LinkedRecordTarget | null>(null);
@@ -1123,16 +1124,12 @@ export default function IncidentDetailPage({
 
   const menuItems: MoreMenuProps["items"] = canManage
     ? [
-      ...(incident.state === "closed"
-        ? [{ id: "reopen", label: "Reopen incident", onClick: () => openSingleFact("state") }]
-        : []),
       ...(incident.state === "resolved"
         ? [{ id: "timeline", label: "Add timeline entry", onClick: () => openDrawer("timeline") }]
         : []),
       ...(incident.state !== "closed"
         ? [
           { id: "edit", label: incident.isExercise ? "Edit exercise" : "Edit incident", onClick: () => openDrawer("edit") },
-          { id: "state", label: "Change status", onClick: () => openSingleFact("state") },
           { id: "owner", label: "Change owner", onClick: () => openSingleFact("owner") },
           { id: "severity", label: "Change severity", onClick: () => openSingleFact("severity") },
           {
@@ -1146,12 +1143,6 @@ export default function IncidentDetailPage({
         ]
         : []),
       { id: "engagement", label: "Pin to engagement", onClick: () => openSingleFact("engagement") },
-      ...(incident.state !== "closed" && incident.state !== "resolved"
-        ? [
-          { type: "divider" as const },
-          { id: "close", label: "Close incident", onClick: () => openDrawer("close") },
-        ]
-        : []),
     ]
     : [];
 
@@ -1203,7 +1194,12 @@ export default function IncidentDetailPage({
       />
       {hasBreach && <Tab value="breach" label="Breach assessment" panelId="incident-panel-breach" />}
       <Tab value="details" label="Details" panelId="incident-panel-details" />
-      <Tab value="activity" label="Activity" panelId="incident-panel-activity" />
+      <Tab
+        value="activity"
+        label="Activity"
+        panelId="incident-panel-activity"
+        endContent={<TabCount value={activity?.events.length} hasMore={Boolean(activity?.nextBefore)} />}
+      />
     </TabList>
   );
 
