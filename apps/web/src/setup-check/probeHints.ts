@@ -44,9 +44,17 @@ export function localizedProbeHint(probe: SetupProbe, text: string, isExampleWor
   }
 
   const code = probe.code === "tls_unavailable" ? "endpoint_unreachable" : probe.code;
-  const key = code === "invalid_setting" || (code === "issuer_discovery_failed" && probe.id === "oidc_acr")
-    ? `probeHints.${probe.id}_${code}`
-    : `probeHints.${code}`;
-  if (i18n.getResource("en", "security-operations", key) !== text) return undefined;
-  return translate(isExampleWorkspace && code === "preview_sign_in" ? "probeHints.examplePreview" : key);
+  const specific = `probeHints.${probe.id}_${code}`;
+  const keys = [specific, `probeHints.${code}`];
+  if (probe.id === "google_cloud" && (code === "credential_unreadable" || code === "credential_refused")) {
+    keys.unshift(`${specific}_host`);
+  }
+  // Match the wording previously displayed for Google Cloud before translating the entire hint.
+  const displayed = code === "shared_sign_in_required" ? text.replace("shared OIDC sign-in", translate("setup.sharedSignIn", { lng: "en" })) : text;
+  for (const key of keys) {
+    if (i18n.getResource("en", "security-operations", key) === displayed) {
+      return translate(isExampleWorkspace && code === "preview_sign_in" ? "probeHints.examplePreview" : key);
+    }
+  }
+  return undefined;
 }

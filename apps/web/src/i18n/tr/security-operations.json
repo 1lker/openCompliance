@@ -2418,6 +2418,16 @@
     "demoRead": "Herkese açık demoda {{provider}} verileri okunamaz. {{settings}} ayarlarını kaldırın veya herkese açık demoyu kapatın.",
     "demoCredentials": "Herkese açık demoda {{provider}} kimlik bilgileri saklanamaz. {{settings}} ayarlarını kaldırın veya herkese açık demoyu kapatın.",
     "token": "{{provider}} API belirteci dosyası okunamıyor veya kullanılabilir bir belirteç içermiyor. {{setting}} ayarının sunucuda okunabilir ve boş olmayan bir dosyayı gösterdiğinden emin olun.",
-    "secret": "{{provider}} istemci gizli anahtarı dosyası okunamıyor veya kullanılabilir bir gizli anahtar içermiyor. {{setting}} ayarının sunucuda okunabilir ve boş olmayan bir dosyayı gösterdiğinden emin olun."
+    "secret": "{{provider}} istemci gizli anahtarı dosyası okunamıyor veya kullanılabilir bir gizli anahtar içermiyor. {{setting}} ayarının sunucuda okunabilir ve boş olmayan bir dosyayı gösterdiğinden emin olun.",
+    "google_cloud_public_demo": "Herkese açık demo modunda Google Cloud devre dışıdır. OPEN_COMPLIANCE_GCP_* ayarlarını kaldırın veya herkese açık demoyu kapatın.",
+    "google_cloud_shared_sign_in_required": "Google Cloud sağlayıcı kimlik bilgilerini sakladığından paylaşılan çalışma alanları için tek oturum açma gerekir. Tek oturum açmayı yapılandırın, ardından hizmeti yeniden başlatıp bu kontrolü tekrar çalıştırın.",
+    "google_cloud_scope_invalid": "İki ayardan yalnızca birini yapılandırın. Proje kimliklerini listelemek için OPEN_COMPLIANCE_GCP_PROJECTS, sayısal kuruluş kimliğini belirtmek için OPEN_COMPLIANCE_GCP_ORGANIZATION_ID ayarını kullanın.",
+    "google_cloud_credential_source_invalid": "Google Cloud kimlik bilgilerini OPEN_COMPLIANCE_GCP_SERVICE_ACCOUNT, OPEN_COMPLIANCE_GCP_CREDENTIALS_FILE veya OPEN_COMPLIANCE_GCP_USE_HOST_IDENTITY=true ile yapılandırın. Kimlik bilgileri dosyası diğer iki seçenekle birlikte kullanılamaz.",
+    "google_cloud_credential_unreadable_host": "Sunucunun meta veri hizmeti Google kimlik bilgisi döndürmedi. Sunucuya bir hizmet hesabının bağlı olduğunu doğrulayın veya bunun yerine bir Application Default Credentials dosyası ya da OPEN_COMPLIANCE_GCP_CREDENTIALS_FILE ayarını yapılandırın.",
+    "google_cloud_credential_unreadable": "Google kimlik bilgileri okunamadı. Bu sunucuda gcloud auth application-default login komutuyla giriş yapın, OPEN_COMPLIANCE_GCP_CREDENTIALS_FILE ayarında okunabilir bir anahtar dosyası belirtin veya sunucunun meta veri hizmetini kullanmak için OPEN_COMPLIANCE_GCP_USE_HOST_IDENTITY=true ayarını yapın.",
+    "google_cloud_credential_refused_host": "Google, sunucu kimlik bilgilerini veya başka bir hesap adına işlem yapma isteğini reddetti. Sunucuya bağlı hizmet hesabının etkin olduğunu doğrulayın ve bu hesaba OPEN_COMPLIANCE_GCP_SERVICE_ACCOUNT üzerinde roles/iam.serviceAccountTokenCreator rolünü verin.",
+    "google_cloud_credential_refused": "Google kimlik bilgilerini reddetti. Uygulamanın varsayılan oturumunun süresi dolduysa veya oturum iptal edildiyse bu sunucuda gcloud auth application-default login komutuyla yeniden giriş yapın. Aksi takdirde oturum açan kimliğe bağlayıcının hizmet hesabı üzerinde Service Account Token Creator rolünü verin veya anahtar dosyasını değiştirin.",
+    "google_cloud_google_unreachable": "Google belirteç uç noktalarına ulaşılamadı. Bu sunucudan oauth2.googleapis.com ve iamcredentials.googleapis.com adreslerine giden HTTPS bağlantılarını kontrol edin.",
+    "response_too_large": "Yanıt, kurulumda izin verilen boyutu aştı."
   }
 }

@@ -2418,6 +2418,16 @@
     "demoRead": "The public demo cannot read {{provider}}. Remove the {{settings}} settings or turn the public demo off.",
     "demoCredentials": "The public demo cannot hold {{provider}} credentials. Remove the {{settings}} settings or turn the public demo off.",
     "token": "The {{provider}} API token file cannot be read or holds no usable token. Check {{setting}} names a readable, non-empty file on the server.",
-    "secret": "The {{provider}} client secret file cannot be read or holds no usable secret. Check {{setting}} names a readable, non-empty file on the server."
+    "secret": "The {{provider}} client secret file cannot be read or holds no usable secret. Check {{setting}} names a readable, non-empty file on the server.",
+    "google_cloud_public_demo": "Google Cloud is off in public demo mode. Remove the OPEN_COMPLIANCE_GCP_* settings or turn the public demo off.",
+    "google_cloud_shared_sign_in_required": "Google Cloud holds provider credentials, so it needs shared single sign-on. Configure shared sign-in, then restart and run this check again.",
+    "google_cloud_scope_invalid": "Set exactly one of OPEN_COMPLIANCE_GCP_PROJECTS, a list of project IDs, and OPEN_COMPLIANCE_GCP_ORGANIZATION_ID, the numeric organization ID.",
+    "google_cloud_credential_source_invalid": "Set a Google Cloud credential: OPEN_COMPLIANCE_GCP_SERVICE_ACCOUNT, OPEN_COMPLIANCE_GCP_CREDENTIALS_FILE, or OPEN_COMPLIANCE_GCP_USE_HOST_IDENTITY=true. The credentials file cannot be combined with the other two.",
+    "google_cloud_credential_unreadable_host": "The host metadata server did not return a Google credential. Verify the host has an attached service account, or configure an Application Default Credentials file or OPEN_COMPLIANCE_GCP_CREDENTIALS_FILE instead.",
+    "google_cloud_credential_unreadable": "No Google credential could be read. Sign in with gcloud auth application-default login on this host, point OPEN_COMPLIANCE_GCP_CREDENTIALS_FILE at a readable key file, or set OPEN_COMPLIANCE_GCP_USE_HOST_IDENTITY=true to use the host metadata server.",
+    "google_cloud_credential_refused_host": "Google refused the host identity credential or impersonation. Verify the host's attached service account is active and grant it roles/iam.serviceAccountTokenCreator on OPEN_COMPLIANCE_GCP_SERVICE_ACCOUNT.",
+    "google_cloud_credential_refused": "Google refused the credential. If the application default login expired or was revoked, sign in again with gcloud auth application-default login on this host. Otherwise give the signed-in identity the Service Account Token Creator role on the connector's service account, or replace the key file.",
+    "google_cloud_google_unreachable": "Google's token endpoints could not be reached. Check outbound HTTPS access to oauth2.googleapis.com and iamcredentials.googleapis.com from this host.",
+    "response_too_large": "The response was larger than the deployment allows."
   }
 }

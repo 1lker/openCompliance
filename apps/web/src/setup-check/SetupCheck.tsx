@@ -1,4 +1,4 @@
-import { formatNumber } from "../i18n";
+import { formatNumber, i18n } from "../i18n";
 import { formatInlineCount, translate } from "../i18n/securityOperations";
 import { providerDisplay } from "../connectors/providerDisplay";
 import type { ConnectorProvider } from "../connectors/transport";
@@ -189,6 +189,8 @@ function formatProbeHint(probe: SetupProbe, isExampleWorkspace: boolean): string
   }
   const localized = localizedProbeHint(probe, text, isExampleWorkspace);
   if (localized) return localized;
+  // Preserve unrecognized diagnostics in full. The legacy substitutions below only reword English.
+  if (i18n.language !== "en") return text || undefined;
   if (isExampleWorkspace) {
     text = text.replace(/Sign-in uses preview access/g, translate("setup.exampleSignIn"));
   }
