@@ -96,3 +96,41 @@ test("Open takes approval notifications to the record without making a decision"
   await expect(page).toHaveURL(/\/changes\/2$/);
   await expect.poll(() => state.reads).toEqual([{ ids: [2] }]);
 });
+
+test("the failed checks of one run are one row that opens the failed results and marks each of them read", { tag: "@narrow" }, async ({ page }) => {
+  const check = (id: number, title: string, readAt: string | null): InboxItem => ({
+    ...item(id, `A check failed: ${title}`, "failed_checks", readAt, `/evidence?check=${id}`),
+    event: "check_failed",
+    createdAt: `2026-12-15T23:12:0${id}Z`,
+  });
+  const state = await mockInbox(page, [
+    check(6, "MFA enforced for administrators", null),
+    { ...check(5, "", null), title: "4 checks failed in GitHub", linkPath: "/evidence?result=failed" },
+    { ...item(4, "Snowflake needs attention", "connector_health", null, "/connectors"), createdAt: "2026-12-15T23:12:04Z" },
+    check(3, "Backups are encrypted", "2026-12-15T23:30:00Z"),
+    { ...check(2, "Disks are encrypted", null), createdAt: "2026-12-14T23:12:02Z" },
+  ]);
+  await page.route("**/api/evidence*", (route) => route.fulfill({ status: 404, json: { error: "not_found" } }));
+  await page.goto("/inbox");
+
+  const rows = page.getByRole("list", { name: "Inbox" }).getByRole("listitem");
+  await expect(rows).toHaveCount(3);
+  await expect(rows.nth(0)).toContainText("6 checks failed");
+  await expect(rows.nth(0)).toContainText("New");
+  await expect(rows.nth(1)).toContainText("Snowflake needs attention");
+  await expect(rows.nth(2)).toContainText("A check failed: Disks are encrypted");
+
+  await rows.nth(0).getByRole("button", { name: "Show checks" }).click();
+  await expect(rows).toHaveCount(6);
+  await expect(rows.nth(1)).toContainText("A check failed: MFA enforced for administrators");
+  await expect(rows.nth(3)).toContainText("A check failed: Backups are encrypted");
+  await expect(rows.nth(3)).not.toContainText("New");
+  await expect(page.getByRole("link", { name: "4 checks failed in GitHub" })).toHaveAttribute("href", "/evidence?result=failed");
+  await expect(page.getByRole("link", { name: "A check failed: Backups are encrypted" })).toHaveAttribute("href", "/evidence?check=3");
+  await rows.nth(0).getByRole("button", { name: "Hide checks" }).click();
+  await expect(rows).toHaveCount(3);
+
+  await page.getByRole("link", { name: "6 checks failed" }).click();
+  await expect(page).toHaveURL(/\/evidence\?result=failed$/);
+  await expect.poll(() => state.reads).toEqual([{ ids: [6, 5] }]);
+});

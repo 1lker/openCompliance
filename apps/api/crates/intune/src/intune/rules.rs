@@ -16,7 +16,7 @@ pub mod defender;
 pub mod disk_encryption;
 pub mod tamper_protection;
 
-use std::collections::BTreeSet;
+use std::collections::{BTreeMap, BTreeSet};
 
 use chrono::{DateTime, Duration, Utc};
 use open_compliance_connectors::device_roster;
@@ -951,4 +951,31 @@ pub fn device_roster(inputs: &Snapshot) -> device_roster::Roster {
         complete: true,
         devices,
     }
+}
+
+/// What the Intune run read about each managed device of [`device_roster`]: its primary user,
+/// encryption, OS version and last sync.
+pub fn device_postures(receipt: &Receipt) -> Vec<device_roster::DevicePosture> {
+    let verdicts: BTreeMap<&str, DiskEncryptionStanding> = receipt
+        .disk_encryption
+        .devices
+        .iter()
+        .map(|device| (device.id.as_str(), device.standing))
+        .collect();
+    receipt
+        .inputs
+        .managed_devices
+        .iter()
+        .map(|device| device_roster::DevicePosture {
+            device_id: device.id.clone(),
+            user_email: device.user_principal_name.clone(),
+            disk_encrypted: match verdicts.get(device.id.as_str()) {
+                Some(DiskEncryptionStanding::Encrypted) => Some(true),
+                Some(DiskEncryptionStanding::NotEncrypted) => Some(false),
+                _ => None,
+            },
+            os_version: device.os_version.clone(),
+            last_seen_at: device.last_sync_date_time,
+        })
+        .collect()
 }

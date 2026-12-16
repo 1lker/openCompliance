@@ -35,6 +35,7 @@ import { workspaceHref } from "../routes/paths";
 import { views } from "../workspace-nav";
 import { meets } from "../workspace-session/capabilities";
 import type { NavigateSearchOptions } from "../workspace-session/useWorkspaceNavigation";
+import { AdHocTaskForm } from "./AdHocTaskForm";
 import BulkAssignOwnerDialog from "./BulkAssignOwnerDialog";
 import BulkDueDateDialog from "./BulkDueDateDialog";
 import { availableKindOptions, groupTitle, MyWorkFilterBar } from "./MyWorkFilters";
@@ -461,6 +462,7 @@ export default function MyWork({
   const isAutoHeight = useIsAutoHeightViewport();
   const queryClient = useQueryClient();
   const canManageTeam = meets(access, TEAM_QUEUE_REQUIRES);
+  const [creatingTask, setCreatingTask] = useState(false);
   const [localSearch, setLocalSearch] = useState("");
   const activeSearch = search ?? localSearch;
   const parsed = useMemo(() => parseMyWorkSearch(activeSearch, canManageTeam), [activeSearch, canManageTeam]);
@@ -476,7 +478,7 @@ export default function MyWork({
   const scopeDescription = SCOPE_DESCRIPTIONS[activeScope];
   const showsProgress = access.role === "participant" && activeScope === "mine";
   const progress = useParticipantProgress(access, showsProgress);
-  const hasProgressTiles = progress.policy !== null || progress.training !== null;
+  const hasProgressTiles = progress.policy !== null || progress.training !== null || progress.devices !== null;
   const peekKey = new URLSearchParams(activeSearch).get("peek") || null;
 
   const [selectedKeys, setSelectedKeys] = useState<Set<string>>(() => new Set());
@@ -974,6 +976,19 @@ export default function MyWork({
   const dueDialog = dialog?.kind === "due" ? dialog : null;
   const overlays = (
     <>
+      <OverlayPresence value={creatingTask && canManageTeam}>
+        <AdHocTaskForm
+          access={access}
+          today={data?.asOf && /^\d{4}-\d{2}-\d{2}/.test(data.asOf) ? data.asOf.slice(0, 10) : null}
+          onClose={() => setCreatingTask(false)}
+          onSaved={(_task, message) => {
+            setCreatingTask(false);
+            toast.done(message);
+            void retry();
+          }}
+          onAccessError={onAccessError}
+        />
+      </OverlayPresence>
       <WorkItemPeek
         access={access}
         rows={allVisibleRows}
@@ -1064,6 +1079,9 @@ export default function MyWork({
       headingRef={headingRef}
       toolbar={showsProgress ? undefined : filterBarNode}
       notice={notice}
+      primaryAction={canManageTeam ? (
+        <Button label="New task" variant="primary" isDisabled={creatingTask} onClick={() => setCreatingTask(true)} />
+      ) : undefined}
       overlays={overlays}
       isBusy={isFetching}
     >

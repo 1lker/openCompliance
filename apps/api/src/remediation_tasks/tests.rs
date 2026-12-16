@@ -3450,6 +3450,7 @@ async fn list_remediation_tasks_status_open_returns_older_open_tasks_past_twenty
     assert!(closed_tasks.iter().all(|t| t["status"] == "verified"));
 }
 
+mod ad_hoc;
 mod assignee_check;
 mod disconnected_connector;
 mod exception_coverage;
