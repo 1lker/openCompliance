@@ -10,6 +10,7 @@ import { scanAccessibility } from "./support/accessibility";
 import { coverage as sampleCoverage, mockConnectorCoverage, nothingConnected } from "./support/connectorCoverage";
 import { connectorGroup, connectorRows, connectorTables, openConnectorGroups } from "./support/connectorList";
 import { refusedSave } from "./support/refusedSave";
+import { previewFramework } from "./support/frameworkCatalogue";
 import { dismissToasts, notifications } from "./support/toast";
 import { revealFilterCombobox } from "./support/filterBar";
 import { settleReads } from "./support/settledReads";
@@ -2272,7 +2273,7 @@ test("invalidates connector coverage after connector actions and framework chang
   const rail = await openNavigation(page);
   await rail.getByRole("link", { name: "Frameworks", exact: true }).click();
   await expect(page.getByRole("heading", { name: "Frameworks", level: 1 })).toBeVisible();
-  await page.getByRole("button", { name: "View ISO/IEC 27001", exact: true }).click();
+  await previewFramework(page, "Security", "ISO/IEC 27001");
   await page.getByRole("dialog", { name: "ISO/IEC 27001", exact: true }).getByRole("button", { name: "Activate ISO/IEC 27001", exact: true }).click();
   await page.getByRole("alertdialog", { name: "Activate ISO/IEC 27001?" }).getByRole("button", { name: "Activate ISO/IEC 27001" }).click();
   await expect(page.getByRole("alertdialog")).toHaveCount(0);

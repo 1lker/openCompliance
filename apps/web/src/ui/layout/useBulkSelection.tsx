@@ -25,6 +25,15 @@ export type BulkSelection<T extends Record<string, unknown>> = {
   /** The toolbar's count, saying so when the limit stopped the selection. */
   countLabel: (count: number) => string;
   clear: () => void;
+  /** The one select-all of a list drawn as several tables (`SelectAllRow`), the same as a single table's header checkbox. */
+  selectAll: SelectAllState;
+};
+
+/** A select-all checkbox: it follows the rows on screen, and a click selects or clears all of them. */
+export type SelectAllState = {
+  value: boolean | "indeterminate";
+  isDisabled: boolean;
+  toggle: () => void;
 };
 
 /**
@@ -156,12 +165,19 @@ export function useBulkSelection<T extends Record<string, unknown>>({
 
   const items = useMemo(() => [...selected].map(([id, label]) => ({ id, label })), [selected]);
 
+  const selectAll = useMemo<SelectAllState>(() => ({
+    value: allSelected ? true : someSelected ? "indeterminate" : false,
+    isDisabled: headerDisabled,
+    toggle: () => selectVisibleRef.current(!allSelected),
+  }), [allSelected, someSelected, headerDisabled]);
+
   return {
     plugin,
     state,
     items,
     countLabel: (count) => (count >= limit ? `${count} selected, the most at once` : `${count} selected`),
     clear: state.clearSelection,
+    selectAll,
   };
 }
 
