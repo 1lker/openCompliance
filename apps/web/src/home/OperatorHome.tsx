@@ -7,7 +7,7 @@ import { HomeFocus, Page } from "../ui/layout";
 import { RecentChecks } from "../WorkspaceOverview";
 import { lacksViewCapability, reachesSection } from "../workspace-session/capabilities";
 import FirstRunGuide, { guidesFirstRun } from "./FirstRunGuide";
-import { HomeChecks, HomeFrameworks, HomePeople } from "./HomeCounts";
+import { HomeChecks, HomeFrameworks } from "./HomeCounts";
 import { HomeReads, HomeReadsBanner } from "./homeReads";
 import HomeQueue from "./HomeQueue";
 import HomeRecentActivity from "./HomeRecentActivity";
@@ -62,7 +62,6 @@ export default function OperatorHome({
             <>
               {isDemoWorkspace && <HomeChecks access={access} overview={overview} />}
               <HomeFrameworks access={access} onAccessChange={onAccessChange} />
-              <HomePeople access={access} />
             </>
           )}
           setup={!isDemoWorkspace && (
