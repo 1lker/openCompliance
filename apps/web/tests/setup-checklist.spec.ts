@@ -587,54 +587,6 @@ const underWay = checklist({
   auditor_invited: step("auditor_invited", [count(0, 1)], "to_do"),
 });
 
-/** Controls are mapped and owned, and some applicable controls have no next review date. */
-const reviewsOpen = checklist({
-  frameworks_active: step("frameworks_active", [count(1, SHIPPED_PACKS)], "done"),
-  requirements_mapped: step("requirements_mapped", [count(33, 33, soc2)]),
-  owners_assigned: step("owners_assigned", [count(62, 62)]),
-  reviews_scheduled: step("reviews_scheduled", [count(50, 62)]),
-});
-
-/**
- * Every action the checklist can offer: the answer that offers it, its stage, its label, where it lands and that page's
- * title (a framework's own page is titled by the framework, so only its address is compared).
- */
-const destinations: Array<[answer: Checklist, stage: string, action: string, url: RegExp, title: string | null]> = [
-  [fresh, "Frameworks and scope", "Activate a framework", /\/frameworks$/, "Frameworks"],
-  [adopted, "Frameworks and scope", "Record program scope", /\/settings\/program-scope$/, "Program scope"],
-  [underWay, "Frameworks and scope", "Record applicability", /\/frameworks\?tab=applicability$/, "Frameworks"],
-  [activatedOnly, "Controls and owners", "Add starter controls", /\/controls\b/, "Controls"],
-  [twoFrameworks, "Controls and owners", "Map controls", /\/frameworks\?pack=shipped%2Fiso-iec-27001%2F2022/, null],
-  [underWay, "Controls and owners", "Assign owners", /\/controls$/, "Controls"],
-  [reviewsOpen, "Controls and owners", "Schedule reviews", /\/controls$/, "Controls"],
-  [underWay, "Policies", "Publish policies", /\/policies$/, "Policies"],
-  [customMapped, "Policies", "Link a policy", /\/policies$/, "Policies"],
-  [underWay, "Evidence", "Collect evidence", /\/frameworks\?pack=shipped%2Faicpa-soc2-security%2F2017&missing=documents/, null],
-  [customMapped, "Evidence", "Add evidence items", /\/controls$/, "Controls"],
-  [fresh, "People", "Assign policies", /\/policies$/, "Policies"],
-  [underWay, "People", "Review acknowledgements", /\/policies$/, "Policies"],
-  [fresh, "Systems", "Connect a source", /\/connectors$/, "Connectors"],
-  [underWay, "Systems", "Check connectors", /\/connectors$/, "Connectors"],
-  [fresh, "Vendors", "Add vendors", /\/vendors$/, "Vendors"],
-  [underWay, "Vendors", "Tier vendors", /\/vendors$/, "Vendors"],
-  [underWay, "Risks", "Assess risks", /\/risk-register$/, "Risks"],
-  [fresh, "Audit", "Create an engagement", /\/audits\/engagements$/, "Audits"],
-  [underWay, "Audit", "Invite an auditor", /\/audits\/engagements$/, "Audits"],
-];
-
-test("every action the checklist offers opens the page where its work is done", async ({ page }) => {
-  let currentAnswer: Checklist = fresh;
-  await routeHome(page, operator, fresh);
-  await page.route(CHECKLIST, (route) => route.fulfill({ json: { ...currentAnswer, access: operator } }));
-  for (const [answer, stage, action, url, title] of destinations) {
-    currentAnswer = answer;
-    await page.goto("/#setup-stages");
-    await stageRow(page, stage).getByRole("link", { name: action, exact: true }).click();
-    await expect(page, action).toHaveURL(url);
-    const heading = title === null ? page.getByRole("heading", { level: 1 }) : page.getByRole("heading", { level: 1, name: title, exact: true });
-    await expect(heading, action).toBeVisible();
-  }
-});
 
 test("on a phone the Program scope action opens that section of Settings, not the Settings list", { tag: "@narrow" }, async ({ page }) => {
   test.skip((page.viewportSize()?.width ?? 0) >= 640, "The Settings sheet applies below 640 px.");

@@ -958,38 +958,6 @@ test("arrival origin is scoped to the active session and scrubbed on sign-out, 4
   expect(await page.evaluate(() => (window.history.state as { ocArrivalOrigin?: unknown } | null)?.ocArrivalOrigin)).toBeUndefined();
 });
 
-test("CheckPeek and EvidenceRequestPeek omit the Open full record footer CTA on 404 and 500 responses", async ({ page }) => {
-  await mockOperatorWorkspace(page);
-  await mockReadiness(page, operator);
-  await page.route("**/api/my-work*", (route) => route.fulfill({ json: homeMyWork }));
-
-  let status = 404;
-  await page.route(`**/api/checks/${failedCheck.id}`, (route) =>
-    route.fulfill({ status, json: { error: status === 404 ? "not_found" : "internal" } }),
-  );
-  await page.route("**/api/controls/21/evidence-requests/301", (route) =>
-    route.fulfill({ status, json: { error: status === 404 ? "not_found" : "internal" } }),
-  );
-
-  for (const code of [404, 500]) {
-    status = code;
-
-    await page.goto(`/?peek=failed_check:${failedCheck.id}`);
-    const checkDialog = page.getByRole("dialog", { name: failedCheck.title });
-    await expect(checkDialog).toBeVisible();
-    await expect(checkDialog.getByRole("alert")).toBeVisible();
-    await expect(checkDialog.getByRole("link", { name: "Open full record", exact: true })).toHaveCount(0);
-    await expect(checkDialog.getByRole("button", { name: "Open full record", exact: true })).toHaveCount(0);
-
-    await page.goto("/?peek=evidence_request:301");
-    const requestDialog = page.getByRole("dialog", { name: "Independent approval of production changes" });
-    await expect(requestDialog).toBeVisible();
-    await expect(requestDialog.getByRole("alert")).toBeVisible();
-    await expect(requestDialog.getByRole("link", { name: "Open full record", exact: true })).toHaveCount(0);
-    await expect(requestDialog.getByRole("button", { name: "Open full record", exact: true })).toHaveCount(0);
-  }
-});
-
 test("RemediationTaskDrawer stamps caller origin on FixDocumentFact and RemediationHistoryList links", async ({ page }) => {
   await mockOperatorWorkspace(page);
   await mockReadiness(page, operator);

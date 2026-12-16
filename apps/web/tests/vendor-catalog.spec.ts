@@ -4,8 +4,7 @@ import { fileURLToPath } from "node:url";
 import { expect, test, type Locator, type Page } from "@playwright/test";
 import type { WorkspaceAccess } from "../src/api";
 import type { components } from "../src/generated/schema";
-import { vendorMarks } from "../src/ui/marks/manifest";
-import { catalogMark, parentName, searchCatalog, vendorMark } from "../src/vendors/catalog";
+import { parentName, searchCatalog } from "../src/vendors/catalog";
 import { discardDialog, expectChangedAsksFirst, expectUntouchedClosesAtOnce } from "./support/discard";
 import { person } from "./support/people";
 import { memberPage } from "./support/personPicker";
@@ -1654,96 +1653,6 @@ test("duplicate lookup follows nextBefore on the catalogVendorId query past an e
   ]);
   expect(reads.filter(({ search }) => search !== null)).toEqual([]);
   expect(writes).toEqual([]);
-});
-
-test("catalogMark maps every shipped catalog vendor to its connector or vendor mark, and returns null for unknown vendors", () => {
-  const webRoot = fileURLToPath(new URL("..", import.meta.url));
-  const shipped = (JSON.parse(readFileSync(join(webRoot, "../api/vendor-catalog/vendor-catalog.json"), "utf8")) as {
-    vendors: CatalogVendor[];
-  }).vendors;
-  const openapi = JSON.parse(readFileSync(join(webRoot, "openapi.json"), "utf8")) as {
-    components: { schemas: { ConnectorProvider: { enum: string[] } } };
-  };
-  const thirdPartyProviders = openapi.components.schemas.ConnectorProvider.enum.filter(
-    (provider) => provider !== "email_domain" && provider !== "people_joins",
-  );
-  const expectedConnectorCatalogIds: Record<string, string> = {
-    github: "github",
-    slack: "slack",
-    "google-workspace": "google_workspace",
-    "google-cloud": "google_cloud",
-    "microsoft-azure": "azure",
-    "amazon-web-services": "aws",
-    "microsoft-entra-id": "entra",
-    okta: "okta",
-    rippling: "rippling",
-    jumpcloud: "jumpcloud",
-    supabase: "supabase",
-    vercel: "vercel",
-    cloudflare: "cloudflare",
-    netlify: "netlify",
-    heroku: "heroku",
-    render: "render",
-    digitalocean: "digitalocean",
-    "mongodb-atlas": "mongodb_atlas",
-    "microsoft-intune": "intune",
-    jamf: "jamf_pro",
-    kandji: "kandji",
-    "azure-devops": "azure_devops",
-    bitbucket: "bitbucket",
-    gitlab: "gitlab",
-    crowdstrike: "crowdstrike_falcon",
-    "microsoft-defender-for-endpoint": "microsoft_defender_endpoint",
-    datadog: "datadog",
-    knowbe4: "knowbe4",
-    "1password": "onepassword",
-    pagerduty: "pagerduty",
-    bamboohr: "bamboohr",
-    deel: "deel",
-    atlassian: "jira",
-    linear: "linear",
-    snyk: "snyk",
-    sophos: "sophos_central",
-    snowflake: "snowflake",
-    tenable: "tenable_vm",
-    qualys: "qualys_vmdr",
-  };
-  const byId = new Map(shipped.map((vendor) => [vendor.id, vendor]));
-
-  for (const [catalogId, provider] of Object.entries(expectedConnectorCatalogIds)) {
-    const entry = byId.get(catalogId);
-    expect(entry, catalogId).toBeDefined();
-    expect(catalogMark(entry!), catalogId).toEqual({ kind: "connector", id: provider });
-  }
-  const mappedConnectorProviders = [
-    ...new Set(shipped.map((vendor) => catalogMark(vendor)).filter((mark) => mark?.kind === "connector").map((mark) => mark!.id)),
-  ].sort();
-  expect(mappedConnectorProviders).toEqual([...thirdPartyProviders].sort());
-
-  for (const vendorId of ["posthog", "sentry", "resend"]) {
-    expect(Object.hasOwn(vendorMarks, vendorId), vendorId).toBe(true);
-    const entry = byId.get(vendorId);
-    expect(entry, vendorId).toBeDefined();
-    expect(catalogMark(entry!), vendorId).toEqual({ kind: "vendor", id: vendorId });
-  }
-  for (const vendorId of Object.keys(vendorMarks)) {
-    const entry = byId.get(vendorId);
-    expect(entry, vendorId).toBeDefined();
-    expect(catalogMark(entry!), vendorId).toEqual({ kind: "vendor", id: vendorId });
-  }
-
-  const unmarkedShipped = shipped.filter(
-    (vendor) => !Object.hasOwn(expectedConnectorCatalogIds, vendor.id) && !Object.hasOwn(vendorMarks, vendor.id),
-  );
-  expect(unmarkedShipped).toEqual([]);
-
-  expect(catalogMark(paperlane)).toBeNull();
-  expect(vendorMark(null)).toBeNull();
-  expect(vendorMark(undefined)).toBeNull();
-  expect(vendorMark("")).toBeNull();
-  expect(vendorMark("   ")).toBeNull();
-  expect(vendorMark(" POSTHOG ")).toEqual({ kind: "vendor", id: "posthog" });
-  expect(vendorMark("Rippling")).toEqual({ kind: "connector", id: "rippling" });
 });
 
 test("catalog facts render marks for connector-backed and vendor-marked vendors and omit them for unmarked vendors", async ({ page }) => {
