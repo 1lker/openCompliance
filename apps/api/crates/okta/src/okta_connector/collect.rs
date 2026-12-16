@@ -38,16 +38,27 @@ struct Role {
 #[derive(Deserialize)]
 struct Group {
     id: String,
+    profile: Option<GroupProfile>,
+}
+
+#[derive(Deserialize)]
+struct GroupProfile {
+    name: Option<String>,
 }
 
 #[derive(Deserialize)]
 struct Profile {
+    email: Option<String>,
+    #[serde(rename = "displayName")]
+    display_name: Option<String>,
     #[serde(default)]
     login: Option<String>,
 }
 
 #[derive(Deserialize)]
 struct User {
+    #[serde(rename = "lastLogin")]
+    last_login: Option<chrono::DateTime<chrono::Utc>>,
     id: String,
     status: String,
     #[serde(default)]
@@ -355,6 +366,20 @@ impl Okta {
         if user.id != id {
             return Err(SourceError::InvalidResponse);
         }
+        self.details(user, engine, token, deadline, false)
+            .await
+            .map(Some)
+    }
+
+    async fn details(
+        &self,
+        user: User,
+        engine: Option<Engine>,
+        token: &AccessToken,
+        deadline: Instant,
+        prefer_group_names: bool,
+    ) -> Result<Account, SourceError> {
+        let id = checked(&user.id)?;
         let factors: Vec<Factor> = self
             .list::<FactorItem>(
                 &format!("/api/v1/users/{id}/factors"),
@@ -407,14 +432,22 @@ impl Okta {
                 deadline,
             )
             .await?;
-        Ok(Some(Account {
+        Ok(Account {
             user_id: user.id,
             login: user.profile.and_then(|profile| profile.login),
             status: user.status,
             factors,
             authenticator_enrollments,
-            group_ids: groups.into_iter().map(|group| group.id).collect(),
-        }))
+            group_ids: groups
+                .into_iter()
+                .map(|group| {
+                    if prefer_group_names && let Some(name) = group.profile.and_then(|p| p.name) {
+                        return name;
+                    }
+                    group.id
+                })
+                .collect(),
+        })
     }
 
     /// The authentication policy that holds the Okta Admin Console app, with its rules; `None`
@@ -468,4 +501,57 @@ impl Okta {
         }
         Ok(None)
     }
+}
+
+pub async fn review_accounts(
+    config: &super::Config,
+) -> Option<Vec<open_compliance_connectors::ReviewIdentity>> {
+    use crate::connector_contract::identity_evidence::Enrollment;
+    use futures_util::{StreamExt, stream};
+    let key = super::PrivateKey::new(tokio::fs::read_to_string(&config.key_file).await.ok()?);
+    let client = &config.okta;
+    let token = client
+        .token_for_scope(
+            &key,
+            &config.client_id,
+            config.key_id.as_deref(),
+            USERS_SCOPE,
+        )
+        .await
+        .ok()?;
+    let deadline = super::deadline();
+    let users = client
+        .list::<User>("/api/v1/users", &[], array, &token, deadline)
+        .await
+        .ok()?;
+    let engine = client.engine(deadline).await;
+    let token = &token;
+    let rows = stream::iter(users)
+        .map(|mut user| async move {
+            let display_name = user.profile.as_mut().and_then(|p| p.display_name.take());
+            let email = user.profile.as_mut().and_then(|p| p.email.take());
+            let last_activity = user.last_login;
+            let details = client
+                .details(user, engine, token, deadline, true)
+                .await
+                .ok()?;
+            let mfa = match super::rules::enrollment(&details) {
+                Enrollment::Enrolled => Some(true),
+                Enrollment::NotEnrolled => Some(false),
+                Enrollment::Undetermined => None,
+            };
+            Some(open_compliance_connectors::ReviewIdentity {
+                subject: Some(details.user_id.clone()),
+                account: details.login.unwrap_or(details.user_id),
+                display_name,
+                email,
+                roles: details.group_ids,
+                mfa,
+                last_activity,
+            })
+        })
+        .buffered(6)
+        .collect::<Vec<_>>()
+        .await;
+    rows.into_iter().collect()
 }

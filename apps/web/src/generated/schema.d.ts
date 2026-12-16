@@ -12749,6 +12749,54 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/access-reviews/sources": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["accessReviewSystems"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/access-reviews/{id}/changes": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["recordAccessChange"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/access-reviews/{id}/export": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["exportAccessReview"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
 }
 export type webhooks = Record<string, never>;
 export interface components {
@@ -12799,7 +12847,7 @@ export interface components {
          * @description The reviewer's decision on one account.
          * @enum {string}
          */
-        AccessDecision: "keep" | "revoke";
+        AccessDecision: "keep" | "change" | "revoke";
         /** @enum {string} */
         AccessEndReason: "ended" | "completed" | "revoked" | "removed";
         /** @description The most recently ended engagement of a reviewer whose access has ended. */
@@ -12896,11 +12944,13 @@ export interface components {
             signedOffAt: string | null;
             signedOffBy: components["schemas"]["PersonRef"] | null;
             source: components["schemas"]["AccessReviewSource"];
-            /** @description Which export a pasted list came from; null for workspace members. */
+            /** @description Export provenance or the selected providers. Null for workspace members. */
             sourceNote: string | null;
             startedBy: components["schemas"]["PersonRef"];
             status: components["schemas"]["AccessReviewStatus"];
             systemName: string;
+            /** Format: int64 */
+            openChangeCount: number;
         };
         /** @description One account of a review's frozen list, with its decision and removal. */
         AccessReviewAccount: {
@@ -12929,13 +12979,26 @@ export interface components {
             removedOn: string | null;
             role: string | null;
             state: components["schemas"]["AccessReviewAccountState"];
+            /** Format: date-time */
+            changeRecordedAt?: string | null;
+            changeRecordedBy?: components["schemas"]["PersonRef"] | null;
+            changeReference?: string | null;
+            /** Format: date */
+            changedOn?: string | null;
+            email?: string | null;
+            /** Format: date-time */
+            fetchedAt?: string | null;
+            groups?: string[] | null;
+            /** Format: date-time */
+            lastActivity?: string | null;
+            mfa?: boolean | null;
+            provider?: string | null;
         };
         /**
-         * @description Where one account stands: not decided yet, kept, revoked with its removal still to record, or
-         *     revoked and removed.
+         * @description The decision and, for revoked access, whether removal has been recorded.
          * @enum {string}
          */
-        AccessReviewAccountState: "to_decide" | "kept" | "removal_open" | "removed";
+        AccessReviewAccountState: "to_decide" | "kept" | "changed" | "removal_open" | "removed";
         /** @description One access review with its frozen list and what the viewer may do with it. */
         AccessReviewDetail: {
             access: components["schemas"]["Member"];
@@ -12968,7 +13031,7 @@ export interface components {
          * @description Where a review's frozen list of accounts came from.
          * @enum {string}
          */
-        AccessReviewSource: "workspace_members" | "pasted_list";
+        AccessReviewSource: "workspace_members" | "pasted_list" | "connected" | "csv";
         /**
          * @description Whether a review is still being worked on or signed off.
          * @enum {string}
@@ -33915,7 +33978,7 @@ export interface components {
             evidence: unknown;
             evidenceRevisionDigest: string;
         };
-        /** @description Keeps or revokes one account. A revoke needs a reason. */
+        /** @description Changes and revocations require a reason. */
         RecordAccessDecision: {
             accountId: string;
             decision: components["schemas"]["AccessDecision"];
@@ -37682,6 +37745,8 @@ export interface components {
         SignOffAccessReview: {
             memberId: string;
             workspaceId: string;
+            /** @description The independent signer's explicit second decision for each unlinked account kept. */
+            confirmedKeepIds?: string[];
         };
         /**
          * @description Whether a signal holds for the domain. `Unknown` is never read as met or as not met: the
@@ -38505,6 +38570,8 @@ export interface components {
             sourceNote?: string | null;
             systemName: string;
             workspaceId: string;
+            csv?: string | null;
+            providers?: string[] | null;
         };
         StartHipaaSraVersion: {
             requestId: string;
@@ -41928,6 +41995,27 @@ export interface components {
             title: string;
             workspaceId: string;
         };
+        AccessReviewCollectionFailure: {
+            error: string;
+            failedSources: string[];
+        };
+        /** @description Only the systems available to this workspace, without connector settings or credentials. */
+        AccessReviewSystems: {
+            access: components["schemas"]["Member"];
+            providers: string[];
+        };
+        ExportAccessReview: {
+            memberId: string;
+            workspaceId: string;
+        };
+        RecordAccessChange: {
+            accountId: string;
+            /** Format: date */
+            changedOn: string;
+            memberId: string;
+            reference: string;
+            workspaceId: string;
+        };
     };
     responses: never;
     parameters: never;
@@ -42065,13 +42153,22 @@ export interface operations {
                     "application/json": components["schemas"]["ApiError"];
                 };
             };
-            /** @description requestId was already used for a different review */
+            /** @description requestId was already used for a different review or live collection is paused (collection_paused) */
             409: {
                 headers: {
                     [name: string]: unknown;
                 };
                 content: {
                     "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description No review started. failedSources lists the systems to retry or omit. */
+            424: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AccessReviewCollectionFailure"];
                 };
             };
             /** @description Access review could not be stored */
@@ -110549,6 +110646,188 @@ export interface operations {
             };
             /** @description The website could not be saved */
             500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
+    accessReviewSystems: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Available account sources */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AccessReviewSystems"];
+                };
+            };
+            /** @description Sign-in required; or a current session is required */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Program management required; or the route does not admit the member's role */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Sources could not be read */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
+    recordAccessChange: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Access review ID */
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["RecordAccessChange"];
+            };
+        };
+        responses: {
+            /** @description Change completed */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AccessReviewDetail"];
+                };
+            };
+            /** @description Invalid completion date or reference */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description A current session is required */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Cannot confirm own account; or the route does not admit the member's role */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Review or account unavailable */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Review or decision changed */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
+    exportAccessReview: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Access review ID */
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ExportAccessReview"];
+            };
+        };
+        responses: {
+            /** @description Signed review and its decisions */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AccessReviewDetail"];
+                };
+            };
+            /** @description A current session is required */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description The route does not admit the member's role */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Review unavailable */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description The review is not signed off */
+            409: {
                 headers: {
                     [name: string]: unknown;
                 };

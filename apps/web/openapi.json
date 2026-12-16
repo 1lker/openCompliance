@@ -167,7 +167,7 @@
             }
           },
           "409": {
-            "description": "requestId was already used for a different review",
+            "description": "requestId was already used for a different review or live collection is paused (collection_paused)",
             "content": {
               "application/json": {
                 "schema": {
@@ -182,6 +182,16 @@
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "424": {
+            "description": "No review started. failedSources lists the systems to retry or omit.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AccessReviewCollectionFailure"
                 }
               }
             }
@@ -86211,6 +86221,231 @@
         },
         "x-required-capability": "workspace_administration:workspace"
       }
+    },
+    "/api/access-reviews/sources": {
+      "get": {
+        "tags": [
+          "access_reviews"
+        ],
+        "operationId": "accessReviewSystems",
+        "responses": {
+          "200": {
+            "description": "Available account sources",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AccessReviewSystems"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sign-in required; or a current session is required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Program management required; or the route does not admit the member's role",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Sources could not be read",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        },
+        "x-required-capability": "program_management:workspace"
+      }
+    },
+    "/api/access-reviews/{id}/changes": {
+      "post": {
+        "tags": [
+          "access_reviews"
+        ],
+        "operationId": "recordAccessChange",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "Access review ID",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RecordAccessChange"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Change completed",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AccessReviewDetail"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid completion date or reference",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "A current session is required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Cannot confirm own account; or the route does not admit the member's role",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Review or account unavailable",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Review or decision changed",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        },
+        "x-required-capability": "any_internal_member"
+      }
+    },
+    "/api/access-reviews/{id}/export": {
+      "post": {
+        "tags": [
+          "access_reviews"
+        ],
+        "operationId": "exportAccessReview",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "Access review ID",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ExportAccessReview"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Signed review and its decisions",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AccessReviewDetail"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "A current session is required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "The route does not admit the member's role",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Review unavailable",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "The review is not signed off",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        },
+        "x-required-capability": "any_internal_member"
+      }
     }
   },
   "components": {
@@ -86345,6 +86580,7 @@
         "description": "The reviewer's decision on one account.",
         "enum": [
           "keep",
+          "change",
           "revoke"
         ]
       },
@@ -86533,6 +86769,7 @@
           "decidedCount",
           "revokedCount",
           "openRemovalCount",
+          "openChangeCount",
           "overdue"
         ],
         "properties": {
@@ -86597,7 +86834,7 @@
               "string",
               "null"
             ],
-            "description": "Which export a pasted list came from; null for workspace members."
+            "description": "Export provenance or the selected providers. Null for workspace members."
           },
           "startedBy": {
             "$ref": "#/components/schemas/PersonRef"
@@ -86607,6 +86844,10 @@
           },
           "systemName": {
             "type": "string"
+          },
+          "openChangeCount": {
+            "type": "integer",
+            "format": "int64"
           }
         }
       },
@@ -86725,15 +86966,87 @@
           },
           "state": {
             "$ref": "#/components/schemas/AccessReviewAccountState"
+          },
+          "changeRecordedAt": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time"
+          },
+          "changeRecordedBy": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/PersonRef"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "changeReference": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "changedOn": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date"
+          },
+          "email": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "fetchedAt": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time"
+          },
+          "groups": {
+            "type": [
+              "array",
+              "null"
+            ],
+            "items": {
+              "type": "string"
+            }
+          },
+          "lastActivity": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time"
+          },
+          "mfa": {
+            "type": [
+              "boolean",
+              "null"
+            ]
+          },
+          "provider": {
+            "type": [
+              "string",
+              "null"
+            ]
           }
         }
       },
       "AccessReviewAccountState": {
         "type": "string",
-        "description": "Where one account stands: not decided yet, kept, revoked with its removal still to record, or\nrevoked and removed.",
+        "description": "The decision and, for revoked access, whether removal has been recorded.",
         "enum": [
           "to_decide",
           "kept",
+          "changed",
           "removal_open",
           "removed"
         ]
@@ -86838,7 +87151,9 @@
         "description": "Where a review's frozen list of accounts came from.",
         "enum": [
           "workspace_members",
-          "pasted_list"
+          "pasted_list",
+          "connected",
+          "csv"
         ]
       },
       "AccessReviewStatus": {
@@ -160564,7 +160879,7 @@
       },
       "RecordAccessDecision": {
         "type": "object",
-        "description": "Keeps or revokes one account. A revoke needs a reason.",
+        "description": "Changes and revocations require a reason.",
         "required": [
           "workspaceId",
           "memberId",
@@ -173676,6 +173991,13 @@
           },
           "workspaceId": {
             "type": "string"
+          },
+          "confirmedKeepIds": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "The independent signer's explicit second decision for each unlinked account kept."
           }
         },
         "additionalProperties": false
@@ -176527,6 +176849,21 @@
           },
           "workspaceId": {
             "type": "string"
+          },
+          "csv": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "providers": {
+            "type": [
+              "array",
+              "null"
+            ],
+            "items": {
+              "type": "string"
+            }
           }
         },
         "additionalProperties": false
@@ -188615,6 +188952,88 @@
             "$ref": "#/components/schemas/IsmsRegisterStatus"
           },
           "title": {
+            "type": "string"
+          },
+          "workspaceId": {
+            "type": "string"
+          }
+        },
+        "additionalProperties": false
+      },
+      "AccessReviewCollectionFailure": {
+        "type": "object",
+        "required": [
+          "error",
+          "failedSources"
+        ],
+        "properties": {
+          "error": {
+            "type": "string"
+          },
+          "failedSources": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          }
+        }
+      },
+      "AccessReviewSystems": {
+        "type": "object",
+        "description": "Only the systems available to this workspace, without connector settings or credentials.",
+        "required": [
+          "access",
+          "providers"
+        ],
+        "properties": {
+          "access": {
+            "$ref": "#/components/schemas/Member"
+          },
+          "providers": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          }
+        }
+      },
+      "ExportAccessReview": {
+        "type": "object",
+        "required": [
+          "workspaceId",
+          "memberId"
+        ],
+        "properties": {
+          "memberId": {
+            "type": "string"
+          },
+          "workspaceId": {
+            "type": "string"
+          }
+        },
+        "additionalProperties": false
+      },
+      "RecordAccessChange": {
+        "type": "object",
+        "required": [
+          "workspaceId",
+          "memberId",
+          "accountId",
+          "changedOn",
+          "reference"
+        ],
+        "properties": {
+          "accountId": {
+            "type": "string"
+          },
+          "changedOn": {
+            "type": "string",
+            "format": "date"
+          },
+          "memberId": {
+            "type": "string"
+          },
+          "reference": {
             "type": "string"
           },
           "workspaceId": {

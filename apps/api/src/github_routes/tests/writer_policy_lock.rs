@@ -54,12 +54,25 @@ fn register_body(workspace: &str, member: &str) -> Value {
     })
 }
 
+fn start_review(workspace: &str, member: &str) -> Value {
+    json!({"workspaceId": workspace, "memberId": member, "requestId": "review-lock",
+           "systemName": "GitHub", "reviewerMemberId": member, "dueOn": "2027-03-01",
+           "source": "connected", "providers": ["github"]})
+}
+
 fn vendor_section_body(workspace: &str, member: &str) -> Value {
     json!({"workspaceId":workspace,"memberId":member,"requestId":"section-lock","expectedRevision":0,"items":[]})
 }
 
-fn writers() -> [Writer; 228] {
+fn writers() -> [Writer; 229] {
     [
+        Writer {
+            name: "start an access review",
+            method: Method::POST,
+            path: "/api/access-reviews",
+            body: start_review,
+            event: None,
+        },
         Writer {
             name: "replace vendor services",
             method: Method::PUT,
@@ -2372,8 +2385,15 @@ struct HeldWriter {
     reads_github_settings: bool,
 }
 
-fn held_writers() -> [HeldWriter; 5] {
+fn held_writers() -> [HeldWriter; 6] {
     [
+        HeldWriter {
+            name: "freeze connected access review accounts after collection",
+            path: "/api/access-reviews",
+            body: start_review,
+            table: "access_review_accounts",
+            reads_github_settings: true,
+        },
         HeldWriter {
             name: "add a vendor",
             path: "/api/vendors",
