@@ -69,7 +69,11 @@ async fn assigned_policy_participant_has_no_existing_resource_access_or_inherite
     for (path, member, expected) in [
         (MY_LANGUAGE, "recipient", StatusCode::OK),
         (MY_LANGUAGE, "second", StatusCode::FORBIDDEN),
-        ("/api/workspace/language", "recipient", StatusCode::FORBIDDEN),
+        (
+            "/api/workspace/language",
+            "recipient",
+            StatusCode::FORBIDDEN,
+        ),
     ] {
         let body = json!({"workspaceId":workspace,"memberId":member,"language":"ja"});
         let request = Request::put(path)
