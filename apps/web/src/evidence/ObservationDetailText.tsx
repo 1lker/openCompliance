@@ -13,6 +13,8 @@ const COMMIT = /\b([0-9a-f]{40})\b/;
 export function ObservationDetailText({ detail }: { detail: string }) {
   const { t } = useTranslation("evidence-connectors");
   const parts = observationDetail(detail).split(COMMIT);
+  // The full stop that closed the sentence would stand alone after the commit's copy control.
+  if (parts.length > 1 && parts.at(-1)?.trim() === ".") parts.pop();
   return (
     <WrittenText>
       {parts.map((part, index) => (
