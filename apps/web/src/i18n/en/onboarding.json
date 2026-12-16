@@ -106,9 +106,7 @@
     "skipped_one": "{{count}} line has no usable email address and is left out.",
     "skipped_other": "{{count}} lines have no usable email address and are left out.",
     "skip": "Skip for now",
-    "finish": "Finish setup",
-    "exists": "This person is already a member.",
-    "notAdded": "Could not add this person."
+    "finish": "Finish setup"
   },
   "saving": {
     "title": "Setting up {{name}}",

@@ -106,9 +106,7 @@
     "skipped_one": "{{count}} satırda kullanılabilir e-posta adresi yok; dışarıda bırakıldı.",
     "skipped_other": "{{count}} satırda kullanılabilir e-posta adresi yok; dışarıda bırakıldı.",
     "skip": "Şimdilik atla",
-    "finish": "Kurulumu bitir",
-    "exists": "Bu kişi zaten üye.",
-    "notAdded": "Bu kişi eklenemedi."
+    "finish": "Kurulumu bitir"
   },
   "saving": {
     "title": "{{name}} kuruluyor",

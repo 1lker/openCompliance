@@ -16,7 +16,7 @@ use axum::{
     http::HeaderMap,
 };
 use base64::Engine as _;
-use open_compliance_core::net_guard::{self, HttpGuardPolicy};
+use open_compliance_core::net_guard::{self, HttpGuardPolicy, NetGuardError};
 use reqwest::header;
 use serde::{Deserialize, Serialize};
 use utoipa::ToSchema;
@@ -362,10 +362,16 @@ where
         let target = net_guard::resolve_and_validate_http_url_with_lookup(
             &address,
             HttpGuardPolicy::default(),
-            |host, port| lookup(host, port),
+            &lookup,
         )
         .await
-        .map_err(|_| ReadProblem::Refused)?;
+        .map_err(|error| match error {
+            // A name that does not resolve is a mistyped or offline website, not a refused one.
+            NetGuardError::DnsLookupFailed | NetGuardError::NoResolvedAddresses => {
+                ReadProblem::Unreachable
+            }
+            _ => ReadProblem::Refused,
+        })?;
         let client = target
             .build_client()
             .map_err(|_| ReadProblem::Unreachable)?;

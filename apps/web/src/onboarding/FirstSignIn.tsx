@@ -17,9 +17,9 @@ import { hideFirstRun, markFirstRunOpened } from "../home/FirstRunGuide";
 import { setupChecklistKeys } from "../home/setupChecklist";
 import BulkInviteResultsDialog, { type BulkInviteOutcome } from "../members/BulkInviteResultsDialog";
 import { readInvitationList, type InvitedPerson } from "../members/bulkInvite";
-import { invitationEmailFailure, sendInvitationEmail, useInvitationEmailAvailable } from "../members/invitationEmail";
+import { invitationEmailFailureKey, sendInvitationEmail, useInvitationEmailAvailable } from "../members/invitationEmail";
 import { memberKeys } from "../members/queries";
-import { addMember, DEFAULT_OPERATOR_PRESETS, type MemberPreset } from "../members/transport";
+import { addMember, type MemberPreset } from "../members/transport";
 import {
   CLOUD_PROVIDER_LABELS, CODE_HOST_LABELS, DATA_KIND_LABELS, DEVICE_MANAGEMENT_LABELS, HEADCOUNT_LABELS, HR_SYSTEM_LABELS,
   IDENTITY_PROVIDER_LABELS, MARKET_LABELS, PROFILE_STEPS, suggestedConnectors, suggestedFrameworks,
@@ -53,6 +53,7 @@ const DONE = STEP_COUNT;
 const SHOWN_FRAMEWORKS = 6;
 const LOGO_TYPES = ["image/png", "image/jpeg", "image/webp"];
 const ADMIN_PRESETS: readonly MemberPreset[] = ["administrator"];
+const CONTRIBUTOR_PRESETS: readonly MemberPreset[] = ["contributor"];
 
 const TOOL_GROUPS = [
   ["identityProviders", IDENTITY_PROVIDER_LABELS],
@@ -177,7 +178,7 @@ export default function FirstSignIn({ access, onNavigate, onClose }: {
   }
 
   const read = useMutation({
-    mutationFn: (target: string) => readWebsiteProfile(access, target, withRequestTimeout(undefined, 20_000)),
+    mutationFn: (target: string) => readWebsiteProfile(target, withRequestTimeout(undefined, 20_000)),
     onSuccess: (result, target) => {
       if ("problem" in result) {
         setProblem(result.problem);
@@ -270,7 +271,7 @@ export default function FirstSignIn({ access, onNavigate, onClose }: {
           throw error;
         }
       });
-      const presets = asAdministrator ? ADMIN_PRESETS : DEFAULT_OPERATOR_PRESETS;
+      const presets = asAdministrator ? ADMIN_PRESETS : CONTRIBUTOR_PRESETS;
       for (const person of invitation.people) {
         const key = person.email.toLowerCase();
         if (invited.current.has(key)) continue;
@@ -299,7 +300,7 @@ export default function FirstSignIn({ access, onNavigate, onClose }: {
       code = added.accessCode;
     } catch (error) {
       if (isAuthError(error) || isExampleReadOnlyError(error)) throw error;
-      return { person, kind: "failed", message: apiErrorCode(error) === "member_exists" ? t("team.exists") : t("team.notAdded") };
+      return { person, kind: "failed", messageKey: apiErrorCode(error) === "member_exists" ? "members.refusal.member_exists" : "members.saveFailed" };
     }
     if (!code) return { person, kind: "added" };
     if (!emailAvailable) return { person, kind: "link", code };
@@ -307,7 +308,7 @@ export default function FirstSignIn({ access, onNavigate, onClose }: {
       await sendInvitationEmail(code.code);
       return { person, kind: "emailed" };
     } catch (error) {
-      return { person, kind: "link", code, emailFailure: invitationEmailFailure(error) };
+      return { person, kind: "link", code, emailFailureKey: invitationEmailFailureKey(error) };
     }
   }
 

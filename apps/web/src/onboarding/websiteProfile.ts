@@ -1,6 +1,5 @@
-import type { WorkspaceAccess } from "../api";
-import { requestControlPayload } from "../controls/transport";
 import type { components } from "../generated/schema";
+import { ApiError, errorCodeFromPayload } from "../shared/apiError";
 import { isRecord } from "../shared/decoders";
 
 type Market = components["schemas"]["Market"];
@@ -43,13 +42,19 @@ function logoFile(value: unknown): File | null {
 }
 
 /** Asks the server to read the website's home page once. A website that cannot be read is a result, not a failure. */
-export async function readWebsiteProfile(access: WorkspaceAccess, website: string, signal: AbortSignal): Promise<WebsiteRead> {
-  const payload = await requestControlPayload("/api/workspace/website-profile", access, {
+export async function readWebsiteProfile(website: string, signal: AbortSignal): Promise<WebsiteRead> {
+  const response = await fetch("/api/workspace/website-profile", {
     method: "POST",
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify({ website }),
+    cache: "no-store",
     signal,
   });
+  const payload: unknown = await response.json().catch(() => undefined);
+  if (!response.ok) {
+    throw new ApiError(response.status, errorCodeFromPayload(payload), payload, response.headers.get("x-request-id") ?? undefined);
+  }
+  if (!isRecord(payload)) throw new Error("Invalid website profile");
   const profile = payload.profile;
   if (!isRecord(profile)) return { problem: payload.problem === "refused" ? "refused" : "unreachable" };
   return {

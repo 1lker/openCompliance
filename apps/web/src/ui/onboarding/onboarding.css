@@ -27,7 +27,7 @@
 
 .oc-ob-top > :last-child { justify-self: end; }
 .oc-ob-brand { display: inline-flex; align-items: center; gap: var(--spacing-2); font-weight: var(--font-weight-semibold); }
-.oc-ob-progress { display: inline-flex; align-items: center; gap: var(--spacing-3); }
+.oc-ob-progress { display: inline-flex; align-items: center; gap: var(--spacing-3); white-space: nowrap; }
 .oc-ob-bars { display: flex; gap: 6px; }
 .oc-ob-bars i { inline-size: 28px; block-size: 4px; border-radius: 2px; background: var(--color-background-gray); }
 .oc-ob-bars i[data-on] { background: var(--color-accent); }
@@ -91,6 +91,7 @@
 .oc-ob-company { display: flex; align-items: center; gap: var(--spacing-4); padding: var(--spacing-4); border: 1px solid var(--color-border); border-radius: var(--radius-container); background: var(--color-background-body); }
 .oc-ob-company-text { display: flex; flex-direction: column; gap: 2px; flex: 1 1 auto; min-inline-size: 0; }
 .oc-ob-company-name { font-size: 1.125rem; line-height: 1.5rem; font-weight: var(--font-weight-semibold); letter-spacing: -0.01em; overflow-wrap: anywhere; }
+.oc-ob-company > :last-child:not(.oc-ob-company-text) { flex: none; }
 .oc-ob-logo { display: inline-flex; align-items: center; justify-content: center; flex: none; inline-size: 56px; block-size: 56px; border-radius: 14px; overflow: hidden; background: var(--color-background-gray); color: var(--color-text-secondary); font-size: 1.25rem; font-weight: var(--font-weight-semibold); }
 .oc-ob-logo img { inline-size: 100%; block-size: 100%; object-fit: contain; }
 .oc-ob-logo[data-size="sm"] { inline-size: 24px; block-size: 24px; border-radius: 6px; font-size: 0.6875rem; }
@@ -156,6 +157,7 @@
   .oc-ob-top { grid-template-columns: auto 1fr auto; padding-block-end: var(--spacing-5); }
   .oc-ob-brand > span:last-child { display: none; }
   .oc-ob-progress { justify-self: center; }
+  .oc-ob-progress > .oc-ob-sub { display: none; }
   .oc-ob-title { font-size: 1.375rem; line-height: 1.75rem; }
   .oc-ob-options { grid-template-columns: minmax(0, 1fr); gap: var(--spacing-2); }
   .oc-ob-company { align-items: flex-start; flex-wrap: wrap; }
