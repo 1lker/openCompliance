@@ -102,6 +102,41 @@ jobs:
       - if: needs.changes.outputs.rust == 'true'
         run: cargo clippy --locked --workspace --all-targets -- -D warnings
 
+  # Test budget (TESTING.md): fails when the browser or Rust test count is above its ceiling in
+  # tests-budget.json, unless the pull request carries the `tests-budget` label, which only the
+  # owner adds. Labels are read when the job runs, so after labelling, re-run this failed job.
+  test-budget:
+    if: github.event_name == 'workflow_dispatch' || !github.event.repository.private
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    permissions:
+      contents: read
+      pull-requests: read # read the pull request's labels when the job runs
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: "22"
+      - name: Check the test budget
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+          PR: ${{ github.event.pull_request.number }}
+          LABELLED: ${{ contains(github.event.pull_request.labels.*.name, 'tests-budget') }}
+        run: |
+          # The event's labels are those at push time; a re-run reads the current ones.
+          labels=
+          if [ -n "$PR" ]; then
+            labels=$(gh api "repos/$REPO/pulls/$PR" --jq '.labels[].name')
+          fi
+          allow=
+          if [ "$LABELLED" = true ] || grep -qx tests-budget <<< "$labels"; then
+            allow=--allow
+          fi
+          node scripts/test-budget.mjs ${allow:+"$allow"}
+
   rust-test:
     needs: changes
     if: needs.changes.outputs.rust == 'true'
@@ -304,7 +339,7 @@ jobs:
   # skipped job counts as passed; a failed or cancelled one fails this check.
   verify:
     if: always() && (github.event_name == 'workflow_dispatch' || !github.event.repository.private)
-    needs: [changes, lint, rust-test, e2e, image, compose]
+    needs: [changes, lint, test-budget, rust-test, e2e, image, compose]
     runs-on: ubuntu-24.04
     timeout-minutes: 5
     steps:
