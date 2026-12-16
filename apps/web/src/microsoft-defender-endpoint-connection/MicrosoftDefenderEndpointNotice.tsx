@@ -1,3 +1,6 @@
+import { connectorText } from "../connectors/connectorText";
+import { useTranslation } from "react-i18next";
+import { i18n } from "../i18n";
 import { Banner } from "@astryxdesign/core/Banner";
 import { Code } from "@astryxdesign/core/Code";
 import { Fragment, type ReactNode } from "react";
@@ -29,12 +32,12 @@ import type {
 } from "./transport";
 import { TextLink } from "../ui/layout/TextLink";
 
-const listFormat = new Intl.ListFormat("en", { type: "conjunction" });
+const listFormat = () => new Intl.ListFormat(i18n.language, { type: "conjunction" });
 
 function formatCodeList(items: readonly string[]): ReactNode {
   return items.map((item, index) => (
     <Fragment key={item}>
-      {index > 0 && (index === items.length - 1 ? (items.length > 2 ? ", and " : " and ") : ", ")}
+      {index > 0 && (index === items.length - 1 ? (items.length > 2 ? connectorText("providers.common.and") : connectorText("providers.common.and2")) : ", ")}
       <Code size="inherit"><BreakAtSeparators value={item} /></Code>
     </Fragment>
   ));
@@ -46,24 +49,21 @@ function credentialFileReference(
   if (credentialSource === "client_secret") {
     return (
       <>
-        <SettingCode value="OPEN_COMPLIANCE_MICROSOFT_DEFENDER_ENDPOINT_CLIENT_SECRET_FILE" /> names a readable
-        file holding the app secret
+        <SettingCode value="OPEN_COMPLIANCE_MICROSOFT_DEFENDER_ENDPOINT_CLIENT_SECRET_FILE" /> {connectorText("providers.microsoftDefenderEndpoint.namesAReadableFileHoldingTheAppSecret2")}
       </>
     );
   }
   if (credentialSource === "client_certificate") {
     return (
       <>
-        <SettingCode value="OPEN_COMPLIANCE_MICROSOFT_DEFENDER_ENDPOINT_CLIENT_CERTIFICATE_FILE" /> names a
-        readable PEM file containing the X.509 certificate and RSA private key
+        <SettingCode value="OPEN_COMPLIANCE_MICROSOFT_DEFENDER_ENDPOINT_CLIENT_CERTIFICATE_FILE" /> {connectorText("providers.microsoftDefenderEndpoint.namesAReadablePEMFileContainingTheX")}
       </>
     );
   }
   return (
     <>
-      <SettingCode value="OPEN_COMPLIANCE_MICROSOFT_DEFENDER_ENDPOINT_CLIENT_SECRET_FILE" /> or{" "}
-      <SettingCode value="OPEN_COMPLIANCE_MICROSOFT_DEFENDER_ENDPOINT_CLIENT_CERTIFICATE_FILE" /> names a
-      readable credential file on the server
+      <SettingCode value="OPEN_COMPLIANCE_MICROSOFT_DEFENDER_ENDPOINT_CLIENT_SECRET_FILE" /> {connectorText("providers.common.or")}{" "}
+      <SettingCode value="OPEN_COMPLIANCE_MICROSOFT_DEFENDER_ENDPOINT_CLIENT_CERTIFICATE_FILE" /> {connectorText("providers.microsoftDefenderEndpoint.namesAReadableCredentialFileOnTheServer")}
     </>
   );
 }
@@ -75,56 +75,52 @@ function failureNotice(
   switch (failure) {
     case "credential_unreadable":
       return {
-        title: "The Microsoft Defender for Endpoint credential file could not be read",
+        title: connectorText("providers.microsoftDefenderEndpoint.theMicrosoftDefenderForEndpointCredentialFileCould"),
         description: (
           <>
-            Nothing was read from Microsoft Defender for Endpoint. Check that{" "}
-            {credentialFileReference(credentialSource)}, then run again.
+            {connectorText("providers.microsoftDefenderEndpoint.nothingWasReadFromMicrosoftDefenderForEndpoint")}{" "}
+            {credentialFileReference(credentialSource)}{connectorText("providers.common.thenRunAgain")}
           </>
         ),
       };
     case "not_rsa_key":
       return {
-        title: "The certificate's private key is not an RSA key",
+        title: connectorText("providers.common.theCertificateSPrivateKeyIsNotAn"),
         description: (
           <>
-            Nothing was read from Microsoft Defender for Endpoint. Microsoft Entra certificate assertions require an
-            RSA private key (PS256): replace the PEM file at{" "}
-            <SettingCode value="OPEN_COMPLIANCE_MICROSOFT_DEFENDER_ENDPOINT_CLIENT_CERTIFICATE_FILE" /> with an RSA
-            certificate and key, then run again.
+            {connectorText("providers.microsoftDefenderEndpoint.nothingWasReadFromMicrosoftDefenderForEndpoint2")}{" "}
+            <SettingCode value="OPEN_COMPLIANCE_MICROSOFT_DEFENDER_ENDPOINT_CLIENT_CERTIFICATE_FILE" /> {connectorText("providers.common.withAnRSACertificateAndKeyThenRun")}
           </>
         ),
       };
     case "consent_missing":
       return {
-        title: "Admin consent is missing for WindowsDefenderATP permissions",
+        title: connectorText("providers.microsoftDefenderEndpoint.adminConsentIsMissingForWindowsDefenderATPPermissions"),
         description: (
           <>
-            Microsoft Entra ID refused token issuance for{" "}
-            <Code size="inherit"><BreakAtSeparators value={DEFENDER_SCOPE} /></Code> because tenant admin consent has
-            not been granted for WindowsDefenderATP application permissions{" "}
-            {formatCodeList([MACHINE_READ_ALL_PERMISSION, VULNERABILITY_READ_ALL_PERMISSION])}. Grant admin consent on
-            the app registration and run again.
+            {connectorText("providers.microsoftDefenderEndpoint.microsoftEntraIDRefusedTokenIssuanceFor")}{" "}
+            <Code size="inherit"><BreakAtSeparators value={DEFENDER_SCOPE} /></Code> {connectorText("providers.microsoftDefenderEndpoint.becauseTenantAdminConsentHasNotBeenGranted")}{" "}
+            {formatCodeList([MACHINE_READ_ALL_PERMISSION, VULNERABILITY_READ_ALL_PERMISSION])}{connectorText("providers.microsoftDefenderEndpoint.grantAdminConsentOnTheAppRegistrationAnd")}
           </>
         ),
       };
     case "token_refused":
       return {
-        title: "Microsoft Entra ID refused the Defender app credential",
+        title: connectorText("providers.microsoftDefenderEndpoint.microsoftEntraIDRefusedTheDefenderAppCredential"),
         description:
-          "Nothing was read from Microsoft Defender for Endpoint. The client secret or certificate may have expired or been revoked: rotate the credential file on the server and run again.",
+          connectorText("providers.microsoftDefenderEndpoint.nothingWasReadFromMicrosoftDefenderForEndpoint3"),
       };
     case "rate_limited":
       return {
-        title: "Microsoft Entra ID throttled token requests",
+        title: connectorText("providers.microsoftDefenderEndpoint.microsoftEntraIDThrottledTokenRequests"),
         description:
-          "Token acquisition exceeded the retry budget after requests were throttled. Wait briefly and run again.",
+          connectorText("providers.microsoftDefenderEndpoint.tokenAcquisitionExceededTheRetryBudgetAfterRequests"),
       };
     case "token_unavailable":
       return {
-        title: "Microsoft Entra ID could not be reached",
+        title: connectorText("providers.microsoftDefenderEndpoint.microsoftEntraIDCouldNotBeReached"),
         description:
-          "Nothing was read from Microsoft Defender for Endpoint because the token endpoint did not answer. Run again once connectivity recovers.",
+          connectorText("providers.microsoftDefenderEndpoint.nothingWasReadFromMicrosoftDefenderForEndpoint4"),
       };
   }
 }
@@ -138,69 +134,63 @@ function graphFailureNotice(
     case "credential_unreadable":
       return {
         status: "error",
-        title: "Microsoft Graph token acquisition could not read the credential file",
+        title: connectorText("providers.microsoftDefenderEndpoint.microsoftGraphTokenAcquisitionCouldNotReadThe"),
         description: (
           <>
-            Microsoft Graph Security checks could not obtain a token for {scope}. Check that{" "}
-            {credentialFileReference(credentialSource)}, then run again.
+            {connectorText("providers.microsoftDefenderEndpoint.microsoftGraphSecurityChecksCouldNotObtainA")} {scope}{connectorText("providers.microsoftDefenderEndpoint.checkThat")}{" "}
+            {credentialFileReference(credentialSource)}{connectorText("providers.common.thenRunAgain")}
           </>
         ),
       };
     case "not_rsa_key":
       return {
         status: "error",
-        title: "Microsoft Graph certificate assertions require an RSA private key",
+        title: connectorText("providers.microsoftDefenderEndpoint.microsoftGraphCertificateAssertionsRequireAnRSAPrivate"),
         description: (
           <>
-            Microsoft Graph Security checks could not obtain a token for {scope} because the PEM file at{" "}
-            <SettingCode value="OPEN_COMPLIANCE_MICROSOFT_DEFENDER_ENDPOINT_CLIENT_CERTIFICATE_FILE" /> does not hold an
-            RSA private key (PS256). Replace the PEM file and run again.
+            {connectorText("providers.microsoftDefenderEndpoint.microsoftGraphSecurityChecksCouldNotObtainA")} {scope} {connectorText("providers.microsoftDefenderEndpoint.becauseThePEMFileAt")}{" "}
+            <SettingCode value="OPEN_COMPLIANCE_MICROSOFT_DEFENDER_ENDPOINT_CLIENT_CERTIFICATE_FILE" /> {connectorText("providers.microsoftDefenderEndpoint.doesNotHoldAnRSAPrivateKeyPS256")}
           </>
         ),
       };
     case "token_refused":
       return {
         status: "error",
-        title: "Microsoft Entra ID refused the app credential for Microsoft Graph",
+        title: connectorText("providers.microsoftDefenderEndpoint.microsoftEntraIDRefusedTheAppCredentialFor"),
         description: (
           <>
-            Microsoft Graph Security checks could not obtain a token for {scope}. The client secret or certificate may
-            have expired or been revoked: rotate the credential file on the server and run again.
+            {connectorText("providers.microsoftDefenderEndpoint.microsoftGraphSecurityChecksCouldNotObtainA")} {scope}{connectorText("providers.microsoftDefenderEndpoint.theClientSecretOrCertificateMayHaveExpired")}
           </>
         ),
       };
     case "consent_missing":
       return {
         status: "warning",
-        title: "Admin consent is missing for Microsoft Graph Security permissions",
+        title: connectorText("providers.microsoftDefenderEndpoint.adminConsentIsMissingForMicrosoftGraphSecurity"),
         description: (
           <>
-            Microsoft Entra ID refused token issuance for {scope}. Grant tenant admin consent on the app registration
-            for Microsoft Graph application permissions{" "}
-            {formatCodeList([SECURITY_ALERT_READ_ALL_PERMISSION, SECURITY_INCIDENT_READ_ALL_PERMISSION])}, then run
-            again.
+            {connectorText("providers.microsoftDefenderEndpoint.microsoftEntraIDRefusedTokenIssuanceFor")} {scope}{connectorText("providers.microsoftDefenderEndpoint.grantTenantAdminConsentOnTheAppRegistration")}{" "}
+            {formatCodeList([SECURITY_ALERT_READ_ALL_PERMISSION, SECURITY_INCIDENT_READ_ALL_PERMISSION])}{connectorText("providers.common.thenRunAgain")}
           </>
         ),
       };
     case "rate_limited":
       return {
         status: "warning",
-        title: "Microsoft Entra ID throttled Microsoft Graph token requests",
+        title: connectorText("providers.microsoftDefenderEndpoint.microsoftEntraIDThrottledMicrosoftGraphTokenRequests"),
         description: (
           <>
-            Token acquisition for {scope} exceeded the retry budget after requests were throttled. Wait briefly and run
-            again.
+            {connectorText("providers.microsoftDefenderEndpoint.tokenAcquisitionFor")} {scope} {connectorText("providers.microsoftDefenderEndpoint.exceededTheRetryBudgetAfterRequestsWereThrottled")}
           </>
         ),
       };
     case "token_unavailable":
       return {
         status: "warning",
-        title: "Microsoft Entra ID could not issue a Microsoft Graph token",
+        title: connectorText("providers.microsoftDefenderEndpoint.microsoftEntraIDCouldNotIssueAMicrosoft"),
         description: (
           <>
-            Microsoft Graph Security checks could not reach the token endpoint for {scope}. Run again once connectivity
-            recovers.
+            {connectorText("providers.microsoftDefenderEndpoint.microsoftGraphSecurityChecksCouldNotReachThe")} {scope}{connectorText("providers.microsoftDefenderEndpoint.runAgainOnceConnectivityRecovers")}
           </>
         ),
       };
@@ -220,12 +210,11 @@ function missingPermissionsNotice(
 
   if (missingDefender.length > 0 && missingGraph.length === 0 && missingOther.length === 0) {
     return {
-      title: `Microsoft Defender for Endpoint refused ${listFormat.format(missingDefender)}`,
+      title: connectorText("providers.microsoftDefenderEndpoint.microsoftDefenderForEndpointRefused", { v0: listFormat().format(missingDefender) }),
       description: (
         <>
-          Grant the Entra app registration WindowsDefenderATP application{" "}
-          {missingDefender.length === 1 ? "permission" : "permissions"} {formatCodeList(missingDefender)} with tenant
-          admin consent for scope {defenderScope}.
+          {connectorText("providers.microsoftDefenderEndpoint.grantTheEntraAppRegistrationWindowsDefenderATPApplication")}{" "}
+          {connectorText("providers.microsoftDefenderEndpoint.permissionWord", { count: missingDefender.length })} {formatCodeList(missingDefender)} {connectorText("providers.microsoftDefenderEndpoint.withTenantAdminConsentForScope")} {defenderScope}.
         </>
       ),
     };
@@ -233,12 +222,11 @@ function missingPermissionsNotice(
 
   if (missingGraph.length > 0 && missingDefender.length === 0 && missingOther.length === 0) {
     return {
-      title: `Microsoft Graph refused ${listFormat.format(missingGraph)}`,
+      title: connectorText("providers.common.microsoftGraphRefused", { v0: listFormat().format(missingGraph) }),
       description: (
         <>
-          Grant the Entra app registration Microsoft Graph application{" "}
-          {missingGraph.length === 1 ? "permission" : "permissions"} {formatCodeList(missingGraph)} with tenant admin
-          consent for scope {graphScope}.
+          {connectorText("providers.microsoftDefenderEndpoint.grantTheEntraAppRegistrationMicrosoftGraphApplication")}{" "}
+          {connectorText("providers.microsoftDefenderEndpoint.permissionWord", { count: missingGraph.length })} {formatCodeList(missingGraph)} {connectorText("providers.microsoftDefenderEndpoint.withTenantAdminConsentForScope")} {graphScope}.
         </>
       ),
     };
@@ -246,23 +234,22 @@ function missingPermissionsNotice(
 
   if (missingDefender.length > 0 && missingGraph.length > 0 && missingOther.length === 0) {
     return {
-      title: `Required permissions were refused: ${listFormat.format(missingPermissions)}`,
+      title: connectorText("providers.microsoftDefenderEndpoint.requiredPermissionsWereRefused", { v0: listFormat().format(missingPermissions) }),
       description: (
         <>
-          Grant tenant admin consent on the Entra app registration for WindowsDefenderATP{" "}
-          {formatCodeList(missingDefender)} (scope {defenderScope}) and Microsoft Graph{" "}
-          {formatCodeList(missingGraph)} (scope {graphScope}).
+          {connectorText("providers.microsoftDefenderEndpoint.grantTenantAdminConsentOnTheEntraApp")}{" "}
+          {formatCodeList(missingDefender)} {connectorText("providers.microsoftDefenderEndpoint.scope2")} {defenderScope}{connectorText("providers.microsoftDefenderEndpoint.andMicrosoftGraph2")}{" "}
+          {formatCodeList(missingGraph)} {connectorText("providers.microsoftDefenderEndpoint.scope2")} {graphScope}).
         </>
       ),
     };
   }
 
   return {
-    title: `Required permissions were refused: ${listFormat.format(missingPermissions)}`,
+    title: connectorText("providers.microsoftDefenderEndpoint.requiredPermissionsWereRefused", { v0: listFormat().format(missingPermissions) }),
     description: (
       <>
-        Grant tenant admin consent on the Entra app registration for {formatCodeList(missingPermissions)}, then run
-        again.
+        {connectorText("providers.microsoftDefenderEndpoint.grantTenantAdminConsentOnTheEntraApp2")} {formatCodeList(missingPermissions)}{connectorText("providers.common.thenRunAgain")}
       </>
     ),
   };
@@ -277,15 +264,16 @@ export default function MicrosoftDefenderEndpointNotice({ connection, dataFailur
   connection: MicrosoftDefenderEndpointConnection;
   dataFailure: DataFailure | null;
 }) {
+  const { t } = useTranslation("evidence-connectors");
   if (dataFailure) {
     if (dataFailure.connectionRefetchFailed && dataFailure.testsLoadFailed) {
       return (
         <PageFailure
           kind="load"
-          title="Microsoft Defender for Endpoint data could not be refreshed and the tests catalog could not be loaded"
+          title={t("providers.microsoftDefenderEndpoint.microsoftDefenderForEndpointDataCouldNotBe")}
           description={dataFailure.connectionLoadedAt
-            ? <>Showing connection results loaded at <DateText value={dataFailure.connectionLoadedAt} withTime />.</>
-            : "Try again."}
+            ? <>{t("providers.common.showingConnectionResultsLoadedAt2")} <DateText value={dataFailure.connectionLoadedAt} withTime />.</>
+            : t("providers.common.tryAgain")}
           onRetry={dataFailure.retry}
         />
       );
@@ -295,9 +283,9 @@ export default function MicrosoftDefenderEndpointNotice({ connection, dataFailur
       return (
         <PageFailure
           kind="refresh"
-          title="Microsoft Defender for Endpoint data and the tests catalog could not be refreshed"
+          title={t("providers.microsoftDefenderEndpoint.microsoftDefenderForEndpointDataAndTheTests")}
           loadedAt={loadedAt ?? undefined}
-          description={loadedAt ? undefined : "Try again."}
+          description={loadedAt ? undefined : t("providers.common.tryAgain")}
           onRetry={dataFailure.retry}
         />
       );
@@ -306,9 +294,9 @@ export default function MicrosoftDefenderEndpointNotice({ connection, dataFailur
       return (
         <PageFailure
           kind="refresh"
-          title="Microsoft Defender for Endpoint data could not be refreshed"
+          title={t("providers.microsoftDefenderEndpoint.microsoftDefenderForEndpointDataCouldNotBe2")}
           loadedAt={dataFailure.connectionLoadedAt ?? undefined}
-          description={dataFailure.connectionLoadedAt ? undefined : "Try again."}
+          description={dataFailure.connectionLoadedAt ? undefined : t("providers.common.tryAgain")}
           onRetry={dataFailure.retry}
         />
       );
@@ -317,9 +305,9 @@ export default function MicrosoftDefenderEndpointNotice({ connection, dataFailur
       return (
         <PageFailure
           kind="refresh"
-          title="The tests catalog could not be refreshed"
+          title={t("providers.common.theTestsCatalogCouldNotBeRefreshed")}
           loadedAt={dataFailure.testsLoadedAt ?? undefined}
-          description={dataFailure.testsLoadedAt ? undefined : "Try again."}
+          description={dataFailure.testsLoadedAt ? undefined : t("providers.common.tryAgain")}
           onRetry={dataFailure.retry}
         />
       );
@@ -328,8 +316,8 @@ export default function MicrosoftDefenderEndpointNotice({ connection, dataFailur
       return (
         <PageFailure
           kind="load"
-          title="The tests catalog could not be loaded"
-          description="Catalog metadata for Microsoft Defender for Endpoint tests could not be loaded. Try again."
+          title={t("providers.common.theTestsCatalogCouldNotBeLoaded")}
+          description={t("providers.microsoftDefenderEndpoint.catalogMetadataForMicrosoftDefenderForEndpointTests")}
           onRetry={dataFailure.retry}
         />
       );
@@ -341,11 +329,11 @@ export default function MicrosoftDefenderEndpointNotice({ connection, dataFailur
       <Banner
         status="warning"
         role="status"
-        title="Microsoft Defender for Endpoint is disconnected"
+        title={t("providers.microsoftDefenderEndpoint.microsoftDefenderForEndpointIsDisconnected2")}
         description={(
           <>
-            Scheduled runs are stopped and earlier results stay. Reconnect Microsoft Defender for Endpoint on{" "}
-            <TextLink href={views.connectors.href}>{views.connectors.label}</TextLink> to run checks again.
+            {t("providers.microsoftDefenderEndpoint.scheduledRunsAreStoppedAndEarlierResultsStay5")}{" "}
+            <TextLink href={views.connectors.href}>{views.connectors.label}</TextLink> {t("providers.common.toRunChecksAgain")}
           </>
         )}
       />
@@ -394,11 +382,11 @@ export default function MicrosoftDefenderEndpointNotice({ connection, dataFailur
         <Banner
           status="warning"
           role="status"
-          title={`${listFormat.format(names)} not set`}
+          title={t("providers.common.notSet2", { v0: listFormat().format(names) })}
           description={(
             <>
-              Failing computers can be exempted only after an operator confirms excluded devices or selects none in{" "}
-              <TextLink href={testHref(SENSOR_COVERAGE_RULE_ID)}>Sensor coverage settings</TextLink>.
+              {t("providers.microsoftDefenderEndpoint.failingComputersCanBeExemptedOnlyAfterAn")}{" "}
+              <TextLink href={testHref(SENSOR_COVERAGE_RULE_ID)}>{t("providers.microsoftDefenderEndpoint.sensorCoverageSettings")}</TextLink>.
             </>
           )}
         />
@@ -413,15 +401,15 @@ export default function MicrosoftDefenderEndpointNotice({ connection, dataFailur
           <Banner
             status="error"
             role="alert"
-            title="Microsoft Defender for Endpoint rejected the bearer token"
-            description="The machines endpoint rejected the credentials as unauthorized. Check the Entra app registration credentials on the server and run again."
+            title={t("providers.microsoftDefenderEndpoint.microsoftDefenderForEndpointRejectedTheBearerToken")}
+            description={t("providers.microsoftDefenderEndpoint.theMachinesEndpointRejectedTheCredentialsAsUnauthorized")}
           />
         ) : (
           <Banner
             status="error"
             role="alert"
-            title="A Defender or Microsoft Graph endpoint rejected the bearer token"
-            description="One or more Defender or Microsoft Graph checks received an unauthorized response. Check the Entra app registration credentials on the server and run again."
+            title={t("providers.microsoftDefenderEndpoint.aDefenderOrMicrosoftGraphEndpointRejectedThe")}
+            description={t("providers.microsoftDefenderEndpoint.oneOrMoreDefenderOrMicrosoftGraphChecks")}
           />
         );
       }
@@ -430,8 +418,8 @@ export default function MicrosoftDefenderEndpointNotice({ connection, dataFailur
           <Banner
             status="warning"
             role="status"
-            title="Microsoft Defender for Endpoint throttled requests"
-            description="The machines listing was throttled beyond the retry budget. Wait briefly and run again."
+            title={t("providers.microsoftDefenderEndpoint.microsoftDefenderForEndpointThrottledRequests")}
+            description={t("providers.microsoftDefenderEndpoint.theMachinesListingWasThrottledBeyondTheRetry")}
           />
         );
       }
@@ -440,8 +428,8 @@ export default function MicrosoftDefenderEndpointNotice({ connection, dataFailur
           <Banner
             status="warning"
             role="status"
-            title="The latest run stopped before reading every Defender machine"
-            description="Pagination stopped mid-listing or returned an invalid continuation link. Run again to complete collection."
+            title={t("providers.microsoftDefenderEndpoint.theLatestRunStoppedBeforeReadingEveryDefender")}
+            description={t("providers.microsoftDefenderEndpoint.paginationStoppedMidListingOrReturnedAnInvalid")}
           />
         );
       }
@@ -450,8 +438,8 @@ export default function MicrosoftDefenderEndpointNotice({ connection, dataFailur
           <Banner
             status="warning"
             role="status"
-            title="No machines reported within Defender's retention window"
-            description="Check that devices are onboarded and reporting to Defender, then run again."
+            title={t("providers.microsoftDefenderEndpoint.noMachinesReportedWithinDefenderSRetentionWindow")}
+            description={t("providers.microsoftDefenderEndpoint.checkThatDevicesAreOnboardedAndReportingTo")}
           />
         );
       }
@@ -461,12 +449,11 @@ export default function MicrosoftDefenderEndpointNotice({ connection, dataFailur
             <Banner
               status="warning"
               role="status"
-              title="No device roster is recorded for this workspace"
+              title={t("providers.microsoftDefenderEndpoint.noDeviceRosterIsRecordedForThisWorkspace2")}
               description={(
                 <>
-                  Run a device connector such as Microsoft Intune, Jamf Pro, or Rippling from{" "}
-                  <TextLink href={views.connectors.href}>{views.connectors.label}</TextLink> to record a complete
-                  roster, then run again.
+                  {t("providers.microsoftDefenderEndpoint.runADeviceConnectorSuchAsMicrosoftIntune")}{" "}
+                  <TextLink href={views.connectors.href}>{views.connectors.label}</TextLink> {t("providers.microsoftDefenderEndpoint.toRecordACompleteRosterThenRunAgain")}
                 </>
               )}
             />
@@ -476,8 +463,8 @@ export default function MicrosoftDefenderEndpointNotice({ connection, dataFailur
           <Banner
             status="warning"
             role="status"
-            title={`The latest device roster from ${assessment.rosterSource} is incomplete`}
-            description="Run the device connector until it records a complete roster, then run Microsoft Defender for Endpoint again."
+            title={t("providers.microsoftDefenderEndpoint.theLatestDeviceRosterFromIsIncomplete", { v0: assessment.rosterSource })}
+            description={t("providers.microsoftDefenderEndpoint.runTheDeviceConnectorUntilItRecordsA")}
           />
         );
       }
@@ -485,8 +472,8 @@ export default function MicrosoftDefenderEndpointNotice({ connection, dataFailur
         <Banner
           status="warning"
           role="status"
-          title="The latest run did not read Microsoft Defender for Endpoint in full"
-          description="The machines endpoint was unavailable or returned an unreadable response. Run again once connectivity recovers."
+          title={t("providers.microsoftDefenderEndpoint.theLatestRunDidNotReadMicrosoftDefender2")}
+          description={t("providers.microsoftDefenderEndpoint.theMachinesEndpointWasUnavailableOrReturnedAn")}
         />
       );
     }
@@ -496,8 +483,8 @@ export default function MicrosoftDefenderEndpointNotice({ connection, dataFailur
         <Banner
           status="error"
           role="alert"
-          title="A Defender or Microsoft Graph endpoint rejected the bearer token"
-          description="One or more Defender or Microsoft Graph checks received an unauthorized response. Check the Entra app registration credentials on the server and run again."
+          title={t("providers.microsoftDefenderEndpoint.aDefenderOrMicrosoftGraphEndpointRejectedThe")}
+          description={t("providers.microsoftDefenderEndpoint.oneOrMoreDefenderOrMicrosoftGraphChecks")}
         />
       );
     }
@@ -507,8 +494,8 @@ export default function MicrosoftDefenderEndpointNotice({ connection, dataFailur
         <Banner
           status="warning"
           role="status"
-          title="One or more companion Defender checks could not complete"
-          description="Sensor coverage finished, while a companion Defender or Microsoft Graph endpoint was unavailable, throttled, unlicensed, or interrupted. Open the affected test to inspect the cause."
+          title={t("providers.microsoftDefenderEndpoint.oneOrMoreCompanionDefenderChecksCouldNot")}
+          description={t("providers.microsoftDefenderEndpoint.sensorCoverageFinishedWhileACompanionDefenderOr")}
         />
       );
     }
@@ -518,8 +505,8 @@ export default function MicrosoftDefenderEndpointNotice({ connection, dataFailur
         <Banner
           status="warning"
           role="status"
-          title="No managed computers were in scope"
-          description="The latest device roster contained no in-scope desktop computers after excluding mobile devices and exempt entries."
+          title={t("providers.microsoftDefenderEndpoint.noManagedComputersWereInScope")}
+          description={t("providers.microsoftDefenderEndpoint.theLatestDeviceRosterContainedNoInScope")}
         />
       );
     }

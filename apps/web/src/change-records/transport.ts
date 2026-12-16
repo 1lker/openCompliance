@@ -548,14 +548,6 @@ export async function listChangeSystems(
   return all;
 }
 
-export async function getChangeSettings(
-  access: WorkspaceAccess,
-  signal: AbortSignal,
-): Promise<ChangeSettings> {
-  const payload = await requestChangeJson(`${CHANGES_PATH}/settings`, access, { signal });
-  return decodeChangeSettings(payload.settings);
-}
-
 export async function updateChangeSettings(
   access: WorkspaceAccess,
   emergencyApprovalWindowHours: number,

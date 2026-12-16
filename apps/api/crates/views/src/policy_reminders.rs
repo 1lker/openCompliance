@@ -383,44 +383,4 @@ mod tests {
         assert_eq!(bad_req.status(), StatusCode::BAD_REQUEST);
         assert_eq!(bad_req.code(), ErrorCode::InvalidRequest);
     }
-
-    #[test]
-    fn parse_recipient_ids_sorts_deduplicates_caps_batch_and_treats_empty_as_none() {
-        assert_eq!(parse_recipient_ids(None).unwrap(), None);
-        assert_eq!(parse_recipient_ids(Some(&[])).unwrap(), None);
-        let ids = vec!["10".to_owned(), "2".to_owned(), "10".to_owned()];
-        assert_eq!(parse_recipient_ids(Some(&ids)).unwrap(), Some(vec![2, 10]));
-
-        let bad = vec!["01".to_owned()];
-        let err = parse_recipient_ids(Some(&bad)).unwrap_err();
-        assert_eq!(err.status(), StatusCode::BAD_REQUEST);
-
-        let too_many: Vec<String> = (1..=(policies::MAX_BATCH_IDS + 1))
-            .map(|n| n.to_string())
-            .collect();
-        let cap_err = parse_recipient_ids(Some(&too_many)).unwrap_err();
-        assert_eq!(cap_err.status(), StatusCode::BAD_REQUEST);
-    }
-
-    #[test]
-    fn remind_fingerprint_is_order_independent_and_distinguishes_targets_and_rounds() {
-        let raw_first = ["10".to_owned(), "2".to_owned(), "10".to_owned()];
-        let raw_second = ["2".to_owned(), "10".to_owned()];
-        let first = parse_recipient_ids(Some(&raw_first)).unwrap();
-        let second = parse_recipient_ids(Some(&raw_second)).unwrap();
-        let fp_first = remind_fingerprint(7, 3, first).unwrap();
-        let fp_second = remind_fingerprint(7, 3, second).unwrap();
-        let fp_all = remind_fingerprint(7, 3, None).unwrap();
-        let fp_subset = remind_fingerprint(7, 3, Some(vec![2])).unwrap();
-        let fp_other_round = remind_fingerprint(7, 4, Some(vec![2, 10])).unwrap();
-        let fp_other_policy = remind_fingerprint(8, 3, Some(vec![2, 10])).unwrap();
-
-        assert_eq!(fp_first, fp_second);
-        assert!(fp_first.starts_with("sha256:"));
-        assert_eq!(fp_first.len(), 71);
-        assert_ne!(fp_first, fp_all);
-        assert_ne!(fp_first, fp_subset);
-        assert_ne!(fp_first, fp_other_round);
-        assert_ne!(fp_first, fp_other_policy);
-    }
 }

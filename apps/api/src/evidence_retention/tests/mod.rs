@@ -49,8 +49,29 @@ const ORIGIN: &str = "http://127.0.0.1:3000";
 
 /// Serializes global `job::run_once` calls (which scan every workspace with a retention rule
 /// across the shared test database) against all other shared-DB retention tests. Non-job tests
-/// take a shared read guard so they still run concurrently with each other.
-static JOB_RUN_ONCE_GUARD: tokio::sync::RwLock<()> = tokio::sync::RwLock::const_new(());
+/// take the shared lock so they still run concurrently with each other. A PostgreSQL advisory
+/// lock rather than an in-process one, so the turn also holds when each test runs in its own
+/// process (cargo-nextest).
+async fn job_run_once_turn(exclusive: bool) -> sqlx::PgConnection {
+    use sqlx::Connection as _;
+    let url = std::env::var(MAIN_DATABASE).unwrap();
+    let options = url
+        .parse::<sqlx::postgres::PgConnectOptions>()
+        .unwrap()
+        .options([("lock_timeout", "0")]);
+    let mut connection = sqlx::PgConnection::connect_with(&options).await.unwrap();
+    let statement = if exclusive {
+        "SELECT pg_advisory_lock(hashtext($1))"
+    } else {
+        "SELECT pg_advisory_lock_shared(hashtext($1))"
+    };
+    sqlx::query(statement)
+        .bind("evidence-retention-job-run-once")
+        .execute(&mut connection)
+        .await
+        .unwrap();
+    connection
+}
 
 const PDF_ORIGINAL: &[u8] =
     b"%PDF-1.7 synthetic evidence original payload SENTINEL_DOC_CONTENT_XYZ";

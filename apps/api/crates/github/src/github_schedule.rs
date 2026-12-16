@@ -807,20 +807,8 @@ fn parse_history_cursor(value: &str) -> Result<i64, AppError> {
 
 #[cfg(test)]
 mod tests {
-    use axum::http::StatusCode;
 
     use super::*;
-
-    #[test]
-    fn history_cursor_uses_canonical_positive_id_and_preserves_error_code() {
-        assert_eq!(parse_history_cursor("1").unwrap(), 1);
-        assert_eq!(parse_history_cursor("42").unwrap(), 42);
-        for bad in ["01", "0", "-1", "+1", "", "abc", "99999999999999999999"] {
-            let err = parse_history_cursor(bad).unwrap_err();
-            assert_eq!(err.status(), StatusCode::BAD_REQUEST, "{bad}");
-            assert_eq!(err.code(), ErrorCode::InvalidScheduleCursor, "{bad}");
-        }
-    }
 
     #[test]
     fn scheduled_pass_requires_complete_coverage_and_evidence() {

@@ -3,7 +3,7 @@ use super::*;
 #[tokio::test]
 #[ignore = "requires OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL for disposable PostgreSQL"]
 async fn dsr_erasure_uses_shared_tombstone_path_enforces_legal_basis_and_idempotency() {
-    let _job_guard = JOB_RUN_ONCE_GUARD.read().await;
+    let _job_guard = job_run_once_turn(false).await;
     let pool = test_pool().await;
     let (_dir, store, app) = build_signed_app(pool.clone());
     let workspace = access::random_token().unwrap();
@@ -272,7 +272,7 @@ async fn dsr_erasure_uses_shared_tombstone_path_enforces_legal_basis_and_idempot
 #[tokio::test]
 #[ignore = "requires OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL for disposable PostgreSQL"]
 async fn dsr_erasure_retains_active_member_without_profile_row_with_legal_basis() {
-    let _job_guard = JOB_RUN_ONCE_GUARD.read().await;
+    let _job_guard = job_run_once_turn(false).await;
     let pool = test_pool().await;
     let (_dir, _store, app) = build_signed_app(pool.clone());
     let workspace = access::random_token().unwrap();
@@ -423,7 +423,7 @@ async fn dsr_erasure_retains_active_member_without_profile_row_with_legal_basis(
 #[tokio::test]
 #[ignore = "requires OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL for disposable PostgreSQL"]
 async fn challenger_p2_1_tombstoned_legal_holds_and_dsr_erasure_validation() {
-    let _job_guard = JOB_RUN_ONCE_GUARD.read().await;
+    let _job_guard = job_run_once_turn(false).await;
     let pool = test_pool().await;
     let (_dir, _store, app) = build_signed_app(pool.clone());
     let workspace = access::random_token().unwrap();
@@ -674,7 +674,7 @@ async fn challenger_p2_1_tombstoned_legal_holds_and_dsr_erasure_validation() {
 #[tokio::test]
 #[ignore = "requires OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL for disposable PostgreSQL"]
 async fn tombstoned_member_and_check_scrub_companion_pii_and_drafts() {
-    let _job_guard = JOB_RUN_ONCE_GUARD.read().await;
+    let _job_guard = job_run_once_turn(false).await;
     let pool = test_pool().await;
     let (_dir, _store, app) = build_signed_app(pool.clone());
     let workspace = access::random_token().unwrap();
@@ -885,7 +885,7 @@ async fn tombstoned_member_and_check_scrub_companion_pii_and_drafts() {
 #[tokio::test]
 #[ignore = "requires OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL"]
 async fn people_joins_and_training_snapshots_retention_legal_holds_and_dsr_erasure() {
-    let _job_guard = JOB_RUN_ONCE_GUARD.read().await;
+    let _job_guard = job_run_once_turn(false).await;
     let pool = test_pool().await;
     let (_dir, _store, app) = build_signed_app(pool.clone());
     let workspace = access::random_token().unwrap();
@@ -1425,7 +1425,7 @@ async fn people_joins_and_training_snapshots_retention_legal_holds_and_dsr_erasu
 #[tokio::test]
 #[ignore = "requires OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL for disposable PostgreSQL"]
 async fn privacy_only_compliance_manager_cannot_erase_unreadable_activity_or_people_records() {
-    let _job_guard = JOB_RUN_ONCE_GUARD.read().await;
+    let _job_guard = job_run_once_turn(false).await;
     let pool = test_pool().await;
     let (_dir, store, app) = build_signed_app(pool.clone());
     let workspace = access::random_token().unwrap();
@@ -1674,7 +1674,7 @@ async fn privacy_only_compliance_manager_cannot_erase_unreadable_activity_or_peo
 #[tokio::test]
 #[ignore = "requires OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL for disposable PostgreSQL"]
 async fn vendor_contacts_are_erased_across_history_and_retained_individually() {
-    let _job_guard = JOB_RUN_ONCE_GUARD.read().await;
+    let _job_guard = job_run_once_turn(false).await;
     let pool = test_pool().await;
     let (_dir, _store, app) = build_signed_app(pool.clone());
     let workspace = access::random_token().unwrap();
@@ -1953,7 +1953,7 @@ async fn inventory_rows_naming(pool: &PgPool, workspace: &str, text: &str) -> (i
 #[tokio::test]
 #[ignore = "requires OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL for disposable PostgreSQL"]
 async fn inventory_accounts_are_people_records_that_retention_and_erasure_delete() {
-    let _job_guard = JOB_RUN_ONCE_GUARD.read().await;
+    let _job_guard = job_run_once_turn(false).await;
     let pool = test_pool().await;
     let (_dir, _store, app) = build_signed_app(pool.clone());
     let workspace = access::random_token().unwrap();

@@ -1,4 +1,5 @@
 import { Button } from "@astryxdesign/core/Button";
+import { frameworkName, frameworkPickerPacks, familyPart } from "../framework-packs/frameworkFamilies";
 import { FieldStatus } from "@astryxdesign/core/FieldStatus";
 import { Heading } from "@astryxdesign/core/Heading";
 import { Selector } from "@astryxdesign/core/Selector";
@@ -6,7 +7,7 @@ import { Text } from "@astryxdesign/core/Text";
 import { TextInput } from "@astryxdesign/core/TextInput";
 import { useMemo, useState, type ReactNode } from "react";
 import type { WorkspaceAccess } from "../api";
-import { packKey } from "../framework-packs/transport";
+import { packKey, type PackSummary } from "../framework-packs/transport";
 import { ScopeEntryPicker, type ScopeSelectionItem } from "../program-scope/ScopeEntryPicker";
 import { TITLE_MAX } from "../shared/limits";
 import { ContentStack, RowWithAction, TightStack } from "../ui/layout";
@@ -16,6 +17,18 @@ import {
 import type { EngagementPeriod } from "./queries";
 import { MAX_ENGAGEMENT_SELECTIONS } from "./types";
 import type { RegisterChoices, useAssuranceChoices } from "./useAssuranceChoices";
+
+/**
+ * The picker's value for a stored pack. A framework shipped in parts is offered once, as its required part, so an
+ * engagement that names another part of it shows that one option chosen.
+ */
+function pickerPackValue(packs: readonly PackSummary[], stored: string | undefined) {
+  const pack = stored ? packs.find((candidate) => packKey(candidate) === stored) : undefined;
+  const found = pack ? familyPart(pack) : undefined;
+  if (!pack || !found) return stored;
+  const picked = frameworkPickerPacks(packs).find((candidate) => familyPart(candidate)?.family.id === found.family.id);
+  return picked ? packKey(picked) : stored;
+}
 
 export type AssuranceInput = {
   type?: AssuranceType;
@@ -106,8 +119,8 @@ export function EngagementAssuranceFields({
         label="Framework pack"
         description={registerDescription(packs, "Packs this workspace imported or activated.")}
         placeholder={packs.items.length > 0 ? "Choose a pack and edition" : "No framework packs recorded yet"}
-        options={packs.items.map((pack) => ({ value: packKey(pack), label: pack.name, description: `Edition ${pack.edition}` }))}
-        value={value.pack}
+        options={frameworkPickerPacks(packs.items).map((pack) => ({ value: packKey(pack), label: frameworkName(pack), description: `Edition ${pack.edition}` }))}
+        value={pickerPackValue(packs.items, value.pack)}
         onChange={(pack) => onChange({ ...value, pack: pack ?? undefined })}
         isOptional
         isDisabled={disabled || !usable(packs)}

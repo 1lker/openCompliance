@@ -1,3 +1,5 @@
+import { useTranslation } from "react-i18next";
+import { connectorCount, connectorText, searchText } from "../connectors/connectorText";
 import { Button } from "@astryxdesign/core/Button";
 import { Link } from "@astryxdesign/core/Link";
 import { type TableColumn } from "@astryxdesign/core/Table";
@@ -26,12 +28,14 @@ function Connection({ connector, size }: { connector: CoverageConnector; size?: 
 }
 
 function LastCompleteRun({ connector }: { connector: CoverageConnector }) {
+  const { t } = useTranslation("evidence-connectors");
   return connector.lastCompleteRunAt
     ? <Text><DateText value={connector.lastCompleteRunAt} withTime /></Text>
-    : <Text color="secondary">No runs</Text>;
+    : <Text color="secondary">{t("connectors.noRuns")}</Text>;
 }
 
 function CoverageCell({ connector, hasFrameworks }: { connector: CoverageConnector; hasFrameworks: boolean }) {
+  const { t } = useTranslation("evidence-connectors");
   const summary = summarizeConnectorCoverage(connector);
   const frameworkSummary = formatFrameworkSummary(summary.frameworks);
   return (
@@ -40,7 +44,7 @@ function CoverageCell({ connector, hasFrameworks }: { connector: CoverageConnect
       {frameworkSummary ? (
         <Text type="supporting" color="secondary" hasTabularNumbers>{frameworkSummary}</Text>
       ) : hasFrameworks ? (
-        <Text type="supporting" color="secondary">No mapped requirements</Text>
+        <Text type="supporting" color="secondary">{t("connectors.noMappedRequirementsDetail")}</Text>
       ) : null}
     </TightStack>
   );
@@ -56,21 +60,21 @@ export default function ConnectorList({ connectors, hasFrameworks, opened, onOpe
   opened: CoverageConnector["provider"] | undefined;
   onOpen?: (provider: CoverageConnector["provider"]) => void;
 }) {
+  const { t, i18n } = useTranslation("evidence-connectors");
   const [query, setQuery] = useState("");
-  const needle = query.trim().toLowerCase();
+  const language = i18n.language;
+  const needle = searchText(query.trim(), language);
   const filteredConnectors = useMemo(() => {
     if (!needle) return connectors;
     return connectors.filter((connector) => {
       const display = providerDisplay[connector.provider];
       const categoryLabel = CONNECTOR_CATEGORY_LABELS[display.category];
-      return `${display.label} ${display.resources} ${categoryLabel} ${connector.provider.replaceAll("_", " ")}`
-        .toLowerCase()
-        .includes(needle);
+      return searchText(`${display.label} ${display.resources} ${categoryLabel} ${connector.provider.replaceAll("_", " ")}`, language).includes(needle);
     });
-  }, [connectors, needle]);
+  }, [connectors, needle, language]);
   const countText = needle
-    ? `${filteredConnectors.length} of ${connectors.length} ${connectors.length === 1 ? "connector" : "connectors"}`
-    : (connectors.length === 1 ? "1 connector" : `${connectors.length} connectors`);
+    ? connectorText("connectors.filtered", { count: connectors.length, shown: connectorCount(filteredConnectors.length), number: connectorCount(connectors.length) })
+    : connectorText("connectors.total", { count: connectors.length, number: connectorCount(connectors.length) });
 
   const nameLink = (connector: CoverageConnector) => (
     <Mark kind="connector" id={connector.provider}>
@@ -89,7 +93,7 @@ export default function ConnectorList({ connectors, hasFrameworks, opened, onOpe
   );
   const narrowColumns: TableColumn<CoverageConnector>[] = [{
     key: "connector",
-    header: "Connector",
+    header: t("connectors.connector"),
     renderCell: (connector) => {
       const summary = summarizeConnectorCoverage(connector);
       return (
@@ -104,19 +108,19 @@ export default function ConnectorList({ connectors, hasFrameworks, opened, onOpe
     },
   }];
   const columns: TableColumn<CoverageConnector>[] = [
-    { key: "connector", header: "Connector", renderCell: nameLink },
-    { key: "connection", header: "Connection", renderCell: (connector) => <Connection connector={connector} /> },
-    { key: "covers", header: "Covers", renderCell: (connector) => <CoverageCell connector={connector} hasFrameworks={hasFrameworks} /> },
-    { key: "lastRun", header: "Last complete run", renderCell: (connector) => <LastCompleteRun connector={connector} /> },
+    { key: "connector", header: t("connectors.connector"), renderCell: nameLink },
+    { key: "connection", header: t("connectors.connection"), renderCell: (connector) => <Connection connector={connector} /> },
+    { key: "covers", header: t("connectors.covers"), renderCell: (connector) => <CoverageCell connector={connector} hasFrameworks={hasFrameworks} /> },
+    { key: "lastRun", header: t("connectors.lastCompleteRun"), renderCell: (connector) => <LastCompleteRun connector={connector} /> },
   ];
   return (
-    <Region title="Connectors">
+    <Region title={t("connectors.connectors")}>
       <ContentStack>
-        <FilterBar label="Filter connectors" count={countText}>
+        <FilterBar label={t("connectors.filterConnectors")} count={countText}>
           <TextInput
-            label="Search connectors"
+            label={t("connectors.searchConnectors")}
             isLabelHidden
-            placeholder="Search connectors"
+            placeholder={t("connectors.searchConnectors")}
             startIcon="search"
             hasClear
             value={query}
@@ -125,7 +129,7 @@ export default function ConnectorList({ connectors, hasFrameworks, opened, onOpe
         </FilterBar>
         <RegisterTable
           kind="records"
-          aria-label="Connectors"
+          aria-label={t("connectors.connectors")}
           data={filteredConnectors}
           idKey="provider"
           columns={columns}
@@ -134,9 +138,9 @@ export default function ConnectorList({ connectors, hasFrameworks, opened, onOpe
             <EmptyState
               variant="no-results"
               placement="region"
-              action={<Button label="Clear search" variant="secondary" onClick={() => setQuery("")} />}
+              action={<Button label={t("connectors.clearSearch")} variant="secondary" onClick={() => setQuery("")} />}
             >
-              No connectors match
+              {t("connectors.noConnectorsMatch")}
             </EmptyState>
           )}
         />

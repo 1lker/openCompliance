@@ -1,33 +1,35 @@
+import { connectorCount, connectorText } from "../connectors/connectorText";
+import { frameworkGroup } from "../framework-packs/frameworkFamilies";
 import type { CoverageConnector } from "./transport";
 
 const SHORT_FRAMEWORK_NAMES: Record<string, string> = {
-  "aicpa-soc2-security": "SOC 2",
-  "aicpa-soc2-availability": "SOC 2 Availability",
-  "aicpa-soc2-confidentiality": "SOC 2 Confidentiality",
-  "aicpa-soc2-processing-integrity": "SOC 2 Processing Integrity",
-  "aicpa-soc2-privacy": "SOC 2 Privacy",
-  "iso-iec-27001": "ISO 27001",
-  "eu-gdpr": "GDPR",
-  "uk-gdpr": "UK GDPR",
-  "tr-kvkk": "KVKK",
-  "tr-big-rehberi": "BİG Rehberi",
-  "au-essential-eight": "Essential Eight",
-  "eu-nis2": "NIS2",
-  "eu-dora": "DORA",
-  "eu-ai-act": "EU AI Act",
-  "eu-cra": "EU CRA",
-  "uk-cyber-essentials": "Cyber Essentials",
-  "nist-csf": "NIST CSF",
-  "nist-sp-800-53": "NIST 800-53",
-  "nist-sp-800-171": "NIST 800-171",
-  cmmc: "CMMC",
-  fedramp: "FedRAMP",
-  "nist-ai-rmf": "NIST AI RMF",
-  "hipaa-security-rule": "HIPAA",
-  "ccpa-cpra": "CCPA/CPRA",
-  "nydfs-500": "NYDFS 500",
-  "ftc-safeguards": "FTC Safeguards",
-  "pci-dss": "PCI DSS",
+  get "aicpa-soc2-security"() { return connectorText("connectors.soc2"); },
+  get "aicpa-soc2-availability"() { return connectorText("connectors.soc2Availability"); },
+  get "aicpa-soc2-confidentiality"() { return connectorText("connectors.soc2Confidentiality"); },
+  get "aicpa-soc2-processing-integrity"() { return connectorText("connectors.soc2ProcessingIntegrity"); },
+  get "aicpa-soc2-privacy"() { return connectorText("connectors.soc2Privacy"); },
+  get "iso-iec-27001"() { return connectorText("connectors.iso27001"); },
+  get "eu-gdpr"() { return connectorText("connectors.gdpr"); },
+  get "uk-gdpr"() { return connectorText("connectors.ukGDPR"); },
+  get "tr-kvkk"() { return connectorText("connectors.kvkk"); },
+  get "tr-big-rehberi"() { return connectorText("connectors.bGRehberi"); },
+  get "au-essential-eight"() { return connectorText("connectors.essentialEight"); },
+  get "eu-nis2"() { return connectorText("connectors.nis2"); },
+  get "eu-dora"() { return connectorText("connectors.dora"); },
+  get "eu-ai-act"() { return connectorText("connectors.euAIAct"); },
+  get "eu-cra"() { return connectorText("connectors.euCRA"); },
+  get "uk-cyber-essentials"() { return connectorText("connectors.cyberEssentials"); },
+  get "nist-csf"() { return connectorText("connectors.nistCSF"); },
+  get "nist-sp-800-53"() { return connectorText("connectors.nist80053"); },
+  get "nist-sp-800-171"() { return connectorText("connectors.nist800171"); },
+  get cmmc() { return connectorText("connectors.cmmc"); },
+  get fedramp() { return connectorText("connectors.fedramp"); },
+  get "nist-ai-rmf"() { return connectorText("connectors.nistAIRMF"); },
+  get "hipaa-security-rule"() { return connectorText("connectors.hipaa"); },
+  get "ccpa-cpra"() { return connectorText("connectors.ccpaCPRA"); },
+  get "nydfs-500"() { return connectorText("connectors.nydfs500"); },
+  get "ftc-safeguards"() { return connectorText("connectors.ftcSafeguards"); },
+  get "pci-dss"() { return connectorText("connectors.pciDSS"); },
 };
 
 export type ConnectorFrameworkSummary = {
@@ -48,7 +50,7 @@ export function shortFrameworkName(framework: string, fallbackName: string): str
 }
 
 export function testCountLabel(count: number): string {
-  return count === 1 ? "1 test" : `${count} tests`;
+  return connectorText("connectors.testsTotal", { count, number: connectorCount(count) });
 }
 
 /**
@@ -59,10 +61,12 @@ export function summarizeConnectorCoverage(connector: CoverageConnector): Connec
   const byFramework = new Map<string, { framework: string; name: string; identifiers: Set<string> }>();
   for (const test of connector.tests) {
     for (const requirement of test.requirements) {
-      const key = `${requirement.framework}/${requirement.edition}`;
+      // A framework shipped in parts (SOC 2) counts once, its parts' requirements together.
+      const group = frameworkGroup(requirement.framework, requirement.frameworkName);
+      const key = `${group.key}/${requirement.edition}`;
       const existing = byFramework.get(key) ?? {
         framework: requirement.framework,
-        name: requirement.frameworkName,
+        name: group.name,
         identifiers: new Set<string>(),
       };
       existing.identifiers.add(requirement.identifier);
@@ -85,15 +89,15 @@ export function summarizeConnectorCoverage(connector: CoverageConnector): Connec
 /** Compact inline summary of active frameworks a connector maps to (e.g. `5 SOC 2 · 9 ISO 27001`). */
 export function formatFrameworkSummary(frameworks: readonly ConnectorFrameworkSummary[], maxListed = 2): string {
   if (frameworks.length === 0) return "";
-  const shown = frameworks.slice(0, maxListed).map((item) => `${item.count} ${item.shortName}`);
+  const shown = frameworks.slice(0, maxListed).map((item) => connectorText("connectors.frameworkCount", { number: connectorCount(item.count), name: item.shortName }));
   const remaining = frameworks.length - shown.length;
-  return remaining > 0 ? `${shown.join(" · ")} · +${remaining} more` : shown.join(" · ");
+  return remaining > 0 ? connectorText("connectors.more", { frameworks: shown.join(" · "), remaining: connectorCount(remaining) }) : shown.join(" · ");
 }
 
 /** Accessible single-line summary used for button labels and narrow cells. */
 export function coverageSummaryLabel(summary: ConnectorCoverageSummary, hasFrameworks: boolean): string {
   const tests = testCountLabel(summary.testCount);
   const frameworks = formatFrameworkSummary(summary.frameworks);
-  if (frameworks) return `${tests}, ${frameworks}`;
-  return hasFrameworks ? `${tests}, no mapped requirements` : tests;
+  if (frameworks) return connectorText("connectors.summary", { tests, frameworks });
+  return hasFrameworks ? connectorText("connectors.noMappedRequirements", { tests }) : tests;
 }

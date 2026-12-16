@@ -1,3 +1,5 @@
+import { i18n } from "./i18n";
+import { translate } from "./i18n/controlsFrameworks";
 import type { IconName } from "@astryxdesign/core/Icon";
 import type { ComponentType, SVGProps } from "react";
 import type { WorkspaceAccess } from "./api";
@@ -11,6 +13,7 @@ import {
   ChangesIcon,
   ConnectorsIcon,
   FrameworksIcon,
+  GovernanceIcon,
   HomeIcon,
   InboxIcon,
   PoliciesIcon,
@@ -81,6 +84,11 @@ export const views = {
   jira: { label: "Jira Cloud", href: workspaceHref("jira") },
   linear: { label: "Linear", href: workspaceHref("linear") },
   snyk: { label: "Snyk", href: workspaceHref("snyk") },
+  fleet: { label: "Fleet", href: workspaceHref("fleet") },
+  "sophos-central": { label: "Sophos Central", href: workspaceHref("sophos-central") },
+  snowflake: { label: "Snowflake", href: workspaceHref("snowflake") },
+  "tenable-vm": { label: "Tenable VM", href: workspaceHref("tenable-vm") },
+  "qualys-vmdr": { label: "Qualys VMDR", href: workspaceHref("qualys-vmdr") },
   "people-joins": { label: "People joins", href: workspaceHref("people-joins") },
   audits: { label: "Audits", href: workspaceHref("audits") },
   engagements: { label: "Audit engagements", href: workspaceHref("engagements") },
@@ -88,11 +96,12 @@ export const views = {
   "internal-audits": { label: "Internal audits", href: workspaceHref("internal-audits") },
   "access-reviews": { label: "Access reviews", href: workspaceHref("access-reviews") },
   questionnaires: { label: "Security questionnaires", href: workspaceHref("questionnaires") },
-  controls: { label: "Controls", href: workspaceHref("controls") },
+  controls: { get label() { return translate("controls"); }, href: workspaceHref("controls") },
   "program-scope": { label: "Program scope", href: workspaceHref("program-scope") },
   responsibilities: { label: "Responsibilities", href: workspaceHref("responsibilities") },
   "program-profile": { label: "Company profile", href: workspaceHref("program-profile") },
   "risk-register": { label: "Risks", href: workspaceHref("risk-register") },
+  "governance": { get label() { return i18n.t("governance.title"); }, href: workspaceHref("governance") },
   incidents: { label: "Incidents", href: workspaceHref("incidents") },
   vendors: { label: "Vendors", href: workspaceHref("vendors") },
   changes: { label: "Changes", href: workspaceHref("changes") },
@@ -102,11 +111,11 @@ export const views = {
   "assigned-policies": { label: "Assigned policies", href: workspaceHref("assigned-policies") },
   settings: { label: "Settings", href: workspaceHref("settings") },
   members: { label: "Members", href: workspaceHref("members") },
-  "scim": { label: "SCIM provisioning", href: workspaceHref("scim") },
+  "scim": { get label() { return i18n.t("settings.sections.scim"); }, href: workspaceHref("scim") },
   "api-tokens": { label: "API tokens", href: workspaceHref("api-tokens") },
   "ai-assistants": { label: "AI assistants", href: workspaceHref("ai-assistants") },
   activity: { label: "Activity log", href: workspaceHref("activity") },
-  frameworks: { label: "Frameworks", href: workspaceHref("frameworks") },
+  frameworks: { get label() { return translate("frameworks"); }, href: workspaceHref("frameworks") },
   "iso27001-isms": { label: "ISO 27001 ISMS", href: workspaceHref("iso27001-isms") },
   "hipaa-risk-assessment": { label: "HIPAA risk assessment", href: workspaceHref("hipaa-risk-assessment") },
   "setup-check": { label: "Workspace", href: workspaceHref("setup-check") },
@@ -118,6 +127,7 @@ export const views = {
   "connector-coverage": { label: "Connector coverage", href: workspaceHref("connector-coverage") },
   assets: { label: "Assets", href: workspaceHref("assets") },
   privacy: { label: "Privacy", href: workspaceHref("privacy") },
+  "cookie-banner": { get label() { return i18n.t("cookies.name"); }, href: workspaceHref("cookie-banner") },
   "processing-activities": { label: "Processing activities", href: workspaceHref("processing-activities") },
   "data-subject-requests": { label: "Data subject requests", href: workspaceHref("data-subject-requests") },
   vulnerabilities: { label: "Vulnerabilities", href: workspaceHref("vulnerabilities") },
@@ -186,6 +196,11 @@ export const roleViewKeys: Record<WorkspaceAccess["role"], readonly ViewKey[]> =
     "jira",
     "linear",
     "snyk",
+    "fleet",
+    "sophos-central",
+    "snowflake",
+    "tenable-vm",
+    "qualys-vmdr",
     "people-joins",
     "audits",
     "engagements",
@@ -198,6 +213,7 @@ export const roleViewKeys: Record<WorkspaceAccess["role"], readonly ViewKey[]> =
     "responsibilities",
     "program-profile",
     "risk-register",
+    "governance",
     "incidents",
     "vendors",
     "changes",
@@ -222,6 +238,7 @@ export const roleViewKeys: Record<WorkspaceAccess["role"], readonly ViewKey[]> =
     "tests",
     "prowler-scans",
     "privacy",
+    "cookie-banner",
     "processing-activities",
     "data-subject-requests",
     "vulnerabilities",
@@ -276,6 +293,7 @@ export const workflowNavGroups = [
       "policies",
       "assigned-policies",
       "risk-register",
+      "governance",
       "vendors",
       "incidents",
       "changes",
@@ -301,12 +319,12 @@ export const workflowNavGroups = [
 export const pinnedFooterItem = "settings" as const satisfies ViewKey;
 
 export type RailView = (typeof workflowNavGroups)[number]["items"][number];
-/** The member's inbox: its own tile in the icon rail under Home, with the unread count as a pill; no section holds it. */
+/** The member's inbox: its own row in the sidebar's Overview group, with the unread count at the row's end; no section holds it. */
 export const inboxItem = "inbox" as const satisfies ViewKey;
 
 export type RailNavKey = RailView | typeof pinnedFooterItem | typeof inboxItem;
 
-/** One icon per page in the section panels, plus the foot-pinned Settings and the inbox tile in the icon rail. */
+/** One icon per page (the command menu lists them), plus the foot-pinned Settings and the inbox. */
 export const viewIcons: Record<RailNavKey, NavIcon> = {
   inbox: InboxIcon,
   "my-work": "success",
@@ -320,6 +338,7 @@ export const viewIcons: Record<RailNavKey, NavIcon> = {
   policies: PoliciesIcon,
   "assigned-policies": "checkDouble",
   "risk-register": "warning",
+  "governance": GovernanceIcon,
   vendors: VendorsIcon,
   incidents: IncidentsIcon,
   changes: ChangesIcon,
@@ -377,6 +396,11 @@ const ACTIVE_RAIL_KEY_BY_VIEW: Record<View, RailNavKey> = {
   jira: "connectors",
   linear: "connectors",
   snyk: "connectors",
+  fleet: "connectors",
+  "sophos-central": "connectors",
+  snowflake: "connectors",
+  "tenable-vm": "connectors",
+  "qualys-vmdr": "connectors",
   "people-joins": "connectors",
   vulnerabilities: "vulnerabilities",
   controls: "controls",
@@ -388,11 +412,13 @@ const ACTIVE_RAIL_KEY_BY_VIEW: Record<View, RailNavKey> = {
   "assigned-policies": "assigned-policies",
   people: "policies",
   "risk-register": "risk-register",
+  "governance": "governance",
   vendors: "vendors",
   incidents: "incidents",
   changes: "changes",
   privacy: "privacy",
   "data-subject-requests": "privacy",
+  "cookie-banner": "privacy",
   "processing-activities": "privacy",
   audits: "audits",
   engagements: "audits",
@@ -536,6 +562,7 @@ const PROGRAM_AREA_VIEWS: ReadonlySet<View> = new Set([
   "people",
   "assigned-policies",
   "risk-register",
+  "governance",
   "vendors",
   "incidents",
   "changes",
@@ -615,7 +642,7 @@ export function areaBreadcrumbsForView(
   if (view === "iso27001-isms") {
     return [
       { label: "Program" },
-      { label: "Frameworks", href: workspaceHref("frameworks") },
+      { label: translate("frameworks"), href: workspaceHref("frameworks") },
       { label: "ISO/IEC 27001" },
     ];
   }
@@ -623,7 +650,7 @@ export function areaBreadcrumbsForView(
     // An assessment opens from the Risk assessment tab of the HIPAA Security Rule page.
     return [
       { label: "Program" },
-      { label: "Frameworks", href: workspaceHref("frameworks") },
+      { label: translate("frameworks"), href: workspaceHref("frameworks") },
       { label: HIPAA_PACK_NAME, href: hipaaPackHref() },
       { label: "Risk assessment", href: registerHref() },
     ];
@@ -631,12 +658,12 @@ export function areaBreadcrumbsForView(
   if (view === "applicability-statements") {
     return [
       { label: "Program" },
-      { label: "Frameworks", href: workspaceHref("frameworks") },
+      { label: translate("frameworks"), href: workspaceHref("frameworks") },
       { label: "Applicability" },
     ];
   }
 
-  if (view === "data-subject-requests" || view === "processing-activities") {
+  if (view === "data-subject-requests" || view === "cookie-banner" || view === "processing-activities") {
     return [
       { label: "Program" },
       { label: "Privacy", href: views.privacy.href },

@@ -1,3 +1,5 @@
+import { useTranslation } from "react-i18next";
+import { connectorText } from "./connectorText";
 import { useQueryClient } from "@tanstack/react-query";
 import { useCallback, useEffect, useRef, useState } from "react";
 import type { WorkspaceAccess } from "../api";
@@ -16,21 +18,21 @@ export type InventoryStatus = "loading" | "ready" | "error" | "unavailable";
 export type Failure = { failed: true; message: string };
 
 const refusals: Record<string, string> = {
-  connector_disconnected: "This connector is disconnected. Reconnect it first.",
-  unsupported_for_provider: "Server settings control this connection. Ask the server administrator to enable it.",
-  secret_directory_not_configured: "Secret rotation is not enabled on this server. Ask the server administrator to configure a connector secret directory.",
-  secret_reference_refused: "Use a file name or path inside the connector secret directory.",
-  secret_reference_unreadable: "No readable credential was found at this reference.",
-  secret_reference_unverified: "GitHub could not verify the new credential. The current reference stays in use.",
-  invalid_request: "Enter each repository as owner/name.",
+  get connector_disconnected() { return connectorText("connectors.thisConnectorIsDisconnectedReconnectItFirst"); },
+  get unsupported_for_provider() { return connectorText("connectors.serverSettingsControlThisConnectionAskThe"); },
+  get secret_directory_not_configured() { return connectorText("connectors.secretRotationIsNotEnabledOnThis"); },
+  get secret_reference_refused() { return connectorText("connectors.useAFileNameOrPathInside"); },
+  get secret_reference_unreadable() { return connectorText("connectors.noReadableCredentialWasFoundAtThis"); },
+  get secret_reference_unverified() { return connectorText("connectors.githubCouldNotVerifyTheNewCredential"); },
+  get invalid_request() { return connectorText("connectors.enterEachRepositoryAsOwnerName"); },
 };
-const GENERIC = "The change was not saved. Try again.";
 
 export function isFailure<T>(result: T | Failure): result is Failure {
   return typeof result === "object" && result !== null && "failed" in result;
 }
 
 export function useConnectorInventory(access: WorkspaceAccess, onAccessChange: (error?: ApiError) => void) {
+  const { t } = useTranslation("evidence-connectors");
   const queryClient = useQueryClient();
   const [connectors, setConnectors] = useState<Connector[]>();
   const [status, setStatus] = useState<InventoryStatus>("loading");
@@ -106,7 +108,7 @@ export function useConnectorInventory(access: WorkspaceAccess, onAccessChange: (
       if (code === "unsupported_for_provider" && onUnsupported) {
         return { failed: true, message: onUnsupported };
       }
-      return { failed: true, message: (code && refusals[code]) || GENERIC };
+      return { failed: true, message: (code && refusals[code]) || t("connectors.theChangeWasNotSavedTryAgain") };
     } finally {
       setBusy(false);
     }
@@ -122,7 +124,7 @@ export function useConnectorInventory(access: WorkspaceAccess, onAccessChange: (
     rotate: (provider: ConnectorProvider, reference: string) => run(() => rotateSecretReference(access, provider, reference)),
     setConnected: (provider: ConnectorProvider, connected: boolean) => run(
       () => setConnected(access, provider, connected),
-      connected ? `Reconnect ${providerDisplay[provider].label} on the ${providerDisplay[provider].label} page.` : undefined,
+      connected ? t("connectors.reconnectOnThePage", { name: providerDisplay[provider].label, page: providerDisplay[provider].label }) : undefined,
     ),
   };
 }

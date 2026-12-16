@@ -31,6 +31,7 @@ import {
   VerifyIdentityDialog,
 } from "./DsrActionDialogs";
 import { DsrDetailDeadlineSection } from "./DsrDetailDeadlineSection";
+import { DsrDetailEngagementsSection } from "./DsrDetailEngagementsSection";
 import { DsrDetailOutcomeSection } from "./DsrDetailOutcomeSection";
 import { DsrDetailRequesterSection } from "./DsrDetailRequesterSection";
 import { DsrDetailRetentionSection } from "./DsrDetailRetentionSection";
@@ -447,6 +448,14 @@ export function DataSubjectRequestDetailPage({
         canManage={canManage}
         showHeadingAction={primary !== "response"}
         onRecordResponse={() => setDialog("response")}
+      />
+
+      <DsrDetailEngagementsSection
+        access={access}
+        request={request}
+        canManage={canManage}
+        onSaved={handleSaved}
+        onAccessChange={onAccessChange}
       />
 
       <DsrDetailRetentionSection

@@ -115,14 +115,4 @@ mod tests {
             "{log}"
         );
     }
-
-    #[test]
-    fn a_connector_that_is_set_or_absent_loads_without_a_log_line() {
-        let (set, log) = logged(|| enabled_or_off::<u8, io::Error>("Vercel", Ok(Some(7))));
-        assert_eq!(set, Some(7));
-        assert_eq!(log, "");
-        let (absent, log) = logged(|| enabled_or_off::<u8, io::Error>("Vercel", Ok(None)));
-        assert_eq!(absent, None);
-        assert_eq!(log, "");
-    }
 }

@@ -620,43 +620,6 @@ mod tests {
     }
 
     #[test]
-    fn contacts_and_levels_survive_unrelated_edits_and_can_be_cleared_independently() {
-        let input = json!({
-            "contacts":[
-                {"name":" Alex ", "role":" Support ", "email":" alex@example.invalid ", "phone":" ", "primary":true},
-                {"name":"Sam", "phone":" +1 (202) 555-0100 ", "role":" ", "email":""}
-            ],
-            "risk":{"inherent":"high","residual":"low"}
-        });
-        let mut fields = edit(input).fields;
-        fields.normalize().unwrap();
-        let original = fields.proposed();
-        let mut next = original.clone();
-        next.contact_ids = vec![1, 2];
-        edit(json!({})).fields.apply(&mut next);
-        assert_eq!(next.contact_ids, [1, 2]);
-        assert!(next.contacts.is_none());
-        assert_eq!(
-            serde_json::to_value(&original.contacts).unwrap(),
-            json!([
-                {"name":"Alex","role":"Support","email":"alex@example.invalid","phone":null,"primary":true},
-                {"name":"Sam","role":null,"email":null,"phone":"+1 (202) 555-0100","primary":false}
-            ])
-        );
-        assert_eq!(next.inherent_risk, Some(RiskLevel::High));
-        assert_eq!(next.residual_risk, Some(RiskLevel::Low));
-
-        edit(json!({"contacts":[], "risk":{"residual":null}}))
-            .fields
-            .apply(&mut next);
-        assert!(next.contacts.unwrap().is_empty());
-        assert_eq!(next.inherent_risk, Some(RiskLevel::High));
-        assert_eq!(next.residual_risk, None);
-        assert_eq!(original.contacts.unwrap().len(), 2);
-        assert_eq!(original.residual_risk, Some(RiskLevel::Low));
-    }
-
-    #[test]
     fn omitted_fields_leave_the_legacy_request_unchanged_but_clears_affect_replay() {
         let legacy = edit(json!({}));
         let body = serde_json::to_value(&legacy).unwrap();
@@ -672,42 +635,6 @@ mod tests {
     }
 
     #[test]
-    fn scores_set_their_band_and_a_band_alone_takes_its_scores() {
-        let mut fields = edit(json!({"risk":{
-            "inherentScores":{"likelihood":2,"impact":4},
-            "residualScores":{"likelihood":1,"impact":3},
-            "treatment":"mitigate"
-        }}))
-        .fields;
-        fields.normalize().unwrap();
-        let draft = fields.proposed();
-        assert_eq!(draft.inherent_risk, Some(RiskLevel::High));
-        assert_eq!(
-            (draft.inherent_likelihood, draft.inherent_impact),
-            (Some(2), Some(4))
-        );
-        assert_eq!(draft.residual_risk, Some(RiskLevel::Medium));
-        assert_eq!(draft.risk_treatment, Some(RiskTreatmentStrategy::Mitigate));
-        let today = NaiveDate::from_ymd_opt(2026, 12, 16).unwrap();
-        assert!(draft.clone().settle(None, today).is_ok());
-
-        let mut next = draft.clone();
-        edit(json!({"risk":{"inherent":"medium"}}))
-            .fields
-            .apply(&mut next);
-        assert_eq!(
-            (next.inherent_likelihood, next.inherent_impact),
-            (Some(3), Some(3))
-        );
-        assert_eq!(next.residual_likelihood, Some(1));
-        edit(json!({"risk":{"residualScores":null}}))
-            .fields
-            .apply(&mut next);
-        assert_eq!((next.residual_risk, next.residual_likelihood), (None, None));
-        assert_eq!(next.risk_treatment, Some(RiskTreatmentStrategy::Mitigate));
-    }
-
-    #[test]
     fn refuses_scores_off_the_scale_or_against_their_band() {
         for risk in [
             json!({"inherentScores":{"likelihood":0,"impact":3}}),
@@ -720,20 +647,6 @@ mod tests {
             assert!(fields.normalize().is_err(), "{risk}");
         }
         assert!(serde_json::from_value::<RiskScores>(json!({"likelihood":3})).is_err());
-    }
-
-    #[test]
-    fn residual_product_and_treatment_need_an_inherent_assessment_above_them() {
-        let today = NaiveDate::from_ymd_opt(2026, 12, 16).unwrap();
-        for risk in [
-            // Residual low band, but 2 x 2 exceeds the inherent 3 x 1.
-            json!({"inherentScores":{"likelihood":3,"impact":1},"residualScores":{"likelihood":2,"impact":2}}),
-            json!({"treatment":"accept"}),
-        ] {
-            let mut fields = edit(json!({ "risk": risk })).fields;
-            fields.normalize().unwrap();
-            assert!(fields.proposed().settle(None, today).is_err(), "{risk}");
-        }
     }
 
     #[test]

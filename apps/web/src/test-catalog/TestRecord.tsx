@@ -1,3 +1,4 @@
+import { TabCount } from "../ui/layout/TabCount";
 import { BreadcrumbItem, Breadcrumbs } from "@astryxdesign/core/Breadcrumbs";
 import { Button } from "@astryxdesign/core/Button";
 import { EmptyState } from "@astryxdesign/core/EmptyState";
@@ -10,13 +11,14 @@ import { useQuery } from "@tanstack/react-query";
 import { useCallback, useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "react";
 import { ApiError, type WorkspaceAccess } from "../api";
 import { useRunHref, type RunHrefResolver } from "../audit-engagements/reviewerRunLinks";
-import { useOpenThreadCounts } from "../comments/queries";
+import { CommentCount } from "../comments/CommentCount";
 import RecordComments from "../comments/RecordComments";
 import { setupGuideHref } from "../connector-coverage/display";
 import { providerDisplay } from "../connectors/providerDisplay";
 import { evidenceTypeLabel } from "../controls/evidenceType";
 import { controlHref } from "../controls/links";
 import { useFrameworkResource } from "../framework-packs/useFrameworkPacks";
+import { frameworkGroup } from "../framework-packs/frameworkFamilies";
 import { peopleJoinsQuery } from "../people-joins/queries";
 import { viewForPath } from "../routes/paths";
 import { PageUnavailable } from "../routes/ViewUnavailable";
@@ -406,7 +408,7 @@ function Mappings({
             <InlineFact><RequirementCode>{requirement.identifier}</RequirementCode></InlineFact>
             <InlineFact>
               <Mark kind="framework" id={requirement.framework}>
-                <Text as="span" type="supporting" color="secondary">{requirement.frameworkName}</Text>
+                <Text as="span" type="supporting" color="secondary">{frameworkGroup(requirement.framework, requirement.frameworkName).name}</Text>
               </Mark>
             </InlineFact>
           </InlineFacts>
@@ -445,7 +447,7 @@ function Mappings({
                 <TightStack>
                   <Text><RequirementCode>{requirement.identifier}</RequirementCode></Text>
                   <Mark kind="framework" id={requirement.framework}>
-                    <Text color="secondary">{requirement.frameworkName}</Text>
+                    <Text color="secondary">{frameworkGroup(requirement.framework, requirement.frameworkName).name}</Text>
                   </Mark>
                 </TightStack>
               ),
@@ -591,7 +593,6 @@ export default function TestRecord({
   });
   // A test's comments cover the whole rule; a reviewer reads its results one shared result at a time, not its comments.
   const readsComments = access.role !== "reviewer";
-  const openThreads = useOpenThreadCounts(access, "test", readsComments).data?.get(ruleId) ?? 0;
   useRecordTitle(detail.notFound ? "Test not found" : loaded?.entry.title);
 
   useLayoutEffect(() => {
@@ -719,7 +720,7 @@ export default function TestRecord({
         panelId={panelId("runs")}
         value="runs"
         label="Runs"
-        endContent={!narrow ? <Text type="supporting" hasTabularNumbers>{runsTabCount}</Text> : undefined}
+        endContent={<TabCount value={runsTabCount} />}
       />
       <Tab id={tabId("details")} panelId={panelId("details")} value="details" label="Details" />
       {settings.length > 0 && (
@@ -728,7 +729,7 @@ export default function TestRecord({
           panelId={panelId("settings")}
           value="settings"
           label="Settings"
-          endContent={!narrow ? <Text type="supporting" hasTabularNumbers>{settings.length}</Text> : undefined}
+          endContent={<TabCount value={settings.length} />}
         />
       )}
       <Tab
@@ -736,14 +737,14 @@ export default function TestRecord({
         panelId={panelId("mappings")}
         value="mappings"
         label="Mappings"
-        endContent={!narrow ? <Text type="supporting" hasTabularNumbers>{mappingsTabCount}</Text> : undefined}
+        endContent={<TabCount value={mappingsTabCount} />}
       />
       <Tab
         id={tabId("versions")}
         panelId={panelId("versions")}
         value="versions"
         label="Versions"
-        endContent={!narrow ? <Text type="supporting" hasTabularNumbers>{entry.versions.length}</Text> : undefined}
+        endContent={<TabCount value={entry.versions.length} />}
       />
       {readsComments && (
         <Tab
@@ -751,7 +752,7 @@ export default function TestRecord({
           panelId={panelId("comments")}
           value="comments"
           label="Comments"
-          endContent={!narrow && openThreads > 0 ? <Text type="supporting" hasTabularNumbers>{openThreads}</Text> : undefined}
+          endContent={<CommentCount access={access} kind="test" recordId={ruleId} />}
         />
       )}
     </TabList>

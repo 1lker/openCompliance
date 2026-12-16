@@ -1,3 +1,5 @@
+import { useTranslation } from "react-i18next";
+import { translate } from "../../i18n/controlsFrameworks";
 import { HStack } from "@astryxdesign/core/HStack";
 import { Text } from "@astryxdesign/core/Text";
 import type { ReactNode } from "react";
@@ -20,18 +22,17 @@ export type TimeState =
   | "in_period"
   | "outside_period";
 
-export const DEFAULT_NO_DATE_TEXT = "No due date";
 
 type PlainTimeState = "due_soon" | "waiting" | "expiring" | "period_ended" | "in_period";
 
 const lead = (prefix: string | undefined) => (prefix ? `${prefix} ` : "");
 
 const PLAIN_TIME_PARTS: Record<PlainTimeState, (date: ReactNode, prefix: string | undefined) => ReactNode[]> = {
-  due_soon: (date) => [<>Due {date}</>],
-  waiting: (date) => [<>Waiting since {date}</>],
-  expiring: (date) => [<>Expires {date}</>],
-  period_ended: (date) => [<>Period ended {date}</>],
-  in_period: (date, prefix) => [<>{lead(prefix)}{date}</>, "in period"],
+  due_soon: (date) => [<>{translate("due")} {date}</>],
+  waiting: (date) => [<>{translate("waitingSince")} {date}</>],
+  expiring: (date) => [<>{translate("expires")} {date}</>],
+  period_ended: (date) => [<>{translate("periodEnded")} {date}</>],
+  in_period: (date, prefix) => [<>{lead(prefix)}{date}</>, translate("inPeriod")],
 };
 
 function DueParts({ parts }: { parts: readonly ReactNode[] }) {
@@ -58,7 +59,7 @@ export function DueText({
   state,
   prefix,
   asOf,
-  noDateText = DEFAULT_NO_DATE_TEXT,
+  noDateText,
   size = "body",
 }: {
   date: string | null;
@@ -68,7 +69,8 @@ export function DueText({
   noDateText?: string;
   size?: StatusTextSize;
 }) {
-  if (!date) return <Text type={size} color="secondary">{noDateText}</Text>;
+  const { t } = useTranslation("controls-frameworks");
+  if (!date) return <Text type={size} color="secondary">{noDateText ?? t("noDueDate")}</Text>;
   const dateNode = <DateText value={date} />;
   if (state === "none") {
     return (
@@ -87,7 +89,7 @@ export function DueText({
         form="plain"
         appearance="plain"
         icon="clock"
-        label={<time dateTime={date}>Due today</time>}
+        label={<time dateTime={date}>{t("dueToday")}</time>}
         size={size}
       />
     );
@@ -97,8 +99,8 @@ export function DueText({
     return (
       <StatusMark
         form="attention"
-        label="Overdue"
-        detail={[<>due {dateNode}</>, lateness]}
+        label={t("overdueText")}
+        detail={[<>{t("dueText")} {dateNode}</>, lateness]}
         size={size}
       />
     );
@@ -107,8 +109,8 @@ export function DueText({
     return (
       <StatusMark
         form="attention"
-        label="Stale"
-        detail={<>collected {dateNode}</>}
+        label={t("stale")}
+        detail={<>{t("collected")} {dateNode}</>}
         size={size}
       />
     );
@@ -117,7 +119,7 @@ export function DueText({
     return (
       <StatusMark
         form="attention"
-        label="Expired"
+        label={t("expired")}
         detail={dateNode}
         detailSeparator="space"
         size={size}
@@ -132,7 +134,7 @@ export function DueText({
         </Text>
         <span className="oc-fact">
           <span className="oc-fact-mark" aria-hidden="true">{" · "}</span>
-          <StatusMark form="attention" label="outside period" size={size} />
+          <StatusMark form="attention" label={t("outsidePeriod")} size={size} />
         </span>
       </HStack>
     );
@@ -159,11 +161,11 @@ export type TimeNote =
 type NoteForm = { label: string; form: "plain" | "attention"; clock?: boolean };
 
 const TIME_NOTES: Record<TimeNote, NoteForm> = {
-  period_not_started: { label: "Period not started", form: "plain", clock: true },
-  checking_period: { label: "Checking period", form: "plain" },
-  period_check_failed: { label: "Period check failed", form: "attention" },
+  period_not_started: { get label() { return translate("periodNotStarted"); }, form: "plain", clock: true },
+  checking_period: { get label() { return translate("checkingPeriod"); }, form: "plain" },
+  period_check_failed: { get label() { return translate("periodCheckFailed"); }, form: "attention" },
   period_unavailable: { label: UNKNOWN_STATUS.label, form: "plain" },
-  refused_on_submit: { label: "Refused on submit", form: "attention" },
+  refused_on_submit: { get label() { return translate("refusedOnSubmit"); }, form: "attention" },
 };
 
 export function TimeNoteText({ note }: { note: TimeNote }) {

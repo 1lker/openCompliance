@@ -19,7 +19,7 @@ import {
   type Ref,
 } from "react";
 import { createPortal } from "react-dom";
-import { useIsNarrow, useMediaQuery } from "./breakpoints";
+import { useIsNarrow } from "./breakpoints";
 import { Actions } from "./layout/Actions";
 import { Mark } from "./marks/Mark";
 import type { MarkRef } from "./marks/manifest";
@@ -54,18 +54,11 @@ type HeaderAreaRefs = {
   actions: Ref<HTMLDivElement>;
 };
 
-const TOUCH_MEDIA_QUERY = "(pointer: coarse)";
-
-/**
- * Decision D1 (12 Dec 2026): header controls are `--size-element-sm` (28) at a fine pointer and 640 px and up; touch
- * and narrow screens keep `md`. Every Astryx control reads `--size-element-md`, so the header group points that token
- * at the `sm` one, and a button a view wraps in its own component is as high as the rest.
- */
-const SMALL_CONTROLS = { "--size-element-md": "var(--size-element-sm)" } as CSSProperties;
-
 /**
  * The actions sit level with the first line of the title: a box as tall as that line, their own height centred in it.
- * `ui.css` sets the page title's line (`--oc-page-title-leading`) on `.oc-page-header`.
+ * `ui.css` sets the page title's line (`--oc-page-title-leading`) on `.oc-page-header`. The actions take the app's one
+ * control size, `md` (32 px at a fine pointer, the touch target on touch and below 640 px; DESIGN.md §4.8 "Control
+ * sizes"), the same as the filter row under the title, so a header sets no size of its own.
  */
 const FIRST_LINE = {
   blockSize: "var(--oc-page-title-leading, calc(var(--text-heading-1-size) * var(--text-heading-1-leading)))",
@@ -74,12 +67,6 @@ const FIRST_LINE = {
 const SECTION_FIRST_LINE = {
   blockSize: "var(--oc-pane-title-leading, calc(var(--text-label-size) * var(--text-label-leading)))",
 } as CSSProperties;
-
-function useSmallHeaderControls(): boolean {
-  const narrow = useIsNarrow();
-  const touch = useMediaQuery(TOUCH_MEDIA_QUERY);
-  return !narrow && !touch;
-}
 
 /** The header's action nodes in reading order; fragments and unlabelled `Actions` rows are opened up, `null` and `false` dropped. */
 function collectActionNodes(node: ReactNode, slot: ActionNode["slot"], keyPrefix: string, into: ActionNode[]) {
@@ -124,7 +111,6 @@ export function PageHeader({
   areaRefs?: HeaderAreaRefs;
 }) {
   const narrow = useIsNarrow();
-  const smallControls = useSmallHeaderControls();
   const heading = titleSize === "section" ? (
     <Text
       as="h1"
@@ -183,7 +169,7 @@ export function PageHeader({
     >
       <StackItem size="fill" className="oc-header-title-slot">{titleRow}</StackItem>
       {hasActions && (
-        <HStack vAlign="center" className="oc-header-actions" style={smallControls ? { ...firstLine, ...SMALL_CONTROLS } : firstLine}>
+        <HStack vAlign="center" className="oc-header-actions" style={firstLine}>
           <Actions align="end">
             {narrow ? null : arranged.lead}
             {narrow ? null : arranged.secondaries}
@@ -195,11 +181,7 @@ export function PageHeader({
       )}
     </HStack>
   );
-  const titleBlock = (
-    <VStack gap={1} className="oc-header-title">
-      {actionsBesideTitle}
-    </VStack>
-  );
+  const titleBlock = <div className="oc-header-title">{actionsBesideTitle}</div>;
 
   const row = narrow ? (
     <VStack gap={2} className="oc-page-header-row">

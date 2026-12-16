@@ -1,6 +1,6 @@
 import { site } from "../site.config.mjs";
 import { frameworks } from "../lib/frameworks.mjs";
-import { detail, faq, html, icon, screenshot } from "../lib/html.mjs";
+import { detail, faq, icon, markup, screenshot } from "../lib/html.mjs";
 import { ctaBand } from "../lib/layout.mjs";
 
 const features = [
@@ -40,11 +40,11 @@ const questions = [
   ],
   [
     "What do I need to run it?",
-    `<p>A Linux server with Docker Engine 28 or newer and Docker Compose. The <a href="${site.repo}/blob/main/docs/self-hosting.md">self-hosting guide</a> covers HTTPS, external PostgreSQL, backups and upgrades.</p>`,
+    markup`<p>A Linux server with Docker Engine 28 or newer and Docker Compose. The <a href="${site.repo}/blob/main/docs/self-hosting.md">self-hosting guide</a> covers HTTPS, external PostgreSQL, backups and upgrades.</p>`,
   ],
   [
     "Can I add a framework that is not listed?",
-    `<p>Yes. A framework pack is a JSON file of requirements. You can import your own pack, such as an internal control set or ISO/IEC 42001, and map your controls to it. See <a href="${site.repo}/blob/main/docs/framework-packs.md">framework packs</a>.</p>`,
+    markup`<p>Yes. A framework pack is a JSON file of requirements. You can import your own pack, such as an internal control set or ISO/IEC 42001, and map your controls to it. See <a href="${site.repo}/blob/main/docs/framework-packs.md">framework packs</a>.</p>`,
   ],
 ];
 
@@ -92,7 +92,7 @@ export default {
       url: `${site.url}/`,
     },
   ],
-  body: html`
+  body: markup`
 <section class="hero">
   <div class="wrap hero-copy">
     <a class="pill" href="${site.repo}"><span class="pill-tag">Open source</span><span>Apache 2.0, self-hosted, free</span>${icon("arrow", { size: 14 })}</a>
@@ -100,7 +100,7 @@ export default {
     <p class="hero-sub">Get ready for SOC 2, ISO 27001, GDPR, HIPAA and the EU AI Act on your own server. Connect your stack, collect evidence automatically, and walk into your audit with everything in one place.</p>
     <div class="hero-actions">
       <a class="btn btn-primary btn-lg" href="${site.repo}">${icon("github", { size: 18 })}Star on GitHub</a>
-      ${site.demoUrl ? `<a class="btn btn-ghost btn-lg" href="${site.demoUrl}">Try the live demo</a>` : `<a class="btn btn-ghost btn-lg" href="#install">Install in 5 minutes</a>`}
+      ${site.demoUrl ? markup`<a class="btn btn-ghost btn-lg" href="${site.demoUrl}">Try the live demo</a>` : markup`<a class="btn btn-ghost btn-lg" href="#install">Install in 5 minutes</a>`}
     </div>
     <ul class="hero-facts" aria-label="Highlights">
       <li><b>22</b> frameworks</li>
@@ -123,7 +123,7 @@ export default {
       <h2 id="frameworks-title">One program, 22 frameworks</h2>
       <p>Map a control once and see it count toward every framework it supports. Activate only what applies to you.</p>
     </div>
-    <ul class="chips">${frameworks.map((f) => `<li>${f.page ? `<a href="${f.page}">${f.name}</a>` : `<span>${f.name}</span>`}</li>`)}</ul>
+    <ul class="chips">${frameworks.map((f) => markup`<li>${f.page ? markup`<a href="${f.page}">${f.name}</a>` : markup`<span>${f.name}</span>`}</li>`)}</ul>
     <p class="center more-link"><a href="/frameworks">See every framework and what each pack contains ${icon("arrow", { size: 16 })}</a></p>
   </div>
 </section>
@@ -134,7 +134,7 @@ export default {
       <p class="eyebrow">How it works</p>
       <h2 id="how-title">From install to audit in three steps</h2>
     </div>
-    <ol class="steps">${steps.map(([n, t, d]) => `<li><span class="step-n">0${n}</span><h3>${t}</h3><p>${d}</p></li>`)}</ol>
+    <ol class="steps">${steps.map(([n, t, d]) => markup`<li><span class="step-n">0${n}</span><h3>${t}</h3><p>${d}</p></li>`)}</ol>
   </div>
 </section>
 
@@ -192,7 +192,7 @@ export default {
       <p class="eyebrow">Features</p>
       <h2 id="features-title">Your whole compliance program, not just a checklist</h2>
     </div>
-    <div class="feature-grid">${features.map(([i, t, d]) => `<div class="feature"><span class="feature-icon">${icon(i)}</span><h3>${t}</h3><p>${d}</p></div>`)}</div>
+    <div class="feature-grid">${features.map(([i, t, d]) => markup`<div class="feature"><span class="feature-icon">${icon(i)}</span><h3>${t}</h3><p>${d}</p></div>`)}</div>
   </div>
 </section>
 

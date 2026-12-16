@@ -18,9 +18,8 @@ use tower::ServiceExt;
 use url::Url;
 
 use super::{
-    CatalogProblem, RuleVersion, SHIPPED, direct, ensure_shipped_valid, ensure_valid, find,
-    parameter_input, parameters, replay_judges, replayable_rules, rule_of, rule_parameter_inputs,
-    rule_parameters, validate,
+    CatalogProblem, RuleVersion, SHIPPED, direct, find, parameters, replay_judges,
+    replayable_rules, rule_of, rule_parameters, validate,
 };
 use crate::{
     AppState,
@@ -60,8 +59,6 @@ const GOOGLE: &str = "google-workspace.selected-super-admin-2sv";
 const DIGEST: &str = "sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa";
 
 const SOC2: (&str, &str) = ("aicpa-soc2-security", "2017");
-
-const ISO: (&str, &str) = ("iso-iec-27001", "2022");
 
 const GDPR: (&str, &str) = ("eu-gdpr", "2016-679");
 

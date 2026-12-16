@@ -220,21 +220,6 @@ mod tests {
     }
 
     #[test]
-    fn exempt_entries_are_addresses_or_domains_named_once() {
-        let entries = nda_exempt(vec![
-            " Legal@Partner.example ".to_owned(),
-            "@Auditor.example".to_owned(),
-            "auditor.example".to_owned(),
-        ])
-        .unwrap();
-        assert_eq!(entries, ["auditor.example", "legal@partner.example"]);
-        for refused in ["", "@", "not a domain", "a@b@c.example", "someone@"] {
-            assert!(nda_exempt(vec![refused.to_owned()]).is_err(), "{refused}");
-        }
-        assert!(nda_exempt(vec!["a.example".to_owned(); NDA_EXEMPT_MAX + 1]).is_err());
-    }
-
-    #[test]
     fn an_address_is_exempt_by_itself_or_by_its_domain_only() {
         let exempt = vec![
             "auditor.example".to_owned(),

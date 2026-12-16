@@ -2,6 +2,7 @@ import { Link } from "@astryxdesign/core/Link";
 import { proportional, type TableColumn, type TablePlugin } from "@astryxdesign/core/Table";
 import type { ReactNode, Ref } from "react";
 import { useIsNarrow } from "../ui/breakpoints";
+import { openThreadsFact } from "../comments/transport";
 import { InlineFacts, RegisterTable, RowSummary } from "../ui/layout";
 import { personName, personStatus, UNKNOWN_MEMBER_LABEL } from "../ui/Person";
 import { isPlainLinkClick } from "../ui/plainLinkClick";
@@ -49,7 +50,10 @@ export default function RiskRegisterTable({
   page,
   matrix,
   facets,
+  openThreads,
 }: {
+  /** Open comment threads by risk ID; a risk not listed has none. */
+  openThreads?: ReadonlyMap<string, number>;
   risks: readonly Risk[];
   /** Risk ID currently open in the side peek, marked with aria-current. */
   currentId: string | null;
@@ -97,6 +101,8 @@ export default function RiskRegisterTable({
         title={titleLink(risk)}
         status={<RiskStatusCell risk={risk} isOneLine />}
         meta={<InlineFacts items={riskMetaFacts(risk)} />}
+        // The end slot, not the meta line: a phone cuts that line's end, and an open thread waits on someone.
+        date={openThreadsFact(openThreads?.get(risk.id))}
       />
     ),
   }];

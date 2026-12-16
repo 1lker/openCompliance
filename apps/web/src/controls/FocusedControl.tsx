@@ -1,3 +1,9 @@
+import { useTranslation } from "react-i18next";
+import { StatusMark } from "../ui/status/StatusMark";
+import { applicabilityLabel } from "./ControlFields";
+import { RecordStatusSelect } from "../ui/status/RecordStatusSelect";
+import { CommentCount } from "../comments/CommentCount";
+import { TabCount } from "../ui/layout/TabCount";
 import { Banner } from "@astryxdesign/core/Banner";
 import { BreadcrumbItem, Breadcrumbs } from "@astryxdesign/core/Breadcrumbs";
 import { Button } from "@astryxdesign/core/Button";
@@ -29,6 +35,7 @@ import { controlNextAction } from "./ControlHealthMark";
 import { ControlRecordSkeleton } from "./ControlRecordSkeleton";
 import {
   CONTROL_TAB_LABELS,
+  sectionCount,
   CONTROL_TABS,
   controlRecordSearch,
   controlsBackHref,
@@ -162,11 +169,12 @@ export default function FocusedControl({
   onNavigateSearch: (nextSearch: string, options?: { replace?: boolean; settled?: boolean }) => void;
   onAccessChange: (failure?: ApiError) => void;
 }) {
+  const { t } = useTranslation("controls-frameworks");
   const [control, setControl] = useState<Control>();
   const [status, setStatus] = useState<"loading" | "ready" | "error" | "not_found" | "unavailable">("loading");
   const [attempt, setAttempt] = useState(0);
   const stalePins = useStaleControlPins();
-  const [editing, setEditing] = useState<Control>();
+  const [editing, setEditing] = useState<Control & { nextApplicability?: Control["applicability"] }>();
   const [retiring, setRetiring] = useState<Control>();
   const [retireReason, setRetireReason] = useState("");
   const [retireBusy, setRetireBusy] = useState(false);
@@ -284,7 +292,7 @@ export default function FocusedControl({
       if (failure instanceof ApiError && (failure.status === 401 || failure.status === 403)) {
         handleAccessError(failure);
       }
-      // Other transient failures stay quiet so an evidence change never clears the open control.
+      // Other transient failures stay quiet so a section change never clears the open control.
     }
   }, [access, controlId, handleAccessError, queryClient, readCurrent]);
 
@@ -292,7 +300,7 @@ export default function FocusedControl({
     if (!control) return undefined;
     const nextLatest = await readCurrent(control.id, signal);
     if (nextLatest.revision <= control.revision) {
-      throw new Error("Latest revision unavailable");
+      throw new Error(t("latestRevisionUnavailable"));
     }
     if (signal.aborted) return undefined;
     invalidateControlData(queryClient, access);
@@ -328,7 +336,7 @@ export default function FocusedControl({
     if (!editing) return;
     try {
       const latest = await readCurrent(editing.id, signal);
-      if (latest.revision <= editing.revision) throw new Error("Latest revision unavailable");
+      if (latest.revision <= editing.revision) throw new Error(t("latestRevisionUnavailable"));
       if (!signal.aborted) {
         invalidateControlData(queryClient, access);
         setControl(latest);
@@ -368,7 +376,7 @@ export default function FocusedControl({
   function showSaved(saved: Control) {
     setControl(saved);
     follow(saved.revision);
-    toast.done("Control revision saved.");
+    toast.done(t("controlRevisionSaved"));
     pendingFocus.current = true;
   }
 
@@ -413,7 +421,7 @@ export default function FocusedControl({
       setRetiring(undefined);
       setRetireReason("");
       retireRequest.current = null;
-      toast.done("Control retired.");
+      toast.done(t("controlRetired"));
       pendingFocus.current = true;
     } catch (failure) {
       if (signal.aborted) return;
@@ -426,10 +434,10 @@ export default function FocusedControl({
         setRetireReason("");
         retireRequest.current = null;
         void refreshControlQuietly();
-        toast.done("Control is already retired.");
+        toast.done(t("controlIsAlreadyRetired"));
         return;
       }
-      setRetireError("Could not retire this control. Try again.");
+      setRetireError(t("couldNotRetireThisControlTryAgain"));
     } finally {
       if (!signal.aborted) setRetireBusy(false);
     }
@@ -438,13 +446,13 @@ export default function FocusedControl({
   const ahead = control !== undefined && expectedRevision !== undefined && expectedRevision > control.revision;
   const missing = !focus || status === "not_found";
   useOwnPageHeader(true);
-  useRecordTitle(missing ? "Control not found" : undefined);
+  useRecordTitle(missing ? t("controlNotFound") : undefined);
   const backHref = controlsBackHref(focus?.from);
   const crumbs = (
-    <Breadcrumbs label="Control navigation">
-      <BreadcrumbItem href={backHref}>Controls</BreadcrumbItem>
+    <Breadcrumbs label={t("controlNavigation")}>
+      <BreadcrumbItem href={backHref}>{t("controls")}</BreadcrumbItem>
       <BreadcrumbItem isCurrent>
-        {receiptRefresh || ahead || status !== "ready" ? "Control" : control?.title ?? "Control"}
+        {receiptRefresh || ahead || status !== "ready" ? t("control") : control?.title ?? t("control")}
       </BreadcrumbItem>
     </Breadcrumbs>
   );
@@ -454,24 +462,24 @@ export default function FocusedControl({
 
   if (missing) {
     return (
-      <Page type="record" title="Control" breadcrumbs={crumbs}>
-        <RecordNotFound title="Control not found" back={{ href: backHref, label: "Back to controls" }} />
+      <Page type="record" title={t("control")} breadcrumbs={crumbs}>
+        <RecordNotFound title={t("controlNotFound")} back={{ href: backHref, label: t("backToControls") }} />
       </Page>
     );
   }
   if (status === "unavailable" || ahead) {
     return (
-      <Page type="record" title="Control" breadcrumbs={crumbs}>
-        <PageUnavailable back={{ href: backHref, label: "Back to controls" }} />
+      <Page type="record" title={t("control")} breadcrumbs={crumbs}>
+        <PageUnavailable back={{ href: backHref, label: t("backToControls") }} />
       </Page>
     );
   }
   if (status === "error") {
     return (
-      <Page type="record" title="Control" breadcrumbs={crumbs}>
+      <Page type="record" title={t("control")} breadcrumbs={crumbs}>
         <PageFailure
           kind="load"
-          title="Could not load the control."
+          title={t("couldNotLoadTheControl")}
           onRetry={() => setAttempt((n) => n + 1)}
         />
       </Page>
@@ -482,7 +490,7 @@ export default function FocusedControl({
   }
   if (receiptRefresh) {
     return (
-      <Page type="record" title="Control" breadcrumbs={crumbs}>
+      <Page type="record" title={t("control")} breadcrumbs={crumbs}>
         <SavedRevisionNotice
           receipt={receiptRefresh.receipt}
           failed={receiptRefresh.kind === "error"}
@@ -497,10 +505,19 @@ export default function FocusedControl({
       role="tablist"
       value={activeTab}
       onChange={(value) => { if (isControlTab(value)) selectTab(value); }}
-      aria-label="Control sections"
+      aria-label={t("controlSections")}
     >
       {CONTROL_TABS.map((item) => (
-        <Tab key={item} id={tabId(item)} panelId={panelId(item)} value={item} label={CONTROL_TAB_LABELS[item]} />
+        <Tab
+          key={item}
+          id={tabId(item)}
+          panelId={panelId(item)}
+          value={item}
+          label={CONTROL_TAB_LABELS[item]}
+          endContent={item === "comments"
+            ? <CommentCount access={access} kind="control" recordId={control.id} />
+            : <TabCount value={sectionCount(control, item)} />}
+        />
       ))}
     </TabList>
   );
@@ -532,36 +549,36 @@ export default function FocusedControl({
   };
 
   const primaryAction = nextAction?.kind === "review" ? (
-    <Button ref={headerReviewButton} label="Record review" variant="primary" isDisabled={headerBusy} onClick={openRecordReview} />
+    <Button ref={headerReviewButton} label={t("recordReview")} variant="primary" isDisabled={headerBusy} onClick={openRecordReview} />
   ) : nextAction?.kind === "connect" ? (
     <Button label={nextAction.label} variant="primary" isDisabled={headerBusy} href={nextAction.href} />
   ) : evidenceAddInHeader ? (
-    <Button label="Add evidence" variant="primary" isDisabled={headerBusy} onClick={() => openEvidenceAction("add_item")} />
+    <Button label={t("addEvidence")} variant="primary" isDisabled={headerBusy} onClick={() => openEvidenceAction("add_item")} />
   ) : nextAction?.kind === "edit" ? (
-    <Button label="Edit control" variant="primary" isDisabled={headerBusy} onClick={() => setEditing(control)} />
+    <Button label={t("editControl")} variant="primary" isDisabled={headerBusy} onClick={() => setEditing(control)} />
   ) : undefined;
 
   const addEvidenceItems = evidenceAddInHeader
     ? [
-      { label: "Pin document", isDisabled: headerBusy, onClick: () => openEvidenceAction("pin_doc") },
-      { label: "Link check", isDisabled: headerBusy, onClick: () => openEvidenceAction("link_check") },
-      { label: "Record manual evidence", isDisabled: headerBusy, onClick: () => openEvidenceAction("record_manual") },
+      { label: t("pinDocument"), isDisabled: headerBusy, onClick: () => openEvidenceAction("pin_doc") },
+      { label: t("linkCheck"), isDisabled: headerBusy, onClick: () => openEvidenceAction("link_check") },
+      { label: t("recordManualEvidence"), isDisabled: headerBusy, onClick: () => openEvidenceAction("record_manual") },
     ]
     : [];
   const controlItems = [
     ...(canChange && nextAction?.kind !== "edit"
-      ? [{ label: "Edit control", isDisabled: headerBusy, onClick: () => setEditing(control) }]
+      ? [{ label: t("editControl"), isDisabled: headerBusy, onClick: () => setEditing(control) }]
       : []),
     ...(canChange && nextAction?.kind !== "review"
-      ? [{ label: "Record review", isDisabled: headerBusy, onClick: openRecordReview }]
+      ? [{ label: t("recordReview"), isDisabled: headerBusy, onClick: openRecordReview }]
       : []),
     ...(canChange
-      ? [{ label: "Change review interval", isDisabled: headerBusy, onClick: openReviewInterval }]
+      ? [{ label: t("changeReviewInterval"), isDisabled: headerBusy, onClick: openReviewInterval }]
       : []),
   ];
   const retireItems = canRetire
     ? [{
-      label: "Retire control",
+      label: t("retireControl"),
       variant: "destructive" as const,
       isDisabled: headerBusy,
       onClick: () => {
@@ -582,18 +599,18 @@ export default function FocusedControl({
     <Banner
       status="info"
       title={[
-        `Retired ${formatDate(control.retirement.retiredAt)} by ${control.retirement.retiredBy?.displayName ?? "Unknown member"}.`,
-        control.retirement.reason ? `Reason: ${control.retirement.reason}` : null,
+        t("retired1By2", { value: formatDate(control.retirement.retiredAt), second: control.retirement.retiredBy?.displayName ?? t("unknownMember") }),
+        control.retirement.reason ? t("reason1", { value: control.retirement.reason }) : null,
       ].filter(Boolean).join(" ")}
-      description={openedFrom !== undefined ? `Opened from revision ${openedFrom}; showing final revision ${control.revision}.` : undefined}
+      description={openedFrom !== undefined ? t("openedFromRevision1ShowingFinalRevision2", { value: openedFrom, second: control.revision }) : undefined}
     />
   ) : null;
   const revisionNotice = openedFrom !== undefined ? (
     <Banner
       status="warning"
       role="alert"
-      title="The control revision changed"
-      description={`Opened from revision ${openedFrom}. Showing current revision ${control.revision}.`}
+      title={t("theControlRevisionChanged")}
+      description={t("openedFromRevision1ShowingCurrentRevision2", { value: openedFrom, second: control.revision })}
     />
   ) : null;
   const notice = retiredNotice ?? revisionNotice ?? undefined;
@@ -605,9 +622,28 @@ export default function FocusedControl({
       title={control.title}
       summary={control.objective}
       headingRef={detailHeading}
-      primaryAction={primaryAction}
+      status={!canChange && <StatusMark form="plain" label={control.retirement ? t("retired") : applicabilityLabel(control)} />}
+      primaryAction={(
+        <>
+          {canChange && (
+            <RecordStatusSelect
+              label={t("controlApplicability")}
+              value={applicabilityLabel(control)}
+              isDisabled={headerBusy}
+              transitions={[{
+                label: control.applicability === "applicable" ? t("excludeControl") : t("markApplicable"),
+                onClick: () => setEditing({
+                  ...control,
+                  nextApplicability: control.applicability === "applicable" ? "excluded" : "applicable",
+                }),
+              }]}
+            />
+          )}
+          {primaryAction}
+        </>
+      )}
       secondaryActions={menuItems.length > 0 ? (
-        <PageHeaderMenu label="More control actions" items={menuItems} presentation="adaptive" />
+        <PageHeaderMenu label={t("moreControlActions")} items={menuItems} presentation="adaptive" />
       ) : undefined}
       tabs={tabs}
       tabPanel={{ id: panelId(activeTab), labelledBy: tabId(activeTab) }}
@@ -621,6 +657,7 @@ export default function FocusedControl({
                 key={`${activeEditing.id}:${activeEditing.revision}`}
                 access={access}
                 initial={activeEditing}
+                initialApplicability={activeEditing.nextApplicability}
                 onAccessChange={onAccessChange}
                 save={revise}
                 onLoadLatest={loadLatestForEdit}
@@ -636,14 +673,14 @@ export default function FocusedControl({
           <OverlayPresence value={retiring ?? null}>
             {(target) => (
               <ReasonDialog
-                title={`Retire ${target.title}?`}
-                consequence="This control leaves active readiness, work queues, and recurring evidence requests. Its history and evidence stay readable."
-                reasonLabel="Reason"
-                reasonPlaceholder="Optional note for history and audit trail"
+                title={t("retire1", { value: target.title })}
+                consequence={t("thisControlLeavesActiveReadinessWorkQueuesAnd")}
+                reasonLabel={t("reason")}
+                reasonPlaceholder={t("optionalNoteForHistoryAndAuditTrail")}
                 reasonValue={retireReason}
                 onReasonChange={setRetireReason}
                 isReasonOptional
-                actionLabel="Retire control"
+                actionLabel={t("retireControl")}
                 actionVariant="destructive"
                 isSubmitting={retireBusy}
                 error={retireError || undefined}
@@ -678,7 +715,7 @@ export default function FocusedControl({
           stalePins={stalePins}
           onAccessError={handleAccessError}
           onReloadControl={reloadSelectedControl}
-          onRefreshEvidence={() => void refreshControlQuietly()}
+          onRefreshControl={refreshControlQuietly}
           onControlChange={(change) => {
             // Reviews call this only after their own save, which has already refreshed the control's reads.
             setControl((current) => current && { ...current, ...change });

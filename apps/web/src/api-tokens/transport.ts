@@ -1,3 +1,4 @@
+import { i18n } from "../i18n";
 import type { WorkspaceAccess } from "../api";
 import { isControlDate, requestControlPayload } from "../controls/transport";
 import type { components } from "../generated/schema";
@@ -27,8 +28,8 @@ export type CreatedApiToken = { token: ApiTokenRow; value: string | null };
 /** What each scope lets a token do, least first, as the API lists them. */
 export const apiTokenScopes: Record<ApiTokenScope, { label: string; description: string }> = {
   scim: {
-    label: "SCIM provisioning",
-    description: "Manage provisioned users and group memberships through SCIM 2.0.",
+    get label() { return i18n.t("settings.sections.scim"); },
+    get description() { return i18n.t("scim:scope"); },
   },
   read_status: {
     label: "Read status",

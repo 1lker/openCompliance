@@ -518,6 +518,9 @@ pub struct AuthorizationDecision {
     /// request unless `requestsChanges` is true.
     #[serde(default)]
     allow_changes: bool,
+    /// Also allow record creation, edits and status changes. Requires allowChanges and fresh consent.
+    #[serde(default)]
+    allow_record_changes: bool,
 }
 
 #[derive(Serialize, ToSchema)]
@@ -554,7 +557,10 @@ pub async fn decide_authorization(
     } else if !input.allow {
         returning(&state, &checked, &[("error", "access_denied")])
     } else {
-        if input.allow_changes && !(checked.requests_changes && write_tools::may_change(&member)) {
+        if (input.allow_record_changes && !input.allow_changes)
+            || (input.allow_changes
+                && !(checked.requests_changes && write_tools::may_change(&member)))
+        {
             return Err(errors::invalid());
         }
         if !enabled(&mut tx, &member.workspace_id)
@@ -567,9 +573,9 @@ pub async fn decide_authorization(
         sqlx::query(
             "INSERT INTO oauth_authorization_codes
                  (code_digest, workspace_id, member_id, client_id, redirect_uri, code_challenge,
-                  expires_at, allows_changes)
+                  expires_at, allows_changes, allows_record_changes)
              VALUES ($1, $2, $3, $4, $5, $6, statement_timestamp() + make_interval(secs => $7),
-                     $8)",
+                     $8, $9)",
         )
         .bind(&code.secret_digest)
         .bind(&member.workspace_id)
@@ -579,6 +585,7 @@ pub async fn decide_authorization(
         .bind(&checked.code_challenge)
         .bind(CODE_SECONDS as f64)
         .bind(input.allow_changes)
+        .bind(input.allow_record_changes)
         .execute(&mut *tx)
         .await
         .map_err(errors::database_unavailable)?;
@@ -729,6 +736,7 @@ struct StoredCode {
     used: bool,
     api_token_id: Option<i64>,
     allows_changes: bool,
+    allows_record_changes: bool,
 }
 
 async fn member_exists(
@@ -766,7 +774,7 @@ async fn trade_code(
     let Some(stored) = sqlx::query_as::<_, StoredCode>(
         "SELECT c.workspace_id, c.member_id, c.client_id, k.name AS client_name, c.redirect_uri,
                 c.code_challenge, c.expires_at <= statement_timestamp() AS expired,
-                c.used_at IS NOT NULL AS used, c.api_token_id, c.allows_changes
+                c.used_at IS NOT NULL AS used, c.api_token_id, c.allows_changes, c.allows_record_changes
          FROM oauth_authorization_codes c JOIN oauth_clients k ON k.id = c.client_id
          WHERE c.code_digest = $1
          FOR UPDATE OF c",
@@ -833,10 +841,10 @@ async fn trade_code(
     let refresh = api_tokens::draw()?;
     let (token_id, expires_in) = sqlx::query_as::<_, (i64, i64)>(sqlx::AssertSqlSafe(format!(
         "INSERT INTO api_tokens (workspace_id, public_id, secret_digest, name, scopes,
-                                 created_by_member_id, expires_at, request_id, secret_expires_at)
+                                 created_by_member_id, expires_at, request_id, secret_expires_at, allows_record_changes)
          VALUES ($1, $2, $3, $4, $5::text[], $6,
                  statement_timestamp() + make_interval(days => $7), $8,
-                 statement_timestamp() + make_interval(secs => $9))
+                 statement_timestamp() + make_interval(secs => $9), $10)
          RETURNING id, {EXPIRES_IN}"
     )))
     .bind(&stored.workspace_id)
@@ -848,6 +856,7 @@ async fn trade_code(
     .bind(settings.default_days)
     .bind(format!("oauth-{}", refresh.public_id))
     .bind(ACCESS_SECONDS as f64)
+    .bind(stored.allows_record_changes)
     .fetch_one(&mut *tx)
     .await
     .map_err(errors::database_unavailable)?;

@@ -496,7 +496,7 @@ test(
       await expect(policyDrawer).toBeHidden();
       await expect(page.getByRole("heading", { level: 1, name: policyTitle, exact: true })).toBeVisible();
 
-      await page.getByRole("tab", { name: "Controls", exact: true }).click();
+      await page.getByRole("tab", { name: /^Controls\b/ }).click();
       await page.getByRole("button", { name: "Link controls", exact: true }).click();
       const linkControlsDrawer = page.getByRole("dialog", { name: "Link controls", exact: true });
       await expect(linkControlsDrawer).toBeVisible();
@@ -595,7 +595,7 @@ test(
         await page.getByRole("dialog", { name: policyTitle }).getByRole("link", { name: "Open full record", exact: true }).click();
       }
       await expect(page.getByRole("heading", { level: 1, name: policyTitle, exact: true })).toBeVisible();
-      await page.getByRole("tab", { name: "Acknowledgements", exact: true }).click();
+      await page.getByRole("tab", { name: /^Acknowledgements\b/ }).click();
       // Below 640 px the header keeps only its primary action ("New draft revision") on the page; Assign is an item of "...".
       const assignInMenu = (page.viewportSize()?.width ?? 1440) < 640;
       if (assignInMenu) await page.getByRole("button", { name: "More policy actions", exact: true }).click();
@@ -727,7 +727,7 @@ test(
       // 8b. Audit -> invite the auditor to the engagement; every stage except Systems is now done.
       await clickStageAction(page, "Audit", /\/audits\/engagements$/);
       await openRecord(page, engagementTitle);
-      await page.getByRole("navigation", { name: "Audit engagement sections", exact: true }).getByRole("link", { name: "Audit team", exact: true }).click();
+      await page.getByRole("navigation", { name: "Audit engagement sections", exact: true }).getByRole("link", { name: /^Audit team\b/ }).click();
       await page.getByRole("button", { name: "Invite reviewer", exact: true }).click();
       const inviteDrawer = page.getByRole("dialog", { name: "Invite reviewer", exact: true });
       await expect(inviteDrawer).toBeVisible();

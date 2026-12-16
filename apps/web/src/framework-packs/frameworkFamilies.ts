@@ -1,3 +1,4 @@
+import { translate } from "../i18n/controlsFrameworks";
 import type { components } from "../generated/schema";
 import { packKey, type PackSummary } from "./transport";
 
@@ -17,21 +18,24 @@ export type FrameworkFamily = {
   description: string;
   /** What the optional parts are called ("Trust Services Categories"). */
   partsLabel: string;
+  /** What one optional part is called ("Trust Services Category"). */
+  partLabel: string;
   base: FamilyPart;
   optional: readonly FamilyPart[];
 };
 
 export const SOC2: FrameworkFamily = {
   id: "aicpa-soc2",
-  name: "SOC 2",
-  description: "Trust Services Criteria for service organizations",
-  partsLabel: "Trust Services Categories",
-  base: { framework: "aicpa-soc2-security", label: "Security", description: "Common Criteria, always in scope" },
+  get name() { return translate("soc2"); },
+  get description() { return translate("trustServicesCriteriaForServiceOrganizations"); },
+  get partsLabel() { return translate("trustServicesCategories"); },
+  get partLabel() { return translate("trustServicesCategory"); },
+  base: { framework: "aicpa-soc2-security", get label() { return translate("security"); }, get description() { return translate("commonCriteriaAlwaysInScope"); } },
   optional: [
-    { framework: "aicpa-soc2-availability", label: "Availability", description: "Service uptime and recovery" },
-    { framework: "aicpa-soc2-confidentiality", label: "Confidentiality", description: "Protecting confidential data" },
-    { framework: "aicpa-soc2-processing-integrity", label: "Processing Integrity", description: "Accurate, complete processing" },
-    { framework: "aicpa-soc2-privacy", label: "Privacy", description: "Handling personal information" },
+    { framework: "aicpa-soc2-availability", get label() { return translate("availability"); }, get description() { return translate("serviceUptimeAndRecovery"); } },
+    { framework: "aicpa-soc2-confidentiality", get label() { return translate("confidentiality"); }, get description() { return translate("protectingConfidentialData"); } },
+    { framework: "aicpa-soc2-processing-integrity", get label() { return translate("processingIntegrity"); }, get description() { return translate("accurateCompleteProcessing"); } },
+    { framework: "aicpa-soc2-privacy", get label() { return translate("privacy"); }, get description() { return translate("handlingPersonalInformation"); } },
   ],
 };
 
@@ -160,4 +164,72 @@ export function entryPack(entry: FrameworkEntry) {
 export function packListName(pack: Pick<PackSummary, "origin" | "framework" | "name">) {
   const found = familyPart(pack);
   return found ? `${found.family.name} · ${found.part.label}` : pack.name;
+}
+
+/**
+ * The family a framework slug belongs to, for data that names a pack's framework without its origin (test
+ * requirements, control references, Trust Center entries). Only shipped packs use these slugs.
+ */
+export function familyOfFramework(framework: string) {
+  return familyPart({ origin: "shipped", framework });
+}
+
+/**
+ * The framework a pack's framework slug is listed under: a family's id and name for any of its parts, the slug and
+ * the given name otherwise. Lists that group or filter by framework use it so a family shows once.
+ */
+export function frameworkGroup(framework: string, name: string) {
+  const found = familyOfFramework(framework);
+  return found ? { key: found.family.id, name: found.family.name, part: found.part.label } : { key: framework, name, part: undefined };
+}
+
+/** Every framework slug a group key stands for: a family's parts, or the slug itself. */
+export function groupFrameworks(key: string): readonly string[] {
+  const family = FAMILIES.find((candidate) => candidate.id === key);
+  return family ? [family.base.framework, ...family.optional.map((part) => part.framework)] : [key];
+}
+
+/** A family's parts in order, the required one first. */
+export function familyParts(family: FrameworkFamily): readonly FamilyPart[] {
+  return [family.base, ...family.optional];
+}
+
+/** The framework a pack belongs to, by name: a family's name for any of its parts, the pack's own name otherwise. */
+export function frameworkName(pack: Pick<PackSummary, "origin" | "framework" | "name">) {
+  return familyPart(pack)?.family.name ?? pack.name;
+}
+
+/**
+ * Packs as a picker offers frameworks: each family once, as its required part's pack (or its first listed part),
+ * named by the family; every other pack as itself.
+ */
+export function frameworkPickerPacks<T extends Pick<PackSummary, "origin" | "framework" | "name">>(packs: readonly T[]): T[] {
+  const picked: T[] = [];
+  const families = new Set<string>();
+  for (const pack of packs) {
+    const found = familyPart(pack);
+    if (!found) {
+      picked.push(pack);
+      continue;
+    }
+    if (families.has(found.family.id)) continue;
+    families.add(found.family.id);
+    const parts = packs.filter((candidate) => familyPart(candidate)?.family.id === found.family.id);
+    picked.push(parts.find((candidate) => familyPart(candidate)?.required) ?? pack);
+  }
+  return picked;
+}
+
+/**
+ * The names of mapped framework packs as frameworks, each once: the parts of a framework shipped in parts (SOC 2)
+ * read as that framework. A pack without its framework identifier keeps its own name.
+ */
+export function frameworkNames(packs: readonly { name: string; slug?: string; origin?: PackSummary["origin"] }[]): string[] {
+  const names: string[] = [];
+  for (const pack of packs) {
+    const found = pack.slug && pack.origin ? familyPart({ origin: pack.origin, framework: pack.slug }) : undefined;
+    const name = found?.family.name ?? pack.name;
+    if (!names.includes(name)) names.push(name);
+  }
+  return names;
 }

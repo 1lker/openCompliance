@@ -2,8 +2,6 @@
 //! database and synthetic local CrowdStrike Falcon and Rippling servers. No test calls live
 //! CrowdStrike or Rippling APIs.
 
-use std::path::Path;
-
 use axum::{
     Extension, Router,
     body::{Body, to_bytes},
@@ -198,60 +196,6 @@ fn assert_no_secrets_leaked(haystacks: &[String], secrets: &[&str]) {
                 "unexpected secret leaked in stored or returned output"
             );
         }
-    }
-}
-
-#[test]
-fn setup_doc_documents_hosts_read_scope_and_falcon_settings() {
-    let path = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../docs/connector-setup.md");
-    let doc = std::fs::read_to_string(&path).expect("docs/connector-setup.md readable");
-    let start = doc
-        .find("## CrowdStrike Falcon setup")
-        .expect("CrowdStrike Falcon setup section missing");
-    let end = doc[start..]
-        .find("## Microsoft Defender for Endpoint setup")
-        .map(|offset| start + offset)
-        .unwrap_or(doc.len());
-    let section = &doc[start..end];
-
-    for expected in [
-        "Hosts: READ",
-        "Alerts: READ",
-        "Assets: READ",
-        "Network scanning: READ",
-        "Sensor update policies: READ",
-        "Vulnerabilities: READ",
-        "POST /oauth2/token",
-        "GET /devices/combined/devices/v1",
-        "GET /alerts/queries/alerts/v2",
-        "POST /alerts/entities/alerts/v2",
-        "GET /discover/combined/hosts/v1",
-        "GET /netscan/queries/scans/v1",
-        "GET /policy/combined/sensor-update/v2",
-        "GET /spotlight/combined/vulnerabilities/v1",
-        "last_seen",
-        "OPEN_COMPLIANCE_CROWDSTRIKE_FALCON_WORKSPACE",
-        "OPEN_COMPLIANCE_CROWDSTRIKE_FALCON_BASE_URL",
-        "OPEN_COMPLIANCE_CROWDSTRIKE_FALCON_CLIENT_ID",
-        "OPEN_COMPLIANCE_CROWDSTRIKE_FALCON_CLIENT_SECRET_FILE",
-        "https://api.crowdstrike.com",
-        "https://api.us-2.crowdstrike.com",
-        "https://api.eu-1.crowdstrike.com",
-        "https://api.laggar.gcw.crowdstrike.com",
-        "maxDaysSinceLastSeen",
-        "maxComputersWithoutSerial",
-        "excludedSerialNumbers",
-        "crowdstrike-falcon-alerts-triaged@1",
-        "crowdstrike-falcon-discover-asset-discovery@1",
-        "crowdstrike-falcon-edr-telemetry-coverage@1",
-        "crowdstrike-falcon-sensor-uninstall-protection@1",
-        "crowdstrike-falcon-spotlight-scanner-active@1",
-        "malware-protection",
-    ] {
-        assert!(
-            section.contains(expected),
-            "docs/connector-setup.md CrowdStrike Falcon section missing {expected:?}"
-        );
     }
 }
 

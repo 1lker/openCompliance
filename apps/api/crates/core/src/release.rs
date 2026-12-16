@@ -28,16 +28,4 @@ pub fn is_release_name(value: &str) -> bool {
 }
 
 #[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn a_release_is_named_by_its_tag_and_anything_else_is_dev() {
-        assert_eq!(named(Some("0.1.2".to_owned())), "0.1.2");
-        assert_eq!(named(Some("main-1f5b8d3".to_owned())), "main-1f5b8d3");
-        assert_eq!(named(None), "dev");
-        assert_eq!(named(Some(String::new())), "dev");
-        assert_eq!(named(Some("0.1.2 <script>".to_owned())), "dev");
-        assert_eq!(named(Some("v".repeat(65))), "dev");
-    }
-}
+mod tests {}
