@@ -109,6 +109,7 @@ define_openapi! {
         control_register::program_scope::periods::coverage,
         control_register::program_scope::periods::open_work,
         control_register::program_risks::list,
+        control_register::program_risks::ratings::list,
         control_register::program_risks::read,
         control_register::program_risks::create,
         control_register::program_risks::closure::close,
