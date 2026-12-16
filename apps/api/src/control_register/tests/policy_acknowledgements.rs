@@ -63,6 +63,37 @@ async fn assigned_policy_participant_has_no_existing_resource_access_or_inherite
         wrong_role
     );
 
+    // Use valid bodies so a validation error cannot mask an unintended grant.
+    const LANGUAGES: &str = "/api/language-settings";
+    const MY_LANGUAGE: &str = "/api/me/language";
+    for (path, member, expected) in [
+        (MY_LANGUAGE, "recipient", StatusCode::OK),
+        (MY_LANGUAGE, "second", StatusCode::FORBIDDEN),
+        ("/api/workspace/language", "recipient", StatusCode::FORBIDDEN),
+    ] {
+        let body = json!({"workspaceId":workspace,"memberId":member,"language":"ja"});
+        let request = Request::put(path)
+            .header(header::COOKIE, &participant)
+            .header(header::ORIGIN, ORIGIN)
+            .header(header::CONTENT_TYPE, "application/json")
+            .body(Body::from(body.to_string()))
+            .unwrap();
+        let response = app.clone().oneshot(request).await.unwrap();
+        assert_eq!(response.status(), expected, "PUT {path} for {member}");
+    }
+    for (cookie, workspace_id, member_id, language) in [
+        (&participant, &workspace, "recipient", "ja"),
+        (&second, &workspace, "second", "auto"),
+        (&foreign, &beta, "recipient", "auto"),
+    ] {
+        let (status, settings) = call(&app, LANGUAGES, Some(cookie), None).await;
+        assert_eq!(status, StatusCode::OK, "{settings}");
+        assert_eq!(settings["access"]["workspaceId"], workspace_id.as_str());
+        assert_eq!(settings["access"]["memberId"], member_id);
+        assert_eq!(settings["language"], language);
+        assert_eq!(settings["workspaceDefault"], "en");
+    }
+
     let schema = serde_json::to_value(crate::Api::openapi()).unwrap();
     for (template, path) in schema["paths"].as_object().unwrap() {
         if template == "/api/session"
@@ -111,6 +142,12 @@ async fn assigned_policy_participant_has_no_existing_resource_access_or_inherite
                     call(&app, template, Some(&participant), None).await,
                     (StatusCode::OK, json!([]))
                 );
+                continue;
+            }
+            // The two self-service operations are exercised above. Keep probing the workspace write.
+            if (method == "get" && template == LANGUAGES)
+                || (method == "put" && template == MY_LANGUAGE)
+            {
                 continue;
             }
             // Every member reads their own notification choices and inbox.
