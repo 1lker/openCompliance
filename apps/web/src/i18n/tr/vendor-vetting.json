@@ -1,0 +1,31 @@
+{
+  "title": "Web sitesinden yanıt önerileri",
+  "check": "Siteyi kontrol et",
+  "refresh": "Tekrar kontrol et",
+  "start": "Güvenlik bilgileri için {{domain}} sitesini kontrol edin. Yalnızca onayladığınız yanıtlar taslağa eklenir.",
+  "list": "Kontrol sırasında {{domain}} herkese açık sinyallere eklenir. Yalnızca onayladığınız yanıtlar taslağa eklenir.",
+  "limit": "{{domain}} alanını eklemek için önce herkese açık sinyallerden bir alan adını kaldırın.",
+  "failed": "Web sitesi kontrol edilemedi. Daha sonra tekrar deneyin.",
+  "load": "Web sitesinden alınan öneriler yüklenemedi.",
+  "none": "İlgili bağlantı veya sertifika bilgisi bulunamadı.",
+  "unavailable": "Web sitesine ait sonuç yok.",
+  "review": "Onaylamadan önce kaynağı, hizmet kapsamını ve geçerliliği doğrulayın. Mevcut yanıtlar korunur.",
+  "confirm": "Onayla",
+  "confirmAnswer": "{{answer}} yanıtını onayla",
+  "used": "Taslakta",
+  "answered": "Yanıtlandı",
+  "source": "Kaynak",
+  "references": "Web sitesindeki kaynaklar",
+  "domainHelp": "Anket yanıtları önermek için web sitesindeki güvenlik bilgilerini de inceleriz.",
+  "kinds": {
+    "security": "Güvenliğe genel bakış",
+    "dpa": "Veri işleme sözleşmesi",
+    "subprocessors": "Alt veri işleyenler listesi",
+    "iso27001": "ISO/IEC 27001",
+    "iso27701": "ISO/IEC 27701",
+    "iso42001": "ISO/IEC 42001",
+    "soc2_type1": "SOC 2 Tip I",
+    "soc2_type2": "SOC 2 Tip II",
+    "pci_dss": "PCI DSS"
+  }
+}
