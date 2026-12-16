@@ -1,4 +1,5 @@
 import { i18n } from "./i18n";
+import { translate } from "./i18n/controlsFrameworks";
 import type { IconName } from "@astryxdesign/core/Icon";
 import type { ComponentType, SVGProps } from "react";
 import type { WorkspaceAccess } from "./api";
@@ -89,7 +90,7 @@ export const views = {
   "internal-audits": { label: "Internal audits", href: workspaceHref("internal-audits") },
   "access-reviews": { label: "Access reviews", href: workspaceHref("access-reviews") },
   questionnaires: { label: "Security questionnaires", href: workspaceHref("questionnaires") },
-  controls: { label: "Controls", href: workspaceHref("controls") },
+  controls: { get label() { return translate("controls"); }, href: workspaceHref("controls") },
   "program-scope": { label: "Program scope", href: workspaceHref("program-scope") },
   responsibilities: { label: "Responsibilities", href: workspaceHref("responsibilities") },
   "program-profile": { label: "Company profile", href: workspaceHref("program-profile") },
@@ -106,7 +107,7 @@ export const views = {
   "api-tokens": { label: "API tokens", href: workspaceHref("api-tokens") },
   "ai-assistants": { label: "AI assistants", href: workspaceHref("ai-assistants") },
   activity: { label: "Activity log", href: workspaceHref("activity") },
-  frameworks: { label: "Frameworks", href: workspaceHref("frameworks") },
+  frameworks: { get label() { return translate("frameworks"); }, href: workspaceHref("frameworks") },
   "iso27001-isms": { label: "ISO 27001 ISMS", href: workspaceHref("iso27001-isms") },
   "hipaa-risk-assessment": { label: "HIPAA risk assessment", href: workspaceHref("hipaa-risk-assessment") },
   "setup-check": { label: "Workspace", href: workspaceHref("setup-check") },
@@ -615,7 +616,7 @@ export function areaBreadcrumbsForView(
   if (view === "iso27001-isms") {
     return [
       { label: "Program" },
-      { label: "Frameworks", href: workspaceHref("frameworks") },
+      { label: translate("frameworks"), href: workspaceHref("frameworks") },
       { label: "ISO/IEC 27001" },
     ];
   }
@@ -623,7 +624,7 @@ export function areaBreadcrumbsForView(
     // An assessment opens from the Risk assessment tab of the HIPAA Security Rule page.
     return [
       { label: "Program" },
-      { label: "Frameworks", href: workspaceHref("frameworks") },
+      { label: translate("frameworks"), href: workspaceHref("frameworks") },
       { label: HIPAA_PACK_NAME, href: hipaaPackHref() },
       { label: "Risk assessment", href: registerHref() },
     ];
@@ -631,7 +632,7 @@ export function areaBreadcrumbsForView(
   if (view === "applicability-statements") {
     return [
       { label: "Program" },
-      { label: "Frameworks", href: workspaceHref("frameworks") },
+      { label: translate("frameworks"), href: workspaceHref("frameworks") },
       { label: "Applicability" },
     ];
   }

@@ -30,7 +30,7 @@ pub const ACTIVITY_BODY_LIMIT: usize =
     4 * (TITLE_MAX + 6 * TEXT_MAX + 3 * MAX_SELECTIONS * TITLE_MAX) + BODY_LIMIT;
 /// Maximum JSON request body size for recording a DPIA assessment (fits worst-case 4-byte UTF-8
 /// narrative fields plus JSON framing).
-pub const DPIA_BODY_LIMIT: usize = 4 * (4 * CONTENT_MAX) + BODY_LIMIT;
+pub const DPIA_BODY_LIMIT: usize = 4 * (5 * CONTENT_MAX) + BODY_LIMIT;
 /// Who may approve a DPIA screening override or DPIA record: the capability
 /// (`program_management:workspace`) that already guards the DPIA routes.
 pub(crate) const DPIA_APPROVERS: crate::route_guard::Admits = crate::route_guard::MANAGE_PROGRAM;

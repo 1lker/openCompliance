@@ -1,3 +1,4 @@
+import { translate } from "../../i18n/controlsFrameworks";
 import { formOf, StatusMark } from "./StatusMark";
 import type { StatusForm, StatusTextSize } from "./StatusMark";
 
@@ -12,11 +13,11 @@ type ResultForm =
  * the reader must notice; a pass is a finished outcome, and the rest are plain words.
  */
 export const CHECK_RESULT_FORMS: Record<CheckResult, ResultForm> = {
-  failed: { label: "Failed", form: "badge", tone: "error" },
-  insufficient_evidence: { label: "Insufficient evidence", form: "badge", tone: "warning" },
-  passed: { label: "Passed", form: "done" },
-  not_applicable: { label: "Not applicable", form: "plain" },
-  not_run: { label: "Not run", form: "plain" },
+  failed: { get label() { return translate("failed"); }, form: "badge", tone: "error" },
+  insufficient_evidence: { get label() { return translate("insufficientEvidence"); }, form: "badge", tone: "warning" },
+  passed: { get label() { return translate("passed"); }, form: "done" },
+  not_applicable: { get label() { return translate("notApplicableText"); }, form: "plain" },
+  not_run: { get label() { return translate("notRun"); }, form: "plain" },
 };
 
 /** The column width, in px, that shows the longest result badge in full; the Evidence check table uses it too. */

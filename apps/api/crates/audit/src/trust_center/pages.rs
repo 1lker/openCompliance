@@ -441,7 +441,7 @@ fn published_page(template: &str, found: &PublicPage, canonical: &str, on_site: 
     let payload = &found.payload;
     let title = &payload.title;
     let description = description(payload);
-    let robots = if found.has_content {
+    let robots = if found.indexable {
         "index, follow"
     } else {
         NOINDEX
@@ -604,6 +604,7 @@ async fn sitemap_entries(
              GROUP BY workspace_id
          ) d ON d.workspace_id = w.id
          WHERE w.id <> $1
+           AND COALESCE(s.public_visible AND s.indexing_enabled, true)
            AND (s.workspace_id IS NOT NULL OR d.workspace_id IS NOT NULL)
            AND ($2::text IS NULL OR ($3 AND w.id = $2) OR (NOT $3 AND w.id <> $2))
          ORDER BY w.id",
@@ -685,12 +686,12 @@ mod tests {
         }
     }
 
-    fn page(has_content: bool, on_site: bool) -> String {
+    fn page(indexable: bool, on_site: bool) -> String {
         published_page(
             FALLBACK_TEMPLATE,
             &PublicPage {
                 payload: payload(),
-                has_content,
+                indexable,
             },
             "https://trust.acme.test/",
             on_site,
@@ -815,7 +816,7 @@ mod tests {
             <body><div id=\"root\"></div></body></html>";
         let found = PublicPage {
             payload: payload(),
-            has_content: true,
+            indexable: true,
         };
         let canonical = "https://trust.acme.test/";
         let with_app = published_page(WEB_APP, &found, canonical, false);
@@ -866,7 +867,7 @@ mod tests {
             FALLBACK_TEMPLATE,
             &PublicPage {
                 payload: shown,
-                has_content: true,
+                indexable: true,
             },
             "https://trust.acme.test/",
             false,

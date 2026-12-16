@@ -36,6 +36,11 @@ The packs in [`apps/api/framework-packs/`](../apps/api/framework-packs) are data
 | `ftc-safeguards-16cfr314-2024.json` | FTC Safeguards Rule | 16cfr314-2024 | The operative provisions of 16 CFR Part 314 (§§ 314.3–314.4; 43 mappable requirements including `314.4(a)` and `314.4(d)(2)` marked `section: false`) and the May 2024 breach notification rule (`appliesFrom: 2024-05-13`) |
 | `pci-dss-4.0.1.json` | PCI DSS | 4.0.1 | The 12 principal requirements and Appendices A1 to A3 (official headings), their sections and 279 defined-approach requirements with titles and descriptions written for this project |
 | `ca-pipeda-2025-03-04.json` | PIPEDA | 2025-03-04 | 29 original summaries covering the ten Schedule 1 principles, selected Part 1 duties and the Breach of Security Safeguards Regulations |
+| `iso-iec-42001-2023.json` | ISO/IEC 42001 | 2023 | Clauses 4–10 and the 38 Annex A controls for AI management |
+| `iso-iec-27701-2025.json` | ISO/IEC 27701 | 2025 | Clauses 4–10 and 78 Annex A controls for controllers, processors and both roles |
+| `21-cfr-part-11-2026.json` | 21 CFR Part 11 | 2026 | Electronic records, closed and open systems, signatures and credential safeguards |
+| `ferpa-2026.json` | FERPA | 2026 | Selected 34 CFR Part 99 rules on education records, rights, disclosures and enforcement |
+| `fr-hds-2.0.json` | HDS | 2.0 | France’s 31 health data hosting requirements, including contracts, storage and remote access |
 
 SOC 2 ships as five packs, one for each Trust Services Category: Security (the Common Criteria every SOC 2 report covers) and the four categories a report may add, Availability, Confidentiality, Processing Integrity and Privacy (28 criteria). A team activates the categories its report covers; each activation and deactivation is recorded like any other pack's, so turning a category off keeps the history of the choice and its mappings. The four added packs carry the criteria identifiers and the official category headings, with titles and descriptions written for this project; they reproduce no AICPA text.
 

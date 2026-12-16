@@ -44,7 +44,7 @@ import {
 } from "./transport";
 import { vendorReadEventLabels } from "./vendorEventLabels";
 
-const labels = new Map<string, string>([
+const labels = new Map<string, string | (() => string)>([
   ...controlEventLabels,
   ...checkExceptionEventLabels,
   ...riskAcceptanceEventLabels,
@@ -434,10 +434,12 @@ export const VIEWED_EVENT_KIND_SET: ReadonlySet<string> = new Set([
   "audit_request_attachment_read",
 ]);
 
-/** Event type choices for the Activity filter bar, sorted alphabetically by plain-English label. */
-export const activityEventTypeOptions: ReadonlyArray<{ value: string; label: string }> = [...labels.entries()]
-  .map(([value, label]) => ({ value, label }))
-  .sort((a, b) => a.label.localeCompare(b.label));
+/** Resolve translated event names before sorting the filter choices. */
+export function activityEventTypeOptions(locale: string) {
+  return [...labels.keys()]
+    .map((value) => ({ value, label: eventKindLabel(value) }))
+    .sort((a, b) => a.label.localeCompare(b.label, locale));
+}
 
 const targets = [
   ["Check", "checkId", true],
@@ -497,7 +499,8 @@ export function actionLabel(event: ActivityEvent): string {
 
 export function eventKindLabel(kind: string): string {
   if (kind === "cookie_banner_published") return i18n.t("cookies.publicationEvent");
-  return labels.get(kind) ?? "Recorded activity";
+  const label = labels.get(kind);
+  return typeof label === "function" ? label() : label ?? "Recorded activity";
 }
 
 /** "Access control policy, revision 3" */

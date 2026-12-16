@@ -31,7 +31,7 @@ function rememberedHidden(access: WorkspaceAccess): boolean {
   }
 }
 
-function rememberHidden(access: WorkspaceAccess) {
+export function hideFirstRun(access: WorkspaceAccess) {
   try {
     window.localStorage.setItem(hiddenKey(access), "true");
   } catch {
@@ -97,7 +97,7 @@ export default function FirstRunGuide({ access }: { access: WorkspaceAccess }) {
   if (!profile.isSuccess || !brand.isSuccess || (earlierDone && !invited.isSuccess)) return null;
 
   const hide = () => {
-    rememberHidden(access);
+    hideFirstRun(access);
     setHidden(true);
   };
   const region = (children: ReactNode) => (

@@ -1,3 +1,4 @@
+import { useTranslation } from "react-i18next";
 import { PageSkeleton } from "../ui/states/PageSkeleton";
 
 /**
@@ -5,5 +6,6 @@ import { PageSkeleton } from "../ui/states/PageSkeleton";
  * mirrors the breadcrumb, page header, facts strip, tab bar and active tab section inside the 960 px column.
  */
 export function ControlRecordSkeleton() {
-  return <PageSkeleton kind="record" label="Loading control detail" hideHeader />;
+  const { t } = useTranslation("controls-frameworks");
+  return <PageSkeleton kind="record" label={t("loadingControlDetail")} hideHeader />;
 }

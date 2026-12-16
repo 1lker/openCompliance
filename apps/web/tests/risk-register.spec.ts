@@ -343,7 +343,7 @@ async function mockRiskClosure(page: Page, { closed = false }: { closed?: boolea
 }
 
 async function closeRiskFromMenu(page: Page, reason: string) {
-  await page.getByRole("button", { name: "More risk actions", exact: true }).click();
+  await page.getByRole("button", { name: /^Risk status:/ }).click();
   await page.getByRole("menuitem", { name: "Close risk", exact: true }).click();
   const dialog = page.getByRole("dialog", { name: "Close risk", exact: true });
   await dialog.getByRole("textbox", { name: /Closure reason/ }).fill(reason);
