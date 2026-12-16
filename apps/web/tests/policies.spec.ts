@@ -130,8 +130,13 @@ async function fixture(page: Page, options: Policy[] | FixtureOptions = {}) {
   };
 }
 
+/** The library's rows: one paged table, or one table for each group of the library. */
+function policyList(page: Page) {
+  return page.getByRole("main");
+}
+
 async function open(page: Page, title: string = draft.title) {
-  const row = page.getByRole("table", { name: "Policies" }).getByRole("link", { name: title, exact: true });
+  const row = policyList(page).getByRole("link", { name: title, exact: true });
   await expect(row).toBeVisible();
   await row.press("Enter");
   const peek = page.getByRole("dialog", { name: title });
@@ -148,7 +153,7 @@ test("the register hides search when empty and shows state, owner display name, 
 
   setPolicies([summary, overdue]);
   await page.reload();
-  const table = page.getByRole("table", { name: "Policies" });
+  const table = policyList(page);
   await expect(table.getByRole("link", { name: draft.title, exact: true })).toBeVisible();
   await expect(page.getByText("2 policies", { exact: true })).toBeVisible();
   await expect(table).toContainText("In review");
@@ -167,7 +172,7 @@ test("the register hides search when empty and shows state, owner display name, 
 
 test("a record shows its facts strip, comparison diff, expandable history revisions, unmounted drawers and returns focus on breadcrumb", async ({ page }) => {
   await fixture(page, { history: [draft, inForce] });
-  await expect(page.getByRole("table", { name: "Policies" })).toBeVisible();
+  await expect(policyList(page).getByRole("link", { name: draft.title, exact: true })).toBeVisible();
   for (const name of ["Link policy", "Start from a template"]) {
     await expect(page.getByRole("dialog", { name, includeHidden: true })).toHaveCount(0);
   }
@@ -234,7 +239,7 @@ test("a record shows its facts strip, comparison diff, expandable history revisi
 
   // Returning via breadcrumb restores focus to the opened policy row.
   await crumbs.getByRole("link", { name: "Policies", exact: true }).click();
-  await expect(page.getByRole("table", { name: "Policies" }).getByRole("link", { name: draft.title, exact: true })).toBeFocused();
+  await expect(policyList(page).getByRole("link", { name: draft.title, exact: true })).toBeFocused();
 
   // Opening an in-force record deduplicates state and revision in the facts strip.
   await open(page, overdue.title);
@@ -731,7 +736,7 @@ test("clicking the Policies breadcrumb while a write is in flight keeps the reco
   await expect(unlinked).toBeVisible();
 
   await policiesLink.click();
-  await expect(page.getByRole("table", { name: "Policies" }).getByRole("link", { name: templatePolicy.title, exact: true })).toBeVisible();
+  await expect(policyList(page).getByRole("link", { name: templatePolicy.title, exact: true })).toBeVisible();
 });
 
 test("a policy record keeps its URL and tab across reload, Back and copied links, and honors modified breadcrumb clicks", async ({ page }) => {
@@ -852,7 +857,7 @@ test("a missing, malformed or unreadable policy shows the not-found state with a
 
   await backLink.click();
   await expect(page).toHaveURL("/policies");
-  await expect(page.getByRole("table", { name: "Policies" }).getByRole("link", { name: draft.title, exact: true })).toBeVisible();
+  await expect(policyList(page).getByRole("link", { name: draft.title, exact: true })).toBeVisible();
 
   // Malformed policy ID never calls the API and shows the not-found state.
   await page.goto("/policies/not-a-policy");

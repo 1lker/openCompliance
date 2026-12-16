@@ -23,6 +23,13 @@ export const policyKeys = {
     }
     return [...policyKeys.lists(access), q.trim(), state, owner, review] as const;
   },
+  /** The pages after the first of one list, read together to group the whole library: under that list's own key. */
+  remaining: (
+    access: WorkspaceAccess,
+    q: string,
+    facets: { state?: readonly string[]; owner?: readonly string[]; review?: readonly string[] } | undefined,
+    after: string | null,
+  ) => [...policyKeys.list(access, q, facets), "after", after] as const,
 };
 
 /** Query keys of policy links and the required-policy list, all scoped to the signed-in session. */
