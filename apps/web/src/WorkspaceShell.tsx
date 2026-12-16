@@ -178,9 +178,6 @@ function WorkspaceRailDock({
           role={roleLabel}
           workspace={names.workspaceName}
           isExampleWorkspace={isExampleWorkspace}
-          workspaceTag={isExampleWorkspace
-            ? <ExampleWorkspaceTag readOnly={roles.state.kind === "ready" && roles.state.roster.readOnly} />
-            : undefined}
           layout={compactRail ? "collapsed" : "rail"}
           submenuPresentation={isInDrawer ? "drill-in" : "adaptive"}
           switchRole={switchRole}
@@ -195,6 +192,12 @@ function WorkspaceRailDock({
       )}
     />
   );
+}
+
+/** The name at the top of the section panel: the workspace's own, or the product's while no administrator has named it. */
+function WorkspacePanelName({ access }: { access: WorkspaceAccess }) {
+  const { workspaceName } = useSessionNames(access);
+  return <>{workspaceName ?? "Open Compliance"}</>;
 }
 
 /** The dock of the read-only shell no one is signed in to: Appearance and About, no identity and no Sign out. */
@@ -455,6 +458,10 @@ export default function WorkspaceShell({
       inbox={inbox}
       pinnedFooterNav={pinnedFooterNav}
       footer={footer}
+      workspaceName={access ? <WorkspacePanelName access={access} /> : undefined}
+      workspaceNote={access && (identity.settled ? identity.isExampleWorkspace : rememberedRail.account?.isExampleWorkspace)
+        ? <ExampleWorkspaceTag />
+        : undefined}
       railPending={railPending}
       onNavigate={onNavigate}
       overlays={(

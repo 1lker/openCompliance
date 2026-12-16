@@ -25,12 +25,11 @@ pnpm --dir apps/web exec playwright install chromium
 pnpm --dir apps/web test
 ```
 
-`pnpm --dir apps/web test` runs every spec in `chromium-1440` by default (`workers: 2`); pass a spec path to run one spec on the default project (for example `pnpm --dir apps/web test tests/evidence.spec.ts`). Mobile-only (`< 640px` or `< 1024px`) and Docker-only specs skip in `chromium-1440` as expected. Pass `--project=<name>` to run another project instead of the default (for example `pnpm --dir apps/web test --project=chromium-360 tests/evidence.spec.ts`; `webkit-*` projects require installing WebKit first as shown below).
+`pnpm --dir apps/web test` runs every spec in `chromium-1440` by default (`workers: 2`); pass a spec path to run one spec on the default project (for example `pnpm --dir apps/web test tests/evidence.spec.ts`). Docker-only specs skip as expected. Pass `--project=chromium-360` to run the phone-width smoke (the tests tagged `@narrow`) instead of the default.
 
-Run the full six-project browser matrix (Chromium and WebKit at 360, 768, and 1440 CSS px, running each test only in the projects where its behaviour can differ) before opening a pull request or after layout and browser changes:
+Run both projects (`chromium-1440`, and the `@narrow` smoke in `chromium-360`) before opening a pull request:
 
 ```sh
-pnpm --dir apps/web exec playwright install chromium webkit
 pnpm --dir apps/web test:matrix
 ```
 
@@ -62,7 +61,7 @@ CARGO_BUILD_JOBS=2 RUST_TEST_THREADS=2 scripts/test-database.sh postgres://user:
   Remove-Item Env:OPEN_COMPLIANCE_BASE_URL, Env:OPEN_COMPLIANCE_DEMO
   ```
 
-  Run Python helper scripts with `python3` (or `py -3`), for example `python3 scripts/playwright-matrix-check.py BEFORE.json AFTER.json`.
+  Run Python helper scripts with `python3` (or `py -3`).
 - **Docker Compose:** `docker compose up --build -d` works with Docker Desktop because images build and run in Linux containers.
 - **Rust API, database tests, and `scripts/*.sh`:** Run these inside **WSL2** (with Docker Desktop or local PostgreSQL) using a checkout stored on the WSL2 Linux filesystem rather than `/mnt/c` to avoid CRLF shell failures and slow cross-OS builds. The API uses Unix file and process descriptors (`std::os::unix` and `rustix`), and the helper scripts under `scripts/` assume POSIX `sh`. Set `memory=12GB` to `16GB` in `%UserProfile%\.wslconfig` for cold Rust workspace builds alongside the `CARGO_BUILD_JOBS` and `RUST_TEST_THREADS` settings above.
 

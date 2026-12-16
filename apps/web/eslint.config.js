@@ -8,9 +8,8 @@ import { posix } from "node:path";
 // src/ui/layout and src/ui/overlay and own no layout of their own.
 //
 // `oc-layout/screen-owns-no-layout` runs in its own namespace so eslint-suppressions.json
-// cannot hide violations under `no-restricted-syntax`. `tests/layout-guard.spec.ts` asserts
-// zero violations across `src`, zero `oc-layout/*` suppressions, and zero CSS files outside
-// `src/ui`.
+// cannot hide violations under `no-restricted-syntax`. Do not add `oc-layout/*` suppressions or
+// CSS files outside `src/ui`.
 
 /** Module CSS allowlist: empty as of IAN-473 — zero stylesheets exist outside src/ui. */
 const moduleCss = {};
