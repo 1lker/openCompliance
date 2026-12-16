@@ -38,6 +38,7 @@ import { NO_OWNER_LABEL } from "../ui/Person";
 import { RecordNotFound } from "../ui/states";
 import { PageSkeleton } from "../ui/states/PageSkeleton";
 import { WrittenText } from "../ui/WrittenText";
+import { lacksViewCapability } from "../workspace-session/capabilities";
 import type { NavigateSearchOptions } from "../workspace-session/useWorkspaceNavigation";
 import { ClassificationField, ScopeEntryField, useAssetWrite } from "./AssetFields";
 import { assetKindText, AssetStateText } from "./AssetsPage";
@@ -146,18 +147,18 @@ function eventChanges(event: AssetEvent): TimelineChange[] {
 
 /**
  * Where the asset sits in the program's scope. A GitHub repository's scope is its decision on the GitHub repositories
- * screen: an out-of-scope one shows the reason given there, and an undecided one links to where it is decided.
+ * screen: an out-of-scope one shows the reason given there, and an undecided one links to where it is decided, for a member who may open that screen.
  */
-function ScopeFact({ asset }: { asset: Asset }) {
+function ScopeFact({ asset, access }: { asset: Asset; access: WorkspaceAccess }) {
   if (asset.scopeEntry) return <Text>{asset.scopeEntry.name}</Text>;
   const reason = asset.connectorScope?.decision === "out_of_scope" ? asset.connectorScope.reason : null;
-  const undecided = scopedOnGitHub(asset) && !asset.connectorScope;
-  if (!reason && !undecided) return <Text color="secondary">{scopeText(asset)}</Text>;
+  const decideOnGitHub = scopedOnGitHub(asset) && !asset.connectorScope && !lacksViewCapability(access, "github");
+  if (!reason && !decideOnGitHub) return <Text color="secondary">{scopeText(asset)}</Text>;
   return (
     <ItemLines
       lead={<Text color="secondary">{scopeText(asset)}</Text>}
       supporting={reason ?? undefined}
-      body={undecided ? <Link href={workspaceHref("github")} hasUnderline>Decide on GitHub</Link> : undefined}
+      body={decideOnGitHub ? <Link href={workspaceHref("github")} hasUnderline>Decide on GitHub</Link> : undefined}
     />
   );
 }
@@ -431,7 +432,7 @@ export function AssetRecordPage({ access, assetId, search, onNavigateSearch, onA
         },
         {
           label: "Scope entry",
-          value: <ScopeFact asset={asset} />,
+          value: <ScopeFact asset={asset} access={access} />,
         },
         { label: "Classification", value: <Classification tags={asset.classification} /> },
         manual

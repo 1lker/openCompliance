@@ -257,3 +257,18 @@ test("a repository's scope follows its GitHub decision: no scope change here, th
   await expect(page.getByRole("heading", { level: 1, name: "northwind/sandbox" })).toBeVisible();
   await expect(page.getByRole("link", { name: "Decide on GitHub" })).toHaveAttribute("href", "/github");
 });
+
+test("a compliance manager who cannot open the GitHub screen sees an undecided repository without a link there", async ({ page }) => {
+  const manager = {
+    ...operator,
+    capabilities: [{ capability: "program_management", reach: "workspace" }],
+  } satisfies WorkspaceAccess;
+  await routeWorkspace(page, manager);
+  const undecided: Asset = { ...repository, id: "22", name: "northwind/sandbox", scopeEntry: null, connectorScope: null };
+  await page.route(/\/api\/assets\/22$/, (route) => route.fulfill({ json: detailOf(manager, undecided) }));
+
+  await page.goto("/connectors/assets/22");
+  await expect(page.getByRole("heading", { level: 1, name: "northwind/sandbox" })).toBeVisible();
+  await expect(page.getByText("Not decided")).toBeVisible();
+  await expect(page.getByRole("link", { name: "Decide on GitHub" })).toHaveCount(0);
+});
