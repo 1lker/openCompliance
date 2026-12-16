@@ -37,7 +37,7 @@ function rememberedQueueRows(access: WorkspaceAccess): number | undefined {
     const raw = window.localStorage.getItem(queueRowsKey(access));
     if (raw === null || !/^\d+$/.test(raw)) return undefined;
     const parsed = Number(raw);
-    return Number.isSafeInteger(parsed) ? Math.min(HOME_PREVIEW_LIMIT, parsed) : undefined;
+    return Number.isSafeInteger(parsed) ? Math.min(MOST_QUEUE_ROWS, parsed) : undefined;
   } catch {
     return undefined;
   }
@@ -140,6 +140,12 @@ type IssueSection = (typeof ISSUE_SECTIONS)[number];
 const ISSUE_KINDS: readonly WorkKind[] = ISSUE_SECTIONS.map((section) => section.kind);
 
 /**
+ * The most rows Needs attention can list: Overdue lists the preview limit, each later open section (due work and the
+ * issue sections) at least one, and the audit requests row is its own.
+ */
+const MOST_QUEUE_ROWS = HOME_PREVIEW_LIMIT + 1 + ISSUE_SECTIONS.length + 1;
+
+/**
  * The queue as My work groups it (DESIGN.md pattern 4). Overdue and due work are open; a connection that needs a look,
  * a failed check, a check with insufficient evidence and an auditor follow-up each have their own open section, so a folded group never hides one; the
  * rest of the waiting work and later work are folded. Each count is the group's whole total less the issues listed
@@ -164,6 +170,7 @@ function queueSections(work: MyWork, firstRows: QueueRow[], omitSetup: boolean, 
   const todayOnly = work.dueSoonDays === null && work.groups.dueSoon.total === 0;
   const due: readonly WorkGroupKey[] = ["dueToday", "dueSoon"];
   const later: readonly WorkGroupKey[] = ["upcoming", "noDate"];
+  const dueRows = of(due);
   const sections: QueueSection[] = [
     {
       key: "overdue",
