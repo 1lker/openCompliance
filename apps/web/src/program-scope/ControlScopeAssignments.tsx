@@ -1,3 +1,4 @@
+import { formatInlineCount } from "../i18n/workspaceAdmin";
 import { formatCount } from "../ui/format";
 import { useTranslation } from "react-i18next";
 import { Banner } from "@astryxdesign/core/Banner";
@@ -193,7 +194,7 @@ export default function ControlScopeAssignments({
               <MetadataListItem label={t("kind")}>{scopeKinds[target.scopeEntry.kind]}</MetadataListItem>
               <MetadataListItem label={t("assignedBy")}>{personInSentence(target.linkedBy)}</MetadataListItem>
               <MetadataListItem label={t("assignedOn")}><DateText value={target.linkedAt} withTime /></MetadataListItem>
-              <MetadataListItem label={t("controlRevision")}>{t("revisionNumber", { value: target.controlRevision })}</MetadataListItem>
+              <MetadataListItem label={t("controlRevision")}>{t("revisionNumber", { value: formatInlineCount(target.controlRevision) })}</MetadataListItem>
             </Facts>
             <PeekBlock title={t("description")}>
               <WrittenText as="p">{target.scopeEntry.description}</WrittenText>

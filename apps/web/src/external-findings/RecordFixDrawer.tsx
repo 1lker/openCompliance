@@ -1,3 +1,4 @@
+import { useTranslation } from "react-i18next";
 import { FileInput } from "@astryxdesign/core/FileInput";
 import { Selector } from "@astryxdesign/core/Selector";
 import { TextInput } from "@astryxdesign/core/TextInput";
@@ -36,6 +37,7 @@ export function RecordFixDrawer({
   onSubmit,
   onClose,
 }: RecordFixDrawerProps) {
+  const { t } = useTranslation("audit-review");
   const [file, setFile] = useState<File | null>(null);
   const [title, setTitle] = useState("");
   const [classification, setClassification] = useState<Classification>("internal");
@@ -55,11 +57,11 @@ export function RecordFixDrawer({
   }
 
   const trimmedTitle = title.trim();
-  const missing = !file ? "Choose the fix document." : !trimmedTitle ? "Name the fix document." : undefined;
+  const missing = !file ? t("chooseTheFixDocument") : !trimmedTitle ? t("nameTheFixDocument") : undefined;
   const fileError = chosenFileError(file, fileLimits);
 
   const isDirty = file !== null || title !== "" || classification !== "internal";
-  const label = isReplacing ? "Replace fix" : "Record fix";
+  const label = isReplacing ? t("replaceFix") : t("recordFix");
 
   function handleSubmit() {
     if (busy || !file || missing) return;
@@ -81,12 +83,12 @@ export function RecordFixDrawer({
       disabledReason={missing}
       error={error || undefined}
     >
-      <FormSection title="Document" description={isReplacing ? "Replaces the unverified fix document. Earlier fix documents stay in task history." : "Uploads the fix document so program management can verify it."}>
+      <FormSection title={t("document")} description={isReplacing ? t("replacesTheUnverifiedFixDocumentEarlierFixDocuments") : t("uploadsTheFixDocumentSoProgramManagementCan")}>
         <FileInput
-          label="Fix document"
+          label={t("fixDocument")}
           value={file}
           accept={fileLimits ? acceptedFiles(fileLimits) : undefined}
-          description={fileLimits ? `${allowedTypesText(fileLimits)}, up to ${formatBytes(fileLimits.maxBytes)}.` : undefined}
+          description={fileLimits ? t("fileLimit", { types: allowedTypesText(fileLimits), size: formatBytes(fileLimits.maxBytes) }) : undefined}
           isDisabled={busy}
           status={submitted && fileError ? { type: "error", message: fileError } : undefined}
           onChange={(next) => {
@@ -99,7 +101,7 @@ export function RecordFixDrawer({
           }}
         />
         <TextInput
-          label="Document title"
+          label={t("documentTitle")}
           value={title}
           isDisabled={busy}
           onChange={(next) => {
@@ -108,7 +110,7 @@ export function RecordFixDrawer({
           }}
         />
         <Selector
-          label="Classification"
+          label={t("classification")}
           value={classification}
           isDisabled={busy}
           onChange={(value) => {

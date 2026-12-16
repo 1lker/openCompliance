@@ -1,6 +1,6 @@
 import type { WorkspaceAccess } from "../api";
 import { meets, sectionRequirements, viewRequirements } from "../workspace-session/capabilities";
-import { EVIDENCE_RETENTION_CLASSES, type EvidenceRetentionClass } from "./types";
+import type { EvidenceRetentionClass } from "./types";
 
 /**
  * Capability requirement for reading each retention evidence class, matching the API's
@@ -12,6 +12,9 @@ export const EVIDENCE_CLASS_READ_REQUIRES: Record<EvidenceRetentionClass, string
   people_records: viewRequirements.members!.requires,
   activity_log: viewRequirements.activity!.requires,
 };
+
+/** Use the capability map's declaration order for the class picker and scope checks. */
+export const EVIDENCE_RETENTION_CLASSES = Object.keys(EVIDENCE_CLASS_READ_REQUIRES) as readonly EvidenceRetentionClass[];
 
 /** Whether the signed-in member's capabilities grant read scope for `evidenceClass`. */
 export function canReadEvidenceClass(

@@ -9,6 +9,9 @@ import { TextArea } from "@astryxdesign/core/TextArea";
 import { TextInput } from "@astryxdesign/core/TextInput";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { Fragment, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode, type RefObject } from "react";
+import { useTranslation } from "react-i18next";
+import { formatCount } from "../ui/format";
+import { formatInlineCount, tierAnswer, tierQuestion } from "./labels";
 import type { WorkspaceAccess } from "../api";
 import { ApiError, isAuthError } from "../shared/apiError";
 import { TEXT_MAX, TITLE_MAX } from "../shared/limits";
@@ -65,7 +68,7 @@ import {
   type VendorRiskScores,
   type VendorTier,
 } from "./transport";
-import { impactScores, likelihoodScores, RISK_SCORES, treatmentStrategies } from "../risk-register/transport";
+import { RISK_SCORES, treatmentStrategies } from "../risk-register/transport";
 import { useCatalogPick } from "./useCatalogPick";
 import { VendorCatalogPicker } from "./VendorCatalogPicker";
 import { VendorRiskPicker } from "./VendorRiskPicker";
@@ -87,28 +90,28 @@ function dateValue(value: string | null | undefined): DateInputProps["value"] {
 
 export type VendorTask = "add" | "edit" | "tier" | "risk" | "approve" | "use" | "review" | "offboard" | "reopen";
 
-const titles: Record<VendorTask, string> = {
-  add: "Add vendor",
-  edit: "Edit vendor",
-  tier: "Answer tier questions",
-  risk: "Assess risk",
-  approve: "Approve vendor",
-  use: "Mark in use",
-  review: "Record review",
-  offboard: "Offboard vendor",
-  reopen: "Reopen vendor",
+const titleKeys: Record<VendorTask, string> = {
+  add: "addVendor",
+  edit: "editVendor",
+  tier: "answerTierQuestions",
+  risk: "assessRisk",
+  approve: "approveVendor",
+  use: "markInUse",
+  review: "recordReview",
+  offboard: "offboardVendor",
+  reopen: "reopenVendor",
 };
 
-const submitLabels: Record<VendorTask, string> = {
-  add: "Add vendor",
-  edit: "Save changes",
-  tier: "Set tier",
-  risk: "Save assessment",
-  approve: "Approve",
-  use: "Mark in use",
-  review: "Record review",
-  offboard: "Offboard",
-  reopen: "Reopen vendor",
+const submitKeys: Record<VendorTask, string> = {
+  add: "addVendor",
+  edit: "saveChanges",
+  tier: "setTier",
+  risk: "saveAssessment",
+  approve: "approve",
+  use: "markInUse",
+  review: "recordReview",
+  offboard: "offboard",
+  reopen: "reopenVendor",
 };
 
 function options<T extends string>(labels: Record<T, string>) {
@@ -120,18 +123,14 @@ function Shell({ task, subtitle, size, busy, waiting = false, error, missing, is
   missing: string | null; isDirty: boolean; formRef?: RefObject<HTMLFormElement | null>; returnFocusFallbackRef?: RefObject<HTMLElement | null>;
   onClose: () => void; onSubmit: () => void; children: ReactNode;
 }) {
+  const { t } = useTranslation("vendors");
   return (
-    <FormDrawer title={titles[task]} subtitle={subtitle} size={size} onClose={onClose} onSubmit={onSubmit}
-      submitLabel={submitLabels[task]} isSubmitting={busy} isSubmitDisabled={waiting} isDirty={isDirty}
+    <FormDrawer title={t(titleKeys[task])} subtitle={subtitle} size={size} onClose={onClose} onSubmit={onSubmit}
+      submitLabel={t(submitKeys[task])} isSubmitting={busy} isSubmitDisabled={waiting} isDirty={isDirty}
       disabledReason={missing ?? undefined} error={error ?? undefined} formRef={formRef} returnFocusFallbackRef={returnFocusFallbackRef}>
       {children}
     </FormDrawer>
   );
-}
-
-function failureText(failure: unknown): string {
-  const reason = failure instanceof ApiError ? failure.reason : undefined;
-  return (reason && reasonMessages[reason]) ?? "The change could not be saved. Try again.";
 }
 
 /**
@@ -141,14 +140,16 @@ function failureText(failure: unknown): string {
  */
 function useWrite(onAccessChange: (error?: ApiError) => void, fieldReasons: readonly string[] = []) {
   const [busy, setBusy] = useState(false);
-  const [error, setError] = useState<string | null>(null);
+  const { t } = useTranslation("vendors");
+  const [failureReason, setFailureReason] = useState<string | null>(null);
+  const error = failureReason === null ? null : reasonMessages[failureReason] ?? t("writeFailed");
   const [fieldReason, setFieldReason] = useState<string | null>(null);
   const requestId = useRef(createRequestId("vendor"));
   const controller = useRef<AbortController | null>(null);
   useEffect(() => () => controller.current?.abort(), []);
   async function run(write: (requestId: string, signal: AbortSignal) => Promise<unknown>, done: () => void) {
     setBusy(true);
-    setError(null);
+    setFailureReason(null);
     setFieldReason(null);
     controller.current = new AbortController();
     try {
@@ -162,7 +163,7 @@ function useWrite(onAccessChange: (error?: ApiError) => void, fieldReasons: read
       }
       const reason = failure instanceof ApiError ? failure.reason : undefined;
       if (reason && fieldReasons.includes(reason)) setFieldReason(reason);
-      else setError(failureText(failure));
+      else setFailureReason(reason ?? "");
     } finally {
       setBusy(false);
     }
@@ -172,9 +173,10 @@ function useWrite(onAccessChange: (error?: ApiError) => void, fieldReasons: read
 
 /** The recorded reason a vendor that receives personal data has no data processing agreement. */
 function DpaReasonField({ value, onChange, isDisabled }: { value: string; onChange: (value: string) => void; isDisabled: boolean }) {
+  const { t } = useTranslation("vendors");
   return (
-    <TextArea label="Reason there is no data processing agreement"
-      description="This vendor receives personal data and has no agreement reference or link."
+    <TextArea label={t("reasonThereIsNoDataProcessingAgreement")}
+      description={t("missingDpaHint")}
       value={value} onChange={onChange} rows={3} maxLength={TEXT_MAX} isDisabled={isDisabled} />
   );
 }
@@ -186,13 +188,14 @@ function DpaReasonField({ value, onChange, isDisabled }: { value: string; onChan
 function CatalogAgreementHint({ vendorName, link, isDisabled, onUse }: {
   vendorName: string; link: string; isDisabled: boolean; onUse: () => void;
 }) {
+  const { t } = useTranslation("vendors");
   return (
     <>
       <Text type="supporting" color="secondary" wordBreak="break-word">
-        The catalog lists {vendorName}&apos;s agreement at <TextLink href={link} type="inherit" isExternalLink>{link}</TextLink>
+        {t("catalogAgreement", { name: vendorName })} <TextLink href={link} type="inherit" isExternalLink>{link}</TextLink>
       </Text>
       <Actions>
-        <Button label="Use this link" variant="secondary" isDisabled={isDisabled} onClick={onUse} />
+        <Button label={t("useLink")} variant="secondary" isDisabled={isDisabled} onClick={onUse} />
       </Actions>
     </>
   );
@@ -200,11 +203,11 @@ function CatalogAgreementHint({ vendorName, link, isDisabled, onUse }: {
 
 /** The vendor's links, in the order the form asks for them, with their labels. */
 const linkFields = [
-  ["website", "Website"],
-  ["trustPageUrl", "Trust page"],
-  ["securityPageUrl", "Security page"],
-  ["dpaUrl", "Data processing agreement link"],
-  ["subprocessorsUrl", "Subprocessor list"],
+  ["website", "website"],
+  ["trustPageUrl", "trustPage"],
+  ["securityPageUrl", "securityPage"],
+  ["dpaUrl", "dataProcessingAgreementLink"],
+  ["subprocessorsUrl", "subprocessorList"],
 ] as const;
 
 type LinkField = (typeof linkFields)[number][0];
@@ -223,6 +226,7 @@ export function VendorFormDrawer({ access, vendor, onClose, onSaved, onOpenExist
   onOpenExisting?: (vendor: Vendor) => void;
   onAccessChange: (error?: ApiError) => void;
 }) {
+  const { t } = useTranslation("vendors");
   const [opened] = useState<FormFields>(() => ({
     name: vendor?.name ?? "",
     service: vendor?.service ?? "",
@@ -287,7 +291,7 @@ export function VendorFormDrawer({ access, vendor, onClose, onSaved, onOpenExist
   const showBadLink = (key: LinkField) => Boolean(shownBadLinks[key]) && badLink(key);
   const linkTooLong = (key: LinkField) => characterCount(fields[key].trim()) > TEXT_MAX;
   const linkMessage = (key: LinkField) => linkTooLong(key)
-    ? `Use ${TEXT_MAX.toLocaleString("en")} characters or fewer.` : "Enter an https address, such as https://example.com.";
+    ? t("characterLimit", { number: formatCount(TEXT_MAX) }) : t("invalidLink");
   const firstBadLink = linkFields.find(([key]) => badLink(key))?.[0];
   const firstShownBadLink = linkFields.find(([key]) => showBadLink(key))?.[0];
   const legalEntityTooLong = characterCount(fields.legalEntity.trim()) > TITLE_MAX;
@@ -300,17 +304,17 @@ export function VendorFormDrawer({ access, vendor, onClose, onSaved, onOpenExist
     formRef.current?.querySelector<HTMLInputElement>('input[name="vendor-link-dpaUrl"]')?.focus();
   }
   const needsReason = (vendor?.status === "approved" || vendor?.status === "in_use") && personal && !hasDpa;
-  const missing = !fields.name.trim() ? "Enter the vendor name."
-    : !fields.service.trim() ? "Describe the service."
-      : !fields.ownerMemberId ? "Choose the owner."
-      : !fields.dataShared ? "Choose the data shared."
-      : !fields.processingRole ? "Choose the processing role."
-      : !fields.country.trim() ? "Enter the country."
-        : Boolean(fields.contractReference?.trim()) !== Boolean(fields.contractSignedOn) ? "Give the contract reference with its date."
-          : Boolean(fields.dpaReference?.trim()) !== Boolean(fields.dpaSignedOn) ? "Give the agreement reference with its date."
-            : needsReason && !reason.trim() ? "Record why there is no data processing agreement."
-              : legalEntityTooLong ? `Keep the legal entity to ${TITLE_MAX} characters or fewer.`
-                : firstShownBadLink ? (linkTooLong(firstShownBadLink) ? `Keep each link to ${TEXT_MAX.toLocaleString("en")} characters or fewer.` : "Enter each link as an https address.")
+  const missing = !fields.name.trim() ? t("nameRequired")
+    : !fields.service.trim() ? t("serviceRequired")
+      : !fields.ownerMemberId ? t("ownerRequired")
+      : !fields.dataShared ? t("sharedRequired")
+      : !fields.processingRole ? t("roleRequired")
+      : !fields.country.trim() ? t("countryRequired")
+        : Boolean(fields.contractReference?.trim()) !== Boolean(fields.contractSignedOn) ? t("contractPair")
+          : Boolean(fields.dpaReference?.trim()) !== Boolean(fields.dpaSignedOn) ? t("agreementPair")
+            : needsReason && !reason.trim() ? t("dpaReasonRequired")
+              : legalEntityTooLong ? t("entityLimit", { number: formatInlineCount(TITLE_MAX) })
+                : firstShownBadLink ? (linkTooLong(firstShownBadLink) ? t("linkLimit", { number: formatCount(TEXT_MAX) }) : t("httpsRequired"))
                   : null;
   function submit() {
     const { dataShared, processingRole } = fields;
@@ -349,34 +353,34 @@ export function VendorFormDrawer({ access, vendor, onClose, onSaved, onOpenExist
           exact: true,
         });
       }
-      onSaved(vendor?.id ?? createdId.current ?? "", vendor ? `${fields.name.trim()} updated.` : `${fields.name.trim()} added.`);
+      onSaved(vendor?.id ?? createdId.current ?? "", t(vendor ? "vendorUpdated" : "vendorAdded", { name: fields.name.trim() }));
     });
   }
   const createdId = useRef<string | null>(null);
   const isDirty = (Object.keys(opened) as (keyof FormFields)[]).some((key) => (fields[key] ?? "") !== (opened[key] ?? ""))
     || reason !== (vendor?.dpaExemptionReason ?? "");
   dirty.current = isDirty;
-  const submitMissing = missing ?? (vendor && !isDirty ? "Make a change to save." : null);
+  const submitMissing = missing ?? (vendor && !isDirty ? t("changeRequired") : null);
   const entityOptions = !vendor && pick.chosen && pick.chosen.legalEntities.length > 1
     ? pick.chosen.legalEntities.map((entity, index) => {
       const code = entity.country?.trim().toUpperCase();
       return {
         value: String(index),
-        label: code ? `${entity.name} (${countryName(code)})` : entity.name,
+        label: code ? t("entityCountry", { name: entity.name, country: countryName(code) }) : entity.name,
       };
     })
     : [];
   return (
-    <Shell task={vendor ? "edit" : "add"} subtitle={vendor ? `Saves revision ${vendor.revision + 1}` : undefined}
+    <Shell task={vendor ? "edit" : "add"} subtitle={vendor ? t("saveRevision", { number: formatInlineCount(vendor.revision + 1) }) : undefined}
       size="wide" busy={write.busy} waiting={pick.checking} error={write.error} missing={submitMissing}
       isDirty={isDirty} formRef={formRef} onClose={onClose} onSubmit={submit}>
-      <FormSection title="Vendor">
+      <FormSection title={t("vendor")}>
       {!vendor && <VendorCatalogPicker access={access} pick={pick} isDisabled={write.busy} />}
-      <TextInput label="Name" value={fields.name} onChange={set("name")} isDisabled={locked} />
+      <TextInput label={t("name")} value={fields.name} onChange={set("name")} isDisabled={locked} />
       {entityOptions.length > 0 && pick.chosen && (
         <Selector
-          label="Contracting entity"
-          description="Updates the legal entity and country below."
+          label={t("contractingEntity")}
+          description={t("entityHint")}
           value={String(entityIndex)}
           options={entityOptions}
           isDisabled={locked}
@@ -395,49 +399,49 @@ export function VendorFormDrawer({ access, vendor, onClose, onSaved, onOpenExist
         />
       )}
       <FieldPair>
-      <TextInput label="Legal entity" isOptional description="The company you contract with." value={fields.legalEntity}
+      <TextInput label={t("legalEntity")} isOptional description={t("legalEntityHint")} value={fields.legalEntity}
         onChange={set("legalEntity")} isDisabled={locked}
-        status={legalEntityTooLong ? { type: "error", message: `Use ${TITLE_MAX} characters or fewer.` } : undefined} />
-      <TextInput label="Country" description="Where the vendor processes your data." value={fields.country}
+        status={legalEntityTooLong ? { type: "error", message: t("characterLimit", { number: formatInlineCount(TITLE_MAX) }) } : undefined} />
+      <TextInput label={t("country")} description={t("countryHint")} value={fields.country}
         onChange={set("country")} isDisabled={locked} />
       </FieldPair>
-      <TextArea label="Service provided" value={fields.service} onChange={set("service")} rows={3} maxLength={TEXT_MAX} isDisabled={locked} />
+      <TextArea label={t("serviceProvided")} value={fields.service} onChange={set("service")} rows={3} maxLength={TEXT_MAX} isDisabled={locked} />
       </FormSection>
-      <FormSection title="Ownership and data">
-      <PersonPicker access={access} role="operator" label="Owner" value={fields.ownerMemberId}
+      <FormSection title={t("ownershipAndData")}>
+      <PersonPicker access={access} role="operator" label={t("owner")} value={fields.ownerMemberId}
         onChange={set("ownerMemberId")} onAuthFailure={onAccessChange} isDisabled={locked}
         isRequired knownPeople={vendor ? [vendor.owner] : undefined} />
       <FieldPair>
-      <Selector label="Data shared" value={fields.dataShared} options={options(dataSharedLabels)}
+      <Selector label={t("dataShared")} value={fields.dataShared} options={options(dataSharedLabels)}
         onChange={(value) => { if (value) set("dataShared")(value as DataShared); }} isDisabled={locked} />
-      <Selector label="Processing role" value={fields.processingRole} options={options(processingRoleLabels)}
-        description="Subprocessors in use appear on the subprocessor list."
+      <Selector label={t("processingRole")} value={fields.processingRole} options={options(processingRoleLabels)}
+        description={t("subprocessorHint")}
         onChange={(value) => { if (value) set("processingRole")(value as ProcessingRole); }} isDisabled={locked} />
       </FieldPair>
       </FormSection>
-      <FormSection title="Agreements">
+      <FormSection title={t("agreements")}>
       <FieldPair>
-      <TextInput label="Contract reference" isOptional value={fields.contractReference ?? ""}
+      <TextInput label={t("contractReference")} isOptional value={fields.contractReference ?? ""}
         onChange={(value) => set("contractReference")(value)} isDisabled={locked} />
       {fields.contractReference?.trim() && (
-        <DateField label="Contract signed" utcSuffix={false} value={dateValue(fields.contractSignedOn)}
+        <DateField label={t("contractSigned")} utcSuffix={false} value={dateValue(fields.contractSignedOn)}
           onChange={(value) => set("contractSignedOn")(value ?? null)} isDisabled={locked} />
       )}
-      <TextInput label="Data processing agreement" isOptional value={fields.dpaReference ?? ""}
-        description={personal ? "Needed for approval when the vendor receives personal data, unless you link it or record why there is none." : undefined}
+      <TextInput label={t("dataProcessingAgreement")} isOptional value={fields.dpaReference ?? ""}
+        description={personal ? t("agreementHint") : undefined}
         onChange={(value) => set("dpaReference")(value)} isDisabled={locked} />
       {fields.dpaReference?.trim() && (
-        <DateField label="Agreement signed" utcSuffix={false} value={dateValue(fields.dpaSignedOn)}
+        <DateField label={t("agreementSigned")} utcSuffix={false} value={dateValue(fields.dpaSignedOn)}
           onChange={(value) => set("dpaSignedOn")(value ?? null)} isDisabled={locked} />
       )}
       </FieldPair>
       {needsReason && <DpaReasonField value={reason} onChange={setReason} isDisabled={locked} />}
       </FormSection>
-      <FormSection title="Links">
+      <FormSection title={t("links")}>
       <FieldPair>
-      {linkFields.map(([key, label]) => {
+      {linkFields.map(([key, labelKey]) => {
         const input = (
-          <TextInput htmlName={`vendor-link-${key}`} label={label} isOptional type="url" value={fields[key]}
+          <TextInput htmlName={`vendor-link-${key}`} label={t(labelKey)} isOptional type="url" value={fields[key]}
             onChange={setLink(key)} onBlur={blurLink(key)} isDisabled={locked}
             status={showBadLink(key) ? { type: "error", message: linkMessage(key) } : undefined} />
         );
@@ -459,10 +463,10 @@ export function VendorFormDrawer({ access, vendor, onClose, onSaved, onOpenExist
           <ConfirmDialog
             isOpen
             onClose={() => setRegistered(null)}
-            title="Discard changes?"
-            description={`${existing.name} is already in the register. What you entered in Add vendor will be lost.`}
-            actionLabel="Discard changes"
-            cancelLabel="Keep editing"
+            title={t("discardTitle")}
+            description={t("discardHint", { name: existing.name })}
+            actionLabel={t("discardChanges")}
+            cancelLabel={t("keepEditing")}
             onConfirm={() => { setRegistered(null); onOpenExisting?.(existing); }}
           />
         )}
@@ -484,10 +488,6 @@ function applicableTierQuestions(vendor: Vendor, tiering: Tiering) {
     question.options.some((option) => TIER_RANK[option.tier] > TIER_RANK[baselineTier]),
   );
 }
-
-const likelihoodOptions = RISK_SCORES.map((score) => ({ value: String(score), label: `${score} ${likelihoodScores[score]}` }));
-const impactOptions = RISK_SCORES.map((score) => ({ value: String(score), label: `${score} ${impactScores[score]}` }));
-const treatmentOptions = options(treatmentStrategies);
 
 type ScoreDraft = { likelihood: string | null; impact: string | null };
 
@@ -513,6 +513,12 @@ export function VendorRiskDrawer({ access, vendor, onClose, onSaved, onAccessCha
   access: WorkspaceAccess; vendor: Vendor; onClose: () => void; onSaved: (message: string) => void;
   onAccessChange: (error?: ApiError) => void;
 }) {
+  const { t } = useTranslation("vendors");
+  const scoreOptions = (kind: "likelihood" | "impact") => RISK_SCORES.map((score) => ({
+    value: String(score),
+    label: t("scoreOption", { number: formatInlineCount(score), label: t(`${kind}${score}`) }),
+  }));
+  const treatmentOptions = Object.keys(treatmentStrategies).map((value) => ({ value, label: t(value) }));
   const [opened] = useState(() => ({
     inherent: scoreDraft(vendor.risk?.inherentScores),
     residual: scoreDraft(vendor.risk?.residualScores),
@@ -525,46 +531,46 @@ export function VendorRiskDrawer({ access, vendor, onClose, onSaved, onAccessCha
   const inherentScores = draftScores(inherent);
   const residualScores = draftScores(residual);
   const half = (draft: ScoreDraft) => Boolean(draft.likelihood) !== Boolean(draft.impact);
-  const missing = !inherentScores ? "Choose the inherent likelihood and impact."
-    : half(residual) ? "Give the residual likelihood with its impact."
-      : residualScores && !inherentScores ? "Assess the inherent risk before the residual risk."
+  const missing = !inherentScores ? t("inherentRequired")
+    : half(residual) ? t("residualPair")
+      : residualScores && !inherentScores ? t("inherentFirst")
         : residualScores && inherentScores && (
           residualScores.likelihood * residualScores.impact > inherentScores.likelihood * inherentScores.impact
           || peakBand(residualScores) > peakBand(inherentScores))
-          ? "The residual risk cannot be higher than the inherent risk."
-          : treatment && !inherentScores ? "Assess the inherent risk before choosing a treatment."
+          ? t("residualLimit")
+          : treatment && !inherentScores ? t("assessBeforeTreatment")
             : null;
   const isDirty = JSON.stringify([inherent, residual, treatment]) !== JSON.stringify([opened.inherent, opened.residual, opened.treatment]);
   function save() {
     if (missing) return;
     void write.run((requestId, signal) => assessVendorRisk(access, vendor, requestId, {
       inherentScores, residualScores, treatment: treatment as VendorRiskInput["treatment"],
-    }, signal), () => onSaved(`Risk assessed for ${vendor.name}.`));
+    }, signal), () => onSaved(t("riskAssessed", { name: vendor.name })));
   }
   const scoreFields = (
-    name: "Inherent" | "Residual", draft: ScoreDraft, set: (next: ScoreDraft) => void,
+    name: "inherent" | "residual", draft: ScoreDraft, set: (next: ScoreDraft) => void,
   ) => (
     <FieldPair>
-      <Selector label={`${name} likelihood`} placeholder="Choose likelihood"
-        options={likelihoodOptions} value={draft.likelihood} hasClear isOptional={name === "Residual"}
+      <Selector label={t(`${name}Likelihood`)} placeholder={t("chooseLikelihood")}
+        options={scoreOptions("likelihood")} value={draft.likelihood} hasClear isOptional={name === "residual"}
         isDisabled={write.busy}
         onChange={(value) => set({ ...draft, likelihood: value })} />
-      <Selector label={`${name} impact`} placeholder="Choose impact"
-        options={impactOptions} value={draft.impact} hasClear isOptional={name === "Residual"}
+      <Selector label={t(`${name}Impact`)} placeholder={t("chooseImpact")}
+        options={scoreOptions("impact")} value={draft.impact} hasClear isOptional={name === "residual"}
         isDisabled={write.busy}
         onChange={(value) => set({ ...draft, impact: value })} />
     </FieldPair>
   );
   return (
     <Shell task="risk" subtitle={vendor.name} busy={write.busy} error={write.error}
-      missing={missing ?? (!isDirty ? "Make a change to save." : null)} isDirty={isDirty} onClose={onClose} onSubmit={save}>
-      <FormSection title="Inherent risk">
-      {scoreFields("Inherent", inherent, setInherent)}
+      missing={missing ?? (!isDirty ? t("changeRequired") : null)} isDirty={isDirty} onClose={onClose} onSubmit={save}>
+      <FormSection title={t("inherentRisk")}>
+      {scoreFields("inherent", inherent, setInherent)}
       </FormSection>
-      <FormSection title="Treatment and residual risk">
-      <Selector label="Treatment" placeholder="Choose treatment" options={treatmentOptions} value={treatment}
+      <FormSection title={t("treatmentAndResidualRisk")}>
+      <Selector label={t("treatment")} placeholder={t("chooseTreatment")} options={treatmentOptions} value={treatment}
         hasClear isOptional isDisabled={write.busy} onChange={setTreatment} />
-      {scoreFields("Residual", residual, setResidual)}
+      {scoreFields("residual", residual, setResidual)}
       </FormSection>
     </Shell>
   );
@@ -574,12 +580,14 @@ export function TierDrawer({ access, vendor, tiering, returnFocusFallbackRef, on
   access: WorkspaceAccess; vendor: Vendor; tiering: Tiering; returnFocusFallbackRef?: RefObject<HTMLElement | null>;
   onClose: () => void; onSaved: (message: string) => void; onAccessChange: (error?: ApiError) => void;
 }) {
+  const { t, i18n } = useTranslation("vendors");
+  const orList = new Intl.ListFormat(i18n.language, { type: "disjunction" });
   const [answers, setAnswers] = useState<Record<string, string>>(() => ({ ...(vendor.tierAnswers ?? {}) }));
   const queryClient = useQueryClient();
   const write = useWrite(onAccessChange);
   const baselineTier: VendorTier = tiering.dataShared.tiers[vendor.dataShared] ?? "low";
   const applicableQuestions = applicableTierQuestions(vendor, tiering);
-  const missing = applicableQuestions.some((question) => !answers[question.id]) ? "Answer every question." : null;
+  const missing = applicableQuestions.some((question) => !answers[question.id]) ? t("allQuestionsRequired") : null;
   const isDirty = applicableQuestions.some((question) => (answers[question.id] ?? "") !== (vendor.tierAnswers?.[question.id] ?? ""));
   const resultingTier: VendorTier | null = missing
     ? null
@@ -593,9 +601,9 @@ export function TierDrawer({ access, vendor, tiering, returnFocusFallbackRef, on
     ? resultingRule.reviewMustExamineOneOf.length > 0
       ? (() => {
         const formatted = orList.format(resultingRule.reviewMustExamineOneOf.map((kind) => examinedKindNouns[kind]));
-        return `${formatted.charAt(0).toUpperCase()}${formatted.slice(1)}`;
+        return `${formatted.charAt(0).toLocaleUpperCase(i18n.language)}${formatted.slice(1)}`;
       })()
-      : "None required"
+      : t("noneRequired")
     : null;
   const submitAnswers = Object.fromEntries(
     Object.entries(answers).filter(([questionId, optionId]) => {
@@ -610,7 +618,7 @@ export function TierDrawer({ access, vendor, tiering, returnFocusFallbackRef, on
         queryKey: vendorKeys.reviewQuestionnaireDraft(access, vendor.id),
         exact: true,
       });
-      onSaved(`Tier set for ${vendor.name}.`);
+      onSaved(t("tierSet", { name: vendor.name }));
     });
   };
   // Nothing to ask: the data shared alone sets the tier, so the choice is one confirmation, not a form.
@@ -619,10 +627,14 @@ export function TierDrawer({ access, vendor, tiering, returnFocusFallbackRef, on
       <ConfirmDialog
         isOpen
         onClose={onClose}
-        title={`Set tier to ${tierLabels[baselineTier]}?`}
-        description={`${dataSharedLabels[vendor.dataShared]} sets ${vendor.name} to ${tierLabels[baselineTier]} tier.${
-          baselineRule ? ` The tier sets how often it is reviewed: ${reviewIntervalLabels[baselineRule.reviewInterval].toLowerCase()}.` : ""}`}
-        actionLabel="Set tier"
+        title={t("setTierTitle", { level: tierLabels[baselineTier] })}
+        description={t(baselineRule ? "tierWithInterval" : "tierExplanation", {
+          data: dataSharedLabels[vendor.dataShared],
+          name: vendor.name,
+          level: tierLabels[baselineTier],
+          interval: baselineRule && reviewIntervalLabels[baselineRule.reviewInterval].toLocaleLowerCase(i18n.language),
+        })}
+        actionLabel={t("setTier")}
         actionVariant="primary"
         isBusy={write.busy}
         error={write.error ?? undefined}
@@ -632,33 +644,35 @@ export function TierDrawer({ access, vendor, tiering, returnFocusFallbackRef, on
     );
   }
   return (
-    <Shell task="tier" subtitle={`${vendor.name} · ${dataSharedLabels[vendor.dataShared]}`} busy={write.busy}
+    <Shell task="tier" subtitle={t("tierSubtitle", { name: vendor.name, data: dataSharedLabels[vendor.dataShared] })} busy={write.busy}
       error={write.error} missing={missing} isDirty={isDirty} returnFocusFallbackRef={returnFocusFallbackRef} onClose={onClose}
       onSubmit={saveTier}>
-      <FormSection title="Questions">
+      <FormSection title={t("questions")}>
       {applicableQuestions.map((question) => {
-        const help = question.help?.trim() || undefined;
+        const help = question.help?.trim();
+        const description = help && (question.id === "system_access" || question.id === "service_dependency")
+          ? t(`${question.id}Help`) : help || undefined;
         return (
-          <RadioList key={question.id} label={question.text} description={help}
+          <RadioList key={question.id} label={tierQuestion(question)} description={description}
             value={answers[question.id] ?? ""} isDisabled={write.busy}
             onChange={(value) => setAnswers((previous) => ({ ...previous, [question.id]: value }))}>
-            {question.options.map((option) => <RadioListItem key={option.id} value={option.id} label={option.label} />)}
+            {question.options.map((option) => <RadioListItem key={option.id} value={option.id} label={tierAnswer(option.id, option.label)} />)}
           </RadioList>
         );
       })}
       </FormSection>
-      <FormSection title="Result" description="The tier sets how often this vendor is reviewed and what a review must examine.">
+      <FormSection title={t("result")} description={t("tierScopeHint")}>
       <Facts
         placement="stack"
         items={[
           {
-            label: "Resulting tier",
+            label: t("resultingTier"),
             value: resultingTier
               ? <Text weight="semibold">{tierLabels[resultingTier]}</Text>
-              : <Text color="secondary">Answer the questions above</Text>,
+              : <Text color="secondary">{t("answerAbove")}</Text>,
           },
-          ...(resultingRule ? [{ label: "Reviewed", value: <Text>{reviewIntervalLabels[resultingRule.reviewInterval]}</Text> }] : []),
-          ...(requiredEvidence ? [{ label: "Review must examine", value: <Text>{requiredEvidence}</Text> }] : []),
+          ...(resultingRule ? [{ label: t("reviewed"), value: <Text>{reviewIntervalLabels[resultingRule.reviewInterval]}</Text> }] : []),
+          ...(requiredEvidence ? [{ label: t("requiredEvidence"), value: <Text>{requiredEvidence}</Text> }] : []),
         ]}
       />
       </FormSection>
@@ -670,14 +684,15 @@ export function ApproveDrawer({ access, vendor, today, onClose, onSaved, onAcces
   access: WorkspaceAccess; vendor: Vendor; today: string; onClose: () => void;
   onSaved: (message: string) => void; onAccessChange: (error?: ApiError) => void;
 }) {
+  const { t } = useTranslation("vendors");
   const [approvedOn, setApprovedOn] = useState<string | null>(today);
   const [conditions, setConditions] = useState("");
   const [reason, setReason] = useState("");
   const write = useWrite(onAccessChange);
   const needsReason = (vendor.dataShared === "personal" || vendor.dataShared === "special_category")
     && !vendor.dpaReference && !vendor.dpaUrl;
-  const missing = !approvedOn ? "Choose the approval date."
-    : needsReason && !reason.trim() ? "Record why there is no data processing agreement." : null;
+  const missing = !approvedOn ? t("approvalDateRequired")
+    : needsReason && !reason.trim() ? t("dpaReasonRequired") : null;
   return (
     <Shell task="approve" subtitle={vendor.name} busy={write.busy} error={write.error} missing={missing}
       isDirty={approvedOn !== today || conditions !== "" || reason !== ""} onClose={onClose}
@@ -687,10 +702,10 @@ export function ApproveDrawer({ access, vendor, today, onClose, onSaved, onAcces
           approvedOn, conditions: conditions.trim() || null,
           // A reason recorded earlier stays when the vendor has an agreement now; only a needed one is asked for.
           dpaExemptionReason: needsReason ? reason.trim() : vendor.dpaExemptionReason,
-        }, signal), () => onSaved(`${vendor.name} approved.`));
+        }, signal), () => onSaved(t("vendorApproved", { name: vendor.name })));
       }}>
-      <DateField label="Approved on" utcSuffix={false} value={dateValue(approvedOn)} onChange={(value) => setApprovedOn(value ?? null)} isDisabled={write.busy} />
-      <TextArea label="Conditions" isOptional value={conditions} onChange={setConditions} rows={3} maxLength={TEXT_MAX} isDisabled={write.busy} />
+      <DateField label={t("approvedOn")} utcSuffix={false} value={dateValue(approvedOn)} onChange={(value) => setApprovedOn(value ?? null)} isDisabled={write.busy} />
+      <TextArea label={t("conditions")} isOptional value={conditions} onChange={setConditions} rows={3} maxLength={TEXT_MAX} isDisabled={write.busy} />
       {needsReason && <DpaReasonField value={reason} onChange={setReason} isDisabled={write.busy} />}
     </Shell>
   );
@@ -700,23 +715,22 @@ export function StartUseDialog({ access, vendor, onClose, onSaved, onAccessChang
   access: WorkspaceAccess; vendor: Vendor; onClose: () => void;
   onSaved: (message: string) => void; onAccessChange: (error?: ApiError) => void;
 }) {
+  const { t } = useTranslation("vendors");
   const write = useWrite(onAccessChange);
   return (
     <ConfirmDialog
       isOpen
       onClose={onClose}
-      title={`Mark ${vendor.name} in use?`}
-      description={`${vendor.name} moves from Approved to In use.`}
-      actionLabel="Mark in use"
+      title={t("startUseTitle", { name: vendor.name })}
+      description={t("startUseHint", { name: vendor.name })}
+      actionLabel={t("markInUse")}
       actionVariant="primary"
       isBusy={write.busy}
       error={write.error ?? undefined}
-      onConfirm={() => void write.run((requestId, signal) => changeVendor(access, vendor, "use", requestId, {}, signal), () => onSaved(`${vendor.name} is in use.`))}
+      onConfirm={() => void write.run((requestId, signal) => changeVendor(access, vendor, "use", requestId, {}, signal), () => onSaved(t("vendorInUse", { name: vendor.name })))}
     />
   );
 }
-
-const orList = new Intl.ListFormat("en", { type: "disjunction" });
 
 const reviewFieldIds: Record<ReviewDocumentKind, string> = {
   report: "vendor-review-report",
@@ -757,6 +771,8 @@ export function ReviewDrawer({
   onSaved: (message: string) => void;
   onAccessChange: (error?: ApiError) => void;
 }) {
+  const { t, i18n } = useTranslation("vendors");
+  const orList = new Intl.ListFormat(i18n.language, { type: "disjunction" });
   const queryClient = useQueryClient();
   const canUpload = canUploadDocuments(access);
   const shouldLoadDraft = draftAnswerCount === undefined && vendor.tier !== null && canReadReviewQuestions(access);
@@ -835,11 +851,11 @@ export function ReviewDrawer({
   const nouns = required.map((kind) => examinedKindNouns[kind]);
   const findingTooLong = characterCount(finding.trim()) > TITLE_MAX
     || prefilledFindings.some((item) => characterCount(item.title.trim()) > TITLE_MAX);
-  const missing = !reviewedOn ? "Choose the review date."
-    : certificateName.trim() && !certificateExpiresOn ? "Give the certificate's expiry date."
-      : required.length > 0 && !required.some((kind) => provided[kind]) ? `Add ${orList.format(nouns)}.`
-        : !decision ? "Choose the review decision."
-          : findingTooLong ? `Keep each finding title to ${TITLE_MAX} characters or fewer.` : null;
+  const missing = !reviewedOn ? t("reviewDateRequired")
+    : certificateName.trim() && !certificateExpiresOn ? t("certificateExpiryRequired")
+      : required.length > 0 && !required.some((kind) => provided[kind]) ? t("addEvidence", { evidence: orList.format(nouns) })
+        : !decision ? t("decisionRequired")
+          : findingTooLong ? t("findingLimit", { number: formatInlineCount(TITLE_MAX) }) : null;
   const evidenceRefused = write.fieldReason === "review_evidence_required";
   const evidenceStatus = (kind: ExaminedKind) => evidenceRefused && required.includes(kind)
     ? { type: "error" as const, message: reasonMessages.review_evidence_required } : undefined;
@@ -875,7 +891,7 @@ export function ReviewDrawer({
       });
       // Recording reads the vendor's stale domains again.
       void queryClient.invalidateQueries({ queryKey: publicSignalsKey(access, vendor.id), exact: true });
-      onSaved(`Review of ${vendor.name} recorded.`);
+      onSaved(t("reviewSaved", { name: vendor.name }));
     });
   }
   const questionnaireChanged = (questionnaire?.documentId ?? null) !== (initialQuestionnaire?.documentId ?? null)
@@ -911,7 +927,7 @@ export function ReviewDrawer({
   }
   const pickerTitle = picker
     ? (documentPicker.mode === "upload" ? reviewDocumentUploadTitles[picker.kind] : reviewDocumentPickerTitles[picker.kind])
-    : titles.review;
+    : t(titleKeys.review);
   const pickerNote = documentPicker.mode === "upload" ? reviewDocumentUploadSubtitle : reviewDocumentPickerSubtitle;
   const pickerUploadUnavailable = picker !== null && documentPicker.uploadUnavailable;
   return (
@@ -923,8 +939,8 @@ export function ReviewDrawer({
       returnFocusFallbackRef={returnFocusFallbackRef}
       onClose={picker ? () => setPicker(null) : onClose}
       onSubmit={pickerUploadUnavailable ? undefined : (picker ? () => void confirmDocument() : submit)}
-      submitLabel={pickerUploadUnavailable ? undefined : (picker ? (documentPicker.mode === "upload" ? "Upload and use" : "Use this version") : submitLabels.review)}
-      cancelLabel={picker ? (pickerUploadUnavailable ? "Close" : "Back") : "Cancel"}
+      submitLabel={pickerUploadUnavailable ? undefined : (picker ? (documentPicker.mode === "upload" ? t("uploadAndUse") : t("useThisVersion")) : t(submitKeys.review))}
+      cancelLabel={picker ? (pickerUploadUnavailable ? t("close") : t("back")) : t("cancel")}
       isSubmitting={picker ? documentPicker.uploading : write.busy}
       isSubmitDisabled={picker ? documentPicker.isSubmitDisabled : false}
       isDirty={picker ? documentPicker.isDirty : isDirty}
@@ -937,22 +953,22 @@ export function ReviewDrawer({
         </DocumentVersionPickerFields>
       ) : (
         <>
-          <FormSection title="Evidence examined">
-          <DateField label="Reviewed on" value={dateValue(reviewedOn)} isDisabled={write.busy}
+          <FormSection title={t("evidenceExamined")}>
+          <DateField label={t("reviewedOn")} value={dateValue(reviewedOn)} isDisabled={write.busy}
             status={write.fieldReason === "review_date_in_future" ? { type: "error", message: reasonMessages.review_date_in_future } : undefined}
             onChange={(value) => { setReviewedOn(value ?? null); write.clearFieldReason(); }} />
-            <DocumentField id={reviewFieldIds.report} label="Report received" isOptional={!required.includes("report")} value={report} isDisabled={write.busy}
+            <DocumentField id={reviewFieldIds.report} label={t("reportReceived")} isOptional={!required.includes("report")} value={report} isDisabled={write.busy}
               status={evidenceStatus("report")} onChoose={() => setPicker({ kind: "report", mode: "existing" })}
               onUpload={canUpload ? () => setPicker({ kind: "report", mode: "upload" }) : undefined}
               onClear={() => { setReport(null); write.clearFieldReason(); }} />
             {effectiveDraftAnswerCount > 0 && (
               <CheckboxInput
-                label={`Include in-app questionnaire answers (${effectiveDraftAnswerCount} ${effectiveDraftAnswerCount === 1 ? "answer" : "answers"})`}
+                label={t("includeAnswers", { count: effectiveDraftAnswerCount, number: formatInlineCount(effectiveDraftAnswerCount) })}
                 description={includeDraftAnswers
                   ? required.includes("questionnaire")
-                    ? "Counts as examined questionnaire evidence for this tier. Recording a review clears the saved draft."
-                    : "Recorded with this review. High-tier reviews still require a report or a certificate with its document."
-                  : "Your saved draft will be cleared when this review is recorded."}
+                    ? t("draftCounts")
+                    : t("draftNeedsEvidence")
+                  : t("draftClearedHint")}
                 value={includeDraftAnswers}
                 isDisabled={write.busy}
                 onChange={(checked) => {
@@ -961,45 +977,45 @@ export function ReviewDrawer({
                 }}
               />
             )}
-            <DocumentField id={reviewFieldIds.questionnaire} label="Questionnaire" isOptional={!required.includes("questionnaire")} value={questionnaire} isDisabled={write.busy}
+            <DocumentField id={reviewFieldIds.questionnaire} label={t("questionnaire")} isOptional={!required.includes("questionnaire")} value={questionnaire} isDisabled={write.busy}
               status={evidenceStatus("questionnaire")} onChoose={() => setPicker({ kind: "questionnaire", mode: "existing" })}
               onUpload={canUpload ? () => setPicker({ kind: "questionnaire", mode: "upload" }) : undefined}
               onClear={() => { setQuestionnaire(null); write.clearFieldReason(); }} />
-            <TextInput label="Certificate" isOptional={!required.includes("certificate")} description="Such as the standard and the certifying body."
+            <TextInput label={t("certificate")} isOptional={!required.includes("certificate")} description={t("certificateHint")}
               value={certificateName} isDisabled={write.busy}
               onChange={(value) => { setCertificateName(value); write.clearFieldReason(); }} />
             {certificateName.trim() && (
               <>
-                <DateField label="Certificate expires" value={dateValue(certificateExpiresOn)}
+                <DateField label={t("certificateExpires")} value={dateValue(certificateExpiresOn)}
                   onChange={(value) => { setCertificateExpiresOn(value ?? null); write.clearFieldReason(); }} isDisabled={write.busy} />
-                <DocumentField id={reviewFieldIds.certificate} label="Certificate document" isOptional={!required.includes("certificate")} value={certificateDocument} isDisabled={write.busy}
-                  description="Without its document, the certificate is kept as a note and does not count towards the tier."
+                <DocumentField id={reviewFieldIds.certificate} label={t("certificateDocument")} isOptional={!required.includes("certificate")} value={certificateDocument} isDisabled={write.busy}
+                  description={t("certificateDocumentHint")}
                   status={evidenceStatus("certificate")} onChoose={() => setPicker({ kind: "certificate", mode: "existing" })}
                   onUpload={canUpload ? () => setPicker({ kind: "certificate", mode: "upload" }) : undefined}
                   onClear={() => { setCertificateDocument(null); write.clearFieldReason(); }} />
               </>
             )}
           </FormSection>
-          <FormSection title="Decision">
-          <RadioList label="Decision" value={decision ?? ""} onChange={(value) => setDecision(value as ReviewDecision)} isDisabled={write.busy}>
+          <FormSection title={t("decision")}>
+          <RadioList label={t("decision")} value={decision ?? ""} onChange={(value) => setDecision(value as ReviewDecision)} isDisabled={write.busy}>
             {options(decisionLabels).map((option) => <RadioListItem key={option.value} value={option.value} label={option.label} />)}
           </RadioList>
-          <TextArea label="Notes" isOptional value={notes} onChange={setNotes} rows={3} maxLength={TEXT_MAX} isDisabled={write.busy} />
+          <TextArea label={t("notes")} isOptional value={notes} onChange={setNotes} rows={3} maxLength={TEXT_MAX} isDisabled={write.busy} />
           </FormSection>
-          <FormSection title="Findings">
+          <FormSection title={t("findings")}>
           {prefilledFindings.length > 0 && (
-            <ContentStack as="section" aria-label="Questionnaire findings">
-              <Heading level={3} accessibilityLevel={2}>Questionnaire findings</Heading>
+            <ContentStack as="section" aria-label={t("questionnaireFindings")}>
+              <Heading level={3} accessibilityLevel={2}>{t("questionnaireFindings")}</Heading>
               {prefilledFindings.map((entry, index) => (
                 <TightStack key={entry.key}>
                   <TextArea
-                    label={`Finding ${index + 1}`}
+                    label={t("findingNumber", { number: formatInlineCount(index + 1) })}
                     value={entry.title}
                     rows={3}
                     maxLength={TITLE_MAX}
                     isDisabled={write.busy}
                     status={characterCount(entry.title.trim()) > TITLE_MAX
-                      ? { type: "error", message: `Use ${TITLE_MAX} characters or fewer.` }
+                      ? { type: "error", message: t("characterLimit", { number: formatInlineCount(TITLE_MAX) }) }
                       : undefined}
                     onChange={(next) => setPrefilledFindings((current) =>
                       current.map((item) => (item.key === entry.key ? { ...item, title: next } : item)))}
@@ -1008,7 +1024,7 @@ export function ReviewDrawer({
                   {entry.title.trim() && (
                     <VendorRiskPicker
                       access={access}
-                      label={`Linked risk for finding ${index + 1}`}
+                      label={t("findingRisk", { number: formatInlineCount(index + 1) })}
                       value={entry.riskId}
                       isDisabled={write.busy}
                       onChange={(next) => setPrefilledFindings((current) =>
@@ -1018,8 +1034,8 @@ export function ReviewDrawer({
                   )}
                   <Actions align="end">
                     <Button
-                      label="Remove"
-                      aria-label={`Remove finding ${index + 1}`}
+                      label={t("remove")}
+                      aria-label={t("removeFinding", { number: formatInlineCount(index + 1) })}
                       variant="ghost"
                       isDisabled={write.busy}
                       onClick={() => setPrefilledFindings((current) => current.filter((item) => item.key !== entry.key))}
@@ -1030,19 +1046,19 @@ export function ReviewDrawer({
             </ContentStack>
           )}
           <TextInput
-            label={prefilledFindings.length > 0 ? "Additional finding" : "Finding"}
+            label={prefilledFindings.length > 0 ? t("additionalFinding") : t("finding")}
             isOptional
             value={finding}
             onChange={setFinding}
             isDisabled={write.busy}
             status={characterCount(finding.trim()) > TITLE_MAX
-              ? { type: "error", message: `Use ${TITLE_MAX} characters or fewer.` }
+              ? { type: "error", message: t("characterLimit", { number: formatInlineCount(TITLE_MAX) }) }
               : undefined}
           />
           {finding.trim() && (
             <VendorRiskPicker
               access={access}
-              label="Linked risk"
+              label={t("linkedRisk")}
               value={riskId}
               isDisabled={write.busy}
               onChange={setRiskId}
@@ -1060,38 +1076,39 @@ export function OffboardDrawer({ access, vendor, today, onClose, onSaved, onAcce
   access: WorkspaceAccess; vendor: Vendor; today: string; onClose: () => void;
   onSaved: (message: string) => void; onAccessChange: (error?: ApiError) => void;
 }) {
+  const { t } = useTranslation("vendors");
   const [endedOn, setEndedOn] = useState<string | null>(today);
   const [disposition, setDisposition] = useState<DataDisposition | null>(null);
   const [confirmation, setConfirmation] = useState("");
   const [confirming, setConfirming] = useState(false);
   const write = useWrite(onAccessChange);
-  const missing = !endedOn ? "Choose the end date."
-    : !disposition ? "Choose what happened to your data."
-      : !confirmation.trim() ? "Describe how the return or deletion was confirmed." : null;
+  const missing = !endedOn ? t("endDateRequired")
+    : !disposition ? t("dispositionRequired")
+      : !confirmation.trim() ? t("confirmationRequired") : null;
   return (
     <>
       <Shell task="offboard" subtitle={vendor.name} busy={write.busy} error={write.error} missing={missing}
         isDirty={endedOn !== today || disposition !== null || confirmation !== ""} onClose={onClose}
         onSubmit={() => { if (!missing) setConfirming(true); }}>
-        <DateField label="Relationship ended on" utcSuffix={false} value={dateValue(endedOn)} onChange={(value) => setEndedOn(value ?? null)} isDisabled={write.busy} />
-        <RadioList label="Your data" value={disposition ?? ""} onChange={(value) => setDisposition(value as DataDisposition)} isDisabled={write.busy}>
+        <DateField label={t("endedOn")} utcSuffix={false} value={dateValue(endedOn)} onChange={(value) => setEndedOn(value ?? null)} isDisabled={write.busy} />
+        <RadioList label={t("yourData")} value={disposition ?? ""} onChange={(value) => setDisposition(value as DataDisposition)} isDisabled={write.busy}>
           {options(dispositionLabels).map((option) => <RadioListItem key={option.value} value={option.value} label={option.label} />)}
         </RadioList>
-        <TextArea label="Confirmation" description="How the vendor confirmed it, such as a deletion certificate."
+        <TextArea label={t("confirmation")} description={t("confirmationHint")}
           value={confirmation} onChange={setConfirmation} rows={3} maxLength={TEXT_MAX} isDisabled={write.busy} />
       </Shell>
       <ConfirmDialog
         isOpen={confirming}
         onClose={() => setConfirming(false)}
-        title={`Offboard ${vendor.name}?`}
-        description="The vendor ends and can no longer change until reopened. Its reviews and history stay."
-        actionLabel="Offboard vendor"
+        title={t("offboardTitle", { name: vendor.name })}
+        description={t("offboardHint")}
+        actionLabel={t("offboardVendor")}
         isBusy={write.busy}
         onConfirm={() => {
           if (!disposition) return;
           void write.run((requestId, signal) => changeVendor(access, vendor, "offboarding", requestId, {
             endedOn, dataDisposition: disposition, confirmation: confirmation.trim(),
-          }, signal), () => { setConfirming(false); onSaved(`${vendor.name} ended.`); });
+          }, signal), () => { setConfirming(false); onSaved(t("vendorEnded", { name: vendor.name })); });
         }}
       />
     </>
@@ -1102,29 +1119,30 @@ export function ReopenVendorDialog({ access, vendor, onClose, onSaved, onAccessC
   access: WorkspaceAccess; vendor: Vendor; onClose: () => void;
   onSaved: (message: string) => void; onAccessChange: (error?: ApiError) => void;
 }) {
+  const { t } = useTranslation("vendors");
   const [reason, setReason] = useState("");
   const [touched, setTouched] = useState(false);
   const write = useWrite(onAccessChange);
   const trimmed = reason.trim();
   const reasonError = !trimmed
-    ? "Enter the reason."
+    ? t("reasonRequired")
     : characterCount(trimmed) > TEXT_MAX
-      ? `Use ${TEXT_MAX.toLocaleString("en")} characters or fewer.`
+      ? t("characterLimit", { number: formatCount(TEXT_MAX) })
       : undefined;
   return (
     <ReasonDialog
       isOpen
       onClose={onClose}
-      title={`Reopen ${vendor.name}?`}
-      consequence="The vendor returns to Proposed so you can edit details, resume review questionnaires, and approve it again. Its prior reviews and history stay."
-      reasonLabel="Reason for reopening"
+      title={t("reopenTitle", { name: vendor.name })}
+      consequence={t("reopenHint")}
+      reasonLabel={t("reasonForReopening")}
       reasonValue={reason}
       onReasonChange={(value) => {
         setReason(value);
         if (!touched) setTouched(true);
       }}
       reasonError={touched ? reasonError : undefined}
-      actionLabel="Reopen vendor"
+      actionLabel={t("reopenVendor")}
       actionVariant="primary"
       isSubmitting={write.busy}
       isSubmitDisabled={Boolean(reasonError)}
@@ -1134,7 +1152,7 @@ export function ReopenVendorDialog({ access, vendor, onClose, onSaved, onAccessC
         if (reasonError) return;
         void write.run(
           (requestId, signal) => changeVendor(access, vendor, "reopen", requestId, { reason: trimmed }, signal),
-          () => onSaved(`${vendor.name} reopened.`),
+          () => onSaved(t("vendorReopened", { name: vendor.name })),
         );
       }}
     />

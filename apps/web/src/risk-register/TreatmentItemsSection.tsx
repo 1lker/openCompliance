@@ -1,3 +1,6 @@
+import { useTranslation } from "react-i18next";
+import { formatNumber } from "../i18n";
+import { formatInlineCount } from "../i18n/policiesRisksChecks";
 import { Banner } from "@astryxdesign/core/Banner";
 import { Button } from "@astryxdesign/core/Button";
 import { Link } from "@astryxdesign/core/Link";
@@ -67,10 +70,6 @@ import {
 
 type ItemField = "title" | "description" | "owner" | "dueOn";
 
-const STATUS_OPTIONS = (Object.entries(treatmentItemStatuses) as [RiskTreatmentItemStatus, string][]).map(
-  ([value, label]) => ({ value, label }),
-);
-
 function TreatmentItemDrawer({
   access,
   editing,
@@ -96,6 +95,10 @@ function TreatmentItemDrawer({
   onReload: () => void;
   onClose: () => void;
 }) {
+  const { t } = useTranslation("policies-risks-checks");
+  const statusOptions = (Object.entries(treatmentItemStatuses) as [RiskTreatmentItemStatus, string][]).map(
+    ([value, label]) => ({ value, label }),
+  );
   const initialTitle = editing?.title ?? "";
   const initialDescription = editing?.description ?? "";
   const initialOwner = editing ? (editing.ownerActive ? editing.ownerMemberId : "") : access.memberId;
@@ -154,22 +157,22 @@ function TreatmentItemDrawer({
     const validOwner = keptDefaultOwner || owners.has(ownerMemberId);
 
     if (!trimmedTitle || trimmedTitle.includes("\0") || codePointLength(trimmedTitle) > TITLE_MAX) {
-      setProblem({ field: "title", message: `Enter a title of up to ${TITLE_MAX} characters.` });
+      setProblem({ field: "title", message: t("risks.invalidTitle", { limit: formatInlineCount(TITLE_MAX) }) });
       setFocusInvalid((count) => count + 1);
       return;
     }
     if (trimmedDescription.includes("\0") || codePointLength(trimmedDescription) > TEXT_MAX) {
-      setProblem({ field: "description", message: `Enter a description of up to ${TEXT_MAX.toLocaleString("en-US")} characters.` });
+      setProblem({ field: "description", message: t("risks.invalidDescription", { limit: formatNumber(TEXT_MAX) }) });
       setFocusInvalid((count) => count + 1);
       return;
     }
     if (!validOwner || !ownerMemberId) {
-      setProblem({ field: "owner", message: "Choose an active operator as the owner." });
+      setProblem({ field: "owner", message: t("risks.chooseOperator") });
       setFocusInvalid((count) => count + 1);
       return;
     }
     if (!isControlDate(dueOn)) {
-      setProblem({ field: "dueOn", message: "Choose a due date (UTC)." });
+      setProblem({ field: "dueOn", message: t("risks.chooseDueDate") });
       setFocusInvalid((count) => count + 1);
       return;
     }
@@ -195,10 +198,10 @@ function TreatmentItemDrawer({
 
   return (
     <FormDrawer
-      title={editing ? "Edit treatment item" : "Add treatment item"}
-      subtitle={editing ? `Saves revision ${editing.revision + 1}` : undefined}
+      title={editing ? t("risks.editItem") : t("risks.addItem")}
+      subtitle={editing ? t("risks.savesRevision", { revision: formatInlineCount(editing.revision + 1) }) : undefined}
       size="wide"
-      submitLabel={editing ? "Save treatment item" : "Add treatment item"}
+      submitLabel={editing ? t("risks.saveItem") : t("risks.addItem")}
       isSubmitting={busy && !conflict}
       isSubmitDisabled={conflict}
       isDirty={isDirty}
@@ -213,12 +216,12 @@ function TreatmentItemDrawer({
         <Banner
           status="warning"
           role="alert"
-          title="This treatment item changed"
-          description={error || "Load the latest treatment items before saving your changes."}
+          title={t("risks.itemChanged")}
+          description={error || t("risks.loadBeforeSave")}
           endContent={(
             <Button
               type="button"
-              label="Load latest items"
+              label={t("risks.loadLatestItems")}
               variant="secondary"
               isLoading={busy}
               onClick={onReload}
@@ -226,16 +229,16 @@ function TreatmentItemDrawer({
           )}
         />
       )}
-      <FormSection title="Basics">
+      <FormSection title={t("panelSections.basics")}>
       <TextInput
-        label="Title"
+        label={t("risks.title")}
         value={title}
         onChange={(value) => { setTitle(value); clearProblem("title"); }}
         isDisabled={locked}
         status={fieldStatus(problem, "title")}
       />
       <TextArea
-        label="Description"
+        label={t("risks.description")}
         value={description}
         onChange={(value) => { setDescription(value); clearProblem("description"); }}
         rows={3}
@@ -244,12 +247,12 @@ function TreatmentItemDrawer({
         status={fieldStatus(problem, "description")}
       />
       </FormSection>
-      <FormSection title="Plan">
+      <FormSection title={t("panelSections.plan")}>
       <FieldPair>
       <PersonPicker
         access={access}
         role="operator"
-        label="Owner"
+        label={t("risks.owner")}
         value={ownerMemberId}
         onChange={(value) => { setOwnerMemberId(value); clearProblem("owner"); }}
         onReturnedIdsChange={setOwners}
@@ -259,7 +262,7 @@ function TreatmentItemDrawer({
         status={fieldStatus(problem, "owner")}
       />
       <DateField
-        label="Due date (UTC)"
+        label={t("risks.dueDateUtc")}
         value={toDateValue(dueOn)}
         onChange={(value) => { setDueOn(value ?? ""); clearProblem("dueOn"); }}
         isDisabled={locked}
@@ -267,8 +270,8 @@ function TreatmentItemDrawer({
       />
       </FieldPair>
       <Selector
-        label="Status"
-        options={STATUS_OPTIONS}
+        label={t("risks.status")}
+        options={statusOptions}
         value={status}
         onChange={(value) => {
           if (value === "open" || value === "in_progress" || value === "completed") {
@@ -279,7 +282,7 @@ function TreatmentItemDrawer({
       />
       <ControlPicker
         access={access}
-        label="Linked control"
+        label={t("risks.linkedControl")}
         value={pickerValue}
         onChange={(control) => setPickedControl(control)}
         onAccessError={onControlAccessError}
@@ -307,6 +310,7 @@ export default function TreatmentItemsSection({
   onAccessError: (failure: unknown) => void;
   onPeekControl?: (controlId: string) => void;
 }) {
+  const { t } = useTranslation("policies-risks-checks");
   const queryClient = useQueryClient();
   const isClosed = Boolean(risk.closure);
   const canManage = meets(access, MANAGE_CONTROL_REQUIRES) && !isClosed;
@@ -357,7 +361,7 @@ export default function TreatmentItemsSection({
   const isPaged = list.pageNumber > 1 || list.hasNext;
   // A page holds active and cancelled items together: with more than one page, the risk says how many are active.
   const activeCount = isPaged ? risk.treatmentItemCounts?.total : activeItems.length;
-  const countOnPage = (count: number) => (isPaged ? `${count} on this page` : String(count));
+  const countOnPage = (count: number) => (isPaged ? t("risks.countOnPage", { value: formatInlineCount(count) }) : formatInlineCount(count));
 
   function openNew() {
     setFormError("");
@@ -401,7 +405,7 @@ export default function TreatmentItemsSection({
         });
         if (controller.signal.aborted) return;
         setDrawerState({ open: false });
-        toast.done("Treatment item updated.");
+        toast.done(t("risks.itemUpdated"));
       } else {
         const created = await createMutation.mutateAsync({
           input,
@@ -413,7 +417,7 @@ export default function TreatmentItemsSection({
         list.remember(created.item);
         if (key) createRequests.current.delete(key);
         setDrawerState({ open: false });
-        toast.done("Treatment item added.");
+        toast.done(t("risks.itemAdded"));
       }
     } catch (failure: unknown) {
       if (controller.signal.aborted) return;
@@ -425,16 +429,16 @@ export default function TreatmentItemsSection({
       const code = apiErrorCode(failure);
       if (editing && code === "revision_changed") {
         setConflict(true);
-        setFormError("Load the latest treatment items before saving your changes.");
+        setFormError(t("risks.loadBeforeSave"));
       } else if (code === "risk_closed") {
-        setFormError("This risk is closed. Reopen it before changing treatment items.");
+        setFormError(t("risks.closedBeforeEdit"));
       } else if (code === "item_already_cancelled") {
-        setFormError("This treatment item was already cancelled.");
+        setFormError(t("risks.alreadyCancelled"));
       } else if (code === "request_id_reused") {
         if (key) createRequests.current.delete(key);
-        setFormError("This request conflicted with an earlier treatment item. Try saving again.");
+        setFormError(t("risks.itemConflict"));
       } else {
-        setFormError("Could not save the treatment item. Try again.");
+        setFormError(t("risks.saveItemFailed"));
       }
     } finally {
       pending.current = false;
@@ -462,7 +466,7 @@ export default function TreatmentItemsSection({
       if (controller.signal.aborted) return;
       cancelRequests.current.delete(requestKey);
       setCancelling(null);
-      toast.done("Treatment item cancelled.");
+      toast.done(t("risks.cancelled"));
     } catch (failure: unknown) {
       if (controller.signal.aborted) return;
       if (failure instanceof ControlScopeError) {
@@ -475,18 +479,18 @@ export default function TreatmentItemsSection({
         cancelRequests.current.delete(requestKey);
         setCancelling(null);
         void queryClient.invalidateQueries({ queryKey, exact: true });
-        toast.done("Treatment item was already cancelled.");
+        toast.done(t("risks.itemAlreadyCancelled"));
       } else if (code === "revision_changed") {
         cancelRequests.current.delete(requestKey);
         void queryClient.invalidateQueries({ queryKey, exact: true });
-        setCancelError("This treatment item changed since you opened it. Close this dialog to review the latest state before cancelling.");
+        setCancelError(t("risks.changedBeforeCancel"));
       } else if (code === "risk_closed") {
-        setCancelError("This risk is closed. Reopen it before cancelling treatment items.");
+        setCancelError(t("risks.closedBeforeCancel"));
       } else if (code === "request_id_reused") {
         cancelRequests.current.delete(requestKey);
-        setCancelError("This request conflicted with an earlier cancellation. Try again.");
+        setCancelError(t("risks.cancelConflict"));
       } else {
-        setCancelError("Could not cancel this treatment item. Try again.");
+        setCancelError(t("risks.cancelFailed"));
       }
     } finally {
       pending.current = false;
@@ -515,15 +519,15 @@ export default function TreatmentItemsSection({
         return;
       }
       if (isAuthError(failure)) return;
-      setFormError("Could not reload the latest treatment items. Try again.");
+      setFormError(t("risks.reloadItemsFailed"));
     } finally {
       setBusy(false);
     }
   }
 
   function renderControlLink(item: RiskTreatmentItem) {
-    if (!item.controlId) return <Text color="secondary">None</Text>;
-    const title = item.controlTitle ?? "Control";
+    if (!item.controlId) return <Text color="secondary">{t("risks.none")}</Text>;
+    const title = item.controlTitle ?? t("risks.control");
     if (!canOpenControls) return <Text>{title}</Text>;
     return (
       <Link
@@ -542,13 +546,13 @@ export default function TreatmentItemsSection({
   function renderItemMenu(item: RiskTreatmentItem) {
     return (
       <MoreMenu
-        label={`More actions for ${item.title}`}
+        label={t("risks.moreItemActions", { title: item.title })}
         alignment="end"
         isDisabled={busy}
         items={[
-          { label: "Edit", onClick: () => openEdit(item) },
+          { label: t("risks.edit"), onClick: () => openEdit(item) },
           {
-            label: "Cancel item",
+            label: t("risks.cancelItem"),
             variant: "destructive",
             onClick: () => {
               setCancelError("");
@@ -563,7 +567,7 @@ export default function TreatmentItemsSection({
   const columns: TableColumn<RiskTreatmentItem>[] = [
     {
       key: "title",
-      header: "Action",
+      header: t("risks.action"),
       width: proportional(2.5, { minWidth: 160 }),
       renderCell: (item) => (
         <TightStack>
@@ -574,13 +578,13 @@ export default function TreatmentItemsSection({
     },
     {
       key: "owner",
-      header: "Owner",
+      header: t("risks.owner"),
       width: proportional(1.3, { minWidth: 112 }),
       renderCell: (item) => <MemberPerson person={item.owner} operator={item.ownerActive} inline />,
     },
     {
       key: "dueOn",
-      header: "Due date",
+      header: t("risks.dueDate"),
       width: pixel(168),
       renderCell: (item) => (
         <DueText
@@ -591,13 +595,13 @@ export default function TreatmentItemsSection({
     },
     {
       key: "status",
-      header: "Status",
+      header: t("risks.status"),
       width: pixel(112),
       renderCell: (item) => <LifecycleText kind="treatment_item" state={item.status} />,
     },
     {
       key: "control",
-      header: "Linked control",
+      header: t("risks.linkedControl"),
       width: proportional(1.8, { minWidth: 148 }),
       renderCell: renderControlLink,
     },
@@ -613,7 +617,7 @@ export default function TreatmentItemsSection({
   const narrowColumns: TableColumn<RiskTreatmentItem>[] = [
     {
       key: "title",
-      header: "Action",
+      header: t("risks.action"),
       width: proportional(1, { minWidth: 0 }),
       renderCell: (item) => (
         <ItemLines
@@ -649,10 +653,10 @@ export default function TreatmentItemsSection({
                       onPeekControl(item.controlId!);
                     } : undefined}
                   >
-                    {item.controlTitle ?? "Control"}
+                    {item.controlTitle ?? t("risks.control")}
                   </Link>
                 ) : (
-                  item.controlTitle ?? "Control"
+                  item.controlTitle ?? t("risks.control")
                 )
               )}
             </Text>
@@ -671,7 +675,7 @@ export default function TreatmentItemsSection({
 
   const addAction = canManage ? (
     <Button
-      label="Add treatment item"
+      label={t("risks.addItem")}
       variant="ghost"
       isDisabled={busy || drawerState.open}
       onClick={(event) => {
@@ -683,19 +687,19 @@ export default function TreatmentItemsSection({
 
   return (
     <Region
-      title="Treatment plan items"
+      title={t("risks.items")}
       headingId="risk-treatment-items-heading"
       isFocusTarget
-      meta={list.page ? (activeCount === undefined ? countOnPage(activeItems.length) : String(activeCount)) : undefined}
+      meta={list.page ? (activeCount === undefined ? countOnPage(activeItems.length) : formatInlineCount(activeCount)) : undefined}
       actions={addAction}
     >
       {!list.page ? (
         list.status === "loading" ? (
-          <RegionSkeleton label="Loading treatment plan items" rows={2} />
+          <RegionSkeleton label={t("risks.loadingItems")} rows={2} />
         ) : list.status === "error" ? (
           <PageFailure
             kind="load"
-            title="Could not load treatment plan items."
+            title={t("risks.itemsFailed")}
             onRetry={() => list.load()}
             isRetrying={list.busy}
           />
@@ -706,18 +710,18 @@ export default function TreatmentItemsSection({
             variant="first-use"
             placement="region"
             hint={canManage
-              ? "Add a treatment item to assign an owner, due date and target control for this risk."
-              : "No treatment plan items have been recorded for this risk."}
+              ? t("risks.addItemHint")
+              : t("risks.noItemsHint")}
           >
-            No treatment plan items yet
+            {t("risks.noItems")}
           </EmptyState>
         ) : (
           <EmptyState
             variant="first-use"
             placement="region"
-            hint="Use Previous or Next to find this risk's active treatment plan items."
+            hint={t("risks.findItemsHint")}
           >
-            No active treatment plan items on this page
+            {t("risks.noActiveItems")}
           </EmptyState>
         )
       ) : (
@@ -731,8 +735,8 @@ export default function TreatmentItemsSection({
         />
       )}
       {cancelledItems.length > 0 && (
-        <Region title="Cancelled items" level={3} meta={countOnPage(cancelledItems.length)}>
-          <Rows aria-label="Cancelled treatment items">
+        <Region title={t("risks.cancelledItems")} level={3} meta={countOnPage(cancelledItems.length)}>
+          <Rows aria-label={t("risks.cancelledTreatmentItems")}>
             {cancelledItems.map((item) => (
               <ListItem
                 key={item.id}
@@ -740,10 +744,10 @@ export default function TreatmentItemsSection({
                 description={(
                   <InlineFacts>
                     <InlineFact>
-                      Owner {personInSentence(item.owner ?? item.ownerMemberId, item.ownerActive)}
+                      {t("risks.itemOwner", { person: personInSentence(item.owner ?? item.ownerMemberId, item.ownerActive) })}
                     </InlineFact>
                     <InlineFact>
-                      Cancelled by {personInSentence(item.cancelledBy ?? item.cancelledByMemberId ?? "")}{" "}
+                      {t("risks.cancelledBy", { person: personInSentence(item.cancelledBy ?? item.cancelledByMemberId ?? "") })}{" "}
                       {item.cancelledAt && <DateText value={item.cancelledAt} withTime />}
                     </InlineFact>
                   </InlineFacts>
@@ -753,11 +757,11 @@ export default function TreatmentItemsSection({
           </Rows>
         </Region>
       )}
-      <RecordPages label="Treatment item pages" page={list.pageNumber} hasMore={list.hasNext}
+      <RecordPages label={t("risks.itemPages")} page={list.pageNumber} hasMore={list.hasNext}
         pageSize={REGISTER_PAGE_SIZE} itemCount={items?.length ?? 0}
         isDisabled={busy || drawerState.open || list.busy} onChange={list.goTo}
         failure={list.pageFailed
-          ? { title: "Could not load more treatment plan items.", onRetry: list.retryPage, isRetrying: list.busy }
+          ? { title: t("risks.moreItemsFailed"), onRetry: list.retryPage, isRetrying: list.busy }
           : undefined} />
       <OverlayPresence value={drawerState.open ? drawerState : null}>
         {(activeDrawer) => (
@@ -782,11 +786,11 @@ export default function TreatmentItemsSection({
           <ConfirmDialog
             isOpen
             onClose={() => { if (!busy) { setCancelling(null); setCancelError(""); } }}
-            title={`Cancel ${activeCancelling.title}?`}
-            description="This treatment item is removed from active tracking and overdue counts. The cancelled item stays recorded below."
+            title={t("risks.cancelQuestion", { title: activeCancelling.title })}
+            description={t("risks.cancelEffect")}
             error={cancelError || undefined}
-            actionLabel={cancelError ? "Retry cancellation" : "Cancel item"}
-            cancelLabel="Keep item"
+            actionLabel={cancelError ? t("risks.retryCancellation") : t("risks.cancelItem")}
+            cancelLabel={t("risks.keepItem")}
             isBusy={busy}
             returnFocusFallbackRef={headingFallbackRef}
             onConfirm={() => void confirmCancel(activeCancelling)}

@@ -1,3 +1,5 @@
+import { inlineCount } from "../i18n/auditEngagements";
+import { useTranslation } from "react-i18next";
 import { Code } from "@astryxdesign/core/Code";
 import { MetadataListItem } from "@astryxdesign/core/MetadataList";
 import { Text } from "@astryxdesign/core/Text";
@@ -10,6 +12,7 @@ import { CalendarDate, CheckTimestamp } from "../WorkspaceOverview";
 
 /** Selected manual evidence in an engagement. Only an operator downloads its stored file from the document library. */
 export default function ManualEvidenceMetadata({ evidence, canDownload }: { evidence: ManualEvidence; canDownload: boolean }) {
+  const { t: auditT } = useTranslation("audit-engagements");
   return (
     <ContentStack>
       <TightStack>
@@ -17,29 +20,29 @@ export default function ManualEvidenceMetadata({ evidence, canDownload }: { evid
         <InlineFacts
           separator="space"
           items={[
-            <Text key="rev" as="span" type="supporting" color="secondary">Control revision {evidence.controlRevision}</Text>,
-            <Text key="date" as="span" type="supporting" color="secondary">Evidence date <CalendarDate value={evidence.evidenceOn} /></Text>,
-            <Text key="uploaded" as="span" type="supporting" color="secondary">Uploaded <CheckTimestamp value={evidence.recordedAt} /></Text>,
+            <Text key="rev" as="span" type="supporting" color="secondary">{auditT("controlEvidenceRevision", { revision: inlineCount(evidence.controlRevision) })}</Text>,
+            <Text key="date" as="span" type="supporting" color="secondary">{auditT("evidenceDate")} <CalendarDate value={evidence.evidenceOn} /></Text>,
+            <Text key="uploaded" as="span" type="supporting" color="secondary">{auditT("uploaded")} <CheckTimestamp value={evidence.recordedAt} /></Text>,
           ]}
         />
       </TightStack>
       <Facts placement="page">
-        <MetadataListItem label="Stored file">
+        <MetadataListItem label={auditT("storedFile")}>
           <EvidenceFile file={evidence.document} canDownload={canDownload} />
         </MetadataListItem>
-        <MetadataListItem label="Custodian document reference">
+        <MetadataListItem label={auditT("custodianDocumentReference")}>
           <Code size="inherit"><bdi>{evidence.documentReference}</bdi></Code>
         </MetadataListItem>
         {evidence.documentDigest && (
-          <MetadataListItem label="Fingerprint">
-            <Identifier value={evidence.documentDigest} label="document fingerprint" />
+          <MetadataListItem label={auditT("fingerprint")}>
+            <Identifier value={evidence.documentDigest} label={auditT("documentFingerprint")} />
           </MetadataListItem>
         )}
-        <MetadataListItem label="Submitted by">
+        <MetadataListItem label={auditT("submittedBy")}>
           <MemberPerson person={evidence.submittedBy} />
         </MetadataListItem>
         {evidence.acceptance && (
-          <MetadataListItem label="Review">
+          <MetadataListItem label={auditT("review")}>
             <EvidenceAcceptanceText acceptance={evidence.acceptance} />
           </MetadataListItem>
         )}

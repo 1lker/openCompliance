@@ -1,3 +1,6 @@
+import { formatCount } from "../ui/format";
+import { auditText } from "../i18n/audit-review";
+import { useTranslation } from "react-i18next";
 import { TextInput } from "@astryxdesign/core/TextInput";
 import { useCallback, useLayoutEffect, useRef, useState } from "react";
 import type { WorkspaceAccess } from "../api";
@@ -20,8 +23,8 @@ import {
 
 type Step = "details" | "controls";
 
-const TITLE_ERROR = `Enter a title of up to ${TITLE_MAX} characters.`;
-const RATIONALE_ERROR = `Keep each statement rationale to ${SHORT_REASON_MAX.toLocaleString("en")} characters or fewer.`;
+function titleLimitMessage() { return auditText("statementTitleLimit", { limit: TITLE_MAX }); }
+function rationaleError() { return auditText("rationaleLimit", { limit: formatCount(SHORT_REASON_MAX) }); }
 
 function isValidTitle(raw: string) {
   return isValidText(trimProgramText(raw), TITLE_MAX);
@@ -49,6 +52,7 @@ export default function StatementForm({
   cancel: () => void;
   isOpen?: boolean;
 }) {
+  const { t } = useTranslation("audit-review");
   const [step, setStep] = useState<Step>("details");
   const [controlsTab, setControlsTab] = useState<StatementControlsTab>("controls");
   const [visitedControls, setVisitedControls] = useState(false);
@@ -118,7 +122,7 @@ export default function StatementForm({
     const entry = selected.get(id);
     if (!entry) return;
     if (!isValidRationale(entry.rationale)) {
-      setProblem({ field: `rationale:${id}`, message: RATIONALE_ERROR });
+      setProblem({ field: `rationale:${id}`, message: rationaleError() });
     } else {
       setProblem((current) => (current?.field === `rationale:${id}` ? null : current));
     }
@@ -163,7 +167,7 @@ export default function StatementForm({
     if (!titleEdited && title === "") return;
     setTitleTouched(true);
     if (!isValidTitle(title)) {
-      setProblem({ field: "title", message: TITLE_ERROR });
+      setProblem({ field: "title", message: titleLimitMessage() });
     } else if (problem?.field === "title") {
       setProblem(null);
     }
@@ -174,7 +178,7 @@ export default function StatementForm({
     if (!isValidTitle(title)) {
       setTitleEdited(true);
       setTitleTouched(true);
-      setProblem({ field: "title", message: TITLE_ERROR });
+      setProblem({ field: "title", message: titleLimitMessage() });
       formRef.current?.querySelector<HTMLElement>("input")?.focus();
       return;
     }
@@ -212,25 +216,25 @@ export default function StatementForm({
   const titleValid = isValidTitle(title);
   const titleError = fieldStatus(problem, "title")
     ?? ((trimmedTitle.length > 0 && !titleValid) || (titleTouched && !titleValid)
-      ? { type: "error" as const, message: TITLE_ERROR }
+      ? { type: "error" as const, message: titleLimitMessage() }
       : undefined);
 
   const disabledReason = step === "details"
-    ? (trimmedTitle.length === 0 ? "Enter a title to continue." : !titleValid ? TITLE_ERROR : undefined)
-    : (selected.size === 0 ? "Select at least one control." : undefined);
+    ? (trimmedTitle.length === 0 ? t("enterATitleToContinue") : !titleValid ? titleLimitMessage() : undefined)
+    : (selected.size === 0 ? t("selectAtLeastOneControl") : undefined);
 
   const isDirty = title !== "" || selected.size > 0;
 
   return (
     <FormDrawer
       isOpen={isOpen}
-      title="New statement"
-      subtitle={step === "details" ? "Step 1 of 2 · Details" : "Step 2 of 2 · Controls"}
+      title={t("newStatement")}
+      subtitle={step === "details" ? t("step1Of2Details") : t("step2Of2Controls")}
       size="wide"
       stepKey={step}
       onClose={cancel}
       onSubmit={step === "details" ? continueToControls : submit}
-      submitLabel={step === "details" ? "Continue" : "Save statement"}
+      submitLabel={step === "details" ? t("continue") : t("saveStatement")}
       isSubmitting={busy}
       isDirty={isDirty}
       error={serverError.shown || undefined}
@@ -241,9 +245,9 @@ export default function StatementForm({
     >
       {step === "details" ? (
         <ContentStack containerRef={stepContainer} tabIndex={-1}>
-          <FormSection title="Details" description="Workspace-wide applicability statement shared across your active frameworks.">
+          <FormSection title={t("details")} description={t("workspaceWideApplicabilityStatementSharedAcrossYourActive")}>
             <TextInput
-              label="Title"
+              label={t("title")}
               value={title}
               onChange={handleTitleChange}
               onBlur={handleTitleBlur}
@@ -256,7 +260,7 @@ export default function StatementForm({
         </ContentStack>
       ) : (
         <ContentStack containerRef={stepContainer} tabIndex={-1}>
-          <FormSection title="Controls">
+          <FormSection title={t("controls")}>
             <StatementControlCatalog
               access={access}
               catalog={catalog}

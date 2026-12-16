@@ -1,3 +1,5 @@
+import { useTranslation } from "react-i18next";
+import { formatInlineCount, signalCount } from "./labels";
 import { Button } from "@astryxdesign/core/Button";
 import { EmptyState } from "@astryxdesign/core/EmptyState";
 import { Link } from "@astryxdesign/core/Link";
@@ -95,11 +97,12 @@ export function VendorList({
   onRetry: () => void;
   onRoute: (next: Partial<VendorRoute>, replace?: boolean) => void;
 }) {
+  const { t: tVendor } = useTranslation("vendors");
   const narrow = useIsNarrow();
   const isAutoHeight = useIsAutoHeightViewport();
   const page = state.data;
   const vendors = page?.vendors ?? [];
-  const noun = route.view === "subprocessors" ? "subprocessors" : "vendors";
+  const subprocessors = route.view === "subprocessors";
   const hasFilters = Boolean(route.search.trim())
     || (route.view !== "subprocessors" && route.status.length > 0)
     || route.tier.length > 0
@@ -149,7 +152,7 @@ export function VendorList({
   // over owner, tier and next review, with the certificate in the end slot of that line, under the status.
   const columns: TableColumn<Vendor>[] = [{
     key: "vendor",
-    header: "Vendor",
+    header: tVendor("vendor"),
     width: proportional(1, { minWidth: 0 }),
     renderCell: (vendor) => (
       <RowSummary
@@ -159,10 +162,10 @@ export function VendorList({
           <InlineFacts
             items={[
               personInSentence(vendor.owner),
-              vendor.tier ? `${tierLabels[vendor.tier]} tier` : "No tier",
+              vendor.tier ? tVendor("tierLevel", { level: tierLabels[vendor.tier] }) : tVendor("noTier"),
               <ReviewFact key="review" vendor={vendor} />,
               // A count of public facts, never a rating; vendors without a listed domain say nothing.
-              vendor.publicSignals ? `${vendor.publicSignals.met} of ${vendor.publicSignals.total} signals` : false,
+              vendor.publicSignals ? signalCount(vendor.publicSignals) : false,
             ]}
           />
         )}
@@ -176,12 +179,12 @@ export function VendorList({
     || sorted
     || pastFirstPage
     || Boolean(page && (page.total > 0 || vendors.length > 0));
-  const singular = route.view === "subprocessors" ? "subprocessor" : "vendor";
+
   // The count is a plain number; "of" appears only when this page holds part of what matches.
   const countText = page
     ? page.total > vendors.length
-      ? `${vendors.length} of ${page.total} ${noun}`
-      : `${page.total} ${page.total === 1 ? singular : noun}`
+      ? tVendor(subprocessors ? "subprocessorsPage" : "vendorsPage", { shown: formatInlineCount(vendors.length), total: formatInlineCount(page.total) })
+      : tVendor(subprocessors ? "subprocessorCount" : "vendorCount", { count: page.total, number: formatInlineCount(page.total) })
     : undefined;
 
   const sortControl = (
@@ -201,9 +204,9 @@ export function VendorList({
     <>
       {route.view !== "subprocessors" && (
         <MultiSelector
-          label="Status"
+          label={tVendor("status")}
           isLabelHidden
-          placeholder="Status"
+          placeholder={tVendor("status")}
           hasClear
           value={route.status}
           options={VENDOR_STATUSES.map((status) => ({ value: status, label: statusLabels[status] }))}
@@ -211,21 +214,21 @@ export function VendorList({
         />
       )}
       <MultiSelector
-        label="Tier"
+        label={tVendor("tier")}
         isLabelHidden
-        placeholder="Tier"
+        placeholder={tVendor("tier")}
         hasClear
         value={route.tier}
         options={VENDOR_TIER_FILTERS.map((tier) => ({
           value: tier,
-          label: tier === NO_TIER ? "No tier" : tierLabels[tier],
+          label: tier === NO_TIER ? tVendor("noTier") : tierLabels[tier],
         }))}
         onChange={(values) => updateListRoute({ tier: values as VendorTierFilter[], ...FIRST_PAGE })}
       />
       <MultiSelector
-        label="Owner"
+        label={tVendor("owner")}
         isLabelHidden
-        placeholder="Owner"
+        placeholder={tVendor("owner")}
         hasClear
         value={route.owner}
         options={ownerOptions}
@@ -236,14 +239,14 @@ export function VendorList({
 
   const toolbar = (
     <FilterBar
-      label="Filter vendors"
+      label={tVendor("filterVendors")}
       count={narrow && countText ? <VisuallyHidden role="status">{countText}</VisuallyHidden> : countText}
       endContent={sortControl}
     >
       <TextInput
-        label="Search vendors"
+        label={tVendor("searchVendors")}
         isLabelHidden
-        placeholder="Search by name"
+        placeholder={tVendor("searchByName")}
         type="search"
         enterKeyHint="search"
         startIcon="search"
@@ -271,10 +274,10 @@ export function VendorList({
   // The two lists are the tabs row; the list's search, filters and count sit at its right end (tabs.md, toolbar.md).
   const tabs = (
     <ViewTabs
-      label="Vendor lists"
+      label={tVendor("vendorLists")}
       tabs={[
-        { id: "all", label: "All vendors", href: vendorListHref(route, { view: "all", status: route.status, ...FIRST_PAGE, peekId: null }) },
-        { id: "subprocessors", label: "Subprocessors", href: vendorListHref(route, { view: "subprocessors", status: [], ...FIRST_PAGE, peekId: null }) },
+        { id: "all", label: tVendor("allVendors"), href: vendorListHref(route, { view: "all", status: route.status, ...FIRST_PAGE, peekId: null }) },
+        { id: "subprocessors", label: tVendor("subprocessors"), href: vendorListHref(route, { view: "subprocessors", status: [], ...FIRST_PAGE, peekId: null }) },
       ]}
       currentId={route.view}
       onSelect={selectView}
@@ -286,8 +289,8 @@ export function VendorList({
     <PageFailure
       kind={page ? "refresh" : "load"}
       announcement="alert"
-      title={page ? "Vendors could not be refreshed." : "Vendors could not be loaded."}
-      description={page ? "Showing the last loaded list." : undefined}
+      title={page ? tVendor("refreshFailed") : tVendor("loadFailed")}
+      description={page ? tVendor("showingTheLastLoadedList") : undefined}
       onRetry={onRetry}
     />
   ) : undefined;
@@ -313,12 +316,12 @@ export function VendorList({
     >
       <ContentStack>
         {!page && state.status === "loading" ? (
-          <PageSkeleton kind="register" label="Loading vendors" />
+          <PageSkeleton kind="register" label={tVendor("loadingVendors")} />
         ) : vendors.length > 0 ? (
           <>
           <RegisterTable
             kind="records"
-            aria-label={route.view === "subprocessors" ? "Subprocessors" : "Vendors"}
+            aria-label={route.view === "subprocessors" ? tVendor("subprocessors") : tVendor("vendors")}
             aria-busy={state.status === "loading"}
             tableRef={tableRef}
             data={vendors}
@@ -330,7 +333,7 @@ export function VendorList({
             onRecentlySavedEnd={onRecentlySavedEnd}
             pagination={(pastFirstPage || hasMore) ? (
               <CursorPagination
-                label="Vendor pages"
+                label={tVendor("vendorPages")}
                 page={pageNumber}
                 hasMore={hasMore}
                 onChange={() => undefined}
@@ -346,18 +349,18 @@ export function VendorList({
           <EmptyState
             isCompact
             headingLevel={2}
-            title={`No ${noun} on this page`}
-            description="The register changed since this page was read; it starts again on the first page."
-            actions={<ActionLink href={vendorListHref(route, { ...FIRST_PAGE, peekId: null })} label="Go to the first page" />}
+            title={tVendor(subprocessors ? "noSubprocessorsPage" : "noVendorsPage")}
+            description={tVendor("registerChanged")}
+            actions={<ActionLink href={vendorListHref(route, { ...FIRST_PAGE, peekId: null })} label={tVendor("goToTheFirstPage")} />}
           />
         ) : page && hasFilters ? (
           <EmptyState
             headingLevel={2}
-            title={`No ${noun} match`}
-            description="Change or clear the search or filters to see more."
+            title={tVendor(subprocessors ? "noSubprocessorsMatch" : "noVendorsMatch")}
+            description={tVendor("changeFilters")}
             actions={(
               <Button
-                label="Clear filters"
+                label={tVendor("clearFilters")}
                 variant="secondary"
                 onClick={() => updateListRoute({ search: "", status: [], tier: [], owner: [], ...FIRST_PAGE })}
               />
@@ -366,14 +369,14 @@ export function VendorList({
         ) : page && (
           <EmptyState
             headingLevel={2}
-            title={route.view === "subprocessors" ? "No subprocessors in use" : "No vendors yet"}
+            title={route.view === "subprocessors" ? tVendor("noSubprocessorsInUse") : tVendor("noVendorsYet")}
             description={route.view === "subprocessors"
-              ? "Vendors marked as subprocessors appear here once they are in use."
+              ? tVendor("subprocessorsHint")
               : canManage
-                ? "Start from the starter catalog or add a vendor to track its tier and reviews."
+                ? tVendor("starterHint")
                 : isReviewer
-                  ? "Vendors selected in your audit engagements appear here."
-                  : "Vendors added to the register appear here."}
+                  ? tVendor("auditHint")
+                  : tVendor("registerHint")}
           />
         )}
       </ContentStack>

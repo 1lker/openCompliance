@@ -1,3 +1,5 @@
+import { auditText } from "../i18n/audit-review";
+import { useTranslation } from "react-i18next";
 import type { DateInputProps } from "@astryxdesign/core/DateInput";
 import { TextInput } from "@astryxdesign/core/TextInput";
 import { useEffect, useRef, useState } from "react";
@@ -8,7 +10,6 @@ import { DateField } from "../ui/DateField";
 import { clearFieldProblem, fieldStatus, hasFieldProblems, type FieldProblems } from "../ui/feedback";
 import { FieldPair, FormSection } from "../ui/forms/FormSection";
 import { FormDrawer } from "../ui/overlay/FormDrawer";
-import { CADENCE_HELPER_NOTE } from "./constants";
 import { updateGovernanceCadence } from "./transport";
 import type { GovernanceCadence, UpdateCadenceInput } from "./types";
 
@@ -28,7 +29,7 @@ function parseOptionalPositiveInt(raw: string): { value: number | null; valid: b
 
 type CadenceField = "auditMonths" | "reviewMonths" | "effectDays";
 
-const WHOLE_NUMBER_RULE = "Enter a whole number of 1 or greater.";
+function wholeNumberRule() { return auditText("enterAWholeNumberOf1OrGreater"); }
 
 /**
  * Multi-field form drawer for workspace review cadences (DESIGN.md 1.6).
@@ -47,6 +48,7 @@ export default function CadenceDialog({
   onClose: () => void;
   onAccessChange: (error?: ApiError) => void;
 }) {
+  const { t } = useTranslation("audit-review");
   const initialRef = useRef({
     auditMonths: cadence?.internalAudit.intervalMonths != null ? String(cadence.internalAudit.intervalMonths) : "",
     auditNextDue: cadence?.internalAudit.nextDueOn ?? "",
@@ -86,7 +88,7 @@ export default function CadenceDialog({
   function checkField(field: CadenceField, raw: string) {
     setProblems((current) => {
       const rest = clearFieldProblem(current, field);
-      return parseOptionalPositiveInt(raw).valid ? rest : { ...rest, [field]: WHOLE_NUMBER_RULE };
+      return parseOptionalPositiveInt(raw).valid ? rest : { ...rest, [field]: wholeNumberRule() };
     });
   }
 
@@ -99,7 +101,7 @@ export default function CadenceDialog({
     if (busy) return;
     const found: FieldProblems<CadenceField> = {};
     for (const field of Object.keys(numbers) as CadenceField[]) {
-      if (!parseOptionalPositiveInt(numbers[field]).valid) found[field] = WHOLE_NUMBER_RULE;
+      if (!parseOptionalPositiveInt(numbers[field]).valid) found[field] = wholeNumberRule();
     }
     setProblems(found);
     if (hasFieldProblems(found) || !allValid) return;
@@ -124,10 +126,10 @@ export default function CadenceDialog({
         return;
       }
       if (failure instanceof ApiError && failure.status === 400) {
-        setError("That interval goes past the supported calendar date range.");
+        setError(t("thatIntervalGoesPastTheSupportedCalendarDate"));
         return;
       }
-      setError("Could not save review cadences. Try again.");
+      setError(t("couldNotSaveReviewCadencesTryAgain"));
     } finally {
       if (!controller.signal.aborted) setBusy(false);
     }
@@ -135,20 +137,20 @@ export default function CadenceDialog({
 
   return (
     <FormDrawer
-      title="Set review cadences"
+      title={t("setReviewCadences")}
       size="wide"
       isOpen
       onClose={onClose}
       onSubmit={() => void submit()}
-      submitLabel="Save cadences"
+      submitLabel={t("saveCadences")}
       isSubmitting={busy}
       isDirty={isDirty}
       error={error || undefined}
     >
-      <FormSection title="Internal audits" description={CADENCE_HELPER_NOTE}>
+      <FormSection title={t("internalAudits")} description={t("intervalsStayUnsetUntilYourTeamSetsThem")}>
         <FieldPair>
           <TextInput
-            label="Internal audit interval (months)"
+            label={t("internalAuditIntervalMonths")}
             type="text"
             inputMode="numeric"
             value={auditMonths}
@@ -158,14 +160,14 @@ export default function CadenceDialog({
             status={fieldStatus(problems, "auditMonths")}
           />
           <DateField
-            label="Next internal audit due (UTC)"
+            label={t("nextInternalAuditDueUTC")}
             value={toDateValue(auditNextDue)}
             onChange={(value) => setAuditNextDue(value ?? "")}
             isDisabled={busy}
           />
         </FieldPair>
         <TextInput
-          label="Effectiveness check target (days)"
+          label={t("effectivenessCheckTargetDays")}
           type="text"
           inputMode="numeric"
           value={effectDays}
@@ -175,10 +177,10 @@ export default function CadenceDialog({
           status={fieldStatus(problems, "effectDays")}
         />
       </FormSection>
-      <FormSection title="Management reviews">
+      <FormSection title={t("managementReviews")}>
         <FieldPair>
           <TextInput
-            label="Management review interval (months)"
+            label={t("managementReviewIntervalMonths")}
             type="text"
             inputMode="numeric"
             value={reviewMonths}
@@ -188,7 +190,7 @@ export default function CadenceDialog({
             status={fieldStatus(problems, "reviewMonths")}
           />
           <DateField
-            label="Next management review due (UTC)"
+            label={t("nextManagementReviewDueUTC")}
             value={toDateValue(reviewNextDue)}
             onChange={(value) => setReviewNextDue(value ?? "")}
             isDisabled={busy}

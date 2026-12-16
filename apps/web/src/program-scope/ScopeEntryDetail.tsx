@@ -1,3 +1,5 @@
+import { Trans, useTranslation } from "react-i18next";
+import { formatInlineCount } from "../i18n/workspaceAdmin";
 import { Button } from "@astryxdesign/core/Button";
 import { EmptyState } from "@astryxdesign/core/EmptyState";
 import { ListItem } from "@astryxdesign/core/List";
@@ -5,7 +7,6 @@ import { MetadataListItem } from "@astryxdesign/core/MetadataList";
 import { MoreMenu } from "@astryxdesign/core/MoreMenu";
 import { Text } from "@astryxdesign/core/Text";
 import { useState } from "react";
-import { useTranslation } from "react-i18next";
 import type { WorkspaceAccess } from "../api";
 import { meets } from "../workspace-session/capabilities";
 import ScopeEntryControlEvidence from "../scoped-control-evidence/ScopeEntryControlEvidence";
@@ -35,9 +36,10 @@ function InScope({ entry, periods }: Pick<ScopeDetail, "entry" | "periods">) {
 
 /** One in-scope period: date range, supporting provenance line, and optional reason (at most three layers). */
 function PeriodItem({ period }: { period: ScopePeriod }) {
+  const { t } = useTranslation("workspace-admin");
   const retired = Boolean(period.retiredOn && period.retiredAt && period.retiredByMemberId);
   const reason = period.entryReason && period.retirementReason
-    ? `Entry: ${period.entryReason} Retirement: ${period.retirementReason}`
+    ? t("scope.reasons", { entry: period.entryReason, retirement: period.retirementReason })
     : period.retirementReason ?? period.entryReason;
 
   return (
@@ -47,16 +49,20 @@ function PeriodItem({ period }: { period: ScopePeriod }) {
         <TightStack>
           <InlineFacts>
             <InlineFact>
-              Entered by <bdi>{personInSentence(period.enteredBy ?? period.enteredByMemberId)}</bdi> on{" "}
-              <CheckTimestamp value={period.enteredAt} />
+              <Trans ns="workspace-admin" i18nKey="scope.enteredBy" components={{
+                person: <bdi>{personInSentence(period.enteredBy ?? period.enteredByMemberId)}</bdi>,
+                date: <CheckTimestamp value={period.enteredAt} />,
+              }} />
             </InlineFact>
             {retired && period.retiredOn && (
-              <InlineFact>Out of scope from <ScopeDay value={period.retiredOn} /></InlineFact>
+              <InlineFact><Trans ns="workspace-admin" i18nKey="scope.outFrom" components={{ date: <ScopeDay value={period.retiredOn} /> }} /></InlineFact>
             )}
             {retired && period.retiredAt && period.retiredByMemberId && (
               <InlineFact>
-                Retired by <bdi>{personInSentence(period.retiredBy ?? period.retiredByMemberId)}</bdi> on{" "}
-                <CheckTimestamp value={period.retiredAt} />
+                <Trans ns="workspace-admin" i18nKey="scope.retiredBy" components={{
+                  person: <bdi>{personInSentence(period.retiredBy ?? period.retiredByMemberId)}</bdi>,
+                  date: <CheckTimestamp value={period.retiredAt} />,
+                }} />
               </InlineFact>
             )}
           </InlineFacts>
@@ -71,36 +77,39 @@ function Loaded({ access, state: { detail: { entry, periods, firstDayCorrections
   access: WorkspaceAccess;
   state: Extract<DetailState, { status: "ready" }>;
 }) {
+  const { t } = useTranslation("workspace-admin");
   useRecordTitle(entry.name);
-  const { t } = useTranslation();
+  const { t: tRoot } = useTranslation();
   return (
     <>
       <ContentStack>
         <Facts placement="peek">
-          <MetadataListItem label="In scope">
+          <MetadataListItem label={t("scope.inScope")}>
             <InScope entry={entry} periods={periods} />
           </MetadataListItem>
-          <MetadataListItem label="Linked">
-            {entry.linkedControls} {entry.linkedControls === 1 ? "control" : "controls"} · {entry.linkedRisks}{" "}
-            {entry.linkedRisks === 1 ? "risk" : "risks"} (current revisions)
+          <MetadataListItem label={t("scope.linked")}>
+            {t("scope.linkedCounts", {
+              controls: t("scope.controls", { count: entry.linkedControls, value: formatInlineCount(entry.linkedControls) }),
+              risks: t("scope.risks", { count: entry.linkedRisks, value: formatInlineCount(entry.linkedRisks) }),
+            })}
           </MetadataListItem>
-          <MetadataListItem label="Revision">
-            Revision {entry.revision} · <bdi>{personInSentence(entry.revisedBy ?? entry.revisedByMemberId)}</bdi> ·{" "}
+          <MetadataListItem label={t("scope.revision")}>
+            {t("scope.revisionNumber", { value: formatInlineCount(entry.revision) })} · <bdi>{personInSentence(entry.revisedBy ?? entry.revisedByMemberId)}</bdi> ·{" "}
             <CheckTimestamp value={entry.revisedAt} />
           </MetadataListItem>
         </Facts>
-        <PeekBlock title={t("scopeReturn.descriptionTitle")}>
+        <PeekBlock title={tRoot("scopeReturn.descriptionTitle")}>
           <Text as="p">{entry.description}</Text>
         </PeekBlock>
       </ContentStack>
-      <PeekBlock title="In-scope periods">
-        <Rows aria-label="In-scope periods">
+      <PeekBlock title={t("scope.periods")}>
+        <Rows aria-label={t("scope.periods")}>
           {periods.map((period) => <PeriodItem key={period.id} period={period} />)}
         </Rows>
       </PeekBlock>
       {firstDayCorrections.length > 0 && (
-        <PeekBlock title="First-day corrections">
-          <Rows aria-label="First-day corrections">
+        <PeekBlock title={t("scope.corrections")}>
+          <Rows aria-label={t("scope.corrections")}>
             {firstDayCorrections.map((correction) => (
               <ListItem
                 key={correction.id}
@@ -114,8 +123,10 @@ function Loaded({ access, state: { detail: { entry, periods, firstDayCorrections
                   <TightStack>
                     <InlineFacts>
                       <InlineFact>
-                        Corrected by <bdi>{personInSentence(correction.correctedBy ?? correction.correctedByMemberId)}</bdi> on{" "}
-                        <CheckTimestamp value={correction.correctedAt} />
+                        <Trans ns="workspace-admin" i18nKey="scope.correctedBy" components={{
+                          person: <bdi>{personInSentence(correction.correctedBy ?? correction.correctedByMemberId)}</bdi>,
+                          date: <CheckTimestamp value={correction.correctedAt} />,
+                        }} />
                       </InlineFact>
                     </InlineFacts>
                     <Text color="primary">{correction.reason}</Text>
@@ -127,8 +138,8 @@ function Loaded({ access, state: { detail: { entry, periods, firstDayCorrections
         </PeekBlock>
       )}
       {revisions.length > 1 && (
-        <PeekBlock title="History">
-          <Rows aria-label="History">
+        <PeekBlock title={t("scope.history")}>
+          <Rows aria-label={t("scope.history")}>
             {revisions.map((revision) => (
               <ListItem
                 key={revision.revision}
@@ -138,7 +149,7 @@ function Loaded({ access, state: { detail: { entry, periods, firstDayCorrections
                     <InlineFacts>
                       <InlineFact><bdi>{personInSentence(revision.revisedBy ?? revision.revisedByMemberId)}</bdi></InlineFact>
                       <InlineFact><CheckTimestamp value={revision.revisedAt} /></InlineFact>
-                      <InlineFact>Revision {revision.revision}</InlineFact>
+                      <InlineFact>{t("scope.revisionNumber", { value: formatInlineCount(revision.revision) })}</InlineFact>
                     </InlineFacts>
                     <Text color="primary">{revision.description}</Text>
                   </TightStack>
@@ -173,18 +184,18 @@ export default function ScopeEntryDetail({
   onRetire: () => void;
   onRetry: () => void;
 }) {
+  const { t } = useTranslation("workspace-admin");
   const ready = state.status === "ready" ? state : undefined;
   const entry = ready?.detail.entry ?? preview;
   const currentHeader = state.status === "missing"
-    ? { title: "Scope entry", subtitle: undefined }
-    : { title: entry?.name ?? "Scope entry", subtitle: entry ? scopeKinds[entry.kind] : undefined };
+    ? { title: t("scope.entry"), subtitle: undefined }
+    : { title: entry?.name ?? t("scope.entry"), subtitle: entry ? scopeKinds[entry.kind] : undefined };
   // Keep the entry's header text while the drawer finishes its closing transition.
   const [lastHeader, setLastHeader] = useState<{ title: string; subtitle?: string }>(currentHeader);
   if (isOpen && (lastHeader.title !== currentHeader.title || lastHeader.subtitle !== currentHeader.subtitle)) {
     setLastHeader(currentHeader);
   }
   const header = isOpen ? currentHeader : lastHeader;
-  const { t } = useTranslation();
   const canRetire = ready?.detail.entry.status === "active";
 
   return (
@@ -202,43 +213,43 @@ export default function ScopeEntryDetail({
       hasNavigation={hasNavigation}
       headerEndContent={isOpen && ready ? (
         <MoreMenu
-          label={`More actions for ${ready.detail.entry.name}`}
+          label={t("scope.more", { name: ready.detail.entry.name })}
           alignment="end"
           isDisabled={busy}
           items={[
             {
               id: "correct-first-day",
-              label: "Correct first day in scope",
+              label: t("scope.correct"),
               onClick: onCorrectFirstDay,
               isDisabled: !ready.detail.firstPeriod,
             },
             ...(ready.detail.entry.status === "retired" && meets(access, "program_management:workspace")
-              ? [{ id: "reenter", label: t("scopeReturn.action"), onClick: onReenter }]
+              ? [{ id: "reenter", label: t("translation:scopeReturn.action"), onClick: onReenter }]
               : []),
             {
               id: "retire",
-              label: "Retire entry",
+              label: t("scope.retire"),
               variant: "destructive",
               onClick: onRetire,
               isDisabled: !canRetire,
-              description: canRetire ? undefined : "Only an entry in scope with no retirement date can be retired.",
+              description: canRetire ? undefined : t("scope.retireDisabled"),
             },
           ]}
         />
       ) : undefined}
       footer={isOpen && ready ? (
-        <Button label="Edit" variant="primary" isDisabled={busy} onClick={onEdit} />
+        <Button label={t("scope.edit")} variant="primary" isDisabled={busy} onClick={onEdit} />
       ) : undefined}
     >
       {isOpen && state.status === "loading" && (
-        <PeekSkeleton label="Loading scope entry" />
+        <PeekSkeleton label={t("scope.loadingEntry")} />
       )}
       {isOpen && state.status === "error" && (
         <PageFailure
           kind="load"
           headingLevel={3}
           accessibilityLevel={2}
-          title="Could not load this scope entry."
+          title={t("scope.loadEntryFailed")}
           onRetry={onRetry}
         />
       )}
@@ -246,8 +257,8 @@ export default function ScopeEntryDetail({
         <EmptyState
           isCompact
           headingLevel={3}
-          title="Scope entry not found"
-          description="It does not exist in this workspace. Choose an entry from the register."
+          title={t("scope.notFound")}
+          description={t("scope.notFoundHint")}
         />
       )}
       {isOpen && ready && <Loaded access={access} state={ready} />}

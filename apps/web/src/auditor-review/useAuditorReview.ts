@@ -1,3 +1,4 @@
+import { auditText } from "../i18n/audit-review";
 import { useQueryClient } from "@tanstack/react-query";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { loadSession, type Check, type WorkspaceAccess } from "../api";
@@ -228,7 +229,7 @@ export function useAuditorReview({
         }
         setState((current) =>
           current.kind === "ready"
-            ? { ...current, refreshError: "Could not refresh independent review records." }
+            ? { ...current, refreshError: auditText("couldNotRefreshIndependentReviewRecords") }
             : { kind: "error" },
         );
       },
@@ -280,7 +281,7 @@ export function useAuditorReview({
       if (live.evidenceRevisionDigest !== submittedDigest) {
         setFeedback({
           kind: "info",
-          message: `${recordedEarlierMessage} The newer current evidence revision is loaded before another action.`,
+          message: auditText("recordedEarlier", { message: recordedEarlierMessage }),
         });
       } else {
         toast.done(sameDigestMessage);
@@ -339,7 +340,7 @@ export function useAuditorReview({
           if (!controller.signal.aborted && !redirected) {
             setFeedback({
               kind: "error",
-              message: "Returned review acknowledgement did not match your active session. Reload before retrying.",
+              message: auditText("returnedReviewAcknowledgementDidNotMatchYourActive"),
             });
           }
           return "failed";
@@ -353,7 +354,7 @@ export function useAuditorReview({
           controller,
           submittedDigest,
           successMessage,
-          "Your earlier submission was already recorded on a previous revision of this evidence.",
+          auditText("yourEarlierSubmissionWasAlreadyRecordedOnA"),
         );
       }
 
@@ -363,7 +364,7 @@ export function useAuditorReview({
         if (!controller.signal.aborted && !redirected) {
           setFeedback({
             kind: "error",
-            message: "Returned review identity did not match your active session. Reload before retrying.",
+            message: auditText("returnedReviewIdentityDidNotMatchYourActive"),
           });
         }
         return "failed";
@@ -377,7 +378,7 @@ export function useAuditorReview({
           controller,
           submittedDigest,
           successMessage,
-          "Your submission was recorded on the revision you reviewed.",
+          auditText("yourSubmissionWasRecordedOnTheRevisionYou"),
         );
       }
 
@@ -420,8 +421,8 @@ export function useAuditorReview({
         ),
       tracker,
       submittedDigest,
-      "Independent review disposition recorded.",
-      "Could not record independent review disposition. Try again.",
+      auditText("independentReviewDispositionRecorded"),
+      auditText("couldNotRecordIndependentReviewDispositionTryAgain"),
       onCommitted,
     );
   }, [checkId, memberId, runWrite, state, workspaceId]);
@@ -443,8 +444,8 @@ export function useAuditorReview({
         ),
       tracker,
       submittedDigest,
-      "Follow-up request sent to workspace operators.",
-      "Could not create follow-up request. Try again.",
+      auditText("followUpRequestSentToWorkspaceOperators"),
+      auditText("couldNotCreateFollowUpRequestTryAgain"),
       onCommitted,
     );
   }, [checkId, memberId, runWrite, state, workspaceId]);
@@ -468,8 +469,8 @@ export function useAuditorReview({
         ),
       tracker,
       submittedDigest,
-      "Follow-up response recorded.",
-      "Could not record follow-up response. Try again.",
+      auditText("followUpResponseRecorded"),
+      auditText("couldNotRecordFollowUpResponseTryAgain"),
       () => {
         onCommitted();
         void queryClient.invalidateQueries({ queryKey: myWorkKeys.all(sessionRef.current) });
@@ -495,8 +496,8 @@ export function useAuditorReview({
         ),
       tracker,
       submittedDigest,
-      "Follow-up request marked resolved.",
-      "Could not resolve follow-up request. Try again.",
+      auditText("followUpRequestMarkedResolved"),
+      auditText("couldNotResolveFollowUpRequestTryAgain"),
       () => {
         onCommitted();
         void queryClient.invalidateQueries({ queryKey: myWorkKeys.all(sessionRef.current) });

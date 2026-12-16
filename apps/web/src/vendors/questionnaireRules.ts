@@ -1,3 +1,4 @@
+import { translate } from "./labels";
 import type { WorkspaceAccess } from "../api";
 import { TEXT_MAX, TITLE_MAX } from "../shared/limits";
 import { reachesSection } from "../workspace-session/capabilities";
@@ -123,9 +124,9 @@ export function formatAnswerLabel(
   const trimmed = value.trim();
   if (!trimmed) return "";
   if (question.answerType === "yes_no" || question.answerType === "yes_no_na") {
-    if (trimmed === "yes") return "Yes";
-    if (trimmed === "no") return "No";
-    if (trimmed === "na") return "Not applicable";
+    if (trimmed === "yes") return translate("yes");
+    if (trimmed === "no") return translate("no");
+    if (trimmed === "na") return translate("notApplicable");
   }
   if (question.answerType === "single_choice") {
     const option = question.options?.find((item) => item.id === trimmed);
@@ -277,6 +278,7 @@ export function evaluateTriggeredFindingRules(
   answers: Readonly<QuestionnaireAnswers>,
   todayUtc: string,
   knownGateIds?: ReadonlySet<string>,
+  t = translate,
 ): TriggeredFindingRule[] {
   const gateIds = new Set<string>(knownGateIds ?? []);
   for (const id of extractGateQuestionIds(questionSet.questions)) gateIds.add(id);
@@ -288,7 +290,7 @@ export function evaluateTriggeredFindingRules(
     const answerDisplay = formatAnswerLabel(question, raw);
     const suggestedTitle = suggestedFindingTitle(question);
     const suggestedDescription = clampCodePoints(
-      `Answer: ${answerDisplay}. Rule: ${question.findingTrigger}`,
+      t("answerRule", { answer: answerDisplay, rule: question.findingTrigger }),
       TEXT_MAX,
     );
     triggered.push({

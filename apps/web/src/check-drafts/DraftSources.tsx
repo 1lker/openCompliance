@@ -1,3 +1,5 @@
+import { useTranslation } from "react-i18next";
+import { formatInlineCount } from "../i18n/policiesRisksChecks";
 import { ListItem } from "@astryxdesign/core/List";
 import { Text } from "@astryxdesign/core/Text";
 import { observationDetail } from "../evidence/observationDetail";
@@ -9,14 +11,17 @@ import type { CheckDraft } from "./transport";
 
 /** States why a draft cannot be approved as cited; renders nothing for a fully cited draft. */
 export function CitationWarning({ draft }: { draft: CheckDraft }) {
+  const { t } = useTranslation("policies-risks-checks");
   if (draft.citationState === "cited") return null;
   const message = draft.citationState === "uncited"
-    ? "This draft cites no source of the check, so it cannot be approved as cited. Dismiss it and draft again."
-    : `${draft.unverifiedCitations} ${draft.unverifiedCitations === 1 ? "citation does" : "citations do"} not match a source of this check, so the draft cannot be approved as cited. Dismiss it and draft again.`;
+    ? t("drafts.noSource")
+    : t("drafts.invalidCitations", {
+        count: draft.unverifiedCitations, value: formatInlineCount(draft.unverifiedCitations),
+      });
   return (
     <StatusMark
       form="attention"
-      label={draft.citationState === "uncited" ? "Uncited" : "Unverified citations"}
+      label={draft.citationState === "uncited" ? t("drafts.uncited") : t("drafts.unverified")}
       detail={<Text role="note">{message}</Text>}
     />
   );
@@ -24,11 +29,12 @@ export function CitationWarning({ draft }: { draft: CheckDraft }) {
 
 /** The source records the draft cites, beside the draft text. */
 export function DraftSources({ draft }: { draft: CheckDraft }) {
+  const { t } = useTranslation("policies-risks-checks");
   const cited = draft.sources.filter((source) => source.cited);
   return (
     <TightStack>
       <Text type="label" weight="semibold">
-        {`Cited sources · ${cited.length} of ${draft.sources.length}`}
+        {t("drafts.sources", { cited: formatInlineCount(cited.length), total: formatInlineCount(draft.sources.length) })}
       </Text>
       {cited.length > 0 && (
         <Rows>

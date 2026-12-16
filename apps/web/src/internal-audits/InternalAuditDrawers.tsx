@@ -1,3 +1,5 @@
+import { formatCount } from "../ui/format";
+import { useTranslation } from "react-i18next";
 import { Banner } from "@astryxdesign/core/Banner";
 import type { DateInputProps } from "@astryxdesign/core/DateInput";
 import { MultiSelector } from "@astryxdesign/core/MultiSelector";
@@ -48,12 +50,12 @@ function toDateValue(value: string): DateInputProps["value"] {
 
 const AUDIT_STATUS_OPTIONS = (Object.keys(AUDIT_STATUS_LABELS) as InternalAuditStatus[]).map((value) => ({
   value,
-  label: AUDIT_STATUS_LABELS[value],
+  get label() { return AUDIT_STATUS_LABELS[value]; },
 }));
 
 const FINDING_GRADE_OPTIONS = (Object.keys(FINDING_GRADE_LABELS) as FindingGrade[]).map((value) => ({
   value,
-  label: FINDING_GRADE_LABELS[value],
+  get label() { return FINDING_GRADE_LABELS[value]; },
 }));
 
 function sameIdSet(left: readonly string[], right: readonly string[]): boolean {
@@ -81,6 +83,7 @@ export function InternalAuditFormDrawer({
   onClose: () => void;
   onAccessChange: (error?: ApiError) => void;
 }) {
+  const { t } = useTranslation("audit-review");
   const initialAudit = existing?.audit;
   const initialRef = useRef({
     title: initialAudit?.title ?? "",
@@ -220,39 +223,39 @@ export function InternalAuditFormDrawer({
   );
   const titleTooLong = title.trim().length > GOVERNANCE_TITLE_MAX;
   const frameworkCodesError = normalizedFrameworkCodes.length > GOVERNANCE_MAX_SELECTIONS
-    ? `Select ${GOVERNANCE_MAX_SELECTIONS} or fewer framework references.`
+    ? t("frameworkLimit", { limit: GOVERNANCE_MAX_SELECTIONS })
     : normalizedFrameworkCodes.some((code) => code.length > GOVERNANCE_CLAUSE_REF_MAX)
-      ? `Keep each framework reference within ${GOVERNANCE_CLAUSE_REF_MAX} characters.`
+      ? t("referenceLimit", { limit: GOVERNANCE_CLAUSE_REF_MAX })
       : null;
   const auditedControlsError = auditedControlIds.length > GOVERNANCE_MAX_SELECTIONS
-    ? `Select ${GOVERNANCE_MAX_SELECTIONS} or fewer audited controls.`
+    ? t("auditControlLimit", { limit: GOVERNANCE_MAX_SELECTIONS })
     : null;
   const scopeEntriesError = scopeEntryIds.length > GOVERNANCE_MAX_SELECTIONS
-    ? `Select ${GOVERNANCE_MAX_SELECTIONS} or fewer program scope entries.`
+    ? t("scopeLimit", { limit: GOVERNANCE_MAX_SELECTIONS })
     : null;
   const auditorNameTooLong = auditorName.trim().length > GOVERNANCE_TITLE_MAX;
   const auditorAffiliationTooLong = auditorAffiliation.trim().length > GOVERNANCE_TITLE_MAX;
 
   const missing = (() => {
-    if (!title.trim()) return "Enter an audit title.";
-    if (titleTooLong) return `Keep the audit title within ${GOVERNANCE_TITLE_MAX} characters.`;
-    if (!scope.trim()) return "Describe the audit scope.";
-    if (!criteria.trim()) return "Describe the audit criteria.";
+    if (!title.trim()) return t("enterAnAuditTitle");
+    if (titleTooLong) return t("auditTitleLimit", { limit: GOVERNANCE_TITLE_MAX });
+    if (!scope.trim()) return t("describeTheAuditScope");
+    if (!criteria.trim()) return t("describeTheAuditCriteria");
     if (frameworkCodesError) return frameworkCodesError;
     if (auditedControlsError) return auditedControlsError;
     if (scopeEntriesError) return scopeEntriesError;
-    if (!ISO_DATE.test(plannedDate)) return "Choose the planned date.";
-    if (!auditorName.trim()) return "Enter the auditor's name.";
-    if (auditorNameTooLong) return `Keep the auditor's name within ${GOVERNANCE_TITLE_MAX} characters.`;
-    if (auditorAffiliationTooLong) return `Keep the auditor affiliation within ${GOVERNANCE_TITLE_MAX} characters.`;
-    if (!independenceNote.trim()) return "Enter the independence note.";
+    if (!ISO_DATE.test(plannedDate)) return t("chooseThePlannedDate");
+    if (!auditorName.trim()) return t("enterTheAuditorSName");
+    if (auditorNameTooLong) return t("auditorLimit", { limit: GOVERNANCE_TITLE_MAX });
+    if (auditorAffiliationTooLong) return t("affiliationLimit", { limit: GOVERNANCE_TITLE_MAX });
+    if (!independenceNote.trim()) return t("enterTheIndependenceNote");
     if (hasConflict && !conflictReason.trim()) {
-      return "Acknowledge the auditor independence conflict with a reason.";
+      return t("acknowledgeTheAuditorIndependenceConflictWithAReason");
     }
     if (status === "completed") {
-      if (!ISO_DATE.test(auditDate)) return "Choose the audit date before marking completed.";
-      if (!areasCovered.trim()) return "Record the areas covered before marking completed.";
-      if (!evidenceReviewed.trim()) return "Record the evidence reviewed before marking completed.";
+      if (!ISO_DATE.test(auditDate)) return t("chooseTheAuditDateBeforeMarkingCompleted");
+      if (!areasCovered.trim()) return t("recordTheAreasCoveredBeforeMarkingCompleted");
+      if (!evidenceReviewed.trim()) return t("recordTheEvidenceReviewedBeforeMarkingCompleted");
     }
     return null;
   })();
@@ -310,7 +313,7 @@ export function InternalAuditFormDrawer({
         : await createInternalAudit(access, input, requestIdRef.current, signal);
       if (controller.signal.aborted) return;
       requestIdRef.current = createRequestId("audit");
-      onSaved(saved, existing ? "Internal audit revised." : "Internal audit planned.");
+      onSaved(saved, existing ? t("internalAuditRevised") : t("internalAuditPlanned"));
     } catch (failure: unknown) {
       if (controller.signal.aborted) return;
       if (failure instanceof ApiError && (failure.status === 401 || failure.status === 403)) {
@@ -320,19 +323,19 @@ export function InternalAuditFormDrawer({
       if (failure instanceof GovernanceApiError) {
         if (failure.code === "independence_warning_acknowledgement_required") {
           setServerConflicts(failure.conflictedControls);
-          setError("The selected auditor owns one or more audited controls. Record a reason to acknowledge this independence warning.");
+          setError(t("theSelectedAuditorOwnsOneOrMoreAudited"));
           return;
         }
         if (failure.code === "stale_revision") {
-          setError("This audit changed since you opened it. Close this panel and refresh.");
+          setError(t("thisAuditChangedSinceYouOpenedItClose"));
           return;
         }
         if (failure.code === "internal_audit_completed") {
-          setError("This internal audit is already completed and cannot be revised.");
+          setError(t("thisInternalAuditIsAlreadyCompletedAndCannot"));
           return;
         }
       }
-      setError("Could not save the internal audit. Try again.");
+      setError(t("couldNotSaveTheInternalAuditTryAgain"));
     } finally {
       if (!controller.signal.aborted) setBusy(false);
     }
@@ -343,29 +346,31 @@ export function InternalAuditFormDrawer({
 
   return (
     <FormDrawer
-      title={existing ? "Revise internal audit" : "Plan internal audit"}
-      subtitle={existing ? `Saves revision ${existing.audit.revision + 1} of ${existing.audit.title}` : undefined}
+      title={existing ? t("reviseInternalAudit") : t("planInternalAudit")}
+      subtitle={existing
+        ? t("savesRevision", { revision: formatCount(existing.audit.revision + 1), title: existing.audit.title })
+        : undefined}
       size="wide"
       isOpen
       onClose={onClose}
       onSubmit={() => void submit()}
-      submitLabel={existing ? "Save revision" : "Plan internal audit"}
+      submitLabel={existing ? t("saveRevision") : t("planInternalAudit")}
       isSubmitting={busy}
       isDirty={isDirty}
       disabledReason={missing ?? undefined}
       error={error || undefined}
     >
-      <FormSection title="Basics" description={existing ? undefined : "Record scope, criteria, and auditor independence."}>
+      <FormSection title={t("basics")} description={existing ? undefined : t("recordScopeCriteriaAndAuditorIndependence")}>
         <TextInput
-          label="Audit title"
+          label={t("auditTitle")}
           value={title}
           onChange={setTitle}
-          status={titleTooLong ? { type: "error", message: `Keep the audit title within ${GOVERNANCE_TITLE_MAX} characters.` } : undefined}
+          status={titleTooLong ? { type: "error", message: t("auditTitleLimit", { limit: GOVERNANCE_TITLE_MAX }) } : undefined}
           isDisabled={busy}
         />
         <FieldPair>
           <Selector
-            label="Status"
+            label={t("status")}
             options={AUDIT_STATUS_OPTIONS}
             value={status}
             onChange={(value) => {
@@ -374,17 +379,17 @@ export function InternalAuditFormDrawer({
             isDisabled={busy}
           />
           <DateField
-            label="Planned date (UTC)"
+            label={t("plannedDateUTC")}
             value={toDateValue(plannedDate)}
             onChange={(value) => setPlannedDate(value ?? "")}
             isDisabled={busy}
           />
         </FieldPair>
       </FormSection>
-      <FormSection title="Scope">
+      <FormSection title={t("scope")}>
         <TextArea
-          label="Audit scope"
-          description="Systems, teams, processes, or locations covered."
+          label={t("auditScope")}
+          description={t("systemsTeamsProcessesOrLocationsCovered")}
           value={scope}
           onChange={setScope}
           rows={3}
@@ -392,8 +397,8 @@ export function InternalAuditFormDrawer({
           isDisabled={busy}
         />
         <TextArea
-          label="Audit criteria"
-          description="Policies, standards, or control requirements evaluated against."
+          label={t("auditCriteria")}
+          description={t("policiesStandardsOrControlRequirementsEvaluatedAgainst")}
           value={criteria}
           onChange={setCriteria}
           rows={3}
@@ -402,11 +407,11 @@ export function InternalAuditFormDrawer({
         />
         <MultiSelector
           triggerDisplay="labels"
-          label="Framework references"
-          placeholder={frameworks.isLoading ? "Loading frameworks" : "Choose frameworks"}
+          label={t("frameworkReferences")}
+          placeholder={frameworks.isLoading ? t("loadingFrameworks") : t("chooseFrameworks")}
           hasSearch
           hasCreate
-          searchPlaceholder="Search or add framework"
+          searchPlaceholder={t("searchOrAddFramework")}
           formatValue={formatMultiFilterValue}
           options={frameworkOptions}
           value={frameworkCodes}
@@ -418,9 +423,9 @@ export function InternalAuditFormDrawer({
         />
         <MultiSelector
           triggerDisplay="labels"
-          label="Audited controls"
-          description="Checked against the auditor for independence."
-          placeholder={loadingOptions ? "Loading controls" : "Choose audited controls"}
+          label={t("auditedControls")}
+          description={t("checkedAgainstTheAuditorForIndependence")}
+          placeholder={loadingOptions ? t("loadingControls") : t("chooseAuditedControls")}
           formatValue={formatMultiFilterValue}
           options={controlOptions.map(({ value, label }) => ({ value, label }))}
           value={auditedControlIds}
@@ -435,8 +440,8 @@ export function InternalAuditFormDrawer({
         />
         <MultiSelector
           triggerDisplay="labels"
-          label="Program scope entries"
-          placeholder={loadingOptions ? "Loading scope entries" : "Choose scope entries"}
+          label={t("programScopeEntries")}
+          placeholder={loadingOptions ? t("loadingScopeEntries") : t("chooseScopeEntries")}
           formatValue={formatMultiFilterValue}
           options={scopeOptions}
           value={scopeEntryIds}
@@ -447,13 +452,13 @@ export function InternalAuditFormDrawer({
           isDisabled={busy}
         />
       </FormSection>
-      <FormSection title="Auditor and independence">
+      <FormSection title={t("auditorAndIndependence")}>
         <ContentStack>
         <PersonPicker
           access={access}
           role="operator"
-          label="Workspace member as auditor"
-          description="Pick a workspace member if the auditor is internal, so control ownership conflicts are checked."
+          label={t("workspaceMemberAsAuditor")}
+          description={t("pickAWorkspaceMemberIfTheAuditorIs")}
           value={auditorMemberId}
           onChange={handleSelectAuditorMember}
           knownPeople={knownPeople}
@@ -462,25 +467,25 @@ export function InternalAuditFormDrawer({
           isDisabled={busy}
         />
         <TextInput
-          label="Auditor name"
-          description="Full name of the internal or external auditor."
+          label={t("auditorName")}
+          description={t("fullNameOfTheInternalOrExternalAuditor")}
           value={auditorName}
           onChange={setAuditorName}
-          status={auditorNameTooLong ? { type: "error", message: `Keep the auditor's name within ${GOVERNANCE_TITLE_MAX} characters.` } : undefined}
+          status={auditorNameTooLong ? { type: "error", message: t("auditorLimit", { limit: GOVERNANCE_TITLE_MAX }) } : undefined}
           isDisabled={busy}
         />
         <TextInput
-          label="Auditor affiliation"
-          description="Team or external firm."
+          label={t("auditorAffiliation")}
+          description={t("teamOrExternalFirm")}
           value={auditorAffiliation}
           onChange={setAuditorAffiliation}
-          status={auditorAffiliationTooLong ? { type: "error", message: `Keep the auditor affiliation within ${GOVERNANCE_TITLE_MAX} characters.` } : undefined}
+          status={auditorAffiliationTooLong ? { type: "error", message: t("affiliationLimit", { limit: GOVERNANCE_TITLE_MAX }) } : undefined}
           isOptional
           isDisabled={busy}
         />
         <TextArea
-          label="Independence note"
-          description="Confirm that the auditor does not audit their own work and note any safeguards."
+          label={t("independenceNote")}
+          description={t("confirmThatTheAuditorDoesNotAuditTheir")}
           value={independenceNote}
           onChange={setIndependenceNote}
           rows={3}
@@ -492,12 +497,12 @@ export function InternalAuditFormDrawer({
             <Banner
               status="warning"
               role="alert"
-              title="Auditor owns audited controls"
-              description={`Independence warning: the selected auditor owns ${activeConflicts.map((item) => item.title).join(", ")}. Acknowledge with a reason before saving.`}
+              title={t("auditorOwnsAuditedControls")}
+              description={t("independenceWarning", { controls: activeConflicts.map((item) => item.title).join(", ") })}
             />
             <TextArea
-              label="Reason for acknowledging independence conflict"
-              description="Required when the auditor is the owner of an audited control. Recorded with your name and timestamp."
+              label={t("reasonForAcknowledgingIndependenceConflict")}
+              description={t("requiredWhenTheAuditorIsTheOwnerOf")}
               value={conflictReason}
               onChange={setConflictReason}
               rows={3}
@@ -507,8 +512,8 @@ export function InternalAuditFormDrawer({
           </ContentStack>
         )}
         <TextArea
-          label="Safe testing boundaries"
-          description="Read-only windows, system protections, and approvals for audit testing."
+          label={t("safeTestingBoundaries")}
+          description={t("readOnlyWindowsSystemProtectionsAndApprovalsFor")}
           value={testingGuardrails}
           onChange={setTestingGuardrails}
           rows={2}
@@ -519,17 +524,17 @@ export function InternalAuditFormDrawer({
         </ContentStack>
       </FormSection>
       {showFieldwork && (
-          <FormSection title="Audit fieldwork record" description="Required when marking the audit completed.">
+          <FormSection title={t("auditFieldworkRecord")} description={t("requiredWhenMarkingTheAuditCompleted")}>
             <ContentStack>
             <DateField
-              label="Audit date (UTC)"
+              label={t("auditDateUTC")}
               value={toDateValue(auditDate)}
               onChange={(value) => setAuditDate(value ?? "")}
               isOptional={status !== "completed"}
               isDisabled={busy}
             />
             <TextArea
-              label="Areas covered"
+              label={t("areasCovered")}
               value={areasCovered}
               onChange={setAreasCovered}
               rows={3}
@@ -538,7 +543,7 @@ export function InternalAuditFormDrawer({
               isDisabled={busy}
             />
             <TextArea
-              label="Evidence reviewed"
+              label={t("evidenceReviewed")}
               value={evidenceReviewed}
               onChange={setEvidenceReviewed}
               rows={3}
@@ -547,7 +552,7 @@ export function InternalAuditFormDrawer({
               isDisabled={busy}
             />
             <TextArea
-              label="Summary"
+              label={t("summary")}
               value={summary}
               onChange={setSummary}
               rows={3}
@@ -576,6 +581,7 @@ export function RecordFindingDrawer({
   onClose: () => void;
   onAccessChange: (error?: ApiError) => void;
 }) {
+  const { t } = useTranslation("audit-review");
   const [grade, setGrade] = useState<FindingGrade>("minor_nonconformity");
   const [title, setTitle] = useState("");
   const [description, setDescription] = useState("");
@@ -588,20 +594,20 @@ export function RecordFindingDrawer({
   useEffect(() => () => controllerRef.current?.abort(), []);
 
   const controlOptions = [
-    { value: "", label: "No specific control" },
+    { value: "", label: t("noSpecificControl") },
     ...audit.auditedControls.map((control) => ({ value: control.id, label: control.title })),
   ];
 
   const titleTooLong = title.trim().length > GOVERNANCE_TITLE_MAX;
   const clauseRefTooLong = clauseRef.trim().length > GOVERNANCE_CLAUSE_REF_MAX;
   const missing = !title.trim()
-    ? "Enter a finding title."
+    ? t("enterAFindingTitle")
     : titleTooLong
-      ? `Keep the finding title within ${GOVERNANCE_TITLE_MAX} characters.`
+      ? t("findingTitleLimit", { limit: GOVERNANCE_TITLE_MAX })
       : clauseRefTooLong
-        ? `Keep the clause reference within ${GOVERNANCE_CLAUSE_REF_MAX} characters.`
+        ? t("clauseLimit", { limit: GOVERNANCE_CLAUSE_REF_MAX })
         : !description.trim()
-          ? "Describe the finding."
+          ? t("describeTheFinding")
           : null;
 
   const isDirty = grade !== "minor_nonconformity"
@@ -639,7 +645,7 @@ export function RecordFindingDrawer({
         onAccessChange(failure);
         return;
       }
-      setError("Could not record the finding. Try again.");
+      setError(t("couldNotRecordTheFindingTryAgain"));
     } finally {
       if (!controller.signal.aborted) setBusy(false);
     }
@@ -647,20 +653,20 @@ export function RecordFindingDrawer({
 
   return (
     <FormDrawer
-      title="Record audit finding"
-      subtitle={`Records revision ${audit.audit.revision + 1} of ${audit.audit.title}`}
+      title={t("recordAuditFinding")}
+      subtitle={t("recordsRevision", { revision: formatCount(audit.audit.revision + 1), title: audit.audit.title })}
       size="wide"
       isOpen
       onClose={onClose}
       onSubmit={() => void submit()}
-      submitLabel="Record finding"
+      submitLabel={t("recordFinding")}
       isSubmitting={busy}
       isDirty={isDirty}
       disabledReason={missing ?? undefined}
       error={error || undefined}
     >
       <Selector
-        label="Grade"
+        label={t("grade")}
         options={FINDING_GRADE_OPTIONS}
         value={grade}
         onChange={(value) => {
@@ -676,14 +682,14 @@ export function RecordFindingDrawer({
         isDisabled={busy}
       />
       <TextInput
-        label="Finding title"
+        label={t("findingTitle")}
         value={title}
         onChange={setTitle}
-        status={titleTooLong ? { type: "error", message: `Keep the finding title within ${GOVERNANCE_TITLE_MAX} characters.` } : undefined}
+        status={titleTooLong ? { type: "error", message: t("findingTitleLimit", { limit: GOVERNANCE_TITLE_MAX }) } : undefined}
         isDisabled={busy}
       />
       <TextArea
-        label="Description"
+        label={t("description")}
         value={description}
         onChange={setDescription}
         rows={4}
@@ -692,7 +698,7 @@ export function RecordFindingDrawer({
       />
       {audit.auditedControls.length > 0 && (
         <Selector
-          label="Related control"
+          label={t("relatedControl")}
           options={controlOptions}
           value={controlId}
           onChange={(value) => setControlId(value ?? "")}
@@ -701,11 +707,11 @@ export function RecordFindingDrawer({
         />
       )}
       <TextInput
-        label="Clause or requirement reference"
-        description="For example 9.2 or A.5.35."
+        label={t("clauseOrRequirementReference")}
+        description={t("forExample92OrA535")}
         value={clauseRef}
         onChange={setClauseRef}
-        status={clauseRefTooLong ? { type: "error", message: `Keep the clause reference within ${GOVERNANCE_CLAUSE_REF_MAX} characters.` } : undefined}
+        status={clauseRefTooLong ? { type: "error", message: t("clauseLimit", { limit: GOVERNANCE_CLAUSE_REF_MAX }) } : undefined}
         isOptional
         isDisabled={busy}
       />

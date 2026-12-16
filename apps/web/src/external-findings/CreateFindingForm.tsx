@@ -1,3 +1,4 @@
+import { useTranslation } from "react-i18next";
 import { TextArea } from "@astryxdesign/core/TextArea";
 import { TextInput } from "@astryxdesign/core/TextInput";
 import type { WorkspaceAccess } from "../api";
@@ -54,46 +55,47 @@ export function CreateFindingForm({
   onSubmit,
   onCancel,
 }: CreateFindingFormProps) {
+  const { t } = useTranslation("audit-review");
   const isDirty = title !== (regressionOf?.title ?? "") || scope !== (regressionOf?.scope ?? "") || testerId !== "" || ownerId !== "";
 
   return (
     <FormDrawer
       isOpen={isOpen}
-      title={regressionOf ? "Record regression" : "New finding"}
+      title={regressionOf ? t("recordRegression") : t("newFinding")}
       size="wide"
       onClose={onCancel}
       onSubmit={() => void onSubmit()}
-      submitLabel={regressionOf ? "Record regression" : "Create finding"}
+      submitLabel={regressionOf ? t("recordRegression") : t("createFinding")}
       isSubmitting={busy}
       isDirty={isDirty}
       disabledReason={validation.missing}
       error={error || undefined}
     >
-      <FormSection title="Basics" description={regressionOf ? `Creates a new finding linked to “${regressionOf.title}”. The earlier record stays unchanged.` : undefined}>
+      <FormSection title={t("basics")} description={regressionOf ? t("newRegression", { title: regressionOf.title }) : undefined}>
         <TextInput
-          label="Title"
+          label={t("title")}
           value={title}
           onChange={onTitleChange}
           isDisabled={busy}
           status={submitted && validation.titleError ? { type: "error", message: validation.titleError } : undefined}
         />
         <TextArea
-          label="Scope"
+          label={t("scope")}
           value={scope}
           onChange={onScopeChange}
           isDisabled={busy}
           rows={4}
           maxLength={TEXT_MAX}
-          description="What was tested and where."
+          description={t("whatWasTestedAndWhere")}
           status={submitted && validation.scopeError ? { type: "error", message: validation.scopeError } : undefined}
         />
       </FormSection>
-      <FormSection title="People">
+      <FormSection title={t("people")}>
         <FieldPair>
           <PersonPicker
             access={access}
             role="tester"
-            label="Tester"
+            label={t("tester")}
             value={testerId}
             onChange={onTesterIdChange}
             onReturnedIdsChange={onReturnedTesterIdsChange}
@@ -104,7 +106,7 @@ export function CreateFindingForm({
           <PersonPicker
             access={access}
             role="operator"
-            label="Remediation owner"
+            label={t("remediationOwner")}
             value={ownerId}
             onChange={onOwnerIdChange}
             onReturnedIdsChange={onReturnedOwnerIdsChange}

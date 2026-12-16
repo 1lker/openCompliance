@@ -1,10 +1,13 @@
+import { useTranslation } from "react-i18next";
+import { formatInlineCount, translate } from "../i18n/workspaceAdmin";
 import { Button } from "@astryxdesign/core/Button";
 import { CheckboxInput } from "@astryxdesign/core/CheckboxInput";
 import { Text } from "@astryxdesign/core/Text";
 import { TextArea } from "@astryxdesign/core/TextArea";
 import { useState } from "react";
+import { formatNumber, i18n } from "../i18n";
 import type { WorkspaceAccess } from "../api";
-import { memberLabel } from "../people/personRecord";
+import { memberLabel } from "./memberText";
 import type { ApiError } from "../shared/apiError";
 import { codePointLength, trimProgramText } from "../shared/decoders";
 import { TEXT_MAX } from "../shared/limits";
@@ -21,44 +24,13 @@ import {
 /** What the handover leads to once it is saved. */
 export type HandoverPurpose = "deactivate" | "role";
 
-const GROUP_TITLES: Record<OwnedKind, string> = {
-  control: "Controls",
-  risk: "Risks",
-  evidence_request: "Evidence requests",
-  remediation_task: "Remediation tasks",
-  corrective_action: "Corrective actions",
-  policy: "Policies",
-};
+const KINDS: readonly OwnedKind[] = [
+  "control", "risk", "evidence_request", "remediation_task", "corrective_action", "policy",
+];
+const SKIP_CAUSES: readonly SkippedHandoverItem["reason"][] = ["owner_deactivated", "owner_not_allowed", "not_owned"];
 
-const OWNER_LABELS: Record<OwnedKind, string> = {
-  control: "New control owner",
-  risk: "New risk owner",
-  evidence_request: "New evidence request assignee",
-  remediation_task: "New remediation task owner",
-  corrective_action: "New corrective action owner",
-  policy: "New policy owner",
-};
-
-const ITEM_NOUNS: Record<OwnedKind, readonly [one: string, many: string]> = {
-  control: ["control", "controls"],
-  risk: ["risk", "risks"],
-  evidence_request: ["evidence request", "evidence requests"],
-  remediation_task: ["remediation task", "remediation tasks"],
-  corrective_action: ["corrective action", "corrective actions"],
-  policy: ["policy", "policies"],
-};
-
-const KINDS = Object.keys(GROUP_TITLES) as OwnedKind[];
-
-/** Why an item stayed with its owner, as the end of "1 item was not handed over: …". */
-const SKIP_CAUSES: Record<SkippedHandoverItem["reason"], string> = {
-  owner_deactivated: "a new owner was deactivated",
-  owner_not_allowed: "the new owner may not own it",
-  not_owned: "it changed hands",
-};
-
-function count(total: number, [one, many]: readonly [string, string]): string {
-  return `${total} ${total === 1 ? one : many}`;
+function itemCount(kind: OwnedKind, count: number) {
+  return translate(`members.handover.items.${kind}`, { count, value: formatInlineCount(count) });
 }
 
 export type HandoverInput = { reason: string; assignments: HandoverAssignment[] };
@@ -70,16 +42,22 @@ export type HandoverWaiting = { handedOver: readonly HandedOverItem[]; skipped: 
 function movedSentence(handedOver: readonly HandedOverItem[]): string {
   const groups = KINDS.flatMap((kind) => {
     const total = handedOver.filter((item) => item.kind === kind).length;
-    return total > 0 ? [`${GROUP_TITLES[kind]} (${total})`] : [];
-  }).map((group, index) => (index === 0 ? group : group.toLowerCase()));
-  return groups.length > 0 ? `${new Intl.ListFormat("en", { type: "conjunction" }).format(groups)} were handed over.` : "";
+    const group = translate(`members.handover.group.${kind}`);
+    return total > 0 ? [translate("members.handover.groupCount", { group, value: formatInlineCount(total) })] : [];
+  }).map((group, index) => (index === 0 ? group : group.toLocaleLowerCase(i18n.language)));
+  if (!groups.length) return "";
+  return translate("members.handover.moved", {
+    list: new Intl.ListFormat(i18n.language, { type: "conjunction" }).format(groups),
+  });
 }
 
 /** One sentence for each reason an item stayed: "1 item was not handed over: a new owner was deactivated." */
 function leftSentences(skipped: readonly SkippedHandoverItem[]): string[] {
-  return (Object.keys(SKIP_CAUSES) as SkippedHandoverItem["reason"][]).flatMap((reason) => {
-    const total = skipped.filter((item) => item.reason === reason).length;
-    return total > 0 ? [`${total === 1 ? "1 item was" : `${total} items were`} not handed over: ${SKIP_CAUSES[reason]}.`] : [];
+  return SKIP_CAUSES.flatMap((reason) => {
+    const count = skipped.filter((item) => item.reason === reason).length;
+    return count > 0 ? [translate("members.handover.left", {
+      count, value: formatInlineCount(count), reason: translate(`members.handover.skipped.${reason}`),
+    })] : [];
   });
 }
 
@@ -124,6 +102,7 @@ export default function HandoverDrawer({
   onSubmit: (input: HandoverInput) => void;
   onAuthFailure: (error?: ApiError) => void;
 }) {
+  const { t } = useTranslation("workspace-admin");
   // The new owner chosen for a group or an item, and the owners the server returned to each field.
   const [owners, setOwners] = useState<Record<string, string>>({});
   const [returned, setReturned] = useState<Record<string, ReadonlySet<string>>>({});
@@ -157,19 +136,19 @@ export default function HandoverDrawer({
   const reasonError = !handingOver
     ? ""
     : !trimmedReason || trimmedReason.includes("\0")
-      ? "Enter the reason for the handover."
+      ? t("members.handover.reasonRequired")
       : codePointLength(trimmedReason) > TEXT_MAX
-        ? "Use up to 2,000 characters."
+        ? t("members.handover.reasonTooLong", { limit: formatNumber(TEXT_MAX) })
         : "";
   const disabledReason = departed
-    ? "Choose another new owner where the one chosen was deactivated."
+    ? t("members.handover.replaceOwner")
     : leftCount > 0 && !leaveRest
-      ? "Choose a new owner for each group, or leave the rest without an active owner."
+      ? t("members.handover.chooseOrLeave")
       : undefined;
   const name = memberLabel(member);
   const submitLabel = purpose === "deactivate"
-    ? handingOver ? "Hand over and deactivate" : "Deactivate member"
-    : handingOver ? "Hand over and change role" : "Change role";
+    ? handingOver ? t("members.handover.deactivate") : t("members.deactivateMember")
+    : handingOver ? t("members.handover.changeRole") : t("members.changeRole");
   const isDirty = plan.some(({ group, items }) => owners[group.kind] || items.some(({ slot }) => owners[slot]))
     || (groups.length > 0 && (leaveRest || reason !== ""));
 
@@ -219,11 +198,11 @@ export default function HandoverDrawer({
         value={owners[slot] ?? ""}
         onChange={(memberId) => chooseOwner(slot, memberId)}
         onReturnedIdsChange={(ids) => setReturned((current) => ({ ...current, [slot]: ids }))}
-        disabledMemberReason={(memberId) => (memberId === member.memberId ? "Owns this work now" : undefined)}
+        disabledMemberReason={(memberId) => (memberId === member.memberId ? t("members.handover.currentOwner") : undefined)}
         onAuthFailure={onAuthFailure}
         isOptional
         isDisabled={busy}
-        status={isDeparted(slot) ? { type: "error", message: "Deactivated after being chosen. Choose another owner." } : undefined}
+        status={isDeparted(slot) ? { type: "error", message: t("members.handover.deactivated") } : undefined}
       />
     );
   }
@@ -231,8 +210,9 @@ export default function HandoverDrawer({
   const moved = waiting ? movedSentence(waiting.handedOver) : "";
   return (
     <FormDrawer
-      title={`Hand over ${name}'s work`}
-      subtitle={purpose === "deactivate" ? "Before deactivating" : "Before the role change"}
+      cancelLabel={t("cancel")}
+      title={t("members.handover.title", { name })}
+      subtitle={purpose === "deactivate" ? t("members.handover.beforeDeactivate") : t("members.handover.beforeChange")}
       size="wide"
       onClose={onClose}
       onSubmit={submit}
@@ -245,22 +225,22 @@ export default function HandoverDrawer({
       {waiting && !error && (
         <Notice
           status="warning"
-          title={purpose === "deactivate" ? `${name} is still active.` : `${name} keeps their current role.`}
+          title={purpose === "deactivate" ? t("members.handover.active", { name }) : t("members.handover.keptRole", { name })}
           description={[moved, ...(groups.length > 0 ? leftSentences(waiting.skipped) : [])].filter(Boolean).join(" ") || undefined}
         />
       )}
-      {groups.length === 0 && <Text color="secondary">Nothing is left to hand over.</Text>}
+      {groups.length === 0 && <Text color="secondary">{t("members.handover.empty")}</Text>}
       {plan.map(({ group, items, itemGone }) => {
         const more = group.total - group.items.length;
         return (
-          <FormSection key={group.kind} title={GROUP_TITLES[group.kind]}>
-            {ownerPicker(group.kind, group.kind, OWNER_LABELS[group.kind])}
+          <FormSection key={group.kind} title={t(`members.handover.group.${group.kind}`)}>
+            {ownerPicker(group.kind, group.kind, t(`members.handover.owner.${group.kind}`))}
             <FoldedRows
               key={itemGone ? "open" : "folded"}
               defaultIsOpen={itemGone}
-              label={count(group.total, ITEM_NOUNS[group.kind])}
+              label={itemCount(group.kind, group.total)}
             >
-              <Rows aria-label={GROUP_TITLES[group.kind]}>
+              <Rows aria-label={t(`members.handover.group.${group.kind}`)}>
                 {items.map(({ item, slot }) => (
                   <ListRow
                     key={slot}
@@ -268,27 +248,27 @@ export default function HandoverDrawer({
                     meta={item.detail ?? undefined}
                     menu={(
                       <Button
-                        label={choosing.has(slot) ? "Use group owner" : "Choose owner"}
-                        aria-label={`${choosing.has(slot) ? "Use group owner" : "Choose owner"} for ${item.title}`}
+                        label={choosing.has(slot) ? t("members.handover.useGroup") : t("members.handover.choose")}
+                        aria-label={t(choosing.has(slot) ? "members.handover.useGroupFor" : "members.handover.chooseFor", { title: item.title })}
                         variant="ghost"
                         isDisabled={busy}
                         onClick={() => toggleOwnOwner(slot)}
                       />
                     )}
-                    body={choosing.has(slot) ? ownerPicker(slot, group.kind, `New owner of ${item.title}`) : undefined}
+                    body={choosing.has(slot) ? ownerPicker(slot, group.kind, t("members.handover.newOwner", { title: item.title })) : undefined}
                   />
                 ))}
-                {more > 0 && <ListRow title={`${count(more, ITEM_NOUNS[group.kind])} more`} />}
+                {more > 0 && <ListRow title={t("members.handover.more", { items: itemCount(group.kind, more) })} />}
               </Rows>
             </FoldedRows>
           </FormSection>
         );
       })}
       {(leftCount > 0 || handingOver) && (
-        <FormSection title="Confirmation">
+        <FormSection title={t("confirmation")}>
       {leftCount > 0 && (
         <CheckboxInput
-          label={`Leave ${count(leftCount, ["item", "items"])} without an active owner`}
+          label={t("members.handover.leave", { count: leftCount, value: formatInlineCount(leftCount) })}
           value={leaveRest}
           isDisabled={busy}
           onChange={setLeaveRest}
@@ -296,7 +276,7 @@ export default function HandoverDrawer({
       )}
       {handingOver && (
         <TextArea
-          label="Reason"
+          label={t("members.handover.reason")}
           value={reason}
           onChange={setReason}
           isDisabled={busy}

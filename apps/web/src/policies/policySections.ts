@@ -1,3 +1,4 @@
+import type { TFunction } from "i18next";
 import { keepPreviousData, useQuery } from "@tanstack/react-query";
 import type { WorkspaceAccess } from "../api";
 import { withRequestTimeout } from "../shared/timeouts";
@@ -8,13 +9,15 @@ import { listPolicies, type Policy, type PolicyListFilters } from "./transport";
 export type PolicySectionKey = "needs_decision" | "review_overdue" | "drafts" | "in_force" | "retired";
 
 /** The library's groups in need order: the groups that ask for work come first and open, the rest start folded. */
-export const POLICY_SECTIONS: readonly { key: PolicySectionKey; label: string; isOpen: boolean }[] = [
-  { key: "needs_decision", label: "Needs a decision", isOpen: true },
-  { key: "review_overdue", label: "Review overdue", isOpen: true },
-  { key: "drafts", label: "Drafts", isOpen: true },
-  { key: "in_force", label: "In force", isOpen: true },
-  { key: "retired", label: "Retired", isOpen: false },
-];
+export function policySections(t: TFunction<"policies-risks-checks">): readonly { key: PolicySectionKey; label: string; isOpen: boolean }[] {
+  return [
+    { key: "needs_decision", label: t("policies.needsADecision"), isOpen: true },
+    { key: "review_overdue", label: t("policies.reviewOverdue"), isOpen: true },
+    { key: "drafts", label: t("policies.drafts"), isOpen: true },
+    { key: "in_force", label: t("policies.inForce"), isOpen: true },
+    { key: "retired", label: t("policies.retired"), isOpen: false },
+  ];
+}
 
 /**
  * The one group a policy sits in, the first that matches from the top. The row keeps its own exact state; the group
