@@ -189,9 +189,14 @@ function queue(page: Page) {
   return page.getByRole("region", { name: "Needs attention", exact: true });
 }
 
-/** The queue's rows that show: one list item each. A folded section's rows do not show. */
+/** The queue's work rows that show, one list item each, in every section's list. A folded section's rows do not show. */
 function queueRows(page: Page) {
-  return queue(page).getByRole("listitem");
+  return queue(page).getByRole("list", { name: "Needs attention", exact: true }).getByRole("listitem");
+}
+
+/** The facts column's frameworks block. */
+function frameworksBlock(page: Page) {
+  return page.getByRole("region", { name: "Coverage", exact: true }).getByRole("region", { name: "Frameworks", exact: true });
 }
 
 /** The queue's section triggers in order, each its label and count ("Overdue 1"). */
@@ -328,7 +333,7 @@ test("links the waiting audit count to the open requests, excluding sent and clo
   await expect(queue(page).getByRole("button", { name: "Audit requests 3", exact: true })).toHaveAttribute("aria-expanded", "true");
   await expect(queue(page).getByRole("link", { name: "Annual review", exact: true }))
     .toHaveAttribute("href", "/audits/engagements?engagement=eng-1&section=requests");
-  const requestRow = queueRows(page).filter({ hasText: "Annual review" });
+  const requestRow = queue(page).getByRole("list", { name: "Audit requests", exact: true }).getByRole("listitem");
   await expect(requestRow).toContainText("3 requests waiting");
   await expect(requestRow).toContainText("1 overdue");
   await expect(queue(page).getByText("Assigned to you", { exact: true })).toBeVisible();
@@ -738,7 +743,7 @@ test("keeps the framework counts under a refresh warning with their load time wh
   await expect(link).toBeVisible();
   await expect(coverage.getByRole("alert")).toHaveCount(0);
   await expect(coverage.getByRole("status").filter({ hasText: "could not be refreshed" })).toHaveCount(0);
-  await expect(coverage.locator(".oc-region-title-row")).toContainText(/Framework counts loaded .*20\d\d/);
+  await expect(frameworksBlock(page)).toContainText(/Framework counts loaded .*20\d\d/);
 
   fail = false;
   await page.getByRole("button", { name: "Retry", exact: true }).click();
@@ -870,7 +875,10 @@ test("shows one banner for the page when several parts cannot be refreshed, name
   for (const name of ["Needs attention", "Coverage", "Recent activity"]) {
     const region = page.getByRole("region", { name, exact: true });
     await expect(region.getByRole("status").filter({ hasText: "could not be refreshed" })).toHaveCount(0);
-    await expect(region.locator(".oc-region-title-row")).toContainText(/loaded .*20\d\d/i);
+  }
+  for (const heading of [queue(page).locator(".oc-region-title-row"), frameworksBlock(page),
+    page.getByRole("region", { name: "Recent activity", exact: true }).locator(".oc-region-title-row")]) {
+    await expect(heading).toContainText(/loaded .*20\d\d/i);
   }
 
   fail = false;
@@ -954,7 +962,7 @@ test("shows the error banner, naming every failed part, when one part has nothin
   await expect(queue(page).getByText("Not available", { exact: true })).toHaveCount(0);
   await expect(queue(page).locator(".oc-region-title-row")).toContainText(/Loaded .*20\d\d/);
   await expect(coverage.getByText(/not available/i)).toBeVisible();
-  await expect(coverage.locator(".oc-region-title-row")).not.toContainText(/loaded/i);
+  await expect(frameworksBlock(page)).not.toContainText(/loaded/i);
 
   failQueue = false;
   failCounts = false;
@@ -988,6 +996,7 @@ test("lists a risk acceptance waiting on the approver and an accepted risk past 
     },
   } }));
   await page.goto("/");
+  await openSections(page);
 
   const row = queueRows(page).filter({ hasText: decision.title });
   await expect(row.getByText("Risk acceptance", { exact: true })).toBeVisible();
@@ -998,7 +1007,7 @@ test("lists a risk acceptance waiting on the approver and an accepted risk past 
   await expect(due).toContainText(/Overdue/);
   await expect(due.locator(`time[datetime="${review.dueOn}"]`)).toHaveCount(1);
   await expect(due.getByRole("link", { name: review.title, exact: true })).toHaveAttribute("href", "/risk-register?risk=29&tab=acceptance");
-  await expect(queue(page).getByText(/^5 open/)).toBeVisible();
+  await expect(queue(page).getByText(/\b5 open$/)).toBeVisible();
 });
 
 test("a fix waiting for verification opens its task in place from Home, and verifying it reads the queue again", async ({ page }) => {
@@ -1023,6 +1032,7 @@ test("a fix waiting for verification opens its task in place from Home, and veri
   });
 
   await page.goto("/");
+  await openSections(page);
   await queueRows(page).filter({ hasText: waiting.title }).getByRole("link", { name: waiting.title, exact: true }).click();
   const drawer = page.getByRole("dialog", { name: waiting.title });
   await expect(drawer.getByText(assignee.displayName, { exact: true })).toBeVisible();
