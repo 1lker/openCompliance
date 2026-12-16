@@ -82460,6 +82460,7 @@
           "state",
           "classification",
           "details",
+          "reviewOverdue",
           "firstSeenAt",
           "lastSeenAt",
           "changedAt"
@@ -82544,6 +82545,10 @@
             ],
             "format": "date",
             "description": "When a member reviews a manual asset next."
+          },
+          "reviewOverdue": {
+            "type": "boolean",
+            "description": "Whether the review day of an active asset has passed, by the server's clock."
           },
           "scopeEntry": {
             "oneOf": [

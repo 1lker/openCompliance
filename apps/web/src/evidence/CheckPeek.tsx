@@ -22,7 +22,7 @@ import { CheckResultBadge } from "../ui/status/CheckResultBadge";
 import { WrittenText } from "../ui/WrittenText";
 import { reachesSection } from "../workspace-session/capabilities";
 import { CheckSourceFacts, checkSubjectText } from "./CheckSourceFacts";
-import { observationDetail } from "./observationDetail";
+import { ObservationDetailText } from "./ObservationDetailText";
 
 class CheckScopeError extends Error {
   constructor() {
@@ -235,7 +235,7 @@ export default function CheckPeek({
                         <Text type="supporting" color="secondary" hasTabularNumbers>
                           <DateText value={observation.recordedAt} withTime />
                         </Text>
-                        <WrittenText>{observationDetail(observation.detail)}</WrittenText>
+                        <ObservationDetailText detail={observation.detail} />
                       </TightStack>
                     )}
                   />

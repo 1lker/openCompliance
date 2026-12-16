@@ -745,7 +745,7 @@ test("the example workspace shows its example connection and offers no server st
   // connection and its tests instead of the not-set-up notice.
   const connection = page.getByRole("region", { name: "Connection", exact: true });
   await expect(connection).toBeVisible();
-  await expect(connection).toContainText("Example workspace: this connection reads a synthetic account");
+  await expect(page.getByText("Example data: this connection reads a synthetic account")).toBeVisible();
   await expect(page.getByRole("group", { name: "AWS", exact: true })).toHaveCount(0);
   await expect(turnOnSteps(page)).toHaveCount(0);
   await expect(page.getByRole("button", { name: /^Connect/ })).toHaveCount(0);
