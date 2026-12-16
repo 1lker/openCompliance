@@ -1,14 +1,16 @@
 //! A PDF file of A4 pages, laid out here and written by the policy PDF writer in its bundled
 //! Roboto faces (`control_register::policies::pdf`): each face a file uses is embedded as a subset
 //! with a ToUnicode map, so every character the faces carry prints offline and can be searched and
-//! copied. Text is wrapped by the faces' own glyph advances; every page ends with its page number.
+//! copied. Text is wrapped by the faces' own glyph advances; every page ends with its page number,
+//! and the first page carries the workspace's logo in its top margin when there is one.
 
 use std::io;
 
 use super::{Block, Document, printable};
 use crate::control_register::policies::pdf::{
-    Fonts, Op, PAGE_HEIGHT, PAGE_WIDTH, Style as Face, write,
+    Fonts, Op, PAGE_HEIGHT, PAGE_WIDTH, Style as Face, letterhead, write,
 };
+use open_compliance_core::workspace_logo::PrintLogo;
 
 const MARGIN: f32 = 56.0;
 /// The lowest baseline body text may take; the page number sits below it.
@@ -142,8 +144,8 @@ impl<'f> Layout<'f> {
     }
 }
 
-/// The PDF file of `document`.
-pub fn render(document: &Document) -> io::Result<Vec<u8>> {
+/// The PDF file of `document`, under the workspace's `logo` when it has one.
+pub fn render(document: &Document, logo: Option<&PrintLogo>) -> io::Result<Vec<u8>> {
     let unavailable = || io::Error::other("the bundled fonts could not be read or cut down");
     let fonts = Fonts::load().map_err(|_| unavailable())?;
     let mut layout = Layout::new(&fonts);
@@ -172,11 +174,12 @@ pub fn render(document: &Document) -> io::Result<Vec<u8>> {
                 .filter(|line| !line.text.is_empty())
                 .map(|line| placed(line.style, line.baseline, line.text))
                 .chain([placed(NOTE, MARGIN - NOTE.size, footer)])
+                .chain(logo.filter(|_| index == 0).map(letterhead))
                 .collect()
         })
         .collect();
     let title: String = document.title.chars().filter(|c| printable(*c)).collect();
-    write(&fonts, &title, &pages).map_err(|_| unavailable())
+    write(&fonts, &title, &pages, logo).map_err(|_| unavailable())
 }
 
 /// A line of text placed at the left margin on `baseline`.

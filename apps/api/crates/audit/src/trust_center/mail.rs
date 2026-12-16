@@ -111,12 +111,29 @@ async fn deliver_one(state: &AppState, mailer: &Mailer) -> Result<bool, AppError
     .fetch_optional(&mut *tx)
     .await
     .map_err(errors::database_unavailable)?;
+    let logo = match &delivery {
+        Some(delivery) => {
+            open_compliance_core::workspace_logo::load(&mut tx, &delivery.workspace_id)
+                .await
+                .map_err(errors::database_unavailable)?
+        }
+        None => None,
+    };
     tx.commit().await.map_err(errors::database_unavailable)?;
     let Some(delivery) = delivery else {
         return Ok(false);
     };
     let (subject, body) = delivery.message(&state.access, &token);
-    if mailer.send(&delivery.email, subject, body).await.is_ok() {
+    // The workspace's logo, decoded with the transaction ended.
+    let logo = match logo {
+        Some(stored) => stored.print().await,
+        None => None,
+    };
+    if mailer
+        .send(&delivery.email, subject, body, logo)
+        .await
+        .is_ok()
+    {
         sqlx::query(
             "UPDATE trust_center_mail SET next_attempt = NULL WHERE id = $1 AND token_digests @> ARRAY[$2::bytea]",
         )

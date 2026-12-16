@@ -344,6 +344,9 @@ async fn session_member(
 ) -> Result<Option<Member>, AppError> {
     let member = match assistant::current() {
         Some(assistant) => assistant::member(connection, &assistant).await?,
+        None if crate::api_tokens::delegated() => {
+            Some(crate::api_tokens::delegated_member(connection).await?)
+        }
         None => session_holder(connection, policy, headers).await?,
     };
     if let Some(member) = &member
