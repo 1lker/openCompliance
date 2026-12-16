@@ -1,5 +1,5 @@
 import { expect, test, type Page } from "@playwright/test";
-import { navigationToggle } from "./support/workspaceNavigation";
+import { followRailLink, navigationToggle } from "./support/workspaceNavigation";
 import { isRedirect } from "@tanstack/react-router";
 import { existsSync } from "node:fs";
 import { basename, resolve } from "node:path";
