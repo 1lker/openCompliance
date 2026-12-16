@@ -213,7 +213,9 @@ test("keeps the Controls register mounted across in-register URL updates without
     });
     expect(stillMountedAfterFilters).toBe(true);
 
-    // Stepping Next/Previous and closing the peek stay settled without redundant /api/session checks.
+    // Stepping Next/Previous and closing the peek stay settled without redundant /api/session checks. The excluded
+    // control's group starts folded; opened, the peek steps into it.
+    await page.getByRole("button", { name: "Excluded and retired 1", exact: true }).click();
     await page.getByRole("link", { name: first.title }).click();
     await expect(page.getByRole("dialog", { name: first.title })).toBeVisible();
     await page.evaluate(() => {
@@ -316,7 +318,8 @@ test("keeps a just-saved revision visible during relist, adopts exact server ord
       return route.fulfill({ json: { access: operator, controls: sorted, nextBefore: null, hasMore: false, owners: [priya] } });
     }
     if (mode === "thirty-row-create") {
-      thirtyListReads += 1;
+      // Counts the reads of the first page; the later pages are read to group the register by health.
+      if (!new URL(route.request().url()).searchParams.has("page")) thirtyListReads += 1;
       return route.fulfill({
         json: { access: operator, controls: thirtyControls, nextBefore: "130", hasMore: true, owners: [priya] },
       });

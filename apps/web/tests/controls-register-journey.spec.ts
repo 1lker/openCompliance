@@ -101,10 +101,6 @@ const pageOneAll = [
   overdueControl,
   ...Array.from({ length: 29 }, (_, idx) => makeFillerControl(idx + 1, idx % 2 === 0 ? [soc2] : [iso27001])),
 ];
-const pageOneIso = [
-  overdueControl,
-  ...Array.from({ length: 29 }, (_, idx) => makeFillerControl(idx + 1, [iso27001])),
-];
 
 async function mockControlRecordEndpoints(page: Page, control: ControlFixture) {
   await page.route(`**/api/controls/${control.id}/revisions*`, (route) =>
@@ -148,20 +144,24 @@ test("filters the controls register by framework, shows the total, and opens an 
   const requests: URLSearchParams[] = [];
   await page.route("**/api/session", (route) => route.fulfill({ json: operator }));
   await page.route("**/api/authentication", (route) => route.fulfill({ json: { oidc: false } }));
+  const allRegister = [
+    overdueControl,
+    ...Array.from({ length: 81 }, (_, idx) => makeFillerControl(idx + 1, idx % 2 === 0 ? [soc2] : [iso27001])),
+  ];
+  const isoRegister = [overdueControl, ...Array.from({ length: 37 }, (_, idx) => makeFillerControl(idx + 1, [iso27001]))];
   await page.route(/\/api\/controls(?:\?|$)/, (route) => {
     const params = new URL(route.request().url()).searchParams;
     requests.push(params);
     const framework = params.get("framework");
-    const isIso = framework === iso27001.id;
-    const controls = isIso ? pageOneIso : pageOneAll;
-    const totalCount = isIso ? 38 : 82;
+    const register = framework === iso27001.id ? isoRegister : allRegister;
+    const pageNumber = Number(params.get("page") ?? "1");
     return route.fulfill({
       json: {
         access: operator,
-        controls,
+        controls: register.slice((pageNumber - 1) * 30, pageNumber * 30),
         nextBefore: null,
-        hasMore: true,
-        totalCount,
+        hasMore: pageNumber * 30 < register.length,
+        totalCount: register.length,
         owners: [priya],
         frameworks: [iso27001, soc2],
       },
@@ -170,12 +170,13 @@ test("filters the controls register by framework, shows the total, and opens an 
   await mockControlRecordEndpoints(page, overdueControl);
 
   await page.goto("/controls");
-  const table = page.getByRole("table", { name: "Control definitions" });
+  // The register is grouped by health over all its pages; the stale control is in the first group.
+  const table = page.getByRole("table", { name: "Needs attention", exact: true });
   await expect(table).toBeVisible();
 
-  // Default order sends next_review_asc and reports the full range and server total.
+  // Default order sends next_review_asc and reports the server total.
   expect(requests.at(-1)?.get("sort")).toBe("next_review_asc");
-  await expect(page.getByText("1–30 of 82", { exact: true })).toBeVisible();
+  await expect(page.getByText("82 controls", { exact: true })).toBeVisible();
 
   // Filter by ISO/IEC 27001:2022, verify reload persistence, and see the overdue control first on page 1.
   const frameworkFilter = page.getByRole("combobox", { name: "Framework", exact: true });
@@ -187,12 +188,12 @@ test("filters the controls register by framework, shows the total, and opens an 
   await page.getByRole("option", { name: iso27001.name, exact: true }).click();
 
   await expect(page).toHaveURL(/[?&]framework=202(?:&|$)/);
-  await expect(page.getByText("1–30 of 38", { exact: true })).toBeVisible();
+  await expect(page.getByText("38 controls", { exact: true })).toBeVisible();
   expect(requests.at(-1)?.get("framework")).toBe(iso27001.id);
 
   await page.reload();
   await expect(page).toHaveURL(/[?&]framework=202(?:&|$)/);
-  await expect(page.getByText("1–30 of 38", { exact: true })).toBeVisible();
+  await expect(page.getByText("38 controls", { exact: true })).toBeVisible();
   expect(requests.at(-1)?.get("framework")).toBe(iso27001.id);
 
   const firstBodyRow = table.getByRole("row").nth(1);
@@ -238,7 +239,7 @@ test("keeps each row's actions button inside the page's content inset on a phone
     }));
 
   await page.goto("/controls");
-  const table = page.getByRole("table", { name: "Control definitions" });
+  const table = page.getByRole("table", { name: "Needs attention", exact: true });
   await expect(table).toBeVisible();
   const actions = table.getByRole("row").nth(1).getByRole("button", { name: `Actions for ${overdueControl.title}`, exact: true });
   await expect(actions).toBeVisible();
@@ -330,8 +331,9 @@ test("keeps the bulk request evidence draft open on 403 and 401 until retried an
   });
 
   await page.goto("/controls");
-  const table = page.getByRole("table", { name: "Control definitions" });
-  await expect(table).toBeVisible();
+  // The stale control needs attention; the current one is in the folded Current group.
+  const table = page.getByRole("main");
+  await page.getByRole("button", { name: "Current 1", exact: true }).click();
 
   await table.getByRole("checkbox", { name: overdueControl.title }).check();
   await table.getByRole("checkbox", { name: pageOneAll[1]!.title }).check();

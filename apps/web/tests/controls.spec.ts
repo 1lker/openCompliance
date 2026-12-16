@@ -54,12 +54,11 @@ function workspaceNavigation(page: Page) {
 test("browses controls by keyboard, shows inactive owners and retries older pages", async ({ page }) => {
   await mockSession(page, () => operator);
   let firstPageUnavailable = true;
-  let pageTwoCalls = 0;
+  let pageTwoUnavailable = true;
   await page.route(controlsPath, (route) => {
     const pageParam = new URL(route.request().url()).searchParams.get("page");
     if (pageParam === "2") {
-      pageTwoCalls += 1;
-      return pageTwoCalls === 1
+      return pageTwoUnavailable
         ? route.fulfill({ status: 503, json: { error: "unavailable" } })
         : route.fulfill({ json: { access: operator, controls: [older], nextBefore: null, hasMore: false } });
     }
@@ -75,6 +74,7 @@ test("browses controls by keyboard, shows inactive owners and retries older page
   await expect(navigation.getByRole("link", { name: "Controls" })).toHaveAttribute("href", "/controls");
   firstPageUnavailable = false;
   await page.getByRole("button", { name: "Retry", exact: true }).click();
+  // The later pages cannot be read to group the register by health, so it stays the paged list.
   const firstLink = page.getByRole("link", { name: first.title });
   await expect(firstLink).toHaveAttribute("href", "/controls?peek=control%3A12");
   await firstLink.focus();
@@ -96,6 +96,7 @@ test("browses controls by keyboard, shows inactive owners and retries older page
   await expect(refreshWarning).toBeVisible();
   // Keeps previously loaded rows visible under the warning banner until Retry succeeds.
   await expect(firstLink).toBeVisible();
+  pageTwoUnavailable = false;
   await refreshWarning.getByRole("button", { name: "Retry", exact: true }).click();
   await expect(page.getByRole("link", { name: older.title })).toBeVisible();
 });
@@ -211,10 +212,9 @@ test("cancels old workspace pages on actor changes and hides mismatched response
   });
 
   try {
+    // The register reads its later pages to group the controls by health; the second one is held.
     await page.goto("/?view=controls");
-    await expect(page.getByRole("link", { name: first.title })).toBeVisible();
     const pages = page.getByRole("navigation", { name: "Controls pages" });
-    await pages.getByRole("link", { name: /next/i }).click();
     await oldPageArrived;
     const canceled = page.waitForEvent("requestfailed", (request) => new URL(request.url()).searchParams.get("page") === "2");
     access = { workspaceId: "beta", memberId: "beta-operator", role: "operator" };
@@ -638,7 +638,9 @@ test("a refused save shows the form banner, not a person's field, when the save 
 
 test("keeps the edit drawer open until a held save finishes and updates the peek", async ({ page }) => {
   await mockSession(page, () => operator);
-  const original: Control = { ...first, ownerMemberId: operator.memberId, ownerActive: true };
+  const original: Control = {
+    ...first, ownerMemberId: operator.memberId, ownerActive: true, applicability: "applicable", applicabilityRationale: null,
+  };
   const late: Control = { ...original, title: "Saved edit", revision: 2 };
   let releaseRevision!: () => void;
   const heldRevision = new Promise<void>((resolve) => { releaseRevision = resolve; });

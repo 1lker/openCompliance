@@ -252,8 +252,8 @@ test("shows server review time state and current evidence freshness in the regis
   await mockRegister(page);
 
   await page.goto("/controls");
-  const table = page.getByRole("table", { name: "Control definitions" });
-  const row = (title: string) => table.getByRole("row").filter({ has: page.getByRole("link", { name: title }) });
+  // The register is grouped by health; each row keeps its own review state and evidence state.
+  const row = (title: string) => page.getByRole("main").getByRole("row").filter({ has: page.getByRole("link", { name: title }) });
 
   await expect(row(baseControl.title)).toContainText("Review overdue");
   await expect(row(baseControl.title).locator('time[datetime="2026-11-20"]')).toBeVisible();
@@ -264,6 +264,7 @@ test("shows server review time state and current evidence freshness in the regis
   await expect(row(dueSoonControl.title)).toContainText("Stale");
 
   // An excluded control says so in place of its evidence state; a missing review date is left out.
+  await page.getByRole("button", { name: "Excluded and retired 1", exact: true }).click();
   await expect(row(excludedControl.title)).toContainText("Excluded");
   await expect(row(excludedControl.title)).not.toContainText("Review");
 });
@@ -363,11 +364,12 @@ test("opens a control peek from the title link, steps with replace, keeps it acr
   await page.reload();
   await expect(page.getByRole("dialog", { name: baseControl.title })).toBeVisible();
 
-  // Stepping to Next replaces history so a single Back still closes the peek.
-  await page.getByRole("dialog", { name: baseControl.title }).getByRole("button", { name: "Next", exact: true }).click();
+  // Stepping replaces history so a single Back still closes the peek. The stale control's group (Needs attention)
+  // comes before the overdue review's, so it is the previous row.
+  await page.getByRole("dialog", { name: baseControl.title }).getByRole("button", { name: "Previous", exact: true }).click();
   await expect(page).toHaveURL("/controls?applicability=applicable&peek=control%3A14");
   await expect(page.getByRole("dialog", { name: dueSoonControl.title })).toBeVisible();
-  await page.getByRole("dialog", { name: dueSoonControl.title }).getByRole("button", { name: "Previous", exact: true }).click();
+  await page.getByRole("dialog", { name: dueSoonControl.title }).getByRole("button", { name: "Next", exact: true }).click();
   await expect(page).toHaveURL("/controls?applicability=applicable&peek=control%3A12");
 
   // Opening Request evidence from the peek header menu hides the peek while the form drawer is open, then restores it on Cancel.
