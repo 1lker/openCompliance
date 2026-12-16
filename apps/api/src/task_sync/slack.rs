@@ -89,18 +89,18 @@ pub(super) async fn command(
     if !claim(&mut tx, w, sig).await? {
         return Ok(reply("This command was already received."));
     }
-    let id = s
-        .users
-        .get(field("user_id"))
-        .map(String::as_str)
-        .unwrap_or_default();
-    let Ok(m) = member(&mut tx, w, id).await else {
+    let mapped = match s.users.get(field("user_id")) {
+        Some(id) => member(&mut tx, w, id).await.ok(),
+        None => None,
+    };
+    let Some(m) = mapped else {
         activity(&mut tx, w, "system", "slack_conflict", "identity").await?;
         tx.commit().await?;
         return Ok(reply(
             "Sync conflict. Ask an administrator to check your account mapping.",
         ));
     };
+    let id = m.member_id.as_str();
     let text = field("text").to_ascii_lowercase();
     let words = text
         .trim_end_matches('?')
@@ -116,8 +116,15 @@ pub(super) async fn command(
         }
         ["complete", n] if n.parse::<i64>().is_ok_and(|v| v > 0) => {
             let task = n.parse::<i64>()?;
-            let owned=sqlx::query_scalar::<_,bool>("SELECT owner_member_id=$3 AND outcome IS NULL FROM ad_hoc_tasks WHERE workspace_id=$1 AND id=$2 FOR UPDATE")
-              .bind(w).bind(id).bind(task).fetch_optional(&mut *write).await?;
+            let owned = sqlx::query_scalar::<_, bool>(
+                "SELECT true FROM ad_hoc_tasks
+                 WHERE workspace_id=$1 AND id=$2 AND owner_member_id=$3 AND outcome IS NULL FOR UPDATE",
+            )
+            .bind(w)
+            .bind(task)
+            .bind(id)
+            .fetch_optional(&mut *write)
+            .await?;
             (
                 route_guard::ASSIGNED_WORK.admits(&m)
                     && owned == Some(true)

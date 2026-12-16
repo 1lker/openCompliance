@@ -81,12 +81,9 @@ async fn signed_slack_actions_are_scoped_and_replay_safe() {
     assert!(send("U1", "due", false).await.1.contains("Follow up"));
     assert!(!send("U2", "due", false).await.1.contains("Follow up"));
     for user in ["unknown", "U2"] {
-        assert!(
-            send(user, &command, false)
-                .await
-                .1
-                .contains("Sync conflict")
-        );
+        let (status, body) = send(user, &command, false).await;
+        assert_eq!(status, StatusCode::OK, "{user}: {body}");
+        assert!(body.contains("Sync conflict"), "{user}: {body}");
     }
     assert!(
         send("U1", &command, false)

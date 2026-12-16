@@ -41,6 +41,7 @@ pub(crate) struct ActivityEvent {
     pub(crate) id: String,
     pub(crate) recorded_at: DateTime<Utc>,
     pub(crate) kind: String,
+    #[serde(skip_serializing_if = "Option::is_none")]
     pub(crate) sync_record: Option<String>,
     /// Recorded member. For access issuance and revocation this is the affected member.
     pub(crate) member_id: String,
