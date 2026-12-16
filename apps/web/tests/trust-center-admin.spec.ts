@@ -73,6 +73,8 @@ function makeOverview(overrides: Partial<TrustCenterOverview> = {}): TrustCenter
       publicUrl: `http://127.0.0.1:3000/trust/${operator.workspaceId}`,
       title: "Trust Center",
       summary: null,
+      publicVisible: true,
+      indexingEnabled: true,
       subprocessorsEnabled: false,
       updatedAt: null,
       updatedBy: null,
@@ -170,7 +172,7 @@ test("publishes an existing evidence document via FormDrawer and opens its peek 
     return route.fulfill({ status: 201, json: { access: operator, document: publishedDoc } });
   });
 
-  await page.goto("/trust-center");
+  await page.goto("/trust-center?section=documents");
   await page.getByRole("button", { name: "Publish document", exact: true }).click();
 
   const drawer = page.getByRole("dialog", { name: "Publish document" });
@@ -226,7 +228,7 @@ test("publishes an existing evidence document via FormDrawer and opens its peek 
   });
 
   // Saved record opens in the peek and stays in the URL.
-  await expect(page).toHaveURL(new RegExp(`/trust-center\\?document=${publishedDoc.id}$`));
+  await expect(page).toHaveURL(new RegExp(`/trust-center\\?section=documents&document=${publishedDoc.id}$`));
   const peek = page.getByRole("dialog", { name: publishedDoc.publicTitle });
   await expect(peek).toBeVisible();
   await expect(peek.getByRole("link", { name: "Download public copy", exact: true })).toHaveAttribute(
@@ -254,7 +256,7 @@ test("closes the edit dialog and shows the current list when the publication cha
     return route.fulfill({ status: 409, json: { error: "document_changed" } });
   });
 
-  await page.goto("/trust-center");
+  await page.goto("/trust-center?section=documents");
   await page.getByRole("button", { name: `Actions for ${publishedDoc.publicTitle}`, exact: true }).click();
   await page.getByRole("menuitem", { name: "Edit details", exact: true }).click();
   const editDialog = page.getByRole("dialog", { name: "Edit published document" });

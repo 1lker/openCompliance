@@ -2,6 +2,7 @@ import { Button } from "@astryxdesign/core/Button";
 import { ListItem } from "@astryxdesign/core/List";
 import { Text } from "@astryxdesign/core/Text";
 import { useId, useState, type ReactNode } from "react";
+import { useTranslation } from "react-i18next";
 import type { WorkspaceAccess } from "../api";
 import { useExampleIdentity } from "../example-roles/useExampleRoster";
 import { useWorkspaceRead, WorkspaceReadsBanner } from "../settings/workspaceReads";
@@ -432,6 +433,7 @@ function FullCheckContent({
   result: SetupCheckResult;
   isExampleWorkspace: boolean;
 }) {
+  const { t } = useTranslation();
   const [showUnconfigured, setShowUnconfigured] = useState(false);
   return (
     <ContentStack id={id}>
@@ -447,6 +449,7 @@ function FullCheckContent({
               level={3}
               actions={<ActionLink href={views.connectors.href} label="Manage connectors" />}
             >
+              <Text color="secondary">{t("setupCheck.coverage")}</Text>
               <Rows aria-label="Connectors items">
                 {active.map((probe) => <ProbeRow key={probe.id} probe={probe} isExampleWorkspace={isExampleWorkspace} />)}
                 {unconfiguredConnectorCount > 0 && (
@@ -508,6 +511,7 @@ export default function SetupCheck({
   children?: ReactNode;
 }) {
   const { isExampleWorkspace } = useExampleIdentity(access);
+  const { t } = useTranslation();
   const [showFullCheck, setShowFullCheck] = useState(false);
   const fullCheckId = useId();
   const shown = state.kind === "ready" ? state.result : state.kind === "unavailable" ? undefined : state.last;
@@ -571,7 +575,7 @@ export default function SetupCheck({
               placement="page"
               items={[
                 { label: "Tested live", value: <DateText value={shown.checkedAt} withTime /> },
-                { label: "Result", value: <Text>{summary(shown.probes)}</Text> },
+                { label: t("setupCheck.result"), value: <Text>{summary(shown.probes)}</Text> },
                 ...(evidenceProbe?.freeMebibytes != null
                   ? [{ label: "Storage", value: <Text>{formatFreeMebibytes(evidenceProbe.freeMebibytes)}</Text> }]
                   : []),

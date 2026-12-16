@@ -1,3 +1,4 @@
+import { useTranslation } from "react-i18next";
 import { Banner } from "@astryxdesign/core/Banner";
 import { Button } from "@astryxdesign/core/Button";
 import { ListItem } from "@astryxdesign/core/List";
@@ -58,28 +59,29 @@ export function CheckLinkDrawer({
   onReloadControl?: () => void;
   onClose: () => void;
 }) {
+  const { t } = useTranslation("controls-frameworks");
   const isWorking = busy || Boolean(loading);
   const stepSubtitle = stage === "choose"
-    ? (subtitle ? `${subtitle} · Step 1 of 2` : "Step 1 of 2 · Choose a check")
+    ? (subtitle ? t("firstLinkStep", { value: subtitle }) : t("step1Of2ChooseACheck"))
     : stage === "confirm"
-      ? (subtitle ? `${subtitle} · Step 2 of 2` : "Step 2 of 2 · Confirm check")
+      ? (subtitle ? t("secondLinkStep", { value: subtitle }) : t("step2Of2ConfirmCheck"))
       : stage === "stale-control"
-        ? "Control revision changed"
-        : "Check revision changed";
+        ? t("controlRevisionChanged")
+        : t("checkRevisionChanged");
 
   return (
     <FormDrawer
       isOpen={isOpen}
-      title="Link check"
+      title={t("linkCheck")}
       subtitle={stepSubtitle}
       size="wide"
       onClose={onClose}
-      cancelLabel="Cancel"
+      cancelLabel={t("cancel")}
       stepKey={stage}
       onBack={stage === "confirm" ? onBack : undefined}
       isBackDisabled={stage === "confirm" ? isWorking : undefined}
       onSubmit={stage === "confirm" && preview ? onConfirm : undefined}
-      submitLabel={stage === "confirm" ? "Link check" : undefined}
+      submitLabel={stage === "confirm" ? t("linkCheck") : undefined}
       isSubmitting={stage === "confirm" && busy}
       isDirty={false}
       error={error || undefined}
@@ -87,10 +89,10 @@ export function CheckLinkDrawer({
       {stage === "choose" && (
         <ContentStack>
           {loading && !choices && (
-            <RegionSkeleton label="Loading check evidence" rows={3} />
+            <RegionSkeleton label={t("loadingCheckEvidence")} rows={3} />
           )}
           {choices?.checks.length ? (
-            <Rows aria-label="Available checks">
+            <Rows aria-label={t("availableChecks")}>
               {choices.checks.map((check) => {
                 const alreadyLinked = isCheckLinked
                   ? isCheckLinked(check)
@@ -111,7 +113,7 @@ export function CheckLinkDrawer({
                     )}
                     endContent={(
                       <InlineRow>
-                        {alreadyLinked && <Text type="supporting" color="secondary">Linked</Text>}
+                        {alreadyLinked && <Text type="supporting" color="secondary">{t("linked")}</Text>}
                         <CheckResultBadge result={check.status} />
                       </InlineRow>
                     )}
@@ -120,12 +122,12 @@ export function CheckLinkDrawer({
               })}
             </Rows>
           ) : choices && !choices.nextCursor && (
-            <Text as="p" color="secondary">No checks available to link.</Text>
+            <Text as="p" color="secondary">{t("noChecksAvailableToLink")}</Text>
           )}
           {choices?.nextCursor && (
             <Actions>
               <Button
-                label="Load older checks"
+                label={t("loadOlderChecks")}
                 variant="secondary"
                 isDisabled={isWorking}
                 onClick={() => onLoadOlder(choices.nextCursor!)}
@@ -134,27 +136,27 @@ export function CheckLinkDrawer({
           )}
           {!choices && error && (
             <Actions>
-              <Button label="Retry" variant="secondary" onClick={onRetryChoices} />
+              <Button label={t("retry")} variant="secondary" onClick={onRetryChoices} />
             </Actions>
           )}
         </ContentStack>
       )}
       {stage === "confirm" && preview && (
         <Facts placement="stack">
-          <MetadataListItem label="Check">{preview.title}</MetadataListItem>
+          <MetadataListItem label={t("check")}>{preview.title}</MetadataListItem>
           {preview.selfReported ? (
             <SelfReportedSubject subject={preview.repository} source={preview.selfReported} />
           ) : (
-            <MetadataListItem label="Repository">
+            <MetadataListItem label={t("repository")}>
               <MachineText>
                 <bdi><BreakAtSeparators value={preview.repository} /></bdi>
               </MachineText>
             </MetadataListItem>
           )}
-          <MetadataListItem label="Check result">
+          <MetadataListItem label={t("checkResult")}>
             <CheckResultBadge result={preview.status} />
           </MetadataListItem>
-          <MetadataListItem label="Checked">
+          <MetadataListItem label={t("checked")}>
             <DateText value={preview.checkedAt} withTime />
           </MetadataListItem>
         </Facts>
@@ -163,9 +165,9 @@ export function CheckLinkDrawer({
         <Banner
           status="warning"
           role="alert"
-          title="The check changed before it could be linked"
+          title={t("theCheckChangedBeforeItCouldBeLinked")}
           endContent={onChooseAgain ? (
-            <Button label="Choose check again" variant="secondary" onClick={onChooseAgain} />
+            <Button label={t("chooseCheckAgain")} variant="secondary" onClick={onChooseAgain} />
           ) : undefined}
         />
       )}
@@ -173,10 +175,10 @@ export function CheckLinkDrawer({
         <Banner
           status="warning"
           role="alert"
-          title="Reload the current control revision before choosing a check again"
+          title={t("reloadTheCurrentControlRevisionBeforeChoosingA")}
           endContent={onReloadControl ? (
             <Button
-              label="Reload control revision"
+              label={t("reloadControlRevision")}
               variant="secondary"
               isLoading={busy}
               isDisabled={busy}

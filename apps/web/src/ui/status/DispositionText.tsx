@@ -1,3 +1,4 @@
+import { translate } from "../../i18n/controlsFrameworks";
 import { PersonNameText } from "../Person";
 import { formOf, StatusMark } from "./StatusMark";
 
@@ -16,11 +17,11 @@ export type Disposition =
 type DispositionForm = { label: string; form: "progress" | "done" | "plain" };
 
 export const DISPOSITION_FORMS: Record<Disposition, DispositionForm> = {
-  pending_review: { label: "Pending review", form: "progress" },
-  follow_up_requested: { label: "Follow-up requested", form: "progress" },
-  accepted: { label: "Accepted", form: "done" },
-  exception_noted: { label: "Exception noted", form: "plain" },
-  follow_up_resolved: { label: "Follow-up resolved", form: "done" },
+  pending_review: { get label() { return translate("pendingReview"); }, form: "progress" },
+  follow_up_requested: { get label() { return translate("followUpRequested"); }, form: "progress" },
+  accepted: { get label() { return translate("accepted"); }, form: "done" },
+  exception_noted: { get label() { return translate("exceptionNoted"); }, form: "plain" },
+  follow_up_resolved: { get label() { return translate("followUpResolved"); }, form: "done" },
 };
 
 /** The disposition, then the reviewer's name when the record carries it: `Accepted · Daniel Okafor`. */

@@ -1,3 +1,5 @@
+import { useTranslation } from "react-i18next";
+import { translate } from "../i18n/controlsFrameworks";
 import { Link } from "@astryxdesign/core/Link";
 import { MetadataListItem } from "@astryxdesign/core/MetadataList";
 import { Text } from "@astryxdesign/core/Text";
@@ -14,7 +16,6 @@ import { Mark } from "../ui/marks/Mark";
 import { ConnectorHealthText } from "../ui/status/ConnectorHealthText";
 import { useControlSectionLevel } from "./outline";
 
-const NOT_AVAILABLE = "Not available";
 
 /** The shipped rule a control names, found by any version the release describes. */
 function entryOf(entries: TestCatalogEntry[], rule: string) {
@@ -31,6 +32,7 @@ export default function ControlAutomatedRule({ access, rule, hasLinkedChecks = f
   hasLinkedChecks?: boolean;
   onAccessError: (failure: unknown) => boolean;
 }) {
+  const { t } = useTranslation("controls-frameworks");
   const sectionLevel = useControlSectionLevel();
   const read = useCallback((signal: AbortSignal) => readCatalog(access, signal), [access]);
   const onAccessChange = useCallback((error?: ApiError) => { if (error) onAccessError(error); }, [onAccessError]);
@@ -42,16 +44,16 @@ export default function ControlAutomatedRule({ access, rule, hasLinkedChecks = f
   const canOpenSetup = entry ? canOpenProviderSetup(access, entry.provider) : false;
 
   return (
-    <Region title="Automated test" level={sectionLevel} headingId="control-automated-rule-heading">
+    <Region title={t("automatedTest")} level={sectionLevel} headingId="control-automated-rule-heading">
       {catalog.status === "error" && (
         <PageFailure
           kind="load"
-          title="Could not load the automated test."
+          title={t("couldNotLoadTheAutomatedTest")}
           onRetry={() => void catalog.load()}
         />
       )}
-      <Facts aria-label="Automated test details">
-        <MetadataListItem label="Test">
+      <Facts aria-label={t("automatedTestDetails")}>
+        <MetadataListItem label={t("test")}>
           {entry ? (
             <TightStack>
               <Mark kind="connector" id={entry.provider}>
@@ -61,18 +63,18 @@ export default function ControlAutomatedRule({ access, rule, hasLinkedChecks = f
             </TightStack>
           ) : (
             <TightStack>
-              <Identifier value={rule} label="rule version" />
-              {catalog.data && <Text color="secondary">This release does not describe this test.</Text>}
+              <Identifier value={rule} label={t("ruleVersion")} />
+              {catalog.data && <Text color="secondary">{t("thisReleaseDoesNotDescribeThisTest")}</Text>}
             </TightStack>
           )}
         </MetadataListItem>
-        <MetadataListItem label="Source">
+        <MetadataListItem label={t("source")}>
           <Text as="span" color={entry ? undefined : "secondary"}>
-            {loading ? "Loading" : entry ? providerDisplay[entry.provider].label : NOT_AVAILABLE}
+            {loading ? t("loading") : entry ? providerDisplay[entry.provider].label : translate("notAvailable")}
           </Text>
         </MetadataListItem>
-        <MetadataListItem label="Connection">
-          {loading ? <Text as="span" color="secondary">Loading</Text>
+        <MetadataListItem label={t("connection")}>
+          {loading ? <Text as="span" color="secondary">{t("loading")}</Text>
             : entry ? (
               <TightStack>
                 <ConnectorHealthText state={entry.connectorHealth} />
@@ -80,8 +82,8 @@ export default function ControlAutomatedRule({ access, rule, hasLinkedChecks = f
                   <Text type="supporting" color="secondary">
                     {provider.connectControlPrompt
                       ?? (hasLinkedChecks
-                        ? "Past checks stay readable; new checks need a connection."
-                        : "Connect this source to run automated checks.")}
+                        ? t("pastChecksStayReadableNewChecksNeedA")
+                        : t("connectThisSourceToRunAutomatedChecks"))}
                     {provider.setup.href !== null
                       ? canOpenSetup && (
                         <>{" "}<Link href={provider.setup.href} type="inherit" color="primary">{setupActionLabel(entry)}</Link></>
@@ -92,7 +94,7 @@ export default function ControlAutomatedRule({ access, rule, hasLinkedChecks = f
                   </Text>
                 )}
               </TightStack>
-            ) : <Text as="span" color="secondary">{NOT_AVAILABLE}</Text>}
+            ) : <Text as="span" color="secondary">{translate("notAvailable")}</Text>}
         </MetadataListItem>
       </Facts>
     </Region>

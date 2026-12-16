@@ -53,8 +53,10 @@ function migrated(file) {
   if (["evidence/CheckSourceFacts.tsx", "evidence-items/ControlEvidenceItems.tsx",
     "connector-coverage/RequirementConnectors.tsx"].includes(file)) return false;
   const [area] = file.split("/");
+  if (translatedAreas.some((prefix) => file.startsWith(prefix))) return true;
   return evidenceConnectors.has(file) || directories.has(area) || area.endsWith("-connection");
 }
+const translatedAreas = ["controls/", "framework-packs/", "control-reviews/", "starter-controls/"];
 
 // A review list, since names and product terms can intentionally stay in English.
 const attributes = new Set(["label", "title", "placeholder", "description", "aria-label", "alt", "emptyText"]);

@@ -1,3 +1,5 @@
+import { useTranslation } from "react-i18next";
+import { translate } from "../i18n/controlsFrameworks";
 import { ListItem } from "@astryxdesign/core/List";
 import { MetadataListItem } from "@astryxdesign/core/MetadataList";
 import { Text } from "@astryxdesign/core/Text";
@@ -33,49 +35,49 @@ export function describeControlRevisionContext(
   if (linkIsHistoric && viewIsHistoric) {
     return {
       isHistoric: true,
-      summary: `Historic control revision (opened from revision ${viewedRevision}; current revision ${effectiveLatest})`,
-      detail: `Pinned to historic control revision ${linkRevision} (opened from historic control revision ${viewedRevision}; current control is revision ${effectiveLatest}).`,
+      summary: translate("historicControlRevisionOpenedFromRevision1Current", { value: viewedRevision, second: effectiveLatest }),
+      detail: translate("pinnedToHistoricControlRevision1OpenedFrom", { value: linkRevision, second: viewedRevision, third: effectiveLatest }),
     };
   }
 
   if (linkIsHistoric) {
     return {
       isHistoric: true,
-      summary: `Historic control revision (current revision ${effectiveLatest})`,
-      detail: `Pinned to historic control revision ${linkRevision}. Current control is revision ${effectiveLatest}.`,
+      summary: translate("historicControlRevisionCurrentRevision1", { value: effectiveLatest }),
+      detail: translate("pinnedToHistoricControlRevision1CurrentControl", { value: linkRevision, second: effectiveLatest }),
     };
   }
 
   if (viewIsHistoric) {
     return {
       isHistoric: true,
-      summary: `Current control revision (opened from historic revision ${viewedRevision})`,
-      detail: `Pinned to current control revision ${linkRevision} (opened from historic control revision ${viewedRevision}).`,
+      summary: translate("currentControlRevisionOpenedFromHistoricRevision1", { value: viewedRevision }),
+      detail: translate("pinnedToCurrentControlRevision1OpenedFrom", { value: linkRevision, second: viewedRevision }),
     };
   }
 
   return {
     isHistoric: false,
-    summary: "Current control revision",
+    summary: translate("currentControlRevision"),
   };
 }
 
 function errorMessage(errorKind: PinnedReceiptErrorKind): { title: string; description: string } {
   if (errorKind === "not_found") {
     return {
-      title: "Pinned evidence receipt unavailable.",
-      description: "The retained check snapshot could not be found in this workspace scope.",
+      title: translate("pinnedEvidenceReceiptUnavailable"),
+      description: translate("theRetainedCheckSnapshotCouldNotBeFound"),
     };
   }
   if (errorKind === "integrity_mismatch") {
     return {
-      title: "Pinned evidence receipt could not be verified.",
-      description: "The returned check snapshot did not match the recorded evidence link or workspace digest.",
+      title: translate("pinnedEvidenceReceiptCouldNotBeVerified"),
+      description: translate("theReturnedCheckSnapshotDidNotMatchThe"),
     };
   }
   return {
-    title: "Could not load pinned evidence receipt.",
-    description: "Retry loading the retained check snapshot, or close the receipt.",
+    title: translate("couldNotLoadPinnedEvidenceReceipt"),
+    description: translate("retryLoadingTheRetainedCheckSnapshotOrClose"),
   };
 }
 
@@ -92,6 +94,7 @@ export default function PinnedEvidenceReceiptReader({
   onRetry: () => void;
   onClose: () => void;
 }) {
+  const { t } = useTranslation("controls-frameworks");
   const link = state.kind === "closed" ? undefined : state.link;
   const revisionContext = link
     ? describeControlRevisionContext(link.controlRevision, viewedControlRevision, latestControlRevision)
@@ -101,7 +104,7 @@ export default function PinnedEvidenceReceiptReader({
 
   return (
     <InfoDrawer
-      title="Pinned evidence receipt"
+      title={t("pinnedEvidenceReceipt")}
       subtitle={subtitle}
       isOpen={state.kind !== "closed"}
       onClose={onClose}
@@ -109,9 +112,9 @@ export default function PinnedEvidenceReceiptReader({
       {state.kind === "loading" && (
         <ContentStack aria-busy>
           <Text as="p" type="supporting" color="secondary">
-            Loading pinned evidence receipt
+            {t("loadingPinnedEvidenceReceipt")}
           </Text>
-          <PeekSkeleton label="Loading pinned evidence receipt" />
+          <PeekSkeleton label={t("loadingPinnedEvidenceReceipt")} />
         </ContentStack>
       )}
 
@@ -142,16 +145,16 @@ export default function PinnedEvidenceReceiptReader({
             </TightStack>
 
             <Facts placement="peek">
-              <MetadataListItem label="Checked">
+              <MetadataListItem label={t("checked")}>
                 <DateText value={link.checkedAt} withTime />
               </MetadataListItem>
-              <MetadataListItem label="Linked">
+              <MetadataListItem label={t("linked")}>
                 <DateText value={link.linkedAt} withTime />
               </MetadataListItem>
-              <MetadataListItem label="Linked by">
+              <MetadataListItem label={t("linkedBy")}>
                 <MemberPerson person={link.linkedBy} inline />
               </MetadataListItem>
-              <MetadataListItem label="Control revision">
+              <MetadataListItem label={t("controlRevision")}>
                 {revisionContext.isHistoric ? (
                   <TightStack>
                     <Text as="span">{link.controlRevision}</Text>
@@ -160,7 +163,7 @@ export default function PinnedEvidenceReceiptReader({
                     </Text>
                   </TightStack>
                 ) : (
-                  <Text as="span">{link.controlRevision} (current)</Text>
+                  <Text as="span">{link.controlRevision} {t("currentText")}</Text>
                 )}
               </MetadataListItem>
               {state.receipt.evidence.selfReported ? (
@@ -169,22 +172,22 @@ export default function PinnedEvidenceReceiptReader({
                   source={state.receipt.evidence.selfReported}
                 />
               ) : (
-                <MetadataListItem label="Repository">
-                  <Identifier value={state.receipt.evidence.repository} label="repository" isWhole />
+                <MetadataListItem label={t("repository")}>
+                  <Identifier value={state.receipt.evidence.repository} label={t("repositoryIdentifier")} isWhole />
                 </MetadataListItem>
               )}
             </Facts>
           </ContentStack>
 
-          <PeekBlock title="Rule">
+          <PeekBlock title={t("rule")}>
             <WrittenText as="p">{state.receipt.evidence.rule}</WrittenText>
           </PeekBlock>
 
-          <PeekBlock title="Observations">
+          <PeekBlock title={t("observations")}>
             {state.receipt.evidence.observations.length > 0 ? (
               <Rows
                 listStyle="decimal"
-                aria-label="Recorded observations"
+                aria-label={t("recordedObservations")}
               >
                 {state.receipt.evidence.observations.map((observation) => (
                   <ListItem
@@ -196,7 +199,7 @@ export default function PinnedEvidenceReceiptReader({
                         <InlineFacts
                           items={[
                             <DateText key="time" value={observation.recordedAt} withTime />,
-                            <>Source <bdi>{observation.source}</bdi></>,
+                            <>{t("source")} <bdi>{observation.source}</bdi></>,
                           ]}
                         />
                         <WrittenText as="span" color="secondary">
@@ -209,27 +212,27 @@ export default function PinnedEvidenceReceiptReader({
               </Rows>
             ) : (
               <Text as="p" color="secondary">
-                No observations were recorded for this check.
+                {t("noObservationsWereRecordedForThisCheck")}
               </Text>
             )}
           </PeekBlock>
 
-          <PeekBlock title="Details">
+          <PeekBlock title={t("details")}>
             <Facts placement="peek">
-              <MetadataListItem label="Check">
-                <Identifier value={state.receipt.evidence.id} label="check" />
+              <MetadataListItem label={t("check")}>
+                <Identifier value={state.receipt.evidence.id} label={t("checkIdentifier")} />
               </MetadataListItem>
-              <MetadataListItem label="Revision fingerprint">
+              <MetadataListItem label={t("revisionFingerprint")}>
                 <Identifier
                   value={state.receipt.evidenceRevisionDigest}
-                  label="revision fingerprint"
+                  label={t("revisionFingerprintText")}
                 />
               </MetadataListItem>
               {state.receipt.captureDigest && (
-                <MetadataListItem label="Capture fingerprint">
+                <MetadataListItem label={t("captureFingerprint")}>
                   <Identifier
                     value={state.receipt.captureDigest}
-                    label="capture fingerprint"
+                    label={t("captureFingerprintText")}
                   />
                 </MetadataListItem>
               )}
