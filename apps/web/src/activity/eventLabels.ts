@@ -1,3 +1,4 @@
+import { i18n } from "../i18n";
 import { isRestrictedExportClass, restrictedExportClassLabel } from "../audit-engagements/helpers";
 import { NO_INDEPENDENT_APPROVER } from "../check-exceptions/approvalMark";
 import {
@@ -123,6 +124,7 @@ const labels = new Map<string, string | (() => string)>([
   ["risk_snapshot_created", "Risk assessment snapshot frozen"],
   ["risk_snapshot_exported", "Risk assessment snapshot exported"],
   ["isms_objective_recorded", "ISMS objective recorded"],
+  ["governance_recorded", i18n.t("governance.saved")],
   ["isms_register_recorded", "ISMS register recorded"],
   ["isms_register_suggestion_dismissed", "ISMS register suggestion dismissed"],
   ["isms_register_suggestion_restored", "ISMS register suggestion restored"],
@@ -498,6 +500,7 @@ export function actionLabel(event: ActivityEvent): string {
 }
 
 export function eventKindLabel(kind: string): string {
+  if (kind === "cookie_banner_published") return i18n.t("cookies.publicationEvent");
   const label = labels.get(kind);
   return typeof label === "function" ? label() : label ?? "Recorded activity";
 }

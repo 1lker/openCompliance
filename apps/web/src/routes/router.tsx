@@ -315,10 +315,16 @@ export function createWorkspaceRouter(layout: RouteComponent) {
     validateSearch: searchParams("tab", "q", "status", "overdue", "group", "page", "peek", "period", "state", "standing"),
     ...screenOptions("people", () => import("./screens/PeopleScreen")),
   });
+  const governanceRegistersRoute = createRoute({
+    getParentRoute: () => rootRoute,
+    path: viewPaths.governance,
+    validateSearch: searchParams("tab", "q", "page", "peek"),
+    ...screenOptions("governance", () => import("./screens/GovernanceScreen")),
+  });
   const riskRegisterRoute = createRoute({
     getParentRoute: () => rootRoute,
     path: viewPaths["risk-register"],
-    validateSearch: searchParams("q", "peek", "risk", "tab", "list", "owner", "treatment", "status", "rating", "matrix", "sort", "page"),
+    validateSearch: searchParams("q", "peek", "risk", "tab", "list", "owner", "treatment", "status", "rating", "matrix", "sort", "page", "asOf"),
     ...screenOptions("risk-register", () => import("./screens/RiskRegisterScreen")),
   });
   const incidentsRoute = createRoute({
@@ -754,6 +760,12 @@ export function createWorkspaceRouter(layout: RouteComponent) {
     validateSearch: searchParams("tab", "from"),
     ...screenOptions("assets", () => import("./screens/AssetRecordScreen")),
   });
+  const cookieBannerRoute = createRoute({
+    getParentRoute: () => rootRoute,
+    path: viewPaths["cookie-banner"],
+    validateSearch: searchParams("tab"),
+    ...screenOptions("cookie-banner", () => import("./screens/CookieBannerScreen")),
+  });
   const processingActivitiesRoute = createRoute({
     getParentRoute: () => rootRoute,
     path: viewPaths["processing-activities"],
@@ -953,6 +965,7 @@ export function createWorkspaceRouter(layout: RouteComponent) {
       programScopeRoute,
       responsibilitiesRoute,
       programProfileRoute,
+      governanceRegistersRoute,
       riskRegisterRoute,
       peopleRoute,
       incidentsRoute,
@@ -1020,6 +1033,7 @@ export function createWorkspaceRouter(layout: RouteComponent) {
       connectorCoverageRoute,
       assetsRoute,
       assetRecordRoute,
+      cookieBannerRoute,
       processingActivitiesRoute,
       processingActivityRecordRoute,
       dataSubjectRequestsRoute,

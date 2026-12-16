@@ -326,6 +326,7 @@ pub const EVENT_LABELS: &[(&str, &str)] = &[
     ("connector_settings_saved", "Connector settings saved"),
     ("connector_turned_off", "Connector turned off"),
     ("connector_turned_on", "Connector turned on"),
+    ("cookie_banner_published", "Cookie banner published"),
     ("gdpr_profile_updated", "GDPR role updated"),
     ("program_profile_updated", "Company profile updated"),
     ("dsr_created", "Data subject request created"),
@@ -728,6 +729,7 @@ pub const EVENT_LABELS: &[(&str, &str)] = &[
         "Risk assessment snapshot exported",
     ),
     ("isms_objective_recorded", "ISMS objective recorded"),
+    ("governance_recorded", "Governance record saved"),
     ("isms_register_recorded", "ISMS register recorded"),
     (
         "isms_register_suggestion_dismissed",
@@ -977,6 +979,8 @@ mod tests {
         include_str!("../../../../migrations/0338_isms_register_suggestions.sql"),
         include_str!("../../../../migrations/0339_isms_register_approvals.sql"),
         include_str!("../../../../migrations/0347_policy_signatures.sql"),
+        include_str!("../../../../migrations/0348_cookie_consent.sql"),
+        include_str!("../../../../migrations/0350_governance_registers.sql"),
     ];
     const CUSTOM_ROLES_CHECK: &str = include_str!("../../../../migrations/0310_custom_roles.sql");
     const LAST_LITERAL_CHECK: &str = include_str!("../../../../migrations/0308_ai_drafting.sql");
@@ -1015,7 +1019,7 @@ mod tests {
             db_kinds.insert(&rest[..end]);
             rest = &rest[end + 1..];
         }
-        assert_eq!(db_kinds.len(), 411);
+        assert_eq!(db_kinds.len(), 413);
         let known: BTreeSet<&str> = EVENT_LABELS.iter().map(|(kind, _)| *kind).collect();
         let missing: Vec<&str> = db_kinds.difference(&known).copied().collect();
         assert!(

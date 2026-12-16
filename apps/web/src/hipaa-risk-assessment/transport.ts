@@ -387,6 +387,7 @@ export async function addThreatToRiskRegister(
   const { risk } = await createRisk(access, {
     title: threat.riskTemplate.title,
     riskStatement: threat.description,
+    scenarios: [],
     ownerMemberId: access.memberId,
     scopeEntryIds: [],
     likelihood: rating.likelihood,
