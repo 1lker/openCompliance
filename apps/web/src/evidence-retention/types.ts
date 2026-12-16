@@ -6,6 +6,8 @@ import type { components } from "../generated/schema";
 import { RETENTION_RECORD_ID_MAX, TEXT_MAX, TITLE_MAX } from "../shared/limits";
 import type { PersonRecord } from "../ui/Person";
 
+export { EVIDENCE_RETENTION_CLASSES } from "./classScope";
+
 export type EvidenceRetentionClass =
   | "connector_receipts"
   | "uploaded_documents"

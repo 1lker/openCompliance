@@ -1,3 +1,5 @@
+import { useTranslation } from "react-i18next";
+import { formatInlineCount } from "../i18n/securityOperations";
 import { Button } from "@astryxdesign/core/Button";
 import { MetadataListItem } from "@astryxdesign/core/MetadataList";
 import { Selector } from "@astryxdesign/core/Selector";
@@ -25,6 +27,7 @@ export type SuggestionDialogTarget =
 const DIALOG_CHECK_PREVIEW_LIMIT = 3;
 
 function ChecksPreview({ checkIds }: { checkIds: readonly string[] }) {
+  const { t } = useTranslation("security-operations");
   const shown = checkIds.slice(0, DIALOG_CHECK_PREVIEW_LIMIT);
   const remaining = checkIds.length - shown.length;
   return (
@@ -35,7 +38,7 @@ function ChecksPreview({ checkIds }: { checkIds: readonly string[] }) {
           <BreakAtSeparators value={checkId} />
         </Fragment>
       ))}
-      {remaining > 0 && ` (+${remaining} more)`}
+      {remaining > 0 && t("prowler.more", { value: formatInlineCount(remaining) })}
     </MachineText>
   );
 }
@@ -59,6 +62,7 @@ function ConfirmSuggestionDialog({
   onClose: () => void;
   onConfirm: (suggestion: ProwlerFrameworkSuggestion, control: Control) => void;
 }) {
+  const { t } = useTranslation("security-operations");
   const controls = useConfirmControlChoices({ access, enabled: true, onAccessChange });
   const [selectedControlId, setSelectedControlId] = useState<string>();
 
@@ -78,9 +82,9 @@ function ConfirmSuggestionDialog({
   const errorMessage = error ? describeSuggestionDecisionError(error, "confirm") : undefined;
 
   const disabledReason = controls.state.kind === "empty"
-    ? "Create a control in Controls before confirming this suggestion."
+    ? t("prowler.decision.createControl")
     : controls.state.kind === "ready" && !selectedControl
-      ? "Choose a control to map."
+      ? t("prowler.decision.chooseMapping")
       : undefined;
 
   const isSubmitDisabled = controls.state.kind !== "ready" || !selectedControl;
@@ -89,7 +93,10 @@ function ConfirmSuggestionDialog({
     ? controls.state.controls.map((control) => ({
       value: control.id,
       label: control.title,
-      description: `Control ${control.id} · Revision ${control.revision}`,
+      description: t("prowler.decision.controlRevision", {
+        id: control.id,
+        revision: formatInlineCount(control.revision),
+      }),
     }))
     : [];
 
@@ -101,11 +108,11 @@ function ConfirmSuggestionDialog({
   return (
     <FormDialog
       isOpen
-      title="Confirm framework suggestion"
-      subtitle={`${frameworkName} · ${suggestion.suggestedRequirementIdentifier}`}
+      title={t("prowler.decision.title")}
+      subtitle={t("prowler.requirementLabel", { framework: frameworkName, requirement: suggestion.suggestedRequirementIdentifier })}
       onClose={onClose}
       onSubmit={handleSubmit}
-      submitLabel="Confirm mapping"
+      submitLabel={t("prowler.decision.confirm")}
       submitVariant="primary"
       isSubmitting={isSubmitting}
       isSubmitDisabled={isSubmitDisabled}
@@ -113,7 +120,7 @@ function ConfirmSuggestionDialog({
       error={errorMessage}
       secondaryActions={isRevisionConflict ? (
         <Button
-          label="Reload controls"
+          label={t("prowler.decision.reload")}
           variant="secondary"
           isDisabled={isSubmitting || controls.isFetching}
           onClick={controls.refetch}
@@ -121,53 +128,61 @@ function ConfirmSuggestionDialog({
       ) : undefined}
     >
       <Text color="secondary">
-        Maps the selected control to this requirement in the active framework pack. This decision cannot be undone.
+        {t("prowler.decision.description")}
       </Text>
       <Facts placement="stack">
-        <MetadataListItem label="Requirement">
+        <MetadataListItem label={t("prowler.requirement")}>
           <Mark kind="framework" id={suggestion.suggestedPackFramework} inline>
-            <Text>{frameworkName} · {suggestion.suggestedRequirementIdentifier} ({suggestion.suggestedPackEdition})</Text>
+            <Text>{t("prowler.decision.requirement", {
+              framework: frameworkName,
+              requirement: suggestion.suggestedRequirementIdentifier,
+              edition: suggestion.suggestedPackEdition,
+            })}</Text>
           </Mark>
         </MetadataListItem>
-        <MetadataListItem label="Prowler checks">
+        <MetadataListItem label={t("prowler.prowlerChecks")}>
           <ChecksPreview checkIds={suggestion.prowlerCheckIds} />
         </MetadataListItem>
       </Facts>
       {controls.state.kind === "loading" && (
-        <RegionSkeleton label="Loading workspace controls" rows={2} />
+        <RegionSkeleton label={t("prowler.decision.loading")} rows={2} />
       )}
       {controls.state.kind === "authorization" && (
         <PageFailure
           kind="denied"
-          title="Workspace controls unavailable"
-          description="Your access to this workspace changed while this page was open."
-          action={<Button label="Recheck access" variant="secondary" onClick={() => onAccessChange()} />}
+          title={t("prowler.decision.unavailable")}
+          description={t("prowler.accessChanged")}
+          action={<Button label={t("prowler.recheckAccess")} variant="secondary" onClick={() => onAccessChange()} />}
         />
       )}
       {controls.state.kind === "error" && (
         <PageFailure
           kind="load"
-          title="Could not load workspace controls."
+          title={t("prowler.decision.loadFailed")}
           onRetry={controls.refetch}
         />
       )}
       {controls.state.kind === "empty" && (
         <Text color="secondary">
-          No controls exist in this workspace yet. Create a control in Controls before confirming this suggestion.
+          {t("prowler.decision.empty")}
         </Text>
       )}
       {controls.state.kind === "ready" && (
         <Selector
-          label="Control"
-          placeholder="Choose a control"
+          label={t("prowler.control")}
+          placeholder={t("prowler.decision.choose")}
           hasSearch
           presentation="adaptive"
           options={controlOptions}
           value={selectedControlId}
           isDisabled={isSubmitting}
           description={selectedControl
-            ? `Maps revision ${selectedControl.revision} to ${frameworkName} ${suggestion.suggestedRequirementIdentifier}.`
-            : "Choose the workspace control that covers this requirement."}
+            ? t("prowler.decision.mapsTo", {
+              revision: formatInlineCount(selectedControl.revision),
+              framework: frameworkName,
+              requirement: suggestion.suggestedRequirementIdentifier,
+            })
+            : t("prowler.decision.chooseHint")}
           onChange={(value) => {
             setSelectedControlId(value ?? undefined);
             onClearError();
@@ -203,6 +218,7 @@ export function ProwlerSuggestionDecisionDialog({
   onConfirm: (suggestion: ProwlerFrameworkSuggestion, control: Control) => void;
   onDismiss: (suggestion: ProwlerFrameworkSuggestion) => void;
 }) {
+  const { t } = useTranslation("security-operations");
   if (target.mode === "dismiss") {
     const frameworkName = frameworkDisplayName(target.suggestion.framework);
     const errorMessage = error ? describeSuggestionDecisionError(error, "dismiss") : undefined;
@@ -210,11 +226,14 @@ export function ProwlerSuggestionDecisionDialog({
       <ConfirmDialog
         isOpen
         onClose={onClose}
-        title={`Dismiss ${frameworkName} ${target.suggestion.suggestedRequirementIdentifier}?`}
-        description="This marks the Prowler compliance tag suggestion as dismissed without mapping a control. Dismissed suggestions remain in scan history and cannot be confirmed later."
-        actionLabel="Dismiss suggestion"
+        title={t("prowler.decision.dismissTitle", {
+          framework: frameworkName,
+          requirement: target.suggestion.suggestedRequirementIdentifier,
+        })}
+        description={t("prowler.decision.dismissHint")}
+        actionLabel={t("prowler.decision.dismiss")}
         actionVariant="destructive"
-        cancelLabel="Cancel"
+        cancelLabel={t("prowler.decision.cancel")}
         isBusy={isSubmitting}
         error={errorMessage}
         onConfirm={() => onDismiss(target.suggestion)}

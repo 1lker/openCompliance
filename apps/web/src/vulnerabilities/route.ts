@@ -1,3 +1,4 @@
+import { translate } from "../i18n/securityOperations";
 import { isControlDate } from "../controls/transport";
 import { isProgramRecordId } from "../program-scope/transport";
 import { hrefForViewSearch, vulnerabilityRecordHref } from "../routes/paths";
@@ -30,12 +31,12 @@ export interface VulnerabilityRegisterRoute {
 }
 
 export const VULNERABILITY_SORT_OPTIONS: { value: VulnerabilitySort; label: string }[] = [
-  { value: "newest", label: "Newest first" },
-  { value: "urgency", label: "Most urgent" },
-  { value: "severity_desc", label: "Highest severity" },
-  { value: "severity_asc", label: "Lowest severity" },
-  { value: "due_asc", label: "Due first" },
-  { value: "due_desc", label: "Due last" },
+  { value: "newest", get label() { return translate("vulnerabilities.newest"); } },
+  { value: "urgency", get label() { return translate("vulnerabilities.urgency"); } },
+  { value: "severity_desc", get label() { return translate("vulnerabilities.highestSeverity"); } },
+  { value: "severity_asc", get label() { return translate("vulnerabilities.lowestSeverity"); } },
+  { value: "due_asc", get label() { return translate("vulnerabilities.dueFirst"); } },
+  { value: "due_desc", get label() { return translate("vulnerabilities.dueLast"); } },
 ];
 
 /**

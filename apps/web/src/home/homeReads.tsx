@@ -1,6 +1,9 @@
+import { i18n } from "../i18n";
 import { Fragment, type ReactNode } from "react";
 import { DateText } from "../ui/DateText";
 import { createPageReads } from "../ui/states/pageReads";
+
+const t = i18n.getFixedT(null, "shell-home");
 
 /** How many rows a Home preview lists before its `View all` (DESIGN.md pattern 4): Needs attention and Recent activity. */
 export const HOME_PREVIEW_LIMIT = 5;
@@ -11,13 +14,13 @@ export const HOME_PREVIEW_LIMIT = 5;
  * time of what it still shows.
  */
 const homeReads = createPageReads({
-  queue: "the queue",
-  checklist: "the setup checklist",
-  counts: "the framework counts",
-  activity: "recent activity",
-  overduePolicies: "the overdue policy acknowledgements",
-  githubCoverage: "the recorded GitHub coverage",
-  githubSchedule: "the GitHub schedule",
+  get queue() { return t("home.theQueue"); },
+  get checklist() { return t("home.theSetupChecklist"); },
+  get counts() { return t("home.theFrameworkCounts"); },
+  get activity() { return t("home.recentActivityLabel"); },
+  get overduePolicies() { return t("home.theOverduePolicyAcknowledgements"); },
+  get githubCoverage() { return t("home.theRecordedGitHubCoverage"); },
+  get githubSchedule() { return t("home.theGitHubSchedule"); },
 });
 
 /** Collects how each part of Home stands, so the page can say it once. */
@@ -28,7 +31,7 @@ export const useHomeRead = homeReads.useRead;
 export const HomeReadsBanner = homeReads.Banner;
 
 /** What a heading row says about a part whose last read failed: when the results it still shows were loaded. */
-export function LoadedAt({ value, label = "Loaded" }: { value: string; label?: string }) {
+export function LoadedAt({ value, label = t("home.loaded") }: { value: string; label?: string }) {
   return <>{label} <DateText value={value} withTime /></>;
 }
 

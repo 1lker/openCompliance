@@ -5,7 +5,7 @@ import { isNonNegativeSafeInteger, isRecord, isTimestamp } from "../shared/decod
 import type { PersonRecord } from "../ui/Person";
 import {
   CHANGE_CATEGORIES,
-  CHANGE_CHECKLIST_STEPS,
+  CHANGE_CHECKLIST_KEYS,
   CHANGE_OUTCOMES,
   CHANGE_SOURCES,
   CHANGE_STATES,
@@ -92,43 +92,27 @@ export class ChangeScopeError extends Error {
   }
 }
 
-const CHANGE_ERROR_MESSAGES: Readonly<Record<string, string>> = {
-  emergency_type_permanent:
-    "Emergency changes stay marked emergency permanently and cannot be changed to another type.",
-  unknown_system:
-    "The selected Program scope system is no longer available. Choose another system or clear it.",
-  unknown_evidence_document:
-    "One or more selected evidence documents are no longer available. Review your selection and try again.",
-  evidence_tombstoned:
-    "One or more selected evidence documents have been deleted under retention. Review your selection and try again.",
-  self_approval_not_allowed:
-    "The requester cannot approve their own change. Ask another operator with approval rights to approve it.",
-  self_rejection_not_allowed:
-    "The requester cannot reject their own emergency change. Ask another operator with approval rights to review it.",
-  emergency_approval_required:
-    "Approve this emergency change before closing it so both implementation and approval times are recorded.",
-  empty_csv:
-    "The CSV contains no data rows to import.",
-  missing_required_columns:
-    "Include the required CSV columns: title, category, and change_type.",
-  invalid_csv:
-    "The CSV could not be read. Check the format and try again.",
-  csv_has_invalid_rows:
-    "Fix the invalid rows shown in the preview before importing.",
-  import_too_large:
-    "The CSV exceeds the server import size limit (2 MiB). Split it into smaller files.",
-  invalid_request:
-    "Check the entered fields and try again.",
-  invalid_state_transition:
-    "This change record can no longer be updated in its current state. Refresh and try again.",
-  request_id_reused:
-    "This request conflicted with an earlier save. Try again.",
-  not_found:
-    "This change record could not be found in this workspace. Refresh and try again.",
+const CHANGE_ERROR_KEYS: Readonly<Record<string, string>> = {
+  emergency_type_permanent: "changes.permanentType",
+  unknown_system: "changes.unknownSystem",
+  unknown_evidence_document: "changes.unknownDocument",
+  evidence_tombstoned: "changes.deletedDocument",
+  self_approval_not_allowed: "changes.selfApprovalDenied",
+  self_rejection_not_allowed: "changes.selfRejectionDenied",
+  emergency_approval_required: "changes.emergencyApprovalRequired",
+  empty_csv: "changes.noDataRows",
+  missing_required_columns: "changes.requiredColumnsMissing",
+  invalid_csv: "changes.invalidCsv",
+  csv_has_invalid_rows: "changes.invalidCsvRows",
+  import_too_large: "changes.importTooLarge",
+  invalid_request: "changes.invalidRequest",
+  invalid_state_transition: "changes.invalidTransition",
+  request_id_reused: "changes.saveConflict",
+  not_found: "changes.missingRecord",
 };
 
-/** Maps a change-record failure to a plain, actionable message without HTTP codes or server text. */
-export function changeErrorMessage(
+/** Maps a change-record failure to a catalogue key without HTTP codes or server text. */
+export function changeErrorKey(
   failure: unknown,
   fallback: string,
   overrides?: Readonly<Record<string, string>>,
@@ -138,17 +122,17 @@ export function changeErrorMessage(
       if (overrides && Object.hasOwn(overrides, failure.code)) {
         return overrides[failure.code]!;
       }
-      if (Object.hasOwn(CHANGE_ERROR_MESSAGES, failure.code)) {
-        return CHANGE_ERROR_MESSAGES[failure.code]!;
+      if (Object.hasOwn(CHANGE_ERROR_KEYS, failure.code)) {
+        return CHANGE_ERROR_KEYS[failure.code]!;
       }
     }
     if (failure.status === 413) {
       return (overrides && Object.hasOwn(overrides, "import_too_large") ? overrides.import_too_large : undefined)
-        ?? "The request exceeds the server size limit. Shorten your input and try again.";
+        ?? "changes.requestTooLarge";
     }
     if (failure.status === 404) {
       return (overrides && Object.hasOwn(overrides, "not_found") ? overrides.not_found : undefined)
-        ?? CHANGE_ERROR_MESSAGES.not_found!;
+        ?? CHANGE_ERROR_KEYS.not_found!;
     }
   }
   return fallback;
@@ -183,13 +167,13 @@ function decodePerson(value: unknown): PersonRecord | null {
 }
 
 function decodeChecklist(value: unknown): boolean[] {
-  if (!Array.isArray(value)) return CHANGE_CHECKLIST_STEPS.map(() => false);
+  if (!Array.isArray(value)) return CHANGE_CHECKLIST_KEYS.map(() => false);
   const items = value.map((item) => {
     if (typeof item !== "boolean") throw new Error("Invalid checklist entry");
     return item;
   });
-  while (items.length < CHANGE_CHECKLIST_STEPS.length) items.push(false);
-  return items.slice(0, CHANGE_CHECKLIST_STEPS.length);
+  while (items.length < CHANGE_CHECKLIST_KEYS.length) items.push(false);
+  return items.slice(0, CHANGE_CHECKLIST_KEYS.length);
 }
 
 export function decodeChangeRecord(value: unknown): ChangeRecord {

@@ -1,5 +1,7 @@
 import { translate as adminText } from "../../i18n/workspaceAdmin";
+import { translate as securityText } from "../../i18n/securityOperations";
 import { translate } from "../../i18n/controlsFrameworks";
+import { translate as privacyText } from "../../i18n/privacy";
 import type { IconName } from "@astryxdesign/core/Icon";
 import type { ReactNode } from "react";
 import { DateText } from "../DateText";
@@ -38,8 +40,8 @@ export const LIFECYCLES = {
     in_review: progress("In review"),
     approved: done("Approved"),
     in_force: on("In force"),
-    superseded: plain("Superseded"),
-    active: on("Active"),
+    get superseded() { return plain(securityText("prowler.finding.superseded")); },
+    get active() { return on(securityText("prowler.active")); },
     ended: plain("Ended"),
     revoked: plain("Revoked"),
     retired: plain("Retired"),
@@ -94,9 +96,17 @@ export const LIFECYCLES = {
     get expired() { return plain(adminText("lifecycle.api_token.expired")); },
     get revoked() { return plain(adminText("lifecycle.api_token.revoked")); },
   },
-  test: { enabled: on("Enabled"), disabled: plain("Disabled") },
-  test_rule: { unknown_version: attention("Unknown rule version") },
-  custom_rule: { reported: done("Reported"), not_reported: attention("Not reported") },
+  test: {
+    get enabled() { return on(securityText("tests.enabled")); },
+    get disabled() { return plain(securityText("tests.disabled")); },
+  },
+  test_rule: {
+    get unknown_version() { return attention(securityText("tests.unknownRuleVersion")); },
+  },
+  custom_rule: {
+    get reported() { return done(securityText("tests.reported")); },
+    get not_reported() { return attention(securityText("tests.notReported")); },
+  },
   finding: {
     awaiting_report: progress("Awaiting original report"),
     finding_confirmed: attention("Finding confirmed"),
@@ -116,13 +126,13 @@ export const LIFECYCLES = {
     changed: attention("Changed since approval"),
   },
   remediation: {
-    unassigned: attention("Unassigned"),
-    needs_owner: attention("Needs a new owner"),
-    open: progress("Open"),
-    fixed: progress("Awaiting verification"),
-    verified: done("Verified"),
-    closed: done("Closed"),
-    not_relevant: plain("Not relevant"),
+    get unassigned() { return attention(securityText("remediation.status.unassigned")); },
+    get needs_owner() { return attention(securityText("remediation.status.needs_owner")); },
+    get open() { return progress(securityText("remediation.status.open")); },
+    get fixed() { return progress(securityText("remediation.status.fixed")); },
+    get verified() { return done(securityText("remediation.status.verified")); },
+    get closed() { return done(securityText("remediation.status.closed")); },
+    get not_relevant() { return plain(securityText("remediation.status.not_relevant")); },
   },
   /** A free-form task: open until its owner completes it, or program management closes it as not relevant. */
   task: {
@@ -190,12 +200,36 @@ export const LIFECYCLES = {
     removed: attention("Removed"),
     retired: plain("Retired"),
   },
-  questionnaire: { open: progress("Open"), overdue: attention("Overdue"), completed: done("Completed") },
+  processing_activity: {
+    get active() { return on(privacyText("processing.status.active")); },
+    get retired() { return plain(privacyText("processing.status.retired")); },
+  },
+  processing_scope: {
+    get pending() { return plain(privacyText("processing.scope.pending"), "clock"); },
+    get active() { return on(privacyText("processing.status.active")); },
+    get retiring() { return plain(privacyText("processing.scope.retiring"), "clock"); },
+    get retired() { return plain(privacyText("processing.status.retired")); },
+  },
+  dsr_task: {
+    get open() { return progress(privacyText("dsr.open")); },
+    get fixed() { return progress(privacyText("dsr.awaitingVerification")); },
+    get verified() { return done(privacyText("dsr.verified")); },
+    get closed() { return done(privacyText("dsr.taskClosedStatus")); },
+  },
+  dsr_retention: {
+    get active_hold() { return attention(privacyText("retention.activeHold")); },
+    get tombstoned() { return plain(privacyText("retention.tombstoned")); },
+  },
+  questionnaire: {
+    get open() { return progress(privacyText("questionnaires.state.open")); },
+    get overdue() { return attention(privacyText("questionnaires.state.overdue")); },
+    get completed() { return done(privacyText("questionnaires.state.completed")); },
+  },
   questionnaire_question: {
-    open: plain("Unanswered"),
-    suggested: progress("Suggested"),
-    drafted: progress("Draft"),
-    approved: done("Approved"),
+    get open() { return plain(privacyText("questionnaires.questionState.open")); },
+    get suggested() { return progress(privacyText("questionnaires.questionState.suggested")); },
+    get drafted() { return progress(privacyText("questionnaires.questionState.drafted")); },
+    get approved() { return done(privacyText("questionnaires.questionState.approved")); },
   },
   repository: {
     selected: on("Selected"),
@@ -212,10 +246,19 @@ export const LIFECYCLES = {
     archived: attention("Archived"),
   },
   pin: { pinned: on("Pinned") },
-  prowler_verdict: { excepted: plain("Excepted") },
-  prowler_suggestion: { pending: progress("Pending review"), confirmed: done("Confirmed"), dismissed: plain("Dismissed") },
+  prowler_verdict: {
+    get excepted() { return plain(securityText("prowler.excepted")); },
+  },
+  prowler_suggestion: {
+    get pending() { return progress(securityText("prowler.suggestions.pending")); },
+    get confirmed() { return done(securityText("prowler.suggestions.confirmed")); },
+    get dismissed() { return plain(securityText("prowler.suggestions.dismissed")); },
+  },
   engagement_at_export: { open: on("Open at export"), completed: done("Completed at export"), revoked: plain("Revoked at export") },
-  download: { matched: done("Matched"), unverified: attention("Downloaded, not verified in browser") },
+  download: {
+    get matched() { return done(securityText("prowler.source.matched")); },
+    get unverified() { return attention(securityText("prowler.source.unverifiedStatus")); },
+  },
   two_step_enrollment: { enrolled: done("Enrolled"), not_enrolled: attention("Not enrolled") },
   two_step_enforcement: { enforced: done("Enforced"), not_enforced: attention("Not enforced") },
   connector_run: {

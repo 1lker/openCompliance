@@ -1,3 +1,4 @@
+import { useTranslation } from "react-i18next";
 import { ComplexSelector } from "@astryxdesign/core/ComplexSelector";
 import { useEffect, useRef, useState, type KeyboardEvent } from "react";
 import type { WorkspaceAccess } from "../../api";
@@ -5,7 +6,7 @@ import type { AssignmentRole } from "../../assignment-members/transport";
 import { ApiError, isAuthError } from "../../shared/apiError";
 import { createRequestId } from "../../shared/requestId";
 import { useActionToast } from "../feedback";
-import { NO_OWNER_LABEL, Person, personName, type PersonRecord } from "../Person";
+import { Person, personName, type PersonRecord } from "../Person";
 import { PersonPicker } from "../pickers/PersonPicker";
 import "./owner-field.css";
 
@@ -65,12 +66,16 @@ export function OwnerField({
   onReload,
   role = "operator",
   roles,
-  label = "Owner",
+  label: fieldLabel,
   messages,
-  emptyLabel = NO_OWNER_LABEL,
+  emptyLabel: empty,
   size = "body",
   onAuthFailure,
 }: OwnerFieldProps) {
+  const { t, i18n } = useTranslation("security-operations");
+  const label = fieldLabel ?? t("common.owner");
+  const emptyLabel = empty ?? t("assignment.noOwner");
+  const roleName = label.toLocaleLowerCase(i18n.language);
   const toast = useActionToast();
   const [busy, setBusy] = useState(false);
   const pending = useRef(false);
@@ -90,13 +95,13 @@ export function OwnerField({
     const changes = ownerChanges.current;
     try {
       await onSave(memberId, requestId);
-      toast.done(messages?.updated ?? `${label} updated.`);
+      toast.done(messages?.updated ?? t("assignment.updated", { label }));
     } catch (failure: unknown) {
       if (isAuthError(failure)) onAuthFailure?.(failure);
       if (isConflict(failure)) {
-        toast.failed(messages?.stale ?? "The record changed since you opened it.", { reload: onReload });
+        toast.failed(messages?.stale ?? t("assignment.changed"), { reload: onReload });
       } else {
-        toast.failed(messages?.failed ?? `The ${label.toLowerCase()} could not be changed.`, {
+        toast.failed(messages?.failed ?? t("assignment.failure", { role: i18n.language === "en" ? roleName : label }), {
           retry: () => {
             if (ownerChanges.current === changes) void save(memberId, requestId);
           },
@@ -114,7 +119,7 @@ export function OwnerField({
     <ComplexSelector<string>
       label={label}
       isLabelHidden
-      aria-label={`${label}: ${name}`}
+      aria-label={t("assignment.selection", { label, name })}
       variant="ghost"
       // The trigger is as wide as the owner's name, so its chevron sits beside the name, not at the cell's far edge.
       width="fit-content"
@@ -142,7 +147,9 @@ export function OwnerField({
               close();
               onAuthFailure?.(error);
             }}
-            disabledMemberReason={(memberId) => (memberId === owner?.id ? messages?.current ?? `Current ${label.toLowerCase()}` : undefined)}
+            disabledMemberReason={(memberId) => memberId === owner?.id
+              ? messages?.current ?? t("assignment.current", { role: roleName })
+              : undefined}
             onChange={(memberId) => {
               if (memberId === "" || memberId === owner?.id) return;
               close();

@@ -4,12 +4,14 @@ import { Link } from "@astryxdesign/core/Link";
 import { proportional, type TableColumn } from "@astryxdesign/core/Table";
 import { useQueryClient } from "@tanstack/react-query";
 import { useCallback, useState } from "react";
+import { Trans, useTranslation } from "react-i18next";
+import { formatInlineCount, translate } from "../i18n/privacy";
 import type { WorkspaceAccess } from "../api";
 import { usePagedRecordsQuery } from "../data/usePagedRecordsQuery";
-import { ScopePageActions } from "../program-scope/ScopeRecords";
+import { RegionSkeleton } from "../ui/states/PageSkeleton";
 import { ApiError } from "../shared/apiError";
 import { DateText } from "../ui/DateText";
-import { ContentStack, InlineFacts, Page, RecordPages, RegisterTable, RowSummary, ViewTabs } from "../ui/layout";
+import { ContentStack, InlineFacts, Page, PageFailure, RecordPages, RegisterTable, RowSummary, ViewTabs } from "../ui/layout";
 import { OverlayPresence } from "../ui/overlay/OverlayPresence";
 import { isPlainLinkClick } from "../ui/plainLinkClick";
 import { LifecycleText } from "../ui/status/LifecycleText";
@@ -21,19 +23,16 @@ import { questionnairesHref, questionnairesSearch, type QuestionnaireRoute, type
 import { listQuestionnaires, type SecurityQuestionnaire } from "./transport";
 import UploadQuestionnaireDrawer from "./UploadQuestionnaireDrawer";
 
-const TABS: readonly { id: QuestionnaireTab; label: string }[] = [
-  { id: "open", label: "Open" },
-  { id: "completed", label: "Completed" },
-  { id: "library", label: "Answer library" },
-];
-
 export function questionnaireState(questionnaire: SecurityQuestionnaire): "open" | "overdue" | "completed" {
   if (questionnaire.status === "completed") return "completed";
   return questionnaire.overdue ? "overdue" : "open";
 }
 
 export function questionnaireProgress(questionnaire: SecurityQuestionnaire): string {
-  return `${questionnaire.approvedCount} of ${questionnaire.questionCount} approved`;
+  return translate("questionnaires.approvedProgress", {
+    approved: formatInlineCount(questionnaire.approvedCount),
+    total: formatInlineCount(questionnaire.questionCount),
+  });
 }
 
 function tabOf(id: string): QuestionnaireTab {
@@ -56,6 +55,7 @@ export default function QuestionnaireList({
   onNavigateSearch: (search: string, options?: NavigateSearchOptions) => void;
   onAccessChange: (error?: ApiError) => void;
 }) {
+  const { t } = useTranslation("privacy");
   const queryClient = useQueryClient();
   const [uploading, setUploading] = useState(false);
   const [adding, setAdding] = useState(false);
@@ -70,15 +70,19 @@ export default function QuestionnaireList({
   return (
     <Page
       type="register"
-      title="Security questionnaires"
+      title={t("questionnaires.title")}
       primaryAction={library
-        ? <Button label="Add answer" variant="primary" onClick={() => setAdding(true)} />
-        : <Button label="Upload questionnaire" variant="primary" onClick={() => setUploading(true)} />}
+        ? <Button label={t("questionnaires.addAnswer")} variant="primary" onClick={() => setAdding(true)} />
+        : <Button label={t("questionnaires.uploadQuestionnaire")} variant="primary" onClick={() => setUploading(true)} />}
       toolbar={(
         <ViewTabs
-          label="Questionnaire views"
+          label={t("questionnaires.views")}
           level="secondary"
-          tabs={TABS.map((tab) => ({ ...tab, href: questionnairesHref({ status: tab.id }) }))}
+          tabs={[
+            { id: "open", label: t("questionnaires.state.open"), href: questionnairesHref({ status: "open" }) },
+            { id: "completed", label: t("questionnaires.state.completed"), href: questionnairesHref({ status: "completed" }) },
+            { id: "library", label: t("questionnaires.library"), href: questionnairesHref({ status: "library" }) },
+          ]}
           currentId={route.status}
           onSelect={(id) => onNavigateSearch(questionnairesSearch({ status: tabOf(id) }), { replace: true, settled: true })}
         />
@@ -129,6 +133,7 @@ function QuestionnaireRows({ access, status, page, toPage, onOpen, onAccessChang
   onOpen: (id: string) => void;
   onAccessChange: (error?: ApiError) => void;
 }) {
+  const { t } = useTranslation("privacy");
   const records = usePagedRecordsQuery(
     questionnaireKeys.list(access, status),
     (before, signal) => listQuestionnaires(access, status, before, signal),
@@ -139,7 +144,7 @@ function QuestionnaireRows({ access, status, page, toPage, onOpen, onAccessChang
 
   const columns: TableColumn<SecurityQuestionnaire>[] = [{
     key: "questionnaire",
-    header: "Questionnaire",
+    header: t("questionnaires.questionnaire"),
     width: proportional(1, { minWidth: 0 }),
     renderCell: (questionnaire) => (
       <RowSummary
@@ -159,8 +164,10 @@ function QuestionnaireRows({ access, status, page, toPage, onOpen, onAccessChang
         meta={<InlineFacts items={[<bdi key="requester">{questionnaire.requester}</bdi>, questionnaireProgress(questionnaire)]} />}
         metaTitle={questionnaire.requester}
         date={questionnaire.status === "completed" && questionnaire.completedAt
-          ? <>Completed <DateText value={questionnaire.completedAt} /></>
-          : questionnaire.dueOn ? <>Due <DateText value={questionnaire.dueOn} /></> : <>Received <DateText value={questionnaire.createdAt} /></>}
+          ? <Trans ns="privacy" i18nKey="questionnaires.completedAt" components={{ date: <DateText value={questionnaire.completedAt} /> }} />
+          : questionnaire.dueOn
+            ? <Trans ns="privacy" i18nKey="questionnaires.dueOn" components={{ date: <DateText value={questionnaire.dueOn} /> }} />
+            : <Trans ns="privacy" i18nKey="questionnaires.receivedAt" components={{ date: <DateText value={questionnaire.createdAt} /> }} />}
       />
     ),
   }];
@@ -170,29 +177,36 @@ function QuestionnaireRows({ access, status, page, toPage, onOpen, onAccessChang
       {records.page && items.length === 0 ? (
         <EmptyState
           headingLevel={2}
-          title={status === "completed" ? "No completed questionnaires yet" : "No open questionnaires"}
+          title={status === "completed" ? t("questionnaires.noCompleted") : t("questionnaires.noOpen")}
           description={status === "completed"
-            ? "A questionnaire appears here once every answer is approved and it is marked complete."
-            : "Upload a questionnaire a customer sent you. Its questions are split out and answered from your answer library and published policies."}
+            ? t("questionnaires.noCompletedHint")
+            : t("questionnaires.noOpenHint")}
         />
       ) : items.length > 0 ? (
         <RegisterTable
           kind="records"
-          aria-label="Security questionnaires"
+          aria-label={t("questionnaires.title")}
           data={items}
           idKey="id"
           columns={columns}
           isOneColumnList
           pagination={(
-            <RecordPages label="Questionnaire pages" page={records.pageNumber} hasMore={records.hasNext}
+            <RecordPages label={t("questionnaires.pages")} page={records.pageNumber} hasMore={records.hasNext}
               isDisabled={records.busy} onChange={records.goTo}
               failure={records.pageFailed
-                ? { title: "Could not load this page of questionnaires.", onRetry: records.retryPage, isRetrying: records.busy }
+                ? { title: t("questionnaires.pageFailed"), onRetry: records.retryPage, isRetrying: records.busy }
                 : undefined} />
           )}
         />
       ) : null}
-      <ScopePageActions label="questionnaires" status={records.status} hasOlder={false} load={() => records.load()} />
+      {records.status === "loading" && <RegionSkeleton label={t("questionnaires.listLoading")} rows={2} />}
+      {records.status === "error" && (
+        <PageFailure
+          kind="load"
+          title={t("questionnaires.listFailed")}
+          action={<Button type="button" label={t("actions.retry")} variant="secondary" onClick={() => records.load()} />}
+        />
+      )}
     </ContentStack>
   );
 }
