@@ -77378,6 +77378,174 @@
         "x-required-capability": "program_management:workspace"
       }
     },
+    "/api/vendors/{id}/transfer-assessments": {
+      "get": {
+        "tags": [
+          "vendors::transfers"
+        ],
+        "operationId": "listTransferAssessments",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "before",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Transfer decisions, newest first",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TransferAssessments"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid cursor or ID",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sign-in required; or a current session is required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Access denied; or the route does not admit the member's role",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Vendor unavailable",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        },
+        "x-required-capability": "program_management:workspace"
+      },
+      "post": {
+        "tags": [
+          "vendors::transfers"
+        ],
+        "operationId": "recordTransferAssessment",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RecordTransferAssessment"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "ID of the recorded or replayed decision",
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid transfer assessment",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sign-in required; or a current session is required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Access denied; or the route does not admit the member's role",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Vendor unavailable",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Vendor changed or request ID reused",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        },
+        "x-required-capability": "program_management:workspace"
+      }
+    },
     "/api/vendors/{id}/use": {
       "post": {
         "tags": [
@@ -108701,6 +108869,7 @@
           "necessityAndProportionality",
           "risks",
           "measures",
+          "residualRisk",
           "dpoAdvice",
           "decision",
           "approverMemberId",
@@ -108755,6 +108924,13 @@
           },
           "recordedByMemberId": {
             "type": "string"
+          },
+          "residualRisk": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Null only for assessments recorded before residual risk was collected."
           },
           "risks": {
             "type": "array",
@@ -155568,6 +155744,7 @@
           "description",
           "necessityAndProportionality",
           "measures",
+          "residualRisk",
           "decision",
           "approverMemberId"
         ],
@@ -155608,6 +155785,11 @@
             "maxLength": 64,
             "minLength": 1,
             "pattern": "^[a-z0-9_-]+$"
+          },
+          "residualRisk": {
+            "type": "string",
+            "maxLength": 16000,
+            "minLength": 1
           },
           "riskIds": {
             "type": "array",
@@ -156124,6 +156306,48 @@
           }
         },
         "additionalProperties": false
+      },
+      "RecordTransferAssessment": {
+        "allOf": [
+          {
+            "$ref": "#/components/schemas/VendorRevisionBinding"
+          },
+          {
+            "type": "object",
+            "required": [
+              "destination",
+              "description",
+              "mechanism",
+              "risks",
+              "safeguards",
+              "residualRisk",
+              "decision"
+            ],
+            "properties": {
+              "decision": {
+                "$ref": "#/components/schemas/TransferDecision"
+              },
+              "description": {
+                "type": "string"
+              },
+              "destination": {
+                "type": "string"
+              },
+              "mechanism": {
+                "type": "string"
+              },
+              "residualRisk": {
+                "type": "string"
+              },
+              "risks": {
+                "type": "string"
+              },
+              "safeguards": {
+                "type": "string"
+              }
+            }
+          }
+        ]
       },
       "RecordVendorReview": {
         "allOf": [
@@ -175307,6 +175531,93 @@
           "due",
           "overdue",
           "excluded"
+        ]
+      },
+      "TransferAssessment": {
+        "type": "object",
+        "required": [
+          "id",
+          "vendorRevision",
+          "destination",
+          "description",
+          "mechanism",
+          "risks",
+          "safeguards",
+          "residualRisk",
+          "decision",
+          "recordedBy",
+          "recordedAt"
+        ],
+        "properties": {
+          "decision": {
+            "type": "string"
+          },
+          "description": {
+            "type": "string"
+          },
+          "destination": {
+            "type": "string"
+          },
+          "id": {
+            "type": "string"
+          },
+          "mechanism": {
+            "type": "string"
+          },
+          "recordedAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "recordedBy": {
+            "$ref": "#/components/schemas/PersonRef"
+          },
+          "residualRisk": {
+            "type": "string"
+          },
+          "risks": {
+            "type": "string"
+          },
+          "safeguards": {
+            "type": "string"
+          },
+          "vendorRevision": {
+            "type": "integer",
+            "format": "int32"
+          }
+        }
+      },
+      "TransferAssessments": {
+        "type": "object",
+        "required": [
+          "records",
+          "destinations"
+        ],
+        "properties": {
+          "destinations": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "nextBefore": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "records": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/TransferAssessment"
+            }
+          }
+        }
+      },
+      "TransferDecision": {
+        "type": "string",
+        "enum": [
+          "proceed",
+          "suspend"
         ]
       },
       "TreatmentControlLink": {

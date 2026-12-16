@@ -46,7 +46,7 @@ fn register_body(workspace: &str, member: &str) -> Value {
     })
 }
 
-fn writers() -> [Writer; 214] {
+fn writers() -> [Writer; 215] {
     [
         Writer {
             name: "plan an audit",
@@ -57,6 +57,20 @@ fn writers() -> [Writer; 214] {
                     "workspaceId": workspace, "memberId": member, "audit": { "id": "audit-lock", "revision": 0,
                     "framework": "iso27001", "scope": "Platform", "auditType": "Surveillance",
                     "targetStart": "2028-03-01", "targetEnd": "2028-03-15" }
+                })
+            },
+            event: None,
+        },
+        Writer {
+            name: "record a vendor transfer assessment",
+            method: Method::POST,
+            path: "/api/vendors/1/transfer-assessments",
+            body: |workspace, member| {
+                json!({
+                    "workspaceId": workspace, "memberId": member, "requestId": "transfer-lock",
+                    "expectedRevision": 1, "destination": "US", "description": "Hosting",
+                    "mechanism": "Contract", "risks": "Disclosure", "safeguards": "Local keys",
+                    "residualRisk": "Metadata", "decision": "suspend"
                 })
             },
             event: None,
