@@ -995,7 +995,9 @@ async fn refresh_connection(
 }
 
 /// Tells a client the MCP server refused without a current token where to sign in: the
-/// `WWW-Authenticate` challenge names the protected resource metadata (RFC 9728 section 5.1).
+/// `WWW-Authenticate` challenge names the protected resource metadata (RFC 9728 section 5.1) and
+/// every scope the server grants, so a client may ask for changes; the member's consent still
+/// starts at read only.
 pub async fn challenge(request: Request, next: Next) -> Response {
     let origin = request
         .extensions()
@@ -1012,7 +1014,8 @@ pub async fn challenge(request: Request, next: Next) -> Response {
             ""
         };
         let value = format!(
-            "Bearer resource_metadata=\"{origin}/.well-known/oauth-protected-resource{SERVER_PATH}\", scope=\"{READ_SCOPE}\"{error}"
+            "Bearer resource_metadata=\"{origin}/.well-known/oauth-protected-resource{SERVER_PATH}\", scope=\"{}\"{error}",
+            granted(true)
         );
         if let Ok(value) = HeaderValue::from_str(&value) {
             response
