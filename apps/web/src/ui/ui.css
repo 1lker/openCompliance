@@ -2779,23 +2779,32 @@ a:has(.oc-break-at-separators) {
 }
 
 /*
- * TextLink: a link inside a sentence or a fact. No underline at rest; semibold weight marks it apart from the
- * words around it (not by colour alone, WCAG 1.4.1), and the underline appears on hover and keyboard focus.
+ * No link is underlined: not at rest, not on hover, not on keyboard focus (DESIGN.md 4.10; product owner, 16 Dec 2026).
+ * A link reads as a link by where it stands (a title, a row, a card), by its weight (a TextLink is semibold, a cue that
+ * is not colour alone, WCAG 1.4.1) or by its arrow (ActionLink). On hover the words take the faint hover fill, 2 px past
+ * them on every side, and keyboard focus draws the focus ring. These rules are unlayered, so they win over Astryx's own
+ * hover underline and over `hasUnderline`. A row, a card or a tab that owns its hover turns the fill off for the link
+ * inside it. Forced colours keep an underline, because the weight and the fill are lost there.
  */
-.oc-text-link {
+.astryx-link,
+.astryx-link:hover,
+.astryx-link:focus-visible {
   text-decoration-line: none;
+}
+
+:where(.astryx-link):hover {
+  background-color: var(--color-overlay-hover);
+  box-shadow: 0 0 0 2px var(--color-overlay-hover);
+  border-radius: var(--radius-inner);
+}
+
+/* TextLink: a link inside a sentence or a fact, marked apart from the words around it by its semibold weight. */
+.oc-text-link {
   font-weight: var(--font-weight-semibold);
 }
 
-.oc-text-link:hover,
-.oc-text-link:focus-visible {
-  text-decoration-line: underline;
-  text-decoration-thickness: 1px;
-  text-underline-offset: 0.2em;
-}
-
 @media (forced-colors: active) {
-  .oc-text-link {
+  .astryx-link {
     text-decoration-line: underline;
   }
 }

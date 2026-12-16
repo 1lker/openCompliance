@@ -349,11 +349,6 @@
   text-decoration: none;
 }
 
-.oc-not-set-up-link a:hover {
-  text-decoration: underline;
-  text-underline-offset: 0.2em;
-}
-
 /* ── Skeletons ─────────────────────────────────────────────────────────────────────────────────────────────────
  * A line of text while it loads (`Line` in PageSkeleton.tsx): the body line box with a 12 px bar centred in it, so a
  * placeholder is as tall as its text and reads as words, not as a field. A peek's facts load as label and value
