@@ -193,7 +193,8 @@ export function RowSections({ children }: { children?: ReactNode }) {
  */
 export function RowSection({ label, count, defaultIsOpen = true, isOpen, onOpenChange, children }: {
   label: ReactNode;
-  count: number;
+  /** How many rows the group holds; left out when that is not known (a group cut short under a filter that no count follows). */
+  count?: number;
   defaultIsOpen?: boolean;
   /** Whether the section is open, for a list that opens a section itself (the one holding the row a peek shows). */
   isOpen?: boolean;
@@ -210,8 +211,12 @@ export function RowSection({ label, count, defaultIsOpen = true, isOpen, onOpenC
         // One row, so a label drawn as a status badge keeps its count beside it.
         <HStack as="span" gap={1.5} vAlign="center">
           <Text weight="medium">{label}</Text>
-          {" "}
-          <Text color="secondary">{count}</Text>
+          {count === undefined ? null : (
+            <>
+              {" "}
+              <Text color="secondary">{count}</Text>
+            </>
+          )}
         </HStack>
       )}
     >

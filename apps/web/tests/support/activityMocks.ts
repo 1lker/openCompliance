@@ -50,6 +50,16 @@ export const defaultMockMembers: MockMemberRow[] = [
   },
 ];
 
+/** The members as `GET /api/members` lists them: every mock member holds a role, so a sign-in makes them active. */
+function listedMockMembers(members: MockMemberRow[]) {
+  const listed = members.map((member) => ({ ...member, standing: member.lastSignedInAt ? "active" : "needsAction" }));
+  const count = (standing: string) => listed.filter((member) => member.standing === standing).length;
+  return {
+    members: listed,
+    totals: listed.length ? { needsAction: count("needsAction"), active: count("active"), deactivated: 0 } : null,
+  };
+}
+
 export function activityEvent(
   id: string,
   kind: string,
@@ -101,7 +111,7 @@ export async function mockSession(
         access: current,
         signInMethod: "accessCode",
         nextAfter: null,
-        members: options.members ?? defaultMockMembers,
+        ...listedMockMembers(options.members ?? defaultMockMembers),
       },
     });
   });

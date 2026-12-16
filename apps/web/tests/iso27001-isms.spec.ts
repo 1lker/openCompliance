@@ -1824,7 +1824,7 @@ test("AC 3: Engagement selection, reviewer scoping (zero operator calls) and sep
       },
     }));
   await page.route("**/api/members*", (route) =>
-    route.fulfill({ json: { access: operator, signInMethod: "accessCode", members: [], nextAfter: null } }));
+    route.fulfill({ json: { access: operator, signInMethod: "accessCode", members: [], totals: null, nextAfter: null } }));
   await page.route("**/api/workspace/members*", (route) =>
     route.fulfill({
       json: memberPage(operator, [

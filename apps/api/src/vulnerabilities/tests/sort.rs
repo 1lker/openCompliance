@@ -340,6 +340,19 @@ async fn vulnerability_register_sorts_by_severity_and_due_date() {
                 "Delta high",
             ]),
         ),
+        // Findings of one severity come earliest due first, so the older critical finding
+        // comes before the newer one that falls due later.
+        (
+            "urgency",
+            strings(&[
+                "Bravo critical",
+                "Echo critical",
+                "Delta high",
+                "Charlie medium",
+                "Foxtrot low",
+                "Alpha low",
+            ]),
+        ),
     ];
     for (sort, expected) in orders {
         let page = list_ok(&r, &format!("sort={sort}")).await;
@@ -388,6 +401,7 @@ async fn vulnerability_register_sorts_by_severity_and_due_date() {
         "page=999999999999999999".to_owned(),
         format!("before={cursor}&sort=severity_desc"),
         format!("before={cursor}&sort=due_asc"),
+        format!("before={cursor}&sort=urgency"),
         format!("before={cursor}&page=1"),
         format!("before={cursor}&sort=newest&page=2"),
     ] {
@@ -411,7 +425,7 @@ async fn vulnerability_register_pages_across_the_page_boundary_in_every_order_wi
     // The 30 paged findings are low and due on one day, so each order puts them in one run
     // between the six fixture findings, and the page boundary falls inside the run for all
     // orders but `severity_asc`, which starts with the run.
-    let orders: [(&str, &[&str], &[&str]); 4] = [
+    let orders: [(&str, &[&str], &[&str]); 5] = [
         (
             "severity_desc",
             &[
@@ -455,6 +469,17 @@ async fn vulnerability_register_pages_across_the_page_boundary_in_every_order_wi
                 "Charlie medium",
                 "Delta high",
             ],
+        ),
+        (
+            "urgency",
+            &[
+                "Bravo critical",
+                "Echo critical",
+                "Delta high",
+                "Charlie medium",
+                "Foxtrot low",
+            ],
+            &["Alpha low"],
         ),
     ];
     for (sort, head, tail) in orders {
@@ -549,11 +574,12 @@ async fn vulnerability_register_pages_a_reviewer_through_the_selected_findings_o
     .await
     .unwrap();
 
-    let orders: [(&str, &[&str], &[&str]); 4] = [
+    let orders: [(&str, &[&str], &[&str]); 5] = [
         ("severity_desc", &["Echo critical", "Delta high"], &[]),
         ("severity_asc", &[], &["Delta high", "Echo critical"]),
         ("due_asc", &["Delta high", "Echo critical"], &[]),
         ("due_desc", &[], &["Echo critical", "Delta high"]),
+        ("urgency", &["Echo critical", "Delta high"], &[]),
     ];
     for (sort, head, tail) in orders {
         let mut pages = Vec::new();
@@ -589,4 +615,65 @@ async fn vulnerability_register_pages_a_reviewer_through_the_selected_findings_o
     // The operator's register is not narrowed by the engagement.
     let all = list_ok(&r, "sort=severity_desc&page=2").await;
     assert_eq!(rows(&all).len(), 6);
+}
+
+#[tokio::test]
+#[ignore = "requires OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL for disposable PostgreSQL"]
+async fn vulnerability_register_urgency_order_lists_the_earliest_deadlines_first() {
+    let r = register().await;
+
+    // Forty critical findings, recorded in the order of their deadlines (the first recorded is
+    // due first), all long past due, then a low finding with the earliest deadline of all.
+    for number in 1..=40u64 {
+        let found_at = date(2020, 1, 1)
+            .checked_add_days(Days::new(number))
+            .unwrap();
+        record(
+            &r,
+            &format!("urgency-{number:02}"),
+            &format!("Past due critical {number:02}"),
+            "critical",
+            found_at,
+            CRITICAL_DAYS,
+        )
+        .await;
+    }
+    record(
+        &r,
+        "urgency-low",
+        "Past due low earliest",
+        "low",
+        date(2019, 1, 1),
+        LOW_DAYS,
+    )
+    .await;
+
+    // The severity order ties by newest first, so its first page starts with the finding due
+    // last and leaves the earliest deadlines to the next page.
+    let by_severity = list_ok(&r, "timeliness=open_past_due&sort=severity_desc").await;
+    assert_eq!(titles(&by_severity)[0], "Past due critical 40");
+
+    // The urgency order lists every critical finding by its deadline, earliest first, and then
+    // the low one; the page boundary falls after the thirtieth.
+    let page1 = list_ok(&r, "timeliness=open_past_due&sort=urgency&page=1").await;
+    let page2 = list_ok(&r, "timeliness=open_past_due&sort=urgency&page=2").await;
+    assert_eq!(page1["hasMore"], true);
+    assert_eq!(page2["hasMore"], false);
+    assert!(page1["nextBefore"].is_null());
+    assert!(page2["nextBefore"].is_null());
+    let first = rows(&page1);
+    assert_eq!(first.len(), PAGE_SIZE);
+    let expected_first: Vec<String> = (1..=PAGE_SIZE)
+        .map(|number| format!("Past due critical {number:02}"))
+        .collect();
+    assert_eq!(titles(&page1), expected_first);
+    assert!(
+        first.windows(2).all(|pair| pair[0].0 < pair[1].0),
+        "the findings due first were recorded first: {first:?}"
+    );
+    let mut expected_second: Vec<String> = (PAGE_SIZE + 1..=40)
+        .map(|number| format!("Past due critical {number:02}"))
+        .collect();
+    expected_second.push("Past due low earliest".to_owned());
+    assert_eq!(titles(&page2), expected_second);
 }

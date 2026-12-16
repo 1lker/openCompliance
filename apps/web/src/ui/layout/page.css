@@ -739,6 +739,11 @@ button.oc-list-row-trigger {
     margin-inline-start: 0;
   }
 
+  /* The line test, as above 40rem: a ghost filter that starts the row keeps its label on the content's left edge. */
+  .oc-filter-bar[data-narrow-row="true"] > .oc-filter-bar-controls > .oc-filter-bar-item[data-oc-leading-ghost="true"]:first-child {
+    margin-inline-start: calc(-1 * var(--spacing-3));
+  }
+
   .oc-filter-bar[data-narrow-row="true"] > .oc-filter-bar-controls > .oc-filter-bar-item:has(input[type="search"]) {
     flex: 1 1 10rem;
   }

@@ -431,7 +431,7 @@ test("a control already linked to the policy is offered as unavailable, and neit
     const matches = q ? controls.filter(({ title }) => title.toLowerCase().includes(q)) : controls;
     return route.fulfill({ json: { access: actor, nextBefore: null, controls: matches.map(controlRecord) } });
   });
-  await page.getByRole("table", { name: "Policies", exact: true }).getByRole("link", { name: changePolicy.title, exact: true }).click();
+  await page.getByRole("main").getByRole("link", { name: changePolicy.title, exact: true }).click();
   await page.getByRole("dialog", { name: changePolicy.title }).getByRole("link", { name: "Open full record", exact: true }).click();
   await page.getByRole("tab", { name: "Controls", exact: true }).click();
   await page.getByRole("button", { name: "Link controls", exact: true }).click();
@@ -454,8 +454,11 @@ test("a control already linked to the policy is offered as unavailable, and neit
 });
 
 test("the Link policy drawer names an unloaded control and offers every policy across register pages", async ({ page }) => {
-  const { links } = await fixture(page, { pagedControls: true, pagedPolicies: true, path: "/policies" });
-  await expect(page.getByRole("table", { name: "Policies", exact: true })).not.toContainText(changePolicy.title);
+  // A state filter keeps the library one paged list, so the register reads only its first page.
+  const { links } = await fixture(page, { pagedControls: true, pagedPolicies: true, path: "/policies?state=draft" });
+  const register = page.getByRole("table", { name: "Policies", exact: true });
+  await expect(register.getByRole("link", { name: developmentPolicy.title, exact: true })).toBeVisible();
+  await expect(register).not.toContainText(changePolicy.title);
   await page.getByRole("link", { name: "Required", exact: true }).click();
   await clickRowAction(page, "Access control policy", "Link policy");
   const drawer = page.getByRole("dialog", { name: "Link policy" });
@@ -472,7 +475,9 @@ test("the Link policy drawer names an unloaded control and offers every policy a
 
 test("a retired policy's links can still be ended after confirmation", async ({ page }) => {
   const { unlinks } = await fixture(page, { retired: true, path: "/policies" });
-  await page.getByRole("table", { name: "Policies", exact: true }).getByRole("link", { name: changePolicy.title, exact: true }).click();
+  // A retired policy sits in the library's folded Retired group.
+  await page.getByRole("button", { name: /^Retired\s*1$/ }).click();
+  await page.getByRole("main").getByRole("link", { name: changePolicy.title, exact: true }).click();
   await page.getByRole("dialog", { name: changePolicy.title }).getByRole("link", { name: "Open full record", exact: true }).click();
   await page.getByRole("tab", { name: "Controls", exact: true }).click();
   const linked = page.getByRole("list", { name: "Linked controls" });
@@ -492,7 +497,7 @@ test("a retired policy's links can still be ended after confirmation", async ({ 
 
 test("unlinking a control from an active policy offers Undo and the server restores the same link", async ({ page }) => {
   const { links, unlinks, restores } = await fixture(page, { path: "/policies" });
-  await page.getByRole("table", { name: "Policies", exact: true }).getByRole("link", { name: changePolicy.title, exact: true }).click();
+  await page.getByRole("main").getByRole("link", { name: changePolicy.title, exact: true }).click();
   await page.getByRole("dialog", { name: changePolicy.title }).getByRole("link", { name: "Open full record", exact: true }).click();
   await page.getByRole("tab", { name: "Controls", exact: true }).click();
   const linked = page.getByRole("list", { name: "Linked controls" });
@@ -521,7 +526,7 @@ test("unlinking a control from an active policy offers Undo and the server resto
 
 test("a policy shows the controls it supports with their requirements and keeps unlinked ones as history", async ({ page }) => {
   const { unlinks } = await fixture(page, { path: "/policies" });
-  await page.getByRole("table", { name: "Policies", exact: true }).getByRole("link", { name: changePolicy.title, exact: true }).click();
+  await page.getByRole("main").getByRole("link", { name: changePolicy.title, exact: true }).click();
   await page.getByRole("dialog", { name: changePolicy.title }).getByRole("link", { name: "Open full record", exact: true }).click();
   await page.getByRole("tab", { name: "Controls", exact: true }).click();
   const linked = page.getByRole("list", { name: "Linked controls" });

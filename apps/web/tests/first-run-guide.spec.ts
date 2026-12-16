@@ -1,11 +1,12 @@
 import { expect, test, type Page } from "@playwright/test";
 import type { components } from "../src/generated/schema";
 import { freshChecklist, mockOperatorWorkspace, operator } from "./support/headerViews";
+import { memberDirectory, type MemberFixture } from "./support/memberList";
 
 type Schemas = components["schemas"];
 
 const priya = { id: operator.memberId, displayName: "Priya Shah" };
-const member = (memberId: string, displayName: string) => ({
+const member = (memberId: string, displayName: string): MemberFixture => ({
   memberId, displayName, contactEmail: null, role: "operator", presets: ["administrator"],
   deactivatedAt: null, identityLinked: false, codeExpiresAt: null, lastSignedInAt: null, exampleRoster: false,
 });
@@ -28,10 +29,10 @@ async function mockSetup(page: Page, setup: Setup = {}) {
   await mockOperatorWorkspace(page);
   await page.route("**/api/program/profile", (route) => route.fulfill({ json: { access: operator, profile: setup.profile ?? null } }));
   await page.route(/\/api\/members(?:\?|$)/, (route) => route.fulfill({
-    json: {
-      access: operator, signInMethod: "accessCode", nextAfter: null,
-      members: setup.invited ? [member(operator.memberId, "Priya Shah"), member("omar", "Omar Haddad")] : [member(operator.memberId, "Priya Shah")],
-    },
+    json: memberDirectory(
+      operator,
+      setup.invited ? [member(operator.memberId, "Priya Shah"), member("omar", "Omar Haddad")] : [member(operator.memberId, "Priya Shah")],
+    ),
   }));
   const brand = () => ({
     website: state.website,

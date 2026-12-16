@@ -442,19 +442,27 @@ export async function downloadAssignedPolicyPdf(assignmentId: string, signal: Ab
   return { blob, filename: parseContentDispositionFilename(response.headers.get("content-disposition"), "policy.pdf") };
 }
 
+/** The assignments one acknowledge-all request takes, out of `total` the member still has to acknowledge. */
+export type OutstandingAssignments = { items: Assignment[]; total: number };
+
 /**
- * Every assignment of the member that is still to acknowledge, read page by page up to what one acknowledge-all
- * request takes.
+ * The newest assignments of the member that are still to acknowledge, up to what one acknowledge-all request takes,
+ * and how many there are in all: every page is read, so the member can be told how many stay outstanding.
  */
-export async function listOutstandingAssignments(access: WorkspaceAccess, signal: AbortSignal): Promise<Assignment[]> {
-  const outstanding: Assignment[] = [];
+export async function listOutstandingAssignments(access: WorkspaceAccess, signal: AbortSignal): Promise<OutstandingAssignments> {
+  const items: Assignment[] = [];
+  let total = 0;
   let before: string | null = null;
   do {
     const page = await listAssignedPolicies(access, before, signal);
-    outstanding.push(...page.items.filter((item) => item.acknowledgedAt === null));
+    for (const item of page.items) {
+      if (item.acknowledgedAt !== null) continue;
+      total += 1;
+      if (items.length < ACKNOWLEDGE_ALL_MAX) items.push(item);
+    }
     before = page.nextBefore;
-  } while (before !== null && outstanding.length < ACKNOWLEDGE_ALL_MAX);
-  return outstanding.slice(0, ACKNOWLEDGE_ALL_MAX);
+  } while (before !== null);
+  return { items, total };
 }
 
 const SKIP_REASONS: ReadonlySet<string> = new Set<AcknowledgementSkipReason>(["unavailable", "changed", "already_acknowledged"]);

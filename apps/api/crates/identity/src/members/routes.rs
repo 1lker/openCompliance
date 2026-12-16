@@ -13,8 +13,8 @@ use super::{
     replay::{self, Request},
     store,
     types::{
-        AddMember, ChangeRole, MemberChange, MemberDirectory, MemberError, MemberRow, NewMember,
-        OneTimeCode, OperatorRequest, SignInMethod, SignInSetup,
+        AddMember, ChangeRole, MemberChange, MemberDirectory, MemberError, MemberRow,
+        MemberStanding, NewMember, OneTimeCode, OperatorRequest, SignInMethod, SignInSetup,
     },
 };
 use crate::{
@@ -56,8 +56,24 @@ pub(crate) fn changeable<'a>(
     Ok(member)
 }
 
+/// Reads a member list cursor, `<standing rank>:<member id>`, as the previous page's `nextAfter`
+/// wrote it.
+fn page_cursor(cursor: &str) -> Option<(i32, &str)> {
+    let (rank, member) = cursor.split_once(':')?;
+    let rank = match rank {
+        "0" => 0,
+        "1" => 1,
+        "2" => 2,
+        _ => return None,
+    };
+    valid_id(member).then_some((rank, member))
+}
+
 fn mark_roster(policy: &AccessPolicy, workspace: &str, mut member: MemberRow) -> MemberRow {
     member.example_roster = roster::is_roster_member(policy, workspace, &member.member_id);
+    if member.example_roster && member.standing == MemberStanding::NeedsAction {
+        member.standing = MemberStanding::Active;
+    }
     member
 }
 
@@ -95,7 +111,7 @@ async fn finish(
         ("search" = Option<String>, Query, description = "Text the display name or contact email contains, ignoring case; at most 254 characters")
     ),
     responses(
-        (status = 200, description = "Up to 30 active and deactivated members of the operator workspace in member ID order", body = MemberDirectory),
+        (status = 200, description = "Up to 30 active and deactivated members of the operator workspace: those who were invited and have not signed in yet, then the active ones, then the deactivated ones, each in member ID order, with the totals of each group", body = MemberDirectory),
         (status = 400, description = "Invalid page cursor or search", body = ApiError),
         (status = 401, description = "Sign-in required", body = ApiError),
         (status = 403, description = "Only operators manage members", body = ApiError),
@@ -110,9 +126,10 @@ pub async fn list(
 ) -> Result<Json<MemberDirectory>, AppError> {
     let (mut tx, actor) = access::guard_locking_workspace(&state, &headers).await?;
     let Query(query) = query.map_err(|_| errors::invalid())?;
-    if query.after.as_deref().is_some_and(|id| !valid_id(id)) {
-        return Err(errors::invalid());
-    }
+    let after = match query.after.as_deref() {
+        None => None,
+        Some(cursor) => Some(page_cursor(cursor).ok_or_else(errors::invalid)?),
+    };
     let search = query
         .search
         .as_deref()
@@ -126,28 +143,37 @@ pub async fn list(
     let mut members = store::page(
         &mut tx,
         &actor.workspace_id,
-        query.after.as_deref(),
+        after,
         None,
         search,
+        &roster::roster_member_ids(&state.access, &actor.workspace_id),
         (page_size + 1) as i64,
     )
     .await
     .map_err(errors::database_unavailable)?;
     let next_after = if members.len() > page_size {
         members.truncate(page_size);
-        members.last().map(|member| member.member_id.clone())
+        members.last().map(|listed| {
+            format!(
+                "{}:{}",
+                listed.member.standing.rank(),
+                listed.member.member_id
+            )
+        })
     } else {
         None
     };
+    let totals = members.first().map(|listed| listed.totals);
     let members = members
         .into_iter()
-        .map(|member| mark_roster(&state.access, &actor.workspace_id, member))
+        .map(|listed| mark_roster(&state.access, &actor.workspace_id, listed.member))
         .collect();
     tx.commit().await.map_err(errors::database_unavailable)?;
     Ok(Json(MemberDirectory {
         access: actor,
         sign_in_method: sign_in_method(&state),
         members,
+        totals,
         next_after,
     }))
 }

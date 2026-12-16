@@ -56,7 +56,7 @@ async function mockTokens(page: Page, known: Definition[], createStatus?: number
       const status = typeof createStatus === "function" ? createStatus() : createStatus;
       if (status) return route.fulfill({ status, contentType: "text/plain", body: "length limit exceeded" });
       const token: Row = {
-        id: "8", name: body.name, scopes: body.scopes, hint: value.slice(0, 20), state: "active",
+        id: "8", name: body.name, scopes: body.scopes, allowsChanges: false, hint: value.slice(0, 20), state: "active",
         customRules: (body.customRules ?? []).map((id) => ({ id, title: known.find((rule) => rule.id === id)!.title })),
         controls: [], evidenceRequests: [], createdBy: olivia, createdAt: "2026-12-06T10:00:00Z", expiresAt: `${body.expiresOn}T00:00:00Z`,
         lastUsedAt: null, revokedAt: null, revokedBy: null,

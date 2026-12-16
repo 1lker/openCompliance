@@ -63,6 +63,8 @@ pub const EVENT_LABELS: &[(&str, &str)] = &[
     ("api_token_refused", "API token refused"),
     ("api_token_status_read", "Status read with an API token"),
     ("ai_assistant_read", "Read by an AI assistant"),
+    ("ai_assistant_write", "Changed by an AI assistant"),
+    ("ai_assistant_write_refused", "AI assistant change refused"),
     ("ai_drafting_settings_read", "AI drafting settings viewed"),
     ("ai_drafting_settings_saved", "AI drafting settings saved"),
     (
@@ -730,6 +732,23 @@ pub const EVENT_LABELS: &[(&str, &str)] = &[
     ("isms_register_approved", "ISMS register approved"),
     ("isms_register_exported", "ISMS register exported"),
     (
+        "hipaa_sra_assessment_created",
+        "HIPAA security risk assessment created",
+    ),
+    (
+        "hipaa_sra_version_completed",
+        "HIPAA security risk assessment version completed",
+    ),
+    (
+        "hipaa_sra_version_started",
+        "HIPAA security risk assessment version started",
+    ),
+    ("hipaa_sra_risk_linked", "HIPAA threat linked to a risk"),
+    (
+        "hipaa_sra_exported",
+        "HIPAA security risk assessment exported",
+    ),
+    (
         "audit_iso27001_soa_selected",
         "ISO 27001 Statement of Applicability selected for audit",
     ),
@@ -945,6 +964,8 @@ mod tests {
         include_str!("../../../../migrations/0327_ad_hoc_tasks_and_not_relevant.sql"),
         include_str!("../../../../migrations/0328_comment_edits_and_sign_in_factors.sql"),
         include_str!("../../../../migrations/0330_isms_register_suggestions.sql"),
+        include_str!("../../../../migrations/0331_hipaa_security_risk_assessment.sql"),
+        include_str!("../../../../migrations/0332_ai_assistant_changes.sql"),
         include_str!("../../../../migrations/0335_workspace_brand.sql"),
         include_str!("../../../../migrations/0336_isms_register_approvals.sql"),
     ];
@@ -985,7 +1006,7 @@ mod tests {
             db_kinds.insert(&rest[..end]);
             rest = &rest[end + 1..];
         }
-        assert_eq!(db_kinds.len(), 397);
+        assert_eq!(db_kinds.len(), 404);
         let known: BTreeSet<&str> = EVENT_LABELS.iter().map(|(kind, _)| *kind).collect();
         let missing: Vec<&str> = db_kinds.difference(&known).copied().collect();
         assert!(
