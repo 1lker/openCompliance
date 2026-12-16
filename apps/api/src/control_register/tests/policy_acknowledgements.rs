@@ -99,6 +99,12 @@ async fn assigned_policy_participant_has_no_existing_resource_access_or_inherite
             if method == "get" && template == "/api/ai-assistant" {
                 continue;
             }
+            // Every member sees the workspace's website and logo, as they see its name.
+            if method == "get"
+                && (template == "/api/workspace/brand" || template == "/api/workspace/logo")
+            {
+                continue;
+            }
             // Every member reads their own notification choices and inbox.
             if method == "get"
                 && (template == "/api/me/notifications/preferences"
