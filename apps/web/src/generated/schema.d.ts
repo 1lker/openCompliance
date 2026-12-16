@@ -9500,6 +9500,22 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/program/risks/ratings": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["listHistoricalRiskRatings"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/program/risks/reassign-owner": {
         parameters: {
             query?: never;
@@ -17986,6 +18002,7 @@ export interface components {
             residualLikelihoodScore?: number | null;
             /** @description Up to 2,000 characters after trimming. */
             riskStatement: string;
+            scenarios?: components["schemas"]["RiskScenario"][];
             /** @description Up to 30 program scope entry IDs. */
             scopeEntryIds?: string[];
             /** @description Up to 160 characters after trimming. */
@@ -24128,6 +24145,21 @@ export interface components {
         HipaaSraCatalogue: {
             safeguards: components["schemas"]["Safeguard"][];
             threats: components["schemas"]["Threat"][];
+        };
+        HistoricalRating: {
+            closed: boolean;
+            id: string;
+            /** Format: int32 */
+            impactScore: number | null;
+            /** Format: int32 */
+            likelihoodScore: number | null;
+            /** Format: int32 */
+            residualImpactScore: number | null;
+            /** Format: int32 */
+            residualLikelihoodScore: number | null;
+            /** Format: int32 */
+            revision: number;
+            title: string;
         };
         HistoryEntry: {
             actor: components["schemas"]["PersonRef"];
@@ -32112,6 +32144,7 @@ export interface components {
             /** Format: int32 */
             revision: number;
             riskStatement: string;
+            scenarios: components["schemas"]["RiskScenario"][];
             scopeEntries: components["schemas"]["RiskScopeEntry"][];
             title: string;
             treatment: components["schemas"]["RiskTreatment"] | null;
@@ -33007,6 +33040,13 @@ export interface components {
             likelihood?: number | null;
             /** @description Up to 2,000 characters after trimming; may be empty. */
             note?: string;
+        };
+        RatingsPage: {
+            access: components["schemas"]["Member"];
+            /** Format: date */
+            asOf: string;
+            nextBefore: string | null;
+            ratings: components["schemas"]["HistoricalRating"][];
         };
         /**
          * @description How far a capability reaches. A wider reach admits every route a narrower one does.
@@ -35349,6 +35389,8 @@ export interface components {
             residualLikelihoodScore?: number | null;
             /** @description Up to 2,000 characters after trimming. */
             riskStatement: string;
+            /** @description Omit to preserve the previous scenarios, send [] to remove them. */
+            scenarios?: components["schemas"]["RiskScenario"][] | null;
             /** @description Up to 30 program scope entry IDs. */
             scopeEntryIds?: string[];
             /** @description Up to 160 characters after trimming. */
@@ -35726,6 +35768,11 @@ export interface components {
             high: string;
             low: string;
             medium: string;
+        };
+        RiskScenario: {
+            asset: string;
+            threat: string;
+            vulnerability: string;
         };
         RiskScopeEntry: {
             id: string;
@@ -91038,6 +91085,67 @@ export interface operations {
                 };
             };
             /** @description Risk assessment method could not be recorded */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
+    listHistoricalRiskRatings: {
+        parameters: {
+            query: {
+                /** @description Include revisions through this UTC day */
+                asOf: string;
+                /** @description Use nextBefore from the preceding page */
+                before?: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Risk ratings as of the requested day */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RatingsPage"];
+                };
+            };
+            /** @description Invalid date or cursor */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Sign-in required; or a current session is required */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Role not allowed; or the route does not admit the member's role */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Ratings unavailable */
             500: {
                 headers: {
                     [name: string]: unknown;
