@@ -1923,8 +1923,16 @@ async fn code_scanning_reads_default_setup_then_the_default_branch_analyses() {
     let plan = Gap::because(CoverageReason::OutOfLicence);
     let limited = Gap::because(CoverageReason::RateLimit);
     let missing = missing_administration();
-    // Neither a historical analysis nor an unread source can hide an explicit refusal.
+    let now = chrono::Utc::now();
+    let target = Target {
+        id: REPOSITORY.to_string(),
+        name: "northwind/payments-api".to_owned(),
+    };
     for (setup, analyses, expected, gaps) in [
+        // A default branch analysis is sufficient when default setup could not be read.
+        (Err(missing), Ok(On), Ok(true), vec![]),
+        (Err(limited), Ok(On), Ok(true), vec![]),
+        // Neither a historical analysis nor an unread source can hide an explicit refusal.
         (Ok(Disabled), Ok(On), Ok(false), vec![]),
         (Ok(AdvancedSecurityDisabled), Ok(On), Ok(false), vec![]),
         (Err(plan), Ok(On), Err(plan), vec![plan]),
@@ -1952,8 +1960,23 @@ async fn code_scanning_reads_default_setup_then_the_default_branch_analyses() {
         };
         assert_eq!(advanced.code_scanning.on(), expected);
         let evaluation = evaluate::code_scanning(&advanced);
-        assert_eq!(evaluation.outcome, Outcome::InsufficientEvidence);
+        let outcome = if expected == Ok(true) {
+            Outcome::Passed
+        } else {
+            Outcome::InsufficientEvidence
+        };
+        assert_eq!(evaluation.outcome, outcome);
         assert_eq!(evaluation.gaps, gaps);
+        // Recording settles the outcome against coverage, so check the stored result too.
+        let result = run::result(
+            "northwind",
+            rules::CODE_SCANNING,
+            target.clone(),
+            evaluation,
+            now,
+            now,
+        );
+        assert_eq!(result.outcome(), outcome);
     }
     // Neither: GitHub's 404 for no analysis is a real "off".
     source.with(|github| github.analyses = 0);
@@ -1968,7 +1991,6 @@ async fn code_scanning_reads_default_setup_then_the_default_branch_analyses() {
         Outcome::InsufficientEvidence
     );
     // Identical evidence failed under v1. Both receipts must still replay as recorded.
-    let now = chrono::Utc::now();
     for (rule, expected) in [
         (rules::CODE_SCANNING_V1, Outcome::Failed),
         (rules::CODE_SCANNING, Outcome::InsufficientEvidence),
@@ -1977,17 +1999,7 @@ async fn code_scanning_reads_default_setup_then_the_default_branch_analyses() {
         if rule.version == "github.code-scanning-enabled@1" {
             evaluation.outcome = Outcome::Failed;
         }
-        let result = run::result(
-            "northwind",
-            rule,
-            Target {
-                id: REPOSITORY.to_string(),
-                name: "northwind/payments-api".to_owned(),
-            },
-            evaluation,
-            now,
-            now,
-        );
+        let result = run::result("northwind", rule, target.clone(), evaluation, now, now);
         let replay = crate::connector_contract::portable::export("northwind", &result)
             .unwrap()
             .replay(test_catalog::replayable_rules())

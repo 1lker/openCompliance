@@ -696,17 +696,18 @@ pub fn code_scanning(facts: &RepositoryFacts) -> Evaluation {
             },
         ));
     }
-    let on = facts.code_scanning.on();
     let mut gaps = Vec::new();
-    gaps.extend(default_setup.err());
-    gaps.extend(analyses.and_then(Result::err));
-    gaps.dedup();
+    let outcome = if facts.code_scanning.on() == Ok(true) {
+        // Either source can confirm scanning without the other.
+        Outcome::Passed
+    } else {
+        gaps.extend(default_setup.err());
+        gaps.extend(analyses.and_then(Result::err));
+        gaps.dedup();
+        Outcome::InsufficientEvidence
+    };
     Evaluation {
-        outcome: if on == Ok(true) {
-            Outcome::Passed
-        } else {
-            Outcome::InsufficientEvidence
-        },
+        outcome,
         gaps,
         facts: detail,
         named: None,
