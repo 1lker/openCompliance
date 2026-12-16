@@ -1,3 +1,5 @@
+import { Trans, useTranslation } from "react-i18next";
+import { formatInlineCount } from "../i18n/workspaceAdmin";
 import { Icon } from "@astryxdesign/core/Icon";
 import { useQuery } from "@tanstack/react-query";
 import type { WorkspaceAccess } from "../api";
@@ -17,6 +19,7 @@ export function ParticipantPolicy({ access, item, assignment, asOf }: {
   assignment: Assignment;
   asOf: string;
 }) {
+  const { t } = useTranslation("workspace-admin");
   const preview = useQuery({
     queryKey: [...myWorkKeys.all(access), "policy-preview", assignment.id, assignment.revisionDigest],
     queryFn: async ({ signal }) => {
@@ -33,15 +36,20 @@ export function ParticipantPolicy({ access, item, assignment, asOf }: {
   });
   return (
     <HomeCard
-      title="Read and acknowledge"
+      title={t("myWork.step.acknowledge_policy")}
       level={3}
-      footer={<ActionLink label="Open policy" href={workRowHref(item, item.group, access)} />}
+      footer={<ActionLink label={t("myWork.openPolicy")} href={workRowHref(item, item.group, access)} />}
     >
       <InlineRow wrap="nowrap" vAlign="start">
         <Icon icon="oc:policies" color="secondary" />
         <TightStack>
           <WrittenText type="large" weight="semibold">{item.title}</WrittenText>
-          <HomeNote>Revision {assignment.revision} · Assigned <DateText value={assignment.assignedAt} /></HomeNote>
+          <HomeNote>
+            <Trans ns="workspace-admin" i18nKey="myWork.assigned"
+              values={{ revision: formatInlineCount(assignment.revision) }}
+              components={{ date: <DateText value={assignment.assignedAt} /> }}
+            />
+          </HomeNote>
           {item.dueOn && <Why item={item} asOf={asOf} />}
         </TightStack>
       </InlineRow>

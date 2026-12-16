@@ -1,3 +1,4 @@
+import { useTranslation } from "react-i18next";
 import { CheckboxList, CheckboxListItem } from "@astryxdesign/core/CheckboxList";
 import { Text } from "@astryxdesign/core/Text";
 import { memberPresets, type MemberPreset } from "./transport";
@@ -15,8 +16,9 @@ export default function PresetChoices({ value, error, busy, onChange }: {
   busy: boolean;
   onChange: (presets: MemberPreset[]) => void;
 }) {
+  const { t } = useTranslation("workspace-admin");
   return (
-    <CheckboxList label="Operator permissions" description="Choose one or more."
+    <CheckboxList label={t("members.operatorPermissions")} description={t("members.choosePermissions")}
       value={[...value]} isRequired isDisabled={busy}
       status={error ? { type: "error", message: error } : undefined}
       onChange={(values) => onChange(presetOrder.filter((preset) => values.filter(isPreset).includes(preset)))}>

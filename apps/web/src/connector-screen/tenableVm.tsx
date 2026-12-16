@@ -1,3 +1,5 @@
+import { formatInlineCount, translate } from "../i18n/workspaceAdmin";
+import { useTranslation } from "react-i18next";
 import type { components } from "../generated/schema";
 import type { ConnectorScreenDefinition } from "./definition";
 import { ScannerDetails, type ScannerRun } from "./scanner";
@@ -9,8 +11,8 @@ const SCANNED_RULE_ID = "tenable-vm.assets-scanned";
 const SLA_RULE_ID = "tenable-vm.critical-high-within-sla";
 
 const DEPLOYMENTS: Record<NonNullable<Connection["deployment"]>, string> = {
-  cloud: "Tenable cloud",
-  fedcloud: "Tenable FedRAMP cloud",
+  get cloud() { return translate("connections.tenableCloud"); },
+  get fedcloud() { return translate("connections.tenableFed"); },
 };
 
 function scannerRun(run: Run): ScannerRun {
@@ -45,12 +47,13 @@ function scannerRun(run: Run): ScannerRun {
 }
 
 function Details({ connection, run }: { connection: Connection; run: Run | null }) {
+  const { t } = useTranslation("workspace-admin");
   const { parameters } = connection;
   return (
     <ScannerDetails
       provider="tenable_vm"
-      noun="Asset"
-      nouns="assets"
+      noun={t("connections.asset")}
+      nouns={t("connections.assets")}
       scannedRuleId={SCANNED_RULE_ID}
       slaRuleId={SLA_RULE_ID}
       disconnected={connection.disconnected}
@@ -70,25 +73,21 @@ export const tenableVmScreen: ConnectorScreenDefinition<Connection> = {
   view: "tenable-vm",
   path: "/api/connectors/tenable-vm",
   tests: [
-    { ruleId: SCANNED_RULE_ID, title: "In-scope assets recently scanned by Tenable VM" },
-    { ruleId: SLA_RULE_ID, title: "Critical and high Tenable VM findings fixed within deadline" },
+    { ruleId: SCANNED_RULE_ID, titleKey: "connections.tenableScan" },
+    { ruleId: SLA_RULE_ID, titleKey: "connections.tenableDeadline" },
   ],
   targetId: (connection) => connection.scopeId,
   accountFacts: (connection) => [
-    { label: "Deployment", value: connection.deployment ? DEPLOYMENTS[connection.deployment] : "Not available" },
+    { label: translate("connections.deployment"), value: connection.deployment ? DEPLOYMENTS[connection.deployment] : translate("connections.unavailable") },
   ],
   access: {
     grants: (connection) => connection.permissions,
-    noun: ["permission", "permissions"],
-    setupDescription:
-      "Create a dedicated service user with the Basic role, Can View on All Assets and Can View on the in-scope scans, then generate its API keys. Never grant Scan Operator, Standard, Scan Manager or Administrator on the commercial cloud.",
-    connectedDescription:
-      "What the read-only API keys must be allowed to read, and whether the latest run was allowed under each one.",
-    refusedAdvice:
-      "The affected test records insufficient evidence until the API user holds the Basic role with Can View on All Assets and on the in-scope scans.",
+    noun: "permission",
+    get setupDescription() { return translate("connections.tenableSetup"); },
+    get connectedDescription() { return translate("connections.tenableAccess"); },
+    get refusedAdvice() { return translate("connections.tenableRefused"); },
   },
-  consequence:
-    "Scan coverage and fix-deadline checks cannot run, and Tenable VM findings do not reach the vulnerabilities register, until an administrator connects Tenable Vulnerability Management with read-only API keys.",
+  get consequence() { return translate("connections.tenableRequired"); },
   runResult: (run, ruleId) => {
     const assessment = ruleId === SCANNED_RULE_ID ? run.scanned : ruleId === SLA_RULE_ID ? run.sla : null;
     if (!assessment) return null;
@@ -101,35 +100,38 @@ export const tenableVmScreen: ConnectorScreenDefinition<Connection> = {
       checkId: ruleId === SCANNED_RULE_ID ? run.scannedCheckId : run.slaCheckId,
       summary: !read ? null
         : ruleId === SCANNED_RULE_ID
-          ? run.scanned.inScopeAssets > 0 ? `${run.scanned.recentlyScanned} of ${run.scanned.inScopeAssets} assets scanned in the window` : null
-          : `${run.sla.overdueCritical + run.sla.overdueHigh} past deadline of ${run.sla.openCritical + run.sla.openHigh} open critical and high`,
+          ? run.scanned.inScopeAssets > 0 ? translate("connections.assetsSummary", { number: formatInlineCount(run.scanned.recentlyScanned), total: formatInlineCount(run.scanned.inScopeAssets) }) : null
+          : translate("connections.lateSummary", {
+            number: formatInlineCount(run.sla.overdueCritical + run.sla.overdueHigh),
+            total: formatInlineCount(run.sla.openCritical + run.sla.openHigh),
+          }),
     };
   },
   failures: {
     secret_unreadable: {
-      title: "The Tenable API key files could not be read",
-      description: "Nothing was read. Check that the access key and secret key files on the server are readable regular files, then run again.",
+      get title() { return translate("connections.tenableKeys"); },
+      get description() { return translate("connections.tenableKeysHint"); },
     },
     credentials_refused: {
-      title: "Tenable refused the API keys",
-      description: "Nothing was read. The keys may have been regenerated or the user disabled: update the access key and secret key files, then run again.",
+      get title() { return translate("connections.tenableDenied"); },
+      get description() { return translate("connections.tenableDeniedHint"); },
     },
     unavailable: {
-      title: "Tenable VM could not be reached",
-      description: "Nothing was read. Confirm this server can reach the Tenable API, then run again.",
+      get title() { return translate("connections.tenableOffline"); },
+      get description() { return translate("connections.tenableOfflineHint"); },
     },
   },
   secretSetting: "OPEN_COMPLIANCE_TENABLE_VM_SECRET_KEY_FILE",
   parameterNames: {
-    scan_window_days: "Scan freshness window",
-    scanWindowDays: "Scan freshness window",
-    critical_days: "Days to fix a critical finding",
-    criticalDays: "Days to fix a critical finding",
-    high_days: "Days to fix a high finding",
-    highDays: "Days to fix a high finding",
-    in_scope_assets: "In-scope assets",
-    inScopeAssets: "In-scope assets",
+    get scan_window_days() { return translate("connections.scanWindow"); },
+    get scanWindowDays() { return translate("connections.scanWindow"); },
+    get critical_days() { return translate("connections.criticalDays"); },
+    get criticalDays() { return translate("connections.criticalDays"); },
+    get high_days() { return translate("connections.highDays"); },
+    get highDays() { return translate("connections.highDays"); },
+    get in_scope_assets() { return translate("connections.scopeAssets"); },
+    get inScopeAssets() { return translate("connections.scopeAssets"); },
   },
-  unsetParameterAdvice: "The test records insufficient evidence until it is set.",
+  get unsetParameterAdvice() { return translate("connections.unset"); },
   Details,
 };

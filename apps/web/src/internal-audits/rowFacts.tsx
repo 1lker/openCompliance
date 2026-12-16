@@ -8,21 +8,21 @@ import type { InternalAudit, ManagementReview, Nonconformity, Severity } from ".
 
 /** A date the server says was missed, in primary ink on the muted date line, as Changes and Incidents show theirs. */
 function missed(date: string): ReactNode {
-  return <Text type="supporting" color="primary">Was due <DateText value={date} /></Text>;
+  return <Text type="supporting" color="primary"><Trans ns="audit-review" i18nKey="wasDueOn" components={{ date: <DateText value={date} /> }} /></Text>;
 }
 
 /** An internal audit row's one date, under its status: when it was held, else when it is planned (missed in ink). */
 export function auditDateFact(audit: InternalAudit): ReactNode {
-  if (audit.auditDate) return <>Held <DateText value={audit.auditDate} /></>;
+  if (audit.auditDate) return <><Trans ns="audit-review" i18nKey="heldOn" components={{ date: <DateText value={audit.auditDate} /> }} /></>;
   if (audit.status !== "completed" && audit.overdue) return missed(audit.plannedDate);
-  return <>Planned <DateText value={audit.plannedDate} /></>;
+  return <><Trans ns="audit-review" i18nKey="plannedOn" components={{ date: <DateText value={audit.plannedDate} /> }} /></>;
 }
 
 /** A management review row's one date, under its status: when the meeting was held, or is due (missed in ink). */
 export function reviewDateFact(review: ManagementReview): ReactNode {
-  if (review.status === "completed") return <>Held <DateText value={review.reviewDate} /></>;
+  if (review.status === "completed") return <><Trans ns="audit-review" i18nKey="heldOn" components={{ date: <DateText value={review.reviewDate} /> }} /></>;
   if (review.overdue) return missed(review.reviewDate);
-  return <>Meeting <DateText value={review.reviewDate} /></>;
+  return <><Trans ns="audit-review" i18nKey="meetingOn" components={{ date: <DateText value={review.reviewDate} /> }} /></>;
 }
 
 /** A corrective action row's one date, under its status: its due date (missed in ink while it is open). */

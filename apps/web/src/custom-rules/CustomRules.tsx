@@ -1,3 +1,5 @@
+import { Trans, useTranslation } from "react-i18next";
+import { formatInlineCount, translate } from "../i18n/policiesRisksChecks";
 import { Button } from "@astryxdesign/core/Button";
 import { EmptyState } from "@astryxdesign/core/EmptyState";
 import { Link } from "@astryxdesign/core/Link";
@@ -55,14 +57,15 @@ const WORST_FIRST = [
  * Each subject's latest result, summed up by the worst of them and how many subjects have it.
  */
 export function ResultCounts({ results }: { results: CustomResultCounts }) {
+  const { t } = useTranslation("policies-risks-checks");
   const worst = WORST_FIRST.find(([, count]) => results[count] > 0);
-  if (!worst) return <Text color="secondary">No result yet</Text>;
+  if (!worst) return <Text color="secondary">{t("rules.noResult")}</Text>;
   const [result, count] = worst;
   return (
     <InlineRow>
       <CheckResultBadge result={result} />
       <Text type="supporting" color="secondary" hasTabularNumbers>
-        {results[count]} of {results.subjects} {results.subjects === 1 ? "subject" : "subjects"}
+        {subjectCount(results[count], results.subjects)}
       </Text>
     </InlineRow>
   );
@@ -70,15 +73,22 @@ export function ResultCounts({ results }: { results: CustomResultCounts }) {
 
 /** The row's one status: the worst latest result of the rule's subjects, or that none has reported yet. */
 function WorstResult({ results }: { results: CustomResultCounts }) {
+  const { t } = useTranslation("policies-risks-checks");
   const worst = WORST_FIRST.find(([, count]) => results[count] > 0);
-  return worst ? <CheckResultBadge result={worst[0]} /> : <Text type="supporting" color="secondary">No result yet</Text>;
+  return worst ? <CheckResultBadge result={worst[0]} /> : <Text type="supporting" color="secondary">{t("rules.noResult")}</Text>;
+}
+
+function subjectCount(affected: number, total: number) {
+  return translate("rules.subjects", {
+    count: total, affected: formatInlineCount(affected), total: formatInlineCount(total),
+  });
 }
 
 /** How many subjects have the worst result, as one fact of the row's meta line. */
 function subjectsFact(results: CustomResultCounts): string | undefined {
   const worst = WORST_FIRST.find(([, count]) => results[count] > 0);
   if (!worst) return undefined;
-  return `${results[worst[1]]} of ${results.subjects} ${results.subjects === 1 ? "subject" : "subjects"}`;
+  return subjectCount(results[worst[1]], results.subjects);
 }
 
 /**
@@ -86,13 +96,18 @@ function subjectsFact(results: CustomResultCounts): string | undefined {
  * ink, as an overdue review is, so it never reads as quietly fine.
  */
 function ReportFact({ entry }: { entry: CustomCatalogEntry }) {
-  if (entry.rule.retirement) return <>Retired <DateText value={entry.rule.retirement.retiredAt} /></>;
+  const { t } = useTranslation("policies-risks-checks");
+  if (entry.rule.retirement) return <Trans ns="policies-risks-checks" i18nKey="rules.retiredOn" components={{ date: <DateText value={entry.rule.retirement.retiredAt} /> }} />;
   if (entry.state === "reported") {
-    return entry.latestReportedAt ? <>Reported <DateText value={entry.latestReportedAt} withTime /></> : <>Reported</>;
+    return entry.latestReportedAt
+      ? <Trans ns="policies-risks-checks" i18nKey="rules.reportedOn" components={{ date: <DateText value={entry.latestReportedAt} withTime /> }} />
+      : t("rules.reported");
   }
   return (
     <Text type="supporting" color="primary">
-      {entry.latestReportedAt ? <>Not reported since <DateText value={entry.latestReportedAt} withTime /></> : "Never reported"}
+      {entry.latestReportedAt
+        ? <Trans ns="policies-risks-checks" i18nKey="rules.notReportedSince" components={{ date: <DateText value={entry.latestReportedAt} withTime /> }} />
+        : t("rules.neverReported")}
     </Text>
   );
 }
@@ -101,9 +116,11 @@ function ReportFact({ entry }: { entry: CustomCatalogEntry }) {
 export function customRulesCount(catalog: ReturnType<typeof useCustomCatalog>): string | undefined {
   const page = catalog.searchable ? catalog.data : { total: 0 };
   if (!page || catalog.unavailable) return undefined;
-  return catalog.searched
-    ? `${page.total} ${page.total === 1 ? "rule matches" : "rules match"}`
-    : `${page.total} ${page.total === 1 ? "rule" : "rules"}`;
+  return ruleCount(page.total, catalog.searched);
+}
+
+function ruleCount(total: number, searched: boolean) {
+  return translate(searched ? "rules.matches" : "rules.count", { count: total, value: formatInlineCount(total) });
 }
 
 /**
@@ -132,6 +149,7 @@ export default function CustomRules({
   onRecentlySavedEnd?: () => void;
   onAccessChange: (error?: ApiError) => void;
 }) {
+  const { t } = useTranslation("policies-risks-checks");
   const reviewer = access.role === "reviewer";
   const defines = access.role === "operator" && meets(access, MANAGE_CONTROL_REQUIRES);
   const page: Pick<CustomCatalogPage, "rules" | "total"> | undefined = catalog.searchable
@@ -142,12 +160,12 @@ export default function CustomRules({
   // and settle as unavailable so the person can recheck access by hand.
   if (catalog.unavailable) {
     return (
-      <Region title="Custom rules" headingId="custom-rules-heading">
+      <Region title={t("rules.title")} headingId="custom-rules-heading">
         <PageFailure
           kind="denied"
-          title="Custom rules unavailable"
-          description="Could not confirm access to custom rules in this workspace."
-          action={<Button label="Recheck access" variant="secondary" onClick={() => onAccessChange()} />}
+          title={t("rules.unavailable")}
+          description={t("rules.accessFailed")}
+          action={<Button label={t("rules.recheck")} variant="secondary" onClick={() => onAccessChange()} />}
         />
       </Region>
     );
@@ -159,7 +177,7 @@ export default function CustomRules({
   // in the end slot of that line.
   const columns: TableColumn<CustomRuleRow>[] = [{
     key: "rule",
-    header: "Rule",
+    header: t("rules.rule"),
     width: proportional(1, { minWidth: 0 }),
     renderCell: (entry) => (
       <RowSummary
@@ -169,7 +187,7 @@ export default function CustomRules({
           <InlineFacts
             items={[
               <MachineText key="id" as="span" type="supporting">{entry.rule.id}</MachineText>,
-              "Self-reported",
+              t("rules.selfReported"),
               subjectsFact(entry.results),
             ]}
           />
@@ -179,36 +197,32 @@ export default function CustomRules({
     ),
   }];
 
-  const meta = page
-    ? catalog.searched
-      ? `${page.total} ${page.total === 1 ? "rule matches" : "rules match"}`
-      : `${page.total} ${page.total === 1 ? "rule" : "rules"}`
-    : undefined;
+  const meta = page ? ruleCount(page.total, catalog.searched) : undefined;
 
   const body = (
     <>
       {page && catalog.failure && (
-        <PageFailure kind="refresh" title="Could not refresh custom rules." onRetry={catalog.retry} />
+        <PageFailure kind="refresh" title={t("rules.refreshFailed")} onRetry={catalog.retry} />
       )}
       {!page ? (
         catalog.failure && !catalog.isFetching
-          ? <PageFailure kind="load" title="Could not load custom rules." onRetry={catalog.retry} />
-          : <RegionSkeleton label="Loading custom rules" rows={3} />
+          ? <PageFailure kind="load" title={t("rules.loadFailed")} onRetry={catalog.retry} />
+          : <RegionSkeleton label={t("rules.loading")} rows={3} />
       ) : page.rules.length === 0 && catalog.page === 1 ? (
         catalog.searched
-          ? <EmptyState isCompact headingLevel={3} title="No custom rules match" description="Try another word from a rule's title or identifier." />
+          ? <EmptyState isCompact headingLevel={3} title={t("rules.noMatches")} description={t("rules.noMatchesHint")} />
           : archived
-            ? <EmptyState isCompact headingLevel={3} title="No retired custom rules" description="A retired rule is listed here with the checks it took." />
+            ? <EmptyState isCompact headingLevel={3} title={t("rules.noRetired")} description={t("rules.retiredHint")} />
             : (
             <EmptyState
               isCompact
               headingLevel={3}
-              title={reviewer ? "No shared custom rules" : "No custom rules yet"}
+              title={reviewer ? t("rules.noShared") : t("rules.empty")}
               description={reviewer
-                ? "Custom rules appear here once self-reported results are shared with your audit engagement."
+                ? t("rules.reviewerHint")
                 : defines
-                  ? "Define one, then create an API token that reports its results."
-                  : "A member who manages the program defines them."}
+                  ? t("rules.defineHint")
+                  : t("rules.memberHint")}
             />
           )
       ) : (
@@ -216,7 +230,7 @@ export default function CustomRules({
           kind="records"
           data={page.rules.map((entry) => ({ ...entry, id: entry.rule.id }))}
           idKey="id"
-          aria-label="Custom rules"
+          aria-label={t("rules.title")}
           columns={columns}
           isOneColumnList
           recentlySavedRowId={recentlySavedRowId ?? null}
@@ -229,7 +243,7 @@ export default function CustomRules({
               hasMore={catalog.hasMore}
               onChange={catalog.goTo}
               isDisabled={!catalog.settled}
-              label="Custom rules pages"
+              label={t("rules.pages")}
             />
           ) : undefined}
         />
@@ -237,15 +251,15 @@ export default function CustomRules({
     </>
   );
 
-  if (isTabbed) return <ContentStack as="section" aria-label="Custom rules">{body}</ContentStack>;
+  if (isTabbed) return <ContentStack as="section" aria-label={t("rules.title")}>{body}</ContentStack>;
   return (
     <Region
-      title="Custom rules"
+      title={t("rules.title")}
       headingId="custom-rules-heading"
       meta={meta}
       description={reviewer
-        ? "Self-reported checks shared with your audit engagement."
-        : "Self-reported checks pushed by your own scripts through an API token."}
+        ? t("rules.sharedChecks")
+        : t("rules.pushedChecks")}
     >
       {body}
     </Region>

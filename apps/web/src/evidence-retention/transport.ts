@@ -1,3 +1,4 @@
+import { translate } from "../i18n/workspaceAdmin";
 import { decodeWorkspaceAccess, type WorkspaceAccess } from "../api";
 import type { components } from "../generated/schema";
 import { sameAccess } from "../shared/access";
@@ -70,7 +71,7 @@ export class RetentionClassDeniedError extends Error {
   readonly code = "role_not_allowed" as const;
 
   constructor() {
-    super("You do not have permission to perform this action.");
+    super(translate("retention.error.denied"));
     this.name = "RetentionClassDeniedError";
   }
 }
@@ -79,30 +80,30 @@ export function isRetentionScopeFailure(error: unknown): boolean {
   return error instanceof RetentionScopeError || isAuthError(error);
 }
 
-export function retentionErrorMessage(error: unknown, fallback: string): string {
+export function retentionErrorKey(error: unknown, fallback: string): string {
   if (error instanceof RetentionScopeError) {
-    return "Your workspace session changed. Refresh and try again.";
+    return "retention.error.stale";
   }
   if (error instanceof RetentionClassDeniedError) {
-    return "You do not have permission to perform this action.";
+    return "retention.error.denied";
   }
   if (error instanceof ApiError) {
     switch (error.code) {
       case "role_not_allowed":
-        return "You do not have permission to perform this action.";
+        return "retention.error.denied";
       case "retention_run_in_progress":
-        return "A retention run is already in progress for this workspace. Try again shortly.";
+        return "retention.error.busy";
       case "legal_hold_already_released":
-        return "This legal hold has already been released.";
+        return "retention.error.released";
       case "evidence_tombstoned":
-        return "This record has already been deleted.";
+        return "retention.error.deleted";
       case "not_found":
-        return "The named record could not be found in this workspace.";
+        return "retention.error.missing";
       case "invalid_request":
-        return "Check the entered values and try again.";
+        return "retention.error.invalid";
       case "request_id_reused":
       case "conflict":
-        return "This request conflicted with a recent change. Refresh and try again.";
+        return "retention.error.conflict";
       default:
         return fallback;
     }

@@ -1,3 +1,4 @@
+import { translate } from "../i18n/auditEngagements";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import type { WorkspaceAccess } from "../api";
 import { ControlScopeError } from "../controls/transport";
@@ -183,7 +184,7 @@ export function useEngagementDetail({
         if (hasDetailRef.current) {
           setDetailStale(true);
         } else {
-          setDetailError("Could not load this audit engagement.");
+          setDetailError(translate("couldNotLoadThisAuditEngagement"));
         }
       },
     );
@@ -277,18 +278,18 @@ export function useEngagementDetail({
       if (failure instanceof EngagementApiError) {
         if (failure.code === "audit_record_withdrawn") {
           setEvidenceLoading(false);
-          setEvidenceError("Access to this record has been withdrawn.");
+          setEvidenceError(translate("accessToThisRecordHasBeenWithdrawn"));
           setLocalRefresh((v) => v + 1);
           return;
         }
         if (failure.code === "unredacted_export_restricted") {
           setEvidenceLoading(false);
-          setEvidenceError("This engagement restricts connector check receipts to redacted copies, and no redacted copy is available for this check yet.");
+          setEvidenceError(translate("thisEngagementRestrictsConnectorCheckReceiptsToRedactedCopies2"));
           return;
         }
         if (failure.code === "evidence_tombstoned") {
           setEvidenceLoading(false);
-          setEvidenceError("The original check receipt was deleted under retention; its digest tombstone remains recorded.");
+          setEvidenceError(translate("theOriginalCheckReceiptWasDeletedUnderRetentionIts"));
           return;
         }
       }
@@ -301,8 +302,8 @@ export function useEngagementDetail({
         setEvidenceLoading(false);
         setEvidenceError(
           currentSelection.kind === "check"
-            ? "This pinned check revision is no longer available."
-            : "This pinned external report is no longer available.",
+            ? translate("thisPinnedCheckRevisionIsNoLongerAvailable")
+            : translate("thisPinnedExternalReportIsNoLongerAvailable"),
         );
         if (probedMissingKeyRef.current !== activeSelectionKey) {
           probedMissingKeyRef.current = activeSelectionKey;
@@ -313,8 +314,8 @@ export function useEngagementDetail({
       setEvidenceLoading(false);
       setEvidenceError(
         currentSelection.kind === "check"
-          ? "Could not load pinned check evidence."
-          : "Could not load pinned external report.",
+          ? translate("couldNotLoadPinnedCheckEvidence")
+          : translate("couldNotLoadPinnedExternalReport"),
       );
     });
 
@@ -370,7 +371,7 @@ export function useEngagementDetail({
         onAuthFailure(failure);
         return false;
       }
-      setRevokeError("Could not revoke engagement access. Nothing was changed. Try again.");
+      setRevokeError(translate("couldNotRevokeEngagementAccessNothingWasChangedTry"));
       return false;
     } finally {
       if (activeRevokeRef.current === signal) {

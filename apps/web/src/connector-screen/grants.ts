@@ -1,0 +1,28 @@
+import { translate } from "../i18n/workspaceAdmin";
+import type { AccessGrant } from "./definition";
+
+// Preserve the roles and SQL identifiers administrators need to find in the provider.
+const grantKeys = new Map([
+  ["Observer", "fleet"],
+  ["Service Principal Read-Only", "sophos"],
+  ["Basic [16] + Can View on All Assets", "tenableAssets"],
+  ["Basic [16] + Can View [16] on Scans", "tenableScans"],
+  ["Reader (API access; never Auditor)", "qualys"],
+  ["SNOWFLAKE.SECURITY_VIEWER", "snowflakeSecurity"],
+  ["SNOWFLAKE.GOVERNANCE_VIEWER", "snowflakeGovernance"],
+  ["SNOWFLAKE.OBJECT_VIEWER", "snowflakeObjects"],
+  ["USAGE on warehouse", "snowflakeUsage"],
+]);
+
+export function grantLabel(permission: string): string {
+  const key = grantKeys.get(permission);
+  return key ? translate(`grants.${key}.label`) : permission;
+}
+
+export function grantPurpose({ permission, purpose }: AccessGrant): string {
+  const key = grantKeys.get(permission);
+  if (!key) return purpose;
+  const path = `grants.${key}.purpose`;
+  // A newer server may require different access. Never replace its explanation with an older one.
+  return purpose === translate(path, { lng: "en" }) ? translate(path) : purpose;
+}

@@ -1,3 +1,5 @@
+import { inlineCount } from "../i18n/auditEngagements";
+import { useTranslation } from "react-i18next";
 import { DateText } from "../ui/DateText";
 import { formatDate } from "../ui/format";
 import { InlineFacts, ListRow, Rows } from "../ui/layout";
@@ -20,18 +22,19 @@ export default function PinnedPolicyRosters({
   activeRosterId?: string | null;
   onInspect: (roster: SelectedPolicyRosterSummary) => void;
 }) {
+  const { t: auditT } = useTranslation("audit-engagements");
   return (
     <Region
-      title={`Policy acknowledgement rosters (${items.length})`}
+      title={auditT("policyAcknowledgementRostersValue", { value: inlineCount(items.length) })}
       headingId="pinned-policy-rosters-heading"
       level={headingLevel}
     >
-      <Rows aria-label="Pinned policy acknowledgement rosters">
+      <Rows aria-label={auditT("pinnedPolicyAcknowledgementRosters")}>
         {items.map((roster) => {
           const disposition = dispositions?.get(policyRosterTargetKey(roster.id));
           const selected = activeRosterId === roster.id;
           const asOfText = formatDate(roster.asOfOn);
-          const metaTitle = `Version ${roster.revision} · As of ${asOfText} · ${roster.counts.acknowledged} of ${roster.counts.requiredTotal} acknowledged`;
+          const metaTitle = auditT("versionRevisionAsOfAsOfTextAcknowledgedOfRequiredTotalAcknowledged", { revision: inlineCount(roster.revision), asOfText, acknowledged: inlineCount(roster.counts.acknowledged), requiredTotal: inlineCount(roster.counts.requiredTotal) });
           return (
             <ListRow
               key={roster.id}
@@ -45,15 +48,15 @@ export default function PinnedPolicyRosters({
               meta={(
                 <InlineFacts
                   items={[
-                    `Version ${roster.revision}`,
-                    <>As of <DateText value={roster.asOfOn} /></>,
-                    `${roster.counts.acknowledged} of ${roster.counts.requiredTotal} acknowledged`,
+                    auditT("versionRevision", { revision: inlineCount(roster.revision) }),
+                    <>{auditT("asOf")} <DateText value={roster.asOfOn} /></>,
+                    auditT("acknowledgedOfRequiredTotalAcknowledged", { acknowledged: inlineCount(roster.counts.acknowledged), requiredTotal: inlineCount(roster.counts.requiredTotal) }),
                   ]}
                 />
               )}
               metaTitle={metaTitle}
               onActivate={() => onInspect(roster)}
-              activateLabel={`Inspect ${roster.policyTitle}, version ${roster.revision} roster as of ${asOfText}`}
+              activateLabel={auditT("inspectPolicyTitleVersionRevisionRosterAsOfAsOfText", { policyTitle: roster.policyTitle, revision: inlineCount(roster.revision), asOfText })}
               isCurrent={selected}
             />
           );

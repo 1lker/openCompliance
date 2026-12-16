@@ -16,7 +16,7 @@
   "answered": "Already answered",
   "source": "Source",
   "references": "Website references",
-  "domainHelp": "We check public DNS, TLS, security.txt and links on the vendor’s website. This can take a few seconds.",
+  "domainHelp": "We also look for security information on the website to suggest questionnaire answers.",
   "kinds": {
     "security": "Security overview",
     "dpa": "Data processing agreement",

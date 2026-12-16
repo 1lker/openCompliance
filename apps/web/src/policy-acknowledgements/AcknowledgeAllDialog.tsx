@@ -1,3 +1,5 @@
+import { useTranslation } from "react-i18next";
+import { formatInlineCount } from "../i18n/policiesRisksChecks";
 import { ListItem } from "@astryxdesign/core/List";
 import { Text } from "@astryxdesign/core/Text";
 import { useEffect, useId, useRef, useState, type RefObject } from "react";
@@ -35,8 +37,10 @@ export default function AcknowledgeAllDialog({
   onAccessChange: (error?: ApiError) => void;
   returnFocusFallbackRef?: RefObject<HTMLElement | null>;
 }) {
+  const { t } = useTranslation("policies-risks-checks");
   const [busy, setBusy] = useState(false);
-  const [error, setError] = useState("");
+  const [errorKey, setErrorKey] = useState("");
+  const error = errorKey && t(errorKey);
   const requestId = useRef(createRequestId("policy-ack-all"));
   const inflight = useRef<AbortController | null>(null);
   const listLabel = useId();
@@ -54,16 +58,16 @@ export default function AcknowledgeAllDialog({
     const controller = new AbortController();
     inflight.current = controller;
     setBusy(true);
-    setError("");
+    setErrorKey("");
     try {
       const outcome = await acknowledgeAllPolicies(access, items, requestId.current, withRequestTimeout(controller.signal));
       if (!controller.signal.aborted) onDone(outcome);
     } catch (failure: unknown) {
       if (controller.signal.aborted || refused(failure)) return;
       // Without the server's own answer the acknowledgements may have been recorded; a retry sends the same request ID.
-      setError(failure instanceof ApiError && !isTransientFailure(failure)
-        ? "Could not record the acknowledgements. Nothing was acknowledged; try again."
-        : "Not confirmed. Try again.");
+      setErrorKey(failure instanceof ApiError && !isTransientFailure(failure)
+        ? "ack.acknowledgeAllFailed"
+        : "ack.notConfirmed");
     } finally {
       if (inflight.current === controller) {
         inflight.current = null;
@@ -75,10 +79,10 @@ export default function AcknowledgeAllDialog({
   const count = items.length;
   return (
     <FormDialog
-      title="Acknowledge all?"
+      title={t("ack.confirmAll")}
       onClose={onClose}
       onSubmit={() => void acknowledge()}
-      submitLabel={count === 1 ? "Acknowledge 1 policy" : `Acknowledge ${count} policies`}
+      submitLabel={t("ack.acknowledgeCount", { count, value: formatInlineCount(count) })}
       isSubmitting={busy}
       isSubmitDisabled={count === 0}
       error={error || undefined}
@@ -86,21 +90,26 @@ export default function AcknowledgeAllDialog({
       isDirty={false}
       returnFocusFallbackRef={returnFocusFallbackRef}
     >
-      {count === 0 && <Text color="secondary">Nothing is waiting for your acknowledgement.</Text>}
+      {count === 0 && <Text color="secondary">{t("ack.noOutstanding")}</Text>}
       {count > 0 && (
         <>
           {total > count && (
             <Text color="secondary">
-              {`This acknowledges ${count} of your ${total} outstanding policies. The other ${policyCount(total - count)} ${total - count === 1 ? "stays" : "stay"} outstanding until you acknowledge all again.`}
+              {t("ack.acknowledgeBatch", {
+                count: total - count,
+                selected: formatInlineCount(count),
+                total: formatInlineCount(total),
+                remaining: policyCount(total - count),
+              })}
             </Text>
           )}
-          <Text color="secondary" id={listLabel}>You confirm you have read and understood each revision.</Text>
+          <Text color="secondary" id={listLabel}>{t("ack.confirmRevisions")}</Text>
           <Rows kind="records" aria-labelledby={listLabel}>
             {items.map((item) => (
               <ListItem
                 key={item.id}
                 label={<WrittenText as="span" type="label" weight="semibold">{item.title}</WrittenText>}
-                description={`Revision ${item.revision}`}
+                description={t("ack.revision", { number: formatInlineCount(item.revision) })}
               />
             ))}
           </Rows>
