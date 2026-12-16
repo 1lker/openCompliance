@@ -27,7 +27,6 @@ import {
   RecordPages,
   RegisterTable,
   RowSummary,
-  TokenList,
 } from "../ui/layout";
 import { OverlayPresence } from "../ui/overlay/OverlayPresence";
 import { PeekBlock } from "../ui/overlay/PeekBlock";
@@ -36,7 +35,6 @@ import { isPlainLinkClick } from "../ui/plainLinkClick";
 import { RegionSkeleton } from "../ui/states/PageSkeleton";
 import { LifecycleText } from "../ui/status/LifecycleText";
 import { StatusMark } from "../ui/status/StatusMark";
-import { Token } from "@astryxdesign/core/Token";
 import { DeviceStandingMark, deviceName, osText } from "./DeviceList";
 import { deviceKey } from "./devicesTransport";
 import { devicesPageQuery, peoplePageQuery } from "./queries";
@@ -388,9 +386,7 @@ function PersonPeek({
           {person.active && <PersonDevices access={access} personId={person.id} />}
           {person.groups.length > 0 && (
             <PeekBlock title="Groups">
-              <TokenList>
-                {person.groups.map((group) => <Token key={group.id} label={group.name} />)}
-              </TokenList>
+              <Text>{person.groups.map((group) => group.name).join(", ")}</Text>
             </PeekBlock>
           )}
           {person.excludedReason && (
