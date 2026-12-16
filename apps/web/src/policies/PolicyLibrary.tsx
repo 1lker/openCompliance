@@ -628,6 +628,7 @@ export default function PolicyLibrary({
           {
             label: "Download in-force PDF",
             isDisabled: downloading || vm.hasInForce === false,
+            description: vm.hasInForce === false ? "No policy is in force yet." : undefined,
             onClick: () => void downloadInForce(),
           },
         ]}

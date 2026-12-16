@@ -774,7 +774,10 @@ test("the in-force PDF is not offered while no policy is in force on any page, a
 
   await expect(group(page, "Retired")).toBeVisible();
   await page.getByRole("button", { name: "More policy actions", exact: true }).click();
-  await expect(page.getByRole("menuitem", { name: "Download in-force PDF", exact: true })).toBeDisabled();
+  const item = page.getByRole("menuitem", { name: /^Download in-force PDF/ });
+  await expect(item).toBeDisabled();
+  // The turned-off item says why it is off.
+  await expect(item).not.toHaveAccessibleName("Download in-force PDF");
 });
 
 test("a policy retired since the library was read turns the in-force PDF off, with no message", async ({ page }) => {
@@ -789,7 +792,7 @@ test("a policy retired since the library was read turns the in-force PDF off, wi
   await page.goto("/policies");
 
   const menu = page.getByRole("button", { name: "More policy actions", exact: true });
-  const item = page.getByRole("menuitem", { name: "Download in-force PDF", exact: true });
+  const item = page.getByRole("menuitem", { name: /^Download in-force PDF/ });
   await expect(policyList(page).getByRole("link", { name: inForcePolicy.title, exact: true })).toBeVisible();
   await menu.click();
   await expect(item).toBeEnabled();
