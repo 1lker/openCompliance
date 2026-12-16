@@ -118,7 +118,7 @@ export function JumpcloudTestsTable({ run, running }: { run: JumpcloudRun | null
     row.check && row.finishedAt ? (
       <TightStack>
         <DateText value={row.finishedAt} withTime />
-        <ActionLink href={evidenceHref(row.check.checkId)} label="Open check" />
+        <ActionLink isFlush href={evidenceHref(row.check.checkId)} label="Open check" />
       </TightStack>
     ) : checkedTime(row) ?? <Text color="secondary">Not run yet</Text>
   );

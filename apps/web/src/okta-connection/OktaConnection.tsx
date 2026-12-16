@@ -272,7 +272,7 @@ function OktaTestsTable({ run, running }: { run: OktaRun | null; running: boolea
     row.run ? (
       <TightStack>
         <DateText value={row.run.finishedAt} withTime />
-        <ActionLink href={evidenceHref(row.run.checkId)} label="Open check" />
+        <ActionLink isFlush href={evidenceHref(row.run.checkId)} label="Open check" />
       </TightStack>
     ) : checkedTime(row) ?? <Text color="secondary">Not run yet</Text>
   );

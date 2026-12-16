@@ -266,7 +266,7 @@ function FalconTestsTable({ rows, running }: { rows: readonly FalconTestRow[]; r
     return row.checkedAt ? (
       <TightStack>
         <DateText value={row.checkedAt} withTime />
-        {row.checkId && <ActionLink href={evidenceHref(row.checkId)} label="Open check" />}
+        {row.checkId && <ActionLink isFlush href={evidenceHref(row.checkId)} label="Open check" />}
       </TightStack>
     ) : checkedTime(row) ?? <Text color="secondary">Not run yet</Text>;
   };

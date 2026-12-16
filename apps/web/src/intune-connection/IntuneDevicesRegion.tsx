@@ -326,7 +326,7 @@ export default function IntuneDevicesRegion({ parameters, run, runLabel, disconn
     <Region title="Devices">
       <Rows aria-label="Microsoft Intune parameters by check">
         {parameterRows.map((row) => {
-          const settingsLink = <ActionLink href={testRecordHref(row.ruleId, "settings")} label="Settings" />;
+          const settingsLink = <ActionLink isFlush href={testRecordHref(row.ruleId, "settings")} label="Settings" />;
           return (
             <ListItem
               key={row.ruleId}

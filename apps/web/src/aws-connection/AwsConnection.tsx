@@ -224,7 +224,7 @@ function TestsTable({
         test.latest ? (
           <TightStack>
             {finishedAt && <DateText value={finishedAt} withTime />}
-            <ActionLink href={evidenceHref(test.latest.checkId)} label="Open check" />
+            <ActionLink isFlush href={evidenceHref(test.latest.checkId)} label="Open check" />
           </TightStack>
         ) : (
           <Text color="secondary">Not run yet</Text>
@@ -327,7 +327,7 @@ function OptionalAppControlPolicyRegion({ roleName }: { roleName: string | null 
           <MachineText color="secondary">cw_app_control_event_window_hours</MachineText> on the test&apos;s
           Settings page.
         </Text>
-        <ActionLink href={testRecordHref(ISM_1660_RULE_ID, "settings")} label="Open ISM-1660 CloudWatch logging Settings" />
+        <ActionLink isFlush href={testRecordHref(ISM_1660_RULE_ID, "settings")} label="Open ISM-1660 CloudWatch logging Settings" />
       </ContentStack>
       <CodeBlock
         title={ISM_1660_POLICY_NAME}
@@ -520,7 +520,7 @@ export default function AwsConnection({ access }: {
             title="Prowler AWS report import"
             description="Import AWS security scan reports from Prowler (open-source AWS scanner) while the AWS connector is not set up."
           >
-            <ActionLink href={views["prowler-scans"].href} label="Open Prowler scans" />
+            <ActionLink isFlush href={views["prowler-scans"].href} label="Open Prowler scans" />
           </Region>
         )}
       </Page>

@@ -222,7 +222,7 @@ export function SnykTestsTable({ rows, running }: { rows: readonly SnykTestRow[]
     row.checkedAt ? (
       <TightStack>
         <DateText value={row.checkedAt} withTime />
-        {row.checkId && <ActionLink href={evidenceHref(row.checkId)} label="Open check" />}
+        {row.checkId && <ActionLink isFlush href={evidenceHref(row.checkId)} label="Open check" />}
       </TightStack>
     ) : checkedTime(row) ?? <Text color="secondary">Not run yet</Text>
   );
@@ -651,8 +651,8 @@ export function SnykFindingsRegion({
       title="Findings and triage"
       actions={(
         <>
-          <TextLink href={testRecordHref(SLA_RULE_ID, "settings")}>Deadline settings</TextLink>
-          <TextLink href={views.vulnerabilities.href}>Open vulnerabilities register</TextLink>
+          <ActionLink href={testRecordHref(SLA_RULE_ID, "settings")} label="Deadline settings" />
+          <ActionLink href={views.vulnerabilities.href} label="Open vulnerabilities register" />
         </>
       )}
     >

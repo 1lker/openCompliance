@@ -15,6 +15,11 @@ export type ActionLinkProps = {
   "aria-label"?: string;
   /** Runs before the shell follows the link, as on any `<a>` (keeping a page cursor, stamping an origin). */
   onClick?: (event: MouseEvent<HTMLElement>) => void;
+  /**
+   * The link starts a line of a stack (under a date in a table cell, at the foot of a section): its label lines up
+   * with the text above it instead of sitting one button padding in.
+   */
+  isFlush?: boolean;
 };
 
 /**
@@ -25,12 +30,12 @@ export type ActionLinkProps = {
  * reads as plain text. A link inside a sentence is a `TextLink` (no underline at rest); a row title stays
  * a `Link`.
  */
-export function ActionLink({ href, label, isExternal = false, "aria-label": ariaLabel, onClick }: ActionLinkProps) {
+export function ActionLink({ href, label, isExternal = false, "aria-label": ariaLabel, onClick, isFlush = false }: ActionLinkProps) {
   const back = /^Back\b/.test(label);
   // `oc-action-fixed`: an action row never stretches it across a narrow screen, where a full-width
   // quiet button would float its label in the middle; it keeps its own width at the row's end.
   return (
-    <span className="oc-action-link oc-action-fixed">
+    <span className={isFlush ? "oc-action-link oc-action-fixed oc-action-flush" : "oc-action-link oc-action-fixed"}>
       <Button
         variant="ghost"
         href={href}

@@ -250,7 +250,7 @@ function ResultsTable({
         row.result && finishedAt ? (
           <TightStack>
             <DateText value={finishedAt} withTime />
-            <ActionLink href={evidenceHref(row.result.checkId)} label="Open check" />
+            <ActionLink isFlush href={evidenceHref(row.result.checkId)} label="Open check" />
           </TightStack>
         ) : (
           <Text color="secondary">Not run yet</Text>

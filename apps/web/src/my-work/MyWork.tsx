@@ -74,7 +74,7 @@ import {
   type WorkRowSelection,
 } from "./WorkTable";
 import { PageUnavailable } from "../routes/ViewUnavailable";
-import { TextLink } from "../ui/layout/TextLink";
+import { ActionLink } from "../ui/layout/ActionLink";
 
 export { kindLabels, queueRows, Why, WorkRows, type OpenItem, type OpenMode, type QueueRow };
 
@@ -968,7 +968,7 @@ export default function MyWork({
   ) : (
     <EmptyState variant="first-use">
       {hasProgressTiles ? "Nothing is waiting for you." : "Nothing is assigned to you."}
-      {nextStep && <> <TextLink href={views[nextStep.view].href}>{nextStep.label}</TextLink></>}
+      {nextStep && <ActionLink href={views[nextStep.view].href} label={nextStep.label} />}
     </EmptyState>
   );
 

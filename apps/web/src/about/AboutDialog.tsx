@@ -46,10 +46,11 @@ export default function AboutDialog({ isOpen = true, onClose }: { isOpen?: boole
       <ContentStack as="section" aria-labelledby="about-design-system">
         <TightStack>
           <Heading level={3} id="about-design-system">
-            Interface built with <TextLink href={ASTRYX_CREDIT.homepage} isExternalLink>{ASTRYX_CREDIT.name}</TextLink>
+            Interface built with {ASTRYX_CREDIT.name}
           </Heading>
           <Text as="p" color="secondary">
-            {ASTRYX_CREDIT.name} is an open-source design system by {ASTRYX_CREDIT.author}. Open Compliance
+            <TextLink href={ASTRYX_CREDIT.homepage} isExternalLink>{ASTRYX_CREDIT.name}</TextLink> is an open-source design
+            system by {ASTRYX_CREDIT.author}. Open Compliance
             has one design language of its own, built on it.
           </Text>
         </TightStack>
