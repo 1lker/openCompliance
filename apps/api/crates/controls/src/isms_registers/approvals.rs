@@ -27,6 +27,7 @@ use super::{IsmsRegisterControl, IsmsRegisterKind, IsmsRegisterStatus};
 use crate::{
     ApiError, AppError, AppState, ErrorCode,
     access::{self, Member},
+    control_register::PAGE_SIZE,
     document_files::{self, Block, Document},
     errors::{conflict, database_input, database_unavailable, forbidden, invalid, not_found},
     limits,
@@ -100,6 +101,9 @@ pub struct IsmsRegisterApproval {
     #[schema(required = true)]
     note: Option<String>,
     approved_by: PersonRef,
+    /// The approver recorded the current revision of a record the approval froze, so no
+    /// independent approver signed the register off.
+    single_operator: bool,
     approved_at: DateTime<Utc>,
 }
 
@@ -117,6 +121,7 @@ struct ApprovalRow {
     content_digest: String,
     note: Option<String>,
     approved_by: DbJson<PersonRef>,
+    single_operator: bool,
     approved_at: DateTime<Utc>,
 }
 
@@ -131,6 +136,7 @@ impl ApprovalRow {
             content_digest: self.content_digest,
             note: self.note,
             approved_by: self.approved_by.0,
+            single_operator: self.single_operator,
             approved_at: self.approved_at,
         };
         (approval, records)
@@ -218,10 +224,28 @@ fn changed_fields(approved: &FrozenRecord, current: &FrozenRecord) -> Vec<IsmsRe
     .collect()
 }
 
+/// Where a record falls in record order: record IDs are positive integers.
+fn record_order(id: &str) -> i64 {
+    id.parse::<i64>().unwrap_or(i64::MAX)
+}
+
+/// The page of changes after the record `after`, and the record to read the next page after.
+fn page_of(
+    changes: Vec<IsmsRegisterChange>,
+    after: Option<i64>,
+) -> (Vec<IsmsRegisterChange>, Option<String>) {
+    let mut page: Vec<IsmsRegisterChange> = changes
+        .into_iter()
+        .filter(|change| after.is_none_or(|after| record_order(&change.record_id) > after))
+        .collect();
+    let next_after = (page.len() > PAGE_SIZE).then(|| page[PAGE_SIZE - 1].record_id.clone());
+    page.truncate(PAGE_SIZE);
+    (page, next_after)
+}
+
 /// What changed between the approved records and the register's current records (retired ones
 /// included), in record order.
 fn changes_since(approved: &[FrozenRecord], current: &[FrozenRecord]) -> Vec<IsmsRegisterChange> {
-    let record_order = |id: &str| id.parse::<i64>().unwrap_or(i64::MAX);
     let approved: HashMap<&str, &FrozenRecord> = approved
         .iter()
         .map(|record| (record.id.as_str(), record))
@@ -262,16 +286,24 @@ fn changes_since(approved: &[FrozenRecord], current: &[FrozenRecord]) -> Vec<Ism
     found.into_values().collect()
 }
 
+/// A record's current revision and the member who recorded it.
+#[derive(FromRow)]
+struct CurrentRecord {
+    #[sqlx(flatten)]
+    record: FrozenRecord,
+    actor_member_id: String,
+}
+
 /// The current revision of every record of the register, retired ones included, by record ID.
 async fn current_records(
     db: &mut PgConnection,
     workspace: &str,
     kind: IsmsRegisterKind,
-) -> Result<Vec<FrozenRecord>, AppError> {
-    sqlx::query_as::<_, FrozenRecord>(
+) -> Result<Vec<CurrentRecord>, AppError> {
+    sqlx::query_as::<_, CurrentRecord>(
         "SELECT DISTINCT ON (record_id)
                 record_id::text AS id, revision, title, details, response, owner_member_id,
-                status, review_on, controls
+                status, review_on, controls, actor_member_id
          FROM isms_register_revisions
          WHERE workspace_id = $1 AND kind = $2
          ORDER BY record_id, revision DESC",
@@ -283,12 +315,20 @@ async fn current_records(
     .map_err(database_unavailable)
 }
 
-fn in_register(records: &[FrozenRecord]) -> Vec<FrozenRecord> {
+fn in_register(records: &[CurrentRecord]) -> Vec<FrozenRecord> {
     records
         .iter()
-        .filter(|record| record.status != IsmsRegisterStatus::Retired)
-        .cloned()
+        .filter(|current| current.record.status != IsmsRegisterStatus::Retired)
+        .map(|current| current.record.clone())
         .collect()
+}
+
+/// Whether `member_id` recorded the current revision of a record the register holds: the member
+/// made its latest edit, so their approval is not independent.
+fn edited_by(records: &[CurrentRecord], member_id: &str) -> bool {
+    records.iter().any(|current| {
+        current.record.status != IsmsRegisterStatus::Retired && current.actor_member_id == member_id
+    })
 }
 
 /// The register's latest approval, or the approval `id` of this register.
@@ -299,7 +339,8 @@ async fn read_approval(
     id: Option<i64>,
 ) -> Result<Option<(IsmsRegisterApproval, Vec<FrozenRecord>)>, AppError> {
     let row = sqlx::query_as::<_, ApprovalRow>(concat!(
-        "SELECT a.id, a.sequence, a.records, a.content_digest, a.note, a.approved_at, ",
+        "SELECT a.id, a.sequence, a.records, a.content_digest, a.note, a.single_operator,
+                a.approved_at, ",
         person_sql!("a.workspace_id", "a.approved_by_member_id"),
         " AS approved_by
         FROM isms_register_approvals a
@@ -324,6 +365,7 @@ async fn read_approval(
 #[serde(deny_unknown_fields)]
 pub struct ApprovalQuery {
     kind: IsmsRegisterKind,
+    after: Option<String>,
 }
 
 #[derive(Serialize, ToSchema)]
@@ -335,10 +377,19 @@ pub struct IsmsRegisterApprovalState {
     /// The register's latest approval.
     #[schema(required = true)]
     approval: Option<IsmsRegisterApproval>,
-    /// What changed since the latest approval: one entry per record added, edited or retired.
+    /// What changed since the latest approval, in record order: one entry per record added,
+    /// edited or retired, a page at a time after the record `after`.
     changes: Vec<IsmsRegisterChange>,
+    /// Every change since the latest approval, on this page and the others.
+    change_count: i32,
+    /// The record to read the next page of changes after; null on the last page.
+    #[schema(required = true)]
+    next_after: Option<String>,
     /// Records the register holds now, retired ones left out. An approval needs at least one.
     record_count: i32,
+    /// You recorded the current revision of a record the register holds, so you made its latest
+    /// edit: your approval then needs `singleOperator`.
+    edited_by_you: bool,
     /// SHA-256 of the register's canonical JSON as it is now. An approval sends it back as
     /// `expectedDigest`, so it approves exactly what was read.
     current_digest: String,
@@ -348,10 +399,13 @@ pub struct IsmsRegisterApprovalState {
     get,
     path = "/api/iso-27001/registers/approvals",
     operation_id = "readIsmsRegisterApproval",
-    params(("kind" = IsmsRegisterKind, Query)),
+    params(
+        ("kind" = IsmsRegisterKind, Query),
+        ("after" = Option<String>, Query, description = "Use nextAfter from the preceding page")
+    ),
     responses(
-        (status = 200, description = "The register's latest approval and what changed since", body = IsmsRegisterApprovalState),
-        (status = 400, description = "Unknown register", body = ApiError),
+        (status = 200, description = "The register's latest approval and a page of what changed since", body = IsmsRegisterApprovalState),
+        (status = 400, description = "Unknown register or invalid page cursor", body = ApiError),
         (status = 401, description = "Sign-in required", body = ApiError),
         (status = 403, description = "Access denied", body = ApiError),
         (status = 500, description = "Register unavailable", body = ApiError)
@@ -364,13 +418,17 @@ pub async fn read(
 ) -> Result<Json<IsmsRegisterApprovalState>, AppError> {
     let (mut tx, member) = access::guard(&state, &headers).await?;
     let Query(query) = query.map_err(|_| invalid())?;
+    let after = query.after.as_deref().map(positive_id).transpose()?;
     let kind = query.kind;
     let current = current_records(&mut tx, &member.workspace_id, kind).await?;
     let in_force = in_register(&current);
     let current_digest = content_digest(kind, &in_force)?;
+    let edited_by_you = edited_by(&current, &member.member_id);
     let (drift, approval, changes) = match read_approval(&mut tx, &member, kind, None).await? {
         None => (IsmsRegisterDrift::NotApproved, None, Vec::new()),
         Some((approval, approved)) => {
+            let current: Vec<FrozenRecord> =
+                current.into_iter().map(|current| current.record).collect();
             let changes = changes_since(&approved, &current);
             let drift = if changes.is_empty() {
                 IsmsRegisterDrift::Unchanged
@@ -381,13 +439,18 @@ pub async fn read(
         }
     };
     tx.commit().await.map_err(database_unavailable)?;
+    let change_count = i32::try_from(changes.len()).unwrap_or(i32::MAX);
+    let (changes, next_after) = page_of(changes, after);
     Ok(Json(IsmsRegisterApprovalState {
         access: member,
         kind,
         state: drift,
         approval,
         changes,
+        change_count,
+        next_after,
         record_count: i32::try_from(in_force.len()).unwrap_or(i32::MAX),
+        edited_by_you,
         current_digest,
     }))
 }
@@ -405,6 +468,10 @@ pub struct ApproveIsmsRegister {
     #[schema(pattern = "^[0-9a-f]{64}$")]
     expected_digest: String,
     note: Option<String>,
+    /// Required when you made the latest edit to a record the register holds (`editedByYou`);
+    /// rejected when the approver is independent.
+    #[serde(default)]
+    single_operator: bool,
 }
 
 #[derive(Serialize, ToSchema)]
@@ -431,9 +498,9 @@ fn bind(member: &Member, workspace_id: &str, member_id: &str) -> Result<(), AppE
     responses(
         (status = 200, description = "Request replayed", body = IsmsRegisterApprovalReceipt),
         (status = 201, description = "Register approved", body = IsmsRegisterApprovalReceipt),
-        (status = 400, description = "Invalid approval", body = ApiError),
+        (status = 400, description = "Invalid approval, or a singleOperator mark from an independent approver", body = ApiError),
         (status = 401, description = "Sign-in required", body = ApiError),
-        (status = 403, description = "Access denied", body = ApiError),
+        (status = 403, description = "Access denied, or an approver who made the latest edit to a record of the register without singleOperator (independent_approver_required)", body = ApiError),
         (status = 404, description = "Workspace unavailable", body = ApiError),
         (status = 409, description = "The register changed since it was read (revision_changed), holds no record (isms_register_empty), or the request ID was reused", body = ApiError),
         (status = 500, description = "Register unavailable", body = ApiError)
@@ -470,7 +537,8 @@ pub async fn approve(
         ));
     }
 
-    let records = in_register(&current_records(&mut tx, &member.workspace_id, kind).await?);
+    let current = current_records(&mut tx, &member.workspace_id, kind).await?;
+    let records = in_register(&current);
     if records.is_empty() {
         return Err(conflict(ErrorCode::IsmsRegisterEmpty));
     }
@@ -478,13 +546,20 @@ pub async fn approve(
     if digest != input.expected_digest {
         return Err(conflict(ErrorCode::RevisionChanged));
     }
+    let own = edited_by(&current, &member.member_id);
+    if own && !input.single_operator {
+        return Err(forbidden(ErrorCode::IndependentApproverRequired));
+    }
+    if !own && input.single_operator {
+        return Err(invalid());
+    }
     // The unique sequence lets one of two approvals of the same register state succeed.
     let inserted: Option<i64> = sqlx::query_scalar(
         "INSERT INTO isms_register_approvals (
             workspace_id, kind, sequence, records, content_digest, note, approved_by_member_id,
-            request_id, request_digest
+            single_operator, request_id, request_digest
          )
-         SELECT $1, $2, COALESCE(max(sequence), 0) + 1, $3, $4, $5, $6, $7, $8
+         SELECT $1, $2, COALESCE(max(sequence), 0) + 1, $3, $4, $5, $6, $7, $8, $9
          FROM isms_register_approvals
          WHERE workspace_id = $1 AND kind = $2
          ON CONFLICT DO NOTHING RETURNING id",
@@ -495,6 +570,7 @@ pub async fn approve(
     .bind(&digest)
     .bind(note)
     .bind(&member.member_id)
+    .bind(input.single_operator)
     .bind(&input.request_id)
     .bind(&request_digest)
     .fetch_optional(&mut *tx)
@@ -652,20 +728,21 @@ pub async fn export(
         members.push(&approval.approved_by.id);
     }
     let named = names(&mut tx, &member.workspace_id, &members).await?;
+    // The document is written with no transaction open: the sign-in policy row is held again
+    // only to record the export once the file exists.
+    tx.commit().await.map_err(database_unavailable)?;
     let document = register_document(kind, &records, &named, approval.as_ref(), as_of);
-    let (bytes, content_type, extension) = match input.format {
-        IsmsRegisterExportFormat::Pdf => (
-            document_files::pdf::render(&document)
-                .map_err(|_| AppError::internal(ErrorCode::ExportUnavailable))?,
-            "application/pdf",
-            "pdf",
-        ),
-        IsmsRegisterExportFormat::Docx => (
-            document_files::docx::render(&document)
-                .map_err(|_| AppError::internal(ErrorCode::ExportUnavailable))?,
-            DOCX,
-            "docx",
-        ),
+    let format = input.format;
+    let bytes = tokio::task::spawn_blocking(move || match format {
+        IsmsRegisterExportFormat::Pdf => document_files::pdf::render(&document),
+        IsmsRegisterExportFormat::Docx => document_files::docx::render(&document),
+    })
+    .await
+    .map_err(|_| AppError::internal(ErrorCode::ExportUnavailable))?
+    .map_err(|_| AppError::internal(ErrorCode::ExportUnavailable))?;
+    let (content_type, extension) = match format {
+        IsmsRegisterExportFormat::Pdf => ("application/pdf", "pdf"),
+        IsmsRegisterExportFormat::Docx => (DOCX, "docx"),
     };
     let (file_name, item, digest) = match &approval {
         Some(approval) => (
@@ -690,6 +767,8 @@ pub async fn export(
             None,
         ),
     };
+    let mut tx = state.pool.begin().await.map_err(database_unavailable)?;
+    access::require_same_member(&mut tx, &state, &headers, &member).await?;
     record_event(&mut tx, &member, "isms_register_exported", &item).await?;
     tx.commit().await.map_err(database_unavailable)?;
     Ok(open_compliance_core::attachment::response_with_headers(
@@ -812,6 +891,13 @@ fn register_document(
         Some(approval) => {
             blocks.push(Block::Heading("Approval".to_owned()));
             blocks.push(field("Approved by", name(&approval.approved_by.id)));
+            if approval.single_operator {
+                blocks.push(field(
+                    "Independent approver",
+                    "None: the approver made the latest edit to a record of this register"
+                        .to_owned(),
+                ));
+            }
             blocks.push(field("Approved on", instant(approval.approved_at)));
             blocks.push(field(
                 "Approval",
@@ -998,6 +1084,7 @@ mod tests {
                 display_name: "Alex Chen".to_owned(),
                 active: Some(true),
             },
+            single_operator: true,
             approved_at: DateTime::parse_from_rfc3339("2026-12-03T09:00:00Z")
                 .unwrap()
                 .with_timezone(&Utc),
@@ -1036,5 +1123,51 @@ mod tests {
             "Content fingerprint (SHA-256)",
             approval.content_digest.as_str()
         )));
+        assert!(fields.contains(&(
+            "Independent approver",
+            "None: the approver made the latest edit to a record of this register"
+        )));
+        let independent = IsmsRegisterApproval {
+            single_operator: false,
+            ..approval
+        };
+        let document = register_document(
+            IsmsRegisterKind::Roles,
+            &[record("2", "Coordinator")],
+            &names,
+            Some(&independent),
+            independent.approved_at,
+        );
+        assert!(!document.blocks.iter().any(|block| matches!(
+            block,
+            Block::Field { label, .. } if label == "Independent approver"
+        )));
+    }
+
+    #[test]
+    fn changes_page_in_record_order_after_the_cursor() {
+        let total = PAGE_SIZE as i64 + 2;
+        let changes = || -> Vec<IsmsRegisterChange> {
+            (1..=total)
+                .map(|id| IsmsRegisterChange {
+                    record_id: (id * 10).to_string(),
+                    title: format!("Record {id}"),
+                    change: IsmsRegisterChangeKind::Added,
+                    fields: Vec::new(),
+                })
+                .collect()
+        };
+        let (first, next) = page_of(changes(), None);
+        assert_eq!(first.len(), PAGE_SIZE);
+        assert_eq!(first[0].record_id, "10");
+        let last_on_first = PAGE_SIZE as i64 * 10;
+        assert_eq!(next, Some(last_on_first.to_string()));
+        let (second, next) = page_of(changes(), Some(last_on_first));
+        let ids: Vec<String> = second.into_iter().map(|change| change.record_id).collect();
+        assert_eq!(
+            ids,
+            vec![((total - 1) * 10).to_string(), (total * 10).to_string()]
+        );
+        assert_eq!(next, None);
     }
 }

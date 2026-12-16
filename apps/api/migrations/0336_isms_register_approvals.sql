@@ -1,6 +1,7 @@
 -- An approval freezes one ISMS register as a whole: the current revision of every record of the
 -- register that is not retired, as canonical JSON with its SHA-256 digest. Approvals are only
--- ever added; the next approval of a register takes the next sequence number.
+-- ever added; the next approval of a register takes the next sequence number. `single_operator`
+-- marks an approval by a member who recorded the current revision of a record it froze.
 CREATE TABLE isms_register_approvals (
     workspace_id text NOT NULL REFERENCES workspaces (id),
     id bigint GENERATED ALWAYS AS IDENTITY,
@@ -10,6 +11,7 @@ CREATE TABLE isms_register_approvals (
     content_digest text NOT NULL CHECK (content_digest ~ '^[0-9a-f]{64}$'),
     note text CHECK (note IS NULL OR length(note) BETWEEN 1 AND 2000),
     approved_by_member_id text NOT NULL,
+    single_operator boolean NOT NULL,
     approved_at timestamptz NOT NULL DEFAULT statement_timestamp(),
     request_id text NOT NULL,
     request_digest bytea NOT NULL,
