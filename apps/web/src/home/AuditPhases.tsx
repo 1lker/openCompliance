@@ -1,4 +1,4 @@
-import { Text } from "@astryxdesign/core/Text";
+import { Step, Stepper } from "@astryxdesign/core/Stepper";
 import type { AuditEngagement } from "../audit-engagements/types";
 
 const PHASES = ["Preparation", "Audit period", "Auditor review", "Report"] as const;
@@ -15,11 +15,17 @@ export function auditPhase(audit: Pick<AuditEngagement, "periodState" | "complet
 }
 
 /**
- * Where the next audit stands among its four phases (preparation until the period starts, the period itself, the
- * auditor's review of the items, then the report), as one line under the tile's review count.
+ * The next audit's phases in order (Home's audit-phase timeline): preparation until the period starts, the period
+ * itself, the auditor's review of the items, then the report. The tile's line above already names the next date
+ * and the review count, so the phases carry only their names.
  */
 export function AuditPhases({ audit }: { audit: AuditEngagement }) {
-  const index = Math.min(auditPhase(audit), PHASES.length - 1);
-  const words = auditPhase(audit) === PHASES.length ? "Report issued" : `${PHASES[index]}, phase ${index + 1} of ${PHASES.length}`;
-  return <Text type="supporting" color="secondary">{words}</Text>;
+  const active = auditPhase(audit);
+  return (
+    <Stepper activeStep={active} label="Audit phases" orientation="horizontal">
+      {PHASES.map((phase, index) => (
+        <Step key={phase} step={index} label={phase} />
+      ))}
+    </Stepper>
+  );
 }
