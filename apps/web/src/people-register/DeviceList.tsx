@@ -231,7 +231,7 @@ export default function DeviceList({
         hasFilters ? (
           <EmptyState
             variant="no-results"
-            action={<Button label="Clear filters" variant="ghost"
+            action={<Button label="Clear filters" variant="secondary"
               onClick={() => onNavigate({ q: "", standing: "all", ...FIRST_PAGE })} />}
           >
             No devices match the filters.

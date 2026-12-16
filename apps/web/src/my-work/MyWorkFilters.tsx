@@ -1,4 +1,5 @@
 import { Button } from "@astryxdesign/core/Button";
+import { Icon } from "@astryxdesign/core/Icon";
 import { MultiSelector } from "@astryxdesign/core/MultiSelector";
 import { useIsCompact, useIsNarrow } from "../ui/breakpoints";
 import { formatDateTime } from "../ui/format";
@@ -242,7 +243,7 @@ export function MyWorkFilterBar({
           {secondaryControls}
         </NarrowFilters>
       ) : secondaryControls)}
-      {hasFilters && <Button label="Clear filters" variant="ghost" onClick={onClearFilters} />}
+      {hasFilters && <Button label="Clear filters" variant="ghost" icon={<Icon icon="close" />} onClick={onClearFilters} />}
     </FilterBar>
   ) : null;
 

@@ -23,6 +23,8 @@ import { useIsNarrow } from "../ui/breakpoints";
 import { DateText, RelativeTime } from "../ui/DateText";
 import { useDebouncedSearch } from "../ui/forms/useDebouncedSearch";
 import {
+  ActionLink,
+  Actions,
   ContentStack,
   CountLinks,
   EmptyState as EmptyLine,
@@ -642,17 +644,17 @@ function CatalogList({
                 isOneColumnList
               />
               {rows.length > CATALOG_PAGE_SIZE ? (
-                <Link
-                  href={catalogHref({ ...filters, status: [section], page: 1 })}
-                  color="secondary"
-                  onClick={(event) => {
-                    if (!isPlainLinkClick(event)) return;
-                    event.preventDefault();
-                    updateFilters({ status: [section] });
-                  }}
-                >
-                  {`Show all ${rows.length}`}
-                </Link>
+                <Actions isFlush>
+                  <ActionLink
+                    href={catalogHref({ ...filters, status: [section], page: 1 })}
+                    label={`Show all ${rows.length}`}
+                    onClick={(event) => {
+                      if (!isPlainLinkClick(event)) return;
+                      event.preventDefault();
+                      updateFilters({ status: [section] });
+                    }}
+                  />
+                </Actions>
               ) : null}
             </RowSection>
           ))}

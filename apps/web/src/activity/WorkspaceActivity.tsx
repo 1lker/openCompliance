@@ -1,5 +1,6 @@
 import { type DateInputProps } from "@astryxdesign/core/DateInput";
 import { Button } from "@astryxdesign/core/Button";
+import { Icon } from "@astryxdesign/core/Icon";
 import { EmptyState } from "@astryxdesign/core/EmptyState";
 import { Link } from "@astryxdesign/core/Link";
 import { MultiSelector } from "@astryxdesign/core/MultiSelector";
@@ -592,7 +593,7 @@ export default function WorkspaceActivity({
         </>
       )}
       {filtered && !showFilteredEmpty && (
-        <Button label="Clear filters" variant="ghost" onClick={clearFilters} />
+        <Button label="Clear filters" variant="ghost" icon={<Icon icon="close" />} onClick={clearFilters} />
       )}
     </FilterBar>
   );

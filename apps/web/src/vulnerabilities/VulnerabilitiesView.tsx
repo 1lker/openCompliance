@@ -1,5 +1,6 @@
 import { Banner } from "@astryxdesign/core/Banner";
 import { Button } from "@astryxdesign/core/Button";
+import { Icon } from "@astryxdesign/core/Icon";
 import type { DateInputProps } from "@astryxdesign/core/DateInput";
 import { EmptyState } from "@astryxdesign/core/EmptyState";
 import { Link } from "@astryxdesign/core/Link";
@@ -26,6 +27,7 @@ import { useIsAutoHeightViewport, useIsNarrow } from "../ui/breakpoints";
 import { DateField } from "../ui/DateField";
 import { useActionToast } from "../ui/feedback";
 import {
+  ActionLink,
   Actions,
   ContentStack,
   FilterBar,
@@ -659,28 +661,30 @@ export default function VulnerabilitiesView({
             onRecentlySavedEnd={clearSaved}
           />
         ) : null}
-        {section.more.map(({ part, count, name }) => {
-          // The list that holds the whole group reads in the order the group did: a group that ranked by urgency by
-          // default keeps ranking by it.
-          const listed = { ...part, ...(section.needsAction && !sort ? { sort: "urgency" as const } : {}) };
-          const text = ["Show all", count, name].filter((word) => word !== null).join(" ");
-          return (
-            <Link
-              key={part.timeliness ?? part.status}
-              href={vulnerabilityRegisterHref({ filters: { ...route.filters, ...listed }, before: null, page: 1, peekId: null })}
-              color="secondary"
-              aria-label={`${text} in ${section.label}`}
-              onClick={(event) => {
-                if (!isPlainLinkClick(event)) return;
-                event.preventDefault();
-                focusAfterShowAll.current = true;
-                updateFilters(listed);
-              }}
-            >
-              {text}
-            </Link>
-          );
-        })}
+        {section.more.length > 0 && (
+          <Actions isFlush>
+            {section.more.map(({ part, count, name }) => {
+              // The list that holds the whole group reads in the order the group did: a group that ranked by urgency by
+              // default keeps ranking by it.
+              const listed = { ...part, ...(section.needsAction && !sort ? { sort: "urgency" as const } : {}) };
+              const text = ["Show all", count, name].filter((word) => word !== null).join(" ");
+              return (
+                <ActionLink
+                  key={part.timeliness ?? part.status}
+                  href={vulnerabilityRegisterHref({ filters: { ...route.filters, ...listed }, before: null, page: 1, peekId: null })}
+                  label={text}
+                  aria-label={`${text} in ${section.label}`}
+                  onClick={(event) => {
+                    if (!isPlainLinkClick(event)) return;
+                    event.preventDefault();
+                    focusAfterShowAll.current = true;
+                    updateFilters(listed);
+                  }}
+                />
+              );
+            })}
+          </Actions>
+        )}
       </RowSection>
     );
   };
@@ -692,7 +696,7 @@ export default function VulnerabilitiesView({
     && page === 1
     && hasFilters;
   const clearFiltersButton = hasFilters && !showFilteredEmpty
-    ? <Button label="Clear filters" variant="ghost" onClick={clearFilters} />
+    ? <Button label="Clear filters" variant="ghost" icon={<Icon icon="close" />} onClick={clearFilters} />
     : undefined;
 
   // The menu names the order the list reads: with none in the address that is the register's default, which in
