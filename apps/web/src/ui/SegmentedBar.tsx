@@ -1,7 +1,6 @@
 import { Grid, GridSpan } from "@astryxdesign/core/Grid";
 import { HStack } from "@astryxdesign/core/HStack";
 import { ProgressBar, type ProgressBarVariant } from "@astryxdesign/core/ProgressBar";
-import { StatusDot } from "@astryxdesign/core/StatusDot";
 import { Text } from "@astryxdesign/core/Text";
 import { VStack } from "@astryxdesign/core/VStack";
 
@@ -34,7 +33,9 @@ export function SegmentedBar({ total, segments }: { total: number; segments: rea
       <HStack gap={3} wrap="wrap">
         {segments.map((segment) => (
           <HStack key={segment.label} gap={1} align="center">
-            <StatusDot variant={segment.variant} label={segment.label} aria-hidden />
+            <span className="oc-segment-key" aria-hidden>
+              <ProgressBar label={segment.label} isLabelHidden value={1} max={1} variant={segment.variant} />
+            </span>
             <Text as="span" type="supporting" color="secondary" hasTabularNumbers>
               {segment.label}: {segment.count} of {total}
             </Text>
