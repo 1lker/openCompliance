@@ -38,8 +38,9 @@ export function matchingBrowserLanguage(): Language | undefined {
   }
 }
 
-export function browserLanguage(workspaceDefault: Language = "en"): Language {
-  return matchingBrowserLanguage() ?? workspaceDefault;
+export function resolveLanguage(preference: string, workspaceDefault: string): Language {
+  if (preference !== "auto") return isLanguage(preference) ? preference : "en";
+  return matchingBrowserLanguage() ?? (isLanguage(workspaceDefault) ? workspaceDefault : "en");
 }
 
 function firstPaintLanguage(): Language {
@@ -49,7 +50,7 @@ function firstPaintLanguage(): Language {
   } catch {
     // Storage may be disabled in a private window.
   }
-  return browserLanguage();
+  return matchingBrowserLanguage() ?? "en";
 }
 
 export const i18n = createInstance();
@@ -62,11 +63,11 @@ void i18n.init({
   interpolation: { escapeValue: false },
 });
 
-let autoFallback: Language | undefined = "en";
+let autoFallback: string | undefined = "en";
 
-export function applyLanguage(preference: Preference, workspaceDefault: Language) {
+export function applyLanguage(preference: string, workspaceDefault: string) {
   autoFallback = preference === "auto" ? workspaceDefault : undefined;
-  const language = preference === "auto" ? browserLanguage(workspaceDefault) : preference;
+  const language = resolveLanguage(preference, workspaceDefault);
   void i18n.changeLanguage(language);
   try {
     localStorage.setItem(key, language);
@@ -83,6 +84,12 @@ export function formatDate(value: Date | number, options?: Intl.DateTimeFormatOp
   return new Intl.DateTimeFormat(i18n.language, options).format(value);
 }
 
+// Counts recur across every row of a register. Reuse their formatter until the language changes.
+let numbers: Intl.NumberFormat | undefined;
+i18n.on("languageChanged", () => { numbers = undefined; });
+
 export function formatNumber(value: number, options?: Intl.NumberFormatOptions) {
-  return new Intl.NumberFormat(i18n.language, options).format(value);
+  if (options) return new Intl.NumberFormat(i18n.language, options).format(value);
+  numbers ??= new Intl.NumberFormat(i18n.language);
+  return numbers.format(value);
 }

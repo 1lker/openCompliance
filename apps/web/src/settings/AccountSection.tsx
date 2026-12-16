@@ -3,7 +3,7 @@ import { Text } from "@astryxdesign/core/Text";
 import { useQuery } from "@tanstack/react-query";
 import { useTranslation } from "react-i18next";
 import type { WorkspaceAccess } from "../api";
-import { formatNumber, languageNames, matchingBrowserLanguage } from "../i18n";
+import { formatNumber, languageNames, matchingBrowserLanguage, resolveLanguage } from "../i18n";
 import { DateText } from "../ui/DateText";
 import { Page, PageFailure, SettingRow, SettingRows } from "../ui/layout";
 import { InlineTextSkeleton } from "../ui/states/PageSkeleton";
@@ -13,9 +13,10 @@ import { languageQuery } from "./language";
 export default function AccountSection({ access }: { access: WorkspaceAccess }) {
   const { t } = useTranslation();
   const { data, isError, isFetching, refetch } = useQuery(languageQuery(access));
-  const browser = matchingBrowserLanguage();
   const source = data?.language === "auto"
-    ? t(browser ? "account.browser" : "account.workspace", { language: languageNames[browser ?? data.workspaceDefault] })
+    ? t(matchingBrowserLanguage() ? "account.browser" : "account.workspace", {
+        language: languageNames[resolveLanguage(data.language, data.workspaceDefault)],
+      })
     : undefined;
   return (
     <Page type="settings">
@@ -29,6 +30,7 @@ export default function AccountSection({ access }: { access: WorkspaceAccess }) 
       {(data || !isError) && (
         <SettingRows aria-label={t("settings.sections.account")}>
           <SettingRow
+            keepValueWhole
             label={t("account.language")}
             description={t("account.scope")}
             value={data

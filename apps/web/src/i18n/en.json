@@ -36,6 +36,7 @@
     "language": "Interface language",
     "scope": "Your choice applies on all your devices.",
     "automatic": "Auto",
+    "unavailable": "Language unavailable",
     "follow": "Follow browser language",
     "browser": "Browser language · {{language}}",
     "workspace": "Workspace default · {{language}}",

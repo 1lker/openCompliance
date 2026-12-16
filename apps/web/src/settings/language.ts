@@ -3,11 +3,11 @@ import { useEffect } from "react";
 import type { WorkspaceAccess } from "../api";
 import { requestWorkspaceRoleResponse } from "../controls/transport";
 import type { components, paths } from "../generated/schema";
-import { applyLanguage, isLanguage, type Language, type Preference } from "../i18n";
+import { applyLanguage, type Language, type Preference } from "../i18n";
 import { sessionScopeKey } from "../shared/access";
 import { withRequestTimeout } from "../shared/timeouts";
 
-export type LanguageSettings = { language: Preference; workspaceDefault: Language };
+export type LanguageSettings = Omit<components["schemas"]["LanguageSettings"], "access">;
 type LanguageChange = { target: "account"; language: Preference } | { target: "workspace"; language: Language };
 
 async function requestLanguages(
@@ -20,11 +20,8 @@ async function requestLanguages(
   if (typeof language !== "string" || typeof workspaceDefault !== "string") {
     throw new Error("Invalid language settings");
   }
-  // A different release may have saved a language this web bundle does not ship.
-  return {
-    language: isLanguage(language) ? language : "auto",
-    workspaceDefault: isLanguage(workspaceDefault) ? workspaceDefault : "en",
-  };
+  // Preserve a choice from a newer bundle, even when this picker cannot offer it.
+  return { language, workspaceDefault };
 }
 
 export function languageQuery(access?: WorkspaceAccess) {
@@ -40,10 +37,11 @@ export function languageQuery(access?: WorkspaceAccess) {
 /** Only the active session's query drives the document, including after a save or a device change. */
 export function useSessionLanguage(access: WorkspaceAccess | undefined, resolved: boolean) {
   const { data, isError } = useQuery({ ...languageQuery(access), meta: { shellBackground: true } });
+  const signedOut = resolved && (!access || access.workspaceId === "demo");
   useEffect(() => {
     if (data) applyLanguage(data.language, data.workspaceDefault);
-    else if (resolved && (!access || access.workspaceId === "demo" || isError)) applyLanguage("auto", "en");
-  }, [access, data, isError, resolved]);
+    else if (signedOut || isError) applyLanguage("auto", "en");
+  }, [data, isError, signedOut]);
 }
 
 export function useSaveLanguage(access: WorkspaceAccess) {

@@ -7397,6 +7397,22 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/language-settings": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["readLanguageSettings"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/management-reviews": {
         parameters: {
             query?: never;
@@ -7534,6 +7550,22 @@ export interface paths {
         };
         get: operations["getMyInboxUnread"];
         put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/me/language": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put: operations["setMyLanguage"];
         post?: never;
         delete?: never;
         options?: never;
@@ -12183,6 +12215,22 @@ export interface paths {
         get?: never;
         put?: never;
         post: operations["reassignEvidenceRequests"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/workspace/language": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put: operations["setWorkspaceLanguage"];
+        post?: never;
         delete?: never;
         options?: never;
         head?: never;
@@ -26818,6 +26866,13 @@ export interface components {
             /** Format: int64 */
             userId: number;
         };
+        LanguageSettings: {
+            access: components["schemas"]["Member"];
+            /** @description The member's choice, or `auto` to follow the browser. */
+            language: string;
+            /** @description Used only on Auto when no browser language is available. */
+            workspaceDefault: string;
+        };
         /** @description One legal hold (active or released) overriding retention until explicitly released. */
         LegalHold: {
             evidenceClass: components["schemas"]["EvidenceRetentionClass"];
@@ -37018,6 +37073,13 @@ export interface components {
         SetEmailDomainSchedule: {
             /** Format: int32 */
             intervalHours: number;
+        };
+        SetLanguage: {
+            /** @description A registered language code, or `auto` for the member's own setting only. */
+            language: string;
+            memberId: string;
+            /** @description The workspace and member expected by the caller, checked against the current session. */
+            workspaceId: string;
         };
         SetSuggestionDismissed: {
             /** @description `true` sets the suggestion aside, `false` restores it. */
@@ -79406,6 +79468,53 @@ export interface operations {
             };
         };
     };
+    readLanguageSettings: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The signed-in member's language and the workspace default */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LanguageSettings"];
+                };
+            };
+            /** @description A current session is required */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description The route does not admit the member's role */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description The languages could not be read */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
     listManagementReviews: {
         parameters: {
             query?: {
@@ -80231,6 +80340,75 @@ export interface operations {
                 };
             };
             /** @description The inbox could not be read */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
+    setMyLanguage: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SetLanguage"];
+            };
+        };
+        responses: {
+            /** @description The signed-in member's language saved */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LanguageSettings"];
+                };
+            };
+            /** @description Expected a language code or auto */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description A current session is required */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description The route does not admit the member's role */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Unknown workspace */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description The language could not be saved */
             500: {
                 headers: {
                     [name: string]: unknown;
@@ -106367,6 +106545,75 @@ export interface operations {
                 };
             };
             /** @description The reassignment could not be recorded */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
+    setWorkspaceLanguage: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SetLanguage"];
+            };
+        };
+        responses: {
+            /** @description The workspace default language saved by an administrator */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LanguageSettings"];
+                };
+            };
+            /** @description Expected a language code */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description A current session is required */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description The route does not admit the member's role */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Unknown workspace */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description The default language could not be saved */
             500: {
                 headers: {
                     [name: string]: unknown;

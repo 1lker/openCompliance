@@ -4,7 +4,7 @@ import { useQuery } from "@tanstack/react-query";
 import { Languages } from "lucide-react";
 import { useTranslation } from "react-i18next";
 import type { WorkspaceAccess } from "../api";
-import { browserLanguage, isLanguage, languages, languageNames, type Preference } from "../i18n";
+import { isLanguage, languages, languageNames, resolveLanguage } from "../i18n";
 import { isExampleReadOnlyError } from "../shared/apiError";
 import { useActionToast } from "../ui/feedback";
 import { SettingRow } from "../ui/layout";
@@ -19,7 +19,7 @@ function nativeLabel({ value, label }: SelectorOptionData) {
 export function LanguagePicker({ access, target, value }: {
   access: WorkspaceAccess;
   target: "account" | "workspace";
-  value: Preference;
+  value: string;
 }) {
   const { t, i18n } = useTranslation();
   const toast = useActionToast();
@@ -41,6 +41,7 @@ export function LanguagePicker({ access, target, value }: {
       isLabelHidden
       startIcon={<Languages size={16} aria-hidden />}
       value={value}
+      placeholder={t("account.unavailable")}
       options={options}
       renderValue={nativeLabel}
       renderOption={(option) => <SelectorOption label={nativeLabel(option)} description={option.description} />}
@@ -50,7 +51,7 @@ export function LanguagePicker({ access, target, value }: {
         if (save.isPending || value === language) return;
         const feedback = {
           onSuccess: (saved: LanguageSettings) => {
-            const lng = saved.language === "auto" ? browserLanguage(saved.workspaceDefault) : saved.language;
+            const lng = resolveLanguage(saved.language, saved.workspaceDefault);
             toast.done(t(account ? "account.saved" : "workspaceLanguage.saved", { lng }));
           },
           onError: (error: Error) => {
@@ -78,6 +79,7 @@ export function WorkspaceLanguageRow({ access }: { access: WorkspaceAccess }) {
   });
   return (
     <SettingRow
+      keepValueWhole
       label={t("workspaceLanguage.label")}
       description={t("workspaceLanguage.hint")}
       value={query.data

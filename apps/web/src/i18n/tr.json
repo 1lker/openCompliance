@@ -36,6 +36,7 @@
     "language": "Arayüz dili",
     "scope": "Seçiminiz tüm cihazlarınızda geçerlidir.",
     "automatic": "Otomatik",
+    "unavailable": "Dil kullanılamıyor",
     "follow": "Tarayıcı dilini kullan",
     "browser": "Tarayıcı dili · {{language}}",
     "workspace": "Çalışma alanının varsayılan dili · {{language}}",
