@@ -237,17 +237,17 @@ test(
       return route.fulfill({ json: detail });
     });
 
-    // 1. Register row meta line (every width): each person is one fact, named with their role and You.
+    // 1. Register row meta line (every width): each person is one fact, labelled with their role and You.
     await page.goto("/external-findings");
     const table = page.getByRole("table", { name: "Findings" });
     await expect(table).toBeVisible();
     const row = table.getByRole("row").filter({ hasText: finding.title });
     const testerFact = row.locator(".oc-fact").filter({ hasText: "Lena Fischer" });
     const ownerFact = row.locator(".oc-fact").filter({ hasText: "Priya Shah" });
-    await expect(testerFact).toHaveText("Lena Fischer (tester)");
-    await expect(ownerFact).toHaveText("Priya Shah (owner, you)");
-    await expectOneLineWithoutLiteralSeparator(ownerFact, ["Priya Shah", "owner", "you"]);
-    await expectOneLineWithoutLiteralSeparator(testerFact, ["Lena Fischer", "tester"]);
+    await expect(testerFact).toHaveText("Tester: Lena Fischer");
+    await expect(ownerFact).toHaveText("Owner: Priya Shah (you)");
+    await expectOneLineWithoutLiteralSeparator(ownerFact, ["Owner", "Priya Shah", "you"]);
+    await expectOneLineWithoutLiteralSeparator(testerFact, ["Tester", "Lena Fischer"]);
 
     // 2. Peek side panel (Facts placement="peek").
     await page.goto(`/external-findings?peek=${finding.id}`);
@@ -297,8 +297,8 @@ test(
 
     await page.goto("/external-findings");
     const row = page.getByRole("table", { name: "Findings" }).getByRole("row").filter({ hasText: finding.title });
-    await expect(row.locator(".oc-fact").filter({ hasText: "Lena Fischer" })).toHaveText("Lena Fischer (tester, left the workspace)");
-    await expect(row.locator(".oc-fact").filter({ hasText: "Omar Haddad" })).toHaveText("Omar Haddad (owner, left the workspace)");
+    await expect(row.locator(".oc-fact").filter({ hasText: "Lena Fischer" })).toHaveText("Tester: Lena Fischer (left the workspace)");
+    await expect(row.locator(".oc-fact").filter({ hasText: "Omar Haddad" })).toHaveText("Owner: Omar Haddad (left the workspace)");
   },
 );
 
@@ -397,9 +397,7 @@ test(
     await expect(namedPerson.locator(".oc-fact")).toHaveCount(2);
 
     const unnamedRow = rows.filter({ hasText: "Unknown member" });
-    const unnamedTarget = page.viewportSize()!.width >= 640
-      ? unnamedRow.getByRole("cell").last()
-      : unnamedRow.locator(".oc-person-text").filter({ hasText: "Unknown member" });
+    const unnamedTarget = unnamedRow.locator(".oc-person-text").filter({ hasText: "Unknown member" });
     await expect(unnamedTarget).toBeVisible();
     await expectOneLineWithoutLiteralSeparator(unnamedTarget, ["Unknown member", "Member", "You"]);
     await expect(unnamedTarget.locator(".oc-fact")).toHaveCount(2);
@@ -592,15 +590,15 @@ test(
     const longRow = table.getByRole("row").filter({ hasText: longNameFinding.title });
     const longFacts = longRow.locator(".oc-fact").filter({ hasText: alexandra.displayName });
     await expect(longFacts).toHaveText([
-      `${alexandra.displayName} (tester, you)`,
-      `${alexandra.displayName} (owner, you)`,
+      `Tester: ${alexandra.displayName} (you)`,
+      `Owner: ${alexandra.displayName} (you)`,
     ]);
     // The meta is one line; where the whole name does not fit it ends in an ellipsis, and the row's meta keeps the whole
     // names, roles and You on hover.
     const longMeta = longRow.locator(".oc-list-row-meta");
     await expect(longMeta).toHaveAttribute(
       "title",
-      `${alexandra.displayName} (tester, you), ${alexandra.displayName} (owner, you)`,
+      `Tester: ${alexandra.displayName} (you), Owner: ${alexandra.displayName} (you)`,
     );
     const isOneLine = await longRow.locator(".oc-facts-line").evaluate((meta) => (
       meta.getBoundingClientRect().height < Number.parseFloat(getComputedStyle(meta).fontSize) * 2
@@ -645,8 +643,8 @@ test(
     await expect(danielTable).toBeVisible();
     const danielRow = danielTable.getByRole("row").filter({ hasText: ordinaryFinding.title });
     const danielFact = danielRow.locator(".oc-fact").filter({ hasText: daniel.displayName });
-    await expect(danielFact).toHaveText(`${daniel.displayName} (owner, you)`);
-    await expectOneLineWithoutLiteralSeparator(danielFact, [daniel.displayName, "owner", "you"]);
+    await expect(danielFact).toHaveText(`Owner: ${daniel.displayName} (you)`);
+    await expectOneLineWithoutLiteralSeparator(danielFact, ["Owner", daniel.displayName, "you"]);
 
     // 5. Multi-fact inline MemberPerson with former-operator status keeps status untruncated and readable.
     activeSession = operator;

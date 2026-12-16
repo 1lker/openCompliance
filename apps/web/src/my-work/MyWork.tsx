@@ -478,7 +478,7 @@ export default function MyWork({
   const scopeDescription = SCOPE_DESCRIPTIONS[activeScope];
   const showsProgress = access.role === "participant" && activeScope === "mine";
   const progress = useParticipantProgress(access, showsProgress);
-  const hasProgressTiles = progress.policy !== null || progress.training !== null;
+  const hasProgressTiles = progress.policy !== null || progress.training !== null || progress.devices !== null;
   const peekKey = new URLSearchParams(activeSearch).get("peek") || null;
 
   const [selectedKeys, setSelectedKeys] = useState<Set<string>>(() => new Set());

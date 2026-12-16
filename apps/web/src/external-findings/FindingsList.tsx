@@ -123,10 +123,11 @@ export function FindingsList({
   const people = useMemberPeople(viewer);
   const narrow = useIsNarrow();
 
-  /** "Lena Fischer (tester, you)": the person's name on the meta line, with how they relate to the finding. */
-  const named = (person: Finding["tester"], memberId: string, role: string) => {
-    if (!person) return people(memberId, role);
-    return personFact(person, memberId === viewer.memberId ? [role, SIGNED_IN_PERSON_LABEL.toLowerCase()] : [role]);
+  /** "Tester: Lena Fischer (you)": the role as the fact's label, since a name alone does not say which of the two it is. */
+  const named = (person: Finding["tester"], memberId: string, label: string) => {
+    if (!person) return <>{label}: {people(memberId)}</>;
+    const notes = memberId === viewer.memberId ? [SIGNED_IN_PERSON_LABEL.toLowerCase()] : [];
+    return `${label}: ${personFact(person, notes)}`;
   };
 
   const peekHref = (findingId: string) =>
@@ -154,21 +155,23 @@ export function FindingsList({
   ));
 
   // One column of two-line rows at every width (list-row spec): the title with its status at the end of the title
-  // line, over tester, owner and the date the finding was opened.
+  // line, over tester and owner, each named by its role, and the date the finding was created in the row's date slot,
+  // where a narrow screen gives it its own line instead of clipping it.
   const columns: TableColumn<Finding>[] = [{
     key: "title",
     header: "Finding",
     width: proportional(1, { minWidth: 0 }),
     renderCell: (finding) => {
-      const tester = named(finding.tester, finding.testerMemberId, "tester");
-      const owner = named(finding.remediationOwner, finding.remediationOwnerMemberId, "owner");
+      const tester = named(finding.tester, finding.testerMemberId, "Tester");
+      const owner = named(finding.remediationOwner, finding.remediationOwnerMemberId, "Owner");
       // A long name may end in an ellipsis on the one meta line; the whole names stay on hover.
       const people = [tester, owner].filter((fact): fact is string => typeof fact === "string");
       return (
         <RowSummary
           title={titleLink(finding)}
           status={<LifecycleText kind="finding" state={findingStatus(finding)} />}
-          meta={<InlineFacts items={[tester, owner, <DateText value={finding.createdAt} />]} />}
+          meta={<InlineFacts items={[tester, owner]} />}
+          date={<>Created <DateText value={finding.createdAt} /></>}
           metaTitle={people.length > 0 ? people.join(", ") : undefined}
         />
       );

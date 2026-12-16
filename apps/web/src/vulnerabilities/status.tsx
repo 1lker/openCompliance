@@ -122,10 +122,10 @@ export function VulnerabilitySeverityFact({ severity }: { severity: Vulnerabilit
 }
 
 /**
- * The policy deadline in a register row's date slot, in words ranked by ink instead of a second status mark: an open
- * vulnerability past or near its deadline and a fix that came late read in primary ink; the rest stays muted. Reads
- * the server-computed timeliness and never recomputes it (DESIGN.md pattern 8). The peek and the record keep the marks
- * (`VulnerabilityDueCell`).
+ * The policy deadline in a register row's date slot: an open vulnerability past its deadline reads as the Attention
+ * time state (`Overdue · due …`, DESIGN.md 2.2); one near its deadline and a fix that came late read in primary ink;
+ * the rest stays muted. Reads the server-computed timeliness and never recomputes it (DESIGN.md pattern 8). The peek
+ * and the record keep the marks (`VulnerabilityDueCell`).
  */
 export function VulnerabilityDeadlineFact({ vulnerability }: { vulnerability: Vulnerability }) {
   const due = <DateText value={vulnerability.dueDate} />;
@@ -142,7 +142,9 @@ export function VulnerabilityDeadlineFact({ vulnerability }: { vulnerability: Vu
     case "false_positive":
       return <>Due {due}</>;
     default:
-      if (vulnerability.timeliness === "open_past_due") return urgent(<>Was due {due}</>);
+      if (vulnerability.timeliness === "open_past_due") {
+        return <DueText date={vulnerability.dueDate} state="overdue" size="supporting" />;
+      }
       if (vulnerability.timeliness === "due_soon") return urgent(<>Due {due}</>);
       return <>Due {due}</>;
   }

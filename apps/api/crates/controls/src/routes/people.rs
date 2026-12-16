@@ -5,7 +5,7 @@ use open_compliance_core::limits;
 use open_compliance_core::route_guard::Requirement::Members;
 use open_compliance_core::route_guard::{self, ANY_MEMBER, ApiRoutes, MANAGE_PROGRAM};
 
-use crate::{offboarding, people_register, training};
+use crate::{devices, offboarding, people_register, training};
 
 pub(super) fn routes() -> ApiRoutes {
     ApiRoutes::new()
@@ -21,6 +21,10 @@ pub(super) fn routes() -> ApiRoutes {
             "/program/people/{id}/manager",
             route_guard::put(Members(MANAGE_PROGRAM), people_register::set_manager)
                 .layer(DefaultBodyLimit::max(limits::BODY_LIMIT_1K)),
+        )
+        .route(
+            "/program/devices",
+            route_guard::get(Members(MANAGE_PROGRAM), devices::list),
         )
         .route(
             "/program/trainings",
@@ -93,6 +97,10 @@ pub(super) fn routes() -> ApiRoutes {
             "/program/offboarding/{id}/confirmations/{confirmation_id}/withdraw",
             route_guard::post(Members(MANAGE_PROGRAM), offboarding::withdraw)
                 .layer(DefaultBodyLimit::max(limits::BODY_LIMIT_1K)),
+        )
+        .route(
+            "/devices/mine",
+            route_guard::get(Members(ANY_MEMBER), devices::list_mine),
         )
         .route(
             "/trainings/mine",
