@@ -1,6 +1,7 @@
 import { Button } from "@astryxdesign/core/Button";
 import { MoreMenu } from "@astryxdesign/core/MoreMenu";
 import { Selector } from "@astryxdesign/core/Selector";
+import { Text } from "@astryxdesign/core/Text";
 import { useQuery } from "@tanstack/react-query";
 import { useState } from "react";
 import type { WorkspaceAccess } from "../api";
@@ -15,6 +16,7 @@ import { isOpenEnded } from "../ui/format";
 import { InlineFacts, ListRow, PageFailure, Region, Rows } from "../ui/layout";
 import { ConfirmDialog, FormDialog } from "../ui/overlay/Dialogs";
 import { EmptyState } from "../ui/states/EmptyState";
+import { lacksViewCapability } from "../workspace-session/capabilities";
 import { RegionSkeleton } from "../ui/states/PageSkeleton";
 import {
   dsrErrorMessage,
@@ -69,15 +71,31 @@ export function DsrDetailEngagementsSection({
   const [removing, setRemoving] = useState<{ id: string; title: string }>();
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
+  // The engagements list is for members who manage the program; asking for it without that is refused, and a
+  // refused read would send the member off a page they may read.
+  const canList = !lacksViewCapability(access, "engagements");
 
   const engagementsQuery = useQuery({
     queryKey: ["data-subject-requests", ...sessionScopeKey(access), "engagements-for-selection"] as const,
     queryFn: ({ signal }) => listEveryEngagement(signal),
-    enabled: canManage || selectedIds.length > 0,
+    enabled: canList && (canManage || selectedIds.length > 0),
   });
 
   // A reader who cannot change the selection has nothing to do in an empty section.
-  if (!canManage && selectedIds.length === 0) return null;
+  if (selectedIds.length === 0 && !(canManage && canList)) return null;
+
+  // Without the engagements list the member can be told how many engagements hold the request, not which.
+  if (!canList) {
+    return (
+      <Region title="Audit engagements">
+        <Text>
+          {selectedIds.length === 1
+            ? "Shared with 1 audit engagement"
+            : `Shared with ${selectedIds.length} audit engagements`}
+        </Text>
+      </Region>
+    );
+  }
 
   const engagements = engagementsQuery.data ?? [];
   const byId = new Map(engagements.map((engagement) => [engagement.id, engagement]));
@@ -128,12 +146,13 @@ export function DsrDetailEngagementsSection({
         <Rows aria-label="Audit engagements this request is shared with">
           {selectedIds.map((id) => {
             const engagement = byId.get(id);
-            const title = engagement?.title ?? id;
+            // An engagement the list does not name (revoked since, or out of this member's reach) is not linked.
+            const title = engagement?.title ?? "Audit engagement";
             return (
               <ListRow
                 key={id}
                 title={title}
-                href={engagementHref({ engagementId: id })}
+                href={engagement ? engagementHref({ engagementId: id }) : undefined}
                 meta={engagement ? (
                   <InlineFacts
                     items={[
