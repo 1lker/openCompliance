@@ -1,3 +1,5 @@
+import { useTranslation } from "react-i18next";
+import { translate, formatInlineCount } from "../i18n/policiesRisksChecks";
 import { Text } from "@astryxdesign/core/Text";
 import { useEffect, useRef, useState, type RefObject } from "react";
 import { ApiError, type WorkspaceAccess } from "../api";
@@ -7,7 +9,7 @@ import { createRequestId } from "../shared/requestId";
 import { withRequestTimeout } from "../shared/timeouts";
 import { ConfirmDialog, ReasonDialog } from "../ui/overlay/Dialogs";
 import { localTodayIso, validatePolicyDecisionDates } from "./dateHelpers";
-import { policyCount, skippedNotice, type BatchNotice } from "./batchNotice";
+import { batchTitle, skippedNotice, type BatchNotice } from "./batchNotice";
 import {
   decidePolicyRevision,
   normalizePolicyReason,
@@ -37,30 +39,30 @@ export type PolicyBatchOutcome = {
 };
 
 const SKIP_LABELS: Record<PolicyBatchSkipReason, string> = {
-  not_in_review: "Not in review",
-  not_approved: "Not waiting to be put in force",
-  independent_approver: "Needs an independent approver",
-  placeholders: "Template placeholders still to fill in",
-  changed: "Changed since the list loaded",
-  unavailable: "No longer available",
-  failed: "Could not be saved",
-  unconfirmed: "Not confirmed. Check the register before deciding again",
+  get not_in_review() { return translate("policies.notInReview"); },
+  get not_approved() { return translate("policies.notWaitingToBePutInForce"); },
+  get independent_approver() { return translate("policies.needsAnIndependentApprover"); },
+  get placeholders() { return translate("policies.templatePlaceholdersStillToFillIn"); },
+  get changed() { return translate("policies.listChanged"); },
+  get unavailable() { return translate("policies.noLongerAvailable"); },
+  get failed() { return translate("policies.couldNotBeSaved"); },
+  get unconfirmed() { return translate("policies.decisionNotConfirmed"); },
 };
 
 /** A batch's toast, when it changed any policy, and its notice of the policies it skipped with why, when it skipped any. */
 export function batchSummary({ kind, updated, skipped }: PolicyBatchOutcome): { message: string | null; notice: BatchNotice | null } {
   const unconfirmed = skipped.filter(({ reason }) => reason === "unconfirmed").length;
   const refused = skipped.length - unconfirmed;
-  const done = kind === "approve" ? "approved" : "put in force";
-  const were = (count: number) => `${policyCount(count)} ${count === 1 ? "was" : "were"}`;
-  // Only a policy the server did not answer for may have been decided; one it refused was not.
-  const title = [
-    ...(refused > 0 ? [`${were(refused)} not ${done}`] : []),
-    ...(unconfirmed > 0 ? [`${were(unconfirmed)} not confirmed as ${done}`] : []),
-  ].join(" and ");
+  const title = batchTitle(
+    refused ? translate(kind === "approve" ? "policies.notApproved" : "policies.notInForce",
+      { count: refused, value: formatInlineCount(refused) }) : "",
+    unconfirmed ? translate(kind === "approve" ? "policies.approvalUnconfirmed" : "policies.publicationUnconfirmed",
+      { count: unconfirmed, value: formatInlineCount(unconfirmed) }) : "",
+  );
   return {
     message: updated.length === 0 ? null
-      : kind === "approve" ? `Approved ${policyCount(updated.length)}` : `Put ${policyCount(updated.length)} in force`,
+      : translate(kind === "approve" ? "policies.approvedPolicies" : "policies.publishedPolicies",
+        { count: updated.length, value: formatInlineCount(updated.length) }),
     notice: skippedNotice(title, skipped.map(({ title: policy, reason }) => ({ title: policy, reason: SKIP_LABELS[reason] }))),
   };
 }
@@ -100,11 +102,9 @@ export async function readOwnRevisions(
 function ownConfirmation(targets: readonly PolicyBatchTarget[], own: OwnRevisions): string {
   const mine = targets.filter((target) => own.has(target.id));
   const verbs = new Set(mine.map((target) => own.get(target.id)));
-  const verb = verbs.size > 1 ? "wrote or edited" : verbs.has("edited") ? "edited" : "wrote";
-  if (targets.length === 1) return `You ${verb} this revision. It is recorded as a single-operator approval.`;
-  return mine.length === 1
-    ? `You ${verb} 1 of them. It is recorded as a single-operator approval.`
-    : `You ${verb} ${mine.length} of them. They are recorded as single-operator approvals.`;
+  const verb = translate(verbs.size > 1 ? "policies.wroteOrEdited" : verbs.has("edited") ? "policies.edited" : "policies.wrote");
+  if (targets.length === 1) return translate("policies.ownRevision", { verb });
+  return translate("policies.ownRevisions", { verb, count: mine.length, value: formatInlineCount(mine.length) });
 }
 
 function skipReason(failure: unknown): PolicyBatchSkipReason {
@@ -144,6 +144,7 @@ export default function PolicyBatchDecisionDialog({
   onAccessChange: (error?: ApiError) => void;
   returnFocusFallbackRef?: RefObject<HTMLElement | null>;
 }) {
+  const { t } = useTranslation("policies-risks-checks");
   const [reason, setReason] = useState("");
   const [reasonError, setReasonError] = useState<string>();
   const [busy, setBusy] = useState(false);
@@ -152,9 +153,9 @@ export default function PolicyBatchDecisionDialog({
 
   const inScope = targets.filter((target) => inBatchScope(kind, target));
   const outOfScope = targets.length - inScope.length;
-  const leftOut = outOfScope === 0 ? "" : kind === "approve"
-    ? ` ${policyCount(outOfScope)} not in review ${outOfScope === 1 ? "is" : "are"} skipped.`
-    : ` ${policyCount(outOfScope)} not waiting to be put in force ${outOfScope === 1 ? "is" : "are"} skipped.`;
+  const leftOut = outOfScope === 0 ? "" : t(kind === "approve" ? "policies.skipApproval" : "policies.skipPublication",
+    { count: outOfScope, value: formatInlineCount(outOfScope) });
+  const selected = { count: inScope.length, value: formatInlineCount(inScope.length) };
 
   async function run(decisionFor: (target: PolicyBatchTarget) => PolicyBatchDecision) {
     if (inflight.current) return;
@@ -197,9 +198,9 @@ export default function PolicyBatchDecisionDialog({
   if (kind === "publish") {
     return (
       <ConfirmDialog
-        title={`Put ${policyCount(inScope.length)} in force?`}
-        description={`${inScope.length === 1 ? "The approved revision takes" : "The approved revision of each takes"} effect today and replaces any earlier revision.${leftOut}`}
-        actionLabel={inScope.length === 1 ? "Put 1 policy in force" : `Put ${inScope.length} policies in force`}
+        title={t("policies.confirmPublication", selected)}
+        description={t("policies.publicationEffect", { count: inScope.length, leftOut })}
+        actionLabel={t("policies.publishPolicies", selected)}
         actionVariant="primary"
         isBusy={busy}
         returnFocusFallbackRef={returnFocusFallbackRef}
@@ -210,23 +211,23 @@ export default function PolicyBatchDecisionDialog({
   }
   const ownInScope = inScope.some((target) => own.has(target.id));
   const ownOnly = ownInScope && inScope.length === 1;
-  const takesEffect = `${inScope.length === 1 ? "It takes" : "Each takes"} effect today and replaces any earlier revision.${leftOut}`;
+  const takesEffect = t("policies.approvalEffect", { count: inScope.length, leftOut });
   return (
     <ReasonDialog
       title={ownOnly
-        ? `Approve your own revision of ${inScope[0]!.title}?`
-        : `Approve ${policyCount(inScope.length)}?`}
+        ? t("policies.confirmOwnApproval", { title: inScope[0]!.title })
+        : t("policies.confirmApproval", selected)}
       consequence={ownInScope ? (
         <>
           <Text color="secondary">{takesEffect}</Text>
           <Text color="secondary">{ownConfirmation(inScope, own)}</Text>
         </>
       ) : takesEffect}
-      reasonLabel="Reason"
+      reasonLabel={t("policies.reason")}
       reasonValue={reason}
       onReasonChange={(value) => { setReason(value); setReasonError(undefined); }}
       reasonError={reasonError}
-      actionLabel={ownOnly ? "Approve revision" : inScope.length === 1 ? "Approve 1 policy" : `Approve ${inScope.length} policies`}
+      actionLabel={ownOnly ? t("policies.approveRevision") : t("policies.approvePolicies", selected)}
       actionVariant="primary"
       isSubmitting={busy}
       isSubmitDisabled={inScope.length === 0}
@@ -235,7 +236,7 @@ export default function PolicyBatchDecisionDialog({
       onSubmit={() => {
         const given = normalizePolicyReason(reason);
         if (!given) {
-          setReasonError("Give the reason for this approval.");
+          setReasonError(t("policies.giveTheReasonForThisApproval"));
           return;
         }
         const { serverEffective } = validatePolicyDecisionDates(localTodayIso(), undefined);
