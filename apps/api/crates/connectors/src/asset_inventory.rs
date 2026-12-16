@@ -40,6 +40,7 @@ pub enum Kind {
     Repository,
     Account,
     Device,
+    System,
 }
 
 impl Kind {
@@ -48,6 +49,7 @@ impl Kind {
             Self::Repository => "repository",
             Self::Account => "account",
             Self::Device => "device",
+            Self::System => "system",
         }
     }
 }
