@@ -1,9 +1,10 @@
 use super::{questions::call_method, *};
 use axum::http::Method;
 
-#[tokio::test]
-#[ignore = "requires OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL for disposable PostgreSQL"]
-async fn vendor_sections_hide_foreign_vendors_and_reject_foreign_references() {
+/// Vendor sections hide another workspace's vendors and refuse references to its records. It runs as
+/// the last part of `vendor_with_personal_data_needs_dpa_reference_or_recorded_reason_to_be_approved`,
+/// in workspaces of its own.
+pub(super) async fn vendor_sections_hide_foreign_vendors_and_reject_foreign_references() {
     let fx = fixture(None).await;
     let other = fixture(None).await;
     let vendor = fx.create("vendor", "Analytics", "none", "none").await;
@@ -72,9 +73,8 @@ async fn vendor_sections_hide_foreign_vendors_and_reject_foreign_references() {
     }
 }
 
-#[tokio::test]
-#[ignore = "requires OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL for disposable PostgreSQL"]
-async fn retrying_a_replaced_agreement_never_restores_the_old_renewal() {
+/// Retrying a replaced agreement never restores the old renewal. Runs inside the vendor approval test, in workspaces of its own.
+pub(super) async fn retrying_a_replaced_agreement_never_restores_the_old_renewal() {
     let fx = fixture(None).await;
     let vendor = fx.create("vendor", "Analytics", "none", "none").await;
     let path = format!("{VENDORS}/{}/agreements", vendor["id"].as_str().unwrap());
@@ -112,9 +112,8 @@ async fn retrying_a_replaced_agreement_never_restores_the_old_renewal() {
     assert_eq!(renewals(work().await.1), 0);
 }
 
-#[tokio::test]
-#[ignore = "requires OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL for disposable PostgreSQL"]
-async fn renewal_assignment_requires_the_current_agreement_and_its_own_vendor() {
+/// A renewal is assigned only through the current agreement of its own vendor. Runs inside the vendor approval test, in workspaces of its own.
+pub(super) async fn renewal_assignment_requires_the_current_agreement_and_its_own_vendor() {
     let fx = fixture(None).await;
     let vendor = fx.create("one", "Hosting", "none", "none").await;
     let other = fx.create("two", "Analytics", "none", "none").await;

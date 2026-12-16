@@ -417,6 +417,11 @@ async fn vendor_with_personal_data_needs_dpa_reference_or_recorded_reason_to_be_
     assert_eq!(status, StatusCode::CREATED, "{edited}");
     assert!(edited["vendor"]["dpaExemptionReason"].is_null());
     assert_eq!(edited["vendor"]["status"], "in_use");
+
+    // Its sections answer under the same workspace boundary, and a renewal follows the current agreement.
+    sections::vendor_sections_hide_foreign_vendors_and_reject_foreign_references().await;
+    sections::retrying_a_replaced_agreement_never_restores_the_old_renewal().await;
+    sections::renewal_assignment_requires_the_current_agreement_and_its_own_vendor().await;
 }
 
 #[tokio::test]
