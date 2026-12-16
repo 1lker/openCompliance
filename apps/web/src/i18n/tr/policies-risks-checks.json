@@ -1483,7 +1483,10 @@
       "operations": "Operasyonlar",
       "privacy": "Gizlilik",
       "governance": "Yönetişim"
-    }
+    },
+    "basics": "Temel bilgiler",
+    "ownershipAndScope": "Sahiplik ve kapsam",
+    "riskStatement": "Risk ifadesi"
   },
   "dateTime": "{{date}}, {{time}}",
   "drafts": {

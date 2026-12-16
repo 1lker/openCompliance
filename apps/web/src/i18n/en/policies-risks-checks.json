@@ -1483,7 +1483,10 @@
       "operations": "Operations",
       "privacy": "Privacy",
       "governance": "Governance"
-    }
+    },
+    "basics": "Basics",
+    "ownershipAndScope": "Ownership and scope",
+    "riskStatement": "Risk statement"
   },
   "dateTime": "{{date}}, {{time}}",
   "drafts": {

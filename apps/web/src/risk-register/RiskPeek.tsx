@@ -80,6 +80,7 @@ export default function RiskPeek({
     <PeekPanel
       title={risk ? risk.title : t("risks.risk")}
       subtitle={risk ? t("risks.riskRevision", { revision: formatInlineCount(risk.revision) }) : undefined}
+      status={risk ? <RiskStatusCell risk={risk} /> : undefined}
       isOpen={isOpen}
       onClose={onClose}
       onPrevious={onPrevious}
@@ -119,7 +120,6 @@ export default function RiskPeek({
       ) : (
         <>
           <ContentStack>
-            <RiskStatusCell risk={risk} />
             {risk.draft && !risk.closure && (
               <Text color="secondary">
                 {t("risks.draftHint")}
@@ -151,7 +151,9 @@ export default function RiskPeek({
                 <DateText value={risk.revisedAt} withTime />
               </MetadataListItem>
             </Facts>
-            <WrittenText as="p">{risk.riskStatement}</WrittenText>
+            <PeekBlock title={t("risks.riskStatement")}>
+              <WrittenText as="p">{risk.riskStatement}</WrittenText>
+            </PeekBlock>
           </ContentStack>
           {risk.closure && (
             <PeekBlock title={t("risks.closure")}>

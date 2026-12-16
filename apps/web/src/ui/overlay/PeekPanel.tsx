@@ -14,6 +14,8 @@ import { useIsCompact, useIsNarrow } from "../breakpoints";
 import { Mark } from "../marks/Mark";
 import type { MarkRef } from "../marks/manifest";
 import "../ui.css";
+import "./panel.css";
+import { PanelSurfaceContext } from "./panelSurface";
 import { useFocusableScrollRegion } from "../useFocusableScrollRegion";
 import {
   ACTIVE_MODAL_SELECTOR,
@@ -223,6 +225,8 @@ export type PeekPanelProps = {
   mark?: MarkRef;
   /** Optional supporting line under the title (such as `<reference> · <kind>`). */
   subtitle?: ReactNode;
+  /** The record's status mark: it sits in the header bar, before the reference line. */
+  status?: ReactNode;
   /** Panel width: record peeks default to `wide` (half the window, from 40rem up to the theme's wide-panel cap); below 1024 px every panel fills the width. */
   size?: "default" | "wide";
   isOpen: boolean;
@@ -262,6 +266,7 @@ export function PeekPanel({
   titleContent,
   mark,
   subtitle,
+  status,
   size = "wide",
   isOpen,
   onClose,
@@ -319,6 +324,7 @@ export function PeekPanel({
       titleContent,
       mark,
       subtitle,
+      status,
       size,
       wholeTimes,
       hasNavigation,
@@ -734,6 +740,13 @@ export function PeekPanel({
 
   const titleBody = retained.titleContent ?? retained.title;
   const titleNode = retained.mark ? <Mark {...retained.mark} size="lg" inline>{titleBody}</Mark> : titleBody;
+  // The header's second line: the status mark, then the reference or kind line, on one row that wraps.
+  const metaNode = retained.status || retained.subtitle ? (
+    <span className="oc-panel-meta">
+      {retained.status}
+      {retained.subtitle && <span className="oc-panel-meta-text">{retained.subtitle}</span>}
+    </span>
+  ) : undefined;
   const navButtons = showNav ? (
     <>
       <IconButton
@@ -778,9 +791,9 @@ export function PeekPanel({
           <Heading level={2}>
             <span ref={focusTitleRef}>{titleNode}</span>
           </Heading>
-          {retained.subtitle && (
+          {metaNode && (
             <Text type="supporting" color="secondary">
-              {retained.subtitle}
+              {metaNode}
             </Text>
           )}
         </VStack>
@@ -813,9 +826,9 @@ export function PeekPanel({
           <Heading level={2}>
             <span ref={focusTitleRef}>{titleNode}</span>
           </Heading>
-          {retained.subtitle && (
+          {metaNode && (
             <Text type="supporting" color="secondary">
-              {retained.subtitle}
+              {metaNode}
             </Text>
           )}
         </VStack>
@@ -824,7 +837,7 @@ export function PeekPanel({
   ) : (
     <DrawerHeader
       title={<span ref={focusTitleRef}>{titleNode}</span>}
-      subtitle={retained.subtitle}
+      subtitle={metaNode}
       endContent={endContent}
       hasDivider={false}
       onOpenChange={isBusy ? undefined : close}
@@ -838,7 +851,7 @@ export function PeekPanel({
       label={retained.title}
       side="end"
       width={inPane ? paneBox.width : compact ? "100%" : retained.size === "wide" ? WIDE_DRAWER_WIDTH : undefined}
-      className={inPane ? "oc-peek-in-pane" : undefined}
+      className={inPane ? "oc-panel oc-panel-read oc-peek-in-pane" : "oc-panel oc-panel-read"}
       padding={inPane ? 6 : undefined}
       style={inPane ? { insetBlockStart: paneBox.top, insetInlineEnd: paneBox.right, blockSize: paneBox.height } : undefined}
       hasScrim={false}
@@ -855,7 +868,7 @@ export function PeekPanel({
                 gap={4}
                 className={retained.wholeTimes ? "oc-drawer-content oc-peek-blocks oc-whole-times" : "oc-drawer-content oc-peek-blocks"}
               >
-                {retained.children}
+                <PanelSurfaceContext.Provider value="root">{retained.children}</PanelSurfaceContext.Provider>
               </VStack>
             </LayoutContent>
           )}

@@ -2,6 +2,7 @@ import { HStack } from "@astryxdesign/core/HStack";
 import { Text } from "@astryxdesign/core/Text";
 import { VStack } from "@astryxdesign/core/VStack";
 import { useId, type ReactNode } from "react";
+import { PanelSurfaceContext } from "./panelSurface";
 
 export type PeekBlockProps = {
   /** Block heading: an `h3` read as level 2 (DESIGN 4.2, LAYOUT-SPEC §3), drawn as the `label` step like a Region title. */
@@ -22,7 +23,7 @@ export function PeekBlock({ title, actions, children }: PeekBlockProps) {
   const headingId = useId();
   const heading = <Text as="h3" aria-level={2} type="label" weight="semibold" display="block" id={headingId}>{title}</Text>;
   return (
-    <VStack as={title ? "section" : "div"} gap={2} className={title ? "oc-peek-block" : undefined} aria-labelledby={title ? headingId : undefined}>
+    <VStack as={title ? "section" : "div"} gap={3} className={title ? "oc-peek-block" : undefined} aria-labelledby={title ? headingId : undefined}>
       {title && (
         actions ? (
           <HStack gap={2} justify="between" vAlign="center" wrap="wrap">
@@ -33,7 +34,7 @@ export function PeekBlock({ title, actions, children }: PeekBlockProps) {
           heading
         )
       )}
-      {children}
+      {title ? <PanelSurfaceContext.Provider value="card">{children}</PanelSurfaceContext.Provider> : children}
     </VStack>
   );
 }
