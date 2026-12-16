@@ -1,4 +1,5 @@
 import { Text } from "@astryxdesign/core/Text";
+import { frameworkGroup } from "../framework-packs/frameworkFamilies";
 import { RUN_REASONS } from "../collection-coverage/coverageText";
 import { providerDisplay } from "../connectors/providerDisplay";
 import { workspaceHref } from "../routes/paths";
@@ -141,12 +142,17 @@ export function ScopeResult({ scope, showTarget, ruleKnown = true, ruleId }: {
   );
 }
 
-/** Requirement codes grouped under the framework that defines them. */
+/**
+ * Requirement codes grouped under the framework that defines them. A framework shipped in parts (SOC 2) is one
+ * group: `framework` stays the first part's slug for its mark, `groupKey` is the family's id.
+ */
 export function requirementsByFramework(requirements: TestRequirement[]) {
-  const groups = new Map<string, { framework: string; name: string; codes: TestRequirement[] }>();
+  const groups = new Map<string, { framework: string; groupKey: string; name: string; codes: TestRequirement[] }>();
   for (const requirement of requirements) {
-    const key = `${requirement.framework}/${requirement.edition}`;
-    const group = groups.get(key) ?? { framework: requirement.framework, name: requirement.frameworkName, codes: [] };
+    const framework = frameworkGroup(requirement.framework, requirement.frameworkName);
+    const key = `${framework.key}/${requirement.edition}`;
+    const group = groups.get(key)
+      ?? { framework: requirement.framework, groupKey: framework.key, name: framework.name, codes: [] };
     group.codes.push(requirement);
     groups.set(key, group);
   }
