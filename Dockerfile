@@ -18,6 +18,7 @@ WORKDIR /workspace
 # Optional, for builders with little memory: --build-arg CARGO_BUILD_JOBS=2
 ARG CARGO_BUILD_JOBS
 COPY Cargo.toml Cargo.lock ./
+COPY apps/cli/ apps/cli/
 COPY apps/api/Cargo.toml apps/api/
 COPY apps/api/crates/core/Cargo.toml apps/api/crates/core/
 COPY apps/api/crates/github-client/Cargo.toml apps/api/crates/github-client/

@@ -21,7 +21,8 @@ import { FormSection } from "../ui/forms/FormSection";
 import { FormDrawer } from "../ui/overlay/FormDrawer";
 import { describedItem } from "../ui/pickers/SearchPicker";
 import { RegionSkeleton } from "../ui/states/PageSkeleton";
-import { reachesSection } from "../workspace-session/capabilities";
+import { i18n } from "../i18n";
+import { meets, reachesSection } from "../workspace-session/capabilities";
 import {
   apiTokenScopes, listUploadControls, listUploadEvidenceRequests, searchUploadControls, searchUploadEvidenceRequests,
   type ApiTokenControl, type ApiTokenEvidenceRequest, type ApiTokenScope, type ExpiryChoice, type NewApiToken,
@@ -100,7 +101,12 @@ export default function CreateApiTokenDrawer({ access, expiry, requestsPerMinute
   const canUploadRequests = reachesSection(access, "uploadTokenEvidenceRequests");
   const canUploadControls = reachesSection(access, "uploadTokenControls");
   const canUploadEvidence = canUploadRequests || canUploadControls;
-  const availableScopes = scopeKeys.filter((scope) => scope !== "upload_evidence" || canUploadEvidence);
+  const availableScopes = scopeKeys.filter((scope) => {
+    if (scope === "upload_evidence") return canUploadEvidence;
+    if (scope === "create_evidence") return canUploadControls;
+    if (scope === "export_audit_handoff" || scope === "record_changes") return meets(access, "program_management:workspace");
+    return true;
+  });
   const uploads = canUploadEvidence && scopes.includes("upload_evidence");
   const rulesKey = ["custom-rules", ...sessionScopeKey(access)];
   // Out of scope (the session changed under the read, or the rules are not this member's to read): the rules read
@@ -236,7 +242,7 @@ export default function CreateApiTokenDrawer({ access, expiry, requestsPerMinute
         status={fieldStatus(shown, "expiresOn") ?? (dateRejected ? fieldStatus(expiryRange(expiry), "expiresOn") : undefined)} />
       </FormSection>
       <FormSection title="Access">
-      <CheckboxList label="Scopes" description={`What the token may do, ${requestsPerMinute} requests a minute at most. It opens no other route and no screen of this app.`}
+      <CheckboxList label="Scopes" description={i18n.t("automation.scopes", { count: requestsPerMinute })}
         value={scopes} isDisabled={busy} status={fieldStatus(shown, "scopes")}
         onChange={(next) => {
           setScopes(availableScopes.filter((scope) => next.includes(scope)));
