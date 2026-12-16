@@ -1,5 +1,7 @@
 # API tokens
 
+Use the [oc command-line client](cli.md) to read records, submit evidence, run connector checks and export signed audit handoffs. Its four additional scopes require a newly issued token.
+
 A script or internal tool reads the workspace through the versioned API under `/api/v1` with an API token instead of a session. A member with workspace administration creates tokens under **API tokens**: each has a name, one or more scopes and a required expiry date, and is listed with when it was last used until it is revoked. The token's value is shown once, when it is created, and cannot be shown again; the server keeps only its public start and a keyed SHA-256 digest of its secret part. Send it as a bearer token:
 
 ```sh
