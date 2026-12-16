@@ -44,7 +44,16 @@ const evidenceConnectors = new Set([
   "routes/screens/ConnectorCoverageScreen.tsx", "ui/status/EvidenceRequestStateText.tsx",
   "collection-coverage/CollectionCoverageText.tsx",
 ]);
+const registerScreens = new Set([
+  "activity/ActivityExportDialog.tsx", "activity/ActivityRecordFilter.tsx", "activity/WorkspaceActivity.tsx",
+  "applicability-statements/StatementExportAction.tsx", "handoff-package/HandoffExportPanel.tsx",
+  "external-findings/FindingDetailSheet.tsx", "external-findings/FindingPeek.tsx",
+  "external-findings/FindingsFeedback.tsx", "external-findings/RecordReportDrawer.tsx",
+  "internal-audits/NonconformitiesSection.tsx", "internal-audits/NonconformityDrawers.tsx",
+  "internal-audits/NonconformityRecord.tsx",
+]);
 const directories = new Set([
+  "assets", "incidents", "iso27001-isms",
   "evidence", "evidence-documents", "evidence-forms", "evidence-register", "evidence-items",
   "connectors", "connector-coverage", "connector-remediation", "connector-return",
   "github-schedule", "google-cloud", "google-workspace", "email-domains",
@@ -54,7 +63,7 @@ function migrated(file) {
     "connector-coverage/RequirementConnectors.tsx"].includes(file)) return false;
   const [area] = file.split("/");
   if (translatedAreas.some((prefix) => file.startsWith(prefix))) return true;
-  return evidenceConnectors.has(file) || directories.has(area) || area.endsWith("-connection");
+  return evidenceConnectors.has(file) || registerScreens.has(file) || directories.has(area) || area.endsWith("-connection");
 }
 const translatedAreas = ["controls/", "framework-packs/", "control-reviews/", "starter-controls/"];
 

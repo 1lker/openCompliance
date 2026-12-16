@@ -1,3 +1,6 @@
+import { withRegisterLocale } from "../i18n/RegisterLocale";
+import { formatCount, formatDate, translate } from "../i18n/incidents-actions-registers";
+import { useTranslation } from "react-i18next";
 import { Banner } from "@astryxdesign/core/Banner";
 import { Button } from "@astryxdesign/core/Button";
 import { Divider } from "@astryxdesign/core/Divider";
@@ -9,17 +12,12 @@ import { useEffect, useRef, useState } from "react";
 import { ApiError, isAuthError } from "../shared/apiError";
 import { DateText } from "../ui/DateText";
 import { useActionToast } from "../ui/feedback";
-import { formatDate } from "../ui/format";
 import { Identifier } from "../ui/Identifier";
 import { Facts, MachineText, TightStack } from "../ui/layout";
 import { FormDialog } from "../ui/overlay/Dialogs";
 import { PeekBlock } from "../ui/overlay/PeekBlock";
-import { UNKNOWN_MEMBER_LABEL } from "../ui/Person";
 import { eventKindLabel, systemActorLabel, VIEWED_EVENT_KIND_SET } from "./eventLabels";
-import {
-  activityRecordTypeLabel,
-  type ActivityQueryFilters,
-} from "./filters";
+import type { ActivityQueryFilters } from "./filters";
 import { exportActivity, type ActivityExportFormat } from "./transport";
 
 function triggerBrowserDownload(blob: Blob, filename: string) {
@@ -37,20 +35,20 @@ function triggerBrowserDownload(blob: Blob, filename: string) {
 }
 
 function formatByteSize(bytes: number): string {
-  if (bytes < 1024) return `${bytes} B`;
-  if (bytes < 1024 * 1024) return `${(bytes / 1024).toFixed(1)} KiB`;
-  return `${(bytes / (1024 * 1024)).toFixed(2)} MiB`;
+  if (bytes < 1024) return translate("bytes", { size: formatCount(bytes) });
+  if (bytes < 1024 * 1024) return translate("kib", { value: (bytes / 1024).toFixed(1) });
+  return translate("mib", { value: (bytes / (1024 * 1024)).toFixed(2) });
 }
 
 function readsLabel(reads: ActivityQueryFilters["reads"], kinds: readonly string[]): string {
-  if (reads === "include") return "Changes and viewed events";
-  if (reads === "only") return "Viewed events only";
+  if (reads === "include") return translate("changesAndViewedEvents");
+  if (reads === "only") return translate("viewedEventsOnly");
   if (kinds.length > 0) {
     return kinds.some((kind) => VIEWED_EVENT_KIND_SET.has(kind))
-      ? "Selected event types (includes viewed)"
-      : "Selected event types";
+      ? translate("selectedEventTypesIncludesViewed")
+      : translate("selectedEventTypes");
   }
-  return "Changes only (viewed events hidden)";
+  return translate("changesOnlyViewedEventsHidden");
 }
 
 export function ActivityExportDialog({
@@ -70,6 +68,7 @@ export function ActivityExportDialog({
   onClose: () => void;
   onAccessChange: (error?: ApiError) => void;
 }) {
+  const { t } = useTranslation("incidents-actions-registers");
   const toast = useActionToast();
   const [format, setFormat] = useState<ActivityExportFormat>("csv");
   const [submitting, setSubmitting] = useState(false);
@@ -140,7 +139,7 @@ export function ActivityExportDialog({
       setLastAttemptFailed(false);
       pendingFocusRef.current = "done";
       setAttemptSeq((count) => count + 1);
-      toast.done(`Activity exported as ${format.toUpperCase()}`);
+      toast.done(t("activityExportedAs", { value: format.toUpperCase() }));
     } catch (failure) {
       if (controller.signal.aborted) return;
       if (isAuthError(failure)) {
@@ -152,9 +151,9 @@ export function ActivityExportDialog({
       pendingFocusRef.current = "retry";
       setAttemptSeq((count) => count + 1);
       if (failure instanceof ApiError && failure.status === 422) {
-        setError("This filtered range exceeds the export size limit. Narrow the date range or filters and try again.");
+        setError(t("thisFilteredRangeExceedsTheExportSize"));
       } else {
-        setError("Activity export could not be generated. Try again.");
+        setError(t("activityExportCouldNotBeGeneratedTry"));
       }
     } finally {
       if (abortRef.current === controller) {
@@ -165,35 +164,35 @@ export function ActivityExportDialog({
   }
 
   const periodText = filters.from && filters.to
-    ? `${formatDate(filters.from)} to ${formatDate(filters.to)} (UTC)`
+    ? t("toUTC", { value: formatDate(filters.from), value2: formatDate(filters.to) })
     : filters.from
-      ? `From ${formatDate(filters.from)} (UTC)`
+      ? t("fromUTC", { value: formatDate(filters.from) })
       : filters.to
-        ? `Until ${formatDate(filters.to)} (UTC)`
-        : "All recorded dates";
+        ? t("untilUTC", { value: formatDate(filters.to) })
+        : t("allRecordedDates");
 
   const actorsText = filters.actors.length > 0
     ? filters.actors
-      .map((id) => actorLabels.get(id) ?? systemActorLabel(id) ?? UNKNOWN_MEMBER_LABEL)
+      .map((id) => actorLabels.get(id) ?? systemActorLabel(id) ?? translate("unknownMember"))
       .join(", ")
-    : "All actors";
+    : t("allActors");
 
   const resolvedRecordLabel = filters.recordId
     ? (recordLabel
       ?? (filters.recordType === "member"
-        ? (actorLabels.get(filters.recordId) ?? (filters.recordId === "system" ? "System" : UNKNOWN_MEMBER_LABEL))
+        ? (actorLabels.get(filters.recordId) ?? (filters.recordId === "system" ? t("system") : translate("unknownMember")))
         : filters.recordId))
     : null;
 
   const recordText = filters.recordType
     ? (resolvedRecordLabel
-      ? `${activityRecordTypeLabel(filters.recordType)}: ${resolvedRecordLabel}`
-      : activityRecordTypeLabel(filters.recordType))
-    : "All records";
+      ? t("activityRecordValue", { record: t(`activityRecords.${filters.recordType}.label`), name: resolvedRecordLabel })
+      : t(`activityRecords.${filters.recordType}.label`))
+    : t("allRecords");
 
   const eventTypesText = filters.kinds.length > 0
     ? filters.kinds.map(eventKindLabel).join(", ")
-    : "All event types";
+    : t("allEventTypes");
 
   const hasNarrowingFilters = Boolean(
     filters.from
@@ -204,13 +203,13 @@ export function ActivityExportDialog({
     || filters.q.trim() !== "",
   );
 
-  const downloadLabel = format === "csv" ? "Download CSV" : "Download JSON";
+  const downloadLabel = format === "csv" ? t("downloadCSV") : t("downloadJSON");
   const showDonePrimary = Boolean(receipt) && !error && !lastAttemptFailed;
 
-  return (
+  return withRegisterLocale(
     <FormDialog
       isOpen={isOpen}
-      title="Export activity"
+      title={t("exportActivity")}
       onClose={onClose}
       onSubmit={() => {
         if (showDonePrimary) {
@@ -220,7 +219,7 @@ export function ActivityExportDialog({
         }
       }}
       submitLabel={downloadLabel}
-      cancelLabel={receipt ? "Done" : "Cancel"}
+      cancelLabel={receipt ? t("done") : t("cancel")}
       isSubmitting={submitting}
       disabledReason={disabledReason}
       formRef={formRef}
@@ -238,7 +237,7 @@ export function ActivityExportDialog({
           <Button
             ref={doneButtonRef}
             type="button"
-            label="Done"
+            label={t("done")}
             variant="primary"
             isDisabled={submitting}
             onClick={onClose}
@@ -251,13 +250,13 @@ export function ActivityExportDialog({
           status="error"
           role="alert"
           collapsible={false}
-          title={<Heading level={2}>Export failed</Heading>}
+          title={<Heading level={2}>{t("exportFailed")}</Heading>}
           description={error}
           endContent={(
             <Button
               ref={retryButtonRef}
               type="button"
-              label="Retry"
+              label={t("retry")}
               variant="secondary"
               isDisabled={submitting || Boolean(disabledReason)}
               onClick={() => { void handleExport(); }}
@@ -267,14 +266,12 @@ export function ActivityExportDialog({
       )}
 
       <Text color="secondary">
-        Exports include recorded activity metadata only and never contain access codes, secrets, or
-        document files.
-      </Text>
+        {t("exportsIncludeRecordedActivityMetadataOnlyAnd")}</Text>
 
       <TightStack>
-        <Text type="label">Format</Text>
+        <Text type="label">{t("format")}</Text>
         <SegmentedControl
-          label="Export format"
+          label={t("exportFormat")}
           value={format}
           isDisabled={submitting}
           onChange={(value) => {
@@ -285,57 +282,56 @@ export function ActivityExportDialog({
             }
           }}
         >
-          <SegmentedControlItem value="csv" label="CSV" />
-          <SegmentedControlItem value="json" label="JSON" />
+          <SegmentedControlItem value="csv" label={t("csv")} />
+          <SegmentedControlItem value="json" label={t("json")} />
         </SegmentedControl>
       </TightStack>
 
       <Facts placement="stack">
-        <MetadataListItem label="Scope">{readsLabel(filters.reads, filters.kinds)}</MetadataListItem>
+        <MetadataListItem label={t("scope")}>{readsLabel(filters.reads, filters.kinds)}</MetadataListItem>
         {!hasNarrowingFilters && (
-          <MetadataListItem label="Filters">All dates, actors, records and event types</MetadataListItem>
+          <MetadataListItem label={t("filters")}>{t("allDatesActorsRecordsAndEventTypes")}</MetadataListItem>
         )}
         {(filters.from || filters.to) && (
-          <MetadataListItem label="Date range">{periodText}</MetadataListItem>
+          <MetadataListItem label={t("dateRange")}>{periodText}</MetadataListItem>
         )}
         {filters.actors.length > 0 && (
-          <MetadataListItem label="Actor">{actorsText}</MetadataListItem>
+          <MetadataListItem label={t("actor")}>{actorsText}</MetadataListItem>
         )}
         {filters.recordType && (
-          <MetadataListItem label="Record">{recordText}</MetadataListItem>
+          <MetadataListItem label={t("record")}>{recordText}</MetadataListItem>
         )}
         {filters.kinds.length > 0 && (
-          <MetadataListItem label="Event types">{eventTypesText}</MetadataListItem>
+          <MetadataListItem label={t("eventTypes")}>{eventTypesText}</MetadataListItem>
         )}
         {filters.q.trim() !== "" && (
-          <MetadataListItem label="Search">{filters.q.trim()}</MetadataListItem>
+          <MetadataListItem label={t("search")}>{filters.q.trim()}</MetadataListItem>
         )}
       </Facts>
 
       {receipt && (
         <>
           <Divider />
-          <PeekBlock title="Export receipt">
+          <PeekBlock title={t("exportReceipt")}>
             <Facts placement="peek">
-              <MetadataListItem label="File">
+              <MetadataListItem label={t("file")}>
                 <MachineText>{receipt.filename}</MachineText>
               </MetadataListItem>
-              <MetadataListItem label="Size">
+              <MetadataListItem label={t("size")}>
                 <Text hasTabularNumbers>{formatByteSize(receipt.byteSize)}</Text>
               </MetadataListItem>
-              <MetadataListItem label="Exported">
+              <MetadataListItem label={t("exported")}>
                 <DateText value={receipt.exportedAt} withTime />
               </MetadataListItem>
               {receipt.contentDigest && (
-                <MetadataListItem label="SHA-256 fingerprint">
-                  <Identifier value={receipt.contentDigest} label="SHA-256 fingerprint" />
+                <MetadataListItem label={t("sha256Fingerprint")}>
+                  <Identifier value={receipt.contentDigest} label={t("sha256Fingerprint")} />
                 </MetadataListItem>
               )}
             </Facts>
             {receipt.contentDigest && (
               <Text type="supporting" color="secondary">
-                Match this SHA-256 fingerprint to check the downloaded file has not changed.
-              </Text>
+                {t("matchThisSHA256FingerprintToCheck")}</Text>
             )}
           </PeekBlock>
         </>
