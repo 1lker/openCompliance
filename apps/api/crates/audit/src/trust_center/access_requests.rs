@@ -950,6 +950,11 @@ pub async fn create(
     if let (Some(Extension(mailer)), Some(approval)) = (mailer, approval) {
         let link = access_url(&state.access, &slug, &approval.token);
         let (subject, body) = approval_message(&name, &approval, &link);
+        // Decoded only now, with the transaction and its workspace lock gone.
+        let logo = match logo {
+            Some(stored) => stored.print().await,
+            None => None,
+        };
         if mailer.send(&email, subject, body, logo).await.is_err() {
             // The visitor never received the link: the request waits for a member instead.
             return_to_pending(&state, &slug, &request_id, &approval.digest).await?;

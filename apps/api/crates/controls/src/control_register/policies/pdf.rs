@@ -12,7 +12,7 @@ use axum::{
     response::Response,
 };
 use chrono::{DateTime, NaiveDate, Utc};
-use open_compliance_core::workspace_logo::{self, PrintLogo};
+use open_compliance_core::workspace_logo::{self, StoredLogo};
 
 pub(crate) use markdown::Style;
 pub(super) use render::{Document, render};
@@ -102,13 +102,16 @@ pub(super) async fn respond(
     title: String,
     documents: Vec<Document>,
     file_name: &str,
-    logo: Option<PrintLogo>,
+    logo: Option<StoredLogo>,
 ) -> Result<Response, AppError> {
-    let bytes =
-        tokio::task::spawn_blocking(move || render::render(&title, &documents, logo.as_ref()))
-            .await
-            .map_err(|_| AppError::internal(ErrorCode::ExportUnavailable))?
-            .map_err(|_| AppError::internal(ErrorCode::ExportUnavailable))?;
+    // The logo is decoded here too: the caller's transaction has ended.
+    let bytes = tokio::task::spawn_blocking(move || {
+        let logo = logo.and_then(StoredLogo::decode);
+        render::render(&title, &documents, logo.as_ref())
+    })
+    .await
+    .map_err(|_| AppError::internal(ErrorCode::ExportUnavailable))?
+    .map_err(|_| AppError::internal(ErrorCode::ExportUnavailable))?;
     Ok(open_compliance_core::attachment::response(
         PDF, file_name, bytes,
     ))

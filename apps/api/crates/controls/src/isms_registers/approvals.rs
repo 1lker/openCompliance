@@ -737,7 +737,10 @@ pub async fn export(
     let document = register_document(kind, &records, &named, approval.as_ref(), as_of);
     let format = input.format;
     let bytes = tokio::task::spawn_blocking(move || match format {
-        IsmsRegisterExportFormat::Pdf => document_files::pdf::render(&document, logo.as_ref()),
+        IsmsRegisterExportFormat::Pdf => {
+            let logo = logo.and_then(open_compliance_core::workspace_logo::StoredLogo::decode);
+            document_files::pdf::render(&document, logo.as_ref())
+        }
         IsmsRegisterExportFormat::Docx => document_files::docx::render(&document),
     })
     .await

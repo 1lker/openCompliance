@@ -683,7 +683,7 @@ async fn attempt(
                 body.push_str(&format!("Turn off these emails: {}\n", links.page));
             }
             // A logo that cannot be read never holds a message back: it goes out as plain text.
-            let logo = match pool.acquire().await {
+            let stored = match pool.acquire().await {
                 Ok(mut connection) => open_compliance_core::workspace_logo::load(
                     &mut connection,
                     &claimed.workspace_id,
@@ -692,6 +692,11 @@ async fn attempt(
                 .ok()
                 .flatten(),
                 Err(_) => None,
+            };
+            // Decoded with the connection back in the pool.
+            let logo = match stored {
+                Some(stored) => stored.print().await,
+                None => None,
             };
             transport::send_email(
                 smtp,

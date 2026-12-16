@@ -93,12 +93,42 @@ impl PrintLogo {
     }
 }
 
-/// The logo of `workspace` for print, or `None` when it has none or it cannot be decoded. The
-/// caller has already established that the reader may see this workspace.
+/// A workspace's logo as it is stored: the uploaded file, not yet decoded. Reading it is one
+/// query; decoding it is work, so it is done with [`StoredLogo::print`] or
+/// [`StoredLogo::decode`] only after the transaction that read it has ended.
+pub struct StoredLogo {
+    bytes: Vec<u8>,
+    media_type: String,
+    workspace_name: Option<String>,
+}
+
+impl StoredLogo {
+    /// The logo for print, or `None` when it cannot be decoded within the limits. It decodes on
+    /// the calling thread: call it from a blocking task.
+    pub fn decode(self) -> Option<PrintLogo> {
+        let logo = PrintLogo::from_upload(&self.bytes, &self.media_type)?;
+        Some(PrintLogo {
+            workspace_name: self.workspace_name,
+            ..logo
+        })
+    }
+
+    /// [`StoredLogo::decode`] away from the request threads.
+    pub async fn print(self) -> Option<PrintLogo> {
+        tokio::task::spawn_blocking(move || self.decode())
+            .await
+            .ok()
+            .flatten()
+    }
+}
+
+/// The stored logo of `workspace`, or `None` when it has none. The caller has already established
+/// that the reader may see this workspace. Nothing is decoded here, so a transaction that reads
+/// the logo holds its locks no longer for it.
 pub async fn load(
     connection: &mut sqlx::PgConnection,
     workspace: &str,
-) -> Result<Option<PrintLogo>, sqlx::Error> {
+) -> Result<Option<StoredLogo>, sqlx::Error> {
     let row = sqlx::query_as::<_, (Vec<u8>, String, Option<String>)>(
         "SELECT logo, logo_media_type, display_name FROM workspaces
           WHERE id = $1 AND logo IS NOT NULL AND logo_media_type IS NOT NULL",
@@ -106,15 +136,9 @@ pub async fn load(
     .bind(workspace)
     .fetch_optional(connection)
     .await?;
-    let Some((bytes, media_type, workspace_name)) = row else {
-        return Ok(None);
-    };
-    let logo = tokio::task::spawn_blocking(move || PrintLogo::from_upload(&bytes, &media_type))
-        .await
-        .ok()
-        .flatten();
-    Ok(logo.map(|logo| PrintLogo {
+    Ok(row.map(|(bytes, media_type, workspace_name)| StoredLogo {
+        bytes,
+        media_type,
         workspace_name: workspace_name.filter(|name| !name.trim().is_empty()),
-        ..logo
     }))
 }

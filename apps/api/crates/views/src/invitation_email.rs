@@ -129,6 +129,10 @@ pub async fn send(
     // Nothing is written; the transaction ends before the mail server is reached.
     tx.commit().await.map_err(errors::database_unavailable)?;
     let recipient = recipient.ok_or_else(errors::not_found)?;
+    let logo = match logo {
+        Some(stored) => stored.print().await,
+        None => None,
+    };
     let to = recipient
         .contact_email
         .clone()
