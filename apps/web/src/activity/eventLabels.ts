@@ -9,6 +9,7 @@ import {
 } from "../evidence-retention/types";
 import { isNonNegativeSafeInteger, isPositiveSafeInteger } from "../shared/decoders";
 import { stateValueText, type SettingState } from "../test-catalog/settings";
+import { TRUST_CENTER_ACTOR, trustCenterActor } from "../trust-center/privacyActor";
 import { controlEventLabels } from "./controlEventLabels";
 import {
   isDsrEventKind,
@@ -326,6 +327,7 @@ const labels = new Map<string, string | (() => string)>([
   ["trust_center_document_published", "Trust Center document published"],
   ["trust_center_document_updated", "Trust Center document updated"],
   ["trust_center_document_withdrawn", "Trust Center document withdrawn"],
+  ["trust_center_update_published", () => i18n.t("trust-updates:activityPublished")],
   ["trust_center_settings_updated", "Trust Center settings updated"],
   ["trust_center_access_approved", "Trust Center access request approved"],
   ["trust_center_access_declined", "Trust Center access request declined"],
@@ -533,6 +535,7 @@ export { SYSTEM_RETENTION_ACTOR, SYSTEM_RETENTION_ACTOR_LABEL };
 export function systemActorLabel(id: string): string | null {
   if (id === "system") return "System";
   if (id === SYSTEM_RETENTION_ACTOR) return SYSTEM_RETENTION_ACTOR_LABEL;
+  if (id === TRUST_CENTER_ACTOR) return trustCenterActor().displayName;
   return null;
 }
 
@@ -544,6 +547,7 @@ export function eventActor(event: ActivityEvent) {
     }
     return eventPerson(event.actor, event.actorMemberId);
   }
+  if (event.memberId === TRUST_CENTER_ACTOR) return trustCenterActor();
   if (event.memberId === SYSTEM_RETENTION_ACTOR) {
     return { id: SYSTEM_RETENTION_ACTOR, displayName: SYSTEM_RETENTION_ACTOR_LABEL };
   }
