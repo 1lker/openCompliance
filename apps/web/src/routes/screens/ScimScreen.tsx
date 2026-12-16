@@ -1,4 +1,6 @@
 import { Button } from "@astryxdesign/core/Button";
+import { MoreMenu } from "@astryxdesign/core/MoreMenu";
+import { RadioList, RadioListItem } from "@astryxdesign/core/RadioList";
 import { Text } from "@astryxdesign/core/Text";
 import { TextInput } from "@astryxdesign/core/TextInput";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
@@ -6,12 +8,14 @@ import { useState } from "react";
 import type { WorkspaceAccess } from "../../api";
 import ApiTokenValueDialog from "../../api-tokens/ApiTokenValueDialog";
 import { apiTokenKeys } from "../../api-tokens/queries";
-import {
-  createApiToken, isApiTokenRow, isExpiryChoice, revokeApiToken, type ApiTokenRow,
-} from "../../api-tokens/transport";
-import { requestControlPayload } from "../../controls/transport";
-import { sessionScopeKey } from "../../shared/access";
-import { isRecord, isTimestamp } from "../../shared/decoders";
+import { createApiToken, revokeApiToken, type ApiTokenRow } from "../../api-tokens/transport";
+import { memberKeys } from "../../members/queries";
+import { memberPresets, presetLabels, type MemberPreset } from "../../members/transport";
+import { scimQuery } from "../../scim/queries";
+import { mapGroup, type Group, type SyncEvent } from "../../scim/transport";
+import { FormDrawer } from "../../ui/overlay/FormDrawer";
+import { Person } from "../../ui/Person";
+import { EmptyState } from "../../ui/states/EmptyState";
 import { createRequestId } from "../../shared/requestId";
 import { withRequestTimeout } from "../../shared/timeouts";
 import { DateField, toDateValue } from "../../ui/DateField";
@@ -22,27 +26,55 @@ import { ConfirmDialog, FormDialog } from "../../ui/overlay/Dialogs";
 import { WorkspacePending } from "../../WorkspaceFeedback";
 import { useWorkspaceRoute } from "../workspaceRouteContext";
 
-type SyncEvent = { action: string; at: string; token: string };
-function isEvent(value: unknown): value is SyncEvent {
-  return isRecord(value) && typeof value.action === "string" && typeof value.token === "string" && isTimestamp(value.at);
+const grants = ["contributor", "control_owner", "approver", "compliance_manager"] as const;
+
+function Mapping({ access, group, close }: { access: WorkspaceAccess; group: Group; close: () => void }) {
+  const client = useQueryClient();
+  const [preset, setPreset] = useState<MemberPreset | null>(group.preset);
+  const [requestId] = useState(() => createRequestId());
+  const save = useMutation({
+    mutationFn: () => mapGroup(access, group.id, preset, requestId),
+    onSuccess: (settings) => {
+      client.setQueryData(scimQuery(access).queryKey, settings);
+      void client.invalidateQueries({ queryKey: memberKeys.page(access, "", null), exact: true });
+      close();
+    },
+  });
+  return (
+    <FormDialog title="Group access" subtitle={group.displayName} submitLabel="Save mapping"
+      isSubmitting={save.isPending} isDirty={preset !== group.preset} isSubmitDisabled={preset === group.preset}
+      error={save.isError ? "Could not update access. Refresh the group list and try again." : undefined}
+      onClose={() => { if (!save.isPending) close(); }} onSubmit={() => save.mutate()}>
+      <RadioList label="Workspace permissions" value={preset ?? "none"} isDisabled={save.isPending}
+        onChange={value => setPreset(grants.find(item => item === value) ?? null)}>
+        <RadioListItem value="none" label="No additional access" description="This group grants no permissions." />
+        {grants.map(item => <RadioListItem key={item} value={item} label={memberPresets[item].label}
+          description={memberPresets[item].description} />)}
+      </RadioList>
+      <Text color="secondary">Applies to current and future members of this group. A change in access signs affected members out.</Text>
+    </FormDialog>
+  );
 }
 
-async function readSettings(access: WorkspaceAccess, signal: AbortSignal) {
-  const { tokens, events, expiry } = await requestControlPayload("/api/workspace/scim", access, { signal });
-  if (!Array.isArray(tokens) || !tokens.every(isApiTokenRow) || !tokens.every(t => t.scopes.includes("scim"))
-    || !Array.isArray(events) || !events.every(isEvent) || !isExpiryChoice(expiry)) {
-    throw new Error("Invalid provisioning settings");
-  }
-  return { tokens, events, expiry };
+function Change({ event }: { event: SyncEvent }) {
+  const fallback = event.person ? "Participant" : "No access";
+  return <>
+    {event.person && <><Person person={event.person} inline /> · </>}
+    {event.groupName && <><bdi>{event.groupName}</bdi> · </>}
+    {event.previousPresets && event.presets && <>
+      {presetLabels(event.previousPresets) || fallback} → {presetLabels(event.presets) || fallback} · </>
+    }
+    {event.token ? <bdi>{event.token}</bdi> : <Person person={event.actor} inline />}
+  </>;
 }
 
-type Dialog = { kind: "create" } | { kind: "revoke"; token: ApiTokenRow }
+type Dialog = { kind: "mapping"; group: Group } | { kind: "create" } | { kind: "revoke"; token: ApiTokenRow }
   | { kind: "secret"; token: ApiTokenRow; value: string };
 
 function Provisioning({ access }: { access: WorkspaceAccess }) {
   const client = useQueryClient();
-  const key = ["scim", ...sessionScopeKey(access)];
-  const settings = useQuery({ queryKey: key, queryFn: ({ signal }) => readSettings(access, signal) });
+  const query = scimQuery(access);
+  const settings = useQuery(query);
   const [dialog, setDialog] = useState<Dialog>();
   const [name, setName] = useState("");
   const [expiry, setExpiry] = useState(toDateValue(""));
@@ -62,7 +94,7 @@ function Provisioning({ access }: { access: WorkspaceAccess }) {
       }
     },
     onSuccess: () => {
-      void client.invalidateQueries({ queryKey: key, exact: true });
+      void client.invalidateQueries({ queryKey: query.queryKey, exact: true });
       void client.invalidateQueries({ queryKey: apiTokenKeys.page(access, null), exact: true });
     },
     onError: () => setProblem("Could not save the change. Refresh the token list before trying again."),
@@ -70,7 +102,7 @@ function Provisioning({ access }: { access: WorkspaceAccess }) {
   if (settings.isPending) return <WorkspacePending view="scim" />;
   if (settings.isError) return <Page type="settings"><PageFailure kind="load" title="Could not load provisioning"
     headingLevel={2} isRetrying={settings.isFetching} onRetry={() => void settings.refetch()} /></Page>;
-  const { tokens, events, expiry: range } = settings.data;
+  const { tokens, groups, events, expiry: range } = settings.data;
   const url = new URL("/api/v1/scim/v2/" + encodeURIComponent(access.workspaceId), window.location.origin).href;
   function create() {
     setName("");
@@ -88,50 +120,52 @@ function Provisioning({ access }: { access: WorkspaceAccess }) {
   }
   const close = () => { if (!save.isPending) setDialog(undefined); };
   const overlays = <>
-    {dialog?.kind === "create" && <FormDialog title="Create SCIM token" submitLabel="Create token"
+    {dialog?.kind === "mapping" && <Mapping access={access} group={dialog.group} close={close} />}
+    {dialog?.kind === "create" && <FormDrawer isDirty={Boolean(name.trim()) || expiry !== range.defaultExpiresOn} title="Create SCIM token" submitLabel="Create token"
       isSubmitting={save.isPending} error={problem || undefined} onSubmit={submit} onClose={close}>
-      <TextInput label="Token name" placeholder="Identity provider" value={name} hasAutoFocus isRequired
+      <TextInput label="Token name" placeholder="Identity provider" value={name} hasAutoFocus
         isDisabled={save.isPending} onChange={value => setName(value ?? "")} />
       <DateField label="Expires on" value={expiry} min={toDateValue(range.earliestExpiresOn)}
         max={toDateValue(range.latestExpiresOn)} onChange={setExpiry} isDisabled={save.isPending}
         onEntryErrorChange={entry => setInvalidDate(entry !== null)} />
       <Text color="secondary">This token can create and deactivate provisioned users and change their group access.</Text>
-    </FormDialog>}
+    </FormDrawer>}
     {dialog?.kind === "secret" && <ApiTokenValueDialog token={dialog.token} value={dialog.value} onClose={close} />}
     {dialog?.kind === "revoke" && <ConfirmDialog title={`Revoke ${dialog.token.name}?`}
       description="Provisioning with this token stops immediately. Existing users keep their access."
       error={problem || undefined} actionLabel="Revoke token" isBusy={save.isPending} onClose={close}
       onConfirm={() => save.mutate(dialog.token)} />}
   </>;
-  return <Page type="settings" overlays={overlays}>
+  return <Page type="settings" overlays={overlays}
+    primaryAction={<Button label="Create token" variant="primary" onClick={create} />}>
     <ContentStack>
       <OneTimeValueField label="SCIM 2.0 base URL" value={url} copyLabel="Copy base URL"
         copiedAnnouncement="Base URL copied" copyFailedMessage="Select the URL and copy it manually." />
-      <SettingRows aria-label="Bearer tokens">
-        <SettingRow label="Bearer tokens" description={tokens.length
-          ? "Add a replacement before revoking an old token."
-          : "Create a token and paste it into your identity provider."}
-          value={<Button label="Create token" variant="primary" onClick={create} />} />
-        {tokens.map(token => <SettingRow key={token.id} label={token.name}
-          description={<>Expires <DateText value={token.expiresAt} /> · {token.lastUsedAt
-            ? <>Last used <DateText value={token.lastUsedAt} withTime /></> : "Not used yet"}</>}
-          value={<Button label="Revoke" variant="secondary" onClick={() => {
-            setProblem(""); setDialog({ kind: "revoke", token });
-          }} />} />)}
-      </SettingRows>
-      <SettingsGroup title="Group mapping">
-        <SettingRows aria-label="Group access">
-          <SettingRow label="Default role" value="Participant" />
-          <SettingRow label="Matching group names" description="Use Compliance manager, Control owner, Contributor or Approver. Each matching group adds its permissions." />
-          <SettingRow label="Deactivation" description="Removes workspace access and starts offboarding." />
-        </SettingRows>
+      <SettingsGroup title="Bearer tokens">
+        {tokens.length ? <SettingRows aria-label="Bearer tokens">
+          {tokens.map(token => <SettingRow key={token.id} label={<bdi>{token.name}</bdi>}
+            description={<>Expires <DateText value={token.expiresAt} /> · {token.lastUsedAt
+              ? <>Last used <DateText value={token.lastUsedAt} withTime /></> : "Not used yet"}</>}
+            value={<MoreMenu alignment="end" label={`Actions for ${token.name}`}
+              items={[{ label: "Revoke", variant: "destructive", onClick: () => {
+                setProblem(""); setDialog({ kind: "revoke", token });
+              } }]} />} />)}
+        </SettingRows> : <EmptyState variant="first-use" placement="region">Create a token to connect your identity provider.</EmptyState>}
       </SettingsGroup>
-      <SettingsGroup title="Recent sync events" actions={<Button label="Refresh" variant="secondary"
+      <SettingsGroup title="Group access" description="New users start as Participants. Mapped groups add permissions. Roles assigned manually take precedence.">
+        {groups.length ? <SettingRows aria-label="Group access">
+          {groups.map(group => <SettingRow key={group.id} label={<bdi>{group.displayName}</bdi>}
+            description={group.preset ? memberPresets[group.preset].label : "No additional access"}
+            value={<Button label={group.preset ? "Edit mapping" : "Map group"} variant="secondary"
+              onClick={() => setDialog({ kind: "mapping", group })} />} />)}
+        </SettingRows> : <EmptyState variant="first-use" placement="region">Sync groups from your identity provider to assign access.</EmptyState>}
+      </SettingsGroup>
+      <SettingsGroup title="Recent changes" actions={<Button label="Refresh" variant="secondary"
         isDisabled={settings.isFetching} onClick={() => void settings.refetch()} />}>
         {events.length ? <SettingRows aria-label="Provisioning activity">
-          {events.map((event, i) => <SettingRow key={i} label={event.action} description={event.token}
+          {events.map((event, i) => <SettingRow key={i} label={event.action} description={<Change event={event} />}
             value={<DateText value={event.at} withTime />} />)}
-        </SettingRows> : <Text color="secondary">User and group changes will appear here after the first sync.</Text>}
+        </SettingRows> : <EmptyState variant="first-use" placement="region">No provisioning changes yet.</EmptyState>}
       </SettingsGroup>
     </ContentStack>
   </Page>;

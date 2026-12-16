@@ -12213,7 +12213,7 @@ export interface paths {
             cookie?: never;
         };
         get: operations["scimSettings"];
-        put?: never;
+        put: operations["mapScimGroup"];
         post?: never;
         delete?: never;
         options?: never;
@@ -36010,6 +36010,36 @@ export interface components {
             installationId: string;
             /** @description Immutable GitHub repository ID, represented as a decimal string. */
             repositoryId: string;
+        };
+        ScimEvent: {
+            action: string;
+            actor: components["schemas"]["PersonRef"];
+            /** Format: date-time */
+            at: string;
+            groupName: string | null;
+            person: components["schemas"]["PersonRef"] | null;
+            presets: components["schemas"]["Preset"][] | null;
+            previousPresets: components["schemas"]["Preset"][] | null;
+            token: string | null;
+        };
+        ScimGroup: {
+            displayName: string;
+            id: string;
+            preset: components["schemas"]["Preset"] | null;
+        };
+        ScimMapping: {
+            groupId: string;
+            memberId: string;
+            preset: components["schemas"]["Preset"] | null;
+            requestId: string;
+            workspaceId: string;
+        };
+        ScimSettings: {
+            access: components["schemas"]["Member"];
+            events: components["schemas"]["ScimEvent"][];
+            expiry: components["schemas"]["ApiTokenExpiryChoice"];
+            groups: components["schemas"]["ScimGroup"][];
+            tokens: components["schemas"]["ApiTokenRow"][];
         };
         ScopeAssignment: {
             /** Format: int32 */
@@ -100875,32 +100905,54 @@ export interface operations {
                 };
                 content?: never;
             };
-            /** @description A current API token is required: the token is missing, unknown, expired or revoked */
+            /** @description Invalid SCIM request or filter */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Missing or invalid bearer token; or a current api token is required: the token is missing, unknown, expired or revoked */
             401: {
                 headers: {
                     [name: string]: unknown;
                 };
-                content: {
-                    "application/json": components["schemas"]["ApiError"];
-                };
+                content?: never;
             };
-            /** @description The token's scopes do not include this route */
+            /** @description SCIM scope required or protected token owner; or the token's scopes do not include this route */
             403: {
                 headers: {
                     [name: string]: unknown;
                 };
-                content: {
-                    "application/json": components["schemas"]["ApiError"];
-                };
+                content?: never;
             };
-            /** @description The token made more requests this minute than the server allows; Retry-After says when to try again */
+            /** @description Workspace or resource unavailable */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Duplicate identity or conflicting membership */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Payload exceeds 256 KiB */
+            413: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Token request limit reached; or the token made more requests this minute than the server allows; retry-after says when to try again */
             429: {
                 headers: {
                     [name: string]: unknown;
                 };
-                content: {
-                    "application/json": components["schemas"]["ApiError"];
-                };
+                content?: never;
             };
         };
     };
@@ -100922,32 +100974,54 @@ export interface operations {
                 };
                 content?: never;
             };
-            /** @description A current API token is required: the token is missing, unknown, expired or revoked */
+            /** @description Invalid SCIM request or filter */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Missing or invalid bearer token; or a current api token is required: the token is missing, unknown, expired or revoked */
             401: {
                 headers: {
                     [name: string]: unknown;
                 };
-                content: {
-                    "application/json": components["schemas"]["ApiError"];
-                };
+                content?: never;
             };
-            /** @description The token's scopes do not include this route */
+            /** @description SCIM scope required or protected token owner; or the token's scopes do not include this route */
             403: {
                 headers: {
                     [name: string]: unknown;
                 };
-                content: {
-                    "application/json": components["schemas"]["ApiError"];
-                };
+                content?: never;
             };
-            /** @description The token made more requests this minute than the server allows; Retry-After says when to try again */
+            /** @description Workspace or resource unavailable */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Duplicate identity or conflicting membership */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Payload exceeds 256 KiB */
+            413: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Token request limit reached; or the token made more requests this minute than the server allows; retry-after says when to try again */
             429: {
                 headers: {
                     [name: string]: unknown;
                 };
-                content: {
-                    "application/json": components["schemas"]["ApiError"];
-                };
+                content?: never;
             };
         };
     };
@@ -100970,32 +101044,54 @@ export interface operations {
                 };
                 content?: never;
             };
-            /** @description A current API token is required: the token is missing, unknown, expired or revoked */
+            /** @description Invalid SCIM request or filter */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Missing or invalid bearer token; or a current api token is required: the token is missing, unknown, expired or revoked */
             401: {
                 headers: {
                     [name: string]: unknown;
                 };
-                content: {
-                    "application/json": components["schemas"]["ApiError"];
-                };
+                content?: never;
             };
-            /** @description The token's scopes do not include this route */
+            /** @description SCIM scope required or protected token owner; or the token's scopes do not include this route */
             403: {
                 headers: {
                     [name: string]: unknown;
                 };
-                content: {
-                    "application/json": components["schemas"]["ApiError"];
-                };
+                content?: never;
             };
-            /** @description The token made more requests this minute than the server allows; Retry-After says when to try again */
+            /** @description Workspace or resource unavailable */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Duplicate identity or conflicting membership */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Payload exceeds 256 KiB */
+            413: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Token request limit reached; or the token made more requests this minute than the server allows; retry-after says when to try again */
             429: {
                 headers: {
                     [name: string]: unknown;
                 };
-                content: {
-                    "application/json": components["schemas"]["ApiError"];
-                };
+                content?: never;
             };
         };
     };
@@ -101018,32 +101114,54 @@ export interface operations {
                 };
                 content?: never;
             };
-            /** @description A current API token is required: the token is missing, unknown, expired or revoked */
+            /** @description Invalid SCIM request or filter */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Missing or invalid bearer token; or a current api token is required: the token is missing, unknown, expired or revoked */
             401: {
                 headers: {
                     [name: string]: unknown;
                 };
-                content: {
-                    "application/json": components["schemas"]["ApiError"];
-                };
+                content?: never;
             };
-            /** @description The token's scopes do not include this route */
+            /** @description SCIM scope required or protected token owner; or the token's scopes do not include this route */
             403: {
                 headers: {
                     [name: string]: unknown;
                 };
-                content: {
-                    "application/json": components["schemas"]["ApiError"];
-                };
+                content?: never;
             };
-            /** @description The token made more requests this minute than the server allows; Retry-After says when to try again */
+            /** @description Workspace or resource unavailable */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Duplicate identity or conflicting membership */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Payload exceeds 256 KiB */
+            413: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Token request limit reached; or the token made more requests this minute than the server allows; retry-after says when to try again */
             429: {
                 headers: {
                     [name: string]: unknown;
                 };
-                content: {
-                    "application/json": components["schemas"]["ApiError"];
-                };
+                content?: never;
             };
         };
     };
@@ -101066,32 +101184,54 @@ export interface operations {
                 };
                 content?: never;
             };
-            /** @description A current API token is required: the token is missing, unknown, expired or revoked */
+            /** @description Invalid SCIM request or filter */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Missing or invalid bearer token; or a current api token is required: the token is missing, unknown, expired or revoked */
             401: {
                 headers: {
                     [name: string]: unknown;
                 };
-                content: {
-                    "application/json": components["schemas"]["ApiError"];
-                };
+                content?: never;
             };
-            /** @description The token's scopes do not include this route */
+            /** @description SCIM scope required or protected token owner; or the token's scopes do not include this route */
             403: {
                 headers: {
                     [name: string]: unknown;
                 };
-                content: {
-                    "application/json": components["schemas"]["ApiError"];
-                };
+                content?: never;
             };
-            /** @description The token made more requests this minute than the server allows; Retry-After says when to try again */
+            /** @description Workspace or resource unavailable */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Duplicate identity or conflicting membership */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Payload exceeds 256 KiB */
+            413: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Token request limit reached; or the token made more requests this minute than the server allows; retry-after says when to try again */
             429: {
                 headers: {
                     [name: string]: unknown;
                 };
-                content: {
-                    "application/json": components["schemas"]["ApiError"];
-                };
+                content?: never;
             };
         };
     };
@@ -101114,32 +101254,54 @@ export interface operations {
                 };
                 content?: never;
             };
-            /** @description A current API token is required: the token is missing, unknown, expired or revoked */
+            /** @description Invalid SCIM request or filter */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Missing or invalid bearer token; or a current api token is required: the token is missing, unknown, expired or revoked */
             401: {
                 headers: {
                     [name: string]: unknown;
                 };
-                content: {
-                    "application/json": components["schemas"]["ApiError"];
-                };
+                content?: never;
             };
-            /** @description The token's scopes do not include this route */
+            /** @description SCIM scope required or protected token owner; or the token's scopes do not include this route */
             403: {
                 headers: {
                     [name: string]: unknown;
                 };
-                content: {
-                    "application/json": components["schemas"]["ApiError"];
-                };
+                content?: never;
             };
-            /** @description The token made more requests this minute than the server allows; Retry-After says when to try again */
+            /** @description Workspace or resource unavailable */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Duplicate identity or conflicting membership */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Payload exceeds 256 KiB */
+            413: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Token request limit reached; or the token made more requests this minute than the server allows; retry-after says when to try again */
             429: {
                 headers: {
                     [name: string]: unknown;
                 };
-                content: {
-                    "application/json": components["schemas"]["ApiError"];
-                };
+                content?: never;
             };
         };
     };
@@ -101161,32 +101323,54 @@ export interface operations {
                 };
                 content?: never;
             };
-            /** @description A current API token is required: the token is missing, unknown, expired or revoked */
+            /** @description Invalid SCIM request or filter */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Missing or invalid bearer token; or a current api token is required: the token is missing, unknown, expired or revoked */
             401: {
                 headers: {
                     [name: string]: unknown;
                 };
-                content: {
-                    "application/json": components["schemas"]["ApiError"];
-                };
+                content?: never;
             };
-            /** @description The token's scopes do not include this route */
+            /** @description SCIM scope required or protected token owner; or the token's scopes do not include this route */
             403: {
                 headers: {
                     [name: string]: unknown;
                 };
-                content: {
-                    "application/json": components["schemas"]["ApiError"];
-                };
+                content?: never;
             };
-            /** @description The token made more requests this minute than the server allows; Retry-After says when to try again */
+            /** @description Workspace or resource unavailable */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Duplicate identity or conflicting membership */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Payload exceeds 256 KiB */
+            413: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Token request limit reached; or the token made more requests this minute than the server allows; retry-after says when to try again */
             429: {
                 headers: {
                     [name: string]: unknown;
                 };
-                content: {
-                    "application/json": components["schemas"]["ApiError"];
-                };
+                content?: never;
             };
         };
     };
@@ -101208,32 +101392,54 @@ export interface operations {
                 };
                 content?: never;
             };
-            /** @description A current API token is required: the token is missing, unknown, expired or revoked */
+            /** @description Invalid SCIM request or filter */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Missing or invalid bearer token; or a current api token is required: the token is missing, unknown, expired or revoked */
             401: {
                 headers: {
                     [name: string]: unknown;
                 };
-                content: {
-                    "application/json": components["schemas"]["ApiError"];
-                };
+                content?: never;
             };
-            /** @description The token's scopes do not include this route */
+            /** @description SCIM scope required or protected token owner; or the token's scopes do not include this route */
             403: {
                 headers: {
                     [name: string]: unknown;
                 };
-                content: {
-                    "application/json": components["schemas"]["ApiError"];
-                };
+                content?: never;
             };
-            /** @description The token made more requests this minute than the server allows; Retry-After says when to try again */
+            /** @description Workspace or resource unavailable */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Duplicate identity or conflicting membership */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Payload exceeds 256 KiB */
+            413: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Token request limit reached; or the token made more requests this minute than the server allows; retry-after says when to try again */
             429: {
                 headers: {
                     [name: string]: unknown;
                 };
-                content: {
-                    "application/json": components["schemas"]["ApiError"];
-                };
+                content?: never;
             };
         };
     };
@@ -101256,32 +101462,54 @@ export interface operations {
                 };
                 content?: never;
             };
-            /** @description A current API token is required: the token is missing, unknown, expired or revoked */
+            /** @description Invalid SCIM request or filter */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Missing or invalid bearer token; or a current api token is required: the token is missing, unknown, expired or revoked */
             401: {
                 headers: {
                     [name: string]: unknown;
                 };
-                content: {
-                    "application/json": components["schemas"]["ApiError"];
-                };
+                content?: never;
             };
-            /** @description The token's scopes do not include this route */
+            /** @description SCIM scope required or protected token owner; or the token's scopes do not include this route */
             403: {
                 headers: {
                     [name: string]: unknown;
                 };
-                content: {
-                    "application/json": components["schemas"]["ApiError"];
-                };
+                content?: never;
             };
-            /** @description The token made more requests this minute than the server allows; Retry-After says when to try again */
+            /** @description Workspace or resource unavailable */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Duplicate identity or conflicting membership */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Payload exceeds 256 KiB */
+            413: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Token request limit reached; or the token made more requests this minute than the server allows; retry-after says when to try again */
             429: {
                 headers: {
                     [name: string]: unknown;
                 };
-                content: {
-                    "application/json": components["schemas"]["ApiError"];
-                };
+                content?: never;
             };
         };
     };
@@ -101304,32 +101532,54 @@ export interface operations {
                 };
                 content?: never;
             };
-            /** @description A current API token is required: the token is missing, unknown, expired or revoked */
+            /** @description Invalid SCIM request or filter */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Missing or invalid bearer token; or a current api token is required: the token is missing, unknown, expired or revoked */
             401: {
                 headers: {
                     [name: string]: unknown;
                 };
-                content: {
-                    "application/json": components["schemas"]["ApiError"];
-                };
+                content?: never;
             };
-            /** @description The token's scopes do not include this route */
+            /** @description SCIM scope required or protected token owner; or the token's scopes do not include this route */
             403: {
                 headers: {
                     [name: string]: unknown;
                 };
-                content: {
-                    "application/json": components["schemas"]["ApiError"];
-                };
+                content?: never;
             };
-            /** @description The token made more requests this minute than the server allows; Retry-After says when to try again */
+            /** @description Workspace or resource unavailable */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Duplicate identity or conflicting membership */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Payload exceeds 256 KiB */
+            413: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Token request limit reached; or the token made more requests this minute than the server allows; retry-after says when to try again */
             429: {
                 headers: {
                     [name: string]: unknown;
                 };
-                content: {
-                    "application/json": components["schemas"]["ApiError"];
-                };
+                content?: never;
             };
         };
     };
@@ -101352,32 +101602,54 @@ export interface operations {
                 };
                 content?: never;
             };
-            /** @description A current API token is required: the token is missing, unknown, expired or revoked */
+            /** @description Invalid SCIM request or filter */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Missing or invalid bearer token; or a current api token is required: the token is missing, unknown, expired or revoked */
             401: {
                 headers: {
                     [name: string]: unknown;
                 };
-                content: {
-                    "application/json": components["schemas"]["ApiError"];
-                };
+                content?: never;
             };
-            /** @description The token's scopes do not include this route */
+            /** @description SCIM scope required or protected token owner; or the token's scopes do not include this route */
             403: {
                 headers: {
                     [name: string]: unknown;
                 };
-                content: {
-                    "application/json": components["schemas"]["ApiError"];
-                };
+                content?: never;
             };
-            /** @description The token made more requests this minute than the server allows; Retry-After says when to try again */
+            /** @description Workspace or resource unavailable */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Duplicate identity or conflicting membership */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Payload exceeds 256 KiB */
+            413: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Token request limit reached; or the token made more requests this minute than the server allows; retry-after says when to try again */
             429: {
                 headers: {
                     [name: string]: unknown;
                 };
-                content: {
-                    "application/json": components["schemas"]["ApiError"];
-                };
+                content?: never;
             };
         };
     };
@@ -101400,32 +101672,54 @@ export interface operations {
                 };
                 content?: never;
             };
-            /** @description A current API token is required: the token is missing, unknown, expired or revoked */
+            /** @description Invalid SCIM request or filter */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Missing or invalid bearer token; or a current api token is required: the token is missing, unknown, expired or revoked */
             401: {
                 headers: {
                     [name: string]: unknown;
                 };
-                content: {
-                    "application/json": components["schemas"]["ApiError"];
-                };
+                content?: never;
             };
-            /** @description The token's scopes do not include this route */
+            /** @description SCIM scope required or protected token owner; or the token's scopes do not include this route */
             403: {
                 headers: {
                     [name: string]: unknown;
                 };
-                content: {
-                    "application/json": components["schemas"]["ApiError"];
-                };
+                content?: never;
             };
-            /** @description The token made more requests this minute than the server allows; Retry-After says when to try again */
+            /** @description Workspace or resource unavailable */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Duplicate identity or conflicting membership */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Payload exceeds 256 KiB */
+            413: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Token request limit reached; or the token made more requests this minute than the server allows; retry-after says when to try again */
             429: {
                 headers: {
                     [name: string]: unknown;
                 };
-                content: {
-                    "application/json": components["schemas"]["ApiError"];
-                };
+                content?: never;
             };
         };
     };
@@ -106486,8 +106780,59 @@ export interface operations {
         };
         requestBody?: never;
         responses: {
-            /** @description Provisioning tokens without secrets and recent changes */
+            /** @description Provisioning tokens without secrets, mappings and recent changes */
             200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ScimSettings"];
+                };
+            };
+            /** @description A current session is required */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description The route does not admit the member's role */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
+    mapScimGroup: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ScimMapping"];
+            };
+        };
+        responses: {
+            /** @description Updated provisioning settings */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ScimSettings"];
+                };
+            };
+            /** @description Invalid mapping or administrator preset */
+            400: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -106510,6 +106855,20 @@ export interface operations {
                 content: {
                     "application/json": components["schemas"]["ApiError"];
                 };
+            };
+            /** @description Unknown group */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Request ID reused */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
             };
         };
     };

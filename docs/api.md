@@ -17,9 +17,11 @@ In **Settings → SCIM provisioning**, copy the workspace base URL and create a 
 The base URL is `/api/v1/scim/v2/{workspace}`. Send JSON with `Content-Type: application/scim+json`. Both `/Users` and `/Groups` support GET and POST. Individual records support GET, PUT, PATCH and DELETE. List requests accept one-based `startIndex`, `count` (up to 200) and equality filters on `id`, `externalId`, `userName` for users and `displayName` for groups.
 
 - Send a unique `userName` and a primary email. An email address as the username works on its own. An existing active member with the same email causes a conflict. SCIM cannot adopt a manually managed account. Sign-in stays separate. Issue the first invitation from **Members**.
-- Group members reference SCIM user IDs. Group names match **Compliance manager**, **Control owner**, **Contributor** and **Approver** without regard to case. Permissions combine across matching groups. Users without a match have Participant access. Keep administrator access under manual control.
+- Group members reference SCIM user IDs. In **Settings → SCIM provisioning → Group access**, an administrator can map a synced group to **Compliance manager**, **Control owner**, **Contributor** or **Approver**. Group names never grant access. Renames keep the mapping on the same group ID. A replacement group starts unmapped, even with the same name. Select **No additional access** to remove a grant. Grants combine across mapped groups, with Participant as the default. Manually changed roles and custom assignments take precedence. Administrator access is always manual.
 - Setting `active` to `false` ends access and starts offboarding. Setting it back to `true` restores the same member with the current group assignments. DELETE ends access and removes the SCIM resource, keeping the departure history.
-- **Recent sync events** shows the last 20 successful changes, the token name and the time. For a rejected change, check the provider's HTTP response.
+- **Recent changes** shows the latest 20 entries. The workspace keeps 1,000 recent entries and a separate history of all mapping changes. Token-driven changes include the responsible token. Email changes record the affected member without copying email addresses into history.
+- SCIM has 20 times the standard per-token request budget (1,200 requests per minute by default). On HTTP 429, respect `Retry-After`.
+- The workspace uses `displayName` or `name.formatted` for a person's name. PATCH requests can also include individual name parts, title, preferred language and work phone fields. These additional attributes are accepted without storing them.
 
 ## Custom rules and pushed results
 
