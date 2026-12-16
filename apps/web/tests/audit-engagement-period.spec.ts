@@ -6,6 +6,7 @@ import { chooseAuditType } from "./support/engagementAssurance";
 import {
   changeScopeStep, checkCandidate, continueToEvidence, routeEvidenceCandidates, showTrayItems, trayCount,
 } from "./support/engagementPicker";
+import { followRailLink } from "./support/workspaceNavigation";
 
 const operatorAccess = { workspaceId: "alpha", memberId: "operator", role: "operator" } as const;
 const digestA = `sha256:${"a".repeat(64)}`;
@@ -181,8 +182,8 @@ test("a Create engagement press before the engagements screen has loaded opens t
   await expect(drawer).toHaveCount(0);
 
   // Leaving the screen and coming back does not open it again.
-  await page.getByRole("link", { name: "Evidence", exact: true }).click();
-  await page.getByRole("link", { name: "Audits", exact: true }).click();
+  await followRailLink(page.getByRole("navigation", { name: "Workspace navigation", exact: true }), "Evidence");
+  await followRailLink(page.getByRole("navigation", { name: "Workspace navigation", exact: true }), "Audits");
   await expect(page.getByRole("heading", { name: "No audit engagements yet" })).toBeVisible();
   await expect(drawer).toHaveCount(0);
 });

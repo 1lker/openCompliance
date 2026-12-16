@@ -432,8 +432,8 @@ test("tester records original report then retest with validation, requestId stab
 
   await page.goto("/?view=findings");
 
-  // Tester badge visible in shell; tester cannot create findings.
-  await expect(page.getByText("Tester", { exact: true })).toBeVisible();
+  // The shell's account names the Tester role; tester cannot create findings.
+  await expect(page.getByRole("navigation", { name: "Workspace navigation", exact: true }).getByRole("button", { name: /\bTester\b/ })).toBeVisible();
   await expect(page.getByRole("button", { name: "New finding" })).toHaveCount(0);
 
   await openFindingRecord(page, sampleFinding1.title);
