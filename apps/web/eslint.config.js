@@ -56,14 +56,19 @@ const statusImports = [
 
 const lazyStatusImport = { selector: "ImportExpression[source.value=/^@astryxdesign\\/core\\/(Badge|StatusDot)$/]", message: statusMessage };
 
-const hasUnderlineRule = {
-  selector: "JSXOpeningElement[name.name='Link'] > JSXAttribute[name.name='hasUnderline']",
-  message: "Nothing is underlined at rest (DESIGN.md 4.10). Words in a sentence or a fact are a TextLink; a step "
-    + "that stands on its own is an ActionLink (src/ui/layout).",
-};
+const underlineMessage = "No link is underlined, at rest or on hover (DESIGN.md 4.10). Words in a sentence or a fact "
+  + "are a TextLink; a step that stands on its own is an ActionLink; a card or a row that opens is a target as a whole "
+  + "(src/ui/layout). Stylesheets are checked by scripts/no-underline-check.mjs.";
 
 // Everywhere under src, the shared layer included.
 const designEverywhere = [
+  // Any `hasUnderline` but an explicit false, on any element (an aliased Link included), and any underline set in a
+  // style object.
+  { selector: "JSXAttribute[name.name='hasUnderline']:not([value.expression.value=false])", message: underlineMessage },
+  {
+    selector: "Property[key.name=/^textDecoration(Line)?$/]:matches([value.value=/underline/], [value.quasis.0.value.raw=/underline/])",
+    message: underlineMessage,
+  },
   {
     selector: "JSXOpeningElement[name.name='Breadcrumbs'] > JSXAttribute[name.name='separator']",
     message: "Breadcrumbs keep the theme's `›` separator (DESIGN.md 4.4, wayfinding line).",
@@ -102,12 +107,9 @@ const designEverywhere = [
   },
   {
     selector: "JSXOpeningElement[name.name='TextLink'] > JSXAttribute[name.name=/^(hasUnderline|weight)$/]",
-    message: "TextLink sets its own weight and underline (DESIGN.md 4.10).",
+    message: "TextLink sets its own weight, and no link is underlined (DESIGN.md 4.10).",
   },
 ];
-
-// Inside src/ui, where no screen-level replacement exists yet for a few of these, only the shared-layer rules.
-const designSharedLayer = [hasUnderlineRule];
 
 const overlayChromeRule = {
   selector: "JSXOpeningElement[name.name=/^(DialogHeader|DrawerHeader|LayoutHeader|LayoutFooter)$/] > JSXAttribute[name.name='hasDivider']:not([value.expression.value=false])",
@@ -1130,7 +1132,6 @@ export default [
         { selector: lazyDrawerOrRootImport, message: drawerMessage },
         lazyStatusImport,
         ...designEverywhere,
-        ...designSharedLayer,
       ],
     },
   },
@@ -1139,7 +1140,7 @@ export default [
     files: ["src/ui/status/**"],
     rules: {
       "no-restricted-imports": ["error", { paths: drawerImports }],
-      "no-restricted-syntax": ["error", { selector: lazyDrawerOrRootImport, message: drawerMessage }, ...designEverywhere, ...designSharedLayer],
+      "no-restricted-syntax": ["error", { selector: lazyDrawerOrRootImport, message: drawerMessage }, ...designEverywhere],
     },
   },
   {
@@ -1147,7 +1148,7 @@ export default [
     files: ["src/ui/overlay/**"],
     rules: {
       "no-restricted-imports": ["error", { paths: statusImports }],
-      "no-restricted-syntax": ["error", lazyStatusImport, ...designEverywhere, ...designSharedLayer, overlayChromeRule],
+      "no-restricted-syntax": ["error", lazyStatusImport, ...designEverywhere, overlayChromeRule],
     },
   },
   {
