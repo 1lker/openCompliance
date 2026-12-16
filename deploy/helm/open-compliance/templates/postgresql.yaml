@@ -1,4 +1,24 @@
 {{- if .Values.postgresql.enabled }}
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: oc-{{ .Release.Name }}-db
+spec:
+  podSelector:
+    matchLabels:
+      {{- include "oc.labels" . | nindent 6 }}
+      app.kubernetes.io/component: postgresql
+  policyTypes: [Ingress]
+  ingress:
+    - from:
+        - podSelector:
+            matchLabels:
+              {{- include "oc.labels" . | nindent 14 }}
+              app.kubernetes.io/component: app
+      ports:
+        - protocol: TCP
+          port: 5432
+---
 apiVersion: v1
 kind: Service
 metadata:

@@ -23,6 +23,8 @@ jobs:
           persist-credentials: false
       - name: Lint chart with external and bundled PostgreSQL
         run: |
-          helm lint --strict deploy/helm/open-compliance
-          helm lint --strict deploy/helm/open-compliance --set postgresql.enabled=true \
+          helm package deploy/helm/open-compliance --version 0.0.0 --app-version 0.0.0
+          helm lint --strict open-compliance-0.0.0.tgz
+          helm lint --strict open-compliance-0.0.0.tgz --set postgresql.enabled=true \
+            --set auth.mode=oidc,auth.oidc.issuer=https://id.example.org,auth.oidc.clientId=office,auth.oidc.requiredAcr=mfa \
             --set ingress.enabled=true,ingress.host=oc.example.org,ingress.tlsSecretName=oc-tls

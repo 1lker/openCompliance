@@ -1,6 +1,6 @@
 image:
   repository: ghcr.io/1lker/opencompliance
-  # Defaults to Chart.appVersion.
+  # Set when installing from source. Release packages use the release tag.
   tag: ""
 imagePullSecrets: []
 
@@ -14,6 +14,21 @@ ingress:
   annotations: {}
   host: ""
   tlsSecretName: ""
+
+auth:
+  # HTTPS requires an explicit mode: oidc or preview (access codes).
+  mode: ""
+  oidc:
+    issuer: ""
+    clientId: ""
+    requiredAcr: ""
+    clientSecretKey: oidc-client-secret
+
+# Kubernetes EnvVar, EnvFromSource and KeyToPath lists for the app.
+extraEnv: []
+extraEnvFrom: []
+# Additional keys from existingSecret mounted under /run/secrets.
+extraSecretItems: []
 
 resources:
   requests:

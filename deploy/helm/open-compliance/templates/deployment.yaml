@@ -1,3 +1,14 @@
+{{- $origin := .Values.origin }}
+{{- if .Values.ingress.enabled }}
+  {{- $origin = printf "https://%s" (required "Set ingress.host" .Values.ingress.host) }}
+{{- end }}
+{{- $mode := .Values.auth.mode }}
+{{- if and (hasPrefix "https://" $origin) (not $mode) }}
+  {{- fail "Set auth.mode to oidc or preview for HTTPS" }}
+{{- end }}
+{{- if and $mode (not (has $mode (list "oidc" "preview"))) }}
+  {{- fail "auth.mode must be oidc or preview" }}
+{{- end }}
 apiVersion: apps/v1
 kind: Deployment
 metadata:
@@ -41,6 +52,30 @@ spec:
           volumeMounts:
             - name: evidence
               mountPath: /data
+        {{- if .Values.postgresql.enabled }}
+        - name: prepare-database-url
+          image: {{ include "oc.image" . | quote }}
+          command:
+            - /bin/sh
+            - -ec
+            - |
+              umask 077
+              password=$(cat /credentials/postgres-password)
+              case "$password" in
+                ''|*[!a-zA-Z0-9._~-]*) echo "Expected a URL-safe postgres-password" >&2; exit 1 ;;
+              esac
+              printf 'postgres://portable:%s@oc-{{ .Release.Name }}-db:5432/portable' "$password" > /database/url
+          securityContext:
+            {{- include "oc.security" . | nindent 12 }}
+          resources:
+            {{- toYaml .Values.resources | nindent 12 }}
+          volumeMounts:
+            - name: postgres-password
+              mountPath: /credentials
+              readOnly: true
+            - name: database
+              mountPath: /database
+        {{- end }}
       containers:
         - name: app
           image: {{ include "oc.image" . | quote }}
@@ -49,28 +84,35 @@ spec:
           ports:
             - name: http
               containerPort: 3000
+          {{- with .Values.extraEnvFrom }}
+          envFrom:
+            {{- toYaml . | nindent 12 }}
+          {{- end }}
           env:
             - name: APP_ORIGIN
-              {{- if .Values.ingress.enabled }}
-              value: {{ printf "https://%s" (required "Set ingress.host" .Values.ingress.host) | quote }}
-              {{- else }}
-              value: {{ .Values.origin | quote }}
-              {{- end }}
+              value: {{ $origin | quote }}
+            {{- with $mode }}
+            - name: OPEN_COMPLIANCE_AUTH_MODE
+              value: {{ . | quote }}
+            {{- end }}
+            {{- if eq $mode "oidc" }}
+            - name: OPEN_COMPLIANCE_OIDC_ISSUER
+              value: {{ required "Set auth.oidc.issuer" .Values.auth.oidc.issuer | quote }}
+            - name: OPEN_COMPLIANCE_OIDC_CLIENT_ID
+              value: {{ required "Set auth.oidc.clientId" .Values.auth.oidc.clientId | quote }}
+            - name: OPEN_COMPLIANCE_OIDC_REQUIRED_ACR
+              value: {{ required "Set auth.oidc.requiredAcr" .Values.auth.oidc.requiredAcr | quote }}
+            - name: OPEN_COMPLIANCE_OIDC_CLIENT_SECRET_FILE
+              value: /run/secrets/oidc-client-secret
+            {{- end }}
             - name: OPEN_COMPLIANCE_EVIDENCE_DIRECTORY
               value: /data/evidence
             - name: OPEN_COMPLIANCE_ENCRYPTION_SECRET_FILE
               value: /run/secrets/encryption-secret
-            {{- if .Values.postgresql.enabled }}
-            - name: POSTGRES_PASSWORD
-              valueFrom:
-                secretKeyRef:
-                  name: {{ .Values.existingSecret | quote }}
-                  key: postgres-password
-            - name: DATABASE_URL
-              value: "postgres://portable:$(POSTGRES_PASSWORD)@oc-{{ .Release.Name }}-db:5432/portable"
-            {{- else }}
             - name: DATABASE_URL_FILE
-              value: /run/secrets/database-url
+              value: {{ ternary "/database/url" "/run/secrets/database-url" .Values.postgresql.enabled }}
+            {{- with .Values.extraEnv }}
+            {{- toYaml . | nindent 12 }}
             {{- end }}
           resources:
             {{- toYaml .Values.resources | nindent 12 }}
@@ -98,7 +140,24 @@ spec:
             - name: secrets
               mountPath: /run/secrets
               readOnly: true
+            {{- if .Values.postgresql.enabled }}
+            - name: database
+              mountPath: /database
+              readOnly: true
+            {{- end }}
       volumes:
+        {{- if .Values.postgresql.enabled }}
+        - name: database
+          emptyDir:
+            medium: Memory
+        - name: postgres-password
+          secret:
+            secretName: {{ .Values.existingSecret | quote }}
+            defaultMode: 0440
+            items:
+              - key: postgres-password
+                path: postgres-password
+        {{- end }}
         - name: evidence
           persistentVolumeClaim:
             claimName: {{ default (printf "oc-%s-files" .Release.Name) .Values.evidence.existingClaim | quote }}
@@ -114,4 +173,11 @@ spec:
               {{- if not .Values.postgresql.enabled }}
               - key: database-url
                 path: database-url
+              {{- end }}
+              {{- if eq $mode "oidc" }}
+              - key: {{ required "Set auth.oidc.clientSecretKey" .Values.auth.oidc.clientSecretKey | quote }}
+                path: oidc-client-secret
+              {{- end }}
+              {{- with .Values.extraSecretItems }}
+              {{- toYaml . | nindent 14 }}
               {{- end }}

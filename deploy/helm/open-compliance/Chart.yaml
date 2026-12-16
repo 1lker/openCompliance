@@ -3,4 +3,3 @@ name: open-compliance
 description: Self-host the Open Compliance API and web app
 type: application
 version: 0.1.0
-appVersion: "0.1.1"
