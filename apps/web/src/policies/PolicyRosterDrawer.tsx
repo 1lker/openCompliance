@@ -1,3 +1,5 @@
+import { Trans, useTranslation } from "react-i18next";
+import { formatInlineCount } from "../i18n/policiesRisksChecks";
 import type { ISODateString } from "@astryxdesign/core/Calendar";
 import { MoreMenu } from "@astryxdesign/core/MoreMenu";
 import { proportional, type TableColumn } from "@astryxdesign/core/Table";
@@ -56,13 +58,15 @@ export default function PolicyRosterDrawer({
   onClose: () => void;
   onScopeError: (failure: unknown) => void;
 }) {
+  const { t } = useTranslation("policies-risks-checks");
   const toast = useActionToast();
   const targetKey = `${policyId}:${revision}:${effectiveFrom}:${initialAsOf ?? ""}`;
   const [asOfOverride, setAsOfOverride] = useState<{ target: string; date: ISODateString } | null>(null);
   const [dateRejectedState, setDateRejectedState] = useState<{ target: string; rejected: boolean } | null>(null);
   const [loadedRoster, setLoadedRoster] = useState<{ key: string; data: PolicyRosterResponse } | null>(null);
   const [status, setStatus] = useState<"loading" | "ready" | "error">("loading");
-  const [errorMessage, setErrorMessage] = useState("");
+  const [errorKey, setErrorKey] = useState("");
+  const errorMessage = errorKey && t(errorKey);
   const [exporting, setExporting] = useState<"csv" | "json" | null>(null);
   const abortRef = useRef<AbortController | null>(null);
   const exportAbortRef = useRef<AbortController | null>(null);
@@ -105,14 +109,14 @@ export default function PolicyRosterDrawer({
     if (!isOpen || dateRejected || !asOfOn) return;
     if (asOfOn < effectiveFrom) {
       setStatus("error");
-      setErrorMessage("Choose a date on or after this version's effective date.");
+      setErrorKey("policies.selectEffectiveDate");
       return;
     }
     abortRef.current?.abort();
     const controller = new AbortController();
     abortRef.current = controller;
     setStatus("loading");
-    setErrorMessage("");
+    setErrorKey("");
     const requestKey = activeRosterKey;
 
     void readPolicyRevisionRoster(access, policyId, revision, { asOf: asOfOn }, withRequestTimeout(controller.signal)).then(
@@ -130,9 +134,9 @@ export default function PolicyRosterDrawer({
         }
         setStatus("error");
         if (failure instanceof ControlApiError && failure.status === 400) {
-          setErrorMessage("Choose a valid date on or after this version's effective date.");
+          setErrorKey("policies.invalidRosterDate");
         } else {
-          setErrorMessage("Could not load the acknowledgement roster for this date.");
+          setErrorKey("policies.rosterDateFailed");
         }
       },
     );
@@ -160,7 +164,7 @@ export default function PolicyRosterDrawer({
       );
       if (controller.signal.aborted) return;
       triggerBlobDownload(exported.blob, exported.filename);
-      toast.done(`Exported revision ${revision} roster as ${format.toUpperCase()}.`);
+      toast.done(t("policies.exported", { revision: formatInlineCount(revision), fileType: format.toUpperCase() }));
     } catch (failure: unknown) {
       if (controller.signal.aborted) return;
       if (isScopeFailure(failure)) {
@@ -168,7 +172,7 @@ export default function PolicyRosterDrawer({
         onCloseRef.current();
         return;
       }
-      toast.failed(`Could not export roster as ${format.toUpperCase()}.`);
+      toast.failed(t("policies.exportFailed", { fileType: format.toUpperCase() }));
     } finally {
       if (exportAbortRef.current === controller) exportAbortRef.current = null;
       if (!controller.signal.aborted) setExporting(null);
@@ -186,7 +190,7 @@ export default function PolicyRosterDrawer({
     if (row.state === "acknowledged" && row.acknowledgedAt) {
       return (
         <Text type="supporting" color="secondary">
-          Acknowledged <DateText value={row.acknowledgedAt} withTime />
+          <Trans ns="policies-risks-checks" i18nKey="policies.acknowledgedAt" components={{ date: <DateText value={row.acknowledgedAt} withTime /> }} />
         </Text>
       );
     }
@@ -196,7 +200,7 @@ export default function PolicyRosterDrawer({
     if (row.state !== "overdue" && row.dueOn) {
       return (
         <Text type="supporting" color="secondary">
-          Due <DateText value={row.dueOn} />
+          <Trans ns="policies-risks-checks" i18nKey="policies.dueOn" components={{ date: <DateText value={row.dueOn} /> }} />
         </Text>
       );
     }
@@ -205,13 +209,13 @@ export default function PolicyRosterDrawer({
 
   const sourceLabel = (row: PolicyRosterRow) =>
     row.sourceKind === "group" && row.sourceGroupName
-      ? `Group: ${row.sourceGroupName}`
-      : "Direct";
+      ? t("policies.groupName", { name: row.sourceGroupName })
+      : t("policies.direct");
 
   const columns: TableColumn<PolicyRosterRow>[] = [
     {
       key: "person",
-      header: "Person",
+      header: t("policies.person"),
       width: proportional(1.3, { minWidth: 0 }),
       renderCell: (row) => (
         <ItemLines
@@ -234,7 +238,7 @@ export default function PolicyRosterDrawer({
     },
     {
       key: "status",
-      header: "Status as of date",
+      header: t("policies.statusAsOfDate"),
       width: proportional(1.2, { minWidth: 0 }),
       renderCell: (row) => (
         <ItemLines
@@ -248,7 +252,7 @@ export default function PolicyRosterDrawer({
   const narrowColumns: TableColumn<PolicyRosterRow>[] = [
     {
       key: "recipient",
-      header: "Recipient",
+      header: t("policies.recipient"),
       width: proportional(1),
       renderCell: (row) => (
         <ItemLines
@@ -276,29 +280,29 @@ export default function PolicyRosterDrawer({
 
   const exportActions = roster && status === "ready" ? (
     <MoreMenu
-      label="Export"
+      label={t("policies.export")}
       alignment="end"
       items={[
-        { label: "Export CSV", isDisabled: exporting !== null, onClick: () => void handleExport("csv") },
-        { label: "Export JSON", isDisabled: exporting !== null, onClick: () => void handleExport("json") },
+        { label: t("policies.exportCSV"), isDisabled: exporting !== null, onClick: () => void handleExport("csv") },
+        { label: t("policies.exportJSON"), isDisabled: exporting !== null, onClick: () => void handleExport("json") },
       ]}
     />
   ) : undefined;
 
   return (
     <InfoDrawer
-      title={`Acknowledgement roster · Revision ${revision}`}
+      title={t("policies.rosterTitle", { value: formatInlineCount(revision) })}
       subtitle={policyTitle}
       isOpen={isOpen}
       onClose={onClose}
       isBusy={exporting !== null}
       wholeTimes
     >
-      <PeekBlock title="Roster as of date">
+      <PeekBlock title={t("policies.rosterAsOfDate")}>
         <ContentStack>
           <DateField
-            label="As of date (UTC)"
-            description="People in the audience and acknowledgements recorded by this date."
+            label={t("policies.asOfDateUTC")}
+            description={t("policies.rosterDateHint")}
             presentation="popover"
             min={effectiveFrom as ISODateString}
             value={asOfOn}
@@ -308,37 +312,40 @@ export default function PolicyRosterDrawer({
             onEntryErrorChange={(entry) => setDateRejectedState({ target: targetKey, rejected: entry !== null })}
           />
 
-          {status === "loading" && !roster && <PeekSkeleton label="Loading acknowledgement roster" />}
+          {status === "loading" && !roster && <PeekSkeleton label={t("policies.loadingAcknowledgementRoster")} />}
 
           {status === "error" && (
             <PageFailure
               kind="load"
-              title={errorMessage || "Could not load acknowledgement roster."}
+              title={errorMessage || t("policies.couldNotLoadAcknowledgementRoster")}
               onRetry={load}
             />
           )}
 
           {roster && status === "ready" && (
             <>
-              <InlineRow role="group" aria-label="Point-in-time roster summary">
+              <InlineRow role="group" aria-label={t("policies.pointInTimeRosterSummary")}>
                 <InlineFacts
                   tone="body"
                   items={[
                     <Text key="acknowledged" as="span" hasTabularNumbers>
-                      {roster.counts.acknowledged} of {roster.counts.requiredTotal} acknowledged
+                      {t("policies.acknowledgedRatio", {
+                        acknowledged: formatInlineCount(roster.counts.acknowledged),
+                        assigned: formatInlineCount(roster.counts.requiredTotal),
+                      })}
                     </Text>,
-                    `${roster.counts.overdue} overdue`,
-                    `${roster.counts.excluded} excluded`,
-                    `${roster.counts.notRequired} not required`,
+                    t("policies.overdueCount", { value: formatInlineCount(roster.counts.overdue) }),
+                    t("policies.excludedCount", { value: formatInlineCount(roster.counts.excluded) }),
+                    t("policies.notRequiredCount", { value: formatInlineCount(roster.counts.notRequired) }),
                   ]}
                 />
               </InlineRow>
               <Facts
                 placement="stack"
-                aria-label="Roster fingerprints"
+                aria-label={t("policies.rosterFingerprints")}
                 items={[
-                  { label: "Roster fingerprint", value: <Identifier value={roster.rosterDigest} label="roster fingerprint" /> },
-                  { label: "Revision fingerprint", value: <Identifier value={roster.revisionDigest} label="policy revision fingerprint" /> },
+                  { label: t("policies.rosterFingerprint"), value: <Identifier value={roster.rosterDigest} label={t("policies.rosterDigestLabel")} /> },
+                  { label: t("policies.revisionFingerprint"), value: <Identifier value={roster.revisionDigest} label={t("policies.revisionDigestLabel")} /> },
                 ]}
               />
             </>
@@ -347,19 +354,19 @@ export default function PolicyRosterDrawer({
       </PeekBlock>
 
       {roster && status === "ready" && (
-        <PeekBlock title={`Recipients (${roster.rows.length})`} actions={exportActions}>
+        <PeekBlock title={t("policies.recipientsCount", { value: formatInlineCount(roster.rows.length) })} actions={exportActions}>
           {roster.rows.length === 0 ? (
             <EmptyState
               variant="first-use"
               placement="region"
-              hint="No distribution round or direct assignment was recorded for this version on or before the selected date."
+              hint={t("policies.noDistribution")}
             >
-              No recipients on this date
+              {t("policies.noRecipientsOnThisDate")}
             </EmptyState>
           ) : (
             <RegisterTable
               kind="log"
-              aria-label="Point-in-time acknowledgement roster"
+              aria-label={t("policies.pointInTimeAcknowledgementRoster")}
               data={roster.rows}
               idKey="personId"
               verticalAlign="top"

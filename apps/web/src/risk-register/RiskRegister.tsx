@@ -1,3 +1,4 @@
+import { translate, formatInlineCount } from "../i18n/policiesRisksChecks";
 import { useTranslation } from "react-i18next";
 import { HistoricalRatings, RatingsDateDialog } from "./HistoricalRatings";
 import { Banner } from "@astryxdesign/core/Banner";
@@ -17,7 +18,6 @@ import { OwnerBatchDialog, type OwnerBatchRegister } from "../controls/BulkReass
 import { skippedNoticeDescription, skippedNoticeTitle, type SkippedOwnerItem, type SkippedOwnerNotice } from "../controls/ownerBatch";
 import { ControlScopeError, isControlDate } from "../controls/transport";
 import { sessionScopeKey } from "../data/queryClient";
-import { ScopePageActions } from "../program-scope/ScopeRecords";
 import { ApiError, isAuthError } from "../shared/apiError";
 import { REGISTER_PAGE_SIZE, TITLE_MAX } from "../shared/limits";
 import { withRequestTimeout } from "../shared/timeouts";
@@ -30,6 +30,7 @@ import {
   FilterBar,
   NarrowFilters,
   Page,
+  PageFailure,
   RecordPages,
   SelectionToolbarFrame,
   SelectionToolbarSlot,
@@ -84,46 +85,16 @@ import { PageUnavailable } from "../routes/ViewUnavailable";
 type BulkTarget = { id: string; title: string };
 
 const EMPTY_RISKS: Risk[] = [];
-const RISK_NOUN = { one: "risk", many: "risks" };
+const RISK_NOUN = {
+  get one() { return translate("risks.riskNoun"); },
+  get many() { return translate("risks.risksNoun"); },
+};
 const riskOwnerBatch: OwnerBatchRegister<BulkRiskOwnerOutcome> = {
   noun: RISK_NOUN,
   requestPrefix: "risk-owner",
-  describe: (count) => count === 1
-    ? "Choose a new owner for 1 selected risk. A new revision will be recorded; if this member already owns it, it will be left unchanged."
-    : `Choose a new owner for ${count} selected risks. Each updated risk gets a new revision; risks already owned by this member are left unchanged.`,
+  describe: (count) => translate("risks.chooseOwner", { count, value: formatInlineCount(count) }),
   reassign: reassignRiskOwners,
 };
-
-const TREATMENT_FILTER_OPTIONS: { value: RiskTreatmentFilter; label: string }[] = [
-  { value: "mitigate", label: "Mitigate" },
-  { value: "transfer", label: "Transfer" },
-  { value: "avoid", label: "Avoid" },
-  { value: "accept", label: "Accept" },
-  { value: "not_set", label: "Not set" },
-];
-
-const STATUS_FILTER_OPTIONS: { value: OpenRiskStatusFilter; label: string }[] = [
-  { value: "accepted", label: "Accepted" },
-  { value: "pending_acceptance", label: "Awaiting approval" },
-  { value: "review_due", label: "Review due" },
-  { value: "needs_acceptance", label: "Needs acceptance" },
-  { value: "draft", label: "Draft" },
-];
-
-const RATING_FILTER_OPTIONS: { value: RiskRatingFilter; label: string }[] = [
-  { value: "high", label: "High" },
-  { value: "medium", label: "Medium" },
-  { value: "low", label: "Low" },
-  { value: "not_assessed", label: "Not assessed" },
-];
-
-const SORT_OPTIONS: { value: RiskSort; label: string }[] = [
-  { value: "newest", label: "Newest first" },
-  { value: "title_asc", label: "Title (A–Z)" },
-  { value: "title_desc", label: "Title (Z–A)" },
-  { value: "rating_desc", label: "Highest rating" },
-  { value: "rating_asc", label: "Lowest rating" },
-];
 
 type RegisterProps = {
   access: WorkspaceAccess;
@@ -148,7 +119,7 @@ export default function RiskRegister(props: RegisterProps) {
 }
 
 function CurrentRegister({ access, search, onNavigateSearch: navigate, onAccessChange }: RegisterProps) {
-  const { t } = useTranslation();
+  const { t } = useTranslation("policies-risks-checks");
   const [choosingDate, setChoosingDate] = useState(false);
   const openThreads = useOpenThreadCounts(access, "risk").data;
   const route = useMemo(() => parseRiskRoute(search), [search]);
@@ -286,11 +257,11 @@ function CurrentRegister({ access, search, onNavigateSearch: navigate, onAccessC
     if (ownerFilter && !options.some((option) => option.value === ownerFilter)) {
       options.push({
         value: ownerFilter,
-        label: knownOwnersRef.current.get(ownerFilter) ?? "Selected owner",
+        label: knownOwnersRef.current.get(ownerFilter) ?? t("risks.selectedOwner"),
       });
     }
     return options;
-  }, [ownerFilter, records.page?.owners]);
+  }, [ownerFilter, records.page?.owners, t]);
 
   const selectionScopeKey = JSON.stringify([
     access.workspaceId,
@@ -501,7 +472,7 @@ function CurrentRegister({ access, search, onNavigateSearch: navigate, onAccessC
     for (const target of bulkTargets ?? []) titleById.set(target.id, target.title);
     const skipped: SkippedOwnerItem[] = outcome.skipped.map((item) => ({
       id: item.id,
-      title: titleById.get(item.id) ?? "A risk",
+      title: titleById.get(item.id) ?? t("risks.fallbackRisk"),
       reason: item.reason,
     }));
     pendingTableFocus.current = true;
@@ -516,11 +487,8 @@ function CurrentRegister({ access, search, onNavigateSearch: navigate, onAccessC
       markSaved(outcome.updated[0]!.id);
     }
     if (outcome.updated.length > 0) {
-      toast.done(
-        outcome.updated.length === 1
-          ? "1 risk reassigned."
-          : `${outcome.updated.length} risks reassigned.`,
-      );
+      const count = outcome.updated.length;
+      toast.done(t("risks.reassigned", { count, value: formatInlineCount(count) }));
     }
     vm.refreshAfterBulk(outcome.updated.map((item) => item.id));
   }
@@ -546,9 +514,9 @@ function CurrentRegister({ access, search, onNavigateSearch: navigate, onAccessC
         <Banner
           status={failed ? "warning" : "info"}
           role={failed ? "alert" : "status"}
-          title={<Heading level={2} ref={savedHeading} tabIndex={-1}>{`Risk revision ${vm.receipt.risk.revision} was saved`}</Heading>}
-          description={failed ? "Could not load the current revision. Retry to continue." : "Loading the current revision."}
-          endContent={failed ? <Button label="Retry" onClick={vm.retryReceipt} /> : undefined}
+          title={<Heading level={2} ref={savedHeading} tabIndex={-1}>{t("risks.savedRevision", { revision: formatInlineCount(vm.receipt.risk.revision) })}</Heading>}
+          description={failed ? t("risks.currentRevisionFailed") : t("risks.loadingCurrent")}
+          endContent={failed ? <Button label={t("risks.retry")} onClick={vm.retryReceipt} /> : undefined}
         />
       </Page>
     );
@@ -658,24 +626,19 @@ function CurrentRegister({ access, search, onNavigateSearch: navigate, onAccessC
   const searching = loading && !records.page && (hasLoadedOnce || isFiltered || hasNonDefaultSort);
   if (!records.page && loading && !searching) return <WorkspacePending view="risk-register" />;
 
-  const pageActions = (
-    <ScopePageActions
-      label="risks"
-      status={records.status}
-      hasOlder={false}
-      disabled={formOpen}
-      headingLevel={!records.page ? 2 : undefined}
-      load={() => void records.load(null)}
-    />
-  );
+  const pageActions = records.status === "error" ? (
+    <PageFailure kind="load" headingLevel={!records.page ? 2 : undefined} title={t("risks.risksFailed")}
+      action={<Button type="button" label={t("risks.retry")} variant="secondary"
+        isDisabled={formOpen} onClick={() => void records.load(null)} />} />
+  ) : loading ? <RegionSkeleton label={t("risks.loadingRisks")} rows={2} /> : null;
   // Previous and Next replace the address (DESIGN.md 1.4) inside the verified register, so the list stays mounted and
   // only the asked page is read; they leave an open peek, as another page holds other risks.
   const pager = (
-    <RecordPages label="Risk pages" page={records.pageNumber} hasMore={hasMore} isDisabled={records.busy}
+    <RecordPages label={t("risks.pages")} page={records.pageNumber} hasMore={hasMore} isDisabled={records.busy}
       pageSize={REGISTER_PAGE_SIZE} itemCount={items.length}
       onChange={(target) => onNavigateSearch(buildRiskSearch({ q: activeQuery, list, page: target, facets }), { replace: true, settled: true })}
       failure={records.pageFailed
-        ? { title: "Could not load this page of risks.", onRetry: records.retryPage, isRetrying: records.busy }
+        ? { title: t("risks.pageFailed"), onRetry: records.retryPage, isRetrying: records.busy }
         : undefined} />
   );
 
@@ -684,54 +647,80 @@ function CurrentRegister({ access, search, onNavigateSearch: navigate, onAccessC
   // Each tab carries its list's count under the search and filters, so the row's own count is for screen readers. An
   // older server sends no counts, and the row shows what the page holds.
   const listCounts = records.page?.counts;
-  const countText = !records.page
-    ? undefined
-    : matches && !morePages
-      ? `${matches.length} ${matches.length === 1 ? "risk" : "risks"}`
-      : listCounts
-      ? `${listCounts[list]} ${listCounts[list] === 1 ? "risk" : "risks"}`
-      : `${items.length} ${items.length === 1 ? "risk" : "risks"}`;
+  const riskCount = matches && !morePages ? matches.length : (listCounts?.[list] ?? items.length);
+  const countText = records.page ? t("risks.count", { count: riskCount, value: formatInlineCount(riskCount) }) : undefined;
+
+  const treatmentOptions: { value: RiskTreatmentFilter; label: string }[] = [
+    { value: "mitigate", label: t("risks.mitigate") },
+    { value: "transfer", label: t("risks.transfer") },
+    { value: "avoid", label: t("risks.avoid") },
+    { value: "accept", label: t("risks.accept") },
+    { value: "not_set", label: t("risks.notSet") },
+  ];
+
+  const statusOptions: { value: OpenRiskStatusFilter; label: string }[] = [
+    { value: "accepted", label: t("risks.accepted") },
+    { value: "pending_acceptance", label: t("risks.awaitingApproval") },
+    { value: "review_due", label: t("risks.reviewDue") },
+    { value: "needs_acceptance", label: t("risks.needsAcceptance") },
+    { value: "draft", label: t("risks.draft") },
+  ];
+
+  const ratingOptions: { value: RiskRatingFilter; label: string }[] = [
+    { value: "high", label: t("risks.high") },
+    { value: "medium", label: t("risks.medium") },
+    { value: "low", label: t("risks.low") },
+    { value: "not_assessed", label: t("risks.notAssessed") },
+  ];
+
+  const sortOptions: { value: RiskSort; label: string }[] = [
+    { value: "newest", label: t("risks.newest") },
+    { value: "title_asc", label: t("risks.titleAsc") },
+    { value: "title_desc", label: t("risks.titleDesc") },
+    { value: "rating_desc", label: t("risks.highestRating") },
+    { value: "rating_asc", label: t("risks.lowestRating") },
+  ];
 
   const secondaryFilterControls = (
     <>
       <Selector
-        label="Owner"
+        label={t("risks.owner")}
         isLabelHidden
         options={ownerOptions}
         value={ownerFilter ?? null}
-        placeholder="Owner"
+        placeholder={t("risks.owner")}
         hasClear
         isOptional
         onChange={(value) => changeFacets({ owner: value ?? undefined })}
       />
       <Selector
-        label="Treatment"
+        label={t("risks.treatment")}
         isLabelHidden
-        options={TREATMENT_FILTER_OPTIONS}
+        options={treatmentOptions}
         value={treatmentFilter ?? null}
-        placeholder="Treatment"
+        placeholder={t("risks.treatment")}
         hasClear
         isOptional
         onChange={(value) => changeFacets({ treatment: parseTreatmentFilter(value) })}
       />
       {list === "open" && (
         <Selector
-          label="Status"
+          label={t("risks.status")}
           isLabelHidden
-          options={STATUS_FILTER_OPTIONS}
+          options={statusOptions}
           value={statusFilter ?? null}
-          placeholder="Status"
+          placeholder={t("risks.status")}
           hasClear
           isOptional
           onChange={(value) => changeFacets({ status: parseStatusFilter(value) })}
         />
       )}
       <Selector
-        label="Rating"
+        label={t("risks.rating")}
         isLabelHidden
-        options={RATING_FILTER_OPTIONS}
+        options={ratingOptions}
         value={ratingFilter ?? null}
-        placeholder="Rating"
+        placeholder={t("risks.rating")}
         hasClear
         isOptional
         onChange={(value) => changeFacets({ rating: parseRatingFilter(value) })}
@@ -741,7 +730,7 @@ function CurrentRegister({ access, search, onNavigateSearch: navigate, onAccessC
 
   const sortControl = (
     <SortMenu
-      options={SORT_OPTIONS}
+      options={sortOptions}
       value={sortOrder ?? "newest"}
       onChange={(value) => changeFacets({ sort: parseSortOrder(value) })}
     />
@@ -749,17 +738,17 @@ function CurrentRegister({ access, search, onNavigateSearch: navigate, onAccessC
 
   const filterBar = showFilterBar ? (
     <FilterBar
-      label="Filter risks"
+      label={t("risks.filter")}
       count={(narrow || listCounts) && countText ? <VisuallyHidden role="status">{countText}</VisuallyHidden> : countText}
       endContent={sortControl}
     >
       <TextInput
-        label="Search risks"
+        label={t("risks.search")}
         isLabelHidden
         type="search"
         enterKeyHint="search"
         startIcon="search"
-        placeholder="Search risks"
+        placeholder={t("risks.search")}
         hasClear
         value={searchBox.draft}
         onChange={handleQueryChange}
@@ -771,21 +760,21 @@ function CurrentRegister({ access, search, onNavigateSearch: navigate, onAccessC
 </NarrowFilters>
       ) : secondaryFilterControls}
       {(isFiltered || hasNonDefaultSort) && items.length > 0 && (
-        <Button label="Clear filters" variant="ghost" icon={<Icon icon="close" />} onClick={handleClearFilters} />
+        <Button label={t("risks.clearFilters")} variant="ghost" icon={<Icon icon="close" />} onClick={handleClearFilters} />
       )}
     </FilterBar>
   ) : undefined;
 
   const selectionToolbar = canBulkReassign && selectionState.hasSelection ? (
-    <SelectionToolbarFrame aria-label="Bulk risk actions">
+    <SelectionToolbarFrame aria-label={t("risks.bulkActions")}>
       <TableSelectionToolbar
         selection={selectionState}
-        label="Selected risks"
-        clearLabel="Unselect all"
-        renderSelectionLabel={(count) => `${count} selected`}
+        label={t("risks.selectedRisks")}
+        clearLabel={t("risks.unselectAll")}
+        renderSelectionLabel={(count) => t("risks.selectedCount", { value: formatInlineCount(count) })}
         startContent={(
           <Button
-            label="Reassign owner"
+            label={t("risks.reassignOwner")}
             variant="secondary"
             onClick={openBulkReassign}
           />
@@ -798,14 +787,14 @@ function CurrentRegister({ access, search, onNavigateSearch: navigate, onAccessC
   // The tabs stay once the register has loaded, even over an empty list, so closed risks stay one click away. Each tab
   // carries how many risks its list holds under the search and filters.
   const tabCount = (id: RiskList) => (listCounts
-    ? <Text type="supporting" color="secondary" hasTabularNumbers>{listCounts[id]}</Text>
+    ? <Text type="supporting" color="secondary" hasTabularNumbers>{formatInlineCount(listCounts[id])}</Text>
     : undefined);
   const listTabs = hasLoadedOnce ? (
     <ViewTabs
-      label="Risk lists"
+      label={t("risks.lists")}
       tabs={[
-        { id: "open", label: "Open", href: withMatrix(riskListHref(activeQuery, "open", { ...facets, status: undefined }), matrix), endContent: tabCount("open") },
-        { id: "closed", label: "Closed", href: withMatrix(riskListHref(activeQuery, "closed", facets), matrix), endContent: tabCount("closed") },
+        { id: "open", label: t("risks.open"), href: withMatrix(riskListHref(activeQuery, "open", { ...facets, status: undefined }), matrix), endContent: tabCount("open") },
+        { id: "closed", label: t("risks.closed"), href: withMatrix(riskListHref(activeQuery, "closed", facets), matrix), endContent: tabCount("closed") },
       ]}
       currentId={list}
       onSelect={(id) => selectList(id === "closed" ? "closed" : "open")}
@@ -837,10 +826,10 @@ function CurrentRegister({ access, search, onNavigateSearch: navigate, onAccessC
 
   const matrixView = morePages
     ? !loadMatrix
-      ? <Button label="Show risk matrix for all pages" variant="secondary" onClick={() => setRequestedMatrix(true)} />
+      ? <Button label={t("risks.showMatrix")} variant="secondary" onClick={() => setRequestedMatrix(true)} />
       : cache?.status === "error"
-        ? <Button label="Retry loading risk matrix" variant="secondary" onClick={records.retryPage} />
-        : <RegionSkeleton label="Loading risk matrix" rows={3} />
+        ? <Button label={t("risks.retryMatrix")} variant="secondary" onClick={records.retryPage} />
+        : <RegionSkeleton label={t("risks.loadingMatrix")} rows={3} />
     : (allRisks.length || (matrix && records.page))
       ? <RiskMatrix risks={allRisks} selected={matrix} onChange={changeMatrix} />
       : null;
@@ -917,22 +906,22 @@ function CurrentRegister({ access, search, onNavigateSearch: navigate, onAccessC
       toolbar={toolbar}
       notice={skippedBanner}
       primaryAction={canManage && (records.page || hasLoadedOnce) ? (
-        <Button id="add-risk" label="Add risk" variant="primary" isDisabled={loading || formOpen}
+        <Button id="add-risk" data-create-action="true" label={t("risks.add")} variant="primary" isDisabled={loading || formOpen}
           onClick={() => edit("new", "add-risk")} />
       ) : undefined}
       overlays={overlays}
     >
       {canManage && hasLoadedOnce && (
         <PageHeaderActions>
-          <Button label={t("riskHistory.past")} variant="secondary" onClick={() => setChoosingDate(true)} />
+          <Button label={t("translation:riskHistory.past")} variant="secondary" onClick={() => setChoosingDate(true)} />
           <PageHeaderMenu
-            label="More risk register actions"
-            items={[{ label: "Add common risks", onClick: () => setStarterOpen(true) }]}
+            label={t("risks.registerActions")}
+            items={[{ label: t("risks.addCommon"), onClick: () => setStarterOpen(true) }]}
           />
         </PageHeaderActions>
       )}
       {searching ? (
-        <RegionSkeleton label="Searching risks" rows={2} />
+        <RegionSkeleton label={t("risks.searching")} rows={2} />
       ) : matrix && morePages ? (
         matrixView
       ) : items.length ? (
@@ -965,32 +954,32 @@ function CurrentRegister({ access, search, onNavigateSearch: navigate, onAccessC
               <EmptyState
                 headingLevel={2}
                 variant="no-results"
-                action={<Button label="Clear filters" variant="secondary" onClick={handleClearFilters} />}
+                action={<Button label={t("risks.clearFilters")} variant="secondary" onClick={handleClearFilters} />}
               >
-                No risks match
+                {t("risks.noMatches")}
               </EmptyState>
             ) : list === "closed" ? (
               <EmptyState
                 headingLevel={2}
                 variant="first-use"
-                hint="A risk appears here once it is closed, with who closed it and why."
+                hint={t("risks.closedHint")}
               >
-                No closed risks
+                {t("risks.noClosed")}
               </EmptyState>
             ) : (
               <EmptyState
                 headingLevel={2}
                 variant="first-use"
                 hint={canManage
-                  ? "Start from common risks for access, change, vendors, availability, data and people, or add your own with its owner, likelihood, impact and treatment."
+                  ? t("risks.startHint")
                   : canDecideAcceptance
-                    ? "Risks with acceptance proposals or where you are named as the risk owner appear here."
-                    : "Risks where you are named as the risk owner appear here."}
+                    ? t("risks.approverHint")
+                    : t("risks.ownerHint")}
                 action={canManage
-                  ? <Button label="Add common risks" variant="secondary" onClick={(event) => { event.currentTarget.focus(); setStarterOpen(true); }} />
+                  ? <Button label={t("risks.addCommon")} variant="secondary" onClick={(event) => { event.currentTarget.focus(); setStarterOpen(true); }} />
                   : undefined}
               >
-                {canManage ? "No open risks" : canDecideAcceptance ? "No risks waiting for you" : "No risks assigned to you"}
+                {canManage ? t("risks.noOpen") : canDecideAcceptance ? t("risks.nothingWaiting") : t("risks.noAssigned")}
               </EmptyState>
             )
           )}

@@ -1,3 +1,4 @@
+import { translate, formatInlineCount } from "../i18n/policiesRisksChecks";
 import { namedList } from "../controls/ownerBatch";
 
 /** One policy or file a batch left as it was, with why. */
@@ -8,7 +9,12 @@ export type BatchNotice = { title: string; description: string };
 
 /** `1 policy` or `3 policies`. */
 export function policyCount(count: number): string {
-  return count === 1 ? "1 policy" : `${count} policies`;
+  return translate("policies.policyCount", { count, value: formatInlineCount(count) });
+}
+
+/** A refusal is final, whereas an unconfirmed write may have succeeded. */
+export function batchTitle(refused: string, unconfirmed: string) {
+  return refused && unconfirmed ? translate("policies.batchOutcomes", { refused, unconfirmed }) : refused || unconfirmed;
 }
 
 /**
@@ -19,5 +25,5 @@ export function skippedNotice(title: string, skipped: readonly SkippedItem[]): B
   if (skipped.length === 0) return null;
   const byReason = new Map<string, SkippedItem[]>();
   for (const item of skipped) byReason.set(item.reason, [...(byReason.get(item.reason) ?? []), item]);
-  return { title, description: [...byReason].map(([reason, items]) => `${reason}: ${namedList(items)}.`).join(" ") };
+  return { title, description: [...byReason].map(([reason, items]) => translate("policies.skippedItems", { reason, items: namedList(items) })).join(" ") };
 }

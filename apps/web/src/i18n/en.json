@@ -1,4 +1,17 @@
 {
+  "taskSync": {
+    "linear_sync": "Updated from Linear",
+    "asana_sync": "Updated from Asana",
+    "linear_conflict": "Linear sync conflict",
+    "asana_conflict": "Asana sync conflict",
+    "slack_conflict": "Slack sync conflict",
+    "slack_completed": "Task completed in Slack",
+    "slack_acknowledged": "Policy acknowledged in Slack",
+    "task": "Task",
+    "action": "Corrective action",
+    "policy": "Policy assignment",
+    "identity": "Account mapping"
+  },
   "myWork": {
     "vendorAgreementRenewal": "Vendor agreement renewal"
   },
@@ -34,6 +47,10 @@
     "loading": "Loading transfer assessments",
     "missing": "Not recorded in this version",
     "signHint": "Your name and the date will be saved with this decision."
+  },
+  "trustCenter": {
+    "publishChanged": "A newer version was added while the PDF was being checked. Review the version and try again.",
+    "publishMemory": "The server doesn’t have enough memory to watermark this PDF. Try again later."
   },
   "account": {
     "language": "Interface language",

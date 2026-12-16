@@ -43,6 +43,8 @@ pub(crate) struct ActivityEvent {
     pub(crate) id: String,
     pub(crate) recorded_at: DateTime<Utc>,
     pub(crate) kind: String,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub(crate) sync_record: Option<String>,
     /// Recorded member. For access issuance and revocation this is the affected member.
     pub(crate) member_id: String,
     #[schema(required = true)]
@@ -675,7 +677,7 @@ fn commented_record_sql() -> String {
 
 fn select_prefix() -> String {
     format!(
-        "SELECT a.id::text AS id, a.occurred_at AS recorded_at, a.kind, a.member_id, a.check_id,
+        "SELECT a.id::text AS id, a.occurred_at AS recorded_at, a.kind, a.sync_record, a.member_id, a.check_id,
                 {member}, {actor}, {previous_member}, {reviewer},
                 a.external_finding_id, a.audit_engagement_id, a.audit_item_id,
                 a.control_id::text AS control_id, a.control_revision,

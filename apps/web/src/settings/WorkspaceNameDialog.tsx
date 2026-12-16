@@ -1,14 +1,14 @@
+import { useTranslation } from "react-i18next";
 import { TextInput } from "@astryxdesign/core/TextInput";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { useEffect, useRef, useState } from "react";
 import type { WorkspaceAccess } from "../api";
-import { readOnlyMessage } from "../example-roles/ExampleRoleNotice";
 import { ApiError, isExampleReadOnlyError } from "../shared/apiError";
 import { withRequestTimeout } from "../shared/timeouts";
 import { useActionToast } from "../ui/feedback";
 import { FormDialog } from "../ui/overlay/Dialogs";
 import { sessionNamesKeys, type SessionNames } from "../workspace-session/sessionNames";
-import { renameWorkspace, workspaceNameProblem } from "./workspaceName";
+import { nameProblemText, renameWorkspace, workspaceNameProblem } from "./workspaceName";
 
 /** Names the workspace: the one field the Settings dialog's workspace section lets an administrator change (DESIGN.md pattern 2: a form of one field opens in a dialog). */
 export default function WorkspaceNameDialog({ access, name, isOpen, onClose }: {
@@ -18,6 +18,7 @@ export default function WorkspaceNameDialog({ access, name, isOpen, onClose }: {
   isOpen: boolean;
   onClose: () => void;
 }) {
+  const { t } = useTranslation("workspace-admin");
   const queryClient = useQueryClient();
   const toast = useActionToast();
   const [draft, setDraft] = useState(name);
@@ -36,15 +37,15 @@ export default function WorkspaceNameDialog({ access, name, isOpen, onClose }: {
     mutationFn: (next: string) => renameWorkspace(access, next, withRequestTimeout()),
     onSuccess: (saved) => {
       queryClient.setQueryData<SessionNames>(sessionNamesKeys.all(access), (current) => ({ ...current, workspaceName: saved }));
-      toast.done("Workspace name saved");
+      toast.done(t("settings.nameSaved"));
       onClose();
     },
     onError: (failure) => {
       setError(isExampleReadOnlyError(failure)
-        ? readOnlyMessage
+        ? "settings.readOnly"
         : failure instanceof ApiError && failure.status === 400
-        ? "Enter a name of one line that is not longer than 160 characters."
-        : "Could not save the name. Try again.");
+        ? "settings.nameLength"
+        : "settings.nameFailed");
     },
   });
 
@@ -61,17 +62,18 @@ export default function WorkspaceNameDialog({ access, name, isOpen, onClose }: {
 
   return (
     <FormDialog
+      cancelLabel={t("cancel")}
       isOpen={isOpen}
-      title="Workspace name"
-      submitLabel="Save name"
+      title={t("settings.workspaceName")}
+      submitLabel={t("settings.saveName")}
       isSubmitting={rename.isPending}
       isDirty={draft.trim() !== name}
-      error={error || undefined}
+      error={error ? t(error) : undefined}
       onClose={onClose}
       onSubmit={submit}
     >
       <TextInput
-        label="Name"
+        label={t("settings.name")}
         value={draft}
         onChange={(value) => {
           setDraft(value ?? "");
@@ -81,7 +83,7 @@ export default function WorkspaceNameDialog({ access, name, isOpen, onClose }: {
         isRequired
         isDisabled={rename.isPending}
         autoComplete="off"
-        status={problem ? { type: "error", message: problem } : undefined}
+        status={problem ? { type: "error", message: nameProblemText(problem) } : undefined}
       />
     </FormDialog>
   );

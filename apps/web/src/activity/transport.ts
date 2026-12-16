@@ -779,6 +779,7 @@ function decodeEvent(value: unknown): ActivityEvent {
     expiresOn: value.entraRosterExpiresOn,
   });
   return {
+    syncRecord: typeof value.syncRecord === "string" ? value.syncRecord : null,
     id, recordedAt, kind, memberId, checkId, externalFindingId, auditEngagementId, auditItemId, ...control, ...policy, ...document,
     applicabilityStatementId: typeof applicabilityStatementId === "string" ? applicabilityStatementId : null,
     previousMemberId,

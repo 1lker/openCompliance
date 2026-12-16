@@ -1,3 +1,4 @@
+import { useTranslation } from "react-i18next";
 import { Button } from "@astryxdesign/core/Button";
 import { useState } from "react";
 import type { ApiError, WorkspaceAccess } from "./api";
@@ -41,6 +42,7 @@ export default function ExternalFindings({
   onNavigateSearch,
   onAccessChange,
 }: ExternalFindingsProps) {
+  const { t } = useTranslation("audit-review");
   const vm = useExternalFindings({
     access,
     search,
@@ -100,7 +102,7 @@ export default function ExternalFindings({
     const staleBanner = vm.detailState.kind === "ready" && vm.detailState.stale ? (
       <PageFailure
         kind="refresh"
-        title="Finding could not be refreshed"
+        title={t("findingCouldNotBeRefreshed")}
         loadedAt={vm.detailState.loadedAt}
         onRetry={vm.retryRefresh}
       />
@@ -170,8 +172,8 @@ export default function ExternalFindings({
         <PageFailure
           kind="load"
           headingLevel={2}
-          title="Could not load external findings"
-          description="The findings could not be retrieved. Try again."
+          title={t("couldNotLoadExternalFindings")}
+          description={t("theFindingsCouldNotBeRetrievedTryAgain")}
           onRetry={vm.retryList}
         />
       </Page>
@@ -215,7 +217,7 @@ export default function ExternalFindings({
   const notice = showStaleBanner ? (
     <PageFailure
       kind="refresh"
-      title="Findings could not be refreshed"
+      title={t("findingsCouldNotBeRefreshed")}
       loadedAt={staleLoadedAt}
       onRetry={vm.retryRefresh}
     />
@@ -283,7 +285,7 @@ export default function ExternalFindings({
         type="register"
         primaryAction={vm.isOperator ? (
           <Button
-            label="New finding"
+            label={t("newFinding")}
             variant="primary"
             onClick={vm.createForm.open}
           />
@@ -296,18 +298,18 @@ export default function ExternalFindings({
             <EmptyState
               headingLevel={2}
               variant="first-use"
-              hint="Assign a scoped finding to an external tester to collect dated reports and retests."
-              action={<Button label="New finding" variant="secondary" onClick={vm.createForm.open} />}
+              hint={t("assignAScopedFindingToAnExternalTester")}
+              action={<Button label={t("newFinding")} variant="secondary" onClick={vm.createForm.open} />}
             >
-              No external findings yet
+              {t("noExternalFindingsYet")}
             </EmptyState>
           ) : (
             <EmptyState
               headingLevel={2}
               variant="first-use"
-              hint="External findings assigned to you by a workspace operator will appear here."
+              hint={t("externalFindingsAssignedToYouByAWorkspace")}
             >
-              No assigned findings
+              {t("noAssignedFindings")}
             </EmptyState>
           )
         ) : (

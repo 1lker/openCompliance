@@ -1,3 +1,5 @@
+import { formatInlineCount } from "../i18n/workspaceAdmin";
+import { useTranslation } from "react-i18next";
 import { Banner } from "@astryxdesign/core/Banner";
 import { BreadcrumbItem, Breadcrumbs } from "@astryxdesign/core/Breadcrumbs";
 import { Button } from "@astryxdesign/core/Button";
@@ -21,13 +23,10 @@ import {
   formatFrameworkText,
   formatObservationPeriod,
   importDisplayTitle,
-  isFileContentLink,
-  PROVENANCE_BOUNDARY_NOTE,
   reasonCodeLabel,
   sourcePlatformLabels,
-  totalPreserved,
-  totalUnresolved,
-} from "./labels";
+} from "./display";
+import { isFileContentLink, totalPreserved, totalUnresolved } from "./labels";
 import { FindingsTable, SourceLinksTable } from "./MigrationTables";
 import { migrationHref } from "./route";
 import { MIGRATION_REPORT_PAGE_SIZE } from "./transport";
@@ -51,41 +50,45 @@ export default function MigrationReportView({
   onStartNew: () => void;
   onAccessChange: (error?: ApiError) => void;
 }) {
+  const { t } = useTranslation("workspace-admin");
+  const shown = (count: number, partial: boolean) => partial
+    ? t("migrations.shown", { number: formatInlineCount(count) })
+    : formatInlineCount(count);
   const vm = useMigrationReport(access, importId, onAccessChange);
   const toast = useActionToast();
   const [detailsOpen, setDetailsOpen] = useState(false);
   useEffect(() => {
     setDetailsOpen(false);
   }, [importId]);
-  const title = vm.report ? importDisplayTitle(vm.report.import) : "Import report";
+  const title = vm.report ? importDisplayTitle(vm.report.import) : t("migrations.report");
   useRecordTitle(title);
 
   const breadcrumbs = (
-    <Breadcrumbs label="Import navigation">
-      <BreadcrumbItem href={migrationHref({ kind: "list" })}>Import</BreadcrumbItem>
+    <Breadcrumbs label={t("migrations.navigation")}>
+      <BreadcrumbItem href={migrationHref({ kind: "list" })}>{t("migrations.import")}</BreadcrumbItem>
       <BreadcrumbItem isCurrent>{title}</BreadcrumbItem>
     </Breadcrumbs>
   );
 
   if (!importId || vm.status === "not_found") {
     return (
-      <Page type="record" title="Import report" breadcrumbs={breadcrumbs}>
-        <RecordNotFound title="Import report not found" description="This import report was not found in this workspace." />
+      <Page type="record" title={t("migrations.report")} breadcrumbs={breadcrumbs}>
+        <RecordNotFound title={t("migrations.notFound")} description={t("migrations.notHere")} />
       </Page>
     );
   }
 
   if (vm.status === "unavailable") {
     return (
-      <Page type="record" title="Import report" breadcrumbs={breadcrumbs}>
-        <PageUnavailable back={{ href: migrationHref({ kind: "list" }), label: "Back to Import" }} />
+      <Page type="record" title={t("migrations.report")} breadcrumbs={breadcrumbs}>
+        <PageUnavailable back={{ href: migrationHref({ kind: "list" }), label: t("migrations.backToImport") }} />
       </Page>
     );
   }
 
   if (vm.status === "loading" && !vm.report) {
     return (
-      <Page type="record" title="Import report" breadcrumbs={breadcrumbs}>
+      <Page type="record" title={t("migrations.report")} breadcrumbs={breadcrumbs}>
         <WorkspacePending view="migrations" />
       </Page>
     );
@@ -93,11 +96,11 @@ export default function MigrationReportView({
 
   if (!vm.report) {
     return (
-      <Page type="record" title="Import report" breadcrumbs={breadcrumbs}>
+      <Page type="record" title={t("migrations.report")} breadcrumbs={breadcrumbs}>
         <PageFailure
           kind="load"
-          title="Could not load the import report"
-          description="Try reading the report again."
+          title={t("migrations.loadFailed")}
+          description={t("migrations.retryRead")}
           onRetry={vm.retry}
         />
       </Page>
@@ -134,15 +137,15 @@ export default function MigrationReportView({
     } finally {
       window.setTimeout(() => URL.revokeObjectURL(url), 1_000);
     }
-    toast.done("Import report exported.");
+    toast.done(t("migrations.exported"));
   }
 
   const notice = report.alreadyImported ? (
     <Banner
       status="info"
       role="status"
-      title="Existing import reused"
-      description="This export had already been imported. Existing records were reused without creating duplicate evidence."
+      title={t("migrations.reused")}
+      description={t("migrations.reusedHint")}
     />
   ) : undefined;
 
@@ -150,31 +153,31 @@ export default function MigrationReportView({
     <Facts
       placement="page"
       items={[
-        { label: "Status", value: <LifecycleText kind="migration" state={summary.status} /> },
+        { label: t("migrations.status"), value: <LifecycleText kind="migration" state={summary.status} /> },
         {
-          label: "Imported by",
+          label: t("migrations.importedBy"),
           value: <Person person={summary.importedBy} secondary={<DateText value={summary.importedAt} withTime />} inline />,
         },
-        { label: "Observation period", value: formatObservationPeriod(summary.observationPeriod) },
+        { label: t("migrations.period"), value: formatObservationPeriod(summary.observationPeriod) },
         {
-          label: "Summary",
-          value: `${migratedCount === 1 ? "1 migrated" : `${migratedCount} migrated`} · ${unresolvedCount} unresolved`,
+          label: t("migrations.summary"),
+          value: t("migrations.counts", { migrated: formatInlineCount(migratedCount), unresolved: formatInlineCount(unresolvedCount) }),
         },
-        { label: "Archive fingerprint", value: <Identifier value={summary.archiveDigest} label="archive fingerprint" /> },
+        { label: t("migrations.archivePrint"), value: <Identifier value={summary.archiveDigest} label={t("migrations.archiveLabel")} /> },
       ]}
     />
   );
 
   const detailFacts = [
-    { label: "Source platform", value: platformLabel },
-    ...(summary.sourceWorkspaceName ? [{ label: "Source workspace", value: summary.sourceWorkspaceName }] : []),
-    { label: "Source workspace ID", value: <Identifier value={summary.sourceWorkspaceId} label="source workspace ID" /> },
-    { label: "Archive fingerprint", value: <Identifier value={summary.archiveDigest} label="archive fingerprint" /> },
+    { label: t("migrations.platform"), value: platformLabel },
+    ...(summary.sourceWorkspaceName ? [{ label: t("migrations.workspace"), value: summary.sourceWorkspaceName }] : []),
+    { label: t("migrations.workspaceId"), value: <Identifier value={summary.sourceWorkspaceId} label={t("migrations.workspaceLabel")} /> },
+    { label: t("migrations.archivePrint"), value: <Identifier value={summary.archiveDigest} label={t("migrations.archiveLabel")} /> },
   ];
 
   const overlays = (
     <InfoDrawer
-      title="Report details"
+      title={t("migrations.detailsTitle")}
       subtitle={title}
       isOpen={detailsOpen}
       onClose={() => {
@@ -184,7 +187,7 @@ export default function MigrationReportView({
       isBusy={vm.exporting}
       footer={(
         <Button
-          label="Export JSON"
+          label={t("migrations.export")}
           variant="secondary"
           isLoading={vm.exporting}
           isDisabled={vm.exporting}
@@ -198,9 +201,9 @@ export default function MigrationReportView({
             status="error"
             role="alert"
             collapsible={false}
-            title="Could not export the import report"
-            description="Some remaining pages could not be loaded."
-            endContent={<Button label="Retry" variant="secondary" onClick={() => void exportReportJson()} />}
+            title={t("migrations.exportFailed")}
+            description={t("migrations.remainingFailed")}
+            endContent={<Button label={t("migrations.retry")} variant="secondary" onClick={() => void exportReportJson()} />}
           />
         )}
         <Facts placement="peek" items={detailFacts} />
@@ -208,14 +211,14 @@ export default function MigrationReportView({
 
       {vm.detailSourceLinks.length > 0 && (
         <Region
-          title="Migrated record identifiers"
+          title={t("migrations.recordIds")}
           level={3}
-          meta={`${vm.detailSourceLinks.length}${vm.hasMoreDetailLinks ? " shown" : ""}`}
+          meta={shown(vm.detailSourceLinks.length, vm.hasMoreDetailLinks)}
         >
           <ContentStack>
             {vm.detailSourceLinks.map((link) => {
               const label = formatFrameworkText(
-                link.sourceLabel.trim() || `${entityTypeLabel(link.targetEntityType)} #${link.targetId}`,
+                link.sourceLabel.trim() || t("migrations.recordId", { type: entityTypeLabel(link.targetEntityType), id: link.targetId }),
               );
               const fileLink = isFileContentLink(link.targetEntityType, link.sourceEntityType);
               return (
@@ -224,13 +227,13 @@ export default function MigrationReportView({
                   <Facts
                     placement="peek"
                     items={[
-                      { label: "Source ID", value: <Identifier value={link.sourceId} label="source ID" /> },
+                      { label: t("migrations.sourceId"), value: <Identifier value={link.sourceId} label={t("migrations.sourceLabel")} /> },
                       ...(link.contentDigest ? [{
-                        label: fileLink ? "File fingerprint" : "Content fingerprint",
+                        label: fileLink ? t("migrations.filePrint") : t("migrations.contentPrint"),
                         value: (
                           <Identifier
                             value={link.contentDigest}
-                            label={fileLink ? "file fingerprint" : "content fingerprint"}
+                            label={fileLink ? t("migrations.fileLabel") : t("migrations.contentLabel")}
                           />
                         ),
                       }] : []),
@@ -245,9 +248,9 @@ export default function MigrationReportView({
 
       {vm.detailUnresolvedItems.length > 0 && (
         <Region
-          title="Unresolved item identifiers"
+          title={t("migrations.unresolvedIds")}
           level={3}
-          meta={`${vm.detailUnresolvedItems.length}${vm.hasMoreDetailUnresolved ? " shown" : ""}`}
+          meta={shown(vm.detailUnresolvedItems.length, vm.hasMoreDetailUnresolved)}
         >
           <ContentStack>
             {vm.detailUnresolvedItems.map((item) => {
@@ -258,7 +261,7 @@ export default function MigrationReportView({
                 <ItemLines key={item.id}>
                   <WrittenText weight="semibold">{label}</WrittenText>
                   <Text type="supporting" color="secondary">{reasonCodeLabel(item.reasonCode)}</Text>
-                  <Identifier value={item.sourceId} label="source ID" />
+                  <Identifier value={item.sourceId} label={t("migrations.sourceLabel")} />
                 </ItemLines>
               );
             })}
@@ -278,15 +281,15 @@ export default function MigrationReportView({
       overlays={overlays}
       actions={(
         <>
-          <Button label="Report details" variant="secondary" onClick={() => setDetailsOpen(true)} />
-          <Button label="New import" variant="secondary" onClick={onStartNew} />
+          <Button label={t("migrations.detailsTitle")} variant="secondary" onClick={() => setDetailsOpen(true)} />
+          <Button label={t("migrations.newImport")} variant="secondary" onClick={onStartNew} />
         </>
       )}
     >
       <Region
-        title="Migrated records"
-        meta={`${report.sourceLinks.length}${vm.linkPage > 1 || vm.hasMoreLinks ? " shown" : ""}`}
-        description={`Each record created or reused in Open Compliance linked to its ${platformLabel} source ID.`}
+        title={t("migrations.migrated")}
+        meta={shown(report.sourceLinks.length, vm.linkPage > 1 || vm.hasMoreLinks)}
+        description={t("migrations.recordHint", { platform: platformLabel })}
       >
         {report.sourceLinks.length > 0 ? (
           <>
@@ -296,7 +299,7 @@ export default function MigrationReportView({
               isBusy={vm.loadingLinks}
               pagination={vm.linkPage > 1 || vm.hasMoreLinks ? (
                 <Pager
-                  label="Migrated record pages"
+                  label={t("migrations.recordPages")}
                   page={vm.linkPage}
                   pageSize={MIGRATION_REPORT_PAGE_SIZE}
                   itemCount={report.sourceLinks.length}
@@ -309,7 +312,7 @@ export default function MigrationReportView({
             {vm.pagingError === "links" && (
               <PageFailure
                 kind="load"
-                title="Could not load more migrated records."
+                title={t("migrations.moreFailed")}
                 onRetry={vm.retryLinksPage}
               />
             )}
@@ -318,27 +321,27 @@ export default function MigrationReportView({
           <EmptyState
             headingLevel={3}
             isCompact
-            title="No migrated records"
-            description="No controls, evidence documents, or policies were created or reused in this run."
+            title={t("migrations.noMigrated")}
+            description={t("migrations.noMigratedHint")}
           />
         )}
       </Region>
 
       <Region
-        title="Unresolved items"
-        meta={`${report.unresolvedItems.length}${vm.unresolvedPage > 1 || vm.hasMoreUnresolved ? " shown" : ""}`}
-        description={PROVENANCE_BOUNDARY_NOTE}
+        title={t("migrations.unresolved")}
+        meta={shown(report.unresolvedItems.length, vm.unresolvedPage > 1 || vm.hasMoreUnresolved)}
+        description={t("migrations.boundary")}
       >
         {report.unresolvedItems.length > 0 ? (
           <>
             <FindingsTable
               items={report.unresolvedItems}
-              ariaLabel="Unresolved items"
+              ariaLabel={t("migrations.unresolved")}
               showCategory
               isBusy={vm.loadingUnresolved}
               pagination={vm.unresolvedPage > 1 || vm.hasMoreUnresolved ? (
                 <Pager
-                  label="Unresolved item pages"
+                  label={t("migrations.unresolvedPages")}
                   page={vm.unresolvedPage}
                   pageSize={MIGRATION_REPORT_PAGE_SIZE}
                   itemCount={report.unresolvedItems.length}
@@ -351,7 +354,7 @@ export default function MigrationReportView({
             {vm.pagingError === "unresolved" && (
               <PageFailure
                 kind="load"
-                title="Could not load more unresolved items."
+                title={t("migrations.unresolvedFailed")}
                 onRetry={vm.retryUnresolvedPage}
               />
             )}
@@ -360,8 +363,8 @@ export default function MigrationReportView({
           <EmptyState
             headingLevel={3}
             isCompact
-            title="No unresolved items"
-            description="Every record, link, and file in this export carried over cleanly."
+            title={t("migrations.noUnresolved")}
+            description={t("migrations.clean")}
           />
         )}
       </Region>

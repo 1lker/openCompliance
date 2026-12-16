@@ -1,3 +1,5 @@
+import { useTranslation } from "react-i18next";
+import { translate } from "../i18n/policiesRisksChecks";
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { ApiError, isAuthError } from "../shared/apiError";
 import { createRequestId } from "../shared/requestId";
@@ -30,15 +32,18 @@ export function useCheckException(
   /** Hands a save's 401 or 403 to the session, which an open drawer holds with what was typed. */
   onSaveRefused?: (error: ApiError) => void,
 ) {
+  const { t } = useTranslation("policies-risks-checks");
   const [data, setData] = useState(initial);
   const [status, setStatus] = useState<"loading" | "ready" | "error" | "unavailable">(initial ? "ready" : "loading");
   const [formOpen, setFormOpen] = useState(false);
   const [withdrawOpen, setWithdrawOpen] = useState(false);
   const [withdrawing, setWithdrawing] = useState(false);
-  const [withdrawError, setWithdrawError] = useState("");
+  const [withdrawErrorKey, setWithdrawErrorKey] = useState("");
+  const withdrawError = withdrawErrorKey && t(withdrawErrorKey);
   const [saving, setSaving] = useState(false);
   const [rechecking, setRechecking] = useState(false);
-  const [error, setError] = useState("");
+  const [errorKey, setErrorKey] = useState("");
+  const error = errorKey && t(errorKey);
   /** The server's refusal of this member as approver of the decision they submitted. */
   const [approverError, setApproverError] = useState("");
   /** The server's refusal of the proposal's expiry, shown under the expiry field. */
@@ -107,7 +112,7 @@ export function useCheckException(
       setData(result);
       setStatus("ready");
       setConflict(undefined);
-      setError("");
+      setErrorKey("");
       // A control owner's refusal holds until the server answers again: ownership may have moved since.
       setRefusedApprover(undefined);
     } catch (failure) {
@@ -177,7 +182,7 @@ export function useCheckException(
     if (!operation) return;
     const { controller, signal } = operation;
     setSaving(true);
-    setError("");
+    setErrorKey("");
     setApproverError("");
     setExpiryError("");
     const key = input.kind === "retest" ? JSON.stringify(["retest", input.exception.id, input.remediation.id]) : JSON.stringify(input);
@@ -202,9 +207,9 @@ export function useCheckException(
         maximumMonths: result.maximumMonths ?? data?.maximumMonths ?? null,
       });
       setFormOpen(false);
-      toast.done(input.kind === "retest" ? "Verified retest linked"
-        : input.kind === "proposal" ? (input.proposal.renewsExceptionId ? "Renewal proposal recorded" : "Exception proposal recorded")
-        : "Exception decision recorded");
+      toast.done(input.kind === "retest" ? t("exceptions.linked")
+        : input.kind === "proposal" ? (input.proposal.renewsExceptionId ? t("exceptions.renewalRecorded") : t("exceptions.proposalRecorded"))
+        : t("exceptions.decisionRecorded"));
       if (input.kind !== "retest" && !result.eligible) setConflict("revision");
     } catch (failure) {
       if (signal.aborted) return;
@@ -219,7 +224,7 @@ export function useCheckException(
       if (input.kind === "decision" && input.singleOperator && failure instanceof ApiError && failure.status === 400
         && failure.code === "invalid_request" && refusedApprover?.exceptionId === input.exceptionId) {
         setRefusedApprover(undefined);
-        setError("You are now an independent approver of this exception. Save the decision again.");
+        setErrorKey("exceptions.independentNow");
         return;
       }
       const saveRefused = accessActions.current.onSaveRefused;
@@ -232,19 +237,19 @@ export function useCheckException(
       if (failure instanceof ApiError && failure.status === 409) {
         if (failure.code === "request_id_reused") {
           requests.current.delete(key);
-          setError("This request conflicts with a previous submission. Try again.");
+          setErrorKey("exceptions.requestConflict");
         } else if (input.kind === "retest" && (failure.code === "remediation_not_verified" || failure.code === "invalid_retest_proof")) {
-          setError("This scheduled retest could not be linked to the saved exception.");
+          setErrorKey("exceptions.linkRefused");
         } else {
           setFormOpen(false);
           setConflict(!historical && (failure.code === "revision_changed" || failure.code === "exception_not_eligible") ? "revision" : "proposal");
         }
       } else if (failure instanceof ApiError && failure.code === "invalid_expiry") {
-        setExpiryError("Enter a future UTC expiry.");
+        setExpiryError(t("exceptions.futureExpiry"));
       } else if (failure instanceof ApiError && failure.code === "expiry_beyond_maximum") {
         setExpiryError(beyondMaximumText(data?.maximumMonths ?? null));
       } else {
-        setError(input.kind === "retest" ? "Could not link the verified retest. Try again." : "Could not save the exception update. Try again.");
+        setErrorKey(input.kind === "retest" ? "exceptions.linkFailed" : "exceptions.saveFailed");
       }
     } finally {
       if (pending.current === controller) {
@@ -260,7 +265,7 @@ export function useCheckException(
     if (!operation) return;
     const { controller, signal } = operation;
     setWithdrawing(true);
-    setWithdrawError("");
+    setWithdrawErrorKey("");
     const key = JSON.stringify(["withdraw", proposal.id]);
     const requestId = requests.current.get(key) ?? createRequestId();
     requests.current.set(key, requestId);
@@ -274,7 +279,7 @@ export function useCheckException(
       if (signal.aborted) return;
       requests.current.delete(key);
       setWithdrawOpen(false);
-      toast.done("Exception proposal withdrawn");
+      toast.done(t("exceptions.withdrawn"));
       let nextData: ExceptionResponse = {
         ...result,
         earlier: result.earlier.length > 0 ? result.earlier : (data?.earlier ?? []),
@@ -296,14 +301,14 @@ export function useCheckException(
     } catch (failure) {
       if (signal.aborted) return;
       if (failure instanceof ApiError && failure.status === 403 && failure.code === "not_exception_proposer") {
-        setWithdrawError("Only the member who proposed this exception can withdraw it.");
+        setWithdrawErrorKey("exceptions.onlyProposer");
         return;
       }
       if (await rejectScope(failure, signal)) return;
       if (failure instanceof ApiError && failure.status === 409) {
         if (failure.code === "request_id_reused") {
           requests.current.delete(key);
-          setWithdrawError("This request conflicts with a previous submission. Try again.");
+          setWithdrawErrorKey("exceptions.requestConflict");
         } else {
           setWithdrawOpen(false);
           setConflict(!historical && (failure.code === "revision_changed" || failure.code === "exception_not_eligible")
@@ -311,7 +316,7 @@ export function useCheckException(
             : "proposal");
         }
       } else {
-        setWithdrawError("Could not withdraw the exception proposal. Try again.");
+        setWithdrawErrorKey("exceptions.withdrawFailed");
       }
     } finally {
       if (pending.current === controller) {
@@ -331,7 +336,7 @@ export function useCheckException(
     renewsExceptionId: renewable ? renewalOf?.id : undefined,
     /** The newest earlier exception when it can no longer be decided: a new proposal stands in for it. */
     replacedByProposal: newest?.state === "undecidable" ? newest.id : undefined,
-    openForm: () => { setError(""); setApproverError(""); setExpiryError(""); setRefusedApprover(undefined); setFormOpen(true); },
+    openForm: () => { setErrorKey(""); setApproverError(""); setExpiryError(""); setRefusedApprover(undefined); setFormOpen(true); },
     closeForm: () => {
       if (pending.current) return;
       setFormOpen(false);
@@ -339,20 +344,20 @@ export function useCheckException(
       setExpiryError("");
       setRefusedApprover(undefined);
     },
-    openWithdraw: () => { setWithdrawError(""); setWithdrawOpen(true); },
+    openWithdraw: () => { setWithdrawErrorKey(""); setWithdrawOpen(true); },
     closeWithdraw: () => {
       if (pending.current) return;
       setWithdrawOpen(false);
-      setWithdrawError("");
+      setWithdrawErrorKey("");
     },
     ownerAccessError,
   };
 }
 
 const notIndependentReasons: Record<NotIndependent, string> = {
-  proposer: "You proposed this exception.",
-  owner: "You own this exception.",
-  control_owner: "You own a control this check is evidence for.",
+  proposer: "exceptions.proposer",
+  owner: "exceptions.owned",
+  control_owner: "exceptions.controlOwner",
 };
 
 /**
@@ -361,9 +366,7 @@ const notIndependentReasons: Record<NotIndependent, string> = {
  */
 export function notIndependentText(reason: NotIndependent, decision: "approved" | "rejected", compensating?: { controlTitle: string }) {
   const why = reason === "control_owner" && compensating
-    ? `You own a control this check is evidence for, or the compensating control "${compensating.controlTitle}" this exception relies on.`
-    : notIndependentReasons[reason];
-  return decision === "approved"
-    ? `${why} Ask another approver to decide it, or confirm an approval without an independent approver.`
-    : `${why} Ask another approver to reject it.`;
+    ? translate("exceptions.compensatingOwner", { title: compensating.controlTitle })
+    : translate(notIndependentReasons[reason]);
+  return translate(decision === "approved" ? "exceptions.approvalAdvice" : "exceptions.rejectionAdvice", { why });
 }

@@ -1225,6 +1225,7 @@ fn needs_check(checked: Option<&StampTarget>, target: &StampTarget) -> bool {
 /// line on it, and says why. It runs with no transaction open, so the stamp, and its wait for a
 /// stamp slot, holds no lock and no connection.
 async fn require_stampable(state: &AppState, target: &StampTarget) -> Result<(), AppError> {
+    let slot = access_requests::watermark::reserve(&target.content_type).await;
     let bytes = evidence_documents::storage(state)?
         .read(&target.content_digest)
         .await
@@ -1232,9 +1233,12 @@ async fn require_stampable(state: &AppState, target: &StampTarget) -> Result<(),
             tracing::error!("Trust Center document bytes are missing or changed");
             AppError::internal(ErrorCode::DocumentUnavailable)
         })?;
-    access_requests::watermark::check(&target.content_type, bytes)
-        .await
-        .map_err(|reason| AppError::unprocessable(reason.code()))
+    slot.check(bytes).await.map_err(|reason| match reason {
+        access_requests::watermark::Unstampable::InsufficientMemory => {
+            AppError::service_unavailable(reason.code())
+        }
+        _ => AppError::unprocessable(reason.code()),
+    })
 }
 
 /// The publication request as validated once for both passes.
@@ -1254,7 +1258,8 @@ struct PublishRequest {
         (status = 404, description = "Document version not found in this workspace", body = ApiError),
         (status = 409, description = "Non-public disclosure confirmation required, request ID reused with different inputs, this document version is already published, or a newer version was added while the PDF to share on request was checked (document_changed)", body = ApiError),
         (status = 422, description = "A PDF shared on request cannot carry the line each download stamps with its requester: it is encrypted (pdf_encrypted), cannot be read (pdf_unreadable), or it or its stamped copy is past the evidence store's object limit (pdf_too_large)", body = ApiError),
-        (status = 500, description = "Document could not be published", body = ApiError)
+        (status = 500, description = "Document could not be published", body = ApiError),
+        (status = 503, description = "Not enough memory to watermark the PDF (pdf_insufficient_memory)", body = ApiError)
     )
 )]
 pub async fn publish_document(
@@ -1539,7 +1544,8 @@ struct UpdateRequest {
         (status = 404, description = "Published document or requested version not found in this workspace", body = ApiError),
         (status = 409, description = "Document is withdrawn, non-public disclosure confirmation is required, target version is tombstoned, target version is already published, or the publication changed while the PDF to share on request was checked (document_changed)", body = ApiError),
         (status = 422, description = "A PDF shared on request cannot carry the line each download stamps with its requester: it is encrypted (pdf_encrypted), cannot be read (pdf_unreadable), or it or its stamped copy is past the evidence store's object limit (pdf_too_large)", body = ApiError),
-        (status = 500, description = "Document could not be updated", body = ApiError)
+        (status = 500, description = "Document could not be updated", body = ApiError),
+        (status = 503, description = "Not enough memory to watermark the PDF (pdf_insufficient_memory)", body = ApiError)
     )
 )]
 pub async fn update_document(

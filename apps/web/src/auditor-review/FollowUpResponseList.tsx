@@ -1,3 +1,4 @@
+import { useTranslation } from "react-i18next";
 import { Fragment } from "react";
 import { Text } from "@astryxdesign/core/Text";
 import { type MemberViewer, useMemberPeople } from "../people/useMemberPeople";
@@ -10,11 +11,12 @@ import type { FollowUpResponse } from "./types";
 import { TextLink } from "../ui/layout/TextLink";
 
 export function FollowUpResponseList({ responses, viewer }: { responses: FollowUpResponse[]; viewer: MemberViewer }) {
+  const { t } = useTranslation("audit-review");
   const people = useMemberPeople(viewer);
   if (responses.length === 0) return null;
   return (
     <IndentedRow>
-      <DividerRows kind="log" aria-label="Responses to this follow-up">
+      <DividerRows kind="log" aria-label={t("responsesToThisFollowUp")}>
         {responses.map((response) => {
           const safeHref = response.sourceReference
             ? safeExternalReferenceHref(response.sourceReference)
@@ -22,7 +24,7 @@ export function FollowUpResponseList({ responses, viewer }: { responses: FollowU
           return (
             <TimelineEntry
               key={response.id}
-              title="Operator response"
+              title={t("operatorResponse")}
               meta={[
                 <Fragment key="by">{people(response.author)}</Fragment>,
                 <CheckTimestamp key="at" value={response.recordedAt} />,
@@ -32,7 +34,7 @@ export function FollowUpResponseList({ responses, viewer }: { responses: FollowU
                 <WrittenText as="p">{response.note}</WrittenText>
                 {response.sourceReference && (
                   <Text as="p" type="supporting" color="secondary">
-                    Source reference:{" "}
+                    {t("sourceReference")}{" "}
                     {safeHref ? (
                       <TextLink
                         href={safeHref}

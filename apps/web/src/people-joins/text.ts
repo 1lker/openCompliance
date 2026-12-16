@@ -1,3 +1,4 @@
+import { inlineCount, translate } from "../i18n/people";
 import { BODY_LIMIT_3M } from "../shared/limits";
 import type { PeopleJoinsImportReason, PeopleJoinsImportRefusal } from "./transport";
 
@@ -5,7 +6,7 @@ import type { PeopleJoinsImportReason, PeopleJoinsImportRefusal } from "./transp
 export type ImportKind = "screening" | "training";
 
 /** The size the server accepts for one file (`BODY_LIMIT_3M`); a larger one is refused with `import_too_large`. */
-export const IMPORT_MAX_LABEL = `${Math.round(BODY_LIMIT_3M / (1024 * 1024))} MiB`;
+export const importMaxLabel = () => translate("imports.fileLimit", { value: inlineCount(Math.round(BODY_LIMIT_3M / (1024 * 1024))) });
 
 /** The checks one run records, in the order the server answers them, with the catalog test each is. */
 export const PEOPLE_JOINS_TESTS = [
@@ -13,76 +14,76 @@ export const PEOPLE_JOINS_TESTS = [
     key: "backgroundCheck",
     checkIdKey: "backgroundCheckId",
     ruleId: "people-joins-background-check-before-start",
-    title: "Every joiner completed a pre-employment background check before starting",
+    get title() { return translate("imports.backgroundCheck"); },
   },
   {
     key: "trainingOnHire",
     checkIdKey: "trainingOnHireCheckId",
     ruleId: "people-joins-training-completed-on-hire",
-    title: "Every joiner completed security awareness training within the onboarding window",
+    get title() { return translate("imports.trainingOnHire"); },
   },
   {
     key: "trainingAnnual",
     checkIdKey: "trainingAnnualCheckId",
     ruleId: "people-joins-training-completed-annually",
-    title: "Every tenured active person completed recurring security awareness training",
+    get title() { return translate("imports.annualTraining"); },
   },
 ] as const;
 
 export const SOURCE_KIND_LABELS = {
-  screening_csv: "Screening CSV",
-  knowbe4_csv: "KnowBe4 export",
-  hris_training_csv: "HR training export",
-  hris_fields: "HR system fields",
+  get screening_csv() { return translate("imports.screeningCSV"); },
+  get knowbe4_csv() { return translate("imports.knowBe4Export"); },
+  get hris_training_csv() { return translate("imports.hrTrainingExport"); },
+  get hris_fields() { return translate("imports.hrSystemFields"); },
 } as const;
 
 export function recordCount(count: number): string {
-  return count === 1 ? "1 record" : `${count} records`;
+  return translate("imports.records", { count, value: inlineCount(count) });
 }
 
 export function peopleCount(count: number): string {
-  return count === 1 ? "1 person" : `${count} people`;
+  return translate("imports.people", { count, value: inlineCount(count) });
 }
 
 /** Says which latest files the latest run did not read, because they were imported after it. */
 export function importedAfterRunText(kinds: readonly ImportKind[]): string {
   const training = kinds.includes("training");
   if (training && kinds.includes("screening")) {
-    return "The latest screening and training files were imported after this run, so these results do not include them. Run again to include them.";
+    return translate("imports.bothAfterRun");
   }
-  return `The latest ${training ? "training" : "screening"} file was imported after this run, so these results do not include it. Run again to include it.`;
+  return translate(training ? "imports.trainingAfterRun" : "imports.screeningAfterRun");
 }
 
 /** The match keys a screening file needs a column for, and the column every file needs. */
 const HEADER_RULES: Record<ImportKind, string> = {
-  screening: "The header row needs a status column and a work email, person ID or candidate ID column.",
-  training: "The header row needs a work email column and a status column.",
+  get screening() { return translate("imports.screeningHeaders"); },
+  get training() { return translate("imports.trainingHeaders"); },
 };
 
 /** The columns a file needs, said once beside its file field; the server ignores every other column. */
 export const IMPORT_COLUMNS_HINT: Record<ImportKind, string> = {
-  screening: "Needs a status column and a work email, person ID or candidate ID column. Other columns are ignored.",
-  training: "Needs a work email column and a status column. Other columns are ignored.",
+  get screening() { return translate("imports.screeningColumns"); },
+  get training() { return translate("imports.trainingColumns"); },
 };
 
 const REASON_TEXT: Record<PeopleJoinsImportReason, (row: string, kind: ImportKind) => string> = {
-  empty: () => "The file has no records.",
-  payload_too_large: () => `The file is larger than ${IMPORT_MAX_LABEL}.`,
-  invalid_utf8: () => "The file is not UTF-8 text. Export it as CSV (UTF-8).",
-  malformed_csv: (row) => `${row} is not valid CSV.`,
-  ragged_row: (row) => `${row} has a different number of columns than the header row.`,
+  empty: () => translate("imports.theFileHasNoRecords"),
+  payload_too_large: () => translate("imports.largeFile", { limit: importMaxLabel() }),
+  invalid_utf8: () => translate("imports.theFileIsNotUTF8Text"),
+  malformed_csv: (row) => translate("imports.malformed", { row }),
+  ragged_row: (row) => translate("imports.ragged", { row }),
   missing_required_headers: (_row, kind) => HEADER_RULES[kind],
-  duplicate_header: () => "Two columns in the header row mean the same thing. Remove one.",
-  invalid_row: (row) => `${row} is missing a value it needs, or holds a link or file path.`,
-  invalid_email: (row) => `${row} has an email address that is not valid.`,
-  invalid_date: (row) => `${row} has a date that is not valid. Use a date such as 2026-12-31.`,
-  invalid_record_id: (row) => `${row} has a record ID that looks like a link or file path.`,
-  control_characters: (row) => `${row} has characters a CSV cannot hold.`,
-  field_too_long: (row) => `${row} has a value that is too long.`,
+  duplicate_header: () => translate("imports.duplicateHeader"),
+  invalid_row: (row) => translate("imports.invalidRow", { row }),
+  invalid_email: (row) => translate("imports.invalidEmail", { row }),
+  invalid_date: (row) => translate("imports.invalidDate", { row }),
+  invalid_record_id: (row) => translate("imports.invalidId", { row }),
+  control_characters: (row) => translate("imports.invalidCharacters", { row }),
+  field_too_long: (row) => translate("imports.fieldTooLong", { row }),
 };
 
 /** What the server refused a file for, in words. The row is a number only: no cell of the file is ever quoted. */
 export function refusalText(refusal: PeopleJoinsImportRefusal, kind: ImportKind): string {
-  const row = refusal.row === null ? "A row" : `Row ${refusal.row}`;
-  return `${REASON_TEXT[refusal.reason](row, kind)} Nothing was imported.`;
+  const row = refusal.row === null ? translate("imports.aRow") : translate("imports.rowNumber", { value: inlineCount(refusal.row) });
+  return translate("imports.refusal", { reason: REASON_TEXT[refusal.reason](row, kind) });
 }

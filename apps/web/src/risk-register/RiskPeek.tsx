@@ -1,3 +1,5 @@
+import { useTranslation } from "react-i18next";
+import { formatInlineCount } from "../i18n/policiesRisksChecks";
 import { Button } from "@astryxdesign/core/Button";
 import { EmptyState } from "@astryxdesign/core/EmptyState";
 import { ListItem } from "@astryxdesign/core/List";
@@ -5,7 +7,6 @@ import { MetadataListItem } from "@astryxdesign/core/MetadataList";
 import { MoreMenu } from "@astryxdesign/core/MoreMenu";
 import { Text } from "@astryxdesign/core/Text";
 import { MemberPerson } from "../people/useMemberPeople";
-import { scopeKinds } from "../program-scope/transport";
 import { DateText } from "../ui/DateText";
 import { ContentStack, Facts, InlineFacts, PageFailure, RequirementCode, Rows, TightStack } from "../ui/layout";
 import { PeekBlock } from "../ui/overlay/PeekBlock";
@@ -59,25 +60,26 @@ export default function RiskPeek({
   onCloseRisk?: (risk: Risk) => void;
   onReopenRisk?: (risk: Risk) => void;
 }) {
+  const { t } = useTranslation("policies-risks-checks");
   const inherentRating = risk ? formatRatingPair(risk) : null;
   const residualRating = risk ? formatRatingPair(risk, "residual") : null;
   const annexACodes = risk?.annexACodes ?? [];
   const isClosed = Boolean(risk?.closure);
   const headerMenu = risk && canManage && ((!isClosed && onCloseRisk) || (isClosed && onReopenRisk)) ? (
     <MoreMenu
-      label="More risk actions"
+      label={t("risks.moreActions")}
       alignment="end"
       isDisabled={disabled}
       items={isClosed
-        ? [{ label: "Reopen risk", onClick: () => onReopenRisk?.(risk) }]
-        : [{ label: "Close risk", variant: "destructive", onClick: () => onCloseRisk?.(risk) }]}
+        ? [{ label: t("risks.reopenRisk"), onClick: () => onReopenRisk?.(risk) }]
+        : [{ label: t("risks.closeRisk"), variant: "destructive", onClick: () => onCloseRisk?.(risk) }]}
     />
   ) : undefined;
 
   return (
     <PeekPanel
-      title={risk ? risk.title : "Risk"}
-      subtitle={risk ? `Risk · Revision ${risk.revision}` : undefined}
+      title={risk ? risk.title : t("risks.risk")}
+      subtitle={risk ? t("risks.riskRevision", { revision: formatInlineCount(risk.revision) }) : undefined}
       status={risk ? <RiskStatusCell risk={risk} /> : undefined}
       isOpen={isOpen}
       onClose={onClose}
@@ -88,12 +90,12 @@ export default function RiskPeek({
       focusKey={focusKey}
       footer={risk ? (
         <>
-          <Button label="Open full record" variant="secondary" href={riskRecordHref(risk.id, undefined, searchQuery, list)} />
+          <Button label={t("risks.openFullRecord")} variant="secondary" href={riskRecordHref(risk.id, undefined, searchQuery, list)} />
           {canManage && !isClosed && (
-            <Button id={`peek-reassess-${risk.id}`} label="Reassess risk" variant="primary" isDisabled={disabled} onClick={() => onReassess(risk)} />
+            <Button id={`peek-reassess-${risk.id}`} label={t("risks.reassess")} variant="primary" isDisabled={disabled} onClick={() => onReassess(risk)} />
           )}
           {canManage && isClosed && onReopenRisk && (
-            <Button id={`peek-reopen-${risk.id}`} label="Reopen risk" variant="primary" isDisabled={disabled} onClick={() => onReopenRisk(risk)} />
+            <Button id={`peek-reopen-${risk.id}`} label={t("risks.reopenRisk")} variant="primary" isDisabled={disabled} onClick={() => onReopenRisk(risk)} />
           )}
         </>
       ) : undefined}
@@ -103,61 +105,61 @@ export default function RiskPeek({
           <EmptyState
             isCompact
             headingLevel={3}
-            title="Risk not found"
-            description="It may not exist in this workspace."
+            title={t("risks.missing")}
+            description={t("risks.missingHint")}
           />
         ) : status === "error" ? (
           <PageFailure
             kind="load"
-            title="Could not load this risk."
+            title={t("risks.loadFailed")}
             onRetry={onRetry}
           />
         ) : (
-          <PeekSkeleton label="Loading risk" />
+          <PeekSkeleton label={t("risks.loadingRisk")} />
         )
       ) : (
         <>
           <ContentStack>
             {risk.draft && !risk.closure && (
               <Text color="secondary">
-                Added from the common risks with a suggested rating and treatment. Reassess it to confirm or change them.
+                {t("risks.draftHint")}
               </Text>
             )}
             <Facts placement="peek">
-              <MetadataListItem label="Owner">
+              <MetadataListItem label={t("risks.owner")}>
                 <MemberPerson person={risk.owner} operator={risk.ownerActive} inline />
               </MetadataListItem>
-              <MetadataListItem label="Inherent rating">
+              <MetadataListItem label={t("risks.inherentRating")}>
                 <Text color={inherentRating ? "primary" : "secondary"}>
-                  {inherentRating ?? "Not assessed"}
+                  {inherentRating ?? t("risks.notAssessed")}
                 </Text>
               </MetadataListItem>
-              <MetadataListItem label="Residual rating">
+              <MetadataListItem label={t("risks.residualRating")}>
                 <Text color={residualRating ? "primary" : "secondary"}>
-                  {residualRating ?? "Not assessed"}
+                  {residualRating ?? t("risks.notAssessed")}
                 </Text>
               </MetadataListItem>
-              <MetadataListItem label="Treatment">
+              <MetadataListItem label={t("risks.treatment")}>
                 <RiskTreatmentCell risk={risk} />
               </MetadataListItem>
               {risk.exceptions.length > 0 && (
-                <MetadataListItem label="Check exceptions">
-                  <Text hasTabularNumbers>{risk.exceptions.length}</Text>
+                <MetadataListItem label={t("risks.checkExceptions")}>
+                  <Text hasTabularNumbers>{formatInlineCount(risk.exceptions.length)}</Text>
                 </MetadataListItem>
               )}
-              <MetadataListItem label="Updated">
+              <MetadataListItem label={t("risks.updated")}>
                 <DateText value={risk.revisedAt} withTime />
               </MetadataListItem>
             </Facts>
-            <PeekBlock title="Risk statement">
+            <PeekBlock title={t("risks.riskStatement")}>
               <WrittenText as="p">{risk.riskStatement}</WrittenText>
             </PeekBlock>
           </ContentStack>
           {risk.closure && (
-            <PeekBlock title="Closure">
+            <PeekBlock title={t("risks.closure")}>
               <ContentStack>
                 <Facts placement="peek">
-                  <MetadataListItem label="Closed by">
+                  <MetadataListItem label={t("risks.closedBy")}>
                     <TightStack>
                       <MemberPerson person={risk.closure.closedBy} inline />
                       <Text type="supporting" color="secondary">
@@ -171,12 +173,12 @@ export default function RiskPeek({
             </PeekBlock>
           )}
           {risk.treatment && (
-            <PeekBlock title="Treatment plan">
+            <PeekBlock title={t("risks.treatmentPlan")}>
               <WrittenText as="p">{risk.treatment.rationale}</WrittenText>
             </PeekBlock>
           )}
           {annexACodes.length > 0 && (
-            <PeekBlock title="ISO 27001 Annex A references">
+            <PeekBlock title={t("risks.annexReferences")}>
               <InlineFacts
                 tone="body"
                 items={annexACodes.map((code) => <RequirementCode key={code}>{code}</RequirementCode>)}
@@ -184,10 +186,10 @@ export default function RiskPeek({
             </PeekBlock>
           )}
           {risk.scopeEntries.length > 0 && (
-            <PeekBlock title="Scope entries">
-              <Rows aria-label="Scope entries">
+            <PeekBlock title={t("risks.scopeEntries")}>
+              <Rows aria-label={t("risks.scopeEntries")}>
                 {risk.scopeEntries.map((entry) => (
-                  <ListItem key={entry.id} label={entry.name} description={scopeKinds[entry.kind]} />
+                  <ListItem key={entry.id} label={entry.name} description={t(`risks.scope.${entry.kind}`)} />
                 ))}
               </Rows>
             </PeekBlock>

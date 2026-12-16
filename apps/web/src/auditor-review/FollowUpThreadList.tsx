@@ -1,3 +1,4 @@
+import { Trans, useTranslation } from "react-i18next";
 import { Button } from "@astryxdesign/core/Button";
 import { FormLayout } from "@astryxdesign/core/FormLayout";
 import { Text } from "@astryxdesign/core/Text";
@@ -9,7 +10,7 @@ import { type MemberViewer, useMemberPeople } from "../people/useMemberPeople";
 import { API_LIMITS, TEXT_MAX } from "../shared/limits";
 import { createRequestId } from "../shared/requestId";
 import { Actions, ContentStack, DividerRows, InlineRow, TightStack, TimelineEntry } from "../ui/layout";
-import { LifecycleText } from "../ui/status/LifecycleText";
+import { StatusMark } from "../ui/status/StatusMark";
 import { WrittenText } from "../ui/WrittenText";
 import { CheckTimestamp } from "../WorkspaceOverview";
 import { MessagePicker } from "./MessageTemplates";
@@ -66,6 +67,7 @@ function FollowUpCard({
     onCommitted: () => void,
   ) => Promise<WriteOutcome>;
 }) {
+  const { t } = useTranslation("audit-review");
   const [replyOpen, setReplyOpen] = useState(false);
   const [replyNote, setReplyNote] = useState("");
   const [sourceReference, setSourceReference] = useState("");
@@ -149,10 +151,10 @@ function FollowUpCard({
     >
       <TimelineEntry
         title={<FollowUpTargetText target={target} isTitle />}
-        status={<LifecycleText kind="follow_up" state={followUp.status} />}
+        status={<StatusMark form={followUp.status === "resolved" ? "done" : followUp.status === "superseded" ? "plain" : "progress"} label={t(followUp.status)} />}
         meta={[
           <InlineRow key="by" as="span">
-            <Text as="span" type="supporting" color="secondary">Requested by</Text>
+            <Text as="span" type="supporting" color="secondary">{t("requestedBy")}</Text>
             {people(followUp.requestedBy)}
           </InlineRow>,
           <CheckTimestamp key="at" value={followUp.requestedAt} />,
@@ -164,13 +166,13 @@ function FollowUpCard({
       <InlineRow justify="between">
         <Text as="p" color="secondary">
           {isHistoricalDigest
-            ? "Bound to an earlier revision of this evidence."
-            : "Bound to the current revision of this evidence."}
+            ? t("boundToAnEarlierRevisionOfThisEvidence")
+            : t("boundToTheCurrentRevisionOfThisEvidence")}
         </Text>
         {isHistoricalDigest && (
           <Button
             ref={snapshotTriggerRef}
-            label={inspectedDigest === followUp.evidenceRevisionDigest ? "Hide snapshot" : "Inspect snapshot"}
+            label={inspectedDigest === followUp.evidenceRevisionDigest ? t("hideSnapshot") : t("inspectSnapshot")}
             aria-expanded={inspectedDigest === followUp.evidenceRevisionDigest}
             variant="ghost"
             onClick={() => onInspectSnapshot(followUp.evidenceRevisionDigest, snapshotTriggerRef.current)}
@@ -184,8 +186,8 @@ function FollowUpCard({
         <TightStack>
           <InlineRow>
             <Text as="span" type="supporting" color="secondary" hasTabularNumbers>
-              Resolved <CheckTimestamp value={followUp.resolvedAt} />
-              {followUp.resolvedBy && " by"}
+              <Trans ns="audit-review" i18nKey={followUp.resolvedBy ? "resolvedBy" : "resolvedOn"}
+                components={{ date: <CheckTimestamp value={followUp.resolvedAt} /> }} />
             </Text>
             {followUp.resolvedBy && people(followUp.resolvedBy)}
           </InlineRow>
@@ -197,7 +199,7 @@ function FollowUpCard({
 
       {followUp.status === "superseded" && (
         <Text as="p" color="secondary">
-          Superseded by a newer evidence revision. This thread is read-only; open a new follow-up on the current revision if clarification is still needed.
+          {t("supersededByANewerEvidenceRevisionThisThread")}
         </Text>
       )}
 
@@ -205,7 +207,7 @@ function FollowUpCard({
         <Actions stretchBelow="narrow">
           <Button
             ref={replyTriggerRef}
-            label={followUp.responses.length > 0 ? "Add follow-up response" : "Respond to follow-up"}
+            label={followUp.responses.length > 0 ? t("addFollowUpResponse") : t("respondToFollowUp")}
             variant="secondary"
             isDisabled={busy}
             onClick={() => {
@@ -221,8 +223,8 @@ function FollowUpCard({
           <ContentStack>
             <FormLayout defaultOptionality="required">
               <TextArea
-                label="Operator response"
-                description="Share clarification or supporting context. Recorded connector observations remain unchanged."
+                label={t("operatorResponse")}
+                description={t("shareClarificationOrSupportingContextRecordedConnectorObservations")}
                 value={replyNote}
                 onChange={setReplyNote}
                 rows={3}
@@ -232,24 +234,24 @@ function FollowUpCard({
                 hasAutoFocus
               />
               <TextInput
-                label="Source reference"
+                label={t("sourceReferenceText")}
                 isOptional
-                description="Optional HTTPS URL or change ticket identifier."
+                description={t("optionalHTTPSURLOrChangeTicketIdentifier")}
                 value={sourceReference}
                 onChange={setSourceReference}
-                placeholder="https://tickets.example.internal/CHG-8841"
+                placeholder={t("ticketExample")}
                 isDisabled={busy}
               />
             </FormLayout>
             <Actions stretchBelow="narrow">
               <Button
                 type="submit"
-                label="Post response"
+                label={t("postResponse")}
                 isLoading={busy}
                 isDisabled={!replyNote.trim() || busy}
               />
               <Button
-                label="Cancel"
+                label={t("cancel")}
                 variant="ghost"
                 isDisabled={busy}
                 onClick={() => {
@@ -267,7 +269,7 @@ function FollowUpCard({
         <Actions stretchBelow="narrow">
           <Button
             ref={resolveTriggerRef}
-            label="Mark resolved"
+            label={t("markResolved")}
             variant="secondary"
             isDisabled={busy}
             onClick={() => {
@@ -285,9 +287,9 @@ function FollowUpCard({
               <MessagePicker value={resolutionNote} onChange={setResolutionNote} busy={busy} limit={API_LIMITS.reviewMessageMax} />
               <TextArea
                 maxLength={API_LIMITS.reviewMessageMax}
-                label="Resolution note"
+                label={t("resolutionNote")}
                 isOptional
-                description="Optional note confirming how the follow-up was verified."
+                description={t("optionalNoteConfirmingHowTheFollowUpWas")}
                 value={resolutionNote}
                 onChange={setResolutionNote}
                 isDisabled={busy}
@@ -297,12 +299,12 @@ function FollowUpCard({
             <Actions stretchBelow="narrow">
               <Button
                 type="submit"
-                label="Confirm resolution"
+                label={t("confirmResolution")}
                 isLoading={busy}
                 isDisabled={busy}
               />
               <Button
-                label="Cancel"
+                label={t("cancel")}
                 variant="ghost"
                 isDisabled={busy}
                 onClick={() => {

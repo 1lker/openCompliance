@@ -36,6 +36,13 @@ pub const VIEWED_EVENT_KINDS: &[&str] = &[
 
 /// Every `access_events.kind` admitted on main paired with its plain-English label.
 pub const EVENT_LABELS: &[(&str, &str)] = &[
+    ("linear_sync", "Task synced from Linear"),
+    ("asana_sync", "Task synced from Asana"),
+    ("linear_conflict", "Linear sync conflict"),
+    ("asana_conflict", "Asana sync conflict"),
+    ("slack_conflict", "Slack sync conflict"),
+    ("slack_completed", "Task completed in Slack"),
+    ("slack_acknowledged", "Policy acknowledged in Slack"),
     ("access_issued", "Access granted"),
     ("access_revoked", "Access revoked"),
     ("signed_in", "Signed in"),
@@ -965,7 +972,11 @@ mod tests {
         include_str!("../../../../migrations/0347_policy_signatures.sql"),
         include_str!("../../../../migrations/0348_cookie_consent.sql"),
         include_str!("../../../../migrations/0350_governance_registers.sql"),
+<<<<<<< HEAD
         include_str!("../../../../migrations/0353_trust_updates.sql"),
+=======
+        include_str!("../../../../migrations/0412_task_sync.sql"),
+>>>>>>> refs/pr/main
     ];
     const CUSTOM_ROLES_CHECK: &str = include_str!("../../../../migrations/0310_custom_roles.sql");
     const LAST_LITERAL_CHECK: &str = include_str!("../../../../migrations/0308_ai_drafting.sql");
@@ -1004,7 +1015,11 @@ mod tests {
             db_kinds.insert(&rest[..end]);
             rest = &rest[end + 1..];
         }
+<<<<<<< HEAD
         assert_eq!(db_kinds.len(), 414);
+=======
+        assert_eq!(db_kinds.len(), 420);
+>>>>>>> refs/pr/main
         let known: BTreeSet<&str> = EVENT_LABELS.iter().map(|(kind, _)| *kind).collect();
         let missing: Vec<&str> = db_kinds.difference(&known).copied().collect();
         assert!(

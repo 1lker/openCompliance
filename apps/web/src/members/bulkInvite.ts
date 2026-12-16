@@ -126,11 +126,3 @@ export function readInvitationList(text: string): InvitationList {
   });
   return { people, skipped };
 }
-
-/** Why a line was skipped, as the list of skipped lines says it. */
-export const skippedReasons: Record<SkippedLine["reason"], string> = {
-  no_email: "no email address",
-  invalid_email: "not an email address",
-  repeated: "listed twice",
-  long_name: `name over ${TITLE_MAX} characters`,
-};
