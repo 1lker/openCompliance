@@ -114,13 +114,31 @@ async fn only_administrators_can_map_a_group_and_changes_keep_their_actor() {
     let cookie = sign_in(&pool, &app, &dir.workspace, "other").await;
     sqlx::query("UPDATE workspace_members SET presets=ARRAY['contributor']::member_preset[] WHERE workspace_id=$1 AND member_id='other'")
         .bind(&dir.workspace).execute(&pool).await.unwrap();
-    for (credentials, expected) in [
-        (Credentials::Token(&dir.bearer), StatusCode::UNAUTHORIZED),
-        (Credentials::Session(&cookie), StatusCode::FORBIDDEN),
-    ] {
-        let result=send(&app,Method::PUT,MAPPING,credentials,Some(json!({"workspaceId":dir.workspace,"memberId":"other","groupId":group,"requestId":"refused","preset":"approver"}))).await;
-        assert_eq!(result.status, expected);
-    }
+    let mapping = json!({
+        "workspaceId": dir.workspace, "memberId": "other", "groupId": group,
+        "requestId": "refused", "preset": "approver"
+    });
+    // Supply the allowed Origin so the write reaches session authentication.
+    let bearer_only = Request::builder()
+        .method(Method::PUT)
+        .uri(MAPPING)
+        .header(header::ORIGIN, ORIGIN)
+        .header(header::AUTHORIZATION, format!("Bearer {}", dir.bearer))
+        .header(header::CONTENT_TYPE, "application/json")
+        .body(Body::from(mapping.to_string()))
+        .unwrap();
+    let response = app.clone().oneshot(bearer_only).await.unwrap();
+    assert_eq!(response.status(), StatusCode::UNAUTHORIZED);
+    let refused = send(
+        &app,
+        Method::PUT,
+        MAPPING,
+        Credentials::Session(&cookie),
+        Some(mapping),
+    )
+    .await;
+    assert_eq!(refused.status, StatusCode::FORBIDDEN);
+    assert_eq!(refused.error(), "role_not_allowed");
     assert_eq!(
         dir.map(&app, &group, Some("administrator")).await.status,
         StatusCode::BAD_REQUEST
