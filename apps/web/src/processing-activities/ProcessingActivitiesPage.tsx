@@ -48,6 +48,7 @@ import {
   ActivityLifecycleText,
   ActivityReviewFact,
   DpiaStatusText,
+  MissingLegalBasisText,
 } from "./ProcessingActivityStatus";
 import {
   useChangeActivityStatusMutation,
@@ -114,7 +115,7 @@ function activityCountText(count: number, summary: ProcessingActivitySummary | n
   return `${count} ${noun(count)}`;
 }
 
-/** A row's meta line: role, owner and legal basis, with a controller's missing legal basis in ink (max 3 facts). */
+/** A row's meta line: role, owner and legal basis, with a controller's missing legal basis as an attention mark (max 3 facts). */
 function activityMeta(activity: ProcessingActivity): ReactNode[] {
   return [
     processingRoleLabels[activity.role],
@@ -122,7 +123,7 @@ function activityMeta(activity: ProcessingActivity): ReactNode[] {
     activity.legalBasis
       ? legalBasisLabels[activity.legalBasis]
       : activity.role === "controller"
-        ? <Text key="missing-legal-basis" type="supporting" color="primary">No legal basis</Text>
+        ? <MissingLegalBasisText key="missing-legal-basis" size="supporting" />
         : null,
   ];
 }

@@ -13234,6 +13234,98 @@
         "x-required-capability": "any_internal_member | participant | reviewer"
       }
     },
+    "/api/comments/{id}/delete": {
+      "post": {
+        "tags": [
+          "open_compliance_views::record_comments"
+        ],
+        "operationId": "deleteRecordComment",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "Comment ID",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CommentDeletion"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "The comment is deleted: its text is gone, its mentions ask no one, and it shows only while replies stand under it; deleting it again changes nothing",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Comment"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid comment ID",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sign-in required; or a current session is required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Origin, session binding, or role refused; or the route does not admit the member's role",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Comment unavailable in this scope, or written by another member",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "The comment could not be deleted",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        },
+        "x-required-capability": "any_internal_member | participant"
+      }
+    },
     "/api/comments/{id}/done": {
       "post": {
         "tags": [
@@ -13314,6 +13406,108 @@
           },
           "500": {
             "description": "The mention could not be marked done",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        },
+        "x-required-capability": "any_internal_member | participant"
+      }
+    },
+    "/api/comments/{id}/edit": {
+      "post": {
+        "tags": [
+          "open_compliance_views::record_comments"
+        ],
+        "operationId": "editRecordComment",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "Comment ID",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CommentEdit"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "The comment with its new text and when it was edited; the same text again changes nothing",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Comment"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid comment ID or text",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sign-in required; or a current session is required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Origin, session binding, or role refused; or the route does not admit the member's role",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Comment unavailable in this scope, deleted, or written by another member",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "The comment's thread is resolved (comment_thread_resolved)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "The comment could not be saved",
             "content": {
               "application/json": {
                 "schema": {
@@ -35144,6 +35338,57 @@
         "x-required-capability": "privacy:workspace"
       }
     },
+    "/api/devices/mine": {
+      "get": {
+        "tags": [
+          "devices"
+        ],
+        "operationId": "listMyDevices",
+        "responses": {
+          "200": {
+            "description": "The managed devices assigned to the signed-in member's work email",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MyDevices"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sign-in required; or a current session is required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Workspace member or matching session required; or the route does not admit the member's role",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Devices could not be read",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        },
+        "x-required-capability": "any_internal_member | reviewer | tester | participant"
+      }
+    },
     "/api/documents": {
       "get": {
         "tags": [
@@ -45795,7 +46040,7 @@
             }
           },
           "409": {
-            "description": "Member ID or identity already in use, or the request ID was used for a different request",
+            "description": "Member ID, identity or contact email already in use by a member who is not deactivated, or the request ID was used for a different request",
             "content": {
               "application/json": {
                 "schema": {
@@ -53103,6 +53348,113 @@
           },
           "500": {
             "description": "Statement or export activity could not be recorded",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        },
+        "x-required-capability": "program_management:workspace"
+      }
+    },
+    "/api/program/devices": {
+      "get": {
+        "tags": [
+          "devices"
+        ],
+        "operationId": "listDevicePosture",
+        "parameters": [
+          {
+            "name": "q",
+            "in": "query",
+            "description": "Search a device name, serial number, OS version, or its person's name or email.",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "standing",
+            "in": "query",
+            "description": "`all` (default), `attention`, `not_reported`, `meets` or `unassigned`.",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "description": "Which devices the register lists.",
+              "enum": [
+                "all",
+                "attention",
+                "not_reported",
+                "meets",
+                "unassigned"
+              ]
+            }
+          },
+          {
+            "name": "person",
+            "in": "query",
+            "description": "Only the devices of this directory person.",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "page",
+            "in": "query",
+            "description": "1-based page of up to 50 devices.",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Up to 50 managed devices by person, with the security settings their device manager reports",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DeviceRegisterPage"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid filter or page",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sign-in required; or a current session is required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Program management required; or the route does not admit the member's role",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Devices could not be read",
             "content": {
               "application/json": {
                 "schema": {
@@ -76640,6 +76992,493 @@
         "x-required-capability": "program_management:workspace"
       }
     },
+    "/api/work-items/ad-hoc": {
+      "post": {
+        "tags": [
+          "remediation_tasks::ad_hoc"
+        ],
+        "operationId": "createAdHocTask",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/WriteAdHocTask"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Request replayed",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AdHocTask"
+                }
+              }
+            }
+          },
+          "201": {
+            "description": "Task created",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AdHocTask"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid task, a past due date, or an owner who may not hold assigned work",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sign-in required; or a current session is required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Access denied; or the route does not admit the member's role",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Workspace unavailable",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Request ID reused for a different task",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Task could not be recorded",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        },
+        "x-required-capability": "program_management:workspace"
+      }
+    },
+    "/api/work-items/ad-hoc/{id}": {
+      "get": {
+        "tags": [
+          "remediation_tasks::ad_hoc"
+        ],
+        "operationId": "readAdHocTask",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "Task ID",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The task",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AdHocTask"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid task ID",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sign-in required; or a current session is required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Access denied; or the route does not admit the member's role",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Task unavailable",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Task unavailable",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        },
+        "x-required-capability": "contribution:assigned_work"
+      },
+      "put": {
+        "tags": [
+          "remediation_tasks::ad_hoc"
+        ],
+        "operationId": "updateAdHocTask",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "Task ID",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/WriteAdHocTask"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Task updated, or unchanged",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AdHocTask"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid task or an owner who may not hold assigned work",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sign-in required; or a current session is required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Access denied; or the route does not admit the member's role",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Task unavailable",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "The task changed since it was read (revision_changed) or is closed (remediation_conflict)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Task could not be recorded",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        },
+        "x-required-capability": "program_management:workspace"
+      }
+    },
+    "/api/work-items/ad-hoc/{id}/complete": {
+      "post": {
+        "tags": [
+          "remediation_tasks::ad_hoc"
+        ],
+        "operationId": "completeAdHocTask",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "Task ID",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CompleteAdHocTask"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Task completed, or the same completion replayed; a repeating task's next occurrence is opened",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AdHocTask"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid request",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sign-in required; or a current session is required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Access denied; or the route does not admit the member's role",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Task unavailable",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Only the owner completes a task (remediation_not_assignee), or it is already closed (remediation_conflict)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Completion could not be recorded",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        },
+        "x-required-capability": "contribution:assigned_work"
+      }
+    },
+    "/api/work-items/ad-hoc/{id}/not-relevant": {
+      "post": {
+        "tags": [
+          "remediation_tasks::ad_hoc"
+        ],
+        "operationId": "markAdHocTaskNotRelevant",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "Task ID",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/MarkAdHocTaskNotRelevant"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Task closed as not relevant, or the same justification replayed; a repeating series ends",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AdHocTask"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid request or a missing justification",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sign-in required; or a current session is required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Access denied; or the route does not admit the member's role",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Task unavailable",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "The owner may not close their own task while another member manages the program (remediation_self_verification), or it is already closed (remediation_conflict)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Closure could not be recorded",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        },
+        "x-required-capability": "program_management:workspace"
+      }
+    },
     "/api/workspace/activity": {
       "get": {
         "tags": [
@@ -79784,6 +80623,138 @@
           }
         }
       },
+      "AdHocOutcome": {
+        "type": "string",
+        "description": "How a task was closed.",
+        "enum": [
+          "done",
+          "not_relevant"
+        ]
+      },
+      "AdHocRepeat": {
+        "type": "string",
+        "description": "How often a task comes back once it is completed.",
+        "enum": [
+          "none",
+          "weekly",
+          "monthly",
+          "quarterly",
+          "yearly"
+        ]
+      },
+      "AdHocTask": {
+        "type": "object",
+        "required": [
+          "id",
+          "title",
+          "details",
+          "owner",
+          "ownerEligible",
+          "dueOn",
+          "overdue",
+          "repeat",
+          "version",
+          "outcome",
+          "closureNote",
+          "closedBy",
+          "closedAt",
+          "createdBy",
+          "createdAt",
+          "previousTaskId",
+          "nextTaskId"
+        ],
+        "properties": {
+          "closedAt": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time"
+          },
+          "closedBy": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/PersonRef"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "closureNote": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The completion note, or the justification of a task closed as not relevant."
+          },
+          "createdAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "createdBy": {
+            "$ref": "#/components/schemas/PersonRef"
+          },
+          "details": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "dueOn": {
+            "type": "string",
+            "format": "date"
+          },
+          "id": {
+            "type": "string"
+          },
+          "nextTaskId": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The occurrence completing this one opened."
+          },
+          "outcome": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/AdHocOutcome"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "overdue": {
+            "type": "boolean"
+          },
+          "owner": {
+            "$ref": "#/components/schemas/PersonRef"
+          },
+          "ownerEligible": {
+            "type": "boolean",
+            "description": "Whether the owner may still hold assigned work; a task whose owner may not needs a new one."
+          },
+          "previousTaskId": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The occurrence this one follows, in a repeating series."
+          },
+          "repeat": {
+            "$ref": "#/components/schemas/AdHocRepeat"
+          },
+          "title": {
+            "type": "string"
+          },
+          "version": {
+            "type": "integer",
+            "format": "int32",
+            "description": "Increases with every edit; an edit names the version it read."
+          }
+        }
+      },
       "AddEmailDomain": {
         "type": "object",
         "required": [
@@ -81321,6 +82292,7 @@
           "state",
           "classification",
           "details",
+          "reviewOverdue",
           "firstSeenAt",
           "lastSeenAt",
           "changedAt"
@@ -81405,6 +82377,10 @@
             ],
             "format": "date",
             "description": "When a member reviews a manual asset next."
+          },
+          "reviewOverdue": {
+            "type": "boolean",
+            "description": "Whether the review day of an active asset has passed, by the server's clock."
           },
           "scopeEntry": {
             "oneOf": [
@@ -90902,6 +91878,10 @@
           "memberId": {
             "type": "string"
           },
+          "notRelevant": {
+            "type": "boolean",
+            "description": "Close the task as not relevant, with the note as its justification. Allowed on vendor\nfinding and data subject request tasks only, and not by the task's own\nassignee while another member manages the program."
+          },
           "note": {
             "type": "string",
             "description": "Why the task can close, up to 2,000 characters.",
@@ -90919,6 +91899,7 @@
           "run",
           "evidence",
           "decision",
+          "not_relevant",
           "effectiveness_review",
           "without_proof"
         ]
@@ -91297,6 +92278,8 @@
           "author",
           "body",
           "createdAt",
+          "editedAt",
+          "deleted",
           "mentions",
           "mentionOpen"
         ],
@@ -91310,6 +92293,18 @@
           "createdAt": {
             "type": "string",
             "format": "date-time"
+          },
+          "deleted": {
+            "type": "boolean",
+            "description": "True when its author deleted it: it stays only to hold the replies under it, and its body is\nempty."
+          },
+          "editedAt": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time",
+            "description": "When its author last edited it; null when it was never edited."
           },
           "id": {
             "type": "string"
@@ -91333,6 +92328,45 @@
             "description": "The comment that opened the thread this comment replies to; null for a comment that opens a\nthread."
           }
         }
+      },
+      "CommentDeletion": {
+        "type": "object",
+        "description": "Deletes a comment the signed-in member wrote.",
+        "required": [
+          "workspaceId",
+          "memberId"
+        ],
+        "properties": {
+          "memberId": {
+            "type": "string"
+          },
+          "workspaceId": {
+            "type": "string"
+          }
+        },
+        "additionalProperties": false
+      },
+      "CommentEdit": {
+        "type": "object",
+        "description": "Changes the text of a comment the signed-in member wrote.",
+        "required": [
+          "workspaceId",
+          "memberId",
+          "body"
+        ],
+        "properties": {
+          "body": {
+            "type": "string",
+            "description": "The comment's new text, up to 4,000 characters. Its mentions stay as they were."
+          },
+          "memberId": {
+            "type": "string"
+          },
+          "workspaceId": {
+            "type": "string"
+          }
+        },
+        "additionalProperties": false
       },
       "CommentThread": {
         "type": "object",
@@ -91451,6 +92485,30 @@
             "type": "integer",
             "format": "int32",
             "minimum": 1
+          }
+        },
+        "additionalProperties": false
+      },
+      "CompleteAdHocTask": {
+        "type": "object",
+        "required": [
+          "workspaceId",
+          "memberId"
+        ],
+        "properties": {
+          "memberId": {
+            "type": "string"
+          },
+          "note": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "What was done, up to 2,000 characters.",
+            "maxLength": 2000
+          },
+          "workspaceId": {
+            "type": "string"
           }
         },
         "additionalProperties": false
@@ -96686,6 +97744,16 @@
               }
             ]
           },
+          "impactScore": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int32",
+            "description": "Inherent impact from 1 to 5, banded like `likelihoodScore`.",
+            "maximum": 5,
+            "minimum": 1
+          },
           "likelihood": {
             "oneOf": [
               {
@@ -96695,6 +97763,16 @@
                 "type": "null"
               }
             ]
+          },
+          "likelihoodScore": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int32",
+            "description": "Inherent likelihood from 1 to 5. Sets `likelihood` to its band (1-2 low, 3 medium, 4-5\nhigh); a `likelihood` sent alone takes the score 1, 3 or 5.",
+            "maximum": 5,
+            "minimum": 1
           },
           "memberId": {
             "type": "string"
@@ -96718,6 +97796,16 @@
               }
             ]
           },
+          "residualImpactScore": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int32",
+            "description": "Residual impact from 1 to 5, banded like `likelihoodScore`.",
+            "maximum": 5,
+            "minimum": 1
+          },
           "residualLikelihood": {
             "oneOf": [
               {
@@ -96727,6 +97815,16 @@
                 "type": "null"
               }
             ]
+          },
+          "residualLikelihoodScore": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int32",
+            "description": "Residual likelihood from 1 to 5, banded like `likelihoodScore`.",
+            "maximum": 5,
+            "minimum": 1
           },
           "riskStatement": {
             "type": "string",
@@ -100687,6 +101785,75 @@
           "other"
         ]
       },
+      "DeviceOwner": {
+        "type": "object",
+        "description": "The person of the directory a device is assigned to.",
+        "required": [
+          "id",
+          "displayName",
+          "email"
+        ],
+        "properties": {
+          "displayName": {
+            "type": "string"
+          },
+          "email": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "id": {
+            "type": "string",
+            "description": "The directory person's ID."
+          }
+        }
+      },
+      "DeviceRegisterPage": {
+        "type": "object",
+        "required": [
+          "access",
+          "devices",
+          "sources",
+          "summary",
+          "total",
+          "page",
+          "pageSize"
+        ],
+        "properties": {
+          "access": {
+            "$ref": "#/components/schemas/Member"
+          },
+          "devices": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/PostureDevice"
+            }
+          },
+          "page": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "pageSize": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "sources": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/DeviceSource"
+            }
+          },
+          "summary": {
+            "$ref": "#/components/schemas/DeviceSummary"
+          },
+          "total": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Devices matching the filter."
+          }
+        }
+      },
       "DeviceRosterPlatform": {
         "type": "string",
         "description": "The operating system platform of a managed device, mapped into one common vocabulary.",
@@ -100700,6 +101867,73 @@
           "chromeos",
           "other"
         ]
+      },
+      "DeviceSource": {
+        "type": "object",
+        "description": "A connected device manager and when it last read its devices.",
+        "required": [
+          "provider",
+          "label",
+          "asOf",
+          "complete"
+        ],
+        "properties": {
+          "asOf": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "complete": {
+            "type": "boolean"
+          },
+          "label": {
+            "type": "string"
+          },
+          "provider": {
+            "$ref": "#/components/schemas/ConnectorProvider"
+          }
+        }
+      },
+      "DeviceStanding": {
+        "type": "string",
+        "description": "Where a device stands on the security settings its device manager reports.",
+        "enum": [
+          "meets",
+          "attention",
+          "not_reported"
+        ]
+      },
+      "DeviceSummary": {
+        "type": "object",
+        "description": "Counts over every device of the register, before any filter.",
+        "required": [
+          "total",
+          "meets",
+          "attention",
+          "notReported",
+          "unassigned"
+        ],
+        "properties": {
+          "attention": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "meets": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "notReported": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "total": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "unassigned": {
+            "type": "integer",
+            "format": "int64"
+          }
+        }
       },
       "DigestCadence": {
         "type": "string",
@@ -129371,6 +130605,28 @@
           }
         }
       },
+      "MarkAdHocTaskNotRelevant": {
+        "type": "object",
+        "required": [
+          "workspaceId",
+          "memberId",
+          "justification"
+        ],
+        "properties": {
+          "justification": {
+            "type": "string",
+            "description": "Why the task does not apply, up to 2,000 characters.",
+            "maxLength": 2000
+          },
+          "memberId": {
+            "type": "string"
+          },
+          "workspaceId": {
+            "type": "string"
+          }
+        },
+        "additionalProperties": false
+      },
       "MarkInboxReadRequest": {
         "type": "object",
         "description": "Which items to mark as read: some by id, or every one.",
@@ -129842,6 +131098,13 @@
                 "type": "null"
               }
             ]
+          },
+          "secondFactor": {
+            "type": [
+              "boolean",
+              "null"
+            ],
+            "description": "Whether the member's latest identity sign-in used a second factor, as the identity\nprovider reported it. Null when they have not signed in with the provider since this is\nrecorded, or the provider did not say."
           },
           "tombstonedAt": {
             "type": [
@@ -134139,6 +135402,25 @@
               "string",
               "null"
             ]
+          }
+        }
+      },
+      "MyDevices": {
+        "type": "object",
+        "required": [
+          "access",
+          "devices"
+        ],
+        "properties": {
+          "access": {
+            "$ref": "#/components/schemas/Member"
+          },
+          "devices": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/PostureDevice"
+            },
+            "description": "The devices assigned to the signed-in member's work email."
           }
         }
       },
@@ -145331,6 +146613,95 @@
         },
         "additionalProperties": false
       },
+      "PostureDevice": {
+        "type": "object",
+        "description": "One managed device with what its device manager reports.",
+        "required": [
+          "provider",
+          "source",
+          "deviceId",
+          "name",
+          "serialNumber",
+          "platform",
+          "osVersion",
+          "lastSeenAt",
+          "owner",
+          "userNamed",
+          "diskEncrypted",
+          "standing",
+          "sourceComplete"
+        ],
+        "properties": {
+          "deviceId": {
+            "type": "string",
+            "description": "The device manager's own ID for the device."
+          },
+          "diskEncrypted": {
+            "type": [
+              "boolean",
+              "null"
+            ],
+            "description": "The connector's disk encryption verdict for the device; null when its check does not decide\nthe device (not seen within the operator's window, out of scope, or not reported)."
+          },
+          "lastSeenAt": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time"
+          },
+          "name": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "osVersion": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "owner": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/DeviceOwner",
+                "description": "The person the device is assigned to; null when the device manager names no user, or one\nwho is not in the people directory."
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "platform": {
+            "$ref": "#/components/schemas/DeviceRosterPlatform"
+          },
+          "provider": {
+            "$ref": "#/components/schemas/ConnectorProvider"
+          },
+          "serialNumber": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "source": {
+            "type": "string",
+            "description": "The device manager, as operators name it."
+          },
+          "sourceComplete": {
+            "type": "boolean",
+            "description": "False when the source's last read was incomplete: the device is as of its last full read."
+          },
+          "standing": {
+            "$ref": "#/components/schemas/DeviceStanding"
+          },
+          "userNamed": {
+            "type": "boolean",
+            "description": "Whether the device manager names a user for the device. Fleet and JumpCloud never do; an\nIntune device names its user by `userPrincipalName`, which may differ from the person's email."
+          }
+        }
+      },
       "PrepareAuditRequestAnswer": {
         "type": "object",
         "required": [
@@ -146538,6 +147909,16 @@
               }
             ]
           },
+          "impactScore": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int32",
+            "description": "Inherent impact from 1 to 5; `impact` is its band.",
+            "maximum": 5,
+            "minimum": 1
+          },
           "likelihood": {
             "oneOf": [
               {
@@ -146547,6 +147928,16 @@
                 "type": "null"
               }
             ]
+          },
+          "likelihoodScore": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int32",
+            "description": "Inherent likelihood from 1 to 5; `likelihood` is its band.",
+            "maximum": 5,
+            "minimum": 1
           },
           "owner": {
             "$ref": "#/components/schemas/PersonRef",
@@ -146579,6 +147970,16 @@
               }
             ]
           },
+          "residualImpactScore": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int32",
+            "description": "Residual impact from 1 to 5; `residualImpact` is its band.",
+            "maximum": 5,
+            "minimum": 1
+          },
           "residualLikelihood": {
             "oneOf": [
               {
@@ -146588,6 +147989,16 @@
                 "type": "null"
               }
             ]
+          },
+          "residualLikelihoodScore": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int32",
+            "description": "Residual likelihood from 1 to 5; `residualLikelihood` is its band.",
+            "maximum": 5,
+            "minimum": 1
           },
           "revisedAt": {
             "type": "string",
@@ -157748,6 +159159,16 @@
               }
             ]
           },
+          "impactScore": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int32",
+            "description": "Inherent impact from 1 to 5.",
+            "maximum": 5,
+            "minimum": 1
+          },
           "likelihood": {
             "oneOf": [
               {
@@ -157757,6 +159178,16 @@
                 "type": "null"
               }
             ]
+          },
+          "likelihoodScore": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int32",
+            "description": "Inherent likelihood from 1 to 5; see `CreateProgramRisk.likelihoodScore`.",
+            "maximum": 5,
+            "minimum": 1
           },
           "memberId": {
             "type": "string"
@@ -157780,6 +159211,16 @@
               }
             ]
           },
+          "residualImpactScore": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int32",
+            "description": "Residual impact from 1 to 5.",
+            "maximum": 5,
+            "minimum": 1
+          },
           "residualLikelihood": {
             "oneOf": [
               {
@@ -157789,6 +159230,16 @@
                 "type": "null"
               }
             ]
+          },
+          "residualLikelihoodScore": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int32",
+            "description": "Residual likelihood from 1 to 5.",
+            "maximum": 5,
+            "minimum": 1
           },
           "riskStatement": {
             "type": "string",
@@ -159046,6 +160497,29 @@
             "type": "string"
           }
         }
+      },
+      "RiskScores": {
+        "type": "object",
+        "description": "A likelihood and an impact score from 1 to 5.",
+        "required": [
+          "likelihood",
+          "impact"
+        ],
+        "properties": {
+          "impact": {
+            "type": "integer",
+            "format": "int32",
+            "maximum": 5,
+            "minimum": 1
+          },
+          "likelihood": {
+            "type": "integer",
+            "format": "int32",
+            "maximum": 5,
+            "minimum": 1
+          }
+        },
+        "additionalProperties": false
       },
       "RiskTreatment": {
         "type": "object",
@@ -173542,7 +175016,19 @@
           "inherent": {
             "oneOf": [
               {
-                "$ref": "#/components/schemas/RiskLevel"
+                "$ref": "#/components/schemas/RiskLevel",
+                "description": "The higher band of the inherent scores."
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "inherentScores": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/RiskScores",
+                "description": "Inherent likelihood and impact from 1 to 5; null until assessed."
               },
               {
                 "type": "null"
@@ -173552,7 +175038,30 @@
           "residual": {
             "oneOf": [
               {
-                "$ref": "#/components/schemas/RiskLevel"
+                "$ref": "#/components/schemas/RiskLevel",
+                "description": "The higher band of the residual scores."
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "residualScores": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/RiskScores",
+                "description": "Residual likelihood and impact from 1 to 5; null until assessed."
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "treatment": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/RiskTreatmentStrategy",
+                "description": "The chosen treatment; null until chosen."
               },
               {
                 "type": "null"
@@ -173568,7 +175077,18 @@
             "oneOf": [
               {
                 "$ref": "#/components/schemas/RiskLevel",
-                "description": "Before controls. Omit to preserve or send null to clear."
+                "description": "Before controls. Omit to preserve or send null to clear. A level sent without\n`inherentScores` records the scores 1, 3 or 5 for both likelihood and impact."
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "inherentScores": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/RiskScores",
+                "description": "Inherent likelihood and impact. Sets `inherent` to the higher band of the two scores\n(1-2 low, 3 medium, 4-5 high). Omit to preserve or send null to clear."
               },
               {
                 "type": "null"
@@ -173580,6 +175100,28 @@
               {
                 "$ref": "#/components/schemas/RiskLevel",
                 "description": "After controls. Requires an inherent level at least as high."
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "residualScores": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/RiskScores",
+                "description": "Residual likelihood and impact, banded like `inherentScores`. Their product may not exceed\nthe inherent product."
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "treatment": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/RiskTreatmentStrategy",
+                "description": "How the vendor risk is treated. Requires an inherent assessment. Omit to preserve or send\nnull to clear."
               },
               {
                 "type": "null"
@@ -175611,7 +177153,8 @@
           "open_incident_follow_up",
           "send_reminders",
           "start_renewal",
-          "complete_training"
+          "complete_training",
+          "complete_task"
         ]
       },
       "WorkCheckAccount": {
@@ -175909,7 +177452,8 @@
           "policy_acknowledgements_overdue",
           "policy_acknowledgement_renewal",
           "training",
-          "mention"
+          "mention",
+          "ad_hoc_task"
         ]
       },
       "WorkModel": {
@@ -176156,6 +177700,62 @@
             "description": "The workspace's checks by their latest recorded result."
           }
         }
+      },
+      "WriteAdHocTask": {
+        "type": "object",
+        "required": [
+          "workspaceId",
+          "memberId",
+          "title",
+          "ownerMemberId",
+          "dueOn",
+          "repeat"
+        ],
+        "properties": {
+          "details": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "maxLength": 2000
+          },
+          "dueOn": {
+            "type": "string",
+            "format": "date"
+          },
+          "expectedVersion": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int32",
+            "description": "Required when editing: the version the edit was made on."
+          },
+          "memberId": {
+            "type": "string"
+          },
+          "ownerMemberId": {
+            "type": "string"
+          },
+          "repeat": {
+            "$ref": "#/components/schemas/AdHocRepeat"
+          },
+          "requestId": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Required when creating: a replay with the same request ID returns the task it created."
+          },
+          "title": {
+            "type": "string",
+            "maxLength": 160
+          },
+          "workspaceId": {
+            "type": "string"
+          }
+        },
+        "additionalProperties": false
       },
       "WriteAuditFeedback": {
         "allOf": [

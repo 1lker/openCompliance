@@ -133,10 +133,10 @@ export type RiskDefinition = {
   riskStatement: string;
   ownerMemberId: string;
   scopeEntryIds: string[];
-  likelihood: RiskLevel | null;
-  impact: RiskLevel | null;
-  residualLikelihood: RiskLevel | null;
-  residualImpact: RiskLevel | null;
+  likelihood: RiskScore | null;
+  impact: RiskScore | null;
+  residualLikelihood: RiskScore | null;
+  residualImpact: RiskScore | null;
   treatment: Risk["treatment"];
   annexACodes: string[];
 };
@@ -159,6 +159,45 @@ type RiskDraft = Omit<
 
 const risksPath = "/api/program/risks";
 export const riskLevels: Record<RiskLevel, string> = { low: "Low", medium: "Medium", high: "High" };
+/** The five-point likelihood and impact scale. */
+export const RISK_SCORES = [1, 2, 3, 4, 5] as const;
+export type RiskScore = (typeof RISK_SCORES)[number];
+export const likelihoodScores: Record<RiskScore, string> = {
+  1: "Rare", 2: "Unlikely", 3: "Possible", 4: "Likely", 5: "Almost certain",
+};
+export const impactScores: Record<RiskScore, string> = {
+  1: "Negligible", 2: "Minor", 3: "Moderate", 4: "Major", 5: "Severe",
+};
+/** The score a rating made before scores existed stands for. */
+const levelScores: Record<RiskLevel, RiskScore> = { low: 1, medium: 3, high: 5 };
+
+/** The band of a score: 1-2 low, 3 medium, 4-5 high. */
+export function scoreLevel(score: RiskScore): RiskLevel {
+  return score <= 2 ? "low" : score === 3 ? "medium" : "high";
+}
+
+export function isRiskScore(value: unknown): value is RiskScore {
+  return typeof value === "number" && (RISK_SCORES as readonly number[]).includes(value);
+}
+
+type ScoredRisk = Pick<Risk, "likelihood" | "impact" | "residualLikelihood" | "residualImpact"
+  | "likelihoodScore" | "impactScore" | "residualLikelihoodScore" | "residualImpactScore">;
+export type RiskScores = Record<"likelihood" | "impact" | "residualLikelihood" | "residualImpact", RiskScore | null>;
+
+function scoreOf(score: number | null | undefined, level: RiskLevel | null | undefined): RiskScore | null {
+  if (isRiskScore(score)) return score;
+  return level ? levelScores[level] : null;
+}
+
+/** A risk's four scores; a server from before scores existed reads as the score its band stands for. */
+export function riskScoresOf(risk: Partial<ScoredRisk>): RiskScores {
+  return {
+    likelihood: scoreOf(risk.likelihoodScore, risk.likelihood),
+    impact: scoreOf(risk.impactScore, risk.impact),
+    residualLikelihood: scoreOf(risk.residualLikelihoodScore, risk.residualLikelihood),
+    residualImpact: scoreOf(risk.residualImpactScore, risk.residualImpact),
+  };
+}
 export const treatmentStrategies: Record<TreatmentStrategy, string> = {
   mitigate: "Mitigate", accept: "Accept", avoid: "Avoid", transfer: "Transfer",
 };
@@ -192,6 +231,18 @@ function riskLevel(value: unknown): value is RiskLevel | null {
   return value === null || (typeof value === "string" && Object.hasOwn(riskLevels, value));
 }
 
+/** A form value: an empty choice, or one of the five scores as text. */
+function draftScore(value: string | null): RiskScore | null | undefined {
+  if (value === null) return null;
+  const score = Number(value);
+  return isRiskScore(score) && String(score) === value ? score : undefined;
+}
+
+/** A score field the server sends: absent on an older server, else null or a score in the given band. */
+function decodedScore(value: unknown, level: RiskLevel | null): boolean {
+  return value === undefined || (value === null ? level === null : isRiskScore(value) && scoreLevel(value) === level);
+}
+
 function treatmentStrategy(value: unknown): value is TreatmentStrategy {
   return typeof value === "string" && Object.hasOwn(treatmentStrategies, value);
 }
@@ -218,9 +269,11 @@ export type RiskField =
   | "annexACodes";
 
 export function normalizeRisk(draft: RiskDraft): { value: RiskDefinition } | { errors: FieldProblems<RiskField> } {
-  const { ownerMemberId, likelihood, impact, strategy } = draft;
-  const residualLikelihood = draft.residualLikelihood ?? null;
-  const residualImpact = draft.residualImpact ?? null;
+  const { ownerMemberId, strategy } = draft;
+  const likelihood = draftScore(draft.likelihood);
+  const impact = draftScore(draft.impact);
+  const residualLikelihood = draftScore(draft.residualLikelihood ?? null);
+  const residualImpact = draftScore(draft.residualImpact ?? null);
   const title = trimProgramText(draft.title);
   const riskStatement = trimProgramText(draft.riskStatement);
   const rationale = trimProgramText(draft.rationale);
@@ -237,17 +290,17 @@ export function normalizeRisk(draft: RiskDraft): { value: RiskDefinition } | { e
   if (draft.scopeEntryIds.length > LINKED_ITEMS_MAX || !draft.scopeEntryIds.every(isProgramRecordId)) {
     errors.scope = `Choose up to ${LINKED_ITEMS_MAX} scope entries.`;
   }
-  if (!riskLevel(likelihood)) {
-    errors.likelihood = "Choose a qualitative likelihood or impact.";
+  if (likelihood === undefined) {
+    errors.likelihood = "Choose a likelihood from 1 to 5.";
   }
-  if (!riskLevel(impact)) {
-    errors.impact = "Choose a qualitative likelihood or impact.";
+  if (impact === undefined) {
+    errors.impact = "Choose an impact from 1 to 5.";
   }
-  if (!riskLevel(residualLikelihood)) {
-    errors.residualLikelihood = "Choose a qualitative residual likelihood.";
+  if (residualLikelihood === undefined) {
+    errors.residualLikelihood = "Choose a residual likelihood from 1 to 5.";
   }
-  if (!riskLevel(residualImpact)) {
-    errors.residualImpact = "Choose a qualitative residual impact.";
+  if (residualImpact === undefined) {
+    errors.residualImpact = "Choose a residual impact from 1 to 5.";
   }
   const rawAnnexA = draft.annexACodes ?? [];
   const trimmedAnnexA: string[] = [];
@@ -272,8 +325,8 @@ export function normalizeRisk(draft: RiskDraft): { value: RiskDefinition } | { e
       treatment = { strategy, rationale };
     }
   }
-  if (hasFieldProblems(errors) || !riskLevel(likelihood) || !riskLevel(impact)
-    || !riskLevel(residualLikelihood) || !riskLevel(residualImpact)) {
+  if (hasFieldProblems(errors) || likelihood === undefined || impact === undefined
+    || residualLikelihood === undefined || residualImpact === undefined) {
     return { errors };
   }
   const scopeEntryIds = [...new Set(draft.scopeEntryIds)].sort((left, right) => Number(BigInt(left) - BigInt(right)));
@@ -445,6 +498,9 @@ function decodeRisk(value: unknown): Risk {
     || (revision === 1 && (revisedAt !== createdAt || revisedByMemberId !== createdByMemberId))
     || !riskLevel(likelihood) || !riskLevel(impact)
     || !riskLevel(residualLikelihood) || !riskLevel(residualImpact)
+    || !decodedScore(raw.likelihoodScore, likelihood) || !decodedScore(raw.impactScore, impact)
+    || !decodedScore(raw.residualLikelihoodScore, residualLikelihood)
+    || !decodedScore(raw.residualImpactScore, residualImpact)
     || !Array.isArray(scopeEntries) || scopeEntries.length > LINKED_ITEMS_MAX
     || (raw.draft !== undefined && typeof raw.draft !== "boolean")) {
     throw new ControlScopeError();
@@ -464,6 +520,10 @@ function decodeRisk(value: unknown): Risk {
     ...people,
     id, title, riskStatement, ownerMemberId, ownerActive, scopeEntries: entries,
     likelihood, impact, residualLikelihood, residualImpact, annexACodes,
+    ...(isRiskScore(raw.likelihoodScore) ? { likelihoodScore: raw.likelihoodScore } : {}),
+    ...(isRiskScore(raw.impactScore) ? { impactScore: raw.impactScore } : {}),
+    ...(isRiskScore(raw.residualLikelihoodScore) ? { residualLikelihoodScore: raw.residualLikelihoodScore } : {}),
+    ...(isRiskScore(raw.residualImpactScore) ? { residualImpactScore: raw.residualImpactScore } : {}),
     ...(treatmentItemCounts ? { treatmentItemCounts } : {}),
     ...(treatmentControlCount !== undefined ? { treatmentControlCount } : {}),
     closure,
@@ -709,6 +769,10 @@ export async function reopenRisk(
   return risk;
 }
 
+function band(score: RiskScore | null) {
+  return score === null ? null : scoreLevel(score);
+}
+
 function riskPayloadFields(input: RiskDefinition, previous?: Risk) {
   const includeResidualLikelihood = input.residualLikelihood !== null || (previous?.residualLikelihood ?? null) !== null;
   const includeResidualImpact = input.residualImpact !== null || (previous?.residualImpact ?? null) !== null;
@@ -718,11 +782,15 @@ function riskPayloadFields(input: RiskDefinition, previous?: Risk) {
     riskStatement: input.riskStatement,
     ownerMemberId: input.ownerMemberId,
     scopeEntryIds: input.scopeEntryIds,
-    likelihood: input.likelihood,
-    impact: input.impact,
+    likelihood: band(input.likelihood),
+    impact: band(input.impact),
+    likelihoodScore: input.likelihood,
+    impactScore: input.impact,
     treatment: input.treatment,
-    ...(includeResidualLikelihood ? { residualLikelihood: input.residualLikelihood } : {}),
-    ...(includeResidualImpact ? { residualImpact: input.residualImpact } : {}),
+    ...(includeResidualLikelihood
+      ? { residualLikelihood: band(input.residualLikelihood), residualLikelihoodScore: input.residualLikelihood } : {}),
+    ...(includeResidualImpact
+      ? { residualImpact: band(input.residualImpact), residualImpactScore: input.residualImpact } : {}),
     ...(includeAnnexACodes ? { annexACodes: input.annexACodes } : {}),
   };
 }
@@ -735,12 +803,13 @@ async function writeRisk(
   });
   if (status !== 200 && status !== 201) throw new ControlScopeError();
   const risk = decodeRisk(payload.risk);
+  const scores = riskScoresOf(risk);
   const returnedCodes = risk.annexACodes ?? [];
   if (risk.revisedByMemberId !== access.memberId || risk.ownerMemberId !== input.ownerMemberId
     || (status === 201 && !risk.ownerActive) || risk.title !== input.title || risk.riskStatement !== input.riskStatement
-    || risk.likelihood !== input.likelihood || risk.impact !== input.impact
-    || (risk.residualLikelihood ?? null) !== input.residualLikelihood
-    || (risk.residualImpact ?? null) !== input.residualImpact
+    || scores.likelihood !== input.likelihood || scores.impact !== input.impact
+    || scores.residualLikelihood !== input.residualLikelihood
+    || scores.residualImpact !== input.residualImpact
     || returnedCodes.length !== input.annexACodes.length
     || returnedCodes.some((code, index) => code !== input.annexACodes[index])
     || risk.treatment?.strategy !== input.treatment?.strategy || risk.treatment?.rationale !== input.treatment?.rationale

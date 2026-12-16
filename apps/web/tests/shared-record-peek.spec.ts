@@ -62,7 +62,8 @@ function readMountToken(locator: Locator) {
 }
 
 // ---------------------------------------------------------------------------
-// Minimal register fixtures used by the kept tests
+// Minimal register fixtures used by the kept tests. The controls share one health group (Current), so the
+// Controls register stays one list.
 // ---------------------------------------------------------------------------
 
 const control1: Control = {
@@ -75,9 +76,9 @@ const control1: Control = {
   owner: priya,
   applicability: "applicable",
   applicabilityRationale: null,
-  nextReviewOn: "2026-11-20",
-  reviewDueOn: "2026-11-20",
-  reviewState: "overdue",
+  nextReviewOn: "2027-01-20",
+  reviewDueOn: "2027-01-20",
+  reviewState: "upcoming",
   freshness: { state: "current", date: "2026-12-01" },
   evidenceCadence: "continuous_automated",
   createdByMemberId: priya.id,
@@ -99,7 +100,7 @@ const control2: Control = {
   nextReviewOn: "2026-12-12",
   reviewDueOn: "2026-12-12",
   reviewState: "due_soon",
-  freshness: { state: "stale", date: "2026-06-30" },
+  freshness: { state: "current", date: "2026-12-01" },
   evidenceCadence: "periodic_manual",
 };
 

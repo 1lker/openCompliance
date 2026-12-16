@@ -12,7 +12,9 @@ import { focusAfterClosingModals, OverlayPresence } from "../ui/overlay/OverlayP
 import { Pager } from "../ui/states";
 import type { NavigateSearchOptions } from "../workspace-session/useWorkspaceNavigation";
 import { WorkspacePending } from "../WorkspaceFeedback";
-import AddMemberDialog from "./AddMemberDialog";
+import AddMemberDialog, { type BulkInvitation } from "./AddMemberDialog";
+import BulkInviteResultsDialog, { type BulkInviteOutcome } from "./BulkInviteResultsDialog";
+import { invitationEmailFailure, sendInvitationEmail, useInvitationEmailAvailable } from "./invitationEmail";
 import ChangePresetsDialog from "./ChangePresetsDialog";
 import ChangeRoleDialog from "./ChangeRoleDialog";
 import HandoverDrawer, { type HandoverInput, type HandoverPurpose, type HandoverWaiting } from "./HandoverDrawer";
@@ -20,6 +22,7 @@ import { memberInSentence, memberLabel } from "../people/personRecord";
 import { formatMemberPeekParam, MemberPeek, parseMemberPeekParam } from "./MemberPeek";
 import MemberTable, { type MemberAction } from "./MemberTable";
 import OneTimeCodeDialog from "./OneTimeCodeDialog";
+import { isPendingInvitation } from "./signInLinkText";
 import {
   memberRoles, presetLabels, type MemberChangeAfterHandover, type MemberPreset, type MemberRole, type MemberRow,
   type OneTimeCode, type OwnedWork, type OwnedWorkGroup, type RoleChange,
@@ -119,6 +122,9 @@ export default function MembersView({
   const toast = useActionToast();
   const [adding, setAdding] = useState(false);
   const [addError, setAddError] = useState("");
+  const [bulkProgress, setBulkProgress] = useState<{ done: number; total: number } | null>(null);
+  const [bulkOutcomes, setBulkOutcomes] = useState<BulkInviteOutcome[] | null>(null);
+  const emailAvailable = useInvitationEmailAvailable(access, adding);
   const [task, setTask] = useState<Task>();
   const [roleError, setRoleError] = useState("");
   const [focusTarget, setFocusTarget] = useState<FocusTarget>();
@@ -424,7 +430,9 @@ export default function MembersView({
   }
 
   function deactivated(member: MemberRow, fromPeek = false, handed = "") {
-    toast.done(`${memberInSentence(member)} was deactivated.${handed}`);
+    toast.done(isPendingInvitation(member)
+      ? `The invitation for ${memberInSentence(member)} was revoked.${handed}`
+      : `${memberInSentence(member)} was deactivated.${handed}`);
     closeTask(fromPeek ? { kind: "peek" } : nextMenuTarget(members ?? [], member.memberId));
   }
 
@@ -444,6 +452,58 @@ export default function MembersView({
     } else {
       setFocusTarget({ kind: "menu", memberId: result.member.memberId });
     }
+  }
+
+  /**
+   * Adds several people one after another, each with their own request, and emails each their invitation where the
+   * server can. A refusal of one person is listed and the rest go on; a lost session stops the run.
+   */
+  async function addMany({ people, role, presets }: BulkInvitation) {
+    if (bulkProgress) return;
+    setAddError("");
+    const outcomes: BulkInviteOutcome[] = [];
+    let stopped = false;
+    for (const [index, person] of people.entries()) {
+      if (stopped) {
+        outcomes.push({ person, kind: "not_tried" });
+        continue;
+      }
+      setBulkProgress({ done: index, total: people.length });
+      const result = await vm.add({
+        displayName: person.name, contactEmail: person.email, role,
+        ...(role === "operator" ? { presets: [...presets] } : {}), oidcSubject: null,
+      });
+      if (isFailure(result)) {
+        if (!result.message) {
+          stopped = true;
+          outcomes.push({ person, kind: "not_tried" });
+        } else {
+          outcomes.push({ person, kind: "failed", message: result.message });
+        }
+        continue;
+      }
+      if (!result.accessCode) {
+        outcomes.push({ person, kind: "added" });
+        continue;
+      }
+      if (!emailAvailable) {
+        outcomes.push({ person, kind: "link", code: result.accessCode });
+        continue;
+      }
+      try {
+        await sendInvitationEmail(result.accessCode.code);
+        outcomes.push({ person, kind: "emailed" });
+      } catch (error) {
+        outcomes.push({ person, kind: "link", code: result.accessCode, emailFailure: invitationEmailFailure(error) });
+      }
+    }
+    setBulkProgress(null);
+    if ((vm.search || searchDraft.trim()) && outcomes.some((outcome) => outcome.kind !== "failed" && outcome.kind !== "not_tried")) {
+      clearSearch();
+    }
+    if (outcomes.every((outcome) => outcome.kind === "not_tried")) return;
+    setAdding(false);
+    setBulkOutcomes(outcomes);
   }
 
   if (vm.status === "unavailable") {
@@ -532,11 +592,18 @@ export default function MembersView({
       <OverlayPresence value={adding}>
         <AddMemberDialog
           method={directory.signInMethod}
-          busy={vm.busy}
+          busy={vm.busy || bulkProgress !== null}
           error={addError}
+          progress={bulkProgress}
           onClose={() => { setAdding(false); setAddError(""); setFocusTarget({ kind: "add" }); }}
           onSubmit={(input) => void add(input)}
+          onSubmitMany={(invitation) => void addMany(invitation)}
         />
+      </OverlayPresence>
+      <OverlayPresence value={bulkOutcomes}>
+        {(outcomes) => (
+          <BulkInviteResultsDialog outcomes={outcomes} onClose={() => { setBulkOutcomes(null); setFocusTarget({ kind: "add" }); }} />
+        )}
       </OverlayPresence>
       <OverlayPresence value={roleTask}>
         {(active) => (
@@ -564,10 +631,16 @@ export default function MembersView({
         {(active) => (
           <ConfirmDialog
             onClose={() => closeTask(active.fromPeek ? { kind: "peek" } : { kind: "menu", memberId: active.member.memberId })}
-            title={`Deactivate ${memberLabel(active.member)}?`}
-            description={`${memberInSentence(active.member)} is signed out now. Their sign-in code, linked identity, review grants, audit engagement access and assignments end. Records they made stay attributed to them.`}
+            title={isPendingInvitation(active.member)
+              ? `Revoke the invitation for ${memberLabel(active.member)}?`
+              : `Deactivate ${memberLabel(active.member)}?`}
+            description={isPendingInvitation(active.member)
+              ? `Their invitation link stops working, and their assignments end. Add ${memberInSentence(active.member)} again to invite them later.`
+              : `${memberInSentence(active.member)} is signed out now. Their sign-in code, linked identity, review grants, audit engagement access and assignments end. Records they made stay attributed to them.`}
             error={active.error}
-            actionLabel={active.error ? "Retry deactivation" : "Deactivate member"}
+            actionLabel={isPendingInvitation(active.member)
+              ? active.error ? "Retry revoking" : "Revoke invitation"
+              : active.error ? "Retry deactivation" : "Deactivate member"}
             isBusy={vm.busy}
             onConfirm={() => void deactivate(active.member, active.fromPeek)}
           />

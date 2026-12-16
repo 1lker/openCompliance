@@ -34,6 +34,9 @@ import {
   useBulkSelection,
   ViewTabs,
   NarrowFilters,
+  RowSection,
+  RowSections,
+  SelectAllRow,
 } from "../ui/layout";
 import { useRecentlySavedRow } from "../ui/motion/useRecentlySavedRow";
 import { FullPageState, Pager } from "../ui/states";
@@ -78,6 +81,14 @@ import {
 } from "./registerRoute";
 import { isReviewState, REVIEW_FILTER_OPTIONS } from "./reviewFilter";
 import { SavedRevisionNotice } from "./SavedRevisionNotice";
+import {
+  CONTROL_SECTIONS,
+  controlSection,
+  SECTION_PREVIEW_ROWS,
+  useRemainingControlPages,
+  wholeRegister,
+  type ControlSectionKey,
+} from "./controlSections";
 import { isFreshnessState, type BulkControlOwnerOutcome, type Control } from "./transport";
 import { useControlRegister, usePeekedControl } from "./useControlRegister";
 import { ActionLink } from "../ui/layout/ActionLink";
@@ -265,7 +276,100 @@ export default function ControlRegister({
 
   const peekRoute = verifiedRoute?.peek;
   const peekId = peekRoute?.kind === "valid" ? peekRoute.id : undefined;
-  const inListPeek = findControl(peekId);
+  const controls = state.kind === "ready" ? state.controls : EMPTY_CONTROLS;
+
+  // Without a review or evidence-state filter, the first page is grouped by health over the whole register: the
+  // pages after it are read with the same filters and order (the API filters and sorts, it does not group).
+  const groupsByHealth = route.page === 1 && !route.review && !route.freshness;
+  const remainingPages = useRemainingControlPages(
+    access,
+    groupsByHealth ? listFilters : null,
+    groupsByHealth && state.kind === "ready" && !filtering ? { hasMore: state.hasMore, totalCount: state.totalCount } : null,
+  );
+  const remainingFailed = remainingPages.isError && (!remainingPages.data || remainingPages.isPlaceholderData);
+  const currentWhole = useMemo(() => {
+    if (!groupsByHealth || state.kind !== "ready" || filtering) return undefined;
+    if (!state.hasMore) return state.controls;
+    if (!remainingPages.data || remainingPages.isPlaceholderData) return undefined;
+    return wholeRegister(state.controls, remainingPages.data);
+  }, [groupsByHealth, state, filtering, remainingPages.data, remainingPages.isPlaceholderData]);
+  // While a filter or a later page is read, the groups keep the last whole register they showed.
+  const [lastWhole, setLastWhole] = useState<Control[] | null>(null);
+  if (currentWhole && currentWhole !== lastWhole) setLastWhole(currentWhole);
+  if (!groupsByHealth && lastWhole) setLastWhole(null);
+  const wholeControls = groupsByHealth && !remainingFailed ? (currentWhole ?? lastWhole) : null;
+  const groupsPending = groupsByHealth && !remainingFailed && !currentWhole;
+  const searching = route.q.trim() !== "";
+  const sections = useMemo(() => {
+    if (!wholeControls) return null;
+    const groups = CONTROL_SECTIONS
+      .map((section) => ({ ...section, rows: wholeControls.filter((control) => controlSection(control) === section.key) }))
+      .filter((section) => section.rows.length > 0);
+    // One group says nothing a plain list does not: the register stays one paged list.
+    if (groups.length < 2) return null;
+    // The groups that ask for work open; when there is none, the first group opens. A search opens every group, so
+    // no control it found starts hidden.
+    const asksForWork = groups.some((section) => section.isOpen);
+    return groups.map((section, index) => {
+      const startsOpen = searching || (asksForWork ? section.isOpen : index === 0);
+      // A fold choice holds while whether the group starts open stays the same.
+      return { ...section, startsOpen, foldKey: `${section.key}:${startsOpen}` };
+    });
+  }, [searching, wholeControls]);
+  const [foldChoices, setFoldChoices] = useState<Readonly<Record<string, boolean>>>({});
+  const setSectionOpen = useCallback((foldKey: string, isOpen: boolean) => {
+    setFoldChoices((choices) => ({ ...choices, [foldKey]: isOpen }));
+  }, []);
+  const openFoldKeys = useMemo(
+    () => new Set((sections ?? []).filter(({ foldKey, startsOpen }) => foldChoices[foldKey] ?? startsOpen).map(({ foldKey }) => foldKey)),
+    [foldChoices, sections],
+  );
+  const firstOpenFoldKey = sections?.find(({ foldKey }) => openFoldKeys.has(foldKey))?.foldKey;
+  const [shownInFull, setShownInFull] = useState<ReadonlySet<ControlSectionKey>>(() => new Set());
+  const sectionRows = useCallback(
+    (section: { key: ControlSectionKey; rows: Control[] }) => (
+      shownInFull.has(section.key) ? section.rows : section.rows.slice(0, SECTION_PREVIEW_ROWS)
+    ),
+    [shownInFull],
+  );
+  // The rows on screen, in order: the shown rows of the open groups, or the page. Selection and the peek's
+  // previous and next follow them.
+  const listedControls = useMemo(
+    () => (sections ? sections.filter(({ foldKey }) => openFoldKeys.has(foldKey)).flatMap(sectionRows) : controls),
+    [controls, openFoldKeys, sectionRows, sections],
+  );
+  // A peek opened on a row of a folded group, or past its first rows (a link, Back), opens that group in full, once
+  // for each control the peek opens on, so folding the group while the peek stays open holds.
+  const peekSection = sections && peekId
+    ? sections.find(({ rows }) => rows.some((control) => control.id === peekId))
+    : undefined;
+  const openedForPeek = useRef<string | null>(null);
+  useEffect(() => {
+    if (!peekId) {
+      openedForPeek.current = null;
+      return;
+    }
+    if (!peekSection || openedForPeek.current === peekId) return;
+    openedForPeek.current = peekId;
+    if (!openFoldKeys.has(peekSection.foldKey)) setSectionOpen(peekSection.foldKey, true);
+    if (!sectionRows(peekSection).some((control) => control.id === peekId)) {
+      setShownInFull((current) => new Set(current).add(peekSection.key));
+    }
+  }, [openFoldKeys, peekId, peekSection, sectionRows, setSectionOpen]);
+  const sectionTables = useRef(new Map<ControlSectionKey, HTMLTableElement>());
+  const focusAfterShowAll = useRef<ControlSectionKey | null>(null);
+  useLayoutEffect(() => {
+    const key = focusAfterShowAll.current;
+    if (!key) return;
+    focusAfterShowAll.current = null;
+    // The `Show all` button goes away with the click; the first row it added takes focus.
+    sectionTables.current.get(key)
+      ?.querySelectorAll("tbody tr")[SECTION_PREVIEW_ROWS]
+      ?.querySelector<HTMLElement>("a[href]")
+      ?.focus();
+  }, [shownInFull]);
+
+  const inListPeek = findControl(peekId) ?? (peekId ? wholeControls?.find((control) => control.id === peekId) : undefined);
   const peekState = usePeekedControl(access, peekRoute, inListPeek, verifiedRoute !== null && state.kind === "ready", onAccessChange);
 
   const navigateRoute = useCallback(
@@ -336,11 +440,10 @@ export default function ControlRegister({
     }
   }, [bulkTargets, bulkEvidenceTargets]);
 
-  const controls = state.kind === "ready" ? state.controls : EMPTY_CONTROLS;
   const owners = state.kind === "ready" ? state.owners : [];
   const frameworks = state.kind === "ready" ? state.frameworks : [];
   const bulkSelection = useBulkSelection({
-    rows: controls,
+    rows: listedControls,
     idKey: "id",
     getLabel: (control) => control.title,
     limit: BULK_SELECTION_MAX,
@@ -369,7 +472,7 @@ export default function ControlRegister({
 
   function handleBulkReassignSuccess(outcome: BulkControlOwnerOutcome) {
     const titleById = new Map<string, string>();
-    for (const control of controls) titleById.set(control.id, control.title);
+    for (const control of wholeControls ?? controls) titleById.set(control.id, control.title);
     for (const target of bulkTargets ?? []) titleById.set(target.id, target.title);
     const skipped: SkippedOwnerItem[] = outcome.skipped.map((item) => ({
       id: item.id,
@@ -438,9 +541,9 @@ export default function ControlRegister({
     return list;
   }, [frameworks, route.framework]);
 
-  const peekIndex = peekId ? controls.findIndex((control) => control.id === peekId) : -1;
-  const previousControl = peekIndex > 0 ? controls[peekIndex - 1] : undefined;
-  const nextControl = peekIndex >= 0 && peekIndex < controls.length - 1 ? controls[peekIndex + 1] : undefined;
+  const peekIndex = peekId ? listedControls.findIndex((control) => control.id === peekId) : -1;
+  const previousControl = peekIndex > 0 ? listedControls[peekIndex - 1] : undefined;
+  const nextControl = peekIndex >= 0 && peekIndex < listedControls.length - 1 ? listedControls[peekIndex + 1] : undefined;
 
   const formDrawer = (
     <OverlayPresence value={form && state.kind !== "unavailable" ? form : null}>
@@ -480,7 +583,9 @@ export default function ControlRegister({
     </OverlayPresence>
   );
 
-  if (!verifiedRoute || state.kind === "loading") {
+  // The first read of a register longer than a page waits for its later pages, so the groups do not replace the page.
+  const awaitingGroups = groupsPending && !lastWhole && !filtering && state.kind === "ready";
+  if (!verifiedRoute || state.kind === "loading" || awaitingGroups) {
     return (
       <>
         <WorkspacePending view="controls" />
@@ -597,9 +702,11 @@ export default function ControlRegister({
 
   const effectiveSort = route.sort ?? DEFAULT_CONTROL_SORT;
   const showToolbar = controls.length > 0 || filtered || route.page > 1 || Boolean(route.sort);
-  const countLabel = filtering
+  const countLabel = filtering || (sections && groupsPending)
     ? "Loading controls"
-    : controlsCountText(controls.length, state.totalCount, route.page, REGISTER_PAGE_SIZE, state.hasMore);
+    : sections && wholeControls
+      ? controlsCountText(wholeControls.length, wholeControls.length, 1, wholeControls.length, false)
+      : controlsCountText(controls.length, state.totalCount, route.page, REGISTER_PAGE_SIZE, state.hasMore);
   const secondaryFilterCount = (route.framework ? 1 : 0)
     + (route.owner ? 1 : 0)
     + (route.review ? 1 : 0)
@@ -754,7 +861,10 @@ export default function ControlRegister({
       title="The list could not be refreshed"
       description={<>Showing results loaded at <DateText value={staleSince} withTime />.</>}
       isRetrying={relisting}
-      onRetry={retryRelist}
+      onRetry={() => {
+        retryRelist();
+        if (remainingPages.isError) void remainingPages.refetch();
+      }}
     />
   ) : undefined;
 
@@ -783,7 +893,7 @@ export default function ControlRegister({
       focusKey: peekId ?? null,
       previousId: previousControl?.id,
       nextId: nextControl?.id,
-      hasNavigation: peekIndex >= 0 && controls.length > 1,
+      hasNavigation: peekIndex >= 0 && listedControls.length > 1,
     }
     : null;
 
@@ -870,7 +980,58 @@ export default function ControlRegister({
             />
           </PageHeaderActions>
         )}
-        {controls.length > 0 ? (
+        {sections ? (
+          <ContentStack>
+            {tablePlugins && <SelectAllRow selectAll={bulkSelection.selectAll} />}
+            <RowSections>
+              {sections.map((section) => {
+                const rows = sectionRows(section);
+                const isOpen = openFoldKeys.has(section.foldKey);
+                return (
+                  <RowSection
+                    key={section.key}
+                    label={section.label}
+                    count={section.rows.length}
+                    isOpen={isOpen}
+                    onOpenChange={(open) => setSectionOpen(section.foldKey, open)}
+                  >
+                    <RegisterTable
+                      kind="records"
+                      tableRef={(table: HTMLTableElement | null) => {
+                        if (table) sectionTables.current.set(section.key, table);
+                        else sectionTables.current.delete(section.key);
+                        // Focus comes back to the first open group's rows after a bulk action or a dialog.
+                        if (table && section.foldKey === firstOpenFoldKey) controlsTableRef.current = table;
+                      }}
+                      aria-label={section.label}
+                      aria-busy={filtering || groupsPending}
+                      data={rows}
+                      idKey="id"
+                      columns={columns}
+                      isOneColumnList
+                      plugins={tablePlugins}
+                      hasSelectAll={false}
+                      recentlySavedRowId={recentlySavedRowId}
+                      onRecentlySavedEnd={clearSaved}
+                    />
+                    {rows.length < section.rows.length && (
+                      <Link
+                        color="secondary"
+                        onClick={() => {
+                          focusAfterShowAll.current = section.key;
+                          setShownInFull((current) => new Set(current).add(section.key));
+                        }}
+                      >
+                        {`Show all ${section.rows.length}`}
+                      </Link>
+                    )}
+                  </RowSection>
+                );
+              })}
+            </RowSections>
+            {isAutoHeight && selectionToolbar}
+          </ContentStack>
+        ) : controls.length > 0 ? (
           <ContentStack>
             <RegisterTable
               kind="records"

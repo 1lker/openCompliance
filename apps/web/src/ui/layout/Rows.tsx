@@ -1,4 +1,5 @@
 import { Collapsible } from "@astryxdesign/core/Collapsible";
+import { HStack } from "@astryxdesign/core/HStack";
 import { Link } from "@astryxdesign/core/Link";
 import { List } from "@astryxdesign/core/List";
 import { VisuallyHidden } from "@astryxdesign/core/VisuallyHidden";
@@ -155,6 +156,48 @@ export function RowGroups({ children }: { children?: ReactNode }) {
 export function FoldedRows({ label, defaultIsOpen = false, children }: { label: string; defaultIsOpen?: boolean; children?: ReactNode }) {
   return (
     <Collapsible defaultIsOpen={defaultIsOpen} chevronPosition="start" trigger={<Text color="secondary">{label}</Text>}>
+      {children}
+    </Collapsible>
+  );
+}
+
+/**
+ * The groups of one list, each a `RowSection`, apart at the page's region rhythm (`gap={6}`), so a group's header reads
+ * as the start of a new group and not as one more row.
+ */
+export function RowSections({ children }: { children?: ReactNode }) {
+  return <VStack gap={6}>{children}</VStack>;
+}
+
+/**
+ * One group of a list as a section that folds, its label and count as the trigger ("Failed 49"): Astryx `Collapsible`
+ * with the chevron at the start. A list puts the group that needs action first and opens it; groups that need
+ * nothing start folded, so the first screen shows what to do (Linear's grouped lists).
+ */
+export function RowSection({ label, count, defaultIsOpen = true, isOpen, onOpenChange, children }: {
+  label: ReactNode;
+  count: number;
+  defaultIsOpen?: boolean;
+  /** Whether the section is open, for a list that opens a section itself (the one holding the row a peek shows). */
+  isOpen?: boolean;
+  onOpenChange?: (isOpen: boolean) => void;
+  children?: ReactNode;
+}) {
+  return (
+    <Collapsible
+      defaultIsOpen={defaultIsOpen}
+      isOpen={isOpen}
+      onOpenChange={onOpenChange}
+      chevronPosition="start"
+      trigger={(
+        // One row, so a label drawn as a status badge keeps its count beside it.
+        <HStack as="span" gap={1.5} vAlign="center">
+          <Text weight="medium">{label}</Text>
+          {" "}
+          <Text color="secondary">{count}</Text>
+        </HStack>
+      )}
+    >
       {children}
     </Collapsible>
   );

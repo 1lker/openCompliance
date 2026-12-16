@@ -3,6 +3,7 @@ import type { WorkspaceAccess } from "../src/api";
 import type { Control } from "../src/controls/transport";
 import { TITLE_MAX } from "../src/vendors/catalog";
 import { waitForFiniteAnimations } from "./support/animations";
+import { controlHealth } from "./support/controlHealth";
 import { revealFilterCombobox } from "./support/filterBar";
 import { person } from "./support/people";
 import { widePanelCap } from "./support/widePanelCap";
@@ -26,6 +27,7 @@ const baseControl: Control = {
   reviewDueOn: "2026-11-20",
   reviewState: "overdue",
   freshness: { state: "current", date: "2026-12-01" },
+  health: controlHealth("current", { evidenceDate: "2026-12-01" }),
   evidenceCadence: "continuous_automated",
   createdByMemberId: priya.id,
   createdAt: "2026-06-01T09:00:00Z",
@@ -47,6 +49,7 @@ const dueSoonControl: Control = {
   reviewDueOn: "2026-12-12",
   reviewState: "due_soon",
   freshness: { state: "stale", date: "2026-06-30" },
+  health: controlHealth("stale", { evidenceDate: "2026-06-30" }),
   evidenceCadence: "periodic_manual",
 };
 
@@ -64,6 +67,7 @@ const excludedControl: Control = {
   reviewDueOn: null,
   reviewState: null,
   freshness: { state: "never_provided", date: null },
+  health: controlHealth("excluded"),
   evidenceCadence: "one_time_design",
 };
 
@@ -123,13 +127,7 @@ for (const [evidenceItems, expectedHealth] of [
     const control: Control = {
       ...baseControl,
       freshness: { state: "never_provided", date: null },
-      health: {
-        state: "never_provided", evidenceDate: null, latestCheckResult: null, latestCheckAt: null,
-        failedChecks: 0, insufficientChecks: 0, notReportedChecks: 0, passedChecks: 0,
-        missingRequiredItems: 0, totalRequiredItems: 0, sourceProvider: null,
-        sourceDisconnected: false, sourceExplicitlyDisconnected: false,
-        openRemediationCount: 0, openRemediationDueOn: null,
-      },
+      health: controlHealth("never_provided"),
       sectionCounts: {
         evidenceItems, openEvidenceRequests: 0, frameworkRequirements: 0,
         policies: 0, scopeEntries: 0, reviews: 0, activityEvents: 0,
@@ -252,8 +250,8 @@ test("shows server review time state and current evidence freshness in the regis
   await mockRegister(page);
 
   await page.goto("/controls");
-  const table = page.getByRole("table", { name: "Control definitions" });
-  const row = (title: string) => table.getByRole("row").filter({ has: page.getByRole("link", { name: title }) });
+  // The register is grouped by health; each row keeps its own review state and evidence state.
+  const row = (title: string) => page.getByRole("main").getByRole("row").filter({ has: page.getByRole("link", { name: title }) });
 
   await expect(row(baseControl.title)).toContainText("Review overdue");
   await expect(row(baseControl.title).locator('time[datetime="2026-11-20"]')).toBeVisible();
@@ -264,6 +262,7 @@ test("shows server review time state and current evidence freshness in the regis
   await expect(row(dueSoonControl.title)).toContainText("Stale");
 
   // An excluded control says so in place of its evidence state; a missing review date is left out.
+  await page.getByRole("button", { name: "Excluded and retired 1", exact: true }).click();
   await expect(row(excludedControl.title)).toContainText("Excluded");
   await expect(row(excludedControl.title)).not.toContainText("Review");
 });
@@ -363,11 +362,12 @@ test("opens a control peek from the title link, steps with replace, keeps it acr
   await page.reload();
   await expect(page.getByRole("dialog", { name: baseControl.title })).toBeVisible();
 
-  // Stepping to Next replaces history so a single Back still closes the peek.
-  await page.getByRole("dialog", { name: baseControl.title }).getByRole("button", { name: "Next", exact: true }).click();
+  // Stepping replaces history so a single Back still closes the peek. The stale control's group (Needs attention)
+  // comes before the overdue review's, so it is the previous row.
+  await page.getByRole("dialog", { name: baseControl.title }).getByRole("button", { name: "Previous", exact: true }).click();
   await expect(page).toHaveURL("/controls?applicability=applicable&peek=control%3A14");
   await expect(page.getByRole("dialog", { name: dueSoonControl.title })).toBeVisible();
-  await page.getByRole("dialog", { name: dueSoonControl.title }).getByRole("button", { name: "Previous", exact: true }).click();
+  await page.getByRole("dialog", { name: dueSoonControl.title }).getByRole("button", { name: "Next", exact: true }).click();
   await expect(page).toHaveURL("/controls?applicability=applicable&peek=control%3A12");
 
   // Opening Request evidence from the peek header menu hides the peek while the form drawer is open, then restores it on Cancel.

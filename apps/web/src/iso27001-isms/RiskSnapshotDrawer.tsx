@@ -7,7 +7,7 @@ import { Fragment, type RefObject } from "react";
 import type { WorkspaceAccess } from "../api";
 import { NO_INDEPENDENT_APPROVER } from "../check-exceptions/approvalMark";
 import { riskReviewDateLabel } from "../risk-register/acceptance";
-import { formatRatingPair } from "../risk-register/riskStatus";
+import { formatLevelPair } from "../risk-register/riskStatus";
 import { isNotFoundError } from "../shared/apiError";
 import { DateText } from "../ui/DateText";
 import { formatDate } from "../ui/format";
@@ -165,10 +165,10 @@ export default function RiskSnapshotDrawer({
                     />
                     <Facts placement="stack">
                       <MetadataListItem label="Inherent rating">
-                        <Text>{formatRatingPair(risk.likelihood, risk.impact) ?? "Not assessed"}</Text>
+                        <Text>{formatLevelPair(risk.likelihood, risk.impact) ?? "Not assessed"}</Text>
                       </MetadataListItem>
                       <MetadataListItem label="Residual rating">
-                        <Text>{formatRatingPair(risk.residualLikelihood, risk.residualImpact) ?? "Not assessed"}</Text>
+                        <Text>{formatLevelPair(risk.residualLikelihood, risk.residualImpact) ?? "Not assessed"}</Text>
                       </MetadataListItem>
                       {risk.treatment && (
                         <MetadataListItem label="Treatment rationale">
