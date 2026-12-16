@@ -35,8 +35,8 @@ verdict wording, a percentage only as an active framework's readiness and never 
 ## Risk matrix
 
 - `SeverityGrid` with the rows' axis in its corner and `columnAxis` (lint) over the columns; `SeverityCell` steps:
-  empty faintest, low gray, medium warning, high error, so a low cell never looks empty. Dark: empty cells outlined,
-  medium and high at 40%, legend swatches 12 px at radius 3. `SeverityLegend` always present; each cell's name says
+  empty gray 2, low gray 5, medium amber (4 light, 6 dark), high red (6 light, 7 dark), so a low cell never looks
+  empty and high is the strongest. Dark: empty cells outlined. Legend swatches 12 px at radius 3. `SeverityLegend` always present; each cell's name says
   its band. No other screen tints by severity.
 
 ## Timelines and time

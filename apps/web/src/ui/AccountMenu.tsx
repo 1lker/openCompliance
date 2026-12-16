@@ -148,22 +148,25 @@ export function AccountMenu({
     ? trimmedName.split(/\s+/).filter(Boolean).map((part) => part[0]).filter((_, index, all) => index === 0 || index === all.length - 1).join("").toUpperCase()
     : "?";
   const avatar = <span className="oc-sb-avatar" aria-hidden="true">{initials}</span>;
-  const renderSidebarTrigger = (triggerProps: DropdownMenuTriggerProps) => (
-    <button type="button" className="oc-sb-btn oc-sb-btn-lg" aria-label={triggerLabel} {...triggerProps}>
-      {avatar}
-      <span className="oc-sb-lg-text">
-        <span className="oc-sb-lg-name">{primaryName}</span>
-        <span className="oc-sb-lg-note">{role}</span>
-      </span>
-      <ChevronsUpDown className="oc-sb-updown" size={16} strokeWidth={1.75} aria-hidden="true" />
-    </button>
-  );
-  // The avatar alone in the collapsed sidebar: its name and facts are a tooltip beside it, like every icon's, so it
-  // never covers the Settings icon above it.
-  const renderCollapsedTrigger = (triggerProps: DropdownMenuTriggerProps) => (
-    <Tooltip content={collapsedLabel} placement="end" isEnabled={!menuOpen}>
-      <button type="button" className="oc-sb-btn oc-sb-btn-lg" aria-label={collapsedLabel} {...triggerProps}>
+  // One trigger for the open sidebar and the icon column, so the row moves between them instead of being replaced.
+  // As an avatar alone its name and facts are a tooltip beside it, like every icon's.
+  const isIconDock = layout === "collapsed";
+  const renderDockTrigger = (triggerProps: DropdownMenuTriggerProps) => (
+    <Tooltip content={collapsedLabel} placement="end" isEnabled={isIconDock && !menuOpen}>
+      <button
+        type="button"
+        className="oc-sb-btn oc-sb-btn-lg"
+        aria-label={isIconDock ? collapsedLabel : triggerLabel}
+        {...triggerProps}
+      >
         {avatar}
+        <span className="oc-sb-body">
+          <span className="oc-sb-lg-text">
+            <span className="oc-sb-lg-name">{primaryName}</span>
+            <span className="oc-sb-lg-note">{role}</span>
+          </span>
+          <ChevronsUpDown className="oc-sb-updown" size={16} strokeWidth={1.75} aria-hidden="true" />
+        </span>
       </button>
     </Tooltip>
   );
@@ -189,7 +192,7 @@ export function AccountMenu({
 
   const menu = (
     <DropdownMenu
-      {...(button ? { button } : { renderTrigger: layout === "rail" ? renderSidebarTrigger : renderCollapsedTrigger })}
+      {...(button ? { button } : { renderTrigger: renderDockTrigger })}
       hasChevron={layout === "topbar"}
       alignment={alignment}
       placement={placement}
@@ -258,7 +261,7 @@ export function AccountMenu({
     </DropdownMenu>
   );
 
-  if (layout !== "rail") return menu;
+  if (layout !== "rail" && layout !== "collapsed") return menu;
 
   return (
     <VStack gap={1} className="oc-account-menu">
