@@ -3,25 +3,64 @@ import { ListItem } from "@astryxdesign/core/List";
 import { MetadataListItem } from "@astryxdesign/core/MetadataList";
 import { Text } from "@astryxdesign/core/Text";
 import { useQuery } from "@tanstack/react-query";
+import type { ReactNode } from "react";
 import type { WorkspaceAccess } from "../api";
+import { useExampleIdentity } from "../example-roles/useExampleRoster";
 import { workspaceHref } from "../routes/paths";
 import { reasonText, testEntryResult, testHref } from "../test-catalog/display";
 import type { TestCatalogEntry } from "../test-catalog/transport";
 import { useIsNarrow } from "../ui/breakpoints";
 import { DateText } from "../ui/DateText";
-import { ActionLink, ContentStack, Facts, MachineText, PageFailure, Region, Rows, TightStack } from "../ui/layout";
+import { ActionLink, ContentStack, Facts, MachineText, Notice, PageFailure, Region, Rows, TightStack } from "../ui/layout";
 import { CheckResultBadge } from "../ui/status/CheckResultBadge";
 import { ConnectorHealthText } from "../ui/status/ConnectorHealthText";
+import { StatusMark } from "../ui/status/StatusMark";
 import { WorkspacePending } from "../WorkspaceFeedback";
 import { intervalText } from "./ScheduleDialog";
 import { exampleInventoryQuery, exampleTestsQuery, INVENTORY_HEALTH, latestCheckedAt, testsOf } from "./exampleConnector";
 import { providerDisplay } from "./providerDisplay";
-import type { ConnectorProvider } from "./transport";
+import type { Connector, ConnectorProvider } from "./transport";
 
-/** Says once, under the facts, that nothing here came from a real account. */
-const EXAMPLE_NOTE =
-  "Example workspace: this connection reads a synthetic account, and every run and result below is example data. "
-  + "Connect your own account in your own workspace.";
+/** The page's one notice (DESIGN.md pattern 18): says once that nothing here came from a real account. */
+function ExampleNotice() {
+  return (
+    <Notice
+      status="info"
+      title="Example data: this connection reads a synthetic account"
+      description="Every run and result below is example data. Connect your own account in your own workspace."
+    />
+  );
+}
+
+/** The synthetic connection's health as the inventory reports it; connected when the inventory does not list it. */
+function ExampleHealth({ connector }: { connector: Connector | undefined }) {
+  return (
+    <ConnectorHealthText
+      state={connector ? INVENTORY_HEALTH[connector.health] : "verified"}
+      reason={connector?.healthReason ? reasonText([connector.healthReason]) : undefined}
+    />
+  );
+}
+
+/**
+ * What the example connection puts in its page's header (DESIGN.md pattern 18): its health beside the title and the
+ * page's one notice. Nothing outside the example workspace. A page that spreads this into its `Page` passes
+ * `exampleInHeader` to `ConnectorNotSetUp`, so the content does not say either again.
+ */
+export function useExampleConnectorHeader(
+  provider: ConnectorProvider,
+  access: WorkspaceAccess,
+): { status?: ReactNode; notice?: ReactNode } {
+  const { isExampleWorkspace } = useExampleIdentity(access);
+  const inventory = useQuery(exampleInventoryQuery(access, isExampleWorkspace));
+  if (!isExampleWorkspace) return {};
+  return {
+    status: inventory.isPending
+      ? undefined
+      : <ExampleHealth connector={inventory.data?.find((item) => item.provider === provider)} />,
+    notice: <ExampleNotice />,
+  };
+}
 
 function TestRow({ entry, narrow }: { entry: TestCatalogEntry; narrow: boolean }) {
   const result = testEntryResult(entry);
@@ -50,9 +89,11 @@ function TestRow({ entry, narrow }: { entry: TestCatalogEntry; narrow: boolean }
  * example results, each linking to its record on Tests. Nothing here can run or change: the example never reads a
  * real account.
  */
-export function ExampleConnectorSummary({ provider, access }: {
+export function ExampleConnectorSummary({ provider, access, inHeader = false }: {
   provider: ConnectorProvider;
   access: WorkspaceAccess;
+  /** The page header already shows the connection's health and the example notice (`useExampleConnectorHeader`). */
+  inHeader?: boolean;
 }) {
   const narrow = useIsNarrow();
   const inventory = useQuery(exampleInventoryQuery(access, true));
@@ -72,8 +113,6 @@ export function ExampleConnectorSummary({ provider, access }: {
   const connector = inventory.data?.find((item) => item.provider === provider);
   const entries = testsOf(catalog.data.entries, provider);
   const latestRun = connector?.lastAttemptAt ?? latestCheckedAt(entries);
-  const health = connector ? INVENTORY_HEALTH[connector.health] : "verified";
-  const reason = connector?.healthReason ? reasonText([connector.healthReason]) : undefined;
   const failing = entries.filter((entry) => {
     const result = testEntryResult(entry);
     return result === "failed" || result === "insufficient_evidence";
@@ -82,11 +121,14 @@ export function ExampleConnectorSummary({ provider, access }: {
 
   return (
     <ContentStack>
+      {!inHeader && <ExampleNotice />}
       <ContentStack as="section" aria-label="Connection">
         <Facts placement="page">
-          <MetadataListItem label="Connection">
-            <ConnectorHealthText state={health} reason={reason} />
-          </MetadataListItem>
+          {!inHeader && (
+            <MetadataListItem label="Connection">
+              <ExampleHealth connector={connector} />
+            </MetadataListItem>
+          )}
           <MetadataListItem label={display.resources}>
             {connector && connector.resources.length > 0
               ? <MachineText>{connector.resources.join(", ")}</MachineText>
@@ -104,11 +146,20 @@ export function ExampleConnectorSummary({ provider, access }: {
             </MetadataListItem>
           )}
         </Facts>
-        <Text color="secondary">{EXAMPLE_NOTE}</Text>
       </ContentStack>
       <Region
         title="Tests"
-        meta={`${entries.length === 1 ? "1 test" : `${entries.length} tests`}${failing > 0 ? `, ${failing} need attention` : ""}`}
+        meta={(
+          <>
+            {entries.length === 1 ? "1 test" : `${entries.length} tests`}
+            {failing > 0 && (
+              <>
+                {" "}
+                <StatusMark form="attention" label={`${failing} ${failing === 1 ? "needs" : "need"} attention`} size="supporting" />
+              </>
+            )}
+          </>
+        )}
         description={`The latest example result of each ${display.label} test. Open a test for its runs, settings and the controls it evidences.`}
         actions={entries.length > 0 ? <ActionLink href={testsHref} label="Open on Tests" /> : undefined}
       >
