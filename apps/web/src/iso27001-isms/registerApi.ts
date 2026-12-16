@@ -8,6 +8,7 @@ import { LINKED_ITEMS_MAX, TEXT_MAX, TITLE_MAX } from "../shared/limits";
 import type { PersonRecord } from "../ui/Person";
 import type { NamedControl } from "../ui/pickers/ControlPicker";
 import { iso27001IsmsKeys } from "./queries";
+import { approvalKey } from "./registerApprovalApi";
 import { Iso27001ScopeError, requestScopedJson } from "./transport";
 
 export const registers = {
@@ -75,6 +76,7 @@ export function refreshRegister(client: QueryClient, access: WorkspaceAccess, ki
   // A changed review date or status can move a row between pages and filtered lists.
   void client.invalidateQueries({ queryKey: iso27001IsmsKeys.readinessRoot(access) });
   void client.invalidateQueries({ queryKey: registerKey(access, kind) });
+  void client.invalidateQueries({ queryKey: approvalKey(access, kind) });
   client.removeQueries({ queryKey: registerKey(access, kind, id), type: "inactive" });
 }
 

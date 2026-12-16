@@ -113,6 +113,10 @@ const activeIsoPack: PackSummary = {
 async function mockSession(page: Page, getAccess: () => WorkspaceAccess | undefined) {
   await page.route("**/api/iso-27001/registers*", route =>
     route.fulfill({ json: { access: operator, records: [], hasMore: false } }));
+  await page.route("**/api/iso-27001/registers/approvals?*", route => route.fulfill({ json: {
+    access: operator, kind: new URL(route.request().url()).searchParams.get("kind"), state: "not_approved",
+    approval: null, changes: [], recordCount: 0, currentDigest: "d".repeat(64),
+  } }));
   await page.route("**/api/authentication", (route) => route.fulfill({ json: { oidc: false } }));
   await page.route("**/api/session", (route) => {
     const access = getAccess();
@@ -3274,6 +3278,7 @@ test("ISMS registers recover from a failed load and save a reviewed revision", {
   const writes: Record<string, unknown>[] = [];
   const records: Record<string, unknown>[] = [];
   await page.route("**/api/iso-27001/registers**", route => {
+    if (route.request().url().includes("/registers/approvals")) return route.fallback();
     const request = route.request();
     if (fail) {
       fail = false;
@@ -3342,6 +3347,7 @@ test("clause links reset register filters and keep list and history pages on rel
   await page.route("**/api/iso-27001/objectives*", route =>
     route.fulfill({ json: { access: operator, objectives: [], nextBefore: null } }));
   await page.route("**/api/iso-27001/registers**", route => {
+    if (route.request().url().includes("/registers/approvals")) return route.fallback();
     const params = new URL(route.request().url()).searchParams;
     const history = params.has("history");
     const first = params.get("page") === "0";
@@ -3433,6 +3439,7 @@ test("register suggestions start a prefilled record and can be set aside and res
   const dismissals: Record<string, unknown>[] = [];
   const records: Record<string, unknown>[] = [];
   await page.route("**/api/iso-27001/registers**", route => {
+    if (route.request().url().includes("/registers/approvals")) return route.fallback();
     const request = route.request();
     if (request.method() === "GET") {
       return route.fulfill({ json: { access: operator, records, hasMore: false } });
@@ -3477,5 +3484,132 @@ test("register suggestions start a prefilled record and can be set aside and res
   expect(dismissals).toEqual([
     expect.objectContaining({ kind: "software", source: "vendor:8", dismissed: true }),
     expect.objectContaining({ kind: "software", source: "vendor:8", dismissed: false }),
+  ]);
+});
+
+function registerRecord(id: string, title: string) {
+  return {
+    kind: "context", id, title, revision: 1, status: "active", owner: priya, actor: priya, controls: [],
+    recordedAt: "2026-12-15T08:00:00Z", reviewOn: "2027-03-20", overdue: false,
+    details: "New region", response: "Plan capacity", reviewNote: null, source: null,
+  };
+}
+
+const registerApproval = {
+  id: "7", kind: "context", sequence: 1, recordCount: 1, contentDigest: "e".repeat(64),
+  note: "Signed off at the management review", approvedBy: priya, approvedAt: "2026-12-16T09:00:00Z",
+};
+
+async function mockRegisterPage(page: Page) {
+  await page.route("**/api/iso-27001/readiness*", route =>
+    route.fulfill({ json: baseReadinessResponse(operator) }));
+  await page.route("**/api/iso-27001/objectives*", route =>
+    route.fulfill({ json: { access: operator, objectives: [], nextBefore: null } }));
+  await page.route("**/api/iso-27001/registers?*", route =>
+    route.fulfill({ json: { access: operator, records: [registerRecord("45", "Growth")], hasMore: false } }));
+}
+
+test("an ISMS register is approved as a whole, then lists what changed since its approval", async ({ page }) => {
+  await mockSession(page, () => operator);
+  await mockRegisterPage(page);
+  const approvals: Record<string, unknown>[] = [];
+  let state: Record<string, unknown> = {
+    state: "not_approved", approval: null, changes: [], recordCount: 1, currentDigest: "e".repeat(64),
+  };
+  await page.route("**/api/iso-27001/registers/approvals**", route => {
+    if (route.request().method() === "GET") {
+      return route.fulfill({ json: { access: operator, kind: "context", ...state } });
+    }
+    approvals.push(route.request().postDataJSON());
+    state = { ...state, state: "unchanged", approval: registerApproval };
+    return route.fulfill({ status: 201, json: { access: operator, approval: registerApproval } });
+  });
+
+  await page.goto("/iso-27001?section=clauses&tab=context");
+  const region = page.getByRole("region", { name: "ISMS registers" });
+  await expect(region).toContainText("Not approved");
+  await region.getByRole("button", { name: "Approve register", exact: true }).click();
+  const dialog = page.getByRole("dialog", { name: "Approve register" });
+  await expect(dialog).toContainText("1 record");
+  await dialog.getByLabel("Approval note").fill("Signed off at the management review");
+  await dialog.getByRole("button", { name: "Approve register", exact: true }).click();
+  await expect(dialog).toHaveCount(0);
+  expect(approvals).toHaveLength(1);
+  expect(approvals[0]).toMatchObject({
+    workspaceId: operator.workspaceId, memberId: operator.memberId, kind: "context",
+    expectedDigest: "e".repeat(64), note: "Signed off at the management review",
+  });
+  expect(approvals[0]!.requestId).toEqual(expect.any(String));
+  await expect(region).not.toContainText("Not approved");
+  await expect(region).toContainText("Approved");
+  await expect(region.getByRole("button", { name: "Approve register", exact: true })).toHaveCount(0);
+
+  state = {
+    ...state, state: "changed_since_approval", recordCount: 2, currentDigest: "f".repeat(64), changes: [
+      { recordId: "45", title: "Growth", change: "edited", fields: ["title", "review_on"] },
+      { recordId: "46", title: "Remote work", change: "added", fields: [] },
+    ],
+  };
+  await page.reload();
+  await expect(region).toContainText("Changed since approval");
+  await region.getByRole("button", { name: "View 2 changes" }).click();
+  const changes = page.getByRole("dialog", { name: "Changes since approval" });
+  await expect(changes.getByRole("listitem")).toHaveCount(2);
+  await expect(changes.getByRole("listitem").filter({ hasText: "Growth" }))
+    .toContainText("Edited · Internal or external issue, Next review");
+  await expect(changes.getByRole("listitem").filter({ hasText: "Remote work" })).toContainText("Added");
+  await changes.getByRole("button", { name: "Growth" }).click();
+  await expect(changes).toHaveCount(0);
+  await expect(page).toHaveURL(/peek=45/);
+  await expect(page.getByRole("dialog", { name: "Growth" })).toBeVisible();
+
+  await page.getByRole("dialog", { name: "Growth" }).getByRole("button", { name: "Close", exact: true }).click();
+  await region.getByRole("button", { name: "Approve register", exact: true }).click();
+  await expect(dialog).toContainText("2 records");
+  await dialog.getByRole("button", { name: "Approve register", exact: true }).click();
+  await expect(dialog).toHaveCount(0);
+  expect(approvals).toHaveLength(2);
+  expect(approvals[1]).toMatchObject({ expectedDigest: "f".repeat(64) });
+  expect(approvals[1]!.note).toBeUndefined();
+  expect(approvals[1]!.requestId).not.toBe(approvals[0]!.requestId);
+});
+
+test("a register changed since its approval downloads as approved or as it is now", { tag: "@webkit" }, async ({ page }) => {
+  await mockSession(page, () => operator);
+  await mockRegisterPage(page);
+  await page.route("**/api/iso-27001/registers/approvals?*", route => route.fulfill({ json: {
+    access: operator, kind: "context", state: "changed_since_approval", approval: registerApproval, recordCount: 1,
+    currentDigest: "f".repeat(64), changes: [{ recordId: "45", title: "Growth", change: "edited", fields: ["title"] }],
+  } }));
+  const exports: Record<string, unknown>[] = [];
+  await page.route("**/api/iso-27001/registers/exports", route => {
+    const body = route.request().postDataJSON();
+    exports.push(body);
+    const name = body.approvalId ? "isms-register-context-approval-1." : "isms-register-context-2026-12-16.";
+    return route.fulfill({
+      headers: {
+        "Content-Type": body.format === "pdf" ? "application/pdf" : "application/octet-stream",
+        "Content-Disposition": `attachment; filename="${name}${body.format}"`,
+      },
+      body: body.format === "pdf" ? "%PDF-1.7\n%%EOF\n" : "PK",
+    });
+  });
+
+  await page.goto("/iso-27001?section=clauses&tab=context");
+  const region = page.getByRole("region", { name: "ISMS registers" });
+  const menu = region.getByRole("button", { name: "Download Context issues (4.1)" });
+  let download = page.waitForEvent("download");
+  await menu.click();
+  await page.getByRole("menuitem", { name: "Download approved PDF", exact: true }).click();
+  expect((await download).suggestedFilename()).toBe("isms-register-context-approval-1.pdf");
+  await expect(notifications(page)).toContainText("Downloaded isms-register-context-approval-1.pdf");
+
+  download = page.waitForEvent("download");
+  await menu.click();
+  await page.getByRole("menuitem", { name: "Download current DOCX", exact: true }).click();
+  expect((await download).suggestedFilename()).toBe("isms-register-context-2026-12-16.docx");
+  expect(exports).toEqual([
+    { workspaceId: operator.workspaceId, memberId: operator.memberId, kind: "context", format: "pdf", approvalId: "7" },
+    { workspaceId: operator.workspaceId, memberId: operator.memberId, kind: "context", format: "docx", approvalId: null },
   ]);
 });

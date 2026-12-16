@@ -104,6 +104,11 @@ export const LIFECYCLES = {
     not_applicable: plain("Not applicable any more"),
     needs_work: attention("Needs work"),
   },
+  register_approval: {
+    not_approved: plain("Not approved"),
+    approved: done("Approved"),
+    changed: attention("Changed since approval"),
+  },
   remediation: {
     unassigned: attention("Unassigned"),
     needs_owner: attention("Needs a new owner"),

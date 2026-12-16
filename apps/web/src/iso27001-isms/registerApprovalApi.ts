@@ -1,0 +1,133 @@
+import { queryOptions } from "@tanstack/react-query";
+import type { WorkspaceAccess } from "../api";
+import { isPersonOf } from "../people/personRecord";
+import { isProgramRecordId } from "../program-scope/transport";
+import { ApiError, errorCodeFromPayload, readErrorPayload } from "../shared/apiError";
+import { isNonNegativeSafeInteger, isOneOf, isPositiveSafeInteger, isRecord, isTimestamp, isValidId, isValidText } from "../shared/decoders";
+import { TEXT_MAX, TITLE_MAX } from "../shared/limits";
+import { withRequestTimeout } from "../shared/timeouts";
+import type { PersonRecord } from "../ui/Person";
+import { iso27001IsmsKeys } from "./queries";
+import type { Kind } from "./registerApi";
+import { Iso27001ScopeError, requestScopedJson, type DownloadedExport } from "./transport";
+
+const path = "/api/iso-27001/registers/approvals";
+const exportPath = "/api/iso-27001/registers/exports";
+
+export const drifts = ["not_approved", "unchanged", "changed_since_approval"] as const;
+export const changeKinds = ["added", "edited", "retired"] as const;
+export const changeFields = ["title", "details", "response", "owner", "status", "review_on", "controls"] as const;
+
+export type RegisterApproval = {
+  id: string;
+  kind: Kind;
+  sequence: number;
+  recordCount: number;
+  contentDigest: string;
+  note: string | null;
+  approvedBy: PersonRecord;
+  approvedAt: string;
+};
+
+export type RegisterChange = {
+  recordId: string;
+  title: string;
+  change: typeof changeKinds[number];
+  fields: typeof changeFields[number][];
+};
+
+export type RegisterApprovalState = {
+  state: typeof drifts[number];
+  approval: RegisterApproval | null;
+  changes: RegisterChange[];
+  recordCount: number;
+  currentDigest: string;
+};
+
+const DIGEST = /^[0-9a-f]{64}$/;
+
+function isDigest(value: unknown): value is string {
+  return typeof value === "string" && DIGEST.test(value);
+}
+
+function person(value: unknown): value is PersonRecord {
+  return isRecord(value) && isValidId(value.id) && isPersonOf(value, value.id);
+}
+
+function validApproval(value: unknown, kind: Kind): value is RegisterApproval {
+  return isRecord(value) && value.kind === kind && isProgramRecordId(value.id)
+    && isPositiveSafeInteger(value.sequence) && isPositiveSafeInteger(value.recordCount)
+    && isDigest(value.contentDigest) && (value.note === null || isValidText(value.note, TEXT_MAX))
+    && person(value.approvedBy)
+    && isTimestamp(value.approvedAt);
+}
+
+function validChange(value: unknown): value is RegisterChange {
+  return isRecord(value) && isProgramRecordId(value.recordId) && isValidText(value.title, TITLE_MAX)
+    && isOneOf(changeKinds, value.change) && Array.isArray(value.fields)
+    && value.fields.every(field => isOneOf(changeFields, field))
+    && (value.change === "edited") === (value.fields.length > 0);
+}
+
+export function approvalKey(access: WorkspaceAccess, kind: Kind) {
+  return [...iso27001IsmsKeys.all(access), "registers", kind, "approval"] as const;
+}
+
+export function registerApproval(access: WorkspaceAccess, kind: Kind) {
+  return queryOptions({
+    queryKey: approvalKey(access, kind),
+    queryFn: async ({ signal }): Promise<RegisterApprovalState> => {
+      const { record } = await requestScopedJson(path + "?kind=" + kind, access, {}, signal);
+      const { state, approval, changes, recordCount, currentDigest } = record;
+      if (record.kind !== kind || !isOneOf(drifts, state) || !isNonNegativeSafeInteger(recordCount)
+        || !isDigest(currentDigest) || !Array.isArray(changes) || !changes.every(validChange)
+        || (approval === null) !== (state === "not_approved")
+        || (approval !== null && !validApproval(approval, kind))
+        || (state === "changed_since_approval") !== (changes.length > 0)) {
+        throw new Iso27001ScopeError("Invalid register approval");
+      }
+      return { state, approval: approval as RegisterApproval | null, changes, recordCount, currentDigest };
+    },
+  });
+}
+
+export async function approveRegister(access: WorkspaceAccess, kind: Kind, expectedDigest: string, note: string,
+  requestId: string, signal: AbortSignal): Promise<RegisterApproval> {
+  const { record } = await requestScopedJson(path, access, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({
+      workspaceId: access.workspaceId, memberId: access.memberId, requestId, kind, expectedDigest,
+      note: note || undefined,
+    }),
+  }, signal);
+  const approval = record.approval;
+  if (!validApproval(approval, kind) || approval.contentDigest !== expectedDigest) {
+    throw new Iso27001ScopeError("Invalid register approval receipt");
+  }
+  return approval;
+}
+
+export type RegisterFormat = "pdf" | "docx";
+
+/** The register as a document: as approved when `approvalId` is given, otherwise as its records are now. */
+export async function downloadRegister(access: WorkspaceAccess, kind: Kind, format: RegisterFormat,
+  approvalId: string | null, signal: AbortSignal): Promise<DownloadedExport> {
+  const response = await fetch(exportPath, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ workspaceId: access.workspaceId, memberId: access.memberId, kind, format, approvalId }),
+    cache: "no-store",
+    signal: withRequestTimeout(signal),
+  });
+  signal.throwIfAborted();
+  if (!response.ok) {
+    const payload = await readErrorPayload(response);
+    throw new ApiError(response.status, errorCodeFromPayload(payload), payload);
+  }
+  const blob = await response.blob();
+  signal.throwIfAborted();
+  const fallback = `isms-register-${kind}.${format}`;
+  const match = /filename="?([A-Za-z0-9._-]+)"?/i.exec(response.headers.get("content-disposition") ?? "");
+  return { blob, filename: match?.[1] || fallback, digest: response.headers.get("x-content-digest") };
+}
