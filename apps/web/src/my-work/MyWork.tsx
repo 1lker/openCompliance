@@ -2,6 +2,7 @@ import { Trans, useTranslation } from "react-i18next";
 import { formatInlineCount, translate } from "../i18n/workspaceAdmin";
 import { Banner } from "@astryxdesign/core/Banner";
 import { Button } from "@astryxdesign/core/Button";
+import { Icon } from "@astryxdesign/core/Icon";
 import { CheckboxInput } from "@astryxdesign/core/CheckboxInput";
 import { Divider } from "@astryxdesign/core/Divider";
 import { MoreMenu } from "@astryxdesign/core/MoreMenu";
@@ -1144,7 +1145,7 @@ export default function MyWork({
       toolbar={filterBarNode}
       notice={notice}
       primaryAction={canManageTeam ? (
-        <Button label={t("myWork.task.new")} variant="primary" isDisabled={creatingTask} onClick={() => setCreatingTask(true)} />
+        <Button label={t("myWork.task.new")} variant="primary" icon={<Icon icon="oc:add" />} isDisabled={creatingTask} onClick={() => setCreatingTask(true)} />
       ) : undefined}
       overlays={overlays}
       isBusy={isFetching}

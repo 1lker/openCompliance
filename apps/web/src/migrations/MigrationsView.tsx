@@ -1,6 +1,7 @@
 import { formatInlineCount } from "../i18n/workspaceAdmin";
 import { useTranslation } from "react-i18next";
 import { Button } from "@astryxdesign/core/Button";
+import { Icon } from "@astryxdesign/core/Icon";
 import { EmptyState } from "@astryxdesign/core/EmptyState";
 import { pixel, proportional, type TableColumn } from "@astryxdesign/core/Table";
 import { Text } from "@astryxdesign/core/Text";
@@ -282,7 +283,7 @@ export default function MigrationsView({
     <Page
       type="settings"
       title={t("migrations.import")}
-      primaryAction={<Button label={t("migrations.newImport")} variant="primary" onClick={openNew} />}
+      primaryAction={<Button label={t("migrations.newImport")} variant="primary" icon={<Icon icon="oc:add" />} onClick={openNew} />}
       notice={notice}
     >
       {storageNotSetUp && (
