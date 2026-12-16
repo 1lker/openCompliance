@@ -142,7 +142,6 @@ function LoadedAssessment({
   const newest = assessment.versions[0] ?? shown;
   const isNewest = shown.version === newest.version;
   const isEditable = isNewest && shown.state === "open";
-  const threatsTotal = catalogue.threats.length;
 
   const go = (next: Partial<RecordRoute>, options: NavigateSearchOptions) =>
     onNavigateSearch(buildRecordSearch(assessment.id, { ...route, ...next }), options);
@@ -190,7 +189,7 @@ function LoadedAssessment({
       items={[
         { label: "Version", value: isNewest ? String(shown.version) : countText(shown.version, newest.version) },
         { label: "Safeguards answered", value: countText(shown.safeguardsAnswered, shown.safeguardsTotal) },
-        { label: "Threats rated", value: countText(shown.threatsRated, threatsTotal) },
+        { label: "Threats rated", value: countText(shown.threatsRated, shown.threatsTotal) },
         { label: "High risks", value: String(shown.highRisks) },
         shown.completedAt && shown.completedBy
           ? { label: "Completed", value: <Person person={shown.completedBy} secondary={<DateText value={shown.completedAt} />} inline /> }
@@ -311,7 +310,6 @@ function LoadedAssessment({
         <VersionsTab
           versions={assessment.versions}
           shownVersion={shown.version}
-          threatsTotal={threatsTotal}
           hrefFor={(version) => recordHref(assessment.id, {
             tab: "versions",
             version: version === newest.version ? null : version,

@@ -1,5 +1,6 @@
 import type { WorkspaceAccess } from "../api";
 import { ControlScopeError } from "../controls/transport";
+import type { components } from "../generated/schema";
 import { createRisk, type RiskLevel } from "../risk-register/transport";
 import { sameMemberScope } from "../shared/access";
 import { ApiError, errorCodeFromPayload } from "../shared/apiError";
@@ -51,6 +52,7 @@ export type VersionSummary = {
   completedBy: PersonRef | null;
   safeguardsAnswered: number;
   safeguardsTotal: number;
+  threatsTotal: number;
   threatsRated: number;
   threatsApplicable: number;
   highRisks: number;
@@ -129,6 +131,8 @@ const VERSION_STATES = ["open", "completed"] as const satisfies readonly Version
 
 /** The likelihood and impact scale the server takes: whole numbers from 1 to this. */
 export const RATING_SCALE = [1, 2, 3, 4, 5] as const;
+
+type Schemas = components["schemas"];
 
 const basePath = "/api/hipaa-sra";
 const assessmentsPath = `${basePath}/assessments`;
@@ -211,6 +215,7 @@ function isVersionSummary(value: unknown): value is VersionSummary {
     && (value.completedBy === null || isPersonRef(value.completedBy))
     && isNonNegativeSafeInteger(value.safeguardsAnswered)
     && isNonNegativeSafeInteger(value.safeguardsTotal)
+    && isNonNegativeSafeInteger(value.threatsTotal)
     && isNonNegativeSafeInteger(value.threatsRated)
     && isNonNegativeSafeInteger(value.threatsApplicable)
     && isNonNegativeSafeInteger(value.highRisks)
@@ -309,7 +314,7 @@ export async function createAssessment(
   requestId: string,
   signal: AbortSignal,
 ): Promise<Assessment> {
-  const { payload } = await write(assessmentsPath, access, "POST", { title, requestId }, signal);
+  const { payload } = await write(assessmentsPath, access, "POST", { title, requestId } satisfies Schemas["CreateHipaaSraAssessment"], signal);
   return decodeAssessment(payload);
 }
 
@@ -320,7 +325,7 @@ export async function answerSafeguard(
   input: { status: SafeguardStatus; note: string },
   signal: AbortSignal,
 ): Promise<SafeguardAnswer> {
-  const { payload } = await write(`${assessmentPath(id)}/safeguards/${encodeURIComponent(safeguardId)}`, access, "PUT", input, signal);
+  const { payload } = await write(`${assessmentPath(id)}/safeguards/${encodeURIComponent(safeguardId)}`, access, "PUT", input satisfies Schemas["AnswerHipaaSafeguard"], signal);
   if (!isSafeguardAnswer(payload) || payload.safeguardId !== safeguardId) throw new Error("Invalid safeguard answer");
   return payload;
 }
@@ -332,7 +337,7 @@ export async function rateThreat(
   input: ThreatRatingInput,
   signal: AbortSignal,
 ): Promise<ThreatRating> {
-  const { payload } = await write(`${assessmentPath(id)}/threats/${encodeURIComponent(threatKey)}`, access, "PUT", input, signal);
+  const { payload } = await write(`${assessmentPath(id)}/threats/${encodeURIComponent(threatKey)}`, access, "PUT", input satisfies Schemas["RateHipaaThreat"], signal);
   if (!isThreatRating(payload) || payload.threatKey !== threatKey) throw new Error("Invalid threat rating");
   return payload;
 }
@@ -344,7 +349,7 @@ export async function linkThreatRisk(
   riskId: string,
   signal: AbortSignal,
 ): Promise<ThreatRating> {
-  const { payload } = await write(`${assessmentPath(id)}/threats/${encodeURIComponent(threatKey)}/risk`, access, "PUT", { riskId }, signal);
+  const { payload } = await write(`${assessmentPath(id)}/threats/${encodeURIComponent(threatKey)}/risk`, access, "PUT", { riskId } satisfies Schemas["LinkHipaaThreatRisk"], signal);
   if (!isThreatRating(payload) || payload.threatKey !== threatKey || payload.riskId !== riskId) {
     throw new Error("Invalid threat rating");
   }
@@ -352,7 +357,7 @@ export async function linkThreatRisk(
 }
 
 export async function completeVersion(access: WorkspaceAccess, id: string, signal: AbortSignal): Promise<Assessment> {
-  const { payload } = await write(`${assessmentPath(id)}/complete`, access, "POST", {}, signal);
+  const { payload } = await write(`${assessmentPath(id)}/complete`, access, "POST", {} satisfies Schemas["CompleteHipaaSraVersion"], signal);
   return decodeAssessment(payload, id);
 }
 
@@ -362,7 +367,7 @@ export async function startVersion(
   requestId: string,
   signal: AbortSignal,
 ): Promise<Assessment> {
-  const { payload } = await write(`${assessmentPath(id)}/versions`, access, "POST", { requestId }, signal);
+  const { payload } = await write(`${assessmentPath(id)}/versions`, access, "POST", { requestId } satisfies Schemas["StartHipaaSraVersion"], signal);
   return decodeAssessment(payload, id);
 }
 

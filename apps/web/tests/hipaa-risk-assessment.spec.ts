@@ -40,7 +40,7 @@ function assessmentServer() {
   function version(number: number): VersionSummary {
     return {
       version: number, state: "open", openedAt, openedBy: priya, completedAt: null, completedBy: null,
-      safeguardsAnswered: 0, safeguardsTotal: 1, threatsRated: 0, threatsApplicable: 0, highRisks: 0, linkedRisks: 0,
+      safeguardsAnswered: 0, safeguardsTotal: 1, threatsTotal: 1, threatsRated: 0, threatsApplicable: 0, highRisks: 0, linkedRisks: 0,
     };
   }
 

@@ -10,12 +10,12 @@ function Recorded({ person, at }: { person: PersonRef; at: string }) {
   return <Person person={person} secondary={<DateText value={at} />} inline />;
 }
 
-function progress(version: VersionSummary, threatsTotal: number) {
+function progress(version: VersionSummary) {
   return (
     <InlineFacts
       items={[
         `${countText(version.safeguardsAnswered, version.safeguardsTotal)} safeguards answered`,
-        `${countText(version.threatsRated, threatsTotal)} threats rated`,
+        `${countText(version.threatsRated, version.threatsTotal)} threats rated`,
       ]}
     />
   );
@@ -25,10 +25,9 @@ function progress(version: VersionSummary, threatsTotal: number) {
  * Every version of the assessment, newest first: how far it got, who opened it and who completed it. Each version
  * opens as the assessment at that version; a completed one reads only.
  */
-export function VersionsTab({ versions, shownVersion, threatsTotal, hrefFor }: {
+export function VersionsTab({ versions, shownVersion, hrefFor }: {
   versions: readonly VersionSummary[];
   shownVersion: number;
-  threatsTotal: number;
   hrefFor: (version: number) => string;
 }) {
   function title(version: VersionSummary) {
@@ -50,7 +49,7 @@ export function VersionsTab({ versions, shownVersion, threatsTotal, hrefFor }: {
       key: "version",
       header: "Version",
       width: proportional(2, { minWidth: 0 }),
-      renderCell: (version) => <RowSummary title={title(version)} meta={progress(version, threatsTotal)} />,
+      renderCell: (version) => <RowSummary title={title(version)} meta={progress(version)} />,
     },
     {
       key: "opened",
@@ -73,7 +72,7 @@ export function VersionsTab({ versions, shownVersion, threatsTotal, hrefFor }: {
       <RowSummary
         title={title(version)}
         status={<VersionStateText state={version.state} />}
-        meta={progress(version, threatsTotal)}
+        meta={progress(version)}
         date={<DateText value={version.completedAt ?? version.openedAt} />}
       />
     ),

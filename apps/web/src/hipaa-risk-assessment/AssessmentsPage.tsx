@@ -18,14 +18,14 @@ import { RegionSkeleton } from "../ui/states/PageSkeleton";
 import type { NavigateSearchOptions } from "../workspace-session/useWorkspaceNavigation";
 import { countText, VersionStateText, versionText } from "./labels";
 import { NewAssessmentDrawer } from "./NewAssessmentDrawer";
-import { useAssessmentList, useCatalogue } from "./queries";
+import { useAssessmentList } from "./queries";
 import { buildRecordSearch, recordHref } from "./route";
 import type { AssessmentSummary } from "./transport";
 
-function Count({ done, total }: { done: number; total: number | undefined }) {
+function Count({ done, total }: { done: number; total: number }) {
   return (
     <Text hasTabularNumbers color={done === 0 ? "secondary" : undefined}>
-      {total === undefined ? String(done) : countText(done, total)}
+      {countText(done, total)}
     </Text>
   );
 }
@@ -40,8 +40,6 @@ export function AssessmentsPage({ access, onNavigateSearch, onAccessChange }: {
   onAccessChange: (error?: ApiError) => void;
 }) {
   const list = useAssessmentList(access, onAccessChange);
-  // The catalogue holds how many threats there are to rate; each version counts the ones rated.
-  const threatsTotal = useCatalogue(access, onAccessChange).data?.threats.length;
   const [creating, setCreating] = useState(false);
   const assessments = list.data ?? [];
 
@@ -74,7 +72,7 @@ export function AssessmentsPage({ access, onNavigateSearch, onAccessChange }: {
       key: "threats",
       header: "Threats rated",
       width: proportional(1, { minWidth: 0 }),
-      renderCell: ({ currentVersion }) => <Count done={currentVersion.threatsRated} total={threatsTotal} />,
+      renderCell: ({ currentVersion }) => <Count done={currentVersion.threatsRated} total={currentVersion.threatsTotal} />,
     },
   ];
 
