@@ -29,7 +29,7 @@ type Tx<'a> = Transaction<'a, Postgres>;
 
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
-struct Config {
+pub(crate) struct Config {
     workspace: String,
     slack: Option<Slack>,
     linear: Option<Tracker>,
@@ -71,6 +71,7 @@ impl Config {
     fn valid(&self) -> bool {
         crate::valid_id(&self.workspace)
             && self.workspace != access::DEMO_WORKSPACE
+            && self.workspace != access::WORKSPACE
             && self
                 .slack
                 .as_ref()
@@ -119,7 +120,16 @@ pub(super) fn start(state: &AppState, router: &mut Router) -> Option<tokio::task
     Some(tokio::spawn(async move {
         loop {
             tracker::publish(&state, &config).await;
-            let _=sqlx::query("DELETE FROM task_sync_receipts WHERE workspace_id=$1 AND received_at < now()-interval '2 days'").bind(&config.workspace).execute(&state.pool).await;
+            if sqlx::query(
+                "DELETE FROM task_sync_receipts WHERE workspace_id=$1 AND received_at < now()-interval '2 days'",
+            )
+            .bind(&config.workspace)
+            .execute(&state.pool)
+            .await
+            .is_err()
+            {
+                tracing::warn!("Task sync receipt cleanup failed");
+            }
             tokio::time::sleep(Duration::from_secs(60)).await;
         }
     }))
@@ -176,7 +186,11 @@ fn header<'a>(headers: &'a HeaderMap, name: &str) -> Option<&'a str> {
     headers.get(name)?.to_str().ok()
 }
 fn verified(secret: &str, prefix: &str, body: &[u8], signature: &str) -> bool {
-    if signature.len() != 64 || !signature.is_ascii() {
+    if signature.len() != 64
+        || !signature
+            .bytes()
+            .all(|b| b.is_ascii_hexdigit() && !b.is_ascii_uppercase())
+    {
         return false;
     }
     let mut bytes = [0; 32];

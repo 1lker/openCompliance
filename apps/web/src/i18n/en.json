@@ -1,7 +1,7 @@
 {
   "taskSync": {
-    "linear_sync": "Task synced from Linear",
-    "asana_sync": "Task synced from Asana",
+    "linear_sync": "Updated from Linear",
+    "asana_sync": "Updated from Asana",
     "linear_conflict": "Linear sync conflict",
     "asana_conflict": "Asana sync conflict",
     "slack_conflict": "Slack sync conflict",

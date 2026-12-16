@@ -132,16 +132,32 @@ impl Tracker {
             .map(|(k, _)| k.as_str())
             .ok_or_else(|| "unmapped owner".into())
     }
-    async fn remote(&self, p: &str, l: &Link, write: Option<&Pair>) -> Result<Pair> {
+    async fn remote(&self, p: &str, l: &Link, write: Option<(&Pair, &Pair)>) -> Result<Pair> {
         let client = reqwest::Client::builder()
             .redirect(reqwest::redirect::Policy::none())
             .timeout(Duration::from_secs(5))
             .build()?;
-        let owner = write.map(|v| self.external(&v.owner)).transpose()?;
+        let mut fields = json!({});
+        if let Some((before, after)) = write {
+            if before.owner != after.owner {
+                fields[if p == "linear" {
+                    "assigneeId"
+                } else {
+                    "assignee"
+                }] = json!(self.external(&after.owner)?);
+            }
+            if before.done != after.done {
+                if p == "linear" {
+                    fields["stateId"] = json!(if after.done { &self.done } else { &self.open });
+                } else {
+                    fields["completed"] = json!(after.done);
+                }
+            }
+        }
         let request = if p == "linear" {
-            let query = if let Some(pair) = write {
+            let query = if write.is_some() {
                 json!({"query":"mutation Sync($id:String!,$input:IssueUpdateInput!){issueUpdate(id:$id,input:$input){success issue{id state{id} assignee{id}}}}",
-                "variables":{"id":l.remote,"input":{"assigneeId":owner,"stateId":if pair.done{&self.done}else{&self.open}}}})
+                "variables":{"id":l.remote,"input":fields}})
             } else {
                 json!({"query":"query Sync($id:String!){issue(id:$id){id state{id} assignee{id}}}","variables":{"id":l.remote}})
             };
@@ -154,16 +170,22 @@ impl Tracker {
                 "https://app.asana.com/api/1.0/tasks/{}?opt_fields=completed,assignee.gid",
                 l.remote
             );
-            if let Some(pair) = write {
-                client
-                    .put(url)
-                    .json(&json!({"data":{"assignee":owner,"completed":pair.done}}))
+            if write.is_some() {
+                client.put(url).json(&json!({"data":fields}))
             } else {
                 client.get(url)
             }
             .bearer_auth(&self.token)
         };
-        let value: Value = request.send().await?.error_for_status()?.json().await?;
+        let mut response = request.send().await?.error_for_status()?;
+        let mut body = Vec::new();
+        while let Some(bytes) = response.chunk().await? {
+            if body.len() + bytes.len() > 65536 {
+                return Err("oversized provider response".into());
+            }
+            body.extend_from_slice(&bytes);
+        }
+        let value: Value = serde_json::from_slice(&body)?;
         if !value["errors"].is_null() {
             return Err("provider refused".into());
         }
@@ -239,6 +261,37 @@ async fn reconcile(
     l: &Link,
     event: Option<Change<'_>>,
 ) -> Result<()> {
+    // Do not hold a connection or the policy and membership locks over HTTP.
+    let mut read = state.pool.begin().await?;
+    access::require_current_sign_in(&mut read, &state.access)
+        .await
+        .map_err(|_| "policy changed")?;
+    let saved = l.baseline(&mut read, w, p).await?;
+    let local = l.local(&mut read, w).await?;
+    read.commit().await?;
+    let base = saved.as_ref().map(|(owner, done, _)| Pair {
+        owner: owner.clone(),
+        done: *done,
+    });
+    let blocked = saved.as_ref().is_some_and(|(_, _, b)| *b);
+    if event.is_none() && !blocked && base.as_ref() == Some(&local) {
+        return Ok(());
+    }
+    let mut remote = t.remote(p, l, None).await;
+    if let Err(err) = &remote
+        && err.is::<reqwest::Error>()
+    {
+        return Err("provider unavailable".into());
+    }
+    if event.is_none()
+        && !blocked
+        && let Some(before) = &base
+        && remote.as_ref().ok() == Some(before)
+        && t.external(&local.owner).is_ok()
+    {
+        remote = Ok(t.remote(p, l, Some((before, &local))).await?);
+    }
+
     let mut tx = state.pool.begin().await?;
     access::require_current_sign_in(&mut tx, &state.access)
         .await
@@ -248,34 +301,12 @@ async fn reconcile(
     {
         return Ok(());
     }
-    let saved = l.baseline(&mut tx, w, p).await?;
-    let local = l.local(&mut tx, w).await?;
-    let base = saved.as_ref().map(|(owner, done, _)| Pair {
-        owner: owner.clone(),
-        done: *done,
-    });
-    let blocked = saved.is_some_and(|(_, _, b)| b);
-    if event.is_none() && !blocked && base.as_ref() == Some(&local) {
-        return Ok(());
-    }
-    let remote = t.remote(p, l, None).await;
-    if let Err(err) = &remote
-        && err.is::<reqwest::Error>()
-    {
-        return Err("provider unavailable".into());
+    // Another delivery or local edit won the race. Retry with a fresh snapshot.
+    if saved != l.baseline(&mut tx, w, p).await? || local != l.local(&mut tx, w).await? {
+        return Err("concurrent edit".into());
     }
     let mut actor = "system";
     if remote.as_ref().ok() == Some(&local) {
-        l.save(&mut tx, w, p, &local, false).await?;
-    } else if event.is_none()
-        && !blocked
-        && base.is_some()
-        && remote.as_ref().ok() == base.as_ref()
-        && t.external(&local.owner).is_ok()
-    {
-        if t.remote(p, l, Some(&local)).await? != local {
-            return Err("write not confirmed".into());
-        }
         l.save(&mut tx, w, p, &local, false).await?;
     } else {
         let mut applied = false;
