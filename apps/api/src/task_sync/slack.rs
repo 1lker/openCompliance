@@ -101,7 +101,8 @@ pub(super) async fn command(
             "Sync conflict. Ask an administrator to check your account mapping.",
         ));
     };
-    let words = field("text")
+    let text = field("text").to_ascii_lowercase();
+    let words = text
         .trim_end_matches('?')
         .split_whitespace()
         .collect::<Vec<_>>();
@@ -132,9 +133,15 @@ pub(super) async fn command(
             let assignment = n.parse::<i64>()?;
             (
                 route_guard::ANY_MEMBER.admits(&m)
-                    && policy::acknowledge_assignment(&mut write, &m, assignment, sig, digest)
-                        .await
-                        .is_ok(),
+                    && policy::acknowledge_assignment(
+                        &mut write,
+                        &m,
+                        assignment,
+                        &format!("{:x}", Sha256::digest(sig)),
+                        digest,
+                    )
+                    .await
+                    .is_ok(),
                 "slack_acknowledged",
                 format!("policy {assignment}"),
                 "Policy acknowledged.",

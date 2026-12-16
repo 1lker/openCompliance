@@ -438,7 +438,7 @@ export const VIEWED_EVENT_KIND_SET: ReadonlySet<string> = new Set([
 
 /** Event type choices for the Activity filter bar, sorted alphabetically by plain-English label. */
 export const activityEventTypeOptions: ReadonlyArray<{ value: string; label: string }> = [...labels.entries()]
-  .map(([value, label]) => ({ value, label }))
+  .map(([value, label]) => ({ value, get label() { return syncKinds.has(value) ? eventKindLabel(value) : label; } }))
   .sort((a, b) => a.label.localeCompare(b.label));
 
 const targets = [

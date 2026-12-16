@@ -64,6 +64,11 @@ impl Link {
     ) -> Result<()> {
         let w = &actor.workspace_id;
         if self.kind == "task" {
+            let locked=sqlx::query_as::<_,Pair>("SELECT owner_member_id AS owner,outcome IS NOT NULL AS done FROM ad_hoc_tasks WHERE workspace_id=$1 AND id=$2 FOR UPDATE")
+                .bind(w).bind(self.id).fetch_one(&mut **tx).await?;
+            if locked != *local {
+                return Err("concurrent edit".into());
+            }
             if local.done {
                 return Err("terminal task".into());
             }
@@ -163,6 +168,9 @@ impl Tracker {
             return Err("provider refused".into());
         }
         let data = &value["data"];
+        if p == "linear" && write.is_some() && data["issueUpdate"]["success"] != true {
+            return Err("update refused".into());
+        }
         let (user, done) = if p == "linear" {
             let issue = if write.is_some() {
                 &data["issueUpdate"]["issue"]
@@ -326,7 +334,13 @@ pub(super) async fn receive(
             .as_slice()
     };
     for e in events {
-        let key = format!("{:x}", Sha256::digest(format!("{p}{e}")));
+        let mut identity = e.clone();
+        if p == "linear"
+            && let Some(data) = identity.as_object_mut()
+        {
+            data.remove("webhookTimestamp");
+        }
+        let key = format!("{:x}", Sha256::digest(format!("{p}{identity}")));
         let (id, change) = if p == "linear" {
             if e["action"] != "update"
                 || e["type"] != "Issue"
@@ -361,23 +375,41 @@ pub(super) async fn receive(
                 },
             )
         } else {
-            if e["resource"]["resource_type"] != "task"
-                || e["action"] != "changed"
-                || !e["created_at"]
-                    .as_str()
-                    .and_then(|s| chrono::DateTime::parse_from_rfc3339(s).ok())
-                    .is_some_and(|v| recent(v.timestamp()))
+            if !e["created_at"]
+                .as_str()
+                .and_then(|s| chrono::DateTime::parse_from_rfc3339(s).ok())
+                .is_some_and(|v| recent(v.timestamp()))
             {
                 continue;
             }
-            let value = &e["change"]["new_value"];
-            let (owner, done) = match e["change"]["field"].as_str() {
-                Some("assignee") => (value["gid"].as_str().or_else(|| value.as_str()), None),
-                Some("completed") => (None, value.as_bool()),
-                _ => continue,
-            };
+            // Asana only supplies new_value for resource fields. The signed
+            // system story supplies the direction of a boolean transition.
+            let resource = &e["resource"];
+            let (task, owner, done) =
+                match (resource["resource_type"].as_str(), e["action"].as_str()) {
+                    (Some("story"), Some("added")) if e["parent"]["resource_type"] == "task" => {
+                        let done = match resource["resource_subtype"].as_str() {
+                            Some("marked_complete") => true,
+                            Some("marked_incomplete") => false,
+                            _ => continue,
+                        };
+                        (e["parent"]["gid"].as_str(), None, Some(done))
+                    }
+                    (Some("task"), Some("changed")) => {
+                        let value = &e["change"]["new_value"];
+                        let (owner, done) = match e["change"]["field"].as_str() {
+                            Some("assignee") => {
+                                (value["gid"].as_str().or_else(|| value.as_str()), None)
+                            }
+                            Some("completed") if value.is_boolean() => (None, value.as_bool()),
+                            _ => continue,
+                        };
+                        (resource["gid"].as_str(), owner, done)
+                    }
+                    _ => continue,
+                };
             (
-                e["resource"]["gid"].as_str(),
+                task,
                 Change {
                     key,
                     user: e["user"]["gid"].as_str().unwrap_or_default(),
@@ -393,3 +425,7 @@ pub(super) async fn receive(
     }
     Ok(())
 }
+
+#[cfg(test)]
+#[path = "tests.rs"]
+mod tests;

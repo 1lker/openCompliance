@@ -104,7 +104,7 @@ pub(super) fn start(state: &AppState, router: &mut Router) -> Option<tokio::task
     if state.access.public_demo || state.access.read_only || state.access.approval_example {
         return None;
     }
-    let path = std::env::var_os("TASK_SYNC_CONFIG_FILE")?;
+    let path = std::env::var_os("OPEN_COMPLIANCE_TASK_SYNC_CONFIG_FILE")?;
     let Some(config) = std::fs::read(path)
         .ok()
         .and_then(|v| serde_json::from_slice::<Config>(&v).ok())
