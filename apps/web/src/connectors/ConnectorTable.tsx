@@ -443,15 +443,23 @@ export default function ConnectorTable({
         <RowSummary
           title={<ConnectorTitle row={row} />}
           status={<RowStatus row={row} />}
-          metaTitle={[detailTitle, coverage ? testCountLabel(coverage.testCount) : unavailable, requirements, summary, effort]
-            .filter(Boolean).join(" · ")}
+          metaTitle={[
+            summaryNeedsAttention ? summary : undefined,
+            detailTitle,
+            coverage ? testCountLabel(coverage.testCount) : unavailable,
+            requirements,
+            summaryNeedsAttention ? undefined : summary,
+            effort,
+          ].filter(Boolean).join(" · ")}
           meta={(
             <InlineFacts
+              // A fact that asks someone to act leads the line, so a narrow row does not cut it off.
               items={[
+                summary && summaryNeedsAttention ? <AttentionFact>{summary}</AttentionFact> : undefined,
                 detail?.attention ? <AttentionFact>{detail.title}</AttentionFact> : detail?.fact ?? lastRunFact(row),
                 tests,
                 requirements,
-                summary && summaryNeedsAttention ? <AttentionFact>{summary}</AttentionFact> : summary,
+                summaryNeedsAttention ? undefined : summary,
                 effort,
               ]}
             />
