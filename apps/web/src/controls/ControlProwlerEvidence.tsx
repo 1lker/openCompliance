@@ -61,6 +61,7 @@ import {
   useControlProwlerEvidence,
   type ProwlerRevisionFilter,
 } from "./useControlProwlerEvidence";
+import { TextLink } from "../ui/layout/TextLink";
 
 function serializeFilter(filter: ProwlerRevisionFilter): string {
   if (filter === "all") return "all";
@@ -769,9 +770,9 @@ export default function ControlProwlerEvidence({
             onClose={vm.closeVerification}
             footer={verification.kind === "ready" ? (
               <>
-                <Link href={prowlerScanRecordHref(verification.finding.scanId)} hasUnderline>
+                <TextLink href={prowlerScanRecordHref(verification.finding.scanId)}>
                   Open scan #{verification.finding.scanId}
-                </Link>
+                </TextLink>
                 <Button
                   label="Download receipt"
                   variant="secondary"
@@ -822,18 +823,17 @@ export default function ControlProwlerEvidence({
                     {verification.finding.superseded && verification.finding.supersededByScanId && (
                       <Text color="secondary">
                         Superseded by{" "}
-                        <Link
+                        <TextLink
                           href={prowlerScanRecordHref(verification.finding.supersededByScanId)}
-                          hasUnderline
                         >
                           Scan #{verification.finding.supersededByScanId}
-                        </Link>
+                        </TextLink>
                         .
                       </Text>
                     )}
-                    <Link href={evidenceHref(verification.finding.checkId)} hasUnderline>
+                    <TextLink href={evidenceHref(verification.finding.checkId)}>
                       Open recorded check in Evidence
-                    </Link>
+                    </TextLink>
                   </ContentStack>
                 </PeekBlock>
 

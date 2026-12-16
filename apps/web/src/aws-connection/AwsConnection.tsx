@@ -55,6 +55,8 @@ import {
 } from "./transport";
 import { ConnectorNotSetUp } from "../connectors/ConnectorNotSetUp";
 import { useExampleConnectorHeader } from "../connectors/ExampleConnectorSummary";
+import { TextLink } from "../ui/layout/TextLink";
+import { ActionLink } from "../ui/layout/ActionLink";
 
 const SCHEDULE_SUBTITLE = "Scheduled runs read the account at this interval, in UTC, until you turn the schedule off.";
 const AWS_MARK = { kind: "connector", id: "aws" } as const;
@@ -129,7 +131,7 @@ function pageNotice({
         description={(
           <>
             Scheduled runs are stopped and earlier results stay. Reconnect AWS on{" "}
-            <Link href={views.connectors.href} hasUnderline>{views.connectors.label}</Link> to run the tests again.
+            <TextLink href={views.connectors.href}>{views.connectors.label}</TextLink> to run the tests again.
           </>
         )}
       />
@@ -186,7 +188,7 @@ function TestsTable({
             {test.latest && finishedAt && (
               <Text type="supporting" color="secondary"><DateText value={finishedAt} withTime /></Text>
             )}
-            {test.latest && <Link href={evidenceHref(test.latest.checkId)} hasUnderline>Open check</Link>}
+            {test.latest && <TextLink href={evidenceHref(test.latest.checkId)}>Open check</TextLink>}
           </InlineRow>
         </ItemLines>
       ),
@@ -222,7 +224,7 @@ function TestsTable({
         test.latest ? (
           <TightStack>
             {finishedAt && <DateText value={finishedAt} withTime />}
-            <Link href={evidenceHref(test.latest.checkId)} hasUnderline>Open check</Link>
+            <TextLink href={evidenceHref(test.latest.checkId)}>Open check</TextLink>
           </TightStack>
         ) : (
           <Text color="secondary">Not run yet</Text>
@@ -280,13 +282,13 @@ function IdentityCenterScopeRegion() {
       </Rows>
       <Text as="p" color="secondary">
         AWS does not report Identity Center MFA through its API. Check MFA through{" "}
-        <Link href={views.okta.href} hasUnderline>{views.okta.label}</Link>,{" "}
-        <Link href={views.entra.href} hasUnderline>{views.entra.label}</Link>, or{" "}
-        <Link href={views["google-workspace"].href} hasUnderline>{views["google-workspace"].label}</Link>{" "}
+        <TextLink href={views.okta.href}>{views.okta.label}</TextLink>,{" "}
+        <TextLink href={views.entra.href}>{views.entra.label}</TextLink>, or{" "}
+        <TextLink href={views["google-workspace"].href}>{views["google-workspace"].label}</TextLink>{" "}
         if federated, or{" "}
-        <Link href={workspaceHref("evidence", { section: "documents" })} hasUnderline>
+        <TextLink href={workspaceHref("evidence", { section: "documents" })}>
           upload manual console evidence
-        </Link>
+        </TextLink>
         .
       </Text>
     </Region>
@@ -325,11 +327,7 @@ function OptionalAppControlPolicyRegion({ roleName }: { roleName: string | null 
           <MachineText color="secondary">cw_app_control_event_window_hours</MachineText> on the test&apos;s
           Settings page.
         </Text>
-        <InlineRow>
-          <Link href={testRecordHref(ISM_1660_RULE_ID, "settings")} hasUnderline>
-            Open ISM-1660 CloudWatch logging Settings
-          </Link>
-        </InlineRow>
+        <ActionLink href={testRecordHref(ISM_1660_RULE_ID, "settings")} label="Open ISM-1660 CloudWatch logging Settings" />
       </ContentStack>
       <CodeBlock
         title={ISM_1660_POLICY_NAME}
@@ -522,11 +520,7 @@ export default function AwsConnection({ access }: {
             title="Prowler AWS report import"
             description="Import AWS security scan reports from Prowler (open-source AWS scanner) while the AWS connector is not set up."
           >
-            <InlineRow>
-              <Link href={views["prowler-scans"].href} hasUnderline>
-                Open Prowler scans
-              </Link>
-            </InlineRow>
+            <ActionLink href={views["prowler-scans"].href} label="Open Prowler scans" />
           </Region>
         )}
       </Page>

@@ -1,5 +1,4 @@
 import { Button } from "@astryxdesign/core/Button";
-import { Link } from "@astryxdesign/core/Link";
 import { MetadataListItem } from "@astryxdesign/core/MetadataList";
 import { pixel, proportional, type TableColumn } from "@astryxdesign/core/Table";
 import { Text } from "@astryxdesign/core/Text";
@@ -51,6 +50,7 @@ import type {
 } from "./transport";
 import { usePeopleJoins } from "./usePeopleJoins";
 import { PageUnavailable } from "../routes/ViewUnavailable";
+import { TextLink } from "../ui/layout/TextLink";
 
 const PEOPLE_JOINS_MARK = { kind: "connector", id: "people_joins" } as const;
 
@@ -102,7 +102,7 @@ function TestsTable({ rows }: { rows: readonly TestRow[] }) {
   const checked = (row: TestRow) => (row.checkedAt ? (
     <TightStack>
       <DateText value={row.checkedAt} withTime />
-      {row.checkId && <Link href={evidenceHref(row.checkId)} hasUnderline>Open check</Link>}
+      {row.checkId && <TextLink href={evidenceHref(row.checkId)}>Open check</TextLink>}
     </TightStack>
   ) : null);
   const narrowColumns: TableColumn<TestRow>[] = [{
@@ -111,7 +111,7 @@ function TestsTable({ rows }: { rows: readonly TestRow[] }) {
     width: proportional(1),
     renderCell: (row) => (
       <TightStack>
-        <Link href={testHref(row.ruleId)} hasUnderline>{row.title}</Link>
+        <TextLink href={testHref(row.ruleId)}>{row.title}</TextLink>
         {result(row)}
         {checked(row)}
       </TightStack>
@@ -122,7 +122,7 @@ function TestsTable({ rows }: { rows: readonly TestRow[] }) {
       key: "test",
       header: "Test",
       width: proportional(2, { minWidth: 0 }),
-      renderCell: (row) => <Link href={testHref(row.ruleId)} hasUnderline>{row.title}</Link>,
+      renderCell: (row) => <TextLink href={testHref(row.ruleId)}>{row.title}</TextLink>,
     },
     { key: "result", header: "Result", width: pixel(CHECK_RESULT_COLUMN_WIDTH), renderCell: result },
     { key: "checked", header: "Checked", width: proportional(1.1, { minWidth: 0 }), renderCell: checked },

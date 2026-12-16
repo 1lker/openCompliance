@@ -1,4 +1,3 @@
-import { Link } from "@astryxdesign/core/Link";
 import { Text } from "@astryxdesign/core/Text";
 import { RUN_REASONS } from "../collection-coverage/coverageText";
 import { providerDisplay } from "../connectors/providerDisplay";
@@ -8,6 +7,7 @@ import { CHECK_RESULT_FORMS, CheckResultBadge, type CheckResult } from "../ui/st
 import { LIFECYCLES, LifecycleText } from "../ui/status/LifecycleText";
 import type { TestStatusFilter } from "./route";
 import type { CoverageReason, TestCadence, TestCatalogEntry, TestRequirement, TestRun, TestScopeState } from "./transport";
+import { TextLink } from "../ui/layout/TextLink";
 
 const REASON_LABELS: Record<CoverageReason, string> = {
   missing_permission: "A permission is missing",
@@ -212,7 +212,7 @@ export function EntryState({
           ruleId={entry.ruleId}
         />
       ))}
-      {settingsLink && <Link href={settingsLink} hasUnderline>Open test settings</Link>}
+      {settingsLink && <TextLink href={settingsLink}>Open test settings</TextLink>}
     </TightStack>
   );
 }

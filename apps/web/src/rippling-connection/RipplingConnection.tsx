@@ -2,7 +2,6 @@ import { Banner } from "@astryxdesign/core/Banner";
 import { Button } from "@astryxdesign/core/Button";
 import type { DateInputProps } from "@astryxdesign/core/DateInput";
 import { Heading } from "@astryxdesign/core/Heading";
-import { Link } from "@astryxdesign/core/Link";
 import { ListItem } from "@astryxdesign/core/List";
 import { MetadataListItem } from "@astryxdesign/core/MetadataList";
 import { pixel, proportional, type TableColumn } from "@astryxdesign/core/Table";
@@ -57,6 +56,7 @@ import {
   type RipplingRun,
 } from "./transport";
 import { ConnectorNotSetUp } from "../connectors/ConnectorNotSetUp";
+import { TextLink } from "../ui/layout/TextLink";
 
 const RIPPLING_MARK = { kind: "connector", id: "rippling" } as const;
 
@@ -335,7 +335,7 @@ function PageNotice({ connection, dataFailure }: {
   if (connection.disconnected) {
     return (
       <Banner status="warning" role="status" title="Rippling is disconnected"
-        description={<>Scheduled runs are stopped and earlier results stay. Reconnect Rippling on <Link href={views.connectors.href} hasUnderline>{views.connectors.label}</Link> to run the check again.</>} />
+        description={<>Scheduled runs are stopped and earlier results stay. Reconnect Rippling on <TextLink href={views.connectors.href}>{views.connectors.label}</TextLink> to run the check again.</>} />
     );
   }
   if (run?.failure) {
@@ -355,7 +355,7 @@ function PageNotice({ connection, dataFailure }: {
         description={(
           <>
             Devices stay undecided and the check is insufficient evidence until an operator sets each one on{" "}
-            <Link href={testHref(DEVICE_CHECK_RULE_ID)} hasUnderline>the test&apos;s Settings page</Link>.
+            <TextLink href={testHref(DEVICE_CHECK_RULE_ID)}>the test&apos;s Settings page</TextLink>.
           </>
         )} />
     );
@@ -408,7 +408,7 @@ function RipplingTestsTable({ rows, running }: { rows: readonly RipplingTestRow[
     return row.checkedAt ? (
       <TightStack>
         <DateText value={row.checkedAt} withTime />
-        {row.checkId && <Link href={evidenceHref(row.checkId)} hasUnderline>Open check</Link>}
+        {row.checkId && <TextLink href={evidenceHref(row.checkId)}>Open check</TextLink>}
       </TightStack>
     ) : checkedTime(row) ?? <Text color="secondary">Not run yet</Text>;
   };
@@ -420,13 +420,13 @@ function RipplingTestsTable({ rows, running }: { rows: readonly RipplingTestRow[
       const time = checkedTime(row);
       return (
         <TightStack>
-          <Link href={testHref(row.ruleId)} hasUnderline>{row.title}</Link>
+          <TextLink href={testHref(row.ruleId)}>{row.title}</TextLink>
           <Text type="supporting" color="secondary">
             {row.relation}{time && <> · {time}</>}
           </Text>
           <InlineRow>
             {resultCell(row)}
-            {row.checkId && <Link href={evidenceHref(row.checkId)} hasUnderline>Open check</Link>}
+            {row.checkId && <TextLink href={evidenceHref(row.checkId)}>Open check</TextLink>}
           </InlineRow>
         </TightStack>
       );
@@ -439,7 +439,7 @@ function RipplingTestsTable({ rows, running }: { rows: readonly RipplingTestRow[
       width: proportional(2, { minWidth: 0 }),
       renderCell: (row) => (
         <TightStack>
-          <Link href={testHref(row.ruleId)} hasUnderline>{row.title}</Link>
+          <TextLink href={testHref(row.ruleId)}>{row.title}</TextLink>
           <Text type="supporting" color="secondary">{row.relation}</Text>
         </TightStack>
       ),
@@ -908,7 +908,7 @@ export default function RipplingConnection({ access }: {
         description={(
           <>
             Managed, active devices on a platform in scope. Set platforms and sync window on{" "}
-            <Link href={testHref(DEVICE_CHECK_RULE_ID)} hasUnderline>the device check&apos;s Settings page</Link>.
+            <TextLink href={testHref(DEVICE_CHECK_RULE_ID)}>the device check&apos;s Settings page</TextLink>.
           </>
         )}>
         <Facts placement="page">

@@ -85,6 +85,7 @@ import {
 import TestPeek from "./TestPeek";
 import TestRecord from "./TestRecord";
 import { readCatalog, type TestCatalog as Catalog, type TestCatalogEntry, type UnknownTestRule } from "./transport";
+import { TextLink } from "../ui/layout/TextLink";
 
 type NavigateSearch = (nextSearch: string, options?: NavigateSearchOptions) => void;
 
@@ -550,9 +551,8 @@ function CatalogList({
         description="The test list changed since this page was read; go to the first page to see the current tests."
         isCompact
         actions={(
-          <Link
+          <TextLink
             href={catalogHref({ ...filters, page: 1 })}
-            hasUnderline
             onClick={(event) => {
               if (!isPlainLinkClick(event)) return;
               event.preventDefault();
@@ -560,7 +560,7 @@ function CatalogList({
             }}
           >
             Go to the first page
-          </Link>
+          </TextLink>
         )}
       />
     );
@@ -614,7 +614,7 @@ function CatalogList({
             variant="first-use"
             action={isRoleRestricted(access, "connectors")
               ? undefined
-              : <Link href={workspaceHref("connectors")} hasUnderline>Set up a connector</Link>}
+              : <TextLink href={workspaceHref("connectors")}>Set up a connector</TextLink>}
           >
             {narrowed ? "No matching test can run until its source is connected." : "No test can run until a source is connected."}
           </EmptyLine>

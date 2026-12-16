@@ -1,4 +1,3 @@
-import { Link } from "@astryxdesign/core/Link";
 import { pixel, proportional, type TableColumn } from "@astryxdesign/core/Table";
 import { Text } from "@astryxdesign/core/Text";
 import { evidenceHref } from "../overview-workflow/workflowState";
@@ -16,6 +15,7 @@ import {
   type JumpcloudRun,
   type JumpcloudTestResult,
 } from "./transport";
+import { TextLink } from "../ui/layout/TextLink";
 
 export const DISK_ENCRYPTION_PARAMETER_NAMES: Record<string, string> = {
   maxDaysSinceLastCheckin: "Check-in age window",
@@ -117,7 +117,7 @@ export function JumpcloudTestsTable({ run, running }: { run: JumpcloudRun | null
     row.check && row.finishedAt ? (
       <TightStack>
         <DateText value={row.finishedAt} withTime />
-        <Link href={evidenceHref(row.check.checkId)} hasUnderline>Open check</Link>
+        <TextLink href={evidenceHref(row.check.checkId)}>Open check</TextLink>
       </TightStack>
     ) : checkedTime(row) ?? <Text color="secondary">Not run yet</Text>
   );
@@ -131,12 +131,12 @@ export function JumpcloudTestsTable({ run, running }: { run: JumpcloudRun | null
       const description = row.check?.description ?? row.summary?.description;
       return (
         <TightStack>
-          <Link href={testHref(row.ruleId)} hasUnderline>{row.title}</Link>
+          <TextLink href={testHref(row.ruleId)}>{row.title}</TextLink>
           {description && <Text type="supporting" color="secondary">{description}</Text>}
           {time && <Text type="supporting" color="secondary">{time}</Text>}
           <InlineRow>
             {resultCell(row)}
-            {row.check && <Link href={evidenceHref(row.check.checkId)} hasUnderline>Open check</Link>}
+            {row.check && <TextLink href={evidenceHref(row.check.checkId)}>Open check</TextLink>}
           </InlineRow>
         </TightStack>
       );
@@ -152,7 +152,7 @@ export function JumpcloudTestsTable({ run, running }: { run: JumpcloudRun | null
         const description = row.check?.description ?? row.summary?.description;
         return (
           <TightStack>
-            <Link href={testHref(row.ruleId)} hasUnderline>{row.title}</Link>
+            <TextLink href={testHref(row.ruleId)}>{row.title}</TextLink>
             {description && <Text type="supporting" color="secondary">{description}</Text>}
           </TightStack>
         );

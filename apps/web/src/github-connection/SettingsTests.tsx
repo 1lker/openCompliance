@@ -1,7 +1,6 @@
 import { Banner } from "@astryxdesign/core/Banner";
 import { Button } from "@astryxdesign/core/Button";
 import { EmptyState as AstryxEmptyState } from "@astryxdesign/core/EmptyState";
-import { Link } from "@astryxdesign/core/Link";
 import { proportional, type TableColumn } from "@astryxdesign/core/Table";
 import { Text } from "@astryxdesign/core/Text";
 import { CONNECTOR_SETUP_GUIDE_URL } from "../connector-coverage/display";
@@ -25,6 +24,7 @@ import {
   type TestTarget,
 } from "./testResults";
 import type { SettingsTests as SettingsTestsHook } from "./useSettingsTests";
+import { TextLink } from "../ui/layout/TextLink";
 
 /** The setup guide section describing how to update a self-hosted GitHub App's permissions and accept the request. */
 export const GITHUB_PERMISSIONS_GUIDE_URL = `${CONNECTOR_SETUP_GUIDE_URL}#install-the-app-and-set-the-connection`;
@@ -79,9 +79,9 @@ function TestRow({ test }: { test: SettingsTest }) {
       </InlineRow>
       <TestGap test={test} />
       <InlineRow>
-        <Link href={evidenceHref(test.checkId)} hasUnderline aria-label={`Open the ${test.title} check`}>
+        <TextLink href={evidenceHref(test.checkId)} aria-label={`Open the ${test.title} check`}>
           Open check
-        </Link>
+        </TextLink>
       </InlineRow>
     </TightStack>
   );
@@ -170,9 +170,9 @@ function PermissionsBanner({ report, missing }: { report: SettingsReport; missin
           </Text>
           <Text as="p">
             2. Then have an organization owner open the installation in GitHub, review the request and accept it, and run the tests again.{" "}
-            <Link href={GITHUB_PERMISSIONS_GUIDE_URL} isExternalLink color="inherit" hasUnderline>
+            <TextLink href={GITHUB_PERMISSIONS_GUIDE_URL} isExternalLink color="inherit">
               Setup guide
-            </Link>
+            </TextLink>
           </Text>
           {isNarrow && <Actions stretchBelow="narrow">{action}</Actions>}
         </TightStack>

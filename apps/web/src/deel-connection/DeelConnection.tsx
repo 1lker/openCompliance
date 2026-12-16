@@ -1,5 +1,4 @@
 import { Button } from "@astryxdesign/core/Button";
-import { Link } from "@astryxdesign/core/Link";
 import { MetadataListItem } from "@astryxdesign/core/MetadataList";
 import { pixel, proportional, type TableColumn } from "@astryxdesign/core/Table";
 import { Text } from "@astryxdesign/core/Text";
@@ -55,6 +54,7 @@ import {
 } from "./transport";
 import { ConnectorNotSetUp } from "../connectors/ConnectorNotSetUp";
 import { PageUnavailable } from "../routes/ViewUnavailable";
+import { TextLink } from "../ui/layout/TextLink";
 
 const DEEL_MARK = { kind: "connector", id: "deel" } as const;
 const GOOGLE_LEAVERS_RULE_ID = "google-workspace.leavers-suspended";
@@ -257,7 +257,7 @@ function DeelTestsTable({ rows, running }: { rows: readonly DeelTestRow[]; runni
     return row.checkedAt ? (
       <TightStack>
         <DateText value={row.checkedAt} withTime />
-        {row.checkId && <Link href={evidenceHref(row.checkId)} hasUnderline>Open check</Link>}
+        {row.checkId && <TextLink href={evidenceHref(row.checkId)}>Open check</TextLink>}
       </TightStack>
     ) : checkedTime(row) ?? <Text color="secondary">Not run yet</Text>;
   };
@@ -270,11 +270,11 @@ function DeelTestsTable({ rows, running }: { rows: readonly DeelTestRow[]; runni
       const time = checkedTime(row);
       return (
         <TightStack>
-          <Link href={testHref(row.ruleId)} hasUnderline>{row.title}</Link>
+          <TextLink href={testHref(row.ruleId)}>{row.title}</TextLink>
           <InlineFacts items={[row.relation, row.summary, time]} />
           <InlineRow>
             {resultCell(row)}
-            {row.checkId && <Link href={evidenceHref(row.checkId)} hasUnderline>Open check</Link>}
+            {row.checkId && <TextLink href={evidenceHref(row.checkId)}>Open check</TextLink>}
           </InlineRow>
         </TightStack>
       );
@@ -288,7 +288,7 @@ function DeelTestsTable({ rows, running }: { rows: readonly DeelTestRow[]; runni
       width: proportional(2, { minWidth: 0 }),
       renderCell: (row) => (
         <TightStack>
-          <Link href={testHref(row.ruleId)} hasUnderline>{row.title}</Link>
+          <TextLink href={testHref(row.ruleId)}>{row.title}</TextLink>
           <InlineFacts items={[row.relation, row.summary]} />
         </TightStack>
       ),

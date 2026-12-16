@@ -1,6 +1,5 @@
 import { Banner } from "@astryxdesign/core/Banner";
 import { BreadcrumbItem, Breadcrumbs } from "@astryxdesign/core/Breadcrumbs";
-import { Link } from "@astryxdesign/core/Link";
 import { MetadataListItem } from "@astryxdesign/core/MetadataList";
 import { Text } from "@astryxdesign/core/Text";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
@@ -32,6 +31,7 @@ import { ProwlerSourceRegion } from "./ProwlerSourceRegion";
 import { useProwlerScanRecord } from "./useProwlerScanRecord";
 import { PageUnavailable } from "../routes/ViewUnavailable";
 import { RecordNotFound } from "../ui/states";
+import { TextLink } from "../ui/layout/TextLink";
 
 export type ProwlerScanRecordPageProps = {
   access: WorkspaceAccess;
@@ -355,9 +355,9 @@ export function ProwlerScanRecordPage({
       title="Superseded by a newer scan"
       description="A scan with a later observation window is active for this workspace. Historical findings and scope assessments from this scan remain readable."
       endContent={(
-        <Link href={prowlerScanRecordHref(scan.supersededByScanId)} hasUnderline>
+        <TextLink href={prowlerScanRecordHref(scan.supersededByScanId)}>
           Open newer scan
-        </Link>
+        </TextLink>
       )}
     />
   ) : undefined;

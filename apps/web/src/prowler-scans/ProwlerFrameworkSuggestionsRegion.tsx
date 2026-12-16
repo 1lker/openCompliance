@@ -1,6 +1,5 @@
 import { Button } from "@astryxdesign/core/Button";
 import { EmptyState } from "@astryxdesign/core/EmptyState";
-import { Link } from "@astryxdesign/core/Link";
 import { MoreMenu } from "@astryxdesign/core/MoreMenu";
 import { Selector } from "@astryxdesign/core/Selector";
 import { pixel, proportional, type TableColumn } from "@astryxdesign/core/Table";
@@ -50,6 +49,7 @@ import {
   type SuggestionDialogTarget,
 } from "./ProwlerSuggestionDecisionDialog";
 import { useProwlerFrameworkSuggestions } from "./useProwlerFrameworkSuggestions";
+import { TextLink } from "../ui/layout/TextLink";
 
 export type ProwlerFrameworkSuggestionsRegionProps = {
   access: WorkspaceAccess;
@@ -320,14 +320,13 @@ export function ProwlerFrameworkSuggestionsRegion({
       return <Text type="supporting" color="secondary">{label}</Text>;
     }
     return (
-      <Link
+      <TextLink
         href={controlRecordHref(suggestion.confirmedControlId, {
           revision: suggestion.confirmedControlRevision ?? undefined,
         })}
-        hasUnderline
       >
         {label}
-      </Link>
+      </TextLink>
     );
   };
 

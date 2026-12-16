@@ -1,6 +1,5 @@
 import { Banner } from "@astryxdesign/core/Banner";
 import { Button } from "@astryxdesign/core/Button";
-import { Link } from "@astryxdesign/core/Link";
 import { MetadataListItem } from "@astryxdesign/core/MetadataList";
 import { pixel, proportional, type TableColumn } from "@astryxdesign/core/Table";
 import { Text } from "@astryxdesign/core/Text";
@@ -42,6 +41,7 @@ import type {
 } from "./transport";
 import { useGoogleCloudConnection } from "./useGoogleCloudConnection";
 import { ConnectorNotSetUp } from "../connectors/ConnectorNotSetUp";
+import { TextLink } from "../ui/layout/TextLink";
 
 const GCP_MARK = { kind: "connector", id: "google_cloud" } as const;
 
@@ -158,7 +158,7 @@ function PageNotice({
         status="warning"
         title="Google Cloud is disconnected"
         description="Scheduled runs are stopped and earlier results stay. Reconnect Google Cloud on Connectors to run the tests again."
-        endContent={<Link href={views.connectors.href} hasUnderline>Open Connectors</Link>}
+        endContent={<TextLink href={views.connectors.href}>Open Connectors</TextLink>}
       />
     );
   }
@@ -168,7 +168,7 @@ function PageNotice({
         status="warning"
         role="status"
         title={CREDENTIAL_TITLES[verification.credential]}
-        description={<><Link href={serverHealthHref} hasUnderline>Open Workspace settings</Link> to see what to fix on the server, then verify again.</>}
+        description={<><TextLink href={serverHealthHref}>Open Workspace settings</TextLink> to see what to fix on the server, then verify again.</>}
       />
     );
   }
@@ -224,7 +224,7 @@ function TestsSummaryTable({
     width: proportional(1),
     renderCell: (row) => (
       <TightStack>
-        <Link href={testHref(row.ruleId)} hasUnderline>{row.title}</Link>
+        <TextLink href={testHref(row.ruleId)}>{row.title}</TextLink>
         <TightStack>
           <CheckResultBadge result={row.outcome} />
           {row.detail && <Text type="supporting" color="secondary">{row.detail}</Text>}
@@ -240,7 +240,7 @@ function TestsSummaryTable({
       key: "test",
       header: "Test",
       width: proportional(2.2, { minWidth: 0 }),
-      renderCell: (row) => <Link href={testHref(row.ruleId)} hasUnderline>{row.title}</Link>,
+      renderCell: (row) => <TextLink href={testHref(row.ruleId)}>{row.title}</TextLink>,
     },
     {
       key: "result",
@@ -292,7 +292,7 @@ function ProjectResults({
     width: proportional(1),
     renderCell: (row) => (
       <TightStack>
-        <Link href={testHref(row.ruleId)} hasUnderline>{row.title}</Link>
+        <TextLink href={testHref(row.ruleId)}>{row.title}</TextLink>
         <ResultCell result={row.result} />
         {row.result && (
           <Text type="supporting" color="secondary"><DateText value={row.result.checkedAt} withTime /></Text>
@@ -305,7 +305,7 @@ function ProjectResults({
       key: "test",
       header: "Test",
       width: proportional(2.2, { minWidth: 0 }),
-      renderCell: (row) => <Link href={testHref(row.ruleId)} hasUnderline>{row.title}</Link>,
+      renderCell: (row) => <TextLink href={testHref(row.ruleId)}>{row.title}</TextLink>,
     },
     {
       key: "result",

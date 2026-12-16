@@ -1,5 +1,4 @@
 import { Button } from "@astryxdesign/core/Button";
-import { Link } from "@astryxdesign/core/Link";
 import { MetadataListItem } from "@astryxdesign/core/MetadataList";
 import { Text } from "@astryxdesign/core/Text";
 import { useCallback } from "react";
@@ -23,6 +22,7 @@ import {
 } from "./prowlerRecordTransport";
 import { formatVerifyProwlerEvidenceCommand } from "./prowlerShared";
 import { useProwlerFindingVerification } from "./useProwlerScanFindings";
+import { TextLink } from "../ui/layout/TextLink";
 
 export type ProwlerFindingVerificationDrawerProps = {
   access: WorkspaceAccess;
@@ -220,22 +220,20 @@ export function ProwlerFindingVerificationDrawer({
                 <Text color="secondary">
                   Superseded by a newer Prowler scan.{" "}
                   {finding.supersededByScanId && (
-                    <Link
+                    <TextLink
                       href={prowlerScanRecordHref(finding.supersededByScanId)}
-                      hasUnderline
                     >
                       Open superseding scan
-                    </Link>
+                    </TextLink>
                   )}
                 </Text>
               )}
 
-              <Link
+              <TextLink
                 href={workspaceHref("evidence", { check: receipt.finding.checkId })}
-                hasUnderline
               >
                 Open recorded check in Evidence
-              </Link>
+              </TextLink>
             </ContentStack>
           </PeekBlock>
 

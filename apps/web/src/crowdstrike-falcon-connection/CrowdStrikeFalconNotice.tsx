@@ -1,5 +1,4 @@
 import { Banner } from "@astryxdesign/core/Banner";
-import { Link } from "@astryxdesign/core/Link";
 import type { ReactNode } from "react";
 import { testHref } from "../test-catalog/display";
 import { DateText } from "../ui/DateText";
@@ -11,6 +10,7 @@ import {
   type CrowdstrikeFalconRunFailure,
   type CrowdstrikeFalconScope,
 } from "./transport";
+import { TextLink } from "../ui/layout/TextLink";
 
 export type DataFailure = {
   connectionRefetchFailed: boolean;
@@ -253,7 +253,7 @@ export default function CrowdStrikeFalconNotice({ connection, dataFailure }: {
               <>
                 CrowdStrike Falcon compares hosts against the workspace&apos;s shared device roster. Connect and run a
                 device connector such as Rippling, Microsoft Intune, or Jamf Pro on{" "}
-                <Link href={views.connectors.href} hasUnderline>Connectors</Link>, then run again.
+                <TextLink href={views.connectors.href}>Connectors</TextLink>, then run again.
               </>
             )}
           />
@@ -267,7 +267,7 @@ export default function CrowdStrikeFalconNotice({ connection, dataFailure }: {
           description={(
             <>
               Sensor coverage stays undecided until a complete managed computer roster is recorded. Check{" "}
-              <Link href={views.connectors.href} hasUnderline>Connectors</Link> and run again once the roster completes.
+              <TextLink href={views.connectors.href}>Connectors</TextLink> and run again once the roster completes.
             </>
           )}
         />
@@ -294,7 +294,7 @@ export default function CrowdStrikeFalconNotice({ connection, dataFailure }: {
         description={(
           <>
             CrowdStrike states no default thresholds. Configure these parameters on{" "}
-            <Link href={testHref(SENSOR_COVERAGE_RULE_ID)} hasUnderline>the test&apos;s Settings page</Link>, then run
+            <TextLink href={testHref(SENSOR_COVERAGE_RULE_ID)}>the test&apos;s Settings page</TextLink>, then run
             again.
           </>
         )}

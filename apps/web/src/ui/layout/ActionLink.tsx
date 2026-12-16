@@ -17,7 +17,7 @@ export type ActionLinkProps = {
  * a quiet (ghost) button at the size of the row it sits in, with an arrow after its label, or before
  * it for a label that starts with `Back`. The arrow is what says it goes somewhere: the theme's link
  * colour is the text colour, so a bare `Link` in a title row, at a row's end or in an empty state
- * reads as plain text. A link inside a sentence stays a `Link` with `hasUnderline`; a row title stays
+ * reads as plain text. A link inside a sentence is a `TextLink` (no underline at rest); a row title stays
  * a `Link`.
  */
 export function ActionLink({ href, label, isExternal = false }: ActionLinkProps) {

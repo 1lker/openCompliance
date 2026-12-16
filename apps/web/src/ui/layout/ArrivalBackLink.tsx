@@ -1,3 +1,4 @@
+import { Button } from "@astryxdesign/core/Button";
 import { HStack } from "@astryxdesign/core/HStack";
 import { Icon } from "@astryxdesign/core/Icon";
 import { Link } from "@astryxdesign/core/Link";
@@ -18,14 +19,18 @@ export type ArrivalBackLinkProps = {
  * `<Link href>` for middle-click and copy-link (DESIGN.md §4.4).
  */
 export function ArrivalBackLink({ label, href, onNavigateBack }: ArrivalBackLinkProps) {
+  // A quiet (ghost) button with a chevron, as `ActionLink` draws `Back to …`: a way back is a step on its own,
+  // never underlined text (DESIGN.md §4.4).
   return (
     <nav aria-label="Back to previous location" className="oc-arrival-back" data-oc-arrival-back>
-      <Link href={href} onClick={onNavigateBack} hasUnderline>
-        <HStack as="span" gap={1} vAlign="center">
-          <Icon icon="chevronLeft" size="sm" color="inherit" />
-          <span>{label}</span>
-        </HStack>
-      </Link>
+      <Button
+        variant="ghost"
+        size="sm"
+        href={href}
+        onClick={onNavigateBack}
+        label={label}
+        icon={<Icon icon="chevronLeft" />}
+      />
     </nav>
   );
 }

@@ -2,7 +2,6 @@ import { Banner } from "@astryxdesign/core/Banner";
 import { Button } from "@astryxdesign/core/Button";
 import { CheckboxInput } from "@astryxdesign/core/CheckboxInput";
 import { Divider } from "@astryxdesign/core/Divider";
-import { Link } from "@astryxdesign/core/Link";
 import { MoreMenu } from "@astryxdesign/core/MoreMenu";
 import { TableSelectionToolbar, useTableSelectionState } from "@astryxdesign/core/Table";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
@@ -75,6 +74,7 @@ import {
   type WorkRowSelection,
 } from "./WorkTable";
 import { PageUnavailable } from "../routes/ViewUnavailable";
+import { TextLink } from "../ui/layout/TextLink";
 
 export { kindLabels, queueRows, Why, WorkRows, type OpenItem, type OpenMode, type QueueRow };
 
@@ -968,7 +968,7 @@ export default function MyWork({
   ) : (
     <EmptyState variant="first-use">
       {hasProgressTiles ? "Nothing is waiting for you." : "Nothing is assigned to you."}
-      {nextStep && <> <Link href={views[nextStep.view].href} hasUnderline>{nextStep.label}</Link></>}
+      {nextStep && <> <TextLink href={views[nextStep.view].href}>{nextStep.label}</TextLink></>}
     </EmptyState>
   );
 

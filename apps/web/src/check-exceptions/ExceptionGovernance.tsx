@@ -1,6 +1,5 @@
 import { Banner } from "@astryxdesign/core/Banner";
 import { Button } from "@astryxdesign/core/Button";
-import { Link } from "@astryxdesign/core/Link";
 import { MetadataListItem } from "@astryxdesign/core/MetadataList";
 import { MoreMenu } from "@astryxdesign/core/MoreMenu";
 import { Text } from "@astryxdesign/core/Text";
@@ -28,6 +27,7 @@ import { exceptionReasons, type CheckException, type ExceptionResponse, type Ver
 import { useCheckException } from "./useCheckException";
 import { useEarlierExceptions } from "./useEarlierExceptions";
 import VerifiedRetestPicker from "./VerifiedRetestPicker";
+import { TextLink } from "../ui/layout/TextLink";
 
 const decisionLabels: Record<"approved" | "rejected", string> = { approved: "Approved", rejected: "Rejected" };
 const undecidableNote = "The evidence it was proposed on changed. A new proposal is the way forward.";
@@ -198,7 +198,7 @@ function PendingElsewhere({ pending, canProposeLater }: { pending: CheckExceptio
           <Text as="p">{exceptionReasons[pending.reasonCode].label}</Text>
         </TightStack>
       )}
-      {pending.checkId && <Link href={evidenceHref(pending.checkId)} color="inherit" hasUnderline>Open the exception</Link>}
+      {pending.checkId && <TextLink href={evidenceHref(pending.checkId)} color="inherit">Open the exception</TextLink>}
     </ContentStack>
   );
 }

@@ -1,4 +1,3 @@
-import { Link } from "@astryxdesign/core/Link";
 import { pixel, proportional, type TableColumn } from "@astryxdesign/core/Table";
 import { Text } from "@astryxdesign/core/Text";
 import { evidenceHref } from "../overview-workflow/workflowState";
@@ -9,6 +8,7 @@ import { CHECK_RESULT_COLUMN_WIDTH, CheckResultBadge, type CheckResult } from ".
 import { LifecycleText } from "../ui/status/LifecycleText";
 import { HEROKU_TESTS, HEROKU_TEST_TITLES } from "./rules";
 import type { HerokuTestResult } from "./transport";
+import { TextLink } from "../ui/layout/TextLink";
 
 type HerokuTestRow = {
   ruleId: string;
@@ -44,7 +44,7 @@ export function HerokuTestsTable({
       width: proportional(1),
       renderCell: (row) => (
         <TightStack>
-          <Link href={testHref(row.ruleId)} hasUnderline>{row.title}</Link>
+          <TextLink href={testHref(row.ruleId)}>{row.title}</TextLink>
           {row.result && <Text color="secondary">{row.result.description}</Text>}
           <InlineRow>
             <CheckResultBadge result={(row.result?.outcome ?? "not_run") as CheckResult} />
@@ -53,7 +53,7 @@ export function HerokuTestsTable({
             ) : running ? (
               <LifecycleText kind="connector_run" state="running" />
             ) : null}
-            {row.result && <Link href={evidenceHref(row.result.checkId)} hasUnderline>Open check</Link>}
+            {row.result && <TextLink href={evidenceHref(row.result.checkId)}>Open check</TextLink>}
           </InlineRow>
         </TightStack>
       ),
@@ -67,7 +67,7 @@ export function HerokuTestsTable({
       width: proportional(2.4, { minWidth: 0 }),
       renderCell: (row) => (
         <TightStack>
-          <Link href={testHref(row.ruleId)} hasUnderline>{row.title}</Link>
+          <TextLink href={testHref(row.ruleId)}>{row.title}</TextLink>
           {row.result && <Text color="secondary">{row.result.description}</Text>}
         </TightStack>
       ),
@@ -86,7 +86,7 @@ export function HerokuTestsTable({
         row.result && finishedAt ? (
           <TightStack>
             <DateText value={finishedAt} withTime />
-            <Link href={evidenceHref(row.result.checkId)} hasUnderline>Open check</Link>
+            <TextLink href={evidenceHref(row.result.checkId)}>Open check</TextLink>
           </TightStack>
         ) : running ? (
           <LifecycleText kind="connector_run" state="running" />

@@ -1,4 +1,3 @@
-import { Link } from "@astryxdesign/core/Link";
 import { MetadataListItem } from "@astryxdesign/core/MetadataList";
 import { proportional, type TableColumn } from "@astryxdesign/core/Table";
 import { Text } from "@astryxdesign/core/Text";
@@ -20,6 +19,7 @@ import {
   type Knowbe4UnmatchedRosterPerson,
   type Knowbe4UnmatchedUser,
 } from "./transport";
+import { TextLink } from "../ui/layout/TextLink";
 
 function PersonIdentity({ workEmail, fallbackId }: { workEmail: string | null; fallbackId: string }) {
   const email = workEmail?.trim();
@@ -279,9 +279,9 @@ export default function KnowBe4PeopleRegion({
       title="People & enrolments"
       description="Active people from the workspace's latest HR roster matched by work email against active KnowBe4 users and non-cancelled training enrolments."
       actions={
-        <Link href={testRecordHref(TRAINING_COMPLETION_RULE_ID, "settings")} hasUnderline>
+        <TextLink href={testRecordHref(TRAINING_COMPLETION_RULE_ID, "settings")}>
           Test settings
-        </Link>
+        </TextLink>
       }
     >
       <Facts placement="page" aria-label="Training completion settings">

@@ -33,6 +33,7 @@ import { classificationLabels, type Classification, type DocumentVersion, type E
 import { useDocumentUploadRequests, useReportDocumentStorage, useReportDocumentUnavailable } from "./uploadRequests";
 import { documentsListSearch, useEvidenceDocuments } from "./useEvidenceDocuments";
 import { PageUnavailable } from "../routes/ViewUnavailable";
+import { TextLink } from "../ui/layout/TextLink";
 
 function DocumentTitleLink({
   document,
@@ -162,9 +163,9 @@ export default function EvidenceDocuments({ access, search, onNavigateSearch, on
         description="This document could not be found in the current workspace."
         headingLevel={2}
         actions={(
-          <Link href={hrefForViewSearch(documentsListSearch(vm.filters.search, null, 1, vm.filters.classification))} hasUnderline>
+          <TextLink href={hrefForViewSearch(documentsListSearch(vm.filters.search, null, 1, vm.filters.classification))}>
             Back to documents
-          </Link>
+          </TextLink>
         )}
       />
     );

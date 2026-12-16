@@ -5,7 +5,6 @@ import type { ISODateString } from "@astryxdesign/core/Calendar";
 import { CheckboxInput } from "@astryxdesign/core/CheckboxInput";
 import { FileInput } from "@astryxdesign/core/FileInput";
 import { FormLayout } from "@astryxdesign/core/FormLayout";
-import { Link } from "@astryxdesign/core/Link";
 import { RadioList, RadioListItem } from "@astryxdesign/core/RadioList";
 import { Selector } from "@astryxdesign/core/Selector";
 import { Step, Stepper } from "@astryxdesign/core/Stepper";
@@ -47,6 +46,7 @@ import {
 } from "./transport";
 import { isAbortFailure, useMigrationRehearsal } from "./useMigrations";
 import { LONG_CONTENT_MAX } from "../shared/limits";
+import { TextLink } from "../ui/layout/TextLink";
 
 const CLASSIFICATION_OPTIONS = [
   { value: "internal", label: classificationLabels.internal },
@@ -528,9 +528,9 @@ export default function MigrationRehearsal({
           {preview.existingImportId && (
             <>
               {" "}
-              <Link href={migrationHref({ kind: "report", importId: preview.existingImportId })} hasUnderline>
+              <TextLink href={migrationHref({ kind: "report", importId: preview.existingImportId })}>
                 Open existing report
-              </Link>
+              </TextLink>
             </>
           )}
         </>

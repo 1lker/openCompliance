@@ -1,6 +1,5 @@
 import { Banner } from "@astryxdesign/core/Banner";
 import { Button } from "@astryxdesign/core/Button";
-import { Link } from "@astryxdesign/core/Link";
 import { ListItem } from "@astryxdesign/core/List";
 import { MetadataListItem } from "@astryxdesign/core/MetadataList";
 import { pixel, proportional, type TableColumn } from "@astryxdesign/core/Table";
@@ -49,6 +48,7 @@ import {
   type VercelRun,
 } from "./transport";
 import { ConnectorNotSetUp } from "../connectors/ConnectorNotSetUp";
+import { TextLink } from "../ui/layout/TextLink";
 
 const VERCEL_MARK = { kind: "connector", id: "vercel" } as const;
 
@@ -193,7 +193,7 @@ function PageNotice({ connection, refreshFailure }: {
         description={(
           <>
             Scheduled runs are stopped and earlier results stay. Reconnect Vercel on{" "}
-            <Link href={views.connectors.href} hasUnderline>{views.connectors.label}</Link> to run the checks again.
+            <TextLink href={views.connectors.href}>{views.connectors.label}</TextLink> to run the checks again.
           </>
         )}
       />
@@ -249,7 +249,7 @@ function VercelTestsTable({ rows, running }: { rows: readonly VercelTestRow[]; r
     row.checkedAt ? (
       <TightStack>
         <DateText value={row.checkedAt} withTime />
-        {row.checkId && <Link href={evidenceHref(row.checkId)} hasUnderline>Open check</Link>}
+        {row.checkId && <TextLink href={evidenceHref(row.checkId)}>Open check</TextLink>}
       </TightStack>
     ) : checkedTime(row) ?? <Text color="secondary">Not run yet</Text>
   );
@@ -261,11 +261,11 @@ function VercelTestsTable({ rows, running }: { rows: readonly VercelTestRow[]; r
       const time = checkedTime(row);
       return (
         <TightStack>
-          <Link href={testHref(row.ruleId)} hasUnderline>{row.title}</Link>
+          <TextLink href={testHref(row.ruleId)}>{row.title}</TextLink>
           {time && <Text type="supporting" color="secondary">{time}</Text>}
           <InlineRow>
             {resultCell(row)}
-            {row.checkId && <Link href={evidenceHref(row.checkId)} hasUnderline>Open check</Link>}
+            {row.checkId && <TextLink href={evidenceHref(row.checkId)}>Open check</TextLink>}
           </InlineRow>
         </TightStack>
       );
@@ -276,7 +276,7 @@ function VercelTestsTable({ rows, running }: { rows: readonly VercelTestRow[]; r
       key: "test",
       header: "Test",
       width: proportional(2, { minWidth: 0 }),
-      renderCell: (row) => <Link href={testHref(row.ruleId)} hasUnderline>{row.title}</Link>,
+      renderCell: (row) => <TextLink href={testHref(row.ruleId)}>{row.title}</TextLink>,
     },
     { key: "result", header: "Result", width: pixel(CHECK_RESULT_COLUMN_WIDTH), renderCell: resultCell },
     { key: "checked", header: "Checked", width: proportional(1.1, { minWidth: 0 }), renderCell: checkedCell },

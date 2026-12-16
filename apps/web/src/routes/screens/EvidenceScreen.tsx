@@ -1,5 +1,4 @@
 import { EmptyState } from "@astryxdesign/core/EmptyState";
-import { Link } from "@astryxdesign/core/Link";
 import EvidenceDocuments from "../../evidence-documents/EvidenceDocuments";
 import { EvidenceSections } from "../../evidence-documents/EvidenceSections";
 import EvidenceRegister from "../../evidence-register/EvidenceRegister";
@@ -21,6 +20,7 @@ import { reachesSection } from "../../workspace-session/capabilities";
 import { isRoleRestricted } from "../../workspace-session/selectors";
 import { useWorkspaceRoute } from "../workspaceRouteContext";
 import OverviewFallback from "./OverviewFallback";
+import { TextLink } from "../../ui/layout/TextLink";
 
 export default function EvidenceScreen() {
   const session = useWorkspaceRoute();
@@ -137,7 +137,7 @@ export default function EvidenceScreen() {
             : "Checks come from a connected source, such as GitHub or a cloud account. Results appear here after its first run."}
           headingLevel={2}
           actions={access && !isRoleRestricted(access, "connectors")
-            ? <Link href={views.connectors.href} hasUnderline>Set up a connector</Link>
+            ? <TextLink href={views.connectors.href}>Set up a connector</TextLink>
             : undefined}
         />
       </Page>

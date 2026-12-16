@@ -1,5 +1,4 @@
 import { Button } from "@astryxdesign/core/Button";
-import { Link } from "@astryxdesign/core/Link";
 import { MetadataListItem } from "@astryxdesign/core/MetadataList";
 import { Text } from "@astryxdesign/core/Text";
 import { useCallback, useEffect, useId, useRef, useState } from "react";
@@ -12,6 +11,7 @@ import { ExceptionStateText } from "../ui/status/ExceptionStateText";
 import { WrittenText } from "../ui/WrittenText";
 import { NO_INDEPENDENT_APPROVER } from "./approvalMark";
 import { exceptionReasons, loadCoveredRuns, type CoveredRun, type CoveringException } from "./transport";
+import { TextLink } from "../ui/layout/TextLink";
 
 /**
  * A failed run that an approved exception of an earlier run covered when it arrived. `linked` offers
@@ -45,7 +45,7 @@ export function CoveredBy({ covering, linked = true }: { covering: CoveringExcep
         <Text type="label">Proposal rationale</Text>
         <WrittenText><bdi>{covering.reason}</bdi></WrittenText>
       </TightStack>
-      {linked && <Link href={evidenceHref(covering.checkId)} color="inherit" hasUnderline>Open the exception</Link>}
+      {linked && <TextLink href={evidenceHref(covering.checkId)} color="inherit">Open the exception</TextLink>}
     </ContentStack>
   );
 }

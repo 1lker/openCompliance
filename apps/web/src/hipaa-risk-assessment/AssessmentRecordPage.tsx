@@ -1,6 +1,5 @@
 import { BreadcrumbItem, Breadcrumbs } from "@astryxdesign/core/Breadcrumbs";
 import { Button } from "@astryxdesign/core/Button";
-import { Link } from "@astryxdesign/core/Link";
 import { Tab, TabList } from "@astryxdesign/core/TabList";
 import { Text } from "@astryxdesign/core/Text";
 import { useEffect, useRef, useState, type ReactNode, type RefObject } from "react";
@@ -57,6 +56,7 @@ import { ThreatsTab } from "./ThreatsTab";
 import { completeVersion, startVersion, versionExportHref, type Assessment, type Catalogue, type VersionSummary } from "./transport";
 import { useAssessmentWrite } from "./useAssessmentWrite";
 import { VersionsTab } from "./VersionsTab";
+import { TextLink } from "../ui/layout/TextLink";
 
 const TAB_LABELS: Record<RecordTab, string> = {
   safeguards: "Safeguards",
@@ -231,7 +231,7 @@ function LoadedAssessment({
    * A figure that opens its rows, as words inside a fact (DESIGN.md 4.4): underlined, and on its text's line like a
    * link in running text, so it lines up with the plain figures beside it at every width.
    */
-  const figureLink = (href: string, figure: string) => <Text><Link href={href} hasUnderline>{figure}</Link></Text>;
+  const figureLink = (href: string, figure: string) => <Text><TextLink href={href}>{figure}</TextLink></Text>;
   const answeredText = countText(shown.safeguardsAnswered, shown.safeguardsTotal);
   const ratedText = countText(shown.threatsRated, shown.threatsTotal);
 
@@ -295,7 +295,7 @@ function LoadedAssessment({
       {!isNewest && (
         <>
           {" "}
-          <Link href={newestHref} hasUnderline>{`Open ${versionText(newest.version).toLowerCase()}`}</Link>
+          <TextLink href={newestHref}>{`Open ${versionText(newest.version).toLowerCase()}`}</TextLink>
         </>
       )}
     </Text>

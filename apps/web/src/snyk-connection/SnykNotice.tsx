@@ -1,5 +1,4 @@
 import { Banner } from "@astryxdesign/core/Banner";
-import { Link } from "@astryxdesign/core/Link";
 import type { ReactNode } from "react";
 import { testRecordHref } from "../test-catalog/route";
 import { PageFailure } from "../ui/layout";
@@ -11,6 +10,7 @@ import {
   type SnykRun,
   type SnykRunFailure,
 } from "./transport";
+import { TextLink } from "../ui/layout/TextLink";
 
 export type RefreshFailure = {
   loadedAt: string | null;
@@ -80,14 +80,14 @@ function missingParameterNotice(connection: SnykConnection): { title: string; de
   const needsSla = slaMissing.length > 0;
   const links = needsMonitored && needsSla ? (
     <>
-      <Link href={testRecordHref(MONITORED_RULE_ID, "settings")} hasUnderline>Monitoring settings</Link>
+      <TextLink href={testRecordHref(MONITORED_RULE_ID, "settings")}>Monitoring settings</TextLink>
       {" and "}
-      <Link href={testRecordHref(SLA_RULE_ID, "settings")} hasUnderline>Deadline settings</Link>
+      <TextLink href={testRecordHref(SLA_RULE_ID, "settings")}>Deadline settings</TextLink>
     </>
   ) : needsMonitored ? (
-    <Link href={testRecordHref(MONITORED_RULE_ID, "settings")} hasUnderline>Monitoring settings</Link>
+    <TextLink href={testRecordHref(MONITORED_RULE_ID, "settings")}>Monitoring settings</TextLink>
   ) : (
-    <Link href={testRecordHref(SLA_RULE_ID, "settings")} hasUnderline>Deadline settings</Link>
+    <TextLink href={testRecordHref(SLA_RULE_ID, "settings")}>Deadline settings</TextLink>
   );
 
   return {
@@ -130,7 +130,7 @@ export default function SnykNotice({ connection, refreshFailure }: {
         description={(
           <>
             Scheduled and manual runs are stopped and earlier results stay readable. Reconnect Snyk here or on{" "}
-            <Link href={views.connectors.href} hasUnderline>{views.connectors.label}</Link> to run checks again.
+            <TextLink href={views.connectors.href}>{views.connectors.label}</TextLink> to run checks again.
           </>
         )}
       />

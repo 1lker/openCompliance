@@ -1,7 +1,6 @@
 import { BreadcrumbItem, Breadcrumbs } from "@astryxdesign/core/Breadcrumbs";
 import { Button } from "@astryxdesign/core/Button";
 import { EmptyState } from "@astryxdesign/core/EmptyState";
-import { Link } from "@astryxdesign/core/Link";
 import { MetadataListItem } from "@astryxdesign/core/MetadataList";
 import type { TableColumn } from "@astryxdesign/core/Table";
 import { Text } from "@astryxdesign/core/Text";
@@ -47,6 +46,7 @@ import { cadenceLabel, COVERAGE_LABELS, type CustomRuleResult } from "./transpor
 import { useCustomRuleActions } from "./useCustomRuleActions";
 import { PageUnavailable } from "../routes/ViewUnavailable";
 import { Pager, RecordNotFound } from "../ui/states";
+import { TextLink } from "../ui/layout/TextLink";
 
 function ResultCell({ result }: { result: CustomRuleResult }) {
   return (
@@ -69,7 +69,7 @@ function SourceLine({ result, href }: { result: CustomRuleResult; href?: string 
   const time = <DateText value={result.checkedAt} withTime />;
   return (
     <InlineFacts>
-      <InlineFact>{href ? <Link href={href} hasUnderline>{time}</Link> : time}</InlineFact>
+      <InlineFact>{href ? <TextLink href={href}>{time}</TextLink> : time}</InlineFact>
       <InlineFact>Self-reported</InlineFact>
       <InlineFact><bdi>{result.tokenName}</bdi></InlineFact>
     </InlineFacts>
@@ -285,7 +285,7 @@ export default function CustomRuleRecord({ access, ruleId, onAccessChange }: {
           ) : (
             <TightStack>
               {loaded.controls.map((control) => (
-                <Link key={control.controlId} href={controlHref(control.controlId)} hasUnderline>{control.title}</Link>
+                <TextLink key={control.controlId} href={controlHref(control.controlId)}>{control.title}</TextLink>
               ))}
             </TightStack>
           )}

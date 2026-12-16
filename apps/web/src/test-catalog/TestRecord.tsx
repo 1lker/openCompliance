@@ -87,6 +87,7 @@ import {
   type TestRun,
   type TestStarterControl,
 } from "./transport";
+import { TextLink } from "../ui/layout/TextLink";
 
 type NavigateSearch = (nextSearch: string, options?: NavigateSearchOptions) => void;
 
@@ -164,8 +165,8 @@ function NoRuns({
         isCompact
         description={setupNote || PEOPLE_JOINS_SETUP_FALLBACK}
         actions={screenHref
-          ? <Link href={screenHref} hasUnderline>{providerDisplay.people_joins.setup.label}</Link>
-          : <Link href={setupGuideHref("people_joins")} isExternalLink hasUnderline>Open setup guide</Link>}
+          ? <TextLink href={screenHref}>{providerDisplay.people_joins.setup.label}</TextLink>
+          : <TextLink href={setupGuideHref("people_joins")} isExternalLink>Open setup guide</TextLink>}
       />
     );
   }
@@ -305,9 +306,9 @@ function NoIntendedControls({ starter, detached, adopts }: {
   const actions = detached.length > 0 || (adopts && starter.length > 0) ? (
     <>
       {detached.map((control) => (
-        <Link key={control.controlId} href={controlHref(control.controlId, control.controlRevision)} hasUnderline>{control.title}</Link>
+        <TextLink key={control.controlId} href={controlHref(control.controlId, control.controlRevision)}>{control.title}</TextLink>
       ))}
-      {adopts && starter.length > 0 && <Link href={views.frameworks.href} hasUnderline>Open Frameworks</Link>}
+      {adopts && starter.length > 0 && <TextLink href={views.frameworks.href}>Open Frameworks</TextLink>}
     </>
   ) : undefined;
   return (
