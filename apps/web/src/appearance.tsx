@@ -228,7 +228,8 @@ const buttonComponents = {
   "toggle-button": {
     "isPressed:false": outlinedControl,
     "isPressed:true": {
-      backgroundColor: "var(--color-overlay-pressed)",
+      // Dark mode's pressed overlay (white 10%) sits too close to the unpressed white 4% fill, so it steps up.
+      backgroundColor: "light-dark(var(--color-overlay-pressed), rgb(255 255 255 / 0.16))",
       boxShadow: controlRing,
       color: "var(--color-text-primary)",
     },
