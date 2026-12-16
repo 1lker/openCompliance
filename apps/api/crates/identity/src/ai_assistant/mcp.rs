@@ -1,7 +1,7 @@
 //! The MCP server: the Model Context Protocol's streamable HTTP transport, answered with one JSON
 //! message per POST and no event stream. It is stateless: no session is kept between calls, and
 //! every call proves its AI assistant token again. It offers tools only. Every tool reads, except
-//! the few in `write_tools`, which change the workspace and are listed and answered only for a
+//! those in `write_tools`, which change the workspace and are listed and answered only for a
 //! token whose member allowed changes, each only while the member's role may use it.
 
 use axum::{
@@ -35,7 +35,7 @@ const INVALID_REQUEST: i64 = -32600;
 const METHOD_NOT_FOUND: i64 = -32601;
 const INVALID_PARAMS: i64 = -32602;
 
-const INSTRUCTIONS: &str = "Open Compliance is a compliance program workspace: frameworks, controls, automated tests, policies, risks, vendors, incidents and vulnerabilities. These tools act as the member who connected this assistant, with that member's role: a register the role cannot open answers that the role cannot read it. Most tools only read. Only when the member allowed this connection to make changes does tools/list also offer the few that change the workspace that the member's role may use: add_comment, resolve_comment_thread and reopen_comment_thread, and for a member who manages the program create_task; each change is made as the member and recorded in Activity. Nothing else changes the workspace. Lists are paged: pass nextBefore from an answer as before for the next page. To find failing tests, call list_check_results with result=failed. To check evidence, call list_controls with freshness=stale, then list_control_evidence for one control; list_evidence_documents reads the document library and get_connector_coverage what the connectors cover. To find the discussion on a record, call list_comments with its kind and ID; a thread's opening comment id is what a reply, resolve or reopen names. create_task assigns a free-form task to one member with a due date: use the member's own memberId from an answer's access, or the id of a person an earlier answer names.";
+const INSTRUCTIONS: &str = "Open Compliance is a compliance program workspace: frameworks, controls, automated tests, policies, risks, vendors, incidents and vulnerabilities. These tools act as the member who connected this assistant, with that member's role: a register the role cannot open answers that the role cannot read it. Use only tools offered by tools/list. Before a change, confirm the record and intended changes with the member. Read the current record first and preserve unchanged fields on replacement. Changes require the connection’s grant and the member’s current permissions and are recorded in Activity. Lists are paged: pass nextBefore from an answer as before for the next page. To find failing tests, call list_check_results with result=failed. To check evidence, call list_controls with freshness=stale, then list_control_evidence for one control; list_evidence_documents reads the document library and get_connector_coverage what the connectors cover. To find the discussion on a record, call list_comments with its kind and ID; a thread's opening comment id is what a reply, resolve or reopen names. create_task assigns a free-form task to one member with a due date: use the member's own memberId from an answer's access, or the id of a person an earlier answer names.";
 
 fn json_response(status: StatusCode, message: &Value) -> Response {
     (
@@ -83,10 +83,10 @@ fn initialize(params: Option<&Value>) -> Value {
 
 /// The tools a connection may call: the reads, and when its member allowed changes (`changer`),
 /// the changes that member's role may make.
-fn list_tools(changer: Option<&Member>) -> Value {
+fn list_tools(changer: Option<&Member>, records: bool) -> Value {
     let mut listed: Vec<Value> = tools::TOOLS.iter().map(tools::describe).collect();
     if let Some(member) = changer {
-        listed.extend(write_tools::usable_by(member).map(write_tools::describe));
+        listed.extend(write_tools::usable_by(member, records).map(write_tools::describe));
     }
     json!({"tools": listed})
 }
@@ -265,13 +265,17 @@ pub async fn serve(
         }
         return Ok(StatusCode::ACCEPTED.into_response());
     };
+    let records = token.allows_record_changes;
     let params = message.get("params");
     let answer = match method {
         "initialize" => result(&id, initialize(params)),
         "ping" => result(&id, json!({})),
         "tools/list" => result(
             &id,
-            list_tools(assistant.allows_changes().then_some(&token.creator)),
+            list_tools(
+                assistant.allows_changes().then_some(&token.creator),
+                records,
+            ),
         ),
         "tools/call" => {
             let name = params
@@ -306,7 +310,11 @@ pub async fn serve(
             };
             let refused = if !assistant.allows_changes() {
                 Some("the member did not allow this connection to make changes")
-            } else if !tool.admits.admits(&token.creator) {
+            } else if tool.record_change && !records {
+                Some(
+                    "record changes require a new token or a new connection with permission to manage records",
+                )
+            } else if !tool.permits(&token.creator) {
                 Some("the member's role may not use it")
             } else {
                 None
@@ -338,10 +346,17 @@ pub async fn serve(
             };
             tx.commit().await.map_err(errors::database_unavailable)?;
             let changed = assistant
-                .changing(
-                    tool.name,
-                    internal.post(&sent.path, &sent.body, ANSWER_LIMIT, &extensions),
-                )
+                .changing(tool.name, async {
+                    if tool.put {
+                        internal
+                            .put(&sent.path, &sent.body, ANSWER_LIMIT, &extensions)
+                            .await
+                    } else {
+                        internal
+                            .post(&sent.path, &sent.body, ANSWER_LIMIT, &extensions)
+                            .await
+                    }
+                })
                 .await?;
             // The route keeps no record of a change it refused: the refusal is recorded here,
             // once the route answered. A failure leaves only the refusal out of Activity, and the
@@ -405,7 +420,7 @@ mod tests {
 
     #[test]
     fn a_read_only_connection_lists_only_tools_that_read() {
-        let listed = list_tools(None);
+        let listed = list_tools(None, false);
         for tool in listed["tools"].as_array().unwrap() {
             assert_eq!(
                 tool["annotations"]["readOnlyHint"], true,
@@ -428,21 +443,29 @@ mod tests {
         // A reviewer whose connection holds the grant, from a role they no longer hold, still
         // only reads.
         assert_eq!(
-            names(&list_tools(Some(&member(Role::Reviewer)))),
-            names(&list_tools(None))
+            names(&list_tools(Some(&member(Role::Reviewer)), true)),
+            names(&list_tools(None, false))
         );
-        let listed = list_tools(Some(&member(Role::Operator)));
+        let listed = list_tools(Some(&member(Role::Operator)), true);
         let names = names(&listed);
-        assert_eq!(names.len(), tools::TOOLS.len() + write_tools::TOOLS.len());
+        assert_eq!(
+            names.len(),
+            tools::TOOLS.len() + write_tools::usable_by(&member(Role::Operator), true).count()
+        );
         let (reads, changes) = names.split_at(tools::TOOLS.len());
         assert!(reads.iter().all(|name| tools::find(name).is_some()));
         assert!(changes.contains(&"add_comment") && changes.contains(&"create_task"));
         for tool in &listed["tools"].as_array().unwrap()[tools::TOOLS.len()..] {
             assert_eq!(tool["annotations"]["readOnlyHint"], false);
-            assert_eq!(tool["annotations"]["destructiveHint"], false);
+            assert_eq!(
+                tool["annotations"]["destructiveHint"],
+                write_tools::find(tool["name"].as_str().unwrap())
+                    .unwrap()
+                    .record_change
+            );
         }
         // A participant takes part in discussions and does not manage the program.
-        let participant = list_tools(Some(&member(Role::Participant)));
+        let participant = list_tools(Some(&member(Role::Participant)), true);
         let offered = self::names(&participant);
         let changes = &offered[tools::TOOLS.len()..];
         assert!(changes.contains(&"add_comment"), "{changes:?}");
