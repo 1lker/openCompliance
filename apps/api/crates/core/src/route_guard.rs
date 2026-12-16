@@ -326,10 +326,9 @@ pub const ANY_MEMBER: Admits = Admits {
     external: &[Role::Reviewer, Role::Tester, Role::Participant],
 };
 /// Who may write comments at all: every internal member, and participants (who read the evidence
-/// requests assigned to them). Each record is then checked by `record_comments::readable_by`. The
-/// MCP server's tools that change the workspace call the comment routes, and for program
-/// management, which only internal members hold, the task route, so these are also the members
-/// whose AI assistants may be allowed changes.
+/// requests assigned to them). Each record is then checked by `record_comments::readable_by`.
+/// Only members who may comment can delegate changes through MCP. Each tool
+/// also requires the capability of its own route.
 pub const COMMENTERS: Admits = Admits {
     internal: Internal::Anyone,
     external: &[Role::Participant],
@@ -1028,6 +1027,18 @@ impl InternalApi {
         extensions: &axum::http::Extensions,
     ) -> Result<InternalAnswer, AppError> {
         self.call(Method::POST, path, Some(body), limit, extensions)
+            .await
+    }
+
+    /// Sends a replacement through the same guarded router as a browser PUT.
+    pub async fn put(
+        &self,
+        path: &str,
+        body: &serde_json::Value,
+        limit: usize,
+        extensions: &axum::http::Extensions,
+    ) -> Result<InternalAnswer, AppError> {
+        self.call(Method::PUT, path, Some(body), limit, extensions)
             .await
     }
 
