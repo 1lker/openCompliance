@@ -1,3 +1,5 @@
+import { formatCount } from "../ui/format";
+import { useTranslation } from "react-i18next";
 import { Button } from "@astryxdesign/core/Button";
 import { FormLayout } from "@astryxdesign/core/FormLayout";
 import { Selector } from "@astryxdesign/core/Selector";
@@ -35,6 +37,7 @@ export function FollowUpComposer({
   ) => Promise<WriteOutcome>;
   children?: ReactNode;
 }) {
+  const { t } = useTranslation("audit-review");
   const [formOpen, setFormOpen] = useState(false);
   const [scope, setScope] = useState<string>(wholeCheckScope);
   const [prompt, setPrompt] = useState("");
@@ -54,7 +57,7 @@ export function FollowUpComposer({
     setFormOpen(false);
   }, [resetGeneration]);
 
-  const observationOptions = useMemo(() => buildObservationOptions(observations), [observations]);
+  const observationOptions = buildObservationOptions(observations);
   const activeCount = useMemo(() => countActiveFollowUps(followUps), [followUps]);
   const isReviewer = role === "reviewer";
 
@@ -77,15 +80,15 @@ export function FollowUpComposer({
 
   return (
     <Region
-      title="Follow-up requests"
+      title={t("followUpRequests")}
       level={3}
       headingId="follow-ups-heading"
-      description={followUps.length === 0 ? "No follow-up requests yet." : undefined}
-      meta={followUps.length > 0 ? `${activeCount} active · ${followUps.length} total` : undefined}
+      description={followUps.length === 0 ? t("noFollowUpRequestsYet") : undefined}
+      meta={followUps.length > 0 ? t("followUpTotals", { active: formatCount(activeCount), total: formatCount(followUps.length) }) : undefined}
       actions={isReviewer && !formOpen ? (
         <Button
           ref={triggerRef}
-          label="Request follow-up"
+          label={t("requestFollowUp")}
           variant="secondary"
           isDisabled={busy}
           onClick={() => {
@@ -100,8 +103,8 @@ export function FollowUpComposer({
           <ContentStack>
             <FormLayout defaultOptionality="required">
               <Selector
-                label="Scoped target"
-                description="Pin this follow-up to a specific observation or the entire check."
+                label={t("scopedTarget")}
+                description={t("pinThisFollowUpToASpecificObservation")}
                 options={observationOptions}
                 value={scope}
                 onChange={setScope}
@@ -109,7 +112,7 @@ export function FollowUpComposer({
               />
               <MessagePicker value={prompt} onChange={setPrompt} busy={busy} limit={TEXT_MAX} />
               <TextArea
-                label="Requested clarification or artifact"
+                label={t("requestedClarificationOrArtifact")}
                 value={prompt}
                 onChange={setPrompt}
                 rows={3}
@@ -122,12 +125,12 @@ export function FollowUpComposer({
             <Actions stretchBelow="narrow">
               <Button
                 type="submit"
-                label="Send follow-up request"
+                label={t("sendFollowUpRequest")}
                 isLoading={busy}
                 isDisabled={!prompt.trim() || busy}
               />
               <Button
-                label="Cancel"
+                label={t("cancel")}
                 variant="ghost"
                 isDisabled={busy}
                 onClick={() => {

@@ -1,3 +1,4 @@
+import { auditText } from "../i18n/audit-review";
 import { useTranslation } from "react-i18next";
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { loadSession, type WorkspaceAccess } from "../api";
@@ -498,9 +499,10 @@ export function useExternalFindings({
       const visible = listState.findings;
       if (visible.length > 0) {
         const targetIndex = visible.findIndex((item) => item.id === targetId);
-        const rows = document.querySelectorAll<HTMLTableRowElement>('table[aria-label="Findings"] tbody tr');
+        const table = `table[aria-label="${CSS.escape(auditText("findings"))}"]`;
+        const rows = document.querySelectorAll<HTMLTableRowElement>(`${table} tbody tr`);
         const targetLink = rows[targetIndex >= 0 ? targetIndex : 0]?.querySelector<HTMLElement>("a[href]")
-          ?? document.querySelector<HTMLElement>('table[aria-label="Findings"] tbody a[href]');
+          ?? document.querySelector<HTMLElement>(`${table} tbody a[href]`);
         if (targetLink && !targetLink.closest("dialog")) {
           focusRestoredTarget(targetLink);
           return;

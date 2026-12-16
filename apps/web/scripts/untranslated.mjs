@@ -82,6 +82,9 @@ function migrated(file) {
   return shellHome.has(file) || evidenceConnectors.has(file) || registerScreens.has(file) || directories.has(area) || area.endsWith("-connection");
 }
 const translatedAreas = [
+  "auditor-review/", "AuditorReview.tsx", "internal-audits/", "external-findings/", "ExternalFindings.tsx",
+  "handoff-package/", "applicability-statements/", "routes/screens/InternalAuditsScreen.tsx",
+  "routes/screens/FindingsScreen.tsx", "routes/screens/ApplicabilityStatementsScreen.tsx",
   "audit-engagements/", "audits/", "AuditEngagements.tsx", "routes/screens/EngagementsScreen.tsx", "routes/screens/AuditsIndexScreen.tsx",
   "controls/", "framework-packs/", "control-reviews/", "starter-controls/",
   "ui/MyWorkLayout.tsx",
