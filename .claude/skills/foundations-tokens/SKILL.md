@@ -19,7 +19,7 @@ scale), "Shared components". Code: `apps/web/src/appearance.tsx` (`foundationTok
   `--color-background-surface` / `-card` < popover and menu `--color-background-popover`. Dark: 5 / 10 / 15.
 - Tinted title bars and quiet fills use `--color-background-muted`, never a palette step.
 - Borders: `--color-border` for hairlines, `--color-border-emphasized` for control edges (3:1). No third grey. A card
-  uses a border or a shadow, not both.
+  uses a border, never a shadow.
 - Accent only on the primary button, focus, selection and the current marker. Row links are primary ink. Semantic
   colours (success, warning, error) only through the status kit, notices and the severity grid.
 
@@ -39,8 +39,13 @@ scale), "Shared components". Code: `apps/web/src/appearance.tsx` (`foundationTok
   `--radius-container` 12 (cards, rows, popovers, the page panel) < menus `--oc-radius-menu` 14 and dialogs `--oc-radius-dialog` 16;
   `--radius-full` for pills. A child is never rounder
   than its parent.
-- Elevation: `--shadow-low` (panel, card), `--shadow-med` (popover, menu, toast), `--shadow-high` (dialog, drawer).
-  No custom `box-shadow` except focus rings and the status chip's inset ring.
+- Elevation: only a layer that floats over the page casts a shadow (Geist "no ornamental shadows"). `--shadow-low`
+  popover, menu, combobox list, tooltip, hint, the selection toolbar while held over rows; `--shadow-med` toast;
+  `--shadow-high` dialog, drawer, peek, sheet, command menu. The token carries the edge (7% ring light, white inner ring
+  dark), so a floating surface adds no border. In the page (page panel, rail tile, cards, tiles, region cards,
+  Properties, notices, rows, tab scroll arrows, empty states) no shadow: a hairline or a surface step.
+- No custom `box-shadow` except focus rings and halos, inset hairline rings (chips, outlined buttons) and a control's
+  1 px contact shadow (buttons, the chosen segment).
 
 ## Focus
 
