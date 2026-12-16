@@ -1,4 +1,4 @@
-import { useTranslation } from "react-i18next";
+import { Trans, useTranslation } from "react-i18next";
 import { type DateInputProps } from "@astryxdesign/core/DateInput";
 import { Button } from "@astryxdesign/core/Button";
 import { Icon } from "@astryxdesign/core/Icon";
@@ -19,7 +19,7 @@ import { SEARCH_DEBOUNCE_MS, TITLE_MAX } from "../shared/limits";
 import { useIsNarrow } from "../ui/breakpoints";
 import { DateField } from "../ui/DateField";
 import { DateText } from "../ui/DateText";
-import { formatDate } from "../ui/format";
+import { formatCount, formatDate, translate } from "../i18n/incidents-actions-registers";
 import {
   ContentStack,
   CursorPagination,
@@ -32,7 +32,7 @@ import {
   Region,
   RegisterTable,
 } from "../ui/layout";
-import { UNKNOWN_MEMBER_LABEL, type PersonRecord } from "../ui/Person";
+import type { PersonRecord } from "../ui/Person";
 import { WorkspacePending } from "../WorkspaceFeedback";
 import { CheckTimestamp } from "../WorkspaceOverview";
 import { ActivityEventPeek } from "./ActivityEventPeek";
@@ -52,9 +52,6 @@ import {
   ACTIVITY_RECORD_TYPES,
   activityFilterScopeKey,
   activityHref,
-  activityRecordTypeLabel,
-  activityRecordTypePlural,
-  activityRecordTypeSingular,
   buildActivityViewSearch,
   countSecondaryActivityFilters,
   DEFAULT_ACTIVITY_FILTERS,
@@ -107,8 +104,7 @@ function groupEventsByUtcDay(events: readonly ActivityEvent[]): DayGroup[] {
 }
 
 function countEventsText(count: number): string {
-  if (count === 0) return "0 events";
-  return `${count} ${count === 1 ? "event" : "events"} · newest first`;
+  return translate("activityCount", { count, total: formatCount(count) });
 }
 
 function renderActivityActor(
@@ -117,7 +113,7 @@ function renderActivityActor(
 ) {
   const actor = eventActor(event);
   if (isSystemActor(actor)) {
-    return <Text color="secondary">System</Text>;
+    return <Text color="secondary">{translate("system")}</Text>;
   }
   return renderPerson(actor);
 }
@@ -224,6 +220,7 @@ export default function WorkspaceActivity({
   onNavigateSearch?: (search: string, options?: NavigateOptions) => void;
   onAccessChange: (error?: ApiError) => void;
 }) {
+  const { t, i18n } = useTranslation("incidents-actions-registers");
   const narrow = useIsNarrow();
   const [exportOpen, setExportOpen] = useState(false);
   const [actorMenuOpen, setActorMenuOpen] = useState(false);
@@ -341,7 +338,6 @@ export default function WorkspaceActivity({
       : actorChoices.filter((choice) => parsed.actors.includes(choice.value))),
     [actorChoices, actorMenuOpen, parsed.actors],
   );
-  const { i18n } = useTranslation("controls-frameworks");
   const eventTypes = useMemo(() => activityEventTypeOptions(i18n.language), [i18n.language]);
   const visibleEventTypeOptions = useMemo(
     () => eventTypeMenuOpen ? eventTypes : eventTypes.filter((option) => parsed.kinds.includes(option.value)),
@@ -431,17 +427,17 @@ export default function WorkspaceActivity({
   const dateRangeControls = (
     <>
       <DateField
-        label="From (UTC)"
+        label={t("activityFrom")}
         isLabelHidden
-        placeholder="From (UTC)"
+        placeholder={t("activityFrom")}
         hasClear
         value={toDateFieldValue(parsed.from)}
         onChange={(value) => updateFilters({ from: fromDateFieldValue(value), peekId: null })}
       />
       <DateField
-        label="To (UTC)"
+        label={t("activityTo")}
         isLabelHidden
-        placeholder="To (UTC)"
+        placeholder={t("activityTo")}
         hasClear
         value={toDateFieldValue(parsed.to)}
         onChange={(value) => updateFilters({ to: fromDateFieldValue(value), peekId: null })}
@@ -452,25 +448,25 @@ export default function WorkspaceActivity({
   const secondaryFilterControls = (
     <>
       <MultiSelector
-        label="Actor"
+        label={t("actor")}
         isLabelHidden
-        placeholder="Actor"
+        placeholder={t("actor")}
         hasClear
         hasSearch
-        searchPlaceholder="Search actors"
+        searchPlaceholder={t("searchActors")}
         value={parsed.actors}
         options={visibleActorOptions}
         onOpenChange={setActorMenuOpen}
         onChange={(values) => updateFilters({ actors: values, peekId: null })}
       />
       <Selector
-        label="Record type"
+        label={t("activityRecordType")}
         isLabelHidden
-        placeholder="Record"
+        placeholder={t("record")}
         hasClear
         isOptional
         value={parsed.recordType}
-        options={ACTIVITY_RECORD_TYPES.map((entry) => ({ value: entry.value, label: entry.label }))}
+        options={ACTIVITY_RECORD_TYPES.map((entry) => ({ value: entry.value, label: t(`activityRecords.${entry.value}.label`) }))}
         onChange={(value) => updateFilters({
           recordType: value && isActivityRecordType(value) ? value : null,
           recordId: null,
@@ -486,12 +482,12 @@ export default function WorkspaceActivity({
         />
       )}
       <MultiSelector
-        label="Event type"
+        label={t("activityEventType")}
         isLabelHidden
-        placeholder="All event types"
+        placeholder={t("allEventTypes")}
         hasClear
         hasSearch
-        searchPlaceholder="Search event types"
+        searchPlaceholder={t("searchEventTypes")}
         value={parsed.kinds}
         options={visibleEventTypeOptions}
         onOpenChange={setEventTypeMenuOpen}
@@ -503,27 +499,27 @@ export default function WorkspaceActivity({
 
   const readsControl = (
     <SegmentedControl
-      label="Read events"
+      label={t("activityReads")}
       value={parsed.reads}
       onChange={(value) => {
         const next: ActivityReadFilter = value === "include" || value === "only" ? value : "exclude";
         updateFilters({ reads: next, peekId: null });
       }}
     >
-      <SegmentedControlItem value="exclude" label="Changes" />
-      <SegmentedControlItem value="include" label="All" />
-      <SegmentedControlItem value="only" label="Viewed" />
+      <SegmentedControlItem value="exclude" label={t("activityChanges")} />
+      <SegmentedControlItem value="include" label={t("all")} />
+      <SegmentedControlItem value="only" label={t("activityViewed")} />
     </SegmentedControl>
   );
 
   const searchInput = (
     <TextInput
-      label="Search activity"
+      label={t("searchActivity")}
       isLabelHidden
       type="search"
       enterKeyHint="search"
       startIcon="search"
-      placeholder="Search activity"
+      placeholder={t("searchActivity")}
       hasClear
       value={searchDraft}
       onChange={handleSearchChange}
@@ -543,7 +539,7 @@ export default function WorkspaceActivity({
 
   const toolbar = (
     <FilterBar
-      label="Filter activity"
+      label={t("filterActivity")}
       count={activity.data ? countEventsText(events.length) : undefined}
     >
       {searchInput}
@@ -559,20 +555,20 @@ export default function WorkspaceActivity({
         </>
       )}
       {filtered && !showFilteredEmpty && (
-        <Button label="Clear filters" variant="ghost" icon={<Icon icon="close" />} onClick={clearFilters} />
+        <Button label={t("clearFilters")} variant="ghost" icon={<Icon icon="close" />} onClick={clearFilters} />
       )}
     </FilterBar>
   );
 
   const exportDisabledReason = !activity.data
-    ? "Activity must load before exporting."
+    ? t("loadForExport")
     : !activity.failure && activity.settled && page === 1 && events.length === 0
-      ? "No matching events to export."
+      ? t("noEventsForExport")
       : undefined;
 
   const exportButton = (
     <Button
-      label="Export"
+      label={t("exportAction")}
       variant="secondary"
       isDisabled={Boolean(exportDisabledReason)}
       tooltip={exportDisabledReason}
@@ -600,7 +596,7 @@ export default function WorkspaceActivity({
   const columns: TableColumn<ActivityEvent>[] = [
     {
       key: "event",
-      header: "Activity",
+      header: t("activity"),
       width: proportional(5, { minWidth: 0 }),
       renderCell: (event) => (
         <ItemLines
@@ -613,13 +609,13 @@ export default function WorkspaceActivity({
             />
           )}
         >
-          <ActivityRecordDetails event={event} renderPerson={renderPerson} empty={<Text color="secondary">Workspace</Text>} />
+          <ActivityRecordDetails event={event} renderPerson={renderPerson} empty={<Text color="secondary">{t("activityWorkspace")}</Text>} />
         </ItemLines>
       ),
     },
     {
       key: "actor",
-      header: "By and time",
+      header: t("activityWhoWhen"),
       width: proportional(2, { minWidth: 0 }),
       align: "end",
       renderCell: (event) => <ActivityWhoAndWhen event={event} renderPerson={renderPerson} atRowEnd />,
@@ -629,7 +625,7 @@ export default function WorkspaceActivity({
   const narrowColumns: TableColumn<ActivityEvent>[] = [
     {
       key: "event",
-      header: "Activity",
+      header: t("activity"),
       width: proportional(1),
       renderCell: (event) => (
         <NarrowActivityRow
@@ -654,7 +650,7 @@ export default function WorkspaceActivity({
       hasMore={activity.hasMore}
       onChange={goToPage}
       isDisabled={pagingDisabled}
-      label="Activity pages"
+      label={t("activityPages")}
     />
   ) : undefined;
 
@@ -662,12 +658,12 @@ export default function WorkspaceActivity({
     <PageFailure
       kind="load"
       headingLevel={2}
-      title={activity.data && page > 1 ? "Could not load older activity" : "Could not load activity"}
+      title={activity.data && page > 1 ? t("activityOlderFailure") : t("activityLoadFailure")}
       description={!activity.data
-        ? "Recorded workspace activity could not be loaded. Try again."
+        ? t("activityRetry")
         : activity.loadedAt
-          ? <>Showing events loaded <CheckTimestamp value={new Date(activity.loadedAt).toISOString()} />.</>
-          : "Showing the last loaded page."}
+          ? <Trans ns="incidents-actions-registers" i18nKey="activityLoadedAt" components={{ time: <CheckTimestamp value={new Date(activity.loadedAt).toISOString()} /> }} />
+          : t("activityLastPage")}
       isRetrying={activity.isFetching && activity.failure !== null}
       onRetry={activity.retry}
     />
@@ -675,43 +671,43 @@ export default function WorkspaceActivity({
     <PageFailure
       kind="refresh"
       title={recordFilterFailure === "list"
-        ? `Could not load ${activityRecordTypePlural(parsed.recordType)}`
-        : `Could not name the selected ${activityRecordTypeSingular(parsed.recordType)}`}
+        ? t("activityRecordListFailure", { records: t(`activityRecords.${parsed.recordType}.plural`) })
+        : t("activityRecordNameFailure", { record: t(`activityRecords.${parsed.recordType}.singular`) })}
       description={recordFilterFailure === "list"
-        ? "The Record filter has no list to choose from. The other filters still work."
-        : "Activity is still filtered by it."}
+        ? t("activityRecordUnavailable")
+        : t("activityRecordStillFiltered")}
       isRetrying={recordFilter.isRetrying}
       onRetry={recordFilter.retry}
     />
   ) : undefined;
 
   const activeFilterSummaryParts: string[] = [];
-  if (parsed.reads === "only") activeFilterSummaryParts.push("viewed events only");
-  if (parsed.reads === "include") activeFilterSummaryParts.push("all events including views");
+  if (parsed.reads === "only") activeFilterSummaryParts.push(t("activityViewedOnly"));
+  if (parsed.reads === "include") activeFilterSummaryParts.push(t("activityAllEvents"));
   if (parsed.actors.length > 0) {
     activeFilterSummaryParts.push(
-      `actor: ${parsed.actors.map((id) => actorLabelMap.get(id) ?? systemActorLabel(id) ?? UNKNOWN_MEMBER_LABEL).join(", ")}`,
+      t("activityActorSummary", { actors: parsed.actors.map((id) => actorLabelMap.get(id) ?? systemActorLabel(id) ?? t("unknownMember")).join(", ") }),
     );
   }
   if (parsed.recordType) {
     activeFilterSummaryParts.push(
       parsed.recordId
-        ? `${activityRecordTypeSingular(parsed.recordType)}: ${recordFilter.selectedLabel ?? parsed.recordId}`
-        : `record type: ${activityRecordTypeLabel(parsed.recordType)}`,
+        ? t("activityRecordValue", { record: t(`activityRecords.${parsed.recordType}.singular`), name: recordFilter.selectedLabel ?? parsed.recordId })
+        : t("activityRecordSummary", { type: t(`activityRecords.${parsed.recordType}.label`) }),
     );
   }
   if (parsed.kinds.length > 0) {
-    activeFilterSummaryParts.push(`event type: ${parsed.kinds.map(eventKindLabel).join(", ")}`);
+    activeFilterSummaryParts.push(t("activityEventSummary", { types: parsed.kinds.map(eventKindLabel).join(", ") }));
   }
   if (parsed.from && parsed.to) {
-    activeFilterSummaryParts.push(`${formatDate(parsed.from)} to ${formatDate(parsed.to)} UTC`);
+    activeFilterSummaryParts.push(t("activityRange", { start: formatDate(parsed.from), end: formatDate(parsed.to) }));
   } else if (parsed.from) {
-    activeFilterSummaryParts.push(`from ${formatDate(parsed.from)} UTC`);
+    activeFilterSummaryParts.push(t("activityStart", { date: formatDate(parsed.from) }));
   } else if (parsed.to) {
-    activeFilterSummaryParts.push(`until ${formatDate(parsed.to)} UTC`);
+    activeFilterSummaryParts.push(t("activityEnd", { date: formatDate(parsed.to) }));
   }
   const trimmedSearch = parsed.q.trim();
-  if (trimmedSearch !== "") activeFilterSummaryParts.push(`search "${trimmedSearch}"`);
+  if (trimmedSearch !== "") activeFilterSummaryParts.push(t("activityQuery", { query: trimmedSearch }));
 
   const dayGroups = groupEventsByUtcDay(events);
 
@@ -761,25 +757,25 @@ export default function WorkspaceActivity({
       {activity.data && (
         events.length === 0 && page === 1 && !activity.failure ? (
           <EmptyState
-            title={filtered ? "No matching activity" : "No activity yet"}
+            title={filtered ? t("activityNoMatches") : t("activityNone")}
             description={filtered
               ? trimmedSearch !== "" && activeFilterSummaryParts.length === 1
-                ? `No recorded events match "${trimmedSearch}".`
-                : `No recorded events match these filters (${activeFilterSummaryParts.join(" · ")}).`
-              : "Recorded workspace changes will appear here. Switch to Viewed or All to inspect read events."}
+                ? t("activityNoQueryResults", { query: trimmedSearch })
+                : t("activityNoFilterResults", { filters: activeFilterSummaryParts.join(" · ") })
+              : t("activityEmptyHint")}
             headingLevel={2}
-            actions={filtered ? <Button label="Clear filters" variant="secondary" onClick={clearFilters} /> : undefined}
+            actions={filtered ? <Button label={t("clearFilters")} variant="secondary" onClick={clearFilters} /> : undefined}
           />
         ) : (
-          <ContentStack as="section" aria-label="Recorded workspace activity">
+          <ContentStack as="section" aria-label={t("activityRecorded")}>
             {events.length === 0 ? (
               <>
                 <EmptyState
                   isCompact
-                  title={page === 1 ? "No matching activity" : "No older activity on this page"}
+                  title={page === 1 ? t("activityNoMatches") : t("activityNoOlder")}
                   description={page === 1
-                    ? "Clear or adjust your filters to see recorded events."
-                    : "Return to the previous page to see newer events."}
+                    ? t("activityAdjustFilters")
+                    : t("activityPreviousPage")}
                   headingLevel={2}
                 />
                 {pagination}
@@ -792,12 +788,12 @@ export default function WorkspaceActivity({
                     level={2}
                     title={group.label}
                     meta={dayGroups.length > 1
-                      ? group.events.length === 1 ? "1 event" : `${group.events.length} events`
+                      ? t("activityDayCount", { count: group.events.length, total: formatCount(group.events.length) })
                       : undefined}
                   >
                     <RegisterTable
                       kind="log"
-                      aria-label={dayGroups.length === 1 ? "Activity events" : `Activity events on ${group.label}`}
+                      aria-label={dayGroups.length === 1 ? t("activityEvents") : t("activityEventsOn", { date: group.label })}
                       aria-busy={!activity.settled}
                       data={group.events}
                       idKey="id"
