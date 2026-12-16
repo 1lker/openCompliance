@@ -29,8 +29,6 @@ import {
   type FactItem,
   type TimelineChange,
 } from "../ui/layout";
-import { usePageHostContext } from "../ui/layout/PageHostContext";
-import { WayfindingBreadcrumbs } from "../ui/layout/WayfindingBreadcrumbs";
 import { ConfirmDialog, FormDialog } from "../ui/overlay/Dialogs";
 import { OwnerField } from "../ui/people/OwnerField";
 import { NO_OWNER_LABEL } from "../ui/Person";
@@ -343,7 +341,6 @@ export function AssetRecordPage({ access, assetId, search, onNavigateSearch, onA
   const detail = useAssetDetail(access, assetId, onAccessChange);
   const sync = useAssetCacheSync(access);
   const toast = useActionToast();
-  const host = usePageHostContext();
   const heading = useRef<HTMLHeadingElement>(null);
   const { tabId, panelId } = useTabPanelIds<AssetTab>();
   const [task, setTask] = useState<Task | null>(null);
@@ -376,12 +373,7 @@ export function AssetRecordPage({ access, assetId, search, onNavigateSearch, onA
       );
     }
     return (
-      <Page type="record" hideHeader>
-        <ContentStack>
-          <WayfindingBreadcrumbs areaBreadcrumbs={host?.areaBreadcrumbs} screenBreadcrumbs={crumbs} />
-          <PageSkeleton kind="record" label="Loading asset" />
-        </ContentStack>
-      </Page>
+      <PageSkeleton kind="record" label="Loading asset" breadcrumbs={crumbs} />
     );
   }
 

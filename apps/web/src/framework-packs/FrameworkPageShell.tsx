@@ -24,9 +24,8 @@ import { withRequestTimeout } from "../shared/timeouts";
 import { starterKeys } from "../starter-controls/queries";
 import { useRecordTitle } from "../ui/documentTitle";
 import { useActionToast } from "../ui/feedback";
-import { AreaNav, ContentStack, Facts, Page, PageFailure } from "../ui/layout";
+import { AreaNav, Facts, Page, PageFailure } from "../ui/layout";
 import { PageHostProvider } from "../ui/layout/PageHostContext";
-import { WayfindingBreadcrumbs } from "../ui/layout/WayfindingBreadcrumbs";
 import { OverlayPresence } from "../ui/overlay/OverlayPresence";
 import { PageSkeleton } from "../ui/states/PageSkeleton";
 import { LifecycleText } from "../ui/status/LifecycleText";
@@ -290,21 +289,23 @@ export default function FrameworkPageShell({
   );
 
   if (packs.isPending && !packs.data) {
+    // An active framework's page has no Properties panel (960); ISO 27001 opens on its overview's count tiles.
     return (
-      <Page type="record" hideHeader>
-        <ContentStack>
-          <WayfindingBreadcrumbs
-            areaBreadcrumbs={frameworksBaseBreadcrumbs}
-            screenBreadcrumbs={(
-              <Breadcrumbs label={t("frameworkNavigation")}>
-                <BreadcrumbItem href={workspaceHref("frameworks")}>{t("frameworks")}</BreadcrumbItem>
-                <BreadcrumbItem isCurrent>{t("framework")}</BreadcrumbItem>
-              </Breadcrumbs>
-            )}
-          />
-          <PageSkeleton kind="record" label={t("loadingFramework")} />
-        </ContentStack>
-      </Page>
+      <PageHostProvider areaBreadcrumbs={frameworksBaseBreadcrumbs}>
+        <PageSkeleton
+          kind="record"
+          label={t("loadingFramework")}
+          hasProperties={false}
+          isTitleShort
+          recordBody={activeIsoSectionForRead === "overview" ? "tiles" : "regions"}
+          breadcrumbs={(
+            <Breadcrumbs label={t("frameworkNavigation")}>
+              <BreadcrumbItem href={workspaceHref("frameworks")}>{t("frameworks")}</BreadcrumbItem>
+              <BreadcrumbItem isCurrent>{t("framework")}</BreadcrumbItem>
+            </Breadcrumbs>
+          )}
+        />
+      </PageHostProvider>
     );
   }
 

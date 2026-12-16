@@ -88,6 +88,12 @@ function LazyRoutePending({ children }: { children: ReactNode }) {
   return routeId !== undefined && loadedScreenRouteIds.has(routeId) ? null : children;
 }
 
+/** A record's route (`/controls/$controlId`) loads as a record page, not as the list it belongs to. */
+function ScreenPending({ view }: { view: WorkspaceView }) {
+  const routeId = useMatch({ strict: false, shouldThrow: false, select: (match) => match.routeId });
+  return <WorkspacePending view={view} record={routeId !== undefined && /\/\$[^/]+$/.test(routeId)} />;
+}
+
 function screenOptions(view: WorkspaceView, load: () => Promise<{ default: RouteComponent }>) {
   return {
     beforeLoad: guardView(view),
@@ -96,7 +102,7 @@ function screenOptions(view: WorkspaceView, load: () => Promise<{ default: Route
     pendingMinMs: 0,
     pendingComponent: () => (
       <LazyRoutePending>
-        <WorkspacePending view={view} />
+        <ScreenPending view={view} />
       </LazyRoutePending>
     ),
     errorComponent: WorkspaceRouteError,

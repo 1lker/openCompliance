@@ -41,8 +41,6 @@ import {
   TabPanel,
   TightStack,
 } from "../ui/layout";
-import { usePageHostContext } from "../ui/layout/PageHostContext";
-import { WayfindingBreadcrumbs } from "../ui/layout/WayfindingBreadcrumbs";
 import { FormDialog } from "../ui/overlay/Dialogs";
 import { OverlayPresence } from "../ui/overlay/OverlayPresence";
 import { Person } from "../ui/Person";
@@ -991,7 +989,6 @@ export default function IncidentDetailPage({
   onAccessChange: (error?: ApiError) => void;
 }) {
   const route = useMemo(() => parseIncidentDetailRoute(search), [search]);
-  const host = usePageHostContext();
   const toast = useActionToast();
   const canManage = meets(access, MANAGE_INCIDENTS_REQUIRES);
   const headingRef = useRef<HTMLHeadingElement>(null);
@@ -1084,15 +1081,7 @@ export default function IncidentDetailPage({
       );
     }
     return (
-      <Page type="record" hideHeader>
-        <ContentStack>
-          <WayfindingBreadcrumbs
-            areaBreadcrumbs={host?.areaBreadcrumbs}
-            screenBreadcrumbs={crumbs("Loading")}
-          />
-          <PageSkeleton kind="record" label="Loading incident" />
-        </ContentStack>
-      </Page>
+      <PageSkeleton kind="record" label="Loading incident" hasSummary breadcrumbs={crumbs("Loading")} />
     );
   }
 

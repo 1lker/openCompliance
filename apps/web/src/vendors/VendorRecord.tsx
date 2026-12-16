@@ -223,12 +223,7 @@ export function VendorRecord({
   if (!detail) {
     if (state.status === "loading") {
       return (
-        <Page type="record" hideHeader overlays={overlays}>
-          <ContentStack>
-            {resolvedCrumbs}
-            <PageSkeleton kind="record" label="Loading vendor" />
-          </ContentStack>
-        </Page>
+        <PageSkeleton kind="record" label="Loading vendor" breadcrumbs={crumbs} overlays={overlays} />
       );
     }
     return (

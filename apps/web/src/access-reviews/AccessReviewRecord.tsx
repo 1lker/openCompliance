@@ -18,8 +18,6 @@ import { DateText } from "../ui/DateText";
 import { useRecordTitle } from "../ui/documentTitle";
 import { useActionToast } from "../ui/feedback";
 import { ContentStack, Facts, InlineFacts, Page, PageFailure, RegisterTable, RowSummary, ViewTabs } from "../ui/layout";
-import { usePageHostContext } from "../ui/layout/PageHostContext";
-import { WayfindingBreadcrumbs } from "../ui/layout/WayfindingBreadcrumbs";
 import { ConfirmDialog } from "../ui/overlay/Dialogs";
 import { OverlayPresence } from "../ui/overlay/OverlayPresence";
 import { Person, personFact, UNNAMED_PERSON_LABEL } from "../ui/Person";
@@ -102,7 +100,6 @@ export default function AccessReviewRecord({
   onAccessChange: (error?: ApiError) => void;
 }) {
   useOwnPageHeader(true);
-  const host = usePageHostContext();
   const queryClient = useQueryClient();
   const toast = useActionToast();
   const query = useQuery(accessReviewQuery(access, reviewId));
@@ -148,12 +145,7 @@ export default function AccessReviewRecord({
       );
     }
     return (
-      <Page type="record" hideHeader>
-        <ContentStack>
-          <WayfindingBreadcrumbs areaBreadcrumbs={host?.areaBreadcrumbs} screenBreadcrumbs={crumbs("Access review")} />
-          <PageSkeleton kind="record" label="Loading access review" />
-        </ContentStack>
-      </Page>
+      <PageSkeleton kind="record" label="Loading access review" breadcrumbs={crumbs("Access review")} />
     );
   }
 
