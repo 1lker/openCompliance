@@ -46,7 +46,10 @@
     "revision": "Vendor revision {{number}}",
     "loading": "Loading transfer assessments",
     "missing": "Not recorded in this version",
-    "signHint": "Your name and the date will be saved with this decision."
+    "signHint": "Your name and the date will be saved with this decision.",
+    "sectionTransfer": "Transfer",
+    "sectionAssessment": "Assessment",
+    "sectionDecision": "Decision"
   },
   "trustCenter": {
     "publishChanged": "A newer version was added while the PDF was being checked. Review the version and try again.",
@@ -68,7 +71,8 @@
     "reasonHint": "Explain why this entry is back in scope.",
     "reasonError": "Enter a reason.",
     "length": "Use up to {{limit}} characters.",
-    "saved": "New period saved for {{name}}."
+    "saved": "New period saved for {{name}}.",
+    "descriptionTitle": "Description"
   },
   "setupCheck": {
     "result": "Server and connector checks",
@@ -96,6 +100,7 @@
     "policies": "Sign in to view policies",
     "assigned-policies": "Sign in to view assigned policies",
     "members": "Sign in to manage members",
+    "scim": "Sign in to manage SCIM provisioning",
     "api-tokens": "Sign in to manage API tokens",
     "ai-assistants": "Sign in to connect an AI assistant",
     "my-work": "Sign in to view my work",
@@ -346,6 +351,7 @@
       "audits": "Audits",
       "notifications": "Notifications",
       "evidence-retention": "Evidence retention",
+      "scim": "SCIM provisioning",
       "api-tokens": "API tokens",
       "ai-assistants": "AI assistants",
       "company-profile": "Company profile",
@@ -439,7 +445,9 @@
     "emptyList": "Add a risk in Risks first.",
     "noMatch": "No matching risks.",
     "moreMatch": "Type more of the risk title to narrow the list.",
-    "loadFailed": "Could not load risks."
+    "loadFailed": "Could not load risks.",
+    "basics": "Basics",
+    "ownershipAndLinks": "Ownership and links"
   },
   "cookies": {
     "publicationEvent": "Cookie banner published",

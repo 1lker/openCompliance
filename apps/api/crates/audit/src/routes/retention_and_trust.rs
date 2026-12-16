@@ -136,6 +136,12 @@ pub(super) fn routes() -> ApiRoutes {
             route_guard::get(Members(MANAGE_PROGRAM), trust_center::overview),
         )
         .route(
+            "/trust-center/updates",
+            route_guard::get(Members(MANAGE_PROGRAM), trust_center::updates::list)
+                .post(Members(MANAGE_PROGRAM), trust_center::updates::publish)
+                .layer(DefaultBodyLimit::max(limits::BODY_LIMIT)),
+        )
+        .route(
             "/trust-center/settings",
             route_guard::put(Members(MANAGE_PROGRAM), trust_center::update_settings)
                 .layer(DefaultBodyLimit::max(trust_center::SETTINGS_BODY_LIMIT)),
@@ -231,6 +237,38 @@ pub(crate) fn public_trust_center() -> ApiRoutes {
                 ),
                 trust_center::public_download,
             ),
+        )
+        .route(
+            "/public/trust-center/{slug}/subscriptions",
+            route_guard::post(
+                Public("Visitors can ask for a confirmation email without joining a workspace."),
+                trust_center::subscriptions::subscribe,
+            )
+            .layer(DefaultBodyLimit::max(trust_center::BODY_LIMIT)),
+        )
+        .route(
+            "/public/trust-center/{slug}/subscriptions/confirm",
+            route_guard::post(
+                Public("The single-use email token proves ownership of the address."),
+                trust_center::subscriptions::confirm,
+            )
+            .layer(DefaultBodyLimit::max(trust_center::BODY_LIMIT)),
+        )
+        .route(
+            "/public/trust-center/{slug}/subscriptions/unsubscribe",
+            route_guard::post(
+                Public("An emailed update token removes only its own subscription."),
+                trust_center::subscriptions::unsubscribe,
+            )
+            .layer(DefaultBodyLimit::max(trust_center::BODY_LIMIT)),
+        )
+        .route(
+            "/public/trust-center/{slug}/privacy-requests",
+            route_guard::post(
+                Public("Visitors can file a privacy request but cannot read the register."),
+                trust_center::privacy::create,
+            )
+            .layer(DefaultBodyLimit::max(trust_center::BODY_LIMIT)),
         )
         .route(
             "/public/trust-center/{slug}/access-requests",

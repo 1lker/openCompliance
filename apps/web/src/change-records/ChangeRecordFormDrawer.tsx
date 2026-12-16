@@ -12,7 +12,7 @@ import { ApiError } from "../shared/apiError";
 import { createRequestId } from "../shared/requestId";
 import { DateField } from "../ui/DateField";
 import { fieldStatus, useServerError, type FieldProblem } from "../ui/feedback";
-import { FormRow } from "../ui/layout";
+import { FieldPair, FormSection } from "../ui/forms/FormSection";
 import { FormDrawer } from "../ui/overlay/FormDrawer";
 import {
   CHANGE_ACTION_NOT_FOUND_KEYS,
@@ -423,9 +423,6 @@ export function ChangeRecordFormDrawer({
     <FormDrawer
       isOpen={isOpen}
       title={isEditing ? t("changes.editRecord") : t("changes.newRecord")}
-      subtitle={isEditing
-        ? t("changes.editHelp")
-        : t("changes.newHelp")}
       size="wide"
       onClose={onClose}
       onSubmit={() => void runSave(false)}
@@ -448,6 +445,7 @@ export function ChangeRecordFormDrawer({
         />
       ) : undefined}
     >
+      <FormSection title={t("changes.sectionBasics")}>
       <TextInput
         label={t("changes.title")}
         value={values.title}
@@ -474,6 +472,10 @@ export function ChangeRecordFormDrawer({
         status={fieldStatus(problem, "description")}
       />
 
+      </FormSection>
+
+      <FormSection title={t("changes.classification")}>
+      <FieldPair>
       <Selector
         label={t("changes.system")}
         description={systemDescription}
@@ -498,6 +500,7 @@ export function ChangeRecordFormDrawer({
         }}
         status={fieldStatus(problem, "category")}
       />
+      </FieldPair>
 
       <RadioList
         label={t("changes.changeType")}
@@ -526,7 +529,10 @@ export function ChangeRecordFormDrawer({
         ))}
       </RadioList>
 
-      <FormRow>
+      </FormSection>
+
+      <FormSection title={t("changes.sectionPlanning")}>
+      <FieldPair>
         <DateField
           label={t("changes.plannedDate")}
           isOptional
@@ -570,8 +576,24 @@ export function ChangeRecordFormDrawer({
           }}
           status={fieldStatus(problem, "plannedTime")}
         />
-      </FormRow>
+      </FieldPair>
 
+      <TextInput
+        label={t("changes.ticketReference")}
+        description={t("changes.ticketHelp")}
+        isOptional
+        value={values.linkedTicketRef}
+        isDisabled={busy}
+        onChange={(next) => {
+          updateField("linkedTicketRef", next);
+          clearProblem("linkedTicketRef");
+        }}
+        onBlur={() => validateOnBlur("linkedTicketRef")}
+        status={fieldStatus(problem, "linkedTicketRef")}
+      />
+      </FormSection>
+
+      <FormSection title={t("changes.sectionRiskAndRollback")}>
       <TextArea
         label={t("changes.impactNote")}
         description={t("changes.impactHelp")}
@@ -616,20 +638,8 @@ export function ChangeRecordFormDrawer({
         onBlur={() => validateOnBlur("rollbackPlan")}
         status={fieldStatus(problem, "rollbackPlan")}
       />
+      </FormSection>
 
-      <TextInput
-        label={t("changes.ticketReference")}
-        description={t("changes.ticketHelp")}
-        isOptional
-        value={values.linkedTicketRef}
-        isDisabled={busy}
-        onChange={(next) => {
-          updateField("linkedTicketRef", next);
-          clearProblem("linkedTicketRef");
-        }}
-        onBlur={() => validateOnBlur("linkedTicketRef")}
-        status={fieldStatus(problem, "linkedTicketRef")}
-      />
     </FormDrawer>
   );
 }

@@ -842,5 +842,12 @@
       "partial_export": "Kısmi dışa aktarım",
       "records_conflict": "Kayıtlar çakışıyor"
     }
+  },
+  "panelSections": {
+    "basics": "Temel bilgiler",
+    "material": "Materyal",
+    "schedule": "Zamanlama",
+    "audience": "Hedef kitle",
+    "lastSync": "Son eşitleme"
   }
 }

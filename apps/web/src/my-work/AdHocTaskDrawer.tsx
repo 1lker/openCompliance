@@ -14,7 +14,9 @@ import { TEXT_MAX } from "../shared/limits";
 import { withRequestTimeout } from "../shared/timeouts";
 import { ContentStack, Facts, PageFailure } from "../ui/layout";
 import { OriginScope } from "../ui/layout/OriginScope";
+import { FormSection } from "../ui/forms/FormSection";
 import { FormDrawer } from "../ui/overlay/FormDrawer";
+import { PeekBlock } from "../ui/overlay/PeekBlock";
 import { OverlayPresence } from "../ui/overlay/OverlayPresence";
 import { PeekPanel } from "../ui/overlay/PeekPanel";
 import { Person } from "../ui/Person";
@@ -186,8 +188,13 @@ export function AdHocTaskDrawer({ access, taskId, originLabel, onClose, onEdit, 
             </MetadataListItem>
           )}
         </Facts>
-        {task.details && <WrittenText>{task.details}</WrittenText>}
+        {task.details && (completes ? (
+          <FormSection title={t("panelSections.details")}><WrittenText>{task.details}</WrittenText></FormSection>
+        ) : (
+          <PeekBlock title={t("panelSections.details")}><WrittenText>{task.details}</WrittenText></PeekBlock>
+        ))}
         {completes && (
+          <FormSection title={t("panelSections.completion")}>
           <TextArea
             label={t("myWork.task.completionNote")}
             description={t("myWork.task.noteHint")}
@@ -199,6 +206,7 @@ export function AdHocTaskDrawer({ access, taskId, originLabel, onClose, onEdit, 
             isDisabled={busy}
             status={submitted && noteError ? { type: "error", message: noteError } : undefined}
           />
+          </FormSection>
         )}
       </ContentStack>
     </OriginScope>

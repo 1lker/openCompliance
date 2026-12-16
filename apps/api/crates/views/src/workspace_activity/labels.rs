@@ -69,6 +69,9 @@ pub const EVENT_LABELS: &[(&str, &str)] = &[
     ("workspace_website_changed", "Workspace website changed"),
     ("workspace_logo_changed", "Workspace logo changed"),
     ("api_token_created", "API token created"),
+    ("scim_sync", "SCIM directory change"),
+    ("scim_contact_changed", "SCIM contact email changed"),
+    ("scim_mapping_changed", "SCIM group mapping changed"),
     ("api_token_revoked", "API token revoked"),
     ("api_token_refused", "API token refused"),
     ("api_token_status_read", "Status read with an API token"),
@@ -314,6 +317,10 @@ pub const EVENT_LABELS: &[(&str, &str)] = &[
     (
         "trust_center_document_withdrawn",
         "Trust Center document withdrawn",
+    ),
+    (
+        "trust_center_update_published",
+        "Trust Center update published",
     ),
     (
         "trust_center_settings_updated",
@@ -971,6 +978,7 @@ mod tests {
         include_str!("../../../../migrations/0348_cookie_consent.sql"),
         include_str!("../../../../migrations/0350_governance_registers.sql"),
         include_str!("../../../../migrations/0412_task_sync.sql"),
+        include_str!("../../../../migrations/0413_trust_updates.sql"),
     ];
     const CUSTOM_ROLES_CHECK: &str = include_str!("../../../../migrations/0310_custom_roles.sql");
     const LAST_LITERAL_CHECK: &str = include_str!("../../../../migrations/0308_ai_drafting.sql");
@@ -1009,7 +1017,7 @@ mod tests {
             db_kinds.insert(&rest[..end]);
             rest = &rest[end + 1..];
         }
-        assert_eq!(db_kinds.len(), 420);
+        assert_eq!(db_kinds.len(), 421);
         let known: BTreeSet<&str> = EVENT_LABELS.iter().map(|(kind, _)| *kind).collect();
         let missing: Vec<&str> = db_kinds.difference(&known).copied().collect();
         assert!(

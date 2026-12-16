@@ -156,7 +156,7 @@ pub async fn create(
 
     let (status, dsr_id) = store::create(
         &mut tx,
-        &member,
+        store::Intake::Member(&member),
         store::CreateParams {
             request_id: input.request_id,
             request_digest: digest,

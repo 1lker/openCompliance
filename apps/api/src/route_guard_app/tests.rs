@@ -1463,6 +1463,17 @@ const PUBLIC_ROUTES: &[(&str, &str)] = &[
     ("GET", "/public/trust-center/{slug}/documents/{id}/download"),
     // Serves the favicon an operator set for the public Trust Center page.
     ("GET", "/public/trust-center/{slug}/favicon"),
+    // Visitors can ask for a confirmation email without joining a workspace.
+    ("POST", "/public/trust-center/{slug}/subscriptions"),
+    // The single-use email token proves ownership of the address.
+    ("POST", "/public/trust-center/{slug}/subscriptions/confirm"),
+    // An emailed update token removes only its own subscription.
+    (
+        "POST",
+        "/public/trust-center/{slug}/subscriptions/unsubscribe",
+    ),
+    // Visitors can file a privacy request but cannot read the register.
+    ("POST", "/public/trust-center/{slug}/privacy-requests"),
     // Serves the workspace's logo for the header of its public Trust Center page, only while that
     // page is public; a workspace that switched its Trust Center off serves no logo.
     ("GET", "/public/trust-center/{slug}/logo"),

@@ -3,6 +3,7 @@ import { useTranslation } from "react-i18next";
 import { useEffect, useRef, useState } from "react";
 import type { ApiError, WorkspaceAccess } from "../../api";
 import { fieldStatus, type FieldProblem } from "../../ui/feedback";
+import { FormSection } from "../../ui/forms/FormSection";
 import { FormDrawer } from "../../ui/overlay/FormDrawer";
 import { OverlayPresence, useOverlayPresence } from "../../ui/overlay/OverlayPresence";
 import { PersonPicker } from "../../ui/pickers/PersonPicker";
@@ -204,6 +205,7 @@ function IncidentLinksDrawerBody({
       formRef={formRef}
     >
       {!incident.ownerActive && (
+        <FormSection title={t("sectionOwnership")}>
         <PersonPicker
           access={access}
           role="operator"
@@ -217,8 +219,10 @@ function IncidentLinksDrawerBody({
           knownPeople={[incident.owner]}
           status={fieldStatus(problem, "owner")}
         />
+        </FormSection>
       )}
 
+      <FormSection title={t("scope")}>
       <AffectedSystemsField
         access={access}
         selected={draft.affectedSystems}
@@ -230,7 +234,9 @@ function IncidentLinksDrawerBody({
         isDisabled={write.busy}
         error={problem?.field === "affectedSystems" ? problem.message : undefined}
       />
+      </FormSection>
 
+      <FormSection title={t("linkedRecords")}>
       <LinkedControlsField
         access={access}
         selected={draft.linkedControls}
@@ -265,6 +271,7 @@ function IncidentLinksDrawerBody({
         isDisabled={write.busy}
         error={problem?.field === "linkedDocuments" ? problem.message : undefined}
       />
+      </FormSection>
     </FormDrawer>
   );
 }

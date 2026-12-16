@@ -577,5 +577,7 @@
   "impact3": "Orta",
   "impact4": "Büyük",
   "impact5": "Ciddi",
-  "tierScopeHint": "Seviye, bu tedarikçinin ne sıklıkta inceleneceğini ve incelemenin kapsamını belirler."
+  "tierScopeHint": "Seviye, bu tedarikçinin ne sıklıkta inceleneceğini ve incelemenin kapsamını belirler.",
+  "treatmentAndResidualRisk": "Risk işleme ve artık risk",
+  "result": "Sonuç"
 }

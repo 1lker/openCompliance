@@ -24,6 +24,7 @@ import {
   TightStack,
 } from "../ui/layout";
 import { InfoDrawer } from "../ui/overlay/InfoDrawer";
+import { PeekBlock } from "../ui/overlay/PeekBlock";
 import { focusAfterClosingModals, OverlayPresence } from "../ui/overlay/OverlayPresence";
 import { RegionSkeleton } from "../ui/states/PageSkeleton";
 import { changesControl } from "../workspace-session/capabilities";
@@ -149,7 +150,11 @@ export default function ControlManualEvidence({
                 </>
               )}
             </Facts>
-            {item.acceptance && <EvidenceAcceptanceText acceptance={item.acceptance} />}
+            {item.acceptance && (
+              <PeekBlock title={t("review")}>
+                <EvidenceAcceptanceText acceptance={item.acceptance} />
+              </PeekBlock>
+            )}
           </InfoDrawer>
         )}
       </OverlayPresence>

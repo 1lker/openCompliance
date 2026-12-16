@@ -6,7 +6,7 @@ use crate::{
     incidents, installation_identity, limits, members, my_work, oidc_routes, ops_health,
     ops_metrics, setup_check, vendors, workspace_activity, workspace_brand, workspace_name,
 };
-use open_compliance_identity::{roles, saml};
+use open_compliance_identity::{roles, saml, scim};
 
 define_openapi! {
     pub(super) struct SystemApi("system");
@@ -26,6 +26,20 @@ define_openapi! {
         workspace_brand::read_logo,
         workspace_brand::upload_logo,
         workspace_brand::remove_logo,
+        scim::settings,
+        scim::map_group,
+        scim::list_users,
+        scim::create_user,
+        scim::read_user,
+        scim::replace_user,
+        scim::patch_user,
+        scim::delete_user,
+        scim::list_groups,
+        scim::create_group,
+        scim::read_group,
+        scim::replace_group,
+        scim::patch_group,
+        scim::delete_group,
         roles::list,
         roles::change,
         ai_drafting::read,

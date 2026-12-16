@@ -1,7 +1,6 @@
 import { auditText } from "../i18n/audit-review";
 import { useTranslation } from "react-i18next";
 import type { DateInputProps } from "@astryxdesign/core/DateInput";
-import { Text } from "@astryxdesign/core/Text";
 import { TextInput } from "@astryxdesign/core/TextInput";
 import { useEffect, useRef, useState } from "react";
 import type { WorkspaceAccess } from "../api";
@@ -9,6 +8,7 @@ import { ApiError } from "../shared/apiError";
 import { withRequestTimeout } from "../shared/timeouts";
 import { DateField } from "../ui/DateField";
 import { clearFieldProblem, fieldStatus, hasFieldProblems, type FieldProblems } from "../ui/feedback";
+import { FieldPair, FormSection } from "../ui/forms/FormSection";
 import { FormDrawer } from "../ui/overlay/FormDrawer";
 import { updateGovernanceCadence } from "./transport";
 import type { GovernanceCadence, UpdateCadenceInput } from "./types";
@@ -147,49 +147,56 @@ export default function CadenceDialog({
       isDirty={isDirty}
       error={error || undefined}
     >
-      <Text as="p" color="secondary">{t("intervalsStayUnsetUntilYourTeamSetsThem")}</Text>
-      <TextInput
-        label={t("internalAuditIntervalMonths")}
-        type="text"
-        inputMode="numeric"
-        value={auditMonths}
-        onChange={(value) => change("auditMonths", setAuditMonths, value)}
-        onBlur={() => checkField("auditMonths", auditMonths)}
-        isDisabled={busy}
-        status={fieldStatus(problems, "auditMonths")}
-      />
-      <DateField
-        label={t("nextInternalAuditDueUTC")}
-        value={toDateValue(auditNextDue)}
-        onChange={(value) => setAuditNextDue(value ?? "")}
-        isDisabled={busy}
-      />
-      <TextInput
-        label={t("managementReviewIntervalMonths")}
-        type="text"
-        inputMode="numeric"
-        value={reviewMonths}
-        onChange={(value) => change("reviewMonths", setReviewMonths, value)}
-        onBlur={() => checkField("reviewMonths", reviewMonths)}
-        isDisabled={busy}
-        status={fieldStatus(problems, "reviewMonths")}
-      />
-      <DateField
-        label={t("nextManagementReviewDueUTC")}
-        value={toDateValue(reviewNextDue)}
-        onChange={(value) => setReviewNextDue(value ?? "")}
-        isDisabled={busy}
-      />
-      <TextInput
-        label={t("effectivenessCheckTargetDays")}
-        type="text"
-        inputMode="numeric"
-        value={effectDays}
-        onChange={(value) => change("effectDays", setEffectDays, value)}
-        onBlur={() => checkField("effectDays", effectDays)}
-        isDisabled={busy}
-        status={fieldStatus(problems, "effectDays")}
-      />
+      <FormSection title={t("internalAudits")} description={t("intervalsStayUnsetUntilYourTeamSetsThem")}>
+        <FieldPair>
+          <TextInput
+            label={t("internalAuditIntervalMonths")}
+            type="text"
+            inputMode="numeric"
+            value={auditMonths}
+            onChange={(value) => change("auditMonths", setAuditMonths, value)}
+            onBlur={() => checkField("auditMonths", auditMonths)}
+            isDisabled={busy}
+            status={fieldStatus(problems, "auditMonths")}
+          />
+          <DateField
+            label={t("nextInternalAuditDueUTC")}
+            value={toDateValue(auditNextDue)}
+            onChange={(value) => setAuditNextDue(value ?? "")}
+            isDisabled={busy}
+          />
+        </FieldPair>
+        <TextInput
+          label={t("effectivenessCheckTargetDays")}
+          type="text"
+          inputMode="numeric"
+          value={effectDays}
+          onChange={(value) => change("effectDays", setEffectDays, value)}
+          onBlur={() => checkField("effectDays", effectDays)}
+          isDisabled={busy}
+          status={fieldStatus(problems, "effectDays")}
+        />
+      </FormSection>
+      <FormSection title={t("managementReviews")}>
+        <FieldPair>
+          <TextInput
+            label={t("managementReviewIntervalMonths")}
+            type="text"
+            inputMode="numeric"
+            value={reviewMonths}
+            onChange={(value) => change("reviewMonths", setReviewMonths, value)}
+            onBlur={() => checkField("reviewMonths", reviewMonths)}
+            isDisabled={busy}
+            status={fieldStatus(problems, "reviewMonths")}
+          />
+          <DateField
+            label={t("nextManagementReviewDueUTC")}
+            value={toDateValue(reviewNextDue)}
+            onChange={(value) => setReviewNextDue(value ?? "")}
+            isDisabled={busy}
+          />
+        </FieldPair>
+      </FormSection>
     </FormDrawer>
   );
 }

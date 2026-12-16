@@ -1,10 +1,8 @@
 import type { ISODateString } from "@astryxdesign/core/Calendar";
 import { CheckboxList, CheckboxListItem } from "@astryxdesign/core/CheckboxList";
-import { Divider } from "@astryxdesign/core/Divider";
 import { MultiSelector } from "@astryxdesign/core/MultiSelector";
 import { RadioList, RadioListItem } from "@astryxdesign/core/RadioList";
 import { Selector } from "@astryxdesign/core/Selector";
-import { Text } from "@astryxdesign/core/Text";
 import { TextArea } from "@astryxdesign/core/TextArea";
 import { TextInput } from "@astryxdesign/core/TextInput";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
@@ -18,9 +16,9 @@ import { createRequestId } from "../shared/requestId";
 import { listScopeEntries, type ScopeEntry } from "../program-scope/transport";
 import { DateField } from "../ui/DateField";
 import { InlineFacts, PageFailure } from "../ui/layout";
+import { FieldPair, FormSection } from "../ui/forms/FormSection";
 import { FormDrawer } from "../ui/overlay/FormDrawer";
 import { OverlayPresence } from "../ui/overlay/OverlayPresence";
-import { PeekBlock } from "../ui/overlay/PeekBlock";
 import { PersonPicker } from "../ui/pickers/PersonPicker";
 import {
   createDataSubjectRequest,
@@ -404,9 +402,7 @@ function DsrFormDrawerBody({
     <FormDrawer
       cancelLabel={t("actions.cancel")}
       title={isEdit ? t("dsr.editRequest") : t("dsr.logRequest")}
-      subtitle={isEdit
-        ? request.requesterRef
-        : t("dsr.statutoryHint")}
+      subtitle={isEdit ? request.requesterRef : undefined}
       size="wide"
       isOpen={isOpen}
       onClose={onClose}
@@ -417,10 +413,12 @@ function DsrFormDrawerBody({
       error={errorKey ? t(errorKey) : undefined}
       formRef={formRef}
     >
+      <FormSection title={t("dsr.request")}>
       {!isEdit && (
         <>
           <DateField
             label={t("dsr.receivedOnUtc")}
+            description={t("dsr.statutoryHint")}
             presentation="native"
             value={asIsoDate(fields.receivedOn)}
             onChange={(value) => set("receivedOn")(value ?? "")}
@@ -469,6 +467,7 @@ function DsrFormDrawerBody({
         isDisabled={busy}
       />
 
+      <FieldPair>
       <Selector
         label={t("dsr.intakeChannel")}
         value={fields.intakeChannel}
@@ -476,6 +475,17 @@ function DsrFormDrawerBody({
         onChange={(value) => { if (value) set("intakeChannel")(value as DsrIntakeChannel); }}
         isDisabled={busy}
       />
+      <Selector
+        label={t("dsr.requesterCategory")}
+        value={fields.requesterType}
+        options={DSR_REQUESTER_TYPES.map((value) => ({ value, label: REQUESTER_TYPE_LABELS[value] }))}
+        onChange={(value) => { if (value) set("requesterType")(value as DsrRequesterType); }}
+        isDisabled={busy}
+      />
+      </FieldPair>
+      </FormSection>
+
+      <FormSection title={t("dsr.sectionHandling")}>
 
       <RadioList
         label={t("dsr.roleInProcessing")}
@@ -488,14 +498,6 @@ function DsrFormDrawerBody({
           <RadioListItem key={value} value={value} label={PROCESSING_ROLE_LABELS[value]} />
         ))}
       </RadioList>
-
-      <Selector
-        label={t("dsr.requesterCategory")}
-        value={fields.requesterType}
-        options={DSR_REQUESTER_TYPES.map((value) => ({ value, label: REQUESTER_TYPE_LABELS[value] }))}
-        onChange={(value) => { if (value) set("requesterType")(value as DsrRequesterType); }}
-        isDisabled={busy}
-      />
 
       <PersonPicker
         placeholder={t("actions.searchByName")}
@@ -510,32 +512,6 @@ function DsrFormDrawerBody({
         knownPeople={request?.owner ? [request.owner] : undefined}
         status={submitted && ownerError ? { type: "error", message: ownerError } : undefined}
       />
-
-      {!isEdit && (
-        <>
-          <Selector
-            label={t("dsr.identityStatus")}
-            value={fields.identityVerificationStatus}
-            options={DSR_VERIFICATION_STATUSES.map((value) => ({
-              value,
-              label: VERIFICATION_STATUS_LABELS[value],
-            }))}
-            onChange={(value) => {
-              if (value) set("identityVerificationStatus")(value as DsrVerificationStatus);
-            }}
-            isDisabled={busy}
-          />
-          <TextInput
-            label={t("dsr.verificationMethod")}
-            isOptional
-            description={t("dsr.methodHint")}
-            value={fields.identityVerificationMethod}
-            onChange={set("identityVerificationMethod")}
-            status={submitted && methodError ? { type: "error", message: methodError } : undefined}
-            isDisabled={busy}
-          />
-        </>
-      )}
 
       {scope.failed && (
         <PageFailure
@@ -561,19 +537,44 @@ function DsrFormDrawerBody({
         isDisabled={busy || (scope.loading && scopeOptions.length === 0)}
         status={submitted && systemsError ? { type: "error", message: systemsError } : undefined}
       />
+      </FormSection>
+
+      {!isEdit && (
+        <FormSection title={t("dsr.identityVerification")}>
+          <Selector
+            label={t("dsr.identityStatus")}
+            value={fields.identityVerificationStatus}
+            options={DSR_VERIFICATION_STATUSES.map((value) => ({
+              value,
+              label: VERIFICATION_STATUS_LABELS[value],
+            }))}
+            onChange={(value) => {
+              if (value) set("identityVerificationStatus")(value as DsrVerificationStatus);
+            }}
+            isDisabled={busy}
+          />
+          <TextInput
+            label={t("dsr.verificationMethod")}
+            isOptional
+            description={t("dsr.methodHint")}
+            value={fields.identityVerificationMethod}
+            onChange={set("identityVerificationMethod")}
+            status={submitted && methodError ? { type: "error", message: methodError } : undefined}
+            isDisabled={busy}
+          />
+        </FormSection>
+      )}
 
       {canReadRequesterDetails && (
-        <>
-          <Divider />
-          <PeekBlock title={t("dsr.restrictedRequester")}>
-            <Text color="secondary">
-              {request?.anonymisedAt
-                ? t("dsr.closedAnonymized")
-                : t("dsr.accessHint")}
-            </Text>
-          </PeekBlock>
+        <FormSection
+          title={t("dsr.restrictedRequester")}
+          description={request?.anonymisedAt
+            ? t("dsr.closedAnonymized")
+            : t("dsr.accessHint")}
+        >
           {canEditRequesterDetails && (
             <>
+              <FieldPair>
               <TextInput
                 label={t("dsr.fullName")}
                 isOptional
@@ -591,6 +592,7 @@ function DsrFormDrawerBody({
                 status={submitted && emailError ? { type: "error", message: emailError } : undefined}
                 isDisabled={busy}
               />
+              </FieldPair>
               <TextInput
                 label={t("dsr.contactDetails")}
                 isOptional
@@ -612,7 +614,7 @@ function DsrFormDrawerBody({
               />
             </>
           )}
-        </>
+        </FormSection>
       )}
     </FormDrawer>
   );
