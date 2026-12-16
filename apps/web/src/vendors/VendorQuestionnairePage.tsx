@@ -13,7 +13,9 @@ import { Text } from "@astryxdesign/core/Text";
 import { TextInput } from "@astryxdesign/core/TextInput";
 import { VisuallyHidden } from "@astryxdesign/core/VisuallyHidden";
 import { useEffect, useId, useLayoutEffect, useRef, useState, type ReactNode, type RefObject } from "react";
+import { useQuery } from "@tanstack/react-query";
 import type { ApiError, WorkspaceAccess } from "../api";
+import { workspaceBrandQuery, workspaceLogoDataQuery } from "../settings/workspaceBrand";
 import { TEXT_MAX } from "../shared/limits";
 import { useIsNarrow } from "../ui/breakpoints";
 import { DateField, toDateValue } from "../ui/DateField";
@@ -451,6 +453,9 @@ function LoadedQuestionnairePage({
   const today = todayUtc();
   const isVendorEnded = vendor.status === "ended";
   const canUpload = canUploadDocuments(access);
+  // The print page opens outside the app, so the workspace's logo is read ahead of the click.
+  const brand = useQuery(workspaceBrandQuery(access));
+  const logoData = useQuery(workspaceLogoDataQuery(access, brand.data));
 
   const vm = useVendorQuestionnaire({
     access,
@@ -591,6 +596,7 @@ function LoadedQuestionnairePage({
       vm.answers,
       today,
       `${questionnaireFileSlug(vendor.name, vm.data.tier)}.html`,
+      logoData.data,
     );
     toast.done(outcome === "printed" ? "Printable questionnaire opened." : "Printable questionnaire downloaded.");
   }

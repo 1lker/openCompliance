@@ -736,12 +736,15 @@ pub async fn export(
     tx.commit().await.map_err(database_unavailable)?;
     let document = register_document(kind, &records, &named, approval.as_ref(), as_of);
     let format = input.format;
-    let bytes = tokio::task::spawn_blocking(move || match format {
-        IsmsRegisterExportFormat::Pdf => {
-            let logo = logo.and_then(open_compliance_core::workspace_logo::StoredLogo::decode);
-            document_files::pdf::render(&document, logo.as_ref())
+    let bytes = tokio::task::spawn_blocking(move || {
+        // Decoded here, with the transaction ended.
+        let logo = logo.and_then(open_compliance_core::workspace_logo::StoredLogo::decode);
+        match format {
+            IsmsRegisterExportFormat::Pdf => document_files::pdf::render(&document, logo.as_ref()),
+            IsmsRegisterExportFormat::Docx => {
+                document_files::docx::render(&document, logo.as_ref())
+            }
         }
-        IsmsRegisterExportFormat::Docx => document_files::docx::render(&document),
     })
     .await
     .map_err(|_| AppError::internal(ErrorCode::ExportUnavailable))?

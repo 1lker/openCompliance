@@ -134,6 +134,7 @@ export function buildQuestionnaireJson(
 const PRINT_STYLES = [
   'body { font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; color: #111827; margin: 2rem auto; max-width: 52rem; line-height: 1.5; padding: 0 1.25rem; }',
   "header { border-bottom: 1px solid #d1d5db; padding-bottom: 1rem; margin-bottom: 1.5rem; }",
+  ".logo { display: block; max-width: 12rem; max-height: 3rem; margin: 0 0 1.25rem; }",
   "h1 { font-size: 1.5rem; margin: 0 0 0.5rem; }",
   ".facts { display: flex; flex-wrap: wrap; gap: 0.5rem 1.5rem; font-size: 0.875rem; color: #374151; margin: 0; }",
   ".domain { margin: 1.5rem 0; }",
@@ -159,13 +160,18 @@ function createFactSpan(doc: Document, label: string, value: string): HTMLSpanEl
   return span;
 }
 
-/** Populates `doc` with the printable questionnaire using DOM nodes only (no `document.write` or HTML strings). */
+/**
+ * Populates `doc` with the printable questionnaire using DOM nodes only (no `document.write` or HTML strings).
+ * `logoData` is the workspace's logo as a `data:` image address; it stands above the title, and any other
+ * address is left out so the page never loads anything.
+ */
 export function populatePrintableQuestionnaireDocument(
   doc: Document,
   vendor: Pick<Vendor, "name">,
   questionSet: VendorReviewQuestionsResponse,
   answers: Readonly<QuestionnaireAnswers>,
   exportedOn: string,
+  logoData?: string | null,
 ): void {
   const title = `${vendor.name} — Vendor review questionnaire`;
   doc.documentElement.lang = "en";
@@ -179,6 +185,13 @@ export function populatePrintableQuestionnaireDocument(
   doc.head.append(meta, titleEl, styleEl);
 
   const header = doc.createElement("header");
+  if (logoData && /^data:image\/(png|jpeg|webp);base64,[A-Za-z0-9+/=]+$/.test(logoData)) {
+    const logo = doc.createElement("img");
+    logo.className = "logo";
+    logo.alt = "";
+    logo.src = logoData;
+    header.append(logo);
+  }
   header.append(createTextElement(doc, "h1", title));
   const facts = doc.createElement("p");
   facts.className = "facts";
@@ -239,9 +252,10 @@ export function buildPrintableQuestionnaireHtml(
   questionSet: VendorReviewQuestionsResponse,
   answers: Readonly<QuestionnaireAnswers>,
   exportedOn: string,
+  logoData?: string | null,
 ): string {
   const doc = document.implementation.createHTMLDocument("");
-  populatePrintableQuestionnaireDocument(doc, vendor, questionSet, answers, exportedOn);
+  populatePrintableQuestionnaireDocument(doc, vendor, questionSet, answers, exportedOn, logoData);
   return `<!doctype html>\n${doc.documentElement.outerHTML}`;
 }
 
@@ -268,10 +282,11 @@ export function printQuestionnaireDocument(
   answers: Readonly<QuestionnaireAnswers>,
   exportedOn: string,
   fallbackFileName: string,
+  logoData?: string | null,
 ): "printed" | "downloaded" {
   const popup = window.open("", "_blank");
   if (!popup) {
-    const html = buildPrintableQuestionnaireHtml(vendor, questionSet, answers, exportedOn);
+    const html = buildPrintableQuestionnaireHtml(vendor, questionSet, answers, exportedOn, logoData);
     downloadTextFile(html, fallbackFileName, "text/html;charset=utf-8");
     return "downloaded";
   }
@@ -280,8 +295,14 @@ export function printQuestionnaireDocument(
   } catch {
     // Some browsers disallow mutating opener on newly opened windows.
   }
-  populatePrintableQuestionnaireDocument(popup.document, vendor, questionSet, answers, exportedOn);
+  populatePrintableQuestionnaireDocument(popup.document, vendor, questionSet, answers, exportedOn, logoData);
   popup.focus();
-  popup.print();
+  // A logo is drawn before the print dialog opens, or it would print as an empty box.
+  const logo = popup.document.querySelector<HTMLImageElement>("img.logo");
+  if (logo) {
+    void logo.decode().catch(() => undefined).finally(() => popup.print());
+  } else {
+    popup.print();
+  }
   return "printed";
 }
