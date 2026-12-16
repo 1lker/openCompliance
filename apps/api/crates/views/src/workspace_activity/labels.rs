@@ -932,9 +932,9 @@ mod tests {
     /// Migrations that extend the live constraint with `previous_check` and their own kinds, in order.
     const DYNAMIC_CHECKS: &[&str] = &[
         include_str!("../../../../migrations/0309_custom_framework_editor.sql"),
-        include_str!("../../../../migrations/0326_workspace_brand.sql"),
         include_str!("../../../../migrations/0327_ad_hoc_tasks_and_not_relevant.sql"),
         include_str!("../../../../migrations/0328_comment_edits_and_sign_in_factors.sql"),
+        include_str!("../../../../migrations/0335_workspace_brand.sql"),
     ];
     const CUSTOM_ROLES_CHECK: &str = include_str!("../../../../migrations/0310_custom_roles.sql");
     const LAST_LITERAL_CHECK: &str = include_str!("../../../../migrations/0308_ai_drafting.sql");
