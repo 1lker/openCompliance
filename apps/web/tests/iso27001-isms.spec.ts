@@ -3520,9 +3520,14 @@ test("an ISMS register is approved as a whole, then lists what changed since its
     if (route.request().method() === "GET") {
       return route.fulfill({ json: { access: operator, kind: "context", ...state } });
     }
-    approvals.push(route.request().postDataJSON());
-    state = { ...state, state: "unchanged", approval: registerApproval };
-    return route.fulfill({ status: 201, json: { access: operator, approval: registerApproval } });
+    const body = route.request().postDataJSON();
+    approvals.push(body);
+    const approval = {
+      ...registerApproval, id: String(6 + approvals.length), sequence: approvals.length,
+      contentDigest: body.expectedDigest, recordCount: state.recordCount,
+    };
+    state = { ...state, state: "unchanged", approval, changes: [] };
+    return route.fulfill({ status: 201, json: { access: operator, approval } });
   });
 
   await page.goto("/iso-27001?section=clauses&tab=context");
@@ -3572,6 +3577,8 @@ test("an ISMS register is approved as a whole, then lists what changed since its
   expect(approvals[1]).toMatchObject({ expectedDigest: "f".repeat(64) });
   expect(approvals[1]!.note).toBeUndefined();
   expect(approvals[1]!.requestId).not.toBe(approvals[0]!.requestId);
+  await expect(region).not.toContainText("Changed since approval");
+  await expect(region).toContainText("Approved");
 });
 
 test("a register changed since its approval downloads as approved or as it is now", { tag: "@webkit" }, async ({ page }) => {
