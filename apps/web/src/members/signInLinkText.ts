@@ -25,7 +25,18 @@ export function unusedLinkLabel(member: MemberRow): string {
   return invited(member) ? "Invitation expires" : "Unused link until";
 }
 
-/** The menu item that issues a new link and shows it once. */
+/** The menu item that issues a new link and shows it once; for an invited member it resends the invitation. */
 export function newLinkLabel(member: MemberRow): string {
-  return invited(member) ? "New invitation link" : "New sign-in link";
+  return invited(member) ? "Resend invitation" : "New sign-in link";
+}
+
+/** Whether ending this membership withdraws an invitation nobody has used yet. */
+export function isPendingInvitation(member: MemberRow): boolean {
+  const state = memberState(member);
+  return state === "invited" || state === "invitation_expired";
+}
+
+/** The menu item that ends a membership: an unused invitation is revoked, a member who signed in is deactivated. */
+export function endMembershipLabel(member: MemberRow): string {
+  return isPendingInvitation(member) ? "Revoke invitation" : "Deactivate";
 }

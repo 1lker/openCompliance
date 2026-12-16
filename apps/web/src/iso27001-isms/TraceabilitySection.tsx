@@ -9,7 +9,7 @@ import { Fragment, useCallback, useEffect, useMemo, useRef } from "react";
 import { controlRecordHref } from "../controls/links";
 import { packHref } from "../framework-packs/pack-display";
 import { policyRecordHref } from "../policies/policyRoute";
-import { formatRatingPair } from "../risk-register/riskStatus";
+import { formatLevelPair } from "../risk-register/riskStatus";
 import { riskRecordHref } from "../risk-register/route";
 import { workspaceHref } from "../routes/paths";
 import { DateText } from "../ui/DateText";
@@ -159,10 +159,10 @@ export default function TraceabilitySection({
           supporting={(
             <TightStack>
               <Text type="supporting" color="secondary">
-                Inherent: {formatRatingPair(row.inherentLikelihood, row.inherentImpact) ?? "Not assessed"}
+                Inherent: {formatLevelPair(row.inherentLikelihood, row.inherentImpact) ?? "Not assessed"}
               </Text>
               <Text type="supporting" color="secondary">
-                Residual: {formatRatingPair(row.residualLikelihood, row.residualImpact) ?? "Not assessed"}
+                Residual: {formatLevelPair(row.residualLikelihood, row.residualImpact) ?? "Not assessed"}
               </Text>
             </TightStack>
           )}
@@ -396,10 +396,10 @@ export default function TraceabilitySection({
             <PeekBlock title="Risk and treatment">
               <Facts placement="stack">
                 <MetadataListItem label="Inherent rating">
-                  <Text>{formatRatingPair(activeRow.inherentLikelihood, activeRow.inherentImpact) ?? "Not assessed"}</Text>
+                  <Text>{formatLevelPair(activeRow.inherentLikelihood, activeRow.inherentImpact) ?? "Not assessed"}</Text>
                 </MetadataListItem>
                 <MetadataListItem label="Residual rating">
-                  <Text>{formatRatingPair(activeRow.residualLikelihood, activeRow.residualImpact) ?? "Not assessed"}</Text>
+                  <Text>{formatLevelPair(activeRow.residualLikelihood, activeRow.residualImpact) ?? "Not assessed"}</Text>
                 </MetadataListItem>
                 {activeRow.treatmentRationale && (
                   <MetadataListItem label="Treatment rationale">
