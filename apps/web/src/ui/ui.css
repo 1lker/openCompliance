@@ -212,6 +212,22 @@ html, body {
 }
 
 /*
+ * A page hosted in a pane under a frame that already carries the large title (a Settings section): the pane title is
+ * Astryx's heading-2 step, 20 / 28 semibold, one clear step above the 15 px region titles under it and below the 28 px
+ * page title. `PageHeader` centres the pane's actions on `--oc-pane-title-leading`.
+ */
+.oc-page-header {
+  --oc-pane-title-leading: calc(var(--text-heading-2-size) * var(--text-heading-2-leading));
+}
+
+.oc-page-header h1.oc-header-heading-section {
+  font-size: var(--text-heading-2-size);
+  line-height: var(--oc-pane-title-leading);
+  font-weight: var(--font-weight-semibold);
+  letter-spacing: -0.01em;
+}
+
+/*
  * Breadcrumbs flow inline so long labels and unbroken titles wrap cleanly to the content line
  * without overflowing horizontally or leaving a vertically centred floating "/" separator.
  * Links keep at least a 24 px target (--spacing-6) at every width (WCAG 2.5.8).

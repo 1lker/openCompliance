@@ -47,7 +47,7 @@ export type PageHeaderProps = {
   headingId?: string;
   /** A record view passes a ref so opening the record can move focus to its heading. */
   headingRef?: Ref<HTMLHeadingElement>;
-  /** `"section"` draws the `<h1>` at the section-heading step (the `label` step a `Region` title uses), for a page hosted in a pane (the Settings dialog). */
+  /** `"section"` draws the `<h1>` at the pane-title step (20 / 28 semibold, `ui.css`), for a page hosted in a pane (the Settings dialog). */
   titleSize?: "page" | "section";
 };
 
@@ -71,8 +71,10 @@ const SMALL_CONTROLS = { "--size-element-md": "var(--size-element-sm)" } as CSSP
 const FIRST_LINE = {
   blockSize: "var(--oc-page-title-leading, calc(var(--text-heading-1-size) * var(--text-heading-1-leading)))",
 } as CSSProperties;
-/** The same for a title drawn at the section-heading step, whose first line is a label line. */
-const SECTION_FIRST_LINE = { blockSize: "calc(var(--text-label-size) * var(--text-label-leading))" } as CSSProperties;
+/** The same for a pane title (`titleSize="section"`), whose line `ui.css` sets as `--oc-pane-title-leading`. */
+const SECTION_FIRST_LINE = {
+  blockSize: "var(--oc-pane-title-leading, calc(var(--text-label-size) * var(--text-label-leading)))",
+} as CSSProperties;
 
 function useSmallHeaderControls(): boolean {
   const narrow = useIsNarrow();

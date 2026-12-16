@@ -235,10 +235,11 @@
  * Regions (design-system page-frame, 16 Dec 2026).
  * - A top-level region's title is the one section-title step: 15 / 20 semibold in primary ink, the title a record
  *   page's section card carries (PR #1048). Astryx has no 15 px step; the size is the body step plus one pixel.
- * - Flat pages (register, overview, settings, form): regions sit straight on the page, `--spacing-8` apart, so each
- *   section reads as its own block without a frame.
+ * - Flat pages (register, overview, settings, form): regions sit straight on the page, 32 px apart (the stack's
+ *   `--spacing-6` gap and the `--spacing-2` that `ui.css` puts before every region after the first).
  * - A connection page is a connector's record: each top-level region is a card with a tinted title bar, `--spacing-4`
- *   apart, the same section card a record page draws (`record-page.css`; this block mirrors its values).
+ *   apart, the same section card a record page draws (`record-page.css`; this block mirrors its values). A card takes
+ *   no `--spacing-2` before it: inside its border that space would be a white band above the title bar.
  */
 .oc-region-title h2 {
   font-size: calc(var(--text-body-size) + 1px);
@@ -246,12 +247,12 @@
   font-weight: var(--font-weight-semibold);
 }
 
-.oc-page-layout:is(.oc-page-type-register, .oc-page-type-overview, .oc-page-type-settings, .oc-page-type-form) .oc-page-regions {
-  row-gap: var(--spacing-8);
-}
-
 .oc-page-type-connection .oc-page-regions {
   row-gap: var(--spacing-4);
+}
+
+.oc-page-type-connection .oc-page-regions > .oc-region:not([data-title-hidden="true"]) {
+  padding-block-start: 0;
 }
 
 .oc-page-type-connection .oc-page-regions .oc-region:not(.oc-region .oc-region):not([data-title-hidden="true"]) {

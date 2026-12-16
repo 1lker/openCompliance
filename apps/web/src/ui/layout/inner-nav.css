@@ -39,9 +39,14 @@
   min-block-size: var(--size-element-sm);
 }
 
-.oc-page-header > .oc-arrival-back:has(+ .oc-breadcrumbs) {
-  padding-inline-end: var(--spacing-3);
-  border-inline-end: var(--border-width) solid var(--color-border);
+/* A short hairline, one label high, between the back link and the trail (the link's touch box may be taller). */
+.oc-page-header > .oc-arrival-back:has(+ .oc-breadcrumbs)::after {
+  content: "";
+  flex: none;
+  inline-size: var(--border-width);
+  block-size: var(--spacing-4);
+  margin-inline-start: var(--spacing-3);
+  background-color: var(--color-border);
 }
 
 .oc-arrival-back a,
@@ -57,7 +62,22 @@
   text-decoration: none;
 }
 
-/* The breadcrumb's "/" becomes a quiet "›"; the first crumb has none. */
+/*
+ * The trail is one centred row that wraps between crumbs, so the "›" sits on the middle of the labels and never on
+ * their baseline. The breadcrumb's "/" becomes a quiet "›"; the first crumb has none.
+ */
+.oc-page-header > .oc-breadcrumbs > ol {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+}
+
+.oc-page-header > .oc-breadcrumbs > ol > li {
+  display: inline-flex;
+  align-items: center;
+  min-inline-size: 0;
+}
+
 .oc-page-header > .oc-breadcrumbs li > span[aria-hidden="true"] {
   display: inline-flex;
   align-items: center;
