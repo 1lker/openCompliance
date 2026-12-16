@@ -209,6 +209,7 @@ define_openapi! {
         trust_center::public_view,
         trust_center::public_download,
         trust_center::public_favicon,
+        trust_center::public_logo,
         trust_center::access_requests::list,
         trust_center::access_requests::approve,
         trust_center::access_requests::decline,
