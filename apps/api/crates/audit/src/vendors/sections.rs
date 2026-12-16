@@ -350,7 +350,7 @@ async fn replace<T: Section>(
     get, path = "/api/vendors/{id}/services", operation_id = "listVendorServices",
     params(("id" = String, Path, description = "Vendor ID")),
     responses(
-        (status = 200, description = "Services provided and data shared per service.", body = VendorSection<VendorService>),
+        (status = 200, description = "Services provided and data shared per service.", body = inline(VendorSection<VendorService>)),
         (status = 400, description = "Invalid input", body = ApiError),
         (status = 401, description = "Sign-in required", body = ApiError),
         (status = 403, description = "Program management required", body = ApiError),
@@ -369,9 +369,9 @@ pub async fn services(
 #[utoipa::path(
     put, path = "/api/vendors/{id}/services", operation_id = "replaceVendorServices",
     params(("id" = String, Path, description = "Vendor ID")),
-    request_body = ReplaceVendorSection<VendorService>,
+    request_body = inline(ReplaceVendorSection<VendorService>),
     responses(
-        (status = 200, description = "Section saved or replayed", body = VendorSection<VendorService>),
+        (status = 200, description = "Section saved or replayed", body = inline(VendorSection<VendorService>)),
         (status = 400, description = "Invalid input", body = ApiError),
         (status = 401, description = "Sign-in required", body = ApiError),
         (status = 403, description = "Program management required", body = ApiError),
@@ -393,7 +393,7 @@ pub async fn replace_services(
     get, path = "/api/vendors/{id}/subprocessors", operation_id = "listVendorSubprocessors",
     params(("id" = String, Path, description = "Vendor ID")),
     responses(
-        (status = 200, description = "Subprocessors, purposes and countries.", body = VendorSection<VendorSubprocessor>),
+        (status = 200, description = "Subprocessors, purposes and countries.", body = inline(VendorSection<VendorSubprocessor>)),
         (status = 400, description = "Invalid input", body = ApiError),
         (status = 401, description = "Sign-in required", body = ApiError),
         (status = 403, description = "Program management required", body = ApiError),
@@ -412,9 +412,9 @@ pub async fn subprocessors(
 #[utoipa::path(
     put, path = "/api/vendors/{id}/subprocessors", operation_id = "replaceVendorSubprocessors",
     params(("id" = String, Path, description = "Vendor ID")),
-    request_body = ReplaceVendorSection<VendorSubprocessor>,
+    request_body = inline(ReplaceVendorSection<VendorSubprocessor>),
     responses(
-        (status = 200, description = "Section saved or replayed", body = VendorSection<VendorSubprocessor>),
+        (status = 200, description = "Section saved or replayed", body = inline(VendorSection<VendorSubprocessor>)),
         (status = 400, description = "Invalid input", body = ApiError),
         (status = 401, description = "Sign-in required", body = ApiError),
         (status = 403, description = "Program management required", body = ApiError),
@@ -436,7 +436,7 @@ pub async fn replace_subprocessors(
     get, path = "/api/vendors/{id}/agreements", operation_id = "listVendorAgreements",
     params(("id" = String, Path, description = "Vendor ID")),
     responses(
-        (status = 200, description = "Agreement files, signature and renewal dates.", body = VendorSection<VendorAgreement>),
+        (status = 200, description = "Agreement files, signature and renewal dates.", body = inline(VendorSection<VendorAgreement>)),
         (status = 400, description = "Invalid input", body = ApiError),
         (status = 401, description = "Sign-in required", body = ApiError),
         (status = 403, description = "Program management required", body = ApiError),
@@ -455,9 +455,9 @@ pub async fn agreements(
 #[utoipa::path(
     put, path = "/api/vendors/{id}/agreements", operation_id = "replaceVendorAgreements",
     params(("id" = String, Path, description = "Vendor ID")),
-    request_body = ReplaceVendorSection<VendorAgreement>,
+    request_body = inline(ReplaceVendorSection<VendorAgreement>),
     responses(
-        (status = 200, description = "Section saved or replayed", body = VendorSection<VendorAgreement>),
+        (status = 200, description = "Section saved or replayed", body = inline(VendorSection<VendorAgreement>)),
         (status = 400, description = "Invalid input", body = ApiError),
         (status = 401, description = "Sign-in required", body = ApiError),
         (status = 403, description = "Program management required", body = ApiError),
@@ -479,7 +479,7 @@ pub async fn replace_agreements(
     get, path = "/api/vendors/{id}/stakeholders", operation_id = "listVendorStakeholders",
     params(("id" = String, Path, description = "Vendor ID")),
     responses(
-        (status = 200, description = "Business, technical and security responsibilities by member ID.", body = VendorSection<VendorStakeholder>),
+        (status = 200, description = "Business, technical and security responsibilities by member ID.", body = inline(VendorSection<VendorStakeholder>)),
         (status = 400, description = "Invalid input", body = ApiError),
         (status = 401, description = "Sign-in required", body = ApiError),
         (status = 403, description = "Program management required", body = ApiError),
@@ -498,9 +498,9 @@ pub async fn stakeholders(
 #[utoipa::path(
     put, path = "/api/vendors/{id}/stakeholders", operation_id = "replaceVendorStakeholders",
     params(("id" = String, Path, description = "Vendor ID")),
-    request_body = ReplaceVendorSection<VendorStakeholder>,
+    request_body = inline(ReplaceVendorSection<VendorStakeholder>),
     responses(
-        (status = 200, description = "Section saved or replayed", body = VendorSection<VendorStakeholder>),
+        (status = 200, description = "Section saved or replayed", body = inline(VendorSection<VendorStakeholder>)),
         (status = 400, description = "Invalid input", body = ApiError),
         (status = 401, description = "Sign-in required", body = ApiError),
         (status = 403, description = "Program management required", body = ApiError),
