@@ -1,4 +1,3 @@
-import { Link } from "@astryxdesign/core/Link";
 import { Text } from "@astryxdesign/core/Text";
 import { useQuery } from "@tanstack/react-query";
 import { useCallback, useEffect, useState } from "react";
@@ -15,12 +14,11 @@ import { waitingAudit } from "./waitingAudit";
 import { sessionScopeKey } from "../shared/access";
 import { useActionToast } from "../ui/feedback";
 import { refuseUnlessDeferred } from "../ui/overlay/formAuthGuard";
-import { ContentStack, CountLinks, EmptyState, InlineRow, ListRow, Region, RowSection, Rows } from "../ui/layout";
-import { StatusMark } from "../ui/status/StatusMark";
-import { DividerRowsSkeleton, InlineTextSkeleton, RegionSkeleton } from "../ui/states/PageSkeleton";
+import { EmptyState, HomeGroup, HomePanel, HomeStack, ListRow, Rows, UrgencyText } from "../ui/layout";
+import { DividerRowsSkeleton, RegionSkeleton } from "../ui/states/PageSkeleton";
 import { workspaceHref } from "../routes/paths";
 import { meets, reachesSection } from "../workspace-session/capabilities";
-import { HOME_PREVIEW_LIMIT, LoadedAt, metaLine, useHomeRead } from "./homeReads";
+import { HOME_PREVIEW_LIMIT, LoadedAt, useHomeRead } from "./homeReads";
 import { ActionLink } from "../ui/layout/ActionLink";
 
 const HEADING_ID = "home-queue-heading";
@@ -139,11 +137,14 @@ const ISSUE_SECTIONS = [
 type IssueSection = (typeof ISSUE_SECTIONS)[number];
 const ISSUE_KINDS: readonly WorkKind[] = ISSUE_SECTIONS.map((section) => section.kind);
 
+/** How many rows each open group of Needs attention lists before its link to the rest. */
+const GROUP_LIMIT = 3;
+
 /**
- * The most rows Needs attention can list: Overdue lists the preview limit, each later open section (due work and the
- * issue sections) at least one, and the audit requests row is its own.
+ * The most rows Needs attention can list: each open section (overdue, due work and the issue sections) its group
+ * limit, and the audit requests row is its own.
  */
-const MOST_QUEUE_ROWS = HOME_PREVIEW_LIMIT + 1 + ISSUE_SECTIONS.length + 1;
+const MOST_QUEUE_ROWS = GROUP_LIMIT * (2 + ISSUE_SECTIONS.length) + 1;
 
 /**
  * The queue as My work groups it (DESIGN.md pattern 4). Overdue and due work are open; a connection that needs a look,
@@ -224,22 +225,17 @@ function queueSections(work: MyWork, firstRows: QueueRow[], omitSetup: boolean, 
 }
 
 /**
- * Which rows each section lists, filled in priority order. The open sections come first: Overdue lists up to Home's
- * preview limit, and each later open section lists what is left of it, at least one row, so a section is never left
- * without a row of its own. The row a section keeps is always listed, then the others in the server's order; the rows
- * are listed in that order. A folded section lists up to the limit itself when opened.
+ * Which rows each section lists: an open section its first rows up to the group limit, always with the row it keeps;
+ * a folded section up to Home's preview limit when opened. Rows keep the server's order.
  */
-function sectionRows(sections: readonly QueueSection[], limit: number): QueueRow[][] {
-  let left = limit;
+function sectionRows(sections: readonly QueueSection[]): QueueRow[][] {
   return sections.map((section) => {
-    if (!section.open) return section.rows.slice(0, limit);
-    const size = Math.max(1, Math.min(section.rows.length, left));
-    left = Math.max(0, left - size);
+    if (!section.open) return section.rows.slice(0, HOME_PREVIEW_LIMIT);
     const chosen = new Set<QueueRow>();
     const first = section.keep ?? section.rows[0];
     if (first) chosen.add(first);
     for (const row of section.rows) {
-      if (chosen.size >= size) break;
+      if (chosen.size >= GROUP_LIMIT) break;
       chosen.add(row);
     }
     return section.rows.filter((row) => chosen.has(row));
@@ -250,32 +246,7 @@ function sectionRows(sections: readonly QueueSection[], limit: number): QueueRow
 function MoreLink({ section, listed }: { section: QueueSection; listed: readonly QueueRow[] }) {
   if (section.count === null) return <ActionLink href={section.href} label="More in My work" />;
   const more = section.count - records(listed);
-  return more > 0 ? <ActionLink href={section.href} label={`${more} more`} /> : null;
-}
-
-/** The member's own counts beside the team's queue, each above zero a link to its group in My work (Mine). */
-function YourWork({ work }: { work: MyWork }) {
-  const { overdue, dueToday, dueSoon, waiting } = work.groups;
-  const todayOnly = work.dueSoonDays === null && dueSoon.total === 0;
-  const label = (text: string) => <Text color="secondary">{text}</Text>;
-  return (
-    <InlineRow>
-      <Text type="supporting" weight="medium" color="secondary">Assigned to you</Text>
-      <CountLinks
-        aria-label="Assigned to you"
-        items={[
-          { id: "overdue", label: label("Overdue"), count: groupRecords(overdue), href: workspaceHref("my-work", { urgency: "overdue" }) },
-          {
-            id: "due",
-            label: label(todayOnly ? "Due today" : "Due soon"),
-            count: groupRecords(dueToday) + groupRecords(dueSoon),
-            href: workspaceHref("my-work", { urgency: todayOnly ? "due_today" : "due_soon,due_today" }),
-          },
-          { id: "waiting", label: label("Waiting"), count: groupRecords(waiting), href: workspaceHref("my-work", { urgency: "waiting" }) },
-        ]}
-      />
-    </InlineRow>
-  );
+  return more > 0 ? <ActionLink href={section.href} label={`${more} more in My work`} /> : null;
 }
 
 export default function HomeQueue({
@@ -341,7 +312,7 @@ export default function HomeQueue({
   const omitSetup = reachesSection(access, "setupChecklist");
   const firstRows = data ? firstPage(data, omitSetup) : [];
   const sections = data ? queueSections(data, firstRows, omitSetup, program) : [];
-  const listed = sectionRows(sections, HOME_PREVIEW_LIMIT);
+  const listed = sectionRows(sections);
   const rows = listed.flat();
   const openRows = sections.reduce((sum, section, index) => sum + (section.open ? listed[index]!.length : 0), 0);
   const previewSize = openRows + (waiting ? 1 : 0);
@@ -374,14 +345,21 @@ export default function HomeQueue({
   // An action drawer that holds a refused save stays with what was entered when the queue withdraws.
   if (status === "unavailable") return actionItem ? peek : null;
   const empty = sections.length === 0 && !waiting;
-  const summary = data ? homeQueueSummary(data, omitSetup) : { total: 0, exact: true };
   const section = (index: number) => {
     const { key, label, count, open: isOpen } = sections[index]!;
     const sectionListed = listed[index]!;
     // A folded section opens on arrival when the peek in the address is one of its rows.
     const holdsPeek = peekKey !== null && sectionListed.some((row) => workItemPeekKey(row) === peekKey);
     return (
-      <RowSection key={key} label={label} count={count ?? undefined} defaultIsOpen={isOpen || holdsPeek}>
+      <HomeGroup
+        key={key}
+        label={label}
+        count={count ?? undefined}
+        tone={key === "overdue" ? "danger" : key === "due" ? "attention" : "neutral"}
+        defaultIsOpen={isOpen || holdsPeek}
+        framed={isOpen}
+        footer={<MoreLink section={sections[index]!} listed={sectionListed} />}
+      >
         <WorkRows
           rows={sectionListed}
           headingId={HEADING_ID}
@@ -390,52 +368,56 @@ export default function HomeQueue({
           showOwner={program}
           onOpen={open}
           activePeekKey={actionItem ? null : peekKey}
+          isHome
         />
-        <MoreLink section={sections[index]!} listed={sectionListed} />
-      </RowSection>
+      </HomeGroup>
     );
   };
   const indexes = sections.map((_, index) => index);
+  const opened = indexes.filter((index) => sections[index]!.open);
+  // The dated groups (late, due) come before the audit's requests; the checks and connections to fix after them.
+  const dated = opened.filter((index) => sections[index]!.key === "overdue" || sections[index]!.key === "due");
+  const undated = opened.filter((index) => !dated.includes(index));
+  const folded = indexes.filter((index) => !sections[index]!.open);
+  const summary = data ? homeQueueSummary(data, omitSetup) : { total: 0, exact: false };
   return (
-    <Region
+    <HomeStack
       title="Needs attention"
       headingId={HEADING_ID}
-      meta={!loading && data && metaLine([
-        program && "Everyone",
-        summary.exact && summary.total > 0 && `${summary.total} open`,
-        failed && loadedAt && <LoadedAt value={loadedAt} />,
-      ])}
-      actions={<ActionLink href={workspaceHref("my-work", program ? { scope } : {})} label="View all" />}
+      meta={failed && loadedAt ? <LoadedAt value={loadedAt} /> : undefined}
+      actions={(
+        <ActionLink
+          href={workspaceHref("my-work", program ? { scope } : {})}
+          label={!loading && summary.exact && summary.total > 0 ? `All ${summary.total} open` : "View all"}
+        />
+      )}
     >
       {loading ? (
-        <QueueSkeleton rowCount={rememberedQueueRows(access)} />
+        <HomePanel><QueueSkeleton rowCount={rememberedQueueRows(access)} /></HomePanel>
       ) : !data ? (
-        <Text color="secondary">Not available</Text>
+        <HomePanel><Text color="secondary">Not available</Text></HomePanel>
       ) : empty ? (
-        <EmptyState variant="first-use" placement="region">Nothing is waiting for you.</EmptyState>
+        <HomePanel><EmptyState variant="first-use" placement="region">Nothing is waiting for you.</EmptyState></HomePanel>
       ) : (
-        <ContentStack>
-          {indexes.filter((index) => sections[index]!.open).map(section)}
+        <>
+          {dated.map(section)}
           {waiting && (
-            <RowSection label="Audit requests" count={waiting.waiting}>
+            <HomeGroup label="Audit requests" count={waiting.waiting} framed>
               <Rows aria-label="Audit requests">
                 <ListRow
                   title={waiting.title}
                   href={workspaceHref("engagements", { engagement: waiting.id, section: "requests" })}
-                  meta={`${waiting.waiting} ${waiting.waiting === 1 ? "request" : "requests"} waiting`}
-                  status={waiting.overdue > 0 ? <StatusMark form="attention" label={`${waiting.overdue} overdue`} /> : undefined}
+                  meta={<Text type="supporting" color="secondary">{`${waiting.waiting} ${waiting.waiting === 1 ? "request" : "requests"} waiting`}</Text>}
+                  status={waiting.overdue > 0 ? <UrgencyText tone="danger">{`${waiting.overdue} overdue`}</UrgencyText> : undefined}
                 />
               </Rows>
-            </RowSection>
+            </HomeGroup>
           )}
-          {indexes.filter((index) => !sections[index]!.open).map(section)}
-        </ContentStack>
+          {undated.map(section)}
+          {folded.length > 0 && <HomePanel isFlush>{folded.map(section)}</HomePanel>}
+        </>
       )}
-      {program && loading && <InlineTextSkeleton label="Loading personal counts" />}
-      {!loading && program && (summaryFailed
-        ? <Link href={workspaceHref("my-work")} hasUnderline>Assigned to you</Link>
-        : mine.data && <YourWork work={mine.data} />)}
       {peek}
-    </Region>
+    </HomeStack>
   );
 }

@@ -199,7 +199,7 @@ test("tabs down the work, then the next audit, then the checks on a wide screen"
   await expect(page.getByRole("region", { name: "Next audit", exact: true })).toBeVisible();
 
   // Starting in the queue, Tab never goes back to it from the next audit, which sits above the checks in the end column.
-  await queue.getByRole("link", { name: "View all", exact: true }).focus();
+  await queue.getByRole("link", { name: /^(View all|All \d+ open)$/ }).focus();
   const places: string[] = [];
   for (let step = 0; step < 14; step += 1) {
     await page.keyboard.press("Tab");
