@@ -197,7 +197,6 @@ impl Fixture {
                 disk_encrypted: *encrypted,
                 os_version: Some("15.2".to_owned()),
                 last_seen_at: Some(as_of),
-                ..Default::default()
             })
             .collect();
         let mut tx = self.pool.begin().await.unwrap();
