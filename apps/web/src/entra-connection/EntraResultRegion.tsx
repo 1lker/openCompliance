@@ -146,7 +146,7 @@ export default function EntraResultRegion({
     row.outcome ? (
       <TightStack>
         <DateText value={row.outcome.checkedAt} withTime />
-        {row.outcome.checkId && <ActionLink href={evidenceHref(row.outcome.checkId)} label="Open check" />}
+        {row.outcome.checkId && <ActionLink isFlush href={evidenceHref(row.outcome.checkId)} label="Open check" />}
       </TightStack>
     ) : checkedTime(row) ?? <Text color="secondary">Not run yet</Text>
   );

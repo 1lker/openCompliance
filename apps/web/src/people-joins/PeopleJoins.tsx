@@ -103,7 +103,7 @@ function TestsTable({ rows }: { rows: readonly TestRow[] }) {
   const checked = (row: TestRow) => (row.checkedAt ? (
     <TightStack>
       <DateText value={row.checkedAt} withTime />
-      {row.checkId && <ActionLink href={evidenceHref(row.checkId)} label="Open check" />}
+      {row.checkId && <ActionLink isFlush href={evidenceHref(row.checkId)} label="Open check" />}
     </TightStack>
   ) : null);
   const narrowColumns: TableColumn<TestRow>[] = [{

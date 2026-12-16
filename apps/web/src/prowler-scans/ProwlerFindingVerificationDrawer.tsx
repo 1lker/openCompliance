@@ -230,7 +230,7 @@ export function ProwlerFindingVerificationDrawer({
                 </Text>
               )}
 
-              <ActionLink href={workspaceHref("evidence", { check: receipt.finding.checkId })} label="Open recorded check in Evidence" />
+              <ActionLink isFlush href={workspaceHref("evidence", { check: receipt.finding.checkId })} label="Open recorded check in Evidence" />
             </ContentStack>
           </PeekBlock>
 

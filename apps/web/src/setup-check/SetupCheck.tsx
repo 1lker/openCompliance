@@ -366,13 +366,13 @@ function NextStep({ result }: { result: SetupCheckResult }) {
       {!fixFirst && result.nextStep === "open_github_connection" && (
         <>
           <Text>Everything this workspace needs is working. Connect GitHub and run its tests to record your first check.</Text>
-          <ActionLink href={workspaceHref("github")} label="Open the GitHub connection" />
+          <ActionLink isFlush href={workspaceHref("github")} label="Open the GitHub connection" />
         </>
       )}
       {!fixFirst && result.nextStep === "enable_connector" && (
         <>
           <Text>GitHub is not turned on on this server yet. Its page lists the steps to turn it on. Then run the setup check again.</Text>
-          <ActionLink href={workspaceHref("github")} label="Open the GitHub connection" />
+          <ActionLink isFlush href={workspaceHref("github")} label="Open the GitHub connection" />
         </>
       )}
     </Region>

@@ -80,7 +80,7 @@ function TestRow({ test }: { test: SettingsTest }) {
       </InlineRow>
       <TestGap test={test} />
       <InlineRow>
-        <ActionLink href={evidenceHref(test.checkId)} label="Open check" aria-label={`Open the ${test.title} check`} />
+        <ActionLink isFlush href={evidenceHref(test.checkId)} label="Open check" aria-label={`Open the ${test.title} check`} />
       </InlineRow>
     </TightStack>
   );

@@ -212,7 +212,7 @@ export function EntryState({
           ruleId={entry.ruleId}
         />
       ))}
-      {settingsLink && <ActionLink href={settingsLink} label="Open test settings" />}
+      {settingsLink && <ActionLink isFlush href={settingsLink} label="Open test settings" />}
     </TightStack>
   );
 }

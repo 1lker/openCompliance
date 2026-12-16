@@ -46,7 +46,7 @@ export function TestsTable({
     row.checkId && finishedAt ? (
       <TightStack>
         <DateText value={finishedAt} withTime />
-        <ActionLink href={evidenceHref(row.checkId)} label="Open check" />
+        <ActionLink isFlush href={evidenceHref(row.checkId)} label="Open check" />
       </TightStack>
     ) : checkedTime(row) ?? <Text color="secondary">Not run yet</Text>
   );

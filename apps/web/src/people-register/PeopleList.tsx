@@ -401,7 +401,7 @@ function PersonPeek({
           )}
           {person.trainings.overdue > 0 && (
             <PeekBlock>
-              <ActionLink href={trainingsHref} label="See trainings and record completions" />
+              <ActionLink isFlush href={trainingsHref} label="See trainings and record completions" />
             </PeekBlock>
           )}
         </>

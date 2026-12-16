@@ -771,9 +771,7 @@ export default function ControlProwlerEvidence({
             onClose={vm.closeVerification}
             footer={verification.kind === "ready" ? (
               <>
-                <TextLink href={prowlerScanRecordHref(verification.finding.scanId)}>
-                  Open scan #{verification.finding.scanId}
-                </TextLink>
+                <ActionLink href={prowlerScanRecordHref(verification.finding.scanId)} label={`Open scan #${verification.finding.scanId}`} />
                 <Button
                   label="Download receipt"
                   variant="secondary"
@@ -832,7 +830,7 @@ export default function ControlProwlerEvidence({
                         .
                       </Text>
                     )}
-                    <ActionLink href={evidenceHref(verification.finding.checkId)} label="Open recorded check in Evidence" />
+                    <ActionLink isFlush href={evidenceHref(verification.finding.checkId)} label="Open recorded check in Evidence" />
                   </ContentStack>
                 </PeekBlock>
 
