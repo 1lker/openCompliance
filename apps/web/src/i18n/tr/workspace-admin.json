@@ -1919,7 +1919,13 @@
     "unchanged": "Sorumlu değişmez",
     "save": "Sorumluluğu kaydet",
     "name": "Ad",
-    "description": "Sorumluluğun kapsamı"
+    "description": "Sorumluluğun kapsamı",
+    "holderMessages": {
+      "updated": "Sorumlu güncellendi.",
+      "stale": "Kayıt siz açtıktan sonra değişti.",
+      "failed": "Sorumlu değiştirilemedi.",
+      "current": "Mevcut sorumlu"
+    }
   },
   "scope": {
     "activeUpcoming": "Etkin ve yaklaşan",

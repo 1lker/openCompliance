@@ -16,6 +16,7 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useEffect, useRef, useState } from "react";
 import { AssistantPermissions, grants, type Permission } from "./AssistantPermissions";
 import type { WorkspaceAccess } from "../api";
+import { memberLabel } from "../members/memberText";
 import { apiErrorCode } from "../shared/apiError";
 import { TITLE_MAX } from "../shared/limits";
 import { createRequestId } from "../shared/requestId";
@@ -46,7 +47,6 @@ import { OneTimeValueField } from "../ui/OneTimeValueField";
 import { ConfirmDialog, InfoDialog } from "../ui/overlay/Dialogs";
 import { FormDrawer } from "../ui/overlay/FormDrawer";
 import { OverlayPresence } from "../ui/overlay/OverlayPresence";
-import { personName } from "../ui/Person";
 import { LifecycleText } from "../ui/status/LifecycleText";
 import { WrittenText } from "../ui/WrittenText";
 import { WorkspacePending } from "../WorkspaceFeedback";
@@ -500,7 +500,7 @@ export default function AiAssistantsView({ access, search = "", onNavigateSearch
               ? <Trans ns="workspace-admin"
                 i18nKey={settings.enabled ? "assistants.enabledBy" : "assistants.disabledBy"}
                 components={{
-                  member: <bdi>{personName(settings.changedBy)}</bdi>,
+                  member: <bdi>{memberLabel(settings.changedBy)}</bdi>,
                   date: <DateText value={settings.changedAt} />,
                 }}
               />

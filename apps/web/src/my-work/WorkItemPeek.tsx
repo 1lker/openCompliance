@@ -388,7 +388,12 @@ export default function WorkItemPeek({
                   </MetadataListItem>
                   {request && (
                     <MetadataListItem label={t("myWork.owner")}>
-                      <Person person={peekItem.owner ?? null} operator={peekItem.ownerActive ?? undefined} emptyLabel={t("myWork.scope.no_owner")} />
+                      <Person
+                        person={peekItem.owner ?? null}
+                        operator={peekItem.ownerActive ?? undefined}
+                        emptyLabel={t("myWork.scope.no_owner")}
+                        nameContent={peekItem.owner && !peekItem.owner.displayName.trim() ? t("members.unnamed") : undefined}
+                      />
                     </MetadataListItem>
                   )}
                   {peekItem.revision !== null && (

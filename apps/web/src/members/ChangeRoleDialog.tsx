@@ -16,7 +16,7 @@ export default function ChangeRoleDialog({ member, busy, error, onSubmit, onClos
 }) {
   const { t } = useTranslation("workspace-admin");
   const [role, setRole] = useState<MemberRole>();
-  const [validation, setValidation] = useState("");
+  const [invalid, setInvalid] = useState(false);
   const options = Object.entries(memberRoles).map(([value, label]) => (
     value === member.role ? { value, label, description: t("members.currentRole"), disabled: true } : { value, label }
   ));
@@ -24,7 +24,7 @@ export default function ChangeRoleDialog({ member, busy, error, onSubmit, onClos
   function submit() {
     if (busy) return;
     if (!role || role === member.role) {
-      setValidation(t("members.chooseNewRole"));
+      setInvalid(true);
       return;
     }
     onSubmit(role);
@@ -46,8 +46,8 @@ export default function ChangeRoleDialog({ member, busy, error, onSubmit, onClos
         value={role}
         isRequired
         isDisabled={busy}
-        onChange={(value) => { if (value && value in memberRoles) setRole(value as MemberRole); setValidation(""); }}
-        status={validation ? { type: "error", message: validation } : undefined}
+        onChange={(value) => { if (value && value in memberRoles) setRole(value as MemberRole); setInvalid(false); }}
+        status={invalid ? { type: "error", message: t("members.chooseNewRole") } : undefined}
       />
       <Text as="p" color="secondary">
         {t("members.roleEffect", { name: hasDisplayName(member) ? memberLabel(member) : t("members.memberFallback") })}

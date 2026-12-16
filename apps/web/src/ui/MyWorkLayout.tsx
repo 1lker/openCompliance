@@ -6,11 +6,12 @@ import { Icon } from "@astryxdesign/core/Icon";
 import { MoreMenu } from "@astryxdesign/core/MoreMenu";
 import type { ReactNode } from "react";
 import { VisuallyHidden } from "@astryxdesign/core/VisuallyHidden";
+import { memberLabel } from "../members/memberText";
 import { DateText } from "./DateText";
 import { formatCount } from "./format";
 import { ListRow, RowHoverActions, Rows, UrgencyText } from "./layout";
 import { Mark } from "./marks/Mark";
-import { Person, personName, type PersonRecord } from "./Person";
+import { Person, type PersonRecord } from "./Person";
 import "../my-work/work.css";
 
 export function WorkToolbar({ children }: { children: ReactNode }) {
@@ -105,7 +106,7 @@ export function WorkListRow({
             <span className="work-unassigned"><Person person={null} size="supporting" emptyLabel={t("myWork.scope.no_owner")} /></span>
           ) : (
             <span className="work-owner" title={ownerLabel} role="img" aria-label={ownerLabel}>
-              {owner ? <Avatar name={personName(owner)} size="xsm" tooltip={false} aria-hidden />
+              {owner ? <Avatar name={memberLabel(owner)} size="xsm" tooltip={false} aria-hidden />
                 : <Icon icon="oc:members" size="sm" />}
               <span>{ownerLabel}</span>
             </span>

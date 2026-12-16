@@ -11,7 +11,7 @@ import { Actions, SecretCard, TightStack } from "../ui/layout";
 import { OneTimeValueField } from "../ui/OneTimeValueField";
 import { InfoDialog } from "../ui/overlay/Dialogs";
 import { signInLink } from "../workspace-session/signInLink";
-import { invitationEmailFailure, useInvitationEmailAvailable, useSendInvitationEmail } from "./invitationEmail";
+import { invitationEmailFailureKey, useInvitationEmailAvailable, useSendInvitationEmail } from "./invitationEmail";
 import type { WorkspaceAccess } from "../api";
 import type { MemberRow, OneTimeCode } from "./transport";
 
@@ -72,7 +72,7 @@ export default function OneTimeCodeDialog({ access, member, code, onClose }: {
                 <Button label={t("members.emailTo", { email: contactEmail })} variant="secondary" isLoading={email.isPending}
                   onClick={() => email.mutate(code.code)} />
               </Actions>
-              {email.isError && <Text as="p" color="secondary" role="status">{invitationEmailFailure(email.error)}</Text>}
+              {email.isError && <Text as="p" color="secondary" role="status">{t(invitationEmailFailureKey(email.error))}</Text>}
             </TightStack>
           )
       )}

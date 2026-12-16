@@ -1,4 +1,4 @@
-import { formatCount } from "../ui/format";
+import { formatNumber } from "../i18n";
 import { formatInlineCount, translate } from "../i18n/workspaceAdmin";
 import { Trans, useTranslation } from "react-i18next";
 import { proportional, type TableColumn } from "@astryxdesign/core/Table";
@@ -151,7 +151,7 @@ function Details({ connection, run }: { connection: Connection; run: NonNullable
           {computers.length > 0 ? <ComputersTable computers={computers} /> : <Quiet>{t("connections.noManaged")}</Quiet>}
           {assessment.unmatchedEndpoints.length > 0 && (
             <FoldedRows label={t("connections.unmatched", {
-              count: assessment.unmatchedEndpoints.length, number: formatCount(assessment.unmatchedEndpoints.length),
+              count: assessment.unmatchedEndpoints.length, number: formatNumber(assessment.unmatchedEndpoints.length),
             })}>
               <EndpointsTable endpoints={assessment.unmatchedEndpoints} />
             </FoldedRows>
@@ -166,7 +166,7 @@ export const sophosCentralScreen: ConnectorScreenDefinition<Connection> = {
   provider: "sophos_central",
   view: "sophos-central",
   path: "/api/connectors/sophos-central",
-  tests: [{ ruleId: RULE_ID, get title() { return translate("connections.sophosRule"); } }],
+  tests: [{ ruleId: RULE_ID, titleKey: "connections.sophosRule" }],
   targetId: (connection) => connection.tenantId,
   accountFacts: (connection) => [
     { label: translate("connections.tenant"), value: connection.tenantId ? <MachineText>{connection.tenantId}</MachineText> : translate("connections.firstRun") },

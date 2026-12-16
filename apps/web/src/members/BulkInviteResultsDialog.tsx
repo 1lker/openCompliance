@@ -15,9 +15,9 @@ import type { OneTimeCode } from "./transport";
 /** What happened to one person of a bulk invitation. */
 export type BulkInviteOutcome =
   | { person: InvitedPerson; kind: "emailed" }
-  | { person: InvitedPerson; kind: "link"; code: OneTimeCode; emailFailure?: string }
+  | { person: InvitedPerson; kind: "link"; code: OneTimeCode; emailFailureKey?: string }
   | { person: InvitedPerson; kind: "added" }
-  | { person: InvitedPerson; kind: "failed"; message: string }
+  | { person: InvitedPerson; kind: "failed"; messageKey: string }
   | { person: InvitedPerson; kind: "not_tried" };
 
 /**
@@ -51,7 +51,7 @@ export default function BulkInviteResultsDialog({ outcomes, onClose }: { outcome
           <Text as="p" weight="medium">{t("members.bulk.notAdded")}</Text>
           <ItemLines>
             {failed.map((outcome) => (
-              <Text key={outcome.person.email} type="supporting"><bdi>{outcome.person.email}</bdi>: {outcome.message}</Text>
+              <Text key={outcome.person.email} type="supporting"><bdi>{outcome.person.email}</bdi>: {t(outcome.messageKey)}</Text>
             ))}
             {notTried.map((outcome) => (
               <Text key={outcome.person.email} type="supporting"><bdi>{outcome.person.email}</bdi>: {t("members.bulk.notTried")}</Text>
@@ -75,7 +75,7 @@ export default function BulkInviteResultsDialog({ outcomes, onClose }: { outcome
                 copiedAnnouncement={t("members.linkCopied")}
                 copyFailedMessage={t("members.copyFailure")}
               />
-              {outcome.emailFailure && <Text type="supporting" color="secondary">{outcome.emailFailure}</Text>}
+              {outcome.emailFailureKey && <Text type="supporting" color="secondary">{t(outcome.emailFailureKey)}</Text>}
             </SecretCard>
           ))}
           <CheckboxInput label={t("members.bulk.copied", { count: links.length })} value={stored} onChange={setStored} />

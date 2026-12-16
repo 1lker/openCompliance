@@ -1,4 +1,4 @@
-import { formatCount } from "../ui/format";
+import { formatNumber } from "../i18n";
 import { formatInlineCount } from "../i18n/workspaceAdmin";
 import { useTranslation } from "react-i18next";
 import { Banner } from "@astryxdesign/core/Banner";
@@ -139,7 +139,8 @@ export default function MigrationRehearsal({
   const [defaultClassification, setDefaultClassification] = useState<Classification>("confidential");
   const [defaultNextReviewOn, setDefaultNextReviewOn] = useState<ISODateString>(() => todayUtc());
   const [fieldErrors, setFieldErrors] = useState<FieldErrors>({});
-  const [serverError, setServerError] = useState("");
+  const [failure, setFailure] = useState<{ code?: string; action: "preview" | "import" }>();
+  const serverError = failure ? migrationErrorMessage(failure.code, failure.action, sourcePlatform) : undefined;
   const [preview, setPreview] = useState<MigrationPreviewResponse | null>(null);
   const [focusInvalidTick, setFocusInvalidTick] = useState(0);
 
@@ -165,7 +166,7 @@ export default function MigrationRehearsal({
   }, [focusInvalidTick]);
 
   function markInputsChanged() {
-    setServerError("");
+    setFailure(undefined);
     resetRequestId();
   }
 
@@ -182,27 +183,35 @@ export default function MigrationRehearsal({
     };
   }
 
+  function fieldMessage(key: string) {
+    if (key === "missingFile") return sourcePlatformMissingFileMessage(sourcePlatform);
+    if (key === "migrations.oversize" && settings?.maxStagedArchiveBytes != null) {
+      return t(key, { limit: formatMegabytes(settings.maxStagedArchiveBytes) });
+    }
+    return t(key);
+  }
+
   function validateUpload(): boolean {
     const errors: FieldErrors = {};
     if (!file) {
-      errors.file = sourcePlatformMissingFileMessage(sourcePlatform);
+      errors.file = "missingFile";
     } else if (file.size === 0) {
-      errors.file = t("migrations.emptyFile");
+      errors.file = "migrations.emptyFile";
     } else if (settings && settings.maxStagedArchiveBytes !== null && file.size > settings.maxStagedArchiveBytes) {
-      errors.file = t("migrations.oversize", { limit: formatMegabytes(settings.maxStagedArchiveBytes) });
+      errors.file = "migrations.oversize";
     }
     if (periodMode === "period") {
-      if (!isControlDate(periodFrom)) errors.periodFrom = t("migrations.invalidStart");
-      if (!isControlDate(periodUntil)) errors.periodUntil = t("migrations.invalidEnd");
+      if (!isControlDate(periodFrom)) errors.periodFrom = "migrations.invalidStart";
+      if (!isControlDate(periodUntil)) errors.periodUntil = "migrations.invalidEnd";
       if (isControlDate(periodFrom) && isControlDate(periodUntil) && periodFrom >= periodUntil) {
-        errors.periodUntil = t("migrations.endAfterStart");
+        errors.periodUntil = "migrations.endAfterStart";
       }
     }
     if (periodMode === "as_of" && !isControlDate(asOfOn)) {
-      errors.asOfOn = t("migrations.invalidCutoff");
+      errors.asOfOn = "migrations.invalidCutoff";
     }
     if (!isControlDate(defaultNextReviewOn)) {
-      errors.defaultNextReviewOn = t("migrations.invalidReview");
+      errors.defaultNextReviewOn = "migrations.invalidReview";
     }
     setFieldErrors(errors);
     if (Object.keys(errors).length > 0) {
@@ -214,7 +223,7 @@ export default function MigrationRehearsal({
 
   async function runPreview() {
     if (previewMutation.isPending) return;
-    setServerError("");
+    setFailure(undefined);
     if (!validateUpload() || !file) return;
     try {
       const result = await previewMutation.mutateAsync({ file, options: currentOptions() });
@@ -222,7 +231,7 @@ export default function MigrationRehearsal({
     } catch (failure) {
       if (isAbortFailure(failure)) return;
       const code = apiErrorCode(failure);
-      setServerError(migrationErrorMessage(code, "preview", sourcePlatform));
+      setFailure({ code, action: "preview" });
     }
   }
 
@@ -233,7 +242,7 @@ export default function MigrationRehearsal({
 
   async function runConfirm() {
     if (!preview || !file || confirmMutation.isPending) return;
-    setServerError("");
+    setFailure(undefined);
     try {
       const { report } = await confirmMutation.mutateAsync({
         file,
@@ -245,7 +254,7 @@ export default function MigrationRehearsal({
     } catch (failure) {
       if (isAbortFailure(failure)) return;
       const code = apiErrorCode(failure);
-      setServerError(migrationErrorMessage(code, "import", sourcePlatform));
+      setFailure({ code, action: "import" });
     }
   }
 
@@ -271,7 +280,7 @@ export default function MigrationRehearsal({
       onStepClick={(stepIndex) => {
         if (stepIndex === 0 && preview && !confirmMutation.isPending) {
           setPreview(null);
-          setServerError("");
+          setFailure(undefined);
         }
       }}
     >
@@ -286,7 +295,7 @@ export default function MigrationRehearsal({
       <UploadProgressBanner
         progress={uploadProgress}
         onCancel={() => {
-          if (cancelActiveUpload()) setServerError("");
+          if (cancelActiveUpload()) setFailure(undefined);
         }}
       />
     ) : serverError ? (
@@ -362,7 +371,7 @@ export default function MigrationRehearsal({
                   accept={sourcePlatformFileAccept[sourcePlatform]}
                   description={fileInputDescription(sourcePlatform, settings)}
                   isDisabled={previewMutation.isPending}
-                  status={fieldErrors.file ? { type: "error", message: fieldErrors.file } : undefined}
+                  status={fieldErrors.file ? { type: "error", message: fieldMessage(fieldErrors.file) } : undefined}
                   onChange={(value) => {
                     clearStagedUpload();
                     setFile(Array.isArray(value) ? value[0] ?? null : value);
@@ -395,7 +404,7 @@ export default function MigrationRehearsal({
                       description={t("migrations.startHint")}
                       value={periodFrom}
                       isDisabled={previewMutation.isPending}
-                      status={fieldErrors.periodFrom ? { type: "error", message: fieldErrors.periodFrom } : undefined}
+                      status={fieldErrors.periodFrom ? { type: "error", message: fieldMessage(fieldErrors.periodFrom) } : undefined}
                       onChange={(value) => {
                         setPeriodFrom(value);
                         setFieldErrors((current) => ({ ...current, periodFrom: undefined }));
@@ -407,7 +416,7 @@ export default function MigrationRehearsal({
                       description={t("migrations.endHint")}
                       value={periodUntil}
                       isDisabled={previewMutation.isPending}
-                      status={fieldErrors.periodUntil ? { type: "error", message: fieldErrors.periodUntil } : undefined}
+                      status={fieldErrors.periodUntil ? { type: "error", message: fieldMessage(fieldErrors.periodUntil) } : undefined}
                       onChange={(value) => {
                         setPeriodUntil(value);
                         setFieldErrors((current) => ({ ...current, periodUntil: undefined }));
@@ -423,7 +432,7 @@ export default function MigrationRehearsal({
                     description={t("migrations.cutoffHint")}
                     value={asOfOn}
                     isDisabled={previewMutation.isPending}
-                    status={fieldErrors.asOfOn ? { type: "error", message: fieldErrors.asOfOn } : undefined}
+                    status={fieldErrors.asOfOn ? { type: "error", message: fieldMessage(fieldErrors.asOfOn) } : undefined}
                     onChange={(value) => {
                       setAsOfOn(value);
                       setFieldErrors((current) => ({ ...current, asOfOn: undefined }));
@@ -463,7 +472,7 @@ export default function MigrationRehearsal({
                   description={t("migrations.nextHint")}
                   value={defaultNextReviewOn}
                   isDisabled={previewMutation.isPending}
-                  status={fieldErrors.defaultNextReviewOn ? { type: "error", message: fieldErrors.defaultNextReviewOn } : undefined}
+                  status={fieldErrors.defaultNextReviewOn ? { type: "error", message: fieldMessage(fieldErrors.defaultNextReviewOn) } : undefined}
                   onChange={(value) => {
                     setDefaultNextReviewOn(value ?? todayUtc());
                     setFieldErrors((current) => ({ ...current, defaultNextReviewOn: undefined }));
@@ -504,7 +513,7 @@ export default function MigrationRehearsal({
     <UploadProgressBanner
       progress={uploadProgress}
       onCancel={() => {
-        if (cancelActiveUpload()) setServerError("");
+        if (cancelActiveUpload()) setFailure(undefined);
       }}
     />
   ) : serverError ? (
@@ -621,7 +630,7 @@ export default function MigrationRehearsal({
       <Region
         title={t("migrations.unsupported")}
         meta={formatInlineCount(preview.unsupportedItems.length)}
-        description={t("migrations.unsupportedHint", { limit: formatCount(LONG_CONTENT_MAX) })}
+        description={t("migrations.unsupportedHint", { limit: formatNumber(LONG_CONTENT_MAX) })}
       >
         {preview.unsupportedItems.length > 0 ? (
           <FindingsTable items={preview.unsupportedItems} ariaLabel={t("migrations.unsupported")} />
@@ -687,7 +696,7 @@ export default function MigrationRehearsal({
           isDisabled={confirmMutation.isPending}
           onClick={() => {
             setPreview(null);
-            setServerError("");
+            setFailure(undefined);
           }}
         />
         <Button

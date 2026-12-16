@@ -1,4 +1,3 @@
-import { translate } from "../i18n/workspaceAdmin";
 import { Trans, useTranslation } from "react-i18next";
 import { Banner } from "@astryxdesign/core/Banner";
 import { Button } from "@astryxdesign/core/Button";
@@ -16,14 +15,14 @@ type SetupFailure = { title: string; description?: string };
 function setupFailure(failure: unknown): SetupFailure {
   if (failure instanceof ApiError && failure.status === 404) {
     return {
-      title: translate("setup.expired"),
-      description: translate("setup.superseded"),
+      title: "setup.expired",
+      description: "setup.superseded",
     };
   }
   if (failure instanceof ApiError && failure.status === 400) {
-    return { title: translate("setup.check") };
+    return { title: "setup.check" };
   }
-  return { title: translate("setup.failed") };
+  return { title: "setup.failed" };
 }
 
 /**
@@ -100,7 +99,7 @@ export default function FirstSetup({ setupCode, onCreated }: {
           <TextInput label={t("setup.email")} type="email" value={contactEmail} onChange={setContactEmail} isOptional
             isDisabled={busy} autoComplete="email" inputMode="email" />
         </FormLayout>
-        {failure && <Banner status="error" role="alert" title={failure.title} description={failure.description} />}
+        {failure && <Banner status="error" role="alert" title={t(failure.title)} description={failure.description ? t(failure.description) : undefined} />}
         <Actions>
           <Button type="submit" variant="primary" label={t("setup.create")} isLoading={busy} />
         </Actions>

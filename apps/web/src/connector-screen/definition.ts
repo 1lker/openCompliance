@@ -54,7 +54,7 @@ export type ConnectorScreenDefinition<C extends BaseConnection> = {
   /** The connector's API path, `/api/connectors/fleet`. */
   path: string;
   /** The tests the connector ships, in the order they are listed. */
-  tests: readonly { ruleId: string; title: string }[];
+  tests: readonly { ruleId: string; titleKey: string }[];
   /** The scope the test catalogue records results under, to find this connection's own latest check. */
   targetId: (connection: C) => string | null;
   /** The account facts of the Properties panel, before the schedule facts every connector has. */

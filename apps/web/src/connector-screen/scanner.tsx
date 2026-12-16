@@ -1,4 +1,4 @@
-import { formatCount } from "../ui/format";
+import { formatNumber } from "../i18n";
 import { formatInlineCount, translate } from "../i18n/workspaceAdmin";
 import { Trans, useTranslation } from "react-i18next";
 import { proportional, type TableColumn } from "@astryxdesign/core/Table";
@@ -189,7 +189,7 @@ export function ScannerDetails({
   const scannedTitle = t(hosts ? "connections.scannedHosts" : "connections.scannedAssets");
   const count = parameters.inScope.length;
   const scopeText = count > 0
-    ? t(hosts ? "connections.listedHosts" : "connections.listedAssets", { count, number: formatCount(count) })
+    ? t(hosts ? "connections.listedHosts" : "connections.listedAssets", { count, number: formatNumber(count) })
     : t(hosts ? "connections.everyHost" : "connections.everyAsset");
   return (
     <>

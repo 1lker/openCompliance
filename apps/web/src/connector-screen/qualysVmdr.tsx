@@ -69,8 +69,8 @@ export const qualysVmdrScreen: ConnectorScreenDefinition<Connection> = {
   view: "qualys-vmdr",
   path: "/api/connectors/qualys-vmdr",
   tests: [
-    { ruleId: SCANNED_RULE_ID, get title() { return translate("connections.qualysScan"); } },
-    { ruleId: SLA_RULE_ID, get title() { return translate("connections.qualysDeadline"); } },
+    { ruleId: SCANNED_RULE_ID, titleKey: "connections.qualysScan" },
+    { ruleId: SLA_RULE_ID, titleKey: "connections.qualysDeadline" },
   ],
   targetId: (connection) => connection.scopeId,
   accountFacts: (connection) => [

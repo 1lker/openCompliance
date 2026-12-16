@@ -160,7 +160,11 @@ export function AdHocTaskDrawer({ access, taskId, originLabel, onClose, onEdit, 
         <Facts placement="peek">
           <MetadataListItem label={t("myWork.status")}><LifecycleText kind="task" state={taskState(task)} /></MetadataListItem>
           <MetadataListItem label={t("myWork.owner")}>
-            <Person person={task.ownerEligible || !open ? task.owner : null} emptyLabel={t("myWork.scope.no_owner")} />
+            <Person
+              person={task.ownerEligible || !open ? task.owner : null}
+              emptyLabel={t("myWork.scope.no_owner")}
+              nameContent={task.owner.displayName.trim() ? undefined : t("members.unnamed")}
+            />
           </MetadataListItem>
           {open && (
             <MetadataListItem label={t("myWork.date.due")}>

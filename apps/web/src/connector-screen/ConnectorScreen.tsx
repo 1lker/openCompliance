@@ -1,4 +1,4 @@
-import { formatInlineCount } from "../i18n/workspaceAdmin";
+import { formatInlineCount, translate } from "../i18n/workspaceAdmin";
 import { grantLabel, grantPurpose } from "./grants";
 import { useTranslation } from "react-i18next";
 import { Button } from "@astryxdesign/core/Button";
@@ -158,7 +158,10 @@ function buildTestRows<C extends BaseConnection>(
   const rows: TestRow[] = [];
   for (const known of definition.tests) {
     seen.add(known.ruleId);
-    rows.push(toRow(known.ruleId, known.title));
+    const title = byId.get(known.ruleId)?.title;
+    // Keep custom or newer catalogue titles verbatim.
+    rows.push(toRow(known.ruleId, title != null && title !== translate(known.titleKey, { lng: "en" })
+      ? title : translate(known.titleKey)));
   }
   for (const entry of entries ?? []) {
     if (entry.provider === definition.provider && !seen.has(entry.ruleId)) {
@@ -315,7 +318,7 @@ export default function ConnectorScreen<C extends BaseConnection>({ access, defi
   const [editingSchedule, setEditingSchedule] = useState(false);
   const [scheduleError, setScheduleError] = useState("");
   const [confirmingDisconnect, setConfirmingDisconnect] = useState(false);
-  const [disconnectError, setDisconnectError] = useState("");
+  const [disconnectFailed, setDisconnectFailed] = useState(false);
 
   const queryClient = useQueryClient();
   const keys = useMemo(() => ({
@@ -417,21 +420,21 @@ export default function ConnectorScreen<C extends BaseConnection>({ access, defi
       onError: (error) => {
         if (isAuthError(error)) return;
         const message = error instanceof ApiError && error.code === "connector_disconnected"
-          ? t("connections.disconnectedMessage", { label })
+          ? "connections.disconnectedMessage"
           : error instanceof ApiError && error.code === "invalid_schedule_interval"
-            ? t("connections.interval")
+            ? "connections.interval"
             : error instanceof ApiError && error.status === 404
-              ? t("connections.notConnected", { label })
-              : t("connections.failed");
+              ? "connections.notConnected"
+              : "connections.failed";
         if (fromDialog) setScheduleError(message);
-        else toast.failed(message);
+        else toast.failed(t(message, { label }));
         refresh();
       },
     });
   }, [saveSchedule, toast, refresh, label, t]);
 
   const confirmDisconnect = useCallback(() => {
-    setDisconnectError("");
+    setDisconnectFailed(false);
     mutateConnection(false, {
       onSuccess: () => {
         setConfirmingDisconnect(false);
@@ -439,7 +442,7 @@ export default function ConnectorScreen<C extends BaseConnection>({ access, defi
       },
       onError: (error) => {
         if (isAuthError(error)) return;
-        setDisconnectError(t("connections.disconnectFailed", { label }));
+        setDisconnectFailed(true);
       },
     });
   }, [mutateConnection, toast, label, t]);
@@ -537,7 +540,7 @@ export default function ConnectorScreen<C extends BaseConnection>({ access, defi
               variant: "destructive" as const,
               isDisabled: togglingConnection,
               onClick: () => {
-                setDisconnectError("");
+                setDisconnectFailed(false);
                 setConfirmingDisconnect(true);
               },
             }]),
@@ -586,7 +589,7 @@ export default function ConnectorScreen<C extends BaseConnection>({ access, defi
           enabled={scheduleOn}
           intervalHours={intervalHours}
           busy={savingSchedule}
-          error={scheduleError}
+          error={scheduleError && t(scheduleError, { label })}
           subtitle={t("connections.scheduleHint", { label })}
           onSave={(hours) => changeSchedule({ intervalHours: hours, enabled: true }, true)}
           onClose={() => setEditingSchedule(false)}
@@ -599,7 +602,7 @@ export default function ConnectorScreen<C extends BaseConnection>({ access, defi
           description={t("connections.disconnectHint")}
           actionLabel={t("connections.disconnect")}
           isBusy={togglingConnection}
-          error={disconnectError || undefined}
+          error={disconnectFailed ? t("connections.disconnectFailed", { label }) : undefined}
           onConfirm={confirmDisconnect}
         />
       </OverlayPresence>

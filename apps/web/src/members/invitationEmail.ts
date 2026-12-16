@@ -1,4 +1,3 @@
-import { translate } from "../i18n/workspaceAdmin";
 import { useMutation, useQuery } from "@tanstack/react-query";
 import type { WorkspaceAccess } from "../api";
 import { ApiError, readApiError } from "../shared/apiError";
@@ -45,13 +44,13 @@ export function useSendInvitationEmail() {
 }
 
 /** What the dialog says when the email could not be sent; the link stays there to copy. */
-export function invitationEmailFailure(error: unknown): string {
+export function invitationEmailFailureKey(error: unknown): string {
   if (error instanceof ApiError) {
-    if (error.code === "member_email_missing") return translate("members.email.missing");
-    if (error.code === "notifications_not_configured") return translate("members.email.unavailable");
-    if (error.code === "collection_paused") return translate("members.email.paused");
-    if (error.status === 404) return translate("members.email.expired");
-    if (error.status === 502) return translate("members.email.refused");
+    if (error.code === "member_email_missing") return "members.email.missing";
+    if (error.code === "notifications_not_configured") return "members.email.unavailable";
+    if (error.code === "collection_paused") return "members.email.paused";
+    if (error.status === 404) return "members.email.expired";
+    if (error.status === 502) return "members.email.refused";
   }
-  return translate("members.email.failed");
+  return "members.email.failed";
 }

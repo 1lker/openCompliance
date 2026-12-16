@@ -1,4 +1,3 @@
-import { translate } from "../i18n/workspaceAdmin";
 import { queryOptions } from "@tanstack/react-query";
 import type { WorkspaceAccess } from "../api";
 import { sessionScopeKey } from "../shared/access";
@@ -79,7 +78,7 @@ export function websiteProblem(website: string): string | null {
   const trimmed = website.trim();
   if (!trimmed) return null;
   if (!/^https:\/\/[^\s/?#@\\]+/i.test(trimmed) || /\s/.test(trimmed)) {
-    return translate("settings.invalidSite");
+    return "settings.invalidSite";
   }
   return null;
 }

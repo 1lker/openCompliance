@@ -1,4 +1,3 @@
-import { translate } from "../i18n/workspaceAdmin";
 import { useTranslation } from "react-i18next";
 import { TextInput } from "@astryxdesign/core/TextInput";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
@@ -20,10 +19,10 @@ export function useSaveWebsite(access: WorkspaceAccess) {
 }
 
 export function websiteFailure(failure: unknown) {
-  if (isExampleReadOnlyError(failure)) return translate("settings.readOnly");
+  if (isExampleReadOnlyError(failure)) return "settings.readOnly";
   return failure instanceof ApiError && failure.status === 400
-    ? translate("settings.invalidSite")
-    : translate("settings.siteFailed");
+    ? "settings.invalidSite"
+    : "settings.siteFailed";
 }
 
 /** The workspace's website (DESIGN.md pattern 2: a form of one field opens in a dialog). An empty field removes it. */
@@ -74,7 +73,7 @@ export default function WorkspaceWebsiteDialog({ access, website, isOpen, onClos
       submitLabel={t("settings.saveSite")}
       isSubmitting={save.isPending}
       isDirty={draft.trim() !== website}
-      error={error || undefined}
+      error={error ? t(error) : undefined}
       onClose={onClose}
       onSubmit={submit}
     >
@@ -91,7 +90,7 @@ export default function WorkspaceWebsiteDialog({ access, website, isOpen, onClos
         hasAutoFocus
         isDisabled={save.isPending}
         autoComplete="url"
-        status={problem ? { type: "error", message: problem } : undefined}
+        status={problem ? { type: "error", message: t(problem) } : undefined}
       />
     </FormDialog>
   );

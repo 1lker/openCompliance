@@ -101,8 +101,8 @@ export const snowflakeScreen: ConnectorScreenDefinition<Connection> = {
   view: "snowflake",
   path: "/api/connectors/snowflake",
   tests: [
-    { ruleId: MFA_RULE_ID, get title() { return translate("connections.snowflakeMfa"); } },
-    { ruleId: LEAVERS_RULE_ID, get title() { return translate("connections.snowflakeLeavers"); } },
+    { ruleId: MFA_RULE_ID, titleKey: "connections.snowflakeMfa" },
+    { ruleId: LEAVERS_RULE_ID, titleKey: "connections.snowflakeLeavers" },
   ],
   targetId: (connection) => connection.account,
   accountFacts: (connection) => [

@@ -13,7 +13,7 @@ import { FormDrawer } from "../ui/overlay/FormDrawer";
 import { readInvitationList, type InvitedPerson } from "./bulkInvite";
 import PresetChoices from "./PresetChoices";
 import { memberRoles, type MemberPreset, type MemberRole, type NewMember, type SignInMethod } from "./transport";
-import { emptyDraft, validateDraft, type AddMemberDraft, type MemberFieldErrors } from "./validation";
+import { emptyDraft, validateDraft, type AddMemberDraft } from "./validation";
 
 function fieldStatus(message: string | undefined) {
   return message ? { type: "error" as const, message } : undefined;
@@ -37,11 +37,13 @@ export default function AddMemberDialog({ isOpen = true, method, busy, error, pr
   const roleOptions = Object.entries(memberRoles)
     .map(([value, label]) => ({ value, label, description: t(`members.description.${value}`) }));
   const [draft, setDraft] = useState<AddMemberDraft>(emptyDraft);
-  const [errors, setErrors] = useState<MemberFieldErrors>({});
+  const [invalidFields, setInvalidFields] = useState<string[]>([]);
+  const validation = validateDraft(draft, method);
+  const fieldError = (field: keyof AddMemberDraft) => invalidFields.includes(field) ? validation.errors?.[field] : undefined;
   const [mode, setMode] = useState<"one" | "many">("one");
   const [listText, setListText] = useState("");
   const [file, setFile] = useState<File | null>(null);
-  const [listError, setListError] = useState("");
+  const [listErrorKey, setListErrorKey] = useState("");
   const list = useMemo(() => readInvitationList(listText), [listText]);
   const [focusInvalid, setFocusInvalid] = useState(0);
   const form = useRef<HTMLFormElement>(null);
@@ -51,49 +53,44 @@ export default function AddMemberDialog({ isOpen = true, method, busy, error, pr
   useEffect(() => {
     if (!isOpen) return;
     setDraft(emptyDraft);
-    setErrors({});
+    setInvalidFields([]);
     setMode("one");
     setListText("");
     setFile(null);
-    setListError("");
+    setListErrorKey("");
   }, [isOpen]);
   const update = (field: Exclude<keyof AddMemberDraft, "presets">) => (value: string | null) => {
     setDraft((current) => ({ ...current, [field]: value ?? undefined }));
-    setErrors((current) => ({ ...current, [field]: undefined }));
+    setInvalidFields((current) => current.filter((key) => key !== field));
   };
 
   const choosePresets = (presets: MemberPreset[]) => {
     setDraft((current) => ({ ...current, presets }));
-    setErrors((current) => ({ ...current, presets: undefined }));
+    setInvalidFields((current) => current.filter((key) => key !== "presets"));
   };
 
   const check = (field: Exclude<keyof AddMemberDraft, "presets">) => () => {
     const value = draft[field];
     if (!value?.trim()) return;
-    const message = validateDraft(draft, method).errors?.[field];
-    if (message) setErrors((current) => ({ ...current, [field]: message }));
+    if (validation.errors?.[field]) setInvalidFields((current) => current.includes(field) ? current : [...current, field]);
   };
 
   function chooseFile(next: File | File[] | null) {
     const chosen = Array.isArray(next) ? next[0] ?? null : next;
     setFile(chosen);
-    setListError("");
+    setListErrorKey("");
     if (!chosen) {
       setListText("");
       return;
     }
-    chosen.text().then(setListText, () => setListError(t("members.readFailed")));
+    chosen.text().then(setListText, () => setListErrorKey("members.readFailed"));
   }
 
   function submitMany() {
-    const roleError = !draft.role || !(draft.role in memberRoles) ? t("members.validation.role") : undefined;
-    const presetError = draft.role === "operator" && !draft.presets.length ? t("members.validation.permissions") : undefined;
-    const peopleError = list.people.length === 0
-      ? t("members.missingList")
-      : "";
-    if (roleError || presetError || peopleError) {
-      setErrors({ role: roleError, presets: presetError });
-      setListError(peopleError);
+    const invalid = (["role", "presets"] as const).filter((field) => validation.errors?.[field]);
+    if (invalid.length || list.people.length === 0) {
+      setInvalidFields(invalid);
+      setListErrorKey(list.people.length === 0 ? "members.missingList" : "");
       setFocusInvalid((count) => count + 1);
       return;
     }
@@ -106,13 +103,12 @@ export default function AddMemberDialog({ isOpen = true, method, busy, error, pr
       submitMany();
       return;
     }
-    const result = validateDraft(draft, method);
-    if (result.errors) {
-      setErrors(result.errors);
+    if (validation.errors) {
+      setInvalidFields(Object.keys(validation.errors));
       setFocusInvalid((count) => count + 1);
       return;
     }
-    onSubmit(result.input);
+    onSubmit(validation.input);
   }
 
   const isDirty = listText.trim() !== "" || (Object.keys(emptyDraft) as (keyof AddMemberDraft)[]).some((field) =>
@@ -136,23 +132,23 @@ export default function AddMemberDialog({ isOpen = true, method, busy, error, pr
           : t("members.add")}
       isSubmitting={busy} isDirty={isDirty} error={error || undefined} formRef={form}>
       <SegmentedControl label={t("members.howMany")} value={mode} isDisabled={busy}
-        onChange={(next) => { setMode(next === "many" ? "many" : "one"); setErrors({}); setListError(""); }}>
+        onChange={(next) => { setMode(next === "many" ? "many" : "one"); setInvalidFields([]); setListErrorKey(""); }}>
         <SegmentedControlItem value="one" label={t("members.one")} />
         <SegmentedControlItem value="many" label={t("members.many")} />
       </SegmentedControl>
       {mode === "one" ? (
         <>
           <TextInput label={t("members.displayName")} value={draft.displayName} onChange={update("displayName")} onBlur={check("displayName")} isRequired
-            hasAutoFocus isDisabled={busy} autoComplete="off" status={fieldStatus(errors.displayName)} />
+            hasAutoFocus isDisabled={busy} autoComplete="off" status={fieldStatus(fieldError("displayName"))} />
           <TextInput label={t("members.contactEmail")} type="email" value={draft.contactEmail} onChange={update("contactEmail")} onBlur={check("contactEmail")}
-            isOptional isDisabled={busy} autoComplete="off" inputMode="email" status={fieldStatus(errors.contactEmail)} />
+            isOptional isDisabled={busy} autoComplete="off" inputMode="email" status={fieldStatus(fieldError("contactEmail"))} />
         </>
       ) : (
         <>
           <TextArea label={t("members.people")} rows={6} value={listText} isDisabled={busy}
             description={t("members.onePerLine")}
-            onChange={(next) => { setListText(next); setListError(""); }}
-            status={fieldStatus(listError || undefined)} />
+            onChange={(next) => { setListText(next); setListErrorKey(""); }}
+            status={fieldStatus(listErrorKey ? t(listErrorKey) : undefined)} />
           <FileInput label={t("members.csv")} isLabelHidden placeholder={t("members.csv")} accept=".csv,text/csv,text/plain"
             value={file} isDisabled={busy} onChange={chooseFile} />
           {list.skipped.length > 0 && (
@@ -173,15 +169,15 @@ export default function AddMemberDialog({ isOpen = true, method, busy, error, pr
         </>
       )}
       <Selector label={t("members.role")} options={roleOptions} value={draft.role} onChange={update("role")} isRequired
-        isDisabled={busy} status={fieldStatus(errors.role)} />
+        isDisabled={busy} status={fieldStatus(fieldError("role"))} />
       {draft.role === "operator" && (
-        <PresetChoices value={draft.presets} error={errors.presets} busy={busy} onChange={choosePresets} />
+        <PresetChoices value={draft.presets} error={fieldError("presets")} busy={busy} onChange={choosePresets} />
       )}
       {mode === "one" && method === "oidc" && (
         <TextInput label={t("members.oidcSubject")} value={draft.oidcSubject} onChange={update("oidcSubject")} onBlur={check("oidcSubject")}
           isOptional isDisabled={busy} autoComplete="off" autoCapitalize="none" hasSpellCheck={false}
           description={t("members.oidcSubjectHint")}
-          status={fieldStatus(errors.oidcSubject)} />
+          status={fieldStatus(fieldError("oidcSubject"))} />
       )}
     </FormDrawer>
   );

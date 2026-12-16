@@ -1,4 +1,3 @@
-import { translate } from "../i18n/workspaceAdmin";
 import { useTranslation } from "react-i18next";
 import { Button } from "@astryxdesign/core/Button";
 import { FileInput } from "@astryxdesign/core/FileInput";
@@ -19,10 +18,10 @@ import {
 } from "./workspaceBrand";
 
 function uploadFailure(failure: unknown) {
-  if (isExampleReadOnlyError(failure)) return translate("settings.readOnly");
-  if (failure instanceof ApiError && failure.status === 413) return translate("settings.tooLarge");
-  if (failure instanceof ApiError && failure.status === 400) return translate("settings.notImage");
-  return translate("settings.logoFailed");
+  if (isExampleReadOnlyError(failure)) return "settings.readOnly";
+  if (failure instanceof ApiError && failure.status === 413) return "settings.tooLarge";
+  if (failure instanceof ApiError && failure.status === 400) return "settings.notImage";
+  return "settings.logoFailed";
 }
 
 /** Uploads, replaces or removes the workspace's logo (DESIGN.md pattern 2: a form of one field opens in a dialog). */
@@ -62,18 +61,18 @@ export default function WorkspaceLogoDialog({ access, hasLogo, isOpen, onClose }
       toast.done(t("settings.logoRemoved"));
       onClose();
     },
-    onError: (failure) => setError(isExampleReadOnlyError(failure) ? translate("settings.readOnly") : t("settings.logoRemoveFailed")),
+    onError: (failure) => setError(isExampleReadOnlyError(failure) ? "settings.readOnly" : "settings.logoRemoveFailed"),
   });
   const busy = upload.isPending || remove.isPending;
 
   function submit() {
     if (busy) return;
     if (!file) {
-      setProblem(t("settings.chooseImage"));
+      setProblem("settings.chooseImage");
       return;
     }
     if (file.size > LOGO_MAX_BYTES) {
-      setProblem(t("settings.tooLarge"));
+      setProblem("settings.tooLarge");
       return;
     }
     setError("");
@@ -87,7 +86,7 @@ export default function WorkspaceLogoDialog({ access, hasLogo, isOpen, onClose }
       submitLabel={t("settings.saveLogo")}
       isSubmitting={upload.isPending}
       isDirty={file !== null}
-      error={error || undefined}
+      error={error ? t(error) : undefined}
       onClose={onClose}
       onSubmit={submit}
       secondaryActions={hasLogo ? (
@@ -109,7 +108,7 @@ export default function WorkspaceLogoDialog({ access, hasLogo, isOpen, onClose }
         accept={LOGO_ACCEPT}
         description={t("settings.logoLimit")}
         isDisabled={busy}
-        status={problem ? { type: "error", message: problem } : undefined}
+        status={problem ? { type: "error", message: t(problem) } : undefined}
         onChange={(next) => {
           setFile(Array.isArray(next) ? next[0] ?? null : next);
           setProblem(undefined);

@@ -20,7 +20,7 @@ import { ContentStack, SettingRow, SettingRows } from "../ui/layout";
 import { FormDialog } from "../ui/overlay/Dialogs";
 import { Person } from "../ui/Person";
 import { InlineTextSkeleton } from "../ui/states/PageSkeleton";
-import { workspaceNameProblem } from "./workspaceName";
+import { nameProblemText, workspaceNameProblem } from "./workspaceName";
 
 type Catalog = Omit<components["schemas"]["WorkspaceRoles"], "access">;
 type Grant = Catalog["options"][number];
@@ -135,22 +135,22 @@ function RoleDialog({ dialog, after, access, options, available, onClose }: {
     if (dialog.action === "create") {
       const message = workspaceNameProblem(name);
       if (message) return setProblem(message);
-      if ([...name.trim()].length > 75) return setProblem(t("settings.nameLimit"));
+      if ([...name.trim()].length > 75) return setProblem("settings.nameLimit");
       const grants = options.filter((grant) => selected.includes(permissionId(grant)));
-      if (!grants.length) return setProblem(t("settings.permissionRequired"));
-      if (new Set(grants.map((grant) => grant.capability)).size !== grants.length) return setProblem(t("settings.oneReach"));
+      if (!grants.length) return setProblem("settings.permissionRequired");
+      if (new Set(grants.map((grant) => grant.capability)).size !== grants.length) return setProblem("settings.oneReach");
       save.mutate({ action: dialog.action, name, grants });
     } else if (dialog.action === "delete") {
       save.mutate({ action: dialog.action, id: dialog.role.id });
     } else {
       const id = dialog.holder.roleId ?? roleId;
-      if (!id) return setProblem(t("settings.chooseRole"));
+      if (!id) return setProblem("settings.chooseRole");
       save.mutate({ action: dialog.action, id, member: dialog.holder.person.id });
     }
   }
   return (
     <FormDialog title={title} submitLabel={title} onClose={onClose} onSubmit={submit} isSubmitting={save.isPending}
-      error={problem || (save.isError ? t("settings.roleFailed") : undefined)}>
+      error={problem ? nameProblemText(problem) : (save.isError ? t("settings.roleFailed") : undefined)}>
       {dialog.action === "create" ? <>
         <TextInput label={t("settings.name")} value={name} isRequired hasAutoFocus isDisabled={save.isPending}
           onChange={(value) => { setName(value ?? ""); setProblem(""); }} />

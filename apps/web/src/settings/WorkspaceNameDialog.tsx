@@ -8,7 +8,7 @@ import { withRequestTimeout } from "../shared/timeouts";
 import { useActionToast } from "../ui/feedback";
 import { FormDialog } from "../ui/overlay/Dialogs";
 import { sessionNamesKeys, type SessionNames } from "../workspace-session/sessionNames";
-import { renameWorkspace, workspaceNameProblem } from "./workspaceName";
+import { nameProblemText, renameWorkspace, workspaceNameProblem } from "./workspaceName";
 
 /** Names the workspace: the one field the Settings dialog's workspace section lets an administrator change (DESIGN.md pattern 2: a form of one field opens in a dialog). */
 export default function WorkspaceNameDialog({ access, name, isOpen, onClose }: {
@@ -42,10 +42,10 @@ export default function WorkspaceNameDialog({ access, name, isOpen, onClose }: {
     },
     onError: (failure) => {
       setError(isExampleReadOnlyError(failure)
-        ? t("settings.readOnly")
+        ? "settings.readOnly"
         : failure instanceof ApiError && failure.status === 400
-        ? t("settings.nameLength")
-        : t("settings.nameFailed"));
+        ? "settings.nameLength"
+        : "settings.nameFailed");
     },
   });
 
@@ -67,7 +67,7 @@ export default function WorkspaceNameDialog({ access, name, isOpen, onClose }: {
       submitLabel={t("settings.saveName")}
       isSubmitting={rename.isPending}
       isDirty={draft.trim() !== name}
-      error={error || undefined}
+      error={error ? t(error) : undefined}
       onClose={onClose}
       onSubmit={submit}
     >
@@ -82,7 +82,7 @@ export default function WorkspaceNameDialog({ access, name, isOpen, onClose }: {
         isRequired
         isDisabled={rename.isPending}
         autoComplete="off"
-        status={problem ? { type: "error", message: problem } : undefined}
+        status={problem ? { type: "error", message: nameProblemText(problem) } : undefined}
       />
     </FormDialog>
   );

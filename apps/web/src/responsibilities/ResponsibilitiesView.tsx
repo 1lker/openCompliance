@@ -46,15 +46,15 @@ import { PageUnavailable } from "../routes/ViewUnavailable";
 const HOLDER_ROLES: readonly AssignmentRole[] = ["operator", "participant"];
 
 type Task =
-  | { kind: "edit"; responsibility: ProgramResponsibility; error?: string }
-  | { kind: "clear"; responsibility: ProgramResponsibility; error?: string }
+  | { kind: "edit"; responsibility: ProgramResponsibility; errorKey?: string }
+  | { kind: "clear"; responsibility: ProgramResponsibility; errorKey?: string }
   | {
     kind: "move";
     responsibility: ProgramResponsibility;
     from: PersonRecord;
     to: PersonRecord;
     items: ResponsibilityOpenItem[];
-    error?: string;
+    errorKey?: string;
   };
 
 function itemsSentence(items: readonly ResponsibilityOpenItem[]) {
@@ -127,7 +127,7 @@ export default function ResponsibilitiesView({
     }
   }
 
-  async function run(work: () => Promise<void>, failed: string) {
+  async function run(work: () => Promise<void>, errorKey: string) {
     if (busy || !task) return;
     setBusy(true);
     try {
@@ -138,7 +138,7 @@ export default function ResponsibilitiesView({
         onAccessChange(failure);
         return;
       }
-      setTask((current) => current && { ...current, error: failed });
+      setTask((current) => current && { ...current, errorKey });
     } finally {
       setBusy(false);
     }
@@ -166,7 +166,7 @@ export default function ResponsibilitiesView({
       toast.done(outcome.skipped.length > 0
         ? t("responsibilities.partial", { value, total: formatInlineCount(active.items.length), to, from: memberLabel(active.from) })
         : t("responsibilities.moved", { count: moved, value, to }));
-    }, t("responsibilities.moveFailed"));
+    }, "responsibilities.moveFailed");
   }
 
   if (query.isPending) return <WorkspacePending view="responsibilities" />;
@@ -200,6 +200,12 @@ export default function ResponsibilitiesView({
       canChange
       label={t("responsibilities.holder")}
       emptyLabel={t("responsibilities.noHolder")}
+      messages={{
+        updated: t("responsibilities.holderMessages.updated"),
+        stale: t("responsibilities.holderMessages.stale"),
+        failed: t("responsibilities.holderMessages.failed"),
+        current: t("responsibilities.holderMessages.current"),
+      }}
       roles={HOLDER_ROLES}
       onSave={(memberId, requestId) => saveHolder(entry, memberId, requestId)}
       onReload={() => void query.refetch()}
@@ -288,7 +294,7 @@ export default function ResponsibilitiesView({
           <EditDrawer
             responsibility={active.responsibility}
             busy={busy}
-            error={active.error}
+            error={active.errorKey ? t(active.errorKey) : undefined}
             onClose={() => setTask(undefined)}
             onSubmit={(change) => void run(async () => {
               const saved = await updateResponsibility(
@@ -300,7 +306,7 @@ export default function ResponsibilitiesView({
               );
               stored(saved.responsibility);
               toast.done(t("responsibilities.saved", { name: saved.responsibility.name }));
-            }, t("responsibilities.saveFailed"))}
+            }, "responsibilities.saveFailed")}
           />
         )}
       </OverlayPresence>
@@ -310,8 +316,8 @@ export default function ResponsibilitiesView({
             onClose={() => setTask(undefined)}
             title={t("responsibilities.removeTitle", { name: active.responsibility.name })}
             description={t("responsibilities.removeHint")}
-            error={active.error}
-            actionLabel={active.error ? t("responsibilities.retry") : t("responsibilities.removeHolder")}
+            error={active.errorKey ? t(active.errorKey) : undefined}
+            actionLabel={active.errorKey ? t("responsibilities.retry") : t("responsibilities.removeHolder")}
             actionVariant="destructive"
             isBusy={busy}
             onConfirm={() => void run(async () => {
@@ -324,7 +330,7 @@ export default function ResponsibilitiesView({
               );
               stored(saved.responsibility);
               toast.done(t("responsibilities.cleared", { name: saved.responsibility.name }));
-            }, t("responsibilities.removeFailed"))}
+            }, "responsibilities.removeFailed")}
           />
         )}
       </OverlayPresence>
@@ -337,8 +343,8 @@ export default function ResponsibilitiesView({
               from: memberLabel(active.from), items: itemsSentence(active.items),
               name: active.responsibility.name, to: memberLabel(active.to),
             })}
-            error={active.error}
-            actionLabel={active.error ? t("responsibilities.retry") : t("responsibilities.move")}
+            error={active.errorKey ? t(active.errorKey) : undefined}
+            actionLabel={active.errorKey ? t("responsibilities.retry") : t("responsibilities.move")}
             actionVariant="primary"
             cancelLabel={t("responsibilities.keep", { name: memberLabel(active.from) })}
             isBusy={busy}

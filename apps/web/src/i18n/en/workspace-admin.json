@@ -1506,7 +1506,7 @@
       "createFailed": "Could not create the token. Try again.",
       "revokeFailed": "Could not revoke the token. Try again.",
       "revokeName": "Revoke {{name}}?",
-      "rate_one": "Each token acts as you, {{value}} request a minute at most.",
+      "rate_one": "Each token acts as you, {{value}} requests a minute at most.",
       "rate_other": "Each token acts as you, {{value}} requests a minute at most."
     },
     "enabledBy": "Turned on by <member/>, <date/>",
@@ -1919,7 +1919,13 @@
     "unchanged": "The holder stays the same",
     "save": "Save responsibility",
     "name": "Name",
-    "description": "What it answers for"
+    "description": "What it answers for",
+    "holderMessages": {
+      "updated": "Holder updated.",
+      "stale": "The record changed since you opened it.",
+      "failed": "The holder could not be changed.",
+      "current": "Current holder"
+    }
   },
   "scope": {
     "activeUpcoming": "Active and upcoming",

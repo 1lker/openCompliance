@@ -4,11 +4,12 @@ import { Text } from "@astryxdesign/core/Text";
 import { useState, type ReactNode } from "react";
 import type { WorkspaceAccess } from "../api";
 import { checkSubjectText } from "../evidence/CheckSourceFacts";
+import { personInSentence } from "../program-scope/ScopeRecords";
 import { DateText } from "../ui/DateText";
 import { InlineFacts, ListRow, Rows, UrgencyText } from "../ui/layout";
 import { formatLateness } from "../ui/format";
 import { Mark } from "../ui/marks/Mark";
-import { Person, personFact } from "../ui/Person";
+import { Person } from "../ui/Person";
 import { CheckResultBadge } from "../ui/status/CheckResultBadge";
 import { ConnectorHealthText } from "../ui/status/ConnectorHealthText";
 import { DueText } from "../ui/status/DueText";
@@ -176,7 +177,12 @@ export function Why({ item, asOf, showOwner = false }: {
   // When no Owner column is present, a record whose owner can no longer act shows "No owner" here.
   if (!showOwner && needsOwner(item)) return <Person person={null} emptyLabel={t("myWork.scope.no_owner")} />;
   // A finding whose remediation owner may not open its task waits on the members who may, naming that owner.
-  if (!showOwner && namesOtherOwner(item)) return <Person person={item.owner ?? null} markers={t("myWork.owner")} />;
+  if (!showOwner && namesOtherOwner(item)) {
+    return (
+      <Person person={item.owner ?? null} markers={t("myWork.owner")} emptyLabel={t("myWork.scope.no_owner")}
+        nameContent={item.owner && !item.owner.displayName.trim() ? t("members.unnamed") : undefined} />
+    );
+  }
   switch (item.group) {
     case "overdue":
       return <DueText date={item.dueOn} state="overdue" asOf={asOf} />;
@@ -213,7 +219,7 @@ function namesOtherOwner(item: WorkItem): boolean {
 
 /** The owner as one plain fact on the meta line, with the status `Person` would show ("left the workspace"). */
 function ownerFact(item: WorkItem): string {
-  if (item.owner !== undefined && item.owner !== null) return personFact(item.owner, [], item.ownerActive ?? undefined);
+  if (item.owner !== undefined && item.owner !== null) return personInSentence(item.owner, item.ownerActive ?? undefined);
   return item.ownerActive === false ? translate("myWork.scope.no_owner") : translate("myWork.workspace");
 }
 

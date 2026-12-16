@@ -1,4 +1,3 @@
-import { translate } from "../i18n/workspaceAdmin";
 import { useQueryClient } from "@tanstack/react-query";
 import { useCallback, useLayoutEffect, useRef, useState } from "react";
 import type { WorkspaceAccess } from "../api";
@@ -16,19 +15,19 @@ import {
 } from "./transport";
 
 export type MembersStatus = "loading" | "ready" | "error" | "unavailable";
-export type MutationFailure = { code?: string; message: string };
+export type MutationFailure = { code?: string; messageKey: string };
 
 /** The server no longer finds the member the action named: another operator changed or removed it. */
 export const MEMBER_CHANGED = "member_changed";
 
 /** Why the server refused a member change, by error code. */
-export const memberRefusals: Readonly<Record<string, string>> = {
-  get member_exists() { return translate("members.refusal.member_exists"); },
-  get last_operator() { return translate("members.refusal.last_operator"); },
-  get role_unchanged() { return translate("members.refusal.role_unchanged"); },
-  get identity_linked() { return translate("members.refusal.identity_linked"); },
-  get sign_in_method_unavailable() { return translate("members.refusal.sign_in_method_unavailable"); },
-  get request_id_reused() { return translate("members.refusal.request_id_reused"); },
+export const memberRefusalKeys: Readonly<Record<string, string>> = {
+  member_exists: "members.refusal.member_exists",
+  last_operator: "members.refusal.last_operator",
+  role_unchanged: "members.refusal.role_unchanged",
+  identity_linked: "members.refusal.identity_linked",
+  sign_in_method_unavailable: "members.refusal.sign_in_method_unavailable",
+  request_id_reused: "members.refusal.request_id_reused",
 };
 
 function merge(existing: MemberRow[], incoming: MemberRow[]) {
@@ -152,7 +151,7 @@ export function useMembers(
     refusalOverrides?: Readonly<Record<string, string>>,
   ): Promise<MemberChange | MutationFailure> => {
     const signal = lifetime.current?.signal;
-    if (!signal || signal.aborted || busyRef.current) return { message: "" };
+    if (!signal || signal.aborted || busyRef.current) return { messageKey: "" };
     busyRef.current = true;
     setBusy(true);
     const request = pendingRequest.current?.key === key ? pendingRequest.current : { key, id: createRequestId() };
@@ -163,7 +162,7 @@ export function useMembers(
       if (!signal.aborted) applyMutation(change.member, kind);
       return change;
     } catch (error) {
-      if (signal.aborted) return { message: "" };
+      if (signal.aborted) return { messageKey: "" };
       const code = apiErrorCode(error);
       if (code === "request_id_reused") pendingRequest.current = undefined;
       if (error instanceof ApiError && error.status === 404) {
@@ -172,12 +171,12 @@ export function useMembers(
           predicate: (entry) => entry.queryKey.at(-2) !== searchRef.current || entry.queryKey.at(-1) !== afterRef.current,
         });
         refetch();
-        return { code: MEMBER_CHANGED, message: translate("members.memberChanged") };
+        return { code: MEMBER_CHANGED, messageKey: "members.memberChanged" };
       }
-      if (rejectScope(error)) return { message: "" };
+      if (rejectScope(error)) return { messageKey: "" };
       return {
         code,
-        message: (code && (refusalOverrides?.[code] ?? memberRefusals[code])) || translate("members.saveFailed"),
+        messageKey: (code && (refusalOverrides?.[code] ?? memberRefusalKeys[code])) || "members.saveFailed",
       };
     } finally {
       busyRef.current = false;
@@ -208,7 +207,7 @@ export function useMembers(
         "update",
         JSON.stringify(["role", memberId, role, presets]),
         (signal, requestId) => changeRole(access, memberId, role, presets, requestId, signal),
-        presets.length > 0 ? { role_unchanged: translate("members.permissionsUnchanged") } : undefined,
+        presets.length > 0 ? { role_unchanged: "members.permissionsUnchanged" } : undefined,
       ),
     deactivate: (memberId: string) => mutate("update", JSON.stringify(["deactivate", memberId]),
       (signal, requestId) => deactivateMember(access, memberId, requestId, signal)),
@@ -218,5 +217,5 @@ export function useMembers(
 }
 
 export function isFailure<T extends object = MemberChange>(result: T | MutationFailure): result is MutationFailure {
-  return "message" in result;
+  return "messageKey" in result;
 }

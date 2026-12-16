@@ -102,7 +102,7 @@ export const fleetScreen: ConnectorScreenDefinition<Connection> = {
   provider: "fleet",
   view: "fleet",
   path: "/api/connectors/fleet",
-  tests: [{ ruleId: RULE_ID, get title() { return translate("connections.fleetRule"); } }],
+  tests: [{ ruleId: RULE_ID, titleKey: "connections.fleetRule" }],
   targetId: (connection) => connection.apiHost,
   accountFacts: (connection) => [
     { label: translate("connections.server"), value: connection.apiHost ? <MachineText>{connection.apiHost}</MachineText> : translate("connections.unavailable") },

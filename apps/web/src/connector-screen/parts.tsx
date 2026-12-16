@@ -6,13 +6,13 @@ import type { ReactNode } from "react";
 import { providerDisplay } from "../connectors/providerDisplay";
 import type { ConnectorProvider } from "../connectors/transport";
 import { testRecordHref } from "../test-catalog/route";
-import { formatCount } from "../ui/format";
+import { formatNumber } from "../i18n";
 import { Facts, MachineText, Region, StatTile, TightStack, TileGrid } from "../ui/layout";
 import { ActionLink } from "../ui/layout/ActionLink";
 
 export function daysText(days: number | null | undefined): string {
   if (days === null || days === undefined) return translate("connections.notSet");
-  return translate("connections.days", { count: days, number: formatCount(days) });
+  return translate("connections.days", { count: days, number: formatNumber(days) });
 }
 
 export function listText(values: readonly string[] | null | undefined, none = translate("connections.none")): string {
@@ -41,13 +41,13 @@ export function RunFigures({ label, figures }: { label: string; figures: readonl
     <TileGrid aria-label={label} maxColumns={shown.length > 3 ? 4 : 3} isBesidePanel>
       {shown.map((figure) => {
         const unit = figure.of !== undefined
-          ? t(figure.unit ? "connections.ofUnit" : "connections.ofTotal", { total: formatCount(figure.of), unit: figure.unit })
+          ? t(figure.unit ? "connections.ofUnit" : "connections.ofTotal", { total: formatNumber(figure.of), unit: figure.unit })
           : figure.unit;
         return (
           <StatTile
             key={figure.label}
             label={figure.label}
-            value={formatCount(figure.value)}
+            value={formatNumber(figure.value)}
             unit={unit}
             progress={figure.bar && figure.of !== undefined
               ? { label: figure.label, value: figure.value, max: Math.max(figure.of, 1) }

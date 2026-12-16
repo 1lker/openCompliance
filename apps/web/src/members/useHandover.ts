@@ -1,4 +1,3 @@
-import { translate } from "../i18n/workspaceAdmin";
 import { useMutation, useQueryClient, type QueryClient } from "@tanstack/react-query";
 import { useCallback, useLayoutEffect, useRef } from "react";
 import type { WorkspaceAccess } from "../api";
@@ -17,16 +16,16 @@ import {
   handOverWork, listOwnedWork, type HandedOverItem, type HandoverAssignment, type HandoverOutcome,
   type MemberChangeAfterHandover, type OwnedWork, type RoleChange,
 } from "./transport";
-import { memberRefusals, type MutationFailure } from "./useMembers";
+import { memberRefusalKeys, type MutationFailure } from "./useMembers";
 
-function refusal(code: string) {
+function refusalKey(code: string) {
   switch (code) {
     case "example_roster_member":
     case "request_id_reused":
     case "member_busy":
-      return translate(`members.handover.${code}`);
+      return `members.handover.${code}`;
     default:
-      return memberRefusals[code];
+      return memberRefusalKeys[code];
   }
 }
 
@@ -96,13 +95,13 @@ export function useHandover(access: WorkspaceAccess) {
       });
     } catch (error) {
       if (lifetime.current?.signal.aborted || isAuthError(error)) return null;
-      return { message: translate("members.handover.readFailed") };
+      return { messageKey: "members.handover.readFailed" };
     }
   }, [access, queryClient]);
 
   const handOver = useCallback(async (memberId: string, request: HandoverRequest): Promise<HandoverOutcome | MutationFailure> => {
     const signal = lifetime.current?.signal;
-    if (!signal || signal.aborted) return { message: "" };
+    if (!signal || signal.aborted) return { messageKey: "" };
     const key = JSON.stringify([memberId, request]);
     const attempt = pending.current?.key === key ? pending.current : { key, id: createRequestId() };
     pending.current = attempt;
@@ -113,10 +112,10 @@ export function useHandover(access: WorkspaceAccess) {
       invalidateHandedOver(queryClient, access, outcome.handedOver);
       return outcome;
     } catch (error) {
-      if (signal.aborted || isAuthError(error)) return { message: "" };
+      if (signal.aborted || isAuthError(error)) return { messageKey: "" };
       const code = apiErrorCode(error);
       if (code === "request_id_reused") pending.current = undefined;
-      return { code, message: (code && refusal(code)) || translate("members.handover.failed") };
+      return { code, messageKey: (code && refusalKey(code)) || "members.handover.failed" };
     }
   }, [access, mutation, queryClient]);
 

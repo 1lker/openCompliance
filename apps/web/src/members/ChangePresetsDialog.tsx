@@ -17,16 +17,16 @@ export default function ChangePresetsDialog({ member, busy, error, onSubmit, onC
   const { t } = useTranslation("workspace-admin");
   const current = member.presets ?? [];
   const [presets, setPresets] = useState<MemberPreset[]>([...current]);
-  const [validation, setValidation] = useState("");
+  const [validationKey, setValidationKey] = useState("");
 
   function submit() {
     if (busy) return;
     if (!presets.length) {
-      setValidation(t("members.validation.permissions"));
+      setValidationKey("members.validation.permissions");
       return;
     }
     if (presets.length === current.length && presets.every((preset) => current.includes(preset))) {
-      setValidation(t("members.differentPermissions"));
+      setValidationKey("members.differentPermissions");
       return;
     }
     onSubmit(presets);
@@ -46,9 +46,9 @@ export default function ChangePresetsDialog({ member, busy, error, onSubmit, onC
       {member.customRoleName && <Text>{t("members.removeCustomRole", { role: member.customRoleName })}</Text>}
       <PresetChoices
         value={presets}
-        error={validation || undefined}
+        error={validationKey ? t(validationKey) : undefined}
         busy={busy}
-        onChange={(next) => { setPresets(next); setValidation(""); }}
+        onChange={(next) => { setPresets(next); setValidationKey(""); }}
       />
       <Text as="p" color="secondary">
         {t("members.newPermissions", { name: hasDisplayName(member) ? memberLabel(member) : t("members.memberFallback") })}

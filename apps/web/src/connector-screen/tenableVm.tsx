@@ -73,8 +73,8 @@ export const tenableVmScreen: ConnectorScreenDefinition<Connection> = {
   view: "tenable-vm",
   path: "/api/connectors/tenable-vm",
   tests: [
-    { ruleId: SCANNED_RULE_ID, get title() { return translate("connections.tenableScan"); } },
-    { ruleId: SLA_RULE_ID, get title() { return translate("connections.tenableDeadline"); } },
+    { ruleId: SCANNED_RULE_ID, titleKey: "connections.tenableScan" },
+    { ruleId: SLA_RULE_ID, titleKey: "connections.tenableDeadline" },
   ],
   targetId: (connection) => connection.scopeId,
   accountFacts: (connection) => [

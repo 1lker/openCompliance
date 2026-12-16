@@ -16,7 +16,7 @@ import type { NavigateSearchOptions } from "../workspace-session/useWorkspaceNav
 import { WorkspacePending } from "../WorkspaceFeedback";
 import AddMemberDialog, { type BulkInvitation } from "./AddMemberDialog";
 import BulkInviteResultsDialog, { type BulkInviteOutcome } from "./BulkInviteResultsDialog";
-import { invitationEmailFailure, sendInvitationEmail, useInvitationEmailAvailable } from "./invitationEmail";
+import { invitationEmailFailureKey, sendInvitationEmail, useInvitationEmailAvailable } from "./invitationEmail";
 import ChangePresetsDialog from "./ChangePresetsDialog";
 import ChangeRoleDialog from "./ChangeRoleDialog";
 import HandoverDrawer, { type HandoverInput, type HandoverPurpose, type HandoverWaiting } from "./HandoverDrawer";
@@ -60,7 +60,7 @@ function buildMembersViewSearch(q: string, peekId?: string | null): string {
 type Task =
   | { kind: "role"; member: MemberRow & { role: MemberRole }; fromPeek?: boolean }
   | { kind: "presets"; member: MemberRow; fromPeek?: boolean }
-  | { kind: "deactivate"; member: MemberRow; error?: string; fromPeek?: boolean }
+  | { kind: "deactivate"; member: MemberRow; errorKey?: string; fromPeek?: boolean }
   | {
     kind: "handover";
     member: MemberRow;
@@ -71,7 +71,7 @@ type Task =
     deactivatedOwners?: ReadonlySet<string>;
     /** What the last save moved and left when the deactivation or role change waited. */
     waiting?: HandoverWaiting;
-    error?: string;
+    errorKey?: string;
     fromPeek?: boolean;
   }
   | { kind: "code"; member: MemberRow; code: OneTimeCode; returnTo: FocusTarget };
@@ -124,12 +124,13 @@ export default function MembersView({
   const [checking, setChecking] = useState(false);
   const toast = useActionToast();
   const [adding, setAdding] = useState(false);
-  const [addError, setAddError] = useState("");
+  const [addErrorKey, setAddErrorKey] = useState("");
   const [bulkProgress, setBulkProgress] = useState<{ done: number; total: number } | null>(null);
   const [bulkOutcomes, setBulkOutcomes] = useState<BulkInviteOutcome[] | null>(null);
   const emailAvailable = useInvitationEmailAvailable(access, adding);
   const [task, setTask] = useState<Task>();
-  const [roleError, setRoleError] = useState("");
+  const [roleErrorKey, setRoleErrorKey] = useState("");
+  const roleError = roleErrorKey ? t(roleErrorKey) : "";
   const [focusTarget, setFocusTarget] = useState<FocusTarget>();
   const [searchDraft, setSearchDraft] = useState(urlSearch);
   const lastCommittedQRef = useRef(urlSearch);
@@ -235,7 +236,7 @@ export default function MembersView({
     if (addRequest === seenRequest.current) return;
     seenRequest.current = addRequest;
     toast.clearFailures();
-    setAddError("");
+    setAddErrorKey("");
     setAdding(true);
   }, [addRequest]);
 
@@ -260,7 +261,7 @@ export default function MembersView({
 
   function closeTask(target: FocusTarget) {
     setTask(undefined);
-    setRoleError("");
+    setRoleErrorKey("");
     setFocusTarget(target);
   }
 
@@ -280,7 +281,7 @@ export default function MembersView({
   function memberChanged(result: MutationFailure, close: () => void, retry?: () => void) {
     if (result.code !== MEMBER_CHANGED) return false;
     close();
-    toast.failed(result.message, { retry });
+    toast.failed(t(result.messageKey), { retry });
     return true;
   }
 
@@ -292,8 +293,8 @@ export default function MembersView({
     setChecking(true);
     try {
       const work: OwnedWork | MutationFailure | null = await handover.readOwnedWork(member.memberId, change);
-      if (work === null) return { message: "" };
-      if ("message" in work) return work;
+      if (work === null) return { messageKey: "" };
+      if ("messageKey" in work) return work;
       const groups = work.groups.filter((group) => group.total > 0 && (change === null || !group.memberMayOwn));
       return groups.length > 0 ? groups : null;
     } finally {
@@ -305,7 +306,7 @@ export default function MembersView({
     if (checking) return;
     const groups = await workToHandOver(member, null);
     if (groups !== null && !Array.isArray(groups)) {
-      if (groups.message) toast.failed(groups.message, { retry: () => void startDeactivation(member, fromPeek) });
+      if (groups.messageKey) toast.failed(t(groups.messageKey), { retry: () => void startDeactivation(member, fromPeek) });
       return;
     }
     setTask(groups
@@ -318,10 +319,10 @@ export default function MembersView({
     const groups = await workToHandOver(member, change);
     if (groups === null) return true;
     if (!Array.isArray(groups)) {
-      if (groups.message) setRoleError(groups.message);
+      if (groups.messageKey) setRoleErrorKey(groups.messageKey);
       return false;
     }
-    setRoleError("");
+    setRoleErrorKey("");
     setTask({ kind: "handover", member, purpose: "role", groups, change, fromPeek });
     return false;
   }
@@ -343,7 +344,7 @@ export default function MembersView({
       : { action: "deactivate" };
     const result = await handover.handOver(active.member.memberId, { ...input, memberChange });
     if (isFailure(result)) {
-      if (result.message) setTask({ ...active, error: result.message });
+      if (result.messageKey) setTask({ ...active, errorKey: result.messageKey });
       return;
     }
     if (result.member === null) {
@@ -355,7 +356,7 @@ export default function MembersView({
         groups: Array.isArray(fresh) ? fresh : fresh === null ? [] : active.groups,
         deactivatedOwners: departed,
         waiting: { handedOver: result.handedOver, skipped: result.skipped },
-        error: undefined,
+        errorKey: undefined,
       });
       return;
     }
@@ -375,10 +376,10 @@ export default function MembersView({
     const result = await vm.reissue(member.memberId);
     if (isFailure(result)) {
       if (memberChanged(result, () => setFocusTarget({ kind: "heading" }))) return;
-      if (result.message) {
+      if (result.messageKey) {
         const isRefusal = result.code !== undefined && REISSUE_REFUSALS.has(result.code);
         toast.failed(
-          isRefusal ? result.message : t("members.issueFailed"),
+          isRefusal ? t(result.messageKey) : t("members.issueFailed"),
           isRefusal ? undefined : { retry: () => void reissue(member, fromPeek) },
         );
       }
@@ -410,7 +411,7 @@ export default function MembersView({
   async function saveChange(member: MemberRow, change: RoleChange, fromPeek = false) {
     const result = await vm.changeRole(member.memberId, change.role, change.presets);
     if (isFailure(result)) {
-      if (!memberChanged(result, () => closeTask({ kind: "heading" }))) setRoleError(result.message);
+      if (!memberChanged(result, () => closeTask({ kind: "heading" }))) setRoleErrorKey(result.messageKey);
       return;
     }
     changed(member, change, fromPeek);
@@ -429,7 +430,7 @@ export default function MembersView({
     const result = await vm.deactivate(member.memberId);
     if (isFailure(result)) {
       if (memberChanged(result, () => closeTask({ kind: "heading" }))) return;
-      if (result.message) setTask({ kind: "deactivate", member, error: result.message, fromPeek });
+      if (result.messageKey) setTask({ kind: "deactivate", member, errorKey: result.messageKey, fromPeek });
       return;
     }
     deactivated(member, fromPeek);
@@ -445,7 +446,7 @@ export default function MembersView({
   async function add(input: Parameters<typeof vm.add>[0]) {
     const result = await vm.add(input);
     if (isFailure(result)) {
-      if (!memberChanged(result, () => { setAdding(false); setFocusTarget({ kind: "add" }); }, () => void add(input))) setAddError(result.message);
+      if (!memberChanged(result, () => { setAdding(false); setFocusTarget({ kind: "add" }); }, () => void add(input))) setAddErrorKey(result.messageKey);
       return;
     }
     setAdding(false);
@@ -466,7 +467,7 @@ export default function MembersView({
    */
   async function addMany({ people, role, presets }: BulkInvitation) {
     if (bulkProgress) return;
-    setAddError("");
+    setAddErrorKey("");
     const outcomes: BulkInviteOutcome[] = [];
     let stopped = false;
     for (const [index, person] of people.entries()) {
@@ -480,11 +481,11 @@ export default function MembersView({
         ...(role === "operator" ? { presets: [...presets] } : {}), oidcSubject: null,
       });
       if (isFailure(result)) {
-        if (!result.message) {
+        if (!result.messageKey) {
           stopped = true;
           outcomes.push({ person, kind: "not_tried" });
         } else {
-          outcomes.push({ person, kind: "failed", message: result.message });
+          outcomes.push({ person, kind: "failed", messageKey: result.messageKey });
         }
         continue;
       }
@@ -500,7 +501,7 @@ export default function MembersView({
         await sendInvitationEmail(result.accessCode.code);
         outcomes.push({ person, kind: "emailed" });
       } catch (error) {
-        outcomes.push({ person, kind: "link", code: result.accessCode, emailFailure: invitationEmailFailure(error) });
+        outcomes.push({ person, kind: "link", code: result.accessCode, emailFailureKey: invitationEmailFailureKey(error) });
       }
     }
     setBulkProgress(null);
@@ -600,9 +601,9 @@ export default function MembersView({
         <AddMemberDialog
           method={directory.signInMethod}
           busy={vm.busy || bulkProgress !== null}
-          error={addError}
+          error={addErrorKey ? t(addErrorKey) : ""}
           progress={bulkProgress}
-          onClose={() => { setAdding(false); setAddError(""); setFocusTarget({ kind: "add" }); }}
+          onClose={() => { setAdding(false); setAddErrorKey(""); setFocusTarget({ kind: "add" }); }}
           onSubmit={(input) => void add(input)}
           onSubmitMany={(invitation) => void addMany(invitation)}
         />
@@ -644,10 +645,10 @@ export default function MembersView({
             description={t(isPendingInvitation(active.member) ? "members.revokeHint" : "members.deactivateHint", {
               name: memberInSentence(active.member),
             })}
-            error={active.error}
+            error={active.errorKey ? t(active.errorKey) : undefined}
             actionLabel={isPendingInvitation(active.member)
-              ? active.error ? t("members.retryRevoke") : t("members.revokeInvitation")
-              : active.error ? t("members.retryDeactivate") : t("members.deactivateMember")}
+              ? active.errorKey ? t("members.retryRevoke") : t("members.revokeInvitation")
+              : active.errorKey ? t("members.retryDeactivate") : t("members.deactivateMember")}
             isBusy={vm.busy}
             onConfirm={() => void deactivate(active.member, active.fromPeek)}
           />
@@ -664,7 +665,7 @@ export default function MembersView({
             deactivatedOwners={active.deactivatedOwners ?? NO_OWNERS}
             waiting={active.waiting}
             busy={handover.busy || vm.busy || checking}
-            error={active.error ?? (active.purpose === "role" ? roleError : "")}
+            error={active.errorKey ? t(active.errorKey) : active.purpose === "role" ? roleError : ""}
             onClose={() => closeTask(active.fromPeek ? { kind: "peek" } : { kind: "menu", memberId: active.member.memberId })}
             onSubmit={(input) => void handOver(active, input)}
             onAuthFailure={onAccessChange}

@@ -123,14 +123,15 @@ export default function ProgramScope({ access, search, verifyingNavigation, onNa
   const [retiring, setRetiring] = useState(false);
   const [openWork, setOpenWork] = useState<ScopeOpenWork | "loading" | "error">("loading");
   const [busy, setBusy] = useState(false);
-  const [error, setError] = useState("");
+  const [errorKey, setErrorKey] = useState("");
+  const error = errorKey ? t(errorKey) : "";
   const { recentlySavedRowId, markSaved, clearSaved } = useRecentlySavedRow(filter);
   const [lastSelectedId, setLastSelectedId] = useState<string | null>(selectedId);
   if (selectedId !== lastSelectedId) {
     setLastSelectedId(selectedId);
     setDayAction(null);
     setRetiring(false);
-    setError("");
+    setErrorKey("");
     if (form === "edit") setForm(null);
   }
   const toast = useActionToast();
@@ -187,7 +188,7 @@ export default function ProgramScope({ access, search, verifyingNavigation, onNa
     staleConflictRef.current = false;
     setDayAction(null);
     setRetiring(false);
-    setError("");
+    setErrorKey("");
     openWorkRequest.current?.abort();
     navigate({ filter, entryId }, { replace: true, settled: true });
   }
@@ -197,7 +198,7 @@ export default function ProgramScope({ access, search, verifyingNavigation, onNa
     staleConflictRef.current = false;
     setDayAction(null);
     setRetiring(false);
-    setError("");
+    setErrorKey("");
     openWorkRequest.current?.abort();
     navigate({ filter, entryId: null }, { unwindPeek: true, settled: true });
   }
@@ -208,7 +209,7 @@ export default function ProgramScope({ access, search, verifyingNavigation, onNa
     busyRef.current = true;
     staleConflictRef.current = false;
     setBusy(true);
-    setError("");
+    setErrorKey("");
     let requestId = requests.current.get(key);
     if (!requestId) {
       requestId = createRequestId();
@@ -228,18 +229,18 @@ export default function ProgramScope({ access, search, verifyingNavigation, onNa
         staleConflictRef.current = true;
       }
       const apiCode = failure instanceof ApiError ? failure.code : undefined;
-      setError(stale
-        ? t("scope.stale")
-        : conflictCode === "request_id_reused" ? t("scope.conflict")
+      setErrorKey(stale
+        ? "scope.stale"
+        : conflictCode === "request_id_reused" ? "scope.conflict"
           : apiCode === "retirement_before_in_scope_from"
-            ? t("scope.afterEntry")
+            ? "scope.afterEntry"
             : apiCode === "in_scope_from_after_retirement"
-              ? t("scope.beforeRetirement")
+              ? "scope.beforeRetirement"
               : apiCode === "in_scope_from_unchanged"
-                ? t("scope.differentDay")
+                ? "scope.differentDay"
                 : apiCode === "reason_required"
-                  ? t("scope.reasonRequired")
-                  : t("scope.saveFailed"));
+                  ? "scope.reasonRequired"
+                  : "scope.saveFailed");
     } finally {
       if (!signal.aborted) {
         busyRef.current = false;
@@ -286,7 +287,7 @@ export default function ProgramScope({ access, search, verifyingNavigation, onNa
   function openDayDialog(action: "correct" | "reenter") {
     if (!selected || !firstPeriod) return;
     staleConflictRef.current = false;
-    setError("");
+    setErrorKey("");
     setDayAction(action);
   }
 
@@ -345,7 +346,7 @@ export default function ProgramScope({ access, search, verifyingNavigation, onNa
   function openRetire() {
     if (!selected) return;
     staleConflictRef.current = false;
-    setError("");
+    setErrorKey("");
     setRetiring(true);
     loadOpenWork(selected.id);
   }
@@ -473,7 +474,7 @@ export default function ProgramScope({ access, search, verifyingNavigation, onNa
         onNext={nextId ? () => stepEntry(nextId) : undefined}
         hasNavigation={peekIndex >= 0 && items.length > 1}
         onRetry={() => { if (selectedId) void loadDetail(selectedId); }}
-        onEdit={() => { setError(""); setForm("edit"); }}
+        onEdit={() => { setErrorKey(""); setForm("edit"); }}
         onCorrectFirstDay={() => openDayDialog("correct")}
         onReenter={() => openDayDialog("reenter")}
         onRetire={openRetire}
@@ -522,7 +523,7 @@ export default function ProgramScope({ access, search, verifyingNavigation, onNa
       type="register"
       primaryAction={(
         <Button label={t("scope.add")} variant="primary" isDisabled={records.status === "loading" && !records.page}
-          onClick={() => { setError(""); setForm("create"); }} />
+          onClick={() => { setErrorKey(""); setForm("create"); }} />
       )}
       toolbar={toolbar}
       notice={notice}
