@@ -44,7 +44,6 @@ define_openapi! {
         control_register::policies::governance::bulk_reassign_owner,
         control_register::policies::governance::retire,
         control_register::policies::governance::record_review,
-        control_register::policies::governance::review_due,
         control_register::policies::comparison::compare,
         control_register::policies::comparison::compare_with_template,
         control_register::policies::comparison::export,
