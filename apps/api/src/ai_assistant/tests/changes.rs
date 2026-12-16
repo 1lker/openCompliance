@@ -35,11 +35,11 @@ fn each_change_tool_admits_whom_its_route_admits() {
     let tools: Vec<_> =
         open_compliance_identity::ai_assistant::test_support::write_tool_routes().collect();
     assert!(!tools.is_empty());
-    for (name, path, admits) in tools {
+    for (name, path, method, admits) in tools {
         let registered: Vec<Requirement> = routes
             .declared()
             .iter()
-            .filter(|route| route.method == Method::POST && unnamed(&route.path) == unnamed(path))
+            .filter(|route| route.method == method && unnamed(&route.path) == unnamed(path))
             .map(|route| route.requirement)
             .collect();
         assert_eq!(registered, [Requirement::Members(admits)], "{name}");
@@ -83,6 +83,190 @@ async fn events(
     .fetch_all(pool)
     .await
     .unwrap()
+}
+
+async fn record_token(app: &Router, cookie: &str, request_id: &str) -> super::Answer {
+    let settings = send(app, Method::GET, ACCESS, Credentials::Session(cookie), None).await;
+    send(
+        app,
+        Method::POST,
+        TOKENS,
+        Credentials::Session(cookie),
+        Some(json!({
+            "requestId": request_id,
+            "name": "Claude Desktop",
+            "expiresOn": settings.body["expiry"]["defaultExpiresOn"],
+            "allowChanges": true,
+            "allowRecordChanges": true,
+        })),
+    )
+    .await
+}
+
+#[tokio::test]
+#[ignore = "requires OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL for disposable PostgreSQL"]
+async fn record_changes_require_fresh_consent_even_for_a_program_manager() {
+    let pool = database().await;
+    let app = app(&pool, None);
+    let workspace = access::random_token().unwrap();
+    let manager = sign_in(
+        &pool,
+        &app,
+        &workspace,
+        "manager",
+        Role::Operator,
+        &[Preset::Administrator, Preset::ComplianceManager],
+    )
+    .await;
+    assert_eq!(turn(&app, &manager, true).await.status, StatusCode::OK);
+    let (_, legacy) = changing_token(&app, &manager, "legacy").await;
+    let policy = json!({"title": "Access", "content": "Review access quarterly."});
+    let names = tool_names(&app, &legacy).await;
+    assert!(names.iter().any(|name| name == "create_task"));
+    assert!(!names.iter().any(|name| name == "create_policy"));
+    let denied = rpc(
+        &app,
+        &legacy,
+        1,
+        "tools/call",
+        json!({"name": "create_policy", "arguments": policy}),
+    )
+    .await;
+    assert_eq!(denied.body["error"]["code"], -32602);
+
+    let replay = record_token(&app, &manager, "legacy").await;
+    assert_eq!(replay.status, StatusCode::CONFLICT);
+    let fresh = record_token(&app, &manager, "fresh").await;
+    assert_eq!(fresh.status, StatusCode::OK);
+    assert_eq!(fresh.body["token"]["allowsRecordChanges"], true);
+    let key = fresh.body["value"].as_str().unwrap();
+    let names = tool_names(&app, key).await;
+    assert!(names.iter().any(|n| n == "create_policy"));
+    // Even with fresh consent, neither discovery nor direct calls expose approvals.
+    for name in [
+        "review_policy",
+        "publish_policy",
+        "approve_vendor",
+        "review_evidence_request",
+        "review_corrective_action",
+        "update_access_review",
+        "sign_off_access_review",
+        "release_audit",
+        "complete_audit",
+        "close_incident",
+    ] {
+        assert!(!names.iter().any(|n| n == name), "{name}");
+        let denied = rpc(&app, key, 2, "tools/call", json!({"name": name})).await;
+        assert_eq!(denied.body["error"]["code"], -32602, "{name}");
+    }
+    let (failed, text) = call(&app, key, "create_policy", policy).await;
+    assert!(!failed, "{text}");
+    let marked: i64 = sqlx::query_scalar(
+        "SELECT count(*) FROM access_events
+         WHERE workspace_id = $1 AND api_token_id = $2 AND ai_assistant_tool = 'create_policy'
+           AND kind = 'policy_revision_recorded'",
+    )
+    .bind(&workspace)
+    .bind(
+        fresh.body["token"]["id"]
+            .as_str()
+            .unwrap()
+            .parse::<i64>()
+            .unwrap(),
+    )
+    .fetch_one(&pool)
+    .await
+    .unwrap();
+    assert_eq!(marked, 1);
+
+    // An expanded grant can edit an existing task but cannot overwrite a newer version.
+    let mut task = json!({
+        "title": "Review accounts",
+        "owner_member_id": "manager",
+        "due_on": (chrono::Utc::now().date_naive() + chrono::Days::new(14)).to_string(),
+        "repeat": "none",
+    });
+    let (failed, text) = call(&app, &legacy, "create_task", task.clone()).await;
+    assert!(!failed, "{text}");
+    let saved: Value = serde_json::from_str(&text).unwrap();
+    task["task_id"] = saved["id"].clone();
+    task["expected_version"] = saved["version"].clone();
+    task["title"] = json!("Review administrator accounts");
+    let (failed, text) = call(&app, key, "update_task", task.clone()).await;
+    assert!(!failed, "{text}");
+    task["title"] = json!("Stale edit");
+    let (failed, text) = call(&app, key, "update_task", task).await;
+    assert!(failed && text.contains("revision_changed"), "{text}");
+    let id = json!({"task_id": saved["id"]});
+    let (failed, text) = call(&app, key, "get_task", id.clone()).await;
+    assert!(!failed && text.contains("Review administrator accounts"));
+    let (failed, text) = call(&app, key, "complete_task", id).await;
+    assert!(!failed, "{text}");
+}
+
+#[tokio::test]
+#[ignore = "requires OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL for disposable PostgreSQL"]
+async fn record_writes_hide_foreign_tasks_and_evidence_requests_as_missing() {
+    let pool = database().await;
+    let app = app(&pool, None);
+    let presets = [Preset::Administrator, Preset::ComplianceManager];
+    let workspace = access::random_token().unwrap();
+    let other = access::random_token().unwrap();
+    let manager = sign_in(&pool, &app, &workspace, "manager", Role::Operator, &presets).await;
+    let outsider = sign_in(&pool, &app, &other, "manager", Role::Operator, &presets).await;
+    for cookie in [&manager, &outsider] {
+        assert_eq!(turn(&app, cookie, true).await.status, StatusCode::OK);
+    }
+    let owner_token = record_token(&app, &manager, "owner").await;
+    let other_token = record_token(&app, &outsider, "other").await;
+    let owner = owner_token.body["value"].as_str().unwrap();
+    let writer = other_token.body["value"].as_str().unwrap();
+
+    let due = (chrono::Utc::now().date_naive() + chrono::Days::new(14)).to_string();
+    let mut task = json!({
+        "title": "Review accounts", "owner_member_id": "manager", "due_on": due, "repeat": "none"
+    });
+    let (failed, text) = call(&app, owner, "create_task", task.clone()).await;
+    assert!(!failed, "{text}");
+    let saved: Value = serde_json::from_str(&text).unwrap();
+    task["task_id"] = saved["id"].clone();
+    task["expected_version"] = saved["version"].clone();
+    task["title"] = json!("Foreign edit");
+
+    let control = control_with_missing_evidence(&app, &manager, &workspace, "manager").await;
+    let (failed, text) = call(
+        &app,
+        owner,
+        "create_evidence_request",
+        json!({
+            "control_id": control, "expected_revision": 1, "assignee_member_id": "manager",
+            "due_on": due, "prompt": "Provide the access review."
+        }),
+    )
+    .await;
+    assert!(!failed, "{text}");
+    let request: Value = serde_json::from_str(&text).unwrap();
+    // The caller owns the parent, so the route must also scope the request ID.
+    let local = control_with_missing_evidence(&app, &outsider, &other, "manager").await;
+    let reassign = json!({
+        "control_id": local, "evidence_request_id": request["request"]["id"],
+        "assignee_member_id": "manager", "reason": "Foreign reassignment"
+    });
+
+    // MCP maps only an HTTP 404 to this result. Compare the complete message.
+    for (tool, foreign, field) in [
+        ("update_task", task, "task_id"),
+        ("update_evidence_request", reassign, "evidence_request_id"),
+    ] {
+        let mut missing = foreign.clone();
+        missing[field] = json!("9223372036854775807");
+        let result = call(&app, writer, tool, foreign).await;
+        assert!(
+            result.0 && result.1.contains("Not found"),
+            "{tool}: {result:?}"
+        );
+        assert_eq!(result, call(&app, writer, tool, missing).await, "{tool}");
+    }
 }
 
 #[tokio::test]
@@ -362,6 +546,7 @@ async fn a_change_is_refused_without_the_grant_and_once_the_token_is_revoked() {
     let (reader_id, _) = token(&app, &manager, "reader").await;
     let assistant = |id: &str, scopes: Vec<Scope>| {
         Assistant::for_token(&ApiToken {
+            allows_record_changes: false,
             workspace_id: workspace.clone(),
             id: id.parse().unwrap(),
             name: "test".to_owned(),
@@ -740,6 +925,7 @@ async fn another_workspaces_record_answers_a_change_exactly_like_a_missing_one()
 
     // The routes the tools send to answer 404 with the same body for both.
     let assistant = Assistant::for_token(&ApiToken {
+        allows_record_changes: false,
         workspace_id: other.clone(),
         id: others_id.parse().unwrap(),
         name: "writer".to_owned(),
@@ -847,6 +1033,7 @@ async fn an_assistants_change_and_its_mark_commit_together_or_not_at_all() {
     let (writer_id, _) = changing_token(&app, &manager, "writer").await;
     let writer_id: i64 = writer_id.parse().unwrap();
     let writer = Assistant::for_token(&ApiToken {
+        allows_record_changes: false,
         workspace_id: workspace.clone(),
         id: writer_id,
         name: "writer".to_owned(),
