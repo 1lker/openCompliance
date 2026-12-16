@@ -165,14 +165,15 @@ function countActiveValues(node: ReactNode): number {
 }
 
 /**
- * The chip a facet filter draws in the toolbar (tables spec, shadcn's faceted filter, Stripe's filter chip): a pill
- * whose label is the facet ("Owner"). With nothing chosen it has a dashed edge and a leading plus; once it narrows the
- * list its edge is solid, its fill tinted, and it names the facet before the value ("Owner  Priya Shah"). The facet is
- * drawn by CSS from `data-oc-facet`, so the control's text (what a screen reader and a test read) stays the value.
+ * The button a facet filter draws in the toolbar (tables spec): the row's one control shape, a solid hairline like the
+ * search and the sort, whose label is the facet ("Owner") before a chevron. With nothing chosen its ink is secondary;
+ * once it narrows the list its ink is primary, its fill tinted, it names the facet before the value
+ * ("Owner  Priya Shah") and a clear button takes the chevron's place. The facet is drawn by CSS from `data-oc-facet`,
+ * so the control's text (what a screen reader and a test read) stays the value.
  */
 function chipClassName(existing: string | undefined, isActive: boolean, isClearable: boolean): string {
   const names = ["oc-filter-ghost-control", "oc-filter-chip"];
-  // A clearable chip shows a plus (empty) or a clear button (set) in place of the chevron; a valued one keeps it.
+  // A clearable chip shows its chevron while empty and a clear button once set; a valued one always keeps the chevron.
   names.push(isClearable ? "oc-filter-chip-clearable" : "oc-filter-chip-valued");
   if (isActive) names.push("oc-filter-chip-active");
   return appendClassName(existing, names.join(" "));
@@ -204,7 +205,6 @@ function enhanceToolbarControl(child: ReactNode): ReactNode {
       const isClearable = props.defaultValue === undefined && !props.isScope;
       patch.controlClassName = chipClassName(props.controlClassName, isActive, isClearable);
       if (isActive && isClearable && props.renderValue === undefined) patch.renderValue = facetValue(props.label);
-      if (isClearable && !isActive && props.startIcon === undefined) patch.startIcon = "oc:filterAdd";
     } else if (isGhost) {
       patch.controlClassName = appendClassName(props.controlClassName, "oc-filter-ghost-control");
     }
@@ -223,7 +223,6 @@ function enhanceToolbarControl(child: ReactNode): ReactNode {
     if (isGhost && isHiddenLabelGhostControl(child)) {
       const isActive = countActiveValues(child) > 0;
       patch.controlClassName = chipClassName(props.controlClassName, isActive, true);
-      if (!isActive && props.startIcon === undefined) patch.startIcon = "oc:filterAdd";
     } else if (isGhost) {
       patch.controlClassName = appendClassName(props.controlClassName, "oc-filter-ghost-control");
     }
