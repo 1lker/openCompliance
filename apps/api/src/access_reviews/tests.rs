@@ -991,3 +991,59 @@ async fn failed_sources_never_create_partial_reviews_and_csv_cannot_bypass_self_
     assert_eq!(status, StatusCode::OK, "{changed}");
     assert_eq!(changed["accounts"][0]["state"], "changed");
 }
+
+#[tokio::test]
+#[ignore = "requires OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL for disposable PostgreSQL"]
+async fn connected_accounts_freeze_all_pages_and_retries_never_recollect() {
+    let mut fixture = fixture().await;
+    let (connection, server) =
+        crate::github_tests::tests::review_connection(&fixture.workspace).await;
+    fixture.app = crate::app(
+        AppState {
+            pool: fixture.pool.clone(),
+            evidence_store: None,
+            access: AccessPolicy::new(ORIGIN, false, false).unwrap(),
+            oidc: None,
+            github: Some(std::sync::Arc::new(connection)),
+        },
+        Path::new("unused"),
+    );
+    let (status, failure) = fixture
+        .start(
+            "live",
+            json!({
+                "source": "connected", "providers": ["github", "okta"]
+            }),
+        )
+        .await;
+    assert_eq!(status, StatusCode::FAILED_DEPENDENCY, "{failure}");
+    assert_eq!(failure["failedSources"], json!(["okta"]));
+
+    let input = json!({"source": "connected", "providers": ["github"]});
+    let (status, detail) = fixture.start("live", input.clone()).await;
+    server.abort();
+    assert_eq!(status, StatusCode::CREATED, "{detail}");
+    let rows = detail["accounts"].as_array().unwrap();
+    assert_eq!(rows.len(), 5);
+    assert!(
+        rows.iter()
+            .all(|row| row["provider"] == "github" && row["fetchedAt"].is_string())
+    );
+    let owner = rows.iter().find(|r| r["account"] == "priya-shah").unwrap();
+    assert_eq!(owner["groups"], json!(["Owner"]));
+    let outside = rows
+        .iter()
+        .find(|r| r["account"] == "lena-fischer")
+        .unwrap();
+    assert_eq!(outside["mfa"], false);
+    assert!(
+        sqlx::query("UPDATE access_review_accounts SET mfa = NOT mfa WHERE workspace_id = $1")
+            .bind(&fixture.workspace)
+            .execute(&fixture.pool)
+            .await
+            .is_err()
+    );
+    let (status, replay) = fixture.start("live", input).await;
+    assert_eq!(status, StatusCode::OK, "{replay}");
+    assert_eq!(replay["accounts"], detail["accounts"]);
+}
