@@ -45,7 +45,7 @@ pub const STAMP_TIME: Duration = open_compliance_connectors::http_support::REQUE
 ///   its array or dictionary, which while it grows holds up to three times its length (twice its
 ///   length, and its old buffer while it moves), and a name or a string also holds a block for its
 ///   bytes, smaller than an `Object`: four `Object`s at most. The update copies each object it
-///   changes once, at its length, with its block: two more. `6 M` objects in all.
+///   changes once, at its length, with its block: two more. Room for `6 M` `Object`s in all.
 pub const STAMP_MEMORY: usize =
     3 * MAX_WATERMARK_BYTES + 6 * MAX_WATERMARK_BYTES * size_of::<Object>();
 
