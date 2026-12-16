@@ -39,6 +39,7 @@ import {
   RowSection,
   RowSections,
   RowSummary,
+  SelectAllRow,
   SelectionToolbarFrame,
   SelectionToolbarSlot,
   useBulkSelection,
@@ -619,8 +620,8 @@ export default function VulnerabilitiesView({
     ),
   }];
 
-  // One table for each section. The list has one select-all, in the first open section's table, and it selects the rows
-  // of the open sections only. A section cut short at its first page ends with a link to the filter that lists all of it.
+  // One table for each section, under the list's one select-all, which selects the rows of the open sections only. A
+  // section cut short at its first page ends with a link to the filter that lists all of it.
   const sectionView = (section: VulnerabilitySection & { startsOpen: boolean; foldKey: string }) => {
     const isFirstOpen = openSections[0]?.key === section.key;
     return (
@@ -641,7 +642,7 @@ export default function VulnerabilitiesView({
             columns={columns}
             isOneColumnList
             plugins={tablePlugins}
-            hasSelectAll={isFirstOpen}
+            hasSelectAll={false}
             recentlySavedRowId={recentlySavedRowId}
             onRecentlySavedEnd={clearSaved}
           />
@@ -933,7 +934,10 @@ export default function VulnerabilitiesView({
           ) : !pageData || (!currentData && rows.length === 0) ? (
             <RegionSkeleton label="Loading vulnerabilities" rows={4} />
           ) : rows.length > 0 && sectioned ? (
-            <RowSections>{drawnSections.map(sectionView)}</RowSections>
+            <ContentStack>
+              {tablePlugins && <SelectAllRow selectAll={bulkSelection.selectAll} />}
+              <RowSections>{drawnSections.map(sectionView)}</RowSections>
+            </ContentStack>
           ) : rows.length > 0 ? (
             <RegisterTable
               kind="records"

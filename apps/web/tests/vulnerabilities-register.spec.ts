@@ -1263,8 +1263,10 @@ test("the list has one select-all, which selects the rows of the open sections a
 
   await page.goto("/vulnerabilities");
   await expect(page.getByRole("table", { name: "Open" })).toContainText(pageTwoFinding.title);
+  // One select-all above the sections; no section's table has one of its own.
   const selectAll = page.getByRole("checkbox", { name: "Select all rows" });
   await expect(selectAll).toHaveCount(1);
+  await expect(page.getByRole("table").getByRole("checkbox", { name: "Select all rows" })).toHaveCount(0);
   await selectAll.check();
   const toolbar = page.getByRole("toolbar", { name: "Selected vulnerabilities" });
   await expect(toolbar.getByText("5 selected")).toBeVisible();
@@ -1275,11 +1277,10 @@ test("the list has one select-all, which selects the rows of the open sections a
   await expect(selectAll).not.toBeChecked();
   await page.getByRole("button", { name: "Unselect all", exact: true }).click();
 
-  // Folding the first section moves the one select-all to the next open section; it selects only what is open.
+  // With the first section folded, the select-all selects only what is open.
   await page.getByRole("button", { name: "Past due 2", exact: true }).click();
   await expect(page.getByRole("table", { name: "Past due" })).toHaveCount(0);
   await expect(selectAll).toHaveCount(1);
-  await expect(page.getByRole("table", { name: "Open" }).getByRole("checkbox", { name: "Select all rows" })).toBeVisible();
   await selectAll.check();
   await expect(toolbar.getByText("4 selected")).toBeVisible();
   await expect(page.getByRole("checkbox", { name: fixedLateFinding.title })).toBeChecked();
