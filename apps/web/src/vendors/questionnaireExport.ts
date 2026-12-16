@@ -162,8 +162,9 @@ function createFactSpan(doc: Document, label: string, value: string): HTMLSpanEl
 
 /**
  * Populates `doc` with the printable questionnaire using DOM nodes only (no `document.write` or HTML strings).
- * `logoData` is the workspace's logo as a `data:` image address; it stands above the title, and any other
- * address is left out so the page never loads anything.
+ * `logoSource` is the workspace's logo, which stands above the title: a `data:` image address for a file that
+ * leaves the app, or the app's own logo address for a page the app opens (its content policy allows images from
+ * the app only, so a `data:` address would be blocked there). Any other address is left out.
  */
 export function populatePrintableQuestionnaireDocument(
   doc: Document,
@@ -171,7 +172,7 @@ export function populatePrintableQuestionnaireDocument(
   questionSet: VendorReviewQuestionsResponse,
   answers: Readonly<QuestionnaireAnswers>,
   exportedOn: string,
-  logoData?: string | null,
+  logoSource?: string | null,
 ): void {
   const title = `${vendor.name} — Vendor review questionnaire`;
   doc.documentElement.lang = "en";
@@ -185,11 +186,15 @@ export function populatePrintableQuestionnaireDocument(
   doc.head.append(meta, titleEl, styleEl);
 
   const header = doc.createElement("header");
-  if (logoData && /^data:image\/(png|jpeg|webp);base64,[A-Za-z0-9+/=]+$/.test(logoData)) {
+  if (
+    logoSource
+    && (/^data:image\/(png|jpeg|webp);base64,[A-Za-z0-9+/=]+$/.test(logoSource)
+      || logoSource.startsWith(`${window.location.origin}/api/workspace/logo`))
+  ) {
     const logo = doc.createElement("img");
     logo.className = "logo";
     logo.alt = "";
-    logo.src = logoData;
+    logo.src = logoSource;
     header.append(logo);
   }
   header.append(createTextElement(doc, "h1", title));
@@ -274,7 +279,8 @@ export function downloadTextFile(content: string, fileName: string, mimeType: st
 
 /**
  * Opens a standalone printable questionnaire tab built with DOM nodes and triggers the browser print dialog.
- * Falls back to downloading the standalone printable HTML file when pop-ups are blocked.
+ * Falls back to downloading the standalone printable HTML file when pop-ups are blocked. The tab loads the logo
+ * from the app (`logo.path`, such as `logoSource(brand)`); the downloaded file carries it inside (`logo.data`).
  */
 export function printQuestionnaireDocument(
   vendor: Pick<Vendor, "name">,
@@ -282,11 +288,11 @@ export function printQuestionnaireDocument(
   answers: Readonly<QuestionnaireAnswers>,
   exportedOn: string,
   fallbackFileName: string,
-  logoData?: string | null,
+  logo?: { path?: string; data?: string | null },
 ): "printed" | "downloaded" {
   const popup = window.open("", "_blank");
   if (!popup) {
-    const html = buildPrintableQuestionnaireHtml(vendor, questionSet, answers, exportedOn, logoData);
+    const html = buildPrintableQuestionnaireHtml(vendor, questionSet, answers, exportedOn, logo?.data);
     downloadTextFile(html, fallbackFileName, "text/html;charset=utf-8");
     return "downloaded";
   }
@@ -295,12 +301,14 @@ export function printQuestionnaireDocument(
   } catch {
     // Some browsers disallow mutating opener on newly opened windows.
   }
-  populatePrintableQuestionnaireDocument(popup.document, vendor, questionSet, answers, exportedOn, logoData);
+  // The new tab has no address of its own, so the logo's is written in full.
+  const logoAddress = logo?.path ? new URL(logo.path, window.location.origin).href : undefined;
+  populatePrintableQuestionnaireDocument(popup.document, vendor, questionSet, answers, exportedOn, logoAddress);
   popup.focus();
   // A logo is drawn before the print dialog opens, or it would print as an empty box.
-  const logo = popup.document.querySelector<HTMLImageElement>("img.logo");
-  if (logo) {
-    void logo.decode().catch(() => undefined).finally(() => popup.print());
+  const image = popup.document.querySelector<HTMLImageElement>("img.logo");
+  if (image) {
+    void image.decode().catch(() => image.remove()).finally(() => popup.print());
   } else {
     popup.print();
   }
