@@ -1,5 +1,9 @@
 {
   "myWork": {
+    "checkCount_one": "{{count}} kontrol",
+    "checkCount_other": "{{count}} kontrol",
+    "collapseGroup": "{{title}} grubunu daralt",
+    "expandGroup": "{{title}} grubunu genişlet",
     "vendorAgreementRenewal": "Tedarikçi sözleşmesi yenileme"
   },
   "impact": {

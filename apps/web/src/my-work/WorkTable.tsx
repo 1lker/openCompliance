@@ -368,7 +368,9 @@ export function WorkRows({
             <WorkListRow
               key={item.rowKey}
               titleId={workTitleId(item.rowKey)}
-              title={`${account.checks.length} checks · ${connector} · ${accountLabel(account)}`}
+              title={connector}
+              detail={accountLabel(account)}
+              tally={i18n.t("myWork.checkCount", { count: account.checks.length })}
               mark={account.provider}
               kind={<CheckResultBadge result="failed" />}
               ownerLabel="Workspace"
@@ -412,6 +414,8 @@ export function WorkRows({
               title={title}
               detail={detailText}
               mark={source?.provider ?? (item.kind === "connector_attention" ? item.id : undefined)}
+              glyph={item.kind}
+              lateness={item.group === "overdue" && item.dueOn ? formatLateness(item.dueOn, asOf) : null}
               href={href}
               onActivate={onActivate}
               isCurrent={isCurrent}
