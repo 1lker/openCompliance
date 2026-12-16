@@ -823,7 +823,7 @@ export function createWorkspaceRouter(layout: RouteComponent) {
   const trustCenterRoute = createRoute({
     getParentRoute: () => rootRoute,
     path: viewPaths["trust-center"],
-    validateSearch: searchParams("document", "status"),
+    validateSearch: searchParams("document", "status", "section"),
     ...screenOptions("trust-center", () => import("./screens/TrustCenterScreen")),
   });
   // Legacy moved paths: every bookmark and email link redirects with `replace: true`, preserving query params and hash.

@@ -96,6 +96,8 @@ function isTrustCenterSettings(value: unknown): value is TrustCenterSettings {
 function withSettingsDefaults(settings: TrustCenterSettings): TrustCenterSettings {
   return {
     ...settings,
+    publicVisible: settings.publicVisible ?? true,
+    indexingEnabled: settings.indexingEnabled ?? true,
     contactEmail: settings.contactEmail ?? null,
     privacyUrl: settings.privacyUrl ?? null,
     links: Array.isArray(settings.links) ? settings.links : [],
@@ -209,6 +211,8 @@ export async function updateTrustCenterSettings(
     workspaceId: access.workspaceId,
     memberId: access.memberId,
     subprocessorsEnabled: input.subprocessorsEnabled,
+    publicVisible: input.publicVisible,
+    indexingEnabled: input.indexingEnabled,
     ...(input.title !== undefined ? { title: input.title } : {}),
     ...(input.summary !== undefined ? { summary: input.summary } : {}),
     ...(input.frameworksEnabled !== undefined ? { frameworksEnabled: input.frameworksEnabled } : {}),

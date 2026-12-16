@@ -140,6 +140,7 @@ export default function PublishedDocumentsSection({
         ) : (
           <>
             <ViewTabs
+              level="secondary"
               label="Document status"
               tabs={STATUS_TABS.map((tab) => ({ ...tab, href: trustCenterHref({ status: tab.id }) }))}
               currentId={filter}

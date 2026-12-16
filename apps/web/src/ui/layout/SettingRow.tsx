@@ -1,3 +1,4 @@
+import { Switch } from "@astryxdesign/core/Switch";
 import { Text } from "@astryxdesign/core/Text";
 import { VStack } from "@astryxdesign/core/VStack";
 import { Children, type ReactNode } from "react";
@@ -10,6 +11,7 @@ export type SettingRowProps = {
   description?: ReactNode;
   /** The setting's value as plain text, or the one control that changes it, at the row's end on the label's line. */
   value?: ReactNode;
+  toggle?: boolean;
 };
 
 /**
@@ -18,9 +20,9 @@ export type SettingRowProps = {
  * centres its value on the label, so a button beside the value does not sit lower than the label. Below 640 px the
  * value moves under the text. Rows live in a `SettingRows`, which draws them as one bordered group.
  */
-export function SettingRow({ label, description, value }: SettingRowProps) {
+export function SettingRow({ label, description, value, toggle }: SettingRowProps) {
   return (
-    <li className="oc-setting-row" data-described={description ? "true" : undefined}>
+    <li className="oc-setting-row" style={toggle ? { flexDirection: "row", alignItems: "center" } : undefined} data-described={description ? "true" : undefined}>
       <VStack gap={0.5} className="oc-setting-row-text">
         <Text type="label">{label}</Text>
         {description && <Text type="supporting" color="secondary" className="oc-setting-row-description">{description}</Text>}
@@ -36,15 +38,16 @@ export function SettingRow({ label, description, value }: SettingRowProps) {
  * A list of `SettingRow`s, one hairline between each, with the list's own accessible name. `controls="paired"` is
  * for rows whose value is a `SettingControlPair`: every row's two controls then sit in the same two fixed columns.
  */
-export function SettingRows({ "aria-label": ariaLabel, controls, children }: {
+export function SettingRows({ "aria-label": ariaLabel, controls, highlighted, children }: {
   "aria-label": string;
   controls?: "paired";
+  highlighted?: boolean;
   children?: ReactNode;
 }) {
   const rows = Children.toArray(children);
   if (rows.length === 0) return null;
   return (
-    <ul className="oc-setting-rows" data-controls={controls} aria-label={ariaLabel}>
+    <ul className="oc-setting-rows" style={highlighted ? { borderColor: "var(--color-accent)" } : undefined} data-controls={controls} aria-label={ariaLabel}>
       {rows}
     </ul>
   );
@@ -61,5 +64,27 @@ export function SettingControlPair({ first, second }: { first: ReactNode; second
       <div className="oc-setting-control-pair-first">{first}</div>
       <div className="oc-setting-control-pair-second">{second}</div>
     </div>
+  );
+}
+
+/** A single switch uses the same frame and text as the rest of workspace settings. */
+export function ToggleCard({ title, description, checked, disabled, onChange }: {
+  title: string;
+  description: string;
+  checked: boolean;
+  disabled?: boolean;
+  onChange: (checked: boolean) => void;
+}) {
+  return (
+    <SettingRows aria-label={title} highlighted={checked}>
+      <SettingRow
+        toggle
+        label={title}
+        description={description}
+        value={(
+          <Switch label={title} isLabelHidden value={checked} isDisabled={disabled} onChange={onChange} />
+        )}
+      />
+    </SettingRows>
   );
 }
