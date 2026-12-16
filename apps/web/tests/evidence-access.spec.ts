@@ -255,7 +255,7 @@ test("re-verifies session scope on Overview to Evidence and history navigation a
   await startLeakWatch("", ["Alpha shared check", "Alpha internal check", "Alpha observation detail"]);
   await page.goBack();
   await expect(page).toHaveURL("/");
-  await expect(summary.getByRole("link", { name: /^Failed checks\s*1\s*of 1/ })).toBeVisible();
+  await expect(summary.getByRole("link", { name: /^Failed checks\s*2\s*of 2/ })).toBeVisible();
   await expect(page.getByText(/Alpha/)).toHaveCount(0);
   expect(await readLeaks()).toEqual([]);
   await expectAccountRole(page, operatorChipLabel);
