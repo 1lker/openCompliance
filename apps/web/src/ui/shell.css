@@ -659,7 +659,7 @@ dialog.oc-command-menu {
   font-size: var(--text-supporting-size);
   line-height: var(--text-supporting-leading);
   color: var(--color-text-secondary);
-  white-space: nowrap;
+  text-align: center;
 }
 .workspace-tab-bar-item[aria-current="page"],
 .workspace-tab-bar-item[data-selected="true"] {

@@ -368,9 +368,7 @@ export function FilterBar({ label, count, endContent, children }: FilterBarProps
 
   const manageOverflow = canManageOverflow && !isNarrowPane;
   const sig = filterSignature(filterItems);
-  // On a phone every filter sits behind the one "Filters" button, so the toolbar stays one row.
-  const phoneFolds = narrow && !insideFilterBar && filterItems.length > 1;
-  const effectiveVisibleCount = phoneFolds ? 0 : manageOverflow
+  const effectiveVisibleCount = manageOverflow
     ? Math.min(visibleFilterCount, filterItems.length)
     : filterItems.length;
   const visibleFilters = filterItems.slice(0, effectiveVisibleCount);
