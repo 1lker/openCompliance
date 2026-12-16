@@ -45,12 +45,14 @@ pub struct CreatePrivacyRequest {
     details: String,
 }
 
-/// Pick a stable assignee who can read and act on the message, including custom grants.
+/// Both the public page and the write require an explicit opt-in and an eligible assignee.
+/// An absent settings row keeps intake closed, even in workspaces with a privacy holder.
 /// The register rechecks their permission under a row lock before inserting the request.
 async fn owner(connection: &mut PgConnection, slug: &str) -> Result<Option<String>, AppError> {
     sqlx::query_scalar(sqlx::AssertSqlSafe(format!(
         "SELECT m.member_id FROM workspace_members m
-         WHERE m.workspace_id = $1 AND {}
+         JOIN trust_center_settings s ON s.workspace_id = m.workspace_id
+         WHERE m.workspace_id = $1 AND s.public_visible AND s.privacy_requests_enabled AND {}
          ORDER BY m.member_id LIMIT 1",
         PRIVACY.member_sql("m")
     )))
@@ -84,6 +86,8 @@ pub async fn create(
     Path(slug): Path<String>,
     payload: Result<Json<CreatePrivacyRequest>, JsonRejection>,
 ) -> Result<StatusCode, AppError> {
+    let mut tx = super::public_intake(&state, &slug).await?;
+    let owner_member_id = owner(&mut tx, &slug).await?.ok_or_else(not_found)?;
     let Json(input) = payload.map_err(|_| invalid())?;
     if !valid_id(&input.request_id) {
         return Err(invalid());
@@ -97,8 +101,7 @@ pub async fn create(
     // Only the submitted fields participate in replay detection. The date and eligible
     // assignee can change between a successful submission and a retry.
     let request_digest = types::request_digest(&(&email, &details, input.request_type))?;
-    let mut tx = super::public_intake(&state, &slug, "privacy").await?;
-    let owner_member_id = owner(&mut tx, &slug).await?.ok_or_else(not_found)?;
+    super::limit_intake(&mut tx, &slug, "privacy").await?;
     let received_on = store::today_utc(&mut tx).await?;
     let (status, _) = store::create(
         &mut tx,

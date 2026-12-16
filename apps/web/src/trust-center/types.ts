@@ -88,6 +88,7 @@ export interface UpdatePublishedDocumentInput {
 export interface UpdateSettingsInput {
   publicVisible?: boolean;
   indexingEnabled?: boolean;
+  privacyRequestsEnabled?: boolean;
   subprocessorsEnabled: boolean;
   title?: string;
   summary?: string | null;

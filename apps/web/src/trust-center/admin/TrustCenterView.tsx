@@ -20,6 +20,7 @@ import { OverlayPresence } from "../../ui/overlay/OverlayPresence";
 import { Region } from "../../ui/Region";
 import { PageSkeleton } from "../../ui/states/PageSkeleton";
 import { WrittenText } from "../../ui/WrittenText";
+import { meets } from "../../workspace-session/capabilities";
 import type { NavigateSearchOptions } from "../../workspace-session/useWorkspaceNavigation";
 import {
   brandAccentLabels,
@@ -601,13 +602,19 @@ export default function TrustCenterView({
     ? filteredDocuments[peekIndex + 1]
     : undefined;
 
-  async function changePublication(key: "publicVisible" | "indexingEnabled", enabled: boolean) {
+  const canManagePrivacyIntake = meets(access, "workspace_administration:workspace");
+
+  async function changePublication(key: "publicVisible" | "indexingEnabled" | "privacyRequestsEnabled", enabled: boolean) {
     const result = await vm.updateSettings({
       subprocessorsEnabled: overview.settings.subprocessorsEnabled,
       [key]: enabled,
     });
     if (isTrustCenterFailure(result)) {
       if (result.message) toast.failed(result.message);
+      return;
+    }
+    if (key === "privacyRequestsEnabled") {
+      toast.done(enabled ? t("privacyEnabled") : t("privacyDisabled"));
       return;
     }
     toast.done(key === "publicVisible"
@@ -1032,6 +1039,13 @@ export default function TrustCenterView({
               checked={overview.settings.frameworksEnabled}
               disabled={vm.isUpdatingSettings}
               onChange={(next) => void handleFrameworks(next)}
+            />
+            <ToggleCard
+              title={t("privacyRequests")}
+              description={canManagePrivacyIntake ? t("privacyDescription") : t("privacyAdminOnly")}
+              checked={overview.settings.privacyRequestsEnabled}
+              disabled={!canManagePrivacyIntake || vm.isUpdatingSettings}
+              onChange={(next) => void changePublication("privacyRequestsEnabled", next)}
             />
           </Region>
 

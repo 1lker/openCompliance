@@ -1,4 +1,10 @@
 {
+  "activityPublished": "Güven Merkezi güncellemesi yayımlandı",
+  "privacyRequests": "Gizlilik talepleri",
+  "privacyDescription": "Ziyaretçiler kişisel verileriyle ilgili talep gönderebilir. Her talep için yanıt süresi başlar ve talep gizlilik yetkisi olan bir üyeye atanır.",
+  "privacyAdminOnly": "Ziyaretçilerin gizlilik talebi gönderip gönderemeyeceğini yalnızca çalışma alanı yöneticileri değiştirebilir.",
+  "privacyEnabled": "Gizlilik talepleri etkinleştirildi",
+  "privacyDisabled": "Gizlilik talepleri devre dışı bırakıldı",
   "sections": "Güven Merkezi bölümleri",
   "overviewFailed": "Güven Merkezi yenilenemedi",
   "overviewStale": "Güven Merkezi’nin son yüklenen hâli gösteriliyor.",

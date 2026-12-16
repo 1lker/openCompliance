@@ -49,3 +49,23 @@ CREATE TABLE trust_center_intake_limits (
     submissions integer NOT NULL DEFAULT 1,
     PRIMARY KEY (workspace_id, kind)
 );
+
+-- Existing Trust Centers must opt in before visitors can create data subject requests.
+ALTER TABLE trust_center_settings
+    ADD COLUMN privacy_requests_enabled boolean NOT NULL DEFAULT false;
+
+-- Preserve every Activity kind already installed on this database.
+DO $$
+DECLARE
+    previous_check text;
+BEGIN
+    SELECT pg_get_expr(conbin, conrelid) INTO STRICT previous_check
+    FROM pg_constraint
+    WHERE conrelid = 'access_events'::regclass AND conname = 'access_events_kind_check';
+    ALTER TABLE access_events DROP CONSTRAINT access_events_kind_check;
+    EXECUTE format(
+        'ALTER TABLE access_events ADD CONSTRAINT access_events_kind_check CHECK ((%s) OR kind = %L)',
+        previous_check, 'trust_center_update_published'
+    );
+END;
+$$;

@@ -321,6 +321,7 @@ const labels = new Map<string, string | (() => string)>([
   ["trust_center_document_published", "Trust Center document published"],
   ["trust_center_document_updated", "Trust Center document updated"],
   ["trust_center_document_withdrawn", "Trust Center document withdrawn"],
+  ["trust_center_update_published", () => i18n.t("trust-updates:activityPublished")],
   ["trust_center_settings_updated", "Trust Center settings updated"],
   ["trust_center_access_approved", "Trust Center access request approved"],
   ["trust_center_access_declined", "Trust Center access request declined"],

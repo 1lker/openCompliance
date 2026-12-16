@@ -1,4 +1,10 @@
 {
+  "activityPublished": "Trust Center update published",
+  "privacyRequests": "Privacy requests",
+  "privacyDescription": "Let visitors submit data subject requests. Each request starts a response deadline and goes to a member with privacy access.",
+  "privacyAdminOnly": "Only a workspace administrator can change whether visitors can submit data subject requests.",
+  "privacyEnabled": "Privacy requests enabled",
+  "privacyDisabled": "Privacy requests disabled",
   "sections": "Trust Center sections",
   "overviewFailed": "Trust Center could not be refreshed",
   "overviewStale": "Showing the last loaded Trust Center state.",

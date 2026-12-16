@@ -158,26 +158,33 @@ pub async fn publish(
     .await
     .map_err(errors::database_unavailable)?
     .ok_or_else(|| conflict(ErrorCode::RequestIdReused))?;
-    if let Some(id) = created
-        && mailer.is_some()
-    {
-        sqlx::query(
-            "INSERT INTO trust_center_mail (workspace_id, subscriber_id, update_id)
-             SELECT workspace_id, id, $2 FROM trust_center_subscribers
-             WHERE workspace_id = $1 AND confirmed_at IS NOT NULL FOR KEY SHARE",
+    let status = if let Some(id) = created {
+        access::event(
+            &mut tx,
+            workspace,
+            &member.member_id,
+            "trust_center_update_published",
+            None,
         )
-        .bind(workspace)
-        .bind(id)
-        .execute(&mut *tx)
         .await
-        .map_err(errors::database_input)?;
-    }
-    tx.commit().await.map_err(errors::database_unavailable)?;
-    let status = if created.is_some() {
+        .map_err(errors::database_unavailable)?;
+        if mailer.is_some() {
+            sqlx::query(
+                "INSERT INTO trust_center_mail (workspace_id, subscriber_id, update_id)
+                 SELECT workspace_id, id, $2 FROM trust_center_subscribers
+                 WHERE workspace_id = $1 AND confirmed_at IS NOT NULL FOR KEY SHARE",
+            )
+            .bind(workspace)
+            .bind(id)
+            .execute(&mut *tx)
+            .await
+            .map_err(errors::database_input)?;
+        }
         StatusCode::CREATED
     } else {
         StatusCode::OK
     };
+    tx.commit().await.map_err(errors::database_unavailable)?;
     Ok((
         status,
         Json(TrustCenterUpdateResponse {

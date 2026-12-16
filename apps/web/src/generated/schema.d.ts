@@ -32944,6 +32944,7 @@ export interface components {
             /** @description Address visitors write to with security questions. */
             contactEmail: string | null;
             documents: components["schemas"]["PublicTrustCenterDocument"][];
+            emailEnabled: boolean;
             faqs: components["schemas"]["TrustCenterFaq"][];
             /** @description Where the organisation's favicon is served; null when none is set. */
             faviconUrl: string | null;
@@ -32951,9 +32952,10 @@ export interface components {
             frameworks: components["schemas"]["PublicFramework"][];
             links: components["schemas"]["TrustCenterLink"][];
             /** @description Where the workspace's logo is served; null when none is uploaded. */
-            logoUrl?: string | null;
+            logoUrl: string | null;
             /** @description Whether a visitor must accept confidentiality terms before opening documents shared on request. */
             ndaRequired: boolean;
+            privacyRequestsEnabled: boolean;
             /** @description The organisation's privacy notice. */
             privacyUrl: string | null;
             slug: string;
@@ -32963,8 +32965,6 @@ export interface components {
             title: string;
             /** Format: date-time */
             updatedAt: string | null;
-            emailEnabled: boolean;
-            privacyRequestsEnabled: boolean;
             updates: components["schemas"]["TrustCenterUpdate"][];
         };
         /** @description One currently published document as anonymous Trust Center visitors see it. */
@@ -39657,6 +39657,7 @@ export interface components {
              * @description Version of `ndaText`; it goes up each time the text changes.
              */
             ndaVersion: number | null;
+            privacyRequestsEnabled: boolean;
             /** @description The organisation's privacy notice. */
             privacyUrl: string | null;
             /**
@@ -40117,6 +40118,8 @@ export interface components {
              *     preserves them. A changed text becomes a new version.
              */
             ndaText?: string | null;
+            /** @description Administrators can opt in to public privacy intake. Omit to keep the current choice. */
+            privacyRequestsEnabled?: boolean | null;
             /** @description An `https://` privacy notice; null or blank removes it, omitted preserves it. */
             privacyUrl?: string | null;
             publicVisible?: boolean | null;
@@ -101602,7 +101605,7 @@ export interface operations {
                     "application/json": components["schemas"]["ApiError"];
                 };
             };
-            /** @description The route does not admit the member's role */
+            /** @description Changing public privacy intake requires workspace administration; or the route does not admit the member's role */
             403: {
                 headers: {
                     [name: string]: unknown;

@@ -115,6 +115,7 @@ pub(crate) struct TrustCenterSettings {
     summary: Option<String>,
     public_visible: bool,
     indexing_enabled: bool,
+    privacy_requests_enabled: bool,
     subprocessors_enabled: bool,
     /// Whether the public page lists the workspace's active frameworks.
     frameworks_enabled: bool,
@@ -238,6 +239,8 @@ pub struct UpdateTrustCenterSettings {
     member_id: String,
     public_visible: Option<bool>,
     indexing_enabled: Option<bool>,
+    /// Administrators can opt in to public privacy intake. Omit to keep the current choice.
+    privacy_requests_enabled: Option<bool>,
     subprocessors_enabled: bool,
     /// Public Trust Center heading, up to 160 characters; omitted preserves the current title.
     #[serde(default)]
@@ -445,6 +448,7 @@ struct StoredSettings {
     summary: Option<String>,
     public_visible: bool,
     indexing_enabled: bool,
+    privacy_requests_enabled: bool,
     subprocessors_enabled: bool,
     frameworks_enabled: bool,
     nda_text: Option<String>,
@@ -581,11 +585,10 @@ async fn is_visible(connection: &mut PgConnection, slug: &str) -> Result<bool, A
     Ok(visible.unwrap_or(true))
 }
 
-/// Serialize each public form's writes and cap them independently per workspace.
+/// Hold the visibility and settings locks through the public write.
 async fn public_intake(
     state: &AppState,
     slug: &str,
-    kind: &str,
 ) -> Result<Transaction<'static, Postgres>, AppError> {
     state.access.require_private_mode()?;
     if !valid_id(slug) || slug == access::DEMO_WORKSPACE {
@@ -599,6 +602,15 @@ async fn public_intake(
     if !is_visible(&mut tx, slug).await? {
         return Err(not_found());
     }
+    Ok(tx)
+}
+
+/// Serialize each public form's writes and cap them independently per workspace.
+async fn limit_intake(
+    connection: &mut PgConnection,
+    slug: &str,
+    kind: &str,
+) -> Result<(), AppError> {
     let count: i32 = sqlx::query_scalar(
         "INSERT INTO trust_center_intake_limits AS l (workspace_id, kind) VALUES ($1, $2)
          ON CONFLICT (workspace_id, kind) DO UPDATE SET
@@ -610,13 +622,13 @@ async fn public_intake(
     )
     .bind(slug)
     .bind(kind)
-    .fetch_one(&mut *tx)
+    .fetch_one(connection)
     .await
     .map_err(errors::database_unavailable)?;
     if count > 100 {
         return Err(AppError::too_many_requests(ErrorCode::RateLimited));
     }
-    Ok(tx)
+    Ok(())
 }
 
 /// The public page's canonical address for `workspace_id`.
@@ -663,7 +675,8 @@ async fn load_settings(
 ) -> Result<TrustCenterSettings, AppError> {
     let public_url = public_url(access, workspace_id);
     let statement = format!(
-        "SELECT s.title, s.summary, s.public_visible, s.indexing_enabled, s.subprocessors_enabled, s.frameworks_enabled,
+        "SELECT s.title, s.summary, s.public_visible, s.indexing_enabled, s.privacy_requests_enabled,
+                s.subprocessors_enabled, s.frameworks_enabled,
                 n.body AS nda_text, s.nda_version, s.access_days, s.contact_email,
                 s.privacy_url, s.auto_approve_domains, s.nda_exempt, s.brand_accent,
                 s.favicon, s.custom_domain, s.custom_domain_token, s.custom_domain_verified_at,
@@ -690,6 +703,7 @@ async fn load_settings(
             summary: row.summary,
             public_visible: row.public_visible,
             indexing_enabled: row.indexing_enabled,
+            privacy_requests_enabled: row.privacy_requests_enabled,
             subprocessors_enabled: row.subprocessors_enabled,
             frameworks_enabled: row.frameworks_enabled,
             nda_text: row.nda_text,
@@ -731,6 +745,7 @@ async fn load_settings(
             summary: None,
             public_visible: true,
             indexing_enabled: true,
+            privacy_requests_enabled: false,
             subprocessors_enabled: false,
             frameworks_enabled: false,
             nda_text: None,
@@ -896,6 +911,7 @@ fn settings_rejection(rejection: JsonRejection) -> AppError {
     responses(
         (status = 200, description = "Trust Center settings updated and recorded in Activity", body = TrustCenterSettingsResponse),
         (status = 400, description = "Invalid Trust Center settings", body = ApiError),
+        (status = 403, description = "Changing public privacy intake requires workspace administration", body = ApiError),
         (status = 404, description = "Workspace unavailable in this scope", body = ApiError),
         (status = 409, description = "Another workspace already uses this custom domain", body = ApiError),
         (status = 413, description = "The settings update is larger than its limit", body = ApiError),
@@ -910,6 +926,9 @@ pub async fn update_settings(
     let (mut tx, member) = access::guard(&state, &headers).await?;
     let Json(input) = payload.map_err(settings_rejection)?;
     bind_actor(&member, &input.workspace_id, &input.member_id)?;
+    if input.privacy_requests_enabled.is_some() && !member.has_workspace_administration() {
+        return Err(route_guard::wrong_role_error());
+    }
 
     #[derive(FromRow)]
     struct Existing {
@@ -1045,15 +1064,16 @@ pub async fn update_settings(
              (workspace_id, title, summary, subprocessors_enabled, frameworks_enabled,
               nda_version, access_days, updated_by_member_id, contact_email, privacy_url,
               auto_approve_domains, nda_exempt, brand_accent, favicon, favicon_content_type,
-              public_visible, indexing_enabled, updated_at)
+              public_visible, indexing_enabled, privacy_requests_enabled, updated_at)
          VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15,
-                 COALESCE($16, true), COALESCE($17, true),
+                 COALESCE($16, true), COALESCE($17, true), COALESCE($18, false),
                  statement_timestamp())
          ON CONFLICT (workspace_id) DO UPDATE
              SET title = EXCLUDED.title,
                  summary = EXCLUDED.summary,
                  public_visible = COALESCE($16, trust_center_settings.public_visible),
                  indexing_enabled = COALESCE($17, trust_center_settings.indexing_enabled),
+                 privacy_requests_enabled = COALESCE($18, trust_center_settings.privacy_requests_enabled),
                  subprocessors_enabled = EXCLUDED.subprocessors_enabled,
                  frameworks_enabled = EXCLUDED.frameworks_enabled,
                  nda_version = EXCLUDED.nda_version,
@@ -1085,6 +1105,7 @@ pub async fn update_settings(
     .bind(&favicon_content_type)
     .bind(input.public_visible)
     .bind(input.indexing_enabled)
+    .bind(input.privacy_requests_enabled)
     .execute(&mut *tx)
     .await
     .map_err(errors::database_input)?;

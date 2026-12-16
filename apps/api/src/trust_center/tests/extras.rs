@@ -515,6 +515,16 @@ async fn check_subscription_boundary(fx: &Fixture, app: &Router) {
     assert!(!public.to_string().contains("example.invalid"));
     assert!(!public.to_string().contains(&token));
 
+    // A post is public even without SMTP. Replays and blocked posts leave no extra event.
+    let (status, _) = call_json(
+        &fx.app,
+        Method::POST,
+        publish_path,
+        Some(&fx.operator),
+        Some(post("without-mail")),
+    )
+    .await;
+    assert_eq!(status, StatusCode::CREATED);
     let (status, _) = settings(fx, app, json!({"publicVisible":false})).await;
     assert_eq!(status, StatusCode::OK);
     let (status, _) = call_json(
@@ -526,6 +536,19 @@ async fn check_subscription_boundary(fx: &Fixture, app: &Router) {
     )
     .await;
     assert_eq!(status, StatusCode::CONFLICT);
+    let (status, activity) = call_json(
+        app,
+        Method::GET,
+        "/api/workspace/activity?kind=trust_center_update_published",
+        Some(&fx.operator),
+        None,
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{activity}");
+    let events = activity["events"].as_array().unwrap();
+    assert_eq!(events.len(), 3);
+    assert!(events.iter().all(|event| event["memberId"] == "priya"));
+
     let (status, _) = call_json(
         app,
         Method::POST,

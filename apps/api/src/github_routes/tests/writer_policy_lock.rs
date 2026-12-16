@@ -66,7 +66,7 @@ fn writers() -> [Writer; 221] {
                     "title": "Privacy notice", "body": "The notice has changed."
                 })
             },
-            event: None,
+            event: Some("trust_center_update_published"),
         },
         Writer {
             name: "plan an audit",

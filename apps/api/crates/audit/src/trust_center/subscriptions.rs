@@ -49,7 +49,8 @@ pub async fn subscribe(
         SubscriptionLanguage::En => "en",
         SubscriptionLanguage::Tr => "tr",
     };
-    let mut tx = public_intake(&state, &slug, "subscription").await?;
+    let mut tx = public_intake(&state, &slug).await?;
+    limit_intake(&mut tx, &slug, "subscription").await?;
     if mailer.is_none() {
         return Err(AppError::service_unavailable(ErrorCode::AccessUnavailable));
     }

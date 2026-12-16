@@ -75381,7 +75381,7 @@
             }
           },
           "403": {
-            "description": "The route does not admit the member's role",
+            "description": "Changing public privacy intake requires workspace administration; or the route does not admit the member's role",
             "content": {
               "application/json": {
                 "schema": {
@@ -155433,6 +155433,7 @@
           "links",
           "brandAccent",
           "faviconUrl",
+          "logoUrl",
           "faqs"
         ],
         "properties": {
@@ -155459,6 +155460,9 @@
             "items": {
               "$ref": "#/components/schemas/PublicTrustCenterDocument"
             }
+          },
+          "emailEnabled": {
+            "type": "boolean"
           },
           "faqs": {
             "type": "array",
@@ -155497,6 +155501,9 @@
             "type": "boolean",
             "description": "Whether a visitor must accept confidentiality terms before opening documents shared on request."
           },
+          "privacyRequestsEnabled": {
+            "type": "boolean"
+          },
           "privacyUrl": {
             "type": [
               "string",
@@ -155531,12 +155538,6 @@
               "null"
             ],
             "format": "date-time"
-          },
-          "emailEnabled": {
-            "type": "boolean"
-          },
-          "privacyRequestsEnabled": {
-            "type": "boolean"
           },
           "updates": {
             "type": "array",
@@ -178424,6 +178425,7 @@
           "summary",
           "publicVisible",
           "indexingEnabled",
+          "privacyRequestsEnabled",
           "subprocessorsEnabled",
           "frameworksEnabled",
           "ndaText",
@@ -178532,6 +178534,9 @@
             ],
             "format": "int32",
             "description": "Version of `ndaText`; it goes up each time the text changes."
+          },
+          "privacyRequestsEnabled": {
+            "type": "boolean"
           },
           "privacyUrl": {
             "type": [
@@ -180171,6 +180176,13 @@
               "null"
             ],
             "description": "Confidentiality terms, up to 10,000 characters; null or blank removes them, omitted\npreserves them. A changed text becomes a new version."
+          },
+          "privacyRequestsEnabled": {
+            "type": [
+              "boolean",
+              "null"
+            ],
+            "description": "Administrators can opt in to public privacy intake. Omit to keep the current choice."
           },
           "privacyUrl": {
             "type": [
