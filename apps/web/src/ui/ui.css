@@ -3,6 +3,11 @@ html, body {
   color: var(--color-text-primary);
 }
 
+/* Inter at text sizes runs a little loose; -0.006 em is its own recommended tracking at 14 px. Headings set their own. */
+body {
+  letter-spacing: -0.006em;
+}
+
 .workspace-app,
 .oc-page-root {
   display: contents;
@@ -187,19 +192,19 @@ html, body {
 
 /*
  * One page title step on every page type (design-system page-frame, 16 Dec 2026; the record title of PR #1048):
- * 28 / 34 semibold with a slightly tightened tracking, 24 / 30 below 640 px. Astryx has no 28 px step, so the two
- * custom properties hold it in one place; `PageHeader` centres the header actions on `--oc-page-title-leading`. A
+ * 24 / 32 semibold with tightened tracking, 22 / 28 below 640 px (Inter runs wider than the face before it, so the
+ * title stepped down from 28 px with the Indigo direction, Dec 2026). The two custom properties hold it in one place; `PageHeader` centres the header actions on `--oc-page-title-leading`. A
  * title drawn at the section-heading step (the Settings dialog's pane) keeps that step.
  */
 .oc-page-header {
-  --oc-page-title-size: 1.75rem;
-  --oc-page-title-leading: 2.125rem;
+  --oc-page-title-size: 1.5rem;
+  --oc-page-title-leading: 2rem;
 }
 
 @media (width < 40rem) {
   .oc-page-header {
-    --oc-page-title-size: 1.5rem;
-    --oc-page-title-leading: 1.875rem;
+    --oc-page-title-size: 1.375rem;
+    --oc-page-title-leading: 1.75rem;
   }
 }
 
@@ -207,7 +212,7 @@ html, body {
   font-size: var(--oc-page-title-size);
   line-height: var(--oc-page-title-leading);
   font-weight: var(--font-weight-semibold);
-  letter-spacing: -0.015em;
+  letter-spacing: -0.022em;
   text-wrap: balance;
 }
 
@@ -1245,12 +1250,12 @@ textarea::placeholder {
 }
 
 /*
- * Monospace takes Figtree's x-height (0.5 of the size), so a repository name or a fingerprint is no taller than the
- * words beside it: SF Mono, Consolas and Liberation Mono run about 6 % larger at the same size.
+ * Monospace takes Inter's x-height (0.546 of the size), so a repository name or a fingerprint is no taller than the
+ * words beside it, in JetBrains Mono and in a fallback face alike.
  */
 :where(code, kbd, samp, pre),
 .oc-machine-text {
-  font-size-adjust: 0.5;
+  font-size-adjust: 0.546;
 }
 
 /* A hyphen of a requirement code with the character after it: the line never breaks between them (RequirementCode). */
@@ -2589,6 +2594,18 @@ a:has(.oc-break-at-separators) {
 
 [data-tone="muted"] .oc-segment[data-variant="neutral"],
 [data-tone="muted"] .oc-segment-swatch[data-variant="neutral"] {
+  background-color: var(--color-background-gray);
+}
+
+/*
+ * Requirements met (`ReadinessRows`) is progress, not a verdict: the met part is the success solid on the neutral
+ * track, where a red remainder made a framework at 9 % read as a failure.
+ */
+.oc-readiness-row-bar [data-tone="muted"] .oc-segment[data-variant="success"] {
+  background-color: var(--color-success);
+}
+
+.oc-readiness-row-bar [data-tone="muted"] .oc-segment[data-variant="error"] {
   background-color: var(--color-background-gray);
 }
 

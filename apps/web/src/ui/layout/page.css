@@ -116,6 +116,13 @@
     min-inline-size: calc(var(--spacing-12) * 3 + var(--spacing-6));
   }
 
+  /* The search is 200 px wide where it does not grow: a text field's own width follows the typeface's average
+   * character width, so the row would change with the font and fold filters into "Filters" sooner. */
+  .oc-filter-bar-controls > :has(input:is([type="search"], [enterkeyhint="search"])),
+  .oc-filter-bar-controls > :has(input:is([type="search"], [enterkeyhint="search"])) input {
+    inline-size: calc(var(--spacing-12) * 4 + var(--spacing-2));
+  }
+
   /*
    * Line test: pull a borderless ghost filter trigger that starts a toolbar left by Astryx's ghost
    * inline padding (--spacing-3) so its label aligns flush with the content left edge while

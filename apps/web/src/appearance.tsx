@@ -23,11 +23,22 @@ import { startThemeTransition, watchThemeRevealOrigin } from "./ui/motion/themeT
 import { OverlayPresence } from "./ui/overlay/OverlayPresence";
 import { AppearanceGlyph } from "./ui/nav-icons";
 
-const storageKey = "open-compliance.appearance";
-const legacyStorageKey = "portable-compliance.appearance";
+/** `v2` since the Indigo default (Dec 2026): a choice saved under an older key keeps its mode and any colour accent. */
+const storageKey = "open-compliance.appearance.v2";
+const legacyStorageKeys = ["open-compliance.appearance", "portable-compliance.appearance"] as const;
 const publicThemeStorageKey = "open-compliance.public-theme";
 const modeLabels = { light: "Light", dark: "Dark", system: "System" } as const;
+/**
+ * Indigo is the product's accent and the default. Its stops are the iris scale's: 35 and 85 the solid in each mode, 90
+ * and 25 the tint, 20 a selected row in dark mode. Violet stays a theme for public pages whose organisation chose it
+ * (`BrandAccent`); the workspace picker leaves it out, beside Indigo it is the same choice twice.
+ */
+const indigoPalette = {
+  light: { "35": "#5753c9", "90": "#e6e7ff" },
+  dark: { "20": "#202248", "25": "#262a65", "85": "#6562d8" },
+} as const;
 const accents = {
+  indigo: { label: "Indigo", palette: indigoPalette },
   monochrome: { label: "Monochrome", palette: neutralPalettes.neutral },
   blue: { label: "Blue", palette: neutralPalettes.blue },
   violet: { label: "Violet", palette: neutralPalettes.purple },
@@ -44,7 +55,9 @@ export type Appearance = { mode: Mode; accent: Accent };
 export type ThemeMode = Mode;
 
 // A first visit follows the device (prefers-color-scheme) until the reader picks a mode.
-const defaultAppearance: Appearance = { mode: "system", accent: "monochrome" };
+const defaultAppearance: Appearance = { mode: "system", accent: "indigo" };
+/** The accents the workspace's Appearance picker offers, a 4 x 2 grid. */
+const pickerAccents = ["indigo", "monochrome", "blue", "teal", "cyan", "pink", "orange", "amber"] as const satisfies readonly Accent[];
 const defaultPublicMode: Mode = "system";
 
 function isMode(value: unknown): value is Mode {
@@ -75,14 +88,16 @@ function readPublicMode(): Mode {
 
 function readAppearance(): Appearance {
   try {
-    const saved = JSON.parse(
-      window.localStorage.getItem(storageKey)
-        ?? window.localStorage.getItem(legacyStorageKey)
-        ?? "null",
-    ) as Partial<Appearance> | null;
+    const current = window.localStorage.getItem(storageKey);
+    const legacy = legacyStorageKeys.map((key) => window.localStorage.getItem(key)).find((value) => value !== null);
+    const saved = JSON.parse(current ?? legacy ?? "null") as Partial<Appearance> | null;
+    // Before Indigo every visit saved "monochrome" without anyone choosing it, so an older key's monochrome (and
+    // violet, which Indigo replaces in the picker) becomes the default; a colour someone picked stays.
+    const keepsAccent = isAccent(saved?.accent)
+      && (current !== null ? saved.accent !== "violet" : saved.accent !== "monochrome" && saved.accent !== "violet");
     const appearance: Appearance = {
       mode: isMode(saved?.mode) ? saved.mode : defaultAppearance.mode,
-      accent: isAccent(saved?.accent) ? saved.accent : defaultAppearance.accent,
+      accent: keepsAccent && isAccent(saved?.accent) ? saved.accent : defaultAppearance.accent,
     };
     if (!publicRouteActive) syncDocumentMode(appearance.mode);
     return appearance;
@@ -119,8 +134,8 @@ type Step = 1 | 2 | 3 | 4 | 5 | 6 | 7 | 8 | 9 | 10 | 11 | 12;
 type StepIndex = 0 | 1 | 2 | 3 | 4 | 5 | 6 | 7 | 8 | 9 | 10 | 11;
 
 const grayScale: Scale = {
-  light: ["#ffffff", "#f7f7f7", "#f1f1f1", "#ececec", "#e6e6e6", "#e3e3e3", "#dbdbdb", "#878787", "#b2b2b2", "#a6a6a6", "#5e5e5e", "#1b1b1b"],
-  dark: ["#111111", "#1b1b1b", "#262626", "#2b2b2b", "#323232", "#363636", "#454545", "#777777", "#5a5a5a", "#646464", "#9e9e9e", "#f1f1f1"],
+  light: ["#ffffff", "#f8f9fb", "#f0f1f4", "#e8e9ee", "#e0e2e8", "#d8dae2", "#cccfd8", "#82859a", "#b0b3c0", "#a3a6b4", "#5c606b", "#1a1d26"],
+  dark: ["#0d0e12", "#14151a", "#1c1e24", "#23252c", "#2a2d35", "#333640", "#40444f", "#747987", "#565b68", "#626775", "#a9adb8", "#eceef2"],
 };
 
 /**
@@ -129,8 +144,8 @@ const grayScale: Scale = {
  */
 type AlphaStep = 2 | 3 | 4 | 5 | 6 | 7;
 const grayAlpha: { readonly light: Record<AlphaStep, string>; readonly dark: Record<AlphaStep, string> } = {
-  light: { 2: "#00000008", 3: "#0000000e", 4: "#00000013", 5: "#0000001a", 6: "#0000001c", 7: "#00000024" },
-  dark: { 2: "#ffffff06", 3: "#ffffff0c", 4: "#ffffff12", 5: "#ffffff1a", 6: "#ffffff1e", 7: "#ffffff2f" },
+  light: { 2: "#0b103006", 3: "#0b10300f", 4: "#0b103017", 5: "#0b10301f", 6: "#0b103027", 7: "#0b103033" },
+  dark: { 2: "#dfe4ff05", 3: "#dfe4ff0b", 4: "#dfe4ff14", 5: "#dfe4ff1d", 6: "#dfe4ff29", 7: "#dfe4ff39" },
 };
 
 /** The four status hues; one design language with the severity ramp (DESIGN.md 2.1). */
@@ -256,8 +271,20 @@ function step(scale: "gray" | keyof typeof statusScales, n: Step | `a${AlphaStep
  */
 /** A floating surface's light-mode edge: a 7 % hairline ring under its shadow (shadcn's `border` with `shadow-md`). */
 const floatingEdge = "0 0 0 1px light-dark(oklch(0 0 0 / 7%), transparent)";
+/**
+ * Inter for every piece of interface text (its optical-size axis draws headings in the display cut), JetBrains Mono for
+ * identifiers. Both ship with the app as variable woff2 files (`main.tsx`), so a page never waits on a network.
+ */
+const systemSans = '-apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif';
+const typefaceTokens = {
+  "--font-family-body": `"Inter Variable", ${systemSans}`,
+  "--font-family-heading": `"Inter Variable", ${systemSans}`,
+  "--font-family-code": '"JetBrains Mono Variable", ui-monospace, "SF Mono", Menlo, Consolas, monospace',
+} as const;
+
 const foundationTokens = {
   ...colourRoleTokens,
+  ...typefaceTokens,
   "--radius-container": "0.75rem",
   "--focus-outline-offset": "2px",
   "--text-heading-3-weight": "var(--font-weight-semibold)",
@@ -301,16 +328,16 @@ const foundationAdaptations: ThemeAdaptations = {
 /** Page and section titles tighten slightly as they grow (Geist and Tailwind `tracking-tight`); body text keeps 0. */
 const headingComponents = {
   heading: {
-    "level:1": { letterSpacing: "-0.015em" },
-    "level:2": { letterSpacing: "-0.01em" },
+    "level:1": { letterSpacing: "-0.022em" },
+    "level:2": { letterSpacing: "-0.017em" },
   },
 } as const;
 
-/** A progress bar's track is the border of an interactive component (gray 7), so the bar's whole length reads. */
+/** A progress bar's track is the pressed fill (gray 5): the whole length reads, and the accent fill stands clear of it. */
 const progressBarComponents = {
   "progress-bar": {
     base: {
-      "--color-background-muted": step("gray", 7),
+      "--color-background-muted": step("gray", 5),
     },
   },
 } as const;
@@ -580,6 +607,31 @@ function selectedRowComponents(palette: (typeof accents)[Accent]["palette"]) {
   } as const;
 }
 
+/**
+ * Indigo's inks. Its solid carries white text in both modes (6.0:1 light, 4.9:1 dark); accent text and icons take the
+ * scale's step 11 (5.6:1 on the muted step 3, 7.9:1 in dark mode), which the solid does not reach on a dark page.
+ */
+const indigoInkTokens = {
+  "--color-on-accent": ["#ffffff", "#ffffff"],
+  "--color-text-accent": ["#5450c4", "#b1a9ff"],
+  "--color-icon-accent": ["#5450c4", "#b1a9ff"],
+} satisfies Record<string, [string, string]>;
+
+/**
+ * The current marker (the current tab, the current page in the sidebar): a soft fill with strong ink, one pair per
+ * accent. Indigo: the tint with the scale's step 12 ink (7.4:1 light, 8.0:1 dark). Monochrome: the neutral step 5 with
+ * primary ink. The other accents: their tint with primary ink.
+ */
+function currentMarkerTokens(value: Accent): Record<string, string | [string, string]> {
+  if (value === "monochrome") {
+    return { "--oc-current-bg": pick(grayScale, 5), "--oc-current-ink": pick(grayScale, 12) };
+  }
+  if (value === "indigo") {
+    return { "--oc-current-bg": "var(--color-accent-muted)", "--oc-current-ink": ["#3f3c9a", "#c9c4ff"] };
+  }
+  return { "--oc-current-bg": "var(--color-accent-muted)", "--oc-current-ink": pick(grayScale, 12) };
+}
+
 function accentColors(value: Accent): [string, string] {
   if (value === "monochrome") {
     return pick(grayScale, 12);
@@ -598,7 +650,7 @@ const monochromeTheme = defineTheme({
     ...foundationTokens,
     ...controlRadiusTokens,
   },
-  localTokens: { ...measuredLocalTokens, ...colourScaleTokens },
+  localTokens: { ...measuredLocalTokens, ...colourScaleTokens, ...currentMarkerTokens("monochrome") },
   components: {
     ...appComponents,
     ...headingComponents,
@@ -622,10 +674,11 @@ function accentTheme(value: Exclude<Accent, "monochrome">) {
       "--color-accent-muted": [palette.light["90"], palette.dark["25"]],
       "--color-text-accent": accent,
       "--color-icon-accent": accent,
+      ...(value === "indigo" ? indigoInkTokens : {}),
       ...foundationTokens,
       ...controlRadiusTokens,
     },
-    localTokens: { ...measuredLocalTokens, ...colourScaleTokens },
+    localTokens: { ...measuredLocalTokens, ...colourScaleTokens, ...currentMarkerTokens(value) },
     components: { ...appComponents, ...headingComponents, ...overlayComponents, ...selectedRowComponents(palette) },
   });
 }
@@ -742,7 +795,7 @@ function subscribeAppearance(listener: () => void) {
           notifyAppearanceListeners();
         }
       }
-      if (event.key !== null && event.key !== storageKey && event.key !== legacyStorageKey) return;
+      if (event.key !== null && event.key !== storageKey) return;
       const next = readAppearance();
       const current = getAppearanceSnapshot();
       if (current.mode === next.mode && current.accent === next.accent) return;
@@ -915,7 +968,8 @@ export function AppearanceMenuItems({
       </DropdownMenuGroup>
       <DropdownMenuDivider />
       <AppearanceAccentGrid
-        options={(Object.entries(accents) as [Accent, (typeof accents)[Accent]][]).map(([value, { label }]) => {
+        options={pickerAccents.map((value) => {
+          const { label } = accents[value];
           const [lightColor, darkColor] = accentColors(value);
           return {
             value,
@@ -953,7 +1007,8 @@ export function AppearanceDialogHost() {
         onModeChange={(mode) => {
           if (isMode(mode)) setAppearance((current) => ({ ...current, mode }));
         }}
-        accents={(Object.entries(accents) as [Accent, (typeof accents)[Accent]][]).map(([value, { label }]) => {
+        accents={pickerAccents.map((value) => {
+          const { label } = accents[value];
           const [lightColor, darkColor] = accentColors(value);
           return { value, label, color: `light-dark(${lightColor}, ${darkColor})` };
         })}
