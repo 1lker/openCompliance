@@ -29,7 +29,7 @@ import { isRoleRestricted } from "../workspace-session/selectors";
 import { milestoneDate } from "./homeDescription";
 import { AuditPhases } from "./AuditPhases";
 import { HOME_PREVIEW_LIMIT, LoadedAt, useHomeRead } from "./homeReads";
-import { usePeopleShareTiles } from "./PeopleShares";
+import { PeopleShares, usePeopleShares } from "./PeopleShares";
 
 function frameworkRowsKey(access: WorkspaceAccess) {
   return `open-compliance.home-framework-rows:${sessionScopeKey(access).join("|")}`;
@@ -314,7 +314,7 @@ export default function HomeCounts({ access, overview, onAccessChange }: {
   const canActivate = !isRoleRestricted(access, "frameworks");
   const showsFrameworks = access.workspaceId !== "demo" && reachesSection(access, "frameworkCounts") && !withdrawn
     && !(loaded && active.length === 0 && !canActivate);
-  const shares = usePeopleShareTiles(access);
+  const shares = usePeopleShares(access);
   return (
     <>
       <AsideSection title="Checks">
@@ -343,7 +343,7 @@ export default function HomeCounts({ access, overview, onAccessChange }: {
           )}
         </AsideSection>
       )}
-      {shares}
+      <PeopleShares shares={shares} />
     </>
   );
 }

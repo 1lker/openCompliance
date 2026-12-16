@@ -149,7 +149,8 @@ test("an administrator uploads a logo and removes it again", async ({ page }) =>
   expect(state.logoWrites).toEqual(["PUT", "DELETE"]);
 });
 
-test("Home counts acknowledgements and completed training as counts of the assigned ones, never as a percentage", async ({ page }) => {
+/** A set-up workspace whose people figures are 3 of 5 policy acknowledgements recorded and 1 of 3 assigned trainings complete. */
+async function mockPeopleFigures(page: Page) {
   await mockSetup(page, { profile: finishedProfile, website: "https://northwind.example", invited: true });
   await page.route("**/api/workspace/setup-checklist", (route) => route.fulfill({
     json: {
@@ -175,10 +176,23 @@ test("Home counts acknowledgements and completed training as counts of the assig
       }],
     },
   }));
+}
+
+test("Home counts acknowledgements and completed training as counts of the assigned ones, never as a percentage", async ({ page }) => {
+  await mockPeopleFigures(page);
   await page.goto("/");
 
   const coverage = page.getByRole("region", { name: "Coverage", exact: true });
   await expect(coverage.getByRole("link", { name: "Policies acknowledged: 3 of 5", exact: true })).toBeVisible();
   await expect(coverage.getByRole("link", { name: "Training completed: 1 of 3", exact: true })).toBeVisible();
   await expect(coverage.getByText(/\d+%/)).toHaveCount(0);
+});
+
+test("a screen reader reads each people figure's bar as its count of the assigned ones, not as a percentage", async ({ page }) => {
+  await mockPeopleFigures(page);
+  await page.goto("/");
+
+  const coverage = page.getByRole("region", { name: "Coverage", exact: true });
+  await expect(coverage.getByRole("progressbar", { name: "Policies acknowledged", exact: true })).toHaveAttribute("aria-valuetext", "3 of 5");
+  await expect(coverage.getByRole("progressbar", { name: "Training completed", exact: true })).toHaveAttribute("aria-valuetext", "1 of 3");
 });
