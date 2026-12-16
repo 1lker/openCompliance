@@ -1226,17 +1226,17 @@ test("Register row and record header MoreMenu reflect pending proposals", async 
     route.fulfill({ json: makeDetail(operatorB, vulnFp) }),
   );
 
-  // Register row MoreMenu for pending acceptance hides Propose acceptance and offers Decide acceptance.
-  await page.goto("/vulnerabilities");
-  await page.getByRole("button", { name: `More actions for ${vulnAcc.title}` }).click();
-  await expect(page.getByRole("menuitem", { name: "Propose acceptance" })).toHaveCount(0);
-  await expect(page.getByRole("menuitem", { name: "Decide acceptance" })).toBeVisible();
-  await page.keyboard.press("Escape");
-
   // Register row MoreMenu for pending false positive hides Propose false positive and offers Review false positive.
+  await page.goto("/vulnerabilities");
   await page.getByRole("button", { name: `More actions for ${vulnFp.title}` }).click();
   await expect(page.getByRole("menuitem", { name: "Propose false positive" })).toHaveCount(0);
   await expect(page.getByRole("menuitem", { name: "Review false positive" })).toBeVisible();
+  await page.keyboard.press("Escape");
+
+  // Register row MoreMenu for pending acceptance hides Propose acceptance and offers Decide acceptance.
+  await page.getByRole("button", { name: `More actions for ${vulnAcc.title}` }).click();
+  await expect(page.getByRole("menuitem", { name: "Propose acceptance" })).toHaveCount(0);
+  await expect(page.getByRole("menuitem", { name: "Decide acceptance" })).toBeVisible();
   await page.keyboard.press("Escape");
 
   // Record header MoreMenu for pending acceptance.
@@ -1953,10 +1953,12 @@ test("starts status toggle and Undo from a fresher list entry instead of a stale
     await statusFilter.click();
     await page.getByRole("option", { name: "Open", exact: true }).click();
     await expect(page).toHaveURL(/\/vulnerabilities\?status=open$/);
-    await expect(table.getByRole("link", { name: "Updated title from scan", exact: true })).toBeVisible();
+    // A status filter lists one plain list instead of the sections.
+    const filtered = page.getByRole("table", { name: "Vulnerabilities" });
+    await expect(filtered.getByRole("link", { name: "Updated title from scan", exact: true })).toBeVisible();
 
     // 3. Re-open peek while its background detail refetch is still in flight; toggling status must start from T2, not T1.
-    await table.getByRole("link", { name: "Updated title from scan", exact: true }).click();
+    await filtered.getByRole("link", { name: "Updated title from scan", exact: true }).click();
     const reopenedPeek = page.getByRole("dialog", { name: initialRecord.title });
     await expect(reopenedPeek).toBeVisible();
     await reopenedPeek.getByRole("button", { name: `More actions for ${initialRecord.title}`, exact: true }).click();
