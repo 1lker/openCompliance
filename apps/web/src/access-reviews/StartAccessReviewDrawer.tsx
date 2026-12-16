@@ -1,5 +1,10 @@
 import type { ISODateString } from "@astryxdesign/core/Calendar";
-import { RadioList, RadioListItem } from "@astryxdesign/core/RadioList";
+import { Button } from "@astryxdesign/core/Button";
+import { CheckboxList, CheckboxListItem } from "@astryxdesign/core/CheckboxList";
+import { FileInput } from "@astryxdesign/core/FileInput";
+import { SegmentedControl, SegmentedControlItem } from "@astryxdesign/core/SegmentedControl";
+import { Mark } from "../ui/marks/Mark";
+import { systems, systemLabel } from "./systems";
 import { TextArea } from "@astryxdesign/core/TextArea";
 import { TextInput } from "@astryxdesign/core/TextInput";
 import { useEffect, useRef, useState } from "react";
@@ -7,7 +12,7 @@ import type { WorkspaceAccess } from "../api";
 import { firstProblem } from "../controls/formProblems";
 import { ControlScopeError, isControlDate } from "../controls/transport";
 import { ApiError, apiErrorCode } from "../shared/apiError";
-import { codePointLength, isValidText, trimProgramText } from "../shared/decoders";
+import { codePointLength, isRecord, isValidText, trimProgramText } from "../shared/decoders";
 import { EMAIL_MAX, TEXT_MAX, TITLE_MAX } from "../shared/limits";
 import { createRequestId } from "../shared/requestId";
 import { withRequestTimeout } from "../shared/timeouts";
@@ -21,7 +26,7 @@ type Field = "system" | "accounts" | "sourceNote" | "reviewer" | "dueOn";
 
 /**
  * DESIGN.md pattern 2 (create form) and pattern 9 (member picker): starts a dated access review. The
- * accounts are frozen when it starts, either this workspace's members or a list pasted from the system.
+ * accounts are frozen when it starts, from a live directory, workspace membership or an import.
  */
 
 /** The first pasted row with a part longer than the server keeps, named by its row and the limit; else undefined. */
@@ -53,7 +58,11 @@ export default function StartAccessReviewDrawer({
   onAuthFailure: (error?: ApiError) => void;
 }) {
   const [systemName, setSystemName] = useState("");
-  const [source, setSource] = useState<AccessReviewSource>("workspace_members");
+  const [source, setSource] = useState<AccessReviewSource>("connected");
+  const [providers, setProviders] = useState<string[]>([]);
+  const [failed, setFailed] = useState<string[]>([]);
+  const [file, setFile] = useState<File | null>(null);
+  const remaining = providers.filter((id) => !failed.includes(id));
   const [pasted, setPasted] = useState("");
   const [sourceNote, setSourceNote] = useState("");
   const [reviewer, setReviewer] = useState("");
@@ -74,13 +83,18 @@ export default function StartAccessReviewDrawer({
     onClose();
   }
 
-  function submit() {
+  function submit(selected = providers) {
     if (mutation.current) return;
     const system = trimProgramText(systemName);
     const note = trimProgramText(sourceNote);
     const parsed = parsePastedAccounts(pasted);
     const next: Partial<Record<Field, string>> = {};
-    if (!isValidText(system, TITLE_MAX) || system.includes("\n")) next.system = "Name the system in one line.";
+    if (!isValidText(system, TITLE_MAX) || system.includes("\n")) next.system = "Enter a review name on one line.";
+    if (source === "connected" && !selected.length) next.accounts = "Choose at least one system.";
+    if (source === "csv") {
+      if (!file || file.size === 0) next.accounts = "Choose a CSV file with at least one account.";
+      else if (file.size > 240_000) next.accounts = "Choose a CSV file smaller than 240 KB.";
+    }
     if (source === "pasted_list") {
       const tooLong = longPastedRow(parsed);
       if (parsed.repeated) next.accounts = `${parsed.repeated} is listed more than once.`;
@@ -93,19 +107,26 @@ export default function StartAccessReviewDrawer({
     setProblems(next);
     if (Object.keys(next).length || !dueOn) return;
 
-    const input = source === "pasted_list"
-      ? { systemName: system, source, sourceNote: note, accounts: parsed.accounts, reviewerMemberId: reviewer, dueOn }
-      : { systemName: system, source, reviewerMemberId: reviewer, dueOn };
-    const key = JSON.stringify(input);
-    if (requestKey.current?.key !== key) requestKey.current = { key, id: createRequestId() };
-    const { id } = requestKey.current;
     const controller = new AbortController();
     mutation.current = controller;
     setBusy(true);
     setError("");
     serverError.submitted();
 
-    void startAccessReview(access, input, id, withRequestTimeout(controller.signal)).then(
+    async function start() {
+      const input = {
+        systemName: system, source, reviewerMemberId: reviewer, dueOn: dueOn!,
+        ...(source === "pasted_list" && { sourceNote: note, accounts: parsed.accounts }),
+        ...(source === "connected" && { providers: selected }),
+        ...(source === "csv" && file && { sourceNote: file.name, csv: await file.text() }),
+      };
+      const key = JSON.stringify(input);
+      if (requestKey.current?.key !== key) requestKey.current = { key, id: createRequestId() };
+      const signal = withRequestTimeout(controller.signal, source === "connected" ? 75_000 : undefined);
+      return startAccessReview(access, input, requestKey.current.id, signal);
+    }
+
+    void start().then(
       (detail) => {
         if (controller.signal.aborted) return;
         requestKey.current = undefined;
@@ -117,11 +138,19 @@ export default function StartAccessReviewDrawer({
         const code = apiErrorCode(failure);
         if (failure instanceof ApiError && (failure.status === 401 || failure.status === 403)) refuse(failure);
         else if (failure instanceof ControlScopeError) refuse();
-        else if (code === "access_review_reviewer_not_eligible") {
+        else if (failure instanceof ApiError && failure.status === 424 && isRecord(failure.payload)
+          && Array.isArray(failure.payload.failedSources)) {
+          const unavailable = failure.payload.failedSources.filter((id): id is string => selected.includes(id));
+          setProviders(selected);
+          setFailed(unavailable);
+          setError(`Could not read ${unavailable.map(systemLabel).join(", ")}. Check the connection and permissions, then retry. No review was started.`);
+        } else if (code === "access_review_reviewer_not_eligible") {
           setProblems({ reviewer: "Choose an active member of your team." });
         } else if (code === "request_id_reused") {
           requestKey.current = undefined;
           setError("A review was already started with these details changed. Check them and start again.");
+        } else if (source === "csv" && failure instanceof ApiError && [400, 413].includes(failure.status)) {
+          setProblems({ accounts: "Check the header, file size and account rows. Each account must be unique." });
         } else if (failure instanceof ApiError && failure.status === 400) {
           setError("Check the system, the accounts and the due date, then start again.");
         } else {
@@ -140,30 +169,63 @@ export default function StartAccessReviewDrawer({
       title="Start access review"
       size="wide"
       onClose={() => { if (!mutation.current) onClose(); }}
-      onSubmit={submit}
-      submitLabel="Start review"
+      onSubmit={() => submit()}
+      submitLabel={failed.length ? "Retry" : "Start review"}
+      secondaryActions={failed.length > 0 && remaining.length > 0 ? (
+        <Button label={`Start with ${remaining.length} ${remaining.length === 1 ? "system" : "systems"}`}
+          variant="secondary" isDisabled={busy} onClick={() => submit(remaining)} />
+      ) : undefined}
       isSubmitting={busy}
-      isDirty={Boolean(systemName || pasted || sourceNote || reviewer || dueOn || source !== "workspace_members")}
+      isDirty={Boolean(systemName || pasted || sourceNote || reviewer || dueOn || source !== "connected" || providers.length || file)}
       error={serverError.shown}
       onFormChange={serverError.edited}
     >
       <TextInput
-        label="System"
-        description="The system whose accounts are reviewed, such as Production AWS or GitHub."
+        label="Review name"
+        placeholder="Quarterly access review"
         value={systemName}
         onChange={setSystemName}
         status={status("system")}
         isDisabled={busy}
       />
-      <RadioList
-        label="Accounts"
-        value={source}
-        isDisabled={busy}
-        onChange={(value) => setSource(value === "pasted_list" ? "pasted_list" : "workspace_members")}
+      <SegmentedControl
+        label="Account source" layout="fill" value={source} isDisabled={busy}
+        onChange={(value) => {
+          if (value === "connected" || value === "workspace_members" || value === "csv" || value === "pasted_list") {
+            setSource(value);
+            setFailed([]);
+            setProblems({});
+            setError("");
+          }
+        }}
       >
-        <RadioListItem value="workspace_members" label="Members of this workspace" />
-        <RadioListItem value="pasted_list" label="A list exported from the system" />
-      </RadioList>
+        <SegmentedControlItem value="connected" label="Systems" />
+        <SegmentedControlItem value="workspace_members" label="Members" />
+        <SegmentedControlItem value="csv" label="CSV" />
+        <SegmentedControlItem value="pasted_list" label="Paste" />
+      </SegmentedControl>
+      {source === "connected" && (
+        <CheckboxList
+          label="Connected systems" hasDividers value={providers} isDisabled={busy}
+          description="Select one or more systems. Accounts and their access are frozen when the review starts."
+          status={status("accounts")}
+          onChange={(ids) => { setProviders(ids); setFailed([]); setError(""); setProblems({}); }}
+        >
+          {systems.map(([id, name]) => (
+            <CheckboxListItem key={id} value={id}
+              label={<Mark kind="connector" id={id} inline>{name}</Mark>}
+              description={failed.includes(id) ? "Could not read accounts" : undefined} />
+          ))}
+        </CheckboxList>
+      )}
+      {source === "csv" && (
+        <FileInput
+          label="Account list" accept=".csv,text/csv" value={file} isDisabled={busy}
+          description="Use account as the first column. Add displayName and role if available."
+          status={status("accounts")}
+          onChange={(next) => { setFile(Array.isArray(next) ? next[0] ?? null : next); setProblems({}); }}
+        />
+      )}
       {source === "pasted_list" && (
         <>
           <TextArea
@@ -188,7 +250,7 @@ export default function StartAccessReviewDrawer({
         access={access}
         role="operator"
         label="Reviewer"
-        description="Decides whether each account keeps its access. Nobody decides on their own account."
+        description="Another reviewer must decide on the reviewer’s own account."
         value={reviewer}
         onChange={setReviewer}
         onReturnedIdsChange={setReturned}

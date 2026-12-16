@@ -43,7 +43,7 @@ struct Group {
 #[derive(Deserialize)]
 struct Profile {
     email: Option<String>,
-    #[serde(rename="displayName")]
+    #[serde(rename = "displayName")]
     display_name: Option<String>,
     #[serde(default)]
     login: Option<String>,
@@ -51,7 +51,7 @@ struct Profile {
 
 #[derive(Deserialize)]
 struct User {
-    #[serde(rename="lastLogin")]
+    #[serde(rename = "lastLogin")]
     last_login: Option<chrono::DateTime<chrono::Utc>>,
     id: String,
     status: String,
@@ -475,26 +475,41 @@ impl Okta {
     }
 }
 
-
-pub async fn review_accounts(config: &super::Config) -> Option<Vec<open_compliance_connectors::ReviewIdentity>> {
+pub async fn review_accounts(
+    config: &super::Config,
+) -> Option<Vec<open_compliance_connectors::ReviewIdentity>> {
     use crate::connector_contract::identity_evidence::Enrollment;
-    let key=super::PrivateKey::new(tokio::fs::read_to_string(&config.key_file).await.ok()?);
-    let client=&config.okta;
-    let token=client.token(&key,&config.client_id,config.key_id.as_deref()).await.ok()?;
-    let deadline=super::deadline();
-    let users=client.list::<User>("/api/v1/users",&[],array,&token,deadline).await.ok()?;
-    let engine=client.engine(deadline).await;
-    let mut accounts=Vec::new();
+    let key = super::PrivateKey::new(tokio::fs::read_to_string(&config.key_file).await.ok()?);
+    let client = &config.okta;
+    let token = client
+        .token(&key, &config.client_id, config.key_id.as_deref())
+        .await
+        .ok()?;
+    let deadline = super::deadline();
+    let users = client
+        .list::<User>("/api/v1/users", &[], array, &token, deadline)
+        .await
+        .ok()?;
+    let engine = client.engine(deadline).await;
+    let mut accounts = Vec::new();
     for user in users {
-        let details=client.account(&user.id,engine,&token,deadline).await.ok()??;
-        let mfa=match super::rules::enrollment(&details) {
-            Enrollment::Enrolled=>Some(true),Enrollment::NotEnrolled=>Some(false),Enrollment::Undetermined=>None
+        let details = client
+            .account(&user.id, engine, &token, deadline)
+            .await
+            .ok()??;
+        let mfa = match super::rules::enrollment(&details) {
+            Enrollment::Enrolled => Some(true),
+            Enrollment::NotEnrolled => Some(false),
+            Enrollment::Undetermined => None,
         };
-        let mut profile=user.profile;
-        accounts.push(open_compliance_connectors::ReviewIdentity{
-            account:details.login.unwrap_or(user.id),
-            display_name:profile.as_mut().and_then(|p|p.display_name.take()),email:profile.and_then(|p|p.email),
-            roles:details.group_ids,mfa,last_activity:user.last_login,
+        let mut profile = user.profile;
+        accounts.push(open_compliance_connectors::ReviewIdentity {
+            account: details.login.unwrap_or(user.id),
+            display_name: profile.as_mut().and_then(|p| p.display_name.take()),
+            email: profile.and_then(|p| p.email),
+            roles: details.group_ids,
+            mfa,
+            last_activity: user.last_login,
         });
     }
     Some(accounts)

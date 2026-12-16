@@ -176,6 +176,9 @@
               }
             }
           },
+          "424": {
+            "description": "No review started. failedSources lists the systems to retry or omit."
+          },
           "500": {
             "description": "Access review could not be stored",
             "content": {
@@ -81983,6 +81986,7 @@
         "description": "The reviewer's decision on one account.",
         "enum": [
           "keep",
+          "change",
           "revoke"
         ]
       },
@@ -82306,6 +82310,28 @@
               "null"
             ]
           },
+          "email": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "fetchedAt": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time"
+          },
+          "groups": {
+            "type": [
+              "array",
+              "null"
+            ],
+            "items": {
+              "type": "string"
+            }
+          },
           "id": {
             "type": "string"
           },
@@ -82313,9 +82339,28 @@
             "type": "boolean",
             "description": "Whether the account belongs to a member of this workspace."
           },
+          "lastActivity": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time"
+          },
+          "mfa": {
+            "type": [
+              "boolean",
+              "null"
+            ]
+          },
           "own": {
             "type": "boolean",
             "description": "The viewer's own account, which they may not decide."
+          },
+          "provider": {
+            "type": [
+              "string",
+              "null"
+            ]
           },
           "reason": {
             "type": [
@@ -82372,6 +82417,7 @@
         "enum": [
           "to_decide",
           "kept",
+          "changed",
           "removal_open",
           "removed"
         ]
@@ -82476,7 +82522,9 @@
         "description": "Where a review's frozen list of accounts came from.",
         "enum": [
           "workspace_members",
-          "pasted_list"
+          "pasted_list",
+          "connected",
+          "csv"
         ]
       },
       "AccessReviewStatus": {
@@ -170770,12 +170818,27 @@
             },
             "description": "The pasted list; required for a pasted list, absent otherwise."
           },
+          "csv": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
           "dueOn": {
             "type": "string",
             "format": "date"
           },
           "memberId": {
             "type": "string"
+          },
+          "providers": {
+            "type": [
+              "array",
+              "null"
+            ],
+            "items": {
+              "type": "string"
+            }
           },
           "requestId": {
             "type": "string"

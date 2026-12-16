@@ -62,7 +62,8 @@ export function DecideAccountDialog({ access, reviewId, account, label, onClose,
     if (write.busy()) return;
     const text = trimProgramText(reason);
     const next: typeof problem = {};
-    if (decision === "") next.decision = "Choose keep or revoke.";
+    if (decision === "") next.decision = "Choose what to do with this access.";
+    if (decision === "change" && !isValidText(text, TEXT_MAX)) next.reason = "Describe the access change.";
     if (decision === "revoke" && !isValidText(text, TEXT_MAX)) next.reason = "Say why the access is revoked.";
     setProblem(next);
     if (next.decision || next.reason || decision === "") return;
@@ -75,7 +76,7 @@ export function DecideAccountDialog({ access, reviewId, account, label, onClose,
     void recordAccessDecision(access, reviewId, input, withRequestTimeout(controller.signal)).then(
       (detail) => {
         if (controller.signal.aborted) return;
-        toast.done(decision === "keep" ? "Access kept." : "Access revoked. Record the removal once it is done.");
+        toast.done(decision === "keep" ? "Access kept." : decision === "change" ? "Access change recorded." : "Access revoked. Record the removal once it is done.");
         onSaved(detail);
       },
       (failure: unknown) => {
@@ -109,14 +110,15 @@ export function DecideAccountDialog({ access, reviewId, account, label, onClose,
         value={decision}
         isDisabled={busy}
         status={problem.decision ? { type: "error", message: problem.decision } : undefined}
-        onChange={(value) => setDecision(value === "revoke" ? "revoke" : "keep")}
+        onChange={(value) => setDecision(value === "keep" || value === "change" || value === "revoke" ? value : "")}
       >
         <RadioListItem value="keep" label="Keep access" />
-        <RadioListItem value="revoke" label="Revoke access" />
+        <RadioListItem value="change" label="Change access" />
+        <RadioListItem value="revoke" label="Remove access" />
       </RadioList>
       <TextArea
-        label="Reason"
-        isOptional={decision !== "revoke"}
+        label={decision === "change" ? "What should change?" : "Reason"}
+        isOptional={decision !== "revoke" && decision !== "change"}
         value={reason}
         onChange={setReason}
         isDisabled={busy}

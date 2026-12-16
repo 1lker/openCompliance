@@ -994,21 +994,37 @@ pub async fn schedule(pool: PgPool, config: Arc<Config>) {
     }
 }
 
-
-pub async fn review_accounts(config: &Config) -> Option<Vec<open_compliance_connectors::ReviewIdentity>> {
-    use source::{Source,Authorization};
-    let session=sdk::Session::open(config).await.ok()?;
-    let requested=session.request_credential_report().await;
-    let items=collect::all_pages(|token|session.authorization_details(token)).await.ok()?;
-    let report=collect::report_when_ready(&session,requested,tokio::time::Instant::now()+std::time::Duration::from_secs(8)).await.ok();
-    let mut credentials:std::collections::HashMap<_,_>=report.into_iter().flat_map(|r|r.users).map(|u|(u.name.clone(),u)).collect();
-    let mut accounts=Vec::new();
+pub async fn review_accounts(
+    config: &Config,
+) -> Option<Vec<open_compliance_connectors::ReviewIdentity>> {
+    use source::{Authorization, Source};
+    let session = sdk::Session::open(config).await.ok()?;
+    let requested = session.request_credential_report().await;
+    let items = collect::all_pages(|token| session.authorization_details(token))
+        .await
+        .ok()?;
+    let report = collect::report_when_ready(
+        &session,
+        requested,
+        tokio::time::Instant::now() + std::time::Duration::from_secs(8),
+    )
+    .await
+    .ok();
+    let mut credentials: std::collections::HashMap<_, _> = report
+        .into_iter()
+        .flat_map(|r| r.users)
+        .map(|u| (u.name.clone(), u))
+        .collect();
+    let mut accounts = Vec::new();
     for item in items {
-        if let Authorization::User(user)=item {
-            let row=credentials.remove(&user.name);
+        if let Authorization::User(user) = item {
+            let row = credentials.remove(&user.name);
             accounts.push(open_compliance_connectors::ReviewIdentity {
-                account:user.name, roles:user.groups, mfa:row.as_ref().map(|r|r.mfa_active),
-                last_activity:row.and_then(|r|r.password_last_used.parse().ok()), ..Default::default()
+                account: user.name,
+                roles: user.groups,
+                mfa: row.as_ref().map(|r| r.mfa_active),
+                last_activity: row.and_then(|r| r.password_last_used.parse().ok()),
+                ..Default::default()
             });
         }
     }

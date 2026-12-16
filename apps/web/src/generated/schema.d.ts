@@ -12239,7 +12239,7 @@ export interface components {
          * @description The reviewer's decision on one account.
          * @enum {string}
          */
-        AccessDecision: "keep" | "revoke";
+        AccessDecision: "keep" | "change" | "revoke";
         /** @enum {string} */
         AccessEndReason: "ended" | "completed" | "revoked" | "removed";
         /** @description The most recently ended engagement of a reviewer whose access has ended. */
@@ -12351,11 +12351,19 @@ export interface components {
             decidedBy: components["schemas"]["PersonRef"] | null;
             decision: components["schemas"]["AccessDecision"] | null;
             displayName: string | null;
+            email?: string | null;
+            /** Format: date-time */
+            fetchedAt?: string | null;
+            groups?: string[] | null;
             id: string;
             /** @description Whether the account belongs to a member of this workspace. */
             isMember: boolean;
+            /** Format: date-time */
+            lastActivity?: string | null;
+            mfa?: boolean | null;
             /** @description The viewer's own account, which they may not decide. */
             own: boolean;
+            provider?: string | null;
             reason: string | null;
             /** Format: date-time */
             removalRecordedAt: string | null;
@@ -12375,7 +12383,7 @@ export interface components {
          *     revoked and removed.
          * @enum {string}
          */
-        AccessReviewAccountState: "to_decide" | "kept" | "removal_open" | "removed";
+        AccessReviewAccountState: "to_decide" | "kept" | "changed" | "removal_open" | "removed";
         /** @description One access review with its frozen list and what the viewer may do with it. */
         AccessReviewDetail: {
             access: components["schemas"]["Member"];
@@ -12408,7 +12416,7 @@ export interface components {
          * @description Where a review's frozen list of accounts came from.
          * @enum {string}
          */
-        AccessReviewSource: "workspace_members" | "pasted_list";
+        AccessReviewSource: "workspace_members" | "pasted_list" | "connected" | "csv";
         /**
          * @description Whether a review is still being worked on or signed off.
          * @enum {string}
@@ -37593,9 +37601,11 @@ export interface components {
         StartAccessReview: {
             /** @description The pasted list; required for a pasted list, absent otherwise. */
             accounts?: components["schemas"]["PastedAccount"][] | null;
+            csv?: string | null;
             /** Format: date */
             dueOn: string;
             memberId: string;
+            providers?: string[] | null;
             requestId: string;
             reviewerMemberId: string;
             source: components["schemas"]["AccessReviewSource"];
@@ -41014,6 +41024,13 @@ export interface operations {
                 content: {
                     "application/json": components["schemas"]["ApiError"];
                 };
+            };
+            /** @description No review started. failedSources lists the systems to retry or omit. */
+            424: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
             };
             /** @description Access review could not be stored */
             500: {

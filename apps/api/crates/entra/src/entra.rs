@@ -207,38 +207,70 @@ fn credentials(
 #[cfg(test)]
 mod tests;
 
-
-pub async fn review_accounts(config:&Config) -> Option<Vec<open_compliance_connectors::ReviewIdentity>> {
-    use source::{GRAPH,Graph,list_all};
-    let client=schedule::client().ok()?;
-    let token=auth::token_raw(&client,&config.tenant_id,&config.credentials).await.ok()?;
-    let graph=Graph::new(client,token);
-    let url=format!("{GRAPH}/users?$select=id,displayName,mail,userPrincipalName,userType");
-    let mut users=list_all(&graph,format!("{url},signInActivity")).await;
-    if users.gap.is_some() {users=list_all(&graph,url).await;}
-    if users.gap.is_some(){return None;}
-    let registrations=list_all(&graph,format!("{GRAPH}/reports/authenticationMethods/userRegistrationDetails")).await;
-    let mfa:std::collections::HashMap<_,_>=registrations.items.iter().filter_map(|v| Some((v["id"].as_str()?,v["isMfaRegistered"].as_bool()?))).collect();
-    let assignments=list_all(&graph,collect::active_url()).await;
-    let definitions=list_all(&graph,collect::roles_url()).await;
-    let names:std::collections::HashMap<_,_>=definitions.items.iter().filter_map(|v|Some((v["id"].as_str()?,v["displayName"].as_str()?))).collect();
-    let mut grants=std::collections::HashMap::<_,Vec<String>>::new();
-    if assignments.gap.is_none() && definitions.gap.is_none(){
+pub async fn review_accounts(
+    config: &Config,
+) -> Option<Vec<open_compliance_connectors::ReviewIdentity>> {
+    use source::{GRAPH, Graph, list_all};
+    let client = schedule::client().ok()?;
+    let token = auth::token_raw(&client, &config.tenant_id, &config.credentials)
+        .await
+        .ok()?;
+    let graph = Graph::new(client, token);
+    let url = format!("{GRAPH}/users?$select=id,displayName,mail,userPrincipalName,userType");
+    let mut users = list_all(&graph, format!("{url},signInActivity")).await;
+    if users.gap.is_some() {
+        users = list_all(&graph, url).await;
+    }
+    if users.gap.is_some() {
+        return None;
+    }
+    let registrations = list_all(
+        &graph,
+        format!("{GRAPH}/reports/authenticationMethods/userRegistrationDetails"),
+    )
+    .await;
+    let mfa: std::collections::HashMap<_, _> = registrations
+        .items
+        .iter()
+        .filter_map(|v| Some((v["id"].as_str()?, v["isMfaRegistered"].as_bool()?)))
+        .collect();
+    let assignments = list_all(&graph, collect::active_url()).await;
+    let definitions = list_all(&graph, collect::roles_url()).await;
+    let names: std::collections::HashMap<_, _> = definitions
+        .items
+        .iter()
+        .filter_map(|v| Some((v["id"].as_str()?, v["displayName"].as_str()?)))
+        .collect();
+    let mut grants = std::collections::HashMap::<_, Vec<String>>::new();
+    if assignments.gap.is_none() && definitions.gap.is_none() {
         for a in &assignments.items {
-            if let (Some(id),Some(role))=(a["principalId"].as_str(),a["roleDefinitionId"].as_str().and_then(|k|names.get(k))) {
+            if let (Some(id), Some(role)) = (
+                a["principalId"].as_str(),
+                a["roleDefinitionId"].as_str().and_then(|k| names.get(k)),
+            ) {
                 grants.entry(id).or_default().push((*role).to_owned());
             }
         }
     }
-    users.items.iter().map(|v|{
-        let id=v["id"].as_str()?;
-        let mut roles=grants.remove(id).unwrap_or_default();
-        if let Some(kind)=v["userType"].as_str(){roles.push(kind.to_owned());}
-        Some(open_compliance_connectors::ReviewIdentity{
-            account:v["userPrincipalName"].as_str().unwrap_or(id).to_owned(),
-            display_name:v["displayName"].as_str().map(str::to_owned),
-            email:v["mail"].as_str().map(str::to_owned), roles, mfa:mfa.get(id).copied(),
-            last_activity:v.pointer("/signInActivity/lastSuccessfulSignInDateTime").and_then(|t|t.as_str()?.parse().ok()),
+    users
+        .items
+        .iter()
+        .map(|v| {
+            let id = v["id"].as_str()?;
+            let mut roles = grants.remove(id).unwrap_or_default();
+            if let Some(kind) = v["userType"].as_str() {
+                roles.push(kind.to_owned());
+            }
+            Some(open_compliance_connectors::ReviewIdentity {
+                account: v["userPrincipalName"].as_str().unwrap_or(id).to_owned(),
+                display_name: v["displayName"].as_str().map(str::to_owned),
+                email: v["mail"].as_str().map(str::to_owned),
+                roles,
+                mfa: mfa.get(id).copied(),
+                last_activity: v
+                    .pointer("/signInActivity/lastSuccessfulSignInDateTime")
+                    .and_then(|t| t.as_str()?.parse().ok()),
+            })
         })
-    }).collect()
+        .collect()
 }

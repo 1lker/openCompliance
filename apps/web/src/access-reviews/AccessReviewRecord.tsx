@@ -29,13 +29,17 @@ import { reviewState } from "./AccessReviewList";
 import { DecideAccountDialog, RecordRemovalDialog } from "./AccountDialogs";
 import { accessReviewKeys, accessReviewQuery, rememberAccessReview } from "./queries";
 import { accessReviewsHref } from "./route";
-import { signOffAccessReview, type AccessReviewAccount, type AccessReviewDetail } from "./transport";
+import { StatusMark } from "../ui/status/StatusMark";
+import { Mark } from "../ui/marks/Mark";
+import { systemLabel } from "./systems";
+import { readAccessReview, signOffAccessReview, type AccessReviewAccount, type AccessReviewDetail } from "./transport";
 
-type AccountTab = "to_decide" | "revoked" | "kept";
+type AccountTab = "to_decide" | "revoked" | "changed" | "kept";
 type Opened = { kind: "decide" | "removal"; account: AccessReviewAccount } | { kind: "sign_off" } | null;
 
 function inTab(account: AccessReviewAccount, tab: AccountTab): boolean {
   if (tab === "to_decide") return account.state === "to_decide";
+  if (tab === "changed") return account.state === "changed";
   if (tab === "kept") return account.state === "kept";
   return account.state === "removal_open" || account.state === "removed";
 }
@@ -61,7 +65,7 @@ function accountFacts(account: AccessReviewAccount, byName: boolean) {
   if (account.state === "to_decide") {
     return [who, !byName && account.displayName && account.role && <bdi>{account.role}</bdi>, account.own && "Your account"];
   }
-  if (account.state === "kept") return [who, decided];
+  if (account.state === "kept" || account.state === "changed") return [who, account.reason && <bdi>{account.reason}</bdi>, decided];
   if (account.state === "removal_open") return [who, account.reason && <bdi>{account.reason}</bdi>, decided];
   return [
     who,
@@ -72,6 +76,7 @@ function accountFacts(account: AccessReviewAccount, byName: boolean) {
 
 function emptyTabDescription(tab: AccountTab, ready: boolean, canSignOff: boolean): string {
   if (tab === "revoked") return "Accounts the reviewer revokes are listed here until their removal is recorded.";
+  if (tab === "changed") return "Accounts marked for a change appear here.";
   if (tab === "kept") return "Accounts the reviewer keeps are listed here.";
   if (!ready) return "Record the removal of each revoked account before the review is signed off.";
   return canSignOff ? "Sign off the review to fix it as evidence." : "A program manager who is not the reviewer and decided no account signs it off.";
@@ -110,6 +115,7 @@ export default function AccessReviewRecord({
   const toast = useActionToast();
   const query = useQuery(accessReviewQuery(access, reviewId));
   const heading = useRef<HTMLHeadingElement>(null);
+  const [exporting, setExporting] = useState(false);
   const [chosenTab, setTab] = useState<AccountTab | null>(null);
   const [opened, setOpened] = useState<Opened>(null);
   const [signing, setSigning] = useState(false);
@@ -166,11 +172,12 @@ export default function AccessReviewRecord({
   const counts = {
     to_decide: accounts.filter((account) => inTab(account, "to_decide")).length,
     revoked: accounts.filter((account) => inTab(account, "revoked")).length,
+    changed: accounts.filter((account) => inTab(account, "changed")).length,
     kept: accounts.filter((account) => inTab(account, "kept")).length,
   };
   // An open review opens on the accounts still to decide; a signed-off one has none, so it opens on what was revoked.
   const tab: AccountTab = (open || chosenTab !== "to_decide" ? chosenTab : null)
-    ?? (open ? "to_decide" : counts.revoked > 0 ? "revoked" : "kept");
+    ?? (open ? "to_decide" : counts.revoked > 0 ? "revoked" : counts.changed > 0 ? "changed" : "kept");
   const shown = accounts.filter((account) => inTab(account, tab));
 
   const saved = (next: AccessReviewDetail) => {
@@ -182,6 +189,31 @@ export default function AccessReviewRecord({
     toast.failed("This review changed. It now shows its latest state.");
     void queryClient.invalidateQueries({ queryKey: accessReviewKeys.detail(access, reviewId), exact: true });
   };
+
+  async function exportEvidence() {
+    setExporting(true);
+    try {
+      const current = await readAccessReview(access, reviewId, withRequestTimeout());
+      if (current.review.status !== "completed" || !current.review.signedOffAt) return;
+      const evidence = {
+        control: "access-review",
+        workspace: access.workspaceId,
+        review: current.review,
+        decisions: current.accounts.map(({ own: _own, ...row }) => row),
+      };
+      const link = document.createElement("a");
+      link.href = URL.createObjectURL(new Blob([JSON.stringify(evidence, null, 2)], { type: "application/json" }));
+      link.download = `access-review-${reviewId}.json`;
+      link.click();
+      setTimeout(() => URL.revokeObjectURL(link.href), 1000);
+    } catch (error) {
+      if (error instanceof ApiError && (error.status === 401 || error.status === 403)) onAccessChange(error);
+      else if (error instanceof ControlScopeError) onAccessChange();
+      else toast.failed("Could not export the review. Try again.");
+    } finally {
+      setExporting(false);
+    }
+  }
 
   function signOff() {
     if (signing) return;
@@ -234,8 +266,16 @@ export default function AccessReviewRecord({
               <bdi>{name}</bdi>
             </Link>
           ) : <Text><bdi>{name}</bdi></Text>}
-          status={<LifecycleText kind="access_review_account" state={account.state} />}
-          meta={<InlineFacts items={accountFacts(account, byName)} />}
+          status={account.state === "changed" ? <StatusMark form="plain" label="Change requested" />
+            : <LifecycleText kind="access_review_account" state={account.state} />}
+          meta={<InlineFacts items={[
+            account.provider && <Mark kind="connector" id={account.provider} inline>{systemLabel(account.provider)}</Mark>,
+            ...accountFacts(account, byName),
+            account.email && account.email !== account.account && <bdi>{account.email}</bdi>,
+            account.groups?.length ? <bdi>{account.groups.join(", ")}</bdi> : null,
+            account.provider && (account.mfa == null ? "MFA unknown" : account.mfa ? "MFA enabled" : "MFA disabled"),
+            account.lastActivity && <>Last active <DateText value={account.lastActivity} withTime /></>,
+          ]} />}
           metaTitle={accountTitle(account, byName)}
           menu={action?.kind === "removal" ? (
             <MoreMenu
@@ -260,7 +300,9 @@ export default function AccessReviewRecord({
       title={review.systemName}
       status={<LifecycleText kind="access_review" state={reviewState(review)} />}
       headingRef={heading}
-      primaryAction={open && detail.canSignOff ? (
+      primaryAction={!open ? (
+        <Button label="Export evidence" variant="primary" isDisabled={exporting} onClick={() => void exportEvidence()} />
+      ) : detail.canSignOff ? (
         <Button
           label="Sign off"
           variant="primary"
@@ -278,8 +320,14 @@ export default function AccessReviewRecord({
           <MetadataListItem label="Due"><DateText value={review.dueOn} /></MetadataListItem>
           <MetadataListItem label="Accounts as of"><DateText value={review.asOf} withTime /></MetadataListItem>
           <MetadataListItem label="Source">
-            {review.source === "pasted_list" && review.sourceNote ? <bdi>{review.sourceNote}</bdi> : "Workspace members"}
+            {review.source === "connected"
+              ? review.sourceNote?.split(", ").map(systemLabel).join(", ")
+              : review.sourceNote ? <bdi>{review.sourceNote}</bdi> : "Workspace members"}
           </MetadataListItem>
+          {[...new Map(accounts.map((row) => [row.provider, row.fetchedAt])).entries()].map(([provider, fetched]) =>
+            provider && fetched && <MetadataListItem key={provider} label={`${systemLabel(provider)} fetched`}>
+              <DateText value={fetched} withTime />
+            </MetadataListItem>)}
           {open && <MetadataListItem label="Decided">{`${review.decidedCount} of ${review.accountCount}`}</MetadataListItem>}
           {review.signedOffBy && review.signedOffAt && (
             <MetadataListItem label="Signed off">
@@ -336,11 +384,12 @@ export default function AccessReviewRecord({
           label="Accounts"
           tabs={[
             ...(open ? [{ id: "to_decide", label: tabLabel("To decide", counts.to_decide), href: accessReviewsHref({ reviewId }) }] : []),
+            { id: "changed", label: tabLabel("Changes", counts.changed), href: accessReviewsHref({ reviewId }) },
             { id: "revoked", label: tabLabel("Revoked", counts.revoked), href: accessReviewsHref({ reviewId }) },
             { id: "kept", label: tabLabel("Kept", counts.kept), href: accessReviewsHref({ reviewId }) },
           ]}
           currentId={tab}
-          onSelect={(id) => setTab(id === "revoked" ? "revoked" : id === "kept" ? "kept" : "to_decide")}
+          onSelect={(id) => setTab(id === "changed" ? "changed" : id === "revoked" ? "revoked" : id === "kept" ? "kept" : "to_decide")}
           end={(
             <Text type="supporting" color="secondary" hasTabularNumbers>
               {review.accountCount === 1 ? "1 account" : `${review.accountCount} accounts`}
@@ -351,7 +400,7 @@ export default function AccessReviewRecord({
           <EmptyState
             isCompact
             headingLevel={2}
-            title={tab === "to_decide" ? "Every account is decided" : tab === "revoked" ? "No access revoked" : "No access kept yet"}
+            title={tab === "to_decide" ? "Every account is decided" : tab === "revoked" ? "No access revoked" : tab === "changed" ? "No changes requested" : "No access kept yet"}
             description={emptyTabDescription(tab, ready, detail.canSignOff)}
           />
         ) : (
