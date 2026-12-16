@@ -48,7 +48,7 @@
 }
 .oc-page-header .astryx-breadcrumb-item > span[aria-hidden="true"]::after {
   content: "›";
-  font-size: 15px;
+  font-size: var(--font-size-base);
   line-height: 1;
   color: var(--color-text-secondary);
   padding-inline: var(--spacing-0-5);
@@ -75,7 +75,7 @@
   border-radius: var(--radius-full);
   /* The strip starts one --spacing-3 before the title (page.css), so the first label sits on the title's edge. */
   padding-inline: var(--spacing-3);
-  block-size: 32px;
+  block-size: var(--spacing-8);
   color: var(--color-text-secondary);
 }
 .oc-page-tabs .astryx-tab:hover {
@@ -157,7 +157,7 @@
   display: flex;
   flex-direction: column;
   gap: var(--spacing-3);
-  padding: var(--spacing-4) 18px;
+  padding: var(--spacing-4) var(--spacing-5);
   border: 1px solid var(--color-border);
   border-radius: var(--radius-container);
   background: var(--color-background-surface);
@@ -170,7 +170,7 @@
 .oc-record-properties .oc-facts > dl,
 .oc-record-properties .oc-facts[data-oc-facts-labels-top="true"] > dl {
   display: grid;
-  grid-template-columns: 104px minmax(0, 1fr);
+  grid-template-columns: calc(var(--spacing-12) * 2 + var(--spacing-2)) minmax(0, 1fr);
   column-gap: var(--spacing-3);
   row-gap: 0;
 }
@@ -179,14 +179,14 @@
 }
 .oc-record-properties .oc-facts > dl > :is(dt, dd) {
   margin: 0;
-  padding-block: 10px;
+  padding-block: var(--spacing-3);
   border-block-start: 1px solid var(--color-border);
 }
 .oc-record-properties .oc-facts > dl > dt {
   align-self: stretch;
   display: flex;
   align-items: flex-start;
-  padding-block-start: 12px;
+  padding-block-start: var(--spacing-3);
 }
 .oc-record-properties .oc-facts > dl > dd {
   align-self: stretch;
@@ -207,12 +207,12 @@
   background: var(--color-background-surface);
 }
 .oc-detail-page .oc-page-regions .oc-region:not(.oc-region .oc-region):not([data-title-hidden="true"]) > .oc-region-header {
-  padding: 10px 18px;
+  padding: var(--spacing-3) var(--spacing-5);
   background: var(--color-background-muted);
   border-block-end: 1px solid var(--color-border);
 }
 .oc-detail-page .oc-page-regions .oc-region:not(.oc-region .oc-region):not([data-title-hidden="true"]) > :not(.oc-region-header) {
-  padding: var(--spacing-4) 18px 18px;
+  padding: var(--spacing-4) var(--spacing-5) var(--spacing-5);
 }
 .oc-detail-page .oc-page-regions .oc-region:not(.oc-region .oc-region) > .oc-region-header .oc-region-title h2 {
   font-weight: var(--font-weight-semibold, 600);
@@ -224,7 +224,7 @@
   gap: var(--spacing-3);
 }
 .oc-detail-page [role="tabpanel"] > ul.oc-rows > li {
-  padding: var(--spacing-4) 18px;
+  padding: var(--spacing-4) var(--spacing-5);
   border: 1px solid var(--color-border);
   border-radius: var(--radius-container);
 }
