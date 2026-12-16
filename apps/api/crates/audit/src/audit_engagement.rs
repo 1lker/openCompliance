@@ -84,6 +84,7 @@ mod pinning;
 pub mod policies;
 pub mod policy_rosters;
 pub mod populations;
+pub mod programme;
 mod prowler;
 mod queries;
 pub mod requests;

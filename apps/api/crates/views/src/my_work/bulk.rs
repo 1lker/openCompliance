@@ -824,13 +824,13 @@ pub(crate) async fn assign_risk_owner(
         .ok_or_else(|| conflict(ErrorCode::RevisionLimitReached))?;
     sqlx::query(
         "INSERT INTO program_risk_revisions (
-             workspace_id, risk_id, revision, title, risk_statement,
+             workspace_id, risk_id, revision, title, risk_statement, scenarios,
              owner_member_id, active_owner_member_id, likelihood, impact,
              residual_likelihood, residual_impact, likelihood_score, impact_score,
              residual_likelihood_score, residual_impact_score, treatment_strategy,
              treatment_rationale, annex_a_codes, revised_by_member_id, request_id
          )
-         SELECT workspace_id, risk_id, $3, title, risk_statement,
+         SELECT workspace_id, risk_id, $3, title, risk_statement, scenarios,
                 $4, $4, likelihood, impact,
                 residual_likelihood, residual_impact, likelihood_score, impact_score,
                 residual_likelihood_score, residual_impact_score, treatment_strategy,

@@ -14,8 +14,6 @@ use std::{collections::BTreeSet, fmt, time::Duration};
 
 use base64::{Engine as _, engine::general_purpose::STANDARD as BASE64_STANDARD};
 use chrono::{DateTime, NaiveDateTime, Utc};
-#[cfg(test)]
-pub(crate) use open_compliance_connectors::http::retry_after;
 use reqwest::{Client, StatusCode, header};
 use tokio::time::Instant;
 #[cfg(any(test, feature = "test-support"))]
@@ -29,8 +27,6 @@ use super::{
     },
     xml,
 };
-#[cfg(test)]
-pub(crate) use crate::http_support::ratelimit_reset;
 pub use crate::http_support::{MAX_PAGES, MAX_RESPONSE_BODY_BYTES};
 use crate::{
     http_support::{

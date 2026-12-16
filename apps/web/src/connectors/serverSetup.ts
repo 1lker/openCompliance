@@ -1,3 +1,4 @@
+import { connectorText } from "./connectorText";
 import { queryOptions } from "@tanstack/react-query";
 import type { WorkspaceAccess } from "../api";
 import { requestControlPayload } from "../controls/transport";
@@ -36,81 +37,81 @@ const CREDENTIAL_CHOICES: Partial<Record<ConnectorProvider, CredentialOverlays>>
   aws: {
     pick: "any",
     overlays: [
-      { overlay: "aws", credentials: "AWS_* settings" },
-      { overlay: "aws-config", credentials: "shared config file" },
-      { overlay: "aws-credentials", credentials: "shared credentials file" },
+      { overlay: "aws", get credentials() { return connectorText("connectors.awsSettings"); } },
+      { overlay: "aws-config", get credentials() { return connectorText("connectors.sharedConfigFile"); } },
+      { overlay: "aws-credentials", get credentials() { return connectorText("connectors.sharedCredentialsFile"); } },
     ],
   },
   azure: {
     pick: "one",
     overlays: [
-      { overlay: "azure", credentials: "client secret" },
-      { overlay: "azure-certificate", credentials: "client certificate" },
+      { overlay: "azure", get credentials() { return connectorText("connectors.clientSecretDetail"); } },
+      { overlay: "azure-certificate", get credentials() { return connectorText("connectors.clientCertificate"); } },
     ],
   },
   azure_devops: {
     pick: "one",
     overlays: [
-      { overlay: "azure-devops", credentials: "client secret" },
-      { overlay: "azure-devops-certificate", credentials: "client certificate" },
-      { overlay: "azure-devops-pat", credentials: "personal access token" },
-      { overlay: "azure-devops-delegated-token", credentials: "delegated token" },
+      { overlay: "azure-devops", get credentials() { return connectorText("connectors.clientSecretDetail"); } },
+      { overlay: "azure-devops-certificate", get credentials() { return connectorText("connectors.clientCertificate"); } },
+      { overlay: "azure-devops-pat", get credentials() { return connectorText("connectors.personalAccessTokenDetail"); } },
+      { overlay: "azure-devops-delegated-token", get credentials() { return connectorText("connectors.delegatedToken"); } },
     ],
   },
   entra: {
     pick: "one",
     overlays: [
-      { overlay: "entra", credentials: "client secret" },
-      { overlay: "entra-certificate", credentials: "client certificate" },
+      { overlay: "entra", get credentials() { return connectorText("connectors.clientSecretDetail"); } },
+      { overlay: "entra-certificate", get credentials() { return connectorText("connectors.clientCertificate"); } },
     ],
   },
   google_cloud: {
     pick: "one",
     overlays: [
-      { overlay: "google-cloud", credentials: "Application Default Credentials file" },
-      { overlay: "google-cloud-credentials", credentials: "service account key file" },
+      { overlay: "google-cloud", get credentials() { return connectorText("connectors.applicationDefaultCredentialsFile"); } },
+      { overlay: "google-cloud-credentials", get credentials() { return connectorText("connectors.serviceAccountKeyFile"); } },
     ],
   },
   intune: {
     pick: "one",
     overlays: [
-      { overlay: "intune", credentials: "client secret" },
-      { overlay: "intune-certificate", credentials: "client certificate" },
+      { overlay: "intune", get credentials() { return connectorText("connectors.clientSecretDetail"); } },
+      { overlay: "intune-certificate", get credentials() { return connectorText("connectors.clientCertificate"); } },
     ],
   },
   linear: {
     pick: "one",
     overlays: [
-      { overlay: "linear", credentials: "OAuth app client secret" },
-      { overlay: "linear-token", credentials: "OAuth access token" },
+      { overlay: "linear", get credentials() { return connectorText("connectors.oauthAppClientSecret"); } },
+      { overlay: "linear-token", get credentials() { return connectorText("connectors.oauthAccessToken"); } },
     ],
   },
   microsoft_defender_endpoint: {
     pick: "one",
     overlays: [
-      { overlay: "microsoft-defender-endpoint", credentials: "client secret" },
-      { overlay: "microsoft-defender-endpoint-certificate", credentials: "client certificate" },
+      { overlay: "microsoft-defender-endpoint", get credentials() { return connectorText("connectors.clientSecretDetail"); } },
+      { overlay: "microsoft-defender-endpoint-certificate", get credentials() { return connectorText("connectors.clientCertificate"); } },
     ],
   },
   pagerduty: {
     pick: "one",
     overlays: [
-      { overlay: "pagerduty", credentials: "read-only API key" },
-      { overlay: "pagerduty-oauth", credentials: "OAuth app client secret" },
+      { overlay: "pagerduty", get credentials() { return connectorText("connectors.readOnlyAPIKey"); } },
+      { overlay: "pagerduty-oauth", get credentials() { return connectorText("connectors.oauthAppClientSecret"); } },
     ],
   },
   render: {
     pick: "any",
     overlays: [
-      { overlay: "render", credentials: "API key" },
-      { overlay: "render-org-audit", credentials: "organization audit log API key, optional" },
+      { overlay: "render", get credentials() { return connectorText("connectors.apiKey"); } },
+      { overlay: "render-org-audit", get credentials() { return connectorText("connectors.organizationAuditLogAPIKeyOptional"); } },
     ],
   },
   slack: {
     pick: "one",
     overlays: [
-      { overlay: "slack", credentials: "OAuth app client secret" },
-      { overlay: "slack-token", credentials: "User OAuth token" },
+      { overlay: "slack", get credentials() { return connectorText("connectors.oauthAppClientSecret"); } },
+      { overlay: "slack-token", get credentials() { return connectorText("connectors.userOAuthToken"); } },
     ],
   },
 };
@@ -168,7 +169,7 @@ export function connectorComposeLines(provider: ConnectorProvider, origin: strin
 export function connectorSettingLines(provider: ConnectorProvider, origin: string): string {
   const { pick, overlays } = connectorCredentialOverlays(provider, origin);
   if (pick === "any" && overlays.length > 1) {
-    return annotatedLines([{ code: `OC_CONNECTORS=${overlays.map(({ overlay }) => overlay).join(" ")}`, note: "leave out the ones you do not use" }]);
+    return annotatedLines([{ code: `OC_CONNECTORS=${overlays.map(({ overlay }) => overlay).join(" ")}`, note: connectorText("connectors.leaveOutTheOnesYouDoNot") }]);
   }
   return annotatedLines(overlays.map(({ overlay, credentials }) => ({ code: `OC_CONNECTORS=${overlay}`, note: overlays.length > 1 ? credentials : "" })));
 }

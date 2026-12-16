@@ -1,3 +1,4 @@
+import { connectorText } from "../connectors/connectorText";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useCallback, useState } from "react";
 import type { WorkspaceAccess } from "../api";
@@ -105,7 +106,7 @@ export function useRenderConnection(access: WorkspaceAccess) {
     try {
       await connectMutation.mutateAsync(request);
       setVerifyFailed(null);
-      toast.done(editing ? "Render connection updated" : "Render connected");
+      toast.done(editing ? connectorText("providers.render.renderConnectionUpdated") : connectorText("providers.render.renderConnected"));
       return { kind: "ok" };
     } catch (error) {
       return renderFailureResult(error, (failure) => {
@@ -119,7 +120,7 @@ export function useRenderConnection(access: WorkspaceAccess) {
     setVerifyFailed(null);
     verifyMutation.mutate(undefined, {
       onSuccess: () => {
-        toast.done("Render connection verified");
+        toast.done(connectorText("providers.render.renderConnectionVerified"));
       },
       onError: (error) => {
         if (isAccessFailure(error)) return;
@@ -133,7 +134,7 @@ export function useRenderConnection(access: WorkspaceAccess) {
     setVerifyFailed(null);
     runMutation.mutate(undefined, {
       onSuccess: (next) => {
-        toast.done(next.running ? "Run started" : "Render tests ran");
+        toast.done(next.running ? connectorText("providers.common.runStarted") : connectorText("providers.render.renderTestsRan"));
       },
       onError: (error) => {
         if (isAccessFailure(error)) return;
@@ -151,7 +152,7 @@ export function useRenderConnection(access: WorkspaceAccess) {
   ): Promise<RenderActionResult> => {
     try {
       await scheduleMutation.mutateAsync(change);
-      toast.done(change.enabled ? "Schedule saved" : "Schedule turned off");
+      toast.done(change.enabled ? connectorText("providers.common.scheduleSaved") : connectorText("providers.common.scheduleTurnedOff"));
       return { kind: "ok" };
     } catch (error) {
       return renderFailureResult(error, (failure) => {
@@ -167,7 +168,7 @@ export function useRenderConnection(access: WorkspaceAccess) {
     try {
       await disconnectMutation.mutateAsync();
       setVerifyFailed(null);
-      toast.done("Render disconnected");
+      toast.done(connectorText("providers.render.renderDisconnected"));
       return { kind: "ok" };
     } catch (error) {
       return renderFailureResult(error, (failure) => {

@@ -1,3 +1,6 @@
+import { connectorText } from "../connectors/connectorText";
+import { useTranslation } from "react-i18next";
+import { i18n } from "../i18n";
 import { Banner } from "@astryxdesign/core/Banner";
 import type { ReactNode } from "react";
 import { testRecordHref } from "../test-catalog/route";
@@ -22,49 +25,47 @@ export type DataFailure = {
 };
 
 const SECRET_FILE_SETTING = "OPEN_COMPLIANCE_ONEPASSWORD_CLIENT_SECRET_FILE";
-const listFormat = new Intl.ListFormat("en", { type: "conjunction" });
+const listFormat = () => new Intl.ListFormat(i18n.language, { type: "conjunction" });
 
 export const PARAMETER_LABELS: Record<string, string> = {
-  leaverGraceDays: "Leaver grace period",
-  approvedUnmatchedAccounts: "Approved unmatched accounts",
-  ssoEnforced: "Unlock with SSO enforced",
+  get leaverGraceDays() { return connectorText("providers.onepassword.leaverGracePeriod"); },
+  get approvedUnmatchedAccounts() { return connectorText("providers.onepassword.approvedUnmatchedAccounts"); },
+  get ssoEnforced() { return connectorText("providers.onepassword.unlockWithSSOEnforced"); },
 };
 
 const FAILURES: Record<OnepasswordFailure, { status: "error" | "warning"; title: string; description: ReactNode }> = {
   secret_unreadable: {
     status: "error",
-    title: "The 1Password client secret file could not be read",
+    get title() { return connectorText("providers.onepassword.the1PasswordClientSecretFileCouldNotBe"); },
     description: (
       <>
-        Nothing was read from 1Password. Check that <SettingCode value={SECRET_FILE_SETTING} /> names a readable file on
-        the server holding the OAuth client secret, then run again.
+        {connectorText("providers.onepassword.nothingWasReadFrom1PasswordCheckThat")} <SettingCode value={SECRET_FILE_SETTING} /> {connectorText("providers.onepassword.namesAReadableFileOnTheServerHolding2")}
       </>
     ),
   },
   token_refused: {
     status: "error",
-    title: "1Password refused the OAuth client credentials",
+    get title() { return connectorText("providers.onepassword.1passwordRefusedTheOAuthClientCredentials"); },
     description: (
       <>
-        Nothing was read from 1Password. The OAuth client secret may have been rotated or revoked: replace the server
-        secret file at <SettingCode value={SECRET_FILE_SETTING} /> and run again.
+        {connectorText("providers.onepassword.nothingWasReadFrom1PasswordTheOAuthClient")} <SettingCode value={SECRET_FILE_SETTING} /> {connectorText("providers.common.andRunAgain")}
       </>
     ),
   },
   rate_limited: {
     status: "warning",
-    title: "1Password rate-limited the latest run",
-    description: "Nothing was read because 1Password temporarily limited sign-in requests. Run again later.",
+    get title() { return connectorText("providers.onepassword.1passwordRateLimitedTheLatestRun"); },
+    get description() { return connectorText("providers.onepassword.nothingWasReadBecause1PasswordTemporarilyLimitedSign"); },
   },
   token_unavailable: {
     status: "warning",
-    title: "1Password could not be reached",
-    description: "Nothing was read from 1Password. Check that this server can reach your 1Password region and run again.",
+    get title() { return connectorText("providers.onepassword.1passwordCouldNotBeReached"); },
+    get description() { return connectorText("providers.onepassword.nothingWasReadFrom1PasswordCheckThatThis"); },
   },
 };
 
 function missingParameterNames(names: readonly string[]): string {
-  return listFormat.format(names.map((name) => PARAMETER_LABELS[name] ?? name));
+  return listFormat().format(names.map((name) => PARAMETER_LABELS[name] ?? name));
 }
 
 /** Whether the latest run read 1Password cleanly, but the workspace lacked a complete HR people roster. */
@@ -89,15 +90,16 @@ export default function OnePasswordNotice({ connection, dataFailure }: {
   connection: OnepasswordConnection;
   dataFailure: DataFailure | null;
 }) {
+  const { t } = useTranslation("evidence-connectors");
   if (dataFailure) {
     if (dataFailure.connectionRefetchFailed && dataFailure.testsLoadFailed) {
       return (
         <PageFailure
           kind="load"
-          title="1Password data could not be refreshed and the tests catalog could not be loaded"
+          title={t("providers.onepassword.1passwordDataCouldNotBeRefreshedAndThe")}
           description={dataFailure.connectionLoadedAt
-            ? <>Showing connection results loaded at <DateText value={dataFailure.connectionLoadedAt} withTime />.</>
-            : "Try again."}
+            ? <>{t("providers.common.showingConnectionResultsLoadedAt2")} <DateText value={dataFailure.connectionLoadedAt} withTime />.</>
+            : t("providers.common.tryAgain")}
           onRetry={dataFailure.retry}
         />
       );
@@ -107,9 +109,9 @@ export default function OnePasswordNotice({ connection, dataFailure }: {
       return (
         <PageFailure
           kind="refresh"
-          title="1Password data and the tests catalog could not be refreshed"
+          title={t("providers.onepassword.1passwordDataAndTheTestsCatalogCouldNot")}
           loadedAt={loadedAt ?? undefined}
-          description={loadedAt ? undefined : "Try again."}
+          description={loadedAt ? undefined : t("providers.common.tryAgain")}
           onRetry={dataFailure.retry}
         />
       );
@@ -118,9 +120,9 @@ export default function OnePasswordNotice({ connection, dataFailure }: {
       return (
         <PageFailure
           kind="refresh"
-          title="1Password data could not be refreshed"
+          title={t("providers.onepassword.1passwordDataCouldNotBeRefreshed")}
           loadedAt={dataFailure.connectionLoadedAt ?? undefined}
-          description={dataFailure.connectionLoadedAt ? undefined : "Try again."}
+          description={dataFailure.connectionLoadedAt ? undefined : t("providers.common.tryAgain")}
           onRetry={dataFailure.retry}
         />
       );
@@ -129,9 +131,9 @@ export default function OnePasswordNotice({ connection, dataFailure }: {
       return (
         <PageFailure
           kind="refresh"
-          title="The tests catalog could not be refreshed"
+          title={t("providers.common.theTestsCatalogCouldNotBeRefreshed")}
           loadedAt={dataFailure.testsLoadedAt ?? undefined}
-          description={dataFailure.testsLoadedAt ? undefined : "Try again."}
+          description={dataFailure.testsLoadedAt ? undefined : t("providers.common.tryAgain")}
           onRetry={dataFailure.retry}
         />
       );
@@ -140,8 +142,8 @@ export default function OnePasswordNotice({ connection, dataFailure }: {
       return (
         <PageFailure
           kind="load"
-          title="The tests catalog could not be loaded"
-          description="1Password connection details are shown below, but test catalog links could not be read. Try again."
+          title={t("providers.common.theTestsCatalogCouldNotBeLoaded")}
+          description={t("providers.onepassword.1passwordConnectionDetailsAreShownBelowButTest")}
           onRetry={dataFailure.retry}
         />
       );
@@ -152,8 +154,8 @@ export default function OnePasswordNotice({ connection, dataFailure }: {
     return (
       <Banner
         status="warning"
-        title="1Password is disconnected"
-        description="Scheduled and manual runs are stopped. Every earlier run, check and receipt stays readable and exportable. Reconnect from this page's action menu or Connectors when ready."
+        title={t("providers.onepassword.1passwordIsDisconnected2")}
+        description={t("providers.common.scheduledAndManualRunsAreStoppedEveryEarlier2")}
       />
     );
   }
@@ -176,10 +178,10 @@ export default function OnePasswordNotice({ connection, dataFailure }: {
       <Banner
         status="error"
         role="alert"
-        title="1Password credentials were refused"
+        title={t("providers.onepassword.1passwordCredentialsWereRefused")}
         description={(
           <>
-            Replace the OAuth client secret in <SettingCode value={SECRET_FILE_SETTING} /> on the server, then run again.
+            {t("providers.onepassword.replaceTheOAuthClientSecretIn")} <SettingCode value={SECRET_FILE_SETTING} /> {t("providers.common.onTheServerThenRunAgain")}
           </>
         )}
       />
@@ -192,8 +194,8 @@ export default function OnePasswordNotice({ connection, dataFailure }: {
       <Banner
         status="warning"
         role="alert"
-        title="Automated account provisioning (SCIM) is active on this 1Password account"
-        description="1Password cannot list accounts when automated provisioning from an identity provider (SCIM) is active, so coverage is incomplete and the check recorded insufficient evidence."
+        title={t("providers.onepassword.automatedAccountProvisioningSCIMIsActiveOnThis")}
+        description={t("providers.onepassword.1passwordCannotListAccountsWhenAutomatedProvisioningFrom")}
       />
     );
   }
@@ -204,8 +206,8 @@ export default function OnePasswordNotice({ connection, dataFailure }: {
       <Banner
         status="warning"
         role="alert"
-        title="1Password refused a required read scope"
-        description={`Grant ${listFormat.format(missingScopes)} to the 1Password OAuth app (no write or vault-item scope is needed), then run again.`}
+        title={t("providers.onepassword.1passwordRefusedARequiredReadScope")}
+        description={t("providers.onepassword.grantToThe1PasswordOAuthAppNoWrite", { v0: listFormat().format(missingScopes) })}
       />
     );
   }
@@ -216,8 +218,8 @@ export default function OnePasswordNotice({ connection, dataFailure }: {
         <Banner
           status="warning"
           role="status"
-          title="1Password rate-limited the latest run"
-          description="The run stopped before every user and audit event could be read and recorded insufficient evidence. Run again later."
+          title={t("providers.onepassword.1passwordRateLimitedTheLatestRun")}
+          description={t("providers.onepassword.theRunStoppedBeforeEveryUserAndAudit")}
         />
       );
     }
@@ -226,8 +228,8 @@ export default function OnePasswordNotice({ connection, dataFailure }: {
         <Banner
           status="warning"
           role="status"
-          title="The 1Password listing ended early"
-          description="Not every page of 1Password accounts or audit events could be read, so the check recorded insufficient evidence. Run again."
+          title={t("providers.onepassword.the1PasswordListingEndedEarly")}
+          description={t("providers.onepassword.notEveryPageOf1PasswordAccountsOrAudit")}
         />
       );
     }
@@ -237,12 +239,11 @@ export default function OnePasswordNotice({ connection, dataFailure }: {
           <Banner
             status="warning"
             role="status"
-            title="No HR people roster is recorded yet"
+            title={t("providers.onepassword.noHRPeopleRosterIsRecordedYet")}
             description={(
               <>
-                1Password compares vault accounts against the workspace&apos;s shared HR people roster. Connect and run
-                an HR connector such as Rippling on{" "}
-                <TextLink href={views.connectors.href}>Connectors</TextLink>, then run again.
+                {t("providers.onepassword.1passwordComparesVaultAccountsAgainstTheWorkspaceApos")}{" "}
+                <TextLink href={views.connectors.href}>{t("providers.common.connectors")}</TextLink>{t("providers.common.thenRunAgain")}
               </>
             )}
           />
@@ -252,12 +253,10 @@ export default function OnePasswordNotice({ connection, dataFailure }: {
         <Banner
           status="warning"
           role="status"
-          title={`The latest HR people roster from ${assessment.rosterSource} is incomplete`}
+          title={t("providers.onepassword.theLatestHRPeopleRosterFromIsIncomplete", { v0: assessment.rosterSource })}
           description={(
             <>
-              Workforce enrollment and leaver suspension stay undecided until a complete HR people roster is recorded.
-              Check <TextLink href={views.connectors.href}>Connectors</TextLink> and run again once the roster
-              completes.
+              {t("providers.onepassword.workforceEnrollmentAndLeaverSuspensionStayUndecidedUntil")} <TextLink href={views.connectors.href}>{t("providers.common.connectors")}</TextLink> {t("providers.common.andRunAgainOnceTheRosterCompletes")}
             </>
           )}
         />
@@ -268,8 +267,8 @@ export default function OnePasswordNotice({ connection, dataFailure }: {
         <Banner
           status="warning"
           role="status"
-          title="1Password data could not be read completely"
-          description="1Password did not return a complete user listing and 120-day audit event history in the latest run, so the check recorded insufficient evidence. Verify the Account ID and run again."
+          title={t("providers.onepassword.1passwordDataCouldNotBeReadCompletely")}
+          description={t("providers.onepassword.1passwordDidNotReturnACompleteUserListing")}
         />
       );
     }
@@ -281,11 +280,11 @@ export default function OnePasswordNotice({ connection, dataFailure }: {
       <Banner
         status="warning"
         role="status"
-        title={`Set ${missing} before deciding workforce enrollment and leavers`}
+        title={t("providers.onepassword.setBeforeDecidingWorkforceEnrollmentAndLeavers", { v0: missing })}
         description={(
           <>
-            Configure {missing} on{" "}
-            <TextLink href={testRecordHref(ONEPASSWORD_RULE_ID, "settings")}>the test&apos;s Settings page</TextLink>, then run again.
+            {t("providers.onepassword.configure")} {missing} {t("providers.common.on")}{" "}
+            <TextLink href={testRecordHref(ONEPASSWORD_RULE_ID, "settings")}>{t("providers.common.theTestAposSSettingsPage")}</TextLink>{t("providers.common.thenRunAgain")}
           </>
         )}
       />
@@ -299,11 +298,11 @@ export default function OnePasswordNotice({ connection, dataFailure }: {
       <Banner
         status="warning"
         role="status"
-        title={`Set ${missing} before deciding MFA disable events`}
+        title={t("providers.onepassword.setBeforeDecidingMFADisableEvents", { v0: missing })}
         description={(
           <>
-            Confirm whether this account enforces Unlock with SSO on{" "}
-            <TextLink href={testRecordHref(ONEPASSWORD_MFA_RULE_ID, "settings")}>the MFA test&apos;s Settings page</TextLink>, then run again.
+            {t("providers.onepassword.confirmWhetherThisAccountEnforcesUnlockWithSSO")}{" "}
+            <TextLink href={testRecordHref(ONEPASSWORD_MFA_RULE_ID, "settings")}>{t("providers.onepassword.theMFATestAposSSettingsPage")}</TextLink>{t("providers.common.thenRunAgain")}
           </>
         )}
       />
@@ -315,8 +314,8 @@ export default function OnePasswordNotice({ connection, dataFailure }: {
       <Banner
         status="warning"
         role="status"
-        title="1Password needs attention"
-        description="The latest attempt did not complete cleanly. Run again or inspect the latest check for details."
+        title={t("providers.onepassword.1passwordNeedsAttention")}
+        description={t("providers.common.theLatestAttemptDidNotCompleteCleanlyRun2")}
       />
     );
   }

@@ -1,3 +1,5 @@
+import { useTranslation } from "react-i18next";
+import { formatCount } from "../../ui/format";
 import { HStack } from "@astryxdesign/core/HStack";
 import { Text } from "@astryxdesign/core/Text";
 import { CheckResultBadge } from "./CheckResultBadge";
@@ -16,9 +18,10 @@ export function PinnedChecksText({ passed, failed, insufficientEvidence, notRepo
   /** Passed, but the custom rule behind them has no result within its cadence; they do not count as passed. */
   notReported: number;
 }) {
+  const { t } = useTranslation("controls-frameworks");
   const pinned = passed + failed + insufficientEvidence + notReported;
   if (pinned === 0) return null;
-  const of = (count: number) => `${count} of ${pinned} ${pinned === 1 ? "check" : "checks"}`;
+  const of = (count: number) => t("pinnedCount", { count: pinned, value: formatCount(pinned), shown: formatCount(count) });
   if (failed > 0 || insufficientEvidence > 0) {
     return (
       <HStack as="span" gap={1.5} vAlign="center">
@@ -28,5 +31,5 @@ export function PinnedChecksText({ passed, failed, insufficientEvidence, notRepo
     );
   }
   if (notReported > 0) return <LifecycleText kind="custom_rule" state="not_reported" detail={of(notReported)} />;
-  return <StatusMark form="done" label="Checks passed" detail={`${passed} of ${pinned}`} />;
+  return <StatusMark form="done" label={t("checksPassed")} detail={t("partOfTotal", { value: passed, second: pinned })} />;
 }

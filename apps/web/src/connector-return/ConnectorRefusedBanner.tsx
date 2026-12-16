@@ -1,3 +1,4 @@
+import { useTranslation } from "react-i18next";
 import { Banner } from "@astryxdesign/core/Banner";
 import { Heading } from "@astryxdesign/core/Heading";
 import { Text } from "@astryxdesign/core/Text";
@@ -11,11 +12,12 @@ import { roleNotAllowedDescription, type ConnectorReturn } from "./connectorRetu
  * DESIGN.md 4.4 allows.
  */
 export function ConnectorRefusedBanner({ returned, back }: { returned: ConnectorReturn; back: ReactNode }) {
+  const { t } = useTranslation("evidence-connectors");
   return (
     <Banner
       status="warning"
       role="alert"
-      title={<Heading level={2}>View unavailable</Heading>}
+      title={<Heading level={2}>{t("connectors.viewUnavailable")}</Heading>}
       description={<Text>{roleNotAllowedDescription(returned)}{back && <>{" "}{back}</>}</Text>}
     />
   );

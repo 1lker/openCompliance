@@ -1,3 +1,5 @@
+import { useTranslation } from "react-i18next";
+import { Scenarios } from "./Scenarios";
 import { Link } from "@astryxdesign/core/Link";
 import { ListItem } from "@astryxdesign/core/List";
 import { MetadataListItem } from "@astryxdesign/core/MetadataList";
@@ -20,6 +22,7 @@ import { useIso27001Active } from "./useIso27001Active";
  * ratings are in the page description and the facts strip above the tabs.
  */
 export default function RiskDetails({ access, risk }: { access: WorkspaceAccess; risk: Risk }) {
+  const { t } = useTranslation();
   const canManage = reachesSection(access, "manageRisks") && !risk.closure;
   const canOpenSoa = !lacksViewCapability(access, "iso27001-isms");
   const annexACodes = risk.annexACodes ?? [];
@@ -49,6 +52,12 @@ export default function RiskDetails({ access, risk }: { access: WorkspaceAccess;
           </ContentStack>
         </Region>
       )}
+      {risk.scenarios.length > 0 && (
+        <Region title={t("riskHistory.scenarios")} meta={String(risk.scenarios.length)}>
+          <Scenarios scenarios={risk.scenarios} />
+        </Region>
+      )}
+
       {(Boolean(risk.treatment) || canManage) && (
         <Region title="Treatment plan">
           {risk.treatment ? (

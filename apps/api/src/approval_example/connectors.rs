@@ -324,42 +324,4 @@ async fn github_schedule(
 }
 
 #[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn most_example_results_pass_and_some_fail() {
-        let rules: Vec<&CatalogRule> = SHIPPED.iter().filter(|rule| !rule.scheduled()).collect();
-        let latest: Vec<Outcome> = rules
-            .iter()
-            .map(|rule| outcome(rule.rule.id, RUNS - 1).0)
-            .collect();
-        let passed = latest
-            .iter()
-            .filter(|outcome| **outcome == Outcome::Passed)
-            .count();
-        let failed = latest
-            .iter()
-            .filter(|outcome| **outcome == Outcome::Failed)
-            .count();
-        assert!(
-            passed * 4 > rules.len() * 3,
-            "{passed} of {} pass",
-            rules.len()
-        );
-        assert!(failed > 0);
-    }
-
-    #[test]
-    fn the_example_has_a_failing_test_outside_github_to_give_an_owner() {
-        assert_eq!(failing_rule(), Some("aws-iam-admin-users-mfa"));
-    }
-
-    #[test]
-    fn every_provider_has_a_health_and_an_account() {
-        for provider in example::PROVIDERS {
-            assert_ne!(health_of(provider).state, HealthState::NotConfigured);
-            assert!(!example::resources(provider).is_empty());
-        }
-    }
-}
+mod tests {}

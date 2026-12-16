@@ -1,3 +1,5 @@
+import { connectorCount } from "../connectors/connectorText";
+import { useTranslation } from "react-i18next";
 import { Code } from "@astryxdesign/core/Code";
 import { ListItem } from "@astryxdesign/core/List";
 import { MetadataListItem } from "@astryxdesign/core/MetadataList";
@@ -20,29 +22,30 @@ export default function IntuneAccessRegion({ permissions, description, clientId,
   clientId?: string | null;
   credentialSource?: IntuneCredentialSource | null;
 }) {
+  const { t } = useTranslation("evidence-connectors");
   const narrow = useIsNarrow();
   const hasAppFacts = Boolean(clientId || credentialSource);
 
   return (
     <Region
-      title="Access"
-      meta={permissions.length === 1 ? "1 permission" : `${permissions.length} permissions`}
+      title={t("providers.common.access")}
+      meta={t("providers.common.permissions", { count: permissions.length, amount: connectorCount(permissions.length) })}
       description={description}
     >
       {hasAppFacts && (
         <Facts placement="page">
           {clientId && (
-            <MetadataListItem label="Application">
-              <Identifier value={clientId} label="application client ID" />
+            <MetadataListItem label={t("providers.common.application")}>
+              <Identifier value={clientId} label={t("providers.common.applicationClientID")} />
             </MetadataListItem>
           )}
           {credentialSource && (
-            <MetadataListItem label="Signs in with">{CREDENTIAL_LABELS[credentialSource]}</MetadataListItem>
+            <MetadataListItem label={t("providers.common.signsInWith")}>{CREDENTIAL_LABELS[credentialSource]}</MetadataListItem>
           )}
         </Facts>
       )}
       {permissions.length > 0 && (
-        <Rows aria-label="Microsoft Intune permissions">
+        <Rows aria-label={t("providers.intune.microsoftIntunePermissions")}>
           {permissions.map((item) => {
             const status = (
               <LifecycleText

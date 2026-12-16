@@ -1,7 +1,9 @@
+import { connectorText } from "../connectors/connectorText";
+import { useTranslation } from "react-i18next";
 import { Button } from "@astryxdesign/core/Button";
 import { MetadataListItem } from "@astryxdesign/core/MetadataList";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { useCallback, useEffect, useId, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useId, useRef, useState } from "react";
 import type { WorkspaceAccess } from "../api";
 import ScheduleDialog, { intervalText } from "../connectors/ScheduleDialog";
 import { connectionHeaderLinks } from "../connectors/connectionMenu";
@@ -47,22 +49,23 @@ type ScheduleChange = { intervalHours: number; enabled: boolean };
 function scheduleErrorMessage(error: unknown, enabled: boolean): string {
   if (error instanceof ApiError) {
     if (error.code === "connector_disconnected") {
-      return "Microsoft Intune is disconnected.";
+      return connectorText("providers.intune.microsoftIntuneIsDisconnected");
     }
     if (error.code === "invalid_schedule_interval") {
-      return "Enter a whole number from 1 to 168 hours.";
+      return connectorText("providers.common.enterAWholeNumberFrom1To1682");
     }
     if (error.status === 404 || error.code === "not_found") {
-      return "Microsoft Intune is not configured for this workspace.";
+      return connectorText("providers.intune.microsoftIntuneIsNotConfiguredForThisWorkspace");
     }
   }
-  return enabled ? "The schedule could not be saved. Try again." : "The schedule could not be turned off. Try again.";
+  return enabled ? connectorText("providers.common.theScheduleCouldNotBeSavedTryAgain") : connectorText("providers.common.theScheduleCouldNotBeTurnedOffTry");
 }
 
 /** The Microsoft Intune tenant this workspace reads: its checks, resolved per-rule parameters, devices and access. */
 export default function IntuneConnection({ access }: {
   access: WorkspaceAccess;
 }) {
+  const { t } = useTranslation("evidence-connectors");
   const headingId = useId();
   const toast = useActionToast();
   const [editingSchedule, setEditingSchedule] = useState(false);
@@ -133,24 +136,24 @@ export default function IntuneConnection({ access }: {
 
   const runNow = useCallback(() => {
     startRun(undefined, {
-      onSuccess: () => toast.done("Run started"),
+      onSuccess: () => toast.done(t("providers.common.runStarted")),
       onError: (error) => {
         if (isAuthError(error)) return;
         if (error instanceof ApiError && error.status === 409) {
           const message = error.code === "intune_run_in_progress"
-            ? "A run is already in progress."
+            ? t("providers.common.aRunIsAlreadyInProgress")
             : error.code === "connector_disconnected"
-              ? "Microsoft Intune is disconnected."
+              ? t("providers.intune.microsoftIntuneIsDisconnected")
               : error.code === "collection_paused"
-                ? "Collection is paused until an administrator confirms this restored installation."
-                : "The Microsoft Intune checks could not start right now.";
+                ? t("providers.common.collectionIsPausedUntilAnAdministratorConfirmsThis")
+                : t("providers.intune.theMicrosoftIntuneChecksCouldNotStartRight");
           toast.failed(message);
           refresh();
         } else if (error instanceof ApiError && (error.status === 404 || error.code === "not_found")) {
-          toast.failed("Microsoft Intune is not configured for this workspace.");
+          toast.failed(t("providers.intune.microsoftIntuneIsNotConfiguredForThisWorkspace"));
           refresh();
         } else {
-          toast.failed("The Microsoft Intune checks could not run.", { retry: runNow });
+          toast.failed(t("providers.intune.theMicrosoftIntuneChecksCouldNotRun"), { retry: runNow });
         }
       },
     });
@@ -167,7 +170,7 @@ export default function IntuneConnection({ access }: {
     saveSchedule(change, {
       onSuccess: () => {
         setEditingSchedule(false);
-        toast.done(change.enabled ? "Schedule saved" : "Schedule turned off");
+        toast.done(change.enabled ? t("providers.common.scheduleSaved") : t("providers.common.scheduleTurnedOff"));
       },
       onError: (error) => {
         if (isAuthError(error)) return;
@@ -184,31 +187,28 @@ export default function IntuneConnection({ access }: {
     mutateConnection(false, {
       onSuccess: () => {
         setConfirmingDisconnect(false);
-        toast.done("Microsoft Intune is disconnected.");
+        toast.done(t("providers.intune.microsoftIntuneIsDisconnected"));
       },
       onError: (error) => {
         if (isAuthError(error)) return;
-        setDisconnectError("Microsoft Intune could not be disconnected. Try again.");
+        setDisconnectError(t("providers.intune.microsoftIntuneCouldNotBeDisconnectedTryAgain"));
       },
     });
   }, [mutateConnection, toast]);
 
   const reconnect = useCallback(() => {
     mutateConnection(true, {
-      onSuccess: () => toast.done("Microsoft Intune is connected again."),
+      onSuccess: () => toast.done(t("providers.intune.microsoftIntuneIsConnectedAgain")),
       onError: (error) => {
         if (isAuthError(error)) return;
-        toast.failed("Microsoft Intune could not be reconnected. Try again.");
+        toast.failed(t("providers.intune.microsoftIntuneCouldNotBeReconnectedTryAgain"));
       },
     });
   }, [mutateConnection, toast]);
 
-  const testRows = useMemo(
-    () => (load.kind === "ready" && load.connection.configured
-      ? buildIntuneTestRows(load.connection, testsQuery.data?.entries, catalogState, load.connection.tenantId)
-      : []),
-    [load, testsQuery.data, catalogState],
-  );
+  const testRows = load.kind === "ready" && load.connection.configured
+    ? buildIntuneTestRows(load.connection, testsQuery.data?.entries, catalogState, load.connection.tenantId)
+    : [];
 
   if (load.kind === "loading") return <WorkspacePending view="intune" />;
 
@@ -226,8 +226,8 @@ export default function IntuneConnection({ access }: {
         <PageFailure
           kind="load"
           headingLevel={2}
-          title="Could not load the Microsoft Intune connection"
-          description="The connection and the latest results could not be read. Try again."
+          title={t("providers.intune.couldNotLoadTheMicrosoftIntuneConnection")}
+          description={t("providers.common.theConnectionAndTheLatestResultsCouldNot")}
           onRetry={() => void query.refetch()}
         />
       </Page>
@@ -242,11 +242,11 @@ export default function IntuneConnection({ access }: {
           provider="intune"
           labelledBy={headingId}
           access={access}
-          consequence="Disk encryption, anti-malware compliance policy, and Microsoft Defender protection checks cannot run until an administrator connects a Microsoft Intune tenant."
+          consequence={t("providers.intune.diskEncryptionAntiMalwareCompliancePolicyAndMicrosoft")}
           permissions={(
             <IntuneAccessRegion
               permissions={connection.permissions}
-              description="The app registration reads Microsoft Graph with these application permissions. Grant them with tenant admin consent when setting up the connection."
+              description={t("providers.intune.theAppRegistrationReadsMicrosoftGraphWithThese")}
             />
           )}
         />
@@ -257,13 +257,13 @@ export default function IntuneConnection({ access }: {
   const { running, disconnected, schedule } = connection;
   const scheduleOn = schedule?.enabled ?? false;
   const intervalHours = schedule?.intervalHours ?? DEFAULT_INTERVAL_HOURS;
-  const runLabel = connection.latestRun ? "Run again" : "Run now";
+  const runLabel = connection.latestRun ? t("providers.common.runAgain2") : t("providers.common.runNow");
 
   const headerActions = (
     <>
       {!scheduleOn && (
         <Button
-          label="Enable schedule"
+          label={t("providers.common.enableSchedule")}
           variant="secondary"
           isDisabled={savingSchedule || disconnected}
           onClick={openSchedule}
@@ -277,12 +277,12 @@ export default function IntuneConnection({ access }: {
         onClick={runNow}
       />
       <PageHeaderMenu
-        label="Microsoft Intune connection actions"
+        label={t("providers.intune.microsoftIntuneConnectionActions")}
         items={[
           ...(scheduleOn ? [
-            { label: "Edit schedule", isDisabled: savingSchedule || disconnected, onClick: openSchedule },
+            { label: t("providers.common.editSchedule"), isDisabled: savingSchedule || disconnected, onClick: openSchedule },
             {
-              label: "Disable schedule",
+              label: t("providers.common.disableSchedule"),
               isDisabled: savingSchedule,
               onClick: () => changeSchedule({ intervalHours, enabled: false }, false),
             },
@@ -291,9 +291,9 @@ export default function IntuneConnection({ access }: {
           ...connectionHeaderLinks,
           { type: "divider" as const },
           ...(disconnected
-            ? [{ label: "Reconnect", isDisabled: togglingConnection, onClick: reconnect }]
+            ? [{ label: t("providers.common.reconnect"), isDisabled: togglingConnection, onClick: reconnect }]
             : [{
-              label: "Disconnect",
+              label: t("providers.common.disconnect"),
               variant: "destructive" as const,
               isDisabled: togglingConnection,
               onClick: () => {
@@ -321,25 +321,25 @@ export default function IntuneConnection({ access }: {
     : null;
 
   const facts = (
-    <ContentStack as="section" aria-label="Connection">
+    <ContentStack as="section" aria-label={t("providers.common.connection")}>
       <Facts placement="page">
-        <MetadataListItem label="Tenant">
-          {connection.tenantId ? <Identifier value={connection.tenantId} label="tenant ID" /> : "Not available"}
+        <MetadataListItem label={t("providers.common.tenant")}>
+          {connection.tenantId ? <Identifier value={connection.tenantId} label={t("providers.common.tenantID")} /> : t("providers.common.notAvailable")}
         </MetadataListItem>
-        <MetadataListItem label="Schedule">
-          {schedule?.enabled ? intervalText(schedule.intervalHours) : "Off"}
+        <MetadataListItem label={t("providers.common.schedule")}>
+          {schedule?.enabled ? intervalText(schedule.intervalHours) : t("providers.common.off")}
         </MetadataListItem>
-        <MetadataListItem label="Latest run">
+        <MetadataListItem label={t("providers.common.latestRun")}>
           {running
             ? <LifecycleText kind="connector_run" state="running" />
             : connection.latestRun
               ? <DateText value={connection.latestRun.finishedAt} withTime />
-              : "No run yet"}
+              : t("providers.common.noRunYet")}
         </MetadataListItem>
-        <MetadataListItem label="Next run">
+        <MetadataListItem label={t("providers.common.nextRun")}>
           {connection.nextRunAt
             ? <DateText value={connection.nextRunAt} withTime />
-            : disconnected ? "Stopped" : "Not scheduled"}
+            : disconnected ? t("providers.common.stopped") : t("providers.common.notScheduled")}
         </MetadataListItem>
       </Facts>
     </ContentStack>
@@ -353,7 +353,7 @@ export default function IntuneConnection({ access }: {
           intervalHours={intervalHours}
           busy={savingSchedule}
           error={scheduleError}
-          subtitle="Scheduled runs read the tenant at this interval, in UTC, until you turn the schedule off."
+          subtitle={t("providers.common.scheduledRunsReadTheTenantAtThisInterval")}
           onSave={(hours) => changeSchedule({ intervalHours: hours, enabled: true }, true)}
           onClose={() => setEditingSchedule(false)}
         />
@@ -362,9 +362,9 @@ export default function IntuneConnection({ access }: {
       <OverlayPresence value={confirmingDisconnect}>
         <ConfirmDialog
           onClose={() => setConfirmingDisconnect(false)}
-          title="Disconnect Microsoft Intune?"
-          description="No new run starts, including scheduled runs. Every earlier run, check and receipt stays readable and exportable. You can reconnect later."
-          actionLabel="Disconnect"
+          title={t("providers.intune.disconnectMicrosoftIntune")}
+          description={t("providers.common.noNewRunStartsIncludingScheduledRunsEvery")}
+          actionLabel={t("providers.common.disconnect")}
           isBusy={togglingConnection}
           error={disconnectError || undefined}
           onConfirm={confirmDisconnect}
@@ -384,7 +384,7 @@ export default function IntuneConnection({ access }: {
       overlays={overlays}
     >
       <Region
-        title="Tests"
+        title={t("providers.common.tests")}
         meta={running ? <LifecycleText kind="connector_run" state="running" /> : undefined}
       >
         <IntuneTestsTable rows={testRows} running={running} />
@@ -399,7 +399,7 @@ export default function IntuneConnection({ access }: {
 
       <IntuneAccessRegion
         permissions={connection.permissions}
-        description="The app registration reads Microsoft Graph with these application permissions. Microsoft answers a missing permission and a missing licence the same way."
+        description={t("providers.intune.theAppRegistrationReadsMicrosoftGraphWithThese2")}
         clientId={connection.clientId}
         credentialSource={connection.credentialSource}
       />

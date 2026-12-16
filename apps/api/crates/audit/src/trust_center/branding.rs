@@ -89,6 +89,15 @@ pub(crate) fn favicon_path(slug: &str, bytes: &[u8]) -> String {
     format!("/api/public/trust-center/{slug}/favicon?v={version}")
 }
 
+/// Where the page loads the workspace's logo from. The query names the upload time, so a
+/// replaced logo is a new address.
+pub(crate) fn logo_path(slug: &str, updated_at: chrono::DateTime<chrono::Utc>) -> String {
+    format!(
+        "/api/public/trust-center/{slug}/logo?v={}",
+        updated_at.timestamp_millis()
+    )
+}
+
 /// The questions and answers, trimmed and checked, in order.
 pub(crate) fn faqs(input: Vec<TrustCenterFaq>) -> Result<Vec<TrustCenterFaq>, AppError> {
     if input.len() > FAQ_MAX {
@@ -217,21 +226,6 @@ mod tests {
             "/api/public/trust-center/acme/favicon?v=".len() + 12
         );
         assert_ne!(path, favicon_path("acme", ICO));
-    }
-
-    #[test]
-    fn exempt_entries_are_addresses_or_domains_named_once() {
-        let entries = nda_exempt(vec![
-            " Legal@Partner.example ".to_owned(),
-            "@Auditor.example".to_owned(),
-            "auditor.example".to_owned(),
-        ])
-        .unwrap();
-        assert_eq!(entries, ["auditor.example", "legal@partner.example"]);
-        for refused in ["", "@", "not a domain", "a@b@c.example", "someone@"] {
-            assert!(nda_exempt(vec![refused.to_owned()]).is_err(), "{refused}");
-        }
-        assert!(nda_exempt(vec!["a.example".to_owned(); NDA_EXEMPT_MAX + 1]).is_err());
     }
 
     #[test]

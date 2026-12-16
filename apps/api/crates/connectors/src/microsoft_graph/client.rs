@@ -418,13 +418,6 @@ impl Graph {
         self.backoff_unit = unit;
     }
 
-    /// Fixes the wall-clock timestamp used to evaluate HTTP-date `Retry-After` headers in tests.
-    #[cfg(test)]
-    pub(super) fn with_now(mut self, now: DateTime<Utc>) -> Self {
-        self.set_now(now);
-        self
-    }
-
     /// Fixes the wall-clock timestamp used to evaluate HTTP-date `Retry-After` headers for
     /// composite test wrappers.
     #[cfg(any(test, feature = "test-support"))]

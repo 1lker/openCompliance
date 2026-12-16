@@ -181,11 +181,7 @@ pub(super) fn routes() -> ApiRoutes {
         )
         .route(
             "/changes/settings",
-            route_guard::get(
-                Members(MANAGE_PROGRAM.or(&[Role::Participant, Role::Reviewer])),
-                change_records::routes::read_settings,
-            )
-            .put(
+            route_guard::put(
                 Members(MANAGE_PROGRAM),
                 change_records::routes::update_settings,
             )

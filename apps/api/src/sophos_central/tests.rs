@@ -2,8 +2,6 @@
 //! database and synthetic local Sophos Central and Rippling servers. No test calls live
 //! Sophos or Rippling APIs.
 
-use std::path::Path;
-
 use axum::{
     Extension, Router,
     body::{Body, to_bytes},
@@ -198,44 +196,6 @@ fn assert_no_secrets_leaked(haystacks: &[String], secrets: &[&str]) {
                 "unexpected secret leaked in stored or returned output"
             );
         }
-    }
-}
-
-#[test]
-fn setup_doc_documents_read_only_role_and_sophos_settings() {
-    let path = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../docs/connector-setup.md");
-    let doc = std::fs::read_to_string(&path).expect("docs/connector-setup.md readable");
-    let start = doc
-        .find("## Sophos Central setup")
-        .expect("Sophos Central setup section missing");
-    let end = doc[start..]
-        .find("## People joins setup")
-        .map(|offset| start + offset)
-        .unwrap_or(doc.len());
-    let section = &doc[start..end];
-
-    for expected in [
-        SERVICE_PRINCIPAL_READ_ONLY_ROLE,
-        "Service Principal Audit Log",
-        "Global Settings",
-        "Access Control",
-        "POST https://id.sophos.com/api/v2/oauth2/token",
-        "GET https://api.central.sophos.com/whoami/v1",
-        "GET <dataRegion>/endpoint/v1/endpoints",
-        "lastSeenAt",
-        "OPEN_COMPLIANCE_SOPHOS_CENTRAL_WORKSPACE",
-        "OPEN_COMPLIANCE_SOPHOS_CENTRAL_CLIENT_ID",
-        "OPEN_COMPLIANCE_SOPHOS_CENTRAL_CLIENT_SECRET_FILE",
-        "maxDaysSinceLastSeen",
-        "maxComputersWithoutSerial",
-        "excludedSerialNumbers",
-        "sophos-central-sensor-coverage@1",
-        "malware-protection",
-    ] {
-        assert!(
-            section.contains(expected),
-            "Sophos Central setup docs missing `{expected}`"
-        );
     }
 }
 

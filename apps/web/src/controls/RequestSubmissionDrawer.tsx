@@ -1,3 +1,5 @@
+import { useTranslation } from "react-i18next";
+import { translate } from "../i18n/controlsFrameworks";
 import { Banner } from "@astryxdesign/core/Banner";
 import { useCallback, useEffect, useRef, useState } from "react";
 import type { WorkspaceAccess } from "../api";
@@ -15,10 +17,10 @@ type Loaded = { kind: "loading" | "error" | "unavailable" } | { kind: "ready"; r
 /** Submission messages for the refusals an assignee can fix in the drawer. */
 export function submissionFailure(code: string | undefined) {
   switch (code) {
-    case "evidence_date_after_upload": return "The evidence date and the end of its period can't be later than today.";
-    case "evidence_date_outside_period": return "The evidence date must fall within the period the evidence covers.";
-    case "request_id_reused": return "This request conflicts with a saved operation. Review the details before retrying.";
-    default: return "Could not submit evidence. Try again.";
+    case "evidence_date_after_upload": return translate("theEvidenceDateAndTheEndOfIts");
+    case "evidence_date_outside_period": return translate("theEvidenceDateMustFallWithinThePeriod");
+    case "request_id_reused": return translate("thisRequestConflictsWithASavedOperationReview");
+    default: return translate("couldNotSubmitEvidenceTryAgain");
   }
 }
 
@@ -34,6 +36,7 @@ export default function RequestSubmissionDrawer({ access, controlId, requestId, 
   onSubmitted: (message: string) => void;
   onAccessError: (failure: unknown) => void;
 }) {
+  const { t } = useTranslation("controls-frameworks");
   const [loaded, setLoaded] = useState<Loaded>({ kind: "loading" });
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
@@ -70,7 +73,7 @@ export default function RequestSubmissionDrawer({ access, controlId, requestId, 
     setError("");
     submitEvidenceRequest(access, request, choice, next, current.signal).then(() => {
       ids.current = undefined;
-      onSubmitted("Evidence submitted.");
+      onSubmitted(t("evidenceSubmittedText"));
     }, (failure: unknown) => {
       if (current.signal.aborted) return;
       const code = apiErrorCode(failure);
@@ -91,13 +94,13 @@ export default function RequestSubmissionDrawer({ access, controlId, requestId, 
     );
   }
   return (
-    <FormDrawer title="Submit evidence" size="wide" onClose={onClose} isSubmitting={false} isDirty={false}>
-      {loaded.kind === "loading" && <RegionSkeleton label="Loading evidence request" rows={3} />}
-      {loaded.kind === "unavailable" && <Banner status="warning" role="alert" title="This request no longer waits for your evidence" />}
+    <FormDrawer title={t("submitEvidence")} size="wide" onClose={onClose} isSubmitting={false} isDirty={false}>
+      {loaded.kind === "loading" && <RegionSkeleton label={t("loadingEvidenceRequest")} rows={3} />}
+      {loaded.kind === "unavailable" && <Banner status="warning" role="alert" title={t("thisRequestNoLongerWaitsForYourEvidence")} />}
       {loaded.kind === "error" && (
         <PageFailure
           kind="load"
-          title="Could not load the evidence request."
+          title={t("couldNotLoadTheEvidenceRequest")}
           onRetry={load}
         />
       )}

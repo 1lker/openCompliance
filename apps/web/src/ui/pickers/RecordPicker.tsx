@@ -1,3 +1,5 @@
+import { translate } from "../../i18n/controlsFrameworks";
+import { formatCount } from "../format";
 import { Button } from "@astryxdesign/core/Button";
 import { CheckboxInput } from "@astryxdesign/core/CheckboxInput";
 import { HStack } from "@astryxdesign/core/HStack";
@@ -74,17 +76,17 @@ export type TrayItem = {
 
 /** `3 of 50 selected` against a documented limit, or `3 selected` when unbounded. */
 export function selectionCountText(count: number, limit?: number): string {
-  return limit === undefined ? `${count} selected` : `${count} of ${limit} selected`;
+  return limit === undefined ? translate("selectionTotal", { value: formatCount(count) }) : translate("selectedCount", { selected: formatCount(count), total: formatCount(limit) });
 }
 
 /** Why a record cannot be ticked once the limit is reached. */
 export function limitReason(limit: number): string {
-  return `The limit of ${limit} is reached. Remove an item to add another.`;
+  return translate("limitReached", { limit: formatCount(limit) });
 }
 
 /** Why the rows shown cannot all be added at once while there is still room for some of them. */
 export function roomReason(room: number, limit: number): string {
-  return `Only ${room} more fit within the limit of ${limit}.`;
+  return translate("roomRemaining", { room: formatCount(room), limit: formatCount(limit) });
 }
 
 /** Updates an ordered list of selected picker keys when one row is toggled. */
@@ -230,9 +232,9 @@ export function RecordPicker({
   // The box adds the selectable unticked rows shown when they all fit; otherwise it clears the ticked ones.
   const canAddAll = addable.length > 0 && addable.length <= roomLeft;
   const narrowed = search.trim() !== "" || filters.some((filter) => filter.value.length > 0);
-  const recordHeader = columns?.record ?? "Record";
-  const resultHeader = columns?.result === undefined ? "Result" : columns.result;
-  const dateHeader = columns?.date === undefined ? "Date" : columns.date;
+  const recordHeader = columns?.record ?? translate("record");
+  const resultHeader = columns?.result === undefined ? translate("result") : columns.result;
+  const dateHeader = columns?.date === undefined ? translate("date") : columns.date;
 
   const choose = (record: PickerRecord) => {
     const checked = isChosen(record.key);
@@ -303,7 +305,7 @@ export function RecordPicker({
   }
 
   return (
-    <VStack as="section" gap={3} aria-label={`Choose ${noun}`}>
+    <VStack as="section" gap={3} aria-label={translate("chooseRecords", { noun })}>
       <TextInput
         label={searchLabel}
         description={searchDescription}
@@ -332,7 +334,7 @@ export function RecordPicker({
               options={filter.options.map((option) => ({ ...option }))}
               value={filter.value}
               onChange={filter.onChange}
-              placeholder={filter.placeholder ?? "Any"}
+              placeholder={filter.placeholder ?? translate("any")}
               hasClear
               isDisabled={isDisabled}
             />
@@ -343,12 +345,12 @@ export function RecordPicker({
         <Notice
           status="error"
           title={error}
-          description="Your selection is kept."
-          action={onRetry ? <Button label="Retry" variant="secondary" isDisabled={isDisabled} onClick={onRetry} /> : undefined}
+          description={translate("keepSelection")}
+          action={onRetry ? <Button label={translate("retry")} variant="secondary" isDisabled={isDisabled} onClick={onRetry} /> : undefined}
         />
       )}
       {loading ? (
-        <VStack gap={2} role="status" aria-label={`Loading ${noun}`}>
+        <VStack gap={2} role="status" aria-label={translate("loadingRecords", { noun })}>
           {LOADING_ROWS.map((row) => <Skeleton key={row} width="100%" height="var(--spacing-10)" />)}
         </VStack>
       ) : records.length === 0 ? (
@@ -360,7 +362,7 @@ export function RecordPicker({
           {(limit === undefined || limit > 1) && totalSelectable > 0 && (
             <CheckboxInput
               className="oc-picker-checkbox"
-              label={`Select all ${totalSelectable} shown`}
+              label={translate("selectShown", { value: formatCount(totalSelectable) })}
               value={allShown ? true : shownSelected > 0 ? "indeterminate" : false}
               isDisabled={isDisabled || (shownSelected === 0 && !canAddAll)}
               disabledMessage={shownSelected === 0 && !canAddAll && addable.length > 0 && limit !== undefined
@@ -416,7 +418,7 @@ export function RecordPicker({
       {atLimit && limit !== undefined && <Text as="p" type="supporting" color="secondary">{limitReason(limit)}</Text>}
       {hasMore && !loading && (
         <Button
-          label={`Load more ${noun}`}
+          label={translate("moreRecordsToLoad", { noun })}
           variant="secondary"
           size="sm"
           isLoading={loadingMore}
@@ -489,7 +491,7 @@ export function SelectionTray({
 
   const countText = selectionCountText(count, limit);
   return (
-    <VStack as="section" ref={section} gap={1} className="oc-tray" aria-label="Selected items">
+    <VStack as="section" ref={section} gap={1} className="oc-tray" aria-label={translate("selectedItems")}>
       <HStack gap={2} vAlign="center" wrap="wrap">
         <div role="status" aria-live="polite">
           {overflowing ? (

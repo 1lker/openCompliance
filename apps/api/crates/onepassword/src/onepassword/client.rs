@@ -27,9 +27,6 @@ use super::rules::{
 };
 use crate::connector_contract::leavers;
 
-#[cfg(test)]
-pub(crate) use open_compliance_connectors::http::retry_after;
-
 /// Official 1Password regional HTTPS API origins and their region labels.
 pub const REGION_ORIGINS: [(&str, &str); 4] = [
     ("https://api.1password.com", "1Password.com (US)"),

@@ -1,3 +1,5 @@
+import { useTranslation } from "react-i18next";
+import { formatInlineCount, translate } from "../i18n/controlsFrameworks";
 import { Link } from "@astryxdesign/core/Link";
 import { MoreMenu } from "@astryxdesign/core/MoreMenu";
 import { Text } from "@astryxdesign/core/Text";
@@ -32,11 +34,11 @@ type Props = {
 function nextStep(entry: FrameworkEntry, figure?: ReadinessFigure) {
   const pack = entryPack(entry);
   if (!pack) return null;
-  if (figure?.notMet) return <ActionLink href={packHref(pack, undefined, "requirements")} label="Review gaps" />;
+  if (figure?.notMet) return <ActionLink href={packHref(pack, undefined, "requirements")} label={translate("reviewGaps")} />;
   if (!pack.superseded && entryMappedCount(entry) < entryRequirementCount(entry)) {
-    return <ActionLink href={workspaceHref("frameworks", { pack: packKey(pack), state: "no_control" })} label="Map controls" />;
+    return <ActionLink href={workspaceHref("frameworks", { pack: packKey(pack), state: "no_control" })} label={translate("mapControls")} />;
   }
-  return <ActionLink href={workspaceHref("frameworks", { pack: packKey(pack), tab: "requirements" })} label="Review requirements" />;
+  return <ActionLink href={workspaceHref("frameworks", { pack: packKey(pack), tab: "requirements" })} label={translate("reviewRequirements")} />;
 }
 
 function nameLink(entry: FrameworkEntry, onOpen: Props["onOpen"]) {
@@ -51,30 +53,30 @@ function entryMeta(entry: FrameworkEntry): ReactNode {
     const origin = (entry.pack.origin === "custom" || entry.pack.assignedIdentifiers) ? <OriginLabel pack={entry.pack} /> : null;
     return origin ? <>{formatPackEdition(entry.pack)} · {origin}</> : formatPackEdition(entry.pack);
   }
-  return `${entry.active.length} of ${entry.members.filter((member) => member.pack).length} categories`;
+  return translate("categoriesShown", { value: entry.active.length, second: entry.members.filter((member) => member.pack).length });
 }
 
 function menu(entry: FrameworkEntry, props: Props) {
   const items = entry.kind === "family"
     ? [
       ...entry.active.filter((member) => !member.required).map((member) => ({
-        label: `Remove ${member.label}`, onClick: () => props.onRemovePart(member),
+        label: translate("remove1", { value: member.label }), onClick: () => props.onRemovePart(member),
       })),
-      { label: `Deactivate ${entry.family.name}`, variant: "destructive" as const, onClick: () => props.onDeactivate(entry) },
+      { label: translate("deactivate1Text", { value: entry.family.name }), variant: "destructive" as const, onClick: () => props.onDeactivate(entry) },
     ]
-    : [{ label: "Deactivate", variant: "destructive" as const, onClick: () => props.onDeactivate(entry) }];
-  return <MoreMenu label={`Actions for ${entryName(entry)}`} alignment="end" isDisabled={props.isBusy} items={items} />;
+    : [{ label: translate("deactivate"), variant: "destructive" as const, onClick: () => props.onDeactivate(entry) }];
+  return <MoreMenu label={translate("actionsFor1", { value: entryName(entry) })} alignment="end" isDisabled={props.isBusy} items={items} />;
 }
 
 function percentText(figure?: ReadinessFigure | null) {
   if (!figure || figure.percent === null || figure.percent === undefined) return undefined;
-  return `${figure.percent}%`;
+  return translate("percentage", { value: formatInlineCount(figure.percent) });
 }
 
 /** A category left out of a family's scope, offered as an add button under its rows. */
 function addPart(entry: FamilyEntry, member: FamilyMember, props: Props): ReadinessPart {
   return {
-    key: member.framework, label: member.label, addLabel: `Add ${member.label} to ${entry.family.name}`,
+    key: member.framework, label: member.label, addLabel: translate("add1To2", { value: member.label, second: entry.family.name }),
     isDisabled: props.isBusy, onAdd: () => props.onAddPart(member),
   };
 }
@@ -82,31 +84,31 @@ function addPart(entry: FamilyEntry, member: FamilyMember, props: Props): Readin
 /** How many requirements have a control, out of all requirements (sections not counted). */
 function controlNote(entry: FrameworkEntry) {
   const total = entryRequirementCount(entry);
-  return total > 0 ? `${entryMappedCount(entry)} of ${total} have a control` : "No requirements";
+  return total > 0 ? translate("requirementsWithControls", { value: formatInlineCount(entryMappedCount(entry)), second: formatInlineCount(total) }) : translate("noRequirements");
 }
 
 function segments(figure?: ReadinessFigure | null) {
   if (!figure) return [];
   return [
-    { label: "Met", count: figure.met - figure.dueSoon, variant: "success" as const },
-    { label: "Due soon", count: figure.dueSoon, variant: "warning" as const },
-    { label: "Not met", count: figure.notMet, variant: "error" as const },
+    { label: translate("met"), count: figure.met - figure.dueSoon, variant: "success" as const },
+    { label: translate("dueSoon"), count: figure.dueSoon, variant: "warning" as const },
+    { label: translate("notMet"), count: figure.notMet, variant: "error" as const },
   ];
 }
 
 /** The figure in words for a screen reader: `19%, 9 of 47 requirements met`. */
 function figureLabel(figure?: ReadinessFigure | null) {
   const percent = percentText(figure);
-  return figure && percent ? `${percent}, ${figure.met} of ${figure.applicable} requirements met` : undefined;
+  return figure && percent ? translate("metRequirements", { value: percent, second: formatInlineCount(figure.met), third: formatInlineCount(figure.applicable) }) : undefined;
 }
 
 function figureText(figure?: ReadinessFigure | null) {
   const percent = percentText(figure);
-  if (!figure || !percent) return <Text type="supporting" color="secondary">{figure ? readinessWords(figure, "short") : "Not read yet"}</Text>;
+  if (!figure || !percent) return <Text type="supporting" color="secondary">{figure ? readinessWords(figure, "short") : translate("notReadYet")}</Text>;
   return (
     <Text hasTabularNumbers>
       <Text weight="medium" hasTabularNumbers>{percent}</Text>
-      <Text type="supporting" color="secondary" hasTabularNumbers>{` · ${figure.met} of ${figure.applicable}`}</Text>
+      <Text type="supporting" color="secondary" hasTabularNumbers>{translate("partOfTotalSuffix", { value: formatInlineCount(figure.met), second: formatInlineCount(figure.applicable) })}</Text>
     </Text>
   );
 }
@@ -149,13 +151,14 @@ function row(entry: FrameworkEntry, props: Props): ReadinessRow {
 
 /** The active frameworks as one list, with a bar per framework and a row per category of a framework with parts. */
 export function ActiveFrameworks(props: Props) {
+  const { t } = useTranslation("controls-frameworks");
   const { entries } = props;
   if (!entries.length) {
     return (
-      <EmptyState variant="first-use" placement="region" hint="Choose a framework below to preview and activate it.">
-        No active frameworks
+      <EmptyState variant="first-use" placement="region" hint={t("chooseAFrameworkBelowToPreviewAndActivate")}>
+        {t("noActiveFrameworks")}
       </EmptyState>
     );
   }
-  return <ReadinessRows label="Active frameworks" rows={entries.map((entry) => row(entry, props))} />;
+  return <ReadinessRows label={t("activeFrameworks")} rows={entries.map((entry) => row(entry, props))} />;
 }

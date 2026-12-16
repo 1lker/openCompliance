@@ -1,3 +1,4 @@
+import { translate } from "../i18n/controlsFrameworks";
 import { keepPreviousData, useQuery } from "@tanstack/react-query";
 import type { WorkspaceAccess } from "../api";
 import { REGISTER_PAGE_SIZE } from "../shared/limits";
@@ -9,12 +10,12 @@ export type ControlSectionKey = "check_failed" | "needs_attention" | "review_ove
 
 /** The register's groups in need order: the groups that ask for work come first and open, the rest start folded. */
 export const CONTROL_SECTIONS: readonly { key: ControlSectionKey; label: string; isOpen: boolean }[] = [
-  { key: "check_failed", label: "Check failed", isOpen: true },
-  { key: "needs_attention", label: "Needs attention", isOpen: true },
-  { key: "review_overdue", label: "Review overdue", isOpen: true },
-  { key: "no_evidence", label: "No evidence", isOpen: true },
-  { key: "current", label: "Current", isOpen: false },
-  { key: "excluded", label: "Excluded and retired", isOpen: false },
+  { key: "check_failed", get label() { return translate("checkFailed"); }, isOpen: true },
+  { key: "needs_attention", get label() { return translate("needsAttention"); }, isOpen: true },
+  { key: "review_overdue", get label() { return translate("reviewOverdueText"); }, isOpen: true },
+  { key: "no_evidence", get label() { return translate("noEvidence"); }, isOpen: true },
+  { key: "current", get label() { return translate("current"); }, isOpen: false },
+  { key: "excluded", get label() { return translate("excludedAndRetired"); }, isOpen: false },
 ];
 
 /** Rows a group shows before its `Show all <n>` link. */

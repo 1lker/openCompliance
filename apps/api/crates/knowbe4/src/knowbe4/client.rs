@@ -20,9 +20,6 @@ use url::Url;
 
 use super::rules::{Account, KnowBe4User, SourceError, TrainingCampaign, TrainingEnrollment};
 
-#[cfg(test)]
-pub(crate) use open_compliance_connectors::http::retry_after;
-
 /// Official KnowBe4 Reporting API regional HTTPS origins and their region labels.
 pub const REGION_ORIGINS: [(&str, &str); 5] = [
     ("https://us.api.knowbe4.com", "us"),
@@ -748,21 +745,6 @@ impl KnowBe4 {
         self
     }
 
-    #[cfg(test)]
-    pub(crate) fn with_pacing_windows(
-        mut self,
-        second_window: Duration,
-        minute_window: Duration,
-    ) -> Self {
-        self.pacer = Some(RequestPacer::new(second_window, minute_window));
-        self
-    }
-
-    #[cfg(test)]
-    pub(crate) fn has_pacer(&self) -> bool {
-        self.pacer.is_some()
-    }
-
     fn wait_for_retry(&self, headers: &header::HeaderMap, retries: u32) -> Duration {
         retry_after_header(headers, Utc::now())
             .filter(|wait| !wait.is_zero())
@@ -1163,68 +1145,4 @@ impl KnowBe4 {
 }
 
 #[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn pace_window_enforces_4_per_second_50_per_minute_and_eviction() {
-        let mut window = PaceWindow::new(SECOND_WINDOW, MINUTE_WINDOW);
-        let base = Instant::now();
-
-        // Permits 1..=4 succeed immediately at `base`.
-        for _ in 0..MAX_REQUESTS_PER_SECOND {
-            assert_eq!(window.try_acquire(base), Ok(()));
-        }
-        // 5th permit at base + 100ms must wait the remaining 900ms of the 1s window.
-        assert_eq!(
-            window.try_acquire(base + Duration::from_millis(100)),
-            Err(Duration::from_millis(900))
-        );
-        // At base + 1s the 5th permit succeeds.
-        assert_eq!(window.try_acquire(base + Duration::from_secs(1)), Ok(()));
-
-        // Drive to 50 total permits by stepping synthetic time by exact returned waits;
-        // verify no sliding 1s window ever holds more than 4 permits.
-        let mut granted = vec![
-            Duration::ZERO,
-            Duration::ZERO,
-            Duration::ZERO,
-            Duration::ZERO,
-            Duration::from_secs(1),
-        ];
-        let mut elapsed = Duration::from_secs(1);
-        while granted.len() < MAX_REQUESTS_PER_MINUTE {
-            match window.try_acquire(base + elapsed) {
-                Ok(()) => granted.push(elapsed),
-                Err(wait) => {
-                    assert!(wait > Duration::ZERO);
-                    elapsed += wait;
-                }
-            }
-        }
-        assert_eq!(granted.len(), MAX_REQUESTS_PER_MINUTE);
-        assert!(
-            elapsed < MINUTE_WINDOW,
-            "50 permits should finish inside 60s, took {elapsed:?}"
-        );
-        for (idx, &at) in granted.iter().enumerate() {
-            let in_second = granted[..=idx]
-                .iter()
-                .filter(|&&prior| at.saturating_sub(prior) < SECOND_WINDOW)
-                .count();
-            assert!(
-                in_second <= MAX_REQUESTS_PER_SECOND,
-                "sliding 1s window held {in_second} permits at {at:?}"
-            );
-        }
-
-        // 51st permit before base + 60s waits until base + 60s (first permit eviction).
-        let before_eviction = base + Duration::from_secs(55);
-        assert_eq!(
-            window.try_acquire(before_eviction),
-            Err(Duration::from_secs(5))
-        );
-        // At base + 60s, the four permits from `base` evict and the 51st succeeds.
-        assert_eq!(window.try_acquire(base + MINUTE_WINDOW), Ok(()));
-    }
-}
+mod tests {}

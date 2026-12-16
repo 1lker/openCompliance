@@ -25,6 +25,8 @@ const PANE_DEFAULT_SHARE = 0.58;
 const PANE_MIN_WIDTH = 320;
 const LIST_MIN_WIDTH = 320;
 const SPLIT_MIN_WIDTH = LIST_MIN_WIDTH + PANE_MIN_WIDTH;
+/** The block size the page's scroller shows, set on an embedded split for its sticky reading pane (ui.css). */
+const VISIBLE_BLOCK = "--oc-split-visible-block";
 
 type SplitScrollMode = "desktop" | "compact" | "narrow";
 
@@ -48,13 +50,14 @@ export type SplitViewProps = {
   notice?: ReactNode;
   /**
    * When true, renders as an embedded split section inside an existing `Page` `LayoutContent`
-   * (no duplicate outer `LayoutContent` padding or nested scrollbars).
+   * (no duplicate outer `LayoutContent` padding). Side by side, the list scrolls with the page and the
+   * reading pane stays in view beside it; a reading pane taller than the visible page scrolls on its own.
    */
   embedded?: boolean;
   /**
-   * Names the record the reading pane shows. When it changes, a scroll restore in progress stops
-   * and the reading pane's saved desktop offset is forgotten, so one record's position is never
-   * applied to another.
+   * Names the record the reading pane shows. When it changes, a scroll restore in progress stops,
+   * the reading pane's saved desktop offset is forgotten and the pane returns to its top, so one
+   * record's position is never applied to another.
    */
   detailKey?: string;
   /**
@@ -110,6 +113,7 @@ export function SplitView({
   const onCollapsedChangeRef = useRef(onCollapsedChange);
   onCollapsedChangeRef.current = onCollapsedChange;
 
+  const hasDetail = Boolean(detail);
   const isTooNarrowForSplit = !isCompact && surfaceWidth > 0 && surfaceWidth < SPLIT_MIN_WIDTH;
   const isStacked = isCompact || isTooNarrowForSplit;
   const isTooNarrowRef = useRef(isTooNarrowForSplit);
@@ -187,7 +191,6 @@ export function SplitView({
     isPlacingPane.current = false;
   }, [isStacked, surfaceWidth, resizePane]);
 
-  const hasDetail = Boolean(detail);
   const isListPaneNarrow =
     hasDetail && !isStacked && surfaceWidth > 0 && pane.size > 0 && surfaceWidth - pane.size < NARROW_BREAKPOINT_PX;
   const replaceListWithDetail = compactLayout === "replace" && isStacked && hasDetail;
@@ -236,7 +239,34 @@ export function SplitView({
     detailKeyRef.current = detailKey;
     stopRestoreRef.current?.();
     savedScrollRef.current.desktop.detail = 0;
-  }, [detailKey]);
+    setElementScrollTop(getDetailScrollEl(), 0);
+  }, [detailKey, getDetailScrollEl]);
+
+  // Embedded and side by side, the reading pane is sticky in the page's scroller and no taller than
+  // what that scroller shows, so it is told that height (the scroller's box without its padding).
+  const keepsDetailInView = embedded && !isStacked && hasDetail;
+  useLayoutEffect(() => {
+    const surface = containerRef.current;
+    if (!keepsDetailInView || !surface) return;
+    let scroller = surface.parentElement;
+    while (scroller && !/(auto|scroll)/.test(window.getComputedStyle(scroller).overflowY)) {
+      scroller = scroller.parentElement;
+    }
+    if (!scroller) return;
+    const page = scroller;
+    const measure = () => {
+      const style = window.getComputedStyle(page);
+      const visible = page.clientHeight - parseFloat(style.paddingTop) - parseFloat(style.paddingBottom);
+      surface.style.setProperty(VISIBLE_BLOCK, `${Math.max(0, Math.round(visible))}px`);
+    };
+    measure();
+    const observer = typeof ResizeObserver === "undefined" ? null : new ResizeObserver(measure);
+    observer?.observe(page);
+    return () => {
+      observer?.disconnect();
+      surface.style.removeProperty(VISIBLE_BLOCK);
+    };
+  }, [keepsDetailInView]);
 
   // Restores the panes' saved offsets after the layout crosses a breakpoint, by the rule page
   // restoration follows (`routes/scrollRestoration.ts`): it applies the offsets whenever the panes'

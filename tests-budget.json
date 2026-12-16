@@ -1,0 +1,5 @@
+{
+  "$comment": "Test ceilings checked by scripts/test-budget.mjs (TESTING.md). Lower a ceiling whenever tests are deleted; raising one needs the tests-budget label.",
+  "playwright": 88,
+  "rust": 3084
+}

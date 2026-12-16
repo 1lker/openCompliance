@@ -1,10 +1,12 @@
+import { useTranslation } from "react-i18next";
+import { translate } from "../i18n/controlsFrameworks";
+import { formatCount } from "../ui/format";
 import type { ISODateString } from "@astryxdesign/core/Calendar";
 import { NumberInput } from "@astryxdesign/core/NumberInput";
 import { RadioList, RadioListItem } from "@astryxdesign/core/RadioList";
 import { TextArea } from "@astryxdesign/core/TextArea";
 import { useState, type RefObject } from "react";
 import type { WorkspaceAccess } from "../api";
-import { SEVERITY_LABEL } from "../connector-remediation/AssignTaskDrawer";
 import { severities, type Severity } from "../connector-remediation/transport";
 import { isControlDate, type Control } from "../controls/transport";
 import type { ApiError } from "../shared/apiError";
@@ -17,19 +19,11 @@ import { PersonPicker } from "../ui/pickers/PersonPicker";
 import { lifecycleEntry } from "../ui/status/LifecycleText";
 import { reviewOutcomes, type ControlReviewOutcome, type ControlReviewSchedule } from "./transport";
 
-/** An outcome's name shown in the review drawer, aligned with control applicability wording. */
-export const OUTCOME_LABEL: Record<ControlReviewOutcome, string> = {
-  ...(Object.fromEntries(
-    reviewOutcomes.map((outcome) => [outcome, lifecycleEntry("control_review", outcome).label]),
-  ) as Record<ControlReviewOutcome, string>),
-  not_applicable: "Exclude control",
-};
-
 const OUTCOME_DESCRIPTION: Record<ControlReviewOutcome, string> = {
-  confirmed_unchanged: "Still accurate. No new revision.",
-  changed: "Edit the control next and save a new revision.",
-  not_applicable: "Mark excluded using your note as the reason.",
-  needs_work: "Open a remediation item for the gap.",
+  get confirmed_unchanged() { return translate("stillAccurateNoNewRevision"); },
+  get changed() { return translate("editTheControlNextAndSaveANew"); },
+  get not_applicable() { return translate("markExcludedUsingYourNoteAsTheReason"); },
+  get needs_work() { return translate("openARemediationItemForTheGap"); },
 };
 
 /** Default remediation due windows matching server SLA limits (`apps/api/crates/core/src/limits.rs`). */
@@ -64,6 +58,7 @@ export function RecordReviewDrawer({ access, control, schedule, busy, error, onC
   access: WorkspaceAccess; control: Control; schedule: ControlReviewSchedule; busy: boolean; error: string;
   onClose: () => void; onSubmit: (choice: ReviewChoice) => void; onAccessChange: (error?: ApiError) => void;
 }) {
+  const { t } = useTranslation("controls-frameworks");
   const [outcome, setOutcome] = useState<ControlReviewOutcome | null>(null);
   const [note, setNote] = useState("");
   // With an interval the review sets the next one itself; without, the reviewer says when it is due.
@@ -75,13 +70,13 @@ export function RecordReviewDrawer({ access, control, schedule, busy, error, onC
   const [severity, setSeverity] = useState<Severity | null>(null);
   const needsWork = outcome === "needs_work";
   const trimmed = note.trim();
-  const missing = outcome === null ? "Choose the outcome of this review."
+  const missing = outcome === null ? t("chooseTheOutcomeOfThisReview")
     : !trimmed
-      ? outcome === "not_applicable" ? "Enter why the control no longer applies." : "Enter what the review found."
-      : codePointLength(trimmed) > TEXT_MAX ? `Use up to ${TEXT_MAX.toLocaleString("en")} characters.`
-        : asksForDate && dateRejected ? "Correct the next review date, or clear it."
-          : needsWork && !owner ? "Choose who owns the fix."
-            : needsWork && !severity ? "Choose how urgent the fix is." : undefined;
+      ? outcome === "not_applicable" ? t("enterWhyTheControlNoLongerApplies") : t("enterWhatTheReviewFound")
+      : codePointLength(trimmed) > TEXT_MAX ? t("useUpTo1Characters", { value: formatCount(TEXT_MAX) })
+        : asksForDate && dateRejected ? t("correctTheNextReviewDateOrClearIt")
+          : needsWork && !owner ? t("chooseWhoOwnsTheFix")
+            : needsWork && !severity ? t("chooseHowUrgentTheFixIs") : undefined;
 
   function submit() {
     if (missing || outcome === null) return;
@@ -94,32 +89,32 @@ export function RecordReviewDrawer({ access, control, schedule, busy, error, onC
   }
 
   return (
-    <FormDrawer title="Record review" subtitle={control.title} size="wide" onClose={onClose} onSubmit={submit}
-      submitLabel={outcome === "changed" ? "Continue" : "Record review"} isSubmitting={busy} error={error || undefined}
+    <FormDrawer title={t("recordReview")} subtitle={control.title} size="wide" onClose={onClose} onSubmit={submit}
+      submitLabel={outcome === "changed" ? t("continue") : t("recordReview")} isSubmitting={busy} error={error || undefined}
       disabledReason={missing}
       isDirty={Boolean(note) || outcome !== null || nextReview !== offeredDate(schedule)}>
-      <RadioList label="Outcome" value={outcome ?? ""} isRequired isDisabled={busy}
+      <RadioList label={t("outcome")} value={outcome ?? ""} isRequired isDisabled={busy}
         onChange={(value) => { if ((OUTCOMES as readonly string[]).includes(value)) setOutcome(value as ControlReviewOutcome); }}>
         {OUTCOMES.map((item) => (
-          <RadioListItem key={item} value={item} label={OUTCOME_LABEL[item]} description={OUTCOME_DESCRIPTION[item]} />
+          <RadioListItem key={item} value={item} label={item === "not_applicable" ? t("excludeControl") : lifecycleEntry("control_review", item).label} description={OUTCOME_DESCRIPTION[item]} />
         ))}
       </RadioList>
-      <TextArea label={outcome === "not_applicable" ? "Reason" : "Note"} value={note} onChange={setNote} rows={3}
+      <TextArea label={outcome === "not_applicable" ? t("reason") : t("note")} value={note} onChange={setNote} rows={3}
         maxLength={TEXT_MAX} isRequired isDisabled={busy} />
       {asksForDate && (
-        <DateField label="Next review" value={nextReview} onChange={(value) => setNextReview(value ?? undefined)}
+        <DateField label={t("nextReview")} value={nextReview} onChange={(value) => setNextReview(value ?? undefined)}
           onEntryErrorChange={(entry) => setDateRejected(entry !== null)}
-          description="Leave empty if none." isOptional isDisabled={busy} />
+          description={t("leaveEmptyIfNone")} isOptional isDisabled={busy} />
       )}
       {needsWork && (
         <>
-          <PersonPicker access={access} role="operator" label="Fix owner" value={owner}
+          <PersonPicker access={access} role="operator" label={t("fixOwner")} value={owner}
             onChange={setOwner} onAuthFailure={onAccessChange} isRequired isDisabled={busy}
             knownPeople={control.owner ? [control.owner] : undefined} />
-          <RadioList label="Severity" value={severity ?? ""} isRequired isDisabled={busy}
+          <RadioList label={t("severity")} value={severity ?? ""} isRequired isDisabled={busy}
             onChange={(value) => { if ((severities as readonly string[]).includes(value)) setSeverity(value as Severity); }}>
             {severities.map((item) => (
-              <RadioListItem key={item} value={item} label={`${SEVERITY_LABEL[item]} · ${SEVERITY_SLA_DAYS[item]} days`} />
+              <RadioListItem key={item} value={item} label={t("reviewDays", { severity: t(item), days: formatCount(SEVERITY_SLA_DAYS[item]) })} />
             ))}
           </RadioList>
         </>
@@ -137,10 +132,11 @@ export function ReviewIntervalDialog({ control, current, max, busy, error, retur
   returnFocusFallbackRef?: RefObject<HTMLElement | null>;
   onClose: () => void; onSubmit: (months: number | null) => void;
 }) {
+  const { t } = useTranslation("controls-frameworks");
   const [months, setMonths] = useState<number | null>(current);
   const invalid = months === null ? undefined
-    : !Number.isInteger(months) || months < 1 ? "Enter a whole number of months, 1 or more."
-      : months > max ? `Enter up to ${max.toLocaleString("en-GB")} months, so the next review falls due by 31 Dec 9999.`
+    : !Number.isInteger(months) || months < 1 ? t("enterAWholeNumberOfMonths1Or")
+      : months > max ? t("enterUpTo1MonthsSoTheNext", { value: formatCount(max) })
         : undefined;
 
   function submit() {
@@ -149,18 +145,18 @@ export function ReviewIntervalDialog({ control, current, max, busy, error, retur
 
   return (
     <FormDialog
-      title="Set review interval"
+      title={t("setReviewInterval")}
       subtitle={control.title}
       returnFocusFallbackRef={returnFocusFallbackRef}
       onClose={onClose}
       onSubmit={submit}
-      submitLabel="Save interval"
+      submitLabel={t("saveInterval")}
       isSubmitting={busy}
       isSubmitDisabled={Boolean(invalid)}
       error={error || undefined}
     >
-      <NumberInput label="Review every" units="months" value={months ?? undefined} onChange={(value) => setMonths(value ?? null)}
-        description="Leave empty to set each review date manually."
+      <NumberInput label={t("reviewEvery")} units="months" value={months ?? undefined} onChange={(value) => setMonths(value ?? null)}
+        description={t("leaveEmptyToSetEachReviewDateManually")}
         hasClear min={1} max={max} isIntegerOnly isOptional isDisabled={busy}
         status={invalid ? { type: "error", message: invalid } : undefined} />
     </FormDialog>
