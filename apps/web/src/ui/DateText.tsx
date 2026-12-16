@@ -1,6 +1,5 @@
 import { useTranslation } from "react-i18next";
-import { formatDate as localizedDate } from "../i18n";
-import { formatDate, formatDateTime, formatTime, isCalendarDate, parseInstant, UNAVAILABLE_DATE_TEXT } from "./format";
+import { formatCount, formatDate, formatDateTime, formatTime, isCalendarDate, parseInstant } from "./format";
 import { VisuallyHidden } from "@astryxdesign/core/VisuallyHidden";
 import "./ui.css";
 
@@ -20,12 +19,10 @@ export function DateText({
   withTime?: boolean;
   timeOnly?: boolean;
 }) {
-  const { t, i18n } = useTranslation();
+  const { t } = useTranslation();
   const instant = parseInstant(value);
   if (!instant) return <>{t("date.unavailable")}</>;
-  const date = i18n.language === "tr"
-    ? localizedDate(instant, { day: "numeric", month: "short", year: "numeric", timeZone: "UTC" })
-    : formatDate(value);
+  const date = formatDate(value);
   const clock = (timeOnly || withTime) && !isCalendarDate(value) ? formatTime(value) : undefined;
   if (!clock || timeOnly) {
     return <time dateTime={value} className="oc-date-part">{clock ?? date}</time>;
@@ -52,10 +49,11 @@ export function RelativeTime({ value, now = Date.now(), isCompact = false }: {
    */
   isCompact?: boolean;
 }) {
+  const { t } = useTranslation("shell-home");
   const at = parseInstant(value);
-  if (!at) return <>{UNAVAILABLE_DATE_TEXT}</>;
+  if (!at) return <>{t("setup.notAvailable")}</>;
   const minutes = Math.max(0, Math.round((now - at.getTime()) / 60000));
-  const ago = minutes < 1 ? "just now" : minutes < 60 ? `${minutes} min ago` : minutes < 60 * 24 ? `${Math.round(minutes / 60)} h ago` : `${Math.round(minutes / 1440)} d ago`;
+  const ago = minutes < 1 ? t("shell.justNow") : minutes < 60 ? t("time.min", { value: formatCount(minutes) }) : minutes < 60 * 24 ? t("time.h", { value: formatCount(Math.round(minutes / 60)) }) : t("time.d", { value: formatCount(Math.round(minutes / 1440)) });
   const text = formatDateTime(value);
   if (isCompact) {
     return <time dateTime={value} className="oc-relative-time">{ago}<VisuallyHidden>{`, ${text}`}</VisuallyHidden></time>;

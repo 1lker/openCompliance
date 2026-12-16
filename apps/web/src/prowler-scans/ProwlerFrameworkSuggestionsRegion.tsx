@@ -1,3 +1,5 @@
+import { useTranslation } from "react-i18next";
+import { formatInlineCount, translate } from "../i18n/securityOperations";
 import { Button } from "@astryxdesign/core/Button";
 import { EmptyState } from "@astryxdesign/core/EmptyState";
 import { MoreMenu } from "@astryxdesign/core/MoreMenu";
@@ -36,8 +38,8 @@ import {
   isSuggestionStatus,
   isSuggestionsAuthFailure,
   ProwlerSuggestionsScopeError,
-  SUGGESTION_FRAMEWORK_OPTIONS,
-  SUGGESTION_STATUS_OPTIONS,
+  suggestionFrameworkOptions,
+  suggestionStatusOptions,
   type FrameworkTagKind,
   type ProwlerFrameworkSuggestion,
   type ProwlerFrameworkSuggestionCounts,
@@ -84,6 +86,7 @@ function SuggestionStatusText({ status }: { status: ProwlerSuggestionStatus }) {
 }
 
 function SuggestionChecksCell({ checkIds }: { checkIds: readonly string[] }) {
+  const { t } = useTranslation("security-operations");
   const shown = checkIds.slice(0, ROW_CHECK_LIMIT);
   const remaining = checkIds.length - shown.length;
   return (
@@ -95,7 +98,7 @@ function SuggestionChecksCell({ checkIds }: { checkIds: readonly string[] }) {
       ))}
       {remaining > 0 && (
         <Text type="supporting" color="secondary">
-          +{remaining} more {remaining === 1 ? "check" : "checks"}
+          {t("prowler.suggestions.moreChecks", { count: remaining, value: formatInlineCount(remaining) })}
         </Text>
       )}
     </TightStack>
@@ -103,27 +106,33 @@ function SuggestionChecksCell({ checkIds }: { checkIds: readonly string[] }) {
 }
 
 function NarrowChecksSummary({ checkIds }: { checkIds: readonly string[] }) {
+  const { t } = useTranslation("security-operations");
   const first = checkIds[0];
   if (!first) return null;
   const extra = checkIds.length - 1;
   return (
     <MachineText type="supporting" color="secondary">
       <BreakAtSeparators value={first} />
-      {extra > 0 ? ` (+${extra} more)` : ""}
+      {extra > 0 ? t("prowler.more", { value: formatInlineCount(extra) }) : ""}
     </MachineText>
   );
 }
 
 function countsMetaText(counts: ProwlerFrameworkSuggestionCounts | undefined): string | undefined {
   if (!counts) return undefined;
-  if (counts.total === 0) return "0 suggestions";
-  return `${counts.pending} pending · ${counts.confirmed} confirmed · ${counts.dismissed} dismissed`;
+  if (counts.total === 0) return translate("prowler.suggestions.count", { count: 0, value: formatInlineCount(0) });
+  return translate("prowler.suggestions.summary", {
+    pending: formatInlineCount(counts.pending),
+    confirmed: formatInlineCount(counts.confirmed),
+    dismissed: formatInlineCount(counts.dismissed),
+  });
 }
 
 function filterCountText(count: number, pageNumber: number, hasMore: boolean): string {
-  const noun = count === 1 ? "suggestion" : "suggestions";
-  if (pageNumber > 1 || hasMore) return `Page ${pageNumber} · ${count} ${noun}`;
-  return `${count} ${noun}`;
+  const value = formatInlineCount(count);
+  return pageNumber > 1 || hasMore
+    ? translate("prowler.suggestions.page", { page: formatInlineCount(pageNumber), count, value })
+    : translate("prowler.suggestions.count", { count, value });
 }
 
 function parseSearchFilters(search: string | undefined): SuggestionFilters {
@@ -177,6 +186,7 @@ export function ProwlerFrameworkSuggestionsRegion({
   onAccessChange,
   onDecisionRecorded,
 }: ProwlerFrameworkSuggestionsRegionProps) {
+  const { t } = useTranslation("security-operations");
   const toast = useActionToast();
   const toastFrame = useRef<number | null>(null);
   const urlSynced = search !== undefined && onNavigateSearch !== undefined;
@@ -271,7 +281,11 @@ export function ProwlerFrameworkSuggestionsRegion({
             : undefined;
           showToastAfterDialogClose(() => {
             toast.done(
-              `${frameworkName} ${updated.suggestedRequirementIdentifier} confirmed to ${control.title}.`,
+              t("prowler.suggestions.confirmedToast", {
+                framework: frameworkName,
+                requirement: updated.suggestedRequirementIdentifier,
+                control: control.title,
+              }),
               href ? { href } : undefined,
             );
           });
@@ -293,7 +307,10 @@ export function ProwlerFrameworkSuggestionsRegion({
           setDialogTarget(null);
           const frameworkName = frameworkDisplayName(updated.framework);
           showToastAfterDialogClose(() => {
-            toast.done(`${frameworkName} ${updated.suggestedRequirementIdentifier} dismissed.`);
+            toast.done(t("prowler.suggestions.dismissedToast", {
+              framework: frameworkName,
+              requirement: updated.suggestedRequirementIdentifier,
+            }));
           });
         },
         onError: (error) => {
@@ -315,7 +332,7 @@ export function ProwlerFrameworkSuggestionsRegion({
   const linkedControlNode = (suggestion: ProwlerFrameworkSuggestion) => {
     if (suggestion.status !== "confirmed" || !suggestion.confirmedControlId) return null;
     const label = suggestions.knownControlTitles[suggestion.confirmedControlId]
-      ?? `Control ${suggestion.confirmedControlId}`;
+      ?? t("prowler.suggestions.controlId", { id: suggestion.confirmedControlId });
     if (!canViewControls) {
       return <Text type="supporting" color="secondary">{label}</Text>;
     }
@@ -337,12 +354,12 @@ export function ProwlerFrameworkSuggestionsRegion({
     return (
       <Mark kind="framework" id={suggestion.suggestedPackFramework}>
         <ItemLines
-          lead={`${frameworkName} · ${suggestion.suggestedRequirementIdentifier}`}
+          lead={t("prowler.requirementLabel", { framework: frameworkName, requirement: suggestion.suggestedRequirementIdentifier })}
           supporting={(
             <InlineFacts
               items={[
-                `${suggestion.suggestedPackEdition} edition`,
-                sourceDiffers ? `Tag ${suggestion.sourceRequirementCode}` : undefined,
+                t("prowler.suggestions.edition", { edition: suggestion.suggestedPackEdition }),
+                sourceDiffers ? t("prowler.suggestions.tag", { code: suggestion.sourceRequirementCode }) : undefined,
               ]}
             />
           )}
@@ -356,7 +373,7 @@ export function ProwlerFrameworkSuggestionsRegion({
     const detailItems = [
       controlLink,
       suggestion.status === "confirmed" && suggestion.confirmedControlRevision !== null
-        ? `Revision ${suggestion.confirmedControlRevision}`
+        ? t("prowler.suggestions.revision", { value: formatInlineCount(suggestion.confirmedControlRevision) })
         : undefined,
       suggestion.decidedAt ? <DateText key="decidedAt" value={suggestion.decidedAt} /> : undefined,
     ].filter(Boolean);
@@ -372,23 +389,23 @@ export function ProwlerFrameworkSuggestionsRegion({
   const desktopActionCell = (suggestion: ProwlerFrameworkSuggestion) => {
     if (!canDecide || suggestion.status !== "pending") return null;
     const frameworkName = frameworkDisplayName(suggestion.framework);
-    const targetName = `${frameworkName} ${suggestion.suggestedRequirementIdentifier}`;
+    const target = { framework: frameworkName, requirement: suggestion.suggestedRequirementIdentifier };
     return (
       <Actions align="end">
         <Button
-          label="Confirm"
-          aria-label={`Confirm ${targetName}`}
+          label={t("prowler.suggestions.confirm")}
+          aria-label={t("prowler.suggestions.confirmLabel", target)}
           variant="ghost"
           isDisabled={decideMutation.isPending}
           onClick={() => openDialog({ mode: "confirm", suggestion })}
         />
         <MoreMenu
-          label={`More actions for ${targetName}`}
+          label={t("prowler.suggestions.moreActions", target)}
           alignment="end"
           isDisabled={decideMutation.isPending}
           items={[
             {
-              label: "Dismiss",
+              label: t("prowler.suggestions.dismiss"),
               variant: "destructive",
               onClick: () => openDialog({ mode: "dismiss", suggestion }),
             },
@@ -401,19 +418,19 @@ export function ProwlerFrameworkSuggestionsRegion({
   const narrowActionCell = (suggestion: ProwlerFrameworkSuggestion) => {
     if (!canDecide || suggestion.status !== "pending") return null;
     const frameworkName = frameworkDisplayName(suggestion.framework);
-    const targetName = `${frameworkName} ${suggestion.suggestedRequirementIdentifier}`;
+    const target = { framework: frameworkName, requirement: suggestion.suggestedRequirementIdentifier };
     return (
       <MoreMenu
-        label={`Actions for ${targetName}`}
+        label={t("prowler.suggestions.actions", target)}
         alignment="end"
         isDisabled={decideMutation.isPending}
         items={[
           {
-            label: "Confirm to control",
+            label: t("prowler.suggestions.confirmToControl"),
             onClick: () => openDialog({ mode: "confirm", suggestion }),
           },
           {
-            label: "Dismiss",
+            label: t("prowler.suggestions.dismiss"),
             variant: "destructive",
             onClick: () => openDialog({ mode: "dismiss", suggestion }),
           },
@@ -429,12 +446,12 @@ export function ProwlerFrameworkSuggestionsRegion({
       <TightStack>
         <Mark kind="framework" id={suggestion.suggestedPackFramework}>
           <Text weight="semibold">
-            {frameworkName} · {suggestion.suggestedRequirementIdentifier}
+            {t("prowler.requirementLabel", { framework: frameworkName, requirement: suggestion.suggestedRequirementIdentifier })}
           </Text>
         </Mark>
         <InlineFacts
           items={[
-            `${suggestion.suggestedPackEdition} edition`,
+            t("prowler.suggestions.edition", { edition: suggestion.suggestedPackEdition }),
             <NarrowChecksSummary key="checks" checkIds={suggestion.prowlerCheckIds} />,
           ]}
         />
@@ -453,26 +470,26 @@ export function ProwlerFrameworkSuggestionsRegion({
   const desktopColumns: TableColumn<ProwlerFrameworkSuggestion>[] = [
     {
       key: "requirement",
-      header: "Requirement",
+      header: t("prowler.requirement"),
       width: COLUMN_WIDTHS.requirement,
       renderCell: requirementCell,
     },
     {
       key: "checks",
-      header: "Prowler checks",
+      header: t("prowler.prowlerChecks"),
       width: COLUMN_WIDTHS.checks,
       renderCell: (suggestion) => <SuggestionChecksCell checkIds={suggestion.prowlerCheckIds} />,
     },
     {
       key: "status",
-      header: "Decision",
+      header: t("prowler.suggestions.decision"),
       width: COLUMN_WIDTHS.status,
       renderCell: statusCell,
     },
     ...(canDecide
       ? [{
         key: "actions",
-        header: "Actions",
+        header: t("prowler.actions"),
         width: COLUMN_WIDTHS.actions,
         align: "end" as const,
         renderCell: desktopActionCell,
@@ -483,14 +500,14 @@ export function ProwlerFrameworkSuggestionsRegion({
   const narrowColumns: TableColumn<ProwlerFrameworkSuggestion>[] = [
     {
       key: "requirement",
-      header: "Requirement",
+      header: t("prowler.requirement"),
       width: COLUMN_WIDTHS.narrowRequirement,
       renderCell: narrowRequirementCell,
     },
     ...(canDecide
       ? [{
         key: "actions",
-        header: <VisuallyHidden>Actions</VisuallyHidden>,
+        header: <VisuallyHidden>{t("prowler.actions")}</VisuallyHidden>,
         width: COLUMN_WIDTHS.narrowActions,
         align: "end" as const,
         renderCell: narrowActionCell,
@@ -507,35 +524,35 @@ export function ProwlerFrameworkSuggestionsRegion({
 
   const emptyState = hasFilters ? (
     <EmptyState
-      title="No framework suggestions match these filters"
+      title={t("prowler.suggestions.noMatches")}
       headingLevel={3}
       isCompact
-      description="Clear the framework or status filter to see every suggestion extracted from this scan."
-      actions={<Button label="Clear filters" variant="secondary" onClick={clearFilters} />}
+      description={t("prowler.suggestions.clearHint")}
+      actions={<Button label={t("prowler.clearFilters")} variant="secondary" onClick={clearFilters} />}
     />
   ) : (
     <EmptyState
-      title="No framework suggestions in this scan"
+      title={t("prowler.suggestions.empty")}
       headingLevel={3}
       isCompact
-      description="This Prowler report had no SOC 2, ISO 27001, or GDPR compliance tags matching shipped framework packs."
+      description={t("prowler.suggestions.none")}
     />
   );
 
   return (
     <Region
-      title="Framework suggestions"
+      title={t("prowler.suggestions.title")}
       headingId="prowler-framework-suggestions-heading"
       meta={countsMetaText(counts)}
-      description="Prowler compliance tags matched to shipped framework packs remain suggestions until explicitly confirmed to a control or dismissed."
+      description={t("prowler.suggestions.description")}
       aria-busy={suggestions.state.kind === "loading" || suggestions.isFetching || undefined}
     >
       {suggestions.state.kind === "denied" && (
         <PageFailure
           kind="denied"
           headingLevel={3}
-          title="Framework suggestions unavailable"
-          description="Your role is not permitted to view framework suggestions for this Prowler scan."
+          title={t("prowler.suggestions.unavailable")}
+          description={t("prowler.suggestions.denied")}
         />
       )}
 
@@ -543,9 +560,9 @@ export function ProwlerFrameworkSuggestionsRegion({
         <PageFailure
           kind="denied"
           headingLevel={3}
-          title="Framework suggestions unavailable"
-          description="Your access to this workspace changed while this page was open."
-          action={<Button label="Recheck access" variant="secondary" onClick={() => onAccessChange()} />}
+          title={t("prowler.suggestions.unavailable")}
+          description={t("prowler.accessChanged")}
+          action={<Button label={t("prowler.recheckAccess")} variant="secondary" onClick={() => onAccessChange()} />}
         />
       )}
 
@@ -553,8 +570,8 @@ export function ProwlerFrameworkSuggestionsRegion({
         <PageFailure
           kind="load"
           headingLevel={3}
-          title="Framework suggestions not found"
-          description="This scan import could not be found in the current workspace."
+          title={t("prowler.suggestions.notFound")}
+          description={t("prowler.suggestions.missing")}
         />
       )}
 
@@ -562,22 +579,22 @@ export function ProwlerFrameworkSuggestionsRegion({
         <PageFailure
           kind="denied"
           headingLevel={3}
-          title="Framework suggestions unavailable"
-          description="The framework suggestions response could not be verified for this workspace."
-          action={<Button label="Recheck access" variant="secondary" onClick={() => onAccessChange()} />}
+          title={t("prowler.suggestions.unavailable")}
+          description={t("prowler.suggestions.unverified")}
+          action={<Button label={t("prowler.recheckAccess")} variant="secondary" onClick={() => onAccessChange()} />}
         />
       )}
 
       {suggestions.state.kind === "error" && !suggestions.state.page && (
         <PageFailure
           kind="load"
-          title="Could not load framework suggestions."
+          title={t("prowler.suggestions.loadFailed")}
           onRetry={suggestions.retry}
         />
       )}
 
       {suggestions.state.kind === "loading" && (
-        <RegionSkeleton label="Loading framework suggestions" rows={3} />
+        <RegionSkeleton label={t("prowler.suggestions.loading")} rows={3} />
       )}
 
       {showEmptyWithoutFilters && emptyState}
@@ -585,15 +602,15 @@ export function ProwlerFrameworkSuggestionsRegion({
       {showTable && (
         <>
           <FilterBar
-            label="Filter framework suggestions"
+            label={t("prowler.suggestions.filter")}
             count={filterCountText(rows.length, suggestions.pageNumber, suggestions.hasMore)}
           >
             <Selector
-              label="Framework"
+              label={t("prowler.suggestions.framework")}
               isLabelHidden
-              options={[...SUGGESTION_FRAMEWORK_OPTIONS]}
+              options={suggestionFrameworkOptions()}
               value={filters.framework ?? null}
-              placeholder="All frameworks"
+              placeholder={t("prowler.suggestions.allFrameworks")}
               hasClear
               isOptional
               onChange={(value) => updateFilters({
@@ -601,11 +618,11 @@ export function ProwlerFrameworkSuggestionsRegion({
               })}
             />
             <Selector
-              label="Suggestion status"
+              label={t("prowler.suggestions.status")}
               isLabelHidden
-              options={[...SUGGESTION_STATUS_OPTIONS]}
+              options={suggestionStatusOptions()}
               value={filters.status ?? null}
-              placeholder="All statuses"
+              placeholder={t("prowler.suggestions.allStatuses")}
               hasClear
               isOptional
               onChange={(value) => updateFilters({
@@ -619,9 +636,9 @@ export function ProwlerFrameworkSuggestionsRegion({
               kind="refresh"
               announcement="alert"
               title={suggestions.pageNumber === 1
-                ? "Could not refresh framework suggestions."
-                : "Could not load the next page of framework suggestions."}
-              description="Showing the last loaded page."
+                ? t("prowler.suggestions.refreshFailed")
+                : t("prowler.suggestions.nextFailed")}
+              description={t("prowler.suggestions.stale")}
               onRetry={suggestions.retry}
             />
           )}
@@ -638,7 +655,7 @@ export function ProwlerFrameworkSuggestionsRegion({
             emptyState={emptyState}
             pagination={showPagination ? (
               <Pager
-                label="Framework suggestion pages"
+                label={t("prowler.suggestions.pages")}
                 page={suggestions.pageNumber}
                 pageSize={REGISTER_PAGE_SIZE}
                 itemCount={rows.length}

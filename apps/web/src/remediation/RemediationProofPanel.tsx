@@ -1,3 +1,5 @@
+import { dateLabel } from "../i18n/securityOperations";
+import { Trans, useTranslation } from "react-i18next";
 import { Banner } from "@astryxdesign/core/Banner";
 import { Button } from "@astryxdesign/core/Button";
 import { FormLayout } from "@astryxdesign/core/FormLayout";
@@ -8,7 +10,6 @@ import { useEffect, useId, useMemo, useState, type FormEvent } from "react";
 import type { WorkspaceAccess } from "../api";
 import { providerDisplay } from "../connectors/providerDisplay";
 import { workspaceHref } from "../routes/paths";
-import { formatDateTime } from "../ui/format";
 import { Identifier } from "../ui/Identifier";
 import { Actions, ContentStack, Facts, InlineRow, MachineText, PageFailure, TightStack, TileGrid } from "../ui/layout";
 import { CheckResultBadge } from "../ui/status/CheckResultBadge";
@@ -75,6 +76,7 @@ export function RemediationProofPanel({
   onRefreshRuns,
   onRetryRuns,
 }: RemediationProofPanelProps) {
+  const { t } = useTranslation("security-operations");
   const headingId = useId();
   const attachedProof = task?.proof ?? null;
   const controlsDisabled = busy || reloading || loadingOlderRuns || refreshingRuns;
@@ -93,10 +95,10 @@ export function RemediationProofPanel({
   const selectorOptions = useMemo(
     () => eligibleCandidates.map((candidate) => ({
       value: `${candidate.runId}:${candidate.checkId}`,
-      label: `Run ${candidate.runId} · ${candidate.checkId}`,
-      description: `Passed · Observed ${formatDateTime(candidate.observedAt)}`,
+      label: t("remediation.runLabel", { run: candidate.runId, check: candidate.checkId }),
+      description: t("remediation.passedObserved", { date: dateLabel(candidate.observedAt, true) }),
     })),
-    [eligibleCandidates],
+    [eligibleCandidates, t],
   );
 
   function handleAttach(event: FormEvent<HTMLFormElement>) {
@@ -108,11 +110,11 @@ export function RemediationProofPanel({
   return (
     <ContentStack as="section" aria-labelledby={headingId}>
       <InlineRow justify="between">
-        <Text type="label" id={headingId}>Verification proof</Text>
+        <Text type="label" id={headingId}>{t("remediation.proof")}</Text>
         {!attachedProof && onRefreshRuns && (
           <Actions stretchBelow="narrow">
             <Button
-              label="Check for new runs"
+              label={t("remediation.checkNewRuns")}
               variant="secondary"
               isLoading={refreshingRuns}
               isDisabled={controlsDisabled}
@@ -122,40 +124,42 @@ export function RemediationProofPanel({
         )}
       </InlineRow>
 
-      <TileGrid maxColumns={2} aria-label="Failure and verification comparison">
+      <TileGrid maxColumns={2} aria-label={t("remediation.comparison")}>
         <ContentStack>
           <InlineRow justify="between">
-            <Text type="label" weight="semibold">Original failure</Text>
+            <Text type="label" weight="semibold">{t("remediation.originalFailure")}</Text>
             <CheckResultBadge result="failed" />
           </InlineRow>
           <Facts placement="peek">
-            <MetadataListItem label="Failed check">
+            <MetadataListItem label={t("remediation.failedCheck")}>
               {linkFailureCheck ? (
                 <TextLink href={evidenceHref(failureCheckId)}>
                   <MachineText as="span">{truncateMiddle(failureCheckId)}</MachineText>
                 </TextLink>
               ) : (
-                <Identifier value={failureCheckId} label="failed check" />
+                <Identifier value={failureCheckId} label={t("remediation.failedCheckId")} />
               )}
             </MetadataListItem>
             {repository && (
-              <MetadataListItem label="Repository">
+              <MetadataListItem label={t("common.repository")}>
                 <MachineText>{repository}</MachineText>
               </MetadataListItem>
             )}
-            <MetadataListItem label="Observed">
+            <MetadataListItem label={t("remediation.observed")}>
               <TabularTimestamp value={observedAt} />
             </MetadataListItem>
             {(failureRunId || failureRun) && (
-              <MetadataListItem label="Scheduled run">
+              <MetadataListItem label={t("remediation.scheduledRun")}>
                 <MachineText>{failureRun?.id ?? failureRunId}</MachineText>
               </MetadataListItem>
             )}
             {showCoverageWindow && failureRun && (
-              <MetadataListItem label="Coverage window">
+              <MetadataListItem label={t("remediation.coverageWindow")}>
                 <Text type="supporting" hasTabularNumbers>
-                  <CheckTimestamp value={failureRun.windowFrom} /> to{" "}
-                  <CheckTimestamp value={failureRun.windowUntil} />
+                  <Trans ns="security-operations" i18nKey="remediation.coverageDates" components={{
+                    start: <CheckTimestamp value={failureRun.windowFrom} />,
+                    end: <CheckTimestamp value={failureRun.windowUntil} />,
+                  }} />
                 </Text>
               </MetadataListItem>
             )}
@@ -165,22 +169,22 @@ export function RemediationProofPanel({
         {attachedProof ? (
           <ContentStack>
             <InlineRow justify="between">
-              <Text type="label" weight="semibold">Later passing proof</Text>
+              <Text type="label" weight="semibold">{t("remediation.laterProof")}</Text>
               <CheckResultBadge result="passed" />
             </InlineRow>
             <Facts placement="peek">
-              <MetadataListItem label="Passing check">
+              <MetadataListItem label={t("remediation.passingCheck")}>
                 <TextLink href={evidenceHref(attachedProof.checkId)}>
                   <MachineText as="span">{truncateMiddle(attachedProof.checkId)}</MachineText>
                 </TextLink>
               </MetadataListItem>
-              <MetadataListItem label="Passing scheduled run">
+              <MetadataListItem label={t("remediation.passingRun")}>
                 <MachineText>{attachedProof.runId}</MachineText>
               </MetadataListItem>
-              <MetadataListItem label="Observed">
+              <MetadataListItem label={t("remediation.observed")}>
                 <TabularTimestamp value={attachedProof.observedAt} />
               </MetadataListItem>
-              <MetadataListItem label="Verified by">
+              <MetadataListItem label={t("remediation.verifiedBy")}>
                 <InlineRow>
                   <RemediationPerson person={attachedProof.verifiedByPerson} viewer={viewer} />
                   <Text type="supporting" color="secondary" hasTabularNumbers>
@@ -193,25 +197,25 @@ export function RemediationProofPanel({
         ) : selectedCandidate ? (
           <ContentStack>
             <InlineRow justify="between">
-              <Text type="label" weight="semibold">Selected proof candidate</Text>
+              <Text type="label" weight="semibold">{t("remediation.selectedProof")}</Text>
               <CheckResultBadge result="passed" />
             </InlineRow>
             <Facts placement="peek">
-              <MetadataListItem label="Passing check">
-                <Identifier value={selectedCandidate.checkId} label="passing check" />
+              <MetadataListItem label={t("remediation.passingCheck")}>
+                <Identifier value={selectedCandidate.checkId} label={t("remediation.passingCheckId")} />
               </MetadataListItem>
-              <MetadataListItem label="Passing scheduled run">
+              <MetadataListItem label={t("remediation.passingRun")}>
                 <MachineText>{selectedCandidate.runId}</MachineText>
               </MetadataListItem>
-              <MetadataListItem label="Observed">
+              <MetadataListItem label={t("remediation.observed")}>
                 <TabularTimestamp value={selectedCandidate.observedAt} />
               </MetadataListItem>
             </Facts>
           </ContentStack>
         ) : (
           <TightStack>
-            <Text type="label" weight="semibold">Later passing proof</Text>
-            <Text as="p" color="secondary">None attached.</Text>
+            <Text type="label" weight="semibold">{t("remediation.laterProof")}</Text>
+            <Text as="p" color="secondary">{t("remediation.noneAttached")}</Text>
           </TightStack>
         )}
       </TileGrid>
@@ -222,13 +226,13 @@ export function RemediationProofPanel({
           announcement={announceRunsError ? "alert" : "status"}
           title={
             runsFetchError === "timeout"
-              ? "Scheduled run lookup timed out."
-              : "Could not load scheduled runs."
+              ? t("remediation.runsTimeout")
+              : t("remediation.runsLoadError")
           }
           action={
             onRetryRuns ? (
               <Button
-                label="Retry"
+                label={t("common.retry")}
                 variant="secondary"
                 isDisabled={controlsDisabled}
                 onClick={onRetryRuns}
@@ -241,11 +245,11 @@ export function RemediationProofPanel({
       {!attachedProof && task !== null && !runsComplete && runsFetchError == null && (
         <Banner
           status="warning"
-          title={failureRun ? "Older runs not loaded yet" : "Failed run not found in recent runs"}
+          title={failureRun ? t("remediation.olderRunsPending") : t("remediation.failedRunMissing")}
           endContent={
             onLoadOlderRuns ? (
               <Button
-                label="Load older runs"
+                label={t("remediation.loadOlderRuns")}
                 variant="secondary"
                 isLoading={loadingOlderRuns}
                 isDisabled={controlsDisabled}
@@ -258,17 +262,17 @@ export function RemediationProofPanel({
 
       {!attachedProof && (
         task === null ? (
-          <Text as="p" color="secondary">Assign an owner before attaching proof.</Text>
+          <Text as="p" color="secondary">{t("remediation.assignBeforeProof")}</Text>
         ) : eligibleCandidates.length > 0 ? (
           <form
-            aria-label="Attach verification proof"
+            aria-label={t("remediation.attachVerificationProof")}
             onSubmit={handleAttach}
           >
             <ContentStack>
               <FormLayout defaultOptionality="required">
                 <Selector
-                  label="Later passing run check"
-                  placeholder="Select a later passing check"
+                  label={t("remediation.laterRunCheck")}
+                  placeholder={t("remediation.selectLaterCheck")}
                   options={selectorOptions}
                   value={selectedKey || undefined}
                   onChange={setSelectedKey}
@@ -280,7 +284,7 @@ export function RemediationProofPanel({
                 <Button
                   type="submit"
                   variant="primary"
-                  label="Attach proof and verify"
+                  label={t("remediation.attachAndVerify")}
                   isLoading={busy}
                   isDisabled={!selectedCandidate || controlsDisabled}
                 />
@@ -289,9 +293,9 @@ export function RemediationProofPanel({
           </form>
         ) : runsFetchError != null || !runsComplete ? null : (
           <Text as="p" color="secondary">
-            No passing run after <TabularTimestamp value={observedAt} /> yet.{" "}
+            <Trans ns="security-operations" i18nKey="remediation.noPassingRun" components={{ date: <TabularTimestamp value={observedAt} /> }} />{" "}
             {isRoleRestricted(viewer, "github")
-              ? "Only a workspace administrator can change the GitHub connection and its schedule."
+              ? t("remediation.adminOnly")
               : <TextLink href={workspaceHref("github")} type="inherit">{providerDisplay.github.setup.label}</TextLink>}
           </Text>
         )

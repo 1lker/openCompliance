@@ -1,3 +1,4 @@
+import { useTranslation } from "react-i18next";
 import { Card } from "@astryxdesign/core/Card";
 import { Divider } from "@astryxdesign/core/Divider";
 import { HStack } from "@astryxdesign/core/HStack";
@@ -424,9 +425,10 @@ function HomeRowsCardSkeleton({ rows, titleWidth, hasAction = false, hasStatus =
  * frameworks), and the recent record under the work. Below 1024 px one column in Home's order.
  */
 function DashboardSkeletonBody() {
+  const { t } = useTranslation("shell-home");
   return (
     <HomeFocus
-      coverageLabel="Coverage"
+      coverageLabel={t("home.coverage")}
       lead={<HomeAuditCardSkeleton />}
       main={(
         <section className="oc-home-stack">

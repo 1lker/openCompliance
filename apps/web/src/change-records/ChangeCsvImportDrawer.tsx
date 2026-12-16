@@ -1,3 +1,5 @@
+import { useTranslation } from "react-i18next";
+import { formatInlineCount, translate } from "../i18n/securityOperations";
 import { Banner } from "@astryxdesign/core/Banner";
 import { Button } from "@astryxdesign/core/Button";
 import { FileInput } from "@astryxdesign/core/FileInput";
@@ -28,16 +30,16 @@ import { FormDrawer } from "../ui/overlay/FormDrawer";
 import { OverlayPresence } from "../ui/overlay/OverlayPresence";
 import { StatusMark } from "../ui/status/StatusMark";
 import {
-  CHANGE_ACTION_NOT_FOUND_MESSAGES,
+  CHANGE_ACTION_NOT_FOUND_KEYS,
   CHANGE_CATEGORIES,
-  CHANGE_CATEGORY_SHORT_LABELS,
+  CHANGE_CATEGORY_SHORT_LABEL_KEYS,
   CHANGE_SOURCE_NAME_MAX,
-  CHANGE_TYPE_LABELS,
+  CHANGE_TYPE_LABEL_KEYS,
 } from "./constants";
 import {
   ChangeApiError,
   ChangeScopeError,
-  changeErrorMessage,
+  changeErrorKey,
   commitChangeCsvImport,
   previewChangeCsvImport,
 } from "./transport";
@@ -53,11 +55,6 @@ type PreviewTableRow = { [K in keyof CsvImportPreviewRow]: CsvImportPreviewRow[K
 
 const MAX_CSV_BYTES = CONTROL_IMPORT_MAX_BYTES;
 
-const TEMPLATE_CSV = [
-  "title,category,change_type,external_ref,description,system,planned_at,actual_at,approved_at,outcome,risk_impact_note,testing_note,rollback_plan,linked_ticket_ref",
-  "\"Update SSO session timeout\",idp-and-sso-policies,normal,CHG-1001,\"Reduce idle admin session timeout to 8 hours\",\"Identity Provider\",2026-12-05T10:00:00Z,2026-12-05T10:15:00Z,2026-12-04T16:00:00Z,successful,\"Affects operator logins only\",\"Verified in staging tenant\",\"Restore prior 24h timeout policy\",OPS-1001",
-].join("\n");
-
 function focusFirstInvalid(form: HTMLFormElement | null) {
   const target = form?.querySelector<HTMLElement>('[aria-invalid="true"]');
   if (!target) return;
@@ -69,29 +66,42 @@ function focusFirstInvalid(form: HTMLFormElement | null) {
 }
 
 const CSV_PREVIEW_ERROR_OVERRIDES: Readonly<Record<string, string>> = {
-  import_too_large: "The CSV is over the 2 MiB import limit. Split it into smaller files.",
-  not_found: CHANGE_ACTION_NOT_FOUND_MESSAGES.csvPreview,
+  import_too_large: "changes.csvOverLimit",
+  not_found: CHANGE_ACTION_NOT_FOUND_KEYS.csvPreview,
 };
 
 const CSV_IMPORT_ERROR_OVERRIDES: Readonly<Record<string, string>> = {
-  import_too_large: "The CSV is over the 2 MiB import limit. Split it into smaller files.",
-  request_id_reused: "This import request could not be reused. Try importing again.",
-  not_found: CHANGE_ACTION_NOT_FOUND_MESSAGES.csvImport,
+  import_too_large: "changes.csvOverLimit",
+  request_id_reused: "changes.importReused",
+  not_found: CHANGE_ACTION_NOT_FOUND_KEYS.csvImport,
 };
 
 function PreviewRowStatus({ status }: { status: CsvImportPreviewRow["status"] }) {
+  const { t } = useTranslation("security-operations");
   switch (status) {
     case "new":
-      return <StatusMark form="done" label="New" />;
+      return <StatusMark form="done" label={t("changes.new")} />;
     case "duplicate":
-      return <StatusMark form="plain" label="Duplicate" />;
+      return <StatusMark form="plain" label={t("changes.duplicate")} />;
     case "invalid":
-      return <StatusMark form="attention" label="Invalid" />;
+      return <StatusMark form="attention" label={t("changes.invalid")} />;
   }
 }
 
 function downloadTemplateCsv() {
-  const blob = new Blob([`${TEMPLATE_CSV}\n`], { type: "text/csv;charset=utf-8" });
+  const quoted = (key: string) => `"${translate(key).replaceAll('"', '""')}"`;
+  const row = [
+    quoted("changes.templateTitle"), "idp-and-sso-policies", "normal", "CHG-1001",
+    quoted("changes.templateDescription"), quoted("changes.templateSystem"),
+    "2026-12-05T10:00:00Z", "2026-12-05T10:15:00Z", "2026-12-04T16:00:00Z", "successful",
+    quoted("changes.templateImpact"), quoted("changes.templateTesting"), quoted("changes.templateRollback"), "OPS-1001",
+  ];
+  const csv = [
+    "title,category,change_type,external_ref,description,system,planned_at,actual_at,approved_at,outcome,risk_impact_note,testing_note,rollback_plan,linked_ticket_ref",
+    row.join(","),
+    "",
+  ].join("\n");
+  const blob = new Blob([csv], { type: "text/csv;charset=utf-8" });
   const url = URL.createObjectURL(blob);
   const link = document.createElement("a");
   link.href = url;
@@ -105,7 +115,22 @@ function downloadTemplateCsv() {
 type ActiveChangeCsvImportDrawerProps = Omit<ChangeCsvImportDrawerProps, "isOpen">;
 
 /** The server's row error ("unknown category 'x'") as a sentence, the way every other message on the screen reads. */
-function sentenceCase(message: string): string {
+function csvRowError(message: string): string {
+  if (message === "title is required") return translate("changes.titleRequiredCsv");
+  const invalid = /^(unknown|invalid) (\w+) '([\s\S]*)'$/.exec(message);
+  if (invalid) {
+    return translate(invalid[1] === "unknown" ? "changes.csvUnknown" : "changes.csvInvalid", {
+      field: invalid[2],
+      value: invalid[3],
+    });
+  }
+  const fieldError = /^(\w+) (?:contains invalid characters|exceeds (\d+) characters)$/.exec(message);
+  if (fieldError) {
+    const field = message.charAt(0).toUpperCase() + fieldError[1]!.slice(1);
+    return fieldError[2]
+      ? translate("changes.csvTooLong", { field, limit: formatInlineCount(Number(fieldError[2])) })
+      : translate("changes.csvInvalidChars", { field });
+  }
   return message.charAt(0).toUpperCase() + message.slice(1);
 }
 
@@ -139,6 +164,7 @@ function ChangeCsvImportDrawerContent({
   onImported,
   onAccessChange,
 }: ActiveChangeCsvImportDrawerProps) {
+  const { t } = useTranslation("security-operations");
   const [sourceName, setSourceName] = useState("");
   const [sourceNameTouched, setSourceNameTouched] = useState(false);
   const [mode, setMode] = useState<InputMode>("upload");
@@ -146,8 +172,8 @@ function ChangeCsvImportDrawerContent({
   const [csvText, setCsvText] = useState("");
   const [readingFile, setReadingFile] = useState(false);
   const [preview, setPreview] = useState<CsvImportPreviewResult | null>(null);
-  const [problem, setProblem] = useState<FieldProblem<CsvField> | null>(null);
-  const [errorText, setErrorText] = useState("");
+  const [problemKey, setProblem] = useState<FieldProblem<CsvField> | null>(null);
+  const [errorKey, setErrorKey] = useState("");
   const [busy, setBusy] = useState(false);
   const [focusTick, setFocusTick] = useState(0);
 
@@ -165,7 +191,11 @@ function ChangeCsvImportDrawerContent({
     if (focusTick > 0) focusFirstInvalid(formRef.current);
   }, [focusTick]);
 
-  const serverError = useServerError(errorText, problem);
+  const problem = problemKey && {
+    field: problemKey.field,
+    message: t(problemKey.message, { limit: formatInlineCount(CHANGE_SOURCE_NAME_MAX) }),
+  };
+  const serverError = useServerError(errorKey ? t(errorKey) : "", problem);
   const hasInvalidRows = Boolean(preview && preview.summary.invalidCount > 0);
   const allDuplicates = Boolean(
     preview && preview.summary.invalidCount === 0 && preview.summary.newCount === 0 && preview.summary.duplicateCount > 0,
@@ -181,27 +211,27 @@ function ChangeCsvImportDrawerContent({
   const { desktopColumns, narrowColumns } = useMemo(() => {
     const detailText = (row: PreviewTableRow) => (
       row.status === "invalid"
-        ? (row.error ? sentenceCase(row.error) : "Invalid row")
+        ? (row.error ? csvRowError(row.error) : t("changes.invalidRow"))
         : row.status === "duplicate"
-          ? "Already imported; will be skipped"
-          : "Will be imported"
+          ? t("changes.alreadyImported")
+          : t("changes.willImport")
     );
 
     const narrowCols: TableColumn<PreviewTableRow>[] = [
       {
         key: "change",
-        header: "Parsed rows",
+        header: t("changes.parsedRows"),
         width: proportional(1),
         renderCell: (row) => {
           const meta = [
             row.externalRef,
-            row.changeType ? CHANGE_TYPE_LABELS[row.changeType] : null,
-            row.category ? CHANGE_CATEGORY_SHORT_LABELS[row.category] : null,
+            row.changeType ? t(CHANGE_TYPE_LABEL_KEYS[row.changeType]) : null,
+            row.category ? t(CHANGE_CATEGORY_SHORT_LABEL_KEYS[row.category]) : null,
             row.systemName,
           ].filter((part): part is string => Boolean(part));
           return (
             <ItemLines>
-              <Text dir="auto">Row {row.rowNumber} · {row.title || "Untitled row"}</Text>
+              <Text dir="auto">{t("changes.csvRowTitle", { number: formatInlineCount(row.rowNumber), title: row.title || t("changes.untitledRow") })}</Text>
               {meta.length > 0 && (
                 <InlineFacts>
                   {meta.map((item, idx) => <InlineFact key={idx}>{item}</InlineFact>)}
@@ -220,19 +250,19 @@ function ChangeCsvImportDrawerContent({
     const desktopCols: TableColumn<PreviewTableRow>[] = [
       {
         key: "title",
-        header: "Change",
+        header: t("changes.change"),
         width: proportional(2),
         renderCell: (row) => {
           const meta = [
-            `Row ${row.rowNumber}`,
+            t("changes.csvRow", { number: formatInlineCount(row.rowNumber) }),
             row.externalRef,
-            row.changeType ? CHANGE_TYPE_LABELS[row.changeType] : null,
-            row.category ? CHANGE_CATEGORY_SHORT_LABELS[row.category] : null,
+            row.changeType ? t(CHANGE_TYPE_LABEL_KEYS[row.changeType]) : null,
+            row.category ? t(CHANGE_CATEGORY_SHORT_LABEL_KEYS[row.category]) : null,
             row.systemName,
           ].filter(Boolean).join(" · ");
           return (
             <ItemLines>
-              <Text dir="auto">{row.title || "Untitled row"}</Text>
+              <Text dir="auto">{row.title || t("changes.untitledRow")}</Text>
               {meta && <Text type="supporting" color="secondary" dir="auto">{meta}</Text>}
             </ItemLines>
           );
@@ -240,12 +270,12 @@ function ChangeCsvImportDrawerContent({
       },
       {
         key: "status",
-        header: "Status",
+        header: t("changes.status"),
         renderCell: (row) => <PreviewRowStatus status={row.status} />,
       },
       {
         key: "detail",
-        header: "Details",
+        header: t("changes.details"),
         renderCell: (row) => (
           <Text type="supporting" color="secondary" dir="auto">{detailText(row)}</Text>
         ),
@@ -253,26 +283,26 @@ function ChangeCsvImportDrawerContent({
     ];
 
     return { desktopColumns: desktopCols, narrowColumns: narrowCols };
-  }, []);
+  }, [t]);
 
   function validateSourceName(value: string): FieldProblem<CsvField> | null {
     const trimmed = value.trim();
-    if (!trimmed) return { field: "sourceName", message: "Enter the import source name." };
+    if (!trimmed) return { field: "sourceName", message: "changes.sourceRequired" };
     if ([...trimmed].length > CHANGE_SOURCE_NAME_MAX) {
-      return { field: "sourceName", message: `Use ${CHANGE_SOURCE_NAME_MAX} characters or fewer.` };
+      return { field: "sourceName", message: "changes.maxCharacters" };
     }
     return null;
   }
 
   function validateCsvInput(): FieldProblem<CsvField> | null {
     if (mode === "upload") {
-      if (!file && !csvText.trim()) return { field: "csv", message: "Choose a CSV file to preview." };
-      if (file && file.size === 0) return { field: "csv", message: "The chosen CSV file is empty." };
-      if (file && file.size > MAX_CSV_BYTES) return { field: "csv", message: "The CSV file exceeds the 2 MiB limit." };
+      if (!file && !csvText.trim()) return { field: "csv", message: "changes.fileRequired" };
+      if (file && file.size === 0) return { field: "csv", message: "changes.emptyFile" };
+      if (file && file.size > MAX_CSV_BYTES) return { field: "csv", message: "changes.fileTooLarge" };
     }
-    if (!csvText.trim()) return { field: "csv", message: "Paste CSV rows with a header line." };
+    if (!csvText.trim()) return { field: "csv", message: "changes.pasteRequired" };
     if (new TextEncoder().encode(csvText).length > MAX_CSV_BYTES) {
-      return { field: "csv", message: "The CSV content exceeds the 2 MiB limit." };
+      return { field: "csv", message: "changes.contentTooLarge" };
     }
     return null;
   }
@@ -281,7 +311,7 @@ function ChangeCsvImportDrawerContent({
     const chosen = Array.isArray(next) ? next[0] ?? null : next;
     setFile(chosen);
     setPreview(null);
-    setErrorText("");
+    setErrorKey("");
     requestIdRef.current = createRequestId();
     if (!chosen) {
       setCsvText("");
@@ -289,12 +319,12 @@ function ChangeCsvImportDrawerContent({
     }
     if (chosen.size === 0) {
       setCsvText("");
-      setProblem({ field: "csv", message: "The chosen CSV file is empty." });
+      setProblem({ field: "csv", message: "changes.emptyFile" });
       return;
     }
     if (chosen.size > MAX_CSV_BYTES) {
       setCsvText("");
-      setProblem({ field: "csv", message: "The CSV file exceeds the 2 MiB limit." });
+      setProblem({ field: "csv", message: "changes.fileTooLarge" });
       return;
     }
     setProblem((current) => (current?.field === "csv" ? null : current));
@@ -311,7 +341,7 @@ function ChangeCsvImportDrawerContent({
         if (fileReadSeqRef.current !== seq) return;
         setCsvText("");
         setReadingFile(false);
-        setProblem({ field: "csv", message: "Could not read the chosen CSV file." });
+        setProblem({ field: "csv", message: "changes.fileReadFailed" });
       },
     );
   }
@@ -332,7 +362,7 @@ function ChangeCsvImportDrawerContent({
     }
 
     setProblem(null);
-    setErrorText("");
+    setErrorKey("");
     serverError.submitted();
     setBusy(true);
     controllerRef.current?.abort();
@@ -354,10 +384,10 @@ function ChangeCsvImportDrawerContent({
         onAccessChange();
         return;
       }
-      setErrorText(
-        changeErrorMessage(
+      setErrorKey(
+        changeErrorKey(
           failure,
-          "Could not preview the CSV import. Check the columns and try again.",
+          "changes.previewFailed",
           CSV_PREVIEW_ERROR_OVERRIDES,
         ),
       );
@@ -371,7 +401,7 @@ function ChangeCsvImportDrawerContent({
 
   async function runImport() {
     if (busy || !preview || preview.summary.invalidCount > 0 || preview.summary.newCount === 0) return;
-    setErrorText("");
+    setErrorKey("");
     serverError.submitted();
     setBusy(true);
     controllerRef.current?.abort();
@@ -388,13 +418,20 @@ function ChangeCsvImportDrawerContent({
       );
       if (controller.signal.aborted) return;
       requestIdRef.current = createRequestId();
-      const dupWord = result.duplicateCount === 1 ? "duplicate" : "duplicates";
-      const changeWord = result.createdCount === 1 ? "change" : "changes";
+      const skipped = t("changes.duplicatesSkipped", {
+        count: result.duplicateCount,
+        value: formatInlineCount(result.duplicateCount),
+      });
+      const imported = {
+        count: result.createdCount,
+        value: formatInlineCount(result.createdCount),
+        source: result.sourceName,
+      };
       const message = result.createdCount === 0
-        ? `No new changes imported (${result.duplicateCount} ${dupWord} skipped).`
+        ? t("changes.noneImported", { skipped })
         : result.duplicateCount > 0
-          ? `${result.createdCount} ${changeWord} imported from ${result.sourceName} (${result.duplicateCount} ${dupWord} skipped).`
-          : `${result.createdCount} ${changeWord} imported from ${result.sourceName}.`;
+          ? t("changes.importedWithDuplicates", { ...imported, skipped })
+          : t("changes.importedFrom", imported);
       onImported(result, message);
     } catch (failure) {
       if (controller.signal.aborted) return;
@@ -409,8 +446,8 @@ function ChangeCsvImportDrawerContent({
       if (failure instanceof ChangeApiError && failure.code === "request_id_reused") {
         requestIdRef.current = createRequestId();
       }
-      setErrorText(
-        changeErrorMessage(failure, "Could not import the changes. Try again.", CSV_IMPORT_ERROR_OVERRIDES),
+      setErrorKey(
+        changeErrorKey(failure, "changes.importFailed", CSV_IMPORT_ERROR_OVERRIDES),
       );
     } finally {
       if (controllerRef.current === controller) {
@@ -421,17 +458,17 @@ function ChangeCsvImportDrawerContent({
   }
 
   const importDisabledReason = hasInvalidRows
-    ? "Fix invalid rows before importing."
+    ? t("changes.fixInvalidRows")
     : allDuplicates
-      ? "All rows have already been imported."
+      ? t("changes.allImported")
       : hasNoNewRows
-        ? "No new rows to import."
+        ? t("changes.noNewRows")
         : undefined;
 
   return (
     <FormDrawer
-      title="Import changes from CSV"
-      subtitle={preview ? "Step 2 of 2 · Review rows" : "Step 1 of 2 · Source and file"}
+      title={t("changes.importTitle")}
+      subtitle={preview ? t("changes.reviewStep") : t("changes.sourceStep")}
       size="wide"
       stepKey={preview ? "preview" : "upload"}
       onClose={onClose}
@@ -439,7 +476,7 @@ function ChangeCsvImportDrawerContent({
         if (preview) void runImport();
         else void runPreview();
       }}
-      submitLabel={preview ? "Import changes" : "Preview import"}
+      submitLabel={preview ? t("changes.importChanges") : t("changes.previewImport")}
       isSubmitting={busy}
       isSubmitDisabled={busy || readingFile || hasInvalidRows || hasNoNewRows}
       disabledReason={importDisabledReason}
@@ -449,7 +486,7 @@ function ChangeCsvImportDrawerContent({
       formRef={formRef}
       onBack={preview ? () => {
         setPreview(null);
-        setErrorText("");
+        setErrorKey("");
         requestIdRef.current = createRequestId();
       } : undefined}
       isBackDisabled={preview ? busy : undefined}
@@ -457,8 +494,8 @@ function ChangeCsvImportDrawerContent({
       {!preview ? (
         <>
           <TextInput
-            label="Source name"
-            description="External ticketing or change system, such as Jira or ServiceNow."
+            label={t("changes.sourceName")}
+            description={t("changes.sourceHelp")}
             value={sourceName}
             hasAutoFocus
             isDisabled={busy}
@@ -477,7 +514,7 @@ function ChangeCsvImportDrawerContent({
           />
 
           <SegmentedControl
-            label="CSV input method"
+            label={t("changes.inputMethod")}
             value={mode}
             isDisabled={busy}
             onChange={(next) => {
@@ -485,15 +522,15 @@ function ChangeCsvImportDrawerContent({
               setProblem((current) => (current?.field === "csv" ? null : current));
             }}
           >
-            <SegmentedControlItem value="upload" label="Upload CSV file" />
-            <SegmentedControlItem value="paste" label="Paste CSV text" />
+            <SegmentedControlItem value="upload" label={t("changes.uploadCsv")} />
+            <SegmentedControlItem value="paste" label={t("changes.pasteCsv")} />
           </SegmentedControl>
 
           {mode === "upload" ? (
             <FileInput
-              label="CSV file"
+              label={t("changes.csvFile")}
               accept=".csv,text/csv"
-              description="UTF-8 CSV with a header row, up to 2 MiB."
+              description={t("changes.csvFileHelp")}
               value={file}
               isDisabled={busy}
               onChange={handleFileChange}
@@ -501,8 +538,8 @@ function ChangeCsvImportDrawerContent({
             />
           ) : (
             <TextArea
-              label="CSV content"
-              description="Include a header row followed by change rows, up to 2 MiB."
+              label={t("changes.csvContent")}
+              description={t("changes.csvContentHelp")}
               rows={8}
               value={csvText}
               isDisabled={busy}
@@ -522,21 +559,21 @@ function ChangeCsvImportDrawerContent({
             />
           )}
 
-          <FoldedRows label="Expected CSV columns">
+          <FoldedRows label={t("changes.expectedColumns")}>
             <TightStack>
               <Text color="secondary">
-                {`Required columns: title, category (${CHANGE_CATEGORIES.join(", ")}), change_type (standard, normal, or emergency).`}
+                {t("changes.requiredColumns", { categories: CHANGE_CATEGORIES.join(", ") })}
               </Text>
               <Text color="secondary">
-                Optional columns: external_ref, description, system, planned_at, actual_at, approved_at, outcome (successful, rolled_back, failed), risk_impact_note, testing_note, rollback_plan, linked_ticket_ref.
+                {t("changes.optionalColumns")}
               </Text>
               <Text color="secondary">
-                Re-importing the same CSV matches existing records by source and external reference (or normalized fields) and skips duplicates without creating copies.
+                {t("changes.duplicateHelp")}
               </Text>
               <Actions align="start">
                 <Button
                   type="button"
-                  label="Download CSV template"
+                  label={t("changes.downloadTemplate")}
                   variant="secondary"
                   isDisabled={busy}
                   onClick={downloadTemplateCsv}
@@ -551,33 +588,33 @@ function ChangeCsvImportDrawerContent({
             <Banner
               status="warning"
               role="alert"
-              title="Some rows cannot be imported"
-              description="Review the row errors below, go back to fix them in the CSV, and preview again."
+              title={t("changes.invalidRows")}
+              description={t("changes.invalidRowsHelp")}
             />
           )}
 
           {allDuplicates && (
             <Banner
               status="warning"
-              title="All rows have already been imported"
-              description="Re-importing this CSV will skip every duplicate row and create no new change records."
+              title={t("changes.allImportedTitle")}
+              description={t("changes.allImportedHelp")}
             />
           )}
 
           <Facts placement="page">
-            <MetadataListItem label="Source">{preview.sourceName}</MetadataListItem>
-            <MetadataListItem label="Total rows">{preview.summary.totalRows}</MetadataListItem>
-            <MetadataListItem label="New">{preview.summary.newCount}</MetadataListItem>
-            <MetadataListItem label="Duplicates">{preview.summary.duplicateCount}</MetadataListItem>
-            <MetadataListItem label="Invalid">{preview.summary.invalidCount}</MetadataListItem>
+            <MetadataListItem label={t("changes.source")}>{preview.sourceName}</MetadataListItem>
+            <MetadataListItem label={t("changes.totalRows")}>{formatInlineCount(preview.summary.totalRows)}</MetadataListItem>
+            <MetadataListItem label={t("changes.new")}>{formatInlineCount(preview.summary.newCount)}</MetadataListItem>
+            <MetadataListItem label={t("changes.duplicates")}>{formatInlineCount(preview.summary.duplicateCount)}</MetadataListItem>
+            <MetadataListItem label={t("changes.invalid")}>{formatInlineCount(preview.summary.invalidCount)}</MetadataListItem>
           </Facts>
 
           {previewRows.length === 0 ? (
-            <Text color="secondary">No rows were parsed from this CSV.</Text>
+            <Text color="secondary">{t("changes.noParsedRows")}</Text>
           ) : (
             <RegisterTable
               kind="log"
-              aria-label="CSV import preview"
+              aria-label={t("changes.csvPreview")}
               data={previewRows}
               idKey="id"
               columns={desktopColumns}

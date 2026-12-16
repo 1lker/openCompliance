@@ -1,3 +1,5 @@
+import { formatInlineCount, translate } from "../i18n/securityOperations";
+import { Trans, useTranslation } from "react-i18next";
 import { TabCount } from "../ui/layout/TabCount";
 import { BreadcrumbItem, Breadcrumbs } from "@astryxdesign/core/Breadcrumbs";
 import { Button } from "@astryxdesign/core/Button";
@@ -96,16 +98,17 @@ type NavigateSearch = (nextSearch: string, options?: NavigateSearchOptions) => v
 
 function conditionItems(version: TestRuleVersion) {
   return [
-    <MetadataListItem key="passes" label="Passes when">{version.passesWhen}</MetadataListItem>,
-    <MetadataListItem key="fails" label="Fails when">{version.failsWhen}</MetadataListItem>,
-    <MetadataListItem key="insufficient" label="Insufficient evidence when">{version.insufficientWhen}</MetadataListItem>,
+    <MetadataListItem key="passes" label={translate("tests.passesWhen")}>{version.passesWhen}</MetadataListItem>,
+    <MetadataListItem key="fails" label={translate("tests.failsWhen")}>{version.failsWhen}</MetadataListItem>,
+    <MetadataListItem key="insufficient" label={translate("tests.insufficientWhen")}>{version.insufficientWhen}</MetadataListItem>,
   ];
 }
 
 function Conditions({ version }: { version: TestRuleVersion }) {
+  const { t } = useTranslation("security-operations");
   return (
     <Facts placement="stack">
-      <MetadataListItem label="What it checks">{version.checks}</MetadataListItem>
+      <MetadataListItem label={t("tests.whatItChecks")}>{version.checks}</MetadataListItem>
       {conditionItems(version)}
     </Facts>
   );
@@ -122,20 +125,19 @@ function RunResult({ run, ruleId }: { run: TestRun; ruleId?: string }) {
 }
 
 function runVersion(run: TestRun) {
-  return run.versionKnown ? versionLabel(run.ruleVersion) : "Unknown version";
+  return run.versionKnown ? versionLabel(run.ruleVersion) : translate("tests.unknownVersion");
 }
 
 /** The run's receipt link: a GitHub run names its pull request, as GitHub does; any other run names its time. */
 function RunLink({ run, href }: { run: TestRun; href?: string }) {
+  const { t } = useTranslation("security-operations");
   if (run.pullRequest == null) {
     const time = <DateText value={run.checkedAt} withTime />;
     return href ? <Link href={href}>{time}</Link> : <Text>{time}</Text>;
   }
-  const pullRequest = `Pull request #${run.pullRequest}`;
+  const pullRequest = t("tests.pullRequest", { number: run.pullRequest });
   return href ? <Link href={href}>{pullRequest}</Link> : <Text>{pullRequest}</Text>;
 }
-
-const PEOPLE_JOINS_SETUP_FALLBACK = "Connect an HR system on Connectors, upload screening or training records, and run the people-joins checks.";
 
 /** Whether the member may open the screen where the test's provider is connected. */
 function opensSetup(access: WorkspaceAccess, entry: TestCatalogEntry): boolean {
@@ -160,25 +162,26 @@ function NoRuns({
   reviewer: boolean;
   setupNote?: string;
 }) {
+  const { t } = useTranslation("security-operations");
   if (entry.provider === "people_joins" && (entry.state === "disabled" || entry.state === "never_run")) {
     return (
       <EmptyState
-        title={entry.state === "disabled" ? "Add an HR roster and import records to run this test" : "No runs yet"}
+        title={entry.state === "disabled" ? t("tests.rosterRequired") : t("tests.noRuns")}
         headingLevel={2}
         isCompact
-        description={setupNote || PEOPLE_JOINS_SETUP_FALLBACK}
+        description={setupNote || t("tests.rosterSetup")}
         actions={screenHref
           ? <ActionLink href={screenHref} label={providerDisplay.people_joins.setup.label} />
-          : <ActionLink href={setupGuideHref("people_joins")} label="Open setup guide" isExternal />}
+          : <ActionLink href={setupGuideHref("people_joins")} label={t("tests.setupGuide")} isExternal />}
       />
     );
   }
   if (reviewer) {
     return (
       <EmptyState
-        title="No shared runs"
+        title={t("tests.noRunsShared")}
         headingLevel={2}
-        description="No runs of this test are included in your audit engagement."
+        description={t("tests.noSharedRuns")}
         isCompact
       />
     );
@@ -186,20 +189,20 @@ function NoRuns({
   if (entry.state === "disabled") {
     return (
       <EmptyState
-        title={`Connect ${providerDisplay[entry.provider].label} to run this test`}
+        title={t("tests.connectToRun", { provider: providerDisplay[entry.provider].label })}
         headingLevel={2}
         isCompact
         description={connects
-          ? `Runs appear here once ${providerDisplay[entry.provider].label} is connected and collects its first result.`
-          : `Runs appear here once an operator connects ${providerDisplay[entry.provider].label}.`}
+          ? t("tests.waitingForProvider", { provider: providerDisplay[entry.provider].label })
+          : t("tests.waitingForOperator", { provider: providerDisplay[entry.provider].label })}
       />
     );
   }
   return (
     <EmptyState
-      title="No runs yet"
+      title={t("tests.noRuns")}
       headingLevel={2}
-      description="Runs appear here after the source collects its first result."
+      description={t("tests.waitingForSource")}
       isCompact
     />
   );
@@ -230,6 +233,7 @@ function Runs({
   loadingPage: boolean;
   onPage: (target: number) => void;
 }) {
+  const { t } = useTranslation("security-operations");
   // A pull-request run's check title ("Change approval #712") only repeats the test and the pull request, so the
   // meta line leaves it out.
   const runCell = (run: TestRun, result?: ReactNode) => (
@@ -248,18 +252,18 @@ function Runs({
   );
   const narrowColumns: TableColumn<TestRun>[] = [{
     key: "checkedAt",
-    header: "Run",
+    header: t("tests.run"),
     renderCell: (run) => runCell(run, <RunResult run={run} ruleId={entry.ruleId} />),
   }];
   const columns: TableColumn<TestRun>[] = [
-    { key: "checkedAt", header: "Run", width: proportional(3, { minWidth: 0 }), renderCell: (run) => runCell(run) },
-    { key: "result", header: "Result", width: proportional(1, { minWidth: 0 }), renderCell: (run) => <RunResult run={run} ruleId={entry.ruleId} /> },
+    { key: "checkedAt", header: t("tests.run"), width: proportional(3, { minWidth: 0 }), renderCell: (run) => runCell(run) },
+    { key: "result", header: t("common.result"), width: proportional(1, { minWidth: 0 }), renderCell: (run) => <RunResult run={run} ruleId={entry.ruleId} /> },
   ];
 
   return (
     <RegisterTable
       kind="log"
-      aria-label="Runs"
+      aria-label={t("tests.runs")}
       verticalAlign="top"
       data={runs}
       idKey="checkId"
@@ -268,7 +272,7 @@ function Runs({
       narrowColumns={narrowColumns}
       pagination={(page > 1 || hasMore) ? (
         <Pager
-          label="Run pages"
+          label={t("tests.runPages")}
           page={page}
           pageSize={REGISTER_PAGE_SIZE}
           itemCount={runs.length}
@@ -281,8 +285,6 @@ function Runs({
   );
 }
 
-const listFormat = new Intl.ListFormat("en", { type: "conjunction" });
-
 /**
  * One empty state for a test no control names. A starter control adopted and since revised
  * away from the test is named, with a link to it, and is never offered for adoption again.
@@ -293,30 +295,29 @@ function NoIntendedControls({ starter, detached, adopts }: {
   /** The member may open Frameworks, where starter controls are adopted. */
   adopts: boolean;
 }) {
+  const { t, i18n } = useTranslation("security-operations");
   const sentences: string[] = [];
   if (detached.length > 0) {
-    sentences.push(detached.length === 1
-      ? "The control adopted from the starter library no longer names this test. Choose this test on it to name it again."
-      : "The controls adopted from the starter library no longer name this test. Choose this test on each to name it again.");
+    sentences.push(t("tests.detached", { count: detached.length }));
   }
   if (starter.length > 0) {
-    const titles = listFormat.format(starter.map((control) => control.title));
-    sentences.push(`Adopt the starter ${starter.length === 1 ? "control" : "controls"} ${titles} on Frameworks to name this test.`);
+    const titles = new Intl.ListFormat(i18n.language, { type: "conjunction" }).format(starter.map((control) => control.title));
+    sentences.push(t("tests.adopt", { count: starter.length, titles }));
   }
   if (sentences.length === 0) {
-    sentences.push(`Set a control's evidence type to ${evidenceTypeLabel("continuous_automated")} and choose this test.`);
+    sentences.push(t("tests.chooseTest", { type: evidenceTypeLabel("continuous_automated") }));
   }
   const actions = detached.length > 0 || (adopts && starter.length > 0) ? (
     <>
       {detached.map((control) => (
         <TextLink key={control.controlId} href={controlHref(control.controlId, control.controlRevision)}>{control.title}</TextLink>
       ))}
-      {adopts && starter.length > 0 && <ActionLink href={views.frameworks.href} label="Open Frameworks" />}
+      {adopts && starter.length > 0 && <ActionLink href={views.frameworks.href} label={t("tests.openFrameworks")} />}
     </>
   ) : undefined;
   return (
     <EmptyState
-      title="No control names this test"
+      title={t("tests.noControls")}
       headingLevel={3}
       isCompact
       description={sentences.join(" ")}
@@ -373,6 +374,7 @@ function Mappings({
   adopts: boolean;
   activeFrameworks: ReadonlySet<string> | null;
 }) {
+  const { t } = useTranslation("security-operations");
   const { entry, starterControls, detachedControls } = detail;
   const mappedControls = mergeMappedControls(detail);
   const requirements = sortRequirementsActiveFirst(entry.requirements, activeFrameworks)
@@ -381,12 +383,12 @@ function Mappings({
   // One column: the control, and under it only what is known about how it names this test.
   const controlColumns: TableColumn<MappedControlRow>[] = [{
     key: "title",
-    header: "Control",
+    header: t("tests.control"),
     renderCell: (control) => {
       // A reviewer reads both answers: which test version the control names, and whether it pins a revision.
       const named = [
-        control.ruleVersion ? versionLabel(control.ruleVersion) : "Test version not named",
-        control.pinnedRevision !== null ? `Pinned on revision ${control.pinnedRevision}` : "Not pinned",
+        control.ruleVersion ? versionLabel(control.ruleVersion) : t("tests.unnamedVersion"),
+        control.pinnedRevision !== null ? t("tests.pinnedRevision", { revision: formatInlineCount(control.pinnedRevision) }) : t("tests.notPinned"),
       ];
       return (
         <ItemLines
@@ -399,7 +401,7 @@ function Mappings({
 
   const requirementNarrowColumns: TableColumn<(typeof requirements)[number]>[] = [{
     key: "identifier",
-    header: "Requirement",
+    header: t("tests.requirement"),
     renderCell: (requirement) => (
       <ItemLines
         lead={<Text>{requirement.title}</Text>}
@@ -420,7 +422,7 @@ function Mappings({
   return (
     <>
       {!reviewer && (
-        <Region level={2} headingId="test-controls-heading" title="Controls">
+        <Region level={2} headingId="test-controls-heading" title={t("common.controls")}>
           <RegisterTable
             kind="records"
             aria-labelledby="test-controls-heading"
@@ -431,7 +433,7 @@ function Mappings({
           />
         </Region>
       )}
-      <Region level={2} headingId="test-requirements-heading" title="Requirements it can support">
+      <Region level={2} headingId="test-requirements-heading" title={t("tests.supportedRequirements")}>
         <RegisterTable
           kind="records"
           aria-labelledby="test-requirements-heading"
@@ -442,7 +444,7 @@ function Mappings({
           columns={[
             {
               key: "identifier",
-              header: "Requirement",
+              header: t("tests.requirement"),
               renderCell: (requirement) => (
                 <TightStack>
                   <Text><RequirementCode>{requirement.identifier}</RequirementCode></Text>
@@ -452,7 +454,7 @@ function Mappings({
                 </TightStack>
               ),
             },
-            { key: "title", header: "Title", renderCell: (requirement) => <Text>{requirement.title}</Text> },
+            { key: "title", header: t("tests.title"), renderCell: (requirement) => <Text>{requirement.title}</Text> },
           ]}
         />
       </Region>
@@ -476,28 +478,29 @@ function TestDetails({
   extraChecks: string;
   setupNote?: string;
 }) {
+  const { t } = useTranslation("security-operations");
   const permissions = entry.permissions.map((permission) => formatPermission(permission, entry.provider));
   const scoped = permissions.flatMap(({ label, raw }) => (raw ? [{ label, raw }] : []));
   return (
     <>
-      <DetailRegion title="How the result is decided">
+      <DetailRegion title={t("tests.howDecided")}>
         {extraChecks && <Text>{extraChecks}</Text>}
         {current && <Facts placement="stack">{conditionItems(current)}</Facts>}
       </DetailRegion>
-      <DetailRegion title="How to fix a failure">
+      <DetailRegion title={t("tests.howToFix")}>
         <Text>{entry.howToFix}</Text>
         {setupNote && (
           <Facts placement="stack">
-            <MetadataListItem label="Setup">{setupNote}</MetadataListItem>
+            <MetadataListItem label={t("tests.setup")}>{setupNote}</MetadataListItem>
           </Facts>
         )}
       </DetailRegion>
-      <DetailRegion title="What it reads">
+      <DetailRegion title={t("tests.reads")}>
         <Facts placement="stack">
-          <MetadataListItem label="Resource scope">{entry.resourceScope}</MetadataListItem>
-          <MetadataListItem label="Provider permissions">
+          <MetadataListItem label={t("tests.resourceScope")}>{entry.resourceScope}</MetadataListItem>
+          <MetadataListItem label={t("tests.permissionsTitle")}>
             {permissions.length === 0 ? (
-              <Text color="secondary">None required</Text>
+              <Text color="secondary">{t("tests.noneRequired")}</Text>
             ) : (
               <TightStack>
                 {permissions.map((permission) => <Text key={permission.raw ?? permission.label}>{permission.label}</Text>)}
@@ -508,7 +511,7 @@ function TestDetails({
         <TechnicalDetails
           facts={[
             {
-              label: "Provider scopes",
+              label: t("tests.providerScopes"),
               value: scoped.length > 0 ? (
                 <TightStack>
                   {scoped.map((permission) => (
@@ -525,7 +528,7 @@ function TestDetails({
                 </TightStack>
               ) : null,
             },
-            { label: "Rule", value: <Identifier value={entry.version} label="rule version" isWhole /> },
+            { label: t("common.rule"), value: <Identifier value={entry.version} label={t("tests.ruleVersion")} isWhole /> },
           ]}
         />
       </DetailRegion>
@@ -562,6 +565,7 @@ export default function TestRecord({
   onNavigateSearch: NavigateSearch;
   onAccessChange: (error?: ApiError) => void;
 }) {
+  const { t } = useTranslation("security-operations");
   useOwnPageHeader(true);
   const narrow = useIsNarrow();
   const { tabId, panelId } = useTabPanelIds<TestTab>();
@@ -593,7 +597,7 @@ export default function TestRecord({
   });
   // A test's comments cover the whole rule; a reviewer reads its results one shared result at a time, not its comments.
   const readsComments = access.role !== "reviewer";
-  useRecordTitle(detail.notFound ? "Test not found" : loaded?.entry.title);
+  useRecordTitle(detail.notFound ? t("tests.notFound") : loaded?.entry.title);
 
   useLayoutEffect(() => {
     if (loaded) heading.current?.focus();
@@ -607,34 +611,34 @@ export default function TestRecord({
 
   const backHref = catalogHref(filters);
   const crumbs = (title: string) => (
-    <Breadcrumbs label="Test navigation">
-      <BreadcrumbItem href={backHref}>Tests</BreadcrumbItem>
+    <Breadcrumbs label={t("tests.navigation")}>
+      <BreadcrumbItem href={backHref}>{t("tests.tests")}</BreadcrumbItem>
       <BreadcrumbItem isCurrent>{title}</BreadcrumbItem>
     </Breadcrumbs>
   );
 
   if (detail.status === "unavailable") {
     return (
-      <Page type="record" title="Test" breadcrumbs={crumbs("Test")}>
+      <Page type="record" title={t("tests.test")} breadcrumbs={crumbs(t("tests.test"))}>
         {detail.notFound
-          ? <RecordNotFound title="Test not found" back={{ href: backHref, label: "Back to tests" }} />
-          : <PageUnavailable back={{ href: backHref, label: "Back to tests" }} />}
+          ? <RecordNotFound title={t("tests.notFound")} back={{ href: backHref, label: t("tests.back") }} />
+          : <PageUnavailable back={{ href: backHref, label: t("tests.back") }} />}
       </Page>
     );
   }
   if (!loaded) {
     if (detail.status === "error") {
       return (
-        <Page type="record" title="Test" breadcrumbs={crumbs("Test")}>
+        <Page type="record" title={t("tests.test")} breadcrumbs={crumbs(t("tests.test"))}>
           <PageFailure
             kind="load"
-            title="Could not load this test."
+            title={t("tests.loadTestError")}
             onRetry={() => void detail.load()}
           />
         </Page>
       );
     }
-    return <PageSkeleton kind="record" label="Loading test" hideHeader />;
+    return <PageSkeleton kind="record" label={t("tests.loadingTest")} hideHeader />;
   }
 
   const loadedAt = detail.data!.loadedAt;
@@ -661,7 +665,7 @@ export default function TestRecord({
     ? <Button label={setupActionLabel(entry)} variant="primary" href={setup.href} />
     : undefined;
 
-  const runsTabCount = loaded.nextAfter ? `${loaded.runs.length}+` : String(loaded.runs.length);
+  const runsTabCount = loaded.nextAfter ? t("tests.moreRuns", { number: formatInlineCount(loaded.runs.length) }) : formatInlineCount(loaded.runs.length);
   const mappingsTabCount = testMappingsCount(loaded, reviewer);
 
   const goToRunsPage = async (target: number) => {
@@ -713,22 +717,22 @@ export default function TestRecord({
       value={activeTab}
       onChange={selectTab}
       size={narrow ? "sm" : "md"}
-      aria-label="Test sections"
+      aria-label={t("tests.sections")}
     >
       <Tab
         id={tabId("runs")}
         panelId={panelId("runs")}
         value="runs"
-        label="Runs"
+        label={t("tests.runs")}
         endContent={<TabCount value={runsTabCount} />}
       />
-      <Tab id={tabId("details")} panelId={panelId("details")} value="details" label="Details" />
+      <Tab id={tabId("details")} panelId={panelId("details")} value="details" label={t("tests.details")} />
       {settings.length > 0 && (
         <Tab
           id={tabId("settings")}
           panelId={panelId("settings")}
           value="settings"
-          label="Settings"
+          label={t("tests.settings")}
           endContent={<TabCount value={settings.length} />}
         />
       )}
@@ -736,14 +740,14 @@ export default function TestRecord({
         id={tabId("mappings")}
         panelId={panelId("mappings")}
         value="mappings"
-        label="Mappings"
+        label={t("tests.mappings")}
         endContent={<TabCount value={mappingsTabCount} />}
       />
       <Tab
         id={tabId("versions")}
         panelId={panelId("versions")}
         value="versions"
-        label="Versions"
+        label={t("tests.versions")}
         endContent={<TabCount value={entry.versions.length} />}
       />
       {readsComments && (
@@ -751,7 +755,7 @@ export default function TestRecord({
           id={tabId("comments")}
           panelId={panelId("comments")}
           value="comments"
-          label="Comments"
+          label={t("tests.comments")}
           endContent={<CommentCount access={access} kind="test" recordId={ruleId} />}
         />
       )}
@@ -765,19 +769,19 @@ export default function TestRecord({
   const facts = (
     <Facts placement="page">
       {!reviewer && entry.state === "disabled" ? (
-        <MetadataListItem label="Connection">
+        <MetadataListItem label={t("tests.connection")}>
           <ConnectorHealthText state={entry.connectorHealth} />
         </MetadataListItem>
       ) : (
-        <MetadataListItem label="Latest result">
+        <MetadataListItem label={t("tests.latestResult")}>
           <EntryState entry={entry} settingsHref={settingsHref} reviewer={reviewer} />
         </MetadataListItem>
       )}
-      <MetadataListItem label="Last complete run">
-        {lastComplete ? <DateText value={lastComplete} withTime /> : "No complete run"}
+      <MetadataListItem label={t("tests.lastCompleteRun")}>
+        {lastComplete ? <DateText value={lastComplete} withTime /> : t("tests.noCompleteRun")}
       </MetadataListItem>
       {!reviewer && (
-        <MetadataListItem label="Owner">
+        <MetadataListItem label={t("common.owner")}>
           <TestOwnerFact
             access={access}
             ruleId={entry.ruleId}
@@ -788,9 +792,9 @@ export default function TestRecord({
           />
         </MetadataListItem>
       )}
-      <MetadataListItem label="Source">{providerDisplay[entry.provider].label}</MetadataListItem>
-      <MetadataListItem label="Runs">{cadenceText(entry.cadence, reviewer)}</MetadataListItem>
-      <MetadataListItem label="Version">{versionLabel(entry.version)}</MetadataListItem>
+      <MetadataListItem label={t("common.source")}>{providerDisplay[entry.provider].label}</MetadataListItem>
+      <MetadataListItem label={t("tests.runs")}>{cadenceText(entry.cadence, reviewer)}</MetadataListItem>
+      <MetadataListItem label={t("tests.versionLabel")}>{versionLabel(entry.version)}</MetadataListItem>
     </Facts>
   );
 
@@ -808,8 +812,8 @@ export default function TestRecord({
         <PageFailure
           kind="refresh"
           announcement="alert"
-          title="Could not refresh this test."
-          description={<>Showing results loaded <CheckTimestamp value={loadedAt.toISOString()} />.</>}
+          title={t("tests.refreshTestError")}
+          description={<Trans ns="security-operations" i18nKey="tests.loadedAt" components={{ date: <CheckTimestamp value={loadedAt.toISOString()} /> }} />}
           onRetry={() => void detail.load()}
         />
       ) : undefined}
@@ -818,11 +822,11 @@ export default function TestRecord({
       facts={facts}
     >
       {activeTab === "runs" && (
-        <ContentStack as="section" aria-label="Runs">
+        <ContentStack as="section" aria-label={t("tests.runs")}>
           {activePageError && detail.status !== "error" && (
             <PageFailure
               kind="load"
-              title={activePageError.direction === "newer" ? "Could not load newer runs." : "Could not load older runs."}
+              title={activePageError.direction === "newer" ? t("tests.newerError") : t("tests.olderError")}
               onRetry={() => void goToRunsPage(activePageError.target)}
             />
           )}
@@ -879,7 +883,7 @@ export default function TestRecord({
         <Region
           key={version.version}
           level={2}
-          title={`${versionLabel(version.version)}${index === 0 ? " · runs now" : ""}`}
+          title={index === 0 ? t("tests.currentVersion", { version: versionLabel(version.version) }) : versionLabel(version.version)}
         >
           <Conditions version={version} />
         </Region>

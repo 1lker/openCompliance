@@ -1,3 +1,4 @@
+import { useTranslation } from "react-i18next";
 import { SigningKeySection } from "../../handoff-package/SigningKeySection";
 import { workspaceSectionId } from "../../settings/sections";
 import ServerHealthSettingsSection from "../../settings/ServerHealthSettingsSection";
@@ -10,6 +11,7 @@ import { useWorkspaceRoute } from "../workspaceRouteContext";
 import OverviewFallback from "./OverviewFallback";
 
 export default function SetupCheckScreen() {
+  const { t } = useTranslation("security-operations");
   const { access, sessionKey, search, verifyingNavigation, overview, onAccessChange } = useWorkspaceRoute();
   if (access?.role !== "operator") return <OverviewFallback overview={overview} />;
   if (verifyingNavigation) return <WorkspacePending view="setup-check" />;
@@ -17,7 +19,7 @@ export default function SetupCheckScreen() {
   return (
     <WorkspaceReads key={section}>
       {section === "server-health" ? (
-        <OriginScope origin="Settings · Server health">
+        <OriginScope origin={t("setup.origin")}>
           <ServerHealthSettingsSection access={access} />
         </OriginScope>
       ) : (
