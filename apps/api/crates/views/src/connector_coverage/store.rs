@@ -43,7 +43,7 @@ async fn active_packs(
              WHERE (a.workspace_id, a.pack_id) = (p.workspace_id, p.id)
              ORDER BY a.id DESC LIMIT 1
          ) latest ON latest.active
-         WHERE p.workspace_id = $1
+         WHERE p.workspace_id = $1 AND NOT p.superseded
          ORDER BY p.recorded_at, p.id",
     )
     .bind(workspace)

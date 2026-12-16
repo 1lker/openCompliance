@@ -891,6 +891,359 @@
         "x-required-capability": "any_internal_member | reviewer | tester | participant"
       }
     },
+    "/api/ai-drafting/answer": {
+      "post": {
+        "tags": [
+          "ai_drafting"
+        ],
+        "operationId": "suggestSecurityAnswer",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AnswerSuggestionRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Result with source records",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DraftingResult"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "A current session is required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "The route does not admit the member's role",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No matching source records",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Drafting is off or settings changed",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Model unavailable",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        },
+        "x-required-capability": "program_management:workspace"
+      }
+    },
+    "/api/ai-drafting/policy": {
+      "post": {
+        "tags": [
+          "ai_drafting"
+        ],
+        "operationId": "draftPolicyText",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PolicyDraftRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Result with source records",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DraftingResult"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "A current session is required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "The route does not admit the member's role",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No matching source records",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Drafting is off or settings changed",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Model unavailable",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        },
+        "x-required-capability": "program_management:workspace"
+      }
+    },
+    "/api/ai-drafting/settings": {
+      "get": {
+        "tags": [
+          "ai_drafting"
+        ],
+        "operationId": "readDraftingSettings",
+        "responses": {
+          "200": {
+            "description": "Workspace settings without credentials",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DraftingSettings"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "A current session is required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "The route does not admit the member's role",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        },
+        "x-required-capability": "workspace_administration:workspace"
+      },
+      "put": {
+        "tags": [
+          "ai_drafting"
+        ],
+        "operationId": "saveDraftingSettings",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SaveDraftingSettings"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Saved settings",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DraftingSettings"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid settings",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "A current session is required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "The route does not admit the member's role",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Unknown workspace or member",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Settings changed or server encryption unavailable",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        },
+        "x-required-capability": "workspace_administration:workspace"
+      }
+    },
+    "/api/ai-drafting/test": {
+      "post": {
+        "tags": [
+          "ai_drafting"
+        ],
+        "operationId": "testDraftingConnection",
+        "responses": {
+          "200": {
+            "description": "Result with source records",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DraftingResult"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "A current session is required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "The route does not admit the member's role",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No matching source records",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Drafting is off or settings changed",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Model unavailable",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        },
+        "x-required-capability": "workspace_administration:workspace"
+      }
+    },
     "/api/api-tokens": {
       "get": {
         "tags": [
@@ -38134,6 +38487,177 @@
           }
         },
         "x-required-capability": "contribution:own_controls"
+      }
+    },
+    "/api/framework-packs/editor": {
+      "get": {
+        "tags": [
+          "framework_packs::editor"
+        ],
+        "operationId": "readFrameworkEditor",
+        "parameters": [
+          {
+            "name": "framework",
+            "in": "query",
+            "description": "Custom framework to resume or revise",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Framework choices or current working copy",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/EditorView"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid editor data",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sign-in required; or a current session is required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Role or session binding refused; or the route does not admit the member's role",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Framework or control not found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Database unavailable",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        },
+        "x-required-capability": "program_management:workspace"
+      },
+      "post": {
+        "tags": [
+          "framework_packs::editor"
+        ],
+        "operationId": "saveFrameworkEditor",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/EditorWrite"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Draft saved, discarded or new edition activated",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/EditorSaved"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid editor data",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sign-in required; or a current session is required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Role or session binding refused; or the route does not admit the member's role",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Framework or control not found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Stale revision, ID taken, request ID reused, duplicate edition or retired control",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Database unavailable",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        },
+        "x-required-capability": "program_management:workspace"
       }
     },
     "/api/framework-packs/imports": {
@@ -80148,6 +80672,18 @@
           "policy"
         ]
       },
+      "AnswerSuggestionRequest": {
+        "type": "object",
+        "required": [
+          "question"
+        ],
+        "properties": {
+          "question": {
+            "type": "string"
+          }
+        },
+        "additionalProperties": false
+      },
       "AnswerTierQuestions": {
         "allOf": [
           {
@@ -93528,6 +94064,9 @@
           },
           "requirementTitle": {
             "type": "string"
+          },
+          "superseded": {
+            "type": "boolean"
           }
         }
       },
@@ -104221,6 +104760,86 @@
           "not_configured"
         ]
       },
+      "DraftingResult": {
+        "type": "object",
+        "required": [
+          "access",
+          "text",
+          "sources"
+        ],
+        "properties": {
+          "access": {
+            "$ref": "#/components/schemas/Member"
+          },
+          "sources": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/DraftingSource"
+            }
+          },
+          "text": {
+            "type": "string"
+          }
+        }
+      },
+      "DraftingSettings": {
+        "type": "object",
+        "required": [
+          "access",
+          "enabled",
+          "baseUrl",
+          "model",
+          "hasKey",
+          "version"
+        ],
+        "properties": {
+          "access": {
+            "$ref": "#/components/schemas/Member"
+          },
+          "baseUrl": {
+            "type": "string"
+          },
+          "enabled": {
+            "type": "boolean"
+          },
+          "hasKey": {
+            "type": "boolean"
+          },
+          "model": {
+            "type": "string"
+          },
+          "version": {
+            "type": "integer",
+            "format": "int64"
+          }
+        }
+      },
+      "DraftingSource": {
+        "type": "object",
+        "required": [
+          "kind",
+          "id",
+          "title"
+        ],
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "kind": {
+            "type": "string"
+          },
+          "revision": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int64"
+          },
+          "title": {
+            "type": "string"
+          }
+        }
+      },
       "DrawMethod": {
         "type": "string",
         "enum": [
@@ -105244,6 +105863,192 @@
         "enum": [
           "open",
           "in_progress"
+        ]
+      },
+      "EditorChoice": {
+        "type": "object",
+        "required": [
+          "framework",
+          "name",
+          "draft"
+        ],
+        "properties": {
+          "draft": {
+            "type": "boolean"
+          },
+          "framework": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          }
+        }
+      },
+      "EditorDocument": {
+        "type": "object",
+        "required": [
+          "framework",
+          "name",
+          "edition",
+          "sourceNote",
+          "licenceNote",
+          "items"
+        ],
+        "properties": {
+          "edition": {
+            "type": "string"
+          },
+          "framework": {
+            "type": "string"
+          },
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/EditorItem"
+            }
+          },
+          "licenceNote": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "sourceNote": {
+            "type": "string"
+          }
+        }
+      },
+      "EditorItem": {
+        "type": "object",
+        "required": [
+          "identifier",
+          "title",
+          "section",
+          "controlIds"
+        ],
+        "properties": {
+          "controlIds": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "description": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "details": {
+            "$ref": "#/components/schemas/RequirementDetails"
+          },
+          "identifier": {
+            "type": "string"
+          },
+          "parent": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "section": {
+            "type": "boolean"
+          },
+          "title": {
+            "type": "string"
+          }
+        }
+      },
+      "EditorSaved": {
+        "type": "object",
+        "required": [
+          "access",
+          "revision"
+        ],
+        "properties": {
+          "access": {
+            "$ref": "#/components/schemas/Member"
+          },
+          "revision": {
+            "type": "integer",
+            "format": "int32"
+          }
+        }
+      },
+      "EditorView": {
+        "type": "object",
+        "required": [
+          "access",
+          "choices",
+          "revision"
+        ],
+        "properties": {
+          "access": {
+            "$ref": "#/components/schemas/Member"
+          },
+          "baseEdition": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "choices": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/EditorChoice"
+            }
+          },
+          "document": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/EditorDocument"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "revision": {
+            "type": "integer",
+            "format": "int32"
+          }
+        }
+      },
+      "EditorWrite": {
+        "allOf": [
+          {
+            "$ref": "#/components/schemas/WriteBinding"
+          },
+          {
+            "type": "object",
+            "required": [
+              "revision",
+              "publish",
+              "document"
+            ],
+            "properties": {
+              "baseEdition": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "discard": {
+                "type": "boolean",
+                "description": "Discard the saved draft at this revision. Mutually exclusive with publish."
+              },
+              "document": {
+                "$ref": "#/components/schemas/EditorDocument"
+              },
+              "publish": {
+                "type": "boolean"
+              },
+              "revision": {
+                "type": "integer",
+                "format": "int32"
+              }
+            }
+          }
         ]
       },
       "EffectivenessEvidenceDocument": {
@@ -107248,6 +108053,7 @@
           "fleet_run_in_progress",
           "follow_up_already_completed",
           "follow_up_resolved",
+          "framework_id_taken",
           "framework_pack_not_active",
           "github_code_refused",
           "github_window_incomplete",
@@ -107503,6 +108309,7 @@
           "out_of_scope_reason_too_long",
           "pack_edition_exists",
           "pack_inactive",
+          "pack_superseded",
           "pagerduty_run_in_progress",
           "pause_interval_overlaps",
           "payload_too_large",
@@ -112666,6 +113473,9 @@
               "$ref": "#/components/schemas/Requirement"
             },
             "description": "Requirements in pack order after filters; the ancestors of each match are kept for context."
+          },
+          "superseded": {
+            "type": "boolean"
           },
           "unmappedCitations": {
             "type": "array",
@@ -138324,6 +139134,9 @@
           },
           "sourceNote": {
             "type": "string"
+          },
+          "superseded": {
+            "type": "boolean"
           }
         }
       },
@@ -142932,6 +143745,18 @@
           "renewal",
           "reissue"
         ]
+      },
+      "PolicyDraftRequest": {
+        "type": "object",
+        "required": [
+          "templateId"
+        ],
+        "properties": {
+          "templateId": {
+            "type": "string"
+          }
+        },
+        "additionalProperties": false
       },
       "PolicyFeedbackTarget": {
         "oneOf": [
@@ -158708,6 +159533,47 @@
           "held",
           "outstanding"
         ]
+      },
+      "SaveDraftingSettings": {
+        "type": "object",
+        "required": [
+          "workspaceId",
+          "memberId",
+          "enabled",
+          "baseUrl",
+          "model",
+          "version"
+        ],
+        "properties": {
+          "apiKey": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Omit to retain the current key on the same endpoint. Empty removes it.",
+            "writeOnly": true
+          },
+          "baseUrl": {
+            "type": "string"
+          },
+          "enabled": {
+            "type": "boolean"
+          },
+          "memberId": {
+            "type": "string"
+          },
+          "model": {
+            "type": "string"
+          },
+          "version": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "workspaceId": {
+            "type": "string"
+          }
+        },
+        "additionalProperties": false
       },
       "SaveVendorQuestionnaireDraft": {
         "type": "object",

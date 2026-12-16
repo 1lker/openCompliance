@@ -22,6 +22,7 @@ import type { NavigateSearchOptions } from "../workspace-session/useWorkspaceNav
 import { ActivateFrameworksDialog, DeactivateFrameworkDialog } from "./ActivateFrameworksDialog";
 import { frameworkApplicabilityHref, WorkspaceApplicabilitySection } from "./FrameworkApplicabilitySection";
 import { FrameworkCatalogue, matchesCatalogue, parseCategory } from "./FrameworkCatalogue";
+import { FrameworkEditor } from "./FrameworkEditor";
 import { FrameworkNotFound } from "./FrameworkNotFound";
 import FrameworkPageShell, { isIso27001Pack } from "./FrameworkPageShell";
 import { ActiveFrameworkPeek, FrameworkPreviewPeek } from "./FrameworkPreviewPeek";
@@ -86,7 +87,7 @@ function nextStep(pack: PackSummary) {
   if (pack.readiness?.notMet) {
     return <Link href={packHref(pack, undefined, "requirements")}>Review gaps</Link>;
   }
-  if (pack.mappedRequirementCount < pack.requirementCount) {
+  if (!pack.superseded && pack.mappedRequirementCount < pack.requirementCount) {
     return <Link href={workspaceHref("frameworks", { pack: packKey(pack), state: "no_control" })}>Map controls</Link>;
   }
   return <Link href={workspaceHref("frameworks", { pack: packKey(pack), tab: "requirements" })}>Review requirements</Link>;
@@ -188,6 +189,7 @@ function PackCatalogue({ access, search, onNavigateSearch, onAccessChange, onAdd
   const category = parseCategory(urlParams.get("state"));
   const rawPeek = urlParams.get("peek") ?? "";
   const peekedPackKey = rawPeek.startsWith(PEEK_PACK_PREFIX) ? rawPeek.slice(PEEK_PACK_PREFIX.length) : "";
+  const [editing, setEditing] = useState(false);
   const [activating, setActivating] = useState<PackSummary>();
   const [deactivating, setDeactivating] = useState<PackSummary>();
   const toast = useActionToast();
@@ -452,6 +454,7 @@ function PackCatalogue({ access, search, onNavigateSearch, onAccessChange, onAdd
 
   const overlays = (
     <>
+      {editing && <FrameworkEditor access={access} onAccessChange={onAccessChange} onClose={() => setEditing(false)} />}
       <OverlayPresence value={peekedPack ?? null}>
         {(previewPack) => previewPack.active ? (
           <ActiveFrameworkPeek pack={previewPack} isIso={isIso27001Pack(previewPack)} isOpen onClose={closePreview} />
@@ -498,7 +501,9 @@ function PackCatalogue({ access, search, onNavigateSearch, onAccessChange, onAdd
         overlays={overlays}
       >
         <ContentStack as="section" aria-label="All frameworks">
-          <Region title="Active">
+          <Region title="Active" actions={
+            <Button variant="secondary" label="Custom frameworks" onClick={() => setEditing(true)} />
+          }>
             <RegisterTable
               aria-label="Frameworks"
               data={rows}

@@ -111,6 +111,7 @@ export const views = {
   tests: { label: "Tests", href: workspaceHref("tests") },
   "prowler-scans": { label: "Prowler scans", href: workspaceHref("prowler-scans") },
   "connector-coverage": { label: "Connector coverage", href: workspaceHref("connector-coverage") },
+  assets: { label: "Assets", href: workspaceHref("assets") },
   privacy: { label: "Privacy", href: workspaceHref("privacy") },
   "processing-activities": { label: "Processing activities", href: workspaceHref("processing-activities") },
   "data-subject-requests": { label: "Data subject requests", href: workspaceHref("data-subject-requests") },
@@ -286,6 +287,7 @@ export const roleViewKeys: Record<WorkspaceAccess["role"], readonly ViewKey[]> =
     "setup-check",
     "connectors",
     "connector-coverage",
+    "assets",
     "tests",
     "prowler-scans",
     "privacy",
@@ -406,6 +408,7 @@ const ACTIVE_RAIL_KEY_BY_VIEW: Record<View, RailNavKey> = {
   tests: "tests",
   connectors: "connectors",
   "connector-coverage": "connectors",
+  assets: "connectors",
   "prowler-scans": "connectors",
   github: "connectors",
   "google-workspace": "connectors",
@@ -511,6 +514,7 @@ export type ResolveWorkflowNavOptions = {
 function resolveConnectorsRailHref(access: WorkspaceAccess): string | undefined {
   if (!isRoleRestricted(access, "connectors")) return workspaceHref("connectors");
   if (!isRoleRestricted(access, "connector-coverage")) return workspaceHref("connector-coverage");
+  if (!isRoleRestricted(access, "assets")) return workspaceHref("assets");
   if (!isRoleRestricted(access, "prowler-scans")) return workspaceHref("prowler-scans");
   return undefined;
 }
@@ -645,6 +649,13 @@ export function areaBreadcrumbsForView(
       { label: "Evidence" },
       { label: "Connectors", href: workspaceHref("connectors") },
       { label: "Connector coverage", href: workspaceHref("connector-coverage") },
+    ];
+  }
+  if (view === "assets") {
+    return [
+      { label: "Evidence" },
+      { label: "Connectors", href: workspaceHref("connectors") },
+      { label: "Assets", href: workspaceHref("assets") },
     ];
   }
   if (view === "prowler-scans") {

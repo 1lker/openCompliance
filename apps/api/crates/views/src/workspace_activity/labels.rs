@@ -6,6 +6,7 @@
 pub const VIEWED_EVENT_KINDS: &[&str] = &[
     "api_token_status_read",
     "ai_assistant_read",
+    "ai_drafting_settings_read",
     "evidence_read",
     "review_read",
     "external_finding_read",
@@ -58,6 +59,17 @@ pub const EVENT_LABELS: &[(&str, &str)] = &[
     ("api_token_refused", "API token refused"),
     ("api_token_status_read", "Status read with an API token"),
     ("ai_assistant_read", "Read by an AI assistant"),
+    ("ai_drafting_settings_read", "AI drafting settings viewed"),
+    ("ai_drafting_settings_saved", "AI drafting settings saved"),
+    (
+        "ai_drafting_test_requested",
+        "AI drafting connection test requested",
+    ),
+    ("ai_policy_draft_requested", "Policy draft requested"),
+    (
+        "ai_answer_requested",
+        "Security answer suggestion requested",
+    ),
     (
         "ai_assistant_access_changed",
         "AI assistant access turned on or off",
@@ -223,6 +235,15 @@ pub const EVENT_LABELS: &[(&str, &str)] = &[
         "Policy link to a control restored",
     ),
     ("policy_owner_changed", "Policy owner changed"),
+    ("framework_draft_saved", "Custom framework draft saved"),
+    (
+        "framework_draft_discarded",
+        "Custom framework draft discarded",
+    ),
+    (
+        "framework_edition_published",
+        "Custom framework edition published",
+    ),
     (
         "framework_requirement_mapped",
         "Framework requirement mapped to a control",
@@ -901,26 +922,36 @@ mod tests {
     }
 
     const LATEST_ACCESS_EVENTS_MIGRATION: &str =
-        include_str!("../../../../migrations/0306_asset_inventory.sql");
+        include_str!("../../../../migrations/0309_custom_framework_editor.sql");
+    const LAST_LITERAL_CHECK: &str = include_str!("../../../../migrations/0308_ai_drafting.sql");
 
     #[test]
     fn event_labels_cover_every_kind_in_latest_access_events_check() {
-        let migration = LATEST_ACCESS_EVENTS_MIGRATION;
+        // 0309 extends the live constraint. Cover the inherited list and its new arguments.
+        let migration = LAST_LITERAL_CHECK;
         let start = migration
             .find("ALTER TABLE access_events ADD CHECK (kind IN (")
             .expect("kind check in latest migration");
         let body = &migration[start..];
         let open = body.find("IN (").expect("IN clause") + 4;
         let close = body[open..].find("));").expect("closing parens");
-        let list = &body[open..open + close];
+        let additions = LATEST_ACCESS_EVENTS_MIGRATION
+            .split_once("previous_check,")
+            .expect("dynamic check arguments")
+            .1
+            .split_once(");")
+            .expect("end of format call")
+            .0;
+        let list = format!("{},{}", &body[open..open + close], additions);
         let mut db_kinds = BTreeSet::new();
-        let mut rest = list;
+        let mut rest = list.as_str();
         while let Some(first) = rest.find('\'') {
             rest = &rest[first + 1..];
             let end = rest.find('\'').expect("closing quote");
             db_kinds.insert(&rest[..end]);
             rest = &rest[end + 1..];
         }
+        assert_eq!(db_kinds.len(), 383);
         let known: BTreeSet<&str> = EVENT_LABELS.iter().map(|(kind, _)| *kind).collect();
         let missing: Vec<&str> = db_kinds.difference(&known).copied().collect();
         assert!(

@@ -17,10 +17,11 @@ const webRoot = fileURLToPath(new URL("..", import.meta.url));
 const openapi = JSON.parse(readFileSync(join(webRoot, "openapi.json"), "utf8")) as OpenApi;
 
 /** A query parameter that names a page: a size or the cursor of the page before. */
-const PAGING_PARAMETER = /^(limit|before|after[A-Za-z]*)$/;
+const PAGING_PARAMETER = /^(limit|offset|before|after[A-Za-z]*)$/;
 
 /** Collections that are bounded by what they describe, not by a page. */
 const BOUNDED_BY_DEFINITION: Record<string, string> = {
+  "/api/assets/{id}": "an asset returns its 200 newest history entries",
   "/api/audit-engagements/{id}": "an engagement pins at most 50 selections, its scope entries included; a pinned policy lists only its revisions in force on the engagement's dates; each scope entry carries its 30 newest in-scope periods; its fieldwork changes are the engagement's own record, which the handoff carries in full",
   "/api/audit-engagements/{id}/continuity": "every GitHub repository selected during the engagement's period, which the auditor reads in full, and the other connectors from the fixed set the release supports",
   "/api/audit-engagements/{id}/export-preview": "returns fixed section, redaction, omission and blocking counts plus the engagement's restricted export classes from the fixed set of two classes",
@@ -32,6 +33,7 @@ const BOUNDED_BY_DEFINITION: Record<string, string> = {
   "/api/controls/{id}/evidence-items/library-changes": "the evidence items the release ships for the control's one starter entry",
   "/api/connectors/google-workspace/status": "the scopes are the fixed read-only set the release asks for; the roster is the tenant's administrators, which every collection reads in full",
   "/api/connectors/slack": "the required and missing scopes are the fixed read-only set the release asks for, the granted scopes are the ones Slack lists for the connected token in one response, and the latest run holds one result per shipped Slack test",
+  "/api/framework-packs/editor": "one choice per custom framework an operator imports or drafts by hand, with only the selected working copy returned in full",
   "/api/email-domains": "the organization's own sending domains, which an operator lists by hand; each carries the fixed set of the release's rules",
   "/api/people-joins": "the active HR roster sources and API training snapshots are bounded by the fixed set of HR and training providers the release supports",
   "/api/program/trainings": "the workspace's active trainings, newest first, at most 200",
