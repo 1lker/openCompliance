@@ -6,7 +6,7 @@ export default defineConfig({
   reporter: "line",
   outputDir: process.env.SHOTS_DIR ?? "/tmp/spec-shots",
   use: {
-    baseURL: "http://127.0.0.1:4173",
+    baseURL: process.env.BASE ?? "http://127.0.0.1:4173",
     viewport: { width: Number(process.env.VW ?? 1728), height: Number(process.env.VH ?? 1080) },
     screenshot: "on",
     launchOptions: { executablePath: "/opt/pw-browsers/chromium" },

@@ -222,7 +222,7 @@ async function mockVendor(page: Page) {
 /** A label for the file names: "before" on main, "after" on this branch. */
 const designs = [process.env.LABEL ?? "after"];
 const out = process.env.OUT ?? "/tmp/shots";
-const sizes = [{ w: 1728, h: 1080 }, { w: 360, h: 1500 }];
+const sizes = (process.env.SIZES ?? "1728x1080,360x1500").split(",").map((v) => { const [w, h] = v.split("x").map(Number); return { w, h }; });
 for (const design of designs) for (const s of sizes) {
   test(`capture ${design} ${s.w}`, async ({ page }) => {
     test.setTimeout(60_000);
