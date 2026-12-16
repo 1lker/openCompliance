@@ -1,3 +1,4 @@
+import { frameworkGroup } from "../framework-packs/frameworkFamilies";
 import type { StarterLibrary } from "../starter-controls/transport";
 import type { PolicyTemplate } from "./templatesTransport";
 
@@ -42,7 +43,14 @@ export function planTemplate(template: PolicyTemplate, library: StarterLibrary) 
   for (const mapping of template.frameworkMappings) {
     const pack = library.packs.find((candidate) => candidate.active && candidate.framework === mapping.framework
       && candidate.edition === mapping.edition);
-    if (pack) frameworks.push({ framework: pack.framework, edition: pack.edition, name: pack.name, codes: mapping.requirements });
+    if (!pack) continue;
+    // A framework shipped in parts (SOC 2) is served once, its parts' codes together.
+    const group = frameworkGroup(pack.framework, pack.name);
+    const listed = group.part
+      ? frameworks.find((served) => frameworkGroup(served.framework, served.name).key === group.key && served.edition === pack.edition)
+      : undefined;
+    if (listed) listed.codes = [...listed.codes, ...mapping.requirements];
+    else frameworks.push({ framework: pack.framework, edition: pack.edition, name: group.name, codes: [...mapping.requirements] });
   }
   return { links, skipped, frameworks };
 }

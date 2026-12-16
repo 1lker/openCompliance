@@ -1,5 +1,6 @@
 import { i18n } from "../i18n";
 import { formatCount } from "../ui/format";
+import { familyPart } from "../framework-packs/frameworkFamilies";
 import { Button } from "@astryxdesign/core/Button";
 import { ProgressBar } from "@astryxdesign/core/ProgressBar";
 import { Text } from "@astryxdesign/core/Text";
@@ -54,13 +55,20 @@ const stageTitles: Record<StageKey, string> = {
  * product cannot do yet has no words: the server lists it as not available, and the checklist neither counts nor shows it.
  */
 const stepWords: Partial<Record<StepKey, { key: StepKey; none: string; noneMapped?: string }>> = {
+  frameworks_active: { key: "frameworks_active", get none() { return t("none.frameworks_active"); } },
   scope_recorded: { key: "scope_recorded", get none() { return t("none.scope_recorded"); } },
   applicability_recorded: { key: "applicability_recorded", get none() { return t("none.applicability_recorded"); } },
+  requirements_mapped: { key: "requirements_mapped", get none() { return t("none.requirements_mapped"); } },
   responsibilities_assigned: { key: "responsibilities_assigned", get none() { return t("none.responsibilities_assigned"); } },
+  owners_assigned: { key: "owners_assigned", get none() { return t("none.owners_assigned"); } },
   reviews_scheduled: { key: "reviews_scheduled", get none() { return t("none.reviews_scheduled"); } },
   policies_in_force: { key: "policies_in_force", get none() { return t("none.policies_in_force"); }, get noneMapped() { return t("noneMapped.policies_in_force"); } },
   evidence_collected: { key: "evidence_collected", get none() { return t("none.evidence_collected"); }, get noneMapped() { return t("noneMapped.evidence_collected"); } },
   policies_acknowledged: { key: "policies_acknowledged", get none() { return t("none.policies_acknowledged"); } },
+  connectors_working: { key: "connectors_working", get none() { return t("none.connectors_working"); } },
+  vendors_tiered: { key: "vendors_tiered", get none() { return t("none.vendors_tiered"); } },
+  risks_assessed: { key: "risks_assessed", get none() { return t("none.risks_assessed"); } },
+  auditor_invited: { key: "auditor_invited", get none() { return t("none.auditor_invited"); } },
 };
 
 /** The steps a framework judges: with none active they wait for one. */
@@ -110,8 +118,17 @@ function controlsFirst(checklist: Checklist, open: SetupCount[]): Action {
   if (!hasControls(checklist) && (open.length === 0 || open.some((count) => count.framework?.origin !== "custom"))) {
     return { label: t("setup.addStarterControls"), view: "controls", href: workspaceHref("controls", { starter: "frameworks" }) };
   }
-  const single = open.length === 1 ? open[0]?.framework : undefined;
+  const single = singlePack(open);
   return { label: t("setup.mapControls"), view: "frameworks", href: single ? packHref(single) : workspaceHref("frameworks") };
+}
+
+/**
+ * The one open framework's pack page, when one framework is open and it is one pack. A framework shipped in parts
+ * (SOC 2) has no single page: its row on Frameworks holds its categories.
+ */
+function singlePack(open: SetupCount[]) {
+  const single = open.length === 1 ? open[0]?.framework : undefined;
+  return single && !familyPart(single) ? single : undefined;
 }
 
 function sameFramework(a: SetupCount["framework"], b: SetupCount["framework"]) {
@@ -135,7 +152,7 @@ function frameworkStepAction(step: SetupStep, checklist: Checklist): Action {
     return { label: t("setup.addEvidenceItems"), view: "controls", href: workspaceHref("controls") };
   }
   if (step.key === "policies_in_force") return { label: t("setup.publishPolicies"), view: "policies", href: workspaceHref("policies") };
-  const single = open.length === 1 ? open[0]?.framework : undefined;
+  const single = singlePack(open);
   return {
     label: t("setup.collectEvidence"),
     view: "frameworks",

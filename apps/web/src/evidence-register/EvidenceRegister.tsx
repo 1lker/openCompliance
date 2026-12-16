@@ -231,6 +231,13 @@ function Filters({
   onFilter: (facet: FacetKey, values: string[]) => void;
 }) {
   const narrowed = hasActiveRegisterFilters(filters);
+  // A framework shipped in parts (SOC 2) is one option standing for every part's pack.
+  const frameworkOptions: { value: string; label: string; ids: string[] }[] = [];
+  for (const framework of page.frameworks) {
+    const listed = frameworkOptions.find((option) => option.value === framework.group.key);
+    if (listed) listed.ids.push(framework.id);
+    else frameworkOptions.push({ value: framework.group.key, label: framework.group.name, ids: [framework.id] });
+  }
   const countText = narrowed
     ? `${page.matching} of ${requestCount(page.counts.total)}`
     : requestCount(page.matching);
@@ -263,9 +270,11 @@ function Filters({
           ...page.owners.map((owner) => ({ value: owner.id, label: personName(owner) }))
             .sort((left, right) => left.label.localeCompare(right.label))]}
         onChange={(values) => onFilter("owner", values)} />
-      <MultiSelector label="Framework" isLabelHidden placeholder="All frameworks" hasClear value={filters.framework}
-        options={page.frameworks.map((framework) => ({ value: framework.id, label: framework.label }))}
-        onChange={(values) => onFilter("framework", values)} />
+      <MultiSelector label="Framework" isLabelHidden placeholder="All frameworks" hasClear
+        value={frameworkOptions.filter((option) => option.ids.some((id) => filters.framework.includes(id))).map((option) => option.value)}
+        options={frameworkOptions.map(({ value, label }) => ({ value, label }))}
+        onChange={(values) => onFilter("framework", frameworkOptions
+          .filter((option) => values.includes(option.value)).flatMap((option) => option.ids))} />
       <MultiSelector label="Control" isLabelHidden placeholder="All controls" hasClear value={filters.control}
         options={page.controls.map((control) => ({ value: control.id, label: control.label }))}
         onChange={(values) => onFilter("control", values)} />

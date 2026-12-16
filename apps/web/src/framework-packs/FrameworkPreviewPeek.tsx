@@ -1,3 +1,4 @@
+import { packListName } from "./frameworkFamilies";
 import { Button } from "@astryxdesign/core/Button";
 import { EmptyState as AstryxEmptyState } from "@astryxdesign/core/EmptyState";
 import { Text } from "@astryxdesign/core/Text";
@@ -213,7 +214,7 @@ export function InactivePackPreviewBody({
                 actions={<Button label="Clear search" variant="secondary" onClick={() => setQuery("")} />}
               />
             ) : (
-              <TreeList items={items} aria-label={`${pack.name} requirements preview`} />
+              <TreeList items={items} aria-label={`${packListName(pack)} requirements preview`} />
             )}
           </ContentStack>
         )}
@@ -248,7 +249,7 @@ export function FrameworkPreviewPeek({
     <PeekPanel
       isOpen={isOpen}
       onClose={onClose}
-      title={pack.name}
+      title={packListName(pack)}
       mark={{ kind: "framework", id: pack.framework }}
       focusKey={`${pack.origin}/${pack.framework}/${pack.edition}`}
       footer={(
@@ -256,7 +257,7 @@ export function FrameworkPreviewPeek({
           <Button label="Open full page" variant="secondary" href={packHref(pack)} />
           {canActivate && !pack.active && (
             <Button
-              label={`Activate ${pack.name}`}
+              label={`Activate ${packListName(pack)}`}
               variant="primary"
               isLoading={isActivating}
               onClick={() => onActivate(pack)}
@@ -297,7 +298,7 @@ export function ActiveFrameworkPeek({
     <PeekPanel
       isOpen={isOpen}
       onClose={onClose}
-      title={pack.name}
+      title={packListName(pack)}
       mark={{ kind: "framework", id: pack.framework }}
       focusKey={`${pack.origin}/${pack.framework}/${pack.edition}`}
       footer={<Button label="Open full page" variant="secondary" href={packHref(pack)} />}
@@ -326,7 +327,7 @@ export function ActiveFrameworkPeek({
         </PeekBlock>
         {!isIso && (
           <RecordSections
-            label={`${pack.name} sections`}
+            label={`${packListName(pack)} sections`}
             sections={[
               { label: "Requirements", href: packHref(pack), count: pack.requirementCount },
               { label: "Applicability statements", href: frameworkApplicabilityHref(pack) },
