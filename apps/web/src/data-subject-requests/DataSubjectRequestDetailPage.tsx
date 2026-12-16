@@ -4,6 +4,8 @@ import { MetadataListItem } from "@astryxdesign/core/MetadataList";
 import { Text } from "@astryxdesign/core/Text";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useCallback, useEffect, useRef, useState } from "react";
+import { useTranslation } from "react-i18next";
+import { RetryButton } from "../privacy/PrivacyFeedback";
 import type { WorkspaceAccess } from "../api";
 import { myWorkKeys } from "../my-work/queries";
 import { ApiError } from "../shared/apiError";
@@ -12,7 +14,6 @@ import RemediationTaskDrawer from "../remediation/RemediationTaskDrawer";
 import { DateText } from "../ui/DateText";
 import { useRecordTitle } from "../ui/documentTitle";
 import { useActionToast } from "../ui/feedback";
-import { formatDate } from "../ui/format";
 import { ContentStack, Facts, Page, PageFailure, PageHeaderMenu } from "../ui/layout";
 import { usePageHostContext } from "../ui/layout/PageHostContext";
 import { WayfindingBreadcrumbs } from "../ui/layout/WayfindingBreadcrumbs";
@@ -44,6 +45,7 @@ import {
   ReassignSystemTaskOwnerDialog,
 } from "./DsrTaskDialogs";
 import {
+  formatDate,
   DSR_PRIMARY_ACTION_LABELS,
   dsrFullTitle,
   dsrPrimaryAction,
@@ -99,6 +101,7 @@ export function DataSubjectRequestDetailPage({
   onAccessChange,
   onChanged,
 }: DataSubjectRequestDetailPageProps) {
+  const { t } = useTranslation("privacy");
   const validId = isProgramRecordId(requestId);
   const host = usePageHostContext();
   const queryClient = useQueryClient();
@@ -132,7 +135,7 @@ export function DataSubjectRequestDetailPage({
   }, [loadedId]);
 
   const crumbs = (current: string) => (
-    <Breadcrumbs label="Data subject request navigation">
+    <Breadcrumbs label={t("dsr.navigation")}>
       <BreadcrumbItem
         href={backHref}
         onClick={(event) => {
@@ -141,7 +144,7 @@ export function DataSubjectRequestDetailPage({
           onBack();
         }}
       >
-        Data subject requests
+        {t("dsr.requests")}
       </BreadcrumbItem>
       <BreadcrumbItem isCurrent>{current}</BreadcrumbItem>
     </Breadcrumbs>
@@ -152,8 +155,12 @@ export function DataSubjectRequestDetailPage({
 
   if (isMissing) {
     return (
-      <Page type="record" title="Data subject request" breadcrumbs={crumbs("Not found")}>
-        <RecordNotFound title="Request not found" back={{ href: backHref, label: "Back to data subject requests" }} />
+      <Page type="record" title={t("dsr.requestTitle")} breadcrumbs={crumbs(t("dsr.notFound"))}>
+        <RecordNotFound
+          title={t("dsr.requestNotFound")}
+          description={t("actions.recordNotFoundHint")}
+          back={{ href: backHref, label: t("dsr.backToRequests") }}
+        />
       </Page>
     );
   }
@@ -161,11 +168,11 @@ export function DataSubjectRequestDetailPage({
   if (!detailResponse || !request) {
     if (query.isError) {
       return (
-        <Page type="record" title="Data subject request" breadcrumbs={crumbs("Load error")}>
+        <Page type="record" title={t("dsr.requestTitle")} breadcrumbs={crumbs(t("dsr.loadError"))}>
           <PageFailure
             kind="load"
-            title="This data subject request could not be loaded."
-            onRetry={() => void query.refetch()}
+            title={t("dsr.loadFailed")}
+            action={<RetryButton onClick={() => void query.refetch()} />}
           />
         </Page>
       );
@@ -175,9 +182,9 @@ export function DataSubjectRequestDetailPage({
         <ContentStack aria-busy={query.isLoading || undefined}>
           <WayfindingBreadcrumbs
             areaBreadcrumbs={host?.areaBreadcrumbs}
-            screenBreadcrumbs={crumbs("Loading")}
+            screenBreadcrumbs={crumbs(t("dsr.loading"))}
           />
-          <PageSkeleton kind="record" label="Loading data subject request" />
+          <PageSkeleton kind="record" label={t("dsr.loadingRequest")} />
         </ContentStack>
       </Page>
     );
@@ -225,27 +232,27 @@ export function DataSubjectRequestDetailPage({
   const menuItems = canManage
     ? !closed
       ? [
-        { label: "Edit request", onClick: () => setEditing(true) },
+        { label: t("dsr.edit"), onClick: () => setEditing(true) },
         ...(primary !== "identity"
-          ? [{ label: "Update identity verification", onClick: () => setDialog("identity") }]
+          ? [{ label: t("dsr.updateIdentity"), onClick: () => setDialog("identity") }]
           : []),
         ...(canPauseForVerification(request)
-          ? [{ label: "Pause clock for identity verification", onClick: () => setDialog("pause") }]
+          ? [{ label: t("dsr.pauseForIdentity"), onClick: () => setDialog("pause") }]
           : []),
         ...(!request.extensionApplied
-          ? [{ label: "Extend deadline", onClick: () => setDialog("extend") }]
+          ? [{ label: t("dsr.extend"), onClick: () => setDialog("extend") }]
           : []),
         ...(primary !== "response" && !request.clockPaused && !hasOpenTasks
-          ? [{ label: "Record response", onClick: () => setDialog("response") }]
+          ? [{ label: t("dsr.recordResponse"), onClick: () => setDialog("response") }]
           : []),
       ]
       : canAnonymizeStoredDetails
-        ? [{ label: "Anonymize requester details", variant: "destructive" as const, onClick: () => setDialog("anonymise") }]
+        ? [{ label: t("dsr.anonymizeDetails"), variant: "destructive" as const, onClick: () => setDialog("anonymise") }]
         : []
     : [];
 
   const description = request.summary.trim()
-    || `Data subject request received ${formatDate(request.receivedOn)}.`;
+    || t("dsr.requestReceived", { date: formatDate(request.receivedOn) });
 
   const overlays = (
     <>
@@ -370,14 +377,14 @@ export function DataSubjectRequestDetailPage({
         />
       ) : nextOpenTask ? (
         <Button
-          label={nextOpenTask.status === "fixed" ? "Review system fix" : "Open system task"}
+          label={nextOpenTask.status === "fixed" ? t("dsr.reviewSystemFix") : t("dsr.openSystemTask")}
           variant="primary"
           onClick={() => setOpenTaskId(nextOpenTask.id)}
         />
       ) : undefined}
       secondaryActions={menuItems.length > 0 ? (
         <PageHeaderMenu
-          label={`More actions for ${request.requesterRef}`}
+          label={t("dsr.moreActions", { ref: request.requesterRef })}
           items={menuItems}
         />
       ) : undefined}
@@ -385,30 +392,30 @@ export function DataSubjectRequestDetailPage({
         <PageFailure
           kind="refresh"
           headingLevel={2}
-          title="This data subject request could not be refreshed."
-          description="Showing the last loaded record."
-          onRetry={() => void query.refetch()}
+          title={t("dsr.refreshFailed")}
+          description={t("dsr.lastRecord")}
+          action={<RetryButton onClick={() => void query.refetch()} />}
         />
       ) : undefined}
       facts={(
-        <Facts placement="page" aria-label="Request summary facts">
-          <MetadataListItem label="Status">
+        <Facts placement="page" aria-label={t("dsr.summaryFacts")}>
+          <MetadataListItem label={t("dsr.status")}>
             <DsrQueueStateText state={request.queueState} clockPaused={request.clockPaused} />
           </MetadataListItem>
-          <MetadataListItem label="Request type">
+          <MetadataListItem label={t("dsr.requestType")}>
             <Text>{formatRightTypes(request.requestTypes)}</Text>
           </MetadataListItem>
-          <MetadataListItem label="Statutory deadline">
+          <MetadataListItem label={t("dsr.statutoryDeadline")}>
             <DsrDeadlineText request={request} />
           </MetadataListItem>
-          <MetadataListItem label="Identity verification">
+          <MetadataListItem label={t("dsr.identityVerification")}>
             <DsrVerificationText
               status={request.identityVerificationStatus}
               closed={closed}
               detail={request.identityVerifiedOn ? <DateText value={request.identityVerifiedOn} /> : undefined}
             />
           </MetadataListItem>
-          <MetadataListItem label="Owner">
+          <MetadataListItem label={t("dsr.owner")}>
             <OwnerField
               access={access}
               owner={request.owner}

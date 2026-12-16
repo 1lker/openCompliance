@@ -1,3 +1,4 @@
+import { translate } from "../i18n/securityOperations";
 import { ApiError } from "../shared/apiError";
 import type {
   EligibleFailureCandidate,
@@ -10,30 +11,28 @@ import type {
   VerifiedProof,
 } from "./types";
 
-const apiErrorMessages = new Map<string, string>([
+const apiErrorKeys = new Map<string, string>([
   [
     "invalid_remediation_owner",
-    "Select an active operator.",
+    "remediation.activeOperator",
   ],
   [
     "invalid_remediation_proof",
-    "Select a later passing scheduled run for the same repository.",
+    "remediation.sameRepository",
   ],
   [
     "remediation_conflict",
-    "This remediation changed. Refresh to see the current state.",
+    "remediation.conflict",
   ],
   [
     "not_found",
-    "This remediation record is no longer available.",
+    "remediation.noLongerAvailable",
   ],
 ]);
 
-export function describeRemediationError(error: unknown, fallback: string): string {
-  if (error instanceof ApiError && error.code && apiErrorMessages.has(error.code)) {
-    return apiErrorMessages.get(error.code) ?? fallback;
-  }
-  return fallback;
+export function remediationErrorKey(error: unknown, fallback: string): string {
+  const key = error instanceof ApiError && error.code ? apiErrorKeys.get(error.code) : undefined;
+  return key ?? fallback;
 }
 
 export function assignmentTargetKey(
@@ -180,7 +179,7 @@ export function buildTimelineFromHistory(
     id: `origin-${failureRunId ?? failureCheckId}`,
     kind: "failed_observation",
     occurredAt: observedAt,
-    summary: "Failed scheduled run recorded",
+    summary: translate("remediation.failureRecorded"),
     failureCheckId,
     failureRunId: failureRunId ?? undefined,
     detail: failureDetail,
@@ -200,8 +199,8 @@ export function buildTimelineFromHistory(
         kind: "assigned",
         occurredAt: item.recordedAt,
         summary: isInitialOpen
-          ? "Remediation opened and owner assigned"
-          : "Remediation owner assigned",
+          ? translate("remediation.openedAndAssigned")
+          : translate("remediation.ownerAssigned"),
         actor: item.actor,
         owner: item.owner,
         taskId: item.taskId,
@@ -212,7 +211,7 @@ export function buildTimelineFromHistory(
         id: `history-${chronologicalIndex}-${item.recordedAt}-${item.actorMemberId}`,
         kind: "verified",
         occurredAt: item.recordedAt,
-        summary: "Later passing verification proof attached",
+        summary: translate("remediation.proofAttached"),
         actor: item.actor,
         taskId: item.taskId,
         proofRunId: item.proofRunId ?? null,

@@ -1,3 +1,4 @@
+import { useTranslation } from "react-i18next";
 import type { ApiError, Overview, WorkspaceAccess } from "../api";
 import RecordedGitHubCoverage from "../github-connection/RecordedGitHubCoverage";
 import GitHubSchedule from "../GitHubSchedule";
@@ -31,6 +32,7 @@ export default function OperatorHome({
   overview?: Overview;
   onAccessChange: (error?: ApiError) => void;
 }) {
+  const { t } = useTranslation("shell-home");
   const isDemoWorkspace = access.workspaceId === "demo";
   return (
     <HomeReads>
@@ -53,7 +55,7 @@ export default function OperatorHome({
           main={isDemoWorkspace
             ? overview && overview.total > 0 && <RecentChecks overview={overview} />
             : <HomeQueue key={`queue:${sessionKey}`} access={access} onAccessChange={onAccessChange} />}
-          coverageLabel="Coverage"
+          coverageLabel={t("home.coverage")}
           coverage={(
             <>
               <HomeChecks access={access} overview={overview} />

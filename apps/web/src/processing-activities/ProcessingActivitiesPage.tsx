@@ -10,6 +10,9 @@ import { Text } from "@astryxdesign/core/Text";
 import { TextInput } from "@astryxdesign/core/TextInput";
 import { VisuallyHidden } from "@astryxdesign/core/VisuallyHidden";
 import { useEffect, useMemo, useState, type ReactNode } from "react";
+import { useTranslation } from "react-i18next";
+import { formatInlineCount, translate } from "../i18n/privacy";
+import { RetryButton } from "../privacy/PrivacyFeedback";
 import type { ApiError, WorkspaceAccess } from "../api";
 import { REGISTER_PAGE_SIZE } from "../shared/limits";
 import { createRequestId } from "../shared/requestId";
@@ -72,12 +75,13 @@ import {
   DPIA_STATUSES,
   PROCESSING_ROLES,
   REVIEW_STATES,
-  dpiaStatusLabels,
-  legalBasisLabels,
+  dpiaStatusKeys,
+  legalBasisKeys,
   matchingCurrentDpia,
-  processingActivityErrorMessage,
-  processingRoleLabels,
-  reviewStateLabels,
+  processingActivityErrorKey,
+  processingActivityStatusKeys,
+  processingRoleKeys,
+  reviewStateKeys,
   type DpiaStatus,
   type ProcessingActivity,
   type ProcessingActivityDetail,
@@ -113,18 +117,20 @@ function isDrawerOverlay(overlay: ActiveOverlay): boolean {
  * register), and the active register's overdue reviews in ink after it when there are any and no filter is set.
  */
 function activityCountText(count: number, summary: ProcessingActivitySummary | null, filtered: boolean): string {
-  const noun = (n: number) => (n === 1 ? "activity" : "activities");
-  if (!filtered && summary && summary.totalActive > count) return `${count} of ${summary.totalActive} activities`;
-  return `${count} ${noun(count)}`;
+  const number = formatInlineCount(count);
+  if (!filtered && summary && summary.totalActive > count) {
+    return translate("processing.countOf", { number, total: formatInlineCount(summary.totalActive) });
+  }
+  return translate("processing.activityCount", { count, number });
 }
 
 /** A row's meta line: role, owner and legal basis, with a controller's missing legal basis as an attention mark (max 3 facts). */
 function activityMeta(activity: ProcessingActivity): ReactNode[] {
   return [
-    processingRoleLabels[activity.role],
+    translate(processingRoleKeys[activity.role]),
     <PersonFact key="owner" person={activity.ownerActive ? activity.owner : null} open={activity.status === "active"} />,
     activity.legalBasis
-      ? legalBasisLabels[activity.legalBasis]
+      ? translate(legalBasisKeys[activity.legalBasis])
       : activity.role === "controller"
         ? <MissingLegalBasisText key="missing-legal-basis" size="supporting" />
         : null,
@@ -147,6 +153,7 @@ export default function ProcessingActivitiesPage({
   onNavigateSearch: (nextSearch: string, options?: NavigateSearchOptions) => void;
   onAccessChange: (error?: ApiError) => void;
 }) {
+  const { t } = useTranslation("privacy");
   const narrow = useIsNarrow();
   const toast = useActionToast();
   const route = useMemo(() => parseProcessingActivitiesRoute(search), [search]);
@@ -246,14 +253,14 @@ export default function ProcessingActivitiesPage({
       if (route.status === "all" || route.status === nextStatus) {
         markSaved(target.id);
       }
-      toast.done(nextStatus === "retired" ? "Processing activity retired." : "Processing activity reactivated.");
+      toast.done(nextStatus === "retired" ? t("processing.retiredSuccess") : t("processing.reactivatedSuccess"));
     } catch (failure) {
       setStatusError(
-        processingActivityErrorMessage(
+        processingActivityErrorKey(
           failure,
           nextStatus === "retired"
-            ? "Could not retire the processing activity. Try again."
-            : "Could not reactivate the processing activity. Try again.",
+            ? "processing.retireFailed"
+            : "processing.reactivateFailed",
         ),
       );
     }
@@ -277,22 +284,22 @@ export default function ProcessingActivitiesPage({
 
   function rowMenuItems(activity: ProcessingActivity): MoreMenuProps["items"] {
     if (activity.status !== "active") {
-      return [{ label: "Reactivate activity", onClick: () => handleAction("reactivate", activity) }];
+      return [{ label: t("processing.reactivate"), onClick: () => handleAction("reactivate", activity) }];
     }
     return [
-      { label: "Edit activity", onClick: () => handleAction("edit", activity) },
-      { label: "Mark reviewed", onClick: () => handleAction("review", activity) },
-      { label: "Change owner", onClick: () => handleAction("owner", activity) },
-      { label: "Change review interval", onClick: () => handleAction("interval", activity) },
-      { label: "Screen for DPIA", onClick: () => handleAction("screen", activity) },
+      { label: t("processing.edit"), onClick: () => handleAction("edit", activity) },
+      { label: t("processing.markReviewed"), onClick: () => handleAction("review", activity) },
+      { label: t("processing.changeOwner"), onClick: () => handleAction("owner", activity) },
+      { label: t("processing.changeInterval"), onClick: () => handleAction("interval", activity) },
+      { label: t("processing.screen"), onClick: () => handleAction("screen", activity) },
       ...(activity.dpiaStatus === "required" || activity.dpiaStatus === "completed"
         ? [{
-            label: activity.dpiaStatus === "completed" ? "Update DPIA" : "Record DPIA",
+            label: activity.dpiaStatus === "completed" ? t("processing.updateDpia") : t("processing.recordDpia"),
             onClick: () => handleAction("dpia", activity),
           }]
         : []),
       { type: "divider" as const },
-      { label: "Retire activity", variant: "destructive" as const, onClick: () => handleAction("retire", activity) },
+      { label: t("processing.retire"), variant: "destructive" as const, onClick: () => handleAction("retire", activity) },
     ];
   }
 
@@ -329,7 +336,7 @@ export default function ProcessingActivitiesPage({
   // status, and the row's actions in its "…".
   const columns: TableColumn<ProcessingActivity>[] = [{
     key: "activity",
-    header: "Activity",
+    header: t("processing.activity"),
     width: proportional(1, { minWidth: 0 }),
     renderCell: (activity) => (
       <RowSummary
@@ -341,7 +348,7 @@ export default function ProcessingActivitiesPage({
         date={<ActivityReviewFact activity={activity} />}
         menu={(
           <MoreMenu
-            label={`More actions for ${activity.name}`}
+            label={t("processing.moreActions", { name: activity.name })}
             alignment="end"
             items={rowMenuItems(activity)}
           />
@@ -401,7 +408,7 @@ export default function ProcessingActivitiesPage({
           items={[
             countText,
             <Text key="overdue" type="supporting" color="primary">
-              {`${overdueReviews} ${overdueReviews === 1 ? "review" : "reviews"} overdue`}
+              {t("processing.overdueCount", { count: overdueReviews, number: formatInlineCount(overdueReviews) })}
             </Text>,
           ]}
         />
@@ -409,7 +416,7 @@ export default function ProcessingActivitiesPage({
     )
     : countText;
   const countStatus = countText
-    ?? (query.status === "error" ? "Processing activities unavailable" : "Loading processing activities");
+    ?? (query.status === "error" ? t("processing.unavailable") : t("processing.loading"));
 
   const missingDetailValues = useMemo(() => {
     const selected: string[] = [];
@@ -423,9 +430,9 @@ export default function ProcessingActivitiesPage({
 
   const searchInput = (
     <TextInput
-      label="Search processing activities"
+      label={t("processing.searchLabel")}
       isLabelHidden
-      placeholder="Search activities"
+      placeholder={t("processing.search")}
       type="search"
       enterKeyHint="search"
       startIcon="search"
@@ -439,12 +446,12 @@ export default function ProcessingActivitiesPage({
   const facetSelectors = (
     <>
       <Selector
-        label="Role"
+        label={t("processing.role")}
         isLabelHidden
-        placeholder="Role"
+        placeholder={t("processing.role")}
         hasClear
         value={route.role ?? null}
-        options={PROCESSING_ROLES.map((role) => ({ value: role, label: processingRoleLabels[role] }))}
+        options={PROCESSING_ROLES.map((role) => ({ value: role, label: t(processingRoleKeys[role]) }))}
         onChange={(value) =>
           updateFilters({
             role: value === "controller" || value === "processor" ? (value as ProcessingRole) : undefined,
@@ -452,12 +459,12 @@ export default function ProcessingActivitiesPage({
       />
 
       <Selector
-        label="Review status"
+        label={t("processing.reviewStatus")}
         isLabelHidden
-        placeholder="Review state"
+        placeholder={t("processing.reviewState")}
         hasClear
         value={route.reviewState ?? null}
-        options={REVIEW_STATES.map((state) => ({ value: state, label: reviewStateLabels[state] }))}
+        options={REVIEW_STATES.map((state) => ({ value: state, label: t(reviewStateKeys[state]) }))}
         onChange={(value) =>
           updateFilters({
             reviewState: value ? (value as ReviewState) : undefined,
@@ -465,12 +472,12 @@ export default function ProcessingActivitiesPage({
       />
 
       <Selector
-        label="DPIA status"
+        label={t("processing.dpiaStatus")}
         isLabelHidden
-        placeholder="DPIA status"
+        placeholder={t("processing.dpiaStatus")}
         hasClear
         value={route.dpiaStatus ?? null}
-        options={DPIA_STATUSES.map((status) => ({ value: status, label: dpiaStatusLabels[status] }))}
+        options={DPIA_STATUSES.map((status) => ({ value: status, label: t(dpiaStatusKeys[status]) }))}
         onChange={(value) =>
           updateFilters({
             dpiaStatus: value ? (value as DpiaStatus) : undefined,
@@ -478,20 +485,18 @@ export default function ProcessingActivitiesPage({
       />
 
       <MultiSelector
-        label="Missing details"
+        label={t("processing.missingDetails")}
         isLabelHidden
-        placeholder="Missing details"
+        placeholder={t("processing.missingDetails")}
         triggerDisplay="labels"
-        formatValue={(items) =>
-          items.length === 1
-            ? items[0]!.label
-            : `Missing ${items.map((item) => item.label.replace(/^Missing\s+/i, "")).join(", ")}`
-        }
+        formatValue={(items) => items.length === 1
+          ? items[0]!.label
+          : t(items[0]?.value === "retention" ? "processing.missingRetentionFirst" : "processing.missingBoth")}
         hasClear
         value={missingDetailValues}
         options={[
-          { value: "legal_basis", label: "Missing legal basis" },
-          { value: "retention", label: "Missing retention" },
+          { value: "legal_basis", label: t("processing.missingBasis") },
+          { value: "retention", label: t("processing.missingRetention") },
         ]}
         onChange={(values) =>
           updateFilters({
@@ -501,14 +506,14 @@ export default function ProcessingActivitiesPage({
       />
 
       <FilterSelector
-        label="Lifecycle status"
+        label={t("processing.lifecycleStatus")}
         isLabelHidden
         value={route.status}
         defaultValue="active"
         options={[
-          { value: "active", label: "Active" },
-          { value: "retired", label: "Retired" },
-          { value: "all", label: "All statuses" },
+          { value: "active", label: t(processingActivityStatusKeys.active) },
+          { value: "retired", label: t(processingActivityStatusKeys.retired) },
+          { value: "all", label: t("processing.allStatuses") },
         ]}
         onChange={(value) =>
           updateFilters({
@@ -524,10 +529,10 @@ export default function ProcessingActivitiesPage({
   // The list's search, filters and count sit at the right end of the Privacy sections row (tabs.md, toolbar.md).
   const toolbar = (
     <FilterBar
-      label="Filter processing activities"
+      label={t("processing.filter")}
       count={narrow ? <VisuallyHidden role="status">{countStatus}</VisuallyHidden> : (countFacts ?? countStatus)}
       endContent={isFiltered && !showFilteredEmptyState ? (
-        <Button label="Clear filters" variant="ghost" icon={<Icon icon="close" />} onClick={clearFilters} />
+        <Button label={t("processing.clearFilters")} variant="ghost" icon={<Icon icon="close" />} onClick={clearFilters} />
       ) : undefined}
     >
       {searchInput}
@@ -667,11 +672,11 @@ export default function ProcessingActivitiesPage({
         {(activeActivity) => (
           <ConfirmDialog
             onClose={() => setOverlay(null)}
-            title={`Retire ${activeActivity.name}?`}
-            description="The activity moves to Retired status. All earlier revisions and DPIA history stay readable and included in historical as-of exports."
-            error={statusError || undefined}
-            actionLabel="Retire activity"
-            cancelLabel="Cancel"
+            title={t("processing.retireTitle", { name: activeActivity.name })}
+            description={t("processing.retireHint")}
+            error={statusError ? t(statusError) : undefined}
+            actionLabel={t("processing.retire")}
+            cancelLabel={t("actions.cancel")}
             isBusy={statusMutation.isPending}
             onConfirm={() => void confirmStatusChange(activeActivity, "retired")}
           />
@@ -682,11 +687,11 @@ export default function ProcessingActivitiesPage({
         {(activeActivity) => (
           <ConfirmDialog
             onClose={() => setOverlay(null)}
-            title={`Reactivate ${activeActivity.name}?`}
-            description="The activity returns to Active status and is included in current Article 30 exports."
-            error={statusError || undefined}
-            actionLabel="Reactivate activity"
-            cancelLabel="Cancel"
+            title={t("processing.reactivateTitle", { name: activeActivity.name })}
+            description={t("processing.reactivateHint")}
+            error={statusError ? t(statusError) : undefined}
+            actionLabel={t("processing.reactivate")}
+            cancelLabel={t("actions.cancel")}
             isBusy={statusMutation.isPending}
             onConfirm={() => void confirmStatusChange(activeActivity, "active")}
           />
@@ -720,17 +725,17 @@ export default function ProcessingActivitiesPage({
         type="register"
         primaryAction={(
           <Button
-            label="New processing activity"
+            label={t("processing.newActivity")}
             variant="primary"
             onClick={() => setOverlay({ kind: "create" })}
           />
         )}
         secondaryActions={showToolbar ? (
           <>
-            <Button label="Export register" variant="secondary" onClick={() => setExportOpen(true)} />
+            <Button label={t("processing.exportRegister")} variant="secondary" onClick={() => setExportOpen(true)} />
             <PageHeaderMenu
-              label="More records of processing actions"
-              items={[{ label: "Saved exports", onClick: () => setSavedExportsOpen(true) }]}
+              label={t("processing.registerMore")}
+              items={[{ label: t("processing.savedExports"), onClick: () => setSavedExportsOpen(true) }]}
             />
           </>
         ) : undefined}
@@ -739,27 +744,26 @@ export default function ProcessingActivitiesPage({
             kind={hasLoaded ? "refresh" : "load"}
             announcement="alert"
             title={hasLoaded
-              ? "Processing activities could not be refreshed."
-              : "Processing activities could not be loaded."}
-            description={hasLoaded ? "Showing the last loaded list." : undefined}
-            onRetry={() => query.reload()}
+              ? t("processing.refreshFailed")
+              : t("processing.loadFailed")}
+            description={hasLoaded ? t("processing.lastList") : undefined}
+            action={<RetryButton onClick={() => query.reload()} />}
           />
         ) : retiredCheckFailed ? (
           <PageFailure
             kind="refresh"
-            title="Could not check for retired processing activities."
-            onRetry={() => retiredCheck.refetch()}
-            isRetrying={retiredCheck.isFetching}
+            title={t("processing.retiredCheckFailed")}
+            action={<RetryButton isLoading={retiredCheck.isFetching} onClick={() => retiredCheck.refetch()} />}
           />
         ) : undefined}
         overlays={overlays}
       >
         {(!hasLoaded && query.status === "loading") || checkingEmptyRegister ? (
-          <PageSkeleton kind="register" label="Loading processing activities" />
+          <PageSkeleton kind="register" label={t("processing.loading")} />
         ) : hasLoaded && activities.length > 0 ? (
           <RegisterTable
             kind="records"
-            aria-label="Processing activities"
+            aria-label={t("processing.activities")}
             aria-busy={query.busy}
             data={activities}
             idKey="id"
@@ -769,7 +773,7 @@ export default function ProcessingActivitiesPage({
             onRecentlySavedEnd={clearSaved}
             pagination={(route.before || query.nextBefore) ? (
               <Pager
-                label="Processing activity pages"
+                label={t("processing.pages")}
                 page={route.page}
                 pageSize={REGISTER_PAGE_SIZE}
                 itemCount={activities.length}
@@ -787,32 +791,32 @@ export default function ProcessingActivitiesPage({
         ) : hasLoaded && route.before ? (
           <EmptyState
             headingLevel={2}
-            title="No processing activities on this page"
-            description="The register changed since this page was loaded. Start again from the first page."
+            title={t("processing.emptyPage")}
+            description={t("processing.emptyPageHint")}
             actions={(
               <Link href={processingActivitiesHref({ ...route, before: null, page: 1, peekId: null })}>
-                Go to the first page
+                {t("processing.firstPage")}
               </Link>
             )}
           />
         ) : hasLoaded && isFiltered ? (
           <EmptyState
             headingLevel={2}
-            title="No processing activities match"
-            description="Change or clear the filters to see more processing activities."
-            actions={<Button label="Clear filters" variant="secondary" onClick={clearFilters} />}
+            title={t("processing.noMatch")}
+            description={t("processing.noMatchHint")}
+            actions={<Button label={t("processing.clearFilters")} variant="secondary" onClick={clearFilters} />}
           />
         ) : isEmptyRegister ? (
           <EmptyState
             headingLevel={2}
-            title="No processing activities yet"
-            description="Add your first processing activity to start the GDPR Article 30 register."
+            title={t("processing.empty")}
+            description={t("processing.emptyHint")}
           />
         ) : hasLoaded ? (
           <EmptyState
             headingLevel={2}
-            title="No active processing activities"
-            description="Switch Lifecycle status to Retired or All statuses to view retired activities."
+            title={t("processing.noActive")}
+            description={t("processing.noActiveHint")}
           />
         ) : null}
       </Page>

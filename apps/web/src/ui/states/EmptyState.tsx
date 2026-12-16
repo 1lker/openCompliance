@@ -1,12 +1,14 @@
+import { i18n } from "../../i18n";
 import type { ReactNode } from "react";
 
+const t = i18n.getFixedT(null, "shell-home");
+
 /** The words a search or filter that matched nothing shows when the caller names no record. */
-const NO_RESULTS_LINE = "No results";
 
 type EmptyStateBase = {
   /**
    * Where the state stands. `"page"` (default) is a blank slate where a list or a tab's content would start: a
-   * dashed frame with the text centred. `"region"` is a quiet start-aligned block with no frame, for a region,
+   * solid hairline frame with the text centred. `"region"` is a quiet start-aligned block with no frame, for a region,
    * peek or drawer. Inside a `Region`, a drawer or a dialog the state takes the region placement on its own
    * (`states.css`), so pass `"region"` only where the host is none of those.
    */
@@ -50,7 +52,7 @@ export type EmptyStateProps = EmptyStateBase & (
 );
 
 /**
- * The one empty state (DESIGN.md 4.5). On the page it is a blank slate: a dashed frame where the list would start,
+ * The one empty state (DESIGN.md 4.5). On the page it is a blank slate: a solid hairline frame where the list would start,
  * a title, at most one muted sentence and at most one action, centred. Inside a region, peek or drawer it is the
  * same text start-aligned with no frame. No illustration and no paragraph about the product. The title is a heading
  * (`headingLevel`, h3 by default) inside a live `status` region, so a search that finds nothing is announced and the
@@ -62,9 +64,9 @@ export type EmptyStateProps = EmptyStateBase & (
 export function EmptyState(props: EmptyStateProps) {
   const { variant, placement = "page", action, headingLevel = 3 } = props;
   const line = props.variant === "no-results"
-    ? props.children ?? NO_RESULTS_LINE
+    ? props.children ?? t("states.noResults")
     : props.variant === "no-permission"
-      ? props.children ?? `Ask ${props.grantedBy ?? "an administrator of this workspace"} for access.`
+      ? props.children ?? t("states.ask", { admin: props.grantedBy ?? t("states.anAdministratorOfThisWorkspace") })
       : props.children;
   const hint = props.variant === "first-use" ? props.hint : undefined;
   const hasAction = action !== undefined && action !== null && action !== false;

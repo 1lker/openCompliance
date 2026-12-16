@@ -6,13 +6,16 @@ import {
   createContext,
   isValidElement,
   useContext,
+  useId,
   useLayoutEffect,
   useRef,
   useState,
   type ReactElement,
   type ReactNode,
 } from "react";
+import { Text } from "@astryxdesign/core/Text";
 import { useIsNarrow } from "../breakpoints";
+import { PanelSurfaceContext } from "../overlay/panelSurface";
 import { SCROLL_EPSILON_PX } from "../scrollRestore";
 import { STATUS_BADGE_CLASS } from "../status/StatusMark";
 import "../ui.css";
@@ -252,6 +255,9 @@ export function Facts({
 }: FactsProps) {
   const narrow = useIsNarrow();
   const placement = useContext(RecordPropertiesContext) ? "peek" : requestedPlacement;
+  // On a side panel's tinted body the record's facts are its Properties card: a grid of label-over-value cells.
+  const asPanelCard = useContext(PanelSurfaceContext) === "root" && placement === "peek";
+  const propertiesHeadingId = useId();
   const rootRef = useRef<HTMLDivElement | null>(null);
   // While the facts show as pairs because the row did not fit: the strip width at which it did not.
   const [rowMisfitAt, setRowMisfitAt] = useState<number | null>(null);
@@ -364,7 +370,7 @@ export function Facts({
   if (itemCount === 0) return null;
 
   if (placement === "peek") {
-    return (
+    const list = (
       <MetadataList
         ref={rootRef}
         columns="single"
@@ -376,6 +382,13 @@ export function Facts({
       >
         {facts}
       </MetadataList>
+    );
+    if (!asPanelCard) return list;
+    return (
+      <section className="oc-panel-card oc-panel-properties" aria-labelledby={propertiesHeadingId}>
+        <Text as="h3" aria-level={2} type="label" weight="semibold" display="block" id={propertiesHeadingId}>Properties</Text>
+        <PanelSurfaceContext.Provider value="card">{list}</PanelSurfaceContext.Provider>
+      </section>
     );
   }
 

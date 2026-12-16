@@ -106,6 +106,39 @@ async fn accent_favicon_and_questions_are_saved_and_shown_publicly() {
     assert_eq!(page["faqs"], json!([]));
     let (status, _, _) = send_raw(&fx.app, Method::GET, &favicon_url, None, None).await;
     assert_eq!(status, StatusCode::NOT_FOUND);
+
+    // The workspace's logo is public only with its Trust Center page: another workspace's address
+    // and a Trust Center that is switched off both answer exactly like a workspace with no logo.
+    assert_eq!(page["logoUrl"], Value::Null);
+    let logo_of = |workspace: &str| format!("/api/public/trust-center/{workspace}/logo");
+    let (status, _, missing) =
+        send_raw(&fx.app, Method::GET, &logo_of(&fx.workspace), None, None).await;
+    assert_eq!(status, StatusCode::NOT_FOUND);
+    sqlx::query(
+        "UPDATE workspaces SET logo = $2, logo_media_type = 'image/png', logo_updated_at = now()
+         WHERE id = $1",
+    )
+    .bind(&fx.workspace)
+    .bind(PNG)
+    .execute(&fx.pool)
+    .await
+    .unwrap();
+    let logo_url = public_page(&fx).await["logoUrl"]
+        .as_str()
+        .unwrap()
+        .to_owned();
+    assert!(logo_url.starts_with(&format!("{}?v=", logo_of(&fx.workspace))));
+    let (status, headers, bytes) = send_raw(&fx.app, Method::GET, &logo_url, None, None).await;
+    assert_eq!(status, StatusCode::OK);
+    assert_eq!(headers[header::CONTENT_TYPE], "image/png");
+    assert_eq!(bytes, PNG);
+    let other = access::random_token().unwrap();
+    let (status, _, body) = send_raw(&fx.app, Method::GET, &logo_of(&other), None, None).await;
+    assert_eq!((status, &body), (StatusCode::NOT_FOUND, &missing));
+    let (status, body) = settings(&fx, json!({ "publicVisible": false })).await;
+    assert_eq!(status, StatusCode::OK, "{body}");
+    let (status, _, body) = send_raw(&fx.app, Method::GET, &logo_url, None, None).await;
+    assert_eq!((status, &body), (StatusCode::NOT_FOUND, &missing));
 }
 
 async fn publish_on_request(fx: &Fixture) -> String {

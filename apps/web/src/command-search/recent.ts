@@ -1,3 +1,4 @@
+import { i18n } from "../i18n";
 import { useEffect } from "react";
 import type { WorkspaceAccess } from "../api";
 import { isCheckId } from "../evidence/exceptionRoute";
@@ -8,6 +9,8 @@ import { useWorkspaceRoute } from "../routes/workspaceRouteContext";
 import { sessionScopeKey } from "../shared/access";
 import type { RecordCommand } from "../ui/CommandMenu";
 import { RECENT_PREFIX } from "./recentStorage";
+
+const t = i18n.getFixedT(null, "shell-home");
 
 const LIMIT = 8;
 
@@ -71,7 +74,7 @@ export function groupRecent(key: string, records: RecordCommand[]): RecordComman
     const record = remaining.get(id);
     if (!record) continue;
     remaining.delete(id);
-    recent.push({ ...record, group: "Recently opened", hint: record.hint ? `${record.group} · ${record.hint}` : record.group });
+    recent.push({ ...record, group: t("states.recentlyOpened"), hint: record.hint ? `${record.group} · ${record.hint}` : record.group });
   }
   return [...recent, ...remaining.values()];
 }

@@ -163,26 +163,27 @@ const AREA_BY_VIEW: Record<ArrivalView, NavAreaKey> = {
   migrations: "settings",
 };
 
+const t = i18n.getFixedT(null, "shell-home");
 const ORIGIN_VIEW_LABELS: Partial<Record<ArrivalView, string>> = {
-  settings: "Settings",
-  "setup-check": "Settings · Workspace",
-  members: "Settings · Members",
-  get scim() { return [i18n.t("settings.title"), i18n.t("settings.sections.scim")].join(" · "); },
-  "api-tokens": "Settings · API tokens",
-  "ai-assistants": "Settings · AI assistants",
-  notifications: "Settings · Notifications",
-  "program-scope": "Settings · Program scope",
-  responsibilities: "Settings · Responsibilities",
-  "program-profile": "Settings · Company profile",
-  "evidence-retention": "Settings · Evidence retention",
-  activity: "Settings · Activity log",
-  migrations: "Settings · Import",
-  privacy: "Privacy",
-  audits: "Audits",
-  "risk-register": "Risks",
+  get settings() { return t("nav.settings"); },
+  get "setup-check"() { return t("nav.context", { area: t("nav.settings"), page: t("nav.workspace") }); },
+  get members() { return t("nav.context", { area: t("nav.settings"), page: t("nav.members") }); },
+  get scim() { return t("nav.context", { area: t("nav.settings"), page: i18n.t("settings.sections.scim") }); },
+  get "api-tokens"() { return t("nav.context", { area: t("nav.settings"), page: t("nav.apiTokens") }); },
+  get "ai-assistants"() { return t("nav.context", { area: t("nav.settings"), page: t("nav.aiAssistants") }); },
+  get notifications() { return t("nav.context", { area: t("nav.settings"), page: t("nav.notifications") }); },
+  get "program-scope"() { return t("nav.context", { area: t("nav.settings"), page: t("nav.programScope") }); },
+  get responsibilities() { return t("nav.context", { area: t("nav.settings"), page: t("nav.responsibilities") }); },
+  get "program-profile"() { return t("nav.context", { area: t("nav.settings"), page: t("nav.companyProfile") }); },
+  get "evidence-retention"() { return t("nav.context", { area: t("nav.settings"), page: t("nav.evidenceRetention") }); },
+  get activity() { return t("nav.context", { area: t("nav.settings"), page: t("nav.activityLog") }); },
+  get migrations() { return t("nav.context", { area: t("nav.settings"), page: t("nav.import") }); },
+  get privacy() { return t("nav.privacy"); },
+  get audits() { return t("nav.audits"); },
+  get "risk-register"() { return t("nav.risks"); },
   get governance() { return i18n.t("governance.title"); },
-  github: "GitHub",
-  "iso27001-isms": "ISO/IEC 27001",
+  get github() { return t("nav.github"); },
+  get "iso27001-isms"() { return t("nav.isoIec27001"); },
 };
 
 /** Maps a workspace view to its top-level navigation area. */
@@ -271,7 +272,7 @@ function enclosingRegionHeading(linkEl: Element | null | undefined): string | un
 
 function fallbackViewOriginLabel(view: ArrivalView, access?: WorkspaceAccess): string {
   if (view === "overview") {
-    return access?.role === "operator" ? "Home" : "Overview";
+    return access?.role === "operator" ? t("nav.home") : t("nav.overview");
   }
   const override = ORIGIN_VIEW_LABELS[view];
   if (override) return override;
@@ -297,10 +298,10 @@ export function deriveOriginLabel(
   if (explicit) return explicit;
 
   if (currentView === "overview") {
-    const homeLabel = access?.role === "operator" ? "Home" : "Overview";
+    const homeLabel = access?.role === "operator" ? t("nav.home") : t("nav.overview");
     const heading = enclosingRegionHeading(linkEl);
     if (heading && heading.toLowerCase() !== homeLabel.toLowerCase()) {
-      return `${homeLabel} · ${heading}`;
+      return t("nav.context", { area: homeLabel, page: heading });
     }
     return homeLabel;
   }
@@ -310,7 +311,7 @@ export function deriveOriginLabel(
     linkEl?.closest(RECORD_PAGE) ?? (typeof document === "undefined" ? null : document.querySelector(RECORD_PAGE)),
   );
   const repeats = [viewLabel, viewLabel.split(" · ").at(-1)].some((label) => label?.toLowerCase() === recordTitle?.toLowerCase());
-  return recordTitle && !repeats ? `${viewLabel} · ${recordTitle}` : viewLabel;
+  return recordTitle && !repeats ? t("nav.context", { area: viewLabel, page: recordTitle }) : viewLabel;
 }
 
 function isNavAreaKey(value: unknown): value is NavAreaKey {

@@ -1,3 +1,4 @@
+import { translate } from "../i18n/incidents-actions-registers";
 import type {
   FindingGrade,
   InternalAuditStatus,
@@ -43,24 +44,24 @@ export const REVIEW_INPUT_STATUS_LABELS: Record<ManagementReviewInputStatus, str
 };
 
 export const NONCONFORMITY_STATUS_LABELS: Record<NonconformityStatus, string> = {
-  open: "Open",
-  action_completed: "Action completed",
-  closed: "Closed",
+  get open() { return translate("open"); },
+  get action_completed() { return translate("actionCompleted"); },
+  get closed() { return translate("closed"); },
 };
 
 export const NONCONFORMITY_SOURCE_LABELS: Record<NonconformitySourceKind, string> = {
-  internal_audit: "Internal audit",
-  external_audit: "External audit",
-  incident: "Incident",
-  failed_check: "Failed check",
-  review: "Management review",
+  get internal_audit() { return translate("internalAudit"); },
+  get external_audit() { return translate("externalAudit"); },
+  get incident() { return translate("incident"); },
+  get failed_check() { return translate("failedCheck"); },
+  get review() { return translate("managementReview"); },
 };
 
 export const SEVERITY_LABELS: Record<Severity, string> = {
-  critical: "Critical",
-  high: "High",
-  medium: "Medium",
-  low: "Low",
+  get critical() { return translate("critical"); },
+  get high() { return translate("high"); },
+  get medium() { return translate("medium"); },
+  get low() { return translate("low"); },
 };
 
 /** Product remediation defaults (FedRAMP POA&M days from remediation_tasks/constants.rs). */

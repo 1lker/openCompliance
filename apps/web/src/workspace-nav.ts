@@ -29,11 +29,13 @@ import type { BreadcrumbSegment } from "./ui/layout/PageHostContext";
 import { reachesSection } from "./workspace-session/capabilities";
 import { isRoleRestricted, roleStartView } from "./workspace-session/selectors";
 
+const t = i18n.getFixedT(null, "shell-home");
+
 export const roleLabels: Record<WorkspaceAccess["role"], string> = {
-  operator: "Operator",
-  reviewer: "Reviewer",
-  tester: "Tester",
-  participant: "Participant",
+  get operator() { return t("nav.operator"); },
+  get reviewer() { return t("nav.reviewer"); },
+  get tester() { return t("nav.tester"); },
+  get participant() { return t("nav.participant"); },
 };
 
 /** Privacy framework IDs whose activation enables the conditional Privacy rail item (IAN-601). */
@@ -44,94 +46,94 @@ export const PRIVACY_FRAMEWORK_IDS: ReadonlySet<string> = new Set([
 ]);
 
 export const views = {
-  "my-work": { label: "My work", href: workspaceHref("my-work") },
-  inbox: { label: "Inbox", href: workspaceHref("inbox") },
-  overview: { label: "Overview", href: "/" },
-  evidence: { label: "Evidence", href: workspaceHref("evidence") },
-  "evidence-retention": { label: "Evidence retention", href: workspaceHref("evidence-retention") },
-  "google-workspace": { label: "Google Workspace", href: workspaceHref("google-workspace") },
-  "google-cloud": { label: "Google Cloud", href: workspaceHref("google-cloud") },
-  slack: { label: "Slack", href: workspaceHref("slack") },
-  "email-domains": { label: "Email domains", href: workspaceHref("email-domains") },
-  azure: { label: "Azure", href: workspaceHref("azure") },
-  aws: { label: "AWS", href: workspaceHref("aws") },
-  entra: { label: "Microsoft Entra ID", href: workspaceHref("entra") },
-  okta: { label: "Okta", href: workspaceHref("okta") },
-  rippling: { label: "Rippling", href: workspaceHref("rippling") },
-  jumpcloud: { label: "JumpCloud", href: workspaceHref("jumpcloud") },
-  supabase: { label: "Supabase", href: workspaceHref("supabase") },
-  vercel: { label: "Vercel", href: workspaceHref("vercel") },
-  cloudflare: { label: "Cloudflare", href: workspaceHref("cloudflare") },
-  netlify: { label: "Netlify", href: workspaceHref("netlify") },
-  heroku: { label: "Heroku", href: workspaceHref("heroku") },
-  render: { label: "Render", href: workspaceHref("render") },
-  digitalocean: { label: "DigitalOcean", href: workspaceHref("digitalocean") },
-  "mongodb-atlas": { label: "MongoDB Atlas", href: workspaceHref("mongodb-atlas") },
-  intune: { label: "Microsoft Intune", href: workspaceHref("intune") },
-  "jamf-pro": { label: "Jamf Pro", href: workspaceHref("jamf-pro") },
-  kandji: { label: "Kandji (Iru)", href: workspaceHref("kandji") },
-  "azure-devops": { label: "Azure DevOps", href: workspaceHref("azure-devops") },
-  bitbucket: { label: "Bitbucket Cloud", href: workspaceHref("bitbucket") },
-  gitlab: { label: "GitLab", href: workspaceHref("gitlab") },
-  "crowdstrike-falcon": { label: "CrowdStrike Falcon", href: workspaceHref("crowdstrike-falcon") },
-  "microsoft-defender-endpoint": { label: "Microsoft Defender for Endpoint", href: workspaceHref("microsoft-defender-endpoint") },
-  datadog: { label: "Datadog", href: workspaceHref("datadog") },
-  knowbe4: { label: "KnowBe4", href: workspaceHref("knowbe4") },
-  onepassword: { label: "1Password", href: workspaceHref("onepassword") },
-  pagerduty: { label: "PagerDuty", href: workspaceHref("pagerduty") },
-  bamboohr: { label: "BambooHR", href: workspaceHref("bamboohr") },
-  deel: { label: "Deel", href: workspaceHref("deel") },
-  jira: { label: "Jira Cloud", href: workspaceHref("jira") },
-  linear: { label: "Linear", href: workspaceHref("linear") },
-  snyk: { label: "Snyk", href: workspaceHref("snyk") },
-  fleet: { label: "Fleet", href: workspaceHref("fleet") },
-  "sophos-central": { label: "Sophos Central", href: workspaceHref("sophos-central") },
-  snowflake: { label: "Snowflake", href: workspaceHref("snowflake") },
-  "tenable-vm": { label: "Tenable VM", href: workspaceHref("tenable-vm") },
-  "qualys-vmdr": { label: "Qualys VMDR", href: workspaceHref("qualys-vmdr") },
-  "people-joins": { label: "People joins", href: workspaceHref("people-joins") },
-  audits: { label: "Audits", href: workspaceHref("audits") },
-  engagements: { label: "Audit engagements", href: workspaceHref("engagements") },
-  findings: { label: "External findings", href: workspaceHref("findings") },
-  "internal-audits": { label: "Internal audits", href: workspaceHref("internal-audits") },
-  "access-reviews": { label: "Access reviews", href: workspaceHref("access-reviews") },
-  questionnaires: { label: "Security questionnaires", href: workspaceHref("questionnaires") },
+  "my-work": { get label() { return t("nav.myWork"); }, href: workspaceHref("my-work") },
+  inbox: { get label() { return t("nav.inbox"); }, href: workspaceHref("inbox") },
+  overview: { get label() { return t("nav.overview"); }, href: "/" },
+  evidence: { get label() { return t("nav.evidence"); }, href: workspaceHref("evidence") },
+  "evidence-retention": { get label() { return t("nav.evidenceRetention"); }, href: workspaceHref("evidence-retention") },
+  "google-workspace": { get label() { return t("nav.googleWorkspace"); }, href: workspaceHref("google-workspace") },
+  "google-cloud": { get label() { return t("nav.googleCloud"); }, href: workspaceHref("google-cloud") },
+  slack: { get label() { return t("nav.slack"); }, href: workspaceHref("slack") },
+  "email-domains": { get label() { return t("nav.emailDomains"); }, href: workspaceHref("email-domains") },
+  azure: { get label() { return t("nav.azure"); }, href: workspaceHref("azure") },
+  aws: { get label() { return t("nav.aWS"); }, href: workspaceHref("aws") },
+  entra: { get label() { return t("nav.microsoftEntraID"); }, href: workspaceHref("entra") },
+  okta: { get label() { return t("nav.okta"); }, href: workspaceHref("okta") },
+  rippling: { get label() { return t("nav.rippling"); }, href: workspaceHref("rippling") },
+  jumpcloud: { get label() { return t("nav.jumpCloud"); }, href: workspaceHref("jumpcloud") },
+  supabase: { get label() { return t("nav.supabase"); }, href: workspaceHref("supabase") },
+  vercel: { get label() { return t("nav.vercel"); }, href: workspaceHref("vercel") },
+  cloudflare: { get label() { return t("nav.cloudflare"); }, href: workspaceHref("cloudflare") },
+  netlify: { get label() { return t("nav.netlify"); }, href: workspaceHref("netlify") },
+  heroku: { get label() { return t("nav.heroku"); }, href: workspaceHref("heroku") },
+  render: { get label() { return t("nav.render"); }, href: workspaceHref("render") },
+  digitalocean: { get label() { return t("nav.digitalOcean"); }, href: workspaceHref("digitalocean") },
+  "mongodb-atlas": { get label() { return t("nav.mongoDBAtlas"); }, href: workspaceHref("mongodb-atlas") },
+  intune: { get label() { return t("nav.microsoftIntune"); }, href: workspaceHref("intune") },
+  "jamf-pro": { get label() { return t("nav.jamfPro"); }, href: workspaceHref("jamf-pro") },
+  kandji: { get label() { return t("nav.kandjiIru"); }, href: workspaceHref("kandji") },
+  "azure-devops": { get label() { return t("nav.azureDevOps"); }, href: workspaceHref("azure-devops") },
+  bitbucket: { get label() { return t("nav.bitbucketCloud"); }, href: workspaceHref("bitbucket") },
+  gitlab: { get label() { return t("nav.gitLab"); }, href: workspaceHref("gitlab") },
+  "crowdstrike-falcon": { get label() { return t("nav.crowdStrikeFalcon"); }, href: workspaceHref("crowdstrike-falcon") },
+  "microsoft-defender-endpoint": { get label() { return t("nav.microsoftDefenderForEndpoint"); }, href: workspaceHref("microsoft-defender-endpoint") },
+  datadog: { get label() { return t("nav.datadog"); }, href: workspaceHref("datadog") },
+  knowbe4: { get label() { return t("nav.knowBe4"); }, href: workspaceHref("knowbe4") },
+  onepassword: { get label() { return t("states.1Password"); }, href: workspaceHref("onepassword") },
+  pagerduty: { get label() { return t("nav.pagerDuty"); }, href: workspaceHref("pagerduty") },
+  bamboohr: { get label() { return t("nav.bambooHR"); }, href: workspaceHref("bamboohr") },
+  deel: { get label() { return t("nav.deel"); }, href: workspaceHref("deel") },
+  jira: { get label() { return t("nav.jiraCloud"); }, href: workspaceHref("jira") },
+  linear: { get label() { return t("nav.linear"); }, href: workspaceHref("linear") },
+  snyk: { get label() { return t("nav.snyk"); }, href: workspaceHref("snyk") },
+  fleet: { get label() { return t("nav.fleet"); }, href: workspaceHref("fleet") },
+  "sophos-central": { get label() { return t("nav.sophosCentral"); }, href: workspaceHref("sophos-central") },
+  snowflake: { get label() { return t("nav.snowflake"); }, href: workspaceHref("snowflake") },
+  "tenable-vm": { get label() { return t("nav.tenableVm"); }, href: workspaceHref("tenable-vm") },
+  "qualys-vmdr": { get label() { return t("nav.qualysVmdr"); }, href: workspaceHref("qualys-vmdr") },
+  "people-joins": { get label() { return t("nav.peopleJoins"); }, href: workspaceHref("people-joins") },
+  audits: { get label() { return t("nav.audits"); }, href: workspaceHref("audits") },
+  engagements: { get label() { return t("nav.auditEngagements"); }, href: workspaceHref("engagements") },
+  findings: { get label() { return t("nav.externalFindings"); }, href: workspaceHref("findings") },
+  "internal-audits": { get label() { return t("nav.internalAudits"); }, href: workspaceHref("internal-audits") },
+  "access-reviews": { get label() { return t("nav.accessReviews"); }, href: workspaceHref("access-reviews") },
+  questionnaires: { get label() { return t("nav.securityQuestionnaires"); }, href: workspaceHref("questionnaires") },
   controls: { get label() { return translate("controls"); }, href: workspaceHref("controls") },
-  "program-scope": { label: "Program scope", href: workspaceHref("program-scope") },
-  responsibilities: { label: "Responsibilities", href: workspaceHref("responsibilities") },
-  "program-profile": { label: "Company profile", href: workspaceHref("program-profile") },
-  "risk-register": { label: "Risks", href: workspaceHref("risk-register") },
+  "program-scope": { get label() { return t("nav.programScope"); }, href: workspaceHref("program-scope") },
+  responsibilities: { get label() { return t("nav.responsibilities"); }, href: workspaceHref("responsibilities") },
+  "program-profile": { get label() { return t("nav.companyProfile"); }, href: workspaceHref("program-profile") },
+  "risk-register": { get label() { return t("nav.risks"); }, href: workspaceHref("risk-register") },
   "governance": { get label() { return i18n.t("governance.title"); }, href: workspaceHref("governance") },
-  incidents: { label: "Incidents", href: workspaceHref("incidents") },
-  vendors: { label: "Vendors", href: workspaceHref("vendors") },
-  changes: { label: "Changes", href: workspaceHref("changes") },
-  "applicability-statements": { label: "Statement of Applicability", href: workspaceHref("applicability-statements") },
-  policies: { label: "Policies", href: workspaceHref("policies") },
-  people: { label: "People", href: workspaceHref("people") },
-  "assigned-policies": { label: "Assigned policies", href: workspaceHref("assigned-policies") },
-  settings: { label: "Settings", href: workspaceHref("settings") },
-  members: { label: "Members", href: workspaceHref("members") },
+  incidents: { get label() { return t("nav.incidents"); }, href: workspaceHref("incidents") },
+  vendors: { get label() { return t("nav.vendors"); }, href: workspaceHref("vendors") },
+  changes: { get label() { return t("nav.changes"); }, href: workspaceHref("changes") },
+  "applicability-statements": { get label() { return t("nav.statementOfApplicability"); }, href: workspaceHref("applicability-statements") },
+  policies: { get label() { return t("nav.policies"); }, href: workspaceHref("policies") },
+  people: { get label() { return t("nav.people"); }, href: workspaceHref("people") },
+  "assigned-policies": { get label() { return t("nav.assignedPolicies"); }, href: workspaceHref("assigned-policies") },
+  settings: { get label() { return t("nav.settings"); }, href: workspaceHref("settings") },
+  members: { get label() { return t("nav.members"); }, href: workspaceHref("members") },
   "scim": { get label() { return i18n.t("settings.sections.scim"); }, href: workspaceHref("scim") },
-  "api-tokens": { label: "API tokens", href: workspaceHref("api-tokens") },
-  "ai-assistants": { label: "AI assistants", href: workspaceHref("ai-assistants") },
-  activity: { label: "Activity log", href: workspaceHref("activity") },
+  "api-tokens": { get label() { return t("nav.apiTokens"); }, href: workspaceHref("api-tokens") },
+  "ai-assistants": { get label() { return t("nav.aiAssistants"); }, href: workspaceHref("ai-assistants") },
+  activity: { get label() { return t("nav.activityLog"); }, href: workspaceHref("activity") },
   frameworks: { get label() { return translate("frameworks"); }, href: workspaceHref("frameworks") },
-  "iso27001-isms": { label: "ISO 27001 ISMS", href: workspaceHref("iso27001-isms") },
-  "hipaa-risk-assessment": { label: "HIPAA risk assessment", href: workspaceHref("hipaa-risk-assessment") },
-  "setup-check": { label: "Workspace", href: workspaceHref("setup-check") },
-  migrations: { label: "Import", href: workspaceHref("migrations") },
-  connectors: { label: "Connectors", href: workspaceHref("connectors") },
-  notifications: { label: "Notifications", href: workspaceHref("notifications") },
-  tests: { label: "Tests", href: workspaceHref("tests") },
-  "prowler-scans": { label: "Prowler scans", href: workspaceHref("prowler-scans") },
-  "connector-coverage": { label: "Connector coverage", href: workspaceHref("connector-coverage") },
-  assets: { label: "Assets", href: workspaceHref("assets") },
-  privacy: { label: "Privacy", href: workspaceHref("privacy") },
+  "iso27001-isms": { get label() { return t("nav.iso27001Isms"); }, href: workspaceHref("iso27001-isms") },
+  "hipaa-risk-assessment": { get label() { return t("nav.hipaaRiskAssessment"); }, href: workspaceHref("hipaa-risk-assessment") },
+  "setup-check": { get label() { return t("nav.workspace"); }, href: workspaceHref("setup-check") },
+  migrations: { get label() { return t("nav.import"); }, href: workspaceHref("migrations") },
+  connectors: { get label() { return t("nav.connectors"); }, href: workspaceHref("connectors") },
+  notifications: { get label() { return t("nav.notifications"); }, href: workspaceHref("notifications") },
+  tests: { get label() { return t("nav.tests"); }, href: workspaceHref("tests") },
+  "prowler-scans": { get label() { return t("nav.prowlerScans"); }, href: workspaceHref("prowler-scans") },
+  "connector-coverage": { get label() { return t("nav.connectorCoverage"); }, href: workspaceHref("connector-coverage") },
+  assets: { get label() { return t("nav.assets"); }, href: workspaceHref("assets") },
+  privacy: { get label() { return t("nav.privacy"); }, href: workspaceHref("privacy") },
   "cookie-banner": { get label() { return i18n.t("cookies.name"); }, href: workspaceHref("cookie-banner") },
-  "processing-activities": { label: "Processing activities", href: workspaceHref("processing-activities") },
-  "data-subject-requests": { label: "Data subject requests", href: workspaceHref("data-subject-requests") },
-  vulnerabilities: { label: "Vulnerabilities", href: workspaceHref("vulnerabilities") },
-  "trust-center": { label: "Trust Center", href: workspaceHref("trust-center") },
+  "processing-activities": { get label() { return t("nav.processingActivities"); }, href: workspaceHref("processing-activities") },
+  "data-subject-requests": { get label() { return t("nav.dataSubjectRequests"); }, href: workspaceHref("data-subject-requests") },
+  vulnerabilities: { get label() { return t("nav.vulnerabilities"); }, href: workspaceHref("vulnerabilities") },
+  "trust-center": { get label() { return t("nav.trustCenter"); }, href: workspaceHref("trust-center") },
 } as const;
 
 export type ViewKey = keyof typeof views;
@@ -142,11 +144,10 @@ export function startHref(access: WorkspaceAccess): string {
 }
 
 /** An operator starts on Home at `/`; the public demo keeps the overview of recorded checks there. */
-const OPERATOR_HOME_LABEL = "Home";
 
 /** A view's navigation label and page title for the signed-in member. */
 export function viewLabel(key: ViewKey, access: WorkspaceAccess | undefined): string {
-  return key === "overview" && access?.role === "operator" ? OPERATOR_HOME_LABEL : views[key].label;
+  return key === "overview" && access?.role === "operator" ? t("nav.home") : views[key].label;
 }
 export type View = ViewKey | "github";
 
@@ -273,19 +274,19 @@ export const roleViewKeys: Record<WorkspaceAccess["role"], readonly ViewKey[]> =
 export const workflowNavGroups = [
   {
     id: "primary",
-    title: "Workspace",
+    get title() { return t("nav.workspace"); },
     isHeaderHidden: true,
     items: ["my-work", "overview"],
   },
   {
     id: "evidence",
-    title: "Evidence",
+    get title() { return t("nav.evidence"); },
     isHeaderHidden: false,
     items: ["evidence", "tests", "connectors", "vulnerabilities"],
   },
   {
     id: "program",
-    title: "Program",
+    get title() { return t("nav.program"); },
     isHeaderHidden: false,
     items: [
       "controls",
@@ -304,7 +305,7 @@ export const workflowNavGroups = [
   },
   {
     id: "audits",
-    title: "Audits",
+    get title() { return t("nav.audits"); },
     isHeaderHidden: false,
     items: ["audits", "trust-center"],
   },
@@ -523,7 +524,7 @@ export function resolveWorkflowNavGroups(
         if (itemKey === "internal-audits") href = workspaceHref(itemKey, { section: "corrective-actions" });
         items.push({
           key: itemKey,
-          label: itemKey === "internal-audits" ? "Corrective actions" : viewLabel(itemKey, access),
+          label: itemKey === "internal-audits" ? t("nav.correctiveActions") : viewLabel(itemKey, access),
           href,
           icon: viewIcons[itemKey],
           isSelected: selectedKey === itemKey,
@@ -596,125 +597,125 @@ export function areaBreadcrumbsForView(
   if (!view || view === "overview" || view === "my-work") return [];
 
   if (view === "evidence") {
-    return [{ label: "Evidence", href: workspaceHref("evidence") }];
+    return [{ label: t("nav.evidence"), href: workspaceHref("evidence") }];
   }
   if (EVIDENCE_AREA_VIEWS.has(view)) {
     const key = view as ViewKey;
-    return [{ label: "Evidence" }, { label: viewLabel(key, access), href: workspaceHref(key) }];
+    return [{ label: t("nav.evidence") }, { label: viewLabel(key, access), href: workspaceHref(key) }];
   }
   if (view === "connectors") {
-    return [{ label: "Evidence" }, { label: "Connectors", href: workspaceHref("connectors") }];
+    return [{ label: t("nav.evidence") }, { label: t("nav.connectors"), href: workspaceHref("connectors") }];
   }
   if (view === "connector-coverage") {
     return [
-      { label: "Evidence" },
-      { label: "Connectors", href: workspaceHref("connectors") },
-      { label: "Connector coverage", href: workspaceHref("connector-coverage") },
+      { label: t("nav.evidence") },
+      { label: t("nav.connectors"), href: workspaceHref("connectors") },
+      { label: t("nav.connectorCoverage"), href: workspaceHref("connector-coverage") },
     ];
   }
   if (view === "assets") {
     return [
-      { label: "Evidence" },
-      { label: "Connectors", href: workspaceHref("connectors") },
-      { label: "Assets", href: workspaceHref("assets") },
+      { label: t("nav.evidence") },
+      { label: t("nav.connectors"), href: workspaceHref("connectors") },
+      { label: t("nav.assets"), href: workspaceHref("assets") },
     ];
   }
   if (view === "prowler-scans") {
     return [
-      { label: "Evidence" },
-      { label: "Connectors", href: workspaceHref("connectors") },
-      { label: "Prowler scans", href: workspaceHref("prowler-scans") },
+      { label: t("nav.evidence") },
+      { label: t("nav.connectors"), href: workspaceHref("connectors") },
+      { label: t("nav.prowlerScans"), href: workspaceHref("prowler-scans") },
     ];
   }
 
   if (view === "people") {
     // People opens from the Policies tabs and keeps Policies selected in the rail, so the way back reads above its title.
     return [
-      { label: "Program" },
+      { label: t("nav.program") },
       { label: viewLabel("policies", access), href: workspaceHref("policies") },
       { label: viewLabel("people", access), href: workspaceHref("people") },
     ];
   }
   if (PROGRAM_AREA_VIEWS.has(view)) {
     const key = view as ViewKey;
-    return [{ label: "Program" }, { label: viewLabel(key, access), href: workspaceHref(key) }];
+    return [{ label: t("nav.program") }, { label: viewLabel(key, access), href: workspaceHref(key) }];
   }
   if (view === "iso27001-isms") {
     return [
-      { label: "Program" },
+      { label: t("nav.program") },
       { label: translate("frameworks"), href: workspaceHref("frameworks") },
-      { label: "ISO/IEC 27001" },
+      { label: t("nav.isoIec27001") },
     ];
   }
   if (view === "hipaa-risk-assessment") {
     // An assessment opens from the Risk assessment tab of the HIPAA Security Rule page.
     return [
-      { label: "Program" },
+      { label: t("nav.program") },
       { label: translate("frameworks"), href: workspaceHref("frameworks") },
       { label: HIPAA_PACK_NAME, href: hipaaPackHref() },
-      { label: "Risk assessment", href: registerHref() },
+      { label: t("nav.riskAssessment"), href: registerHref() },
     ];
   }
   if (view === "applicability-statements") {
     return [
-      { label: "Program" },
+      { label: t("nav.program") },
       { label: translate("frameworks"), href: workspaceHref("frameworks") },
-      { label: "Applicability" },
+      { label: t("nav.applicability") },
     ];
   }
 
   if (view === "data-subject-requests" || view === "cookie-banner" || view === "processing-activities") {
     return [
-      { label: "Program" },
-      { label: "Privacy", href: views.privacy.href },
+      { label: t("nav.program") },
+      { label: t("nav.privacy"), href: views.privacy.href },
       { label: viewLabel(view, access), href: workspaceHref(view) },
     ];
   }
 
   if (view === "audits") {
-    return [{ label: "Audits" }];
+    return [{ label: t("nav.audits") }];
   }
   if (view === "engagements") {
     return [
-      { label: "Audits", href: views.audits.href },
-      { label: "Audit engagements", href: workspaceHref("engagements") },
+      { label: t("nav.audits"), href: views.audits.href },
+      { label: t("nav.auditEngagements"), href: workspaceHref("engagements") },
     ];
   }
   if (view === "internal-audits") {
     return [
-      { label: "Audits", href: views.audits.href },
-      { label: "Internal audits", href: workspaceHref("internal-audits") },
+      { label: t("nav.audits"), href: views.audits.href },
+      { label: t("nav.internalAudits"), href: workspaceHref("internal-audits") },
     ];
   }
   if (view === "findings") {
     return [
-      { label: "Audits", href: views.audits.href },
-      { label: "External findings", href: workspaceHref("findings") },
+      { label: t("nav.audits"), href: views.audits.href },
+      { label: t("nav.externalFindings"), href: workspaceHref("findings") },
     ];
   }
   if (view === "access-reviews") {
     return [
-      { label: "Program" },
-      { label: "Access reviews", href: workspaceHref("access-reviews") },
+      { label: t("nav.program") },
+      { label: t("nav.accessReviews"), href: workspaceHref("access-reviews") },
     ];
   }
   if (view === "questionnaires") {
     return [
-      { label: "Audits", href: views.audits.href },
-      { label: "Security questionnaires", href: workspaceHref("questionnaires") },
+      { label: t("nav.audits"), href: views.audits.href },
+      { label: t("nav.securityQuestionnaires"), href: workspaceHref("questionnaires") },
     ];
   }
   if (view === "trust-center") {
-    return [{ label: "Audits" }, { label: "Trust Center", href: workspaceHref("trust-center") }];
+    return [{ label: t("nav.audits") }, { label: t("nav.trustCenter"), href: workspaceHref("trust-center") }];
   }
 
   if (view === "settings") {
-    return [{ label: "Settings" }];
+    return [{ label: t("nav.settings") }];
   }
   if (SETTINGS_AREA_VIEWS.has(view)) {
     const key = view as ViewKey;
     return [
-      { label: "Settings", href: views.settings.href },
+      { label: t("nav.settings"), href: views.settings.href },
       { label: viewLabel(key, access), href: workspaceHref(key) },
     ];
   }
@@ -722,8 +723,8 @@ export function areaBreadcrumbsForView(
   const provider = providerOfScreen(workspaceHref(view));
   if (provider) {
     return [
-      { label: "Evidence" },
-      { label: "Connectors", href: workspaceHref("connectors") },
+      { label: t("nav.evidence") },
+      { label: t("nav.connectors"), href: workspaceHref("connectors") },
       { label: providerDisplay[provider].label, href: workspaceHref(view) },
     ];
   }

@@ -1,3 +1,4 @@
+import { useTranslation } from "react-i18next";
 import { Button } from "@astryxdesign/core/Button";
 import { Divider } from "@astryxdesign/core/Divider";
 import { Icon } from "@astryxdesign/core/Icon";
@@ -18,8 +19,7 @@ import {
 import { distinctContactEmail } from "../../people/personRecord";
 import { sameMemberScope } from "../../shared/access";
 import { withRequestTimeout } from "../../shared/timeouts";
-import { roleLabels } from "../../workspace-nav";
-import { UNKNOWN_MEMBER_LABEL, UNNAMED_PERSON_LABEL, type PersonRecord } from "../Person";
+import type { PersonRecord } from "../Person";
 import { MoreMatches } from "./MoreMatches";
 import { Notice } from "../states/Notice";
 
@@ -107,9 +107,8 @@ function isScopeFailure(failure: unknown): failure is ApiError {
 }
 
 /** The name a server page gives a member: the display name it sent, or `Unknown member` when it sent no person for the ID. */
-function pageName(memberId: string, members: ReadonlyMap<string, AssignmentMember>): string {
-  const member = members.get(memberId);
-  return member ? member.displayName : UNKNOWN_MEMBER_LABEL;
+function pageName(memberId: string, members: ReadonlyMap<string, AssignmentMember>): string | null {
+  return members.get(memberId)?.displayName ?? null;
 }
 
 /** A person's supporting line from the server: the role, then a contact email distinct from their display name. */
@@ -174,6 +173,7 @@ export function useUnavailableOptionGuard(input: { readonly current: HTMLInputEl
  * opens with the first server page on focus, and asks the server again for each search (pattern 9).
  */
 export function PersonPicker(props: PersonPickerProps) {
+  const { t, i18n } = useTranslation("security-operations");
   const {
     label,
     value,
@@ -187,7 +187,7 @@ export function PersonPicker(props: PersonPickerProps) {
     width = "100%",
     knownPeople,
   } = props;
-  const [names, setNames] = useState<ReadonlyMap<string, string>>(() => new Map());
+  const [names, setNames] = useState<ReadonlyMap<string, string | null>>(() => new Map());
   const [loadError, setLoadError] = useState(false);
   // The last read with no search found nobody: the role has no members in this workspace yet.
   const [nobody, setNobody] = useState(false);
@@ -239,7 +239,7 @@ export function PersonPicker(props: PersonPickerProps) {
   const source = useMemo<SearchSource<PersonItem>>(() => {
     const toItem = (person: PickerPerson): PersonItem => ({
       id: person.memberId,
-      label: person.displayName.trim() || UNNAMED_PERSON_LABEL,
+      label: person.displayName.trim() || t("assignment.unnamed"),
       auxiliaryData: { detail: person.detail, disabledReason: person.disabledReason },
     });
     if (peopleKey !== "") {
@@ -282,7 +282,7 @@ export function PersonPicker(props: PersonPickerProps) {
         const seen = new Set<string>();
         const merged: Array<{
           memberId: string;
-          displayName: string;
+          displayName: string | null;
           role: AssignmentRole | undefined;
           member: AssignmentMember | undefined;
         }> = [];
@@ -300,7 +300,9 @@ export function PersonPicker(props: PersonPickerProps) {
           }
         }
         if (rolesToRead.length > 1) {
-          merged.sort((left, right) => left.displayName.localeCompare(right.displayName) || left.memberId.localeCompare(right.memberId));
+          const unknown = t("assignment.unknown");
+          merged.sort((left, right) =>
+            (left.displayName ?? unknown).localeCompare(right.displayName ?? unknown) || left.memberId.localeCompare(right.memberId));
         }
         if (search === "") setNobody(merged.length === 0);
         if (merged.length > 0) {
@@ -310,11 +312,11 @@ export function PersonPicker(props: PersonPickerProps) {
         for (const entry of merged) returned.current.add(entry.memberId);
         if (returned.current.size !== before) current.onReturnedIdsChange?.(new Set(returned.current));
         return merged.map((entry) => {
-          const roleLabel = entry.role ? roleLabels[entry.role] : "";
+          const roleLabel = entry.role ? t(`translation:example.role.${entry.role}`) : "";
           const disabledReason = latest.current.disabledMemberReason?.(entry.memberId);
           return toItem({
             memberId: entry.memberId,
-            displayName: entry.displayName,
+            displayName: entry.displayName ?? t("assignment.unknown"),
             // Drop contact email on disabled options so the disabled reason stays fully readable at narrow widths.
             detail: disabledReason ? roleLabel : serverDetail(roleLabel, entry.member),
             disabledReason,
@@ -340,8 +342,8 @@ export function PersonPicker(props: PersonPickerProps) {
       bootstrap: () => read(""),
       cancel: () => controller?.abort(),
     };
-    // The list source changes with its people; the server source only with its scope.
-  }, [peopleKey, rolesKey, scopeKey]);
+    // Rebuild the translated options when the language changes.
+  }, [peopleKey, rolesKey, scopeKey, t]);
 
   const allNames = new Map(names);
   for (const person of props.people ?? []) allNames.set(person.memberId, person.displayName);
@@ -398,22 +400,25 @@ export function PersonPicker(props: PersonPickerProps) {
     return () => controller.abort();
   }, [lookedUp, lookupFailed, nameKnown, scopeKey, value]);
 
+  const selectedName = allNames.get(value);
   const selected: PersonItem | null = value === ""
     ? null
     : nameKnown
-      ? { id: value, label: allNames.get(value)?.trim() || UNNAMED_PERSON_LABEL }
+      ? { id: value, label: selectedName == null ? t("assignment.unknown") : selectedName.trim() || t("assignment.unnamed") }
       : lookedUp.has(value) || !access
-        ? { id: value, label: UNKNOWN_MEMBER_LABEL }
+        ? { id: value, label: t("assignment.unknown") }
         : null;
-  const roleNoun = singleRole ? roleLabels[singleRole].toLowerCase() : activeRoles.length > 1 ? "member" : "person";
-  const failure = "People could not be loaded.";
+  const roleNoun = singleRole
+    ? t(`translation:example.role.${singleRole}`).toLocaleLowerCase(i18n.language)
+    : t(activeRoles.length > 1 ? "assignment.member" : "assignment.person");
+  const failure = t("assignment.loadError");
   const failed = loadError || (value !== "" && !nameKnown && lookupFailed === value);
   const fieldStatus: TypeaheadStatus | undefined = nobody && !loadError
     ? {
         type: "warning",
         message: singleRole
-          ? `No ${roleNoun} members in this workspace yet. Add one in Members.`
-          : "No eligible members in this workspace yet. Add one in Members.",
+          ? t("assignment.noMembers", { role: roleNoun })
+          : t("assignment.noEligible"),
       }
     : status;
   const menuErrorMessage = menuOpen && fieldStatus?.type === "error" && fieldStatus.message
@@ -428,7 +433,7 @@ export function PersonPicker(props: PersonPickerProps) {
         handleRef={menu}
         label={label}
         description={description}
-        placeholder={placeholder ?? "Search by name"}
+        placeholder={placeholder ?? t("assignment.search")}
         searchSource={source}
         value={selected}
         onChange={(item) => {
@@ -442,7 +447,7 @@ export function PersonPicker(props: PersonPickerProps) {
         isDisabled={isDisabled}
         width={width === undefined ? undefined : "100%"}
         startIcon="search"
-        emptySearchText={loadError ? failure : `No ${roleNoun} matches this name`}
+        emptySearchText={loadError ? failure : t("assignment.noMatch", { role: roleNoun })}
         status={fieldStatus}
         menu={{
           role: "listbox",
@@ -463,7 +468,7 @@ export function PersonPicker(props: PersonPickerProps) {
               )}
               {listbox}
               {hasMore && !isEmptySearch && (
-                <MoreMatches>More people match. Type more of the name to narrow the list.</MoreMatches>
+                <MoreMatches>{t("assignment.more")}</MoreMatches>
               )}
             </>
           ),
@@ -487,7 +492,7 @@ export function PersonPicker(props: PersonPickerProps) {
           title={failure}
           action={(
             <Button
-              label="Retry"
+              label={t("common.retry")}
               variant="secondary"
               isDisabled={isDisabled}
               onClick={() => {

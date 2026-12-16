@@ -1,3 +1,4 @@
+import { useTranslation } from "react-i18next";
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { loadSession, type WorkspaceAccess } from "../api";
 import { hrefForViewSearch } from "../routes/paths";
@@ -54,6 +55,7 @@ export function useExternalFindings({
   onNavigateSearch,
   onAccessChange,
 }: UseExternalFindingsOptions) {
+  const { t } = useTranslation("incidents-actions-registers");
   const { workspaceId, memberId, role } = access;
   const isOperator = role === "operator";
   const isTester = role === "tester";
@@ -399,7 +401,7 @@ export function useExternalFindings({
           return;
         }
         if (hasLoadedActive && requestedReportPage !== loadedPageForActive) {
-          setLoadOlderReportsError("Could not load older reports. Try again.");
+          setLoadOlderReportsError(t("couldNotLoadOlderReportsTryAgain"));
           setReportPaging((current) => (
             current.findingId === activeFindingId
               ? { ...current, failedPage: requestedReportPage }
