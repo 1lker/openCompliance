@@ -8,7 +8,7 @@
 use chrono::{DateTime, SecondsFormat, Utc};
 use sha2::{Digest, Sha256};
 
-/// Largest record a grant keeps, in bytes; the `nda_pdf` column of migration 0323 checks the same.
+/// Largest record a grant keeps, in bytes; the `nda_pdf` column of migration 0333 checks the same.
 pub(crate) const RECORD_MAX_BYTES: usize = 256 * 1024;
 
 /// A4 in points.
