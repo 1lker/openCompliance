@@ -551,7 +551,7 @@
   "answerAbove": "Yukarıdaki soruları yanıtlayın",
   "vendorApproved": "{{name}} onaylandı.",
   "startUseTitle": "{{name}} kullanımda olarak işaretlensin mi?",
-  "startUseHint": "{{name}} için durum “Onaylandı” iken “Kullanımda” olarak değişir.",
+  "startUseHint": "{{name}} için “Onaylandı” durumu “Kullanımda” olarak değişir.",
   "vendorInUse": "{{name}} artık kullanımda.",
   "addEvidence": "Gerekli kanıtı ekleyin: {{evidence}}.",
   "findingLimit": "Her bulgu başlığı en fazla {{number}} karakter olabilir.",
@@ -573,9 +573,9 @@
   "likelihood4": "Yüksek olasılıklı",
   "likelihood5": "Neredeyse kesin",
   "impact1": "İhmal edilebilir",
-  "impact2": "Hafif",
+  "impact2": "Küçük",
   "impact3": "Orta",
   "impact4": "Büyük",
-  "impact5": "Çok ağır",
+  "impact5": "Ciddi",
   "tierScopeHint": "Seviye, bu tedarikçinin ne sıklıkta inceleneceğini ve incelemenin kapsamını belirler."
 }
