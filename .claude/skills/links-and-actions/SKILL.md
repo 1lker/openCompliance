@@ -44,8 +44,11 @@ Rules: DESIGN.md §4.4, §4.6, §4.10, §1.6 Footer, §1.8. Components: `apps/we
 - Sort: `SortMenu`, outlined, current order as its label, icon-only below 640 px, last in `FilterBar`; no `variant`.
 - Overlay footers: `OverlayFooterActions` (via `FormDrawer`, `Dialogs`): `Cancel`, secondaries, the primary last from
   640 px; stacked full width below, primary first. The disabled reason sits at the start of the row.
-- Sizes: the shared layer sets them (28 px in header and region rows at a fine pointer from 640 px, 32 px elsewhere,
-  44 px touch targets below 640 px). Screens never pass `size="sm"` (lint).
+- Sizes (DESIGN.md §4.8 "Control sizes"): one density. Every button, the header `⋯`, `SortMenu`, toggles, segmented
+  controls and pager steps take the default `md`, 32 px at a fine pointer (icon-only: a 32 px square), in the header,
+  region rows, the filter row and footers alike, so header actions line up with the filter row. `sm` (28 px) only in
+  log rows, pickers, menus, tab pills and inline copy buttons. Below 640 px and on touch: 44 px. Screens never pass a
+  `size`, and no wrapper repoints `--size-element-md`.
 
 ## Check
 
