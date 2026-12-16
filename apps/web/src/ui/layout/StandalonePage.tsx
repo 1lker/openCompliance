@@ -3,6 +3,7 @@ import { Layout, LayoutContent, LayoutHeader } from "@astryxdesign/core/Layout";
 import { Text } from "@astryxdesign/core/Text";
 import { VStack } from "@astryxdesign/core/VStack";
 import type { ReactNode } from "react";
+import { useTranslation } from "react-i18next";
 import { WorkspaceBrandMark } from "./BrandMark";
 import { InsidePageContext } from "./PageContext";
 import "../ui.css";
@@ -44,21 +45,22 @@ export function SignInFrame({
   appearanceMenu?: ReactNode;
   children: ReactNode;
 }) {
+  const { t } = useTranslation();
   return (
     <InsidePageContext.Provider value={true}>
       <div className="oc-sign-in-split">
-        <aside className="oc-sign-in-brand" aria-label="About Open Compliance">
+        <aside className="oc-sign-in-brand" aria-label={t("brand.about")}>
           <HStack gap={2} vAlign="center" className="oc-sign-in-brand-name">
             <WorkspaceBrandMark />
             <Text weight="semibold">Open Compliance</Text>
           </HStack>
           <VStack gap={2} className="oc-sign-in-brand-copy">
-            <Text as="p" type="large">Compliance, automated, on your own servers.</Text>
+            <Text as="p" type="large">{t("brand.tagline")}</Text>
             <Text as="p" color="secondary" className="oc-sign-in-brand-detail">
-              Evidence from the systems you already use, checked against SOC 2, ISO 27001, GDPR and more.
+              {t("brand.detail")}
             </Text>
           </VStack>
-          <Text type="supporting" color="secondary" className="oc-sign-in-brand-foot">Open source · Self-hosted · Apache 2.0</Text>
+          <Text type="supporting" color="secondary" className="oc-sign-in-brand-foot">{t("brand.footer")}</Text>
         </aside>
         <div className="oc-sign-in-main">
           <Layout
@@ -74,7 +76,7 @@ export function SignInFrame({
                     </HStack>
                     {appearanceMenu}
                   </HStack>
-                  <Text as="p" color="secondary" className="oc-sign-in-header-line">Compliance, automated, on your own servers.</Text>
+                  <Text as="p" color="secondary" className="oc-sign-in-header-line">{t("brand.tagline")}</Text>
                 </VStack>
               </LayoutHeader>
             )}
