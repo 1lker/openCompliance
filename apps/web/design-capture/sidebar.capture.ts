@@ -91,3 +91,16 @@ test("drawer 768", async ({ browser }) => {
   await page.screenshot({ path: `${out}/${label}-drawer-768.png` });
   await context.close();
 });
+
+test("collapsed flyout 1728", async ({ browser }) => {
+  const context = await browser.newContext({ viewport: { width: 1728, height: 1080 }, deviceScaleFactor: 2 });
+  const page = await context.newPage();
+  await page.addInitScript(() => window.localStorage.setItem("open-compliance.rail-collapsed", "true"));
+  await mockRichWorkspace(page);
+  await page.goto("/controls");
+  await page.waitForTimeout(1200);
+  await page.getByRole("navigation", { name: "Workspace navigation" }).getByRole("button", { name: "Program", exact: true }).click();
+  await page.waitForTimeout(600);
+  await page.screenshot({ path: `${out}/${label}-collapsed-flyout-1728.png` });
+  await context.close();
+});
