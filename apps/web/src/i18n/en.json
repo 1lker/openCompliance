@@ -13,6 +13,7 @@
     "framework": "Framework",
     "scope": "Scope",
     "type": "Audit type",
+    "typeLimit": "Use at most 100 characters for the audit type.",
     "example": "For example, surveillance or recertification",
     "start": "Target start",
     "end": "Target end",

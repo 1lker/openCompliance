@@ -1,5 +1,6 @@
 import { Button } from "@astryxdesign/core/Button";
 import { Selector } from "@astryxdesign/core/Selector";
+import { TextArea } from "@astryxdesign/core/TextArea";
 import { TextInput } from "@astryxdesign/core/TextInput";
 import { useMutation, useQuery } from "@tanstack/react-query";
 import { useEffect, useState, type ReactNode } from "react";
@@ -9,11 +10,13 @@ import type { components } from "../generated/schema";
 import { buildFrameworkOptions, useFrameworkReferenceLabels } from "../internal-audits/frameworks";
 import { sameAccess, sessionScopeKey } from "../shared/access";
 import { isRecord } from "../shared/decoders";
+import { createRequestId } from "../shared/requestId";
+import { useIsNarrow } from "../ui/breakpoints";
 import { DateField, toDateValue } from "../ui/DateField";
 import { DateText } from "../ui/DateText";
 import { useActionToast } from "../ui/feedback";
 import {
-  ActionLink, DividerRows, InlineRow, Page, PageFailure, RowSection, RowSections, TimelineEntry,
+  ActionLink, DividerRows, FormRow, InlineRow, Page, PageFailure, RowSection, RowSections, TimelineEntry,
 } from "../ui/layout";
 import { FormDrawer } from "../ui/overlay/FormDrawer";
 import { DividerRowsSkeleton } from "../ui/states/PageSkeleton";
@@ -60,6 +63,7 @@ export function AuditProgramme({ access, toolbar, onAccessChange }: {
   onAccessChange: () => void;
 }) {
   const { t } = useTranslation();
+  const narrow = useIsNarrow();
   const toast = useActionToast();
   const [editor, setEditor] = useState<Editor>();
   const { packs, formatCode } = useFrameworkReferenceLabels(access, true);
@@ -100,7 +104,7 @@ export function AuditProgramme({ access, toolbar, onAccessChange }: {
   const add = () => open({
     mode: "edit",
     plan: {
-      id: crypto.randomUUID(), revision: 0, framework: "", scope: "", auditType: "",
+      id: createRequestId("plan"), revision: 0, framework: "", scope: "", auditType: "",
       targetStart: "", targetEnd: "", engagementId: null,
     },
   });
@@ -133,26 +137,31 @@ export function AuditProgramme({ access, toolbar, onAccessChange }: {
           {Array.from(byStartYear(query.data), ([year, plans]) => (
             <RowSection key={year} label={year} count={plans.length}>
               <DividerRows as="ol" aria-label={year}>
-                {plans.map((plan) => (
-                  <TimelineEntry
-                    key={plan.id}
-                    title={plan.scope}
-                    meta={[
-                      <><DateText value={plan.targetStart} /> – <DateText value={plan.targetEnd} /></>,
-                      formatCode(plan.framework), plan.auditType,
-                    ]}
-                    actions={(
-                      <InlineRow>
-                        {plan.engagementId ? (
-                          <ActionLink label={t("programme.open")} href={engagementHref({ engagementId: plan.engagementId })} />
-                        ) : (
-                          <Button variant="ghost" label={t("programme.link")} onClick={() => open({ mode: "link", plan })} />
-                        )}
-                        <Button variant="ghost" label={t("programme.editAction")} onClick={() => open({ mode: "edit", plan })} />
-                      </InlineRow>
-                    )}
-                  />
-                ))}
+                {plans.map((plan) => {
+                  const actions = (
+                    <InlineRow>
+                      {plan.engagementId ? (
+                        <ActionLink label={t("programme.open")} href={engagementHref({ engagementId: plan.engagementId })} />
+                      ) : (
+                        <Button variant="ghost" label={t("programme.link")} onClick={() => open({ mode: "link", plan })} />
+                      )}
+                      <Button variant="ghost" label={t("programme.editAction")} onClick={() => open({ mode: "edit", plan })} />
+                    </InlineRow>
+                  );
+                  return (
+                    <TimelineEntry
+                      key={plan.id}
+                      title={plan.scope}
+                      meta={[
+                        <><DateText value={plan.targetStart} /> – <DateText value={plan.targetEnd} /></>,
+                        formatCode(plan.framework), plan.auditType,
+                      ]}
+                      actions={narrow ? undefined : actions}
+                    >
+                      {narrow && actions}
+                    </TimelineEntry>
+                  );
+                })}
               </DividerRows>
             </RowSection>
           ))}
@@ -177,10 +186,12 @@ function PlanDrawer({ editor, access, frameworks, onClose, onSave, saving, error
   const linking = editor.mode === "link";
   const missing = !plan.framework || !plan.scope.trim() || !plan.auditType.trim() || !plan.targetStart || !plan.targetEnd;
   const reason = linking ? (!plan.engagementId ? t("programme.choose") : undefined)
+    : plan.auditType.length > 100 ? t("programme.typeLimit")
     : missing ? t("programme.required") : plan.targetEnd < plan.targetStart ? t("programme.order") : undefined;
   return (
     <FormDrawer
       title={linking ? t("programme.link") : plan.revision ? t("programme.edit") : t("programme.new")}
+      subtitle={linking ? plan.scope : undefined}
       size="wide"
       isDirty={plan !== editor.plan}
       isSubmitting={saving}
@@ -197,16 +208,17 @@ function PlanDrawer({ editor, access, frameworks, onClose, onSave, saving, error
         <>
           <Selector label={t("programme.framework")} options={frameworks} value={plan.framework}
             onChange={(value) => update({ framework: value ?? "" })} />
-          <TextInput label={t("programme.scope")} value={plan.scope} maxLength={500}
+          <TextArea rows={2} label={t("programme.scope")} value={plan.scope} maxLength={500}
             onChange={(scope) => update({ scope })} />
           <TextInput label={t("programme.type")} description={t("programme.example")} value={plan.auditType}
-            maxLength={100} onChange={(auditType) => update({ auditType })} />
-          <InlineRow>
+            onChange={(auditType) => update({ auditType })}
+            status={plan.auditType.length > 100 ? { type: "error", message: t("programme.typeLimit") } : undefined} />
+          <FormRow>
             <DateField label={t("programme.start")} utcSuffix={false} value={toDateValue(plan.targetStart)}
               onChange={(value) => update({ targetStart: value ?? "" })} />
             <DateField label={t("programme.end")} utcSuffix={false} value={toDateValue(plan.targetEnd)}
               onChange={(value) => update({ targetEnd: value ?? "" })} />
-          </InlineRow>
+          </FormRow>
           {plan.engagementId && (
             <Button variant="secondary" label={t("programme.unlink")} onClick={() => update({ engagementId: null })} />
           )}

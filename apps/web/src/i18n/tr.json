@@ -13,6 +13,7 @@
     "framework": "Çerçeve",
     "scope": "Kapsam",
     "type": "Denetim türü",
+    "typeLimit": "Denetim türü için en fazla 100 karakter kullanın.",
     "example": "Örneğin, gözetim veya yeniden belgelendirme",
     "start": "Hedef başlangıç",
     "end": "Hedef bitiş",

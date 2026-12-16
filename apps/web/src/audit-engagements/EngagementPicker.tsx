@@ -5,6 +5,7 @@ import type { WorkspaceAccess } from "../api";
 import { sameAccess, sessionScopeKey } from "../shared/access";
 import { DateText } from "../ui/DateText";
 import { RecordPicker } from "../ui/pickers/RecordPicker";
+import { assuranceLabel, isAuditTypeStated } from "./assurance";
 import { EngagementLifecycleState } from "./EngagementStates";
 import { dayBefore } from "./helpers";
 import { listAuditEngagements } from "./transport";
@@ -30,7 +31,7 @@ export function EngagementPicker({ access, selected, onChange }: {
   const records = (query.data?.pages ?? []).flatMap((page) => page.engagements.map((entry) => ({
     key: entry.id,
     title: entry.title,
-    kind: t("programme.choices"),
+    kind: isAuditTypeStated(entry.assuranceType) ? assuranceLabel(entry.assuranceType) : "",
     result: <EngagementLifecycleState engagement={entry} />,
     date: entry.asOfOn ? <DateText value={entry.asOfOn} /> : (
       <><DateText value={entry.periodFrom} /> – <DateText value={dayBefore(entry.periodUntil)} /></>
