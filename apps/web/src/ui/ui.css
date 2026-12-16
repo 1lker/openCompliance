@@ -2458,6 +2458,9 @@ a:has(.oc-break-at-separators) {
   display: flex;
   flex-direction: column;
   gap: var(--spacing-2);
+  min-inline-size: 0;
+}
+
 /* A segmented bar's legend key: a short piece of the same fill as its part of the bar, so key and part always match. */
 .oc-segment-key {
   display: inline-block;
