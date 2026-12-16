@@ -1880,5 +1880,8 @@
   "reviewSchedule": "Gözden geçirme takvimi",
   "followUpRequest": "Takip talebi",
   "request": "Talep",
-  "remediation": "Düzeltme"
+  "remediation": "Düzeltme",
+  "sourceAndLicence": "Kaynak ve lisans",
+  "outline": "Yapı",
+  "packFile": "Paket dosyası"
 }

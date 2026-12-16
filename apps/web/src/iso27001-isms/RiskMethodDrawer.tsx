@@ -1,7 +1,6 @@
 import { formatCount } from "../i18n/incidents-actions-registers";
 import { useTranslation } from "react-i18next";
 import { Button } from "@astryxdesign/core/Button";
-import { Divider } from "@astryxdesign/core/Divider";
 import { TextArea } from "@astryxdesign/core/TextArea";
 import { TextInput } from "@astryxdesign/core/TextInput";
 import { useEffect, useRef, useState } from "react";
@@ -9,7 +8,7 @@ import type { WorkspaceAccess } from "../api";
 import { apiErrorCode, isAuthError, type ApiError } from "../shared/apiError";
 import { codePointLength, trimProgramText } from "../shared/decoders";
 import { TEXT_MAX, TITLE_MAX } from "../shared/limits";
-import { PeekBlock } from "../ui/overlay/PeekBlock";
+import { FormSection } from "../ui/forms/FormSection";
 import { FormDrawer } from "../ui/overlay/FormDrawer";
 import {
   upsertRiskAssessmentMethod,
@@ -172,9 +171,7 @@ export default function RiskMethodDrawer({
     <FormDrawer
       cancelLabel={t("cancel")}
       title={existing ? t("editRiskAssessmentMethod") : t("documentRiskAssessmentMethod")}
-      subtitle={existing
-        ? t("savesRevision", { value: formatCount(existing.revision + 1) })
-        : t("recordsYourOrganisationSISO27001Clause")}
+      subtitle={existing ? t("savesRevision", { value: formatCount(existing.revision + 1) }) : undefined}
       size="wide"
       isOpen
       onClose={onClose}
@@ -203,16 +200,20 @@ export default function RiskMethodDrawer({
         />
       )}
 
-      <TextInput
-        label={t("methodTitle")}
-        value={title}
-        onChange={(value) => { setTitle(value); setError(""); }}
-        isDisabled={busy}
-        status={fieldError(title, t("methodTitle"), TITLE_MAX)}
-      />
+      <FormSection
+        title={t("basics")}
+        description={existing ? undefined : t("recordsYourOrganisationSISO27001Clause")}
+      >
+        <TextInput
+          label={t("methodTitle")}
+          value={title}
+          onChange={(value) => { setTitle(value); setError(""); }}
+          isDisabled={busy}
+          status={fieldError(title, t("methodTitle"), TITLE_MAX)}
+        />
+      </FormSection>
 
-      <Divider />
-      <PeekBlock title={t("likelihoodScale")}>
+      <FormSection title={t("likelihoodScale")}>
         <TextArea
           label={t("lowLikelihood")}
           value={likelihoodLow}
@@ -240,10 +241,9 @@ export default function RiskMethodDrawer({
           isDisabled={busy}
           status={fieldError(likelihoodHigh, t("highLikelihood"))}
         />
-      </PeekBlock>
+      </FormSection>
 
-      <Divider />
-      <PeekBlock title={t("impactScale")}>
+      <FormSection title={t("impactScale")}>
         <TextArea
           label={t("lowImpact")}
           value={impactLow}
@@ -271,10 +271,9 @@ export default function RiskMethodDrawer({
           isDisabled={busy}
           status={fieldError(impactHigh, t("highImpact"))}
         />
-      </PeekBlock>
+      </FormSection>
 
-      <Divider />
-      <PeekBlock title={t("evaluationAcceptanceAndCadence")}>
+      <FormSection title={t("evaluationAcceptanceAndCadence")}>
         <TextArea
           label={t("ratingMatrixAndEvaluationCriteria")}
           description={t("howInherentAndResidualLikelihoodAndImpact")}
@@ -305,7 +304,7 @@ export default function RiskMethodDrawer({
           isDisabled={busy}
           status={fieldError(reviewCadenceNote, t("reviewCadence"))}
         />
-      </PeekBlock>
+      </FormSection>
     </FormDrawer>
   );
 }

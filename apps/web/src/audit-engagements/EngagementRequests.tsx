@@ -19,6 +19,7 @@ import { DateField, toDateValue } from "../ui/DateField";
 import { DateText } from "../ui/DateText";
 import { useActionToast } from "../ui/feedback";
 import { ContentStack, DividerRows, Facts, InlineFacts, InlineRow, ListRow, PageFailure, Rows, TightStack } from "../ui/layout";
+import { FormSection } from "../ui/forms/FormSection";
 import { FormDrawer } from "../ui/overlay/FormDrawer";
 import { InfoDrawer } from "../ui/overlay/InfoDrawer";
 import { PeekBlock } from "../ui/overlay/PeekBlock";
@@ -259,22 +260,24 @@ function ImportDrawer({ access, engagement, isOpen, onClose, onImported, onAuthF
       disabledReason={missing}
       error={write.error || undefined}
     >
-      <Text as="p" color="secondary">
-        Save the auditor's list as CSV with a header row. Columns: key and title, and optionally detail and due
-        (YYYY-MM-DD). A row whose key this engagement already has is skipped, so importing an updated list adds only the
-        new requests.
-      </Text>
-      <FileInput label="CSV file" value={file} accept=".csv,text/csv" isDisabled={write.busy}
-        onChange={(value) => void choose(value)} />
+      <FormSection title="File">
+        <Text as="p" color="secondary">
+          Save the auditor's list as CSV with a header row. Columns: key and title, and optionally detail and due
+          (YYYY-MM-DD). A row whose key this engagement already has is skipped, so importing an updated list adds only the
+          new requests.
+        </Text>
+        <FileInput label="CSV file" value={file} accept=".csv,text/csv" isDisabled={write.busy}
+          onChange={(value) => void choose(value)} />
+      </FormSection>
       {preview && preview.problems.length > 0 && (
-        <PeekBlock title="Problems">
+        <FormSection title="Problems">
           <DividerRows kind="log" aria-label="Problems in the file">
             {preview.problems.slice(0, 20).map((problem) => <Text key={problem}>{problem}</Text>)}
           </DividerRows>
-        </PeekBlock>
+        </FormSection>
       )}
       {preview && preview.problems.length === 0 && preview.rows.length > 0 && (
-        <PeekBlock title={`${plural(preview.rows.length, "request")} to import`}>
+        <FormSection title={`${plural(preview.rows.length, "request")} to import`}>
           <Rows kind="log" aria-label="Requests to import" listStyle="none">
             {preview.rows.slice(0, 8).map((row) => (
               <ListRow key={row.key} title={<><Text color="secondary">{row.key}</Text> <bdi>{row.title}</bdi></>}
@@ -282,7 +285,7 @@ function ImportDrawer({ access, engagement, isOpen, onClose, onImported, onAuthF
             ))}
           </Rows>
           {preview.rows.length > 8 && <Text color="secondary">And {plural(preview.rows.length - 8, "more")}.</Text>}
-        </PeekBlock>
+        </FormSection>
       )}
     </FormDrawer>
   );
@@ -642,8 +645,12 @@ function RequestPanel({ access, engagement, request, locked, onClose, onChanged,
               ...(operator && current.importKey ? [{ label: "List key", value: current.importKey }] : []),
             ]}
           />
-          {current.detail && <WrittenText>{current.detail}</WrittenText>}
         </PeekBlock>
+        {current.detail && (
+          <PeekBlock title="Details">
+            <WrittenText>{current.detail}</WrittenText>
+          </PeekBlock>
+        )}
         {write.error && <Banner status="error" title={write.error} />}
         {detail.isError && <PageFailure kind="load" title="The request could not be loaded" onRetry={() => void detail.refetch()} />}
         {!shown && !detail.isError && <RegionSkeleton label="Loading request" rows={3} />}

@@ -17,6 +17,7 @@ import { createRequestId } from "../shared/requestId";
 import { withRequestTimeout } from "../shared/timeouts";
 import { useActionToast, useServerError } from "../ui/feedback";
 import { useDebouncedSearch } from "../ui/forms/useDebouncedSearch";
+import { FormSection } from "../ui/forms/FormSection";
 import { FormDrawer } from "../ui/overlay/FormDrawer";
 import { questionnaireKeys } from "./queries";
 import {
@@ -159,60 +160,64 @@ export default function AnswerQuestionDrawer({
       error={serverError.shown}
       onFormChange={serverError.edited}
     >
-      <Text><bdi>{question.question}</bdi></Text>
-      <TextInput
-        label={t("questionnaires.findAnswer")}
-        type="search"
-        enterKeyHint="search"
-        placeholder={t("questionnaires.findHint")}
-        value={searchBox.draft}
-        onChange={searchBox.onChange}
-        onKeyDown={searchBox.onKeyDown}
-        isDisabled={busy}
-      />
-      {searchText !== "" && (results.length > 0 ? (
-        <RadioList
-          label={t("questionnaires.libraryAnswers")}
-          isLabelHidden
-          value={picked?.id ?? ""}
-          isDisabled={busy}
-          onChange={(id) => {
-            const chosen = results.find((entry) => entry.id === id) ?? null;
-            setPicked(chosen);
-            if (chosen) setAnswer(chosen.answer);
-          }}
-        >
-          {results.map((entry) => (
-            <RadioListItem key={entry.id} value={entry.id} label={entry.question} description={entry.answer} />
-          ))}
-        </RadioList>
-      ) : library.isFetched && (
-        <Text type="supporting" color="secondary">{t("questionnaires.noResults")}</Text>
-      ))}
-      <TextArea
-        label={t("questionnaires.answer")}
-        description={source}
-        value={answer}
-        onChange={setAnswer}
-        status={problem ? { type: "error", message: problem } : undefined}
-        isDisabled={busy}
-      />
-      <CheckboxInput
-        label={t("questionnaires.approval")}
-        description={t("questionnaires.approvedHint")}
-        value={approved}
-        onChange={setApproved}
-        isDisabled={busy}
-      />
-      {approved && !fromLibrary && question.source !== "library" && (
-        <CheckboxInput
-          label={t("questionnaires.addToLibrary")}
-          description={t("questionnaires.addHint")}
-          value={toLibrary}
-          onChange={setToLibrary}
+      <FormSection title={t("questionnaires.question")}>
+        <Text><bdi>{question.question}</bdi></Text>
+        <TextInput
+          label={t("questionnaires.findAnswer")}
+          type="search"
+          enterKeyHint="search"
+          placeholder={t("questionnaires.findHint")}
+          value={searchBox.draft}
+          onChange={searchBox.onChange}
+          onKeyDown={searchBox.onKeyDown}
           isDisabled={busy}
         />
-      )}
+        {searchText !== "" && (results.length > 0 ? (
+          <RadioList
+            label={t("questionnaires.libraryAnswers")}
+            isLabelHidden
+            value={picked?.id ?? ""}
+            isDisabled={busy}
+            onChange={(id) => {
+              const chosen = results.find((entry) => entry.id === id) ?? null;
+              setPicked(chosen);
+              if (chosen) setAnswer(chosen.answer);
+            }}
+          >
+            {results.map((entry) => (
+              <RadioListItem key={entry.id} value={entry.id} label={entry.question} description={entry.answer} />
+            ))}
+          </RadioList>
+        ) : library.isFetched && (
+          <Text type="supporting" color="secondary">{t("questionnaires.noResults")}</Text>
+        ))}
+      </FormSection>
+      <FormSection title={t("questionnaires.answer")}>
+        <TextArea
+          label={t("questionnaires.answer")}
+          description={source}
+          value={answer}
+          onChange={setAnswer}
+          status={problem ? { type: "error", message: problem } : undefined}
+          isDisabled={busy}
+        />
+        <CheckboxInput
+          label={t("questionnaires.approval")}
+          description={t("questionnaires.approvedHint")}
+          value={approved}
+          onChange={setApproved}
+          isDisabled={busy}
+        />
+        {approved && !fromLibrary && question.source !== "library" && (
+          <CheckboxInput
+            label={t("questionnaires.addToLibrary")}
+            description={t("questionnaires.addHint")}
+            value={toLibrary}
+            onChange={setToLibrary}
+            isDisabled={busy}
+          />
+        )}
+      </FormSection>
     </FormDrawer>
   );
 }

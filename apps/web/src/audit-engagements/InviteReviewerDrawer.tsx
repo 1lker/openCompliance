@@ -122,7 +122,7 @@ export default function InviteReviewerDrawer({ access, isOpen, team, busy, error
   }
 
   return (
-    <FormDrawer isOpen={isOpen} title="Invite reviewer" subtitle="They see this engagement once it is released, until its access ends." size="wide"
+    <FormDrawer isOpen={isOpen} title="Invite reviewer" size="wide"
       onClose={onClose} onSubmit={submit} submitLabel="Invite reviewer" isSubmitting={busy}
       isDirty={memberId !== undefined || displayName !== "" || contactEmail !== "" || oidcSubject !== "" || lead}
       isSubmitDisabled={directory.status !== "ready"}
@@ -138,7 +138,7 @@ export default function InviteReviewerDrawer({ access, isOpen, team, busy, error
       )}
       {directory.status === "ready" && (
         <>
-          <RadioList label="Who" value={mode} isDisabled={busy}
+          <RadioList label="Who" description="They see this engagement once it is released, until its access ends." value={mode} isDisabled={busy}
             onChange={(value) => { setModeChoice(value === "new" ? "new" : "member"); setErrors({}); }}>
             <RadioListItem value="member" label="Existing reviewer" isDisabled={!hasEligibleExisting}
               description={hasEligibleExisting

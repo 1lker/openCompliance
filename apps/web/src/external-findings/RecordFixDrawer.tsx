@@ -11,6 +11,7 @@ import {
   type DocumentLimits,
 } from "../evidence-documents/transport";
 import { createRequestId } from "../shared/requestId";
+import { FormSection } from "../ui/forms/FormSection";
 import { FormDrawer } from "../ui/overlay/FormDrawer";
 import { chosenFileError } from "./helpers";
 
@@ -72,9 +73,6 @@ export function RecordFixDrawer({
     <FormDrawer
       isOpen={isOpen}
       title={label}
-      subtitle={isReplacing
-        ? "Replaces the unverified fix document. Earlier fix documents stay in task history."
-        : "Uploads the fix document so program management can verify it."}
       onClose={onClose}
       onSubmit={handleSubmit}
       submitLabel={label}
@@ -83,46 +81,48 @@ export function RecordFixDrawer({
       disabledReason={missing}
       error={error || undefined}
     >
-      <FileInput
-        label="Fix document"
-        value={file}
-        accept={fileLimits ? acceptedFiles(fileLimits) : undefined}
-        description={fileLimits ? `${allowedTypesText(fileLimits)}, up to ${formatBytes(fileLimits.maxBytes)}.` : undefined}
-        isDisabled={busy}
-        status={submitted && fileError ? { type: "error", message: fileError } : undefined}
-        onChange={(next) => {
-          const chosen = Array.isArray(next) ? next[0] ?? null : next;
-          setFile(chosen);
-          requestIdRef.current = undefined;
-          if (chosen && !title.trim()) {
-            setTitle(chosen.name.replace(/\.[^.]+$/, ""));
-          }
-        }}
-      />
-      <TextInput
-        label="Document title"
-        value={title}
-        isDisabled={busy}
-        onChange={(next) => {
-          setTitle(next);
-          requestIdRef.current = undefined;
-        }}
-      />
-      <Selector
-        label="Classification"
-        value={classification}
-        isDisabled={busy}
-        onChange={(value) => {
-          if (value) {
-            setClassification(value as Classification);
+      <FormSection title="Document" description={isReplacing ? "Replaces the unverified fix document. Earlier fix documents stay in task history." : "Uploads the fix document so program management can verify it."}>
+        <FileInput
+          label="Fix document"
+          value={file}
+          accept={fileLimits ? acceptedFiles(fileLimits) : undefined}
+          description={fileLimits ? `${allowedTypesText(fileLimits)}, up to ${formatBytes(fileLimits.maxBytes)}.` : undefined}
+          isDisabled={busy}
+          status={submitted && fileError ? { type: "error", message: fileError } : undefined}
+          onChange={(next) => {
+            const chosen = Array.isArray(next) ? next[0] ?? null : next;
+            setFile(chosen);
             requestIdRef.current = undefined;
-          }
-        }}
-        options={(Object.keys(classificationLabels) as Classification[]).map((value) => ({
-          value,
-          label: classificationLabels[value],
-        }))}
-      />
+            if (chosen && !title.trim()) {
+              setTitle(chosen.name.replace(/\.[^.]+$/, ""));
+            }
+          }}
+        />
+        <TextInput
+          label="Document title"
+          value={title}
+          isDisabled={busy}
+          onChange={(next) => {
+            setTitle(next);
+            requestIdRef.current = undefined;
+          }}
+        />
+        <Selector
+          label="Classification"
+          value={classification}
+          isDisabled={busy}
+          onChange={(value) => {
+            if (value) {
+              setClassification(value as Classification);
+              requestIdRef.current = undefined;
+            }
+          }}
+          options={(Object.keys(classificationLabels) as Classification[]).map((value) => ({
+            value,
+            label: classificationLabels[value],
+          }))}
+        />
+      </FormSection>
     </FormDrawer>
   );
 }

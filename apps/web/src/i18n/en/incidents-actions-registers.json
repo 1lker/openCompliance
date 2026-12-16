@@ -1926,5 +1926,11 @@
     }
   },
   "basics": "Basics",
-  "peopleAndTiming": "People and timing"
+  "peopleAndTiming": "People and timing",
+  "assessment": "Assessment",
+  "ownershipAndReview": "Ownership and review",
+  "ownershipAndTarget": "Ownership and target",
+  "ownershipAndSchedule": "Ownership and schedule",
+  "applicabilityAndControls": "Applicability and controls",
+  "approval": "Approval"
 }

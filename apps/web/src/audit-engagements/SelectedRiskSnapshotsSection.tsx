@@ -152,7 +152,6 @@ function SelectRiskSnapshotDrawer({
   return (
     <FormDrawer
       title="Select risk assessment snapshot"
-      subtitle="Frozen snapshots preserve ratings, treatment plans and acceptances as captured."
       isOpen
       onClose={onClose}
       onSubmit={() => void submit()}
@@ -172,6 +171,7 @@ function SelectRiskSnapshotDrawer({
       )}
       <Selector
         label="Risk assessment snapshot"
+        description="Frozen snapshots preserve ratings, treatment plans and acceptances as captured."
         placeholder={snapshots.status === "loading" ? "Loading snapshots…" : options.length > 0 ? "Choose a frozen snapshot" : "No other frozen snapshots"}
         options={options}
         value={selectedId || null}

@@ -1926,5 +1926,11 @@
     }
   },
   "basics": "Temel bilgiler",
-  "peopleAndTiming": "Kişiler ve zamanlama"
+  "peopleAndTiming": "Kişiler ve zamanlama",
+  "assessment": "Değerlendirme",
+  "ownershipAndReview": "Sahiplik ve gözden geçirme",
+  "ownershipAndTarget": "Sahiplik ve hedef",
+  "ownershipAndSchedule": "Sahiplik ve takvim",
+  "applicabilityAndControls": "Uygulanabilirlik ve kontroller",
+  "approval": "Onay"
 }

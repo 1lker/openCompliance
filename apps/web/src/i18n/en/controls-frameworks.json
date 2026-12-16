@@ -1880,5 +1880,8 @@
   "reviewSchedule": "Review schedule",
   "followUpRequest": "Follow-up request",
   "request": "Request",
-  "remediation": "Remediation"
+  "remediation": "Remediation",
+  "sourceAndLicence": "Source and licence",
+  "outline": "Outline",
+  "packFile": "Pack file"
 }
