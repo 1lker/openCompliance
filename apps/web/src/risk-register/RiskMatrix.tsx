@@ -8,6 +8,7 @@ import { TileGrid } from "../ui/layout/Grids";
 import { SeverityCell } from "../ui/layout/SeverityCell";
 import { useIsNarrow } from "../ui/breakpoints";
 import { useState } from "react";
+import { VisuallyHidden } from "@astryxdesign/core/VisuallyHidden";
 import {
   impactScores, likelihoodScores, riskLevels, riskScoresOf, RISK_SCORES, scoreLevel, type Risk, type RiskLevel, type RiskScore,
 } from "./transport";
@@ -65,9 +66,10 @@ function Matrix({ assessment, counts, selected, onChange, isNarrow }: {
   const columns: TableColumn<MatrixRow>[] = [
     {
       key: "likelihood",
-      header: "Likelihood / Impact",
-      width: proportional(2.5, { minWidth: 0 }),
-      renderCell: ({ likelihood }) => (
+      header: isNarrow ? <VisuallyHidden>Likelihood / Impact</VisuallyHidden> : "Likelihood / Impact",
+      // A phone keeps the five cells wide enough to press: its rows say their score, and each cell's name the words.
+      width: proportional(isNarrow ? 1 : 2.5, { minWidth: 0 }),
+      renderCell: ({ likelihood }) => isNarrow ? <Text hasTabularNumbers>{likelihood}</Text> : (
         <InlineRow><Text hasTabularNumbers>{likelihood}</Text><Text color="secondary">{likelihoodScores[likelihood]}</Text></InlineRow>
       ),
     },
@@ -101,6 +103,7 @@ function Matrix({ assessment, counts, selected, onChange, isNarrow }: {
     <TightStack>
       {!isNarrow && <Text weight="medium">{name}</Text>}
       <Table aria-label={`${name} risk matrix, likelihood by impact`} data={rows} idKey="likelihood" columns={columns} dividers="none" />
+      {isNarrow && <Text type="supporting" color="secondary">Rows are likelihood, columns impact, from 1 to 5.</Text>}
     </TightStack>
   );
 }
