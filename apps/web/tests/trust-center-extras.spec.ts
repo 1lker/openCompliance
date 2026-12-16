@@ -2,11 +2,14 @@ import { expect, test, type Page } from "@playwright/test";
 import type { WorkspaceAccess } from "../src/api";
 import type { components } from "../src/generated/schema";
 import { person } from "./support/people";
+import { dismissToasts, notifications } from "./support/toast";
 
 type Overview = components["schemas"]["TrustCenterOverview"];
 type Settings = components["schemas"]["TrustCenterSettings"];
 type Document = components["schemas"]["TrustCenterDocument"];
 type PublicTrustCenter = components["schemas"]["PublicTrustCenter"];
+type CustomDomain = components["schemas"]["CustomDomain"];
+type Faq = components["schemas"]["TrustCenterFaq"];
 
 const operator: WorkspaceAccess = {
   workspaceId: "northwind",
@@ -59,6 +62,11 @@ function settings(overrides: Partial<Settings> = {}): Settings {
     privacyUrl: null,
     links: [],
     autoApproveDomains: [],
+    ndaExempt: [],
+    brandAccent: null,
+    faviconUrl: null,
+    faqs: [],
+    customDomain: null,
     updatedAt: null,
     updatedBy: null,
     ...overrides,
@@ -81,8 +89,36 @@ function overview(overrides: Partial<Overview> = {}): Overview {
   };
 }
 
-/** Serves the overview and records every settings update, answering with the merged settings. */
-async function serveTrustCenter(page: Page, initial: Overview) {
+const DOMAIN = "trust.northwind.example";
+const CHECKED_AT = "2026-12-14T09:30:00Z";
+
+/** A custom domain as the server shows it once saved: its DNS records to publish, not found yet. */
+function unverifiedDomain(domain: string): CustomDomain {
+  return {
+    domain,
+    verificationName: `_open-compliance-challenge.${domain}`,
+    verificationValue: `open-compliance-verification=${"5e".repeat(16)}`,
+    aliasTarget: "trust.compliance.example.test",
+    verifiedAt: null,
+    checkedAt: null,
+    alias: null,
+    serving: false,
+  };
+}
+
+/** What a DNS check answers: the proof found, or a refusal with its status and error code. */
+type DomainCheck = "found" | { status: number; error: string };
+
+/**
+ * Serves the overview and records every settings update, answering with the merged settings. A saved
+ * custom domain comes back with its records to publish. Each DNS check takes the next of `domainChecks`
+ * and records its body in `checks`.
+ */
+async function serveTrustCenter(
+  page: Page,
+  initial: Overview,
+  { domainChecks = [], checks = [] }: { domainChecks?: DomainCheck[]; checks?: unknown[] } = {},
+) {
   let current = initial;
   const updates: Record<string, unknown>[] = [];
   await page.route("**/api/authentication", (route) => route.fulfill({ json: { oidc: false } }));
@@ -93,8 +129,14 @@ async function serveTrustCenter(page: Page, initial: Overview) {
   await page.route("**/api/trust-center/settings", (route) => {
     const body = route.request().postDataJSON() as Record<string, unknown>;
     updates.push(body);
-    const { workspaceId: _workspace, memberId: _member, frameworks, ...changes } = body;
-    const next = { ...current.settings, ...changes } as Settings;
+    const { workspaceId: _workspace, memberId: _member, frameworks, customDomain, ...changes } = body;
+    const next = {
+      ...current.settings,
+      ...changes,
+      ...(customDomain === undefined
+        ? {}
+        : { customDomain: typeof customDomain === "string" ? unverifiedDomain(customDomain) : null }),
+    } as Settings;
     current = {
       ...current,
       settings: next,
@@ -109,6 +151,22 @@ async function serveTrustCenter(page: Page, initial: Overview) {
         : current.frameworks,
     };
     return route.fulfill({ json: { access: operator, settings: next } });
+  });
+  await page.route("**/api/trust-center/custom-domain/check", (route) => {
+    checks.push(route.request().postDataJSON());
+    const answer = domainChecks.shift() ?? "found";
+    const domain = current.settings.customDomain;
+    if (answer !== "found" || !domain) {
+      return route.fulfill(answer === "found"
+        ? { status: 404, json: { error: "not_found" } }
+        : { status: answer.status, json: { error: answer.error } });
+    }
+    const checked = {
+      ...current.settings,
+      customDomain: { ...domain, verifiedAt: CHECKED_AT, checkedAt: CHECKED_AT, alias: domain.aliasTarget },
+    };
+    current = { ...current, settings: checked };
+    return route.fulfill({ json: { access: operator, settings: checked } });
   });
   return updates;
 }
@@ -185,6 +243,144 @@ test("work domains approved on arrival are sent lowercased, once each, and a wro
   await expect(page.getByText("Waits for you until this server can send email")).toBeVisible();
 });
 
+const faqs: Faq[] = [
+  { question: "Where is customer data stored?", answer: "In two EU regions." },
+  { question: "Do you run penetration tests?", answer: "Yes, an outside firm tests every year." },
+  { question: "Who can see our data?", answer: "Only named support staff, after you ask." },
+];
+
+function questionsList(page: Page) {
+  return page.getByRole("region", { name: "Questions and answers", exact: true })
+    .getByRole("list", { name: "Questions on the public page" });
+}
+
+test("an operator adds a question, then edits it by clicking its row", async ({ page }) => {
+  const updates = await serveTrustCenter(page, overview());
+  await page.goto("/trust-center");
+
+  await page.getByRole("region", { name: "Questions and answers", exact: true })
+    .getByRole("button", { name: "Add question", exact: true }).click();
+  const add = page.getByRole("dialog", { name: "Add question" });
+  await add.getByRole("textbox", { name: /^Question/ }).fill("  Where is customer data stored?  ");
+  await add.getByRole("textbox", { name: /^Answer/ }).fill("In two EU regions.\nBackups stay in them too.\n");
+  await add.getByRole("button", { name: "Add question", exact: true }).click();
+  await expect(add).toBeHidden();
+  expect(updates).toHaveLength(1);
+  expect(updates[0]!.faqs).toEqual([
+    { question: "Where is customer data stored?", answer: "In two EU regions.\nBackups stay in them too." },
+  ]);
+
+  const row = questionsList(page).getByRole("listitem");
+  await expect(row).toHaveCount(1);
+  await row.getByText(/^In two EU regions\./).click();
+  const edit = page.getByRole("dialog", { name: "Edit question" });
+  await expect(edit.getByRole("textbox", { name: /^Question/ })).toHaveValue("Where is customer data stored?");
+  await edit.getByRole("textbox", { name: /^Answer/ }).fill("In one EU region.");
+  await edit.getByRole("button", { name: "Save question", exact: true }).click();
+  await expect(edit).toBeHidden();
+  expect(updates).toHaveLength(2);
+  expect(updates[1]!.faqs).toEqual([{ question: "Where is customer data stored?", answer: "In one EU region." }]);
+  await expect(row).toContainText("In one EU region.");
+});
+
+test("a question moves down, and another is removed once the operator confirms", async ({ page }) => {
+  const updates = await serveTrustCenter(page, overview({ settings: settings({ faqs }) }));
+  await page.goto("/trust-center");
+  const rows = questionsList(page).getByRole("listitem");
+  await expect(rows).toHaveCount(3);
+
+  await questionsList(page).getByRole("button", { name: `Actions for ${faqs[0]!.question}`, exact: true }).click();
+  await page.getByRole("menuitem", { name: "Move down", exact: true }).click();
+  await expect(rows).toContainText([faqs[1]!.question, faqs[0]!.question, faqs[2]!.question]);
+  expect(updates.at(-1)!.faqs).toEqual([faqs[1], faqs[0], faqs[2]]);
+  await expect(notifications(page).getByRole("button", { name: "Dismiss notification" })).toHaveCount(1);
+  await dismissToasts(page);
+
+  await questionsList(page).getByRole("button", { name: `Actions for ${faqs[2]!.question}`, exact: true }).click();
+  await page.getByRole("menuitem", { name: "Remove", exact: true }).click();
+  const confirm = page.getByRole("alertdialog", { name: "Remove this question?" });
+  await confirm.getByRole("button", { name: "Remove question", exact: true }).click();
+  await expect(confirm).toBeHidden();
+  expect(updates).toHaveLength(2);
+  expect(updates[1]!.faqs).toEqual([faqs[1], faqs[0]]);
+  await expect(rows).toContainText([faqs[1]!.question, faqs[0]!.question]);
+  await expect(rows).toHaveCount(2);
+});
+
+function customDomainRegion(page: Page) {
+  return page.getByRole("region", { name: "Custom domain", exact: true });
+}
+
+test("a custom domain is saved lowercased, and Check DNS shows it verified once the record is found", async ({ page }) => {
+  const checks: unknown[] = [];
+  const updates = await serveTrustCenter(page, overview(), {
+    domainChecks: [{ status: 503, error: "resolver_unavailable" }, "found"],
+    checks,
+  });
+  await page.goto("/trust-center");
+  const region = customDomainRegion(page);
+
+  await region.getByRole("button", { name: "Add domain", exact: true }).click();
+  const dialog = page.getByRole("dialog", { name: "Add custom domain" });
+  await dialog.getByRole("textbox", { name: /^Domain/ }).fill("  Trust.Northwind.Example.  ");
+  await dialog.getByRole("button", { name: "Save domain", exact: true }).click();
+  await expect(dialog).toBeHidden();
+  expect(updates).toHaveLength(1);
+  expect(updates[0]).toMatchObject({ customDomain: DOMAIN });
+  await expect(region).toContainText(DOMAIN);
+  await expect(region).toContainText("Not verified");
+
+  // DNS cannot be read: the domain stays unverified and the operator is told to try again.
+  await region.getByRole("button", { name: "Check DNS", exact: true }).click();
+  await expect(notifications(page)).toContainText("DNS could not be read");
+  await expect(region).toContainText("Not verified");
+  await dismissToasts(page);
+
+  await region.getByRole("button", { name: "Check DNS", exact: true }).click();
+  await expect(region).toContainText("Verified");
+  await expect(region).not.toContainText("Not verified");
+  expect(checks).toEqual([
+    { workspaceId: operator.workspaceId, memberId: operator.memberId },
+    { workspaceId: operator.workspaceId, memberId: operator.memberId },
+  ]);
+  expect(updates).toHaveLength(1);
+});
+
+test("Check DNS on a domain another workspace has verified says so and leaves it unverified", async ({ page }) => {
+  const updates = await serveTrustCenter(page, overview({ settings: settings({ customDomain: unverifiedDomain(DOMAIN) }) }), {
+    domainChecks: [{ status: 409, error: "conflict" }],
+  });
+  await page.goto("/trust-center");
+  const region = customDomainRegion(page);
+  await expect(region).toContainText("Not verified");
+
+  await region.getByRole("button", { name: "Check DNS", exact: true }).click();
+  await expect(notifications(page)).toContainText("Another workspace has already verified this domain.");
+  await expect(region).toContainText(DOMAIN);
+  await expect(region).toContainText("Not verified");
+  expect(updates).toHaveLength(0);
+});
+
+test("clearing the custom domain removes it", async ({ page }) => {
+  const verified = { ...unverifiedDomain(DOMAIN), verifiedAt: CHECKED_AT, checkedAt: CHECKED_AT };
+  const updates = await serveTrustCenter(page, overview({ settings: settings({ customDomain: verified }) }));
+  await page.goto("/trust-center");
+  const region = customDomainRegion(page);
+  await expect(region).toContainText(DOMAIN);
+
+  await region.getByRole("button", { name: "Edit", exact: true }).click();
+  const dialog = page.getByRole("dialog", { name: "Edit custom domain" });
+  const field = dialog.getByRole("textbox", { name: /^Domain/ });
+  await expect(field).toHaveValue(DOMAIN);
+  await field.fill("");
+  await dialog.getByRole("button", { name: "Save domain", exact: true }).click();
+  await expect(dialog).toBeHidden();
+  expect(updates).toHaveLength(1);
+  expect(updates[0]).toHaveProperty("customDomain", null);
+  await expect(region.getByRole("button", { name: "Add domain", exact: true })).toBeVisible();
+  await expect(region).not.toContainText(DOMAIN);
+});
+
 test("the public page shows framework status, its proof, contact and links", async ({ page }) => {
   const payload: PublicTrustCenter = {
     slug: "northwind",
@@ -217,6 +413,9 @@ test("the public page shows framework status, its proof, contact and links", asy
       },
     ],
     ndaRequired: false,
+    brandAccent: null,
+    faviconUrl: null,
+    faqs: [],
     contactEmail: "security@northwind.example",
     privacyUrl: "https://northwind.example/privacy",
     links: [{ label: "Status page", url: "https://status.northwind.example" }],

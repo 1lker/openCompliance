@@ -190,7 +190,7 @@ test("a record shows its facts strip, comparison diff, expandable history revisi
   await expect(factValue(current, "Drafted")).toContainText("Marcus Lee");
   await expect(current.locator('time[datetime="2026-12-02T12:34:50Z"]')).toHaveText(/12:34 UTC$/);
   await expect(page.getByRole("button", { name: "Review revision", exact: true })).toBeVisible();
-  await expect(page.getByRole("link", { name: /^Export revision/ })).toHaveCount(0);
+  await expect(page.getByRole("link", { name: /^Download (Markdown|PDF)$/ })).toHaveCount(0);
 
   const comparison = page.getByRole("list", { name: "Changes from revision 1 to revision 2" });
   const items = comparison.getByRole("listitem");
@@ -902,6 +902,22 @@ test("with text at 200%, a policy record keeps its header actions, facts and sta
   }).toBe(0);
   await expect.poll(() => clippedStatuses(facts)).toEqual([]);
   await expect.poll(() => splitWords(facts)).toEqual([]);
+});
+
+test("with text at 200%, a policy record's menu scrolls to its last item on a phone and offers the revision's downloads", { tag: "@narrow" }, async ({ page }) => {
+  await fixture(page);
+  await page.goto("/policies/12");
+  await expect(page.getByRole("heading", { name: overdue.title, level: 1 })).toBeVisible();
+  await doubleTextSize(page);
+
+  await page.getByRole("button", { name: "More policy actions", exact: true }).click();
+  await expect(page.getByRole("menuitem", { name: "Download Markdown", exact: true }))
+    .toHaveAttribute("href", "/api/program/policies/12/revisions/3/export");
+  await expect(page.getByRole("menuitem", { name: "Download PDF", exact: true }))
+    .toHaveAttribute("href", "/api/program/policies/12/revisions/3/pdf");
+  const last = page.getByRole("menuitem", { name: "Audience directory & exclusions", exact: true });
+  await last.scrollIntoViewIfNeeded();
+  await expect(last).toBeInViewport({ ratio: 1 });
 });
 
 test("the policy text editor previews Markdown and moves to a chosen section in either view", { tag: ["@webkit", "@narrow"] }, async ({ page }) => {

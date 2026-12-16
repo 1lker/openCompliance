@@ -62,7 +62,8 @@ function readMountToken(locator: Locator) {
 }
 
 // ---------------------------------------------------------------------------
-// Minimal register fixtures used by the kept tests
+// Minimal register fixtures used by the kept tests. The controls share one health group (Current), so the
+// Controls register stays one list.
 // ---------------------------------------------------------------------------
 
 const control1: Control = {
@@ -75,9 +76,9 @@ const control1: Control = {
   owner: priya,
   applicability: "applicable",
   applicabilityRationale: null,
-  nextReviewOn: "2026-11-20",
-  reviewDueOn: "2026-11-20",
-  reviewState: "overdue",
+  nextReviewOn: "2027-01-20",
+  reviewDueOn: "2027-01-20",
+  reviewState: "upcoming",
   freshness: { state: "current", date: "2026-12-01" },
   evidenceCadence: "continuous_automated",
   createdByMemberId: priya.id,
@@ -99,7 +100,7 @@ const control2: Control = {
   nextReviewOn: "2026-12-12",
   reviewDueOn: "2026-12-12",
   reviewState: "due_soon",
-  freshness: { state: "stale", date: "2026-06-30" },
+  freshness: { state: "current", date: "2026-12-01" },
   evidenceCadence: "periodic_manual",
 };
 
@@ -512,6 +513,11 @@ async function mockTrustCenter(page: Page, documents: TrustCenterDocument[] = [p
       privacyUrl: null,
       links: [],
       autoApproveDomains: [],
+      ndaExempt: [],
+      brandAccent: null,
+      faviconUrl: null,
+      faqs: [],
+      customDomain: null,
     },
     documents,
     publishedCount: documents.filter((doc) => doc.status === "published").length,
@@ -892,6 +898,11 @@ test.describe("IAN-450 shared record peek contract", () => {
             privacyUrl: null,
             links: [],
             autoApproveDomains: [],
+            ndaExempt: [],
+            brandAccent: null,
+            faviconUrl: null,
+            faqs: [],
+            customDomain: null,
           },
           documents: docs,
           publishedCount: docs.filter((doc) => doc.status === "published").length,
@@ -1183,7 +1194,7 @@ test.describe("IAN-468 peek history unwind", () => {
     await mockControls(page);
     await mockTestCatalog(page);
 
-    const testsTable = page.getByRole("table", { name: "Tests", exact: true });
+    const testsTable = page.getByRole("table", { name: "Failed", exact: true });
     const firstLink = testsTable.getByRole("link", { name: "Change approval", exact: true });
     const testPeek = page.getByRole("dialog", { name: "Change approval" });
 
@@ -1362,7 +1373,7 @@ test.describe("IAN-468 peek history unwind", () => {
       {
         label: "tests-comma-providers",
         url: "/tests?provider=aws,github",
-        tableName: "Tests",
+        tableName: "Failed",
         title: "Change approval",
       },
       {

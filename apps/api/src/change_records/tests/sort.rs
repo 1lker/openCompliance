@@ -338,6 +338,7 @@ async fn change_register_sorts_by_title_and_by_the_date_of_the_change() {
         "page=999999999999999999".to_owned(),
         format!("after={cursor}&sort=title_asc"),
         format!("after={cursor}&sort=date_desc"),
+        format!("after={cursor}&sort=needs_action"),
         format!("after={cursor}&page=1"),
         format!("after={cursor}&sort=newest&page=2"),
     ] {
@@ -350,6 +351,55 @@ async fn change_register_sorts_by_title_and_by_the_date_of_the_change() {
         );
         assert_eq!(answer.error(), "invalid_request", "{bad}");
     }
+}
+
+#[tokio::test]
+#[ignore = "requires OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL for disposable PostgreSQL"]
+async fn change_register_lists_changes_awaiting_approval_first_then_open_then_closed_by_planned_date()
+ {
+    let r = register().await;
+    let ids = seed_changes(&r).await;
+    // Oldest first: gamma (planned March), Alpha (January), Delta (not planned), beta (February),
+    // Echo (May).
+    for (id, state) in ids.iter().zip([
+        "closed",
+        "draft",
+        "awaiting_approval",
+        "awaiting_approval",
+        "approved",
+    ]) {
+        sqlx::query(
+            "UPDATE change_records SET state = $3::change_record_state
+             WHERE workspace_id = $1 AND id = $2",
+        )
+        .bind(&r.workspace)
+        .bind(id)
+        .bind(state)
+        .execute(&r.pool)
+        .await
+        .unwrap();
+    }
+
+    // Awaiting approval by planned date with the unplanned change last, then the other open
+    // changes by planned date, then the closed one.
+    let page = list_ok(&r, "sort=needs_action").await;
+    assert_eq!(
+        titles(&page),
+        strings(&[
+            "beta SSO policy",
+            "Delta MDM policy",
+            "Alpha IAM tighten",
+            "Echo TLS renewal",
+            "gamma DNS rotation",
+        ])
+    );
+    assert_eq!(page["total"], 5);
+    assert_eq!(page["hasMore"], false);
+    assert!(page["nextAfter"].is_null());
+
+    // The order pages by page number; a page past the end is empty.
+    let page = list_ok(&r, "sort=needs_action&page=2").await;
+    assert!(titles(&page).is_empty());
 }
 
 #[tokio::test]

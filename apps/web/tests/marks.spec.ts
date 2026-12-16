@@ -8,6 +8,7 @@ import type { components } from "../src/generated/schema";
 import { drawableAssets } from "../src/ui/marks/form";
 import { connectorMarks, frameworkMarks, markAssets, scannerMarks, vendorMarks, type MarkKind } from "../src/ui/marks/manifest";
 import { setAppearance, type Appearance } from "./support/marks";
+import { connectorTables, openConnectorGroups } from "./support/connectorList";
 
 type Connector = components["schemas"]["ConnectorInventoryItem"];
 
@@ -239,6 +240,8 @@ test("every connector's owner file is served as shipped and decodes", async ({ p
   await page.route(/\/api\/connectors\/inventory$/, (route) => route.fulfill({ json: { access: operator, connectors: [github] } }));
   await page.route(/\/api\/people-joins$/, (route) => route.fulfill({ json: emptyPeopleJoins }));
   await open(page, "light", "/?view=connectors");
-  const table = page.getByRole("table", { name: "Connectors" });
+  // Every connector's mark, Not connected ones included.
+  await openConnectorGroups(page);
+  const table = connectorTables(page);
   await expectServedAsShipped(page, table.locator("[data-mark] img"), expected);
 });
