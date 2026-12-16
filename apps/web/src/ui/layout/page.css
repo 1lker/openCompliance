@@ -439,6 +439,25 @@
 }
 
 /*
+ * Below 640 px a connection card's title bar loses its tint: on a phone the tinted band and the white body read as two
+ * boxes. The rule under the title stays. A region's action link (`Open on Tests`) goes on its own line under the title
+ * and gives back its ghost padding, so its label starts on the title's edge instead of 12 px in.
+ */
+@media (width < 40rem) {
+  .oc-page-type-connection .oc-page-regions .oc-region:not(.oc-region .oc-region):not([data-title-hidden="true"]) > .oc-region-header {
+    background-color: transparent;
+  }
+
+  .oc-page-type-connection .oc-region-title-row:has(> .oc-region-tools > .oc-region-actions > .oc-actions > .oc-action-link:first-child) > .oc-region-heading > .oc-region-title {
+    flex-basis: 100%;
+  }
+
+  .oc-page-type-connection .oc-region-tools > .oc-region-actions > .oc-actions > .oc-action-link:first-child {
+    margin-inline-start: calc(-1 * var(--spacing-3));
+  }
+}
+
+/*
  * R5: Row titles sit in primary ink with no underline and no accent link colour. Whole clickable
  * register rows show pointer cursor; secondary cell links underline on hover only.
  */
