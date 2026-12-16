@@ -56,6 +56,7 @@ function isAccessReview(value: unknown): value is AccessReview {
     && isOptionalPerson(value.signedOffBy) && isOptional(value.signedOffAt, isTimestamp)
     && (value.status === "completed") === isTimestamp(value.signedOffAt)
     && isNonNegativeSafeInteger(value.accountCount) && isNonNegativeSafeInteger(value.decidedCount)
+    && isNonNegativeSafeInteger(value.openChangeCount) && value.openChangeCount <= value.decidedCount
     && isNonNegativeSafeInteger(value.revokedCount) && isNonNegativeSafeInteger(value.openRemovalCount)
     && value.decidedCount <= value.accountCount && value.revokedCount <= value.decidedCount
     && value.openRemovalCount <= value.revokedCount && typeof value.overdue === "boolean";
@@ -72,6 +73,9 @@ function isAccessReviewAccount(value: unknown): value is AccessReviewAccount {
     && (value.decision === undefined || value.decision === null || isOneOf(DECISIONS, value.decision))
     && isOptional(value.reason, isNonBlankString) && isOptionalPerson(value.decidedBy)
     && isOptional(value.decidedAt, isTimestamp) && isOptional(value.removedOn, isControlDate)
+    && isOptional(value.changedOn, isControlDate) && isOptional(value.changeReference, isNonBlankString)
+    && isOptionalPerson(value.changeRecordedBy) && isOptional(value.changeRecordedAt, isTimestamp)
+    && (value.changedOn == null || value.decision === "change")
     && isOptional(value.removalReference, isNonBlankString) && isOptionalPerson(value.removalRecordedBy)
     && isOptional(value.removalRecordedAt, isTimestamp) && typeof value.own === "boolean"
     && (value.state === "to_decide") === (value.decision == null)
@@ -136,8 +140,17 @@ export function recordAccessRemoval(access: WorkspaceAccess, reviewId: string,
   return post(access, `${reviewsPath}/${encodeURIComponent(reviewId)}/removals`, input, signal);
 }
 
-export function signOffAccessReview(access: WorkspaceAccess, reviewId: string, signal: AbortSignal): Promise<AccessReviewDetail> {
-  return post(access, `${reviewsPath}/${encodeURIComponent(reviewId)}/sign-off`, {}, signal);
+export function recordAccessChange(access: WorkspaceAccess, reviewId: string,
+  input: Omit<components["schemas"]["RecordAccessChange"], "workspaceId" | "memberId">, signal: AbortSignal) {
+  return post(access, `${reviewsPath}/${encodeURIComponent(reviewId)}/changes`, input, signal);
+}
+
+export function exportAccessReview(access: WorkspaceAccess, reviewId: string, signal: AbortSignal) {
+  return post(access, `${reviewsPath}/${encodeURIComponent(reviewId)}/export`, {}, signal);
+}
+
+export function signOffAccessReview(access: WorkspaceAccess, reviewId: string, confirmedKeepIds: string[], signal: AbortSignal): Promise<AccessReviewDetail> {
+  return post(access, `${reviewsPath}/${encodeURIComponent(reviewId)}/sign-off`, { confirmedKeepIds }, signal);
 }
 
 /**

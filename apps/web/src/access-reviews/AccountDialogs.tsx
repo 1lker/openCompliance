@@ -20,6 +20,7 @@ import { FormDialog } from "../ui/overlay/Dialogs";
 import {
   recordAccessDecision,
   recordAccessRemoval,
+  recordAccessChange,
   type AccessDecision,
   type AccessReviewAccount,
   type AccessReviewDetail,
@@ -81,7 +82,7 @@ export function DecideAccountDialog({ access, reviewId, account, label, onClose,
     void recordAccessDecision(access, reviewId, input, withRequestTimeout(controller.signal)).then(
       (detail) => {
         if (controller.signal.aborted) return;
-        toast.done(decision === "keep" ? "Access kept." : decision === "change" ? "Access change recorded." : "Access revoked. Record the removal once it is done.");
+        toast.done(decision === "keep" ? "Access kept." : decision === "change" ? "Change requested. Record completion once applied." : "Access revoked. Record the removal once it is done.");
         onSaved(detail);
       },
       (failure: unknown) => {
@@ -149,13 +150,15 @@ export function DecideAccountDialog({ access, reviewId, account, label, onClose,
   );
 }
 
-/** Records the date a revoked account was removed from the system, and the ticket or change that did it. */
-export function RecordRemovalDialog({ access, reviewId, account, label, onClose, onSaved, onAuthFailure, onStale }: DialogProps) {
-  const [removedOn, setRemovedOn] = useState<ISODateString>();
+/** Record the date and ticket for an applied change or removal. */
+export function RecordCompletionDialog({ access, reviewId, account, label, onClose, onSaved, onAuthFailure, onStale }: DialogProps) {
+  const change = account.decision === "change";
+  const action = change ? "Record change" : "Record removal";
+  const [completedOn, setCompletedOn] = useState<ISODateString>();
   const [reference, setReference] = useState("");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
-  const [problem, setProblem] = useState<{ removedOn?: string; reference?: string }>({});
+  const [problem, setProblem] = useState<{ completedOn?: string; reference?: string }>({});
   const write = useWrite();
   const toast = useActionToast();
 
@@ -163,32 +166,35 @@ export function RecordRemovalDialog({ access, reviewId, account, label, onClose,
     if (write.busy()) return;
     const text = trimProgramText(reference);
     const next: typeof problem = {};
-    if (!isControlDate(removedOn)) next.removedOn = "Enter the date the account was removed.";
-    if (!isValidText(text, TITLE_MAX) || text.includes("\n")) next.reference = "Enter the ticket or change that removed it.";
+    if (!isControlDate(completedOn)) next.completedOn = "Enter the completion date.";
+    if (!isValidText(text, TITLE_MAX) || text.includes("\n")) next.reference = "Enter the ticket or reference.";
     setProblem(next);
-    if (next.removedOn || next.reference || !removedOn) return;
+    if (next.completedOn || next.reference || !completedOn) return;
     const controller = write.start();
     setBusy(true);
     setError("");
-    void recordAccessRemoval(access, reviewId, { accountId: account.id, removedOn, reference: text },
-      withRequestTimeout(controller.signal)).then(
+    const signal = withRequestTimeout(controller.signal);
+    const result = change
+      ? recordAccessChange(access, reviewId, { accountId: account.id, changedOn: completedOn, reference: text }, signal)
+      : recordAccessRemoval(access, reviewId, { accountId: account.id, removedOn: completedOn, reference: text }, signal);
+    void result.then(
       (detail) => {
         if (controller.signal.aborted) return;
-        toast.done("Removal recorded.");
+        toast.done(change ? "Change completed." : "Removal recorded.");
         onSaved(detail);
       },
       (failure: unknown) => {
         if (controller.signal.aborted) return;
         const code = apiErrorCode(failure);
-        if (code === "access_review_own_account") setError("Another member records the removal of your own account.");
+        if (code === "access_review_own_account") setError("Another member must confirm completion for your account.");
         else if (code === "access_review_completed" || code === "access_review_account_not_revoked"
           || code === "access_review_removal_recorded") onStale();
         else if (failure instanceof ApiError && (failure.status === 401 || failure.status === 403)) onAuthFailure(failure);
         else if (failure instanceof ControlScopeError) onAuthFailure();
         else if (failure instanceof ApiError && failure.status === 404) onStale();
         else if (failure instanceof ApiError && failure.status === 400) {
-          setProblem({ removedOn: "Choose a date between the day the review started and today (UTC)." });
-        } else setError("Could not record the removal. Try again.");
+          setProblem({ completedOn: "Choose a date between the day the review started and today (UTC)." });
+        } else setError("Could not record completion. Try again.");
       },
     ).finally(() => {
       write.end(controller);
@@ -198,20 +204,21 @@ export function RecordRemovalDialog({ access, reviewId, account, label, onClose,
 
   return (
     <FormDialog
-      title="Record removal"
+      title={action}
       subtitle={label}
       onClose={() => { if (!write.busy()) onClose(); }}
       onSubmit={submit}
-      submitLabel="Record removal"
+      submitLabel={action}
       isSubmitting={busy}
       error={error}
     >
+      {change && <TextArea label="Requested change" value={account.reason ?? ""} isDisabled />}
       <DateField
-        label="Removed on (UTC)"
-        value={removedOn}
-        onChange={setRemovedOn}
+        label={change ? "Changed on (UTC)" : "Removed on (UTC)"}
+        value={completedOn}
+        onChange={setCompletedOn}
         isDisabled={busy}
-        status={problem.removedOn ? { type: "error", message: problem.removedOn } : undefined}
+        status={problem.completedOn ? { type: "error", message: problem.completedOn } : undefined}
       />
       <TextInput
         label="Ticket or change"

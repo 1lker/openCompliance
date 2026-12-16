@@ -52,6 +52,22 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/access-reviews/{id}/changes": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["recordAccessChange"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/access-reviews/{id}/decisions": {
         parameters: {
             query?: never;
@@ -62,6 +78,22 @@ export interface paths {
         get?: never;
         put?: never;
         post: operations["decideAccessReviewAccount"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/access-reviews/{id}/export": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["exportAccessReview"];
         delete?: never;
         options?: never;
         head?: never;
@@ -12338,6 +12370,8 @@ export interface components {
             /** Format: date */
             dueOn: string;
             id: string;
+            /** Format: int64 */
+            openChangeCount: number;
             /**
              * Format: int64
              * @description Revoked accounts whose removal is not recorded yet.
@@ -12362,6 +12396,12 @@ export interface components {
         AccessReviewAccount: {
             /** @description The account's identifier in the system: a member ID, a login or an email. */
             account: string;
+            /** Format: date-time */
+            changeRecordedAt?: string | null;
+            changeRecordedBy?: components["schemas"]["PersonRef"] | null;
+            changeReference?: string | null;
+            /** Format: date */
+            changedOn?: string | null;
             /** Format: date-time */
             decidedAt: string | null;
             decidedBy: components["schemas"]["PersonRef"] | null;
@@ -21968,6 +22008,10 @@ export interface components {
         };
         /** @enum {string} */
         ExerciseFilter: "exclude" | "only" | "include";
+        ExportAccessReview: {
+            memberId: string;
+            workspaceId: string;
+        };
         ExportDsrRequest: {
             memberId: string;
             /** Format: date */
@@ -33146,6 +33190,14 @@ export interface components {
             evidence: unknown;
             evidenceRevisionDigest: string;
         };
+        RecordAccessChange: {
+            accountId: string;
+            /** Format: date */
+            changedOn: string;
+            memberId: string;
+            reference: string;
+            workspaceId: string;
+        };
         /** @description Changes and revocations require a reason. */
         RecordAccessDecision: {
             accountId: string;
@@ -36832,6 +36884,8 @@ export interface components {
         SignInMethod: "accessCode" | "oidc";
         /** @description Signs a review off. */
         SignOffAccessReview: {
+            /** @description The independent signer's explicit second decision for each unlinked account kept. */
+            confirmedKeepIds?: string[];
             memberId: string;
             workspaceId: string;
         };
@@ -41184,6 +41238,78 @@ export interface operations {
             };
         };
     };
+    recordAccessChange: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Access review ID */
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["RecordAccessChange"];
+            };
+        };
+        responses: {
+            /** @description Change completed */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AccessReviewDetail"];
+                };
+            };
+            /** @description Invalid completion date or reference */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description A current session is required */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Cannot confirm own account; or the route does not admit the member's role */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Review or account unavailable */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Review or decision changed */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
     decideAccessReviewAccount: {
         parameters: {
             query?: never;
@@ -41256,6 +41382,69 @@ export interface operations {
             };
             /** @description Decision could not be stored */
             500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
+    exportAccessReview: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Access review ID */
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ExportAccessReview"];
+            };
+        };
+        responses: {
+            /** @description Signed review and its decisions */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AccessReviewDetail"];
+                };
+            };
+            /** @description A current session is required */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description The route does not admit the member's role */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Review unavailable */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description The review is not signed off */
+            409: {
                 headers: {
                     [name: string]: unknown;
                 };

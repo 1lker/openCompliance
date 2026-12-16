@@ -3,7 +3,7 @@ export const systems = [
   ["okta", "Okta"],
   ["entra", "Microsoft Entra ID"],
   ["github", "GitHub"],
-  ["aws", "AWS IAM"],
+  ["aws", "AWS IAM users (groups only)"],
 ] as const;
 
 export function systemLabel(key: string) {

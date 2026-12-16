@@ -35,6 +35,7 @@ function progress(review: AccessReview): string {
   if (review.status === "completed") {
     return review.revokedCount === 1 ? "1 revoked" : `${review.revokedCount} revoked`;
   }
+  if (review.openChangeCount) return review.openChangeCount === 1 ? "1 change pending" : `${review.openChangeCount} changes pending`;
   return `${review.decidedCount} of ${review.accountCount} decided`;
 }
 
@@ -139,7 +140,7 @@ export default function AccessReviewList({
             headingLevel={2}
             variant="first-use"
             hint={route.status === "completed"
-              ? "A review appears here once every account is decided, every removal is recorded and it is signed off."
+              ? "A review appears here once every account is decided, every change and removal is recorded and it is signed off."
               : "Start a review to have someone confirm who should keep access to a system."}
           >
             {route.status === "completed" ? "No signed-off reviews yet" : "No open access reviews"}

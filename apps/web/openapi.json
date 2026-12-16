@@ -333,6 +333,98 @@
         "x-required-capability": "any_internal_member"
       }
     },
+    "/api/access-reviews/{id}/changes": {
+      "post": {
+        "tags": [
+          "access_reviews"
+        ],
+        "operationId": "recordAccessChange",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "Access review ID",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RecordAccessChange"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Change completed",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AccessReviewDetail"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid completion date or reference",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "A current session is required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Cannot confirm own account; or the route does not admit the member's role",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Review or account unavailable",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Review or decision changed",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        },
+        "x-required-capability": "any_internal_member"
+      }
+    },
     "/api/access-reviews/{id}/decisions": {
       "post": {
         "tags": [
@@ -423,6 +515,88 @@
           },
           "500": {
             "description": "Decision could not be stored",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        },
+        "x-required-capability": "any_internal_member"
+      }
+    },
+    "/api/access-reviews/{id}/export": {
+      "post": {
+        "tags": [
+          "access_reviews"
+        ],
+        "operationId": "exportAccessReview",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "Access review ID",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ExportAccessReview"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Signed review and its decisions",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AccessReviewDetail"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "A current session is required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "The route does not admit the member's role",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Review unavailable",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "The review is not signed off",
             "content": {
               "application/json": {
                 "schema": {
@@ -82253,6 +82427,7 @@
           "decidedCount",
           "revokedCount",
           "openRemovalCount",
+          "openChangeCount",
           "overdue"
         ],
         "properties": {
@@ -82275,6 +82450,10 @@
           },
           "id": {
             "type": "string"
+          },
+          "openChangeCount": {
+            "type": "integer",
+            "format": "int64"
           },
           "openRemovalCount": {
             "type": "integer",
@@ -82354,6 +82533,36 @@
           "account": {
             "type": "string",
             "description": "The account's identifier in the system: a member ID, a login or an email."
+          },
+          "changeRecordedAt": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time"
+          },
+          "changeRecordedBy": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/PersonRef"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "changeReference": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "changedOn": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date"
           },
           "decidedAt": {
             "type": [
@@ -115742,6 +115951,22 @@
           "only",
           "include"
         ]
+      },
+      "ExportAccessReview": {
+        "type": "object",
+        "required": [
+          "workspaceId",
+          "memberId"
+        ],
+        "properties": {
+          "memberId": {
+            "type": "string"
+          },
+          "workspaceId": {
+            "type": "string"
+          }
+        },
+        "additionalProperties": false
       },
       "ExportDsrRequest": {
         "type": "object",
@@ -155425,6 +155650,35 @@
           }
         }
       },
+      "RecordAccessChange": {
+        "type": "object",
+        "required": [
+          "workspaceId",
+          "memberId",
+          "accountId",
+          "changedOn",
+          "reference"
+        ],
+        "properties": {
+          "accountId": {
+            "type": "string"
+          },
+          "changedOn": {
+            "type": "string",
+            "format": "date"
+          },
+          "memberId": {
+            "type": "string"
+          },
+          "reference": {
+            "type": "string"
+          },
+          "workspaceId": {
+            "type": "string"
+          }
+        },
+        "additionalProperties": false
+      },
       "RecordAccessDecision": {
         "type": "object",
         "description": "Changes and revocations require a reason.",
@@ -168189,6 +168443,13 @@
           "memberId"
         ],
         "properties": {
+          "confirmedKeepIds": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "The independent signer's explicit second decision for each unlinked account kept."
+          },
           "memberId": {
             "type": "string"
           },
