@@ -527,7 +527,21 @@
     "jpeg": "JPEG",
     "mp4Video": "MP4 video",
     "redactionTime": "{{day}}, {{time}}",
-    "exceptions": "Exceptions"
+    "exceptions": "Exceptions",
+    "linkedControls": "Linked controls",
+    "couldNotLoadLinkedControls": "Could not load linked controls",
+    "tryLoadingLinkedControlsAgain": "Try loading linked controls again.",
+    "controlsLinkedToThisEvidenceRevision": "Controls linked to this evidence revision",
+    "linkedControlPages": "Linked control pages",
+    "couldNotLoadThisPageOfLinkedControls": "Could not load this page of linked controls.",
+    "downloadConnectorRecord": "Download connector record",
+    "connectorRecordDownloaded": "Connector record downloaded",
+    "couldNotDownloadThisConnectorRecord": "Could not download this connector record.",
+    "replayTheRecordOfflineWithThisCommand": "Replay the record offline with this command. It fails when the file differs from the fingerprint.",
+    "verifyCommand": "verify command",
+    "sha256": "SHA-256",
+    "thisCheckHasNoConnectorRecord": "This check has no connector record.",
+    "thisConnectorRecordCannotBeReplayed": "This connector record cannot be replayed, so it was not downloaded."
   },
   "connectors": {
     "checked": "Checked",

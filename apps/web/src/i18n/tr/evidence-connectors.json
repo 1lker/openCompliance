@@ -527,7 +527,21 @@
     "jpeg": "JPEG",
     "mp4Video": "MP4 video",
     "redactionTime": "{{day}}, {{time}}",
-    "exceptions": "İstisnalar"
+    "exceptions": "İstisnalar",
+    "linkedControls": "Bağlı kontroller",
+    "couldNotLoadLinkedControls": "Bağlı kontroller yüklenemedi",
+    "tryLoadingLinkedControlsAgain": "Bağlı kontrolleri yeniden yüklemeyi deneyin.",
+    "controlsLinkedToThisEvidenceRevision": "Bu kanıt sürümüne bağlı kontroller",
+    "linkedControlPages": "Bağlı kontrol sayfaları",
+    "couldNotLoadThisPageOfLinkedControls": "Bağlı kontrollerin bu sayfası yüklenemedi.",
+    "downloadConnectorRecord": "Entegrasyon kaydını indir",
+    "connectorRecordDownloaded": "Entegrasyon kaydı indirildi",
+    "couldNotDownloadThisConnectorRecord": "Bu entegrasyon kaydı indirilemedi.",
+    "replayTheRecordOfflineWithThisCommand": "Kaydı bu komutla çevrimdışı yeniden çalıştırın. Dosya parmak izinden farklıysa komut başarısız olur.",
+    "verifyCommand": "doğrulama komutu",
+    "sha256": "SHA-256",
+    "thisCheckHasNoConnectorRecord": "Bu testin entegrasyon kaydı yok.",
+    "thisConnectorRecordCannotBeReplayed": "Bu entegrasyon kaydı yeniden çalıştırılamadığı için indirilmedi."
   },
   "connectors": {
     "checked": "Kontrol edildi",

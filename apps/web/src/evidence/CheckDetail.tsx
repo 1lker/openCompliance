@@ -11,6 +11,7 @@ import { Text } from "@astryxdesign/core/Text";
 import { useEffect, useRef, useState, type Ref } from "react";
 import {
   ApiError,
+  downloadConnectorRecord,
   downloadVerificationBundle,
   exportCheck,
   type Check,
@@ -20,6 +21,7 @@ import {
 import AuditorReview, { type ConfirmedReview404, type ReviewNotFoundScope } from "../AuditorReview";
 import { FollowUpDraft } from "../check-drafts/FollowUpDraft";
 import ExceptionGovernance from "../check-exceptions/ExceptionGovernance";
+import { controlRecordHref } from "../controls/links";
 import ConnectorRemediation from "../connector-remediation/ConnectorRemediation";
 import { useInfinitePageNumber } from "../data/useInfinitePageNumber";
 import { retentionHolderHref } from "../evidence-documents/holderLinks";
@@ -37,6 +39,7 @@ import { formatDate, i18n } from "../i18n";
 import { Identifier } from "../ui/Identifier";
 import { truncateMiddle } from "../ui/truncate";
 import { Actions, ContentStack, Facts, InlineFacts, InlineRow, ListRow, MachineText, PageFailure, RecordPages, Region, Rows, TightStack } from "../ui/layout";
+import { InfoDialog } from "../ui/overlay/Dialogs";
 import { isPlainLinkClick } from "../ui/plainLinkClick";
 import { RegionSkeleton } from "../ui/states/PageSkeleton";
 import { CheckResultBadge } from "../ui/status/CheckResultBadge";
@@ -52,7 +55,7 @@ import { downloadCheckRedactionFile, formatRedactedFieldList } from "./redaction
 import type { CheckDetailData } from "./useCheckDetailData";
 import { ViewCheckRedactionDrawer } from "./ViewCheckRedactionDrawer";
 
-type ExportAction = "export" | "bundle";
+type ExportAction = "export" | "bundle" | "record";
 
 function redactionTime(value: string) {
   const date = parseInstant(value);
@@ -64,7 +67,63 @@ function redactionTime(value: string) {
 const EXPORT_ERRORS: Record<ExportAction, string> = {
   get export() { return evidenceText("evidence.couldNotDownloadThisEvidence"); },
   get bundle() { return evidenceText("evidence.couldNotDownloadThisVerificationBundle"); },
+  get record() { return evidenceText("evidence.couldNotDownloadThisConnectorRecord"); },
 };
+
+const EXPORT_FILES: Record<ExportAction, string> = {
+  export: "evidence.json",
+  bundle: "evidence-bundle.tar",
+  record: "connector-check.json",
+};
+
+const EXPORT_DONE: Record<ExportAction, string> = {
+  get export() { return evidenceText("evidence.evidenceDownloaded"); },
+  get bundle() { return evidenceText("evidence.verificationBundleDownloaded"); },
+  get record() { return evidenceText("evidence.connectorRecordDownloaded"); },
+};
+
+/** The controls whose revisions were explicitly linked to this evidence revision; nothing is drawn when there are none. */
+function LinkedControlsRegion({ query }: { query: CheckDetailData["linkedControls"] }) {
+  const { t } = useTranslation("evidence-connectors");
+  const pages = useInfinitePageNumber(query);
+  const links = pages.shown?.links ?? [];
+  if (query.isPending) return null;
+  if (query.isError && links.length === 0) {
+    return (
+      <Region title={t("evidence.linkedControls")} level={3} headingId="check-linked-controls-heading">
+        <PageFailure
+          kind="load"
+          title={t("evidence.couldNotLoadLinkedControls")}
+          description={t("evidence.tryLoadingLinkedControlsAgain")}
+          onRetry={() => void query.refetch()}
+        />
+      </Region>
+    );
+  }
+  if (links.length === 0) return null;
+  return (
+    <Region title={t("evidence.linkedControls")} level={3} headingId="check-linked-controls-heading">
+      <ContentStack>
+        <Rows aria-label={t("evidence.controlsLinkedToThisEvidenceRevision")}>
+          {links.map((link) => (
+            <ListRow
+              key={link.id}
+              title={link.controlTitle}
+              href={controlRecordHref(link.controlId, { revision: link.controlRevision })}
+              meta={<InlineFacts items={[t("evidence.revision", { controlRevision: link.controlRevision })]} />}
+            />
+          ))}
+        </Rows>
+        <RecordPages label={t("evidence.linkedControlPages")} page={pages.page} hasMore={pages.hasMore} isDisabled={query.isFetching}
+          pageSize={REGISTER_PAGE_SIZE} itemCount={links.length}
+          onChange={pages.goTo}
+          failure={pages.pageFailed
+            ? { title: t("evidence.couldNotLoadThisPageOfLinkedControls"), onRetry: pages.retry, isRetrying: query.isFetching }
+            : undefined} />
+      </ContentStack>
+    </Region>
+  );
+}
 
 function CheckRedactionsRegion({
   query,
@@ -221,6 +280,7 @@ export function CheckDetail({
     resetDraftsRef,
     revisionDigest,
     redactions,
+    linkedControls,
     draft,
     connectorRemediation,
     githubRemediation,
@@ -231,6 +291,7 @@ export function CheckDetail({
   const [viewingRedaction, setViewingRedaction] = useState<RedactionRecord | null>(null);
   const [downloadingRedactionId, setDownloadingRedactionId] = useState<string | null>(null);
   const [exporting, setExporting] = useState<ExportAction>();
+  const [recordDigest, setRecordDigest] = useState<string | null>(null);
   const holdMenuRef = useRef<HTMLButtonElement | null>(null);
   const holdTriggerRef = useRef<HTMLElement | null>(null);
   const exportController = useRef<AbortController | null>(null);
@@ -242,6 +303,7 @@ export function CheckDetail({
     setViewingRedaction(null);
     setDownloadingRedactionId(null);
     setExporting(undefined);
+    setRecordDigest(null);
     holdTriggerRef.current = null;
     exportController.current?.abort();
     exportController.current = null;
@@ -272,21 +334,32 @@ export function CheckDetail({
     exportController.current = controller;
     setExporting(action);
     try {
-      const bundle = action === "bundle";
-      const fetchArtifact = bundle ? downloadVerificationBundle : exportCheck;
-      const blob = await fetchArtifact(check.id, access.workspaceId, controller.signal);
+      let blob: Blob;
+      let digest: string | null = null;
+      if (action === "record") {
+        ({ blob, digest } = await downloadConnectorRecord(check.id, access.workspaceId, controller.signal));
+      } else {
+        const fetchArtifact = action === "bundle" ? downloadVerificationBundle : exportCheck;
+        blob = await fetchArtifact(check.id, access.workspaceId, controller.signal);
+      }
       if (controller.signal.aborted) return;
       const url = URL.createObjectURL(blob);
       const link = document.createElement("a");
       link.href = url;
-      link.download = bundle ? "evidence-bundle.tar" : "evidence.json";
+      link.download = EXPORT_FILES[action];
       link.click();
       window.setTimeout(() => URL.revokeObjectURL(url), 1_000);
-      toast.done(bundle ? evidenceText("evidence.verificationBundleDownloaded") : evidenceText("evidence.evidenceDownloaded"));
+      // The record's SHA-256 is what the offline verifier takes, so it stays on screen until it is copied.
+      if (digest) setRecordDigest(digest);
+      else toast.done(EXPORT_DONE[action]);
     } catch (failure) {
       if (controller.signal.aborted) return;
       if (failure instanceof ApiError && failure.status === 401) {
         onAccessChange?.(failure);
+      } else if (action === "record" && failure instanceof ApiError && failure.status === 404) {
+        toast.failed(evidenceText("evidence.thisCheckHasNoConnectorRecord"));
+      } else if (action === "record" && failure instanceof ApiError && failure.status === 422) {
+        toast.failed(evidenceText("evidence.thisConnectorRecordCannotBeReplayed"));
       } else {
         toast.failed(EXPORT_ERRORS[action]);
       }
@@ -335,11 +408,22 @@ export function CheckDetail({
     && access.role !== "tester"
     && (access.role !== "operator" || reachesSection(access, "exportCheck")),
   );
+  // Only a check a connector recorded through the connector contract has a record to replay.
+  const canDownloadRecord = Boolean(
+    access
+    && check.source
+    && (access.role !== "operator" || reachesSection(access, "connectorRecord")),
+  );
   const checkMenuItems = [
     ...(canExport && check.bundleAvailable === true ? [{
       label: t("evidence.downloadVerificationBundle"),
       isDisabled: exporting !== undefined,
       onClick: () => void downloadEvidence("bundle"),
+    }] : []),
+    ...(canDownloadRecord ? [{
+      label: t("evidence.downloadConnectorRecord"),
+      isDisabled: exporting !== undefined,
+      onClick: () => void downloadEvidence("record"),
     }] : []),
     ...(access && canPlaceLegalHold ? [{
       label: t("evidence.placeLegalHold"),
@@ -499,6 +583,8 @@ export function CheckDetail({
           )}
         </Region>
 
+        {access && revisionDigest !== undefined && <LinkedControlsRegion query={linkedControls} />}
+
         <Collapsible
           defaultIsOpen={false}
           trigger={<Text as="span" type="label" weight="semibold" id="check-details-heading">{t("evidence.details")}</Text>}
@@ -567,6 +653,28 @@ export function CheckDetail({
           />
         )}
       </ContentStack>
+
+      <InfoDialog
+        isOpen={recordDigest !== null}
+        title={t("evidence.connectorRecordDownloaded")}
+        subtitle={<bdi>{check.title}</bdi>}
+        onClose={() => setRecordDigest(null)}
+      >
+        <Text as="p" color="secondary">
+          {t("evidence.replayTheRecordOfflineWithThisCommand")}
+        </Text>
+        <Identifier
+          isWhole
+          label={t("evidence.verifyCommand")}
+          value={`open-compliance-api verify-connector-check ${EXPORT_FILES.record} ${recordDigest ?? ""}`}
+        />
+        <Facts placement="peek">
+          <MetadataListItem label={t("evidence.file")}>{EXPORT_FILES.record}</MetadataListItem>
+          <MetadataListItem label={t("evidence.sha256")}>
+            <Identifier value={recordDigest ?? ""} label={t("evidence.sha256")} />
+          </MetadataListItem>
+        </Facts>
+      </InfoDialog>
 
       {access && canPlaceLegalHold && (
         <PlaceLegalHoldDrawer
