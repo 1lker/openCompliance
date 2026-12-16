@@ -45,6 +45,20 @@ fn register_body(workspace: &str, member: &str) -> Value {
 fn writers() -> [Writer; 187] {
     [
         Writer {
+            name: "save a custom framework draft",
+            method: Method::POST,
+            path: "/api/framework-packs/editor",
+            body: |workspace, member| {
+                json!({
+                    "workspaceId": workspace, "memberId": member, "requestId": "save-draft",
+                    "revision": 0, "publish": false,
+                    "document": {"framework":"sample", "name":"Sample", "edition":"",
+                        "sourceNote":"", "licenceNote":"", "items":[]}
+                })
+            },
+            event: Some("framework_draft_saved"),
+        },
+        Writer {
             name: "drafting settings",
             method: Method::PUT,
             path: "/api/ai-drafting/settings",
