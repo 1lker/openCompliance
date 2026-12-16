@@ -42,6 +42,10 @@ quick-xml = { version = "0.42", default-features = false }
 yaml-rust2 = { version = "0.13", default-features = false }
 zip = { version = "9", default-features = false, features = ["deflate-flate2"] }
 lopdf = { version = "0.48", default-features = false }
+pdf-writer = "0.16"
+subsetter = { version = "0.2.6", default-features = false }
+ttf-parser = { version = "0.25", default-features = false, features = ["std"] }
+pulldown-cmark = { version = "0.13", default-features = false }
 utoipa = { version = "6", features = ["chrono"] }
 rustix = { version = "1", default-features = false, features = ["fs", "process", "std"] }
 rustls = { version = "0.23", default-features = false, features = ["ring", "std", "tls12"] }

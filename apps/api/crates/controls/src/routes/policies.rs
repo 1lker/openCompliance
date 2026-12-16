@@ -106,6 +106,28 @@ pub(super) fn routes() -> ApiRoutes {
             ),
         )
         .route(
+            "/program/policies/{id}/revisions/{revision}/pdf",
+            route_guard::get(
+                Members(READ_POLICIES),
+                control_register::policies::pdf::revision_pdf,
+            ),
+        )
+        .route(
+            "/program/policies/in-force/pdf",
+            route_guard::get(
+                Members(READ_POLICIES),
+                control_register::policies::pdf::in_force_pdf,
+            ),
+        )
+        .route(
+            "/program/policies/import",
+            route_guard::post(
+                Members(MANAGE_PROGRAM),
+                control_register::policies::import::import,
+            )
+            .layer(DefaultBodyLimit::max(limits::BODY_LIMIT_2M)),
+        )
+        .route(
             "/program/policies/reassign-owner",
             route_guard::post(
                 Members(MANAGE_PROGRAM),
@@ -334,10 +356,25 @@ pub(super) fn routes() -> ApiRoutes {
             ),
         )
         .route(
+            "/policy-acknowledgements/acknowledge-all",
+            route_guard::post(
+                Members(ANY_MEMBER),
+                control_register::policies::acknowledgements::acknowledge_all,
+            )
+            .layer(DefaultBodyLimit::max(limits::BODY_LIMIT_64K)),
+        )
+        .route(
             "/policy-acknowledgements/{id}",
             route_guard::get(
                 Members(ANY_MEMBER),
                 control_register::policies::acknowledgements::detail,
+            ),
+        )
+        .route(
+            "/policy-acknowledgements/{id}/pdf",
+            route_guard::get(
+                Members(ANY_MEMBER),
+                control_register::policies::acknowledgements::assigned_pdf,
             ),
         )
         .route(

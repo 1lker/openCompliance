@@ -26,6 +26,7 @@ import {
   ClipboardList,
   Cloud,
   Code,
+  Download,
   Eye,
   FileCheck,
   FileClock,
@@ -130,6 +131,7 @@ const ocIcons = {
   "oc:themeSystem": <Monitor {...iconProps} />,
   "oc:sidebar": <PanelLeft {...iconProps} />,
   "oc:locked": <Lock {...iconProps} />,
+  "oc:download": <Download {...iconProps} />,
 } as const;
 
 export type OcIconName = keyof typeof ocIcons;

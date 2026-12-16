@@ -7932,6 +7932,22 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/policy-acknowledgements/acknowledge-all": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["acknowledgeAllAssignedPolicies"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/policy-acknowledgements/{id}": {
         parameters: {
             query?: never;
@@ -7958,6 +7974,22 @@ export interface paths {
         get?: never;
         put?: never;
         post: operations["acknowledgeAssignedPolicy"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/policy-acknowledgements/{id}/pdf": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["downloadAssignedPolicyPdf"];
+        put?: never;
+        post?: never;
         delete?: never;
         options?: never;
         head?: never;
@@ -8412,6 +8444,38 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/program/policies/import": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["importProgramPolicy"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/program/policies/in-force/pdf": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["downloadPoliciesInForcePdf"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/program/policies/reassign-owner": {
         parameters: {
             query?: never;
@@ -8804,6 +8868,22 @@ export interface paths {
             cookie?: never;
         };
         get: operations["exportProgramPolicyRevision"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/program/policies/{id}/revisions/{revision}/pdf": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["downloadProgramPolicyRevisionPdf"];
         put?: never;
         post?: never;
         delete?: never;
@@ -11966,6 +12046,24 @@ export interface components {
          * @enum {string}
          */
         AccessReviewStatus: "in_review" | "completed";
+        /** @description One outstanding assignment and the digest of the revision text its reader was shown. */
+        AcknowledgeAllItem: {
+            id: string;
+            revisionDigest: string;
+        };
+        AcknowledgeAllPolicies: {
+            /** @description 1 to 500 distinct assignments of the signed-in member. */
+            assignments: components["schemas"]["AcknowledgeAllItem"][];
+            memberId: string;
+            requestId: string;
+            workspaceId: string;
+        };
+        AcknowledgeAllResponse: {
+            access: components["schemas"]["Member"];
+            /** @description Every assignment this request acknowledged, also on an exact retry. */
+            acknowledged: components["schemas"]["PolicyAcknowledgementAssignment"][];
+            skipped: components["schemas"]["SkippedAcknowledgement"][];
+        };
         AcknowledgePolicy: {
             memberId: string;
             requestId: string;
@@ -11979,6 +12077,13 @@ export interface components {
             /** Format: int64 */
             assigned: number;
         };
+        /**
+         * @description Why an assignment of an acknowledge-all request was not acknowledged: it is no longer assigned
+         *     to the member, the revision text changed since it was shown, or another request already
+         *     acknowledged it.
+         * @enum {string}
+         */
+        AcknowledgementSkipReason: "unavailable" | "changed" | "already_acknowledged";
         Activation: {
             active: boolean;
             /** Format: date-time */
@@ -23582,6 +23687,18 @@ export interface components {
             ownerMemberId: string;
         };
         ImportPack: components["schemas"]["WriteBinding"] & components["schemas"]["ImportSource"];
+        ImportPolicy: {
+            /** @description The file's bytes, base64-encoded (standard alphabet, padded). */
+            fileContent: string;
+            /**
+             * @description The file's name. Its extension says how it is read: `.md` or `.markdown` as UTF-8
+             *     Markdown, `.docx` as a Word document.
+             */
+            fileName: string;
+            memberId: string;
+            requestId: string;
+            workspaceId: string;
+        };
         ImportPreview: {
             access: components["schemas"]["Member"];
             edition: string | null;
@@ -35999,6 +36116,10 @@ export interface components {
          * @enum {string}
          */
         SkipReason: "not_open" | "unchanged";
+        SkippedAcknowledgement: {
+            id: string;
+            reason: components["schemas"]["AcknowledgementSkipReason"];
+        };
         SkippedControlOwner: {
             id: string;
             reason: components["schemas"]["ControlOwnerSkipReason"];
@@ -80942,6 +81063,66 @@ export interface operations {
             };
         };
     };
+    acknowledgeAllAssignedPolicies: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["AcknowledgeAllPolicies"];
+            };
+        };
+        responses: {
+            /** @description Each listed assignment acknowledged with the same evidence as one at a time, or skipped with the reason */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AcknowledgeAllResponse"];
+                };
+            };
+            /** @description Invalid binding, assignment ID or digest, no assignments, more than 500, or an assignment listed twice */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Sign-in required; or a current session is required */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Origin or actor binding refused; or the route does not admit the member's role */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Acknowledgements could not be saved */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
     getAssignedPolicyAcknowledgement: {
         parameters: {
             query?: never;
@@ -81090,6 +81271,74 @@ export interface operations {
                 };
             };
             /** @description Acknowledgement could not be saved */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
+    downloadAssignedPolicyPdf: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Policy acknowledgement assignment ID */
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description PDF of the exact assigned published policy text */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/pdf": number[];
+                };
+            };
+            /** @description Invalid assignment ID */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Sign-in required; or a current session is required */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description The route does not admit the member's role */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Live assignment unavailable in this scope */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Assigned revision could not be read, verified or written as PDF */
             500: {
                 headers: {
                     [name: string]: unknown;
@@ -83778,6 +84027,167 @@ export interface operations {
             };
         };
     };
+    importProgramPolicy: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ImportPolicy"];
+            };
+        };
+        responses: {
+            /** @description Original draft for an exact retry */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PolicyRevisionResponse"];
+                };
+            };
+            /** @description New policy draft with the file's text as Markdown, titled by its first heading or file name */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PolicyRevisionResponse"];
+                };
+            };
+            /** @description Invalid binding, file name or base64, or a file with no text (document_empty) */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Sign-in required; or a current session is required */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Origin or actor binding refused; or the route does not admit the member's role */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Request ID already used for a different file */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description The text is longer than a policy may be, or a part of the Word file unpacks past the request limit (document_too_large) */
+            413: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Not a .md, .markdown or .docx file, Markdown that is not UTF-8, or a .docx that is not a ZIP archive (document_type_not_allowed) */
+            415: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description A Word file that cannot be read (archive_invalid) */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Policy could not be saved */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
+    downloadPoliciesInForcePdf: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description One PDF with the revision in force of every policy that is not retired, each from a new page, in title order */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/pdf": number[];
+                };
+            };
+            /** @description Sign-in required; or a current session is required */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description The route does not admit the member's role */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description No policy has a revision in force */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Policies could not be read or written as PDF */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
     reassignPolicyOwners: {
         parameters: {
             query?: never;
@@ -85973,6 +86383,85 @@ export interface operations {
                 };
             };
             /** @description Revision could not be read */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
+    downloadProgramPolicyRevisionPdf: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Policy ID */
+                id: string;
+                /** @description Approved revision */
+                revision: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description PDF of the policy text after its owner, approval record and dates */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/pdf": number[];
+                };
+            };
+            /** @description Invalid policy ID or revision */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Sign-in required; or a current session is required */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description The route does not admit the member's role */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Policy or revision unavailable in this scope */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Revision not approved */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Revision could not be read or written as PDF */
             500: {
                 headers: {
                     [name: string]: unknown;
