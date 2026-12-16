@@ -20,6 +20,7 @@ CREATE TABLE cookie_decisions (
     FOREIGN KEY (site_key, version) REFERENCES cookie_notices(site_key, version)
 );
 CREATE INDEX cookie_history ON cookie_decisions(site_key, id DESC);
+CREATE INDEX cookie_rate ON cookie_decisions(site_key, recorded_at);
 CREATE TABLE cookie_observations (
     site_key text NOT NULL,
     version integer NOT NULL,

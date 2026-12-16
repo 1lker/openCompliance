@@ -1,5 +1,5 @@
 import { Button } from "@astryxdesign/core/Button";
-import { CheckboxInput } from "@astryxdesign/core/CheckboxInput";
+import { Switch } from "@astryxdesign/core/Switch";
 import { TextArea } from "@astryxdesign/core/TextArea";
 import { TextInput } from "@astryxdesign/core/TextInput";
 import { useQuery } from "@tanstack/react-query";
@@ -34,12 +34,13 @@ export default function CookieBannerScreen() {
 
 function Cookies() {
   const { t, i18n } = useTranslation();
-  const { search, onNavigateSearch, sessionKey } = useWorkspaceRoute();
+  const { search, onNavigateSearch, sessionKey, access } = useWorkspaceRoute();
+  const scope = { "x-workspace-id": access?.workspaceId ?? "" };
   const tab = new URLSearchParams(search).get("tab") ?? "banner";
   const { data, isError, isFetching, refetch } = useQuery<Dashboard>({
     queryKey: ["cookie-banner", sessionKey],
     queryFn: async ({ signal }) => {
-      const result = await fetch(api, { signal, cache: "no-store" });
+      const result = await fetch(api, { headers: scope, signal, cache: "no-store" });
       if (!result.ok) throw new Error(String(result.status));
       return result.json();
     },
@@ -79,7 +80,7 @@ function Cookies() {
     try {
       const response = await fetch(api, {
         method: "PUT",
-        headers: { "Content-Type": "application/json" },
+        headers: { ...scope, "Content-Type": "application/json" },
         body: JSON.stringify({ settings, version: draft?.version ?? version }),
       });
       if (response.status === 409) {
@@ -162,7 +163,8 @@ function Cookies() {
             <SettingsGroup title={t("cookies.install")} description={t("cookies.instructions")}
               meta={t("cookies.version", { version })}
               actions={<Button variant="secondary" label={t("cookies.copy")} onClick={() => {
-                void navigator.clipboard.writeText(snippet).then(() => toast.done(t("cookies.copied")))
+                if (!navigator.clipboard) toast.failed(t("cookies.copyFailed"));
+                else void navigator.clipboard.writeText(snippet).then(() => toast.done(t("cookies.copied")))
                   .catch(() => toast.failed(t("cookies.copyFailed")));
               }} />}>
               <TextArea label={t("cookies.snippet")} value={snippet} rows={3} isReadOnly />
@@ -177,7 +179,7 @@ function Cookies() {
               <SettingRow label={t("visitor.essential")} value={t("cookies.required")} />
               {categories.map(name => (
                 <SettingRow key={name} label={t(`visitor.${name}`)} description={t(`cookies.${name}`)}
-                  value={<CheckboxInput label={t(`visitor.${name}`)} value={settings.categories.includes(name)}
+                  value={<Switch isLabelHidden label={t(`visitor.${name}`)} value={settings.categories.includes(name)}
                     isDisabled={busy} onChange={checked => update({
                       categories: categories.filter(key => name === key ? checked : settings.categories.includes(key)),
                     })} />} />
@@ -192,7 +194,7 @@ function Cookies() {
               });
               return (
                 <SettingsGroup key={language} title={t(`cookies.${language}`)} asForm
-                  actions={<CheckboxInput label={t("cookies.enabled")} value={!!text} isDisabled={busy}
+                  actions={<Switch isLabelHidden label={t(`cookies.${language}`)} value={!!text} isDisabled={busy}
                     onChange={checked => update({
                       texts: checked ? [...settings.texts, defaults(language)].sort((a, b) => a.language.localeCompare(b.language))
                         : settings.texts.filter(item => item !== text),

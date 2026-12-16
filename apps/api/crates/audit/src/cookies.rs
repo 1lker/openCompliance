@@ -32,6 +32,14 @@ pub struct BannerSettings {
     texts: Vec<BannerText>,
 }
 
+// A workspace switch in another tab must not publish this form to the new workspace.
+fn check_scope(headers: &HeaderMap, workspace: &str) -> Result<(), AppError> {
+    if headers.get("x-workspace-id").and_then(|v| v.to_str().ok()) != Some(workspace) {
+        return Err(invalid());
+    }
+    Ok(())
+}
+
 fn subset(items: &[String], allowed: &[&str]) -> bool {
     items.len() <= allowed.len()
         && items
@@ -114,6 +122,7 @@ pub async fn dashboard(
     headers: HeaderMap,
 ) -> Result<Json<CookieDashboard>, AppError> {
     let (mut tx, member) = access::guard(&state, &headers).await?;
+    check_scope(&headers, &member.workspace_id)?;
     let site: Option<String> =
         sqlx::query_scalar("SELECT site_key FROM cookie_sites WHERE workspace_id = $1")
             .bind(member.workspace_id)
@@ -173,6 +182,7 @@ pub async fn publish(
     input: Result<Json<PublishBanner>, JsonRejection>,
 ) -> Result<Json<CookieNotice>, AppError> {
     let (mut tx, member) = access::guard(&state, &headers).await?;
+    check_scope(&headers, &member.workspace_id)?;
     let Json(input) = input.map_err(|_| invalid())?;
     if !input.settings.valid() {
         return Err(invalid());
@@ -206,7 +216,11 @@ pub async fn publish(
 }
 
 fn allow(headers: &HeaderMap, notice: &CookieNotice) -> Result<HeaderMap, AppError> {
-    let origin = headers.get(header::ORIGIN).ok_or_else(invalid)?;
+    let mut origins = headers.get_all(header::ORIGIN).iter();
+    let origin = origins.next().ok_or_else(invalid)?;
+    if origins.next().is_some() {
+        return Err(invalid());
+    }
     if origin.as_bytes() != notice.settings.origin.as_bytes() {
         return Err(forbidden(ErrorCode::OriginNotAllowed));
     }
@@ -327,6 +341,18 @@ pub async fn report(
                 || !subset(&accepted, &allowed)
             {
                 return Err(invalid());
+            }
+            // The site lock serializes the budget check with each anonymous append.
+            let limited: bool = sqlx::query_scalar(
+                "SELECT EXISTS (SELECT 1 FROM cookie_decisions WHERE site_key = $1
+                 AND recorded_at > now() - interval '1 minute' OFFSET 599)",
+            )
+            .bind(&site)
+            .fetch_one(&mut *tx)
+            .await
+            .map_err(db)?;
+            if limited {
+                return Ok((cors, StatusCode::TOO_MANY_REQUESTS).into_response());
             }
             sqlx::query(
                 "INSERT INTO cookie_decisions (site_key, version, visitor, language, accepted)
